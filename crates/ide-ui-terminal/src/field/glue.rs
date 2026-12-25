@@ -53,7 +53,7 @@ impl FieldPart {
         });
         let (look, visible) = self.with_state(|state| {
             state.full_screen = full_screen;
-            let integration = state.phase != Phase::Unknown;
+            let integration = state.phase() != Phase::Unknown;
             (Look::of(state.enabled, integration, full_screen), state.visible())
         });
         if self.toggle.show(look) {
@@ -93,7 +93,7 @@ impl FieldPart {
     /// Has the own core leave the live prompt out of the view while the field stands in for it; copy mode moves over
     /// the rows as the shell printed them, so it shows them all.
     pub(crate) fn hide_prompt(&self, view: &TerminalView) {
-        let hide = self.with_state(|state| state.enabled && !state.raw) && !view.in_copy_mode();
+        let hide = self.with_state(|state| state.enabled && !state.is_raw()) && !view.in_copy_mode();
         if view.with_session(|session| session.hide_live_prompt(hide)) == Some(true) {
             let id = view.id();
             ide_ui_common::util::main_soon(move || {
@@ -275,7 +275,7 @@ impl FieldPart {
 
     /// Escape: the keyboard goes to the terminal for raw typing until the next prompt (F99).
     pub(crate) fn leave(&self, view: &TerminalView) {
-        self.with_state(|state| state.raw = true);
+        self.with_state(Field::type_raw);
         self.update(view);
         if let Some(window) = view.window() {
             window.makeFirstResponder(Some(view));

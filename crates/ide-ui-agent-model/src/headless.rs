@@ -15,6 +15,7 @@ use crate::flow::{self, Back, Route, Shell};
 use crate::model::State;
 use crate::model::keeping::{Keeping, Kept};
 use crate::model::outbox::{self, Draft, Stage};
+use crate::resting::Resting;
 use crate::source::{Problem, Source};
 use crate::{Agent, Link, Rested, Sessions, Sleeper};
 
@@ -46,12 +47,7 @@ pub struct Headless {
     /// Whether the user looks at the tab.
     front: Cell<bool>,
     trusted: Cell<bool>,
-    /// Whether the server lost the tab's session (F1).
-    lost: Cell<bool>,
-    /// Whether the session waits to start until the tab comes to the front or gets a prompt.
-    deferred: Cell<bool>,
-    /// The session the tab rests on while it sleeps in its server (E453).
-    asleep: RefCell<Option<Sleeper>>,
+    resting: RefCell<Resting>,
     shown: RefCell<Shown>,
 }
 
@@ -77,9 +73,7 @@ impl Headless {
             unheard: RefCell::default(),
             front: Cell::new(false),
             trusted: Cell::new(true),
-            lost: Cell::new(false),
-            deferred: Cell::new(false),
-            asleep: RefCell::default(),
+            resting: RefCell::default(),
             shown: RefCell::default(),
         });
         match outbox::read(&tab.file) {
@@ -137,13 +131,12 @@ impl Headless {
     /// Starts the tab's session as the launcher of a tab in a window does, resuming its conversation; in a folder the
     /// user does not trust nothing starts (E441).
     pub fn start(&self) {
-        self.deferred.set(false);
-        self.asleep.take();
+        self.resting.borrow_mut().start_asked();
         if !self.trusted.get() {
             self.state.borrow_mut().set_problem(Some(Problem::NotTrusted));
             return;
         }
-        self.lost.set(false);
+        self.resting.borrow_mut().started();
         let before = self.state.borrow_mut().start();
         before.end();
         self.shown.borrow_mut().starts += 1;
@@ -201,7 +194,7 @@ impl Headless {
                 }
                 self.state.borrow_mut().enqueue(message);
                 self.save_outbox();
-                if self.deferred.get() || self.lost.get() {
+                if self.waits() || self.resting.borrow().is_lost() {
                     self.start();
                 }
             }
@@ -251,7 +244,7 @@ impl Headless {
     /// The tab comes back after the app started again and waits to start its session until it comes to the front or
     /// gets a prompt, as a restored Claude tab does (E291).
     pub fn rest(&self) {
-        self.deferred.set(true);
+        self.resting.borrow_mut().defer();
     }
 
     /// As [`Headless::rest`] for a tab that comes back with the conversation `resume`, which the server may keep
@@ -272,8 +265,7 @@ impl Headless {
     }
 
     fn fall_asleep(&self, sleeper: Sleeper) {
-        self.deferred.set(true);
-        *self.asleep.borrow_mut() = Some(sleeper);
+        self.resting.borrow_mut().fall_asleep(sleeper);
     }
 
     /// Whether the tab needs its session now, as `session_needed` asks of a tab in a window.
@@ -289,21 +281,21 @@ impl Headless {
 
     /// What became of the session `sleeper` the tab may rest on, as `session_rested` tells a tab in a window.
     pub fn session_rested(&self, sleeper: &Sleeper, now: &Rested) {
-        if self.asleep.borrow().as_ref() != Some(sleeper) {
+        if self.resting.borrow().sleeper() != Some(sleeper) {
             return;
         }
         match now {
             Rested::Sleeps(thread) => self.state.borrow_mut().absorbed(Arc::clone(thread)),
             Rested::Woke => self.start(),
             Rested::Gone => {
-                self.asleep.take();
+                self.resting.borrow_mut().leave_sleeper();
             }
         }
     }
 
     /// The session of the server's tab this tab shows sleeps there, as `server_tab_rests` has it.
     pub fn server_tab_rests(&self) {
-        if !self.deferred.get() || self.asleep.borrow().is_some() {
+        if !self.waits() || self.rests() {
             return;
         }
         let resume = self.thread().session().map(str::to_owned);
@@ -328,7 +320,7 @@ impl Headless {
 
     /// The server runs the server's tab this tab shows again: one that lost its session joins it (F1).
     pub fn server_tab_runs(&self) {
-        if self.lost.get() && !self.state.borrow().source().is_live() {
+        if self.resting.borrow().is_lost() && !self.state.borrow().source().is_live() {
             self.start();
         }
     }
@@ -336,7 +328,7 @@ impl Headless {
     /// The tab comes to the front; one that waited to start starts now.
     pub fn bring_to_front(&self) {
         self.front.set(true);
-        if self.deferred.get() {
+        if self.waits() {
             self.start();
         }
     }
@@ -371,7 +363,7 @@ impl Headless {
     pub fn close(&self) {
         let source = self.state.borrow_mut().end();
         source.end();
-        let asleep = self.asleep.borrow_mut().take();
+        let asleep = self.resting.borrow_mut().leave_sleeper();
         if let Some(sleeper) = asleep {
             self.sessions.end_resting(&sleeper);
         }
@@ -398,12 +390,12 @@ impl Headless {
 
     /// Whether the session waits to start until the tab comes to the front or gets a prompt.
     pub fn waits(&self) -> bool {
-        self.deferred.get()
+        self.resting.borrow().is_deferred()
     }
 
     /// Whether the tab rests on a session that sleeps in its server (E453).
     pub fn rests(&self) -> bool {
-        self.asleep.borrow().is_some()
+        self.resting.borrow().sleeper().is_some()
     }
 
     /// Whether the tab shows that its folder is not trusted.
@@ -476,7 +468,7 @@ impl Shell for Headless {
 
     fn wake(&self) {
         self.save_outbox();
-        if self.deferred.get() && !self.state.borrow().queue().is_empty() {
+        if self.waits() && !self.state.borrow().queue().is_empty() {
             self.start();
         }
         self.send_queued();
@@ -507,11 +499,11 @@ impl Shell for Headless {
             return;
         };
         let waiting = flow::lose(self, &own);
-        self.lost.set(true);
+        self.resting.borrow_mut().lose();
         if flow::starts_now(waiting, self.front.get()) {
             self.start();
         } else {
-            self.deferred.set(true);
+            self.resting.borrow_mut().defer();
         }
     }
 

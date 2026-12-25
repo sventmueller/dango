@@ -63,14 +63,13 @@ impl Reader {
         match next {
             Next::Afresh => self.load(thread),
             Next::Whole => self.fetch(thread, true),
-            Next::Show(view, outcome) => {
+            Next::Show { view, outcome, again } => {
                 let footer = &thread.ivars().footer;
                 if outcome.verified() {
                     footer.read();
                 }
                 footer.set_reason(reason(outcome).map(str::to_owned));
                 thread.show(view.map(|view| *view));
-                let again = self.reading.borrow_mut().again();
                 if again {
                     self.load(thread);
                 }

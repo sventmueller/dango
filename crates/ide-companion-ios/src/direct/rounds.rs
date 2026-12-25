@@ -61,13 +61,57 @@ struct Answering {
 
 struct Paired {
     server: Server,
-    /// It is being read or waits for its turn.
-    reading: bool,
-    /// It was asked for while it was being read, so it is read once more.
-    again: bool,
+    stage: Stage,
+    /// A read of it ended since launch.
     tried: bool,
     /// The record it last answered under.
     record: Option<String>,
+}
+
+/// Where a paired server stands in the reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Idle,
+    /// It waits for its turn.
+    Queued,
+    /// The read that started at `started` runs, and another follows where it was asked for meanwhile.
+    Reading {
+        started: u64,
+        again: bool,
+    },
+}
+
+impl Stage {
+    /// Asks for a read; whether the server has to be queued for it.
+    fn ask(&mut self) -> bool {
+        match self {
+            Stage::Idle => {
+                *self = Stage::Queued;
+                true
+            }
+            Stage::Queued => false,
+            Stage::Reading { again, .. } => {
+                *again = true;
+                false
+            }
+        }
+    }
+
+    /// Takes the end of the read that started at `ended`; whether the server has to be queued once more. One forgotten
+    /// and paired again during the read has a turn of its own, which this end is not.
+    fn release(&mut self, ended: u64) -> bool {
+        match *self {
+            Stage::Reading { started, again: true } if started == ended => {
+                *self = Stage::Queued;
+                true
+            }
+            Stage::Reading { started, again: false } if started == ended => {
+                *self = Stage::Idle;
+                false
+            }
+            Stage::Idle | Stage::Queued | Stage::Reading { .. } => false,
+        }
+    }
 }
 
 /// Whether the two are one server, whose name, addresses and key may have changed meanwhile.
@@ -313,15 +357,14 @@ impl Routes {
         let mut queued = 0;
         for server in first {
             match self.paired.iter_mut().find(|paired| same(&paired.server, server)) {
-                Some(paired) if paired.reading => {
-                    paired.again = true;
-                    continue;
+                Some(paired) => {
+                    if !paired.stage.ask() {
+                        continue;
+                    }
                 }
-                Some(paired) => paired.reading = true,
                 None => self.paired.push(Paired {
                     server: server.clone(),
-                    reading: true,
-                    again: false,
+                    stage: Stage::Queued,
                     tried: false,
                     record: None,
                 }),
@@ -340,10 +383,11 @@ impl Routes {
             self.workers = self.workers.saturating_sub(1);
             return None;
         };
+        let started = self.tick();
         if let Some(paired) = self.paired(&server) {
-            paired.again = false;
+            paired.stage = Stage::Reading { started, again: false };
         }
-        Some((server, self.tick()))
+        Some((server, started))
     }
 
     fn paired(&mut self, server: &Server) -> Option<&mut Paired> {
@@ -374,13 +418,12 @@ impl Routes {
         Some(Heard::Answered(Box::new(publication), server.fingerprint()))
     }
 
-    /// Ends the turn of `server` once its outcome was told, or queues it again where it was asked for meanwhile;
+    /// Ends the turn of `server` that began at `started` once its outcome was told, or queues it again where it was asked for meanwhile;
     /// whether with it every paired server was tried for the first time.
-    fn release(&mut self, server: &Server) -> bool {
+    fn release(&mut self, server: &Server, started: u64) -> bool {
         let again = self.paired(server).and_then(|paired| {
             paired.tried = true;
-            paired.reading = std::mem::take(&mut paired.again);
-            paired.reading.then(|| paired.server.clone())
+            paired.stage.release(started).then(|| paired.server.clone())
         });
         self.waiting.extend(again);
         self.settle()
@@ -436,13 +479,17 @@ fn work(
         let Some((server, started)) = lock(routes).next() else {
             return;
         };
-        let turn = Turn { routes, server };
+        let turn = Turn {
+            routes,
+            server,
+            started,
+        };
         let found = read(&turn.server);
         let told = lock(routes).finish(&turn.server, started, found);
         if let Some(told) = told {
             heard(told);
         }
-        if lock(routes).release(&turn.server) {
+        if lock(routes).release(&turn.server, started) {
             heard(Heard::Settled);
         }
     }
@@ -452,6 +499,7 @@ fn work(
 struct Turn<'a> {
     routes: &'a Mutex<Routes>,
     server: Server,
+    started: u64,
 }
 
 impl Drop for Turn<'_> {
@@ -459,7 +507,7 @@ impl Drop for Turn<'_> {
         if std::thread::panicking() {
             let mut routes = lock(self.routes);
             routes.workers = routes.workers.saturating_sub(1);
-            routes.release(&self.server);
+            routes.release(&self.server, self.started);
         }
     }
 }

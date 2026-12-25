@@ -84,27 +84,76 @@ pub(crate) enum Timer {
     Quiet,
 }
 
+/// How far the connection came.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Connection {
+    /// The server has not taken the configuration yet.
+    Connecting,
+    Live,
+    Ended,
+}
+
+/// The answer the server owes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Answer {
+    None,
+    /// It was asked for or is being written.
+    Writing,
+    /// The user cut it off, so what still arrives of it is neither played nor carried out.
+    CutOff,
+}
+
+impl Answer {
+    /// The server began to write; it still does so with an answer that was cut off.
+    fn started(&mut self) {
+        match self {
+            Answer::None => *self = Answer::Writing,
+            Answer::Writing | Answer::CutOff => {}
+        }
+    }
+
+    /// The user spoke; whether an answer has to be cancelled for that.
+    fn cut(&mut self) -> bool {
+        match self {
+            Answer::None => false,
+            Answer::Writing | Answer::CutOff => {
+                *self = Answer::CutOff;
+                true
+            }
+        }
+    }
+
+    /// The answer ended or does not come; whether the user cut it off before.
+    fn ended(&mut self) -> bool {
+        std::mem::replace(self, Answer::None) == Answer::CutOff
+    }
+}
+
+/// What follows a round of function calls; of several calls the one that asks for most decides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum After {
+    Nothing,
+    /// A function acted, which a tone confirms.
+    Chime,
+    /// A function read something or failed, so the model has to speak about it.
+    Speak,
+}
+
 pub(crate) struct Conversation {
-    configured: bool,
-    /// An answer was asked for or is being written.
-    responding: bool,
+    connection: Connection,
+    answer: Answer,
     /// The functions still running.
     calls: usize,
+    /// What follows once they ended.
+    after: After,
     heard: Heard,
-    /// Whether a function of the running round read something or failed, so the model has to speak about it.
-    speak_after: bool,
-    /// Whether a function of the running round acted, which a tone confirms.
-    chime_after: bool,
     usage: Usage,
     /// The answer playing and the frame it started at.
     item: Option<(String, u64)>,
-    /// The user cut off the answer being written, so what still arrives of it is neither played nor carried out.
-    cut: bool,
     /// When something was last said or heard.
     last: Instant,
     /// The model has to answer once nothing else runs.
     tell_when_done: bool,
-    ended: bool,
     consent: Consent,
     /// Calls the user said yes to, waiting for the transcript of what they said since, which may take it back.
     awaiting: Vec<Call>,
@@ -115,18 +164,15 @@ impl Conversation {
     /// A conversation that is being connected at `now`.
     pub(crate) fn new(now: Instant) -> Conversation {
         Conversation {
-            configured: false,
-            responding: false,
+            connection: Connection::Connecting,
+            answer: Answer::None,
             calls: 0,
+            after: After::Nothing,
             heard: Heard::default(),
-            speak_after: false,
-            chime_after: false,
             usage: Usage::default(),
             item: None,
-            cut: false,
             last: now,
             tell_when_done: false,
-            ended: false,
             consent: Consent::default(),
             awaiting: Vec::new(),
             steps: vec![Step::Later(LOOK, Timer::Quiet)],
@@ -145,7 +191,7 @@ impl Conversation {
 
     /// The server said `event`; `language` is the app's.
     pub(crate) fn event(&mut self, event: Event, language: &str, speaker: &dyn Speaker, now: Instant) {
-        if self.ended {
+        if self.is_over() {
             return;
         }
         match event {
@@ -158,7 +204,7 @@ impl Conversation {
                 self.later(PATIENCE, Timer::Transcript(item));
             }
             Event::Transcribed { item, text } => self.transcribed(&item, text, speaker, now),
-            Event::ResponseStarted => self.responding = true,
+            Event::ResponseStarted => self.answer.started(),
             Event::Audio { item, samples } => self.speak(item, &samples, speaker, now),
             Event::ResponseDone {
                 calls,
@@ -175,7 +221,7 @@ impl Conversation {
 
     /// The time of a [`Step::Later`] for `timer` came.
     pub(crate) fn due(&mut self, timer: Timer, speaker: &dyn Speaker, now: Instant) {
-        if self.ended {
+        if self.is_over() {
             return;
         }
         match timer {
@@ -214,31 +260,33 @@ impl Conversation {
 
     /// Function call `call` came to `outcome`.
     pub(crate) fn answered(&mut self, call: &str, outcome: Outcome, speaker: &dyn Speaker) {
-        if self.ended {
+        if self.is_over() {
             return;
         }
         self.send(realtime::output(call, &outcome.result));
-        match outcome.command {
+        let after = match outcome.command {
             Some(command) => {
-                self.chime_after = true;
                 self.steps.push(Step::Watch(command));
+                After::Chime
             }
-            None if outcome.quiet => {}
-            None if outcome.carried => self.chime_after = true,
-            None => self.speak_after = true,
-        }
+            None if outcome.quiet => After::Nothing,
+            None if outcome.carried => After::Chime,
+            None => After::Speak,
+        };
+        self.after = self.after.max(after);
         self.calls = self.calls.saturating_sub(1);
         if self.calls > 0 {
             return;
         }
         // A command the Mac took needs no spoken confirmation: the model announced it, and a second answer would
         // re-bill the whole conversation (R104).
-        if self.speak_after || self.tell_when_done {
-            self.create_when_free();
-        } else if self.chime_after {
-            speaker.play(&chime());
-        } else {
-            self.show(Phase::Listening);
+        let after = if self.tell_when_done { After::Speak } else { self.after };
+        match after {
+            After::Speak => self.create_when_free(),
+            After::Chime => {
+                speaker.play(&chime());
+            }
+            After::Nothing => self.show(Phase::Listening),
         }
     }
 
@@ -260,7 +308,7 @@ impl Conversation {
     /// The last of the answer finished playing.
     pub(crate) fn drained(&mut self, now: Instant) {
         self.last = now;
-        if !self.busy() && !self.ended {
+        if !self.busy() && !self.is_over() {
             self.show(Phase::Listening);
         }
     }
@@ -277,7 +325,7 @@ impl Conversation {
 
     /// Ends the conversation, showing `phase` with `reason`; only the first end counts.
     pub(crate) fn end(&mut self, phase: Phase, reason: &str) {
-        if !std::mem::replace(&mut self.ended, true) {
+        if std::mem::replace(&mut self.connection, Connection::Ended) != Connection::Ended {
             self.steps.push(Step::End(phase, reason.to_owned()));
         }
     }
@@ -294,13 +342,17 @@ impl Conversation {
         self.steps.push(Step::Later(after, timer));
     }
 
+    fn is_over(&self) -> bool {
+        self.connection == Connection::Ended
+    }
+
     fn busy(&self) -> bool {
-        self.responding || self.calls > 0
+        self.answer != Answer::None || self.calls > 0
     }
 
     /// Has the model tell the user `note`.
     fn tell(&mut self, note: &str) {
-        if self.ended {
+        if self.is_over() {
             return;
         }
         self.send(realtime::note(note));
@@ -308,22 +360,25 @@ impl Conversation {
     }
 
     fn configured(&mut self) {
-        if !std::mem::replace(&mut self.configured, true) {
-            self.steps.push(Step::OpenMicrophone);
-            self.show(Phase::Listening);
+        match self.connection {
+            Connection::Connecting => {
+                self.connection = Connection::Live;
+                self.steps.push(Step::OpenMicrophone);
+                self.show(Phase::Listening);
+            }
+            Connection::Live | Connection::Ended => {}
         }
     }
 
     /// The server refused something, the request for an answer when `answer`.
     fn refused(&mut self, answer: bool, code: &str, message: String, speaker: &dyn Speaker) {
         eprintln!("companion: realtime error {code}: {message}");
-        if !self.configured || code == "invalid_api_key" {
+        if self.connection == Connection::Connecting || code == "invalid_api_key" {
             self.end(Phase::Failed, &message);
         } else if code == "conversation_already_has_active_response" {
             self.tell_when_done = true;
         } else if answer {
-            self.responding = false;
-            self.cut = false;
+            self.answer.ended();
             self.show(Phase::Listening);
         } else if !self.busy() && !speaker.playing() {
             self.show(Phase::Listening);
@@ -386,8 +441,7 @@ impl Conversation {
         if !self.heard.sounds() {
             self.show(Phase::Thinking);
         }
-        if self.responding {
-            self.cut = true;
+        if self.answer.cut() {
             self.send(realtime::bare("response.cancel"));
         }
         if self.awaiting.is_empty() {
@@ -411,7 +465,7 @@ impl Conversation {
     }
 
     fn speak(&mut self, item: String, samples: &[i16], speaker: &dyn Speaker, now: Instant) {
-        if self.cut {
+        if self.answer == Answer::CutOff {
             return;
         }
         self.last = now;
@@ -425,8 +479,7 @@ impl Conversation {
 
     /// The model's response ended with the functions it calls.
     fn done(&mut self, calls: Vec<Call>, cancelled: bool, speaker: &dyn Speaker, now: Instant) {
-        self.responding = false;
-        let cancelled = std::mem::take(&mut self.cut) || cancelled;
+        let cancelled = self.answer.ended() || cancelled;
         self.last = now;
         let verdicts: Vec<Option<Verdict>> = calls
             .iter()
@@ -447,8 +500,7 @@ impl Conversation {
             return;
         }
         self.show(Phase::Thinking);
-        self.speak_after = false;
-        self.chime_after = false;
+        self.after = After::Nothing;
         self.calls += calls.len();
         let unsettled = self.heard.unsettled();
         let waiting = self.awaiting.len();
@@ -500,7 +552,7 @@ impl Conversation {
             self.consent.committed(item.clone());
             self.consent.transcribed(&item, transcript);
         }
-        self.responding = true;
+        self.answer = Answer::Writing;
         self.send(realtime::create());
     }
 }

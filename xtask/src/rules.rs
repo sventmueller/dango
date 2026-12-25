@@ -118,7 +118,7 @@ const SELFTEST_PAUSES: usize = 32;
 
 /// How many calls of `lock_ignoring_poison` production code may make, each on data every step leaves whole; data kept
 /// consistent across several fields takes `lock_repairing` (E336), a ratchet like `APP_LOOKUPS`.
-const IGNORED_POISON: usize = 407;
+const IGNORED_POISON: usize = 379;
 /// How many `Result<_, String>` the production code of `crates/` and `src/` may name, whose error loses its cause on
 /// the way up; a ratchet like `APP_LOOKUPS` (E335).
 const STRING_ERRORS: usize = 43;

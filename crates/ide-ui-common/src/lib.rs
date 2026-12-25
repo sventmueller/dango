@@ -37,7 +37,7 @@ mod observe;
 pub mod paint;
 pub mod panel;
 mod panel_row;
-pub mod reading;
+pub use ide_core::reading;
 pub mod recent;
 pub mod registry;
 pub mod scale;

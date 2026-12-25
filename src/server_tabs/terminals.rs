@@ -9,6 +9,7 @@ use ide_wire::TabEntry;
 
 use super::flow::{Came, CameApart, Start, Starts, came, came_apart, is_open};
 use super::{Local, closes::close_kept, keeping};
+use crate::state::terminal_starts::Standing;
 use crate::window::AppContext;
 use ide_session::LaunchError;
 
@@ -25,7 +26,7 @@ pub(crate) fn start(cx: &AppContext, view: &TerminalView, env: &[(String, String
     let tab = tabs.tab_of(&Local::Terminal(id));
     let client = keeping(cx);
     let starts = Starts {
-        waits: tabs.starting.borrow().contains(&id) || tabs.lost.borrow().contains(&id),
+        waits: tabs.starts.waits(id),
         host: tab.as_ref().and_then(|tab| tabs.bindings.host_of(tab)),
         tab,
         keeps: client.is_some(),
@@ -62,7 +63,7 @@ pub(crate) fn start(cx: &AppContext, view: &TerminalView, env: &[(String, String
         ide_core::diag::report("server", "no thread could start a terminal tab in the server");
         return false;
     }
-    tabs.starting.borrow_mut().insert(id);
+    tabs.starts.set(id, Standing::Starting);
     super::begin(cx);
     crate::terminal::show_starting(cx, id);
     true
@@ -90,7 +91,7 @@ fn start_apart(cx: &AppContext, view: &TerminalView, env: &[(String, String)], o
         tabs.apart.borrow_mut().remove(&id);
         return false;
     }
-    tabs.starting.borrow_mut().insert(id);
+    tabs.starts.set(id, Standing::Starting);
     super::begin(cx);
     crate::terminal::show_starting(cx, id);
     true
@@ -99,7 +100,7 @@ fn start_apart(cx: &AppContext, view: &TerminalView, env: &[(String, String)], o
 /// The server answered view `id`, which starts without a tab: its shell runs here only where none can run there.
 fn joined_apart(cx: &AppContext, id: u64, env: &[(String, String)], joined: Joined) {
     let tabs = cx.server_tabs();
-    tabs.starting.borrow_mut().remove(&id);
+    tabs.starts.settled(id);
     super::began(cx, None, None);
     let Some(view) = find(id) else {
         tabs.apart.borrow_mut().remove(&id);
@@ -118,17 +119,16 @@ fn joined_apart(cx: &AppContext, id: u64, env: &[(String, String)], joined: Join
     match came {
         CameApart::Locked => return lock(cx, id),
         CameApart::Lost => {
-            tabs.lost.borrow_mut().insert(id);
+            tabs.starts.set(id, Standing::AwaitsList);
             ide_ui_terminal::lost_terminal(&view);
             return super::follow(cx);
         }
         CameApart::Runs(terminal, pid) => {
             cx.server().fronts().started(terminal, pid);
-            tabs.prepared.borrow_mut().insert(id, terminal);
+            tabs.starts.set(id, Standing::Prepared(terminal));
         }
         CameApart::Here | CameApart::Unanswered => {}
     }
-    tabs.locked.borrow_mut().remove(&id);
     crate::terminal::show_started(cx, id);
     view.spawn(env);
     crate::window::record::changed();
@@ -137,7 +137,7 @@ fn joined_apart(cx: &AppContext, id: u64, env: &[(String, String)], joined: Join
 /// The server may run the shell of `view`, so none starts here: the view says so and asks again under its key as the
 /// lists are read.
 fn no_answer(cx: &AppContext, view: &TerminalView) {
-    cx.server_tabs().unanswered.borrow_mut().insert(view.id());
+    cx.server_tabs().starts.set(view.id(), Standing::Unanswered);
     view.notify(&splat_i18n::tf(
         "Das Terminal konnte nicht starten: {}",
         &[splat_i18n::t("Der Server antwortet nicht.")],
@@ -150,7 +150,7 @@ fn no_answer(cx: &AppContext, view: &TerminalView) {
 /// under the same key as the lists are read, or binds to the tab the list shows under it (F4).
 fn answered_with(cx: &AppContext, id: u64, opens: bool, env: &[(String, String)], answered: Answered) {
     let tabs = cx.server_tabs();
-    tabs.starting.borrow_mut().remove(&id);
+    tabs.starts.settled(id);
     let local = Local::Terminal(id);
     if !matches!(answered, Err(why) if is_open(why)) {
         tabs.bindings.kept_mut().keys.remove(&local);
@@ -169,8 +169,7 @@ fn answered_with(cx: &AppContext, id: u64, opens: bool, env: &[(String, String)]
     };
     match came(&answered, || trusted(cx, &view)) {
         Came::Runs(terminal) => {
-            tabs.prepared.borrow_mut().insert(id, terminal);
-            tabs.locked.borrow_mut().remove(&id);
+            tabs.starts.set(id, Standing::Prepared(terminal));
             crate::terminal::show_started(cx, id);
             view.spawn(env);
             crate::window::record::changed();
@@ -189,7 +188,7 @@ fn answered_with(cx: &AppContext, id: u64, opens: bool, env: &[(String, String)]
 /// Starts the server's tab `tab` of the machine whose stand-ins are in `bin`, which view `id` shows, and joins the view
 /// to its terminal there with `env`.
 fn start_there(cx: &AppContext, id: u64, env: &[(String, String)], tab: String, bin: &std::path::Path) {
-    cx.server_tabs().starting.borrow_mut().insert(id);
+    cx.server_tabs().starts.set(id, Standing::Starting);
     crate::terminal::show_starting(cx, id);
     let env = env.to_vec();
     crate::server_agents::with_host(cx, bin, move |cx, client| {
@@ -214,7 +213,7 @@ fn start_there(cx: &AppContext, id: u64, env: &[(String, String)], tab: String, 
 /// The remote server answered the start of view `id`'s tab: the view joins its terminal there, shows locked where
 /// programs may not run there, or says why it did not start.
 fn answered_there(cx: &AppContext, id: u64, env: &[(String, String)], answered: Answered) {
-    cx.server_tabs().starting.borrow_mut().remove(&id);
+    cx.server_tabs().starts.settled(id);
     let Some(view) = find(id) else {
         return;
     };
@@ -228,7 +227,6 @@ fn answered_there(cx: &AppContext, id: u64, env: &[(String, String)], answered: 
             terminal: Some(terminal),
             ..
         })) => {
-            cx.server_tabs().locked.borrow_mut().remove(&id);
             crate::terminal::show_started(cx, id);
             view.set_program(crate::remote::attach_program(&remote, terminal));
             view.spawn(env);
@@ -264,16 +262,15 @@ fn distrusted(cx: &AppContext, view: &TerminalView) -> bool {
 
 /// Shows view `id` locked until its folder is trusted (E441).
 fn lock(cx: &AppContext, id: u64) {
-    cx.server_tabs().locked.borrow_mut().insert(id);
+    cx.server_tabs().starts.set(id, Standing::Locked);
     crate::terminal::show_locked(cx, id);
 }
 
 /// The user trusts `root` now: the locked terminals of its windows start as their tabs.
 pub(crate) fn trust_changed(cx: &AppContext, root: &std::path::Path) {
-    let locked: Vec<u64> = cx.server_tabs().locked.borrow().iter().copied().collect();
-    for id in locked {
+    for id in cx.server_tabs().starts.locked() {
         let Some(view) = find(id) else {
-            cx.server_tabs().locked.borrow_mut().remove(&id);
+            cx.server_tabs().starts.settled(id);
             continue;
         };
         let shows = (cx.windows().get(view.window_id().get()))

@@ -6,7 +6,7 @@
 
 ## Entscheidungen
 
-- **E524 Eine Antwort gehört zu ihrer Quelle.** `ide_ui_common::reading` bindet jedes wiederholte Lesen im Hintergrund an seine Quelle, verwirft Antworten für eine verlassene Quelle und lässt nur einen Lesevorgang zugleich laufen. Container, Tests, Git und CI lesen darüber; Aktionen auf einer Zeile tragen die Quelle, aus der die Zeile stammt.
+- **E524 Eine Antwort gehört zu ihrer Quelle.** `ide_base::reading` (auch als `ide_core::reading` und `ide_ui_common::reading`) bindet jedes wiederholte Lesen im Hintergrund an seine Quelle, verwirft Antworten für eine verlassene Quelle und lässt nur einen Lesevorgang zugleich laufen. Container, Tests, Git und CI lesen darüber; Aktionen auf einer Zeile tragen die Quelle, aus der die Zeile stammt.
 - **E525 Panel-Abläufe ohne Fenster.** Wann gelesen, beobachtet, wiederholt und angezeigt wird, entscheidet ein Zustandsautomat ohne AppKit, der Befehle zurückgibt; die Ansicht führt sie aus. Was ein Selbsttest nur an Logik prüft, prüft ein Unit-Test.
 - **E526 Eine Wiederholung belegt ihr Ergebnis.** Nach einer verlorenen Antwort gilt eine Änderung nur als eigene, wenn der Inhalt dort das beweist; sonst meldet sie den Fehler.
 - **E527 Dateien des Nutzers schreibt ein Weg.** Produktivcode ersetzt Dateien über die sicheren Schreibwege von `ide-core` und `ide-document`; `cargo xtask rules` lehnt direktes Schreiben ab, Ausnahmen stehen mit Grund dort.

@@ -9,12 +9,22 @@ use super::backoff::Backoff;
 /// The rejoins of one session.
 #[derive(Default)]
 pub(super) struct Rejoins {
-    running: bool,
-    /// Whether another was asked for while one ran.
-    again: bool,
+    state: State,
     /// Counts the rejoins, so a pause another one overtook ends in nothing.
     round: u64,
     backoff: Backoff,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum State {
+    #[default]
+    Idle,
+    Running {
+        /// Whether another was asked for meanwhile.
+        again: bool,
+    },
+    /// The last one failed, and the next waits for its pause.
+    Pausing,
 }
 
 /// How a rejoin went.
@@ -41,11 +51,11 @@ pub(super) enum Follows {
 impl Rejoins {
     /// Whether a rejoin is to start now; one under way only notes that another is due after it.
     pub(super) fn begin(&mut self) -> bool {
-        if self.running {
-            self.again = true;
+        if let State::Running { again } = &mut self.state {
+            *again = true;
             return false;
         }
-        self.running = true;
+        self.state = State::Running { again: false };
         self.round += 1;
         true
     }
@@ -57,13 +67,12 @@ impl Rejoins {
 
     /// Whether the session is still to be joined: a rejoin runs, or none since one failed has joined it.
     pub(super) fn is_open(&self) -> bool {
-        self.running || !self.backoff.is_unused()
+        matches!(self.state, State::Running { .. }) || !self.backoff.is_unused()
     }
 
     /// The rejoin under way `went` so; what follows.
     pub(super) fn end(&mut self, went: Went) -> Follows {
-        self.running = false;
-        let again = std::mem::take(&mut self.again);
+        let again = std::mem::take(&mut self.state) == (State::Running { again: true });
         match went {
             Went::Final => {
                 self.afresh();
@@ -76,17 +85,18 @@ impl Rejoins {
             }
             Went::Failed { connected } => {
                 let pause = self.backoff.next_pause();
-                match connected {
-                    true => Follows::Later(pause, self.round),
-                    false => Follows::Nothing,
+                if !connected {
+                    return Follows::Nothing;
                 }
+                self.state = State::Pausing;
+                Follows::Later(pause, self.round)
             }
         }
     }
 
     /// Whether the rejoin planned after round `round` is still the next one.
     pub(super) fn is_due(&self, round: u64) -> bool {
-        !self.running && self.round == round
+        self.state == State::Pausing && self.round == round
     }
 }
 
@@ -152,6 +162,7 @@ mod tests {
         assert!(rejoins.begin());
         assert!(!rejoins.is_due(2), "it runs");
         assert_eq!(rejoins.end(Went::Joined), Follows::Nothing);
+        assert!(!rejoins.is_due(2), "no pause runs");
     }
 
     #[test]
@@ -162,6 +173,11 @@ mod tests {
             panic!("another rejoin later");
         };
         assert!(rejoins.is_due(first));
+        rejoins.afresh();
+        assert!(
+            rejoins.is_due(first),
+            "the user's wish starts the pauses anew and ends none"
+        );
         rejoins.begin();
         rejoins.end(LOST);
         assert!(!rejoins.is_due(first));

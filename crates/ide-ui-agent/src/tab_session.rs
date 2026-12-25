@@ -35,7 +35,7 @@ impl Launcher {
     /// Looks for the agent's program and the login shell's environment on a worker thread, then starts the session;
     /// in a workspace the user does not trust, without the project's configuration (E16).
     pub(crate) fn start(&self, tab: &AgentTab) {
-        tab.parking.undefer();
+        tab.parking.resting.borrow_mut().start_asked();
         if tab.is_driven() {
             return;
         }
@@ -46,7 +46,7 @@ impl Launcher {
             tab.set_problem(Some(problem));
             return;
         }
-        tab.parking.unpark();
+        tab.parking.resting.borrow_mut().started();
         let before = tab.state.borrow_mut().start();
         before.end();
         tab.refresh();

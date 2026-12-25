@@ -309,6 +309,34 @@ fn a_damaged_prompt_is_due_as_unclear_where_its_file_says_it_belongs() {
 }
 
 #[test]
+fn the_file_of_a_prompt_names_the_same_fields_for_every_server() {
+    let scratch = ide_core::testing::Scratch::new("server-kept-format");
+    let dir = scratch.path().join("server-prompts");
+    let mut kept = after_a_crash(&dir);
+    kept.add("c-1", place(), &Prompt::new("x"), (Some((1, turn(1))), None))
+        .unwrap();
+    kept.write("c-1").unwrap();
+    kept.unclear("c-1", 1);
+    let written: serde_json::Value = serde_json::from_slice(&std::fs::read(file_in(&dir)).unwrap()).unwrap();
+    let expected = serde_json::json!({
+        "key": "c-1",
+        "order": 1,
+        "conversation": "conv",
+        "tab": "t1",
+        "thread": null,
+        "handed": null,
+        "unclear": true,
+        "prompt": serde_json::to_value(Prompt::new("x")).unwrap(),
+    });
+    assert_eq!(written, expected);
+
+    let earliest = serde_json::json!({ "key": "c-1", "order": 1, "prompt": expected["prompt"], "tab": "t1" });
+    std::fs::write(file_in(&dir), earliest.to_string()).unwrap();
+    let due = after_a_crash(&dir).due(&place());
+    assert!(matches!(due.as_slice(), [due] if !due.unclear && !due.damaged && due.handed.is_none()));
+}
+
+#[test]
 fn a_prompt_whose_image_was_lost_is_told_with_its_text() {
     let scratch = ide_core::testing::Scratch::new("server-kept-image-lost");
     let dir = scratch.path().join("server-prompts");

@@ -5,7 +5,7 @@ use ide_wire::NetworkState;
 use super::*;
 
 /// A served hub whose network book lives in the scratch folder, and a Mac client of it.
-fn served(name: &str) -> (ide_core::testing::Scratch, Client) {
+pub(in crate::server_link) fn served(name: &str) -> (ide_core::testing::Scratch, Client) {
     let dir = ide_core::testing::Scratch::new(name);
     let endpoint = ide_wire::Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
     let hub = ide_server::Hub::new("9.9.9", |_| {});
@@ -15,7 +15,7 @@ fn served(name: &str) -> (ide_core::testing::Scratch, Client) {
     (dir, client)
 }
 
-fn state(listen: Listen) -> NetworkState {
+pub(in crate::server_link) fn state(listen: Listen) -> NetworkState {
     NetworkState {
         settings: NetworkSettings {
             listen,
@@ -76,7 +76,7 @@ fn the_listener_and_devices_read_as_the_server_keeps_them() {
 }
 
 #[test]
-fn without_a_server_nothing_is_asked_and_the_known_listener_stays() {
+fn without_a_server_nothing_is_asked_and_no_listener_is_known() {
     let cx = AppContext::default();
     refresh(&cx);
     open_pairing(&cx);
@@ -84,15 +84,10 @@ fn without_a_server_nothing_is_asked_and_the_known_listener_stays() {
     allow(&cx, true);
     allow_local(&cx, true);
     assert!(cx.server().network().is_none());
-    *cx.server().network.borrow_mut() = Some(Network {
+    let reported = Network {
         state: state(Listen::Automatic),
         devices: Vec::new(),
-    });
-    allow(&cx, false);
-    let known = cx.server().network().expect("the listener as reported last");
-    assert_eq!(
-        known.state.settings.listen,
-        Listen::Automatic,
-        "only the server's report changes it"
-    );
+    };
+    took(&cx, Some(reported));
+    assert!(cx.server().network().is_none(), "nothing reported it");
 }

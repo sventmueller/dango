@@ -14,6 +14,7 @@ use objc2_ui_kit::{UIApplication, UIApplicationState};
 use splat_i18n::{t, tf};
 
 use super::super::frames::{Heard, Said};
+use super::super::reaching::{Gone, Way};
 use super::super::stream::{News, Stream};
 use super::LiveController;
 use crate::appearance::{guarded, ns};
@@ -23,21 +24,9 @@ use crate::{direct, screen};
 
 /// How long the first connection may take before the terminal's lines show in the meantime.
 const PATIENCE: Duration = Duration::from_secs(2);
-/// After how many failures in a row a terminal that streamed shows its lines instead.
-const TRIES: u32 = 2;
 /// Tailscale's app, and its page in the App Store, which opens it as well.
 const TAILSCALE: &str = "tailscale://";
 const TAILSCALE_PAGE: &str = "https://apps.apple.com/app/tailscale/id1470499037";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Way {
-    /// Nothing yet, or again after the connection broke.
-    Joining,
-    Live,
-    /// The last lines, over iCloud or from a server that streams nothing.
-    Lines,
-    Ended,
-}
 
 impl LiveController {
     /// Whether anybody looks at the terminal.
@@ -49,29 +38,27 @@ impl LiveController {
     /// Reaches for the terminal once there is room for it, unless that is under way.
     pub(super) fn start(&self) {
         let ivars = self.ivars();
-        if ivars.begun.get() || !self.watched() || ivars.way.get() == Way::Ended || ivars.room.get().is_none() {
+        if self.way() != Way::Away || !self.watched() || ivars.room.get().is_none() {
             return;
         }
         if let Some(why) = Route::to(&ivars.session).only_listed() {
-            ivars.way.set(Way::Ended);
+            ivars.reaching.borrow_mut().ended();
             self.arrange();
             return screen::empty(self, "terminal", why, None);
         }
-        if !ivars.shown.get() {
+        if !self.shown() {
             screen::loading(self);
         }
-        ivars.begun.set(true);
-        ivars.tries.set(0);
+        ivars.reaching.borrow_mut().begin();
         if ivars.demo {
             return self.fall_back();
         }
         self.join();
-        let round = ivars.round.get();
+        let round = ivars.reaching.borrow().round();
         let weak = Weak::from(self);
         crate::later::after(self.mtm(), PATIENCE, move |_| {
             if let Some(this) = weak.load()
-                && this.ivars().round.get() == round
-                && this.ivars().way.get() == Way::Joining
+                && this.waits(round)
             {
                 this.fall_back();
             }
@@ -83,20 +70,28 @@ impl LiveController {
         let ivars = self.ivars();
         ivars.visible.set(false);
         ivars.stream.take();
-        ivars.begun.set(false);
-        ivars.round.set(ivars.round.get() + 1);
+        ivars.reaching.borrow_mut().pause();
         ivars.lines.round.set(ivars.lines.round.get() + 1);
-        if ivars.way.get() != Way::Ended {
-            ivars.way.set(Way::Joining);
-        }
         self.arrange();
+    }
+
+    fn shown(&self) -> bool {
+        self.ivars().reaching.borrow().shown()
+    }
+
+    fn waits(&self, round: u64) -> bool {
+        self.ivars().reaching.borrow().waits(round)
+    }
+
+    /// Whether connection `round` is the one there is.
+    fn is_current(&self, round: u64) -> bool {
+        self.ivars().reaching.borrow().round() == round
     }
 
     fn join(&self) {
         let ivars = self.ivars();
         let Some(room) = ivars.room.get() else { return };
-        let round = ivars.round.get() + 1;
-        ivars.round.set(round);
+        let round = ivars.reaching.borrow_mut().connect();
         let session = ivars.session.clone();
         let weak = Arc::new(MainThreadBound::new(Weak::from(self), self.mtm()));
         let wake = move || {
@@ -118,7 +113,7 @@ impl LiveController {
 
     fn heard(&self, round: u64) {
         let ivars = self.ivars();
-        if ivars.round.get() != round {
+        if !self.is_current(round) {
             return;
         }
         let news = ivars.stream.borrow().as_ref().map(Stream::news).unwrap_or_default();
@@ -132,7 +127,7 @@ impl LiveController {
                     ivars.front.replace(front);
                 }
                 News::Heard(Heard::Ended) => {
-                    ivars.way.set(Way::Ended);
+                    ivars.reaching.borrow_mut().ended();
                     ivars.stream.take();
                     canvas.resignFirstResponder();
                     break;
@@ -150,9 +145,8 @@ impl LiveController {
 
     fn joined(&self) {
         let ivars = self.ivars();
-        ivars.way.set(Way::Live);
+        ivars.reaching.borrow_mut().joined();
         ivars.lines.round.set(ivars.lines.round.get() + 1);
-        ivars.tries.set(0);
         ivars.following.set(true);
         self.reached();
         if let Some(canvas) = self.canvas() {
@@ -168,8 +162,7 @@ impl LiveController {
 
     /// Takes in that something of the terminal shows.
     pub(super) fn reached(&self) {
-        self.ivars().shown.set(true);
-        self.ivars().lost.replace(None);
+        self.ivars().reaching.borrow_mut().reached();
         self.offer(None);
         self.cover(false);
         screen::clear(self);
@@ -187,29 +180,24 @@ impl LiveController {
         let ivars = self.ivars();
         ivars.stream.take();
         eprintln!("companion: terminal not streamed: {why}");
-        if ivars.way.get() == Way::Live {
-            ivars.way.set(Way::Joining);
-        }
-        let lasting = NoStream::of(why);
-        ivars.paired.set(lasting.is_none_or(|none| none.paired));
-        if lasting.is_some() {
-            return self.fall_back();
-        }
-        if let Some(reason) = direct::refused_for_good(why) {
+        let (gone, refused) = match (NoStream::of(why), direct::refused_for_good(why)) {
+            (Some(NoStream { paired }), _) => (Gone::NoStream { paired }, None),
+            (None, Some(reason)) => (Gone::Refused, Some(reason)),
+            (None, None) => (Gone::Broken, None),
+        };
+        let next = ivars.reaching.borrow_mut().gone(gone);
+        if let Some(reason) = refused {
             screen::alert(self, t("Terminal nicht live"), reason);
-            return self.fall_back();
         }
-        let tries = ivars.tries.get() + 1;
-        ivars.tries.set(tries);
-        if tries >= TRIES || !ivars.shown.get() {
+        if next.lines {
             self.fall_back();
         }
-        let round = ivars.round.get();
+        let Some(pause) = next.again else { return };
+        let round = ivars.reaching.borrow().round();
         let weak = Weak::from(self);
-        let pause = Duration::from_secs(u64::from(tries.min(5)));
         crate::later::after(self.mtm(), pause, move |_| {
             if let Some(this) = weak.load()
-                && this.ivars().round.get() == round
+                && this.is_current(round)
                 && this.watched()
             {
                 this.join();
@@ -219,8 +207,8 @@ impl LiveController {
 
     /// Shows the terminal's last lines until it streams.
     fn fall_back(&self) {
-        let ivars = self.ivars();
-        if ivars.way.replace(Way::Lines) == Way::Lines {
+        let falls = self.ivars().reaching.borrow_mut().fall_back();
+        if !falls {
             return;
         }
         if let Some(canvas) = self.canvas() {
@@ -233,12 +221,12 @@ impl LiveController {
     /// What the header says of the way.
     pub(super) fn state(&self) -> &'static str {
         let ivars = self.ivars();
-        match ivars.way.get() {
+        match self.way() {
             _ if ivars.demo => "",
-            Way::Joining => t("Verbindet …"),
+            Way::Away | Way::Joining => t("Verbindet …"),
             Way::Live => t("Live"),
             Way::Ended => t("Beendet"),
-            Way::Lines if ivars.lost.borrow().is_some() => t("Keine Verbindung"),
+            Way::Lines if ivars.reaching.borrow().lost().is_some() => t("Keine Verbindung"),
             Way::Lines if Route::to(&ivars.session).answers() => t("Verzögert"),
             Way::Lines => t("Über iCloud, verzögert"),
         }
@@ -246,10 +234,9 @@ impl LiveController {
 
     /// Neither way leads to the terminal, because of `why`.
     pub(super) fn unreachable(&self, why: String) {
-        let ivars = self.ivars();
-        ivars.lost.replace(Some(why));
+        self.ivars().reaching.borrow_mut().unreachable(why);
         self.arrange();
-        if !ivars.shown.get() {
+        if !self.shown() {
             return self.explain();
         }
         let weak = Weak::from(self);
@@ -269,22 +256,25 @@ impl LiveController {
 
     /// Says why, with the way to Tailscale where that may help.
     fn explain(&self) {
-        let ivars = self.ivars();
-        let why = ivars.lost.borrow().clone().unwrap_or_default();
+        let (why, paired, shown) = {
+            let reaching = self.ivars().reaching.borrow();
+            let why = reaching.lost().unwrap_or_default().to_owned();
+            (why, reaching.paired(), reaching.shown())
+        };
         let title = t("Keine Verbindung");
-        if ivars.paired.get() {
+        if paired {
             let why = tf(
                 "{} Unterwegs hilft Tailscale, im eigenen Netz geht es auch ohne.",
                 &[&why],
             );
             let mtm = self.mtm();
             let open = move || open_tailscale(mtm);
-            if ivars.shown.get() {
+            if shown {
                 return screen::confirm(self, title, &why, t("Tailscale öffnen"), false, open);
             }
             self.cover(true);
             screen::offer(self, "wifi.exclamationmark", (title, &why), t("Tailscale öffnen"), open);
-        } else if ivars.shown.get() {
+        } else if shown {
             screen::alert(self, title, &why);
         } else {
             self.cover(true);

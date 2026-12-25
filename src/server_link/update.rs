@@ -11,6 +11,7 @@ use ide_ui_common::alert::{self, Alert, Role};
 use ide_wire::{Call, ClientKind, Reply, Status, refusal};
 use splat_i18n::{t, tf};
 
+use crate::state::reach::Reach;
 use crate::window::AppContext;
 use crate::window::Back;
 
@@ -82,16 +83,12 @@ pub(super) fn found_older(back: Back, start: bool, older: super::Older, mut stat
 fn stays_older(cx: &AppContext, status: Status) {
     let link = cx.server();
     link.looking.set(false);
-    link.mismatch.set(false);
-    let known = link.older.replace(true);
     let why = Explained::of(&ConnectError::Older(Box::new(status.clone())));
-    *link.failure.borrow_mut() = Some(why.clone());
-    if known && link.restart_due.get() {
-        wait_until_idle(cx.back());
-    } else {
-        ask(cx, &status);
-    }
-    *link.status.borrow_mut() = Some(status);
+    link.reach.replace(Reach::Older {
+        why: why.clone(),
+        status: Box::new(status.clone()),
+    });
+    ask(cx, &status);
     super::changed();
     crate::server_agents::unreachable(cx, Some(why));
 }
@@ -128,10 +125,25 @@ fn informative(status: &Status) -> String {
     text
 }
 
-/// Asks once whether the outdated server restarts now or once its work is done.
-pub(super) fn ask(cx: &AppContext, status: &Status) {
-    if std::env::var_os(ide_server::HOME_VAR).is_some() || cx.server().restart_due.replace(true) {
+/// The app connected to a server that says `status` of itself: an outdated one is asked about, a current one needs no
+/// restart, and of one that says nothing the user still waits for the restart they chose.
+pub(super) fn connected(cx: &AppContext, status: Option<&Status>) {
+    match status {
+        Some(stale) if super::is_stale(stale) => ask(cx, stale),
+        Some(_) => cx.server().restart.borrow_mut().over(),
+        None => wait_until_idle(cx),
+    }
+}
+
+/// Asks once whether the outdated server restarts now or once its work is done, which the app goes on waiting for
+/// where the user chose it before.
+fn ask(cx: &AppContext, status: &Status) {
+    if std::env::var_os(ide_server::HOME_VAR).is_some() {
         return;
+    }
+    let first = cx.server().restart.borrow_mut().ask();
+    if !first {
+        return wait_until_idle(cx);
     }
     let Some(mtm) = ide_core::main_thread::marker() else {
         return;
@@ -143,11 +155,15 @@ pub(super) fn ask(cx: &AppContext, status: &Status) {
     let back = cx.back();
     let answered = move |response| {
         back.with(|cx| {
-            if !alert::first(response) {
-                cx.server().restart_due.set(false);
-                super::restart(cx);
+            if !cx.server().restart.borrow().is_asked() {
+                return;
+            }
+            if alert::first(response) {
+                cx.server().restart.borrow_mut().wait();
+                wait_until_idle(cx);
             } else {
-                wait_until_idle(cx.back());
+                cx.server().restart.borrow_mut().over();
+                super::restart(cx);
             }
         });
     };
@@ -157,14 +173,19 @@ pub(super) fn ask(cx: &AppContext, status: &Status) {
     }
 }
 
-/// Restarts the server once nothing runs in it, as long as the app still waits for that.
-fn wait_until_idle(back: Back) {
+/// Restarts the server once nothing runs in it, as long as the user waits for that. Without a server the wait goes on
+/// with the next one the app finds, see [`connected`].
+fn wait_until_idle(cx: &AppContext) {
+    let Some(look) = cx.server().restart.borrow_mut().plan_look() else {
+        return;
+    };
+    let back = cx.back();
     ide_core::main_thread::main_after(POLL, move || {
         back.with(|cx| {
-            if !cx.server().restart_due.get() {
+            if !cx.server().restart.borrow_mut().look_due(look) {
                 return;
             }
-            if cx.server().older.get() {
+            if cx.server().reach.borrow().is_older() {
                 return older_when_idle(cx);
             }
             let Some(client) = cx.server().client() else {
@@ -173,10 +194,17 @@ fn wait_until_idle(back: Back) {
             let back = cx.back();
             super::off_main(move || {
                 if restart_if_idle(&client).is_err() {
-                    ide_core::main_thread::main_soon(move || wait_until_idle(back));
+                    wait_on(back);
                 }
             });
         });
+    });
+}
+
+/// [`wait_until_idle`] from another thread.
+fn wait_on(back: Back) {
+    ide_core::main_thread::main_soon(move || {
+        back.with(|cx| wait_until_idle(cx));
     });
 }
 
@@ -186,7 +214,7 @@ fn older_when_idle(cx: &AppContext) {
     let back = cx.back();
     super::off_main(move || match ask_older(&ide_server::endpoint(), &Ask::RestartIfIdle) {
         Asked::Agreed => super::replaced(back, true, pid),
-        Asked::Busy(_) | Asked::Silent => ide_core::main_thread::main_soon(move || wait_until_idle(back)),
+        Asked::Busy(_) | Asked::Silent => wait_on(back),
         Asked::Gone => super::look(back, true, super::Older::Keep),
     });
 }
@@ -246,9 +274,9 @@ mod tests {
     #[test]
     fn a_question_already_due_is_not_asked_again() {
         let cx = AppContext::default();
-        cx.server().restart_due.set(true);
+        cx.server().restart.borrow_mut().ask();
         ask(&cx, &status(&["claude"]));
-        assert!(cx.server().restart_due.get());
+        assert!(cx.server().restart.borrow().is_asked());
     }
 
     #[test]
@@ -256,11 +284,28 @@ mod tests {
         let cx = AppContext::default();
         ask(&cx, &status(&[]));
         assert_eq!(
-            cx.server().restart_due.get(),
+            cx.server().restart.borrow().is_asked(),
             std::env::var_os(ide_server::HOME_VAR).is_none(),
             "a self-test's own server is never asked about"
         );
         ask(&cx, &status(&[]));
+    }
+
+    #[test]
+    fn the_restart_the_user_waits_for_outlasts_the_end_of_the_connection() {
+        let cx = AppContext::default();
+        cx.server().restart.borrow_mut().wait();
+        connected(&cx, None);
+        assert!(
+            cx.server().restart.borrow().waits(),
+            "the server said nothing of itself"
+        );
+        assert!(
+            cx.server().restart.borrow_mut().plan_look().is_none(),
+            "a look is planned"
+        );
+        connected(&cx, Some(&status(&[])));
+        assert!(!cx.server().restart.borrow().waits(), "a current server needs none");
     }
 
     /// A factory whose work is `running`.
@@ -365,7 +410,7 @@ mod tests {
     #[test]
     fn while_a_server_of_1_0_48_goes_on_nothing_is_started_and_the_app_says_why() {
         let cx = AppContext::default();
-        cx.server().restart_due.set(true);
+        cx.server().restart.borrow_mut().wait();
         stays_older(&cx, status(&["claude"]));
         assert!(cx.server().outdated().is_some());
         assert_eq!(

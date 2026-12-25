@@ -80,6 +80,7 @@ pub(crate) fn ask<T: Send + 'static>(
 mod tests {
     use super::super::{network, took_status};
     use super::*;
+    use crate::state::reach::{Connected, Reach};
 
     fn context() -> Rc<AppContext> {
         let cx = AppContext::default();
@@ -104,6 +105,12 @@ mod tests {
         let cx = context();
         let gone = Connection::begin(&cx);
         let next = Connection::begin(&cx);
+        let (_dir, client) = network::tests::served("link-late");
+        cx.server().reach.replace(Reach::Connected(Box::new(Connected {
+            client: Arc::new(client),
+            status: None,
+            network: None,
+        })));
         let named = |version: &str| {
             Some(ide_wire::Status {
                 version: version.into(),
@@ -113,17 +120,7 @@ mod tests {
         next.apply(&cx, |cx| took_status(cx, named("next")));
         gone.apply(&cx, |cx| took_status(cx, named("gone")));
         let listening = network::Network {
-            state: ide_wire::NetworkState {
-                settings: ide_wire::NetworkSettings {
-                    listen: ide_wire::Listen::Off,
-                    port: 1,
-                    local_network: false,
-                },
-                listening: Vec::new(),
-                fingerprint: String::new(),
-                pairing: None,
-                revoked: Vec::new(),
-            },
+            state: network::tests::state(ide_wire::Listen::Off),
             devices: Vec::new(),
         };
         gone.apply(&cx, |cx| network::took(cx, Some(listening)));

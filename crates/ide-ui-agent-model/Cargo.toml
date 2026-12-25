@@ -17,6 +17,7 @@ ide-agent = { workspace = true, optional = true }
 ide-agent-host = { path = "../ide-agent-host" }
 ide-core.workspace = true
 ide-git = { workspace = true, optional = true }
+ide-process.workspace = true
 ide-remote.workspace = true
 ide-session.workspace = true
 ide-thread.workspace = true
@@ -28,7 +29,6 @@ ide-workspace-hack.workspace = true
 
 [dev-dependencies]
 ide-core = { workspace = true, features = ["testing"] }
-ide-process.workspace = true
 # The scripted session, so the tests run a tab's session in a real registry.
 ide-session = { workspace = true, features = ["selftest"] }
 

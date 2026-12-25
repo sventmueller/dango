@@ -7,28 +7,71 @@ use std::sync::Arc;
 
 use ide_session::Prompt;
 use ide_thread::Attachment;
+use serde::{Deserialize, Serialize};
 
-use super::{Head, Waiting, weight};
+use super::{Delivery, Handed, Head, OnDisk, Waiting, weight};
 
 /// What separates the parts of a file's name; none of the ids has it.
 const BETWEEN: char = '~';
 
+/// A prompt as its file holds it.
+#[derive(Serialize, Deserialize)]
+struct Record {
+    key: String,
+    order: u64,
+    #[serde(default)]
+    conversation: Option<String>,
+    #[serde(default)]
+    tab: Option<String>,
+    #[serde(default)]
+    thread: Option<String>,
+    #[serde(default)]
+    handed: Option<Handed>,
+    /// Nobody can tell whether its agent took it: it never goes again by itself.
+    #[serde(default)]
+    unclear: bool,
+    /// The prompt, its images' bytes in the files beside it.
+    prompt: Prompt,
+}
+
+impl Record {
+    /// `waiting` without the bytes of its images, which have files of their own.
+    fn of(waiting: &Waiting) -> Record {
+        let head = waiting.head.clone();
+        let mut prompt = head.prompt;
+        for attachment in &mut prompt.message.attachments {
+            if let Attachment::Image { data, .. } = attachment {
+                *data = Arc::from(Vec::new());
+            }
+        }
+        Record {
+            key: head.key,
+            order: head.order,
+            conversation: head.conversation,
+            tab: head.tab,
+            thread: head.thread,
+            handed: head.handed,
+            unclear: waiting.delivery.is_unclear(),
+            prompt,
+        }
+    }
+}
+
 /// Writes `waiting` as it stands into `dir`; whether the disk holds it so now.
 pub(super) fn store(dir: Option<&Path>, waiting: &mut Waiting) -> bool {
     let Some(dir) = dir else {
-        waiting.written = true;
+        waiting.disk.wrote();
         return true;
     };
     match write(dir, waiting) {
         Ok(()) => {
-            waiting.written = true;
-            waiting.stale = false;
+            waiting.disk.wrote();
             true
         }
         Err(error) => {
-            waiting.stale = true;
+            waiting.disk.failed();
             ide_core::diag::report("server", format!("a prompt was not kept: {error}"));
-            if !waiting.written {
+            if !waiting.disk.has_file() {
                 let _ = Left::of(waiting).remove(dir);
             }
             false
@@ -39,11 +82,11 @@ pub(super) fn store(dir: Option<&Path>, waiting: &mut Waiting) -> bool {
 /// [`store`] for `waiting`, which never goes again by itself: where the disk takes no new file, it is written over its
 /// old one, as that would send it after a restart. What is cut off there counts as damaged, and so as unclear too.
 pub(super) fn store_unclear(dir: Option<&Path>, waiting: &mut Waiting) {
-    if store(dir, waiting) || !waiting.head.unclear || !waiting.written {
+    if store(dir, waiting) || !waiting.delivery.is_unclear() || !waiting.disk.has_file() {
         return;
     }
     let Some(dir) = dir else { return };
-    let written = serde_json::to_vec_pretty(&bare(&waiting.head))
+    let written = serde_json::to_vec_pretty(&Record::of(waiting))
         .map_err(std::io::Error::other)
         .and_then(|bytes| over(&dir.join(&waiting.file), &bytes));
     if let Err(error) = written {
@@ -71,8 +114,8 @@ impl Left {
         Left {
             file: waiting.file.clone(),
             order: waiting.head.order,
-            damaged: waiting.damaged,
-            images: waiting.damaged || !waiting.head.prompt.message.attachments.is_empty(),
+            damaged: waiting.disk.is_damaged(),
+            images: waiting.disk.is_damaged() || !waiting.head.prompt.message.attachments.is_empty(),
         }
     }
 
@@ -98,7 +141,7 @@ pub(super) fn let_go(dir: &Path, waiting: &Waiting) -> Option<Left> {
     let left = Left::of(waiting);
     let error = left.remove(dir).err()?;
     ide_core::diag::report("server", format!("a prompt let go stays on the disk: {error}"));
-    let goes_again = waiting.stale || (waiting.head.handed.is_none() && !waiting.head.unclear);
+    let goes_again = waiting.disk.is_behind() || (waiting.head.handed.is_none() && !waiting.delivery.is_unclear());
     if goes_again && let Err(error) = over(&dir.join(&waiting.file), b"") {
         ide_core::diag::report("server", format!("nor was it emptied: {error}"));
     }
@@ -140,25 +183,14 @@ fn images_of(dir: &Path, order: u64) -> Vec<PathBuf> {
 
 /// Writes `waiting`, its images first where they are not there yet, so a head on the disk always has them.
 fn write(dir: &Path, waiting: &Waiting) -> std::io::Result<()> {
-    if !waiting.written {
+    if !waiting.disk.has_file() {
         for (at, attachment) in waiting.head.prompt.message.attachments.iter().enumerate() {
             if let Attachment::Image { data, .. } = attachment {
                 ide_core::atomic_write::write(&image_file(dir, waiting.head.order, at), data)?;
             }
         }
     }
-    ide_core::atomic_write::write_json(&dir.join(&waiting.file), &bare(&waiting.head))
-}
-
-/// `head` without the bytes of its images, which have files of their own.
-fn bare(head: &Head) -> Head {
-    let mut bare = head.clone();
-    for attachment in &mut bare.prompt.message.attachments {
-        if let Attachment::Image { data, .. } = attachment {
-            *data = Arc::from(Vec::new());
-        }
-    }
-    bare
+    ide_core::atomic_write::write_json(&dir.join(&waiting.file), &Record::of(waiting))
 }
 
 /// The prompts kept in `dir` in their order, and the highest order a file there has.
@@ -172,8 +204,8 @@ pub(super) fn read_all(dir: &Path) -> std::io::Result<(Vec<Waiting>, u64)> {
 
 /// The prompt kept in `file` with its images; one that is damaged or lacks an image counts as unclear.
 fn read(dir: &Path, file: &Path) -> Option<Waiting> {
-    let head = match ide_core::atomic_write::read_json::<Head>(file) {
-        Ok(Some(head)) => Some(head),
+    let record = match ide_core::atomic_write::read_json::<Record>(file) {
+        Ok(Some(record)) => Some(record),
         Ok(None) if !file.exists() => return None,
         Ok(None) => {
             ide_core::diag::report("server", format!("a waiting prompt is empty: {}", file.display()));
@@ -184,38 +216,56 @@ fn read(dir: &Path, file: &Path) -> Option<Waiting> {
             None
         }
     };
-    let damaged = head.is_none();
-    let mut head = head.or_else(|| unknown(file))?;
-    for (at, attachment) in head.prompt.message.attachments.iter_mut().enumerate() {
+    let disk = match record {
+        Some(_) => OnDisk::Current,
+        None => OnDisk::Damaged,
+    };
+    let Record {
+        key,
+        order,
+        conversation,
+        tab,
+        thread,
+        handed,
+        mut unclear,
+        mut prompt,
+    } = record.or_else(|| unknown(file))?;
+    for (at, attachment) in prompt.message.attachments.iter_mut().enumerate() {
         if let Attachment::Image { data, .. } = attachment {
-            match std::fs::read(image_file(dir, head.order, at)) {
+            match std::fs::read(image_file(dir, order, at)) {
                 Ok(bytes) => *data = Arc::from(bytes),
                 Err(error) => {
                     ide_core::diag::report("server", format!("an image of a waiting prompt was lost: {error}"));
-                    head.unclear = true;
+                    unclear = true;
                 }
             }
         }
     }
     Some(Waiting {
-        bytes: weight(&head.prompt),
-        head,
+        bytes: weight(&prompt),
+        head: Head {
+            key,
+            order,
+            conversation,
+            tab,
+            thread,
+            handed,
+            prompt,
+        },
         file: file.file_name()?.to_str()?.to_owned(),
-        queued: None,
-        asker: None,
-        back: None,
-        told: None,
-        written: true,
-        stale: false,
-        damaged,
+        delivery: match unclear {
+            true => Delivery::Unclear { back: None, told: None },
+            false => Delivery::Resting { asker: None },
+        },
+        disk,
         stray: false,
     })
 }
 
 /// What the name of the damaged `file` tells of its prompt; `None` for a file of something else.
-fn unknown(file: &Path) -> Option<Head> {
+fn unknown(file: &Path) -> Option<Record> {
     let (order, tab, thread) = named(file)?;
-    Some(Head {
+    Some(Record {
         key: format!("damaged-{order}"),
         order,
         conversation: None,

@@ -13,6 +13,7 @@ pub mod fuzzing;
 pub mod packed;
 pub mod path_map;
 pub mod registry;
+pub mod restart;
 mod script;
 pub mod server;
 mod session;

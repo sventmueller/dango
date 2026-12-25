@@ -204,7 +204,7 @@ pub(super) fn at_prompt(view: &TerminalView) -> bool {
     !ivars.field.shown()
         && !view.in_copy_mode()
         && !ivars.keys.has_marked()
-        && ivars.field.try_state(|state| state.phase == Phase::Input) == Some(true)
+        && ivars.field.try_state(|state| matches!(state.phase(), Phase::Input(_))) == Some(true)
 }
 
 /// The line typed at the prompt while the terminal suggests there.
@@ -224,7 +224,7 @@ impl TerminalView {
         ivars.raw.suggest(self);
         let typed = self.with_session(|session| session.typed_line()).flatten();
         let shown = self.field_shown();
-        let phase = ivars.field.with_state(|state| state.phase);
+        let phase = ivars.field.with_state(|state| state.phase());
         format!(
             "{:?} (phase {phase:?}, own {}, field {shown}, typed {:?})",
             ivars.raw.ghost().as_ref().map(|ghost| ghost.shown.clone()),

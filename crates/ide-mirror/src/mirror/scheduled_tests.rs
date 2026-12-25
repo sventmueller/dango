@@ -4,7 +4,6 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use ide_core::LockIgnoringPoison;
 use ide_core::testing::{Deterministic, deterministic};
 
 use crate::copy::prepare;
@@ -45,9 +44,7 @@ fn run(cx: &Deterministic) {
         });
     }
     cx.settle();
-    let control = mirror.inner.control.lock_ignoring_poison();
-    assert!(!control.running && !control.again, "seed {}", cx.seed());
-    drop(control);
+    assert!(!mirror.inner.control().is_running(), "seed {}", cx.seed());
     for n in 0..TRIGGERS.len() {
         let copied = std::fs::read_to_string(root.join(format!("f{n}.txt")));
         assert_eq!(copied.ok(), Some(format!("{n}\n")), "f{n}.txt with seed {}", cx.seed());

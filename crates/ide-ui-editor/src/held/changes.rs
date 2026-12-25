@@ -8,6 +8,9 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSPopover};
 use splat_i18n::t;
 
+mod comparing;
+pub(crate) use comparing::{Comparing, Request};
+
 /// What an editor knows about its file's last commit, its index and where its text differs.
 #[derive(Default)]
 pub(crate) struct Marks {
@@ -22,26 +25,13 @@ pub(crate) struct Marks {
     pub(crate) revision: Option<Revision>,
     /// The edits since `revision`, whose lines are stale until the next comparison.
     pub(crate) since: Option<Since>,
-    /// The edits since the text the running comparison looks at.
-    pub(crate) following: Option<Since>,
-    /// Counts questions, so that the answer to an older one is dropped.
-    pub(crate) asked: u64,
-    pub(crate) running: Option<Request>,
-    pub(crate) pending: Option<Request>,
+    pub(crate) comparing: Comparing,
     pub(crate) popover: Option<Retained<NSPopover>>,
     /// The hunk the popover shows.
     pub(crate) shown: Option<Shown>,
 }
 
 impl Marks {
-    /// The running comparison ends unseen, as its editor has no window; it runs again with the next one asked for.
-    pub(crate) fn set_aside(&mut self) {
-        if let Some(running) = self.running.take() {
-            self.pending = Some(self.pending.map_or(running, |pending| pending.max(running)));
-        }
-        self.following = None;
-    }
-
     /// The text the hunks compare with.
     pub(crate) fn base(&self) -> Option<&ide_document::Text> {
         match (&self.index, &self.head) {
@@ -118,13 +108,6 @@ impl Marked {
             (Stage::Staged, _) => t("Geändert und vorgemerkt"),
         }
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Request {
-    Compare,
-    Reload,
-    Force,
 }
 
 /// The file in the last commit, as the marks compare against it.

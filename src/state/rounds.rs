@@ -13,10 +13,16 @@ pub(crate) struct Rounds {
     /// Counts the requests for a round, so that a burst of changes makes one.
     asked: u64,
     reading: Reading<Source>,
-    /// What a round decided is being written, which nothing gives up halfway.
-    writing: bool,
-    /// A round was asked for while one ran.
-    due: bool,
+    writing: Writing,
+}
+
+/// Whether what a round decided is being written, which nothing gives up halfway.
+#[derive(Default, PartialEq, Eq)]
+enum Writing {
+    #[default]
+    Nothing,
+    /// It is, and `again` once another round was asked for since this one began.
+    Runs { again: bool },
 }
 
 /// How a round ended.
@@ -44,8 +50,8 @@ impl Rounds {
     pub(crate) fn begin(&mut self, source: Source) -> Option<Ticket<Source>> {
         self.reading.point_at(source);
         self.reading.source().as_ref()?;
-        if self.writing {
-            self.due = true;
+        if let Writing::Runs { again } = &mut self.writing {
+            *again = true;
             return None;
         }
         self.reading.begin()
@@ -58,17 +64,16 @@ impl Rounds {
         let Ended::Current { again } = self.reading.end(ticket) else {
             return false;
         };
-        self.due |= again;
-        self.writing = true;
+        self.writing = Writing::Runs { again };
         true
     }
 
     /// The round `ticket`, which counted, is over, while `source` is what is synced now.
     pub(crate) fn over(&mut self, ticket: &Ticket<Source>, source: &Source) -> Over {
-        self.writing = false;
+        let written = std::mem::take(&mut self.writing);
         Over {
             counts: ticket.source() == source,
-            again: std::mem::take(&mut self.due),
+            again: written == Writing::Runs { again: true },
         }
     }
 }

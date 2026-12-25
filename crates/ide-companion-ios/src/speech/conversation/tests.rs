@@ -406,6 +406,38 @@ fn an_answer_asked_for_too_early_comes_after_the_running_one() {
 }
 
 #[test]
+fn a_cut_answer_stays_cut_until_it_ends_and_a_refused_one_leaves_the_next_alone() {
+    let mut scene = Scene::begun();
+    scene.says("a", "Was ist neu?");
+    scene.says("b", "Stopp!");
+    let refused = scene.hears(error(true, "conversation_already_has_active_response"));
+    assert!(refused.is_empty());
+    assert!(scene.speaks("answer").is_empty(), "the cut one still runs");
+    assert_eq!(scene.hears(error(true, "odd")), ["Listening"], "it does not come");
+    assert_eq!(scene.speaks("next"), ["Speaking"]);
+}
+
+#[test]
+fn a_round_that_reads_and_acts_is_spoken_about_without_a_tone() {
+    for read_first in [true, false] {
+        let mut scene = Scene::begun();
+        scene.says("a", "Was ist neu?");
+        scene.hears(done(vec![call("c1", "overview"), call("c2", "stop")]));
+        let read = || Outcome::result(json!({}));
+        let acted = || super::super::tools::sent(Ok::<_, String>("cmd".into()));
+        let last = if read_first {
+            scene.answers("c1", read());
+            scene.answers("c2", acted())
+        } else {
+            scene.answers("c2", acted());
+            scene.answers("c1", read())
+        };
+        assert_eq!(last.last().map(String::as_str), Some(CREATE), "{last:?}");
+        assert!(scene.loud.told().is_empty());
+    }
+}
+
+#[test]
 fn a_refused_key_is_told_apart_from_a_broken_connection() {
     let mut scene = Scene::begun();
     scene.conversation.lost("HTTP 401");

@@ -11,9 +11,9 @@ use splat_i18n::t;
 
 use super::super::frames::Said;
 use super::super::keys::BarKey;
+use super::super::reaching::Way;
 use super::super::screen::Screen;
 use super::LiveController;
-use super::way::Way;
 use crate::appearance::ns;
 use crate::write_sheet;
 
@@ -24,7 +24,7 @@ impl LiveController {
     /// Asks for a text and sends it.
     pub(super) fn write(&self) {
         let ivars = self.ivars();
-        if !matches!(ivars.way.get(), Way::Live | Way::Lines) {
+        if !matches!(self.way(), Way::Live | Way::Lines) {
             return;
         }
         let key = draft_key(&ivars.session);
@@ -57,7 +57,7 @@ impl LiveController {
         let ivars = self.ivars();
         let key = draft_key(&ivars.session);
         let Some(canvas) = self.canvas() else { return };
-        if ivars.way.get() == Way::Live {
+        if self.way() == Way::Live {
             let modes = canvas.screen(Screen::modes);
             self.say(Said::Input(ide_keys::encode_paste(&text, &modes)));
             keep(&key, "");

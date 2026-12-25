@@ -4,7 +4,7 @@
 //! title, back and forward list and scroll position, and builds the web view again once it shows or is asked to do
 //! something, loading the page anew.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::time::{Duration, Instant};
 
 use objc2::rc::{Retained, Weak};
@@ -19,6 +19,8 @@ use ide_browser::address::{self, Address};
 use ide_ui_common::util::{activate, guarded, ns};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+mod stay;
+use stay::{Scroll, Stay};
 
 /// How long a tab stays out of view before its web view goes.
 const DISCARD_AFTER: Duration = Duration::from_secs(30 * 60);
@@ -30,14 +32,7 @@ const PROBE: &str = include_str!("discard_probe.js");
 /// What a tab keeps to let its web view go and build it again.
 #[derive(Default)]
 pub(super) struct Discard {
-    /// Since when the tab is out of view, as it last looked.
-    away_since: Cell<Option<Instant>>,
-    /// What the page showed when its web view went.
-    saved: RefCell<Option<Saved>>,
-    /// Where to scroll once the page built again loaded.
-    scroll: Cell<Option<(f64, f64)>>,
-    /// A look into the page is under way.
-    probing: Cell<bool>,
+    stay: RefCell<Stay<Saved>>,
     timer: RefCell<Option<Retained<NSTimer>>>,
 }
 
@@ -49,6 +44,7 @@ impl Drop for Discard {
     }
 }
 
+/// What the page showed when its web view went.
 struct Saved {
     state: web::State,
     /// WebKit's record of the back and forward list and the scroll positions.
@@ -104,8 +100,8 @@ impl BrowserView {
         if let Some(web) = self.live_web() {
             return Some(web::state(&web));
         }
-        let saved = self.ivars().discard.saved.borrow();
-        saved.as_ref().map(|saved| web::State {
+        let stay = self.ivars().discard.stay.borrow();
+        stay.page().map(|saved| web::State {
             loading: false,
             ..saved.state.clone()
         })
@@ -156,24 +152,21 @@ impl BrowserView {
     pub(crate) fn look_after(&self, after: Duration) {
         let discard = &self.ivars().discard;
         let Some(web) = self.live_web() else { return };
-        if on_screen(self) {
-            discard.away_since.set(None);
+        let in_view = on_screen(self);
+        let due = discard.stay.borrow_mut().looked(in_view, Instant::now(), after);
+        if !due || self.ivars().failure.borrow().is_some() {
             return;
         }
-        let since = discard.away_since.get().unwrap_or_else(Instant::now);
-        discard.away_since.set(Some(since));
-        if since.elapsed() < after || discard.probing.get() || self.ivars().failure.borrow().is_some() {
-            return;
-        }
-        discard.probing.set(true);
+        discard.stay.borrow_mut().probe();
         let weak = Weak::from(self);
         let handler = block2::RcBlock::new(move |result: *mut AnyObject, _error: *mut NSError| {
             guarded((), || {
                 let Some(view) = weak.load() else { return };
-                view.ivars().discard.probing.set(false);
+                let counts = view.ivars().discard.stay.borrow_mut().answered();
                 // SAFETY: WebKit hands over the script's result, or nil, valid for the duration of the call.
                 let scroll = unsafe { result.as_ref() }.and_then(scroll_of);
                 if let Some(scroll) = scroll
+                    && counts
                     && !on_screen(&view)
                 {
                     view.discard(scroll);
@@ -194,7 +187,7 @@ impl BrowserView {
     }
 
     /// Lets the web view go, keeping what builds it again, which happens once the tab shows.
-    fn discard(&self, scroll: (f64, f64)) {
+    fn discard(&self, scroll: Scroll) {
         let Some(parts) = self.ivars().parts.get() else { return };
         let Some(web) = parts.web.borrow_mut().take() else {
             return;
@@ -207,8 +200,11 @@ impl BrowserView {
         unsafe { web.stopLoading() };
         web.removeFromSuperview();
         drop(web);
-        self.ivars().discard.scroll.set(Some(scroll));
-        *self.ivars().discard.saved.borrow_mut() = Some(Saved { state, interaction });
+        self.ivars()
+            .discard
+            .stay
+            .borrow_mut()
+            .let_go(Saved { state, interaction }, scroll);
         let weak = Weak::from(self);
         ide_ui_common::panel::when_first_shown(self, move || {
             if let Some(view) = weak.load() {
@@ -233,9 +229,7 @@ impl BrowserView {
         ]);
         self.attach_web(&web);
         *parts.web.borrow_mut() = Some(web.clone());
-        let discard = &self.ivars().discard;
-        discard.away_since.set(None);
-        let saved = discard.saved.borrow_mut().take();
+        let saved = self.ivars().discard.stay.borrow_mut().come_back();
         let Some(Saved { state, interaction }) = saved else {
             return web;
         };
@@ -255,9 +249,8 @@ impl BrowserView {
 
     /// A page finished loading: one built again returns to where it was scrolled.
     pub(super) fn loaded(&self) {
-        let Some((x, y)) = self.ivars().discard.scroll.take() else {
-            return;
-        };
+        let scroll = self.ivars().discard.stay.borrow_mut().loaded();
+        let Some((x, y)) = scroll else { return };
         let Some(web) = self.live_web() else { return };
         let script = format!("window.scrollTo({x}, {y})");
         // SAFETY: A script of two numbers in the main frame, without a completion handler.
@@ -266,7 +259,7 @@ impl BrowserView {
 }
 
 /// The scroll position in the probe's answer `[x, y]`; none where the page may not go.
-fn scroll_of(result: &AnyObject) -> Option<(f64, f64)> {
+fn scroll_of(result: &AnyObject) -> Option<Scroll> {
     let pair = result.downcast_ref::<NSArray>()?;
     let number = |index: usize| {
         pair.objectAtIndex(index)

@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use ide_core::main_soon;
-use ide_mirror::{Hold, Mirror, Report};
+use ide_mirror::{Hold, Identity, Mirror, Report};
 use ide_remote::{Connection, Target};
 use ide_ui_common::alert::{Alert, Role};
 use objc2::MainThreadOnly;
@@ -62,7 +62,7 @@ fn reported(token: &str, report: Report) {
                 &[&shortened(&names)],
             ),
         ),
-        Report::IdentityChanged { was, now } => ask_identity(&remote, &account, &was.to_string(), &now.to_string()),
+        Report::IdentityChanged { was, now } => ask_identity(&remote, &account, &was, now),
         Report::RunsThere(_) => events_host().runs_there_changed(&remote),
         Report::Failed(reason) => ide_core::diag::report("a remote workspace's copy", reason),
     }
@@ -133,7 +133,7 @@ pub(crate) fn ask_run_there(remote: &Rc<Remote>) {
 }
 
 /// Asks whether the copy follows the server or folder the connection reaches now (E209).
-fn ask_identity(remote: &Rc<Remote>, account: &str, was: &str, now: &str) {
+fn ask_identity(remote: &Rc<Remote>, account: &str, was: &Identity, now: Identity) {
     let Some(window) = windows_host().window_of(&remote.base) else {
         return;
     };
@@ -145,13 +145,15 @@ fn ask_identity(remote: &Rc<Remote>, account: &str, was: &str, now: &str) {
     .warning()
     .informative(&tf(
         "Vorher {}, jetzt {}. Die Kopie wird verworfen und neu angelegt.",
-        &[was, now],
+        &[&was.to_string(), &now.to_string()],
     ))
     .button(t("Neu kopieren"), Role::Plain)
     .button(t("Abbrechen"), Role::CancelOnEscape)
     .sheet(&window, move |response| {
         if ide_ui_common::alert::first(response) {
-            mirror.accept_identity();
+            mirror.accept_identity(&now);
+        } else {
+            mirror.decline_identity();
         }
     });
 }

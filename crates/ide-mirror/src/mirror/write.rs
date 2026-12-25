@@ -270,7 +270,7 @@ impl Inner {
 
     /// How `stat` speaks there, once the connection is open and the copy follows its server.
     pub(super) fn ready(&self) -> io::Result<Flavour> {
-        if self.control.lock_ignoring_poison().closed {
+        if self.control().is_closed() {
             return Err(io::Error::new(io::ErrorKind::NotConnected, "the connection is closed"));
         }
         self.load();

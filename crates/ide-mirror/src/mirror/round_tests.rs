@@ -292,9 +292,48 @@ fn another_server_or_folder_asks_before_the_copy_follows() {
     );
     assert!(bench.copy("b.rs").is_none(), "nothing happens until the user answers");
     assert!(bench.sync(Trigger::Focus).is_empty());
-    bench.mirror.accept_identity();
+    bench.mirror.accept_identity(now);
     bench.mirror.wait();
     assert!(bench.copy("b.rs").is_some());
+}
+
+#[test]
+fn back_at_its_own_server_the_copy_goes_on_without_an_answer() {
+    let bench = Bench::new("mirror-identity-back");
+    bench.write("a.rs", "a\n");
+    bench.sync(Trigger::Connected);
+    let elsewhere = |host: &str| *bench.local.host.lock_ignoring_poison() = host.into();
+    elsewhere("me@elsewhere:22");
+    bench.sync(Trigger::Connected);
+    bench.mirror.decline_identity();
+    bench.write("b.rs", "b\n");
+    elsewhere("me@localhost:22");
+    bench.sync(Trigger::Connected);
+    assert!(bench.copy("b.rs").is_some());
+    elsewhere("me@elsewhere:22");
+    let reports = bench.sync(Trigger::Connected);
+    assert!(
+        matches!(reports.as_slice(), [Report::IdentityChanged { .. }]),
+        "it asks again: {reports:?}"
+    );
+}
+
+#[test]
+fn a_yes_to_running_programs_does_not_reach_the_server_that_took_the_old_ones_place() {
+    let bench = Bench::new("mirror-yes-elsewhere");
+    bench.write("a.rs", "a\n");
+    bench.sync(Trigger::Connected);
+    bench.mirror.close();
+    bench.mirror.allow_running();
+    *bench.local.host.lock_ignoring_poison() = "me@elsewhere:22".into();
+    let reports = bench.sync(Trigger::Connected);
+    let Some(Report::IdentityChanged { now, .. }) = reports.last() else {
+        panic!("{reports:?}");
+    };
+    assert_ne!(bench.mirror.runs_there(), Some(true));
+    bench.mirror.accept_identity(now);
+    bench.mirror.wait();
+    assert_eq!(bench.mirror.runs_there(), Some(false));
 }
 
 #[test]

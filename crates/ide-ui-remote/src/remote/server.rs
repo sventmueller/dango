@@ -214,7 +214,7 @@ impl Remote {
                 match result {
                     Ok(()) => {
                         remote.server.borrow_mut().server = None;
-                        remote.restart_due.set(false);
+                        remote.restart.borrow_mut().over();
                         set_declined(&remote.target().account(), true);
                         events_host().server_removed(&remote.target().account());
                     }
@@ -263,8 +263,8 @@ impl Remote {
             return self.wait_until_idle();
         };
         if installed.is_none_or(|installed| installed == running.version) {
-            self.restart_due.set(false);
-        } else if running.idle() || self.restart_due.get() {
+            self.restart.borrow_mut().over();
+        } else if running.idle() || self.restart.borrow().waits() {
             self.restart_when_idle();
         } else {
             self.ask_restart(&running);
@@ -289,7 +289,7 @@ impl Remote {
             if !ide_ui_common::alert::first(response) {
                 remote.restart_server(true);
             } else {
-                remote.restart_due.set(true);
+                remote.restart.borrow_mut().wait();
                 remote.wait_until_idle();
             }
         });
@@ -298,19 +298,21 @@ impl Remote {
     /// Looks again after a while whether the server there is free to restart, as long as the user waits for it, also
     /// over an end of the connection.
     fn wait_until_idle(&self) {
-        if !self.restart_due.get() || self.restart_look.replace(true) {
+        let Some(look) = self.restart.borrow_mut().plan_look() else {
             return;
-        }
+        };
         let token = self.token.clone();
         ide_core::main_after(POLL, move || {
             let Some(remote) = remotes_host().by_token(&token) else {
                 return;
             };
-            remote.restart_look.set(false);
-            if remote.state() != ide_remote::State::Connected {
-                remote.wait_until_idle();
-            } else if remote.restart_due.get() {
+            if !remote.restart.borrow_mut().look_due(look) {
+                return;
+            }
+            if remote.state() == ide_remote::State::Connected {
                 remote.look_at_running();
+            } else {
+                remote.wait_until_idle();
             }
         });
     }
@@ -333,13 +335,14 @@ impl Remote {
     fn idle_restarted(self: &Rc<Self>, result: Result<IdleRestart, Failed>) {
         match result {
             Ok(IdleRestart::Restarted) => {
-                self.restart_due.set(false);
+                self.restart.borrow_mut().over();
                 events_host().resume(self);
             }
-            Ok(IdleRestart::Busy(_)) if self.restart_due.get() => self.wait_until_idle(),
+            Ok(IdleRestart::Busy(_)) if self.restart.borrow().waits() => self.wait_until_idle(),
             Ok(IdleRestart::Busy(running)) => self.ask_restart(&running),
             Err(Failed::CannotRun) => {
-                let waited = self.restart_due.replace(false);
+                let waited = self.restart.borrow().waits();
+                self.restart.borrow_mut().over();
                 self.not_restarted(waited, if waited { "" } else { "it cannot run" });
             }
             Err(Failed::Other(why)) => {
@@ -352,7 +355,7 @@ impl Remote {
     /// Restarts the server there with the program installed now; `asked` when the user chose it, who then hears of a
     /// failure.
     fn restart_server(self: &Rc<Self>, asked: bool) {
-        self.restart_due.set(false);
+        self.restart.borrow_mut().over();
         let connection = self.connection();
         let token = self.token.clone();
         ide_core::thread::detach_or_run("restarting the server there", move || {
@@ -444,22 +447,23 @@ mod tests {
         let remote = &bench.remote;
         let failed = || Failed::Other("the connection ended".into());
         remote.running_found(Err(failed()));
-        assert!(!remote.restart_look.get(), "nobody waits for it");
+        assert!(!remote.restart.borrow().waits(), "nobody waits for it");
         for fail in [
             (|remote, failed| remote.running_found(Err(failed))) as fn(&Rc<Remote>, Failed),
             |remote, _| remote.running_found(Ok(None)),
             |remote, failed| remote.idle_restarted(Err(failed)),
         ] {
-            remote.restart_due.set(true);
-            remote.restart_look.set(false);
+            remote.restart.borrow_mut().over();
+            remote.restart.borrow_mut().wait();
             fail(remote, failed());
-            assert!(remote.restart_due.get() && remote.restart_look.get(), "it looks again");
+            let mut restart = remote.restart.borrow_mut();
+            assert!(restart.waits() && restart.plan_look().is_none(), "it looks again");
         }
         remote.idle_restarted(Err(Failed::CannotRun));
-        assert!(!remote.restart_due.get(), "that does not pass");
-        remote.restart_due.set(true);
+        assert!(!remote.restart.borrow().waits(), "that does not pass");
+        remote.restart.borrow_mut().wait();
         remote.idle_restarted(Ok(IdleRestart::Restarted));
-        assert!(!remote.restart_due.get());
+        assert!(!remote.restart.borrow().waits());
     }
 
     #[test]

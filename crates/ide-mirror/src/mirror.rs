@@ -2,7 +2,7 @@
 //! server may have changed (saving, an agent's tool, the end of a terminal command, a Git command, the window coming
 //! to the front; never on a timer), and a trigger during a round makes one more round after it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -14,10 +14,12 @@ use crate::Transport;
 use crate::channel::Channel;
 use crate::list::Stat;
 use crate::manifest::{Identity, Manifest};
-use crate::scripts::{Flavour, Listing};
+use crate::scripts::Listing;
 use crate::select::Budget;
+use control::Control;
 use touched::Touched;
 
+mod control;
 mod git;
 mod round;
 mod tools;
@@ -115,37 +117,6 @@ struct Inner {
     refused: Mutex<BTreeMap<String, Stat>>,
 }
 
-#[derive(Default)]
-struct Control {
-    running: bool,
-    again: bool,
-    paused: bool,
-    closed: bool,
-    allow_deletions: bool,
-    /// How to list, where a test chose it; otherwise `Listing::Git` once programs may run there.
-    listing: Option<Listing>,
-    /// Whether programs may run there, `None` until the probe knows who the server is.
-    runs_there: Option<bool>,
-    /// The user's yes, kept until the probe knows the identity it is for.
-    allow_running: bool,
-    probed: Option<Probed>,
-    /// Paths of the copy that someone else changed, to be set right.
-    repair: BTreeSet<String>,
-    /// The new identity the user is asked about.
-    asked_identity: Option<Identity>,
-    /// The identity the user confirmed, from which the next round starts the copy anew.
-    anew: Option<Identity>,
-    /// What was reported last, so the same report does not come with every round.
-    reported: Vec<Report>,
-}
-
-/// What the probe found there.
-#[derive(Debug, Clone)]
-struct Probed {
-    flavour: Flavour,
-    platform: Platform,
-}
-
 /// The system and processor there, as `uname -s` and `uname -m` name them, such as `Linux` and `x86_64`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Platform {
@@ -217,10 +188,7 @@ impl Mirror {
                 report,
                 start_rounds,
                 manifest: Mutex::new(Manifest::default()),
-                control: Mutex::new(Control {
-                    closed: true,
-                    ..Control::default()
-                }),
+                control: Mutex::default(),
                 writing: Mutex::new(()),
                 touched: Mutex::default(),
                 refused: Mutex::default(),
@@ -235,43 +203,33 @@ impl Mirror {
 
     /// Lists the files there from now on as `listing` says, whatever the user answered (E209); for tests.
     pub fn set_listing(&self, listing: Listing) {
-        self.inner.control.lock_ignoring_poison().listing = Some(listing);
+        self.inner.control().listing = Some(listing);
     }
 
     /// The system and processor there, once the connection looked at the machine.
     pub fn platform(&self) -> Option<Platform> {
-        let control = self.inner.control.lock_ignoring_poison();
-        control.probed.as_ref().map(|probed| probed.platform.clone())
+        let control = self.inner.control();
+        control.probed().map(|probed| probed.platform.clone())
     }
 
     /// Whether the user let the workspace run programs there, Git first (E209): `None` until the connection said who
     /// the server is, as the answer belongs to that identity.
     pub fn runs_there(&self) -> Option<bool> {
-        self.inner.control.lock_ignoring_poison().runs_there
+        self.inner.control().runs_there()
     }
 
     /// The user lets the workspace run programs there from now on, for the identity the connection reaches; the
     /// answer is kept beside the copy and the listing becomes Git's.
     pub fn allow_running(&self) {
-        {
-            let mut control = self.inner.control.lock_ignoring_poison();
-            control.allow_running = true;
-            if control.runs_there.is_some() {
-                control.runs_there = Some(true);
-            }
-        }
+        self.inner.control().allow_running();
         self.start();
     }
 
     /// The files there may have changed: a round starts, or one more after the one that runs. None starts before the
     /// first `Trigger::Connected`, nor after `close` until the next.
     pub fn sync(&self, trigger: Trigger) {
-        {
-            let mut control = self.inner.control.lock_ignoring_poison();
-            if trigger == Trigger::Connected {
-                control.closed = false;
-                control.probed = None;
-            }
+        if trigger == Trigger::Connected {
+            self.inner.control().open();
         }
         self.start();
     }
@@ -285,25 +243,27 @@ impl Mirror {
 
     /// Waits until no round runs.
     pub fn wait(&self) {
-        while self.inner.control.lock_ignoring_poison().running {
+        while self.inner.control().is_running() {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
     }
 
     /// The user confirmed that the files gone there go from the copy too (`Hold::Deletions`).
     pub fn allow_deletions(&self) {
-        self.inner.control.lock_ignoring_poison().allow_deletions = true;
+        self.inner.control().allow_deletions = true;
         self.start();
     }
 
-    /// The user confirmed the new server or folder (`Report::IdentityChanged`): the copy starts anew from it.
-    pub fn accept_identity(&self) {
-        {
-            let mut control = self.inner.control.lock_ignoring_poison();
-            control.paused = false;
-            control.anew = control.asked_identity.take();
-        }
+    /// The user confirmed `now`, the new server or folder of [`Report::IdentityChanged`]: the copy starts anew from it.
+    pub fn accept_identity(&self, now: &Identity) {
+        self.inner.control().accept(now);
         self.start();
+    }
+
+    /// The user does not want the copy to follow the new server or folder: it stays as it is, and the next connection
+    /// that reaches another one than the copy is of asks again.
+    pub fn decline_identity(&self) {
+        self.inner.control().forget_question();
     }
 
     /// Someone else changed `paths` in the copy, as the file system watcher saw: they are set right from the server.
@@ -323,7 +283,7 @@ impl Mirror {
                 .any(|path| round::differs_here(&self.inner.root, path, &manifest))
         };
         if differs {
-            self.inner.control.lock_ignoring_poison().repair.extend(rel);
+            self.inner.control().repair.extend(rel);
             self.start();
         }
     }
@@ -363,30 +323,18 @@ impl Mirror {
 
     /// The connection closed: the shells end, and no round starts until it opens again.
     pub fn close(&self) {
-        {
-            let mut control = self.inner.control.lock_ignoring_poison();
-            control.closed = true;
-            control.probed = None;
-        }
+        self.inner.control().close();
         self.inner.short.close();
         self.inner.long.close();
     }
 
     fn start(&self) {
-        {
-            let mut control = self.inner.control.lock_ignoring_poison();
-            if control.paused || control.closed {
-                return;
-            }
-            if control.running {
-                control.again = true;
-                return;
-            }
-            control.running = true;
+        if !self.inner.control().begin() {
+            return;
         }
         let inner = self.inner.clone();
         if let Err(error) = (self.inner.start_rounds)(Box::new(move || inner.rounds())) {
-            self.inner.control.lock_ignoring_poison().running = false;
+            self.inner.control().unstarted();
             ide_core::diag::report("starting a round of a remote copy", error);
         }
     }
@@ -416,15 +364,14 @@ impl Inner {
             {
                 panicked("telling of a failed round", &*panic);
             }
-            let mut control = self.control.lock_ignoring_poison();
-            if control.again && !control.paused && !control.closed {
-                control.again = false;
-                continue;
+            if !self.control().end() {
+                return;
             }
-            control.again = false;
-            control.running = false;
-            return;
         }
+    }
+
+    fn control(&self) -> MutexGuard<'_, Control> {
+        self.control.lock_ignoring_poison()
     }
 
     /// Waits until no one else writes into the copy.
@@ -438,15 +385,8 @@ impl Inner {
 
     /// Tells `report` unless it is what the last report of its kind said.
     fn tell(&self, report: Report) {
-        let repeated = {
-            let mut control = self.control.lock_ignoring_poison();
-            let kind = std::mem::discriminant(&report);
-            let same = control.reported.contains(&report);
-            control.reported.retain(|old| std::mem::discriminant(old) != kind);
-            control.reported.push(report.clone());
-            same && !matches!(report, Report::Synced { .. })
-        };
-        if !repeated {
+        let is_news = self.control().is_news(&report);
+        if is_news {
             (self.report)(report);
         }
     }

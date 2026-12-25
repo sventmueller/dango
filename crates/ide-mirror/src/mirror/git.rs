@@ -9,7 +9,6 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ide_core::LockIgnoringPoison;
 use ide_git::{Job, Ran, Server};
 
 use super::{Inner, Mirror, Trigger};
@@ -43,7 +42,7 @@ impl Server for There {
     fn run(&self, job: &Job<'_>) -> io::Result<Ran> {
         let inner = &self.mirror.inner;
         inner.ready()?;
-        if inner.control.lock_ignoring_poison().runs_there != Some(true) {
+        if inner.control().runs_there() != Some(true) {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "the user has not let this workspace run programs on its server",

@@ -23,11 +23,11 @@ use splat_i18n::t;
 
 use self::header::Header;
 pub(crate) use self::header::Place;
-use self::way::Way;
 use super::bar::{Bar, Layout, Pressed};
 use super::canvas::{Canvas, Typed, whole};
 use super::frames::{Front, Said};
 use super::keys::{self, BarKey};
+use super::reaching::{Reaching, Way};
 use super::stream::Stream;
 use crate::appearance::{guarded, ns};
 use crate::view_kit::activate;
@@ -68,17 +68,7 @@ pub(crate) struct Ivars {
     demo: bool,
     parts: OnceCell<Parts>,
     stream: RefCell<Option<Stream>>,
-    way: Cell<Way>,
-    /// The terminal is reached for or shown, until nobody looks any more.
-    begun: Cell<bool>,
-    /// Counts the connections, so one given up is not heard any more.
-    round: Cell<u64>,
-    /// How often in a row no connection came about.
-    tries: Cell<u32>,
-    /// Whether this iPhone is paired with the terminal's server, as far as it is known.
-    paired: Cell<bool>,
-    /// Why neither way leads to the terminal now.
-    lost: RefCell<Option<String>>,
+    reaching: RefCell<Reaching>,
     lines: Lines,
     front: RefCell<Front>,
     /// The command the list of sessions names, which says more than the name of the program in front.
@@ -87,8 +77,6 @@ pub(crate) struct Ivars {
     control: Cell<bool>,
     /// The screen shows, and the app is in front.
     visible: Cell<bool>,
-    /// Something of the terminal showed already.
-    shown: Cell<bool>,
     room: Cell<Option<(u16, u16)>>,
     /// The end stays in view.
     following: Cell<bool>,
@@ -193,18 +181,12 @@ impl LiveController {
             demo,
             parts: OnceCell::new(),
             stream: RefCell::new(None),
-            way: Cell::new(Way::Joining),
-            begun: Cell::new(false),
-            round: Cell::new(0),
-            tries: Cell::new(0),
-            paired: Cell::new(true),
-            lost: RefCell::new(None),
+            reaching: RefCell::new(Reaching::new()),
             lines: Lines::default(),
             front: RefCell::default(),
             command: RefCell::default(),
             control: Cell::new(false),
             visible: Cell::new(false),
-            shown: Cell::new(false),
             room: Cell::new(None),
             following: Cell::new(true),
             moving: Cell::new(false),
@@ -304,6 +286,10 @@ impl LiveController {
         });
     }
 
+    fn way(&self) -> Way {
+        self.ivars().reaching.borrow().way()
+    }
+
     fn canvas(&self) -> Option<&Canvas> {
         self.ivars().parts.get().map(|parts| &*parts.canvas)
     }
@@ -318,7 +304,7 @@ impl LiveController {
             if let Some((columns, rows)) = room {
                 self.say(Said::Size(columns, rows));
             }
-            if self.ivars().way.get() == Way::Lines || self.ivars().demo {
+            if self.way() == Way::Lines || self.ivars().demo {
                 self.show_lines();
             }
         }
@@ -331,7 +317,7 @@ impl LiveController {
     fn arrange(&self) {
         let ivars = self.ivars();
         let Some(parts) = ivars.parts.get() else { return };
-        let layout = match ivars.way.get() {
+        let layout = match self.way() {
             Way::Lines if self.takes_keys() => Layout::Commands,
             Way::Lines => Layout::Interrupt,
             _ if parts.canvas.isFirstResponder() => Layout::Typing,
@@ -343,14 +329,14 @@ impl LiveController {
         parts
             .bar
             .root
-            .setHidden(ivars.way.get() == Way::Ended || parts.canvas.isHidden());
+            .setHidden(self.way() == Way::Ended || parts.canvas.isHidden());
         drop(front);
         self.name(&parts.header);
     }
 
     /// Whether swipes go to the program.
     fn scrolls_itself(&self) -> bool {
-        self.ivars().way.get() == Way::Live
+        self.way() == Way::Live
             && self
                 .canvas()
                 .is_some_and(|canvas| canvas.screen(|s| s.scrolls_itself()))
@@ -412,14 +398,14 @@ impl LiveController {
     /// A tap brings the keyboard, and with it there clicks where the program reads the mouse.
     fn tap(&self, tap: &UIGestureRecognizer) {
         let Some(canvas) = self.canvas() else { return };
-        match self.ivars().way.get() {
+        match self.way() {
             Way::Lines => self.write(),
             Way::Live if canvas.isFirstResponder() => {
                 let (line, column) = canvas.at(tap.locationInView(Some(canvas)));
                 self.input(canvas.screen(|screen| screen.click(line, column)));
             }
             Way::Live => self.type_here(true),
-            Way::Joining | Way::Ended => {}
+            Way::Away | Way::Joining | Way::Ended => {}
         }
     }
 
@@ -443,7 +429,7 @@ impl LiveController {
                 let typing = self.canvas().is_some_and(|canvas| canvas.isFirstResponder());
                 self.type_here(!typing);
             }
-            Pressed::Key(key) if self.ivars().way.get() == Way::Lines => self.command(key),
+            Pressed::Key(key) if self.way() == Way::Lines => self.command(key),
             Pressed::Key(BarKey::Control) => self.hold(!self.ivars().control.get()),
             Pressed::Key(key) => self.typed(&Typed::Key(key)),
         }
@@ -482,7 +468,7 @@ impl LiveController {
 
     /// Tells the server, while the terminal streams.
     fn say(&self, said: Said) {
-        if self.ivars().way.get() == Way::Live
+        if self.way() == Way::Live
             && let Some(stream) = &*self.ivars().stream.borrow()
         {
             stream.say(said);

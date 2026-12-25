@@ -304,6 +304,68 @@ fn suspending_a_search_cancels_it_and_drops_batches_still_in_flight() {
 }
 
 #[test]
+fn a_search_suspended_before_its_end_goes_on_for_the_same_options() {
+    let mut model = Model::new("/p".into());
+    assert_eq!(model.suspend(), None, "nothing runs");
+    let generation = searching(&mut model, "a");
+    model.spawned(Cancel::new(), true);
+    model.take(generation, vec![found("/p/a.rs", &[(1, 1)])], None);
+    let refresh = model.suspend().expect("the search ran");
+    assert!(model.searching() && !model.running() && !model.can_replace_all());
+    assert_eq!(model.suspend(), None, "it is suspended already");
+    let same = model.changed();
+    assert_eq!(model.start(same, &query("a")), Started::Nothing);
+    assert!(model.refresh(refresh, &query("a")).is_some());
+    assert!(model.running());
+}
+
+#[test]
+fn a_search_that_could_not_start_leaves_nothing_running_and_can_be_repeated() {
+    let mut model = Model::new("/p".into());
+    searching(&mut model, "a");
+    model.spawned(Cancel::new(), true);
+    model.spawn_failed();
+    assert!(model.searching() && !model.running());
+    assert_eq!(model.status(), (t("Suche läuft …").to_string(), false));
+    let refresh = model.refresh_soon().expect("the search is still on show");
+    assert!(model.refresh(refresh, &query("a")).is_some());
+}
+
+#[test]
+fn a_search_again_that_does_not_end_leaves_the_outcome_before_it() {
+    let mut model = Model::new("/p".into());
+    let generation = searching(&mut model, "a");
+    model.take(generation, vec![found("/p/a.rs", &[(1, 1)])], done(false));
+    for halt in [
+        |model: &mut Model| assert!(model.suspend().is_some()),
+        Model::spawn_failed,
+    ] {
+        let refresh = model.next_refresh();
+        assert!(model.refresh(refresh, &query("a")).is_some());
+        model.spawned(Cancel::new(), false);
+        assert!(!model.can_replace_all(), "the matches may be old");
+        assert_eq!(model.status(), (t("1 Treffer in 1 Datei").to_string(), false));
+        halt(&mut model);
+        assert!(model.can_replace_all());
+    }
+}
+
+#[test]
+fn a_search_told_to_stop_runs_until_its_end_comes() {
+    let mut model = Model::new("/p".into());
+    let generation = searching(&mut model, "a");
+    let cancel = Cancel::new();
+    model.spawned(cancel.clone(), true);
+    model.stop();
+    assert!(cancel.is_cancelled() && model.running());
+    model.take(generation, vec![], done(false));
+    assert!(!model.running());
+    let pending = model.changed();
+    assert_eq!(model.start(pending, &query("")), Started::Cleared);
+    assert_eq!(model.refresh_soon(), None);
+}
+
+#[test]
 fn the_status_says_why_nothing_shows() {
     let mut model = Model::new("/p".into());
     let generation = searching(&mut model, "a");

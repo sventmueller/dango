@@ -54,10 +54,8 @@ pub struct Remote {
     pub(crate) server: RefCell<ide_remote::server::Found>,
     /// The id the server there shows this workspace to the iPhone by, once it kept the workspace.
     pub(crate) served: RefCell<Option<String>>,
-    /// The user chose to restart the outdated server there once nothing runs in it, which the app waits for.
-    pub(crate) restart_due: Cell<bool>,
-    /// The next look whether it can restart is on its way.
-    pub(crate) restart_look: Cell<bool>,
+    /// The restart of the outdated server there once nothing runs in it, where the user chose it.
+    pub(crate) restart: RefCell<ide_remote::restart::Restart>,
 }
 
 pub(crate) type Opening = Box<dyn FnOnce(PathBuf)>;

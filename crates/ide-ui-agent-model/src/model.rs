@@ -17,6 +17,7 @@ use crate::fork::Fork;
 #[cfg(feature = "own-agent")]
 use ide_agent::ModelChoice;
 use ide_session::agents::Agent;
+use outgoing::{Held, Outgoing};
 
 /// What an AI tab holds besides its views: its session, the turn in flight, the user's picks and what the next
 /// message takes along.
@@ -93,15 +94,11 @@ impl Picks {
 /// The turn in flight: how the session stands, the prompt on its way and the checkpoint taken before it.
 struct Turn {
     status: Status,
-    /// A checkpoint is being taken before a prompt goes out.
-    sending: bool,
+    outgoing: Outgoing,
     /// When the last message went out, which the stop button waits a moment after.
     sent_at: Option<Instant>,
     /// The checkpoint of the turn that runs.
     checkpoint: Option<Checkpoint>,
-    /// The message the registry's driver holds until its checkpoint is taken and it goes out, with its turn.
-    /// The last is the id it went out under.
-    handed: Option<(ide_session::TurnId, UserMessage, String)>,
     /// The user asked the agent to compact, which has not shown yet that it does (E286).
     compact_asked: bool,
 }
@@ -172,10 +169,9 @@ impl State {
             checkpoints: HashMap::new(),
             turn: Turn {
                 status: Status::Idle,
-                sending: false,
+                outgoing: Outgoing::default(),
                 sent_at: None,
                 checkpoint: None,
-                handed: None,
                 compact_asked: false,
             },
             rewind: Rewind::default(),
@@ -349,11 +345,10 @@ impl State {
     /// that ran it stopped (F1).
     pub fn end(&mut self) -> Source {
         self.requeue_held();
-        if let Some((_, message, once)) = self.turn.handed.take() {
-            self.turn.sending = false;
+        if let Some(held) = self.turn.outgoing.take_back() {
             self.commands.put_before(1);
-            self.commands.back(&once, 0);
-            self.queue.insert(0, message);
+            self.commands.back(&held.once, 0);
+            self.queue.insert(0, held.message);
         }
         if self.thread.status() != Status::Idle || ide_agent_host::finish::delegates(&self.thread) {
             let mut updates = self.thread.unfinished(std::time::SystemTime::now());
@@ -473,7 +468,7 @@ impl State {
 
     /// Whether a checkpoint is being taken before a prompt goes out.
     pub fn is_sending(&self) -> bool {
-        self.turn.sending
+        self.turn.outgoing.is_sending()
     }
 
     pub fn sent_at(&self) -> Option<Instant> {
@@ -494,33 +489,28 @@ impl State {
 
     /// Notes that a checkpoint is being taken before a prompt goes out.
     pub fn begin_send(&mut self) {
-        self.turn.sending = true;
+        self.turn.outgoing.begin();
     }
 
     /// Notes that the registry's driver took `message` under `once`, which begins `turn` once its checkpoint is taken.
     pub fn handed_over(&mut self, turn: ide_session::TurnId, message: UserMessage, once: String) {
-        self.turn.handed = Some((turn, message, once));
+        self.turn.outgoing.hold(Held { turn, message, once });
     }
 
     /// The turn whose message the registry's driver holds before it goes out.
     pub fn handed_turn(&self) -> Option<ide_session::TurnId> {
-        self.turn.handed.as_ref().map(|(turn, ..)| *turn)
+        self.turn.outgoing.held().map(|held| held.turn)
     }
 
     /// The message that began `turn` and went out now, which the driver took from the tab, and the id it went under.
     pub fn take_handed(&mut self, turn: ide_session::TurnId) -> Option<(UserMessage, String)> {
-        match self.turn.handed.take() {
-            Some((handed, message, once)) if handed == turn => Some((message, once)),
-            other => {
-                self.turn.handed = other;
-                None
-            }
-        }
+        let held = self.turn.outgoing.take(turn)?;
+        Some((held.message, held.once))
     }
 
     /// Notes that `message` goes out now that its checkpoint is taken.
     pub fn delivering(&mut self, message: &UserMessage) {
-        self.turn.sending = false;
+        self.turn.outgoing.settle();
         // A refusal comes with the result of the first prompt on the rewound session, so by the second the rewind
         // holds.
         if self.rewind.fork.as_ref().is_some_and(|f| f.prompted) {
@@ -610,7 +600,7 @@ impl State {
     /// Whether a turn runs, the agent compacts or a prompt is on its way, so the send button stops instead and
     /// messages wait (E286).
     pub fn running(&self) -> bool {
-        self.busy() || self.turn.sending
+        self.busy() || self.is_sending()
     }
 
     /// Whether the agent works: a turn, or a compaction also outside one, from the moment the user asked for it.
@@ -630,7 +620,7 @@ impl State {
 
     /// What the empty composer says.
     pub fn placeholder(&self) -> &'static str {
-        if self.turn.sending {
+        if self.is_sending() {
             t("Sicherungspunkt wird angelegt …")
         } else {
             t("⌘Esc zum Fokussieren oder Verlassen")
@@ -757,4 +747,5 @@ mod tests;
 pub mod commands;
 pub mod keeping;
 pub mod outbox;
+mod outgoing;
 pub mod settings;

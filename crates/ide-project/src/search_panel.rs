@@ -12,7 +12,9 @@ use crate::{Cancel, FileResult, LineResult, SearchError, SearchOptions, Summary}
 use splat_i18n::{t, tf};
 
 mod replacing;
+mod search;
 pub use replacing::{Due, Replacing};
+use search::Search;
 
 /// Matches one search shows at most; beyond them the user is asked to narrow it.
 pub const LIMIT: usize = 5_000;
@@ -165,20 +167,15 @@ pub struct Model {
     pending: u64,
     /// Counts the searches started; what an older one finds is dropped.
     run: u64,
-    cancel: Option<Cancel>,
-    /// The options of the search on show, to leave it be when a change gives the same options again.
-    started: Option<SearchOptions>,
+    /// The search on show; none while the field is empty.
+    search: Option<Search>,
     /// Sorted by their relative paths.
     groups: Vec<Group>,
     matches: usize,
-    running: bool,
-    outcome: Option<Outcome>,
     /// Files the user folded, which stay folded while more results come in.
     collapsed: HashSet<PathBuf>,
     /// Counts requests to search again after a change; a timer set for an older one does nothing.
     refresh: u64,
-    /// The running search replaces the matches on show when it ends, instead of showing its own as they come.
-    quiet: bool,
     /// The row the context menu was opened on.
     pub menu_row: isize,
 }
@@ -205,55 +202,50 @@ impl Model {
 
     /// Starts the search for `options` that waited under `pending`.
     pub fn start(&mut self, pending: u64, options: &SearchOptions) -> Started {
-        if self.pending != pending || self.started.as_ref() == Some(options) {
+        if self.pending != pending || self.options() == Some(options) {
             return Started::Nothing;
         }
         self.stop();
-        let searching = !options.pattern.is_empty();
-        self.run += 1;
         self.clear_matches();
-        self.outcome = None;
-        self.running = searching;
-        self.started = searching.then(|| options.clone());
-        if searching {
-            Started::Search { generation: self.run }
-        } else {
-            Started::Cleared
+        if options.pattern.is_empty() {
+            self.search = None;
+            return Started::Cleared;
         }
+        self.search = Some(Search::new(options.clone()));
+        self.run += 1;
+        Started::Search { generation: self.run }
     }
 
     /// Ends the search that runs.
     pub fn stop(&mut self) {
-        if let Some(cancel) = self.cancel.take() {
-            cancel.cancel();
+        if let Some(search) = &mut self.search {
+            search.stop();
         }
     }
 
     /// Pauses a running search while its panel is hidden, invalidating any batches already en route.
     pub fn suspend(&mut self) -> Option<u64> {
-        if !self.running {
-            return None;
-        }
-        self.stop();
-        self.run += 1;
-        self.running = false;
+        self.search.as_mut().filter(|search| search.running())?.halt();
         self.refresh_soon()
     }
 
     /// A search went off with `cancel`; one that is not `progressive` shows its matches only once it ends.
     pub fn spawned(&mut self, cancel: Cancel, progressive: bool) {
-        self.cancel = Some(cancel);
-        self.quiet = !progressive;
+        if let Some(search) = &mut self.search {
+            search.spawned(cancel, progressive);
+        }
     }
 
     /// The search could not start.
     pub fn spawn_failed(&mut self) {
-        self.running = false;
+        if let Some(search) = &mut self.search {
+            search.halt();
+        }
     }
 
     /// Notes that files or unsaved texts changed; the id the search again waits under, `None` without matches on show.
     pub fn refresh_soon(&mut self) -> Option<u64> {
-        self.started.is_some().then(|| self.next_refresh())
+        self.search.is_some().then(|| self.next_refresh())
     }
 
     /// The id of a search again that nothing waits for.
@@ -265,31 +257,30 @@ impl Model {
     /// Searches again for the matches on show, if `refresh` is still the latest request and the options are the same;
     /// the generation of the search.
     pub fn refresh(&mut self, refresh: u64, options: &SearchOptions) -> Option<u64> {
-        if self.refresh != refresh || self.started.as_ref() != Some(options) {
+        if self.refresh != refresh {
             return None;
         }
-        self.stop();
+        self.search
+            .as_mut()
+            .filter(|search| search.options == *options)?
+            .again();
         self.run += 1;
-        self.running = true;
         Some(self.run)
     }
 
     /// Takes `files` and maybe the end of search `generation`, and says what that changed of what shows, which is
     /// nothing when another search started since.
     pub fn take(&mut self, generation: u64, files: Vec<FileResult>, outcome: Option<Outcome>) -> Taken {
-        if self.run != generation || self.started.is_none() {
+        if self.run != generation || !self.running() {
             return Taken::Nothing;
         }
-        let replaced = self.quiet && outcome.is_some();
+        let replaced = outcome.is_some() && self.search.as_ref().is_some_and(Search::quiet);
         if replaced {
-            self.quiet = false;
             self.clear_matches();
         }
         let added = self.insert(files);
-        if let Some(outcome) = outcome {
-            self.running = false;
-            self.cancel = None;
-            self.outcome = Some(outcome);
+        if let (Some(search), Some(outcome)) = (&mut self.search, outcome) {
+            search.end(outcome);
         }
         if replaced { Taken::Replaced } else { Taken::Added(added) }
     }
@@ -341,25 +332,33 @@ impl Model {
         added
     }
 
+    /// The options of the search on show.
+    fn options(&self) -> Option<&SearchOptions> {
+        self.search.as_ref().map(|search| &search.options)
+    }
+
+    fn outcome(&self) -> Option<&Outcome> {
+        self.search.as_ref()?.outcome()
+    }
+
     /// Whether a search shows its matches, rather than the panel the tree.
     pub fn searching(&self) -> bool {
-        self.started.is_some()
+        self.search.is_some()
     }
 
     /// Whether the search on show looks into ignored files too.
     pub fn searches_ignored(&self) -> bool {
-        self.started.as_ref().is_some_and(|started| started.include_ignored)
+        self.options().is_some_and(|shown| shown.include_ignored)
     }
 
     /// Whether the matches on show are those of `options`, or the tree for an empty pattern.
     pub fn shows(&self, options: &SearchOptions) -> bool {
-        self.started
-            .as_ref()
-            .map_or(options.pattern.is_empty(), |started| started == options)
+        self.options()
+            .map_or(options.pattern.is_empty(), |shown| shown == options)
     }
 
     pub fn running(&self) -> bool {
-        self.running
+        self.search.as_ref().is_some_and(Search::running)
     }
 
     /// The matches found, one group per file.
@@ -469,13 +468,13 @@ impl Model {
 
     /// Whether every match on show can be replaced: a search that ended with matches and was not cut at its limit.
     pub fn can_replace_all(&self) -> bool {
-        let done = matches!(&self.outcome, Some(Outcome::Done(summary)) if !summary.limit_reached);
-        done && !self.running && self.matches > 0
+        let done = matches!(self.outcome(), Some(Outcome::Done(summary)) if !summary.limit_reached);
+        done && !self.running() && self.matches > 0
     }
 
     /// What the status line says about the matches so far, and whether it reports a problem.
     pub fn status(&self) -> (String, bool) {
-        match &self.outcome {
+        match self.outcome() {
             Some(Outcome::Failed(error)) => return (error.explain(), true),
             Some(Outcome::Done(summary)) if summary.limit_reached => {
                 return (

@@ -49,47 +49,75 @@ pub(crate) struct Configurations {
     pub(crate) entries: RefCell<Vec<Entry>>,
     /// Why `launch.json` could not be read, though it is there and may be.
     pub(crate) problem: RefCell<Option<String>>,
-    asked: Cell<bool>,
     /// Counts the reads, so that the answer of one a later read overtook is dropped.
-    pub(crate) round: Cell<u64>,
-    loading: Cell<bool>,
-    /// Whether what the menu shows starts once the read under way is over.
-    pub(crate) start_due: Cell<bool>,
+    round: Cell<u64>,
+    stage: Cell<Stage>,
+}
+
+/// Where reading `launch.json` stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Stage {
+    #[default]
+    Unread,
+    /// The newest read is under way; with `start_due` what the menu shows starts once it is over.
+    Reading { start_due: bool },
+    /// The newest read is over, with entries, a problem or neither.
+    Read,
+}
+
+/// What the end of a read means.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ended {
+    /// A later read took its place: what it found is dropped.
+    Overtaken,
+    /// The menu offers what it found; with `start_due` a start waited for it.
+    Newest { start_due: bool },
 }
 
 impl Configurations {
     /// Whether they were read, are being read, or were tried to be.
     pub(crate) fn were_read(&self) -> bool {
-        self.asked.get()
+        self.stage.get() != Stage::Unread
     }
 
-    /// A read starts, in place of one under way; its round.
+    /// A read starts, in place of one under way, whose waiting start then waits for this one; its round.
     pub(crate) fn begin(&self) -> u64 {
-        self.asked.set(true);
-        self.loading.set(true);
+        self.stage.set(match self.stage.get() {
+            Stage::Reading { start_due } => Stage::Reading { start_due },
+            Stage::Unread | Stage::Read => Stage::Reading { start_due: false },
+        });
         self.round.set(self.round.get() + 1);
         self.round.get()
     }
 
-    /// Takes what the read `round` found; whether it was the newest.
-    pub(crate) fn end(&self, round: u64, (entries, problem): Found) -> bool {
-        if self.round.get() != round {
-            return false;
+    /// Whether no later read took the place of the read `round`.
+    pub(crate) fn is_newest(&self, round: u64) -> bool {
+        self.round.get() == round
+    }
+
+    /// Takes what the read `round` found, unless a later one took its place.
+    pub(crate) fn end(&self, round: u64, (entries, problem): Found) -> Ended {
+        match self.stage.get() {
+            Stage::Reading { start_due } if self.is_newest(round) => {
+                self.stage.set(Stage::Read);
+                self.entries.replace(entries);
+                self.problem.replace(problem);
+                Ended::Newest { start_due }
+            }
+            Stage::Unread | Stage::Reading { .. } | Stage::Read => Ended::Overtaken,
         }
-        self.loading.set(false);
-        self.entries.replace(entries);
-        self.problem.replace(problem);
-        true
     }
 
     /// Whether a start of `choice` waits for the read under way, after which the menu shows the configuration `kept`
     /// from the last time.
     pub(crate) fn holds(&self, choice: Option<Choice>, kept: Option<&str>) -> bool {
-        let waits = self.loading.get() && choice != Some(Choice::Attach) && kept.is_some();
-        if waits {
-            self.start_due.set(true);
+        match self.stage.get() {
+            Stage::Reading { .. } if choice != Some(Choice::Attach) && kept.is_some() => {
+                self.stage.set(Stage::Reading { start_due: true });
+                true
+            }
+            Stage::Unread | Stage::Reading { .. } | Stage::Read => false,
         }
-        waits
     }
 
     pub(crate) fn name(&self, index: usize) -> Option<String> {
@@ -151,9 +179,12 @@ mod tests {
         let first = configurations.begin();
         assert!(configurations.were_read());
         let second = configurations.begin();
-        assert!(!configurations.end(first, (vec![entry("old")], None)));
+        assert_eq!(configurations.end(first, (vec![entry("old")], None)), Ended::Overtaken);
         assert_eq!(configurations.name(0), None);
-        assert!(configurations.end(second, (vec![entry("server")], None)));
+        assert_eq!(
+            configurations.end(second, (vec![entry("server")], None)),
+            Ended::Newest { start_due: false }
+        );
         assert_eq!(configurations.name(0).as_deref(), Some("server"));
     }
 
@@ -165,11 +196,43 @@ mod tests {
         let round = configurations.begin();
         assert!(!configurations.holds(Some(Choice::Attach), Some("server")));
         assert!(!configurations.holds(program, None));
-        assert!(!configurations.start_due.get());
         assert!(configurations.holds(program, Some("server")));
-        assert!(configurations.start_due.get());
-        configurations.end(round, Found::default());
+        assert_eq!(
+            configurations.end(round, Found::default()),
+            Ended::Newest { start_due: true }
+        );
         assert!(!configurations.holds(Some(Choice::Configured(0)), Some("server")));
+    }
+
+    #[test]
+    fn a_start_that_waits_goes_ahead_once_after_the_newest_read() {
+        let configurations = Configurations::default();
+        let first = configurations.begin();
+        assert!(configurations.holds(None, Some("server")));
+        let second = configurations.begin();
+        assert!(!configurations.is_newest(first) && configurations.is_newest(second));
+        assert_eq!(configurations.end(first, Found::default()), Ended::Overtaken);
+        assert_eq!(
+            configurations.end(second, Found::default()),
+            Ended::Newest { start_due: true }
+        );
+        let third = configurations.begin();
+        assert_eq!(
+            configurations.end(third, Found::default()),
+            Ended::Newest { start_due: false }
+        );
+    }
+
+    #[test]
+    fn a_start_that_did_not_wait_is_not_due_after_the_read() {
+        let configurations = Configurations::default();
+        let round = configurations.begin();
+        assert!(!configurations.holds(Some(Choice::Attach), Some("server")));
+        assert!(!configurations.holds(Some(Choice::CurrentProgram), None));
+        assert_eq!(
+            configurations.end(round, Found::default()),
+            Ended::Newest { start_due: false }
+        );
     }
 
     #[test]

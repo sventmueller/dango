@@ -107,7 +107,7 @@ impl Mirror {
     pub fn start_there(&self, start: &Start, kind: Kind, label: &str) -> io::Result<Started> {
         let inner = &self.inner;
         inner.ready()?;
-        if inner.control.lock_ignoring_poison().runs_there != Some(true) {
+        if inner.control().runs_there() != Some(true) {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "the user has not let this workspace run programs on its server",
@@ -143,7 +143,7 @@ impl Mirror {
     /// Has a free port of this Mac's loopback reach the port `there` of the loopback there (E216): the same number
     /// where it is free here, else one the system picks. Only 127.0.0.1 listens, so no other machine reaches it.
     pub fn forward_port(&self, there: u16) -> io::Result<u16> {
-        if self.inner.control.lock_ignoring_poison().runs_there != Some(true) {
+        if self.inner.control().runs_there() != Some(true) {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "the user has not let this workspace run programs on its server",
