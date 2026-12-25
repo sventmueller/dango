@@ -749,11 +749,42 @@ pub(super) fn role_list(rules: &Rules, order: &Order, role: Role) -> Vec<RankEnt
     list
 }
 
+/// The goal of `order` as the prompt of `kind` names it. A rule proposal's own goal tells the scout to change nothing,
+/// so whoever carries out or reviews the approved proposal gets another.
+fn goal_text(order: &Order, kind: PromptKind) -> String {
+    if order.options().rule_proposal && kind != PromptKind::Plan {
+        "Put the approved rule proposal into the agents' instructions (AGENTS.md or CLAUDE.md): the text the \
+         specification gives, at the place it names, and nothing else."
+            .into()
+    } else {
+        order.goal().to_string()
+    }
+}
+
+/// The specification an agent wrote and G1 let through, for a builder that begins or takes over, and for the reviewer
+/// of a rule proposal, whose text it holds. One made from the user's own text, an issue or a split only repeats the
+/// goal.
+fn approved_spec(order: &Order, kind: PromptKind) -> Option<String> {
+    let proposal = order.options().rule_proposal;
+    let spec = order.review().spec().filter(|_| order.plans() || proposal)?;
+    let reads = matches!(kind, PromptKind::Build | PromptKind::Handoff) || (proposal && kind == PromptKind::Review);
+    reads.then(|| {
+        format!(
+            "## The approved specification\n\nWhere it differs from the acceptance criteria or the path scope of this \
+             order, those count.\n\n<specification>\n{}\n</specification>",
+            spec.trim()
+        )
+    })
+}
+
 /// The text of the prompt of `kind` for `order`, from the rule set's template and what `scratch` holds of the review.
 fn prompt_text(rules: &Rules, scratch: Option<&Scratch>, order: &Order, kind: PromptKind) -> String {
     let mut values: BTreeMap<&str, String> = BTreeMap::new();
     values.insert("title", order.title().to_string());
-    values.insert("goal", order.goal().to_string());
+    values.insert("goal", goal_text(order, kind));
+    if let Some(spec) = approved_spec(order, kind) {
+        values.insert("spec", spec);
+    }
     values.insert("criteria", super::advance::criteria_text(order.criteria()));
     if let Some(origin) = &order.options().issue {
         let source = format!("the text of issue #{}", origin.number);
@@ -827,7 +858,7 @@ fn prompt_text(rules: &Rules, scratch: Option<&Scratch>, order: &Order, kind: Pr
     }
     let template = rules.template(kind);
     let mut text = render(template, &values);
-    for key in ["answers", "choices", "contract"] {
+    for key in ["answers", "choices", "spec", "contract"] {
         if let Some(value) = values
             .get(key)
             .filter(|v| !v.is_empty() && !has_placeholder(template, key))

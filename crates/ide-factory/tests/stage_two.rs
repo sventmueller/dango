@@ -46,6 +46,11 @@ fn the_planner_writes_the_spec_and_g1_approves_it() {
     let reviewer = app.get(&id).crew().session(Role::Reviewer).expect("a reviewer");
     assert_eq!(reviewer.entry().agent, Agent::Codex, "another vendor than the builder");
     assert!(!app.get(&id).deviations().contains(&Deviation::SameVendorReview));
+    assert!(
+        app.effects.iter().any(|e| matches!(e, Effect::SendPrompt { text, .. }
+                if text.contains("Carry out this order") && text.contains("## The approved specification"))),
+        "the builder reads what G1 approved"
+    );
     let review = app.effects.iter().find_map(|e| match e {
         Effect::SendPrompt { text, schema, .. } if schema.is_some() => Some(text.clone()),
         _ => None,

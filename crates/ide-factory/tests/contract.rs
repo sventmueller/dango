@@ -101,6 +101,7 @@ fn weiter_overrules_the_objection_and_the_builder_carries_out_the_criteria_as_th
     app.send(InputKind::Continue(id.clone()));
     let prompt = answer(&mut app, "Done.");
     assert!(prompt.contains("keeps the acceptance criteria"), "{prompt}");
+    assert!(!prompt.contains("did not pass"), "nothing was checked yet: {prompt}");
     assert!(
         !prompt.contains(CONFIRMED),
         "an overruled objection is not asked again: {prompt}"

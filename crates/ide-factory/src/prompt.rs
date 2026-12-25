@@ -32,11 +32,11 @@ pub fn default_template(kind: PromptKind) -> &'static str {
         }
         PromptKind::Build => {
             "Carry out this order in this worktree. Do not commit; Dango commits after your turn. Stay within the \
-             path scope if there is one.\n\n# {{title}}\n\n{{goal}}\n\n## Acceptance criteria\n\n{{criteria}}\n\n\
-             {{scope}}\n\n{{contract}}"
+             path scope if there is one.\n\n# {{title}}\n\n{{goal}}\n\n{{spec}}\n\n## Acceptance criteria\n\n\
+             {{criteria}}\n\n{{scope}}\n\n{{contract}}"
         }
         PromptKind::Rework => {
-            "The checks of your work did not pass. Fix what they found, then end your turn.\n\n{{findings}}\n\n\
+            "This order comes back to you. Do what is asked below, then end your turn.\n\n{{findings}}\n\n\
              {{comment}}\n\n## Acceptance criteria\n\n{{criteria}}\n\n{{contract}}"
         }
         PromptKind::Resume => {
@@ -44,13 +44,18 @@ pub fn default_template(kind: PromptKind) -> &'static str {
              {{contract}}"
         }
         PromptKind::Handoff => {
-            "You take over this order from another agent; the worktree holds its work so far.\n\n# {{title}}\n\n\
-             {{goal}}\n\n## Acceptance criteria\n\n{{criteria}}\n\n## What happened so far\n\n{{summary}}\n\n\
-             {{contract}}"
+            "You take over this order from another agent; the worktree holds its work so far. Do not commit; Dango \
+             commits after your turn. Stay within the path scope if there is one.\n\n# {{title}}\n\n{{goal}}\n\n\
+             {{spec}}\n\n## Acceptance criteria\n\n{{criteria}}\n\n{{scope}}\n\n## What happened so far\n\n\
+             {{summary}}\n\n{{contract}}"
         }
         PromptKind::Review => {
-            "Judge this change against the criteria only. Do not change anything.\n\n# {{title}}\n\n{{goal}}\n\n\
-             ## Criteria\n\n{{criteria}}\n\n{{gates}}\n\n{{commits}}\n\n{{diff}}\n\nAnswer with JSON only, following \
+            "Review this change. Do not change anything.\n\nJudge for each criterion whether the change meets it, and \
+             nothing else; `unclear`, for one you cannot decide, asks the user. Report defects the change brings in \
+             as findings, also where no criterion covers them. A finding of severity `high` sends the change back \
+             whatever the criteria say, so give it only to a defect that must be fixed before the change is taken \
+             over.\n\n# {{title}}\n\n{{goal}}\n\n{{spec}}\n\n## Criteria\n\n{{criteria}}\n\n{{gates}}\n\n\
+             {{commits}}\n\n{{diff}}\n\nAnswer with JSON only, following \
              this schema; judge every criterion id exactly once:\n\n{{schema}}"
         }
     }

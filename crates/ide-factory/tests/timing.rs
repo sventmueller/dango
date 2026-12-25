@@ -398,11 +398,8 @@ fn a_quota_spent_mid_station_hands_the_station_to_the_next_entry() {
     app.settle();
     let builder = app.get(&id).crew().session(ide_factory::Role::Builder).unwrap();
     assert_eq!(builder.entry().agent, Agent::Codex);
-    assert!(
-        app.effects
-            .iter()
-            .any(|e| matches!(e, Effect::SendPrompt { text, .. } if text.contains("take over")))
-    );
+    assert!(app.effects.iter().any(|e| matches!(e, Effect::SendPrompt { text, .. }
+                if text.contains("take over") && text.contains("Do not commit"))));
     assert!(app.get(&id).crew().switched());
     assert_eq!(app.get(&id).crew().attempts(), 0, "the switch is no failed attempt");
 }

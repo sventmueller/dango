@@ -1,6 +1,6 @@
 # Thread-locals
 
-Every `thread_local!` the code had when B22 began ([phase-11.md](phase-11.md), E97), with what it holds, how long that lives and where it went. Open objects, running work and app state live in the app context (`src/context.rs`), which the app delegate creates and hands to the window controllers by `Rc`; an answer from a worker thread carries only ids and the result, and finds its object through the context on the main thread, or nothing once it closed (Review C11).
+Every `thread_local!` the code had when B22 began ([phase-11.md](../docs/phase-11.md), E97), with what it holds, how long that lives and where it went. Open objects, running work and app state live in the app context (`src/context.rs`), which the app delegate creates and hands to the window controllers by `Rc`; an answer from a worker thread carries only ids and the result, and finds its object through the context on the main thread, or nothing once it closed (Review C11).
 
 The UI crates split off in B19 (E99, `crates/ide-ui-*`) cannot see the app context. Each declares a `Host` trait and an install-once hook (a `OnceLock`, like `splat_i18n::install`); `src/host.rs` implements the traits and `src/main.rs` installs them at launch. A crate reaches its state, an `Rc` the app context owns, and windows by their id only through its `Host`. The hooks are not thread-locals and need no row here.
 

@@ -474,7 +474,7 @@ fn delete(cx: &State, record: &str) {
 
 /// Sends the iPhone's `text` with `attachments` to `tab`, answering once the session said whether it went out (E408,
 /// E430).
-fn prompt(tab: &ide_ui_agent::AgentTab, text: &str, attachments: Vec<Attachment>, answer: Answer) {
+pub fn prompt(tab: &ide_ui_agent::AgentTab, text: &str, attachments: Vec<Attachment>, answer: Answer) {
     let command = answer.command().map(str::to_owned);
     ide_ui_agent::send_remote_then(tab, text, attachments, command.as_deref(), move |sent| {
         answer.finish(sent.map_err(Failed::from));
