@@ -1911,7 +1911,7 @@ checksum = "3d3067d79b975e8844ca9eb072e16b31c3c1c36928edf9c6789548c524d0d954"
 
 [[package]]
 name = "ide-accounts"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-secrets",
@@ -1945,7 +1945,7 @@ dependencies = [
 
 [[package]]
 name = "ide-agent"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "base64 0.23.1",
  "globset",
@@ -2000,7 +2000,7 @@ dependencies = [
 
 [[package]]
 name = "ide-app"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "block2",
  "dispatch2",
@@ -2122,7 +2122,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ci"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
@@ -2197,7 +2197,7 @@ dependencies = [
 
 [[package]]
 name = "ide-companion-ios"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "base64 0.23.1",
  "block2",
@@ -2247,7 +2247,7 @@ dependencies = [
 
 [[package]]
 name = "ide-dap"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-dap",
@@ -2269,7 +2269,7 @@ dependencies = [
 
 [[package]]
 name = "ide-docker"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-workspace-hack",
@@ -2299,7 +2299,7 @@ dependencies = [
 
 [[package]]
 name = "ide-extension-host"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "flate2",
  "ide-core",
@@ -2316,7 +2316,7 @@ dependencies = [
 
 [[package]]
 name = "ide-extension-service"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "async-trait",
  "bytes",
@@ -2338,7 +2338,7 @@ dependencies = [
 
 [[package]]
 name = "ide-extension-wire"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "block2",
  "ide-workspace-hack",
@@ -2367,7 +2367,7 @@ dependencies = [
 
 [[package]]
 name = "ide-factory"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "globset",
  "ide-core",
@@ -2383,7 +2383,7 @@ dependencies = [
 
 [[package]]
 name = "ide-factory-client"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-agent",
  "ide-agent-host",
@@ -2432,7 +2432,7 @@ dependencies = [
 
 [[package]]
 name = "ide-grant"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-cloud",
  "ide-companion",
@@ -2493,7 +2493,7 @@ dependencies = [
 
 [[package]]
 name = "ide-leitstand"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "dispatch2",
  "globset",
@@ -2525,7 +2525,7 @@ dependencies = [
 
 [[package]]
 name = "ide-leitstand-model"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-ci",
  "ide-core",
@@ -2541,7 +2541,7 @@ dependencies = [
 
 [[package]]
 name = "ide-leitstand-wire"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-agent",
  "ide-ci",
@@ -2559,7 +2559,7 @@ dependencies = [
 
 [[package]]
 name = "ide-lsp"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "flate2",
  "ide-core",
@@ -2633,7 +2633,7 @@ dependencies = [
 
 [[package]]
 name = "ide-predict"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-lsp",
@@ -2661,7 +2661,7 @@ dependencies = [
 
 [[package]]
 name = "ide-product"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-workspace-hack",
 ]
@@ -2699,7 +2699,7 @@ dependencies = [
 
 [[package]]
 name = "ide-remote-testing"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-mirror",
@@ -2725,7 +2725,7 @@ dependencies = [
 
 [[package]]
 name = "ide-rpc"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-process",
@@ -2735,7 +2735,7 @@ dependencies = [
 
 [[package]]
 name = "ide-secrets"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-workspace-hack",
@@ -2746,7 +2746,7 @@ dependencies = [
 
 [[package]]
 name = "ide-server"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "base64 0.23.1",
  "ide-acp",
@@ -2789,7 +2789,7 @@ dependencies = [
 
 [[package]]
 name = "ide-server-agents"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-process",
@@ -2805,7 +2805,7 @@ dependencies = [
 
 [[package]]
 name = "ide-server-client"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-process",
@@ -2822,7 +2822,7 @@ dependencies = [
 
 [[package]]
 name = "ide-server-cloud"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "base64 0.23.1",
  "ide-agent-host",
@@ -2841,7 +2841,7 @@ dependencies = [
 
 [[package]]
 name = "ide-server-common"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-process",
@@ -2856,7 +2856,7 @@ dependencies = [
 
 [[package]]
 name = "ide-server-factory"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-agent",
  "ide-agent-host",
@@ -2878,7 +2878,7 @@ dependencies = [
 
 [[package]]
 name = "ide-server-net"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-companion",
  "ide-core",
@@ -2895,7 +2895,7 @@ dependencies = [
 
 [[package]]
 name = "ide-server-sessions"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "dispatch2",
  "ide-agent-host",
@@ -2921,7 +2921,7 @@ dependencies = [
 
 [[package]]
 name = "ide-server-tabs"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "getrandom 0.4.4",
  "ide-companion",
@@ -2939,7 +2939,7 @@ dependencies = [
 
 [[package]]
 name = "ide-servers"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-process",
@@ -2982,7 +2982,7 @@ dependencies = [
 
 [[package]]
 name = "ide-settings-files"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-keymap",
@@ -3027,7 +3027,7 @@ dependencies = [
 
 [[package]]
 name = "ide-syntax"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-document",
  "ide-theme",
@@ -3092,7 +3092,7 @@ dependencies = [
 
 [[package]]
 name = "ide-test"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-workspace-hack",
@@ -3123,7 +3123,7 @@ dependencies = [
 
 [[package]]
 name = "ide-tools"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-workspace-hack",
  "serde_json",
@@ -3258,7 +3258,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-agent-own"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-agent",
  "ide-core",
@@ -3290,7 +3290,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-ci"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-agent",
  "ide-ci",
@@ -3359,7 +3359,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-containers"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-docker",
@@ -3377,7 +3377,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-debug"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "block2",
  "ide-core",
@@ -3455,7 +3455,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-export"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "block2",
  "ide-core",
@@ -3496,7 +3496,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-factory"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "block2",
  "ide-core",
@@ -3576,7 +3576,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-lsp"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "block2",
  "dispatch2",
@@ -3646,7 +3646,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-server"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-ui-common",
  "ide-workspace-hack",
@@ -3658,7 +3658,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-settings"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "block2",
  "dispatch2",
@@ -3745,7 +3745,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-tests"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "dispatch2",
  "ide-core",
@@ -3816,7 +3816,7 @@ dependencies = [
 
 [[package]]
 name = "ide-window-model"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-agent",
  "ide-core",
@@ -3833,7 +3833,7 @@ dependencies = [
 
 [[package]]
 name = "ide-wire"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-process",
@@ -3847,7 +3847,7 @@ dependencies = [
 
 [[package]]
 name = "ide-wire-net"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-base",
  "ide-workspace-hack",
@@ -3862,7 +3862,7 @@ dependencies = [
 
 [[package]]
 name = "ide-wire-types"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-base",
  "ide-workspace-hack",
@@ -8338,7 +8338,7 @@ checksum = "5a9ad9395d31fa8d98f36d24dd4385da5ddf54e17dfa2a1a95e3cc5036e9b9a2"
 
 [[package]]
 name = "xtask"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "block2",
  "dispatch2",
