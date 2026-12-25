@@ -155,7 +155,7 @@ fn is_newer(entry: &Entry, version: &Stocked) -> bool {
     version.installed.origin == Origin::Gallery && entry.version.is_newer_than(&version.installed.key.version)
 }
 
-/// The lines of what this app has installed, only those with `query`'s content and words.
+/// The lines of what this app has installed and can use something of, only those with `query`'s content and words.
 pub fn installed(stock: &Stock, updates: &[Update], working: &Working, query: &Query) -> Vec<Line> {
     let wanted = query.words.trim().to_lowercase();
     let named = |installed: &Installed| wanted.is_empty() || installed.name.to_lowercase().contains(&wanted);
@@ -164,7 +164,7 @@ pub fn installed(stock: &Stock, updates: &[Update], working: &Working, query: &Q
         .iter()
         .filter(|version| named(&version.installed))
         .filter(|version| query.kind.is_none_or(|kind| version.contents.contains(&kind)))
-        .filter(|version| uses(version))
+        .filter(|version| uses(version) && version.contents.iter().any(|kind| kind.is_used()))
         .collect();
     versions.sort_by_key(|version| version.installed.name.to_lowercase());
     let broken = stock
