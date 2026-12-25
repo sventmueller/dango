@@ -144,6 +144,7 @@ impl Registry {
         Some(TabStart::Open {
             workspace,
             agent: ide_session::agents::CLAUDE,
+            title: None,
         })
     }
 }

@@ -15,6 +15,7 @@ mod net;
 mod pump;
 mod registry;
 mod rejoin;
+mod reopened;
 mod restart;
 mod resting;
 mod server;

@@ -19,8 +19,12 @@ pub use plan::{Local, SERVED};
 pub enum TabStart {
     /// As the server's tab of this id.
     Kept(String),
-    /// As a new tab of server workspace `workspace`.
-    Open { workspace: String, agent: &'static str },
+    /// As a new tab of server workspace `workspace`; `title` names the one that continues a past conversation.
+    Open {
+        workspace: String,
+        agent: &'static str,
+        title: Option<String>,
+    },
 }
 
 /// Which of the app's tabs shows which of a server's, with what both sides agreed on last.
