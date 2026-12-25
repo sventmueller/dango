@@ -21,7 +21,6 @@ use objc2_app_kit::{
     NSTextLayoutManagerSegmentOptions, NSTextLayoutManagerSegmentType, NSTextRange, NSView, NSWindowOrderingMode,
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect};
-use splat_markdown::highlight::Token;
 
 use crate::editor::Editor;
 use crate::held::blocks::Blocks;
@@ -29,22 +28,33 @@ use crate::held::marks::{LineMarks, Mark, Severity, edited, follow};
 use crate::held::tokens::{Painted, Repaint, overlapping};
 use crate::state::ViewState;
 use ide_ui_common::constant;
+use ide_ui_common::paint::{self, Code};
 use ide_ui_common::text_view::text_range;
 use ide_ui_common::util::main_soon;
 
-/// The palette colour of a semantic token type; variables, parameters and, where the editor's lexer colours the text
-/// (`lexed`), its keywords, strings, numbers and comments keep their look.
-fn token_of(kind: &str, lexed: bool) -> Option<Token> {
+/// What a semantic token of type `kind` is; where the editor's lexer colours the text (`lexed`), its keywords, strings,
+/// numbers and comments keep their look.
+fn token_of(kind: &str, lexed: bool) -> Option<Code> {
     Some(match kind {
-        "type" | "class" | "struct" | "enum" | "interface" | "typeParameter" | "typeAlias" | "union" | "trait"
-        | "builtinType" | "namespace" | "selfTypeKeyword" => Token::Url,
-        "function" | "method" => Token::Math,
-        "macro" | "decorator" | "attribute" | "derive" => Token::Html,
-        "enumMember" | "constParameter" => Token::LinkText,
-        "keyword" if !lexed => Token::Keyword,
-        "string" | "regexp" if !lexed => Token::String,
-        "number" if !lexed => Token::Number,
-        "comment" if !lexed => Token::Comment,
+        "type" | "class" | "struct" | "interface" | "typeParameter" | "typeAlias" | "union" | "trait"
+        | "selfTypeKeyword" => Code::Type,
+        "builtinType" => Code::TypeBuiltin,
+        "enum" => Code::Enum,
+        "namespace" => Code::Namespace,
+        "function" => Code::Function,
+        "method" => Code::FunctionMethod,
+        "macro" => Code::FunctionMacro,
+        "decorator" | "attribute" | "derive" => Code::Attribute,
+        "enumMember" => Code::Variant,
+        "constParameter" => Code::Constant,
+        "variable" => Code::Variable,
+        "parameter" => Code::VariableParameter,
+        "property" => Code::Property,
+        "keyword" if !lexed => Code::Keyword,
+        "string" if !lexed => Code::String,
+        "regexp" if !lexed => Code::StringRegex,
+        "number" if !lexed => Code::Number,
+        "comment" if !lexed => Code::Comment,
         _ => return None,
     })
 }
@@ -350,8 +360,8 @@ pub fn paint_tokens(view: &dyn Editor, range: &Range<usize>) {
     };
     let foreground = constant!(NSForegroundColorAttributeName);
     for painted in overlapping(&state.tokens.near(range), range) {
-        if let Some(range) = text_range(&content, &painted.range) {
-            let color: Retained<AnyObject> = crate::host::palette_color(painted.token).into();
+        if let (Some(color), Some(range)) = (paint::code(painted.token), text_range(&content, &painted.range)) {
+            let color: Retained<AnyObject> = color.into();
             // SAFETY: The value of the foreground colour attribute is a colour.
             unsafe { layout.addRenderingAttribute_value_forTextRange(foreground, Some(&color), &range) };
         }

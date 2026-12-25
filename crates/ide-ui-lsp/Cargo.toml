@@ -14,19 +14,24 @@ workspace = true
 ide-agent-core.workspace = true
 ide-core.workspace = true
 ide-document.workspace = true
+ide-extension-host.workspace = true
+ide-extensions = { workspace = true, features = ["languages"] }
 ide-lsp.workspace = true
 ide-net.workspace = true
 ide-process.workspace = true
 ide-project = { workspace = true, features = ["prettier"] }
+ide-secrets.workspace = true
+ide-snippets.workspace = true
 ide-ui-common.workspace = true
 splat-i18n.workspace = true
-splat-markdown.workspace = true
 block2.workspace = true
 dispatch2.workspace = true
 objc2 = { workspace = true, features = ["catch-all"] }
 objc2-app-kit.workspace = true
 objc2-foundation.workspace = true
 objc2-quartz-core.workspace = true
+regex = "1"
+serde.workspace = true
 serde_json.workspace = true
 ide-workspace-hack.workspace = true
 

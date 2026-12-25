@@ -7,7 +7,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSColor, NSDragOperation, NSDraggingInfo, NSEvent, NSEventModifierFlags, NSPasteboard, NSPasteboardType,
+    NSDragOperation, NSDraggingInfo, NSEvent, NSEventModifierFlags, NSPasteboard, NSPasteboardType,
     NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardTypeTIFF, NSTextDelegate, NSTextInputClient,
     NSTextStorage, NSTextStorageDelegate, NSTextStorageEditActions, NSTextView, NSTextViewDelegate,
 };
@@ -17,6 +17,7 @@ use super::ComposeField;
 use crate::style;
 use crate::ui::tag;
 use ide_ui_common::constant;
+use ide_ui_common::paint;
 use ide_ui_common::util::guarded;
 
 const TAB_KEY: u16 = 48;
@@ -170,7 +171,7 @@ pub(super) fn text_view(
     let text: Retained<FieldText> = unsafe { msg_send![super(this), initWithFrame: frame] };
     text.setRichText(false);
     text.setFont(Some(&style::chat_body()));
-    text.setTextColor(Some(&NSColor::labelColor()));
+    text.setTextColor(Some(&paint::text()));
     text.setDrawsBackground(false);
     text.setAllowsUndo(true);
     text.setAutomaticQuoteSubstitutionEnabled(false);

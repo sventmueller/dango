@@ -2,7 +2,7 @@
 
 use ide_document::Text;
 use ide_document::syntax::Fold;
-use tree_sitter::{Query, Tree};
+use tree_sitter::Tree;
 
 use crate::grammar::Grammar;
 use crate::objects::TextObject;
@@ -20,12 +20,12 @@ pub struct Structure {
 }
 
 impl Structure {
-    /// The structure of `tree`, a parse of `text` in `grammar`, with the text objects `objects` finds.
-    pub(crate) fn of(grammar: Grammar, tree: &Tree, text: &Text, objects: Option<&Query>) -> Structure {
+    /// The structure of `tree`, a parse of `text` in `grammar`.
+    pub(crate) fn of(grammar: Grammar, tree: &Tree, text: &Text) -> Structure {
         Structure {
             folds: crate::folds::folds(grammar, tree, text),
             outline: crate::outline::outline(grammar, tree, text),
-            objects: objects
+            objects: crate::objects::query(grammar)
                 .map(|query| crate::objects::objects(query, tree, text))
                 .unwrap_or_default(),
         }

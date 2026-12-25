@@ -42,6 +42,7 @@ mod host;
 mod identity;
 mod leitstand;
 mod leitstand_ui;
+mod look;
 mod markdown;
 mod memory;
 mod menu;

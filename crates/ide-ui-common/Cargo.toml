@@ -16,6 +16,7 @@ workspace = true
 ide-core.workspace = true
 ide-health.workspace = true
 ide-keymap = { path = "../ide-keymap" }
+ide-theme.workspace = true
 splat-i18n.workspace = true
 splat-markdown.workspace = true
 block2.workspace = true

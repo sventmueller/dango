@@ -17,6 +17,7 @@ use crate::followers::Turn;
 use crate::held::vim::Closing;
 use crate::util::OnDrop;
 use crate::view::{EditorTextView, Follower};
+use ide_ui_common::paint;
 
 mod closing;
 mod keyboard;
@@ -474,7 +475,7 @@ fn show(view: &EditorTextView) {
     };
     let insert = matches!(mode, None | Some(Mode::Insert));
     let color = if insert {
-        NSColor::textColor()
+        paint::editor_text()
     } else {
         NSColor::clearColor()
     };
@@ -518,7 +519,7 @@ pub(crate) fn status_items(mtm: MainThreadMarker, view: &EditorTextView, stack: 
         ide_ui_common::style::SMALL,
         weight,
     )));
-    label.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    label.setTextColor(Some(&paint::text_muted()));
     label.setHidden(true);
     stack.addView_inGravity(&label, objc2_app_kit::NSStackViewGravity::Leading);
     view.ivars().vim.borrow_mut().label = Some(label);
@@ -527,7 +528,7 @@ pub(crate) fn status_items(mtm: MainThreadMarker, view: &EditorTextView, stack: 
 /// Draws the block caret outside Insert mode, over the character under the caret.
 pub(crate) fn draw_block(view: &EditorTextView) -> Option<objc2_foundation::NSRect> {
     let rect = block(view)?;
-    NSColor::textColor().colorWithAlphaComponent(0.45).setFill();
+    paint::editor_text().colorWithAlphaComponent(0.45).setFill();
     objc2_app_kit::NSBezierPath::fillRect(rect);
     Some(rect)
 }

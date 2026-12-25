@@ -73,6 +73,7 @@ mod installing;
 mod key;
 mod leave;
 mod look;
+mod measures;
 pub mod memory;
 mod menus;
 mod notify;

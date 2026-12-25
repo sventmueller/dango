@@ -16,12 +16,14 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2_app_kit::{
-    NSAccessibilityPostNotificationWithUserInfo, NSApplication, NSButton, NSColor, NSOutlineView, NSStackView,
+    NSAccessibilityPostNotificationWithUserInfo, NSApplication, NSButton, NSOutlineView, NSStackView,
     NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation,
 };
 use objc2_foundation::{NSDictionary, NSNumber, NSPoint, NSRect, NSSize};
 
 use crate::constant;
+use crate::paint;
+pub use crate::panel_row::PanelRow;
 use crate::util::{ns, set_label};
 pub use cells::{KeptCells, reload};
 pub use empty::{EmptyButton, EmptyState, empty_state};
@@ -62,7 +64,7 @@ pub fn header_button(
     action: Sel,
 ) -> Retained<NSButton> {
     let button = crate::ui_size::symbol_button(mtm, name, title, HEADER_POINTS, target, action);
-    button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    button.setContentTintColor(Some(&paint::text_muted()));
     button.setTranslatesAutoresizingMaskIntoConstraints(false);
     for side in [button.widthAnchor(), button.heightAnchor()] {
         let side = side.constraintEqualToConstant(HEADER_BUTTON);

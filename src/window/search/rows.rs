@@ -8,6 +8,7 @@ use std::path::Path;
 
 use ide_project::LineResult;
 use ide_project::replace::Replacer;
+use ide_ui_common::paint;
 use ide_ui_common::ui_size::scaled;
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
@@ -128,7 +129,7 @@ impl ResultCell {
             Some(replacing.panel),
             action,
         );
-        button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        button.setContentTintColor(Some(&paint::text_muted()));
         button.setHidden(true);
         self.addSubview(&button);
         button.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -175,14 +176,14 @@ pub(super) fn file_row(
     title.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
     let place = label(mtm, &folder);
     place.setFont(Some(&NSFont::systemFontOfSize(scaled(FONT_SIZE))));
-    place.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    place.setTextColor(Some(&paint::text_muted()));
     place.setLineBreakMode(NSLineBreakMode::ByTruncatingHead);
     let number = label(mtm, &matches.to_string());
     number.setFont(Some(&NSFont::monospacedDigitSystemFontOfSize_weight(
         scaled(FONT_SIZE),
         constant!(objc2_app_kit::NSFontWeightRegular),
     )));
-    number.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    number.setTextColor(Some(&paint::text_muted()));
     let spoken = match (matches, folder.is_empty()) {
         (1, true) => tf("{}, 1 Treffer", &[&name]),
         (1, false) => tf("{}, 1 Treffer, in {}", &[&name, &folder]),
@@ -259,7 +260,7 @@ pub(super) fn line_row(
     let font = number_font();
     let number = label(mtm, &line.line.to_string());
     number.setFont(Some(&font));
-    number.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    number.setTextColor(Some(&paint::text_muted()));
     number.setAlignment(NSTextAlignment::Right);
     crate::util::hide_from_voiceover(&number);
     let text = NSTextField::labelWithAttributedString(&marked(line, replacing), mtm);
@@ -333,7 +334,7 @@ fn marked(line: &LineResult, replacing: Option<&Replacing>) -> Retained<NSMutabl
     unsafe {
         text.addAttribute_value_range(font_key, &font, whole);
         text.addAttribute_value_range(style_key, &style, whole);
-        text.addAttribute_value_range(color_key, &NSColor::labelColor(), whole);
+        text.addAttribute_value_range(color_key, &paint::text(), whole);
     }
     let offset = lead.encode_utf16().count();
     let length = preview.text.encode_utf16().count();
@@ -352,7 +353,7 @@ fn marked(line: &LineResult, replacing: Option<&Replacing>) -> Retained<NSMutabl
         }
         // SAFETY: Both values are colours, as the background and foreground colour keys expect.
         unsafe {
-            text.addAttribute_value_range(marker_key, &NSColor::findHighlightColor(), range);
+            text.addAttribute_value_range(marker_key, &paint::search_match(), range);
             text.addAttribute_value_range(color_key, &NSColor::blackColor(), range);
         }
     }
@@ -376,11 +377,11 @@ fn strike(
         constant!(NSFontAttributeName),
         constant!(NSParagraphStyleAttributeName),
     );
-    let removed = NSColor::systemRedColor().colorWithAlphaComponent(0.25);
+    let removed = paint::red().colorWithAlphaComponent(0.25);
     // SAFETY: The values have the types their AppKit keys expect: colours and a number for the strike style.
     unsafe {
         text.addAttribute_value_range(marker_key, &removed, range);
-        text.addAttribute_value_range(color_key, &NSColor::labelColor(), range);
+        text.addAttribute_value_range(color_key, &paint::text(), range);
         text.addAttribute_value_range(strike_key, &NSNumber::new_i32(1), range);
     }
     let Some(with) = with.filter(|w| !w.is_empty()) else {
@@ -392,12 +393,8 @@ fn strike(
     unsafe {
         added.addAttribute_value_range(font_key, font, whole);
         added.addAttribute_value_range(style_key, style, whole);
-        added.addAttribute_value_range(color_key, &NSColor::labelColor(), whole);
-        added.addAttribute_value_range(
-            marker_key,
-            &NSColor::systemGreenColor().colorWithAlphaComponent(0.3),
-            whole,
-        );
+        added.addAttribute_value_range(color_key, &paint::text(), whole);
+        added.addAttribute_value_range(marker_key, &paint::green().colorWithAlphaComponent(0.3), whole);
     }
     text.insertAttributedString_atIndex(&added, range.location + range.length);
 }

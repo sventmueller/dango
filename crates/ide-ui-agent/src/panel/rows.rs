@@ -9,6 +9,7 @@ use objc2_app_kit::{
 };
 
 use ide_ui_common::constant;
+use ide_ui_common::paint;
 use ide_ui_common::ui_size::{scaled, system};
 use ide_ui_common::util::{activate, ns, symbol};
 
@@ -23,7 +24,7 @@ pub fn spacer(mtm: MainThreadMarker) -> Retained<NSView> {
 pub fn small_label(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
     let label = NSTextField::labelWithString(&ns(text), mtm);
     label.setFont(Some(&crate::style::small()));
-    label.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    label.setTextColor(Some(&paint::text_muted()));
     label
 }
 
@@ -60,22 +61,18 @@ pub(super) fn cell(mtm: MainThreadMarker, look: &Look<'_>) -> Retained<NSView> {
     let title = NSTextField::labelWithString(&ns(look.title), mtm);
     title.setFont(Some(&system(crate::style::BODY)));
     title.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
-    let color = if look.dim {
-        NSColor::secondaryLabelColor()
-    } else {
-        NSColor::labelColor()
-    };
+    let color = if look.dim { paint::text_muted() } else { paint::text() };
     title.setTextColor(Some(&color));
     title.setContentCompressionResistancePriority_forOrientation(250.0, NSLayoutConstraintOrientation::Horizontal);
     let detail = small_label(mtm, look.detail);
     detail.setFont(Some(&system(crate::style::SMALL)));
-    detail.setTextColor(Some(&NSColor::tertiaryLabelColor()));
+    detail.setTextColor(Some(&paint::text_faint()));
     detail.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     detail.setContentHuggingPriority_forOrientation(750.0, NSLayoutConstraintOrientation::Horizontal);
     let dot = if look.open {
-        icon(mtm, "circle.fill", DOT_POINTS, &NSColor::systemGreenColor())
+        icon(mtm, "circle.fill", DOT_POINTS, &paint::green())
     } else {
-        icon(mtm, "circle", DOT_POINTS, &NSColor::tertiaryLabelColor())
+        icon(mtm, "circle", DOT_POINTS, &paint::text_faint())
     };
     let mut views: Vec<Retained<NSView>> = vec![Retained::into_super(Retained::into_super(dot))];
     views.push(Retained::into_super(Retained::into_super(title.clone())));

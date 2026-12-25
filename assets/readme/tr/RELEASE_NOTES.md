@@ -1,7 +1,8 @@
-- Hızlı düzeltme menüsü, bir tıklamanın hemen ardından ya da dil sunucusu hâlâ sorun bildirirken istediğinizde de açılır. Önceden hiçbir şey görünmüyordu.
-- Bir ajanın oturumu yeniden başladığında açık onayları ve soruları Mac’te ve iPhone’da geri çekilir. Önceden kartları kalıyor ve yanıt kabul etmiyordu.
-- Docker bağlamını değiştirmek, yenisi okunana kadar container panelini boşaltır. Bir işlem her zaman satırının geldiği bağlama uygulanır ve kaldırmadan önceki soru bu bağlamı belirtir.
-- Git yapılandırmasında ayarlanan hook’lar artık güvenmediğiniz klasörlerde ve Software Factory iş emirlerinde çalışmaz.
-- Ayarlar, dışa aktarmalar ve terminal komutu, sembolik bağlantının yerine geçmek yerine arkasındaki dosyaya yazar.
-- Uzak bir çalışma alanında oluşturma, yeniden adlandırma ve silme, bağlantı koptuğunda ve sonuç doğrulanamadığında hata bildirir. Değişiklikleri yalnızca ikili veya alıkonan dosyalardan oluşan yüksek riskli bir iş emri yalnızca Mac’te kabul edilebilir.
-- Testler panelindeki Durdur, yeni başlayan çalıştırmaları da sonlandırır; bozuk bir .mcp.json ile okunamayan ekler ve taslaklar artık bildirilir.
+- Temalar, dosya simgeleri, kod parçacıkları ve ek diller, ayarlardaki yeni “Uzantılar” sayfasında Zed’in uzantı galerisinden yüklenebilir. Bir tema tüm uygulamayı renklendirir: pencere, kenar çubuğu, düzenleyici ve terminal. Tek bir tema hem açık hem koyu görünüm için kullanılabilir ya da bir çift, macOS ile birlikte değişir.
+- Kenar çubuğu ve içerik, masaüstünün arkadan görünmesine izin verebilir; her birinin yüzde birlik adımlarla ilerleyen kendi sürgüsü vardır.
+- Yerleşik 18 dil, bir dosyayı ilk açtığınızda kendini ayarlar: dil sunucusu, denetleyici ve biçimlendirici. Yeni “Diller” sayfası nelerin hazır olduğunu gösterir ve her parçayı seçmenize ya da kapatmanıza olanak tanır. PHP önce lisansını kabul etmenizi ister; Go, Ruby ve .NET kendi araç zincirlerine gerek duyar ve Dango bunu yükleyen komutu belirtir.
+- Bir dil uzantısının kodu yalıtılmış bir hizmette, ancak siz izin verdikten sonra ve yalnızca güvendiğiniz klasörlerde çalışır.
+- Ayarlarda görünüm, düzenleyici ve klavye kısayolları için yeni sayfalar var. Terminalin yazı tipi, imleci, geçmişi ve Option tuşu ile yeni sekmelerin hangi ajanları sunacağı ayarlanabilir.
+- Bir ajanın ve alt ajanlarının açık istekleri, yanıtlanana kadar giriş alanının üzerinde sabitlenmiş olarak kalır.
+- Dango artık Apple Silicon ve Intel için ayrı ayrı sunuluyor ve her birinin indirme boyutu daha küçük. Güncellemeler doğru sürümü kendiliğinden seçer.
+- iPhone’da ^C, terminalin tuş çubuğunda yer alır ve uzun mesajların başı artık kaybolmaz.

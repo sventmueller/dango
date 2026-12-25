@@ -58,6 +58,8 @@ pub enum InstallError {
     Unverifiable,
     /// The installed program does not start.
     Unusable(String),
+    /// The user did not accept the license of the tool named here.
+    Unlicensed(&'static str),
     /// Writing the tools folder failed.
     Io(io::Error),
 }
@@ -80,6 +82,7 @@ impl fmt::Display for InstallError {
             }
             InstallError::Unverifiable => f.write_str("the release publishes no digest to check the download against"),
             InstallError::Unusable(why) => write!(f, "the installed program does not start: {why}"),
+            InstallError::Unlicensed(tool) => write!(f, "the license of {tool} is not accepted"),
             InstallError::Io(error) => write!(f, "the tools folder could not be written: {error}"),
         }
     }
@@ -103,6 +106,7 @@ impl ide_core::explain::Explain for InstallError {
                 t("Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe.").to_string()
             }
             InstallError::Unusable(why) => tf("Das installierte Programm startet nicht: {}", &[why]),
+            InstallError::Unlicensed(tool) => tf("Die Lizenz von {} ist noch nicht bestätigt.", &[tool]),
             InstallError::Io(error) => tf(
                 "Der Ordner für Werkzeuge ließ sich nicht schreiben: {}",
                 &[&error.explain()],
@@ -163,6 +167,7 @@ mod tests {
             },
             InstallError::Unverifiable,
             InstallError::Unusable("exit 2".into()),
+            InstallError::Unlicensed("Intelephense"),
             InstallError::Io(io::Error::other("disk full")),
         ]
     }

@@ -7,11 +7,12 @@ use std::rc::Weak;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSButton, NSColor, NSStackView, NSView};
+use objc2_app_kit::{NSButton, NSStackView, NSView};
 use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint};
 use splat_i18n::t;
 
 use super::PanelOwner;
+use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, set_action};
 use ide_ui_common::workspace_host::Workspace;
 
@@ -104,7 +105,7 @@ impl Agents {
             ide_ui_common::util::borderless_button(self.mtm, t("+ Neue Sitzung"), None, sel!(ideAgentsNewSession:));
         set_action(&button, &self.target, sel!(ideAgentsNewSession:));
         ide_ui_common::ui_size::set_font(&button, &crate::style::small());
-        button.setContentTintColor(Some(&NSColor::linkColor()));
+        button.setContentTintColor(Some(&paint::link()));
         button
     }
 

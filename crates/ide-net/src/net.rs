@@ -3,10 +3,12 @@
 use std::io::{self, Read};
 use std::time::Duration;
 
+use crate::hop::{Reply, Request};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Client<'a> {
-    /// What the requests are for, which the user agent names, such as `CI`.
-    pub(crate) purpose: &'a str,
+    /// The user agent, such as [`named`] gives.
+    pub(crate) agent: &'a str,
     pub(crate) connect: Duration,
     /// How long one read may wait for bytes.
     pub(crate) read: Duration,
@@ -17,7 +19,12 @@ pub(crate) struct Client<'a> {
     pub(crate) https_only: bool,
 }
 
-/// An agent for `client`: HTTPS checked against the system's certificate store, named after the app.
+/// The user agent of requests for `purpose`, such as `CI`: the app's name and what they are for.
+pub(crate) fn named(purpose: &str) -> String {
+    format!("{} ({purpose})", ide_core::identity::identity().name)
+}
+
+/// An agent for `client`: HTTPS checked against the system's certificate store.
 pub(crate) fn client(client: Client<'_>) -> ureq::Agent {
     let tls = ureq::tls::TlsConfig::builder()
         .root_certs(ureq::tls::RootCerts::PlatformVerifier)
@@ -26,7 +33,7 @@ pub(crate) fn client(client: Client<'_>) -> ureq::Agent {
         .tls_config(tls)
         .https_only(client.https_only)
         .http_status_as_error(client.status_as_error)
-        .user_agent(format!("{} ({})", ide_core::identity::identity().name, client.purpose))
+        .user_agent(client.agent)
         .timeout_connect(Some(client.connect))
         .timeout_per_read(Some(client.read))
         .build()
@@ -70,6 +77,12 @@ pub trait Net: Send + Sync {
         }
         Ok(text)
     }
+
+    /// Sends `request` and gives its own answer, whatever its status; a redirect is not followed.
+    fn once(&self, request: &Request) -> io::Result<Reply> {
+        let why = format!("{}: single requests are not possible here", request.url);
+        Err(io::Error::new(io::ErrorKind::Unsupported, why))
+    }
 }
 
 /// The network over HTTPS only, with time limits for connecting and for each read; a redirect cannot leave HTTPS
@@ -81,9 +94,15 @@ pub struct Http {
 impl Http {
     /// A client whose requests are for `purpose`, such as `agent register`.
     pub fn new(purpose: &str) -> Http {
+        Http::called(&named(purpose))
+    }
+
+    /// A client that calls itself `agent` and names neither the app nor its version, for a service that need not know
+    /// which program asks.
+    pub fn called(agent: &str) -> Http {
         Http {
             agent: client(Client {
-                purpose,
+                agent,
                 connect: Duration::from_secs(30),
                 read: Duration::from_secs(60),
                 status_as_error: true,
@@ -110,6 +129,48 @@ impl Net for Http {
             body: Box::new(body.into_reader()),
         })
     }
+
+    fn once(&self, request: &Request) -> io::Result<Reply> {
+        let method = ureq::http::Method::from_bytes(request.method.as_bytes()).map_err(io::Error::other)?;
+        let mut call = ureq::http::Request::builder().method(method).uri(request.url);
+        for (name, value) in request.headers {
+            call = call.header(name, value);
+        }
+        let response = if request.body.is_empty() {
+            single(&self.agent, call, ())
+        } else {
+            single(&self.agent, call, request.body)
+        }
+        .map_err(io::Error::other)?;
+        let headers = response
+            .headers()
+            .iter()
+            .map(|(name, value)| {
+                (
+                    name.as_str().to_string(),
+                    String::from_utf8_lossy(value.as_bytes()).into_owned(),
+                )
+            })
+            .collect();
+        let status = response.status().as_u16();
+        let body = response.into_body();
+        Ok(Reply {
+            status,
+            headers,
+            length: body.content_length(),
+            body: Box::new(body.into_reader()),
+        })
+    }
+}
+
+/// The answer to `call` alone, whatever its status and without following a redirect.
+fn single(
+    agent: &ureq::Agent,
+    call: ureq::http::request::Builder,
+    body: impl ureq::AsSendBody,
+) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
+    let call = agent.configure_request(call.body(body)?);
+    agent.run(call.max_redirects(0).http_status_as_error(false).build())
 }
 
 /// A network that refuses every request, for self-tests and tests that must never leave the Mac.
@@ -140,7 +201,7 @@ impl Service {
     pub fn new(purpose: &str, connect: Duration, read: Duration) -> Service {
         Service {
             agent: client(Client {
-                purpose,
+                agent: &named(purpose),
                 connect,
                 read,
                 status_as_error: false,
@@ -222,6 +283,15 @@ mod tests {
     }
 
     #[test]
+    fn a_client_goes_by_the_name_it_was_given_alone() {
+        let name = |http: Http| format!("{:?}", http.agent.config().user_agent());
+        let app = &ide_core::identity::identity().name;
+        assert!(name(Http::new("test")).contains(&format!("{app} (test)")));
+        let own = name(Http::called("plain-client"));
+        assert!(own.contains("\"plain-client\""), "{own}");
+    }
+
+    #[test]
     fn a_request_that_starts_on_https_stays_on_it() {
         assert!(stays_https("https://api.github.com/x"));
         assert!(stays_https("HTTPS://Example.com"));
@@ -257,10 +327,37 @@ mod tests {
     }
 
     #[test]
+    fn a_single_request_gives_the_redirect_itself() {
+        let base = redirecting();
+        let mut http = Http::new("test");
+        let request = |url: &str, http: &Http| {
+            let request = Request {
+                method: "GET",
+                url,
+                headers: &[],
+                body: &[],
+            };
+            http.once(&request)
+        };
+        let start = format!("{base}/start");
+        assert!(request(&start, &http).is_err(), "plain HTTP stays on the Mac");
+        http.agent = client(Client {
+            agent: "test",
+            connect: Duration::from_secs(5),
+            read: Duration::from_secs(5),
+            status_as_error: true,
+            https_only: false,
+        });
+        let reply = request(&start, &http).unwrap();
+        assert_eq!(reply.status, 302);
+        assert_eq!(reply.redirect(&start), Some(format!("{base}/end")));
+    }
+
+    #[test]
     fn a_request_kept_on_https_refuses_plain_http_and_a_plain_one_still_follows_redirects() {
         let base = redirecting();
         let agent = client(Client {
-            purpose: "test",
+            agent: "test",
             connect: Duration::from_secs(5),
             read: Duration::from_secs(5),
             status_as_error: false,

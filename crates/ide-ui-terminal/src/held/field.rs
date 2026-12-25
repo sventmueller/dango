@@ -11,13 +11,12 @@ pub(crate) mod vim;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
 
+use ide_ui_common::paint;
 use ide_ui_common::util::ns;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2_app_kit::{
-    NSAccessibility, NSColor, NSFont, NSLayoutConstraint, NSScrollView, NSTextInputClient, NSTextView, NSView,
-};
+use objc2_app_kit::{NSAccessibility, NSFont, NSLayoutConstraint, NSScrollView, NSTextInputClient, NSTextView, NSView};
 use objc2_foundation::{NSPoint, NSRange, NSRect, NSSize};
 
 use self::model::Field;
@@ -81,7 +80,7 @@ impl InputField {
         scroll.setBorderType(objc2_app_kit::NSBorderType::NoBorder);
         scroll.setDrawsBackground(false);
         let hint = ide_ui_common::util::label(mtm, "");
-        hint.setTextColor(Some(&NSColor::tertiaryLabelColor()));
+        hint.setTextColor(Some(&paint::text_faint()));
         hint.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingHead);
         hint.setAlignment(objc2_app_kit::NSTextAlignment::Right);
         ide_ui_common::util::hide_from_voiceover(&hint);
@@ -91,7 +90,7 @@ impl InputField {
         ide_ui_common::util::hide_from_voiceover(&ghost);
         text.addSubview(&ghost);
         let placeholder = ide_ui_common::util::label(mtm, splat_i18n::t("Befehl eingeben"));
-        placeholder.setTextColor(Some(&NSColor::placeholderTextColor()));
+        placeholder.setTextColor(Some(&paint::placeholder()));
         ide_ui_common::util::hide_from_voiceover(&placeholder);
         text.setAccessibilityPlaceholderValue(Some(&ns(splat_i18n::t("Befehl eingeben"))));
         let root = look::Backdrop::new(mtm);

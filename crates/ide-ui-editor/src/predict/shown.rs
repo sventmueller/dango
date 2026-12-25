@@ -8,6 +8,7 @@ use std::ops::Range;
 use std::path::Path;
 
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::paint;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
@@ -126,7 +127,7 @@ fn mark(view: &EditorTextView, range: Range<usize>) {
     let Some(text_range) = ide_ui_common::text_view::text_range(&content, &range) else {
         return;
     };
-    let color: Retained<AnyObject> = NSColor::systemOrangeColor().colorWithAlphaComponent(0.3).into();
+    let color: Retained<AnyObject> = paint::orange().colorWithAlphaComponent(0.3).into();
     let underline: Retained<AnyObject> = NSNumber::new_i64(1).into();
     let (background, style) = (
         constant!(NSBackgroundColorAttributeName),
@@ -186,7 +187,7 @@ fn append(string: &NSMutableAttributedString, text: &str, font: &NSFont, color: 
 fn ghost_lines(view: &EditorTextView, text: &str) -> Retained<NSMutableAttributedString> {
     let string = NSMutableAttributedString::new();
     let font = crate::style::styled_code_font(view.ivars().font_size.get(), crate::style::Emphasis::ITALIC);
-    append(&string, &shortened(text), &font, &NSColor::secondaryLabelColor(), false);
+    append(&string, &shortened(text), &font, &paint::text_muted(), false);
     string
 }
 
@@ -195,10 +196,7 @@ fn before_after(view: &EditorTextView, old: &str, new: &str) -> Retained<NSMutab
     let string = NSMutableAttributedString::new();
     let font = crate::code_font(view.ivars().font_size.get());
     let mut first = true;
-    for (sign, text, color, struck) in [
-        ("−", old, NSColor::systemRedColor(), true),
-        ("+", new, NSColor::systemGreenColor(), false),
-    ] {
+    for (sign, text, color, struck) in [("−", old, paint::red(), true), ("+", new, paint::green(), false)] {
         if text.is_empty() {
             continue;
         }
@@ -233,8 +231,8 @@ fn show_box(view: &EditorTextView, at: usize, text: &NSMutableAttributedString) 
     let boxed = NSBox::new(mtm);
     boxed.setBoxType(NSBoxType::Custom);
     boxed.setTitlePosition(NSTitlePosition::NoTitle);
-    boxed.setFillColor(&NSColor::textBackgroundColor());
-    boxed.setBorderColor(&NSColor::separatorColor());
+    boxed.setFillColor(&paint::editor());
+    boxed.setBorderColor(&paint::border());
     boxed.setBorderWidth(1.0);
     boxed.setCornerRadius(6.0);
     boxed.setContentViewMargins(NSSize::new(0.0, 0.0));
@@ -261,7 +259,7 @@ pub(crate) fn status_item(mtm: MainThreadMarker, view: &EditorTextView, stack: &
     button.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::SMALL)));
     button.setImage(symbol("text.cursor", t("Vorschläge beim Tippen")).as_deref());
     button.setImagePosition(NSCellImagePosition::ImageLeading);
-    button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    button.setContentTintColor(Some(&paint::text_muted()));
     button.setTag(tag);
     set_action(&button, view, sel!(idePrediction:));
     stack.addView_inGravity(&button, NSStackViewGravity::Trailing);

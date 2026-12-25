@@ -7,13 +7,13 @@ use std::cell::Cell;
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSAccessibility, NSBezierPath, NSColor, NSControlSize, NSLineCapStyle, NSProgressIndicator,
-    NSProgressIndicatorStyle, NSView,
+    NSAccessibility, NSBezierPath, NSControlSize, NSLineCapStyle, NSProgressIndicator, NSProgressIndicatorStyle, NSView,
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect};
 
 use crate::terminal_views::tone_color;
 use crate::util::{constant, guarded, ns, pin_edges};
+use ide_ui_common::paint;
 use ide_ui_common::ui_size;
 use ide_window_model::terminals::progress::Ring;
 
@@ -113,7 +113,7 @@ impl ProgressRing {
         let track = NSBezierPath::bezierPath();
         track.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise(center, radius, 0.0, 360.0, false);
         track.setLineWidth(line);
-        NSColor::tertiaryLabelColor().setStroke();
+        paint::text_faint().setStroke();
         track.stroke();
         let Some(end) = end else { return };
         let arc = NSBezierPath::bezierPath();

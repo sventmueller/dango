@@ -12,13 +12,14 @@ use ide_ui_common::util::main_soon;
 
 use crate::held::servers::{State, Workspace};
 use crate::languages::language_of;
+use crate::state::State as LspState;
 
 /// The largest file read again for its servers; a larger one closes there.
 const LARGEST: u64 = 16 << 20;
 
 /// The running servers of `workspace` for the language of `path`, each with the document's language id.
-fn servers_for(workspace: &Workspace, path: &Path) -> Vec<(Server, String)> {
-    let Some((language, id)) = language_of(path) else {
+fn servers_for(state: &LspState, workspace: &Workspace, path: &Path) -> Vec<(Server, String)> {
+    let Some((language, id)) = language_of(state, path) else {
         return vec![];
     };
     workspace
@@ -35,10 +36,10 @@ fn servers_for(workspace: &Workspace, path: &Path) -> Vec<(Server, String)> {
 
 /// `files`, each with the text it was written with, stay open on the servers of their language, unless an editor
 /// holds one there.
-pub(crate) fn keep(workspace: &Workspace, files: &[(PathBuf, String)]) {
+pub(crate) fn keep(state: &LspState, workspace: &Workspace, files: &[(PathBuf, String)]) {
     for (path, text) in files {
         let uri = uri::from_path(path);
-        for (server, id) in servers_for(workspace, path) {
+        for (server, id) in servers_for(state, workspace, path) {
             if server.is_open(&uri) && !server.is_borrowed(&uri) {
                 continue;
             }
@@ -50,10 +51,10 @@ pub(crate) fn keep(workspace: &Workspace, files: &[(PathBuf, String)]) {
 
 /// The watcher saw `files` change: those the servers of `workspace` hold without an editor are read again off the main
 /// thread and replaced, or closed once they are gone.
-pub(crate) fn refresh(workspace: &Workspace, files: &BTreeMap<PathBuf, FileChange>) {
+pub(crate) fn refresh(state: &LspState, workspace: &Workspace, files: &BTreeMap<PathBuf, FileChange>) {
     let mut held = vec![];
     for path in files.keys() {
-        let servers = servers_for(workspace, path);
+        let servers = servers_for(state, workspace, path);
         if servers.is_empty() {
             continue;
         }

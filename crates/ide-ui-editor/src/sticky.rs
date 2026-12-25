@@ -6,6 +6,7 @@ use std::cell::{Cell, RefCell};
 
 use crate::keys;
 use ide_core::settings::Settings;
+use ide_ui_common::paint;
 use objc2::rc::{Retained, Weak};
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
@@ -357,7 +358,7 @@ impl Sticky {
         if covered <= 0.0 {
             return;
         }
-        NSColor::textBackgroundColor().setFill();
+        paint::editor().setFill();
         objc2_app_kit::NSRectFill(NSRect::new(
             rect.origin,
             NSSize::new(rect.size.width, covered.min(rect.size.height)),
@@ -380,11 +381,11 @@ impl Sticky {
             if let Some(header) = header_line(&editor, *line) {
                 draw_line(&ctx, &header, text_x, top + row * 0.78);
             }
-            let number = line_of_plain(&format!("{}", line + 1), &editor, &NSColor::secondaryLabelColor());
+            let number = line_of_plain(&format!("{}", line + 1), &editor, &paint::text_muted());
             let width = line_width(&number);
             draw_line(&ctx, &number, number_right - width, top + row * 0.78);
         }
-        NSColor::separatorColor().setFill();
+        paint::border().setFill();
         objc2_app_kit::NSRectFill(NSRect::new(
             NSPoint::new(0.0, covered - 1.0),
             NSSize::new(size.width, 1.0),
@@ -521,7 +522,7 @@ fn with_core_text_colors(string: &NSMutableAttributedString) {
             unsafe { string.attribute_atIndex_effectiveRange(constant!(NSForegroundColorAttributeName), at, &mut run) };
         let color = color
             .and_then(|c| c.downcast::<NSColor>().ok())
-            .unwrap_or_else(NSColor::textColor);
+            .unwrap_or_else(paint::editor_text);
         let cg = color.CGColor();
         // SAFETY: Core Text's colour key takes a CGColor, which is an object.
         unsafe {

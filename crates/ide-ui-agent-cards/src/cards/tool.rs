@@ -1,6 +1,7 @@
 //! Tool cards: the tool's name and what it does, its input and output, and how far it got.
 
 use ide_thread::{EntryId, Hunk, TextEdit, ToolCall, ToolOutput, ToolStatus, ToolView};
+use ide_ui_common::paint;
 use objc2::rc::Retained;
 use objc2::sel;
 use objc2_app_kit::{
@@ -89,15 +90,15 @@ fn status(ctx: &Ctx<'_>, call: &ToolCall) -> Vec<Retained<NSView>> {
             let since = call.started.unwrap_or(ctx.now);
             vec![ui::view(&spinner), ui::view(&ctx.running_label(since))]
         }
-        ToolStatus::Pending => vec![small(t("wartet"), &NSColor::tertiaryLabelColor())],
+        ToolStatus::Pending => vec![small(t("wartet"), &paint::text_faint())],
         ToolStatus::Completed | ToolStatus::Unknown(_) => call
             .elapsed
-            .map(|e| vec![small(&format::elapsed(e), &NSColor::tertiaryLabelColor())])
+            .map(|e| vec![small(&format::elapsed(e), &paint::text_faint())])
             .unwrap_or_default(),
         ToolStatus::Failed => {
-            let mut views = vec![small(t("Fehlgeschlagen"), &NSColor::systemRedColor())];
+            let mut views = vec![small(t("Fehlgeschlagen"), &paint::red())];
             if let Some(e) = call.elapsed {
-                views.push(small(&format::elapsed(e), &NSColor::tertiaryLabelColor()));
+                views.push(small(&format::elapsed(e), &paint::text_faint()));
             }
             views
         }
@@ -125,17 +126,12 @@ fn command_card(
     let mtm = ctx.mtm;
     let detail = description.unwrap_or(&call.title);
     let badge = (background || call.background_task.is_some()).then(|| {
-        let label = ui::label(
-            mtm,
-            t("Hintergrund"),
-            &style::chat_small(),
-            &NSColor::secondaryLabelColor(),
-        );
+        let label = ui::label(mtm, t("Hintergrund"), &style::chat_small(), &paint::text_muted());
         ui::hug(&label);
         ui::view(&ui::framed(
             mtm,
             &label,
-            &NSColor::separatorColor(),
+            &paint::border(),
             None,
             4.0,
             ui::insets(1.0, 5.0, 2.0, 5.0),
@@ -212,7 +208,7 @@ fn io_box(ctx: &Ctx<'_>, id: EntryId, input: &str, output: Option<&str>, call: &
     ui::view(&ui::framed(
         mtm,
         &column,
-        &NSColor::separatorColor(),
+        &paint::border(),
         Some(&style::code_background()),
         6.0,
         ui::insets(6.0, 8.0, 6.0, 8.0),
@@ -220,12 +216,7 @@ fn io_box(ctx: &Ctx<'_>, id: EntryId, input: &str, output: Option<&str>, call: &
 }
 
 fn io_row(ctx: &Ctx<'_>, name: &str, content: &NSView) -> Retained<NSView> {
-    let label = ui::label(
-        ctx.mtm,
-        name,
-        &style::mono(style::chat(9.5)),
-        &NSColor::secondaryLabelColor(),
-    );
+    let label = ui::label(ctx.mtm, name, &style::mono(style::chat(9.5)), &paint::text_muted());
     ui::fixed_width(&label, style::chat(LABEL_WIDTH));
     let line = ui::row(ctx.mtm, 8.0, &[&label, content]);
     line.setAlignment(NSLayoutAttribute::Top);
@@ -239,7 +230,7 @@ fn input_view(ctx: &Ctx<'_>, id: EntryId, input: &str, width: f64) -> Retained<N
     let mtm = ctx.mtm;
     let long = input.contains('\n') || input.chars().count() as f64 * 7.3 > width;
     if long && ctx.is_open(id, Part::Input) {
-        let text = mono_text(ctx, &clip(input, MAX_LINES, 0), width - 16.0, &NSColor::labelColor());
+        let text = mono_text(ctx, &clip(input, MAX_LINES, 0), width - 16.0, &paint::text());
         let chevron = disclosure(ctx, id, Part::Input);
         let line = ui::row(mtm, 4.0, &[&text, &chevron]);
         line.setAlignment(NSLayoutAttribute::Top);
@@ -247,12 +238,7 @@ fn input_view(ctx: &Ctx<'_>, id: EntryId, input: &str, width: f64) -> Retained<N
         return ui::view(&line);
     }
     let first = input.lines().next().unwrap_or_default();
-    let label = ui::label(
-        mtm,
-        first,
-        &style::mono(style::chat(style::CODE)),
-        &NSColor::labelColor(),
-    );
+    let label = ui::label(mtm, first, &style::mono(style::chat(style::CODE)), &paint::text());
     label.setUserInterfaceLayoutDirection(objc2_app_kit::NSUserInterfaceLayoutDirection::LeftToRight);
     label.setBaseWritingDirection(NSWritingDirection::LeftToRight);
     label.setSelectable(true);
@@ -279,7 +265,7 @@ fn output_view(
             mtm,
             t("(keine Ausgabe)"),
             &style::chat_small(),
-            &NSColor::tertiaryLabelColor(),
+            &paint::text_faint(),
         ));
     }
     let (shown, more) = shown_output(output, left_out, ctx.is_open(id, Part::Output));
@@ -307,11 +293,7 @@ fn output_view(
 }
 
 fn output_color(failed: bool) -> Retained<NSColor> {
-    if failed {
-        NSColor::systemRedColor()
-    } else {
-        NSColor::labelColor()
-    }
+    if failed { paint::red() } else { paint::text() }
 }
 
 /// The lines of `output` a card shows, open or closed, with `left_out` dropped lines after them; and the title of the
@@ -392,7 +374,7 @@ fn compact_card(
     let mtm = ctx.mtm;
     let mut extra: Vec<Retained<NSView>> = Vec::new();
     if let Some(count) = count {
-        let label = ui::label(mtm, count, &style::chat_small(), &NSColor::secondaryLabelColor());
+        let label = ui::label(mtm, count, &style::chat_small(), &paint::text_muted());
         ui::hug(&label);
         extra.push(ui::view(&label));
     }
@@ -407,7 +389,7 @@ fn compact_card(
             mtm,
             note,
             &style::chat_small(),
-            &NSColor::secondaryLabelColor(),
+            &paint::text_muted(),
             ctx.width,
         )));
     }
@@ -416,12 +398,12 @@ fn compact_card(
             ctx,
             &clip(&output, MAX_LINES, call.lines_left_out()),
             ctx.width - 18.0,
-            &NSColor::labelColor(),
+            &paint::text(),
         );
         parts.push(ui::view(&ui::framed(
             mtm,
             &text,
-            &NSColor::separatorColor(),
+            &paint::border(),
             Some(&style::code_background()),
             6.0,
             ui::insets(6.0, 8.0, 6.0, 8.0),
@@ -465,7 +447,7 @@ fn diff_card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall, path: &str, proposed: 
         mtm,
         &format!("+{added} −{removed}"),
         &style::mono(style::chat(style::SMALL)),
-        &NSColor::secondaryLabelColor(),
+        &paint::text_muted(),
     );
     counts.setBaseWritingDirection(NSWritingDirection::LeftToRight);
     ui::hug(&counts);
@@ -497,14 +479,7 @@ fn diff_card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall, path: &str, proposed: 
     let line_marks = marks::marks(&shown, &numbers);
     let text = CardText::new(mtm, &diff_text(&shown, &line_marks), width, true);
     text.left_to_right();
-    let frame = ui::framed(
-        mtm,
-        &text,
-        &NSColor::separatorColor(),
-        None,
-        6.0,
-        ui::insets(0.0, 0.0, 0.0, 0.0),
-    );
+    let frame = ui::framed(mtm, &text, &paint::border(), None, 6.0, ui::insets(0.0, 0.0, 0.0, 0.0));
     let mut parts = vec![head, ui::view(&frame)];
     let total = lines.len() + left_out;
     if total > DIFF_LINES {
@@ -566,11 +541,11 @@ fn diff_text(lines: &[String], line_marks: &[LineMarks]) -> Retained<NSAttribute
         let mark = line_marks.get(n);
         let moved = mark.and_then(|mark| mark.moved.as_deref());
         let (background, color) = match line.chars().next() {
-            Some('+' | '-') if moved.is_some() => (Some(marks::moved_background()), NSColor::labelColor()),
-            Some('+') => (Some(style::added_background()), NSColor::labelColor()),
-            Some('-') => (Some(style::removed_background()), NSColor::labelColor()),
-            Some('⋯') => (None, NSColor::tertiaryLabelColor()),
-            _ => (None, NSColor::secondaryLabelColor()),
+            Some('+' | '-') if moved.is_some() => (Some(marks::moved_background()), paint::text()),
+            Some('+') => (Some(style::added_background()), paint::text()),
+            Some('-') => (Some(style::removed_background()), paint::text()),
+            Some('⋯') => (None, paint::text_faint()),
+            _ => (None, paint::text_muted()),
         };
         let paragraph = NSMutableParagraphStyle::new();
         paragraph.setBaseWritingDirection(NSWritingDirection::LeftToRight);

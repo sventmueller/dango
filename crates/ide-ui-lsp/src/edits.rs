@@ -105,7 +105,7 @@ pub(crate) fn apply_kept(
                     joint.settle(result.is_ok());
                 }
                 if let (Some(mtm), Some(servers)) = (MainThreadMarker::new(), &servers) {
-                    crate::kept::keep(servers.get(mtm), &wrote.lock_ignoring_poison());
+                    crate::kept::keep(&crate::host::state(), servers.get(mtm), &wrote.lock_ignoring_poison());
                 }
                 if let Some(done) = answer.lock_ignoring_poison().take() {
                     done(result, joint);

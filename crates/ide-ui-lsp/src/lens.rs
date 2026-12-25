@@ -51,7 +51,7 @@ pub fn settings_changed(state: &LspState) {
 }
 
 /// Takes the lenses of `view` away, if it shows any.
-fn clear(view: &dyn Editor) {
+pub(crate) fn clear(view: &dyn Editor) {
     let shown = std::mem::take(&mut view.lsp().borrow_mut().lens.shown);
     if shown {
         view.set_code_lenses(Vec::new());

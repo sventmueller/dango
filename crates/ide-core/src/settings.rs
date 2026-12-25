@@ -111,9 +111,8 @@ pub mod keys {
 }
 
 /// Why a setting could not be set for the project.
-#[cfg(test)]
 #[derive(Debug)]
-pub(crate) enum SetError {
+pub enum SetError {
     /// The setting, by name, is the user's only.
     UserOnly(&'static str),
     /// No project is open.
@@ -124,7 +123,6 @@ pub(crate) enum SetError {
     Write(io::Error),
 }
 
-#[cfg(test)]
 impl std::fmt::Display for SetError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -136,7 +134,6 @@ impl std::fmt::Display for SetError {
     }
 }
 
-#[cfg(test)]
 impl std::error::Error for SetError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
@@ -295,9 +292,8 @@ impl Settings {
         crate::store::migrate_from(values, version, SETTINGS_MIGRATIONS);
     }
 
-    /// Sets `key` in the project's settings and writes them.
-    #[cfg(test)]
-    pub(crate) fn set_for_project<T: Serialize>(&mut self, key: &Key<T>, value: &T) -> Result<(), SetError> {
+    /// Sets `key` in the project's settings, which [`Settings::in_project`] names, and writes them.
+    pub fn set_for_project<T: Serialize>(&mut self, key: &Key<T>, value: &T) -> Result<(), SetError> {
         if key.scope != Scope::Project {
             return Err(SetError::UserOnly(key.name));
         }
@@ -306,6 +302,19 @@ impl Settings {
         project
             .set(key.name, value, SETTINGS_MIGRATIONS)
             .map_err(SetError::Write)
+    }
+
+    /// Takes `key` out of the project's settings, so that the user's counts again, and writes them.
+    pub fn remove_for_project<T>(&mut self, key: &Key<T>) -> Result<(), SetError> {
+        let project = self.project.as_mut().ok_or(SetError::NoProject)?;
+        project.remove(key.name, SETTINGS_MIGRATIONS).map_err(SetError::Write)
+    }
+
+    /// Whether the project's settings have a value of their own for `key`.
+    pub fn is_set_for_project<T>(&self, key: &Key<T>) -> bool {
+        self.project
+            .as_ref()
+            .is_some_and(|project| project.get(key.name).is_some())
     }
 
     /// Settings files that are not written, and why: one the user should look at.

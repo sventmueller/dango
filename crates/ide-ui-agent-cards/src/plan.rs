@@ -5,12 +5,13 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::sel;
-use objc2_app_kit::{NSColor, NSStackView, NSView};
+use objc2_app_kit::{NSStackView, NSView};
 use objc2_foundation::{NSAttributedString, NSMutableAttributedString, NSRange};
 use splat_i18n::t;
 
 use crate::attrs::{Attribute, add_attribute};
 use crate::{style, ui};
+use ide_ui_common::paint;
 
 /// The longest passage a comment quotes back to the agent, in characters.
 const MAX_QUOTE: usize = 400;
@@ -96,7 +97,7 @@ pub fn locate(text: &[u16], note: &PlanNote) -> Option<(usize, usize)> {
 pub fn marked(text: &NSAttributedString, notes: &[PlanNote]) -> Retained<NSMutableAttributedString> {
     let out = NSMutableAttributedString::from_attributed_nsstring(text);
     let units: Vec<u16> = out.string().to_string().encode_utf16().collect();
-    let mark = Attribute::background(&NSColor::systemYellowColor().colorWithAlphaComponent(0.32));
+    let mark = Attribute::background(&paint::yellow().colorWithAlphaComponent(0.32));
     let line = Attribute::underline();
     for note in notes {
         if let Some((at, length)) = locate(&units, note) {
@@ -127,9 +128,9 @@ pub fn note_list(
             let shown: String = note.quote.trim().chars().take(160).collect();
             format!("„{}“", shown.replace('\n', " "))
         };
-        let quote = ui::wrapping(mtm, &passage, &style::small(), &NSColor::secondaryLabelColor(), inner);
+        let quote = ui::wrapping(mtm, &passage, &style::small(), &paint::text_muted(), inner);
         quote.setMaximumNumberOfLines(3);
-        let comment = ui::wrapping(mtm, &note.comment, &style::body(), &NSColor::labelColor(), inner);
+        let comment = ui::wrapping(mtm, &note.comment, &style::body(), &paint::text(), inner);
         let tag = isize::try_from(note.id).unwrap_or(-1);
         let mut actions: Vec<Retained<NSView>> = Vec::new();
         if in_doc && !note.is_general() {
@@ -161,7 +162,7 @@ pub fn note_list(
         let actions: Vec<&NSView> = actions.iter().map(|v| &**v).collect();
         let actions = ui::row(mtm, 10.0, &actions);
         let column = ui::column(mtm, 3.0, &[&quote, &comment, &actions]);
-        let yellow = NSColor::systemYellowColor();
+        let yellow = paint::yellow();
         let boxed = ui::framed(
             mtm,
             &column,

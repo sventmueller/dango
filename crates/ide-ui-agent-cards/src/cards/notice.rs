@@ -3,9 +3,10 @@
 use std::time::SystemTime;
 
 use ide_thread::{EntryId, HookOutcome, LimitStatus, Notice, RateLimit};
+use ide_ui_common::paint;
 use objc2::rc::Retained;
 use objc2::sel;
-use objc2_app_kit::{NSColor, NSView};
+use objc2_app_kit::NSView;
 use splat_i18n::{t, tf};
 
 use super::super::format;
@@ -151,11 +152,11 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, notice: &Notice) -> Retained<NSVi
     line.setAlignment(objc2_app_kit::NSLayoutAttribute::FirstBaseline);
     match output.filter(|_| ctx.is_open(id, Part::Detail)) {
         Some(output) => {
-            let text = mono_text(ctx, &output, ctx.width - 18.0, &NSColor::secondaryLabelColor());
+            let text = mono_text(ctx, &output, ctx.width - 18.0, &paint::text_muted());
             let frame = ui::framed(
                 mtm,
                 &text,
-                &NSColor::separatorColor(),
+                &paint::border(),
                 Some(&style::code_background()),
                 6.0,
                 ui::insets(6.0, 8.0, 6.0, 8.0),

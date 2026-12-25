@@ -13,12 +13,13 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSColor, NSControlSize, NSEvent, NSEventMask, NSEventModifierFlags, NSLayoutAttribute,
-    NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSBezelStyle, NSButton, NSControlSize, NSEvent, NSEventMask, NSEventModifierFlags, NSLayoutAttribute, NSStackView,
+    NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
+use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, main_soon, ns, set_action, set_label, symbol_button};
 
 use crate::form::{self, Row};
@@ -191,6 +192,7 @@ impl ShortcutsSettings {
                 None => t("Kein Kürzel").to_string(),
             };
             row.button.setTitle(&ns(&title));
+            set_label(&row.button, Some(&format!("{}: {title}", row.command.title())));
             row.clear.setHidden(chord.is_none());
             row.reset.setHidden(!is_changed(&keymap, row.command));
         }
@@ -272,11 +274,7 @@ impl ShortcutsSettings {
     fn say(&self, row: usize, text: &str, failed: bool) {
         let note = &self.ivars().note;
         note.setStringValue(&ns(text));
-        let color = if failed {
-            NSColor::systemRedColor()
-        } else {
-            NSColor::secondaryLabelColor()
-        };
+        let color = if failed { paint::red() } else { paint::text_muted() };
         note.setTextColor(Some(&color));
         note.setHidden(text.is_empty());
         if let Some(row) = self.ivars().rows.borrow().get(row) {

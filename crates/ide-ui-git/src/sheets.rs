@@ -2,12 +2,10 @@
 //! name of a new branch.
 
 use ide_git::PullMode;
-use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::alert::{self, Alert, Role, first};
 use objc2::MainThreadOnly;
 use objc2::rc::Retained;
-use objc2_app_kit::{
-    NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSFont, NSScrollView, NSTextField, NSTextView, NSWindow,
-};
+use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSFont, NSScrollView, NSTextField, NSWindow};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
@@ -191,24 +189,11 @@ fn agreed(then: impl FnOnce() + 'static) -> impl FnOnce(objc2_app_kit::NSModalRe
 
 /// A scrolling box of monospaced text that can be selected and copied.
 fn text_box(window: &NSWindow, text: &str) -> Retained<NSScrollView> {
-    let mtm = window.mtm();
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(460.0, 200.0));
-    let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
-    scroll.setHasVerticalScroller(true);
-    scroll.setHasHorizontalScroller(true);
-    scroll.setBorderType(objc2_app_kit::NSBorderType::BezelBorder);
-    let view = NSTextView::initWithFrame(NSTextView::alloc(mtm), frame);
-    view.setEditable(false);
-    view.setSelectable(true);
-    view.setRichText(false);
-    view.setFont(Some(&NSFont::monospacedSystemFontOfSize_weight(
+    let font = NSFont::monospacedSystemFontOfSize_weight(
         ide_ui_common::style::SMALL,
         ide_ui_common::constant!(objc2_app_kit::NSFontWeightRegular),
-    )));
-    view.setString(&ns(text));
-    view.setHorizontallyResizable(true);
-    view.setMaxSize(NSSize::new(f64::MAX, f64::MAX));
-    view.setAutoresizingMask(objc2_app_kit::NSAutoresizingMaskOptions::ViewWidthSizable);
-    scroll.setDocumentView(Some(&view));
+    );
+    let scroll = alert::text::field(window.mtm(), NSSize::new(460.0, 200.0), &font, text, None);
+    scroll.setBorderType(objc2_app_kit::NSBorderType::BezelBorder);
     scroll
 }

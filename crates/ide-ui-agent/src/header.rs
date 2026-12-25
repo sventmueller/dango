@@ -15,6 +15,7 @@ use crate::work::{Part, Tally};
 
 use super::style;
 use super::ui;
+use ide_ui_common::paint;
 use ide_ui_common::util::{ns, symbol};
 use model::{Tint, WorkLook, WorkTip};
 mod model;
@@ -48,12 +49,7 @@ fn work_button(mtm: MainThreadMarker, target: &AnyObject, part: Part) -> Retaine
 
 /// The session's title, which a double click renames.
 fn title(mtm: MainThreadMarker, target: &AnyObject) -> Retained<NSTextField> {
-    let title = ui::label(
-        mtm,
-        t("Neue Sitzung"),
-        &style::bold(style::BODY),
-        &NSColor::labelColor(),
-    );
+    let title = ui::label(mtm, t("Neue Sitzung"), &style::bold(style::BODY), &paint::text());
     title.setToolTip(Some(&ns(t("Doppelklick zum Umbenennen"))));
     // SAFETY: The recognizer sends its action to the target, which answers it with a method that takes the sender;
     // the view keeps the recognizer, AppKit holds the target weakly.
@@ -169,9 +165,9 @@ pub(crate) struct Header {
 impl Header {
     pub(crate) fn new(mtm: MainThreadMarker, target: &AnyObject) -> Header {
         let title = title(mtm, target);
-        let badge = ui::label(mtm, "", &style::small(), &NSColor::systemOrangeColor());
+        let badge = ui::label(mtm, "", &style::small(), &paint::orange());
         badge.setHidden(true);
-        let link = ui::label(mtm, "", &style::small(), &NSColor::secondaryLabelColor());
+        let link = ui::label(mtm, "", &style::small(), &paint::text_muted());
         link.setHidden(true);
         let again = ui::button(mtm, t("Erneut versuchen"), target, sel!(ideAgentReadAgain:), 0);
         again.setHidden(true);
@@ -375,11 +371,7 @@ impl Header {
             self.link.setHidden(true);
             return;
         };
-        let tint = if error {
-            NSColor::systemRedColor()
-        } else {
-            NSColor::secondaryLabelColor()
-        };
+        let tint = if error { paint::red() } else { paint::text_muted() };
         self.link.setStringValue(&ns(words));
         self.link.setTextColor(Some(&tint));
         self.link.setToolTip(Some(&ns(&tip)));
@@ -407,9 +399,9 @@ impl Header {
 
 fn color(tint: Tint) -> Retained<NSColor> {
     match tint {
-        Tint::Secondary => NSColor::secondaryLabelColor(),
-        Tint::Accent => NSColor::controlAccentColor(),
-        Tint::Warning => NSColor::systemOrangeColor(),
+        Tint::Secondary => paint::text_muted(),
+        Tint::Accent => paint::accent(),
+        Tint::Warning => paint::orange(),
     }
 }
 

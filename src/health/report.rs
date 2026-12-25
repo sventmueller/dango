@@ -1,17 +1,13 @@
 //! The offer of a report after a run ended without quitting: the masked report in a preview, which the user may copy
 //! or take into a new issue on GitHub; nothing is sent otherwise.
 
-use objc2::MainThreadMarker;
-use objc2::rc::Retained;
-use objc2_app_kit::{
-    NSAccessibility, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSModalResponse, NSPasteboard, NSTextView,
-};
-use objc2_foundation::{NSPoint, NSRect, NSSize};
+use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSModalResponse, NSPasteboard};
+use objc2_foundation::NSSize;
 use splat_i18n::{t, tf};
 
 use crate::util::ns;
 use crate::window::AppContext;
-use ide_ui_common::alert::{Alert, Role};
+use ide_ui_common::alert::{Alert, Role, text};
 use ide_ui_common::style;
 
 /// The size of the preview of the report.
@@ -27,7 +23,13 @@ pub(super) fn offer(cx: &AppContext, report: String) {
         .informative(t(
             "Dieser Bericht kann helfen, die Ursache zu finden. Geheimnisse sind darin unkenntlich gemacht; er verlässt den Mac nur, wenn du ihn kopierst oder in ein Issue übernimmst.",
         ))
-        .accessory(&preview(mtm, &report))
+        .accessory(&text::field(
+            mtm,
+            PREVIEW,
+            &style::mono(style::SMALL),
+            &report,
+            Some(t("Bericht")),
+        ))
         .button(t("Issue öffnen"), Role::Plain)
         .button(t("Kopieren"), Role::Plain)
         .button(t("Schließen"), Role::CancelOnEscape);
@@ -49,24 +51,6 @@ fn answer(cx: &AppContext, response: NSModalResponse, report: &str) {
     } else if response == NSAlertSecondButtonReturn {
         copy(report);
     }
-}
-
-/// The report in a scrolling, read-only text view of the code font.
-fn preview(mtm: MainThreadMarker, report: &str) -> Retained<objc2_app_kit::NSView> {
-    let scroll = NSTextView::scrollableTextView(mtm);
-    scroll.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), PREVIEW));
-    scroll.setHasHorizontalScroller(true);
-    if let Some(text) = scroll
-        .documentView()
-        .and_then(|view| view.downcast::<NSTextView>().ok())
-    {
-        text.setEditable(false);
-        text.setSelectable(true);
-        text.setFont(Some(&style::mono(style::SMALL)));
-        text.setString(&ns(report));
-        text.setAccessibilityLabel(Some(&ns(t("Bericht"))));
-    }
-    Retained::into_super(scroll)
 }
 
 fn copy(text: &str) {

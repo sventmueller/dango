@@ -4,12 +4,12 @@ use std::time::Duration;
 
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadOnly, sel};
-use objc2_app_kit::NSColor;
 
 use crate::banner::Banner;
 use crate::held::notice::Notice;
 use crate::pane::Place;
 use crate::view::TerminalView;
+use ide_ui_common::paint;
 use ide_ui_common::util::main_after;
 
 /// How long a notice shows above the terminal.
@@ -39,7 +39,7 @@ impl Notice {
         let banner = Banner::new(
             view.mtm(),
             "exclamationmark.triangle",
-            &NSColor::systemOrangeColor().colorWithAlphaComponent(0.16),
+            &paint::orange().colorWithAlphaComponent(0.16),
             target,
             None,
             sel!(termDismissNotice:),

@@ -126,6 +126,19 @@ pub(crate) fn end_composing(view: &EditorTextView) {
     view.ivars().carets.borrow_mut().selecting = false;
 }
 
+/// Selects `places`, the first as the view's own.
+#[cfg(feature = "lsp")]
+pub(crate) fn place(view: &EditorTextView, mut places: Vec<Range<usize>>) {
+    if places.is_empty() {
+        return;
+    }
+    clear(view);
+    let main = places.remove(0);
+    select(view, &main);
+    view.ivars().carets.borrow_mut().extra = places;
+    normalize(view);
+}
+
 /// Every selection, the view's included, sorted and merged where they meet, with the place of the view's own.
 fn all(view: &EditorTextView) -> (Vec<Range<usize>>, usize) {
     carets::merge(range_of(view.selectedRange()), extra(view))

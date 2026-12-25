@@ -25,10 +25,12 @@ ide-predict.workspace = true
 ide-product.workspace = true
 ide-session.workspace = true
 ide-terminal-config.workspace = true
+ide-theme.workspace = true
 ide-ui-agent = { workspace = true, features = ["own-agent"] }
 ide-ui-common.workspace = true
 ide-ui-dictation = { workspace = true, optional = true }
 ide-ui-editor = { workspace = true, features = ["blame", "prediction"] }
+ide-ui-extensions.workspace = true
 ide-ui-factory.workspace = true
 ide-ui-git = { workspace = true, features = ["messages"] }
 ide-ui-lsp.workspace = true

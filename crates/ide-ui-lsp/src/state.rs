@@ -1,5 +1,8 @@
 //! What this crate keeps in the running app and for each editor.
 
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -15,8 +18,8 @@ use crate::held::marks::{Arriving, LineMarks, Mark};
 use crate::held::outline::Crumb;
 use crate::held::tokens::{Painted, Repaint};
 use crate::held::{
-    actions, agent_actions, completion, formatting, hover, inlay, joint, lens, navigation, occurrences, servers,
-    signature, status, symbols,
+    actions, agent_actions, completion, formatting, hover, inlay, joint, lens, navigation, occurrences, packaged,
+    servers, signature, snippets, status, symbols,
 };
 use crate::published::AgentDiagnostics;
 
@@ -30,10 +33,24 @@ pub struct State {
     pub(crate) inlay_requests: inlay::InlayRequests,
     pub(crate) formatting: formatting::Formatting,
     pub(crate) completion: completion::Completion,
+    pub(crate) snippets: snippets::Snippets,
     pub(crate) signature_help: signature::ShownSignature,
     pub(crate) code_actions: actions::CodeActions,
     pub(crate) location_sheet: navigation::LocationSheets,
     pub(crate) joints: joint::Joints,
+    /// The installations of tools, one for each whichever window asks.
+    pub(crate) installs: RefCell<ide_lsp::Installs>,
+    /// The folders whose checkers and formatters were looked for since the app started, with the language's name, and
+    /// what was missing there.
+    pub(crate) looked_for_tools: RefCell<BTreeMap<(PathBuf, String), Vec<ide_lsp::Install>>>,
+    /// The checkers without a server of their own (E547).
+    pub(crate) checks: RefCell<ide_lsp::checks::Runs>,
+    /// The choice the running servers of PHP were started by.
+    pub(crate) php_server: RefCell<Option<ide_lsp::PhpServer>>,
+    /// The project whose tools the app loads by itself for the first time, while the status bar says so (E545).
+    pub(crate) first_tools: RefCell<Option<PathBuf>>,
+    /// The languages and servers of installed packages (E549).
+    pub(crate) packaged: packaged::Packaged,
     /// Whether editors show code lenses, read from the settings once and again after a change (E372).
     pub(crate) code_lens_on: std::cell::Cell<Option<bool>>,
 }

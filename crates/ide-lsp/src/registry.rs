@@ -7,31 +7,37 @@
 //! untrusted folder it must not. A remote workspace's copy, which is never trusted, has its own way in `copy`.
 
 mod copy;
+mod overview;
+mod php;
+mod probe;
+mod settings;
+mod side;
 
-use ide_core::LockIgnoringPoison;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
-use ide_process::{Kind, Supervisor};
-use serde_json::{Value, json};
-
-use crate::encoding::Encoding;
-use crate::language::{Common, CustomServer, Language};
-use crate::rpc::{Connection, Handler, Responder};
-use crate::state::ServerConfig;
+use ide_core::LockIgnoringPoison;
+use ide_net::Net;
+use ide_process::Supervisor;
 use ide_process::tool::{self, Helper};
+use ide_tools::Tool;
+
+use crate::choices::PhpServer;
+use crate::install::{Install, Installer, VTSLS};
+use crate::installed;
+use crate::language::{Common, CustomServer, Language};
+use crate::toolchain;
 
 pub use copy::{InCopy, runs_in_copy};
-pub(crate) use copy::{rust_src, toolchain};
+pub use overview::{Part, Row};
+pub use settings::eslint_settings;
+pub use side::{Role, helpers};
 
 /// How long a helper such as `go env` or `rustup which` may take.
 const HELPER_TIMEOUT: Duration = Duration::from_secs(20);
-
-/// How long the TypeScript compiler may take to answer `initialize` when probed.
-const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Where a server's program was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,7 +50,7 @@ pub enum Source {
     Rustup,
     /// In the app's tools folder, installed by the app.
     Tools,
-    /// The project's own TypeScript compiler, which speaks the protocol since TypeScript 7.
+    /// The project's own: a checker, a formatter or the TypeScript compiler, which speaks the protocol since TypeScript 7.
     Project,
     /// From Apple's developer tools, through `xcrun`.
     Xcode,
@@ -61,73 +67,11 @@ pub struct Launch {
     /// What the activity view shows.
     pub label: String,
     pub source: Source,
+    /// The ruby that runs it, when the app installed it.
+    pub(crate) ruby: Option<PathBuf>,
+    /// The pinned version of the server, when an earlier one the app installed runs until that is there.
+    pub(crate) update: Option<Install>,
 }
-
-/// What the app can install when a server is missing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Install {
-    /// gopls, with `go install`.
-    Gopls,
-    /// rust-analyzer, from its GitHub releases.
-    RustAnalyzer,
-    /// The ESLint server, built with npm from a fixed tag of `microsoft/vscode-eslint` whose archive has a known
-    /// digest (E132, R38).
-    Eslint,
-    /// The source of the Rust standard library for the toolchain the login shell's `rustc` names, from
-    /// static.rust-lang.org with the digest published beside it, which rust-analyzer needs on a remote workspace's
-    /// copy (E213).
-    RustSrc,
-    /// A package from npm, with `npm install` into the tools folder.
-    Npm {
-        /// The package, such as `@vtsls/language-server`.
-        package: &'static str,
-        /// The program it brings, such as `vtsls`.
-        program: &'static str,
-    },
-    /// A package from npm in a folder of its own.
-    NpmAlone(&'static NpmAlone),
-}
-
-/// A package from npm in a folder of its own in the tools folder, which another package's `npm install` leaves alone,
-/// without its optional packages where the node found runs it without them.
-#[derive(Debug, PartialEq, Eq)]
-pub struct NpmAlone {
-    pub package: &'static str,
-    pub program: &'static str,
-    /// The folder's name in the tools folder.
-    pub folder: &'static str,
-    /// The first major version of node that runs the package without its optional ones.
-    pub node_major: u32,
-}
-
-/// The tag of `microsoft/vscode-eslint` the ESLint server is built from; an update is a new tag with a new digest.
-pub(crate) const ESLINT_TAG: &str = "release/3.0.34";
-/// The SHA-256 of GitHub's archive of `ESLINT_TAG`.
-pub(crate) const ESLINT_DIGEST: &str = "f82fb2aab96eede6273af2d9aafeb9a29c5723c5af5a9819e37c61d7f51cc052";
-
-/// Where the built ESLint server lies in the tools folder `tools`.
-pub(crate) fn eslint_server(tools: &Path) -> PathBuf {
-    tools
-        .join("vscode-eslint")
-        .join(ESLINT_TAG.replace('/', "-"))
-        .join("server/out/eslintServer.js")
-}
-
-/// The folder of the .NET installation whose `dotnet` is `program`: the folder of the real program behind links,
-/// or the `libexec` beside Homebrew's script.
-fn dotnet_root(program: &Path) -> Option<PathBuf> {
-    let real = fs::canonicalize(program).ok()?;
-    let dir = real.parent()?;
-    [dir.to_path_buf(), dir.parent()?.join("libexec")]
-        .into_iter()
-        .find(|root| root.join("host/fxr").is_dir())
-}
-
-/// vtsls, the TypeScript server for projects whose compiler does not speak the protocol.
-pub const VTSLS: Install = Install::Npm {
-    package: "@vtsls/language-server",
-    program: "vtsls",
-};
 
 /// No server was found.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,7 +84,7 @@ pub struct NotFound {
     /// A program that installing or running it needs and the login shell's PATH lacks, such as `go` or `node`; the app
     /// downloads a missing `node` along with the server it installs (E375).
     pub missing: Option<&'static str>,
-    /// The command the user installs the server with, when the app cannot.
+    /// The command the user installs what is missing with, when the app cannot.
     pub hint: Option<&'static str>,
     /// Its server does not run on a remote workspace's copy (E213).
     pub in_copy: bool,
@@ -157,6 +101,34 @@ impl NotFound {
             in_copy: false,
         }
     }
+
+    /// `tool`, which brings the server `program` of `language`, is not installed.
+    fn tool(language: &Language, program: &str, tool: Tool) -> NotFound {
+        NotFound::new(language, program, Some(Install::Tool(tool)))
+    }
+
+    /// The same, where `missing`, which it needs, is not there either.
+    fn without(self, missing: &'static str) -> NotFound {
+        NotFound {
+            missing: Some(missing),
+            hint: self.toolchain_hint(),
+            ..self
+        }
+    }
+
+    /// The command that installs the toolchain the tool needs.
+    fn toolchain_hint(&self) -> Option<&'static str> {
+        match self.install {
+            Some(Install::Tool(tool)) => tool.pin().toolchain.map(|needed| needed.hint),
+            _ => None,
+        }
+    }
+
+    /// Whether the app can install the server now: all it needs is there, or comes along as Node.js does.
+    pub fn installable(&self) -> Option<Install> {
+        self.install
+            .filter(|_| !self.in_copy && matches!(self.missing, None | Some("node")))
+    }
 }
 
 /// Finds servers with the login shell's environment, never the app's own.
@@ -167,7 +139,7 @@ pub struct Registry {
     /// Whether a TypeScript compiler speaks the protocol, by its path, for its modification time.
     probes: Mutex<HashMap<PathBuf, (Option<SystemTime>, bool)>>,
     /// The node the npm servers run with: the login shell's, or the one the app downloaded (E375).
-    node: ide_net::node::Resolver,
+    node: Arc<ide_net::node::Resolver>,
 }
 
 impl Registry {
@@ -181,7 +153,7 @@ impl Registry {
         Registry {
             supervisor: supervisor.clone(),
             env,
-            node: ide_net::node::Resolver::new(supervisor, tools.clone()),
+            node: Arc::new(ide_net::node::Resolver::new(supervisor, tools.clone())),
             tools,
             probes: Mutex::default(),
         }
@@ -189,6 +161,17 @@ impl Registry {
 
     pub fn tools(&self) -> &Path {
         &self.tools
+    }
+
+    /// An installer into its tools folder with its environment, using `net` for downloads.
+    pub fn installer(&self, net: Arc<dyn Net>) -> Installer {
+        Installer::with_node(
+            &self.supervisor,
+            self.env.clone(),
+            self.tools.clone(),
+            net,
+            self.node.clone(),
+        )
     }
 
     /// The server for `language` in `root`, which lies in the trusted folder `trusted`. Blocks while it runs helpers
@@ -200,119 +183,36 @@ impl Registry {
             Language::TypeScript => self.typescript(root, trusted),
             Language::Custom(server) => self.custom(language, server),
             Language::Eslint => self.eslint(),
+            Language::Ruff => self.side_server(language, Tool::Ruff, root, trusted),
+            Language::Oxlint => self.side_server(language, Tool::Oxlint, root, trusted),
+            Language::Oxfmt => self.side_server(language, Tool::Oxfmt, root, trusted),
+            Language::Php => self.php(&PhpServer::Automatic, root),
             other => match other.common() {
-                Some(common) => self.common(other, &common),
+                Some(common) => self.common(other, &common, root),
                 None => Err(NotFound::new(other, other.name(), None)),
             },
         }
     }
 
-    /// The configuration to start `launch` in `root` with.
-    pub fn config(&self, launch: &Launch, root: &Path) -> ServerConfig {
-        self.config_in(launch, root, self.env.clone())
-    }
-
-    /// The configuration to start `launch` in `root` with `env` in place of the login shell's environment, such as
-    /// one with what the project's direnv or mise files add (E376).
-    pub fn config_in(&self, launch: &Launch, root: &Path, env: Vec<(String, String)>) -> ServerConfig {
-        let env = if launch.language.may_need_node() {
-            self.node.env(&env)
-        } else {
-            env
-        };
-        let mut config = ServerConfig::new(&launch.label, &launch.program, root, env);
-        config.args.clone_from(&launch.args);
-        match launch.language {
-            Language::Go => {
-                let options = crate::server_settings::gopls();
-                config.settings = json!({"gopls": options.clone()});
-                config.initialization_options = Some(options);
-            }
-            Language::TypeScript => config.settings = crate::server_settings::typescript(),
-            Language::Rust => {
-                // Priming analyses every crate of the dependency graph up front, the largest part of rust-analyzer's
-                // memory; without it only what the open files reach is analysed.
-                // Its project symbol search finds only types unless told otherwise.
-                let options = json!({
-                    "cachePriming": {"enable": false},
-                    "workspace": {"symbol": {"search": {"kind": "all_symbols"}}},
-                });
-                config.settings = json!({"rust-analyzer": options.clone()});
-                config.initialization_options = Some(options);
-            }
-            Language::Json | Language::Css | Language::Html => {
-                // The servers taken from VS Code format only when asked to at the start.
-                config.initialization_options = Some(json!({"provideFormatter": true}));
-                // Without settings the CSS and JSON servers check nothing.
-                if launch.language == Language::Css {
-                    let validate = json!({"validate": true});
-                    config.settings = json!({"css": validate, "scss": validate, "less": validate});
-                } else if launch.language == Language::Json {
-                    config.settings = json!({"json": {"validate": {"enable": true}}});
-                }
-            }
-            Language::Lua => {
-                // The editor has no lexer for Lua, so the server colours its keywords, strings and numbers as well;
-                // placeholders in completions and inlay hints are off in the server unless asked for.
-                config.settings = json!({"Lua": {
-                    "semantic": {"keyword": true},
-                    "completion": {"callSnippet": "Replace"},
-                    "hint": {"enable": true},
-                }});
-            }
-            Language::Yaml => {
-                // Otherwise the server fetches the schema catalog from schemastore.org whenever it starts.
-                config.settings = json!({"yaml": {"schemaStore": {"enable": false}}});
-            }
-            Language::Eslint => config.settings = eslint_settings(root, tool::var(&config.env, "PATH")),
-            Language::Php => {
-                // Otherwise intelephense keeps its index in the temporary folder and its global state in the home
-                // folder itself.
-                let storage = ide_core::paths::cache_dir().join("intelephense").display().to_string();
-                config.initialization_options = Some(json!({"storagePath": storage, "globalStoragePath": storage}));
-            }
-            Language::CSharp if tool::var(&config.env, "DOTNET_ROOT").is_none() => {
-                // A tool from `dotnet tool install` finds the runtime only in /usr/local/share/dotnet unless
-                // DOTNET_ROOT names it; Homebrew's `dotnet` is a script that sets it for itself alone.
-                if let Some(dotnet) = tool::which("dotnet", self.path()).and_then(|d| dotnet_root(&d)) {
-                    config.env.push(("DOTNET_ROOT".into(), dotnet.display().to_string()));
-                }
-            }
-            Language::Java => {
-                // jdtls keeps its workspace, one per project, in the folder `-data` names, by default in the
-                // temporary folder.
-                let data = ide_core::paths::cache_dir()
-                    .join("jdtls")
-                    .join(ide_core::paths::project_key(root));
-                config.args.extend(["-data".into(), data.display().to_string()]);
-                // Without it jdtls answers every signature help request with no signature.
-                let options = json!({"signatureHelp": {"enabled": true}});
-                config.settings = json!({"java": options.clone()});
-                config.initialization_options = Some(json!({"settings": {"java": options}}));
-            }
-            _ => {}
-        }
-        config
-    }
-
     /// The ESLint server the app built into its tools folder, run with node.
     fn eslint(&self) -> Result<Launch, NotFound> {
-        let node = self.node.find(&self.env).map(|node| node.node);
-        let script = eslint_server(&self.tools);
-        match node {
-            Some(node) if script.is_file() => Ok(Launch {
-                language: Language::Eslint,
-                program: node,
-                args: vec![script.display().to_string(), "--stdio".into()],
-                label: "eslint".into(),
-                source: Source::Tools,
-            }),
-            Some(_) => Err(NotFound::new(&Language::Eslint, "ESLint", Some(Install::Eslint))),
-            None => Err(NotFound {
-                missing: Some("node"),
-                ..NotFound::new(&Language::Eslint, "ESLint", Some(Install::Eslint))
-            }),
-        }
+        let missing = NotFound::tool(&Language::Eslint, "ESLint", Tool::Eslint);
+        let Some(node) = self.node.find(&self.env) else {
+            return Err(missing.without("node"));
+        };
+        let script = installed::installed_program(&self.tools, Tool::Eslint).ok_or(missing)?;
+        Ok(Launch {
+            args: vec![script.display().to_string(), "--stdio".into()],
+            label: "eslint".into(),
+            update: self.update(Tool::Eslint, None),
+            ..Registry::launch(Language::Eslint, node.node, &[], Source::Tools)
+        })
+    }
+
+    /// `env` with the node the app found or downloaded, for the checkers and formatters that are scripts for it. Blocks
+    /// while it asks node for its version; call it off the main thread.
+    pub fn with_node(&self, env: &[(String, String)]) -> Vec<(String, String)> {
+        self.node.env(env)
     }
 
     fn path(&self) -> Option<&str> {
@@ -342,11 +242,13 @@ impl Registry {
             args: args.iter().map(ToString::to_string).collect(),
             label,
             source,
+            ruby: None,
+            update: None,
         }
     }
 
     /// A common language's server: on the PATH, from Apple's developer tools, or installed into the tools folder.
-    fn common(&self, language: &Language, common: &Common) -> Result<Launch, NotFound> {
+    fn common(&self, language: &Language, common: &Common, root: &Path) -> Result<Launch, NotFound> {
         for (name, args) in common.programs {
             let Some(program) = tool::which(name, self.path()) else {
                 continue;
@@ -371,27 +273,95 @@ impl Registry {
             }
         }
         let (first, args) = common.programs[0];
-        if let Some(package) = common.npm {
-            let install = Install::Npm {
-                package,
-                program: first,
-            };
-            if self.node.find(&self.env).is_none() {
-                return Err(NotFound {
-                    missing: Some("node"),
-                    ..NotFound::new(language, first, Some(install))
-                });
-            }
-            let ours = node_bin(&self.tools, first);
-            if tool::is_executable(&ours) {
-                return Ok(Registry::launch(language.clone(), ours, args, Source::Tools));
-            }
-            return Err(NotFound::new(language, first, Some(install)));
+        match language.tool() {
+            Some(tool) => self.ours(language, tool, (first, args), root),
+            None => Err(NotFound {
+                hint: Some("xcode-select --install"),
+                ..NotFound::new(language, first, None)
+            }),
         }
-        Err(NotFound {
-            hint: common.hint,
-            ..NotFound::new(language, first, None)
+    }
+
+    /// The server `name` with `args` that `tool` brings, from the tools folder, for the project at `root`.
+    fn ours(
+        &self,
+        language: &Language,
+        tool: Tool,
+        (name, args): (&str, &[&str]),
+        root: &Path,
+    ) -> Result<Launch, NotFound> {
+        let missing = NotFound::tool(language, name, tool);
+        if tool == Tool::Jdtls {
+            return self.jdtls().ok_or(missing);
+        }
+        let toolchain = match tool.pin().toolchain {
+            None => None,
+            Some(needed) => match toolchain::find(&self.job(), tool, root) {
+                Some(found) => Some(found),
+                None => return Err(missing.without(needed.program)),
+            },
+        };
+        if tool.runs_on_node() && self.node.find(&self.env).is_none() {
+            return Err(missing.without("node"));
+        }
+        let variant = toolchain.as_ref().and_then(|found| found.variant.as_deref());
+        let program = installed::program(&self.tools, tool, variant, Some(name)).ok_or(missing)?;
+        Ok(Launch {
+            update: self.update(tool, variant),
+            ruby: toolchain.filter(|_| tool == Tool::RubyLsp).map(|found| found.program),
+            ..Registry::launch(language.clone(), program, args, Source::Tools)
         })
+    }
+
+    /// The pinned version of `tool`, unless it is there.
+    fn update(&self, tool: Tool, variant: Option<&str>) -> Option<Install> {
+        installed::pinned(&self.tools, tool, variant, None)
+            .is_none()
+            .then_some(Install::Tool(tool))
+    }
+
+    /// jdtls from the tools folder on the JDK installed for it, started as its own script does.
+    fn jdtls(&self) -> Option<Launch> {
+        let launcher = installed::installed_program(&self.tools, Tool::Jdtls)?;
+        let java = installed::installed_program(&self.tools, Tool::Jdk)?;
+        let folder = launcher.parent()?.parent()?;
+        let shared = folder.join(match std::env::consts::ARCH {
+            "aarch64" => "config_mac_arm",
+            _ => "config_mac",
+        });
+        // Equinox writes into its configuration, which the installation's must not take.
+        let own = ide_core::paths::cache_dir()
+            .join("jdtls-configuration")
+            .join(folder.file_name()?);
+        let mut launch = Registry::launch(Language::Java, java, &[], Source::Tools);
+        launch.label = "jdtls".into();
+        launch.args = [
+            "-Declipse.application=org.eclipse.jdt.ls.core.id1",
+            "-Dosgi.bundles.defaultStartLevel=4",
+            "-Declipse.product=org.eclipse.jdt.ls.core.product",
+            "-Dosgi.checkConfiguration=true",
+            &format!("-Dosgi.sharedConfiguration.area={}", shared.display()),
+            "-Dosgi.sharedConfiguration.area.readOnly=true",
+            "-Dosgi.configuration.cascaded=true",
+            "-Djdk.xml.maxGeneralEntitySizeLimit=0",
+            "-Djdk.xml.totalEntitySizeLimit=0",
+            "--add-modules=ALL-SYSTEM",
+            "--add-opens",
+            "java.base/java.util=ALL-UNNAMED",
+            "--add-opens",
+            "java.base/java.lang=ALL-UNNAMED",
+            "-jar",
+            &launcher.display().to_string(),
+            "-configuration",
+            &own.display().to_string(),
+        ]
+        .map(ToString::to_string)
+        .to_vec();
+        launch.update = self
+            .update(Tool::Jdtls, None)
+            .or_else(|| self.update(Tool::Jdk, None))
+            .map(|_| Install::Tool(Tool::Jdtls));
+        Some(launch)
     }
 
     /// Where `xcrun` finds `name` in the selected developer tools; `None` without them, never asking to install them.
@@ -427,16 +397,31 @@ impl Registry {
             };
             tool::is_executable(&path).then_some(path)
         } else {
-            tool::which(first, self.path()).or_else(|| {
-                let ours = tools_bin(&self.tools, first);
-                tool::is_executable(&ours).then_some(ours)
-            })
+            tool::which(first, self.path()).or_else(|| self.any_installed(first))
         };
         let Some(program) = program else {
             return Err(NotFound::new(language, first, None));
         };
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         Ok(Registry::launch(language.clone(), program, &args, Source::Settings))
+    }
+
+    /// The program `name` in the tools folder: one put there by hand, else one a tool brings, except the Java of jdtls
+    /// and what needs the user's toolchain.
+    fn any_installed(&self, name: &str) -> Option<PathBuf> {
+        let by_hand = self.tools.join("bin").join(name);
+        if tool::is_executable(&by_hand) {
+            return Some(by_hand);
+        }
+        Tool::ALL
+            .into_iter()
+            .filter(|tool| {
+                !matches!(
+                    tool,
+                    Tool::Jdk | Tool::Jdtls | Tool::Eslint | Tool::RubyLsp | Tool::CsharpLs
+                )
+            })
+            .find_map(|tool| installed::program(&self.tools, tool, None, Some(name)))
     }
 
     fn gopls(&self) -> Result<Launch, NotFound> {
@@ -462,14 +447,15 @@ impl Registry {
         if let Some(program) = in_gopath {
             return Ok(Registry::launch(Language::Go, program, &[], Source::GoPath));
         }
-        let ours = tools_bin(&self.tools, "gopls");
-        if tool::is_executable(&ours) {
-            return Ok(Registry::launch(Language::Go, ours, &[], Source::Tools));
+        let missing = NotFound::tool(&Language::Go, "gopls", Tool::Gopls);
+        match installed::installed_program(&self.tools, Tool::Gopls) {
+            Some(ours) => Ok(Launch {
+                update: self.update(Tool::Gopls, None).filter(|_| go.is_some()),
+                ..Registry::launch(Language::Go, ours, &[], Source::Tools)
+            }),
+            None if go.is_none() => Err(missing.without("go")),
+            None => Err(missing),
         }
-        Err(NotFound {
-            missing: go.is_none().then_some("go"),
-            ..NotFound::new(&Language::Go, "gopls", Some(Install::Gopls))
-        })
     }
 
     fn rust_analyzer(&self, root: &Path) -> Result<Launch, NotFound> {
@@ -492,15 +478,7 @@ impl Registry {
         {
             return Ok(Registry::launch(Language::Rust, program, &[], Source::Path));
         }
-        let ours = tools_bin(&self.tools, "rust-analyzer");
-        if tool::is_executable(&ours) {
-            return Ok(Registry::launch(Language::Rust, ours, &[], Source::Tools));
-        }
-        Err(NotFound::new(
-            &Language::Rust,
-            "rust-analyzer",
-            Some(Install::RustAnalyzer),
-        ))
+        self.ours(&Language::Rust, Tool::RustAnalyzer, ("rust-analyzer", &[]), root)
     }
 
     /// Whether `program --version` succeeds.
@@ -511,32 +489,34 @@ impl Registry {
     }
 
     fn typescript(&self, root: &Path, trusted: &Path) -> Result<Launch, NotFound> {
-        if self.node.find(&self.env).is_none() {
-            return Err(NotFound {
-                missing: Some("node"),
-                ..NotFound::new(&Language::TypeScript, "vtsls", Some(VTSLS))
-            });
-        }
         let tsc = root
             .ancestors()
             .take_while(|dir| dir.starts_with(trusted))
             .map(|dir| dir.join("node_modules/.bin/tsc"))
             .find(|p| tool::is_executable(p));
         if let Some(tsc) = tsc
+            && self.node.find(&self.env).is_some()
             && self.speaks_lsp(&tsc, root)
         {
             let mut launch = Registry::launch(Language::TypeScript, tsc, &["--lsp", "--stdio"], Source::Project);
             launch.label = "tsc --lsp".to_string();
             return Ok(launch);
         }
-        let ours = node_bin(&self.tools, "vtsls");
-        if tool::is_executable(&ours) {
-            return Ok(Registry::launch(
-                Language::TypeScript,
-                ours,
-                &["--stdio"],
-                Source::Tools,
-            ));
+        self.vtsls(root)
+    }
+
+    /// The server for TypeScript that takes plugins of others, whatever the project's own TypeScript can do; blocks as
+    /// [`Registry::find`].
+    pub fn vtsls(&self, root: &Path) -> Result<Launch, NotFound> {
+        if self.node.find(&self.env).is_none() {
+            return Err(NotFound {
+                missing: Some("node"),
+                ..NotFound::new(&Language::TypeScript, "vtsls", Some(VTSLS))
+            });
+        }
+        let ours = self.ours(&Language::TypeScript, Tool::Vtsls, ("vtsls", &["--stdio"]), root);
+        if ours.is_ok() {
+            return ours;
         }
         if let Some(program) = tool::which("vtsls", self.path()) {
             return Ok(Registry::launch(
@@ -546,7 +526,7 @@ impl Registry {
                 Source::Path,
             ));
         }
-        Err(NotFound::new(&Language::TypeScript, "vtsls", Some(VTSLS)))
+        ours
     }
 
     /// Whether the TypeScript compiler `tsc` answers `initialize` when started with `--lsp --stdio`; remembered
@@ -559,7 +539,7 @@ impl Registry {
         {
             return *answer;
         }
-        let answer = probe(&self.supervisor, &self.node.env(&self.env), tsc, root);
+        let answer = probe::probe(&self.supervisor, &self.node.env(&self.env), tsc, root);
         self.probes.lock_ignoring_poison().insert(key, (stamp, answer));
         answer
     }
@@ -568,116 +548,6 @@ impl Registry {
 /// The app's tools folder: `<data folder>/tools`.
 pub fn default_tools() -> PathBuf {
     ide_core::paths::tools_dir()
-}
-
-/// Where a single-file server lives in the tools folder.
-pub(crate) fn tools_bin(tools: &Path, name: &str) -> PathBuf {
-    tools.join("bin").join(name)
-}
-
-/// Where npm puts the program `name` of a package in the tools folder.
-pub(crate) fn node_bin(tools: &Path, name: &str) -> PathBuf {
-    tools.join("node_modules/.bin").join(name)
-}
-
-/// Answers the few requests a server might send before `initialize` is answered.
-struct Quiet;
-
-impl Handler for Quiet {
-    fn notification(&self, _: &str, _: Value) {}
-
-    fn request(&self, _: &str, _: Value, responder: Responder) {
-        responder.ok(Value::Null);
-    }
-
-    fn closed(&self) {}
-}
-
-/// Starts `program --lsp --stdio` and asks `initialize`; true if it answers with capabilities. TypeScript 6 and
-/// older answer `--lsp` with an unknown-option error and end.
-fn probe(supervisor: &Supervisor, env: &[(String, String)], program: &Path, root: &Path) -> bool {
-    let mut command = std::process::Command::new(program);
-    command
-        .args(["--lsp", "--stdio"])
-        .current_dir(root)
-        .env_clear()
-        .envs(env.iter().map(|(k, v)| (k, v)))
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null());
-    let Ok(spawned) = supervisor.spawn(command, Kind::LanguageServer, "tsc --lsp (probe)") else {
-        return false;
-    };
-    let grace = Duration::from_millis(500);
-    let (Some(stdin), Some(stdout)) = (spawned.stdin, spawned.stdout) else {
-        supervisor.stop(spawned.id, grace);
-        return false;
-    };
-    let Ok(connection) = Connection::start(stdout, stdin, std::sync::Arc::new(Quiet), "probe") else {
-        supervisor.stop(spawned.id, grace);
-        return false;
-    };
-    let params = json!({
-        "processId": std::process::id(),
-        "rootUri": crate::uri::from_path(root),
-        "capabilities": {"general": {"positionEncodings": [Encoding::Utf16.kind()]}},
-    });
-    let answer = ask(&connection, "initialize", params, PROBE_TIMEOUT);
-    let speaks = answer.is_some_and(|result| result.get("capabilities").is_some_and(Value::is_object));
-    if speaks {
-        let _ = ask(&connection, "shutdown", Value::Null, grace);
-        let _ = connection.notify("exit", Value::Null);
-    }
-    connection.end_input();
-    supervisor.stop(spawned.id, grace);
-    speaks
-}
-
-fn ask(connection: &Connection, method: &str, params: Value, timeout: Duration) -> Option<Value> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    connection
-        .request(
-            method,
-            params,
-            timeout,
-            Box::new(move |answer| {
-                let _ = tx.send(answer);
-            }),
-        )
-        .ok()?;
-    rx.recv().ok()?.ok()
-}
-
-/// What the ESLint server asks for with an empty section (E132): it checks nothing without a complete object.
-pub fn eslint_settings(root: &Path, path: Option<&str>) -> serde_json::Value {
-    let node_path = tool::which("node", path)
-        .and_then(|node| node.parent().map(|bin| bin.join("../lib/node_modules")))
-        .map(|p| p.display().to_string());
-    let name = root
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    json!({
-        "validate": "on",
-        "run": "onType",
-        "packageManager": "npm",
-        "useESLintClass": false,
-        "useFlatConfig": crate::language::flat_config(root),
-        "workingDirectory": {"mode": "auto"},
-        "workspaceFolder": {"uri": crate::uri::from_path(root).as_str(), "name": name},
-        "nodePath": node_path,
-        "format": false,
-        "quiet": false,
-        "onIgnoredFiles": "off",
-        "options": {},
-        "rulesCustomizations": [],
-        "problems": {"shortenToSingleLine": false},
-        "codeAction": {
-            "disableRuleComment": {"enable": true, "location": "separateLine", "commentStyle": "line"},
-            "showDocumentation": {"enable": true}
-        },
-        "codeActionOnSave": {"enable": false, "mode": "all"}
-    })
 }
 
 #[cfg(test)]

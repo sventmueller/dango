@@ -11,7 +11,7 @@ pub mod stall;
 mod thread;
 mod undo;
 
-pub use crate::observe::{Observation, observe, observe_window_visibility};
+pub use crate::observe::{Observation, observe, observe_window_visibility, post};
 pub use appkit::{
     acknowledge, borderless_button, context_menu, four_colours, hide_from_voiceover, item, label, ns, section_label,
     separator, set_action, set_double_action, set_label, set_outline_source, set_shortcut, set_table_source,

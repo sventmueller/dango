@@ -14,8 +14,9 @@ use objc2_app_kit::{
 use objc2_foundation::NSArray;
 pub use splat_markdown::palette::{Appearance, Rgb};
 
-use crate::constant;
+use crate::{constant, theme};
 use ide_core::main_thread::guarded;
+use ide_theme::{Rgba, Role};
 
 /// Which of Splat's palettes draws in `appearance`: light or dark, each also in high contrast.
 pub fn appearance_of(appearance: &NSAppearance) -> Appearance {
@@ -67,15 +68,28 @@ pub fn dynamic(pick: impl Fn(Appearance) -> Rgb + 'static) -> Retained<NSColor> 
 }
 
 thread_local! {
-    static ACCENTS: RefCell<HashMap<(u8, u8, u8), Retained<NSColor>>> = RefCell::new(HashMap::new());
+    static ACCENTS: RefCell<HashMap<Hue, Retained<NSColor>>> = RefCell::new(HashMap::new());
 }
 
-/// The text background an accent stands on, in light and in dark.
+/// What an accent is made from.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Hue {
+    Fixed(u8, u8, u8),
+    /// The colour of things nested this deep.
+    Nested(usize),
+}
+
+/// Apple's system blue, purple and orange in light mode.
+const DEPTHS: [Rgb; 3] = [Rgb(0x00, 0x7A, 0xFF), Rgb(0xAF, 0x52, 0xDE), Rgb(0xFF, 0x95, 0x00)];
+
+/// The text background an accent stands on without a theme, in light and in dark.
 const LIGHT_GROUND: Rgb = Rgb(0xFF, 0xFF, 0xFF);
 const DARK_GROUND: Rgb = Rgb(0x1E, 0x1E, 0x1E);
 /// WCAG's contrast for symbols and borders, and with Increase Contrast the one for text.
 const ACCENT_CONTRAST: f64 = 3.0;
 const HIGH_CONTRAST: f64 = 4.5;
+/// The luminance from which black stands out more than white.
+const MIDDLE: f64 = 0.179;
 /// In how many steps an accent moves towards black or white.
 const MIX_STEPS: i32 = 40;
 
@@ -98,7 +112,7 @@ fn contrast(a: Rgb, b: Rgb) -> f64 {
 
 /// `base` mixed towards black or white, whichever is away from `ground`, until it has `wanted` contrast with it.
 fn against(base: Rgb, ground: Rgb, wanted: f64) -> Rgb {
-    let towards: u8 = if luminance(ground) > 0.5 { 0 } else { u8::MAX };
+    let towards: u8 = if luminance(ground) > MIDDLE { 0 } else { u8::MAX };
     let mix = |v: u8, step: i32| {
         let moved = i32::from(v) + (i32::from(towards) - i32::from(v)) * step / MIX_STEPS;
         u8::try_from(moved).unwrap_or(towards)
@@ -112,20 +126,55 @@ fn against(base: Rgb, ground: Rgb, wanted: f64) -> Rgb {
 /// `base`, such as an agent's colour, as an accent: as it is where it stands out enough, else darker on light and
 /// lighter on dark grounds, more so with Increase Contrast.
 pub fn accent(base: Rgb) -> Retained<NSColor> {
+    kept(Hue::Fixed(base.0, base.1, base.2))
+}
+
+/// The colour of things nested `depth` deep, such as brackets: the theme's hues in turn, or three of the system's.
+pub fn nested(depth: usize) -> Retained<NSColor> {
+    kept(Hue::Nested(depth))
+}
+
+fn kept(hue: Hue) -> Retained<NSColor> {
     ACCENTS.with(|cache| {
         cache
             .borrow_mut()
-            .entry((base.0, base.1, base.2))
-            .or_insert_with(|| {
-                dynamic(move |appearance| match appearance {
-                    Appearance::Light => against(base, LIGHT_GROUND, ACCENT_CONTRAST),
-                    Appearance::Dark => against(base, DARK_GROUND, ACCENT_CONTRAST),
-                    Appearance::LightHighContrast => against(base, LIGHT_GROUND, HIGH_CONTRAST),
-                    Appearance::DarkHighContrast => against(base, DARK_GROUND, HIGH_CONTRAST),
-                })
-            })
+            .entry(hue)
+            .or_insert_with(|| dynamic(move |appearance| hue.on(appearance)))
             .clone()
     })
+}
+
+impl Hue {
+    fn base(self) -> Rgb {
+        match self {
+            Hue::Fixed(red, green, blue) => Rgb(red, green, blue),
+            Hue::Nested(depth) => theme::current().map_or(DEPTHS[depth % DEPTHS.len()], |look| {
+                let own = &look.theme().accents;
+                let roles = [Role::Blue, Role::Purple, Role::Orange];
+                let named = own.get(depth % own.len().max(1)).copied();
+                rgb(named.unwrap_or_else(|| look.color(roles[depth % roles.len()], false)))
+            }),
+        }
+    }
+
+    fn on(self, appearance: Appearance) -> Rgb {
+        let (system, strong) = match appearance {
+            Appearance::Light => (LIGHT_GROUND, false),
+            Appearance::Dark => (DARK_GROUND, false),
+            Appearance::LightHighContrast => (LIGHT_GROUND, true),
+            Appearance::DarkHighContrast => (DARK_GROUND, true),
+        };
+        let ground = theme::color(Role::Editor, strong).map_or(system, rgb);
+        against(
+            self.base(),
+            ground,
+            if strong { HIGH_CONTRAST } else { ACCENT_CONTRAST },
+        )
+    }
+}
+
+fn rgb(colour: Rgba) -> Rgb {
+    Rgb(colour.r, colour.g, colour.b)
 }
 
 #[cfg(test)]
@@ -153,6 +202,20 @@ mod tests {
                 assert!(contrast(made, ground) >= wanted, "{colour:?} on {ground:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_theme_lends_its_hues_and_its_ground() {
+        let mut own = ide_theme::Theme::new("own", true);
+        own.set(Role::Editor, Rgba::hex(0x10_10_30));
+        own.accents = vec![Rgba::hex(0xFF_80_80), Rgba::hex(0x20_20_40)];
+        let ground = Rgb(0x10, 0x10, 0x30);
+        theme::set(Some(theme::Look::new(own, false)));
+        assert_eq!(Hue::Nested(2).on(Appearance::Dark), Rgb(0xFF, 0x80, 0x80));
+        assert!(contrast(Hue::Nested(1).on(Appearance::Dark), ground) >= ACCENT_CONTRAST);
+        assert!(contrast(Hue::Fixed(0, 0, 0).on(Appearance::Dark), ground) >= ACCENT_CONTRAST);
+        theme::set(None);
+        assert_eq!(Hue::Nested(3).base(), DEPTHS[0]);
     }
 
     #[test]

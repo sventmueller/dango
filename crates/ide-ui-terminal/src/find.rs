@@ -11,7 +11,7 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSBezelStyle, NSBox, NSBoxType, NSButton, NSColor, NSControl, NSControlSize, NSControlStateValueOff,
+    NSApplication, NSBezelStyle, NSBox, NSBoxType, NSButton, NSControl, NSControlSize, NSControlStateValueOff,
     NSControlStateValueOn, NSControlTextEditingDelegate, NSEventModifierFlags, NSFont, NSLayoutAttribute,
     NSLayoutConstraintOrientation, NSMenu, NSMenuItem, NSSearchField, NSSearchFieldClearRecentsMenuItemTag,
     NSSearchFieldDelegate, NSSearchFieldNoRecentsMenuItemTag, NSSearchFieldRecentsMenuItemTag,
@@ -22,6 +22,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSArray, NSEdgeInsets, NSNotification, NSObject, NSObjectProtocol, NSString};
 use splat_i18n::t;
 
+use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, label, ns, set_action, symbol};
 
 use crate::held::search::{CASE, FindBar, REGEX, Switches, WORD};
@@ -278,7 +279,7 @@ impl FindBar {
         set_action(&field, target, sel!(termFindAgain:));
         delegate.refresh_menu();
         let count = label(mtm, "");
-        count.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        count.setTextColor(Some(&paint::text_muted()));
         count.setFont(Some(&NSFont::monospacedDigitSystemFontOfSize_weight(
             NSFont::smallSystemFontSize(),
             0.0,

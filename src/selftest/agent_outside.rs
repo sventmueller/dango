@@ -15,6 +15,7 @@ use objc2_foundation::NSData;
 use super::agent::{appearance, controller_of, picture, tab_of, when_drawn};
 use super::{check, give_up, helpers};
 use crate::util::{constant, ns};
+use ide_ui_common::paint;
 
 const NAME: &str = "agent";
 
@@ -132,7 +133,7 @@ fn sent(root: PathBuf, key: AgentKey, shot: Option<Vec<u8>>, then: fn(PathBuf)) 
     let working = crate::window::tab_status::colour(tab.agent_status());
     check(
         "an idle AI tab has no dot, one that works a green one",
-        idle.is_none() && working.as_deref() == Some(&*objc2_app_kit::NSColor::systemGreenColor()),
+        idle.is_none() && working.as_deref() == Some(&*paint::green()),
         format!("idle {idle:?}, working {working:?}"),
     );
     pictures(root, key, then);

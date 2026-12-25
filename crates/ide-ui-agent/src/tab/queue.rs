@@ -5,10 +5,11 @@ use ide_thread::UserMessage;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
-use objc2_app_kit::{NSColor, NSStackView, NSView};
+use objc2_app_kit::{NSStackView, NSView};
 use splat_i18n::{t, tf};
 
 use crate::{format, style, ui};
+use ide_ui_common::paint;
 
 pub(crate) struct QueueRows {
     view: Retained<NSStackView>,
@@ -58,14 +59,14 @@ fn compaction(mtm: MainThreadMarker) -> Retained<NSStackView> {
         mtm,
         t("Verdichtet den Kontext …"),
         &style::chat_small(),
-        &NSColor::secondaryLabelColor(),
+        &paint::text_muted(),
     );
     ui::row(mtm, 6.0, &[&spinner as &NSView, &label, &ui::spacer(mtm)])
 }
 
 /// The row of the message `text` at `place` of the queue.
 fn waiting(mtm: MainThreadMarker, target: &AnyObject, place: usize, text: &str) -> Retained<NSStackView> {
-    let color = NSColor::secondaryLabelColor();
+    let color = paint::text_muted();
     let icon = ui::icon(mtm, "clock", t("Wartet"), style::chat(11.0), &color);
     let label = ui::label(
         mtm,

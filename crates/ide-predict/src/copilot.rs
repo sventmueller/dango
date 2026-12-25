@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use ide_lsp::lsp_types::{ShowDocumentResult, Uri};
-use ide_lsp::{Event, Install, NpmAlone, Server, ServerConfig, Status};
+use ide_lsp::{Event, Install, Server, ServerConfig, Status, Tool};
 use ide_process::{Kind, Supervisor, tool};
 use serde_json::{Value, json};
 
@@ -31,20 +31,14 @@ use crate::{Cancel, Error, Request, on_own_thread, texts};
 /// The program the package brings.
 const PROGRAM: &str = "copilot-language-server";
 
-/// The server's own folder in the app's tools folder.
+/// The server's own folder in the app's tools folder before tools were pinned.
 const FOLDER: &str = "copilot";
 
 /// The first major version of node every release of which runs the server; its native program is for older ones.
 const NODE_MAJOR: u32 = 23;
 
-/// What the app installs on request, with `ide_lsp::Installer`, into its tools folder. The optional packages, five
-/// sixths of the size, are the server as a native program and GitHub's agent, which completions do not use.
-pub const INSTALL: Install = Install::NpmAlone(&NpmAlone {
-    package: "@github/copilot-language-server",
-    program: PROGRAM,
-    folder: FOLDER,
-    node_major: NODE_MAJOR,
-});
+/// What the app installs on request, with `ide_lsp::Installer`, into its tools folder.
+pub const INSTALL: Install = Install::Tool(Tool::Copilot);
 
 /// How many documents the server is kept told about; the one asked about longest ago is closed first.
 const OPEN_DOCUMENTS: usize = 10;
@@ -57,21 +51,18 @@ const FINISH_DEVICE_FLOW: &str = "github.copilot.finishDeviceFlow";
 
 /// The server's program: installed into `tools` (the app's tools folder), else on the login shell's PATH in `env`.
 pub fn find(tools: &Path, env: &[(String, String)]) -> Option<PathBuf> {
-    prefixes(tools)
-        .map(|prefix| prefix.join("node_modules/.bin").join(PROGRAM))
-        .into_iter()
-        .find(|installed| tool::is_executable(installed))
-        .or_else(|| tool::which(PROGRAM, tool::var(env, "PATH")))
+    ide_lsp::installed_program(tools, Tool::Copilot).or_else(|| tool::which(PROGRAM, tool::var(env, "PATH")))
 }
 
-/// Where the app installs the server in `tools`, and where it installed it beside the other npm servers before.
+/// Where the app installed the server in `tools` before tools were pinned: in a folder of its own, and beside the other
+/// npm servers.
 fn prefixes(tools: &Path) -> [PathBuf; 2] {
     [tools.join(FOLDER), tools.to_path_buf()]
 }
 
-/// Removes the optional packages from the server's installation in `tools` that completions do not use, the native
-/// program only where the node found has the major version `node` to run the server without it. An installation from
-/// before [`INSTALL`] left them out has them, and one for an older node.
+/// Removes the optional packages that completions do not use from an installation of the server in `tools` from before
+/// tools were pinned, the native program only where the node found has the major version `node` to run the server
+/// without it.
 pub fn remove_unused_packages(tools: &Path, node: Option<u32>) {
     for prefix in prefixes(tools) {
         let packages = std::fs::read_dir(prefix.join("node_modules/@github"));

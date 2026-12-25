@@ -44,6 +44,14 @@ impl Parts for Wiring {
     }
 
     #[cfg(feature = "syntax")]
+    fn recoloured(&self, view: &EditorTextView, lines: &[std::ops::Range<usize>]) {
+        if !lines.is_empty() {
+            crate::highlight::recoloured(view, lines);
+            crate::minimap::redraw(view);
+        }
+    }
+
+    #[cfg(feature = "syntax")]
     fn outline_moved(&self, view: &EditorTextView) {
         crate::sticky::schedule(view, true);
     }
@@ -144,7 +152,7 @@ fn saved(view: &EditorTextView, new_path: Option<&Path>) {
         let language = ide_document::syntax::Language::detect(Some(path), "");
         view.document_mut().set_language(language);
         crate::highlight::recolor_all(view);
-        crate::structure::schedule(view);
+        crate::structure::follow_language(view);
         crate::lsp::opened(view);
         crate::indent::configure(view);
         crate::changes::reload(view, true);

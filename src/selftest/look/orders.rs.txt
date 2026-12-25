@@ -1,0 +1,26 @@
+//! Orders and what they cost.
+
+use std::collections::HashMap;
+
+/// An order of a customer.
+#[derive(Debug, Clone)]
+pub struct Order {
+    pub id: u64,
+    pub items: Vec<(String, u32)>,
+}
+
+impl Order {
+    /// The sum over all items, with prices from `prices`.
+    pub fn total(&self, prices: &HashMap<String, f64>) -> f64 {
+        let mut sum = 0.0;
+        for (name, count) in &self.items {
+            // An item without a price costs nothing.
+            sum += prices.get(name).copied().unwrap_or(0.0) * f64::from(*count);
+        }
+        sum
+    }
+}
+
+pub fn greeting(name: &str) -> String {
+    format!("Hello, {name}! You ordered {} items.", 42)
+}

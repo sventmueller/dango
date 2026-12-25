@@ -8,10 +8,15 @@ use crate::*;
 /// The cargo profile of the distributed programs, in `Cargo.toml`.
 const PROFILE: &str = "dist";
 
-/// Builds the release of the programs `names` of the app's package with `features` for each processor, where
+/// Builds the release of the programs `names` of `package` with `features` for each processor, where
 /// `mac_program` finds them, through rustup with the toolchain rust-toolchain.toml names, since Homebrew's Rust ships
 /// the standard library for the host processor alone.
-pub(crate) fn build_mac_programs(sh: &mut dyn Shell, names: &[&str], features: &[&str]) -> Result<(), String> {
+pub(crate) fn build_mac_programs(
+    sh: &mut dyn Shell,
+    package: &str,
+    names: &[&str],
+    features: &[&str],
+) -> Result<(), String> {
     for processor in Processor::ALL {
         let mut build = cargo_for(sh, processor)?;
         build.args([
@@ -20,7 +25,7 @@ pub(crate) fn build_mac_programs(sh: &mut dyn Shell, names: &[&str], features: &
             "--profile",
             PROFILE,
             "--package",
-            PACKAGE,
+            package,
             "--target",
             processor.target(),
         ]);
@@ -129,7 +134,7 @@ mod tests {
             }
             rustup_answer(line)
         });
-        build_mac_programs(&mut sh, &["ide", "ide-decoder"], &["dictation"]).unwrap();
+        build_mac_programs(&mut sh, PACKAGE, &["ide", "ide-decoder"], &["dictation"]).unwrap();
         let dir = programs_dir();
         let built: Vec<&str> = sh.of("/tc/bin/cargo");
         assert_eq!(
@@ -162,7 +167,7 @@ mod tests {
             "brew --prefix rustup" => (0, "/nowhere/rustup\n".into()),
             _ => (0, String::new()),
         });
-        let missing = build_mac_programs(&mut sh, &["ide"], &[]).unwrap_err();
+        let missing = build_mac_programs(&mut sh, PACKAGE, &["ide"], &[]).unwrap_err();
         assert_eq!(missing, "this needs rustup; install it with `brew install rustup`");
         assert_eq!(sh.commands, ["rustup --version", "brew --prefix rustup"]);
     }

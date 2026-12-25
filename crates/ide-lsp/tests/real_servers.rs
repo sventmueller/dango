@@ -13,7 +13,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ide_lsp::lsp_types::{Diagnostic, Position, Uri};
-use ide_lsp::{Cancel, Event, Http, Install, Installer, Language, Registry, Server, Source, Status, root, uri, wait};
+use ide_lsp::{
+    Cancel, Event, Http, Install, Installer, Language, Registry, Server, Source, Status, Tool, root, uri, wait,
+};
 use ide_process::Supervisor;
 use ide_process::shell_env::{capture, user_shell};
 
@@ -303,12 +305,30 @@ fn rust_analyzer_is_installed_from_its_release_and_runs() {
     );
     let mut last = None;
     let program = installer
-        .install(Install::RustAnalyzer, &Cancel::new(), &mut |p| last = Some(p))
+        .install(Install::Tool(Tool::RustAnalyzer), &Cancel::new(), &mut |p| {
+            last = Some(p)
+        })
         .unwrap();
-    assert_eq!(program, tools.join("bin/rust-analyzer"));
+    assert!(program.starts_with(tools.join("rust-analyzer")));
     let version = std::process::Command::new(&program).arg("--version").output().unwrap();
     assert!(String::from_utf8_lossy(&version.stdout).starts_with("rust-analyzer"));
     assert_eq!(last, Some(ide_lsp::Progress::Step(ide_lsp::Step::Done)));
+}
+
+#[test]
+#[ignore = "downloads every tool that needs nothing of the user's, about 500 MB"]
+fn every_archive_and_npm_tool_installs_and_starts() {
+    let supervisor = Supervisor::new();
+    let tools = project("tools-all", &[]);
+    let env = vec![("PATH".to_string(), "/usr/bin:/bin".to_string())];
+    let net = Arc::new(Http::new("language server installer"));
+    let installer = Installer::new(&supervisor, env, tools.to_path_buf(), net)
+        .loading_node()
+        .with_consents(Tool::Intelephense.consent().into_iter().collect());
+    for tool in Tool::ALL.into_iter().filter(|tool| tool.pin().toolchain.is_none()) {
+        let installed = installer.install(Install::Tool(tool), &Cancel::new(), &mut |_| {});
+        assert!(installed.is_ok(), "{tool:?}: {installed:?}");
+    }
 }
 
 #[test]
@@ -324,9 +344,9 @@ fn gopls_is_installed_with_go_install_into_the_tools_folder() {
         Arc::new(Http::new("language server installer")),
     );
     let program = installer
-        .install(Install::Gopls, &Cancel::new(), &mut |p| eprintln!("{p:?}"))
+        .install(Install::Tool(Tool::Gopls), &Cancel::new(), &mut |p| eprintln!("{p:?}"))
         .unwrap();
-    assert_eq!(program, tools.join("bin/gopls"));
+    assert!(program.starts_with(tools.join("gopls")));
 }
 
 /// The document's diagnostics, published or, from a server that offers it, pulled as the editor does.
@@ -434,7 +454,8 @@ fn the_npm_servers_install_into_the_tools_folder_and_serve_their_languages() {
         env,
         tools.to_path_buf(),
         Arc::new(Http::new("language server installer")),
-    );
+    )
+    .with_consents(Tool::Intelephense.consent().into_iter().collect());
     let cases = [
         (Language::Css, "a.css", "css", true),
         (Language::Python, "a.py", "python", true),

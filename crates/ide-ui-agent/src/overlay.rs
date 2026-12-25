@@ -5,12 +5,13 @@ use std::cell::RefCell;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
-use objc2_app_kit::{NSColor, NSLayoutAttribute, NSStackView, NSTextAlignment, NSTextField, NSView};
+use objc2_app_kit::{NSLayoutAttribute, NSStackView, NSTextAlignment, NSTextField, NSView};
 use splat_i18n::{t, tf};
 
 use super::source::Problem;
 use super::style;
 use super::ui;
+use ide_ui_common::paint;
 use ide_ui_common::util::ns;
 
 fn centered(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSStackView> {
@@ -140,9 +141,9 @@ fn acp_problem(
             0,
         )));
     }
-    let icon = ui::icon(mtm, symbol, &title, 30.0, &NSColor::tertiaryLabelColor());
-    let heading = ui::label(mtm, &title, &style::bold(15.0), &NSColor::labelColor());
-    let text = ui::wrapping(mtm, &detail, &style::body(), &NSColor::secondaryLabelColor(), 360.0);
+    let icon = ui::icon(mtm, symbol, &title, 30.0, &paint::text_faint());
+    let heading = ui::label(mtm, &title, &style::bold(15.0), &paint::text());
+    let text = ui::wrapping(mtm, &detail, &style::body(), &paint::text_muted(), 360.0);
     text.setAlignment(NSTextAlignment::Center);
     let refs: Vec<&NSView> = buttons.iter().map(|v| &**v).collect();
     let row = ui::row(mtm, 8.0, &refs);
@@ -229,9 +230,9 @@ fn overlay(
             return (centered(mtm, &[]), None);
         }
     };
-    let icon = ui::icon(mtm, symbol, &title, 30.0, &NSColor::tertiaryLabelColor());
-    let heading = ui::label(mtm, &title, &style::bold(15.0), &NSColor::labelColor());
-    let text = ui::wrapping(mtm, &detail, &style::body(), &NSColor::secondaryLabelColor(), 360.0);
+    let icon = ui::icon(mtm, symbol, &title, 30.0, &paint::text_faint());
+    let heading = ui::label(mtm, &title, &style::bold(15.0), &paint::text());
+    let text = ui::wrapping(mtm, &detail, &style::body(), &paint::text_muted(), 360.0);
     text.setAlignment(NSTextAlignment::Center);
     let buttons = buttons(mtm, target, problem);
     let refs: Vec<&NSView> = buttons.iter().map(|v| &**v).collect();

@@ -12,9 +12,9 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSFontAttributeName,
-    NSForegroundColorAttributeName, NSMenu, NSMutableParagraphStyle, NSParagraphStyleAttributeName, NSStackView,
-    NSStackViewGravity, NSStringDrawing, NSView, NSWritingDirection,
+    NSButton, NSControlStateValueOff, NSControlStateValueOn, NSFontAttributeName, NSForegroundColorAttributeName,
+    NSMenu, NSMutableParagraphStyle, NSParagraphStyleAttributeName, NSStackView, NSStackViewGravity, NSStringDrawing,
+    NSView, NSWritingDirection,
 };
 use objc2_foundation::{NSArray, NSDictionary, NSPoint, NSRange, NSString};
 use splat_i18n::{t, tf};
@@ -22,6 +22,7 @@ use splat_i18n::{t, tf};
 use crate::held::indent::{Format, ending};
 use crate::util::{constant, label, ns, set_action, tagged, with_editing};
 use crate::view::EditorTextView;
+use ide_ui_common::paint;
 
 /// The widths the status bar's menu offers.
 const WIDTHS: [usize; 4] = [2, 3, 4, 8];
@@ -113,7 +114,7 @@ fn set_tab_width(view: &EditorTextView, columns: usize) {
             constant!(NSForegroundColorAttributeName),
             key,
         ],
-        &[font.into(), NSColor::textColor().into(), style.clone().into()],
+        &[font.into(), paint::editor_text().into(), style.clone().into()],
     );
     // SAFETY: The dictionary holds a font, a colour and a paragraph style under their keys, as typing attributes
     // expect.
@@ -131,13 +132,13 @@ fn set_tab_width(view: &EditorTextView, columns: usize) {
 pub(crate) fn status_items(mtm: MainThreadMarker, view: &EditorTextView, stack: &NSStackView) {
     let warning = label(mtm, "");
     ide_ui_common::ui_size::set_system_font(&warning, ide_ui_common::style::SMALL);
-    warning.setTextColor(Some(&NSColor::systemOrangeColor()));
+    warning.setTextColor(Some(&paint::orange()));
     warning.setHidden(true);
     // SAFETY: A nil target until `set_action` below, which checks that the view answers the action.
     let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(""), None, None, mtm) };
     button.setBordered(false);
     ide_ui_common::ui_size::set_system_font(&button, ide_ui_common::style::SMALL);
-    button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    button.setContentTintColor(Some(&paint::text_muted()));
     button.setToolTip(Some(&ns(t("Einrückung für diese Datei ändern"))));
     set_action(&button, view, sel!(ideIndentMenu:));
     stack.addView_inGravity(&warning, NSStackViewGravity::Trailing);

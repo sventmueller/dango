@@ -1,7 +1,8 @@
-- El menú de correcció ràpida s’obre encara que el demanis just després d’un clic o mentre el servidor de llenguatge encara informa de problemes. Abans no apareixia res.
-- Quan la sessió d’un agent es reinicia, les aprovacions i preguntes obertes es retiren al Mac i a l’iPhone. Abans les targetes hi quedaven i no acceptaven cap resposta.
-- Canviar el context de Docker buida el tauler de contenidors fins que s’ha llegit el nou. Una acció sempre arriba al context d’on ve la seva fila, i la pregunta abans d’eliminar res l’indica.
-- Els hooks definits en una configuració de Git ja no s’executen en carpetes en què no confies ni en les ordres de treball de la Software Factory.
-- La configuració, les exportacions i l’ordre del terminal escriuen al fitxer que hi ha darrere d’un enllaç simbòlic en lloc de substituir l’enllaç.
-- Crear, canviar el nom o eliminar en un espai de treball remot informa d’un error si es talla la connexió i no es pot confirmar el resultat. Una ordre de treball d’alt risc amb canvis només en fitxers binaris o retinguts només es pot acceptar al Mac.
-- Atura, al tauler de proves, també finalitza les execucions que tot just comencen, i ara s’informa d’un .mcp.json malmès i dels adjunts i esborranys il·legibles.
+- Els temes, les icones de fitxer, els fragments de codi i més llenguatges es poden instal·lar des de la galeria d’extensions de Zed, a la nova pàgina “Extensions” de la configuració. Un tema dona color a tota l’app: finestra, barra lateral, editor i terminal. Un sol tema pot servir per al mode clar i el fosc, o bé una parella canvia amb el macOS.
+- La barra lateral i el contingut poden deixar veure l’escriptori al darrere, cadascun amb el seu propi regulador en passos d’un u per cent.
+- Els 18 llenguatges integrats es configuren sols quan obres un fitxer per primera vegada: servidor de llenguatge, comprovador i formatador. La nova pàgina “Llenguatges” mostra què està a punt i et deixa triar o desactivar cada part. PHP demana abans que n’acceptis la llicència; Go, Ruby i .NET necessiten la seva pròpia cadena d’eines, i Dango indica l’ordre que la instal·la.
+- El codi d’una extensió de llenguatge s’executa en un servei aïllat, només després que ho hagis permès i només en carpetes en què confies.
+- La configuració té pàgines noves per a l’aspecte, l’editor i les dreceres de teclat. Es poden ajustar el tipus de lletra, el cursor, l’historial i la tecla d’opció del terminal, i també quins agents ofereixen les pestanyes noves.
+- Les sol·licituds obertes d’un agent i dels seus subagents es queden fixades sobre el camp d’entrada fins que es responen.
+- Dango ara es distribueix per separat per a Apple Silicon i Intel, amb una baixada més petita per a cadascun. Les actualitzacions trien soles la versió correcta.
+- A l’iPhone, ^C és a la barra de tecles del terminal, i els missatges llargs ja no perden el començament.

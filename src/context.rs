@@ -211,6 +211,10 @@ impl<W: 'static> AppContext<W> {
         &self.tool_panels.containers
     }
 
+    pub(crate) fn extensions(&self) -> &Rc<ide_ui_extensions::State> {
+        self.settings.extensions()
+    }
+
     pub(crate) fn exports(&self) -> &Rc<ide_ui_export::State> {
         &self.exports
     }
@@ -399,6 +403,9 @@ impl Default for Secrets {
     fn default() -> Self {
         if cfg!(feature = "selftest") && std::env::var_os("IDE_SELFTEST").is_some() {
             return Secrets::of(Arc::new(Memory::default()));
+        }
+        if let Some(store) = ide_secrets::debug_store() {
+            return Secrets::of(store);
         }
         let service = objc2_foundation::NSBundle::mainBundle().bundleIdentifier().map_or_else(
             || ide_core::identity::identity().keychain_service().to_string(),

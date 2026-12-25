@@ -93,7 +93,7 @@ fn tab_view(index: isize) -> Option<Retained<NSView>> {
     ide_ui_settings::probe::page_view(index)
 }
 
-fn controls(view: &NSView, found: &mut Vec<Retained<NSControl>>) {
+pub(super) fn controls(view: &NSView, found: &mut Vec<Retained<NSControl>>) {
     if let Some(control) = view.downcast_ref::<NSControl>() {
         found.push(control.retain());
     }
@@ -102,7 +102,7 @@ fn controls(view: &NSView, found: &mut Vec<Retained<NSControl>>) {
     }
 }
 
-fn control_for(view: &NSView, action: Sel) -> Option<Retained<NSControl>> {
+pub(super) fn control_for(view: &NSView, action: Sel) -> Option<Retained<NSControl>> {
     let mut found = Vec::new();
     controls(view, &mut found);
     found.into_iter().find(|control| control.action() == Some(action))
@@ -119,7 +119,7 @@ fn is_on(control: &NSControl) -> bool {
 }
 
 /// Turns `control`, a switch or a checkbox, on or off as a click would.
-fn set_on(control: &NSControl, on: bool) {
+pub(super) fn set_on(control: &NSControl, on: bool) {
     if let Some(switch) = control.downcast_ref::<NSSwitch>() {
         switch.setState(isize::from(on));
     } else if let Some(button) = control.downcast_ref::<NSButton>() {
@@ -128,7 +128,7 @@ fn set_on(control: &NSControl, on: bool) {
 }
 
 /// Sends `control`'s action as a click on it does.
-fn act(control: &NSControl) {
+pub(super) fn act(control: &NSControl) {
     let app = NSApplication::sharedApplication(control.mtm());
     if let Some(action) = control.action() {
         // SAFETY: The control's own action and target, with the control as the sender.
@@ -202,7 +202,7 @@ fn general() {
         wrong.is_empty(),
         wrong.join("; "),
     );
-    choices::appearance(&view);
+    choices::appearance();
     choices::terminal();
     font_and_engine(&view);
     larger_text(|| {

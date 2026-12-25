@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 
 use ide_document::{Change, Unit};
 use objc2::rc::Retained;
-use objc2_app_kit::NSColor;
 use splat_i18n::tf;
 
 use ide_ui_debug::DebugPanel;
@@ -17,6 +16,7 @@ use crate::editor::EditorTextView;
 use crate::editor::insets::{self, Inset, Layer, Place};
 use crate::window::EditorWindow;
 use crate::window::WindowController;
+use ide_ui_common::paint;
 
 /// How many lines above the paused one get the values of the variables they use.
 const INLINE_LINES: usize = 30;
@@ -136,7 +136,7 @@ pub(crate) fn draw_paused_line(editor: &EditorTextView) {
     let Some(rect) = paused_line(editor).and_then(|line| crate::editor::laid_out_line_rect(editor, line)) else {
         return;
     };
-    NSColor::systemGreenColor().colorWithAlphaComponent(0.16).setFill();
+    paint::green().colorWithAlphaComponent(0.16).setFill();
     objc2_app_kit::NSRectFillUsingOperation(rect, objc2_app_kit::NSCompositingOperation::SourceOver);
 }
 

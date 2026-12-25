@@ -6,8 +6,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSAccessibilityCustomAction, NSButton, NSColor, NSEvent, NSEventModifierFlags, NSOutlineView,
-    NSStackView, NSTableCellView, NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSAccessibilityCustomAction, NSButton, NSEvent, NSEventModifierFlags, NSOutlineView, NSStackView,
+    NSTableCellView, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSArray, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
@@ -17,6 +17,7 @@ use super::hover::HoverCell;
 use super::model::{FileRow, Mark, RowKey, Section};
 use super::panel::GitPanel;
 use super::row_actions::custom_actions;
+use ide_ui_common::paint;
 use ide_ui_common::panel::KeyedTree;
 use ide_ui_common::ui_size::{font_like, scaled};
 use ide_ui_common::util::{activate, center_y, label, ns, symbol_button};
@@ -319,7 +320,7 @@ fn file_buttons(panel: &GitPanel, mtm: MainThreadMarker, section: Section) -> Re
     stack.setSpacing(scaled(ide_ui_common::style::space::XXS));
     for (name, title, action) in file_actions(section) {
         let button: Retained<NSButton> = symbol_button(mtm, name, title, scaled(ACTION_POINTS), Some(panel), action);
-        button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        button.setContentTintColor(Some(&paint::text_muted()));
         stack.addArrangedSubview(&button);
     }
     stack
@@ -377,7 +378,7 @@ fn describe(section: Section, row: &FileRow) -> String {
 fn rest_cell(mtm: MainThreadMarker, left_out: usize) -> Retained<NSView> {
     let cell = NSTableCellView::new(mtm);
     let rest = label(mtm, &tf("… und {} weitere Dateien", &[&left_out.to_string()]));
-    rest.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    rest.setTextColor(Some(&paint::text_muted()));
     rest.setFont(Some(&font_like(&ide_ui_common::style::small_system())));
     cell.addSubview(&rest);
     center_y(&rest, &cell);
@@ -400,12 +401,7 @@ fn section_cell(mtm: MainThreadMarker, panel: &GitPanel, section: Section, count
         title.leadingAnchor().constraintEqualToAnchor(&cell.leadingAnchor()),
         title.centerYAnchor().constraintEqualToAnchor(&cell.centerYAnchor()),
     ]);
-    let number = pill(
-        mtm,
-        &count.to_string(),
-        &NSColor::quaternaryLabelColor(),
-        &NSColor::secondaryLabelColor(),
-    );
+    let number = pill(mtm, &count.to_string(), &paint::faint_ground(), &paint::text_muted());
     number.setHidden(section == Section::Commits);
     cell.addSubview(&number);
     number.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -423,7 +419,7 @@ fn section_cell(mtm: MainThreadMarker, panel: &GitPanel, section: Section, count
     };
     if let Some((name, description, action)) = all {
         let button = symbol_button(mtm, name, description, scaled(ACTION_POINTS), Some(panel), action);
-        button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        button.setContentTintColor(Some(&paint::text_muted()));
         cell.addSubview(&button);
         button.setTranslatesAutoresizingMaskIntoConstraints(false);
         activate([

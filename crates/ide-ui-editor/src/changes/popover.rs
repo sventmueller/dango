@@ -8,7 +8,7 @@ use objc2::Message;
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSButton, NSColor, NSFont, NSLineBreakMode, NSPopover, NSPopoverBehavior, NSScrollView, NSStackView, NSTextField,
+    NSButton, NSFont, NSLineBreakMode, NSPopover, NSPopoverBehavior, NSScrollView, NSStackView, NSTextField,
     NSUserInterfaceLayoutOrientation, NSView, NSViewController,
 };
 use objc2_foundation::{NSEdgeInsets, NSPoint, NSRect, NSRectEdge, NSSize};
@@ -18,6 +18,7 @@ use super::{Marked, Marks, Since, Stage, lines_of, marked_in};
 use crate::held::changes::{Patch, Shown};
 use crate::util::{fixed_size, label, main_soon, ns, pin_inset, set_action};
 use crate::view::EditorTextView;
+use ide_ui_common::paint;
 
 /// The widest and tallest the replaced lines grow in the popover before they scroll.
 const MAX_WIDTH: f64 = 560.0;
@@ -218,7 +219,7 @@ fn replaced_view(mtm: MainThreadMarker, view: &EditorTextView, lines: &str, capt
     let shown = shown.strip_suffix('\r').unwrap_or(shown);
     let field = NSTextField::wrappingLabelWithString(&ns(shown), mtm);
     field.setFont(Some(&super::super::code_font(view.ivars().font_size.get() * 0.92)));
-    field.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    field.setTextColor(Some(&paint::text_muted()));
     field.setLineBreakMode(NSLineBreakMode::ByClipping);
     field.setSelectable(true);
     crate::util::set_label(&field, Some(caption));

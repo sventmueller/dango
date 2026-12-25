@@ -6,10 +6,14 @@ pub(super) fn is_not_counted(name: &str) -> bool {
     matches!(name, "build.rs" | "tests.rs" | "fuzzing.rs") || name.ends_with("_tests.rs") || name.ends_with("-tests.rs")
 }
 
-/// Entry points no instrumented run can record: launchd starts the decoding service in an App Sandbox that cannot
-/// write profile data, and the `preview` scenario exercises it through the app; the iPhone app's entry point only
-/// runs on an iPhone, the Mac's build of it only names where it runs.
-pub(super) const UNMEASURABLE: &[&str] = &["src/decoder_main.rs", "crates/ide-companion-ios/src/main.rs"];
+/// Entry points no instrumented run can record: launchd starts the services in an App Sandbox that cannot write profile
+/// data, and the `preview` scenario exercises the decoding one through the app; the iPhone app's entry point only runs on
+/// an iPhone, the Mac's build of it only names where it runs.
+pub(super) const UNMEASURABLE: &[&str] = &[
+    "src/decoder_main.rs",
+    "crates/ide-companion-ios/src/main.rs",
+    "crates/ide-extension-service/src/main.rs",
+];
 
 /// Code no test run can reach: `cargo xtask compare` drives other apps with the owner's screen-capture and
 /// accessibility permissions, which a test run never holds, and the companion probe measures round trips through

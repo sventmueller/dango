@@ -188,7 +188,10 @@ impl Inner {
             if state.generation != generation || state.status != Status::Starting {
                 return;
             }
-            let raw = result.get("capabilities").cloned().unwrap_or(Value::Null);
+            let mut raw = result.get("capabilities").cloned().unwrap_or(Value::Null);
+            if let Some(offered) = raw.as_object_mut() {
+                offered.retain(|key, _| !self.config.withheld.contains(&key.as_str()));
+            }
             let read = capabilities::read(&raw);
             state.capabilities = read.capabilities.map(Arc::new);
             unreadable = read.unreadable;

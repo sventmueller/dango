@@ -28,7 +28,7 @@ pub fn sourced_marks_of(view: &dyn Editor) -> Vec<(std::ops::Range<usize>, Optio
 
 /// The name of the language whose server takes `path`, for the self-test.
 pub fn language_name(path: &Path) -> Option<String> {
-    language_of(path).map(|(language, _)| language.name().to_string())
+    language_of(&crate::host::state(), path).map(|(language, _)| language.name().to_string())
 }
 
 /// How many semantic tokens `view` paints, for the self-test.
@@ -50,8 +50,8 @@ pub fn server_running(view: &dyn Editor) -> Result<bool, String> {
     match &*slot.state.borrow() {
         State::Running(server) => Ok(server.status() == Status::Running),
         State::Missing(_) => Err("missing".into()),
-        State::Failed(message) => Err(message.clone()),
-        State::Finding(_) | State::Installing(..) => Ok(false),
+        State::Failed(message) | State::InstallFailed(_, message) => Err(message.clone()),
+        State::Finding(_) | State::Installing(_) => Ok(false),
     }
 }
 
@@ -89,7 +89,7 @@ pub fn install_main(view: &dyn Editor) {
     if let Some(slot) = slot(&crate::host::state(), &root, id)
         && matches!(&*slot.state.borrow(), State::Missing(_))
     {
-        crate::install::install_now(&root, &slot);
+        crate::asked::install_now(&slot);
     }
 }
 
@@ -121,8 +121,8 @@ pub fn companion_running(view: &dyn Editor, name: &str) -> Result<bool, String> 
     match &*state {
         State::Running(server) => Ok(server.status() == Status::Running),
         State::Missing(_) => Err("missing".into()),
-        State::Failed(message) => Err(message.clone()),
-        State::Finding(_) | State::Installing(..) => Ok(false),
+        State::Failed(message) | State::InstallFailed(_, message) => Err(message.clone()),
+        State::Finding(_) | State::Installing(_) => Ok(false),
     }
 }
 
@@ -137,7 +137,7 @@ pub fn install_companions(view: &dyn Editor) {
         if let Some(slot) = slot(&state, &root, id)
             && matches!(&*slot.state.borrow(), State::Missing(_))
         {
-            crate::install::install_now(&root, &slot);
+            crate::asked::install_now(&slot);
         }
     }
 }

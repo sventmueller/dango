@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 
+use ide_ui_common::paint;
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{guarded, label, set_double_action};
 use ide_ui_common::workbench::workspace_of;
@@ -10,7 +11,7 @@ use ide_ui_common::workspace_host::{WindowId, Workspace};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSColor, NSStackView, NSStackViewGravity, NSTableView, NSUserInterfaceLayoutOrientation, NSView};
+use objc2_app_kit::{NSStackView, NSStackViewGravity, NSTableView, NSUserInterfaceLayoutOrientation, NSView};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
 
@@ -65,7 +66,8 @@ impl CoverageList {
         let rows = TableRows::new(
             |me: &Self, _| me.ivars().rows.borrow().len(),
             |me, _, _, row| Some(row_view(me.mtm(), me.ivars().rows.borrow().get(row)?)),
-        );
+        )
+        .row_views(|_, table, _| Some(ide_ui_common::panel::PanelRow::kept(table)));
         TableSource::attach(&table, self, rows);
         set_double_action(&table, self, sel!(ideTestsOpenCovered:));
         let height = scroll.heightAnchor().constraintEqualToConstant(HEIGHT);
@@ -121,11 +123,11 @@ impl CoverageList {
 fn row_view(mtm: MainThreadMarker, row: &FileRow) -> Retained<NSView> {
     let share = percent(row.percent);
     let spoken = tf("{}, {} der Zeilen von Tests ausgeführt", &[&row.label, &share]);
-    let tint = NSColor::secondaryLabelColor();
+    let tint = paint::text_muted();
     let symbol = ("doc", t("Abdeckung je Datei"), &*tint);
     let (view, _) = ide_ui_common::panel::icon_row(mtm, symbol, &row.label, 0, &spoken);
     let figure = label(mtm, &share);
-    figure.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    figure.setTextColor(Some(&paint::text_muted()));
     ide_ui_common::ui_size::set_font(
         &figure,
         &objc2_app_kit::NSFont::monospacedDigitSystemFontOfSize_weight(

@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use ide_core::settings::Settings;
 use ide_document::Change;
 use ide_lsp::lsp_types::TextDocumentContentChangeEvent;
 use ide_lsp::{Language, offsets as text, uri};
@@ -12,17 +11,18 @@ use ide_ui_common::util::main_soon;
 use objc2::sel;
 
 use crate::LspState;
+use crate::chosen::choices;
 use crate::editor::{Editor, state_of};
 use crate::events::Events;
 use crate::held::servers::{Slot, State, Workspace};
 use crate::host;
-use crate::languages::language_of;
-use crate::refreshing::REFRESH_DELAY;
-use crate::running::{end, end_later, slot_at};
+use crate::languages::{beside, first_line, language_in};
+use crate::refreshing::{REFRESH_DELAY, withdraw};
+use crate::running::{end, end_later, open_beside, slot_at};
 use crate::servers::{servers_of, serving_root, slot, version, workspace, workspace_or_new};
 use crate::{
-    actions, build_tags, complete, decorate, hover, kept, navigate, occurrences, outline, project_symbols, signature,
-    status,
+    actions, build_tags, checks, complete, decorate, hover, kept, navigate, occurrences, outline, project_symbols,
+    signature, status,
 };
 
 /// An editor opened, or its file got a new name: it is opened on the server of its language.
@@ -39,6 +39,7 @@ pub(crate) fn opened_in(state: &LspState, view: &dyn Editor) {
         .filter(|_| !view.document().is_large())
         .map(Path::to_path_buf);
     let servers = servers_of(state, view);
+    let before = slots_of(view);
     let previous = view.lsp().borrow_mut().uri.take();
     if let Some(previous) = previous {
         for (_, server, _) in &servers {
@@ -48,7 +49,26 @@ pub(crate) fn opened_in(state: &LspState, view: &dyn Editor) {
     release(state, view);
     view.lsp().borrow_mut().slot = None;
     view.lsp().borrow_mut().companions.clear();
-    let Some((path, (language, language_id))) = path.and_then(|p| language_of(&p).map(|l| (p, l))) else {
+    serve(state, view, path);
+    let now = slots_of(view);
+    if !before.is_empty() && before.first() != now.first() {
+        withdraw(state, view);
+    }
+    for gone in before.into_iter().filter(|id| !now.contains(id)) {
+        decorate::set_diagnostics_from(view, gone, &[]);
+    }
+}
+
+/// The slots `view` uses, the main one first.
+fn slots_of(view: &dyn Editor) -> Vec<u64> {
+    let view_state = view.lsp().borrow();
+    let beside = view_state.companions.iter().map(|(id, _)| *id);
+    view_state.slot.into_iter().chain(beside).collect()
+}
+
+/// Opens `view`, whose file is `path` and which uses no server yet, on the servers of its file.
+fn serve(state: &LspState, view: &dyn Editor, path: Option<PathBuf>) {
+    let Some((path, (language, language_id))) = path.and_then(|p| language_in(state, view).map(|l| (p, l))) else {
         status::refresh_in(state, view);
         return;
     };
@@ -71,6 +91,8 @@ pub(crate) fn opened_in(state: &LspState, view: &dyn Editor) {
         server.open(&uri::from_path(&path), &language_id, version(view), text);
     }
     open_companions(state, view, &workspace, &path, &language_id);
+    crate::install::opened(state, view, &root, &path, &language, &Events);
+    checks::opened(state, view, &root, &path);
     status::refresh_in(state, view);
     view.later(sel!(ideLspRefresh), REFRESH_DELAY);
 }
@@ -80,28 +102,17 @@ fn open_companions(state: &LspState, view: &dyn Editor, workspace: &Rc<Workspace
     if !path.starts_with(&workspace.root) {
         return;
     }
+    for (language, language_id) in beside(state, &workspace.root, path, first_line(view).as_deref(), language_id) {
+        open_beside(state, view, workspace, path, (&language, &language_id), &Events);
+    }
     let copy = host::copy_of(&workspace.root).is_some();
-    let companions = ide_lsp::companions(path, &workspace.root, emmet_on());
+    let companions = ide_lsp::companions(path, &workspace.root, &choices(&workspace.root));
     for companion in companions
         .into_iter()
         .filter(|companion| !copy || ide_lsp::runs_in_copy(companion))
     {
-        let root = ide_lsp::root(&companion, path, &workspace.root);
-        let (slot, _) = slot_at(state, workspace, &companion, root, &Events);
-        view.lsp()
-            .borrow_mut()
-            .companions
-            .push((slot.id, language_id.to_string()));
-        if let State::Running(server) = &*slot.state.borrow() {
-            let text = view.document().text().clone();
-            server.open(&uri::from_path(path), language_id, version(view), text);
-        }
+        open_beside(state, view, workspace, path, (&companion, language_id), &Events);
     }
-}
-
-/// Whether Emmet's abbreviations show in completion (E109).
-fn emmet_on() -> bool {
-    Settings::load_user().get(&crate::keys::EMMET)
 }
 
 /// The slot that serves `path`: within the folder the one of its project root, started if new; outside, as for a
@@ -157,11 +168,13 @@ pub fn files_changed(
     folder: &Path,
     files: &std::sync::Arc<std::collections::BTreeMap<PathBuf, ide_project::FileChange>>,
 ) {
-    let Some(workspace) = workspace(&host::state(), folder) else {
+    let state = host::state();
+    let Some(workspace) = workspace(&state, folder) else {
         return;
     };
     build_tags::files_changed(&workspace, folder, files);
-    kept::refresh(&workspace, files);
+    kept::refresh(&state, &workspace, files);
+    checks::files_changed(&state, folder, files);
     for slot in workspace.slots.borrow().iter() {
         if let State::Running(server) = &*slot.state.borrow() {
             match server.files_changed(files.clone()) {
@@ -194,9 +207,11 @@ pub fn rescanned(folder: &Path) {
 }
 
 pub fn saved(view: &dyn Editor) {
-    for (_, server, uri) in servers_of(&state_of(view), view) {
+    let state = state_of(view);
+    for (_, server, uri) in servers_of(&state, view) {
         server.save(&uri);
     }
+    checks::saved(&state, view);
 }
 
 pub fn closed(view: &dyn Editor) {
@@ -225,6 +240,7 @@ pub fn trust_changed(root: &Path) {
 /// The window of `root` closed: its servers stop and installations into it end.
 pub fn window_closed(root: &Path) {
     let state = host::state();
+    checks::give_up(&state, |_, folder| folder == root);
     let Some(workspace) = workspace(&state, root) else {
         return;
     };
@@ -232,6 +248,7 @@ pub fn window_closed(root: &Path) {
         end(&state, slot);
     }
     state.lsp_workspaces.workspaces.borrow_mut().retain(|w| w.root != root);
+    state.packaged.extras.borrow_mut().remove(root);
     project_symbols::forget(&state.server_leases, root);
 }
 
@@ -240,15 +257,7 @@ fn release(state: &LspState, view: &dyn Editor) {
     let Some(root) = view.project_root() else {
         return;
     };
-    let ids: Vec<u64> = {
-        let view_state = view.lsp().borrow();
-        view_state
-            .slot
-            .into_iter()
-            .chain(view_state.companions.iter().map(|(id, _)| *id))
-            .collect()
-    };
-    for id in ids {
+    for id in slots_of(view) {
         let Some(slot) = slot(state, &root, id) else { continue };
         let mut hold = slot.hold.get();
         hold.release(std::time::Instant::now());

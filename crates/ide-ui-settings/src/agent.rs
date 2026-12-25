@@ -10,12 +10,13 @@ use std::path::PathBuf;
 use ide_agent::{Endpoint, Price, ProviderKind, Rule};
 use ide_core::settings::Settings;
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::paint;
 use ide_ui_common::source::TableRows;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSColor, NSComboBox, NSLayoutAttribute, NSModalResponseOK, NSOpenPanel, NSPopUpButton,
+    NSBezelStyle, NSButton, NSComboBox, NSLayoutAttribute, NSModalResponseOK, NSOpenPanel, NSPopUpButton,
     NSSecureTextField, NSStackView, NSTableView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
@@ -290,11 +291,7 @@ impl AgentSettings {
         let Some(views) = self.ivars().views.get() else { return };
         views.status.setStringValue(&ns(text.unwrap_or("")));
         form::show(&views.status, text.is_some());
-        let colour = if problem {
-            NSColor::systemRedColor()
-        } else {
-            NSColor::secondaryLabelColor()
-        };
+        let colour = if problem { paint::red() } else { paint::text_muted() };
         views.status.setTextColor(Some(&colour));
     }
 

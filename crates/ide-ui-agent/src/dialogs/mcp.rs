@@ -13,6 +13,7 @@ use super::{Open, answer, rows};
 use crate::tab::AgentTab;
 use crate::ui;
 use ide_core::explain::Explained;
+use ide_ui_common::paint;
 use ide_ui_common::util::ns;
 
 pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
@@ -34,12 +35,12 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
 /// What a server's state is called and its dot's colour.
 fn state(server: &McpServer) -> (&'static str, objc2::rc::Retained<NSColor>) {
     match server.state {
-        McpState::Connected => (t("Verbunden"), NSColor::systemGreenColor()),
-        McpState::Pending => (t("Verbindet …"), NSColor::systemOrangeColor()),
-        McpState::Failed => (t("Fehlgeschlagen"), NSColor::systemRedColor()),
-        McpState::NeedsSignIn => (t("Anmeldung nötig"), NSColor::systemOrangeColor()),
-        McpState::Disabled => (t("Ausgeschaltet"), NSColor::tertiaryLabelColor()),
-        McpState::Unknown => (t("Unbekannt"), NSColor::tertiaryLabelColor()),
+        McpState::Connected => (t("Verbunden"), paint::green()),
+        McpState::Pending => (t("Verbindet …"), paint::orange()),
+        McpState::Failed => (t("Fehlgeschlagen"), paint::red()),
+        McpState::NeedsSignIn => (t("Anmeldung nötig"), paint::orange()),
+        McpState::Disabled => (t("Ausgeschaltet"), paint::text_faint()),
+        McpState::Unknown => (t("Unbekannt"), paint::text_faint()),
     }
 }
 
@@ -98,7 +99,7 @@ fn show(tab: &AgentTab, open: &Open, servers: &[McpServer], caps: &McpCaps) {
 fn server_row(tab: &AgentTab, open: &Open, server: &McpServer, caps: &McpCaps) -> Retained<NSView> {
     let mtm = tab.mtm;
     let (said, colour) = state(server);
-    let name = ui::label(mtm, &server.name, &crate::style::bold(13.0), &NSColor::labelColor());
+    let name = ui::label(mtm, &server.name, &crate::style::bold(13.0), &paint::text());
     let named = server.name.clone();
     let switch = rows::switch(
         mtm,
@@ -115,7 +116,7 @@ fn server_row(tab: &AgentTab, open: &Open, server: &McpServer, caps: &McpCaps) -
         mtm,
         &detail(server),
         &crate::style::small(),
-        &NSColor::secondaryLabelColor(),
+        &paint::text_muted(),
         500.0,
     );
     let named = server.name.clone();

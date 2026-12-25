@@ -7,6 +7,7 @@ use std::sync::{Arc, Once};
 use std::time::Duration;
 
 use ide_process::Supervisor;
+use ide_ui_common::paint;
 use ide_ui_common::style;
 use ide_ui_common::util::{
     flipped, main_after, main_soon, ns, pin_edges, section_label, set_action, set_label, symbol,
@@ -16,7 +17,7 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSColor, NSLayoutAttribute, NSPopover, NSPopoverBehavior, NSScrollView, NSStackView,
+    NSAccessibility, NSButton, NSLayoutAttribute, NSPopover, NSPopoverBehavior, NSScrollView, NSStackView,
     NSToolbarItem, NSView, NSViewController,
 };
 use objc2_foundation::{NSRectEdge, NSSize};
@@ -361,7 +362,7 @@ impl Activity {
         }
         if shape.is_empty() {
             let label = objc2_app_kit::NSTextField::labelWithString(&ns(t("Gerade läuft nichts.")), mtm);
-            label.setTextColor(Some(&NSColor::secondaryLabelColor()));
+            label.setTextColor(Some(&paint::text_muted()));
             stack.addArrangedSubview(&label);
         }
         *self.ivars().actions.borrow_mut() = actions;
@@ -449,7 +450,7 @@ impl Activity {
         let detail = objc2_app_kit::NSTextField::labelWithString(&ns(line.detail()), mtm);
         detail.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingTail);
         detail.setFont(Some(&style::small()));
-        detail.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        detail.setTextColor(Some(&paint::text_muted()));
         for label in [&title, &detail] {
             label.setContentCompressionResistancePriority_forOrientation(
                 250.0,

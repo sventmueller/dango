@@ -6,11 +6,12 @@ use ide_terminal::Size;
 use ide_ui_terminal_render::constant;
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly};
-use objc2_app_kit::{NSColor, NSTextField};
+use objc2_app_kit::NSTextField;
 
 use crate::TerminalView;
 use crate::held::grid::Grid;
 use crate::held::grid::model::{self, Fit};
+use ide_ui_common::paint;
 use ide_ui_common::{
     util::live,
     util::{main_after, ns},
@@ -127,7 +128,7 @@ fn size_label(view: &TerminalView) -> Retained<NSTextField> {
         constant!(objc2_app_kit::NSFontWeightMedium),
     )));
     label.setDrawsBackground(true);
-    label.setBackgroundColor(Some(&NSColor::windowBackgroundColor().colorWithAlphaComponent(0.85)));
+    label.setBackgroundColor(Some(&paint::window().colorWithAlphaComponent(0.85)));
     label.setBezeled(false);
     label.setAlignment(objc2_app_kit::NSTextAlignment::Center);
     ide_ui_common::util::hide_from_voiceover(&label);

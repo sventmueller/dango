@@ -20,6 +20,7 @@ use splat_i18n::{t, tf};
 
 use super::gutter::{self, Fill, FillView, GutterView};
 use super::model::{self, Gutter};
+use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, label, ns, set_action, symbol_button};
 
 /// Room kept free at the right edge for the scrollbar.
@@ -123,7 +124,7 @@ fn small_label(mtm: MainThreadMarker) -> Retained<NSTextField> {
         ide_ui_common::style::SMALL,
         ide_ui_terminal_render::constant!(objc2_app_kit::NSFontWeightRegular),
     )));
-    label.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    label.setTextColor(Some(&paint::text_muted()));
     label
 }
 
@@ -138,7 +139,7 @@ fn material_behind(mtm: MainThreadMarker, bar: &NSStackView) {
         layer.setCornerRadius(6.0);
         layer.setMasksToBounds(true);
         layer.setBorderWidth(0.5);
-        layer.setBorderColor(Some(&NSColor::separatorColor().CGColor()));
+        layer.setBorderColor(Some(&paint::border().CGColor()));
     }
     bar.addSubview_positioned_relativeTo(&material, objc2_app_kit::NSWindowOrderingMode::Below, None);
     ide_ui_common::util::pin_edges(&material, bar);
@@ -367,7 +368,7 @@ impl BlockOverlay {
         let folded: Vec<&ShownBlock> = shown.blocks.iter().filter(|block| block.folded).collect();
         while chips.len() < folded.len() {
             let chip = small_label(self.mtm());
-            rounded(&chip, &NSColor::quaternaryLabelColor());
+            rounded(&chip, &paint::faint_ground());
             self.addSubview(&chip);
             chips.push(chip);
         }

@@ -21,6 +21,7 @@ use super::queue::QueueRows;
 use crate::composer::Composer;
 use crate::field::{ComposeField, ComposerSetup};
 use crate::header::Header;
+use crate::measures::{INPUT_INSET, INPUT_WIDTH};
 use crate::overlay::ProblemCard;
 use crate::source::Problem;
 use crate::status::StatusLine;
@@ -35,18 +36,6 @@ use ide_ui_agent_composer::DictatedField;
     expect(unreachable_pub, reason = "the self-test re-exports it")
 )]
 pub const SIDE_MARGIN: f64 = 16.0;
-/// The widest the composer gets; it stands in the middle below a wider conversation.
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
-pub const INPUT_WIDTH: f64 = 852.0;
-/// The room between the composer and the conversation's edges.
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
-pub const INPUT_INSET: f64 = 14.0;
 /// The most of the tab's height the pinned requests take before they scroll.
 const PINNED_SHARE: f64 = 0.5;
 /// How strongly the composer fills the conversation's width up to `INPUT_WIDTH`: above the content's hugging and the

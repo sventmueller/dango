@@ -36,6 +36,7 @@ mod input;
 pub mod keys;
 mod link_policy;
 pub mod links;
+mod look;
 mod metal;
 mod mouse;
 mod notice;

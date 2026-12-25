@@ -3,12 +3,13 @@
 
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, sel};
-use objc2_app_kit::{NSButton, NSColor, NSFont};
+use objc2_app_kit::{NSButton, NSFont};
 use objc2_foundation::NSPoint;
 use splat_i18n::t;
 
 use super::super::Offer;
 use super::{BlockOverlay, chip_origin, rounded};
+use ide_ui_common::paint;
 use ide_ui_common::util::{borderless_button, ns};
 
 /// The offer's button, hidden until there is one.
@@ -16,7 +17,7 @@ pub(crate) fn button(mtm: MainThreadMarker) -> Retained<NSButton> {
     let button = borderless_button(mtm, "", None, sel!(termBlockOffer:));
     button.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::SMALL)));
     button.setToolTip(Some(&ns(t("In die Eingabe übernehmen, ohne es auszuführen"))));
-    rounded(&button, &NSColor::controlAccentColor().colorWithAlphaComponent(0.18));
+    rounded(&button, &paint::accent().colorWithAlphaComponent(0.18));
     button.setHidden(true);
     button
 }

@@ -1,14 +1,15 @@
 //! The Server page of the settings (E295): how the app's server runs, whether it starts when the user logs in, and
 //! the buttons that show its log, restart it and quit it.
 
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 
 use ide_ui_common::alert::{Alert, Role};
+use ide_ui_common::paint;
 use ide_ui_common::util::{Observation, activate, guarded, ns, observe, set_action};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSAlertSecondButtonReturn, NSButton, NSColor, NSSwitch, NSTextField, NSView};
+use objc2_app_kit::{NSAlertSecondButtonReturn, NSButton, NSSwitch, NSTextField, NSView};
 use objc2_foundation::{NSDate, NSDateFormatter, NSDateFormatterStyle, NSObjectProtocol, NSString};
 use splat_i18n::{t, tf};
 
@@ -23,6 +24,10 @@ pub(crate) struct ServerIvars {
     views: OnceCell<Views>,
     observation: OnceCell<Observation>,
     network: Retained<NetworkSection>,
+    /// Whether the server starts at login, once macOS said so.
+    at_login: Cell<Option<bool>>,
+    /// Counts the questions about it, as only the answer to the last one holds.
+    login_asked: Cell<u64>,
 }
 
 struct Views {
@@ -86,6 +91,8 @@ impl ServerSettings {
             views: OnceCell::new(),
             observation: OnceCell::new(),
             network: NetworkSection::new(mtm),
+            at_login: Cell::new(None),
+            login_asked: Cell::new(0),
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         let this: Retained<ServerSettings> = unsafe { msg_send![super(this), init] };
@@ -122,14 +129,40 @@ impl ServerSettings {
         form::show(&views.offline, !connected);
         views.restart.setEnabled(connected);
         views.quit.setEnabled(connected);
-        form::set_on(&views.login, host.server_starts_at_login());
+        self.show_login();
+        self.ask_login();
         self.ivars().network.reload();
+    }
+
+    /// Shows whether the server starts at login as macOS said last; until it did, the switch waits.
+    fn show_login(&self) {
+        let Some(views) = self.ivars().views.get() else { return };
+        let known = self.ivars().at_login.get();
+        views.login.setEnabled(known.is_some());
+        form::set_on(&views.login, known == Some(true));
+    }
+
+    fn ask_login(&self) {
+        let asked = self.ivars().login_asked.get() + 1;
+        self.ivars().login_asked.set(asked);
+        let weak = Weak::new(self);
+        crate::host::host().ask_server_starts_at_login(
+            self.mtm(),
+            Box::new(move |on| {
+                if let Some(this) = weak.load()
+                    && this.ivars().login_asked.get() == asked
+                {
+                    this.ivars().at_login.set(Some(on));
+                    this.show_login();
+                }
+            }),
+        );
     }
 
     /// Lets the server start at login or no longer; turning it off asks first, since macOS then ends the server.
     fn set_login(&self, on: bool) {
         // A switch set back after a refused login item can report "off" although nothing was registered to end.
-        if on == crate::host::host().server_starts_at_login() {
+        if Some(on) == self.ivars().at_login.get() {
             self.reload();
             return;
         }
@@ -179,7 +212,7 @@ impl ServerSettings {
         let mtm = self.mtm();
         let login = form::switch(mtm, self, sel!(ideServerStartsAtLogin:), false);
         let problem = form::note_field(mtm, "", form::TEXT);
-        problem.setTextColor(Some(&NSColor::systemRedColor()));
+        problem.setTextColor(Some(&paint::red()));
         problem.setHidden(true);
         let views = Views {
             started: form::value(mtm, ""),

@@ -6,14 +6,15 @@ use dispatch2::MainThreadBound;
 use ide_core::settings::{State, remembered};
 use objc2::{MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSColor, NSFont, NSLayoutAttribute, NSStackView, NSTextField,
-    NSUserInterfaceItemIdentification, NSUserInterfaceLayoutOrientation, NSView,
+    NSBezelStyle, NSButton, NSFont, NSLayoutAttribute, NSStackView, NSTextField, NSUserInterfaceItemIdentification,
+    NSUserInterfaceLayoutOrientation, NSView,
 };
 use splat_i18n::t;
 
 use super::super::WindowController;
 use super::layout;
 use crate::util::{borderless_button, label, ns};
+use ide_ui_common::paint;
 
 /// How many recent folders the welcome tab lists.
 const SHOWN_RECENT: usize = 8;
@@ -28,7 +29,7 @@ pub(super) fn fill(target: &WindowController, view: &NSView) {
     let mtm = target.mtm();
     let title = layout::title(mtm, ide_product::NAME);
     let tagline = label(mtm, t("Code, Terminal und Agenten in einem Fenster."));
-    tagline.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    tagline.setTextColor(Some(&paint::text_muted()));
     let header = layout::header(mtm, &[&title, &tagline]);
 
     let stack = NSStackView::new(mtm);
@@ -77,7 +78,7 @@ pub(super) fn fill(target: &WindowController, view: &NSView) {
             );
             entry.setIdentifier(Some(&ns(&folder.to_string_lossy())));
             entry.setHidden(index >= SHOWN_RECENT);
-            entry.setContentTintColor(Some(&NSColor::linkColor()));
+            entry.setContentTintColor(Some(&paint::link()));
             entry.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingMiddle);
             stack.addArrangedSubview(&entry);
             entries.push(objc2::rc::Weak::from_retained(&entry));

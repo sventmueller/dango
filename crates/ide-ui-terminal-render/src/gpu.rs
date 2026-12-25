@@ -165,14 +165,14 @@ impl Gpu {
     }
 
     /// A command buffer that copies the new sprites in and draws `quads` over them into `target`, `size` pixels large,
-    /// cleared to `clear`.
+    /// cleared to `clear` where it is opaque; a translucent ground comes from the quads alone.
     pub(crate) fn encode(
         &self,
         target: &ProtocolObject<dyn MTLTexture>,
         size: CGSize,
         quads: &[Quad],
         sprites: &Sprites,
-        (clear, images): (Rgb, &crate::images::Layers),
+        ((clear, opacity), images): ((Rgb, f64), &crate::images::Layers),
         ring: &mut Ring,
     ) -> Option<Retained<ProtocolObject<dyn MTLCommandBuffer>>> {
         // A frame without sprites of colours binds the coverage in their place, as the shader names both.
@@ -185,12 +185,13 @@ impl Gpu {
         attachment.setTexture(Some(target));
         attachment.setLoadAction(MTLLoadAction::Clear);
         attachment.setStoreAction(MTLStoreAction::Store);
-        let channel = |v: u8| f64::from(v) / 255.0;
+        let shown = if opacity < 1.0 { 0.0 } else { 1.0 };
+        let channel = |v: u8| f64::from(v) / 255.0 * shown;
         attachment.setClearColor(MTLClearColor {
             red: channel(clear.r),
             green: channel(clear.g),
             blue: channel(clear.b),
-            alpha: 1.0,
+            alpha: shown,
         });
         let buffer = self.queue.commandBuffer()?;
         if !sprites.upload(&buffer) {
@@ -435,7 +436,7 @@ impl Surface {
             pixels,
             &quads,
             &self.sprites,
-            (clear, &crate::images::Layers::default()),
+            ((clear, 1.0), &crate::images::Layers::default()),
             &mut self.ring,
         ) else {
             return;
@@ -481,9 +482,14 @@ impl Surface {
         let target = self.gpu.device.newTextureWithDescriptor(&descriptor)?;
         let quads = self.quads(fonts, paint);
         let size = CGSize::new(width as f64, height as f64);
-        let buffer = self
-            .gpu
-            .encode(&target, size, &quads, &self.sprites, (clear, images), &mut self.ring)?;
+        let buffer = self.gpu.encode(
+            &target,
+            size,
+            &quads,
+            &self.sprites,
+            ((clear, 1.0), images),
+            &mut self.ring,
+        )?;
         buffer.commit();
         self.sprites.uploaded();
         buffer.waitUntilCompleted();

@@ -1,0 +1,20 @@
+[package]
+name = "ide-extension-wire"
+version.workspace = true
+description = "The messages between the app and the sandboxed service that runs extensions, within limits, and the hand-over of their socket through XPC"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+ide-workspace-hack.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
+libc.workspace = true

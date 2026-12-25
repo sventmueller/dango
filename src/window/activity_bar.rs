@@ -7,7 +7,7 @@ use ide_ui_settings::keys;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSButton, NSColor, NSFont, NSLayoutAttribute, NSMenu, NSStackView, NSTextField,
+    NSAccessibility, NSBox, NSButton, NSFont, NSLayoutAttribute, NSMenu, NSStackView, NSTextField,
     NSUserInterfaceLayoutOrientation, NSView, NSWindowOrderingMode,
 };
 use objc2_foundation::NSEdgeInsets;
@@ -16,6 +16,7 @@ use std::cell::Cell;
 
 use super::{Panel, WindowController};
 use crate::util::{activate, auto_layout, fixed_size, ns, set_target, tagged};
+use ide_ui_common::paint;
 use ide_ui_common::ui_size;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -104,7 +105,7 @@ impl ActivityBar {
             sel!(ideShowSettings:),
         );
         sized(&settings);
-        settings.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        settings.setContentTintColor(Some(&paint::text_muted()));
         let menu = symbols_menu(mtm, target);
         for button in buttons.iter().map(|(_, button)| button).chain([&settings]) {
             // SAFETY: The button keeps the menu, whose items hold the window controller weakly.
@@ -211,13 +212,13 @@ impl ActivityBar {
         for (candidate, button) in &self.buttons {
             let selected = Some(*candidate) == panel;
             let color = if selected {
-                NSColor::controlAccentColor()
+                paint::accent()
             } else if *candidate == Panel::Problems && levels.errors > 0 {
-                NSColor::systemRedColor()
+                paint::red()
             } else if *candidate == Panel::Problems && levels.warnings > 0 {
-                NSColor::systemOrangeColor()
+                paint::orange()
             } else {
-                NSColor::secondaryLabelColor()
+                paint::text_muted()
             };
             if *candidate == Panel::Git {
                 self.count.setTextColor(Some(&color));
@@ -348,7 +349,7 @@ fn count_label(
     let label = crate::util::label(mtm, "");
     label.setHidden(true);
     label.setAccessibilityElement(false);
-    label.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    label.setTextColor(Some(&paint::text_muted()));
     let font = NSFont::monospacedDigitSystemFontOfSize_weight(
         COUNT_FONT_SIZE,
         crate::util::constant!(objc2_app_kit::NSFontWeightSemibold),

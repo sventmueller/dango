@@ -14,13 +14,19 @@ const WORD: &str = concat!("z", "e", "d");
 const FOLDERS: [&str; 4] = ["crates", "src", "resources", "xtask/src"];
 
 /// Where the name may stand: a file, or a folder with `/` at its end. Each must still hold it, so the list stays exact.
-const ALLOWED: [&str; 5] = [
+const ALLOWED: [&str; 9] = [
     "xtask/src/compare.rs",
     "xtask/src/compare/",
     // The usage text of `compare`, whose `--apps` names the apps it measures.
     "xtask/src/usage.rs",
     "crates/ide-acp/tests/fixtures/registry.json",
+    // The gallery whose service it is, by address and as the source the user reads of (R202).
+    "crates/ide-extensions/src/gallery.rs",
     "crates/ide-lsp/src/language.rs",
+    // The interface its extensions are built against, whose package and code section carry the name (E549).
+    "crates/ide-extension-service/src/bindings.rs",
+    "crates/ide-extension-service/src/version.rs",
+    "crates/ide-extension-service/wit/interface/",
 ];
 
 /// The files below `root`'s folders that name the origin outside `ALLOWED`, and the entries of `ALLOWED` that no

@@ -12,6 +12,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The builder of test archives, which other crates' tests use too.
+testing = []
+
 [dependencies]
 ide-core.workspace = true
 ide-process.workspace = true

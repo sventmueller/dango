@@ -10,7 +10,7 @@ const PLANTED: [(&str, &str); 7] = [
         "src/host.rs",
         "fn control_app() {\n    std::mem::forget(x);\n    let b = RcBlock::new(|| go());\n    \
          std::thread::spawn(h);\n    let c = crate::window::shell::app();\n    let d = std::fs::read(p);\n    let g = p.is_dir();\n    \
-         let e = r.recv();\n    let f = a.lock_ignoring_poison();\n}\n\
+         let e = r.recv();\n    let f = a.lock_ignoring_poison();\n    let k = NSColor::labelColor();\n}\n\
          static CONTROL_STATE: Mutex<u8> = Mutex::new(0);\nfn control_error() -> Result<(), String> { Ok(()) }\n",
     ),
     (
@@ -50,10 +50,11 @@ const PLANTED: [(&str, &str); 7] = [
 ];
 
 /// What the review must say of the breaches: two parts of the same line each.
-const EXPECTED: [(&str, &str); 28] = [
+const EXPECTED: [(&str, &str); 29] = [
     ("src/host.rs:", "mem::forget"),
     ("src/host.rs:", "the body of a block"),
     ("src/host.rs:", "a thread started past"),
+    ("src/host.rs:", "stays as it is under a theme"),
     ("src/host.rs:", "an error as a bare String"),
     ("src/host.rs:", "static CONTROL_STATE keeps state"),
     ("crates/ide-ui-remote/src/lib.rs:", "go through ide_mirror"),

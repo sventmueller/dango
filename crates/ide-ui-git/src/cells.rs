@@ -7,6 +7,7 @@ use objc2_app_kit::{NSColor, NSFont, NSLineBreakMode, NSStackView, NSUserInterfa
 use objc2_foundation::NSSize;
 
 use super::model::{Mark, RowKey};
+use ide_ui_common::paint;
 use ide_ui_common::ui_size::{font_like, scaled, system};
 use ide_ui_common::util::label;
 
@@ -31,11 +32,11 @@ pub(crate) fn height(key: Option<&RowKey>) -> f64 {
 /// Colours that keep their meaning in light and dark mode and with more contrast; the letter carries it as well.
 pub(super) fn mark_color(mark: Mark) -> Retained<NSColor> {
     match mark {
-        Mark::Modified | Mark::TypeChanged => NSColor::systemOrangeColor(),
-        Mark::Added | Mark::Untracked => NSColor::systemGreenColor(),
-        Mark::Deleted => NSColor::systemRedColor(),
-        Mark::Renamed | Mark::Copied => NSColor::systemBlueColor(),
-        Mark::Conflict => NSColor::systemPurpleColor(),
+        Mark::Modified | Mark::TypeChanged => paint::orange(),
+        Mark::Added | Mark::Untracked => paint::green(),
+        Mark::Deleted => paint::red(),
+        Mark::Renamed | Mark::Copied => paint::blue(),
+        Mark::Conflict => paint::purple(),
     }
 }
 
@@ -62,14 +63,14 @@ pub(super) fn file_text(
     name.setFont(Some(&system(ide_ui_common::style::BODY)));
     name.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
     if deleted {
-        name.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        name.setTextColor(Some(&paint::text_muted()));
     }
     let folder = label(
         mtm,
         &path.parent().map_or_else(String::new, |p| p.display().to_string()),
     );
     folder.setFont(Some(&font_like(&ide_ui_common::style::small_system())));
-    folder.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    folder.setTextColor(Some(&paint::text_muted()));
     folder.setLineBreakMode(NSLineBreakMode::ByTruncatingHead);
     folder.setContentCompressionResistancePriority_forOrientation(
         100.0,

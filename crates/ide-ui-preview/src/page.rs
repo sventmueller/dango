@@ -8,13 +8,14 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSAutoresizingMaskOptions, NSButton, NSColor, NSControlSize, NSLayoutConstraint, NSLayoutManager,
+    NSAccessibility, NSAutoresizingMaskOptions, NSButton, NSControlSize, NSLayoutConstraint, NSLayoutManager,
     NSScrollView, NSStackView, NSTextContainer, NSTextStorage, NSTextView, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSArray, NSEdgeInsets, NSObjectProtocol, NSRect, NSSize};
 use splat_i18n::t;
 
 use ide_ui_common::util::{activate, guarded, label, live, ns, pin_sides};
+use ide_ui_common::{ground, paint};
 
 /// The margin around the text, as splat's preview has it.
 pub(crate) const INSET: NSSize = NSSize::new(24.0, 20.0);
@@ -193,7 +194,7 @@ fn text_view(mtm: MainThreadMarker, frame: NSRect) -> (Retained<NSScrollView>, R
     text.setImportsGraphics(false);
     text.setUsesFindBar(true);
     text.setDrawsBackground(true);
-    text.setBackgroundColor(&NSColor::textBackgroundColor());
+    text.setBackgroundColor(&ground::document());
     text.setTextContainerInset(INSET);
     text.setVerticallyResizable(true);
     text.setHorizontallyResizable(false);
@@ -204,7 +205,7 @@ fn text_view(mtm: MainThreadMarker, frame: NSRect) -> (Retained<NSScrollView>, R
     scroll.setHasVerticalScroller(true);
     scroll.setAutohidesScrollers(true);
     scroll.setDrawsBackground(true);
-    scroll.setBackgroundColor(&NSColor::textBackgroundColor());
+    scroll.setBackgroundColor(&ground::document());
     scroll.setDocumentView(Some(&text));
     (scroll, text, (storage, layout, container))
 }
@@ -215,7 +216,7 @@ fn bar(mtm: MainThreadMarker, page: &Page) -> Retained<NSStackView> {
         t("Der Ordner ist nicht vertraut: Bilder aus dem Netz bleiben ungeladen."),
     );
     text.setFont(Some(&ide_ui_common::style::small_system()));
-    text.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    text.setTextColor(Some(&paint::text_muted()));
     // The bar is there, at no height, while it is hidden too, so a text that cannot shorten would hold the preview wide.
     text.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingTail);
     text.setContentCompressionResistancePriority_forOrientation(

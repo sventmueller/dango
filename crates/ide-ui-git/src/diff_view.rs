@@ -21,6 +21,7 @@ use splat_i18n::{t, tf};
 
 use crate::inline::{Mark, Moved};
 use ide_ui_common::constant;
+use ide_ui_common::paint;
 use ide_ui_common::util::{center_in, label, ns, pin_sides, set_action};
 
 pub(crate) const HUNK_HEIGHT: f64 = 30.0;
@@ -74,9 +75,9 @@ pub(crate) fn background(kind: LineKind, moved: bool) -> Option<Retained<NSColor
     let alpha = if strong { 0.32 } else { 0.16 };
     match kind {
         LineKind::Context => None,
-        _ if moved => Some(NSColor::systemBlueColor().colorWithAlphaComponent(alpha)),
-        LineKind::Added => Some(NSColor::systemGreenColor().colorWithAlphaComponent(alpha)),
-        LineKind::Removed => Some(NSColor::systemRedColor().colorWithAlphaComponent(alpha)),
+        _ if moved => Some(paint::blue().colorWithAlphaComponent(alpha)),
+        LineKind::Added => Some(paint::green().colorWithAlphaComponent(alpha)),
+        LineKind::Removed => Some(paint::red().colorWithAlphaComponent(alpha)),
     }
 }
 
@@ -85,8 +86,8 @@ fn word_background(kind: LineKind) -> Retained<NSColor> {
     let strong = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
     let alpha = if strong { 0.5 } else { 0.3 };
     match kind {
-        LineKind::Added => NSColor::systemGreenColor(),
-        _ => NSColor::systemRedColor(),
+        LineKind::Added => paint::green(),
+        _ => paint::red(),
     }
     .colorWithAlphaComponent(alpha)
 }
@@ -235,7 +236,7 @@ impl LineCells {
                     line.new_number
                 };
                 field.setFont(Some(&self.number_font));
-                field.setTextColor(Some(&NSColor::secondaryLabelColor()));
+                field.setTextColor(Some(&paint::text_muted()));
                 field.setAlignment(NSTextAlignment::Right);
                 field.setStringValue(&ns(&number(value)));
                 ide_ui_common::util::set_label(&field, None);
@@ -252,10 +253,10 @@ impl LineCells {
         field.setFont(Some(&self.font));
         field.setAlignment(NSTextAlignment::Center);
         let color = match kind {
-            LineKind::Context => NSColor::secondaryLabelColor(),
-            _ if moved.is_some() => NSColor::systemBlueColor(),
-            LineKind::Added => NSColor::systemGreenColor(),
-            LineKind::Removed => NSColor::systemRedColor(),
+            LineKind::Context => paint::text_muted(),
+            _ if moved.is_some() => paint::blue(),
+            LineKind::Added => paint::green(),
+            LineKind::Removed => paint::red(),
         };
         field.setTextColor(Some(&color));
         let sign = if moved.is_some() { MOVED_MARKER } else { marker(kind) };
@@ -272,7 +273,7 @@ impl LineCells {
     /// The text column, with the changed words on a stronger ground of the line's colour.
     fn fill_text(&self, field: &NSTextField, line: &Line, mark: Option<&Mark>) {
         field.setFont(Some(&self.font));
-        field.setTextColor(Some(&NSColor::labelColor()));
+        field.setTextColor(Some(&paint::text()));
         field.setAlignment(NSTextAlignment::Left);
         let (text, map) = shown_map(&line.text());
         let ranges = mark.map_or_else(Vec::new, |mark| shown_ranges(&map, &mark.changed));
@@ -287,7 +288,7 @@ impl LineCells {
                 unsafe { styled.addAttribute_value_range(key, value, range) };
             };
             set(constant!(NSFontAttributeName), &self.font, whole);
-            set(constant!(NSForegroundColorAttributeName), &NSColor::labelColor(), whole);
+            set(constant!(NSForegroundColorAttributeName), &paint::text(), whole);
             for range in ranges {
                 set(constant!(NSBackgroundColorAttributeName), &ground, range);
             }
@@ -312,7 +313,7 @@ impl Ui {
     pub(crate) fn new(mtm: MainThreadMarker, tab: &NSView, path: &Path, side: &str, font_size: f64) -> Ui {
         let header = header(mtm, tab, path, side);
         let message = NSTextField::wrappingLabelWithString(&ns(""), mtm);
-        message.setTextColor(Some(&NSColor::systemRedColor()));
+        message.setTextColor(Some(&paint::red()));
         message.setHidden(true);
         let line = NSBox::new(mtm);
         line.setBoxType(NSBoxType::Separator);
@@ -320,7 +321,7 @@ impl Ui {
         table.setFloatsGroupRows(true);
         table.setAllowsMultipleSelection(true);
         let notice = NSTextField::wrappingLabelWithString(&ns(""), mtm);
-        notice.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        notice.setTextColor(Some(&paint::text_muted()));
         notice.setAlignment(NSTextAlignment::Center);
         notice.setPreferredMaxLayoutWidth(NOTICE_WIDTH);
         notice.setHidden(true);
@@ -408,7 +409,7 @@ fn header(mtm: MainThreadMarker, tab: &NSView, path: &Path, side: &str) -> Retai
         objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
     );
     let side = label(mtm, side);
-    side.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    side.setTextColor(Some(&paint::text_muted()));
     let open = button(mtm, tab, t("Im Editor öffnen"), sel!(ideDiffOpenFile:), -1);
     let row = NSStackView::new(mtm);
     row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
@@ -466,6 +467,7 @@ pub(crate) fn line_table(
     scroll.setAutohidesScrollers(true);
     scroll.setUserInterfaceLayoutDirection(NSUserInterfaceLayoutDirection::LeftToRight);
     scroll.setDocumentView(Some(&table));
+    ide_ui_common::ground::see_through(&scroll);
     (scroll, table, text_column)
 }
 
@@ -535,7 +537,7 @@ pub(crate) fn hunk_title_label(mtm: MainThreadMarker, diff: &FileDiff, index: us
         NSFont::smallSystemFontSize(),
         ide_ui_common::constant!(objc2_app_kit::NSFontWeightRegular),
     )));
-    title.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    title.setTextColor(Some(&paint::text_muted()));
     let spoken = tf(
         "Abschnitt {} von {}: alte Zeilen ab {}, neue Zeilen ab {}",
         &[

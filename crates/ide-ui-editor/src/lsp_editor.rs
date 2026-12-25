@@ -70,6 +70,10 @@ impl Editor for EditorTextView {
         EditorTextView::apply_model_changes(self, changes);
     }
 
+    fn select_places(&self, places: Vec<Range<usize>>) {
+        crate::multi::place(self, places);
+    }
+
     fn paint_found(&self) {
         EditorTextView::paint_found(self);
     }
@@ -120,6 +124,10 @@ impl Editor for EditorTextView {
 
     fn path_changed(&self) {
         path_changed(self);
+    }
+
+    fn packages_changed(&self) {
+        crate::structure::follow_language(self);
     }
 
     fn formatting_options(&self) -> FormattingOptions {
@@ -222,6 +230,10 @@ impl Editor for Held {
         self.0.apply_model_changes(changes);
     }
 
+    fn select_places(&self, places: Vec<Range<usize>>) {
+        Editor::select_places(&*self.0, places);
+    }
+
     fn paint_found(&self) {
         self.0.paint_found();
     }
@@ -274,6 +286,10 @@ impl Editor for Held {
         Editor::path_changed(&*self.0);
     }
 
+    fn packages_changed(&self) {
+        Editor::packages_changed(&*self.0);
+    }
+
     fn formatting_options(&self) -> FormattingOptions {
         Editor::formatting_options(&*self.0)
     }
@@ -314,7 +330,7 @@ pub(crate) fn path_changed(view: &EditorTextView) {
         workspace.set_tab_title(tab, &crate::editors::tab_title(&path));
     }
     crate::lsp::opened(view);
-    crate::structure::schedule(view);
+    crate::structure::follow_language(view);
     crate::changes::reload(view, true);
 }
 

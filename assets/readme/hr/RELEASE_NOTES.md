@@ -1,7 +1,8 @@
-- Izbornik brzih popravaka otvara se i kada ga zatražite odmah nakon klika ili dok jezični poslužitelj još prijavljuje probleme. Prije se ništa nije pojavilo.
-- Kada se sesija agenta ponovno pokrene, njezina otvorena odobrenja i pitanja povlače se na Macu i iPhoneu. Prije su kartice ostajale i nisu primale odgovor.
-- Promjena Docker konteksta prazni ploču kontejnera dok se novi ne pročita. Radnja uvijek pogađa kontekst iz kojeg potječe njezin redak, a pitanje prije uklanjanja navodi ga.
-- Hookovi iz Git konfiguracije više se ne pokreću u mapama kojima ne vjerujete ni za radne naloge Software Factoryja.
-- Postavke, izvozi i naredba za terminal pišu u datoteku iza simboličke poveznice umjesto da zamijene poveznicu.
-- Stvaranje, preimenovanje i brisanje u udaljenom radnom prostoru prijavljuju grešku kada se veza prekine, a ishod nije moguće potvrditi. Visokorizični radni nalog čije su promjene samo binarne ili zadržane datoteke može se prihvatiti samo na Macu.
-- Zaustavi na ploči testova prekida i pokretanja koja tek počinju, a oštećeni .mcp.json te nečitljivi privici i skice sada se prijavljuju.
+- Teme, ikone datoteka, isječci koda i dodatni jezici mogu se instalirati iz Zedove galerije proširenja, na novoj stranici postavki “Proširenja”. Tema boji cijelu aplikaciju: prozor, rubni stupac, urednik i terminal. Jedna tema može vrijediti i za svijetli i za tamni izgled ili se par tema izmjenjuje s macOS-om.
+- Kroz rubni stupac i sadržaj može se nazirati radna površina, a svaki ima vlastiti kliznik u koracima od jedan posto.
+- 18 ugrađenih jezika postavlja se samo kada prvi put otvorite datoteku: jezični poslužitelj, alat za provjeru i formater. Nova stranica “Jezici” pokazuje što je spremno i omogućuje vam da svaki dio odaberete ili isključite. PHP najprije traži prihvaćanje svoje licencije; Go, Ruby i .NET trebaju vlastiti skup razvojnih alata, a Dango navodi naredbu koja ga instalira.
+- Kod jezičnog proširenja izvodi se u izoliranoj usluzi, tek nakon što to dopustite i samo u mapama kojima vjerujete.
+- Postavke imaju nove stranice za izgled, urednik i prečace tipkovnice. Mogu se podesiti font, kursor, povijest i tipka Option terminala, kao i to koje agente nude nove kartice.
+- Otvoreni zahtjevi agenta i njegovih podagenata ostaju prikvačeni iznad polja za unos dok se na njih ne odgovori.
+- Dango sada dolazi zasebno za Apple Silicon i Intel, uz manje preuzimanje za svaki. Ažuriranja sama odabiru ispravnu verziju.
+- Na iPhoneu je ^C na traci s tipkama terminala, a duge poruke više ne gube početak.

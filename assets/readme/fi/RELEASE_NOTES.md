@@ -1,7 +1,8 @@
-- Pikakorjausvalikko avautuu, vaikka pyydät sitä heti klikkauksen jälkeen tai kielipalvelin ilmoittaa vielä ongelmista. Aiemmin mitään ei näkynyt.
-- Kun agentin istunto käynnistyy uudelleen, sen avoimet hyväksynnät ja kysymykset perutaan Macissa ja iPhonessa. Aiemmin kortit jäivät näkyviin eivätkä ottaneet vastausta.
-- Docker-kontekstin vaihtaminen tyhjentää konttipaneelin, kunnes uusi on luettu. Toiminto kohdistuu aina kontekstiin, josta sen rivi on peräisin, ja poistoa edeltävä kysymys mainitsee sen.
-- Git-määrityksissä asetettuja hookeja ei enää suoriteta kansioissa, joihin et luota, eikä Software Factoryn työtilauksissa.
-- Asetukset, viennit ja päätekomento kirjoittavat symbolisen linkin takana olevaan tiedostoon eivätkä korvaa linkkiä.
-- Luominen, nimeäminen uudelleen ja poistaminen etätyötilassa ilmoittavat virheestä, kun yhteys katkeaa eikä tulosta voi vahvistaa. Suuren riskin työtilauksen, jonka muutokset ovat vain binaaritiedostoja tai pidätettyjä tiedostoja, voi hyväksyä vain Macissa.
-- Testipaneelin Pysäytä lopettaa myös juuri käynnistymässä olevat ajot, ja vioittuneesta .mcp.json-tiedostosta sekä lukukelvottomista liitteistä ja luonnoksista ilmoitetaan nyt.
+- Teemoja, tiedostokuvakkeita, koodinpätkiä ja lisää kieliä voi asentaa Zedin laajennusgalleriasta asetusten uudella sivulla ”Laajennukset”. Teema värittää koko apin: ikkunan, sivupalkin, editorin ja päätteen. Yksi teema voi olla käytössä sekä vaaleassa että tummassa ulkoasussa, tai teemapari vaihtuu macOS:n mukana.
+- Työpöytä voi kuultaa sivupalkin ja sisällön läpi, ja kummallakin on oma liukusäädin yhden prosentin askelin.
+- 18 sisäänrakennettua kieltä ottavat itse käyttöön kielipalvelimen, tarkistimen ja muotoilijan, kun avaat tiedoston ensimmäisen kerran. Uusi sivu ”Kielet” näyttää, mikä on valmiina, ja voit valita jokaisen osan tai poistaa sen käytöstä. PHP pyytää ensin hyväksymään lisenssinsä; Go, Ruby ja .NET tarvitsevat oman työkaluketjunsa, ja Dango kertoo komennon, joka asentaa sen.
+- Kielilaajennuksen koodi suoritetaan eristetyssä palvelussa vasta, kun olet sallinut sen, ja vain kansioissa, joihin luotat.
+- Asetuksissa on uudet sivut ulkoasulle, editorille ja näppäinoikoteille. Päätteen fontin, kohdistimen, historian ja optionäppäimen voi määrittää, samoin sen, mitä agentteja uudet välilehdet tarjoavat.
+- Agentin ja sen aliagenttien avoimet pyynnöt pysyvät kiinnitettyinä syötekentän yläpuolella, kunnes niihin on vastattu.
+- Dango on nyt saatavilla erikseen Apple Siliconille ja Intelille, ja kummankin lataus on pienempi. Päivitykset valitsevat itse oikean version.
+- iPhonessa ^C on päätteen näppäinpalkissa, eivätkä pitkät viestit enää menetä alkuaan.

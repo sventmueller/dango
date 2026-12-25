@@ -11,7 +11,7 @@ use std::rc::Rc;
 use ide_thread::Attachment;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSBox, NSBoxType, NSColor, NSTitlePosition, NSView};
+use objc2_app_kit::{NSBox, NSBoxType, NSTitlePosition, NSView};
 use objc2_foundation::NSSize;
 use splat_i18n::t;
 
@@ -19,6 +19,7 @@ use super::DraftTab;
 use crate::KeptFile;
 use crate::host::{DescriptionField, FieldOwner, host};
 use crate::model::draft::DraftFile;
+use ide_ui_common::paint;
 
 /// Tells the tab about every change of text or files.
 struct Owner {
@@ -87,8 +88,8 @@ impl Description {
         let frame = NSBox::new(mtm);
         frame.setBoxType(NSBoxType::Custom);
         frame.setTitlePosition(NSTitlePosition::NoTitle);
-        frame.setFillColor(&NSColor::textBackgroundColor());
-        frame.setBorderColor(&NSColor::separatorColor());
+        frame.setFillColor(&paint::editor());
+        frame.setBorderColor(&paint::border());
         frame.setBorderWidth(1.0);
         ide_ui_common::ui_size::keep(&*frame, ide_ui_common::ui_size::Aspect::Layout, |frame| {
             frame.setCornerRadius(ide_ui_common::ui_size::scaled(6.0));

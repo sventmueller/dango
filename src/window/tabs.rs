@@ -28,6 +28,7 @@ use super::panes::{PaneId, Panes, Place};
 use super::progress_ring::ProgressRing;
 use super::tab_status;
 use crate::util::{activate, fixed_size, item, ns, pin_edges, separator, submenu, symbol};
+use ide_ui_common::paint;
 use ide_ui_common::ui_size;
 use ide_window_model::terminals::progress::Ring;
 
@@ -94,7 +95,7 @@ impl Document {
             sel!(ideCloseTabButton:),
         );
         close.setTag(id.tag());
-        close.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        close.setContentTintColor(Some(&paint::text_muted()));
         let (badge, badge_title, badge_icon) = badge(mtm, &close);
         host.addSubview(&view);
         host.addSubview(&badge);
@@ -210,7 +211,7 @@ impl Document {
         let color = match (tint, self.kind) {
             (Some(tint), _) => tint,
             (None, TabKind::Agent | TabKind::Plan) => ide_ui_agent::AgentLook::colour(&ide_ui_agent::Agent::Claude),
-            (None, _) => NSColor::secondaryLabelColor(),
+            (None, _) => paint::text_muted(),
         };
         let points = ui_size::scaled(ICON_POINTS);
         let configuration = NSImageSymbolConfiguration::configurationWithPointSize_weight(
@@ -238,11 +239,7 @@ impl Document {
     /// pane shows a tab bar.
     pub(super) fn set_badge(&self, shown: bool, focused: bool) {
         self.badge.setHidden(!shown);
-        let color = if focused {
-            NSColor::labelColor()
-        } else {
-            NSColor::secondaryLabelColor()
-        };
+        let color = if focused { paint::text() } else { paint::text_muted() };
         self.badge_title.setTextColor(Some(&color));
         if shown {
             self.name_badge();
@@ -291,7 +288,7 @@ fn badge(mtm: MainThreadMarker, close: &NSButton) -> (Retained<NSBox>, Retained<
         objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
     );
     let icon = NSImageView::new(mtm);
-    icon.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    icon.setContentTintColor(Some(&paint::text_muted()));
     crate::util::hide_from_voiceover(&icon);
     let row = NSStackView::new(mtm);
     row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
@@ -312,8 +309,8 @@ fn badge(mtm: MainThreadMarker, close: &NSButton) -> (Retained<NSBox>, Retained<
     plate.setBoxType(objc2_app_kit::NSBoxType::Custom);
     plate.setTitlePosition(objc2_app_kit::NSTitlePosition::NoTitle);
     plate.setCornerRadius(7.0);
-    plate.setBorderColor(&NSColor::separatorColor());
-    plate.setFillColor(&NSColor::windowBackgroundColor());
+    plate.setBorderColor(&paint::border());
+    plate.setFillColor(&paint::window());
     plate.setContentViewMargins(NSSize::new(0.0, 0.0));
     if let Some(content) = plate.contentView() {
         content.addSubview(&row);
@@ -350,6 +347,7 @@ pub(crate) struct TabWindow {
     shown_title: std::cell::RefCell<String>,
     /// The watches of the tab's window: the toolbar kept clear above the sidebar in full screen, and the sidebar kept
     /// below the toolbar as it slides.
+    icons_watch: std::cell::RefCell<Option<ide_ui_common::util::Observation>>,
     window_watch: std::cell::RefCell<Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
     /// The watches that move the documents' column with the toolbar.
     toolbar_watch: Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>,
@@ -393,6 +391,7 @@ impl TabWindow {
         crate::util::hide_from_voiceover(&picture);
         slot.addSubview(&picture);
         pin_edges(&picture, &slot);
+        ide_ui_common::ground::lay(&slot, ide_ui_common::ground::Part::Sidebar);
         let sidebar_controller = NSViewController::new(mtm);
         sidebar_controller.setView(&slot);
         let sidebar = NSSplitViewItem::sidebarWithViewController(&sidebar_controller);
@@ -441,13 +440,22 @@ impl TabWindow {
             status,
             ring,
             shown_title: std::cell::RefCell::new(String::new()),
+            icons_watch: std::cell::RefCell::new(None),
             window_watch: std::cell::RefCell::new(window_watch),
             toolbar_watch,
             undo: objc2_foundation::NSUndoManager::new(mtm),
             shown: std::cell::Cell::new(false),
         });
         follow_interface_size(&tab);
+        follow_file_icons(&tab, mtm);
         tab
+    }
+
+    fn name_again(&self) {
+        for document in self.documents() {
+            document.name_badge();
+        }
+        self.refresh();
     }
 
     pub(crate) fn window(&self) -> Retained<NSWindow> {
@@ -604,7 +612,7 @@ impl TabWindow {
             let words = tab_status::words(status).map(ns);
             objc2_app_kit::NSAccessibility::setAccessibilityLabel(&*self.status, words.as_deref());
         } else if let Some(doc) = unsaved {
-            self.status.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+            self.status.setContentTintColor(Some(&paint::text_muted()));
             let words = tf("„{}“ hat ungesicherte Änderungen.", &[&doc.title()]);
             objc2_app_kit::NSAccessibility::setAccessibilityLabel(&*self.status, Some(&ns(&words)));
         }
@@ -791,12 +799,20 @@ fn follow_interface_size(tab: &Rc<TabWindow>) {
             return;
         }
         if let Some(tab) = weak.upgrade() {
-            for document in tab.documents() {
-                document.name_badge();
-            }
-            tab.refresh();
+            tab.name_again();
         }
     });
+}
+
+/// Does the same when the user chose other file icons, or the picture of one arrived.
+fn follow_file_icons(tab: &Rc<TabWindow>, mtm: MainThreadMarker) {
+    let weak = Rc::downgrade(tab);
+    let watch = crate::file_icon::on_change(mtm, move || {
+        if let Some(tab) = weak.upgrade() {
+            tab.name_again();
+        }
+    });
+    *tab.icons_watch.borrow_mut() = Some(watch);
 }
 
 /// The dot of a document's state, such as an agent's turn, beside its tab's title.

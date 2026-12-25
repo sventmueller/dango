@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use ide_session::RemoteControl;
 use ide_thread::{Entry, Status};
-use objc2_app_kit::{NSColor, NSPasteboard, NSView};
+use objc2_app_kit::{NSPasteboard, NSView};
 use splat_i18n::t;
 
 use super::composer::{ModePill, ModelPill, Pills, SandboxPill};
@@ -14,6 +14,7 @@ use super::ui;
 use crate::Agent;
 use crate::popup::{ask_text, pop_up};
 use crate::work::Part;
+use ide_ui_common::paint;
 
 /// The composer's pills of a tab of `agent` in `state`.
 fn pills(agent: &Agent, state: &State) -> Pills {
@@ -52,11 +53,7 @@ fn claude_pills(state: &State) -> Pills {
         },
         sandbox: SandboxPill {
             symbol: look.symbol(),
-            tint: if look.on() {
-                NSColor::systemGreenColor()
-            } else {
-                NSColor::secondaryLabelColor()
-            },
+            tint: if look.on() { paint::green() } else { paint::text_muted() },
             says: look.tip().to_string(),
             enabled: !locked,
             tip: if locked { kept() } else { look.tip().to_string() },

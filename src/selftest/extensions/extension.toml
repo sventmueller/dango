@@ -1,0 +1,10 @@
+id = "signal"
+name = "Signal"
+version = "1.2.0"
+schema_version = 1
+authors = ["Ada Example <ada@example.com>"]
+description = "Loud colours and round file icons."
+repository = "https://example.com/signal"
+themes = ["themes/signal.json"]
+icon_themes = ["icon_themes/signal.json"]
+snippets = ["snippets/rust.json"]

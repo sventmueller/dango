@@ -61,8 +61,9 @@ pub trait ServerHost {
     fn quit_server(&self);
     /// Shows the folder of the logs, the server's among them.
     fn show_server_log(&self);
-    /// Whether the server starts when the user logs in.
-    fn server_starts_at_login(&self) -> bool;
+    /// Has `then` know on the main thread whether the server starts when the user logs in; macOS may take a moment to
+    /// say.
+    fn ask_server_starts_at_login(&self, mtm: objc2::MainThreadMarker, then: Box<dyn FnOnce(bool)>);
     /// Lets the server start when the user logs in, or no longer, which ends a running server; why it failed.
     fn set_server_starts_at_login(&self, on: bool) -> Result<(), ide_core::explain::Explained>;
     /// The server's network listener and its paired devices as the server reported them last, while connected.

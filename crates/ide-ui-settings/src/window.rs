@@ -1,6 +1,7 @@
 //! The settings window as macOS's own: the areas in a sidebar, the chosen one's page beside it, scrolling when it is
 //! taller than the window; the window's title names the page for the Window menu and VoiceOver but does not show.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use objc2::rc::Retained;
@@ -16,22 +17,21 @@ use objc2_foundation::{NSDictionary, NSEdgeInsets, NSIndexSet, NSObjectProtocol,
 use splat_i18n::t;
 
 use crate::commit_message;
-use crate::form::{MARGIN, WIDTH};
+use crate::form::{self, MARGIN, WIDTH};
 use crate::general::{self, SettingsController};
 use crate::predict::{self, PredictionShown};
 use crate::state::{Changed, Shown, State};
+use ide_ui_common::ground::{self, Part};
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::ui_size::{self, Aspect};
-use ide_ui_common::util::{Observation, activate, fixed_size, label, ns};
+use ide_ui_common::util::{Observation, activate, fixed_size, label, ns, pin_edges};
 
 /// The settings window with its controller, its sidebar and the tab of edit prediction.
 pub(crate) struct SettingsWindow {
     window: Retained<NSWindow>,
     pub(crate) controller: Retained<SettingsController>,
     pub(crate) sidebar: Retained<Sidebar>,
-    pub(crate) prediction: PredictionShown,
-    /// The watches that keep what the pages build later at the interface size.
-    _watches: Vec<Observation>,
+    pub(crate) prediction: Rc<PredictionShown>,
 }
 
 impl SettingsWindow {
@@ -79,6 +79,7 @@ impl Shown for SettingsWindow {
             }
             Changed::General => {
                 controller.reload();
+                controller.ivars().look.reload();
                 controller.ivars().editor.reload();
                 controller.ivars().terminal.reload();
                 controller.ivars().shortcuts.reload();
@@ -86,70 +87,43 @@ impl Shown for SettingsWindow {
             }
             Changed::Agents => controller.ivars().agents.reload(state),
             Changed::Ci => controller.ivars().ci.reload(),
+            Changed::Tools => controller.ivars().servers.languages().changed(),
             Changed::Prediction => predict::reload(&self.prediction),
         }
     }
 
-    fn servers_found(&self, lines: Vec<(String, String)>) {
-        self.controller.ivars().servers.found(lines);
+    fn tools_found(&self, rows: Vec<ide_lsp::Row>) {
+        self.controller.ivars().servers.languages().found(rows);
+    }
+
+    fn license_key_told(&self, answer: Result<bool, ide_core::explain::Explained>) {
+        self.controller.ivars().servers.languages().license_key_told(answer);
     }
 
     #[cfg(feature = "selftest")]
     fn built(&self) -> &SettingsWindow {
+        self.sidebar.build_all();
         self
     }
 }
 
-/// The settings window built with every page.
+/// The settings window; each page is built when it is first shown.
 pub(crate) fn build(state: &Rc<State>, mtm: MainThreadMarker) -> SettingsWindow {
-    let prediction = PredictionShown::default();
+    let prediction = Rc::new(PredictionShown::default());
     let controller = SettingsController::new(state, mtm);
-    let ivars = controller.ivars();
-    let mut pages = vec![
-        Page::of(general::view(mtm, &controller), t("Allgemein"), "gearshape"),
-        Page::of(ivars.server.view(), t("Server"), "server.rack"),
-        Page::of(
-            ivars.editor.view(),
-            t("Editor"),
-            "chevron.left.forwardslash.chevron.right",
-        ),
-        Page::of(ivars.terminal.view(), t("Terminal"), "terminal"),
-        Page::of(ivars.shortcuts.view(), t("Tastenkürzel"), "command"),
-        Page::of(ivars.ci.view(), t("CI"), "checkmark.seal"),
-        Page::of(ivars.agents.view(state), t("Agenten"), "person.2"),
-        Page::of(
-            ivars.orders.view(),
-            t("Software Factory"),
-            ide_ui_common::util::FACTORY_SYMBOL,
-        ),
-        Page::of(ivars.agent.view(), t("Eigener Agent"), "sparkles"),
-        Page::of(ivars.servers.view(), t("Sprachserver"), "curlybraces"),
-    ];
-    #[cfg(feature = "dictation")]
-    pages.push(Page::of(ivars.dictation.view(), t("Diktat"), "mic"));
-    pages.push(Page::of(
-        predict::view(state, &prediction, mtm),
-        t("Vorhersage"),
-        "text.cursor",
-    ));
-    for page in &pages {
-        ide_ui_common::scale::follow(&page.view);
-    }
-    let watches = pages
-        .iter()
-        .map(|page| ide_ui_common::scale::watch(&page.view))
-        .collect();
+    let pages = pages(state, &controller, &prediction, mtm);
+    let titles: Rc<[&'static str]> = pages.iter().map(|page| page.title).collect();
     let tabs = NSTabViewController::new(mtm);
     tabs.setTabStyle(NSTabViewControllerTabStyle::Unspecified);
     tabs.setTransitionOptions(NSViewControllerTransitionOptions::None);
     for page in &pages {
         add_page(&tabs, page);
     }
-    let sidebar = Sidebar::new(mtm, &pages, &tabs);
+    let sidebar = Sidebar::new(mtm, pages, &tabs);
     let split = NSSplitViewController::new(mtm);
     let list = NSViewController::new(mtm);
-    list.setView(&sidebar.list_view(&pages));
-    let titles: Rc<[&'static str]> = pages.iter().map(|page| page.title).collect();
+    list.setView(&sidebar.list_view());
+    ground::lay(&list.view(), Part::Sidebar);
     let side = NSSplitViewItem::sidebarWithViewController(&list);
     side.setCanCollapse(false);
     let widths = Rc::clone(&titles);
@@ -159,7 +133,14 @@ pub(crate) fn build(state: &Rc<State>, mtm: MainThreadMarker) -> SettingsWindow 
         side.setMaximumThickness(width);
     });
     split.addSplitViewItem(&side);
-    let content = NSSplitViewItem::splitViewItemWithViewController(&tabs);
+    let shown = NSViewController::new(mtm);
+    shown.addChildViewController(&tabs);
+    let holder = NSView::new(mtm);
+    holder.addSubview(&tabs.view());
+    pin_edges(&tabs.view(), &holder);
+    ground::lay(&holder, Part::Window);
+    shown.setView(&holder);
+    let content = NSSplitViewItem::splitViewItemWithViewController(&shown);
     ui_size::keep(&*content, Aspect::Length, |content| {
         content.setMinimumThickness(ui_size::scaled(PAGE_WIDTH))
     });
@@ -172,7 +153,7 @@ pub(crate) fn build(state: &Rc<State>, mtm: MainThreadMarker) -> SettingsWindow 
             | NSWindowStyleMask::FullSizeContentView,
     );
     window.setTitleVisibility(NSWindowTitleVisibility::Hidden);
-    window.setTitlebarAppearsTransparent(true);
+    ground::prepare(&window);
     window.setContentSize(NSSize::new(natural_width(&titles), HEIGHT));
     follow_width(&window, titles);
     // SAFETY: Switching it off keeps AppKit from releasing the window behind Rust's back; the state owns it.
@@ -185,8 +166,82 @@ pub(crate) fn build(state: &Rc<State>, mtm: MainThreadMarker) -> SettingsWindow 
         controller,
         sidebar,
         prediction,
-        _watches: watches,
     }
+}
+
+/// The pages in the order of the sidebar.
+fn pages(
+    state: &Rc<State>,
+    controller: &Retained<SettingsController>,
+    prediction: &Rc<PredictionShown>,
+    mtm: MainThreadMarker,
+) -> Vec<Page> {
+    let of = |build: fn(&SettingsController) -> Retained<NSView>, title, image| {
+        let controller = controller.clone();
+        Page::of(mtm, move || Some(build(&controller)), title, image)
+    };
+    let (agents, agents_state) = (controller.clone(), Rc::downgrade(state));
+    let (shown, state) = (Rc::clone(prediction), Rc::downgrade(state));
+    vec![
+        of(|c| general::view(c.mtm(), c), t("Allgemein"), "gearshape"),
+        // „Darstellung“ alone is the View menu's name in every other language.
+        of(
+            |c| c.ivars().look.view(),
+            form::plain(t("Darstellung:")),
+            "paintpalette",
+        ),
+        of(
+            |c| form::page(c.mtm(), &c.ivars().extensions.view(WIDTH)),
+            t("Erweiterungen"),
+            "puzzlepiece.extension",
+        ),
+        of(|c| c.ivars().server.view(), t("Server"), "server.rack"),
+        of(
+            |c| c.ivars().editor.view(),
+            t("Editor"),
+            "chevron.left.forwardslash.chevron.right",
+        ),
+        of(|c| c.ivars().terminal.view(), t("Terminal"), "terminal"),
+        of(|c| c.ivars().shortcuts.view(), t("Tastenkürzel"), "command"),
+        of(
+            |c| {
+                let view = c.ivars().ci.view();
+                c.ivars().ci.reload();
+                view
+            },
+            t("CI"),
+            "checkmark.seal",
+        ),
+        Page::of(
+            mtm,
+            move || Some(agents.ivars().agents.view(&*agents_state.upgrade()?)),
+            t("Agenten"),
+            "person.2",
+        ),
+        of(
+            |c| c.ivars().orders.view(),
+            t("Software Factory"),
+            ide_ui_common::util::FACTORY_SYMBOL,
+        ),
+        of(|c| c.ivars().agent.view(), t("Eigener Agent"), "sparkles"),
+        of(
+            |c| {
+                let view = c.ivars().servers.view();
+                c.ivars().servers.reload();
+                view
+            },
+            t("Sprachen"),
+            "curlybraces",
+        ),
+        #[cfg(feature = "dictation")]
+        of(|c| c.ivars().dictation.view(), t("Diktat"), "mic"),
+        Page::of(
+            mtm,
+            move || Some(predict::view(&state.upgrade()?, &shown, mtm)),
+            t("Vorhersage"),
+            "text.cursor",
+        ),
+    ]
 }
 
 /// The window's width with the sidebar showing `titles` whole and a page beside it, at the interface size.
@@ -223,16 +278,53 @@ const SIDEBAR_MIN: f64 = 190.0;
 /// The height of a sidebar row, as in macOS's own settings windows.
 const SIDEBAR_ROW: f64 = 28.0;
 
-/// A page of the settings window before it is added.
+type Build = Box<dyn FnOnce() -> Option<Retained<NSView>>>;
+
+/// A page of the settings window.
 pub(crate) struct Page {
-    view: Retained<NSView>,
     title: &'static str,
     image: &'static str,
+    /// What the page scrolls, empty until it is built.
+    document: Retained<NSView>,
+    build: RefCell<Option<Build>>,
+    /// Keeps what the page builds later at the interface size.
+    watch: RefCell<Option<Observation>>,
 }
 
 impl Page {
-    fn of(view: Retained<NSView>, title: &'static str, image: &'static str) -> Page {
-        Page { view, title, image }
+    fn of(
+        mtm: MainThreadMarker,
+        build: impl FnOnce() -> Option<Retained<NSView>> + 'static,
+        title: &'static str,
+        image: &'static str,
+    ) -> Page {
+        Page {
+            title,
+            image,
+            document: ide_ui_common::util::flipped(mtm),
+            build: RefCell::new(Some(Box::new(build))),
+            watch: RefCell::new(None),
+        }
+    }
+
+    /// Builds what the page shows, unless it is there.
+    fn build(&self) {
+        let build = self.build.borrow_mut().take();
+        let Some(view) = build.and_then(|build| build()) else {
+            return;
+        };
+        let document = &self.document;
+        document.addSubview(&view);
+        view.setTranslatesAutoresizingMaskIntoConstraints(false);
+        activate([
+            view.topAnchor().constraintEqualToAnchor(&document.topAnchor()),
+            view.bottomAnchor().constraintEqualToAnchor(&document.bottomAnchor()),
+            view.centerXAnchor().constraintEqualToAnchor(&document.centerXAnchor()),
+            view.leadingAnchor()
+                .constraintGreaterThanOrEqualToAnchor(&document.leadingAnchor()),
+        ]);
+        ide_ui_common::scale::follow(&view);
+        *self.watch.borrow_mut() = Some(ide_ui_common::scale::watch(&view));
     }
 }
 
@@ -256,23 +348,15 @@ fn sidebar_width(titles: &[&str]) -> f64 {
 /// Adds `page` as a tab, in a scroll view that shows it from its top.
 fn add_page(tabs: &NSTabViewController, page: &Page) {
     let mtm = tabs.mtm();
-    let document = ide_ui_common::util::flipped(mtm);
-    let view = &page.view;
-    document.addSubview(view);
-    view.setTranslatesAutoresizingMaskIntoConstraints(false);
+    let document = &page.document;
     let scroll = NSScrollView::new(mtm);
     scroll.setHasVerticalScroller(true);
     scroll.setAutohidesScrollers(true);
     scroll.setDrawsBackground(false);
-    scroll.setDocumentView(Some(&document));
+    scroll.setDocumentView(Some(document));
     document.setTranslatesAutoresizingMaskIntoConstraints(false);
     let clip = scroll.contentView();
     activate([
-        view.topAnchor().constraintEqualToAnchor(&document.topAnchor()),
-        view.bottomAnchor().constraintEqualToAnchor(&document.bottomAnchor()),
-        view.centerXAnchor().constraintEqualToAnchor(&document.centerXAnchor()),
-        view.leadingAnchor()
-            .constraintGreaterThanOrEqualToAnchor(&document.leadingAnchor()),
         document.leadingAnchor().constraintEqualToAnchor(&clip.leadingAnchor()),
         document
             .trailingAnchor()
@@ -288,8 +372,7 @@ fn add_page(tabs: &NSTabViewController, page: &Page) {
 }
 
 pub(crate) struct SidebarIvars {
-    titles: Vec<&'static str>,
-    images: Vec<&'static str>,
+    pages: Vec<Page>,
     tabs: Retained<NSTabViewController>,
     table: std::cell::OnceCell<Retained<NSTableView>>,
     scroll: std::cell::OnceCell<Retained<NSScrollView>>,
@@ -307,10 +390,9 @@ define_class!(
 );
 
 impl Sidebar {
-    fn new(mtm: MainThreadMarker, pages: &[Page], tabs: &NSTabViewController) -> Retained<Sidebar> {
+    fn new(mtm: MainThreadMarker, pages: Vec<Page>, tabs: &NSTabViewController) -> Retained<Sidebar> {
         let this = Self::alloc(mtm).set_ivars(SidebarIvars {
-            titles: pages.iter().map(|page| page.title).collect(),
-            images: pages.iter().map(|page| page.image).collect(),
+            pages,
             tabs: tabs.retain(),
             table: std::cell::OnceCell::new(),
             scroll: std::cell::OnceCell::new(),
@@ -319,8 +401,8 @@ impl Sidebar {
         unsafe { msg_send![super(this), init] }
     }
 
-    /// The sidebar's list of `pages` in its scroll view.
-    fn list_view(&self, pages: &[Page]) -> Retained<NSView> {
+    /// The sidebar's list of its pages in its scroll view.
+    fn list_view(&self) -> Retained<NSView> {
         let mtm = self.mtm();
         let table = NSTableView::new(mtm);
         table.setStyle(NSTableViewStyle::SourceList);
@@ -333,10 +415,10 @@ impl Sidebar {
         table.setAllowsEmptySelection(false);
         table.setAccessibilityLabel(Some(&ns(t("Einstellungen"))));
         let rows = TableRows::new(
-            |me: &Self, _| me.ivars().titles.len(),
+            |me: &Self, _| me.ivars().pages.len(),
             |me, _, _, row| {
-                let ivars = me.ivars();
-                Some(sidebar_cell(me.mtm(), ivars.titles.get(row)?, ivars.images.get(row)?))
+                let page = me.ivars().pages.get(row)?;
+                Some(sidebar_cell(me.mtm(), page.title, page.image))
             },
         )
         .on_selection(Self::follow);
@@ -350,7 +432,6 @@ impl Sidebar {
         scroll.setAutomaticallyAdjustsContentInsets(false);
         let _ = self.ivars().scroll.set(scroll.clone());
         table.reloadData();
-        debug_assert_eq!(table.numberOfRows(), isize::try_from(pages.len()).unwrap_or(0));
         let view = NSView::new(mtm);
         view.addSubview(&scroll);
         scroll.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -427,16 +508,17 @@ impl Sidebar {
     fn follow(&self) {
         let Some(table) = self.ivars().table.get() else { return };
         let row = table.selectedRow();
-        let Some(title) = usize::try_from(row).ok().and_then(|n| self.ivars().titles.get(n)) else {
+        let Some(page) = usize::try_from(row).ok().and_then(|n| self.ivars().pages.get(n)) else {
             return;
         };
+        page.build();
         let tabs = &self.ivars().tabs;
         if tabs.selectedTabViewItemIndex() != row {
             tabs.setSelectedTabViewItemIndex(row);
             self.follow_pages();
         }
         if let Some(window) = table.window() {
-            window.setTitle(&ns(title));
+            window.setTitle(&ns(page.title));
         }
     }
 }

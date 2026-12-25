@@ -1,6 +1,7 @@
 //! What the self-test reads from and does with the parts of `mod.rs`, kept out of its production code.
 
 use super::*;
+use ide_ui_common::paint;
 
 pub use super::draw::drawn_in;
 
@@ -54,7 +55,7 @@ pub fn contrast(view: &EditorTextView) -> Option<f64> {
     };
     let over =
         |top: [f64; 4], below: [f64; 3]| -> [f64; 3] { [0, 1, 2].map(|i| top[i] * top[3] + below[i] * (1.0 - top[3])) };
-    let ground = rgba(&NSColor::textBackgroundColor())?;
+    let ground = rgba(&paint::editor())?;
     let ground = [ground[0], ground[1], ground[2]];
     let back = over(rgba(&fill())?, ground);
     let front = over(rgba(&text_color(view))?, back);

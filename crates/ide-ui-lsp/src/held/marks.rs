@@ -5,6 +5,7 @@ use std::ops::Range;
 
 use ide_document::Change;
 use ide_lsp::lsp_types::{Diagnostic, DiagnosticSeverity};
+use ide_ui_common::paint;
 use objc2::rc::Retained;
 use objc2_app_kit::NSColor;
 
@@ -52,10 +53,10 @@ impl Severity {
     /// The system colour its marks and symbols show in.
     pub fn color(self) -> Retained<NSColor> {
         match self {
-            Severity::Error => NSColor::systemRedColor(),
-            Severity::Warning => NSColor::systemOrangeColor(),
-            Severity::Info => NSColor::systemBlueColor(),
-            Severity::Hint => NSColor::tertiaryLabelColor(),
+            Severity::Error => paint::red(),
+            Severity::Warning => paint::orange(),
+            Severity::Info => paint::blue(),
+            Severity::Hint => paint::text_faint(),
         }
     }
 }

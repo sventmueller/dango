@@ -4,6 +4,7 @@
 use std::cell::{OnceCell, RefCell};
 use std::path::Path;
 
+use ide_ui_common::paint;
 use ide_ui_common::{
     ui_size,
     util::{guarded, label, ns},
@@ -288,7 +289,7 @@ impl Cell {
             set_hidden(button, !shown);
             button.setTag(tag(workspace.id));
             if shown {
-                toggles.push((button.clone(), NSColor::tertiaryLabelColor()));
+                toggles.push((button.clone(), paint::text_faint()));
             }
         }
         if let Some(switches) = &parts.switches {
@@ -322,7 +323,7 @@ impl Cell {
     /// their own.
     fn tint(&self, style: NSBackgroundStyle) {
         let emphasized = style == NSBackgroundStyle::Emphasized;
-        let white = NSColor::alternateSelectedControlTextColor();
+        let white = paint::text_on_selected();
         for (button, tint) in self.ivars().toggles.borrow().iter() {
             button.setContentTintColor(Some(if emphasized { &white } else { tint }));
         }
@@ -330,7 +331,7 @@ impl Cell {
             let detail = match self.ivars().detail_tint.borrow().as_ref() {
                 Some(_) if emphasized => white,
                 Some(tint) => tint.clone(),
-                None => NSColor::secondaryLabelColor(),
+                None => paint::text_muted(),
             };
             parts.detail.setTextColor(Some(&detail));
         }
@@ -428,11 +429,7 @@ fn show_panel_switch(
         Panel::Git => t("Git"),
     };
     button.setTag(tag);
-    let tint = if open {
-        NSColor::controlAccentColor()
-    } else {
-        NSColor::secondaryLabelColor()
-    };
+    let tint = if open { paint::accent() } else { paint::text_muted() };
     let spoken = match (panel, workspace.changes) {
         (Panel::Git, changes @ 1..) => tf("{}, geänderte Dateien: {}", &[label, &changes.to_string()]),
         _ => label.to_string(),
@@ -471,9 +468,9 @@ fn show_count(switches: &Switches, changes: usize, size: &Size) {
 fn connection_tint(connection: Connection) -> Option<Retained<NSColor>> {
     match connection {
         Connection::Connected => None,
-        Connection::Connecting => Some(NSColor::tertiaryLabelColor()),
-        Connection::Disconnected => Some(NSColor::systemOrangeColor()),
-        Connection::Failed => Some(NSColor::systemRedColor()),
+        Connection::Connecting => Some(paint::text_faint()),
+        Connection::Disconnected => Some(paint::orange()),
+        Connection::Failed => Some(paint::red()),
     }
 }
 
@@ -526,8 +523,8 @@ fn line(mtm: MainThreadMarker, text: &NSTextField) -> Retained<NSStackView> {
 /// The colour of `mark`'s dot, as a tab's: green while an agent works, red while one waits for the user.
 pub fn mark_color(mark: Mark) -> Retained<NSColor> {
     match mark {
-        Mark::Works => NSColor::systemGreenColor(),
-        Mark::Waits => NSColor::systemRedColor(),
+        Mark::Works => paint::green(),
+        Mark::Waits => paint::red(),
     }
 }
 

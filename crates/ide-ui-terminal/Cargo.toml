@@ -15,6 +15,7 @@ workspace = true
 [dependencies]
 ide-core.workspace = true
 ide-git-files.workspace = true
+ide-theme.workspace = true
 ide-ui-common.workspace = true
 libc.workspace = true
 ide-terminal-config.workspace = true

@@ -33,7 +33,7 @@ pub(crate) mod views;
 
 pub(crate) use queue::listed;
 #[cfg(feature = "selftest")]
-pub use views::{INPUT_INSET, INPUT_WIDTH, SIDE_MARGIN};
+pub use views::SIDE_MARGIN;
 
 /// The state of the agent tabs in the running app, what they show and the Agents panels, which the app keeps and
 /// hands out through `StateHost::state`.

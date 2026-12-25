@@ -17,6 +17,7 @@ use ide_net::Http;
 use ide_ui_agent::Agent;
 use ide_ui_common::alert::Alert;
 use ide_ui_common::disk;
+use ide_ui_common::paint;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
@@ -199,7 +200,7 @@ fn link(mtm: MainThreadMarker, title: &str, target: &AgentsSettings, action: Sel
     set_action(&button, target, action);
     button.setTag(tag);
     button.setFont(Some(&ide_ui_agent::style::small()));
-    button.setContentTintColor(Some(&NSColor::linkColor()));
+    button.setContentTintColor(Some(&paint::link()));
     button
 }
 
@@ -224,9 +225,9 @@ fn mark_view(mtm: MainThreadMarker, mark: Mark) -> Retained<NSView> {
         Retained::into_super(spinner)
     } else {
         let color = match mark {
-            Mark::Ready => NSColor::systemGreenColor(),
-            Mark::Partial => NSColor::systemOrangeColor(),
-            Mark::Absent => NSColor::tertiaryLabelColor(),
+            Mark::Ready => paint::green(),
+            Mark::Partial => paint::orange(),
+            Mark::Absent => paint::text_faint(),
             Mark::Busy | Mark::Blank => NSColor::clearColor(),
         };
         let dot = ide_ui_agent::icon(mtm, "circle.fill", "", 8.0, &color);
@@ -603,7 +604,7 @@ impl AgentsSettings {
         title.setFont(Some(&ide_ui_agent::style::body()));
         let detail = NSTextField::wrappingLabelWithString(&ns(state), mtm);
         detail.setFont(Some(&ide_ui_agent::style::small()));
-        detail.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        detail.setTextColor(Some(&paint::text_muted()));
         detail.setPreferredMaxLayoutWidth(room - SPACING);
         let text = NSStackView::new(mtm);
         text.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);

@@ -1,0 +1,21 @@
+[package]
+name = "ide-snippets"
+version = "1.0.0"
+description = "Snippets without a window: their syntax, the files editors share, variables, languages and which of them fit what was typed"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-core.workspace = true
+serde_json.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }

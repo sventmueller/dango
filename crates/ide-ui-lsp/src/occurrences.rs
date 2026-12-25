@@ -16,6 +16,7 @@ use crate::editor::{Editor, state_of};
 use crate::held::marks::follow;
 use crate::held::occurrences::{Shown, State};
 use crate::servers::servers_of;
+use ide_ui_common::paint;
 use ide_ui_common::util::{main_after, main_soon};
 
 /// How long the caret rests before the server is asked.
@@ -181,11 +182,11 @@ fn arrived(serial: EditorSerial, asked: u64, revision: Revision, found: &[Occurr
 fn tones() -> (Retained<NSColor>, Retained<NSColor>) {
     let strong = objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
     let read = if strong {
-        NSColor::tertiaryLabelColor().colorWithAlphaComponent(0.35)
+        paint::text_faint().colorWithAlphaComponent(0.35)
     } else {
-        NSColor::quaternaryLabelColor()
+        paint::occurrence()
     };
-    let write = NSColor::controlAccentColor().colorWithAlphaComponent(if strong { 0.38 } else { 0.24 });
+    let write = paint::accent().colorWithAlphaComponent(if strong { 0.38 } else { 0.24 });
     (read, write)
 }
 

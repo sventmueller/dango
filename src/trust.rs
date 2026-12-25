@@ -12,6 +12,7 @@ use ide_core::lane::{Answer, Lane};
 use ide_core::main_thread::marker;
 use ide_project::TrustStore;
 use ide_window_model::trust::{Next, WAIT};
+use objc2::MainThreadMarker;
 
 use crate::context::{AppContext, Back};
 use crate::util::main_soon;
@@ -63,7 +64,7 @@ fn came<W: HearsTrust>(cx: &Rc<AppContext<W>>, folder: &Path, trusted: bool) {
 
 /// As [`is_trusted`] for what may ask from any thread; a worker waits for the disk itself.
 pub(crate) fn is_trusted_from<W: HearsTrust>(back: &Back<W>, folder: &Path) -> bool {
-    if marker().is_some() {
+    if MainThreadMarker::new().is_some() {
         return back.with(|cx| is_trusted(cx, folder)).unwrap_or(false);
     }
     is_trusted_on_disk(folder)

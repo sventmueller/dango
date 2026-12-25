@@ -6,6 +6,7 @@ use objc2::sel;
 use objc2_app_kit::{NSColor, NSView};
 use splat_i18n::{t, tf};
 
+use ide_ui_common::paint;
 use ide_ui_common::util::{activate, pin_edges};
 
 use super::super::format;
@@ -55,12 +56,7 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall) -> Retained<NSVi
         ..
     } = &call.view
     else {
-        return ui::view(&ui::label(
-            mtm,
-            &call.title,
-            &style::chat_body(),
-            &NSColor::labelColor(),
-        ));
+        return ui::view(&ui::label(mtm, &call.title, &style::chat_body(), &paint::text()));
     };
     let sub = ctx.thread.subagent(&call.call_id);
     let name = agent_type.clone().unwrap_or_else(|| call.name.clone());
@@ -87,7 +83,7 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall) -> Retained<NSVi
                 mtm,
                 summary,
                 &style::chat_small(),
-                &NSColor::secondaryLabelColor(),
+                &paint::text_muted(),
                 ctx.width,
             )));
         }
@@ -135,9 +131,9 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall) -> Retained<NSVi
 
 fn facts_line(ctx: &Ctx<'_>, sub: &Subagent) -> Retained<NSView> {
     let color = match sub.status {
-        TaskStatus::Failed => NSColor::systemRedColor(),
-        TaskStatus::Stopped => NSColor::systemOrangeColor(),
-        _ => NSColor::secondaryLabelColor(),
+        TaskStatus::Failed => paint::red(),
+        TaskStatus::Stopped => paint::orange(),
+        _ => paint::text_muted(),
     };
     ui::view(&ui::label(ctx.mtm, &facts(ctx, sub), &style::chat_small(), &color))
 }
@@ -163,7 +159,7 @@ fn nested(ctx: &Ctx<'_>, lane: &Lane) -> Retained<NSView> {
             mtm,
             &tf("{} frühere Einträge ausgeblendet", &[&skipped.to_string()]),
             &style::chat_small(),
-            &NSColor::tertiaryLabelColor(),
+            &paint::text_faint(),
         )));
     }
     for entry in &entries[skipped..] {
@@ -185,7 +181,7 @@ fn nested(ctx: &Ctx<'_>, lane: &Lane) -> Retained<NSView> {
     holder.addSubview(&bar);
     holder.addSubview(&line);
     line.setBoxType(objc2_app_kit::NSBoxType::Custom);
-    line.setFillColor(&NSColor::separatorColor());
+    line.setFillColor(&paint::border());
     line.setBorderWidth(0.0);
     pin_edges(&bar, &holder);
     activate([

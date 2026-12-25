@@ -21,6 +21,7 @@ use super::format::{dollars, elapsed, percent, tokens};
 use super::{style, ui};
 use crate::AgentKey;
 use crate::usage::Usage as PlanUsage;
+use ide_ui_common::paint;
 use ide_ui_common::util::{activate, guarded, ns, pin_inset, set_action};
 use model::{SMALLEST, Shade};
 mod model;
@@ -137,7 +138,7 @@ pub(crate) fn show(gauges: &ContextGauges, key: AgentKey, breakdown: &ContextBre
 /// The popover's content: the totals, a bar of the window, the rows and what some rows consist of.
 fn content(mtm: MainThreadMarker, breakdown: &ContextBreakdown) -> Retained<NSView> {
     let share = |n: u64| super::format::percent(model::share(breakdown, n));
-    let title = ui::label(mtm, t("Kontext"), &style::bold(13.0), &NSColor::labelColor());
+    let title = ui::label(mtm, t("Kontext"), &style::bold(13.0), &paint::text());
     let totals = ui::label(
         mtm,
         &tf(
@@ -145,7 +146,7 @@ fn content(mtm: MainThreadMarker, breakdown: &ContextBreakdown) -> Retained<NSVi
             &[&tokens(breakdown.used), &tokens(breakdown.size), &share(breakdown.used)],
         ),
         &style::small(),
-        &NSColor::secondaryLabelColor(),
+        &paint::text_muted(),
     );
     let how = if breakdown.exact {
         t("gezählt")
@@ -156,7 +157,7 @@ fn content(mtm: MainThreadMarker, breakdown: &ContextBreakdown) -> Retained<NSVi
         mtm,
         &format!("{} · {how}", breakdown.model),
         &style::small(),
-        &NSColor::tertiaryLabelColor(),
+        &paint::text_faint(),
     );
     let bar = Bar::new(mtm, breakdown);
     let mut views: Vec<Retained<NSView>> = vec![
@@ -173,7 +174,7 @@ fn content(mtm: MainThreadMarker, breakdown: &ContextBreakdown) -> Retained<NSVi
             mtm,
             &tf("Verdichtet sich selbst ab {} Tokens", &[&tokens(at)]),
             &style::small(),
-            &NSColor::secondaryLabelColor(),
+            &paint::text_muted(),
         )));
     }
     for (group, parts, rest) in model::groups(breakdown) {
@@ -222,19 +223,14 @@ fn amount(cost: f64) -> String {
 /// One row: its colour, its name, its tokens and its share of the window.
 fn row_view(mtm: MainThreadMarker, row: &ContextRow, share: &str) -> Retained<NSView> {
     let swatch = Swatch::new(mtm, &color_of(row));
-    let name = ui::label(mtm, &row_name(row), &style::small(), &NSColor::labelColor());
-    let amount = ui::label(
-        mtm,
-        &tokens(row.tokens),
-        &style::small(),
-        &NSColor::secondaryLabelColor(),
-    );
+    let name = ui::label(mtm, &row_name(row), &style::small(), &paint::text());
+    let amount = ui::label(mtm, &tokens(row.tokens), &style::small(), &paint::text_muted());
     let part = if row.kind == ContextKind::Deferred {
         t("außerhalb").to_string()
     } else {
         share.to_string()
     };
-    let percent = ui::label(mtm, &part, &style::small(), &NSColor::tertiaryLabelColor());
+    let percent = ui::label(mtm, &part, &style::small(), &paint::text_faint());
     for label in [&amount, &percent] {
         ui::hug(label);
     }
@@ -257,23 +253,13 @@ fn group_views(
     parts: &[&ContextPart],
     rest: usize,
 ) -> Vec<Retained<NSView>> {
-    let heading = ui::label(
-        mtm,
-        group_name(group),
-        &style::bold(11.0),
-        &NSColor::secondaryLabelColor(),
-    );
+    let heading = ui::label(mtm, group_name(group), &style::bold(11.0), &paint::text_muted());
     let mut views = vec![ui::view(&heading)];
     for part in parts {
-        let name = ui::label(mtm, &part_name(part), &style::small(), &NSColor::labelColor());
+        let name = ui::label(mtm, &part_name(part), &style::small(), &paint::text());
         name.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingMiddle);
         name.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
-        let amount = ui::label(
-            mtm,
-            &tokens(part.tokens),
-            &style::small(),
-            &NSColor::secondaryLabelColor(),
-        );
+        let amount = ui::label(mtm, &tokens(part.tokens), &style::small(), &paint::text_muted());
         ui::hug(&amount);
         let spacer = ui::spacer(mtm);
         views.push(Retained::into_super(ui::row(mtm, 6.0, &[&name, &spacer, &amount])));
@@ -284,7 +270,7 @@ fn group_views(
             mtm,
             &tf("und {} weitere", &[&rest]),
             &style::small(),
-            &NSColor::tertiaryLabelColor(),
+            &paint::text_faint(),
         )));
     }
     views
@@ -339,17 +325,17 @@ fn part_name(part: &ContextPart) -> String {
 /// The colour a row has in the bar and beside its name.
 fn color_of(row: &ContextRow) -> Retained<NSColor> {
     match model::shade(row) {
-        Shade::Free => NSColor::quaternaryLabelColor(),
-        Shade::Buffer => NSColor::tertiaryLabelColor(),
-        Shade::Deferred => NSColor::separatorColor(),
-        Shade::SystemPrompt => NSColor::systemGrayColor(),
-        Shade::SystemTools => NSColor::systemBlueColor(),
-        Shade::Mcp => NSColor::systemTealColor(),
-        Shade::Agents => NSColor::systemPurpleColor(),
-        Shade::Memory => NSColor::systemPinkColor(),
-        Shade::Skills => NSColor::systemYellowColor(),
-        Shade::Messages => NSColor::systemGreenColor(),
-        Shade::Other => NSColor::systemBrownColor(),
+        Shade::Free => paint::faint_ground(),
+        Shade::Buffer => paint::text_faint(),
+        Shade::Deferred => paint::border(),
+        Shade::SystemPrompt => paint::gray(),
+        Shade::SystemTools => paint::blue(),
+        Shade::Mcp => paint::teal(),
+        Shade::Agents => paint::purple(),
+        Shade::Memory => paint::pink(),
+        Shade::Skills => paint::yellow(),
+        Shade::Messages => paint::green(),
+        Shade::Other => paint::brown(),
     }
 }
 
@@ -411,7 +397,7 @@ impl Bar {
     fn draw(&self) {
         let bounds = self.bounds();
         let clip = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(bounds, 3.0, 3.0);
-        NSColor::quaternaryLabelColor().setFill();
+        paint::faint_ground().setFill();
         clip.fill();
         clip.addClip();
         let segments = &self.ivars().segments;
@@ -428,7 +414,7 @@ impl Bar {
             ));
         }
         if let Some(x) = model::mark_start(self.ivars().mark, bounds.origin.x, bounds.size.width) {
-            NSColor::labelColor().setFill();
+            paint::text().setFill();
             objc2_app_kit::NSRectFill(NSRect::new(
                 NSPoint::new(x, bounds.origin.y),
                 NSSize::new(1.0, bounds.size.height),

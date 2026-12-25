@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::paint;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadOnly, sel};
@@ -261,7 +262,7 @@ pub fn marks(
 /// drawn light on it.
 pub fn draw(look: Option<Look>, rect: NSRect) -> bool {
     let Some(look) = look else { return false };
-    let accent = NSColor::systemBlueColor();
+    let accent = paint::blue();
     let tag = NSRect::new(
         NSPoint::new(rect.origin.x, rect.origin.y + 1.0),
         NSSize::new(rect.size.width, (rect.size.height - 2.0).max(4.0)),
@@ -293,7 +294,7 @@ pub fn draw(look: Option<Look>, rect: NSRect) -> bool {
         }
         Look::Unverified => {
             // Grey with a bar across, so it differs from a set breakpoint by shape as well (E101).
-            NSColor::systemGrayColor().setFill();
+            paint::gray().setFill();
             tag_path(tag).fill();
             let bar = NSRect::new(
                 NSPoint::new(tag.origin.x + 3.0, tag.origin.y + tag.size.height / 2.0 - 0.75),
@@ -325,7 +326,7 @@ pub fn draw_paused_arrow(rect: NSRect) {
         NSPoint::new(rect.origin.x, rect.origin.y + 1.0),
         NSSize::new(rect.size.width, (rect.size.height - 2.0).max(4.0)),
     );
-    NSColor::systemGreenColor().setFill();
+    paint::green().setFill();
     tag_path(arrow).fill();
 }
 

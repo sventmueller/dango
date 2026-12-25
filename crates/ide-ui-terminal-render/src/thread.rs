@@ -231,6 +231,7 @@ impl Renderer {
     }
 
     pub fn set_theme(&self, theme: Theme) {
+        self.shared.layer.0.setOpaque(theme.ground >= 1.0);
         self.change(|inputs| inputs.theme = Some(theme));
     }
 
@@ -712,7 +713,7 @@ impl Surface {
             }
             None => {
                 let paint = |canvas: &mut QuadCanvas| {
-                    crate::render::Canvas::fill(canvas, theme.palette.background, 1.0, bounds);
+                    crate::render::Canvas::fill(canvas, theme.palette.background, theme.ground, bounds);
                 };
                 crate::gpu::quads(sprites, fonts, &paint)
             }
@@ -742,7 +743,7 @@ impl Surface {
             pixels,
             &quads,
             sprites,
-            (theme.palette.background, &layers),
+            ((theme.palette.background, theme.ground), &layers),
             &mut self.ring,
         ) else {
             return false;
@@ -753,8 +754,13 @@ impl Surface {
             self.objects.encode(gpu, &buffer, drawn, screen, placing);
         }
         if let (Some(camera), Some(picture)) = (camera, &picture) {
-            self.surface
-                .encode(gpu, &buffer, (&target, picture), &camera, theme.palette.background);
+            self.surface.encode(
+                gpu,
+                &buffer,
+                (&target, picture),
+                &camera,
+                (theme.palette.background, theme.ground),
+            );
         }
         let drawable: &ProtocolObject<dyn MTLDrawable> = ProtocolObject::from_ref(drawable);
         buffer.presentDrawable(drawable);

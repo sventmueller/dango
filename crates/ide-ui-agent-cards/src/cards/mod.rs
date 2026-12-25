@@ -24,6 +24,7 @@ use ide_thread::{
     Decision, Entry, EntryId, EntryKind, ErrorKind, InfoLevel, LimitStatus, Notice, RequestState, Thread, TodoStatus,
     ToolOutput, ToolStatus, ToolView,
 };
+use ide_ui_common::paint;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, sel};
@@ -192,7 +193,7 @@ impl Ctx<'_> {
             self.mtm,
             &format::elapsed(self.now.duration_since(since).unwrap_or_default()),
             &style::chat_small(),
-            &NSColor::secondaryLabelColor(),
+            &paint::text_muted(),
         );
         ui::hug(&label);
         self.live.borrow_mut().push(Live {
@@ -265,13 +266,13 @@ pub fn disclosure(ctx: &Ctx<'_>, id: EntryId, part: Part) -> Retained<NSButton> 
 /// The head line of a card: a bold name, a quieter detail, then whatever goes on the trailing side.
 pub fn head(ctx: &Ctx<'_>, name: &str, detail: &str, trailing: &[&NSView]) -> Retained<NSStackView> {
     let size = style::chat(if ctx.nested { style::BODY - 1.0 } else { style::BODY });
-    let name = ui::label(ctx.mtm, name, &style::bold(size), &NSColor::labelColor());
+    let name = ui::label(ctx.mtm, name, &style::bold(size), &paint::text());
     ui::hug(&name);
     let detail = ui::label(
         ctx.mtm,
         &head_detail(detail),
         &NSFont::systemFontOfSize(size),
-        &NSColor::secondaryLabelColor(),
+        &paint::text_muted(),
     );
     let spacer = ui::spacer(ctx.mtm);
     let mut views: Vec<&NSView> = vec![&name, &detail, &spacer];
@@ -292,25 +293,25 @@ fn head_detail(detail: &str) -> String {
 fn dot(entry: &Entry) -> Option<Retained<NSColor>> {
     Some(match &entry.kind {
         EntryKind::UserMessage(_) => return None,
-        EntryKind::AgentMessage(_) => NSColor::labelColor(),
-        EntryKind::Thought(_) | EntryKind::Todos(_) => NSColor::tertiaryLabelColor(),
+        EntryKind::AgentMessage(_) => paint::text(),
+        EntryKind::Thought(_) | EntryKind::Todos(_) => paint::text_faint(),
         EntryKind::ToolCall(call) => match call.status {
-            ToolStatus::Completed => NSColor::systemGreenColor(),
-            ToolStatus::Failed => NSColor::systemRedColor(),
-            ToolStatus::InProgress => NSColor::systemOrangeColor(),
-            ToolStatus::Pending | ToolStatus::Unknown(_) => NSColor::tertiaryLabelColor(),
+            ToolStatus::Completed => paint::green(),
+            ToolStatus::Failed => paint::red(),
+            ToolStatus::InProgress => paint::orange(),
+            ToolStatus::Pending | ToolStatus::Unknown(_) => paint::text_faint(),
         },
         EntryKind::PermissionRequest(r) => match r.state {
-            RequestState::Pending => NSColor::systemOrangeColor(),
-            RequestState::Decided(Decision::Denied { .. }) => NSColor::systemRedColor(),
-            _ => NSColor::tertiaryLabelColor(),
+            RequestState::Pending => paint::orange(),
+            RequestState::Decided(Decision::Denied { .. }) => paint::red(),
+            _ => paint::text_faint(),
         },
-        EntryKind::Question(q) if q.state == RequestState::Pending => NSColor::controlAccentColor(),
-        EntryKind::PlanApproval(p) if p.state == RequestState::Pending => NSColor::controlAccentColor(),
-        EntryKind::Question(_) | EntryKind::PlanApproval(_) => NSColor::tertiaryLabelColor(),
-        EntryKind::Notice(Notice::Error { .. }) => NSColor::systemRedColor(),
-        EntryKind::Notice(Notice::Retrying { .. } | Notice::RateLimit(_)) => NSColor::systemOrangeColor(),
-        EntryKind::Notice(_) | EntryKind::Unknown(_) => NSColor::tertiaryLabelColor(),
+        EntryKind::Question(q) if q.state == RequestState::Pending => paint::accent(),
+        EntryKind::PlanApproval(p) if p.state == RequestState::Pending => paint::accent(),
+        EntryKind::Question(_) | EntryKind::PlanApproval(_) => paint::text_faint(),
+        EntryKind::Notice(Notice::Error { .. }) => paint::red(),
+        EntryKind::Notice(Notice::Retrying { .. } | Notice::RateLimit(_)) => paint::orange(),
+        EntryKind::Notice(_) | EntryKind::Unknown(_) => paint::text_faint(),
     })
 }
 
@@ -414,15 +415,15 @@ pub fn summary(thread: &Thread, entry: &Entry) -> String {
 
 pub fn notice_color(notice: &Notice) -> Retained<NSColor> {
     match notice {
-        Notice::Error { .. } => NSColor::systemRedColor(),
-        Notice::Retrying { .. } | Notice::RewindRejected { .. } => NSColor::systemOrangeColor(),
-        Notice::RateLimit(limit) if limit.status == LimitStatus::Rejected => NSColor::systemRedColor(),
-        Notice::RateLimit(_) => NSColor::systemOrangeColor(),
+        Notice::Error { .. } => paint::red(),
+        Notice::Retrying { .. } | Notice::RewindRejected { .. } => paint::orange(),
+        Notice::RateLimit(limit) if limit.status == LimitStatus::Rejected => paint::red(),
+        Notice::RateLimit(_) => paint::orange(),
         Notice::Info {
             level: InfoLevel::Warning,
             ..
-        } => NSColor::systemOrangeColor(),
-        _ => NSColor::secondaryLabelColor(),
+        } => paint::orange(),
+        _ => paint::text_muted(),
     }
 }
 

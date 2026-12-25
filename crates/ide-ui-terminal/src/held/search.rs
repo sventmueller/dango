@@ -4,9 +4,10 @@ use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
 
 use ide_terminal::{FindOptions, Found};
+use ide_ui_common::paint;
 use ide_ui_common::util::ns;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSColor, NSSearchField, NSTextField, NSView};
+use objc2_app_kit::{NSSearchField, NSTextField, NSView};
 use objc2_foundation::NSObject;
 use splat_i18n::{t, tf};
 
@@ -98,7 +99,7 @@ impl FindBar {
 
     /// Says that the search still runs, in place of the last one's count.
     pub(crate) fn show_searching(&self) {
-        self.count.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        self.count.setTextColor(Some(&paint::text_muted()));
         self.count.setStringValue(&ns(t("Suche läuft …")));
     }
 
@@ -115,9 +116,9 @@ impl FindBar {
             Err(_) => t("Ungültiger Ausdruck").to_string(),
         };
         let colour = if result.is_err() {
-            NSColor::systemRedColor()
+            paint::red()
         } else {
-            NSColor::secondaryLabelColor()
+            paint::text_muted()
         };
         self.count.setTextColor(Some(&colour));
         self.count.setStringValue(&ns(&text));

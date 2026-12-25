@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use splat_markdown::highlight::Token;
+use ide_ui_common::paint::Code;
 
 use super::blocks::Ranged;
 
@@ -11,8 +11,8 @@ use super::blocks::Ranged;
 pub struct Painted {
     /// The stretch, in UTF-16 offsets of the document.
     pub range: Range<usize>,
-    /// The palette colour it shows in.
-    pub token: Token,
+    /// What it is, which decides its colour.
+    pub token: Code,
 }
 
 impl Ranged for Painted {

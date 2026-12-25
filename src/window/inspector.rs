@@ -64,6 +64,7 @@ impl State {
 /// A window tab's inspector item, folded away, and the view the folder's inspector goes into.
 pub(super) fn split_item(mtm: MainThreadMarker) -> (Retained<NSSplitViewItem>, Retained<NSView>) {
     let slot = NSView::new(mtm);
+    ide_ui_common::ground::lay(&slot, ide_ui_common::ground::Part::Window);
     let controller = NSViewController::new(mtm);
     controller.setView(&slot);
     // A plain item: AppKit paints an inspector item's part of the title bar grey, under the window tabs' bar and its "+".

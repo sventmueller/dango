@@ -10,6 +10,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSEdgeInsets, NSSize};
 use splat_i18n::t;
 
+use ide_ui_common::paint;
 use ide_ui_common::util::{label, ns, pin_edges, set_action, symbol, symbol_button};
 
 pub(crate) struct Banner {
@@ -68,7 +69,7 @@ impl Banner {
             row.addArrangedSubview(&button);
         }
         let dismiss = symbol_button(mtm, "xmark", t("Schließen"), 10.0, Some(target), close);
-        dismiss.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        dismiss.setContentTintColor(Some(&paint::text_muted()));
         row.addArrangedSubview(&dismiss);
         let root = NSView::new(mtm);
         root.addSubview(&background);

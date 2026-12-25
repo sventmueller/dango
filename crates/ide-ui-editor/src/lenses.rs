@@ -21,6 +21,7 @@ use crate::held::lenses::{Lenses, Part, Row};
 use crate::lsp::editor::LensLine;
 use crate::util::{constant, ns, with_editing};
 use crate::view::{EditorTextView, Follower};
+use ide_ui_common::paint;
 
 /// Between two lenses of a row, where a thin bar parts them.
 const SEPARATOR: &str = "  |  ";
@@ -61,7 +62,7 @@ fn merged(mut rows: Vec<(usize, Vec<Part>)>) -> Vec<Row> {
 /// Shows `lines` as the lenses of `view`, in place of the ones it had.
 pub(crate) fn set(view: &EditorTextView, lines: Vec<LensLine>) {
     let font = font(view.ivars().font_size.get());
-    let measure = attributes(&font, &NSColor::secondaryLabelColor());
+    let measure = attributes(&font, &paint::text_muted());
     let rows = lines
         .into_iter()
         .map(|line| {
@@ -326,7 +327,7 @@ pub(crate) fn draw_fragment(
     objc2_app_kit::NSGraphicsContext::setCurrentContext(Some(&graphics));
     let font = font(view.ivars().font_size.get());
     let plain = attributes(&font, &text_color(view));
-    let separator = attributes(&font, &NSColor::tertiaryLabelColor());
+    let separator = attributes(&font, &paint::text_faint());
     for (index, (part, rect)) in lenses.rows[row].parts.iter().zip(&rects).enumerate() {
         let at = NSPoint::new(point.x + rect.origin.x, point.y + rect.origin.y);
         // SAFETY: The attributes hold a font and a colour, as the method expects.
@@ -346,9 +347,9 @@ fn text_color(view: &EditorTextView) -> Retained<NSColor> {
     use objc2_app_kit::NSAppearanceCustomization;
     let system = objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
     if system || crate::style::increased_contrast(&view.effectiveAppearance()) {
-        NSColor::labelColor()
+        paint::text()
     } else {
-        NSColor::secondaryLabelColor()
+        paint::text_muted()
     }
 }
 

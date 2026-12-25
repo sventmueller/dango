@@ -1,7 +1,8 @@
-- Menuen med hurtige rettelser åbnes, også når du beder om den lige efter et klik, eller mens sprogserveren stadig melder problemer. Før skete der ingenting.
-- Når en agents session starter igen, trækkes dens åbne godkendelser og spørgsmål tilbage på Mac og iPhone. Før blev kortene stående og tog ikke imod svar.
-- Når du skifter Docker-kontekst, tømmes containerpanelet, indtil den nye er læst. En handling rammer altid den kontekst, dens række kom fra, og spørgsmålet før fjernelse nævner den.
-- Hooks fra en Git-konfiguration kører ikke længere i mapper, du ikke har tillid til, og heller ikke for arbejdsordrer i Software Factory.
-- Indstillinger, eksporter og terminalkommandoen skriver til filen bag et symbolsk link i stedet for at erstatte linket.
-- Oprettelse, omdøbning og sletning i et fjernarbejdsområde melder en fejl, når forbindelsen afbrydes, og resultatet ikke kan bekræftes. En arbejdsordre med høj risiko, hvis ændringer kun er binære eller tilbageholdte filer, kan kun accepteres på Mac.
-- Stop i testpanelet afslutter også kørsler, der lige er ved at starte, og en beskadiget .mcp.json, ulæselige bilag og ulæselige kladder bliver nu meldt.
+- Temaer, filsymboler, kodestykker og flere sprog kan installeres fra Zeds udvidelsesgalleri på den nye side “Udvidelser” i indstillingerne. Et tema farver hele appen: vindue, indholdsoversigt, editor og terminal. Ét tema kan gælde for både lyst og mørkt, eller et par kan skifte med macOS.
+- Indholdsoversigten og indholdet kan lade skrivebordet skinne igennem, hver med sin egen skyder i trin på én procent.
+- De 18 indbyggede sprog sætter sig selv op, første gang du åbner en fil: sprogserver, kontrolværktøj og formateringsværktøj. Den nye side “Sprog” viser, hvad der er klar, og lader dig vælge eller slå hver del fra. PHP beder først om accept af sin licens; Go, Ruby og .NET kræver deres egen værktøjskæde, og Dango nævner den kommando, der installerer den.
+- Koden i en sprogudvidelse kører i en isoleret tjeneste, først når du har tilladt det, og kun i mapper, du har tillid til.
+- Indstillingerne har fået nye sider til udseendet, editoren og tastaturgenvejene. Terminalens skrift, markør, historik og Alternativtast kan indstilles, og det samme kan hvilke agenter nye faner tilbyder.
+- Åbne anmodninger fra en agent og dens subagenter bliver fastgjort over inputfeltet, indtil de er besvaret.
+- Dango findes nu separat til Apple Silicon og Intel, hver med en mindre overførsel. Opdateringer vælger selv den rigtige udgave.
+- På iPhone findes ^C på terminalens tastelinje, og lange beskeder mister ikke længere deres begyndelse.

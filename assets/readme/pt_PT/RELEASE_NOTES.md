@@ -1,7 +1,8 @@
-- O menu de correção rápida abre mesmo quando o pede logo após um clique ou enquanto o servidor de linguagem ainda comunica problemas. Antes, nada aparecia.
-- Quando a sessão de um agente reinicia, as aprovações e perguntas em aberto são retiradas no Mac e no iPhone. Antes, os cartões ficavam ali e não aceitavam resposta.
-- Mudar o contexto do Docker esvazia o painel de contentores até o novo ser lido. Uma ação atinge sempre o contexto de onde veio a linha, e a pergunta antes de remover algo indica-o.
-- Os hooks definidos numa configuração do Git já não são executados em pastas em que não confia nem nas ordens de trabalho da Software Factory.
-- As definições, as exportações e o comando do terminal escrevem no ficheiro por trás de uma ligação simbólica em vez de substituírem a ligação.
-- Criar, mudar o nome ou apagar num espaço de trabalho remoto comunica um erro quando a ligação cai e o resultado não pode ser confirmado. Uma ordem de trabalho de alto risco cujas alterações são apenas ficheiros binários ou retidos só pode ser aceite no Mac.
-- Parar, no painel de testes, também termina execuções que estão a começar, e um .mcp.json danificado e anexos e rascunhos ilegíveis passam a ser comunicados.
+- É possível instalar temas, ícones de ficheiro, excertos de código e outras linguagens a partir da galeria de extensões do Zed, na nova página “Extensões” das definições. Um tema dá cor a toda a aplicação: janela, barra lateral, editor e terminal. Um único tema pode servir para claro e escuro, ou um par alterna com o macOS.
+- A barra lateral e o conteúdo podem deixar transparecer a secretária, cada um com o seu próprio nivelador em passos de um por cento.
+- As 18 linguagens integradas configuram-se sozinhas quando abre um ficheiro pela primeira vez: servidor de linguagem, verificador e formatador. A nova página “Linguagens” mostra o que está pronto e permite escolher ou desativar cada parte. O PHP pede primeiro que aceite a licença; Go, Ruby e .NET precisam do seu próprio conjunto de ferramentas, e o Dango indica o comando que o instala.
+- O código de uma extensão de linguagem é executado num serviço isolado, só depois de o permitir e só em pastas em que confia.
+- As definições têm novas páginas para o aspeto, o editor e os atalhos de teclado. É possível definir o tipo de letra, o cursor, o histórico e a tecla Opção do terminal, bem como os agentes que os novos separadores oferecem.
+- Os pedidos em aberto de um agente e dos seus subagentes ficam fixados por cima do campo de entrada até terem resposta.
+- O Dango passa a ser disponibilizado separadamente para Apple Silicon e Intel, com uma descarga mais pequena para cada um. As atualizações escolhem sozinhas a versão certa.
+- No iPhone, ^C está na barra de teclas do terminal, e as mensagens longas já não perdem o início.

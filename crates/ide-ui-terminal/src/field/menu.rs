@@ -18,6 +18,7 @@ use crate::TerminalView;
 use crate::held::completer::Completer;
 use crate::held::field::{FieldPart, InputField};
 use crate::held::menu::{Caret, CompletionMenu, Menu, Row};
+use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, ns};
 
 /// How long a Tab waits for the delayed stage before it completes with what the instant stage has.
@@ -132,17 +133,9 @@ impl Menu {
             let selected = self.first + at == self.selected;
             row.view.setAccessibilitySelected(selected);
             let (name_colour, about_colour, ground) = if selected {
-                (
-                    NSColor::alternateSelectedControlTextColor(),
-                    NSColor::alternateSelectedControlTextColor(),
-                    NSColor::selectedContentBackgroundColor(),
-                )
+                (paint::text_on_selected(), paint::text_on_selected(), paint::selected())
             } else {
-                (
-                    NSColor::labelColor(),
-                    NSColor::secondaryLabelColor(),
-                    NSColor::clearColor(),
-                )
+                (paint::text(), paint::text_muted(), NSColor::clearColor())
             };
             row.name.setTextColor(Some(&name_colour));
             row.about.setTextColor(Some(&about_colour));
@@ -481,9 +474,9 @@ impl CompletionMenu {
             layer.setMasksToBounds(true);
             layer.setBorderWidth(if increase_contrast { 1.0 } else { 0.5 });
             let border = if increase_contrast {
-                NSColor::secondaryLabelColor()
+                paint::text_muted()
             } else {
-                NSColor::separatorColor()
+                paint::border()
             };
             layer.setBorderColor(Some(&border.CGColor()));
         }

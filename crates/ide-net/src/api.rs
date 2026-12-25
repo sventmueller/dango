@@ -25,7 +25,7 @@ impl Http {
     /// local server loading a large model can be.
     pub fn new() -> Http {
         let agent = client(Client {
-            purpose: "agent",
+            agent: &crate::net::named("agent"),
             connect: Duration::from_secs(20),
             read: Duration::from_secs(300),
             status_as_error: false,

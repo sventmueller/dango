@@ -64,7 +64,6 @@ mod tests {
     use std::sync::atomic::Ordering;
 
     use ide_core::LockIgnoringPoison;
-    use ide_lsp::Language;
     use ide_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, NumberOrString, Position, Range};
 
     use super::*;
@@ -86,7 +85,7 @@ mod tests {
         let shared = Arc::new(AgentDiagnostics::default());
         let source = below(&shared, &root);
         assert!(source.diagnostics(None).is_none(), "no server runs yet");
-        shared.started(&root, Language::Rust);
+        shared.started(0, &root);
         shared.publish(&file, std::slice::from_ref(&problem));
         let found = source.diagnostics(None).unwrap();
         assert_eq!(found.len(), 1);
@@ -109,21 +108,17 @@ mod tests {
         assert!(source.diagnostics(None).unwrap().is_empty());
 
         shared.publish(&file, &[problem]);
-        shared.started(&root, Language::TypeScript);
-        shared.stopped(&root, &Language::TypeScript);
-        assert_eq!(
-            source.diagnostics(None).unwrap().len(),
-            1,
-            "another language's server stopped"
-        );
-        shared.stopped(&root, &Language::Rust);
+        shared.started(1, &root);
+        shared.stopped(1);
+        assert_eq!(source.diagnostics(None).unwrap().len(), 1, "another server stopped");
+        shared.stopped(0);
         assert!(source.diagnostics(None).is_none(), "the server stopped");
-        shared.started(&root, Language::Rust);
+        shared.started(0, &root);
         assert!(
             source.diagnostics(None).unwrap().is_empty(),
             "what the stopped server said is gone"
         );
-        shared.stopped(&root, &Language::Rust);
+        shared.stopped(0);
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -141,7 +136,7 @@ mod tests {
             counter.fetch_add(1, Ordering::Relaxed);
         }));
         assert!(shared.below(&root).is_empty(), "no server runs");
-        shared.started(&root, Language::Rust);
+        shared.started(0, &root);
         shared.publish(
             &file,
             &[Diagnostic {
@@ -153,7 +148,7 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].path, file, "named below the root as given");
         assert_eq!(heard.load(Ordering::Relaxed), 1);
-        shared.stopped(&root, &Language::Rust);
+        shared.stopped(0);
         assert_eq!(heard.load(Ordering::Relaxed), 2, "the stop takes them away");
         let _ = std::fs::remove_dir_all(root);
     }

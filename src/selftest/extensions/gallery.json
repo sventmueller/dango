@@ -1,0 +1,41 @@
+{
+  "data": [
+    {
+      "id": "signal",
+      "name": "Signal",
+      "version": "1.2.0",
+      "description": "Loud colours and round file icons.",
+      "authors": ["Ada Example <ada@example.com>"],
+      "repository": "https://example.com/signal",
+      "schema_version": 1,
+      "provides": ["themes", "icon-themes", "snippets"],
+      "published_at": "2026-05-01T08:00:00Z",
+      "download_count": 1234567
+    },
+    {
+      "id": "plain-words",
+      "name": "Plain Words",
+      "version": "0.3.1",
+      "description": "Snippets for letters.",
+      "authors": ["Ben Example"],
+      "repository": "https://example.com/words",
+      "schema_version": 1,
+      "provides": ["snippets"],
+      "published_at": "2026-04-01T08:00:00Z",
+      "download_count": 4321
+    },
+    {
+      "id": "far-ahead",
+      "name": "Far Ahead",
+      "version": "9.0.0",
+      "description": "A language for a later app.",
+      "authors": [],
+      "repository": "https://example.com/ahead",
+      "schema_version": 1,
+      "wasm_api_version": "99.0.0",
+      "provides": ["languages", "grammars", "language-servers"],
+      "published_at": "2026-04-01T08:00:00Z",
+      "download_count": 12
+    }
+  ]
+}

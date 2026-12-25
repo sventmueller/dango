@@ -29,10 +29,13 @@ fn pick(view: &NSView, action: Sel, index: isize) -> bool {
 }
 
 /// The menu of the appearance stores what it shows, and the app takes it at once.
-pub(super) fn appearance(view: &NSView) {
-    let picked = pick(view, sel!(ideAppearanceChanged:), 2);
+pub(super) fn appearance() {
+    let Some(view) = tab_view(probe::LOOK_TAB) else {
+        return give_up(NAME, "the settings window has its page of the look");
+    };
+    let picked = pick(&view, sel!(ideLookChanged:), 2);
     let stored = Settings::load_user().get(&APPEARANCE);
-    let app = NSApplication::sharedApplication(objc2::MainThreadOnly::mtm(view));
+    let app = NSApplication::sharedApplication(objc2::MainThreadOnly::mtm(&*view));
     wait_until(
         move || {
             app.appearance()
@@ -44,9 +47,7 @@ pub(super) fn appearance(view: &NSView) {
                 picked && stored == Appearance::Dark && dark,
                 format!("{stored:?}, dark {dark}"),
             );
-            if let Some(view) = tab_view(0) {
-                pick(&view, sel!(ideAppearanceChanged:), 0);
-            }
+            pick(&view, sel!(ideLookChanged:), 0);
         },
     );
 }

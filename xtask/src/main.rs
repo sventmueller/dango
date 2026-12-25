@@ -70,6 +70,7 @@ mod sweep;
 mod thread_locals;
 mod time_limit;
 mod toolchain;
+mod tools;
 mod updates;
 mod usage;
 mod versions;
@@ -179,7 +180,7 @@ fn task(args: &[String]) -> Result<(), String> {
         "mac-programs" => {
             flags(rest, [])?;
             let features = Build::Distribution(Processor::AppleSilicon).features();
-            build_mac_programs(&mut System, &[PROGRAM], &features)?;
+            build_mac_programs(&mut System, PACKAGE, &[PROGRAM], &features)?;
             for processor in Processor::ALL {
                 println!("{}", mac_program(processor, PROGRAM).display());
             }
@@ -206,6 +207,7 @@ fn task(args: &[String]) -> Result<(), String> {
         "test-affected" => affected::test_affected(rest),
         "limited-test" => time_limit::limited_test(rest),
         "seed" => seed::seed(rest),
+        "tools" => tools::tools(rest),
         "remote-testbed" => remote_testbed::remote_testbed(rest),
         _ => Err(USAGE.into()),
     }
@@ -278,6 +280,7 @@ mod tests {
             &["rules", "x"],
             &["versions", "--thaw"],
             &["sweep", "--force"],
+            &["tools", "--fix"],
         ] {
             let refused = task(&strings(args)).unwrap_err();
             assert!(refused.starts_with("unknown argument "), "{args:?}: {refused}");

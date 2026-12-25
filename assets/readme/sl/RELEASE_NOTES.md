@@ -1,7 +1,8 @@
-- Meni s hitrimi popravki se odpre tudi, če ga zahtevate takoj po kliku ali ko jezikovni strežnik še javlja težave. Prej se ni prikazalo nič.
-- Ko se seja agenta znova zažene, se njene odprte odobritve in vprašanja umaknejo na Macu in iPhonu. Prej so kartice ostale in niso sprejele odgovora.
-- Preklop konteksta Docker izprazni ploščo vsebnikov, dokler novi ni prebran. Dejanje vedno zadene kontekst, iz katerega izvira njegova vrstica, vprašanje pred odstranitvijo pa ga navede.
-- Hooki, nastavljeni v konfiguraciji Git, se ne izvajajo več v mapah, ki jim ne zaupate, niti pri delovnih nalogih Software Factory.
-- Nastavitve, izvozi in ukaz za terminal pišejo v datoteko za simbolno povezavo, namesto da bi povezavo zamenjali.
-- Ustvarjanje, preimenovanje in brisanje v oddaljenem delovnem prostoru javijo napako, ko se povezava prekine in izida ni mogoče potrditi. Delovni nalog z visokim tveganjem, katerega spremembe so samo binarne ali zadržane datoteke, je mogoče sprejeti samo na Macu.
-- Ustavi na plošči testov konča tudi zagone, ki se šele začenjajo, poškodovana datoteka .mcp.json ter neberljive priloge in osnutki pa se zdaj javijo.
+- Teme, ikone datotek, izrezke kode in dodatne jezike je mogoče namestiti iz galerije razširitev urejevalnika Zed na novi strani nastavitev »Razširitve«. Tema obarva celotno aplikacijo: okno, stransko vrstico, urejevalnik in terminal. Ena tema lahko velja za svetli in temni videz, lahko pa se par menja skupaj z macOS.
+- Skozi stransko vrstico in vsebino lahko preseva namizje, vsaka ima svoj drsnik s korakom enega odstotka.
+- 18 vgrajenih jezikov se nastavi samodejno, ko prvič odprete datoteko: jezikovni strežnik, preverjevalnik in oblikovalnik. Nova stran »Jeziki« pokaže, kaj je pripravljeno, in omogoča izbiro ali izklop vsakega dela. PHP najprej zahteva sprejem licence; Go, Ruby in .NET potrebujejo svojo zbirko orodij, Dango pa navede ukaz, ki jo namesti.
+- Koda jezikovne razširitve se izvaja v izolirani storitvi, šele ko to dovolite, in samo v mapah, ki jim zaupate.
+- Nastavitve imajo nove strani za videz, urejevalnik in bližnjice na tipkovnici. Nastaviti je mogoče pisavo, kazalko, zgodovino in tipko Option v terminalu ter katere agente ponujajo novi zavihki.
+- Odprte zahteve agenta in njegovih podagentov ostanejo pripete nad vnosnim poljem, dokler nanje ne odgovorite.
+- Dango je zdaj na voljo ločeno za Apple Silicon in Intel, v obeh primerih z manjšim prenosom. Posodobitve same izberejo pravo različico.
+- Na iPhonu je ^C v vrstici s tipkami terminala, dolga sporočila pa ne izgubijo več svojega začetka.

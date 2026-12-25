@@ -4,10 +4,11 @@
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
 
+use ide_ui_common::ground;
 use ide_ui_common::util::{FlagGuard, guarded, main_soon};
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{NSBitmapImageRep, NSColor, NSEvent, NSView};
+use objc2_app_kit::{NSBitmapImageRep, NSEvent, NSView};
 use objc2_foundation::{NSObjectProtocol, NSRect};
 
 use crate::AgentKey;
@@ -34,7 +35,7 @@ define_class!(
         #[unsafe(method(drawRect:))]
         fn draw_rect(&self, _dirty: NSRect) {
             guarded((), || {
-                NSColor::textBackgroundColor().setFill();
+                ground::document().setFill();
                 objc2_app_kit::NSBezierPath::fillRect(self.bounds());
             });
         }
@@ -49,7 +50,7 @@ define_class!(
         fn update_layer(&self) {
             guarded((), || {
                 if let Some(layer) = self.layer() {
-                    layer.setBackgroundColor(Some(&NSColor::textBackgroundColor().CGColor()));
+                    layer.setBackgroundColor(Some(&ground::document().CGColor()));
                 }
             });
         }

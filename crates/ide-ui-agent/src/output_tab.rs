@@ -14,13 +14,14 @@ use ide_session::Handle;
 use ide_thread::Thread;
 use ide_ui_common::constant;
 use ide_ui_common::disk;
+use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, label, main_after, main_soon, ns, pin_edges, pin_sides, set_action, with_editing};
 use ide_ui_common::workspace_host::{Files, TabKind, Tabs, Workspace};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBezelStyle, NSBox, NSBoxType, NSButton, NSColor, NSControlSize, NSFont, NSLayoutAttribute,
+    NSAccessibility, NSBezelStyle, NSBox, NSBoxType, NSButton, NSControlSize, NSFont, NSLayoutAttribute,
     NSLineBreakMode, NSScrollView, NSStackView, NSStackViewGravity, NSStandardKeyBindingResponding, NSTextField,
     NSTextView, NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView, NSWritingDirection,
 };
@@ -286,11 +287,7 @@ impl OutputTab {
                         ui.scroll.reflectScrolledClipView(&ui.scroll.contentView());
                     }
                 }
-                let color = if empty {
-                    NSColor::secondaryLabelColor()
-                } else {
-                    NSColor::labelColor()
-                };
+                let color = if empty { paint::text_muted() } else { paint::text() };
                 ui.text.setTextColor(Some(&color));
             }
         }
@@ -350,7 +347,7 @@ impl OutputUi {
             objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
         );
         let state = label(mtm, "");
-        state.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        state.setTextColor(Some(&paint::text_muted()));
         // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
         let open = unsafe { NSButton::buttonWithTitle_target_action(&ns(t("Im Editor öffnen")), None, None, mtm) };
         set_action(&open, tab, sel!(ideAgentOutputOpen:));
@@ -425,5 +422,6 @@ fn text_view(mtm: MainThreadMarker, title: &str) -> (Retained<NSScrollView>, Ret
     text.setBaseWritingDirection(NSWritingDirection::LeftToRight);
     text.setAccessibilityLabel(Some(&ns(title)));
     scroll.setDocumentView(Some(&text));
+    ide_ui_common::ground::see_through(&scroll);
     (scroll, text)
 }

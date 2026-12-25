@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use ide_ui_common::paint;
 use ide_ui_common::style;
 use ide_ui_common::ui_size;
 use objc2::MainThreadMarker;
@@ -26,7 +27,7 @@ pub(super) fn look(severity: Severity) -> (&'static str, Retained<NSColor>, &'st
         Severity::Warning => ("exclamationmark.triangle.fill", shown.color()),
         Severity::Info => ("info.circle.fill", shown.color()),
         // The editor's hint colour is too faint for a symbol on its own.
-        Severity::Hint => ("lightbulb.fill", NSColor::secondaryLabelColor()),
+        Severity::Hint => ("lightbulb.fill", paint::text_muted()),
     };
     (symbol, color, shown.name())
 }
@@ -52,13 +53,7 @@ pub(super) fn file_row(mtm: MainThreadMarker, group: &Group) -> Retained<NSView>
         .unwrap_or_default();
     let count = group.problems.len().to_string();
     let spoken = tf("{}, {} Probleme", &[&group.relative, &count]);
-    let (row, text) = ide_ui_common::panel::icon_row(
-        mtm,
-        ("doc", t("Datei"), &NSColor::secondaryLabelColor()),
-        &name,
-        0,
-        &spoken,
-    );
+    let (row, text) = ide_ui_common::panel::icon_row(mtm, ("doc", t("Datei"), &paint::text_muted()), &name, 0, &spoken);
     text.setContentCompressionResistancePriority_forOrientation(300.0, NSLayoutConstraintOrientation::Horizontal);
     if !folder.is_empty() {
         let place = secondary(mtm, &folder);
@@ -102,6 +97,6 @@ pub(super) fn problem_row(mtm: MainThreadMarker, problem: &Problem) -> Retained<
 fn secondary(mtm: MainThreadMarker, text: &str) -> Retained<objc2_app_kit::NSTextField> {
     let field = label(mtm, text);
     ui_size::set_system_font(&field, style::SMALL);
-    field.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    field.setTextColor(Some(&paint::text_muted()));
     field
 }

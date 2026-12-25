@@ -5,10 +5,11 @@ use std::path::Path;
 
 use dispatch2::MainThreadBound;
 use ide_core::small_file::{self, Links};
+use ide_ui_common::paint;
 use ide_ui_common::util::{activate, auto_layout, center_in, label, main_soon, ns, pin_edges, spawn};
 use objc2::MainThreadMarker;
 use objc2::rc::{Retained, Weak};
-use objc2_app_kit::{NSAccessibility, NSColor, NSImageScaling, NSImageView, NSTextField, NSView};
+use objc2_app_kit::{NSAccessibility, NSImageScaling, NSImageView, NSTextField, NSView};
 use objc2_foundation::NSSize;
 use splat_i18n::{t, tf};
 
@@ -28,7 +29,7 @@ pub(crate) fn view(mtm: MainThreadMarker, path: &Path, name: &str) -> Retained<N
     image.setImageScaling(NSImageScaling::ScaleProportionallyDown);
     image.setAccessibilityLabel(Some(&ns(&tf("Bild: {}", &[name]))));
     let note = label(mtm, t("Lädt …"));
-    note.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    note.setTextColor(Some(&paint::text_muted()));
     page.addSubview(&image);
     page.addSubview(&note);
     auto_layout(&[&image, &note]);

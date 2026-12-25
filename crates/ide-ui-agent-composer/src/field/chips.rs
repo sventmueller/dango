@@ -7,11 +7,12 @@ use std::sync::Arc;
 use ide_thread::Attachment;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{NSBox, NSButton, NSColor};
+use objc2_app_kit::{NSBox, NSButton};
 use splat_i18n::{t, tf};
 
 use super::ComposeField;
 use crate::{format, style, ui};
+use ide_ui_common::paint;
 
 /// An attachment's name and symbol, whether it is outside text, and its picture.
 type Chip = ((String, &'static str), bool, Option<Arc<[u8]>>);
@@ -78,12 +79,7 @@ impl ComposeField {
             chips.addArrangedSubview(&chip(self.mtm, symbol, name, &remove, (false, *outside)));
         }
         for _ in 0..arriving {
-            let name = ui::label(
-                self.mtm,
-                t("Bild"),
-                &style::chat_small(),
-                &NSColor::secondaryLabelColor(),
-            );
+            let name = ui::label(self.mtm, t("Bild"), &style::chat_small(), &paint::text_muted());
             chips.addArrangedSubview(&ui::row(self.mtm, 3.0, &[&ui::spinner(self.mtm), &name]));
         }
         if let Some(offer) = &offer {
@@ -140,12 +136,8 @@ fn chip(
     button: &NSButton,
     (offered, outside): (bool, bool),
 ) -> Retained<NSBox> {
-    let tone = if offered {
-        NSColor::secondaryLabelColor()
-    } else {
-        NSColor::labelColor()
-    };
-    let icon = ui::icon(mtm, symbol, name, style::chat(10.0), &NSColor::secondaryLabelColor());
+    let tone = if offered { paint::text_muted() } else { paint::text() };
+    let icon = ui::icon(mtm, symbol, name, style::chat(10.0), &paint::text_muted());
     let label = ui::label(mtm, name, &style::chat_small(), &tone);
     let line = if outside {
         ui::row(mtm, 3.0, &[&icon, &label, &crate::outside::marker(mtm), button])
@@ -153,11 +145,11 @@ fn chip(
         ui::row(mtm, 3.0, &[&icon, &label, button])
     };
     let border = if offered {
-        NSColor::controlAccentColor().colorWithAlphaComponent(0.6)
+        paint::accent().colorWithAlphaComponent(0.6)
     } else if outside {
-        NSColor::systemOrangeColor().colorWithAlphaComponent(0.6)
+        paint::orange().colorWithAlphaComponent(0.6)
     } else {
-        NSColor::separatorColor()
+        paint::border()
     };
     ui::framed(mtm, &line, &border, None, 5.0, ui::insets(2.0, 5.0, 2.0, 4.0))
 }

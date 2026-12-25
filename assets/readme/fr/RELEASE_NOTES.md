@@ -1,7 +1,8 @@
-- Le menu de correction rapide s’ouvre même si vous le demandez juste après un clic ou pendant que le serveur de langage signale encore des problèmes. Auparavant, rien n’apparaissait.
-- Quand la session d’un agent redémarre, ses approbations et questions en attente sont retirées sur le Mac et l’iPhone. Auparavant, leurs cartes restaient affichées et n’acceptaient aucune réponse.
-- Changer de contexte Docker vide le panneau des conteneurs jusqu’à la lecture du nouveau. Une action atteint toujours le contexte d’où provient sa ligne, et la question posée avant une suppression l’indique.
-- Les hooks définis dans une configuration Git ne s’exécutent plus dans les dossiers auxquels vous ne faites pas confiance, ni pour les ordres de travail de la Software Factory.
-- Les réglages, les exports et la commande de terminal écrivent dans le fichier situé derrière un lien symbolique au lieu de remplacer le lien.
-- Créer, renommer ou supprimer dans un espace de travail distant signale une erreur si la connexion est coupée et que le résultat ne peut pas être confirmé. Un ordre de travail à haut risque dont les modifications ne portent que sur des fichiers binaires ou retenus ne peut être accepté que sur le Mac.
-- Arrêter, dans le panneau des tests, met aussi fin aux exécutions qui viennent de démarrer, et un .mcp.json endommagé ainsi que les pièces jointes et brouillons illisibles sont désormais signalés.
+- Les thèmes, les icônes de fichiers, les extraits de code et d’autres langages s’installent depuis la galerie d’extensions de Zed, sur la nouvelle page « Extensions » des réglages. Un thème colore toute l’app : fenêtre, barre latérale, éditeur et terminal. Un même thème peut servir en clair et en sombre, ou une paire change avec macOS.
+- La barre latérale et le contenu peuvent laisser transparaître le bureau, chacun avec son propre curseur de réglage par pas d’un pour cent.
+- Les 18 langages intégrés se configurent d’eux-mêmes à la première ouverture d’un fichier : serveur de langage, vérificateur et outil de formatage. La nouvelle page « Langages » montre ce qui est prêt et vous laisse choisir ou désactiver chaque élément. PHP demande d’abord d’accepter sa licence ; Go, Ruby et .NET ont besoin de leur propre chaîne d’outils, et Dango indique la commande qui l’installe.
+- Le code d’une extension de langage s’exécute dans un service isolé, seulement après votre autorisation et uniquement dans les dossiers auxquels vous faites confiance.
+- Les réglages ont de nouvelles pages pour l’apparence, l’éditeur et les raccourcis clavier. La police, le curseur, l’historique et la touche Option du terminal sont réglables, tout comme les agents que proposent les nouveaux onglets.
+- Les demandes en attente d’un agent et de ses sous-agents restent épinglées au-dessus du champ de saisie jusqu’à ce qu’elles aient reçu une réponse.
+- Dango est désormais proposé séparément pour Apple Silicon et Intel, avec un téléchargement plus petit pour chacun. Les mises à jour choisissent d’elles-mêmes la bonne version.
+- Sur l’iPhone, ^C se trouve dans la barre de touches du terminal, et les longs messages ne perdent plus leur début.

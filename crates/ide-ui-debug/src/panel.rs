@@ -106,6 +106,11 @@ define_class!(
     unsafe impl NSTextFieldDelegate for DebugPanel {}
 
     unsafe impl NSOutlineViewDelegate for DebugPanel {
+        #[unsafe(method_id(outlineView:rowViewForItem:))]
+        fn row_view_for(&self, view: &NSOutlineView, _item: &AnyObject) -> Option<Retained<objc2_app_kit::NSTableRowView>> {
+            guarded(None, || Some(ide_ui_common::panel::PanelRow::kept(view)))
+        }
+
         #[unsafe(method_id(outlineView:viewForTableColumn:item:))]
         fn view_for(
             &self,

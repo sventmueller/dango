@@ -1,5 +1,5 @@
-//! The language servers tab of the settings (E10): where this Mac has the server of each built-in language, and the
-//! servers the user sets up for further languages or in place of a built-in one. Only the user sets these; a project
+//! The languages tab of the settings (E10): the built-in languages with their tools, and the servers the user sets up
+//! for further languages or in place of a built-in one. Only the user sets these; a project
 //! cannot (E22).
 
 use std::cell::{OnceCell, RefCell};
@@ -18,23 +18,21 @@ use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
 use super::{form, list_bar};
+use crate::languages::Languages;
 use crate::model::servers::{custom_rows, custom_server, with_server};
 use crate::model::without;
 use ide_ui_common::util::{guarded, ns};
 use ide_ui_lsp::LANGUAGE_SERVERS;
 
-const BUILT_IN_HEIGHT: f64 = 190.0;
 const CUSTOM_HEIGHT: f64 = 110.0;
 
 pub(crate) struct ServersIvars {
-    /// The built-in languages with where their server is, once the survey came back.
-    found: RefCell<Vec<(String, String)>>,
+    languages: Retained<Languages>,
     custom: RefCell<Vec<CustomServer>>,
     views: OnceCell<Views>,
 }
 
 struct Views {
-    built_in: Retained<NSTableView>,
     custom: Retained<NSTableView>,
     remove: Retained<NSButton>,
     problem: Retained<NSTextField>,
@@ -63,17 +61,10 @@ define_class!(
     }
 );
 
-/// Where the built-in languages' servers are, as a survey found them; an open settings window shows it.
-fn servers_found(lines: Vec<(String, String)>) {
-    if let Some(shown) = crate::host::host().state().shown() {
-        shown.servers_found(lines);
-    }
-}
-
 impl ServersSettings {
     pub(crate) fn new(mtm: MainThreadMarker) -> Retained<ServersSettings> {
         let this = Self::alloc(mtm).set_ivars(ServersIvars {
-            found: RefCell::new(Vec::new()),
+            languages: Languages::new(mtm),
             custom: RefCell::new(Vec::new()),
             views: OnceCell::new(),
         });
@@ -83,46 +74,26 @@ impl ServersSettings {
         this
     }
 
-    /// Reads the user's servers again and looks anew for the built-in ones, which may have been installed meanwhile.
+    /// Reads the user's servers again and looks anew at the built-in languages.
     pub(crate) fn reload(&self) {
         self.read();
         if let Some(views) = self.ivars().views.get() {
             views.custom.reloadData();
         }
         self.update_buttons();
-        ide_ui_lsp::survey(servers_found);
+        self.languages().reload();
     }
 
-    /// The built-in languages and where their servers are, from a survey that came back.
-    pub(crate) fn found(&self, lines: Vec<(String, String)>) {
-        *self.ivars().found.borrow_mut() = lines;
-        if let Some(views) = self.ivars().views.get() {
-            views.built_in.reloadData();
-        }
+    pub(crate) fn languages(&self) -> &Languages {
+        &self.ivars().languages
     }
 
     fn read(&self) {
         *self.ivars().custom.borrow_mut() = Settings::load_user().get(&LANGUAGE_SERVERS);
     }
 
-    fn is_custom(&self, table: &NSTableView) -> bool {
-        self.ivars()
-            .views
-            .get()
-            .is_some_and(|views| std::ptr::eq(table, &*views.custom))
-    }
-
-    /// The rows of the user's servers or of the built-in languages, as their table shows them.
-    pub(crate) fn rows(&self, custom: bool) -> Vec<Vec<String>> {
-        if !custom {
-            return self
-                .ivars()
-                .found
-                .borrow()
-                .iter()
-                .map(|(language, server)| vec![language.clone(), server.clone()])
-                .collect();
-        }
+    /// The rows of the user's servers, as their table shows them.
+    pub(crate) fn rows(&self) -> Vec<Vec<String>> {
         custom_rows(&self.ivars().custom.borrow())
     }
 
@@ -213,24 +184,16 @@ impl ServersSettings {
             });
     }
 
-    /// The rows of either table, which tells which it is.
     fn table_rows() -> TableRows<Self> {
         form::text_rows(
-            |me: &Self, table| me.rows(me.is_custom(table)).len(),
-            |me, table, row, column| me.rows(me.is_custom(table)).into_iter().nth(row)?.get(column).cloned(),
+            |me: &Self, _| me.rows().len(),
+            |me, _, row, column| me.rows().into_iter().nth(row)?.get(column).cloned(),
         )
         .on_selection(Self::update_buttons)
     }
 
     pub(crate) fn view(&self) -> Retained<NSView> {
         let mtm = self.mtm();
-        let (built_in, built_in_scroll) = form::table(
-            mtm,
-            self,
-            Self::table_rows(),
-            &[(t("Sprache"), 110.0), (t("Server"), 400.0)],
-            BUILT_IN_HEIGHT,
-        );
         let (custom, custom_scroll) = form::table(
             mtm,
             self,
@@ -253,15 +216,8 @@ impl ServersSettings {
             sel!(ideRemoveLanguageServer:),
         );
         let problem = form::problem(mtm);
-        let views: [Retained<NSView>; 8] = [
-            form::heading(mtm, t("Eingebaute Sprachserver")),
-            form::note(
-                mtm,
-                t(
-                    "Wo die App den Server jeder Sprache auf diesem Mac findet. Ein Server startet erst, wenn ein Editor eine Datei seiner Sprache in einem vertrauten Ordner öffnet.",
-                ),
-            ),
-            built_in_scroll,
+        let mut views = self.languages().sections();
+        views.extend([
             form::heading(mtm, t("Eigene Sprachserver")),
             form::note(
                 mtm,
@@ -272,10 +228,9 @@ impl ServersSettings {
             custom_scroll,
             list_bar::bar(mtm, &[&add, &remove], &[]),
             problem.clone().into_super().into_super(),
-        ];
+        ]);
         let stack = form::stack(mtm, &views);
         let _ = self.ivars().views.set(Views {
-            built_in,
             custom,
             remove,
             problem,

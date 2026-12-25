@@ -11,16 +11,17 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBezelStyle, NSBox, NSBoxType, NSButton, NSColor, NSControlSize, NSFont,
-    NSForegroundColorAttributeName, NSLayoutAttribute, NSLineBreakMode, NSScrollView, NSStackView, NSStackViewGravity,
-    NSStandardKeyBindingResponding, NSTextField, NSTextView, NSUserInterfaceLayoutDirection,
-    NSUserInterfaceLayoutOrientation, NSView, NSWritingDirection,
+    NSAccessibility, NSBezelStyle, NSBox, NSBoxType, NSButton, NSControlSize, NSFont, NSForegroundColorAttributeName,
+    NSLayoutAttribute, NSLineBreakMode, NSScrollView, NSStackView, NSStackViewGravity, NSStandardKeyBindingResponding,
+    NSTextField, NSTextView, NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView,
+    NSWritingDirection,
 };
 use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSRange, NSSize};
 use splat_i18n::{t, tf};
 
 use super::model;
 use ide_ui_common::constant;
+use ide_ui_common::paint;
 use ide_ui_common::reading::Reading;
 use ide_ui_common::util::{guarded, label, ns, pin_edges, pin_sides, set_action, with_editing};
 use ide_ui_common::workspace_host::{Workspace, WorkspaceId};
@@ -189,9 +190,9 @@ impl LogTab {
             }
             for &(offset, length, kind) in &prepared.marked {
                 let color = match kind {
-                    LineKind::Error => Some(NSColor::systemRedColor()),
-                    LineKind::Warning => Some(NSColor::systemOrangeColor()),
-                    LineKind::Section => Some(NSColor::systemBlueColor()),
+                    LineKind::Error => Some(paint::red()),
+                    LineKind::Warning => Some(paint::orange()),
+                    LineKind::Section => Some(paint::blue()),
                     LineKind::Plain => None,
                 };
                 if let Some(color) = color {
@@ -397,6 +398,7 @@ fn text_view(mtm: MainThreadMarker, job: &str) -> (Retained<NSScrollView>, Retai
     text.setBaseWritingDirection(NSWritingDirection::LeftToRight);
     text.setAccessibilityLabel(Some(&ns(&tf("Log von {}", &[job]))));
     scroll.setDocumentView(Some(&text));
+    ide_ui_common::ground::see_through(&scroll);
     (scroll, text)
 }
 

@@ -30,6 +30,7 @@ use crate::held::palette::{Grouped, Palette, Row};
 pub(crate) use model::first_shown;
 pub use model::{RankQuery, RankText, glyphs, rank};
 
+use ide_ui_common::paint;
 use ide_ui_common::util::{activate, guarded, label, ns};
 
 /// How many entries show at once.
@@ -130,7 +131,7 @@ fn with_open<R>(state: &crate::State, f: impl FnOnce(&mut Palette) -> R) -> Opti
 fn row(mtm: MainThreadMarker, state: &Rc<crate::State>, index: usize, grouped: bool) -> Row {
     let heading = label(mtm, "");
     heading.setFont(Some(&NSFont::boldSystemFontOfSize(ide_ui_common::style::SMALL)));
-    heading.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    heading.setTextColor(Some(&paint::text_muted()));
     heading.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     heading.setHidden(true);
     let view = RowView::new(mtm, state, index).into_super();
@@ -152,7 +153,7 @@ fn row(mtm: MainThreadMarker, state: &Rc<crate::State>, index: usize, grouped: b
     title.setContentCompressionResistancePriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
     let shortcut = label(mtm, "");
     shortcut.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::LABEL)));
-    shortcut.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    shortcut.setTextColor(Some(&paint::text_muted()));
     let line = NSStackView::new(mtm);
     line.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
     line.setAlignment(NSLayoutAttribute::CenterY);
@@ -224,7 +225,7 @@ fn search_line(mtm: MainThreadMarker, placeholder: &str) -> (Retained<NSView>, R
         right: 14.0,
     });
     if let Some(glass) = glass {
-        glass.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        glass.setContentTintColor(Some(&paint::text_muted()));
         line.addArrangedSubview(&glass);
     }
     line.addArrangedSubview(&field);
@@ -255,13 +256,13 @@ fn assemble(
         layer.setMasksToBounds(true);
         layer.setBorderWidth(if increase_contrast { 1.0 } else { 0.5 });
         let border = if increase_contrast {
-            NSColor::secondaryLabelColor()
+            paint::text_muted()
         } else {
-            NSColor::separatorColor()
+            paint::border()
         };
         layer.setBorderColor(Some(&border.CGColor()));
         if grouped {
-            layer.setBackgroundColor(Some(&NSColor::textBackgroundColor().CGColor()));
+            layer.setBackgroundColor(Some(&paint::editor().CGColor()));
         }
     }
     let divider = NSBox::new(mtm);
@@ -401,7 +402,7 @@ fn open_inner(
     unsafe { field.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
     let rows: Vec<Row> = (0..SHOWN).map(|index| row(mtm, state, index, quick_open)).collect();
     let nothing = label(mtm, t("Keine Treffer"));
-    nothing.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    nothing.setTextColor(Some(&paint::text_muted()));
     nothing.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::PAGE_HEADING)));
     nothing.setAlignment(objc2_app_kit::NSTextAlignment::Center);
     activate([nothing.heightAnchor().constraintEqualToConstant(ROW_HEIGHT * 2.0)]);
@@ -683,21 +684,18 @@ fn paint(row: &Row, entry: &Entry, selected: bool, grouped: Option<&Grouped>) {
             icon.setImage(image.as_deref());
         }
         quick_open::show_text(&row.title, &entry.title, grouped.query.as_deref().unwrap_or(""));
-        row.shortcut.setTextColor(Some(&NSColor::secondaryLabelColor()));
-        NSColor::unemphasizedSelectedContentBackgroundColor()
+        row.shortcut.setTextColor(Some(&paint::text_muted()));
+        paint::selected_inactive()
     } else {
         row.title.setStringValue(&ns(&entry.title));
         let (title, secondary) = if selected {
-            (
-                NSColor::alternateSelectedControlTextColor(),
-                NSColor::alternateSelectedControlTextColor(),
-            )
+            (paint::text_on_selected(), paint::text_on_selected())
         } else {
-            (NSColor::labelColor(), NSColor::secondaryLabelColor())
+            (paint::text(), paint::text_muted())
         };
         row.title.setTextColor(Some(&title));
         row.shortcut.setTextColor(Some(&secondary));
-        NSColor::selectedContentBackgroundColor()
+        paint::selected()
     };
     if let Some(layer) = row.view.layer() {
         let color = if selected { background } else { NSColor::clearColor() };

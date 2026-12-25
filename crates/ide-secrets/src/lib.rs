@@ -21,7 +21,7 @@ mod turns;
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::Mutex;
+use std::sync::{Arc, LazyLock, Mutex};
 
 use ide_core::LockIgnoringPoison;
 use zeroize::Zeroizing;
@@ -183,6 +183,13 @@ impl Keychain {
     }
 }
 
+/// The store a debug build uses instead of the keychain, one for the process; `None` in a release build. macOS allows a
+/// keychain item only to the very build that made it, so each rebuild would ask for the login password again.
+pub fn debug_store() -> Option<Arc<dyn SecretStore>> {
+    static STORE: LazyLock<Arc<Memory>> = LazyLock::new(Arc::default);
+    cfg!(all(debug_assertions, target_vendor = "apple")).then(|| STORE.clone() as Arc<dyn SecretStore>)
+}
+
 /// A store that refuses everything, for code that reads secrets before the app handed its store over: a key then
 /// fails to save in the user's sight instead of vanishing with the process.
 pub struct NotReady;
@@ -275,6 +282,16 @@ mod tests {
         store.delete("a").unwrap();
         assert_eq!(store.get("a").unwrap(), None);
         assert!(!store.has("a").unwrap());
+    }
+
+    #[cfg(all(debug_assertions, target_vendor = "apple"))]
+    #[test]
+    fn a_debug_build_keeps_its_secrets_in_one_memory_and_not_in_the_keychain() {
+        let store = debug_store().unwrap();
+        store.set("debug-store", "1").unwrap();
+        let again = debug_store().unwrap();
+        assert_eq!(again.get("debug-store").unwrap().as_deref(), Some("1"));
+        assert!(!Keychain::of_app().has("debug-store").unwrap());
     }
 
     #[test]

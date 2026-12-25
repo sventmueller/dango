@@ -7,6 +7,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_app_kit::{NSBezierPath, NSColor, NSTableRowView, NSUserInterfaceLayoutDirection};
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 
+use ide_ui_common::paint;
 use ide_ui_common::util::guarded;
 
 /// Where the line runs, counted from the leading edge.
@@ -69,9 +70,9 @@ define_class!(
                     NSSize::new(bounds.size.width - 4.0, bounds.size.height - 2.0),
                 );
                 let color = if self.isEmphasized() {
-                    NSColor::selectedContentBackgroundColor().colorWithAlphaComponent(0.12)
+                    paint::selected().colorWithAlphaComponent(0.12)
                 } else {
-                    NSColor::unemphasizedSelectedContentBackgroundColor().colorWithAlphaComponent(0.5)
+                    paint::selected_inactive().colorWithAlphaComponent(0.5)
                 };
                 color.setFill();
                 NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(rect, 6.0, 6.0).fill();
@@ -110,7 +111,7 @@ impl TimelineRow {
             let top = if mark.line_above { 0.0 } else { dot_y };
             let bottom = if mark.line_below { bounds.size.height } else { dot_y };
             if bottom > top {
-                NSColor::separatorColor().setFill();
+                paint::border().setFill();
                 NSBezierPath::fillRect(NSRect::new(NSPoint::new(x - 0.5, top), NSSize::new(1.0, bottom - top)));
             }
         }

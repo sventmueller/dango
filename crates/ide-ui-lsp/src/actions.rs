@@ -13,7 +13,7 @@ use ide_lsp::offsets as text;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSButton, NSColor, NSMenu, NSMenuItem, NSView};
+use objc2_app_kit::{NSButton, NSMenu, NSMenuItem, NSView};
 use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
@@ -22,6 +22,7 @@ use crate::editor::{Editor, state_of};
 use crate::held::actions::{CodeActions, Found, Shown};
 use crate::host as editor;
 use crate::servers::{server_by_id, server_of, servers_of};
+use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, main_after, main_on_run_loop, main_soon, ns};
 
 /// How long the cursor rests before the server is asked whether the place has actions.
@@ -642,7 +643,7 @@ fn make_bulb(actions: &CodeActions, view: &dyn Editor) -> Retained<NSButton> {
         sel!(ideBulb:),
     );
     ide_ui_common::util::set_label(&bulb, Some(label));
-    bulb.setContentTintColor(Some(&NSColor::systemYellowColor()));
+    bulb.setContentTintColor(Some(&paint::yellow()));
     bulb.setTag(isize::try_from(view.lsp().borrow().serial.get()).unwrap_or(0));
     bulb
 }

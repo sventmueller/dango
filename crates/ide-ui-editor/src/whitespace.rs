@@ -5,14 +5,15 @@
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSAccessibility, NSAutoresizingMaskOptions, NSBezierPath, NSColor, NSScrollView, NSTextLayoutFragment,
-    NSTextLineFragment, NSView, NSWindowOrderingMode,
+    NSAccessibility, NSAutoresizingMaskOptions, NSBezierPath, NSScrollView, NSTextLayoutFragment, NSTextLineFragment,
+    NSView, NSWindowOrderingMode,
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 
 use crate::followers::Turn;
 use crate::util::guarded;
 use crate::view::{EditorTextView, Follower, State};
+use ide_ui_common::paint;
 use model::Mark;
 
 mod model;
@@ -189,13 +190,13 @@ fn draw_line(line: &Line<'_>, span: std::ops::Range<usize>, trailing: usize) {
     if let Some(tinted) = model::trailing_part(&span, trailing) {
         let left = line.x(tinted.start);
         let right = line.x(span.end);
-        NSColor::systemRedColor().colorWithAlphaComponent(0.16).setFill();
+        paint::red().colorWithAlphaComponent(0.16).setFill();
         objc2_app_kit::NSRectFill(NSRect::new(
             NSPoint::new(left, line.origin.y),
             NSSize::new(right - left, line.height),
         ));
     }
-    NSColor::tertiaryLabelColor().set();
+    paint::text_faint().set();
     let middle = line.origin.y + line.height / 2.0;
     let mut next_x = None;
     for index in span {

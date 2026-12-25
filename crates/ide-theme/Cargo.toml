@@ -1,0 +1,18 @@
+[package]
+name = "ide-theme"
+version = "1.0.0"
+description = "Colour themes of both apps: the roles a view paints with, what stands in for a missing one, code colours, and contrast"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+ide-workspace-hack.workspace = true

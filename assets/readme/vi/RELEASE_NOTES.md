@@ -1,7 +1,8 @@
-- Menu sửa nhanh mở ra ngay cả khi bạn yêu cầu ngay sau một cú nhấp hoặc khi máy chủ ngôn ngữ vẫn đang báo sự cố. Trước đây không có gì xuất hiện.
-- Khi phiên của một tác nhân khởi động lại, các yêu cầu phê duyệt và câu hỏi đang mở của phiên đó được rút lại trên máy Mac và iPhone. Trước đây các thẻ vẫn còn đó và không nhận câu trả lời.
-- Chuyển ngữ cảnh Docker sẽ làm trống bảng container cho đến khi đọc xong ngữ cảnh mới. Một tác vụ luôn tác động đến ngữ cảnh mà hàng của nó xuất phát, và câu hỏi trước khi xóa có nêu tên ngữ cảnh đó.
-- Các hook được đặt trong cấu hình Git không còn chạy trong những thư mục bạn không tin cậy, cũng như với phiếu công việc của Software Factory.
-- Cài đặt, bản xuất và lệnh terminal ghi vào tệp phía sau liên kết tượng trưng thay vì thay thế liên kết.
-- Việc tạo, đổi tên hoặc xóa trong không gian làm việc từ xa sẽ báo lỗi khi mất kết nối và không thể xác nhận kết quả. Phiếu công việc rủi ro cao có các thay đổi chỉ gồm tệp nhị phân hoặc tệp bị giữ lại chỉ có thể được chấp nhận trên máy Mac.
-- Dừng trong bảng kiểm thử cũng kết thúc những lượt chạy vừa bắt đầu, và giờ đây tệp .mcp.json bị hỏng cùng các tệp đính kèm và bản nháp không đọc được sẽ được báo.
+- Có thể cài đặt chủ đề, biểu tượng tệp, đoạn mã và các ngôn ngữ khác từ thư viện tiện ích mở rộng của Zed, trên trang mới “Tiện ích mở rộng” trong phần cài đặt. Một chủ đề tô màu cho toàn bộ ứng dụng: cửa sổ, thanh bên, trình soạn thảo và terminal. Một chủ đề có thể dùng cho cả giao diện sáng và tối, hoặc một cặp chủ đề thay đổi theo macOS.
+- Thanh bên và nội dung có thể để màn hình nền hiện xuyên qua, mỗi phần có thanh trượt riêng với từng bước một phần trăm.
+- 18 ngôn ngữ tích hợp tự thiết lập khi bạn mở một tệp lần đầu: máy chủ ngôn ngữ, trình kiểm tra và trình định dạng. Trang mới “Ngôn ngữ” cho biết những gì đã sẵn sàng và cho phép bạn chọn hoặc tắt từng phần. PHP yêu cầu bạn chấp nhận giấy phép trước; Go, Ruby và .NET cần bộ công cụ riêng, và Dango nêu lệnh để cài đặt bộ công cụ đó.
+- Mã của tiện ích mở rộng ngôn ngữ chạy trong một dịch vụ được cách ly, chỉ sau khi bạn cho phép và chỉ trong những thư mục bạn tin cậy.
+- Phần cài đặt có các trang mới cho giao diện, trình soạn thảo và phím tắt. Có thể thiết lập phông chữ, con trỏ, lịch sử và phím Option của terminal, cũng như những tác nhân mà tab mới cung cấp.
+- Các yêu cầu đang mở của một tác nhân và các tác nhân phụ của nó vẫn được ghim phía trên trường nhập cho đến khi được trả lời.
+- Dango giờ đây có bản riêng cho Apple Silicon và Intel, mỗi bản có dung lượng tải về nhỏ hơn. Các bản cập nhật tự chọn đúng phiên bản.
+- Trên iPhone, ^C nằm trong thanh phím của terminal, và các tin nhắn dài không còn bị mất phần đầu.

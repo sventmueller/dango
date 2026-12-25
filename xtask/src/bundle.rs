@@ -19,7 +19,10 @@ const PLIST_HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 pub(crate) struct Service {
     /// The bundle's name, which the app looks the service up by.
     pub(crate) name: &'static str,
-    /// The program of the app's package that the service runs.
+    /// The package whose program the service runs. One other than the app's is built by itself, so that the features
+    /// of its dependencies never reach the app.
+    pub(crate) package: &'static str,
+    /// The program the service runs.
     pub(crate) program: &'static str,
     /// The entitlements it is signed with, each set to true.
     pub(crate) entitlements: &'static [&'static str],
@@ -27,12 +30,27 @@ pub(crate) struct Service {
 
 /// The app's XPC services, signed before the app. A service that reads untrusted data, such as a decoder, runs in
 /// the App Sandbox, which the app itself never does (E2): `entitlements: &["com.apple.security.app-sandbox"]`.
-pub(crate) const SERVICES: &[Service] = &[Service {
-    // Decodes the pictures of the previews (docs/splat-render.md); the app finds it as its identifier with `.decoder`.
-    name: "Decoder",
-    program: "ide-decoder",
-    entitlements: &["com.apple.security.app-sandbox"],
-}];
+pub(crate) const SERVICES: &[Service] = &[
+    Service {
+        // Decodes the pictures of the previews (docs/splat-render.md); the app finds it as its identifier with
+        // `.decoder`.
+        name: "Decoder",
+        package: PACKAGE,
+        program: "ide-decoder",
+        entitlements: &["com.apple.security.app-sandbox"],
+    },
+    Service {
+        // Runs extensions and their grammars (E548); the app finds it as its identifier with `.extensions`.
+        name: "Extensions",
+        package: EXTENSION_SERVICE,
+        program: EXTENSION_SERVICE,
+        entitlements: &[
+            "com.apple.security.app-sandbox",
+            // Wasmtime maps the machine code it compiles without MAP_JIT, for which `allow-jit` is not enough.
+            "com.apple.security.cs.allow-unsigned-executable-memory",
+        ],
+    },
+];
 
 impl Service {
     pub(crate) fn bundle(&self, app: &Path) -> PathBuf {
@@ -267,7 +285,11 @@ pub(crate) fn assemble_distribution(version: &str, feed: &updates::Feed) -> Resu
     let names = program_names();
     // The features and the Linux servers are the same for either processor.
     let build = Build::Distribution(Processor::AppleSilicon);
-    let ((), servers) = linux_server::beside(build, || build_mac_programs(&mut System, &names, &build.features()))?;
+    let ((), servers) = linux_server::beside(build, || {
+        by_package(&build.features(), |package, names, features| {
+            build_mac_programs(&mut System, package, names, features)
+        })
+    })?;
     Processor::ALL
         .into_iter()
         .map(|processor| {
@@ -328,19 +350,53 @@ fn lay_out(
 
 /// The programs a bundle carries: the app's, its services' and last the server app's.
 pub(crate) fn program_names() -> Vec<&'static str> {
-    std::iter::once(PROGRAM)
-        .chain(SERVICES.iter().map(|service| service.program))
-        .chain(std::iter::once(server_app::PROGRAM))
-        .collect()
+    packaged().map(|(_, name)| name).collect()
+}
+
+/// The programs of `program_names`, each after the package it is built from.
+fn packaged() -> impl Iterator<Item = (&'static str, &'static str)> {
+    std::iter::once((PACKAGE, PROGRAM))
+        .chain(SERVICES.iter().map(|service| (service.package, service.program)))
+        .chain(std::iter::once((PACKAGE, server_app::PROGRAM)))
+}
+
+/// Has `build` build the programs of each package with its features, in a cargo run of its own, since cargo joins the
+/// features of the packages it builds together.
+fn by_package(
+    app_features: &[&str],
+    mut build: impl FnMut(&str, &[&str], &[&str]) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut packages: Vec<&str> = Vec::new();
+    for (package, _) in packaged() {
+        if !packages.contains(&package) {
+            packages.push(package);
+        }
+    }
+    for package in packages {
+        let names: Vec<&str> = packaged()
+            .filter(|(of, _)| *of == package)
+            .map(|(_, name)| name)
+            .collect();
+        build(package, &names, if package == PACKAGE { app_features } else { &[] })?;
+    }
+    Ok(())
 }
 
 /// The programs of `program_names`, built for this Mac.
 fn programs(build: Build) -> Result<Vec<PathBuf>, String> {
-    let names = program_names();
-    let features = build.features();
+    by_package(&build.features(), |package, names, features| {
+        build_for_this_mac(build, package, names, features)
+    })?;
+    Ok(program_names()
+        .iter()
+        .map(|name| target_dir().join(build.profile()).join(name))
+        .collect())
+}
+
+fn build_for_this_mac(build: Build, package: &str, names: &[&str], features: &[&str]) -> Result<(), String> {
     let mut cargo = Command::new(env!("CARGO"));
-    cargo.current_dir(root()).args(["build", "--package", PACKAGE]);
-    for name in &names {
+    cargo.current_dir(root()).args(["build", "--package", package]);
+    for name in names {
         cargo.args(["--bin", name]);
     }
     if build.release() {
@@ -349,11 +405,7 @@ fn programs(build: Build) -> Result<Vec<PathBuf>, String> {
     if !features.is_empty() {
         cargo.args(["--features", &features.join(",")]);
     }
-    run(&mut cargo)?;
-    Ok(names
-        .iter()
-        .map(|name| target_dir().join(build.profile()).join(name))
-        .collect())
+    run(&mut cargo)
 }
 
 /// Signs with the hardened runtime, inside out as Sparkle's documentation prescribes instead of `--deep`: the services,
@@ -677,6 +729,7 @@ mod tests {
     fn a_service_lies_in_the_app_and_carries_its_own_identifier() {
         let service = Service {
             name: "Decoder",
+            package: PACKAGE,
             program: "ide-decoder",
             entitlements: &["com.apple.security.app-sandbox"],
         };
@@ -696,6 +749,11 @@ mod tests {
         assert!(entitlements_plist(service.entitlements).contains("app-sandbox"));
         for service in SERVICES {
             assert!(!service.name.contains(' ') && !service.program.is_empty());
+            assert!(
+                service.entitlements.contains(&"com.apple.security.app-sandbox"),
+                "{}",
+                service.name
+            );
         }
     }
 

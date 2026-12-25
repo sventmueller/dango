@@ -4,6 +4,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::time::Instant;
 
 use ide_terminal::session::ScrollMark;
+use ide_ui_common::paint;
 use ide_ui_common::util::guarded;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -51,9 +52,9 @@ define_class!(
 
 fn colour_of(mark: ScrollMark) -> Retained<NSColor> {
     match mark {
-        ScrollMark::Prompt => NSColor::secondaryLabelColor(),
-        ScrollMark::Hit => NSColor::systemYellowColor(),
-        ScrollMark::Failed => NSColor::systemRedColor(),
+        ScrollMark::Prompt => paint::text_muted(),
+        ScrollMark::Hit => paint::yellow(),
+        ScrollMark::Failed => paint::red(),
     }
 }
 

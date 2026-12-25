@@ -29,12 +29,13 @@ pub use crate::context_view::cost_text;
 pub use crate::context_view::selftest_probe::{
     Seen as ContextSeen, click as click_context, close as close_context, seen as context_seen,
 };
+pub use crate::measures::{INPUT_INSET, INPUT_WIDTH};
 pub use crate::rewind_actions::selftest_probe::{alerts_seen, answer_alerts};
 pub use crate::selftest_probe::{
     agent_searches, answer_height, answer_text, browser_context, finished_notice_delay, notifications_posted,
     terminal_context,
 };
-pub use crate::tab::{INPUT_INSET, INPUT_WIDTH, SIDE_MARGIN};
+pub use crate::tab::SIDE_MARGIN;
 pub use crate::usage::selftest_probe::inject as inject_usage;
 pub use ide_session::stand_in::{
     set_test_codex, set_test_launch, set_test_opencode, set_test_program as set_test_claude, set_test_register,

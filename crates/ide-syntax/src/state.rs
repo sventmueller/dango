@@ -5,10 +5,12 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use ide_document::{Change, Revision, Text};
-use tree_sitter::{Query, Tree};
+use tree_sitter::Tree;
 
+use crate::colours::Colours;
 use crate::grammar::Grammar;
-use crate::parse::{Answer, Job, input_edit};
+use crate::highlight::Layer;
+use crate::parse::{Answer, Colouring, Job, input_edit};
 use crate::selection::{Growth, grow};
 use crate::structure::Structure;
 
@@ -16,13 +18,13 @@ use crate::structure::Structure;
 /// runs elsewhere and comes back through [`Syntax::take`].
 #[derive(Debug, Default)]
 pub struct Syntax {
-    grammar: Option<Grammar>,
+    pub(crate) grammar: Option<Grammar>,
     /// Raised whenever the grammar or the text start anew, so that an answer to an earlier parse is dropped.
-    generation: u64,
+    pub(crate) generation: u64,
     /// The latest tree and the revision it parsed.
-    tree: Option<(Revision, Tree)>,
+    pub(crate) tree: Option<(Revision, Tree)>,
     /// The edits after the tree's revision, in order.
-    pending: Vec<Change>,
+    pub(crate) pending: Vec<Change>,
     /// The revision a worker parses now.
     asked: Option<Revision>,
     /// The structure and the revision it belongs to.
@@ -30,11 +32,15 @@ pub struct Syntax {
     growth: Growth,
     /// A grammar whose parse failed, which this document no longer tries.
     failed: Option<Grammar>,
-    discarded: Discarded,
+    pub(crate) discarded: Discarded,
     /// Whether the folds of the structure taken last differ from those of the one before.
     folds_moved: bool,
-    /// The grammar's query of text objects, which the first parse compiles and the later ones share.
-    objects: Option<Arc<Query>>,
+    /// The colours of its lines, while they are wanted.
+    pub(crate) colours: Option<Colours>,
+    /// Whether a worker colours lines now, beside any parse.
+    pub(crate) painting: bool,
+    /// The trees of embedded pieces and the revision they parsed.
+    pub(crate) layers: Option<(Revision, Vec<Layer>)>,
 }
 
 /// The trees and structures a [`Syntax`] let go of, to be dropped on a worker: freeing the tree of a large document
@@ -71,7 +77,6 @@ impl Syntax {
         let grammar = grammar.filter(|grammar| self.failed != Some(*grammar));
         if grammar != self.grammar {
             self.grammar = grammar;
-            self.objects = None;
             self.restart();
         }
     }
@@ -88,6 +93,11 @@ impl Syntax {
             self.discarded.structures.push(structure);
         }
         self.growth.clear();
+        self.painting = false;
+        self.forget_layers();
+        if let Some(colours) = self.colours.as_mut() {
+            *colours = Colours::default();
+        }
     }
 
     /// What it let go of since the last call, to drop where it costs the main thread nothing.
@@ -97,6 +107,9 @@ impl Syntax {
 
     pub fn edited(&mut self, change: &Change) {
         self.growth.clear();
+        if let Some(colours) = self.colours.as_mut() {
+            colours.edited(change);
+        }
         if self.grammar.is_some() && (self.tree.is_some() || self.asked.is_some()) {
             self.pending.push(change.clone());
         }
@@ -113,6 +126,12 @@ impl Syntax {
             .tree
             .as_ref()
             .map(|(_, tree)| (tree.clone(), self.pending.iter().map(input_edit).collect()));
+        let layers = self
+            .tree
+            .as_ref()
+            .map(|(parsed, _)| self.layers_of(*parsed))
+            .unwrap_or_default();
+        let colouring = self.colours.is_some().then(|| Colouring::new(layers));
         self.asked = Some(revision);
         Some(Job {
             grammar,
@@ -121,7 +140,7 @@ impl Syntax {
             text: text.clone(),
             old,
             last: self.structure(),
-            objects: self.objects.clone(),
+            colouring,
         })
     }
 
@@ -138,7 +157,6 @@ impl Syntax {
             same_folds,
             same_outline,
             same_objects,
-            objects,
         } = answer;
         let structure = Arc::new(structure);
         if generation != self.generation {
@@ -147,9 +165,6 @@ impl Syntax {
             return false;
         }
         self.asked = None;
-        if self.objects.is_none() {
-            self.objects = objects;
-        }
         let Some(tree) = tree else {
             self.discarded.structures.push(structure);
             self.lost();

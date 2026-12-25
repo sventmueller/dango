@@ -12,7 +12,7 @@ use objc2_foundation::NSSize;
 
 use super::Timeline;
 use crate::cards::{self, Ctx};
-use crate::tab::views::{INPUT_INSET, INPUT_WIDTH};
+use crate::measures::{INPUT_INSET, INPUT_WIDTH};
 use crate::ui;
 use ide_ui_common::util::{activate, main_soon};
 

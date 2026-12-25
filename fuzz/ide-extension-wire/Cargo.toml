@@ -1,0 +1,20 @@
+[package]
+name = "ide-extension-wire-fuzz"
+description = "Fuzz targets of ide-extension-wire; `cargo xtask fuzz` runs them with the nightly cargo-fuzz needs"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.10"
+ide-extension-wire = { path = "../../crates/ide-extension-wire" }
+serde = "1"
+
+[[bin]]
+name = "extension_messages"
+path = "fuzz_targets/extension_messages.rs"
+test = false
+doc = false
+bench = false

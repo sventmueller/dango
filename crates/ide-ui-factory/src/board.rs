@@ -8,6 +8,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 
 use ide_factory::OrderId;
 use ide_factory::station::Station;
+use ide_ui_common::paint;
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{guarded, ns};
 use ide_ui_common::workspace_host::{AgentStatus, TabDecor, TabId};
@@ -15,8 +16,8 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSStackView, NSTableColumn,
-    NSTableView, NSTextField, NSView,
+    NSAccessibility, NSButton, NSControlStateValueOff, NSControlStateValueOn, NSStackView, NSTableColumn, NSTableView,
+    NSTextField, NSView,
 };
 use objc2_foundation::{NSArray, NSObjectProtocol, NSSortDescriptor};
 use splat_i18n::{t, tf};
@@ -198,7 +199,7 @@ impl BoardTab {
             item.setWidth(if key == "title" { 220.0 } else { 120.0 });
             table.addTableColumn(&item);
         }
-        table.setUsesAlternatingRowBackgroundColors(true);
+        table.setUsesAlternatingRowBackgroundColors(ide_ui_common::theme::current().is_none());
         table.setAllowsColumnReordering(false);
         table.setAccessibilityLabel(Some(&ns(t("Aufträge"))));
         let (sort, ascending) = self.ivars().view.borrow().sorting();
@@ -209,6 +210,7 @@ impl BoardTab {
         let scroll = objc2_app_kit::NSScrollView::new(mtm);
         scroll.setHasVerticalScroller(true);
         scroll.setDocumentView(Some(&table));
+        ide_ui_common::ground::boxed(&scroll);
         scroll.setBorderType(objc2_app_kit::NSBorderType::BezelBorder);
         scroll
             .heightAnchor()
@@ -492,7 +494,7 @@ impl BoardTab {
             if index > 0 {
                 let chevron = objc2_app_kit::NSImageView::new(mtm);
                 chevron.setImage(ide_ui_common::util::symbol("chevron.forward", "").as_deref());
-                chevron.setContentTintColor(Some(&NSColor::tertiaryLabelColor()));
+                chevron.setContentTintColor(Some(&paint::text_faint()));
                 chevron.setAccessibilityElement(false);
                 ui.strip.addArrangedSubview(&chevron);
             }
@@ -550,7 +552,7 @@ fn intro(mtm: MainThreadMarker, me: &AnyObject) -> Retained<NSStackView> {
     for (number, (symbol, title, sentence)) in crate::model::words::steps().into_iter().enumerate() {
         let image = objc2_app_kit::NSImageView::new(mtm);
         image.setImage(ide_ui_common::util::symbol(symbol, title).as_deref());
-        image.setContentTintColor(Some(&NSColor::controlAccentColor()));
+        image.setContentTintColor(Some(&paint::accent()));
         image.setAccessibilityElement(false);
         let words = ui::column(mtm, space::XXS);
         words.addArrangedSubview(&ui::subheading(mtm, &format!("{}. {title}", number + 1)));

@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use ide_snippets::syntax::{self, Snippet};
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CompletionContext, CompletionItem, CompletionResponse,
     CompletionTextEdit, Diagnostic, DocumentChanges, DocumentDiagnosticReport, DocumentDiagnosticReportKind,
@@ -18,7 +19,6 @@ use crate::capabilities;
 use crate::error::Error;
 use crate::semantic::{self, Legend, SemanticTokens};
 use crate::server::{Server, Ticket};
-use crate::snippet::{self, Snippet};
 use crate::state::{Event, Mapper, State, Status};
 use crate::uri;
 
@@ -70,9 +70,9 @@ pub fn insertion(item: &CompletionItem) -> Insertion {
         None => (item.insert_text.as_deref().unwrap_or(&item.label), None, None),
     };
     let snippet = if item.insert_text_format == Some(InsertTextFormat::SNIPPET) {
-        snippet::parse(text)
+        syntax::parse(text)
     } else {
-        snippet::literal(text)
+        syntax::literal(text)
     };
     Insertion {
         snippet,
@@ -807,12 +807,12 @@ mod tests {
             "len($1)",
             "plain text keeps dollar signs"
         );
-        assert_eq!(insertion(&plain).snippet.tabstops[0].spans, [snippet::Span::new(7, 7)]);
+        assert_eq!(insertion(&plain).snippet.tabstops[0].spans, [syntax::Span::new(7, 7)]);
         let label = CompletionItem {
             label: "x😀".into(),
             ..CompletionItem::default()
         };
-        assert_eq!(insertion(&label).snippet.tabstops[0].spans, [snippet::Span::new(3, 3)]);
+        assert_eq!(insertion(&label).snippet.tabstops[0].spans, [syntax::Span::new(3, 3)]);
     }
 
     #[test]

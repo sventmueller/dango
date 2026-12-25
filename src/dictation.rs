@@ -94,7 +94,7 @@ pub(crate) fn secrets() -> Arc<dyn Secrets> {
     let store: Arc<dyn ide_secrets::SecretStore> = if selftest() {
         Arc::new(Memory::default())
     } else {
-        Arc::new(Keychain::of_app())
+        ide_secrets::debug_store().unwrap_or_else(|| Arc::new(Keychain::of_app()))
     };
     Arc::new(Keys(Bounded::new(store)))
 }

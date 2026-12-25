@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use ide_test::board::{Board, Node, Row};
 use ide_test::{DebugTarget, Scope, State, TestId, Tool};
+use ide_ui_common::paint;
 use ide_ui_common::panel::{Fold, KeyedTree, Nesting, PanelFolder, TreeOwner};
 use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::ui_size;
@@ -495,11 +496,11 @@ fn action(command: RowCommand) -> objc2::runtime::Sel {
 /// The symbol and its description for `state`; the shapes differ, so the state reads without colour (E101).
 pub fn state_symbol(state: State) -> (&'static str, &'static str, Retained<NSColor>) {
     match state {
-        State::NotRun => ("circle", t("Nicht gelaufen"), NSColor::tertiaryLabelColor()),
-        State::Running => ("clock", t("Läuft"), NSColor::systemBlueColor()),
-        State::Passed => ("checkmark.circle.fill", t("Bestanden"), NSColor::systemGreenColor()),
-        State::Failed => ("xmark.octagon.fill", t("Fehlgeschlagen"), NSColor::systemRedColor()),
-        State::Skipped => ("minus.circle", t("Übersprungen"), NSColor::secondaryLabelColor()),
+        State::NotRun => ("circle", t("Nicht gelaufen"), paint::text_faint()),
+        State::Running => ("clock", t("Läuft"), paint::blue()),
+        State::Passed => ("checkmark.circle.fill", t("Bestanden"), paint::green()),
+        State::Failed => ("xmark.octagon.fill", t("Fehlgeschlagen"), paint::red()),
+        State::Skipped => ("minus.circle", t("Übersprungen"), paint::text_muted()),
     }
 }
 

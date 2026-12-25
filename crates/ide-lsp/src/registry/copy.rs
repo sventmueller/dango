@@ -3,19 +3,25 @@
 //! project, and start with what keeps them from running the project's programs: rust-analyzer without build scripts,
 //! proc macros and checks, its toolchain named by absolute paths and found in a neutral folder, as `rustup` in the
 //! project would follow its `rust-toolchain.toml`; gopls without cgo and without fetching the toolchain `go.mod`
-//! names; vtsls with TypeScript's own compiler and no plugins. ESLint, Python, the user's own servers and every server
-//! found elsewhere stay off. The servers check for the system there, Linux unless the connection said otherwise, and
+//! names; vtsls with TypeScript's own compiler and no plugins. Which servers may run there at all is a list written out
+//! below (E553); every server found elsewhere stays off. The servers check for the system there, Linux unless the connection said otherwise, and
 //! keep what they build outside the copy.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::{HELPER_TIMEOUT, Install, NotFound, Registry, Source, VTSLS, node_bin, tools_bin};
+use ide_process::tool;
+use ide_tools::Tool;
+
+use super::{NotFound, Registry, Source};
+use crate::choices::merge;
+use crate::install::Install;
+use crate::installed;
 use crate::language::Language;
+use crate::rust_toolchain::toolchain;
 use crate::state::ServerConfig;
-use ide_process::Supervisor;
-use ide_process::tool::{self, Helper};
+use crate::toolchain::set;
 
 /// A remote workspace's copy on this Mac, as its language servers see it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,92 +64,37 @@ impl InCopy {
     }
 }
 
-/// Whether the server of `language` may run on a copy at all: rust-analyzer, gopls, vtsls and the servers the app
-/// installs with npm. Python's servers stay off, as they run the interpreter of the project's environment to find
-/// its packages.
+/// Whether the server of `language` may run on a copy at all (E553). A server is on the list once its trap in the tests
+/// stayed empty: it runs no program and loads no code the project names. Python's servers are not, as they run the
+/// interpreter of the project's environment to find its packages.
 pub fn runs_in_copy(language: &Language) -> bool {
     match language {
-        Language::Rust | Language::Go | Language::TypeScript => true,
-        Language::Python | Language::Eslint | Language::Custom(_) => false,
-        other => other.common().is_some_and(|common| common.npm.is_some()),
+        Language::Rust
+        | Language::Go
+        | Language::TypeScript
+        | Language::Shell
+        | Language::Yaml
+        | Language::Json
+        | Language::Css
+        | Language::Html
+        | Language::Php
+        | Language::Emmet
+        | Language::Toml
+        | Language::Markdown => true,
+        Language::Python
+        | Language::C
+        | Language::Swift
+        | Language::Lua
+        | Language::Ruby
+        | Language::CSharp
+        | Language::Java
+        | Language::Eslint
+        | Language::Ruff
+        | Language::Oxlint
+        | Language::Oxfmt
+        | Language::Custom(_)
+        | Language::Packaged(_) => false,
     }
-}
-
-/// The Rust toolchain of the login shell, as `rustc` names it in a neutral folder.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Toolchain {
-    pub(crate) sysroot: PathBuf,
-    pub(crate) rustc: PathBuf,
-    pub(crate) cargo: PathBuf,
-    /// Such as `1.100.1`, or `1.101.0-nightly`.
-    pub(crate) release: String,
-}
-
-impl Toolchain {
-    /// The source of the standard library: the toolchain's own `rust-src`, else the one the app installed for its
-    /// release.
-    pub(crate) fn src(&self, tools: &Path) -> Option<PathBuf> {
-        [
-            self.sysroot.join("lib/rustlib/src/rust/library"),
-            rust_src(tools, &self.release),
-        ]
-        .into_iter()
-        .find(|dir| dir.is_dir())
-    }
-
-    /// Whether static.rust-lang.org has its `rust-src` by release number alone, as for a stable release.
-    pub(crate) fn stable(&self) -> bool {
-        !self.release.is_empty() && self.release.chars().all(|c| c.is_ascii_digit() || c == '.')
-    }
-}
-
-/// Where the app keeps the standard library's source for the Rust `release` in the tools folder `tools`.
-pub(crate) fn rust_src(tools: &Path, release: &str) -> PathBuf {
-    tools
-        .join("rust-src")
-        .join(release)
-        .join("rust-src/lib/rustlib/src/rust/library")
-}
-
-/// The toolchain `rustup`, or else the `rustc` on the PATH of `env`, names when asked in `neutral`, a folder no
-/// project configures; every program of it by absolute path.
-pub(crate) fn toolchain(supervisor: &Supervisor, env: &[(String, String)], neutral: &Path) -> Option<Toolchain> {
-    let job = Helper {
-        supervisor,
-        env,
-        timeout: HELPER_TIMEOUT,
-        cancel: None,
-    };
-    let ask = |program: &Path, args: &[&str]| {
-        job.run(program, args, neutral, &mut |_| {})
-            .ok()
-            .filter(tool::Output::succeeded)
-            .map(|output| output.stdout)
-    };
-    let path = tool::var(env, "PATH");
-    let home = tool::var(env, "HOME").map_or_else(ide_core::paths::home, PathBuf::from);
-    let rustup = tool::which("rustup", path).or_else(|| {
-        let candidate = home.join(".cargo/bin/rustup");
-        tool::is_executable(&candidate).then_some(candidate)
-    });
-    let rustc = rustup
-        .and_then(|rustup| ask(&rustup, &["which", "rustc"]))
-        .map(|out| PathBuf::from(out.trim()))
-        .filter(|rustc| tool::is_executable(rustc))
-        .or_else(|| tool::which("rustc", path))?;
-    let sysroot = PathBuf::from(ask(&rustc, &["--print", "sysroot"])?.trim());
-    let release = ask(&rustc, &["-vV"])?
-        .lines()
-        .find_map(|line| line.strip_prefix("release: "))?
-        .trim()
-        .to_string();
-    let own = |name: &str| Some(sysroot.join("bin").join(name)).filter(|p| tool::is_executable(p));
-    Some(Toolchain {
-        rustc: own("rustc").unwrap_or(rustc),
-        cargo: own("cargo")?,
-        sysroot,
-        release,
-    })
 }
 
 /// `env` for a program on a copy: its PATH without relative folders or folders in the copy.
@@ -162,24 +113,6 @@ fn copy_env(env: &[(String, String)], copy: &InCopy) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Sets `key` to `value` in `env`, in place of any value it had.
-fn set(env: &mut Vec<(String, String)>, key: &str, value: impl Into<String>) {
-    env.retain(|(k, _)| k != key);
-    env.push((key.to_string(), value.into()));
-}
-
-/// Merges `extra` into the object `into`, key by key and deep.
-fn merge(into: &mut Value, extra: Value) {
-    match (into, extra) {
-        (Value::Object(into), Value::Object(extra)) => {
-            for (key, value) in extra {
-                merge(into.entry(key).or_insert(Value::Null), value);
-            }
-        }
-        (into, extra) => *into = extra,
-    }
-}
-
 impl Registry {
     /// How the server for `language` starts in `root` of the remote workspace's copy `copy`, or why it does not; its
     /// program always lies in the tools folder, and the caller lets just that through the copy's fence (E215). Blocks
@@ -196,7 +129,7 @@ impl Registry {
             Language::Rust => self.rust_in_copy(root, copy, &env),
             Language::Go => self.gopls_in_copy(root, copy, &env),
             Language::TypeScript => self.vtsls_in_copy(root, &env),
-            other => self.npm_in_copy(other, root, &env),
+            other => self.common_in_copy(other, root, &env),
         }
     }
 
@@ -207,14 +140,8 @@ impl Registry {
     }
 
     fn rust_in_copy(&self, root: &Path, copy: &InCopy, env: &[(String, String)]) -> Result<ServerConfig, NotFound> {
-        let program = tools_bin(&self.tools, "rust-analyzer");
-        if !tool::is_executable(&program) {
-            return Err(NotFound::new(
-                &Language::Rust,
-                "rust-analyzer",
-                Some(Install::RustAnalyzer),
-            ));
-        }
+        let program = installed::installed_program(&self.tools, Tool::RustAnalyzer)
+            .ok_or_else(|| NotFound::tool(&Language::Rust, "rust-analyzer", Tool::RustAnalyzer))?;
         let Some(toolchain) = self
             .neutral()
             .and_then(|neutral| toolchain(&self.supervisor, env, &neutral))
@@ -278,13 +205,13 @@ impl Registry {
     }
 
     fn gopls_in_copy(&self, root: &Path, copy: &InCopy, env: &[(String, String)]) -> Result<ServerConfig, NotFound> {
-        let program = tools_bin(&self.tools, "gopls");
-        if !tool::is_executable(&program) {
-            return Err(NotFound {
-                missing: tool::which("go", tool::var(env, "PATH")).is_none().then_some("go"),
-                ..NotFound::new(&Language::Go, "gopls", Some(Install::Gopls))
+        let Some(program) = installed::installed_program(&self.tools, Tool::Gopls) else {
+            let missing = NotFound::tool(&Language::Go, "gopls", Tool::Gopls);
+            return Err(match tool::which("go", tool::var(env, "PATH")) {
+                Some(_) => missing,
+                None => missing.without("go"),
             });
-        }
+        };
         let launch = Registry::launch(Language::Go, program, &[], Source::Tools);
         let mut config = self.config_in(&launch, root, env.to_vec());
         // `GOTOOLCHAIN=local` keeps go from fetching and running the toolchain `go.mod` names; without cgo no C
@@ -321,17 +248,11 @@ impl Registry {
     }
 
     fn vtsls_in_copy(&self, root: &Path, env: &[(String, String)]) -> Result<ServerConfig, NotFound> {
-        let not_found = NotFound::new(&Language::TypeScript, "vtsls", Some(VTSLS));
+        let missing = NotFound::tool(&Language::TypeScript, "vtsls", Tool::Vtsls);
         if self.node.find(env).is_none() {
-            return Err(NotFound {
-                missing: Some("node"),
-                ..not_found
-            });
+            return Err(missing.without("node"));
         }
-        let program = node_bin(&self.tools, "vtsls");
-        if !tool::is_executable(&program) {
-            return Err(not_found);
-        }
+        let program = installed::installed_program(&self.tools, Tool::Vtsls).ok_or(missing)?;
         let launch = Registry::launch(Language::TypeScript, program, &["--stdio"], Source::Tools);
         let mut config = self.config_in(&launch, root, self.node.env(env));
         // The compiler vtsls brings, never the project's, and no plugin a `tsconfig.json` names; type acquisition
@@ -352,36 +273,24 @@ impl Registry {
         Ok(config)
     }
 
-    fn npm_in_copy(
+    /// The server of a common language, which needs nothing kept from it.
+    fn common_in_copy(
         &self,
         language: &Language,
         root: &Path,
         env: &[(String, String)],
     ) -> Result<ServerConfig, NotFound> {
-        let Some(common) = language.common() else {
+        let (Some(common), Some(tool)) = (language.common(), language.tool()) else {
             return Err(NotFound::new(language, language.name(), None));
         };
-        let (first, _) = common.programs[0];
-        let install = common.npm.map(|package| Install::Npm {
-            package,
-            program: first,
-        });
-        if self.node.find(env).is_none() {
-            return Err(NotFound {
-                missing: Some("node"),
-                ..NotFound::new(language, first, install)
-            });
+        let (name, args) = common.programs[0];
+        let missing = NotFound::tool(language, name, tool);
+        if tool.runs_on_node() && self.node.find(env).is_none() {
+            return Err(missing.without("node"));
         }
-        let found = common
-            .programs
-            .iter()
-            .map(|(name, args)| (node_bin(&self.tools, name), *args))
-            .find(|(program, _)| tool::is_executable(program));
-        let Some((program, args)) = found else {
-            return Err(NotFound::new(language, first, install));
-        };
+        let program = installed::program(&self.tools, tool, None, Some(name)).ok_or(missing)?;
         let launch = Registry::launch(language.clone(), program, args, Source::Tools);
-        Ok(self.config_in(&launch, root, self.node.env(env)))
+        Ok(self.config_in(&launch, root, env.to_vec()))
     }
 }
 

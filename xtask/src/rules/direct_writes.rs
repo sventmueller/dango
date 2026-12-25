@@ -124,9 +124,29 @@ const ALLOWED: &[Allowed] = &[
         "into a folder made anew for each freeze",
     ),
     (
-        "crates/ide-lsp/src/install.rs",
+        "crates/ide-lsp/src/install/archive.rs",
         "gunzip",
         "a scratch file, moved to its place once it is whole",
+    ),
+    (
+        "crates/ide-lsp/src/install/built.rs",
+        "nuget",
+        "a scratch folder made anew for each installation",
+    ),
+    (
+        "crates/ide-lsp/src/install/node.rs",
+        "npm",
+        "into the installation's new folder, which gets its name once it is whole",
+    ),
+    (
+        "crates/ide-lsp/src/installed.rs",
+        "note_size",
+        "into the installation's new folder, which gets its name once it is whole",
+    ),
+    (
+        "crates/ide-lsp/src/toolchain.rs",
+        "write_gemfile",
+        "into the installation's new folder, which gets its name once it is whole",
     ),
     (
         "crates/ide-mirror/src/copy.rs",

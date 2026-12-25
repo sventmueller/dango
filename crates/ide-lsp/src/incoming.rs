@@ -20,6 +20,9 @@ const METHOD_NOT_FOUND: i64 = -32601;
 /// JSON-RPC's code for parameters of the wrong shape.
 const INVALID_PARAMS: i64 = -32602;
 
+/// The notification with which Vue's server asks TypeScript's, which it reaches only through the client.
+pub const TSSERVER_REQUEST: &str = "tsserver/request";
+
 pub(crate) fn notification(inner: &Arc<Inner>, method: &str, params: Value) {
     match method {
         "textDocument/publishDiagnostics" => {
@@ -62,6 +65,10 @@ pub(crate) fn notification(inner: &Arc<Inner>, method: &str, params: Value) {
                 inner.emit(Event::Message { level: typ, message });
             }
         }
+        TSSERVER_REQUEST => inner.emit(Event::Notice {
+            method: method.to_string(),
+            params,
+        }),
         _ => {}
     }
 }

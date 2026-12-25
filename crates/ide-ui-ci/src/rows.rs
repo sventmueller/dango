@@ -4,6 +4,7 @@
 pub(crate) mod rules;
 
 use ide_ci::{Item, State};
+use ide_ui_common::paint;
 use ide_ui_common::style::{BODY, small_system, space};
 use ide_ui_common::ui_size::{self, Aspect};
 use objc2::MainThreadMarker;
@@ -78,11 +79,11 @@ pub(crate) fn texts(state: &PanelState, key: &Key) -> Option<Texts> {
 /// The colour of `state`, which its symbol and word say too.
 pub(crate) fn color(state: State) -> Retained<NSColor> {
     match state {
-        State::Success => NSColor::systemGreenColor(),
-        State::Failed => NSColor::systemRedColor(),
-        State::Running => NSColor::systemOrangeColor(),
-        State::Queued | State::Manual => NSColor::systemBlueColor(),
-        State::Cancelled | State::Skipped | State::Neutral => NSColor::secondaryLabelColor(),
+        State::Success => paint::green(),
+        State::Failed => paint::red(),
+        State::Running => paint::orange(),
+        State::Queued | State::Manual => paint::blue(),
+        State::Cancelled | State::Skipped | State::Neutral => paint::text_muted(),
     }
 }
 
@@ -139,9 +140,9 @@ fn item_texts(item: &Item, change: bool, pulls: bool) -> Texts {
         "smallcircle.filled.circle"
     };
     let color = if item.draft {
-        NSColor::secondaryLabelColor()
+        paint::text_muted()
     } else {
-        NSColor::systemGreenColor()
+        paint::green()
     };
     Texts {
         symbol,
@@ -179,7 +180,7 @@ pub(crate) fn styled_cell(mtm: MainThreadMarker, texts: &Texts) -> Retained<NSVi
     if let Some(detail) = &texts.detail {
         let second = label(mtm, detail);
         ui_size::set_font(&second, &small_system());
-        second.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        second.setTextColor(Some(&paint::text_muted()));
         second.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
         second.setContentCompressionResistancePriority_forOrientation(250.0, NSLayoutConstraintOrientation::Horizontal);
         second.setIdentifier(Some(&ns(DETAIL)));
@@ -205,7 +206,7 @@ pub(crate) fn styled_cell(mtm: MainThreadMarker, texts: &Texts) -> Retained<NSVi
                 ide_ui_common::constant!(objc2_app_kit::NSFontWeightRegular),
             ),
         );
-        end.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        end.setTextColor(Some(&paint::text_muted()));
         end.setContentCompressionResistancePriority_forOrientation(1000.0, NSLayoutConstraintOrientation::Horizontal);
         end.setIdentifier(Some(&ns(VALUE)));
         cell.addSubview(&end);

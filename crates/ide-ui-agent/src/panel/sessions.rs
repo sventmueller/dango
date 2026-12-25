@@ -13,8 +13,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSColor, NSControlTextEditingDelegate, NSMenu, NSMenuDelegate, NSOutlineView, NSTableColumn, NSTableViewStyle,
-    NSView,
+    NSControlTextEditingDelegate, NSMenu, NSMenuDelegate, NSOutlineView, NSTableColumn, NSTableViewStyle, NSView,
 };
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
@@ -23,6 +22,7 @@ use super::rows::{self, Look};
 use super::{AgentPanel, PanelOwner};
 use crate::AgentKey;
 use crate::Resume;
+use ide_ui_common::paint;
 use ide_ui_common::panel::{Fold, KeyedTree, TreeOwner, tree_rows};
 use ide_ui_common::source::OutlineSource;
 use ide_ui_common::util::{guarded, item, ns, set_action, set_target};
@@ -403,9 +403,7 @@ impl Source {
                 title: shown.title,
                 dim: shown.dim,
                 detail: &crate::short_age(shown.when),
-                badge: shown
-                    .bookmarked
-                    .then(|| ("bookmark.fill", NSColor::controlAccentColor())),
+                badge: shown.bookmarked.then(|| ("bookmark.fill", paint::accent())),
             },
         )
     }

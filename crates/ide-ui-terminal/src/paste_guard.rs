@@ -10,6 +10,7 @@ use splat_i18n::{t, tf};
 
 use crate::held::process::Process;
 use crate::view::TerminalView;
+use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, ns};
 
 /// How many lines of the text the sheet shows, and how many characters of each.
@@ -104,7 +105,7 @@ fn preview_view(mtm: objc2::MainThreadMarker, text: &str) -> Retained<objc2_app_
         objc2_app_kit::NSFont::smallSystemFontSize(),
         0.0,
     )));
-    label.setTextColor(Some(&objc2_app_kit::NSColor::secondaryLabelColor()));
+    label.setTextColor(Some(&paint::text_muted()));
     label.setSelectable(true);
     label.sizeToFit();
     Retained::into_super(Retained::into_super(label))

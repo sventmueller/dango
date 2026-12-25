@@ -240,6 +240,21 @@ fn a_long_thread_keeps_its_newest_lines() {
 }
 
 #[test]
+fn a_newest_line_stays_whole_while_older_ones_can_go() {
+    let whole = ThreadView {
+        session: "s".into(),
+        lines: (0..20).map(|n| line(n, &"x".repeat(100))).collect(),
+        ..ThreadView::default()
+    };
+    for bytes in 1_000..1_400 {
+        let mut view = whole.clone();
+        assert!(fit(&mut view, bytes).len() <= bytes);
+        assert!(view.trimmed);
+        assert!(view.lines.iter().all(|line| line.text.len() == 100), "{bytes}");
+    }
+}
+
+#[test]
 fn a_newest_line_too_large_on_its_own_keeps_its_end() {
     let mut view = ThreadView {
         session: "s".into(),

@@ -11,13 +11,14 @@ use std::path::Path;
 use ide_core::explain::Explained;
 use ide_factory::event::PromptKind;
 use ide_factory::workflow::WORKFLOW_FILE;
+use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, ns, set_action};
 use ide_ui_common::workspace_host::Files;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBackingStoreType, NSBox, NSBoxType, NSColor, NSControl, NSLayoutConstraintOrientation, NSMenuItem, NSPopUpButton,
+    NSBackingStoreType, NSBox, NSBoxType, NSControl, NSLayoutConstraintOrientation, NSMenuItem, NSPopUpButton,
     NSProgressIndicator, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView, NSWindow,
     NSWindowStyleMask,
 };
@@ -231,7 +232,7 @@ impl ProjectSheet {
             header.addArrangedSubview(&ui::note(mtm, note, CONTENT));
         }
         let problems = ui::note(mtm, "", CONTENT);
-        problems.setTextColor(Some(&NSColor::systemRedColor()));
+        problems.setTextColor(Some(&paint::red()));
         problems.setHidden(true);
         header.addArrangedSubview(&problems);
         (header, problems)

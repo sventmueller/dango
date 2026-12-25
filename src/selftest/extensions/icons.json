@@ -1,0 +1,13 @@
+{
+  "name": "Signal Icons",
+  "author": "self-test",
+  "themes": [
+    {
+      "name": "Signal Icons",
+      "appearance": "dark",
+      "directory_icons": { "collapsed": "./icons/folder.svg", "expanded": "./icons/folder.svg" },
+      "file_suffixes": { "rs": "rust" },
+      "file_icons": { "rust": { "path": "./icons/rust.svg" }, "default": { "path": "./icons/file.svg" } }
+    }
+  ]
+}

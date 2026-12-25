@@ -66,7 +66,7 @@ fn ranges_follow_edits_before_and_after_them_and_note_edits_inside() {
 fn painted(range: Range<usize>) -> Painted {
     Painted {
         range,
-        token: Token::Url,
+        token: Code::Type,
     }
 }
 
@@ -162,7 +162,7 @@ fn new_tokens_repaint_only_the_stretch_on_screen_whose_colours_changed() {
     let old: Vec<Painted> = [0..2, 4..6, 8..10, 12..14, 30..32].into_iter().map(painted).collect();
     assert_eq!(changed_within(&old, &old, &(0..20)), None);
     let mut new = old.clone();
-    new[2].token = Token::Math;
+    new[2].token = Code::Function;
     assert_eq!(changed_within(&old, &new, &(0..20)), Some(8..10));
     new.insert(3, painted(11..12));
     assert_eq!(changed_within(&old, &new, &(0..20)), Some(8..12));
@@ -174,15 +174,15 @@ fn new_tokens_repaint_only_the_stretch_on_screen_whose_colours_changed() {
 
 #[test]
 fn token_types_map_to_the_palette_where_the_lexer_cannot_tell() {
-    assert_eq!(token_of("struct", true), Some(Token::Url));
-    assert_eq!(token_of("function", true), Some(Token::Math));
-    assert_eq!(token_of("variable", true), None);
+    assert_eq!(token_of("struct", true), Some(Code::Type));
+    assert_eq!(token_of("function", true), Some(Code::Function));
+    assert_eq!(token_of("variable", true), Some(Code::Variable));
     assert_eq!(token_of("keyword", true), None);
     assert_eq!(
         token_of("keyword", false),
-        Some(Token::Keyword),
+        Some(Code::Keyword),
         "a language the lexer does not know"
     );
-    assert_eq!(token_of("string", false), Some(Token::String));
-    assert_eq!(token_of("variable", false), None);
+    assert_eq!(token_of("string", false), Some(Code::String));
+    assert_eq!(token_of("variable", false), Some(Code::Variable));
 }

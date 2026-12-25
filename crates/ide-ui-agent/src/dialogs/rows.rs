@@ -14,6 +14,7 @@ use crate::dialog::lines::HEADING;
 pub(crate) use crate::dialog::lines::{TEXT_WIDTH, text, waiting};
 use crate::tab::AgentTab;
 use crate::ui;
+use ide_ui_common::paint;
 
 /// The width of the name column of name-and-value rows.
 const NAME_WIDTH: f64 = 150.0;
@@ -32,7 +33,7 @@ pub(crate) fn section(mtm: MainThreadMarker, title: &str) -> Retained<NSView> {
 pub(crate) fn heading(mtm: MainThreadMarker, title: &str) -> Retained<NSView> {
     set_apart(
         mtm,
-        &ui::label(mtm, title, &crate::style::bold(12.0), &NSColor::secondaryLabelColor()),
+        &ui::label(mtm, title, &crate::style::bold(12.0), &paint::text_muted()),
     )
 }
 
@@ -57,7 +58,7 @@ pub(crate) fn pair(mtm: MainThreadMarker, name: Option<&str>, value: &str) -> Re
         mtm,
         value,
         &crate::style::body(),
-        &NSColor::labelColor(),
+        &paint::text(),
         TEXT_WIDTH - NAME_WIDTH,
     );
     let Some(name) = name else {
@@ -69,20 +70,14 @@ pub(crate) fn pair(mtm: MainThreadMarker, name: Option<&str>, value: &str) -> Re
 
 /// The name of a name-and-value row, wrapping in its column rather than cut short.
 fn name_label(mtm: MainThreadMarker, name: &str) -> Retained<NSTextField> {
-    let view = ui::wrapping(
-        mtm,
-        name,
-        &crate::style::body(),
-        &NSColor::secondaryLabelColor(),
-        NAME_WIDTH,
-    );
+    let view = ui::wrapping(mtm, name, &crate::style::body(), &paint::text_muted(), NAME_WIDTH);
     ui::fixed_width(&view, NAME_WIDTH);
     view
 }
 
 /// An agent's answer, its Markdown rendered.
 pub(crate) fn answer(mtm: MainThreadMarker, markdown: &str) -> Retained<NSView> {
-    let view = ui::wrapping(mtm, "", &crate::style::body(), &NSColor::labelColor(), TEXT_WIDTH);
+    let view = ui::wrapping(mtm, "", &crate::style::body(), &paint::text(), TEXT_WIDTH);
     let tone = crate::markdown::Tone::Primary;
     view.setAttributedStringValue(&crate::markdown::render(mtm, markdown, crate::style::BODY, tone));
     crate::ui::view(&view)
@@ -319,18 +314,9 @@ fn texts(
     } else {
         crate::style::body()
     };
-    let mut views = vec![limited(
-        ui::wrapping(mtm, title, &font, &NSColor::labelColor(), width),
-        title,
-    )];
+    let mut views = vec![limited(ui::wrapping(mtm, title, &font, &paint::text(), width), title)];
     for detail in details.iter().filter(|d| !d.is_empty()) {
-        let line = ui::wrapping(
-            mtm,
-            detail,
-            &crate::style::small(),
-            &NSColor::secondaryLabelColor(),
-            width,
-        );
+        let line = ui::wrapping(mtm, detail, &crate::style::small(), &paint::text_muted(), width);
         views.push(limited(line, detail));
     }
     let refs: Vec<&NSView> = views.iter().map(|v| &**v).collect();

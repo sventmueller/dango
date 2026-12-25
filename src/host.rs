@@ -46,6 +46,7 @@ pub(crate) fn install(back: crate::window::Back) {
     workbench::install(host);
     ide_ui_debug::install(host);
     ide_ui_export::install(host);
+    ide_ui_extensions::install(host);
     ide_ui_git::install(host);
     ide_ui_activity::install(host);
     ide_ui_agent::install(host);
@@ -804,10 +805,6 @@ impl ide_ui_lsp::AppearanceHost for AppHost {
     fn code_font(&self, size: f64) -> Retained<objc2_app_kit::NSFont> {
         crate::editor::code_font(size)
     }
-
-    fn palette_color(&self, token: splat_markdown::highlight::Token) -> Retained<objc2_app_kit::NSColor> {
-        crate::editor::palette_color(token)
-    }
 }
 
 impl ide_ui_lsp::CopyHost for AppHost {
@@ -822,6 +819,10 @@ impl ide_ui_lsp::CopyHost for AppHost {
             system: platform.as_ref().map(|platform| platform.system.clone()),
             machine: platform.map(|platform| platform.machine),
         })
+    }
+
+    fn is_copy(&self, folder: &Path) -> bool {
+        ide_remote::registry::bin_for(folder).is_some()
     }
 
     fn prettier_there(&self, root: &Path) -> Option<std::sync::Arc<dyn ide_ui_lsp::FormatThere>> {
@@ -840,8 +841,30 @@ impl ide_ui_lsp::Host for AppHost {
         }
     }
 
+    fn license_dialog(&self) -> Option<ide_ui_lsp::LicenseDialog> {
+        Some(|_, tool| MainThreadMarker::new().is_some_and(|mtm| ide_ui_settings::ask_license(mtm, tool)))
+    }
+
+    fn tools_changed(&self) {
+        ide_ui_settings::tools_changed(self.context().settings());
+    }
+
+    fn extensions_changed(&self) {
+        ide_ui_extensions::changed();
+    }
+
     fn is_trusted(&self, folder: &Path) -> bool {
         crate::trust::is_trusted_from(self.back(), folder)
+    }
+
+    fn secrets(&self) -> Option<std::sync::Arc<dyn ide_secrets::SecretStore>> {
+        Some(self.context().secrets().store())
+    }
+
+    fn show_tools_page(&self) {
+        if let Some(mtm) = MainThreadMarker::new() {
+            ide_ui_settings::show_languages(self.context().settings(), mtm);
+        }
     }
 
     fn defer(&self, key: ide_ui_common::defer::Key, job: Box<dyn FnOnce()>) {

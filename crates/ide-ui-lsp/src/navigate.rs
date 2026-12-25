@@ -2,13 +2,14 @@
 //! the uses of a symbol in a list, to a symbol of the file through a menu at the cursor, and from problem to problem.
 
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use ide_core::LockIgnoringPoison;
 
-use ide_lsp::lsp_types::{DocumentSymbol, Location, Range as LspRange, SymbolKind};
-use ide_lsp::offsets as text;
+use ide_lsp::lsp_types::{DocumentSymbol, Location, Position, Range as LspRange, SymbolKind, Uri};
+use ide_lsp::{Server, offsets as text};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -25,7 +26,7 @@ use crate::held::marks::Severity;
 use crate::held::navigation::Entry;
 use crate::held::search::{Asked, Ended, Ending, Now, SearchId};
 use crate::host as editor;
-use crate::servers::server_of;
+use crate::servers::{server_offering, servers_in_turn};
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{activate, guarded, item, label, main_soon, ns, set_action};
 use ide_ui_common::workspace_host::{Files, Workspace, WorkspaceId};
@@ -97,7 +98,7 @@ pub(super) fn offered(state: &LspState, view: &dyn Editor, action: objc2::runtim
         None if action == sel!(ideTypeHierarchy:) => ("typeHierarchyProvider", "textDocument/prepareTypeHierarchy"),
         None => return None,
     };
-    Some(server_of(state, view).is_some_and(|(server, _)| server.offers(capability, method)))
+    Some(server_offering(state, view, capability, method).is_some_and(|(server, _)| server.offers(capability, method)))
 }
 
 /// Goes to where `goto` leads from the symbol at the cursor.
@@ -107,19 +108,39 @@ pub fn go_to(view: &dyn Editor, goto: Goto) {
 
 /// Goes to where `goto` leads from the symbol at UTF-16 offset `index`, or lists the places when there are several.
 fn go_to_at(state: &LspState, view: &dyn Editor, index: usize, goto: Goto) {
-    let Some((server, uri)) = server_of(state, view) else {
-        return;
-    };
+    let (capability, method) = goto.capability();
+    let servers = servers_in_turn(state, view, capability, method);
     let Some(position) = text::position(view.document().text(), index) else {
         return;
     };
-    let (id, serial) = begin(state, view);
+    if !servers.is_empty() {
+        let (id, serial) = begin(state, view);
+        ask_where(state, (id, serial), position, goto, servers);
+    }
+}
+
+/// Asks the first of `servers` where `goto` leads from `position` for the search `asked`, and the next where it knows no
+/// place.
+fn ask_where(
+    state: &LspState,
+    asked: (SearchId, crate::EditorSerial),
+    position: Position,
+    goto: Goto,
+    mut servers: VecDeque<(Server, Uri)>,
+) {
+    let (id, serial) = asked;
+    let Some((server, uri)) = servers.pop_front() else {
+        return end(state, id, Ending::Empty);
+    };
     let reply = move |answer: Result<Vec<ide_lsp::lsp_types::LocationLink>, ide_lsp::Error>| {
         let links = answer.ok();
         main_soon(move || {
             let Some((view, state)) = answered(serial, id) else {
                 return;
             };
+            if !servers.is_empty() && links.as_ref().is_none_or(Vec::is_empty) {
+                return ask_where(&state, asked, position, goto, servers);
+            }
             let Some(links) = links else {
                 return end(&state, id, Ending::Error);
             };
@@ -149,20 +170,38 @@ fn go_to_at(state: &LspState, view: &dyn Editor, index: usize, goto: Goto) {
 /// Lists the uses of the symbol at the cursor.
 pub fn references(view: &dyn Editor) {
     let state = state_of(view);
-    let Some((server, uri)) = server_of(&state, view) else {
-        return;
-    };
+    let servers = servers_in_turn(&state, view, "referencesProvider", "textDocument/references");
     let index = view.selectedRange().location;
     let Some(position) = text::position(view.document().text(), index) else {
         return;
     };
-    let (id, serial) = begin(&state, view);
-    let asked = server.references(&uri, position, true, move |answer| {
+    if !servers.is_empty() {
+        let (id, serial) = begin(&state, view);
+        ask_references(&state, (id, serial), position, servers);
+    }
+}
+
+/// Asks the first of `servers` for the uses of the symbol at `position` for the search `asked`, and the next where it
+/// knows none.
+fn ask_references(
+    state: &LspState,
+    asked: (SearchId, crate::EditorSerial),
+    position: Position,
+    mut servers: VecDeque<(Server, Uri)>,
+) {
+    let (id, serial) = asked;
+    let Some((server, uri)) = servers.pop_front() else {
+        return end(state, id, Ending::Empty);
+    };
+    let ticket = server.references(&uri, position, true, move |answer| {
         let locations = answer.ok();
         main_soon(move || {
             let Some((view, state)) = answered(serial, id) else {
                 return;
             };
+            if !servers.is_empty() && locations.as_ref().is_none_or(Vec::is_empty) {
+                return ask_references(&state, asked, position, servers);
+            }
             let locations = match locations {
                 None => return end(&state, id, Ending::Error),
                 Some(found) if found.is_empty() => return end(&state, id, Ending::Empty),
@@ -175,7 +214,7 @@ pub fn references(view: &dyn Editor) {
             list(&state, &*view, id, &title, locations);
         });
     });
-    hold(&state, id, asked);
+    hold(state, id, ticket);
 }
 
 /// Lists `locations` under `title` as a code lens's command hands them over, or goes to the only one; none beeps.
@@ -333,7 +372,8 @@ pub fn next_problem(view: &dyn Editor, forward: bool) {
 /// editor's own parse when no server serves the file or the server knows none (E233).
 pub fn symbols(view: &dyn Editor) {
     let state = state_of(view);
-    let Some((server, uri)) = server_of(&state, view) else {
+    let symbols = server_offering(&state, view, "documentSymbolProvider", "textDocument/documentSymbol");
+    let Some((server, uri)) = symbols else {
         parsed_symbols(view);
         return;
     };

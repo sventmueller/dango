@@ -7,11 +7,12 @@ use std::path::Path;
 use ide_thread::Attachment;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSAccessibility, NSColor, NSPasteboard, NSPasteboardTypeString, NSView};
+use objc2_app_kit::{NSAccessibility, NSPasteboard, NSPasteboardTypeString, NSView};
 use splat_i18n::{t, tf};
 
 use super::{format, style, ui};
 use ide_ui_common::constant;
+use ide_ui_common::paint;
 use ide_ui_common::util::ns;
 
 mod read;
@@ -185,7 +186,7 @@ pub fn explanation() -> &'static str {
 
 /// The mark on the chip of outside text, which explains on hover and to VoiceOver what it means.
 pub fn marker(mtm: MainThreadMarker) -> Retained<NSView> {
-    let orange = NSColor::systemOrangeColor();
+    let orange = paint::orange();
     let icon = ui::icon(
         mtm,
         "exclamationmark.shield",

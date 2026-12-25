@@ -5,6 +5,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSColor;
 
 use crate::style::{self, Rgb};
+use ide_ui_common::paint;
 
 /// How an agent looks in the tab bar.
 pub trait AgentLook {
@@ -21,7 +22,7 @@ impl AgentLook for Agent {
         match (self, rgb(self)) {
             (Agent::Claude, _) => style::terracotta(),
             (_, Some(rgb)) => style::accent(rgb),
-            (_, None) => NSColor::controlAccentColor(),
+            (_, None) => paint::accent(),
         }
     }
 

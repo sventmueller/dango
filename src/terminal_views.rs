@@ -5,6 +5,7 @@ mod dev_server;
 mod dock;
 mod held;
 
+use ide_ui_common::paint;
 use ide_window_model::terminals::progress::Tone;
 use objc2::rc::Retained;
 use objc2_app_kit::NSColor;
@@ -16,9 +17,9 @@ pub(crate) use held::{AllowsShell, HeldCover};
 /// The colour of a ring or bar that says `tone`.
 pub(crate) fn tone_color(tone: Tone) -> Retained<NSColor> {
     match tone {
-        Tone::Normal => NSColor::controlAccentColor(),
-        Tone::Error => NSColor::systemRedColor(),
-        Tone::Paused => NSColor::systemYellowColor(),
+        Tone::Normal => paint::accent(),
+        Tone::Error => paint::red(),
+        Tone::Paused => paint::yellow(),
     }
 }
 
@@ -28,8 +29,8 @@ mod tests {
 
     #[test]
     fn each_tone_has_its_colour() {
-        assert_eq!(tone_color(Tone::Normal), NSColor::controlAccentColor());
-        assert_eq!(tone_color(Tone::Error), NSColor::systemRedColor());
-        assert_eq!(tone_color(Tone::Paused), NSColor::systemYellowColor());
+        assert_eq!(tone_color(Tone::Normal), paint::accent());
+        assert_eq!(tone_color(Tone::Error), paint::red());
+        assert_eq!(tone_color(Tone::Paused), paint::yellow());
     }
 }

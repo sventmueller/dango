@@ -15,6 +15,7 @@ use super::{
 };
 use crate::util::{constant, ns};
 use crate::view::EditorTextView;
+use ide_ui_common::paint;
 
 /// Records where the insets of `view` in `dirty` show, as the overlay draws, for their clicks and tooltips; the layout
 /// fragments draw them. While scrolling, AppKit draws ahead of the visible part, and what it drew there is shown later
@@ -300,7 +301,7 @@ pub(super) fn advance(storage: &NSTextStorage, range: &Range<usize>) -> f64 {
 
 /// The ground of an inset's box: the system's faintest fill, which follows light, dark and increased contrast.
 pub(super) fn fill() -> Retained<NSColor> {
-    NSColor::quaternarySystemFillColor()
+    paint::fill()
 }
 
 /// A tinted box in `rect` with the inset's text, smaller than the code and in the secondary colour.

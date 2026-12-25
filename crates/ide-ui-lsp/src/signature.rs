@@ -28,8 +28,9 @@ use crate::LspState;
 use crate::editor::{Editor, state_of};
 use crate::held::signature::{Help, ShownSignature};
 use crate::host as editor;
-use crate::servers::server_of;
+use crate::servers::{server_of, server_offering};
 use ide_ui_common::constant;
+use ide_ui_common::paint;
 use ide_ui_common::util::{main_soon, ns};
 
 const PADDING: f64 = 6.0;
@@ -91,9 +92,14 @@ fn open_for(shown: &ShownSignature, view: &dyn Editor) -> Option<std::rc::Rc<Hel
     (ours && help.panel.isVisible()).then_some(help)
 }
 
+/// The server of `view` that knows signatures.
+fn offering(state: &LspState, view: &dyn Editor) -> Option<(ide_lsp::Server, ide_lsp::lsp_types::Uri)> {
+    server_offering(state, view, "signatureHelpProvider", "textDocument/signatureHelp")
+}
+
 /// The characters after which the server of `view` offers signatures, and those after which it updates them.
 fn triggers(state: &LspState, view: &dyn Editor) -> (Vec<String>, Vec<String>) {
-    let provider = server_of(state, view)
+    let provider = offering(state, view)
         .and_then(|(server, _)| server.capabilities())
         .and_then(|c| c.signature_help_provider);
     provider.map_or_else(Default::default, |p| {
@@ -191,7 +197,7 @@ fn current(help: &Help) -> Option<SignatureHelp> {
 
 /// Asks the server of `view` for the signatures at the cursor in `context`; the window shows the answer.
 fn request(state: &LspState, view: &dyn Editor, context: SignatureHelpContext) {
-    let Some((server, uri)) = server_of(state, view) else {
+    let Some((server, uri)) = offering(state, view) else {
         return;
     };
     let cursor = view.selectedRange().location;
@@ -429,13 +435,9 @@ fn styled(
         start
     };
     if count > 1 {
-        append(
-            &format!("{}/{count}  ", active + 1),
-            &code,
-            &NSColor::secondaryLabelColor(),
-        );
+        append(&format!("{}/{count}  ", active + 1), &code, &paint::text_muted());
     }
-    let start = append(&signature.label, &code, &NSColor::labelColor());
+    let start = append(&signature.label, &code, &paint::text());
     if let Some(range) = highlighted.filter(|r| start + r.end <= string.length()) {
         let at = NSRange::new(start + range.start, range.end - range.start);
         let bold =
@@ -444,16 +446,16 @@ fn styled(
         // SAFETY: The font, colour and underline keys get a font, a colour and an NSNumber, over a range inside the string.
         unsafe {
             string.addAttribute_value_range(font_key, &bold, at);
-            string.addAttribute_value_range(color_key, &NSColor::controlAccentColor(), at);
+            string.addAttribute_value_range(color_key, &paint::accent(), at);
             string.addAttribute_value_range(underline, &NSNumber::new_i64(1), at);
         }
     }
     if let Some(note) = note {
-        append("\n", &code, &NSColor::labelColor());
+        append("\n", &code, &paint::text());
         append(
             &note,
             &NSFont::systemFontOfSize(ide_ui_common::style::SMALL),
-            &NSColor::secondaryLabelColor(),
+            &paint::text_muted(),
         );
     }
     string
@@ -489,7 +491,7 @@ fn place(help: &Help, view: &dyn Editor, size: NSSize) {
 /// Whether the menu command `action` can run in `view`, for "Parameter zeigen"; `None` for every other one.
 pub(crate) fn validate(state: &LspState, view: &dyn Editor, action: Sel) -> Option<bool> {
     (action == sel!(ideSignatureHelp:)).then(|| {
-        server_of(state, view).is_some_and(|(server, _)| {
+        offering(state, view).is_some_and(|(server, _)| {
             server
                 .capabilities()
                 .is_some_and(|c| c.signature_help_provider.is_some())

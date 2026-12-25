@@ -12,6 +12,8 @@ pub(crate) enum Action {
     Cancel,
     Retry,
     Restart,
+    /// Opens the settings page that lists the tools.
+    Settings,
 }
 
 impl Action {
@@ -22,6 +24,7 @@ impl Action {
             Action::Cancel => t("Abbrechen"),
             Action::Retry => t("Erneut versuchen"),
             Action::Restart => t("Neu starten"),
+            Action::Settings => t("Einstellungen …"),
         }
     }
 }

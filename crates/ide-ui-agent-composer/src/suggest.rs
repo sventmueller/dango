@@ -11,6 +11,7 @@ use splat_i18n::t;
 
 use super::style;
 use super::ui;
+use ide_ui_common::paint;
 use ide_ui_common::util::{ns, set_action, symbol};
 
 /// How many completions show at most.
@@ -46,8 +47,8 @@ impl Suggestions {
         let view = ui::framed(
             mtm,
             &column,
-            &NSColor::separatorColor(),
-            Some(&NSColor::controlBackgroundColor()),
+            &paint::border(),
+            Some(&paint::raised()),
             8.0,
             ui::insets(4.0, 4.0, 4.0, 4.0),
         );
@@ -172,7 +173,7 @@ impl Suggestions {
         button.setFont(Some(&style::chat_body()));
         ide_ui_common::util::set_label(&button, Some(&format!("{} {}", item.label, item.detail)));
         ui::hug(&button);
-        let detail = ui::label(mtm, &item.detail, &style::chat_small(), &NSColor::secondaryLabelColor());
+        let detail = ui::label(mtm, &item.detail, &style::chat_small(), &paint::text_muted());
         let spacer = ui::spacer(mtm);
         let line = ui::row(mtm, 6.0, &[&button, &detail, &spacer]);
         let frame = ui::framed(
@@ -191,7 +192,7 @@ impl Suggestions {
 /// The background of a row, marked when it is the chosen one.
 fn fill(chosen: bool) -> Retained<NSColor> {
     if chosen {
-        NSColor::selectedContentBackgroundColor().colorWithAlphaComponent(0.18)
+        paint::selected().colorWithAlphaComponent(0.18)
     } else {
         NSColor::clearColor()
     }

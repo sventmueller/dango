@@ -145,7 +145,8 @@ impl FolderBrowser {
         let rows = TableRows::new(
             |me: &Self, _| me.ivars().current.borrow().folders.len(),
             |me, _, _, row| Some(cell(me.mtm(), me.ivars().current.borrow().folders.get(row)?)),
-        );
+        )
+        .row_views(|_, table, _| Some(ide_ui_common::panel::PanelRow::kept(table)));
         TableSource::attach(&table, self, rows);
         set_double_action(&table, self, sel!(ideBrowseInto:));
         let new = self.button(mtm, t("Neuer Ordner …"), sel!(ideBrowseNew:));

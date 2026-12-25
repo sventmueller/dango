@@ -18,15 +18,16 @@ use ide_core::small_file::{self, Links};
 use ide_lsp::lsp_types::{
     DocumentChangeOperation, DocumentChanges, LocationLink, Position, Range, ResourceOp, Uri, WorkspaceEdit,
 };
-use ide_lsp::{Server, uri};
+use ide_lsp::{Language, Server, uri};
 use ide_ui_common::disk::RealPaths;
 use ide_ui_common::util::main_soon;
 use objc2::MainThreadMarker;
 
 use crate::LspState;
+use crate::chosen::choices;
 use crate::held::agent_actions::{Found, Paths, fingerprint};
 use crate::held::servers::State;
-use crate::languages::language_of;
+use crate::languages::{beside, language_of};
 use crate::servers::{next_id, serves};
 
 /// The largest file opened on a server for the agent, as for an editor (E235).
@@ -89,9 +90,9 @@ impl Inner {
     /// The running servers of `at`'s file in `state` and where the symbol is.
     fn found(self: &Arc<Self>, state: &LspState, at: &At, read: Option<&str>) -> Result<Found, LanguageError> {
         let path = self.paths.to_window(&at.path);
-        let (servers, folder, language_id) = servers_of(state, &path).ok_or(LanguageError::NoServer)?;
+        let (servers, folder) = servers_of(state, &path).ok_or(LanguageError::NoServer)?;
         let uri = uri::from_path(&path);
-        for server in &servers {
+        for (server, language_id) in &servers {
             let Some(text) = read else { continue };
             // A file the servers hold without an editor catches up with the disk only after the watcher saw it, so a
             // write just before would leave the answer computed for the old text.
@@ -99,9 +100,10 @@ impl Inner {
                 server.close_borrowed(&uri);
             }
             if !server.is_open(&uri) {
-                server.open_borrowed(&uri, &language_id, text);
+                server.open_borrowed(&uri, language_id, text);
             }
         }
+        let servers: Vec<Server> = servers.into_iter().map(|(server, _)| server).collect();
         let text = servers[0].text(&uri).ok_or(LanguageError::NoServer)?;
         let line = at.line.saturating_sub(1);
         let line_text = text
@@ -124,17 +126,28 @@ impl Inner {
     }
 }
 
-/// The running servers of `path` in `state`, the main one first, the folder of their window and the document's
-/// language id; `None` where none runs or the folder is not trusted.
-fn servers_of(state: &LspState, path: &Path) -> Option<(Vec<Server>, PathBuf, String)> {
-    let (language, language_id) = language_of(path)?;
+/// The running servers of `path` in `state`, the main one first, each with its id for the language, and the folder of
+/// their window; `None` where none runs or the folder is not trusted.
+fn servers_of(state: &LspState, path: &Path) -> Option<(Vec<(Server, String)>, PathBuf)> {
+    let (language, language_id) = language_of(state, path)?;
     let workspaces = state.lsp_workspaces.workspaces.borrow();
     let workspace = workspaces
         .iter()
         .filter(|w| path.starts_with(&w.root) && serves(&w.root))
         .max_by_key(|w| w.root.components().count())?;
-    let companions = ide_lsp::companions(path, &workspace.root, false);
-    let (language, companions) = (&language, &companions);
+    let companions = {
+        let choices = ide_lsp::Choices {
+            emmet: false,
+            ..choices(&workspace.root)
+        };
+        ide_lsp::companions(path, &workspace.root, &choices)
+    };
+    let beside = beside(state, &workspace.root, path, None, &language_id);
+    let id_of = |served: &Language| {
+        let other = beside.iter().find(|(language, _)| language == served);
+        other.map_or(&language_id, |(_, id)| id).clone()
+    };
+    let (language, companions, beside) = (&language, &companions, &beside);
     let slots = workspace.slots.borrow();
     let running = |main: bool| {
         slots
@@ -145,17 +158,18 @@ fn servers_of(state: &LspState, path: &Path) -> Option<(Vec<Server>, PathBuf, St
                         slot.language == *language
                     } else {
                         companions.contains(&slot.language)
+                            || beside.iter().any(|(language, _)| *language == slot.language)
                     }
             })
             .filter_map(|slot| match &*slot.state.borrow() {
-                State::Running(server) => Some(server.clone()),
+                State::Running(server) => Some((server.clone(), id_of(&slot.language))),
                 _ => None,
             })
             .collect::<Vec<_>>()
     };
     let mut servers = running(true);
     servers.extend(running(false));
-    (!servers.is_empty()).then(|| (servers, workspace.root.clone(), language_id))
+    (!servers.is_empty()).then(|| (servers, workspace.root.clone()))
 }
 
 /// Starts `start` on the first of `servers` that offers it; the error of the last when none does.

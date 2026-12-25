@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use ide_ui_common::paint;
 use ide_ui_common::ui_size;
 use ide_ui_common::util::{activate, hide_from_voiceover, label, ns, symbol, symbol_at, tinted};
 use ide_ui_common::workspace_host::{AgentStatus, WorkspaceId};
@@ -125,7 +126,7 @@ pub(super) fn heading_cell(
     };
     let heading = label(mtm, &text);
     ui_size::set_system_font(&heading, ide_ui_common::style::SMALL);
-    heading.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    heading.setTextColor(Some(&paint::text_muted()));
     heading.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     let outer = NSView::new(mtm);
     heading.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -201,7 +202,7 @@ pub(super) fn cell(mtm: MainThreadMarker, row: &Row) -> Retained<NSView> {
     let detail_text = detail(row);
     let detail = label(mtm, &detail_text);
     ui_size::set_system_font(&detail, ide_ui_common::style::SMALL);
-    detail.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    detail.setTextColor(Some(&paint::text_muted()));
     detail.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
     let lines = NSStackView::new(mtm);
     lines.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
@@ -311,9 +312,9 @@ fn detail(row: &Row) -> String {
 fn status_words(status: Status) -> Option<(Retained<NSColor>, &'static str)> {
     match status {
         Status::Quiet => None,
-        Status::Working => Some((NSColor::systemGreenColor(), t("Arbeitet"))),
-        Status::Failed => Some((NSColor::systemRedColor(), t("Fehlgeschlagen"))),
-        Status::Waiting => Some((NSColor::systemRedColor(), t("Wartet auf dich"))),
+        Status::Working => Some((paint::green(), t("Arbeitet"))),
+        Status::Failed => Some((paint::red(), t("Fehlgeschlagen"))),
+        Status::Waiting => Some((paint::red(), t("Wartet auf dich"))),
     }
 }
 

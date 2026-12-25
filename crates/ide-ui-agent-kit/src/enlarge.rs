@@ -14,6 +14,7 @@ use objc2_core_image::CIImage;
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSPointInRect, NSRect, NSSize};
 use splat_i18n::t;
 
+use ide_ui_common::paint;
 use ide_ui_common::util::{activate, guarded, ns, pin_edges, set_action, set_label, symbol_button};
 
 use crate::decoded::show_decoded;
@@ -96,7 +97,7 @@ define_class!(
         #[unsafe(method(drawRect:))]
         fn draw_rect(&self, _dirty: NSRect) {
             guarded((), || {
-                NSColor::textBackgroundColor().setFill();
+                paint::editor().setFill();
                 NSBezierPath::fillRect(self.bounds());
             });
         }

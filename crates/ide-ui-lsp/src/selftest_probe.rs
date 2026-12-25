@@ -6,6 +6,9 @@ use crate::{decorate, editor::Editor, navigate};
 
 pub use super::project_symbols::held as symbol_servers;
 
+pub use super::asked::accepts_license;
+pub use super::asking::ask_rights;
+
 pub use super::actions::selftest as code_action_menu;
 
 pub use super::complete::selftest as completion;

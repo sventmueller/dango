@@ -207,6 +207,7 @@ define_class!(
                 }
                 crate::overlay::laid_out(self);
                 crate::highlight::laid_out(self);
+                crate::structure::laid_out(self);
             });
         }
 

@@ -7,13 +7,13 @@ use ide_ui_workspaces::{Connection, Panel, Remote, Status, Workspace};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBackgroundStyle, NSButton, NSColor, NSImageView, NSScrollView, NSTableCellView, NSTextField,
-    NSView,
+    NSAccessibility, NSBackgroundStyle, NSButton, NSImageView, NSScrollView, NSTableCellView, NSTextField, NSView,
 };
 use objc2_foundation::NSIndexSet;
 use splat_i18n::t;
 
 use crate::fixture::{Fixture, Heard, agent, button, click, find, home, same_color, shows, terminal, texts, workspace};
+use ide_ui_common::paint;
 
 pub(crate) fn run(mtm: MainThreadMarker) {
     let fixture = Fixture::new(mtm);
@@ -100,13 +100,13 @@ fn content(fixture: &Fixture, rows: &[Workspace]) {
     };
     assert!(dot(1).is_none(), "a row without agents at work has no dot");
     let working = dot(2).expect("a row whose agent works has a dot");
-    assert!(same_color(working.contentTintColor(), &NSColor::systemGreenColor()));
+    assert!(same_color(working.contentTintColor(), &paint::green()));
     let mut waiting = rows.to_vec();
     waiting[2].tabs = vec![agent(Status::Waiting)];
     fixture.show(&waiting, Some(2));
     let waits = dot(2).expect("a row whose agent waits has a dot");
     assert!(
-        same_color(waits.contentTintColor(), &NSColor::systemRedColor()),
+        same_color(waits.contentTintColor(), &paint::red()),
         "an agent that waits for the user turns the dot red"
     );
     let mut renamed = waiting.clone();
@@ -176,10 +176,10 @@ fn switches(fixture: &Fixture, rows: &[Workspace]) {
     open[1].panels = vec![Panel::Git];
     fixture.show(&open, Some(2));
     assert!(
-        same_color(git(1).contentTintColor(), &NSColor::controlAccentColor()),
+        same_color(git(1).contentTintColor(), &paint::accent()),
         "an open panel's switch is tinted"
     );
-    assert!(same_color(files(1).contentTintColor(), &NSColor::secondaryLabelColor()));
+    assert!(same_color(files(1).contentTintColor(), &paint::text_muted()));
     let label = git(1)
         .accessibilityLabel()
         .map(|label| label.to_string())
@@ -194,18 +194,15 @@ fn switches(fixture: &Fixture, rows: &[Workspace]) {
         button(&cell, sel!(termSidebarToggleFiles:)),
     );
     cell.setBackgroundStyle(NSBackgroundStyle::Emphasized);
-    let white = NSColor::alternateSelectedControlTextColor();
+    let white = paint::text_on_selected();
     assert!(
         same_color(own_git.contentTintColor(), &white),
         "the emphasized selection turns the switches white"
     );
     assert!(same_color(own_files.contentTintColor(), &white));
     cell.setBackgroundStyle(NSBackgroundStyle::Normal);
-    assert!(same_color(own_git.contentTintColor(), &NSColor::controlAccentColor()));
-    assert!(same_color(
-        own_files.contentTintColor(),
-        &NSColor::secondaryLabelColor()
-    ));
+    assert!(same_color(own_git.contentTintColor(), &paint::accent()));
+    assert!(same_color(own_files.contentTintColor(), &paint::text_muted()));
 
     let mut counted = open.clone();
     counted[1].changes = 12;
@@ -242,10 +239,10 @@ fn switches(fixture: &Fixture, rows: &[Workspace]) {
 /// no switch of its own for the connection, whose items its context menu holds.
 fn remote(fixture: &Fixture, rows: &[Workspace]) {
     let tints = [
-        (Connection::Connected, NSColor::secondaryLabelColor()),
-        (Connection::Connecting, NSColor::tertiaryLabelColor()),
-        (Connection::Disconnected, NSColor::systemOrangeColor()),
-        (Connection::Failed, NSColor::systemRedColor()),
+        (Connection::Connected, paint::text_muted()),
+        (Connection::Connecting, paint::text_faint()),
+        (Connection::Disconnected, paint::orange()),
+        (Connection::Failed, paint::red()),
     ];
     let second = |cell: &NSView| {
         crate::fixture::all::<NSTextField>(cell)
@@ -298,7 +295,7 @@ fn remote(fixture: &Fixture, rows: &[Workspace]) {
             "Git runs on the server, its switch shows"
         );
         let files = button(&cell, sel!(termSidebarToggleFiles:));
-        assert!(same_color(files.contentTintColor(), &NSColor::controlAccentColor()));
+        assert!(same_color(files.contentTintColor(), &paint::accent()));
     }
 
     let mut failed = rows.to_vec();
@@ -307,18 +304,18 @@ fn remote(fixture: &Fixture, rows: &[Workspace]) {
     let cell: Retained<NSTableCellView> = fixture.cell(3).downcast().expect("a row is a table cell");
     cell.setBackgroundStyle(NSBackgroundStyle::Emphasized);
     assert!(
-        same_color(second(&cell).textColor(), &NSColor::alternateSelectedControlTextColor()),
+        same_color(second(&cell).textColor(), &paint::text_on_selected()),
         "the emphasized selection turns the second line white"
     );
     cell.setBackgroundStyle(NSBackgroundStyle::Normal);
-    assert!(same_color(second(&cell).textColor(), &NSColor::systemRedColor()));
+    assert!(same_color(second(&cell).textColor(), &paint::red()));
 
     let mut local = rows.to_vec();
     local.push(workspace(4, "box", "box", Some("main")));
     fixture.show(&local, Some(2));
     let detail = second(&fixture.cell(3));
     assert!(
-        same_color(detail.textColor(), &NSColor::secondaryLabelColor()),
+        same_color(detail.textColor(), &paint::text_muted()),
         "a local workspace's second line has the plain colour again"
     );
     assert!(

@@ -81,7 +81,7 @@ impl SurfaceLayer {
         buffer: &ProtocolObject<dyn MTLCommandBuffer>,
         (target, picture): (&ProtocolObject<dyn MTLTexture>, &ProtocolObject<dyn MTLTexture>),
         camera: &Camera,
-        clear: Rgb,
+        (clear, opacity): (Rgb, f64),
     ) {
         let device = gpu.device();
         let (width, height) = (target.width(), target.height());
@@ -116,12 +116,12 @@ impl SurfaceLayer {
         colour.setTexture(Some(target));
         colour.setLoadAction(MTLLoadAction::Clear);
         colour.setStoreAction(MTLStoreAction::Store);
-        let channel = |v: u8| f64::from(v) / 255.0;
+        let channel = |v: u8| f64::from(v) / 255.0 * opacity;
         colour.setClearColor(MTLClearColor {
             red: channel(clear.r),
             green: channel(clear.g),
             blue: channel(clear.b),
-            alpha: 1.0,
+            alpha: opacity,
         });
         let attachment = pass.depthAttachment();
         attachment.setTexture(Some(&depth));
@@ -378,7 +378,7 @@ mod tests {
             kind: CameraKind::Persp,
             ..Camera::default()
         };
-        layer.encode(gpu, &buffer, (&target, &picture), &camera, Rgb::new(0, 0, 255));
+        layer.encode(gpu, &buffer, (&target, &picture), &camera, (Rgb::new(0, 0, 255), 1.0));
         buffer.commit();
         buffer.waitUntilCompleted();
         let start = std::time::Instant::now();

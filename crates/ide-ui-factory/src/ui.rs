@@ -12,6 +12,7 @@ use objc2_app_kit::{
 use objc2_foundation::NSObjectProtocol;
 
 use crate::model::words::Tone;
+use ide_ui_common::paint;
 use ide_ui_common::style;
 use ide_ui_common::util::{label, ns, set_action, symbol};
 
@@ -165,7 +166,7 @@ pub(crate) fn text(mtm: MainThreadMarker, text: &str, width: f64) -> Retained<NS
 pub(crate) fn note(mtm: MainThreadMarker, words: &str, width: f64) -> Retained<NSTextField> {
     let field = text(mtm, words, width);
     field.setFont(Some(&style::small_system()));
-    field.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    field.setTextColor(Some(&paint::text_muted()));
     field
 }
 
@@ -193,7 +194,7 @@ pub(crate) fn heading(mtm: MainThreadMarker, words: &str) -> Retained<NSTextFiel
 pub(crate) fn subheading(mtm: MainThreadMarker, words: &str) -> Retained<NSTextField> {
     let field = label(mtm, words);
     field.setFont(Some(&style::medium(style::LABEL)));
-    field.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    field.setTextColor(Some(&paint::text_muted()));
     field.setAccessibilityRole(Some(ide_ui_common::constant!(
         objc2_app_kit::NSAccessibilityStaticTextRole
     )));
@@ -246,10 +247,10 @@ pub(crate) fn set_tone(image: &NSImageView, tone: Tone) {
 /// The colour of `tone`, which goes with its shape and word, never alone.
 pub(crate) fn tone_color(tone: Tone) -> Retained<NSColor> {
     match tone {
-        Tone::Waiting | Tone::Failed => NSColor::systemRedColor(),
-        Tone::Running => NSColor::systemGreenColor(),
-        Tone::Done => NSColor::controlAccentColor(),
-        Tone::Paused | Tone::Aborted => NSColor::secondaryLabelColor(),
+        Tone::Waiting | Tone::Failed => paint::red(),
+        Tone::Running => paint::green(),
+        Tone::Done => paint::accent(),
+        Tone::Paused | Tone::Aborted => paint::text_muted(),
     }
 }
 
@@ -258,7 +259,7 @@ pub(crate) fn tone_color(tone: Tone) -> Retained<NSColor> {
 pub(crate) fn dot(mtm: MainThreadMarker) -> Retained<NSImageView> {
     let image = NSImageView::new(mtm);
     image.setImage(symbol("circle.fill", "").as_deref());
-    image.setContentTintColor(Some(&NSColor::systemRedColor()));
+    image.setContentTintColor(Some(&paint::red()));
     ide_ui_common::ui_size::follow_image_symbol(&image, style::symbol::TAB_CLOSE);
     image.setAccessibilityElement(false);
     image
@@ -286,7 +287,7 @@ pub(crate) fn prominent(button: &NSButton, main: bool) {
             objc2_app_kit::NSTintProminence::Automatic
         });
     } else {
-        button.setBezelColor(main.then(NSColor::controlAccentColor).as_deref());
+        button.setBezelColor(main.then(paint::accent_ground).as_deref());
     }
 }
 

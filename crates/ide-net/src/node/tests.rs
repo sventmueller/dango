@@ -5,9 +5,9 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 use sha2::{Digest, Sha256};
 
-use super::unpack::tests::{Entry, tar};
 use super::*;
 use crate::Download;
+use crate::unpack::testing::{Entry, tar};
 
 struct Served(Vec<u8>);
 
@@ -280,4 +280,19 @@ fn an_installation_that_does_not_come_back_is_named_beside_the_first_failure() {
     fs::rename(dir.join("previous"), dir.join("node")).unwrap();
     swap_in(&dir.join("missing"), &dir.join("node"), &dir.join("previous")).unwrap_err();
     assert!(dir.join("node").is_dir(), "a failed swap leaves the earlier one");
+}
+
+#[test]
+fn an_installation_waits_for_one_that_runs_and_a_cancel_ends_the_wait() {
+    let tools = ide_core::testing::scratch("node-turn");
+    let resolver = Resolver::new(&Supervisor::new(), tools.to_path_buf());
+    let running = resolver.turn(&Cancel::new()).unwrap();
+    let cancel = Cancel::new();
+    std::thread::scope(|scope| {
+        let waiting = scope.spawn(|| resolver.turn(&cancel).map(drop));
+        cancel.cancel();
+        assert!(matches!(waiting.join().unwrap(), Err(InstallError::Cancelled)));
+    });
+    drop(running);
+    assert!(resolver.turn(&Cancel::new()).is_ok());
 }

@@ -20,6 +20,7 @@ use super::model::Command;
 use super::panel::DebugPanel;
 use super::there::Place;
 use super::ui::{InspectorUi, Ui, control_look, key_symbols, shortcut_of};
+use ide_ui_common::paint;
 use ide_ui_common::style::{BODY, small_system, space};
 use ide_ui_common::ui_size;
 use ide_ui_common::util::{activate, auto_layout, ns, pin_edges, pin_sides, set_action};
@@ -404,11 +405,11 @@ fn untrusted(mtm: MainThreadMarker, panel: &DebugPanel) -> Retained<NSStackView>
         )
     };
     let note = NSTextField::wrappingLabelWithString(&ns(words), mtm);
-    note.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    note.setTextColor(Some(&paint::text_muted()));
     ui_size::set_font(&note, &small_system());
     let trust = ide_ui_common::util::borderless_button(mtm, button, Some(panel), sel!(ideDebugTrust:));
     ui_size::set_system_font(&trust, BODY);
-    trust.setContentTintColor(Some(&NSColor::controlAccentColor()));
+    trust.setContentTintColor(Some(&paint::accent()));
     stack.addArrangedSubview(&note);
     stack.addArrangedSubview(&trust);
     stack

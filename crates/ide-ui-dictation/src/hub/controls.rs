@@ -7,13 +7,14 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2_app_kit::{
-    NSAccessibility, NSAnimatablePropertyContainer, NSButton, NSColor, NSControlSize, NSImageSymbolConfiguration,
+    NSAccessibility, NSAnimatablePropertyContainer, NSButton, NSControlSize, NSImageSymbolConfiguration,
     NSProgressIndicator, NSProgressIndicatorStyle, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation,
     NSWorkspace,
 };
 use splat_i18n::t;
 
 use super::desk::Phase;
+use ide_ui_common::paint;
 use ide_ui_common::util::{ns, set_action, symbol};
 
 /// How long one half of the button's pulse takes while it listens.
@@ -59,7 +60,7 @@ impl Mic {
             points,
             ide_ui_common::constant!(objc2_app_kit::NSFontWeightRegular),
         )));
-        button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        button.setContentTintColor(Some(&paint::text_muted()));
         let spinner = NSProgressIndicator::new(mtm);
         spinner.setStyle(NSProgressIndicatorStyle::Spinning);
         spinner.setControlSize(NSControlSize::Small);
@@ -88,9 +89,9 @@ impl Mic {
 
     pub(crate) fn show(&self, shown: &Shown) {
         let (name, label, tint) = if shown.recording() {
-            ("mic.fill", t("Diktat beenden"), NSColor::systemRedColor())
+            ("mic.fill", t("Diktat beenden"), paint::red())
         } else {
-            ("mic", t("Diktat starten"), NSColor::secondaryLabelColor())
+            ("mic", t("Diktat starten"), paint::text_muted())
         };
         self.button.setImage(symbol(name, label).as_deref());
         self.button.setContentTintColor(Some(&tint));
@@ -130,7 +131,7 @@ pub(super) fn line(mtm: MainThreadMarker) -> Retained<NSTextField> {
     line.setFont(Some(&objc2_app_kit::NSFont::systemFontOfSize(
         ide_ui_common::style::SMALL,
     )));
-    line.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    line.setTextColor(Some(&paint::text_muted()));
     line.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingTail);
     line.setContentCompressionResistancePriority_forOrientation(
         120.0,
@@ -144,11 +145,7 @@ pub(super) fn show_line(line: &NSTextField, shown: &Shown) {
     line.setStringValue(&ns(&shown.line));
     line.setToolTip(Some(&ns(&shown.line)));
     line.setHidden(shown.line.is_empty());
-    let color = if shown.error {
-        NSColor::systemRedColor()
-    } else {
-        NSColor::secondaryLabelColor()
-    };
+    let color = if shown.error { paint::red() } else { paint::text_muted() };
     line.setTextColor(Some(&color));
 }
 

@@ -4,14 +4,15 @@
 use std::cell::OnceCell;
 use std::rc::Weak;
 
+use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, label, ns, set_action};
 use ide_ui_git::review::{ReviewDiff, ReviewFile, ReviewOwner};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBackingStoreType, NSButton, NSColor, NSFont, NSStackView, NSStackViewGravity, NSUserInterfaceLayoutOrientation,
-    NSView, NSWindow, NSWindowStyleMask,
+    NSBackingStoreType, NSButton, NSFont, NSStackView, NSStackViewGravity, NSUserInterfaceLayoutOrientation, NSView,
+    NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{NSArray, NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
@@ -93,7 +94,7 @@ impl Sheet {
             mtm,
             t("Abgewählte Abschnitte werden verworfen. Ein Doppelklick bearbeitet einen Abschnitt in seiner Datei."),
         );
-        hint.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        hint.setTextColor(Some(&paint::text_muted()));
         let review = ReviewDiff::new(mtm, owner);
         review.setTranslatesAutoresizingMaskIntoConstraints(false);
         review

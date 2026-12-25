@@ -1,7 +1,8 @@
-- Menu perbaikan cepat terbuka meskipun Anda memintanya tepat setelah klik atau saat server bahasa masih melaporkan masalah. Sebelumnya tidak ada yang muncul.
-- Saat sesi agen dimulai ulang, persetujuan dan pertanyaannya yang masih terbuka ditarik di Mac dan iPhone. Sebelumnya kartunya tetap ada dan tidak menerima jawaban.
-- Mengganti konteks Docker mengosongkan panel container sampai konteks baru dibaca. Tindakan selalu mengenai konteks asal barisnya, dan pertanyaan sebelum menghapus menyebutkannya.
-- Hook yang diatur dalam konfigurasi Git tidak lagi dijalankan di folder yang tidak Anda percayai maupun untuk order kerja Software Factory.
-- Pengaturan, ekspor, dan perintah terminal menulis ke file di balik tautan simbolis, bukan mengganti tautannya.
-- Membuat, mengganti nama, atau menghapus di ruang kerja jarak jauh melaporkan kesalahan saat koneksi terputus dan hasilnya tidak dapat dipastikan. Order kerja berisiko tinggi yang perubahannya hanya berupa file biner atau file yang ditahan hanya dapat diterima di Mac.
-- Hentikan di panel tes juga mengakhiri proses yang baru dimulai, dan .mcp.json yang rusak serta lampiran dan draf yang tidak terbaca kini dilaporkan.
+- Tema, ikon file, cuplikan kode, dan bahasa tambahan dapat diinstal dari galeri ekstensi Zed, di halaman pengaturan baru “Ekstensi”. Tema mewarnai seluruh app: jendela, bar samping, editor, dan terminal. Satu tema dapat berlaku untuk terang dan gelap, atau sepasang tema berganti mengikuti macOS.
+- Bar samping dan konten dapat membuat desktop tampak tembus di baliknya, masing-masing dengan penggesernya sendiri dalam langkah satu persen.
+- Ke-18 bahasa bawaan menyiapkan dirinya sendiri saat Anda pertama kali membuka file: server bahasa, pemeriksa, dan pemformat. Halaman baru “Bahasa” menunjukkan apa yang sudah siap dan memungkinkan Anda memilih atau menonaktifkan setiap bagian. PHP lebih dulu meminta persetujuan atas lisensinya; Go, Ruby, dan .NET memerlukan toolchain masing-masing, dan Dango menyebutkan perintah untuk menginstalnya.
+- Kode ekstensi bahasa berjalan dalam layanan yang terisolasi, hanya setelah Anda mengizinkannya dan hanya di folder yang Anda percayai.
+- Pengaturan memiliki halaman baru untuk tampilan, editor, dan pintasan papan ketik. Font, kursor, riwayat, dan tombol Option di terminal dapat diatur, begitu pula agen yang ditawarkan tab baru.
+- Permintaan terbuka dari agen dan subagennya tetap disematkan di atas bidang input sampai dijawab.
+- Dango kini tersedia terpisah untuk Apple Silicon dan Intel, masing-masing dengan unduhan yang lebih kecil. Pembaruan memilih versi yang tepat dengan sendirinya.
+- Di iPhone, ^C ada di bar tombol terminal, dan pesan panjang tidak lagi kehilangan bagian awalnya.

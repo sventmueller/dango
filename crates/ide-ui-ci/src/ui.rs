@@ -3,16 +3,16 @@
 
 use std::cell::Cell;
 
+use ide_ui_common::paint;
 use ide_ui_common::style::{BODY, EXPLANATION_WIDTH, small_system, space};
 use ide_ui_common::ui_size::{self, Aspect};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSColor, NSControlSize, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation,
-    NSMenu, NSScrollView, NSSegmentStyle, NSSegmentSwitchTracking, NSSegmentedControl, NSStackView,
-    NSStackViewDistribution, NSStackViewGravity, NSTextAlignment, NSTextField, NSUserInterfaceLayoutOrientation,
-    NSView,
+    NSAccessibility, NSButton, NSControlSize, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation, NSMenu,
+    NSScrollView, NSSegmentStyle, NSSegmentSwitchTracking, NSSegmentedControl, NSStackView, NSStackViewDistribution,
+    NSStackViewGravity, NSTextAlignment, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
 use splat_i18n::{t, tf};
 
@@ -81,7 +81,7 @@ impl Ui {
         let (problem_row, problem_label) = problem_row(mtm, panel);
         follow_problem_width(&problem_label, &page);
         let no_runs = NSTextField::wrappingLabelWithString(&ns(t("Für diesen Commit gibt es keine Läufe.")), mtm);
-        no_runs.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        no_runs.setTextColor(Some(&paint::text_muted()));
         ui_size::set_font(&no_runs, &small_system());
         for (view, inset) in [
             (&*tabs as &NSView, MARGIN),
@@ -249,7 +249,7 @@ impl Ui {
         if ide_ci::signs_in_by_browser(forge) {
             let other = borderless_button(mtm, second.0, Some(panel), second.1);
             ui_size::set_system_font(&other, BODY);
-            other.setContentTintColor(Some(&NSColor::controlAccentColor()));
+            other.setContentTintColor(Some(&paint::accent()));
             other.setEnabled(available.is_ok() || second.1 != sel!(ideCiBrowserLogin:));
             state.addArrangedSubview(&other);
             if let Err(note) = available {
@@ -270,7 +270,7 @@ impl Ui {
         ui_size::follow_spacing(&row, space::XS);
         let icon = NSImageView::new(mtm);
         ui_size::follow_symbol_image(&icon, "exclamationmark.triangle.fill", t("Fehler"));
-        icon.setContentTintColor(Some(&NSColor::systemOrangeColor()));
+        icon.setContentTintColor(Some(&paint::orange()));
         let text = NSTextField::wrappingLabelWithString(&ns(problem), mtm);
         ui_size::set_font(&text, &small_system());
         text.setSelectable(true);
@@ -393,7 +393,7 @@ impl Ui {
 fn small_note(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
     let note = NSTextField::wrappingLabelWithString(&ns(text), mtm);
     ui_size::set_font(&note, &small_system());
-    note.setTextColor(Some(&NSColor::tertiaryLabelColor()));
+    note.setTextColor(Some(&paint::text_faint()));
     note.setAlignment(NSTextAlignment::Center);
     note.setPreferredMaxLayoutWidth(EXPLANATION_WIDTH);
     note
@@ -450,7 +450,7 @@ fn tabs(mtm: MainThreadMarker, panel: &AnyObject) -> Retained<NSSegmentedControl
 fn problem_row(mtm: MainThreadMarker, panel: &AnyObject) -> (Retained<NSStackView>, Retained<NSTextField>) {
     let icon = NSImageView::new(mtm);
     ui_size::follow_symbol_image(&icon, "exclamationmark.triangle.fill", t("Fehler"));
-    icon.setContentTintColor(Some(&NSColor::systemOrangeColor()));
+    icon.setContentTintColor(Some(&paint::orange()));
     let text = NSTextField::wrappingLabelWithString(&ns(""), mtm);
     ui_size::set_font(&text, &small_system());
     text.setSelectable(true);
@@ -463,7 +463,7 @@ fn problem_row(mtm: MainThreadMarker, panel: &AnyObject) -> (Retained<NSStackVie
         Some(panel),
         sel!(ideCiDismissProblem:),
     );
-    dismiss.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    dismiss.setContentTintColor(Some(&paint::text_muted()));
     let row = NSStackView::new(mtm);
     row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
     row.setAlignment(NSLayoutAttribute::Top);

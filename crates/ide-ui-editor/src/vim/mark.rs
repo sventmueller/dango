@@ -7,6 +7,7 @@ use objc2::runtime::AnyObject;
 
 use super::EditorTextView;
 use crate::util::constant;
+use ide_ui_common::paint;
 
 /// Marks the match from the first place to the second of `view`'s text, each a line and a column in characters, or
 /// none.
@@ -20,9 +21,7 @@ pub(super) fn show(view: &EditorTextView, found: Option<((usize, usize), (usize,
     let Some(range) = ide_ui_common::text_view::text_range(&content, &marked) else {
         return;
     };
-    let marker: Retained<AnyObject> = objc2_app_kit::NSColor::findHighlightColor()
-        .colorWithAlphaComponent(0.55)
-        .into();
+    let marker: Retained<AnyObject> = paint::search_match().colorWithAlphaComponent(0.55).into();
     // SAFETY: The value of the background colour attribute is a colour.
     unsafe {
         layout.addRenderingAttribute_value_forTextRange(

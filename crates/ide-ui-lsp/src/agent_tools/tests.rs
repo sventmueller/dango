@@ -123,10 +123,6 @@ impl crate::host::AppearanceHost for Trusting {
     fn code_font(&self, size: f64) -> objc2::rc::Retained<objc2_app_kit::NSFont> {
         objc2_app_kit::NSFont::systemFontOfSize(size)
     }
-
-    fn palette_color(&self, _: splat_markdown::highlight::Token) -> objc2::rc::Retained<objc2_app_kit::NSColor> {
-        objc2_app_kit::NSColor::textColor()
-    }
 }
 
 impl crate::host::CopyHost for Trusting {}
@@ -235,8 +231,11 @@ fn the_servers_of_a_file_are_the_running_ones_of_its_trusted_folder() {
     let server = starting_server();
     add_slot(&state, &root, ide_lsp::Language::Rust, State::Running(server));
     add_slot(&state, &root, ide_lsp::Language::Go, State::Running(starting_server()));
-    let (servers, folder, language_id) = servers_of(&state, &file).unwrap();
-    assert_eq!((servers.len(), folder, language_id.as_str()), (1, root.clone(), "rust"));
+    let (servers, folder) = servers_of(&state, &file).unwrap();
+    assert_eq!(
+        (servers.len(), folder, servers[0].1.as_str()),
+        (1, root.clone(), "rust")
+    );
     assert!(servers_of(&state, &root.join("notes.unknown-kind")).is_none());
     let outside = root.parent().unwrap().join("untrusted");
     add_slot(

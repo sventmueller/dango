@@ -14,6 +14,7 @@ use super::model::rows::Key;
 use super::model::variables::{Path, Row};
 use super::panel::DebugPanel;
 use super::ui;
+use ide_ui_common::paint;
 use ide_ui_common::panel::KeyedTree;
 use ide_ui_common::util::{ns, set_target};
 use shown::{Shown, Switched, Tint, inspector_row, panel_row};
@@ -23,11 +24,11 @@ mod shown;
 
 fn color(tint: Tint) -> Retained<NSColor> {
     match tint {
-        Tint::Accent => NSColor::controlAccentColor(),
-        Tint::Green => NSColor::systemGreenColor(),
-        Tint::Orange => NSColor::systemOrangeColor(),
-        Tint::Secondary => NSColor::secondaryLabelColor(),
-        Tint::Tertiary => NSColor::tertiaryLabelColor(),
+        Tint::Accent => paint::accent(),
+        Tint::Green => paint::green(),
+        Tint::Orange => paint::orange(),
+        Tint::Secondary => paint::text_muted(),
+        Tint::Tertiary => paint::text_faint(),
     }
 }
 
@@ -78,7 +79,7 @@ impl DebugPanel {
                 if let Some(tip) = unset {
                     view.setToolTip(Some(&ns(tip)));
                     if let Some(button) = view.downcast_ref::<NSButton>() {
-                        button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+                        button.setContentTintColor(Some(&paint::text_muted()));
                     }
                 }
                 view

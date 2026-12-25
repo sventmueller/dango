@@ -1,3 +1,4 @@
+use crate::paint;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, Message};
@@ -277,7 +278,7 @@ pub fn label(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
 pub fn section_label(mtm: MainThreadMarker, title: &str) -> Retained<NSTextField> {
     let label = NSTextField::labelWithString(&ns(&title.to_uppercase()), mtm);
     label.setFont(Some(&crate::style::bold(10.0)));
-    label.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    label.setTextColor(Some(&paint::text_muted()));
     label
 }
 

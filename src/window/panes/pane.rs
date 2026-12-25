@@ -9,7 +9,7 @@ use objc2::runtime::{AnyObject, NSObjectProtocol};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::NSAccessibility;
 use objc2_app_kit::{
-    NSBox, NSButton, NSColor, NSEvent, NSFont, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSBox, NSButton, NSEvent, NSFont, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::NSPoint;
 use splat_i18n::t;
@@ -20,6 +20,8 @@ use crate::editor::EditorTextView;
 use crate::util::{activate, center_in, guarded, ns, pin_edges, pin_sides};
 use crate::window::WindowController;
 use crate::window::tabs::Document;
+use ide_ui_common::ground::{self, Part};
+use ide_ui_common::paint;
 
 define_class!(
     // SAFETY: NSView has no subclassing requirements and `EmptyPane` does not implement Drop.
@@ -67,7 +69,7 @@ impl EmptyPane {
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
         let note = NSTextField::labelWithString(&ns(t("Leerer Bereich")), mtm);
         note.setFont(Some(&NSFont::systemFontOfSize(NSFont::systemFontSize())));
-        note.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        note.setTextColor(Some(&paint::text_muted()));
         let button = |title: &str, action| {
             // SAFETY: A nil target sends the action along the responder chain to the window, which answers it.
             unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, Some(action), mtm) }
@@ -144,6 +146,8 @@ impl Pane {
             content.topAnchor().constraintEqualToAnchor(&format_slot.bottomAnchor()),
             content.bottomAnchor().constraintEqualToAnchor(&host.bottomAnchor()),
         ]);
+        ground::lay(&content, Part::Documents);
+        ground::lay_above(&host, &content, Part::Window);
         Rc::new(Pane {
             host,
             bar,
@@ -188,6 +192,7 @@ impl Pane {
             }
         }
         self.empty.setHidden(!documents.is_empty());
+        ground::refresh(&self.content);
     }
 
     /// Shows the pane's format bar for the Markdown editor `subject`, or hides it without one.

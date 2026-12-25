@@ -1,4 +1,7 @@
+use serde_json::{Value, json};
+
 use super::*;
+use crate::installed::tests::put;
 
 fn tools(files: &[&str]) -> ide_core::testing::Scratch {
     let dir = ide_core::testing::scratch("lsp-registry");
@@ -31,7 +34,7 @@ fn servers_are_looked_for_on_the_given_path_and_in_the_tools_folder_only() {
     let found = registry.find(&Language::Go, &tools, &tools).unwrap();
     assert_eq!((found.program, found.source), (tools.join("bin/gopls"), Source::Tools));
     let missing = registry.find(&Language::Rust, &tools, &tools).unwrap_err();
-    assert_eq!(missing.install, Some(Install::RustAnalyzer));
+    assert_eq!(missing.install, Some(Install::Tool(Tool::RustAnalyzer)));
     let no_node = registry.find(&Language::TypeScript, &tools, &tools).unwrap_err();
     assert_eq!(no_node.missing, Some("node"));
 }
@@ -50,13 +53,7 @@ fn a_missing_npm_server_is_offered_for_installation_and_found_there_afterwards()
     let node = tools(&["path/node"]);
     let path = node.join("path").display().to_string();
     let missing = registry(&node, &path).find(&Language::Json, &node, &node).unwrap_err();
-    assert_eq!(
-        missing.install,
-        Some(Install::Npm {
-            package: "vscode-langservers-extracted",
-            program: "vscode-json-language-server"
-        })
-    );
+    assert_eq!(missing.install, Some(Install::Tool(Tool::VscodeServers)));
     assert_eq!(missing.missing, None);
     let installed = tools(&["path/node", "node_modules/.bin/vscode-css-language-server"]);
     let path = installed.join("path").display().to_string();
@@ -71,15 +68,107 @@ fn a_missing_npm_server_is_offered_for_installation_and_found_there_afterwards()
 }
 
 #[test]
-fn a_server_the_app_cannot_install_names_the_command_that_does() {
-    let tools = tools(&[]);
-    let missing = registry(&tools, "/nonexistent")
-        .find(&Language::Markdown, &tools, &tools)
-        .unwrap_err();
+fn a_server_that_needs_the_users_toolchain_names_it_and_the_command_that_installs_it() {
+    let dir = tools(&["path/go"]);
+    let without = registry(&dir, "/nonexistent");
+    for (language, program, hint) in [
+        (Language::Go, "go", "brew install go"),
+        (Language::Ruby, "ruby", "brew install ruby"),
+        (Language::CSharp, "dotnet", "brew install dotnet"),
+    ] {
+        let missing = without.find(&language, &dir, &dir).unwrap_err();
+        assert_eq!((missing.missing, missing.hint), (Some(program), Some(hint)));
+        assert_eq!(missing.installable(), None, "not before the toolchain is there");
+    }
+    let markdown = without.find(&Language::Markdown, &dir, &dir).unwrap_err();
+    assert_eq!(markdown.installable(), Some(Install::Tool(Tool::Marksman)));
+    let json = without.find(&Language::Json, &dir, &dir).unwrap_err();
+    assert_eq!(json.missing, Some("node"));
     assert_eq!(
-        (missing.program.as_str(), missing.install, missing.hint),
-        ("marksman", None, Some("brew install marksman"))
+        json.installable(),
+        Some(Install::Tool(Tool::VscodeServers)),
+        "node comes along"
     );
+}
+
+#[test]
+fn an_earlier_version_of_a_server_runs_until_the_pinned_one_is_there() {
+    let dir = tools(&["taplo/0.0.1/taplo"]);
+    let registry = registry(&dir, "/nonexistent");
+    let found = registry.find(&Language::Toml, &dir, &dir).unwrap();
+    assert_eq!(found.program, dir.join("taplo/0.0.1/taplo"));
+    let update = Some(Install::Tool(Tool::Taplo));
+    assert_eq!(registry.config(&found, &dir).update(), update);
+    let pinned = put(&dir, Tool::Taplo, "");
+    let found = registry.find(&Language::Toml, &dir, &dir).unwrap();
+    assert_eq!((found.program.clone(), found.source), (pinned, Source::Tools));
+    assert_eq!(registry.config(&found, &dir).update(), None);
+}
+
+#[test]
+fn jdtls_runs_on_the_java_installed_for_it_which_no_other_server_sees() {
+    let dir = tools(&["jdtls/9.9.9/plugins/org.eclipse.equinox.launcher_1.0.0.jar"]);
+    let registry = registry(&dir, "/nonexistent");
+    let missing = registry.find(&Language::Java, &dir, &dir).unwrap_err();
+    assert_eq!(
+        missing.installable(),
+        Some(Install::Tool(Tool::Jdtls)),
+        "its Java is not there"
+    );
+    let java = put(&dir, Tool::Jdk, "");
+    let found = registry.find(&Language::Java, &dir, &dir).unwrap();
+    assert_eq!((found.program.clone(), &*found.label), (java, "jdtls"));
+    let config = registry.config(&found, &dir);
+    let after = |flag: &str| {
+        let at = config.args.iter().position(|arg| arg == flag).unwrap();
+        PathBuf::from(&config.args[at + 1])
+    };
+    assert_eq!(
+        after("-jar"),
+        dir.join("jdtls/9.9.9/plugins/org.eclipse.equinox.launcher_1.0.0.jar")
+    );
+    for written in ["-configuration", "-data"] {
+        assert!(
+            !after(written).starts_with(&dir),
+            "{written} lies outside the installation"
+        );
+    }
+    assert!(config.env.iter().all(|(key, _)| key != "JAVA_HOME"));
+    assert_eq!(tool::var(&config.env, "PATH"), Some("/nonexistent"));
+    let own = Language::Custom(std::sync::Arc::new(CustomServer {
+        name: "Own".into(),
+        extensions: vec!["own".into()],
+        command: "java -jar own.jar".into(),
+    }));
+    assert!(registry.find(&own, &dir, &dir).is_err());
+}
+
+#[test]
+fn ruby_lsp_runs_with_the_ruby_it_was_installed_for() {
+    let dir = tools(&["ruby-lsp/0.0.1@3.4.0-test/bin/ruby-lsp"]);
+    scripts(&dir, &[("path/ruby", "printf '3.4.1 3.4.0-test'")]);
+    let registry = with_home(&dir, &dir.join("path").display().to_string(), &dir);
+    let found = registry.find(&Language::Ruby, &dir, &dir).unwrap();
+    let gems = dir.join("ruby-lsp/0.0.1@3.4.0-test");
+    assert_eq!(found.program, gems.join("bin/ruby-lsp"));
+    let env = registry.config(&found, &dir).env;
+    assert_eq!(tool::var(&env, "GEM_PATH"), Some(&*format!("{}:", gems.display())));
+    assert_eq!(tool::var(&env, "BUNDLE_GEMFILE"), gems.join("Gemfile").to_str());
+    scripts(&dir, &[("path/ruby", "printf '4.0.1 4.0.0-test'")]);
+    let other = registry.find(&Language::Ruby, &dir, &dir).unwrap_err();
+    assert_eq!(other.installable(), Some(Install::Tool(Tool::RubyLsp)));
+}
+
+#[test]
+fn the_shell_server_is_told_where_the_app_put_the_programs_it_runs() {
+    let dir = tools(&["path/shfmt"]);
+    let shellcheck = put(&dir, Tool::ShellCheck, "");
+    put(&dir, Tool::Shfmt, "");
+    let registry = registry(&dir, &dir.join("path").display().to_string());
+    let launch = Registry::launch(Language::Shell, PathBuf::from("/x/server"), &[], Source::Path);
+    let settings = registry.config(&launch, &dir).settings;
+    assert_eq!(settings["bashIde"]["shellcheckPath"], shellcheck.display().to_string());
+    assert_eq!(settings["bashIde"]["shfmt"], Value::Null, "the one on the PATH runs");
 }
 
 #[test]
@@ -157,7 +246,10 @@ fn gopls_is_found_in_the_gopath_go_names_or_in_the_home_folders_go() {
     );
     let nowhere = with_home(&dir.join("tools"), "/nonexistent", &dir.join("nohome"));
     let missing = nowhere.find(&Language::Go, &dir, &dir).unwrap_err();
-    assert_eq!((missing.missing, missing.install), (Some("go"), Some(Install::Gopls)));
+    assert_eq!(
+        (missing.missing, missing.install),
+        (Some("go"), Some(Install::Tool(Tool::Gopls)))
+    );
 }
 
 #[test]
@@ -195,7 +287,7 @@ fn rust_analyzer_comes_from_rustup_for_the_projects_toolchain_or_a_working_one_o
     let missing = proxy.find(&Language::Rust, &dir, &dir).unwrap_err();
     assert_eq!(
         missing.install,
-        Some(Install::RustAnalyzer),
+        Some(Install::Tool(Tool::RustAnalyzer)),
         "the failing proxy does not count"
     );
 }
@@ -260,8 +352,7 @@ fn clangd_from_usr_bin_only_counts_through_the_selected_developer_tools() {
 fn csharp_ls_is_found_where_dotnet_installs_tools_without_it_on_the_path() {
     let dir = tools(&[]);
     let registry = with_home(&dir, "/nonexistent", &dir);
-    let missing = registry.find(&Language::CSharp, &dir, &dir).unwrap_err();
-    assert_eq!(missing.hint, Some("dotnet tool install --global csharp-ls"));
+    assert!(registry.find(&Language::CSharp, &dir, &dir).is_err());
     scripts(&dir, &[(".dotnet/tools/csharp-ls", "")]);
     let found = registry.find(&Language::CSharp, &dir, &dir).unwrap();
     assert_eq!(found.program, dir.join(".dotnet/tools/csharp-ls"));

@@ -1,0 +1,203 @@
+use std::collections::BTreeSet;
+
+use ide_extensions::{App, Digest, User};
+use ide_theme::Theme;
+
+use super::*;
+
+fn id(text: &str) -> ExtensionId {
+    ExtensionId::new(text).unwrap()
+}
+
+fn version(text: &str) -> Version {
+    Version::new(text).unwrap()
+}
+
+fn entry(name: &str, newest: &str, provides: &[Kind]) -> Entry {
+    Entry {
+        id: id(name),
+        name: name.to_uppercase(),
+        version: version(newest),
+        description: String::new(),
+        authors: vec!["Ada".into()],
+        repository: None,
+        schema: 1,
+        interface: None,
+        provides: provides.iter().copied().collect(),
+        provides_more: false,
+        published_at: String::new(),
+        downloads: 1200,
+    }
+}
+
+fn package(name: &str, own: &str, used: Use, themes: &[(&str, bool)]) -> Stocked {
+    Stocked {
+        installed: Installed {
+            key: Key {
+                id: id(name),
+                version: version(own),
+                sha256: Digest::new(&"a".repeat(64)).unwrap(),
+            },
+            name: name.to_uppercase(),
+            origin: Origin::Gallery,
+            installed_at: 0,
+            archive_sha256: None,
+            used,
+            others: vec![User {
+                app: App {
+                    id: "other".into(),
+                    name: "Andere".into(),
+                },
+                key: Key {
+                    id: id(name),
+                    version: version(own),
+                    sha256: Digest::new(&"a".repeat(64)).unwrap(),
+                },
+                enabled: true,
+                running: false,
+            }],
+        },
+        contents: BTreeSet::from([Kind::Themes, Kind::ContextServers]),
+        themes: themes.iter().map(|(name, dark)| Theme::new(*name, *dark)).collect(),
+        icon_sets: Vec::new(),
+        description: "Leise Farben".into(),
+        authors: Vec::new(),
+        repository: Some("https://example.org/dusk".into()),
+        license: License::Unknown,
+        carries_code: false,
+    }
+}
+
+fn stock(versions: Vec<Stocked>) -> Stock {
+    Stock {
+        versions,
+        ..Stock::default()
+    }
+}
+
+fn action(entry: &Entry, stock: &Stock, working: &Working) -> Action {
+    offered(std::slice::from_ref(entry), stock, working, &|n| n.to_string())
+        .remove(0)
+        .action
+}
+
+#[test]
+fn a_button_follows_what_is_installed() {
+    let entry = entry("dusk", "1.2.0", &[Kind::Themes]);
+    let none = Working::new();
+    assert_eq!(
+        action(&entry, &Stock::default(), &none),
+        Action::Install(version("1.2.0"))
+    );
+    let older = stock(vec![package("dusk", "1.0.0", Use::On, &[("Dusk", true)])]);
+    assert_eq!(action(&entry, &older, &none), Action::Update(version("1.2.0")));
+    let now = stock(vec![package("dusk", "1.2.0", Use::On, &[("Dusk", true)])]);
+    assert!(matches!(action(&entry, &now, &none), Action::Use(_)));
+    let off = stock(vec![package("dusk", "1.2.0", Use::Off, &[])]);
+    assert_eq!(action(&entry, &off, &none), Action::Off);
+    let theirs = stock(vec![package("dusk", "1.2.0", Use::No, &[])]);
+    assert!(matches!(action(&entry, &theirs, &none), Action::Adopt(_)));
+    let theirs_older = stock(vec![package("dusk", "1.0.0", Use::No, &[])]);
+    assert_eq!(action(&entry, &theirs_older, &none), Action::Install(version("1.2.0")));
+    let working = Working::from([(id("dusk"), Some(40))]);
+    assert_eq!(action(&entry, &now, &working), Action::Working(Some(40)));
+}
+
+#[test]
+fn a_package_for_another_app_version_says_which_way() {
+    let mut later = entry("dusk", "2.0.0", &[]);
+    later.schema = 9;
+    assert_eq!(action(&later, &Stock::default(), &Working::new()), Action::TooNew);
+}
+
+#[test]
+fn an_offered_line_names_what_the_app_uses_of_it() {
+    let entry = entry("dusk", "1.2.0", &[Kind::Themes, Kind::ContextServers]);
+    let lines = offered(&[entry], &Stock::default(), &Working::new(), &|n| n.to_string());
+    assert_eq!(lines[0].detail, "Themes · 1200 Downloads");
+}
+
+#[test]
+fn installed_lines_put_the_own_ones_first_and_name_the_news() {
+    let stock = stock(vec![
+        package("ash", "1.0.0", Use::No, &[]),
+        package("dusk", "1.0.0", Use::No, &[]),
+        package("dusk", "1.1.0", Use::On, &[]),
+        package("moss", "1.0.0", Use::On, &[]),
+    ]);
+    let update = Update {
+        id: id("dusk"),
+        installed: version("1.1.0"),
+        entry: Some(entry("dusk", "1.2.0", &[])),
+        needs_app: None,
+    };
+    let lines = installed(&stock, &[update], &Working::new(), &Query::default());
+    let names: Vec<&str> = lines.iter().map(|line| line.title.as_str()).collect();
+    assert_eq!(names, ["DUSK", "MOSS", "ASH"]);
+    assert_eq!(lines[0].action, Action::Update(version("1.2.0")));
+    assert!(
+        lines[0].detail.ends_with("Version 1.2.0 verfügbar"),
+        "{}",
+        lines[0].detail
+    );
+    assert!(lines[1].detail.ends_with("auch in Andere"), "{}", lines[1].detail);
+    let query = Query {
+        words: "mos".into(),
+        kind: None,
+    };
+    assert_eq!(installed(&stock, &[], &Working::new(), &query).len(), 1);
+    let query = Query {
+        words: String::new(),
+        kind: Some(Kind::Snippets),
+    };
+    assert!(installed(&stock, &[], &Working::new(), &query).is_empty());
+}
+
+#[test]
+fn the_detail_names_licence_contents_and_what_is_not_used() {
+    let stock = stock(vec![package(
+        "dusk",
+        "1.0.0",
+        Use::On,
+        &[("Dusk", true), ("Dawn", false)],
+    )]);
+    let detail = detail(&id("dusk"), None, &stock).unwrap();
+    assert_eq!(detail.enabled, Some(true));
+    assert_eq!(
+        detail.text,
+        [
+            "Leise Farben",
+            "Autor unbekannt · Lizenz unbekannt",
+            "Version 1.0.0 · Aus der Galerie",
+            "Enthält: Dusk, Dawn",
+            "Wird nicht verwendet: MCP-Server",
+        ]
+    );
+    assert_eq!(super::detail(&id("gone"), None, &stock), None);
+}
+
+#[test]
+fn a_package_is_used_first_in_the_theme_that_fits_the_windows() {
+    let both = package("dusk", "1.0.0", Use::On, &[("Dusk", true), ("Dawn", false)]);
+    assert_eq!(first_theme(&both, false), Some("Dawn"));
+    let dark = package("dusk", "1.0.0", Use::On, &[("Dusk", true)]);
+    assert_eq!(first_theme(&dark, false), Some("Dusk"));
+    let variants = [("Dawn - No Italics", false), ("Dusk", true), ("Dawn", false)];
+    assert_eq!(
+        first_theme(&package("dusk", "1.0.0", Use::On, &variants), false),
+        Some("Dawn")
+    );
+}
+
+#[test]
+fn a_line_says_why_the_code_of_its_extension_cannot_be_used() {
+    let stock = Stock {
+        versions: vec![package("birch", "1.0.0", Use::On, &[])],
+        ..Stock::default()
+    };
+    let line = installed(&stock, &[], &Working::new(), &Query::default()).remove(0);
+    assert_eq!(line.clone().troubled(None), line);
+    let troubled = line.troubled(Some("too new".into()));
+    assert!(troubled.failed);
+    assert_eq!(troubled.detail, "too new");
+}

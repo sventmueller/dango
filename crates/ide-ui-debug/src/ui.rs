@@ -11,6 +11,7 @@ use objc2_app_kit::{
 use splat_i18n::t;
 
 use super::model::Command;
+use ide_ui_common::paint;
 use ide_ui_common::style::{BODY, small_system};
 use ide_ui_common::ui_size;
 use ide_ui_common::util::{activate, label, ns};
@@ -161,7 +162,7 @@ pub(crate) fn row(
     if !detail.is_empty() {
         let more = label(mtm, detail);
         ui_size::set_system_font(&more, BODY);
-        more.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        more.setTextColor(Some(&paint::text_muted()));
         more.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingMiddle);
         more.setContentCompressionResistancePriority_forOrientation(200.0, NSLayoutConstraintOrientation::Horizontal);
         more.setContentHuggingPriority_forOrientation(750.0, NSLayoutConstraintOrientation::Horizontal);
@@ -198,7 +199,7 @@ pub(crate) fn two_lines(
     ui_size::set_system_font(&name, BODY);
     name.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingTail);
     let more = label(mtm, detail);
-    more.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    more.setTextColor(Some(&paint::text_muted()));
     ui_size::set_font(&more, &small_system());
     more.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingTail);
     for view in [&*icon as &NSView, &name, &more] {
@@ -237,7 +238,7 @@ pub(crate) const NOTE_HEIGHT: f64 = 40.0;
 pub(crate) fn note(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
     let cell = objc2_app_kit::NSTableCellView::new(mtm);
     let field = NSTextField::wrappingLabelWithString(&ns(text), mtm);
-    field.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    field.setTextColor(Some(&paint::text_muted()));
     ui_size::set_font(&field, &small_system());
     field.setContentCompressionResistancePriority_forOrientation(250.0, NSLayoutConstraintOrientation::Horizontal);
     cell.addSubview(&field);

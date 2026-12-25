@@ -8,9 +8,9 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSApplication, NSColor, NSEventType, NSMenu, NSMenuToolbarItem, NSToolbarFlexibleSpaceItemIdentifier,
-    NSToolbarItem, NSToolbarItemIdentifier, NSToolbarSidebarTrackingSeparatorItemIdentifier,
-    NSToolbarSpaceItemIdentifier, NSToolbarToggleSidebarItemIdentifier, NSView, NSWindow,
+    NSApplication, NSEventType, NSMenu, NSMenuToolbarItem, NSToolbarFlexibleSpaceItemIdentifier, NSToolbarItem,
+    NSToolbarItemIdentifier, NSToolbarSidebarTrackingSeparatorItemIdentifier, NSToolbarSpaceItemIdentifier,
+    NSToolbarToggleSidebarItemIdentifier, NSView, NSWindow,
 };
 use objc2_foundation::{NSArray, NSPoint, NSPointInRect};
 use splat_i18n::t;
@@ -18,6 +18,7 @@ use splat_i18n::t;
 use super::WindowController;
 use super::agent_choices::AgentChoices;
 use crate::util::{constant, ns};
+use ide_ui_common::paint;
 
 /// The toolbar item of the back and forward buttons.
 pub(crate) const NAVIGATION: &str = "ide.navigation";
@@ -198,7 +199,7 @@ fn show_look(item: &NSToolbarItem, look: Option<FieldLook>) {
         let image = if on {
             // A tinted image is drawn as it is, so it needs the size the toolbar gives its symbols.
             ide_ui_common::util::symbol_at(FIELD_SYMBOL, FieldLook::name(), ON_POINTS)
-                .map(|symbol| ide_ui_common::util::tinted(&symbol, &NSColor::controlAccentColor()))
+                .map(|symbol| ide_ui_common::util::tinted(&symbol, &paint::accent()))
         } else {
             crate::util::symbol(FIELD_SYMBOL, FieldLook::name())
         };

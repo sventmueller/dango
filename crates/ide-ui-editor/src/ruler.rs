@@ -16,6 +16,7 @@ use rows::{lines_of, rows_between};
 use crate::followers::Turn;
 use crate::util::{constant, guarded, ns};
 use crate::view::{EditorTextView, Follower};
+use ide_ui_common::{ground, paint};
 
 /// Where the numbers begin, level with the left edge of the tab bar; diagnostic dots sit in the margin before.
 const NUMBERS_LEFT: f64 = 6.0;
@@ -43,7 +44,7 @@ fn number_attributes(font_size: f64) -> Retained<NSDictionary<NSString, objc2::r
             constant!(NSFontAttributeName),
             constant!(NSForegroundColorAttributeName),
         ],
-        &[number_font(font_size).into(), NSColor::tertiaryLabelColor().into()],
+        &[number_font(font_size).into(), paint::text_faint().into()],
     )
 }
 
@@ -146,7 +147,7 @@ define_class!(
 
         #[unsafe(method(isOpaque))]
         fn is_opaque(&self) -> bool {
-            true
+            guarded(true, || !ground::behind_documents())
         }
 
         #[unsafe(method(scrollWheel:))]
@@ -361,7 +362,7 @@ impl LineNumbers {
         if on_tag {
             NSColor::whiteColor().setFill();
         } else {
-            NSColor::secondaryLabelColor().setFill();
+            paint::text_muted().setFill();
         }
         path.fill();
     }
@@ -512,7 +513,7 @@ impl LineNumbers {
 
     /// Draws the rows in `rect`, in the coordinates of the editor's text, and offers the tooltips of those on screen.
     fn draw_numbers(&self, rect: NSRect) {
-        NSColor::textBackgroundColor().setFill();
+        ground::document().setFill();
         objc2_app_kit::NSRectFill(rect);
         let Some(editor) = self.ivars().editor.load() else {
             return;
@@ -674,8 +675,8 @@ pub(crate) fn column(
     scroll.setVerticalScrollElasticity(NSScrollElasticity::None);
     scroll.setHorizontalScrollElasticity(NSScrollElasticity::None);
     scroll.setAutomaticallyAdjustsContentInsets(false);
-    scroll.setDrawsBackground(true);
-    scroll.setBackgroundColor(&NSColor::textBackgroundColor());
+    // The column fills it, and a second ground would add up with a translucent one (E542).
+    scroll.setDrawsBackground(false);
     scroll.setUserInterfaceLayoutDirection(NSUserInterfaceLayoutDirection::LeftToRight);
     scroll.setDocumentView(Some(&numbers));
     (scroll, numbers)
