@@ -170,6 +170,27 @@ fn installed_lines_leave_out_what_only_another_app_has_and_name_the_news() {
 }
 
 #[test]
+fn installed_lines_leave_out_what_this_app_cannot_use() {
+    let holding = |name: &str, kinds: &[Kind]| Stocked {
+        contents: kinds.iter().copied().collect(),
+        ..package(name, "1.0.0", Use::On, &[])
+    };
+    let stock = stock(vec![
+        holding("birch", &[Kind::Languages, Kind::Grammars, Kind::LanguageServers]),
+        holding("dusk", &[Kind::Themes, Kind::LanguageServers]),
+        holding("fern", &[Kind::Snippets]),
+        holding("moss", &[Kind::ContextServers]),
+    ]);
+    let lines = installed(&stock, &[], &Working::new(), &Query::default());
+    let names: Vec<&str> = lines.iter().map(|line| line.title.as_str()).collect();
+    if cfg!(feature = "languages") {
+        assert_eq!(names, ["BIRCH", "DUSK", "FERN"]);
+    } else {
+        assert_eq!(names, ["DUSK"]);
+    }
+}
+
+#[test]
 fn the_detail_names_licence_contents_and_what_is_not_used() {
     let stock = stock(vec![package(
         "dusk",
