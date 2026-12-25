@@ -294,6 +294,7 @@ mod tests {
     #[test]
     fn the_restart_the_user_waits_for_outlasts_the_end_of_the_connection() {
         let cx = AppContext::default();
+        cx.unbind();
         cx.server().restart.borrow_mut().wait();
         connected(&cx, None);
         assert!(
@@ -410,6 +411,7 @@ mod tests {
     #[test]
     fn while_a_server_of_1_0_48_goes_on_nothing_is_started_and_the_app_says_why() {
         let cx = AppContext::default();
+        cx.unbind();
         cx.server().restart.borrow_mut().wait();
         stays_older(&cx, status(&["claude"]));
         assert!(cx.server().outdated().is_some());
