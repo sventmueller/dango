@@ -280,10 +280,10 @@ impl OrdersSettings {
         }
         set_action(&add, me, sel!(ideOrdersAdd:));
         ide_ui_common::util::set_label(&add, Some(t("Agent hinzufügen")));
-        let remove = super::list_bar::button(mtm, false, t("Eintrag entfernen"), me, sel!(ideOrdersRemove:));
+        let remove = ide_ui_common::list_bar::button(mtm, false, t("Eintrag entfernen"), me, sel!(ideOrdersRemove:));
         let up = button(mtm, t("Nach oben"), me, sel!(ideOrdersShift:), 0);
         let down = button(mtm, t("Nach unten"), me, sel!(ideOrdersShift:), 1);
-        let bar = super::list_bar::bar(mtm, &[&remove], &[&add, &up, &down]);
+        let bar = ide_ui_common::list_bar::bar(mtm, &[&remove], &[&add, &up, &down]);
         let model = combo(mtm, me, sel!(ideOrdersModel:));
         let effort = combo(mtm, me, sel!(ideOrdersEffort:));
         let reviewer = NSPopUpButton::new(mtm);

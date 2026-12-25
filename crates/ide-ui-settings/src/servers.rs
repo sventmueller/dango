@@ -17,10 +17,11 @@ use objc2_app_kit::{
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
-use super::{form, list_bar};
+use super::form;
 use crate::languages::Languages;
 use crate::model::servers::{custom_rows, custom_server, with_server};
 use crate::model::without;
+use ide_ui_common::list_bar;
 use ide_ui_common::util::{guarded, ns};
 use ide_ui_lsp::LANGUAGE_SERVERS;
 

@@ -11,13 +11,16 @@ use crate::host::Known;
 pub struct Shown {
     themed: bool,
     follows: bool,
+    /// Whether there is a theme to choose.
+    any: bool,
 }
 
 impl Shown {
-    pub fn of(choice: &Choice) -> Shown {
+    pub fn of(choice: &Choice, themes: &[Known]) -> Shown {
         Shown {
             themed: choice.themed,
             follows: choice.follow_system,
+            any: !themes.is_empty(),
         }
     }
 
@@ -26,9 +29,9 @@ impl Shown {
         !self.themed || self.follows
     }
 
-    /// The one theme for light and dark.
+    /// The one theme for light and dark; without a theme in use, those that can be chosen.
     pub fn single(self) -> bool {
-        self.themed && !self.follows
+        if self.themed { !self.follows } else { self.any }
     }
 
     /// The two themes of a pair.
@@ -135,6 +138,14 @@ pub fn themed(mut choice: Choice, on: bool, themes: &[Known], dark_now: bool) ->
     choice
 }
 
+/// `choice` with the theme `name` picked while none was in use: it shows whether macOS is light or dark.
+pub fn picked(mut choice: Choice, name: String) -> Choice {
+    choice.themed = true;
+    choice.follow_system = false;
+    choice.theme = name;
+    choice
+}
+
 /// `choice` with a theme for light and one for dark, where none was chosen yet: the single theme where it fits, else
 /// the one whose name is most like it, as the light one of the same family.
 pub fn paired(mut choice: Choice, themes: &[Known]) -> Choice {
@@ -174,11 +185,25 @@ mod tests {
     #[test]
     fn a_single_theme_hides_the_appearance_and_a_pair_shows_it() {
         let mut choice = Choice::default();
-        assert!(Shown::of(&choice).appearance() && !Shown::of(&choice).single());
+        let themes = [known("Day", false)];
+        let of = |choice: &Choice| Shown::of(choice, &themes);
         choice.themed = true;
-        assert!(!Shown::of(&choice).appearance() && Shown::of(&choice).single());
+        assert!(!of(&choice).appearance() && of(&choice).single());
         choice.follow_system = true;
-        assert!(Shown::of(&choice).appearance() && Shown::of(&choice).pair() && !Shown::of(&choice).single());
+        assert!(of(&choice).appearance() && of(&choice).pair() && !of(&choice).single());
+    }
+
+    #[test]
+    fn an_installed_theme_can_be_picked_while_none_is_in_use() {
+        let choice = Choice {
+            follow_system: true,
+            ..Choice::default()
+        };
+        assert!(!Shown::of(&choice, &[]).single());
+        let shown = Shown::of(&choice, &[known("Day", false)]);
+        assert!(shown.single() && shown.appearance() && !shown.pair() && !shown.themed());
+        let picked = picked(choice, "Day".into());
+        assert!(picked.themed && !picked.follow_system && picked.theme == "Day");
     }
 
     #[test]

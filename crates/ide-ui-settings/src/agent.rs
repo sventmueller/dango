@@ -26,9 +26,9 @@ use super::form::{self, Row};
 use dispatch2::MainThreadBound;
 
 use super::commit_message::{self, CommitMessageShown};
-use super::list_bar;
 use crate::model::{own_agent as agent_model, with_each, without};
 use ide_ui_agent::own_agent::{self, ModelChoice};
+use ide_ui_common::list_bar;
 use ide_ui_common::util::{guarded, ns, set_action};
 
 /// The height of the endpoints' table, which lists the services and the user's endpoints.

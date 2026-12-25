@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use objc2::rc::Retained;
+use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
@@ -22,7 +22,9 @@ use crate::general::{self, SettingsController};
 use crate::predict::{self, PredictionShown};
 use crate::state::{Changed, Shown, State};
 use ide_ui_common::ground::{self, Part};
+use ide_ui_common::panel::{PanelRow, tint_symbols};
 use ide_ui_common::source::{TableRows, TableSource};
+use ide_ui_common::theme;
 use ide_ui_common::ui_size::{self, Aspect};
 use ide_ui_common::util::{Observation, activate, fixed_size, label, ns, pin_edges};
 
@@ -376,6 +378,8 @@ pub(crate) struct SidebarIvars {
     tabs: Retained<NSTabViewController>,
     table: std::cell::OnceCell<Retained<NSTableView>>,
     scroll: std::cell::OnceCell<Retained<NSScrollView>>,
+    /// Keeps the symbols in the theme's colours.
+    watch: std::cell::OnceCell<Observation>,
 }
 
 define_class!(
@@ -396,6 +400,7 @@ impl Sidebar {
             tabs: tabs.retain(),
             table: std::cell::OnceCell::new(),
             scroll: std::cell::OnceCell::new(),
+            watch: std::cell::OnceCell::new(),
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         unsafe { msg_send![super(this), init] }
@@ -421,6 +426,8 @@ impl Sidebar {
                 Some(sidebar_cell(me.mtm(), page.title, page.image))
             },
         )
+        .row_views(|_, table, _| Some(PanelRow::kept(table)))
+        .on_row_added(|me, _, _| me.tint())
         .on_selection(Self::follow);
         TableSource::attach(&table, self, rows);
         let _ = self.ivars().table.set(table.clone());
@@ -432,6 +439,13 @@ impl Sidebar {
         scroll.setAutomaticallyAdjustsContentInsets(false);
         let _ = self.ivars().scroll.set(scroll.clone());
         table.reloadData();
+        let sidebar = Weak::from(self);
+        let watch = theme::on_change(mtm, move || {
+            if let Some(sidebar) = sidebar.load() {
+                sidebar.tint();
+            }
+        });
+        let _ = self.ivars().watch.set(watch);
         let view = NSView::new(mtm);
         view.addSubview(&scroll);
         scroll.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -451,6 +465,13 @@ impl Sidebar {
             table.selectRowIndexes_byExtendingSelection(&rows, false);
         }
         self.follow();
+    }
+
+    /// Gives the symbols the colours of those in the main window's bar; without a theme a source list has its own.
+    fn tint(&self) {
+        if let Some(table) = self.ivars().table.get() {
+            tint_symbols(table);
+        }
     }
 
     /// Moves the list so that the top of the first row's selection meets the top of the letters of the page's first
@@ -507,6 +528,7 @@ impl Sidebar {
     /// Shows the page the sidebar marks, and its name as the window's title.
     fn follow(&self) {
         let Some(table) = self.ivars().table.get() else { return };
+        self.tint();
         let row = table.selectedRow();
         let Some(page) = usize::try_from(row).ok().and_then(|n| self.ivars().pages.get(n)) else {
             return;

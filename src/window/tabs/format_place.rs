@@ -34,7 +34,7 @@ pub(super) fn content_views(
         documents.topAnchor().constraintEqualToAnchor(&slot.bottomAnchor()),
         documents.bottomAnchor().constraintEqualToAnchor(&area.bottomAnchor()),
     ]);
-    ground::lay_above(&content, &documents, Part::Window);
+    ground::lay_above(&content, &documents, Part::Documents);
     let format_bar = crate::window::markdown::FormatBar::new(mtm);
     slot.addSubview(&format_bar.view);
     pin_edges(&format_bar.view, &slot);

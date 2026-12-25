@@ -147,7 +147,7 @@ impl Pane {
             content.bottomAnchor().constraintEqualToAnchor(&host.bottomAnchor()),
         ]);
         ground::lay(&content, Part::Documents);
-        ground::lay_above(&host, &content, Part::Window);
+        ground::lay_above(&host, &content, Part::Documents);
         Rc::new(Pane {
             host,
             bar,

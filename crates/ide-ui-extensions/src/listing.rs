@@ -1,6 +1,5 @@
 //! The lines of the page of extensions, worked out from the gallery's answer, what is installed and what runs.
 
-use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use ide_extensions::{Entry, ExtensionId, Installed, Key, Kind, License, Origin, Support, Update, Use, Version};
@@ -57,6 +56,8 @@ pub struct Line {
     /// Whether `detail` says what is wrong with it.
     pub failed: bool,
     pub action: Action,
+    /// Whether it is switched on, for a line of what is installed.
+    pub enabled: Option<bool>,
 }
 
 impl Line {
@@ -128,6 +129,7 @@ pub fn offered(entries: &[Entry], stock: &Stock, working: &Working, number: &dyn
             ]),
             failed: false,
             action: offer(entry, stock, working),
+            enabled: None,
         })
         .collect()
 }
@@ -153,7 +155,7 @@ fn is_newer(entry: &Entry, version: &Stocked) -> bool {
     version.installed.origin == Origin::Gallery && entry.version.is_newer_than(&version.installed.key.version)
 }
 
-/// The lines of what is installed, this app's first, only those with `query`'s content and words.
+/// The lines of what this app has installed, only those with `query`'s content and words.
 pub fn installed(stock: &Stock, updates: &[Update], working: &Working, query: &Query) -> Vec<Line> {
     let wanted = query.words.trim().to_lowercase();
     let named = |installed: &Installed| wanted.is_empty() || installed.name.to_lowercase().contains(&wanted);
@@ -162,10 +164,9 @@ pub fn installed(stock: &Stock, updates: &[Update], working: &Working, query: &Q
         .iter()
         .filter(|version| named(&version.installed))
         .filter(|version| query.kind.is_none_or(|kind| version.contents.contains(&kind)))
-        // One this app has in another version is that line's matter.
-        .filter(|version| uses(version) || stocked(stock, &version.installed.key.id).is_some_and(|own| !uses(own)))
+        .filter(|version| uses(version))
         .collect();
-    versions.sort_by_key(|version| (Reverse(uses(version)), version.installed.name.to_lowercase()));
+    versions.sort_by_key(|version| version.installed.name.to_lowercase());
     let broken = stock
         .broken
         .iter()
@@ -176,10 +177,11 @@ pub fn installed(stock: &Stock, updates: &[Update], working: &Working, query: &Q
             detail: joined([version_words(&installed.key), t("beschädigt").to_owned(), String::new()]),
             failed: false,
             action: Action::Broken,
+            enabled: Some(installed.used == Use::On),
         });
     let lines = versions.into_iter().map(|version| {
         let id = &version.installed.key.id;
-        let update = updates.iter().find(|update| update.id == *id && uses(version));
+        let update = updates.iter().find(|update| update.id == *id);
         let newer = update.and_then(|update| update.entry.as_ref());
         Line {
             id: id.clone(),
@@ -199,6 +201,7 @@ pub fn installed(stock: &Stock, updates: &[Update], working: &Working, query: &Q
                 (None, Some(entry)) if is_newer(entry, version) => Action::Update(entry.version.clone()),
                 _ => at_rest(version),
             },
+            enabled: Some(version.installed.used == Use::On),
         }
     });
     lines.chain(broken).collect()

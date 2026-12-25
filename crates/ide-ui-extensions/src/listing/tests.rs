@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use ide_extensions::{App, Digest, User};
+use ide_extensions::{App, Digest, Error, User};
 use ide_theme::Theme;
 
 use super::*;
@@ -104,6 +104,22 @@ fn a_button_follows_what_is_installed() {
 }
 
 #[test]
+fn a_line_of_what_is_installed_says_whether_it_is_on() {
+    let none = Working::new();
+    for (used, expected) in [(Use::On, Some(true)), (Use::Off, Some(false)), (Use::No, None)] {
+        let stock = stock(vec![package("dusk", "1.2.0", used, &[])]);
+        let lines = installed(&stock, &[], &none, &Query::default());
+        assert_eq!(lines.first().and_then(|line| line.enabled), expected);
+    }
+    let broken = Stock {
+        broken: vec![(package("dusk", "1.2.0", Use::Off, &[]).installed, Error::Cancelled)],
+        ..Stock::default()
+    };
+    let lines = installed(&broken, &[], &none, &Query::default());
+    assert_eq!((&lines[0].action, lines[0].enabled), (&Action::Broken, Some(false)));
+}
+
+#[test]
 fn a_package_for_another_app_version_says_which_way() {
     let mut later = entry("dusk", "2.0.0", &[]);
     later.schema = 9;
@@ -118,7 +134,7 @@ fn an_offered_line_names_what_the_app_uses_of_it() {
 }
 
 #[test]
-fn installed_lines_put_the_own_ones_first_and_name_the_news() {
+fn installed_lines_leave_out_what_only_another_app_has_and_name_the_news() {
     let stock = stock(vec![
         package("ash", "1.0.0", Use::No, &[]),
         package("dusk", "1.0.0", Use::No, &[]),
@@ -133,7 +149,7 @@ fn installed_lines_put_the_own_ones_first_and_name_the_news() {
     };
     let lines = installed(&stock, &[update], &Working::new(), &Query::default());
     let names: Vec<&str> = lines.iter().map(|line| line.title.as_str()).collect();
-    assert_eq!(names, ["DUSK", "MOSS", "ASH"]);
+    assert_eq!(names, ["DUSK", "MOSS"]);
     assert_eq!(lines[0].action, Action::Update(version("1.2.0")));
     assert!(
         lines[0].detail.ends_with("Version 1.2.0 verfügbar"),

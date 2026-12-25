@@ -253,6 +253,13 @@ fn menus() -> Vec<Retained<NSPopUpButton>> {
         .collect()
 }
 
+/// What the menu at `index` offers.
+pub(super) fn offered(index: usize) -> Vec<String> {
+    let menu = menus().into_iter().nth(index);
+    menu.map(|menu| menu.itemTitles().iter().map(|title| title.to_string()).collect())
+        .unwrap_or_default()
+}
+
 /// Chooses `title` in the menu at `index` as a click on it does, and returns what is stored then.
 pub(super) fn choose(index: usize, title: &str) -> Wish {
     let menu = menus().into_iter().nth(index);
