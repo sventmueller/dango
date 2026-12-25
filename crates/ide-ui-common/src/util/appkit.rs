@@ -223,6 +223,22 @@ pub fn symbol_button(
     button
 }
 
+/// Draws the symbol of `button` at `points`. A symbol from [`symbol_at`] keeps the size it was made at whatever the
+/// button is set to, so the image takes the new one as well.
+pub fn size_symbol(button: &NSButton, points: f64) {
+    let size = NSImageSymbolConfiguration::configurationWithPointSize_weight(
+        points,
+        crate::constant!(objc2_app_kit::NSFontWeightRegular),
+    );
+    if let Some(image) = button
+        .image()
+        .and_then(|image| image.imageWithSymbolConfiguration(&size))
+    {
+        button.setImage(Some(&image));
+    }
+    button.setSymbolConfiguration(Some(&size));
+}
+
 /// Shows `name` with the tool tip `description` on `button` for a moment, as the answer to a click that changes
 /// nothing on screen, then puts its own picture and tool tip back.
 pub fn acknowledge(button: &NSButton, name: &str, description: &str) {

@@ -1,8 +1,7 @@
-- Temele, pictogramele de fișiere, fragmentele de cod și alte limbaje pot fi instalate din galeria de extensii Zed, pe noua pagină „Extensii” din configurări. O temă colorează întreaga aplicație: fereastra, bara laterală, editorul și terminalul. O singură temă poate fi folosită atât pentru aspectul luminos, cât și pentru cel întunecat, sau o pereche se schimbă odată cu macOS.
-- Bara laterală și conținutul pot lăsa să se vadă biroul prin ele, fiecare cu propriul glisor, în pași de un procent.
-- Cele 18 limbaje integrate se configurează singure când deschideți prima dată un fișier: server de limbaj, verificator și formatator. Noua pagină „Limbaje” arată ce este pregătit și vă permite să alegeți sau să dezactivați fiecare componentă. Pentru PHP vi se cere mai întâi să acceptați licența; Go, Ruby și .NET au nevoie de propriul toolchain, iar Dango indică comanda care îl instalează.
-- Codul unei extensii de limbaj rulează într-un serviciu izolat, numai după ce ați permis acest lucru și numai în dosare în care aveți încredere.
-- Configurările au pagini noi pentru aspect, editor și scurtăturile de la tastatură. Pot fi configurate fontul, cursorul, istoricul și tasta Opțiune ale terminalului, precum și agenții oferiți în filele noi.
-- Cererile deschise ale unui agent și ale subagenților săi rămân fixate deasupra câmpului de introducere până când primesc un răspuns.
-- Dango este disponibil acum separat pentru Apple Silicon și Intel, cu o descărcare mai mică pentru fiecare. Actualizările aleg singure versiunea potrivită.
-- Pe iPhone, ^C se află în bara de taste a terminalului, iar mesajele lungi nu își mai pierd începutul.
+- Toate textele și simbolurile urmează acum dimensiunea setată a fontului în aceeași proporție: în fila AI, dialoguri, barele laterale, file, configurări și bannere.
+- Fiecare extensie instalată are propriul comutator, iar o bară adaugă sau elimină extensii. Temele incluse sunt oferite imediat, iar extensiile din care Dango nu poate folosi nimic nu mai apar în listă.
+- Pagina de bun venit a unui proiect oferă un fișier nou și o filă de browser, iar meniul „+” pornește și un „Ordin de lucru”.
+- În modul „Ocolire”, Dango întreabă doar înaintea comenzilor Git distructive.
+- Redeschiderea unei sesiuni anterioare a agentului nu mai readuce o filă închisă între timp, iar prompturile returnate își păstrează ordinea.
+- Un server învechit repornește imediat ce își termină lucrul, chiar și după o conexiune pierdută, iar copia unui spațiu de lucru la distanță nu mai rămâne în pauză.
+- O corecție CI cerută pe iPhone pornește imediat pe Mac și în proiectul potrivit, iar secretele din jurnal sunt mascate.

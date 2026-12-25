@@ -3944,6 +3944,7 @@ dependencies = [
  "phf_shared 0.14.0",
  "proc-macro2",
  "quote",
+ "read-fonts",
  "regex",
  "regex-automata",
  "regex-syntax",

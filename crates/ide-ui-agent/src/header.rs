@@ -4,10 +4,7 @@
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
-use objc2_app_kit::{
-    NSButton, NSClickGestureRecognizer, NSColor, NSImageSymbolConfiguration, NSLayoutConstraint, NSStackView,
-    NSTextField,
-};
+use objc2_app_kit::{NSButton, NSClickGestureRecognizer, NSColor, NSLayoutConstraint, NSStackView, NSTextField};
 use splat_i18n::{t, tf};
 
 use crate::work::{Part, Tally};
@@ -267,10 +264,6 @@ impl Header {
         self.badge.setFont(Some(&style::chat_small()));
         self.link.setFont(Some(&style::chat_small()));
         ui::size_control(&self.again, objc2_app_kit::NSControlSize::Small);
-        let symbols = NSImageSymbolConfiguration::configurationWithPointSize_weight(
-            style::chat(ide_ui_common::style::symbol::SMALL),
-            ide_ui_common::constant!(objc2_app_kit::NSFontWeightRegular),
-        );
         for button in [
             &self.remote,
             &self.subagents,
@@ -280,7 +273,7 @@ impl Header {
             &self.history,
             &self.new,
         ] {
-            button.setSymbolConfiguration(Some(&symbols));
+            ui::resize_symbol(button, style::chat(ide_ui_common::style::symbol::SMALL));
         }
         self.view.setSpacing(style::chat(SPACING));
         self.height.setConstant(style::chat(HEIGHT));

@@ -1,8 +1,7 @@
-- É possível instalar temas, ícones de ficheiro, excertos de código e outras linguagens a partir da galeria de extensões do Zed, na nova página “Extensões” das definições. Um tema dá cor a toda a aplicação: janela, barra lateral, editor e terminal. Um único tema pode servir para claro e escuro, ou um par alterna com o macOS.
-- A barra lateral e o conteúdo podem deixar transparecer a secretária, cada um com o seu próprio nivelador em passos de um por cento.
-- As 18 linguagens integradas configuram-se sozinhas quando abre um ficheiro pela primeira vez: servidor de linguagem, verificador e formatador. A nova página “Linguagens” mostra o que está pronto e permite escolher ou desativar cada parte. O PHP pede primeiro que aceite a licença; Go, Ruby e .NET precisam do seu próprio conjunto de ferramentas, e o Dango indica o comando que o instala.
-- O código de uma extensão de linguagem é executado num serviço isolado, só depois de o permitir e só em pastas em que confia.
-- As definições têm novas páginas para o aspeto, o editor e os atalhos de teclado. É possível definir o tipo de letra, o cursor, o histórico e a tecla Opção do terminal, bem como os agentes que os novos separadores oferecem.
-- Os pedidos em aberto de um agente e dos seus subagentes ficam fixados por cima do campo de entrada até terem resposta.
-- O Dango passa a ser disponibilizado separadamente para Apple Silicon e Intel, com uma descarga mais pequena para cada um. As atualizações escolhem sozinhas a versão certa.
-- No iPhone, ^C está na barra de teclas do terminal, e as mensagens longas já não perdem o início.
+- Todos os textos e símbolos seguem agora o tamanho de letra definido na mesma proporção: no separador de IA, nos diálogos, nas barras laterais, nos separadores, nas definições e nos avisos.
+- Cada extensão instalada tem o seu próprio interruptor, e uma barra adiciona ou remove extensões. Os temas incluídos ficam logo disponíveis, e as extensões de que o Dango não consegue usar nada deixam de aparecer na lista.
+- A página de boas-vindas de um projeto oferece um novo ficheiro e um separador do navegador, e o menu “+” também inicia uma “Ordem de trabalho”.
+- No modo “Ignorar”, o Dango só pergunta antes de comandos Git destrutivos.
+- Reabrir uma sessão anterior do agente já não traz de volta um separador entretanto fechado, e os prompts devolvidos mantêm a ordem.
+- Um servidor desatualizado reinicia assim que termina o trabalho, mesmo após uma ligação perdida, e a cópia de um espaço de trabalho remoto já não fica em pausa.
+- Uma correção de CI pedida no iPhone começa de imediato no Mac e no projeto certo, e os segredos no registo são ocultados.

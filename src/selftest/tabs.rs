@@ -464,6 +464,12 @@ fn every_plus_entry(controller: &WindowController, root: &Path) {
                 let front = crate::probe::front_title(controller);
                 (format!("front {front:?}"), front.as_deref() == Some(t("Willkommen")))
             }
+            // A work order needs a trusted folder, so the folder's window asks for the trust first.
+            "ideWelcomeNewOrder:" => {
+                let asked = crate::probe::has_sheet(controller);
+                super::helpers::end_sheets(controller);
+                (format!("asked for trust {asked}"), asked)
+            }
             "ideOpenAgentSettings:" => {
                 let shown = settings_shown();
                 close_settings();
@@ -479,7 +485,7 @@ fn every_plus_entry(controller: &WindowController, root: &Path) {
     crate::trust::trust(root);
     let failed: Vec<&(String, String, bool)> = results.iter().filter(|(_, _, ok)| !ok).collect();
     check(
-        "every entry of the +'s menu opens what it names in a new tab, the welcome page or the settings",
+        "every entry of the +'s menu opens what it names in a new tab, the welcome page or the settings, or asks for trust",
         !entries.is_empty() && failed.is_empty(),
         format!("{failed:?} of {results:?}"),
     );

@@ -60,7 +60,7 @@ pub fn wrapping(
 
 /// Has the wrapping label `field` break its lines at the width its constraints give it, in place of a fixed one.
 pub fn wrap_at_own_width(field: &NSTextField) {
-    field.setPreferredMaxLayoutWidth(0.0);
+    field.setPreferredMaxLayoutWidth(ide_ui_common::style::space::NONE);
     field.setContentCompressionResistancePriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
 }
 
@@ -344,7 +344,7 @@ pub fn resize_icon(icon: &NSImageView, points: f64) {
 /// Draws the symbol of `button` at `points`, as [`symbol_button`] does.
 pub fn resize_symbol(button: &NSButton, points: f64) {
     crate::noted::note_symbol(button, points / chat(1.0));
-    button.setSymbolConfiguration(Some(&regular(points)));
+    ide_ui_common::util::size_symbol(button, points);
 }
 
 fn regular(points: f64) -> Retained<NSImageSymbolConfiguration> {

@@ -226,7 +226,11 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     plain("ci-settings", ci::hosts),
     limited("worktree", worktree::run, GIT),
     limited("lsp", lsp::run, LANGUAGE_SERVER),
-    limited("lsp-navigation", lsp_navigation::run, LANGUAGE_SERVER),
+    // rust-analyzer loads this whole repository, which the load of other scenarios holds up past the limit.
+    Scenario {
+        alone: true,
+        ..limited("lsp-navigation", lsp_navigation::run, LANGUAGE_SERVER)
+    },
     limited("lsp-actions", lsp_actions::run_rust, LANGUAGE_SERVER),
     limited("lsp-actions-go", lsp_actions::run_go, LANGUAGE_SERVER),
     limited("user-flow", user_flow::run, LANGUAGE_SERVER),

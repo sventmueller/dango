@@ -1,8 +1,7 @@
-- Teman, filsymboler, kodavsnitt och fler språk kan installeras från Zeds tilläggsgalleri på den nya inställningssidan ”Tillägg”. Ett tema färgar hela appen: fönster, sidofält, redigerare och terminal. Ett och samma tema kan gälla för både ljust och mörkt utseende, eller så växlar ett par med macOS.
-- Sidofältet och innehållet kan låta skrivbordet skina igenom, vart och ett med ett eget reglage i steg om en procent.
-- De 18 inbyggda språken ställer in sig själva första gången du öppnar en fil: språkserver, kontrollverktyg och formaterare. Den nya sidan ”Språk” visar vad som är klart och låter dig välja eller stänga av varje del. PHP ber dig först godkänna sin licens. Go, Ruby och .NET behöver sin egen verktygskedja, och Dango anger kommandot som installerar den.
-- Koden i ett språktillägg körs i en avskärmad tjänst, först när du har tillåtit det och bara i mappar du litar på.
-- Inställningarna har nya sidor för utseendet, redigeraren och kortkommandona. Terminalens typsnitt, markör, historik och alternativtangent går att ställa in, liksom vilka agenter nya flikar erbjuder.
-- Öppna förfrågningar från en agent och dess underagenter ligger kvar fästa ovanför inmatningsfältet tills de har besvarats.
-- Dango finns nu separat för Apple Silicon och Intel, med en mindre hämtning för båda. Uppdateringar väljer själva rätt version.
-- På iPhone finns ^C i terminalens tangentrad, och långa meddelanden förlorar inte längre sin början.
+- Alla texter och symboler följer nu inställd textstorlek i samma proportion: i AI-fliken, dialogrutor, sidofält, flikar, inställningar och banderoller.
+- Varje installerat tillägg har ett eget reglage, och ett fält lägger till eller tar bort tillägg. Teman som följer med erbjuds direkt, och tillägg som Dango inte kan använda något av visas inte längre.
+- Ett projekts välkomstsida erbjuder en ny fil och en webbläsarflik, och menyn ”+” startar även en ”Arbetsorder”.
+- I läget ”Kringgå” frågar Dango bara före destruktiva Git-kommandon.
+- När en tidigare agentsession öppnas igen kommer en flik som stängts under tiden inte längre tillbaka, och återlämnade promptar behåller sin ordning.
+- En föråldrad server startar om när dess arbete är klart, även efter en förlorad anslutning, och kopian av en fjärrarbetsyta förblir inte längre pausad.
+- En CI-rättning som begärs på iPhone startar direkt på Mac och i rätt projekt, och hemligheter i loggen döljs.

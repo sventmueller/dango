@@ -1,8 +1,7 @@
-- Motywy, ikony plików, fragmenty kodu i kolejne języki można instalować z galerii rozszerzeń Zed, na nowej stronie ustawień „Rozszerzenia”. Motyw nadaje kolory całej aplikacji: oknu, paskowi bocznemu, edytorowi i terminalowi. Jeden motyw może służyć zarówno do jasnego, jak i ciemnego wyglądu albo para motywów zmienia się razem z macOS.
-- Przez pasek boczny i treść może prześwitywać biurko, a każde z nich ma własny suwak z krokiem co jeden procent.
-- 18 wbudowanych języków konfiguruje się samodzielnie, gdy po raz pierwszy otwierasz plik: serwer języka, narzędzie sprawdzające i formater. Nowa strona „Języki” pokazuje, co jest gotowe, i pozwala wybrać lub wyłączyć każdą część. PHP najpierw prosi o akceptację licencji; Go, Ruby i .NET wymagają własnego zestawu narzędzi, a Dango podaje polecenie, które go instaluje.
-- Kod rozszerzenia językowego działa w odizolowanej usłudze, dopiero po Twojej zgodzie i tylko w folderach, którym ufasz.
-- Ustawienia mają nowe strony dotyczące wyglądu, edytora i skrótów klawiszowych. Można ustawić czcionkę, kursor, historię i klawisz Option w terminalu, a także to, jakich agentów proponują nowe karty.
-- Otwarte prośby agenta i jego subagentów pozostają przypięte nad polem wprowadzania, dopóki nie otrzymają odpowiedzi.
-- Dango jest teraz dostępne osobno dla Apple Silicon i Intel, w obu przypadkach z mniejszym plikiem do pobrania. Uaktualnienia same wybierają właściwą wersję.
-- Na iPhonie ^C znajduje się na pasku klawiszy terminala, a długie wiadomości nie tracą już początku.
+- Wszystkie teksty i symbole dostosowują się teraz do ustawionego rozmiaru czcionki w tej samej proporcji: na karcie AI, w oknach dialogowych, paskach bocznych, kartach, ustawieniach i banerach.
+- Każde zainstalowane rozszerzenie ma własny przełącznik, a pasek pozwala dodawać i usuwać rozszerzenia. Zawarte w nich motywy są od razu dostępne, a rozszerzenia, z których Dango nie może nic wykorzystać, nie są już wyświetlane.
+- Strona powitalna projektu oferuje nowy plik i kartę przeglądarki, a menu „+” zawiera też pozycję „Zlecenie”.
+- W trybie „Pomiń” Dango pyta tylko przed destrukcyjnymi poleceniami Git.
+- Ponowne otwarcie dawnej sesji agenta nie przywraca już karty zamkniętej w międzyczasie, a zwrócone prompty zachowują kolejność.
+- Nieaktualny serwer uruchamia się ponownie po zakończeniu pracy, także po utracie połączenia, a kopia zdalnego obszaru roboczego nie pozostaje już wstrzymana.
+- Poprawka CI zlecona na iPhonie rusza od razu na Macu i we właściwym projekcie, a poufne dane w dzienniku są ukryte.

@@ -1,8 +1,7 @@
-- Themes, Dateisymbole, Snippets und weitere Sprachen lassen sich aus der Erweiterungsgalerie von Zed installieren, auf der neuen Einstellungsseite „Erweiterungen“. Ein Theme färbt die ganze App: Fenster, Seitenleiste, Editor und Terminal. Ein Theme kann für Hell und Dunkel gelten, oder ein Paar wechselt mit macOS.
-- Seitenleiste und Inhalt können den Schreibtisch durchscheinen lassen, jeweils mit eigenem Regler in Schritten von einem Prozent.
-- Die 18 eingebauten Sprachen richten sich beim ersten Öffnen einer Datei selbst ein: Sprachserver, Prüfwerkzeug und Formatierer. Die neue Seite „Sprachen“ zeigt, was bereit ist, und lässt dich jeden Teil wählen oder abschalten. PHP fragt vorher nach seiner Lizenz; Go, Ruby und .NET brauchen ihre eigene Toolchain, und Dango nennt den Befehl, der sie installiert.
-- Der Code einer Spracherweiterung läuft in einem abgeschotteten Dienst, erst nach deiner Erlaubnis und nur in Ordnern, denen du vertraust.
-- Die Einstellungen haben neue Seiten für die Darstellung, den Editor und die Tastenkürzel. Schrift, Cursor, Verlauf und Wahltaste des Terminals sind einstellbar, ebenso, welche Agenten neue Tabs anbieten.
-- Offene Anfragen eines Agenten und seiner Subagenten bleiben über dem Eingabefeld angeheftet, bis sie beantwortet sind.
-- Dango gibt es jetzt getrennt für Apple Silicon und Intel, jeweils mit kleinerem Download. Updates wählen von selbst die richtige Fassung.
-- Auf dem iPhone steht ^C in der Tastenleiste des Terminals, und lange Nachrichten verlieren ihren Anfang nicht mehr.
+- Alle Texte und Symbole folgen jetzt ihrer Schriftgröße im gleichen Verhältnis: im KI-Tab, in Dialogen, Seitenleisten, Tabs, Einstellungen und Hinweisleisten.
+- Jede installierte Erweiterung hat einen eigenen Schalter, und eine Leiste fügt Erweiterungen hinzu oder entfernt sie. Mitgebrachte Themes stehen sofort zur Wahl, und Erweiterungen, von denen Dango nichts nutzen kann, erscheinen nicht mehr in der Liste.
+- Die Willkommensseite eines Projekts bietet eine neue Datei und einen Browser-Tab an, und das Menü „+“ startet auch einen „Auftrag“.
+- Im Modus „Umgehen“ fragt Dango nur noch vor zerstörerischen Git-Befehlen nach.
+- Eine wieder geöffnete frühere Agent-Sitzung bringt keinen inzwischen geschlossenen Tab mehr zurück, und zurückgegebene Prompts behalten ihre Reihenfolge.
+- Ein veralteter Server startet neu, sobald seine Arbeit erledigt ist, auch nach einer verlorenen Verbindung, und die Kopie eines entfernten Workspaces bleibt nicht mehr pausiert.
+- Eine auf dem iPhone angeforderte CI-Korrektur startet sofort auf dem Mac und im richtigen Projekt, und Geheimnisse im Protokoll sind unkenntlich gemacht.

@@ -1,8 +1,7 @@
-- Temaer, filsymboler, kodesnutter og flere språk kan installeres fra Zeds utvidelsesgalleri, på den nye siden «Utvidelser» i innstillingene. Et tema fargelegger hele appen: vindu, sidepanel, editor og terminal. Ett tema kan gjelde for både lyst og mørkt, eller et par kan veksle sammen med macOS.
-- Sidepanelet og innholdet kan la skrivebordet skinne gjennom, hver med sin egen skyveknapp i trinn på én prosent.
-- De 18 innebygde språkene setter seg opp selv første gang du åpner en fil: språktjener, kontrollverktøy og formaterer. Den nye siden «Språk» viser hva som er klart, og lar deg velge eller slå av hver del. PHP ber deg først godta lisensen; Go, Ruby og .NET trenger sin egen verktøykjede, og Dango oppgir kommandoen som installerer den.
-- Koden i en språkutvidelse kjører i en isolert tjeneste, først etter at du har tillatt det, og bare i mapper du stoler på.
-- Innstillingene har nye sider for utseendet, editoren og hurtigtastene. Skrift, markør, historikk og Tilvalg-tast for terminalen kan stilles inn, og det samme gjelder hvilke agenter nye faner tilbyr.
-- Åpne forespørsler fra en agent og underagentene dens forblir festet over inndatafeltet til de er besvart.
-- Dango kommer nå separat for Apple Silicon og Intel, med mindre nedlasting for begge. Oppdateringer velger riktig versjon av seg selv.
-- På iPhone finnes ^C i terminalens tastelinje, og lange meldinger mister ikke lenger begynnelsen.
+- Alle tekster og symboler følger nå innstilt skriftstørrelse i samme forhold: i AI-fanen, dialoger, sidepaneler, faner, innstillinger og bannere.
+- Hver installerte utvidelse har sin egen bryter, og en linje legger til eller fjerner utvidelser. Temaer de har med, tilbys med en gang, og utvidelser Dango ikke kan bruke noe av, vises ikke lenger.
+- Velkomstsiden til et prosjekt tilbyr en ny fil og en nettleserfane, og menyen «+» starter også en «Arbeidsordre».
+- I modusen «Omgå» spør Dango bare før destruktive Git-kommandoer.
+- Når en tidligere agentøkt åpnes igjen, kommer ikke en fane som er lukket i mellomtiden, tilbake, og returnerte ledetekster beholder rekkefølgen.
+- En utdatert server starter på nytt når arbeidet er ferdig, også etter en mistet tilkobling, og kopien av et eksternt arbeidsområde blir ikke lenger stående på pause.
+- En CI-retting du ber om på iPhone, starter straks på Mac og i riktig prosjekt, og hemmeligheter i loggen er skjult.

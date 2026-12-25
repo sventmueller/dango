@@ -51,7 +51,8 @@ pub(super) fn run() {
         let port = listener.local_addr()?.port();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let _ = answer(stream);
+                // WebKit may open a connection ahead and send nothing on it, which must not hold up the next page.
+                std::thread::spawn(move || answer(stream));
             }
         });
         Ok(port)

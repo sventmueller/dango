@@ -125,12 +125,9 @@ fn edit_b(f: Folders) {
     };
     crate::probe::close_quick_open(&controller);
     controller.tabs().open_file(&f.b.join("b.rs"));
-    if let Some(view) = editor(&controller, "b.rs") {
-        type_at(&view, NSRange::new(0, 0), EDIT);
-    }
     let b = f.b.clone();
     wait_until(
-        move || window_of(&b).is_some_and(|c| crate::editor::unsaved_in(&c) == ["b.rs"]),
+        move || typed_in(&b, "b.rs"),
         move |_| {
             if let Some(window) = window_of(&f.b).and_then(|c| c.window()) {
                 snapshot(&window, "replace-folder-clean");
@@ -138,6 +135,24 @@ fn edit_b(f: Folders) {
             ask(f, sheet_shown);
         },
     );
+}
+
+/// Whether the file `name` of `root` has unsaved text, typed as soon as its editor shows, which a busy Mac delays.
+fn typed_in(root: &Path, name: &str) -> bool {
+    let Some(controller) = window_of(root) else {
+        return false;
+    };
+    let is_unsaved = || {
+        crate::editor::unsaved_in(&controller)
+            .iter()
+            .any(|unsaved| unsaved == name)
+    };
+    if !is_unsaved()
+        && let Some(view) = editor(&controller, name)
+    {
+        type_at(&view, NSRange::new(0, 0), EDIT);
+    }
+    is_unsaved()
 }
 
 /// Opens folder C as the user does while the window in front shows B with unsaved text, and goes on with `then` once
@@ -336,9 +351,14 @@ fn tab_group(f: Folders) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     controller.tabs().open_file(&f.b.join("more.rs"));
-    if let Some(view) = editor(&controller, "more.rs") {
-        type_at(&view, NSRange::new(0, 0), EDIT);
-    }
+    let b = f.b.clone();
+    wait_until(move || typed_in(&b, "more.rs"), move |_| tabs_of_one_window(f));
+}
+
+fn tabs_of_one_window(f: Folders) {
+    let Some(controller) = window_of(&f.b) else {
+        return give_up(SCENARIO, "the folder's window is open");
+    };
     let tabs = controller.tabs().windows();
     check(
         "the folder's files are tabs of one window",

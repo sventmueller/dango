@@ -59,7 +59,7 @@ subtle = { version = "2", features = ["const-generics"] }
 toml_datetime = { version = "1", features = ["serde"] }
 toml_parser = { version = "1" }
 toml_writer = { version = "1" }
-ureq = { version = "3", features = ["platform-verifier"] }
+ureq = { version = "3", default-features = false, features = ["gzip", "platform-verifier", "rustls"] }
 winnow = { version = "1" }
 yoke = { version = "0.8", features = ["derive"] }
 
@@ -114,7 +114,7 @@ syn-f595c2ba2a3f28df = { package = "syn", version = "2", features = ["extra-trai
 toml_datetime = { version = "1", features = ["serde"] }
 toml_parser = { version = "1" }
 toml_writer = { version = "1" }
-ureq = { version = "3", features = ["platform-verifier"] }
+ureq = { version = "3", default-features = false, features = ["gzip", "platform-verifier", "rustls"] }
 winnow = { version = "1" }
 yoke = { version = "0.8", features = ["derive"] }
 
@@ -126,6 +126,7 @@ objc2-core-image = { version = "0.3" }
 objc2-core-services = { version = "0.3", default-features = false, features = ["AE", "AEDataModel", "FSEvents", "IconStorage", "IconsCore", "LaunchServices", "OSServices", "libc", "objc2", "std"] }
 objc2-core-text = { version = "0.3" }
 objc2-quartz-core = { version = "0.3" }
+read-fonts = { version = "0.47" }
 rustix = { version = "1", default-features = false, features = ["pipe"] }
 security-framework-sys = { version = "2" }
 smallvec = { version = "1", default-features = false, features = ["write"] }
@@ -138,6 +139,7 @@ objc2-core-image = { version = "0.3" }
 objc2-core-services = { version = "0.3", default-features = false, features = ["AE", "AEDataModel", "FSEvents", "IconStorage", "IconsCore", "LaunchServices", "OSServices", "libc", "objc2", "std"] }
 objc2-core-text = { version = "0.3" }
 objc2-quartz-core = { version = "0.3" }
+read-fonts = { version = "0.47" }
 rustix = { version = "1", default-features = false, features = ["pipe"] }
 security-framework-sys = { version = "2" }
 smallvec = { version = "1", default-features = false, features = ["write"] }
@@ -150,6 +152,7 @@ objc2-core-image = { version = "0.3" }
 objc2-core-services = { version = "0.3", default-features = false, features = ["AE", "AEDataModel", "FSEvents", "IconStorage", "IconsCore", "LaunchServices", "OSServices", "libc", "objc2", "std"] }
 objc2-core-text = { version = "0.3" }
 objc2-quartz-core = { version = "0.3" }
+read-fonts = { version = "0.47" }
 rustix = { version = "1", default-features = false, features = ["pipe"] }
 security-framework-sys = { version = "2" }
 smallvec = { version = "1", default-features = false, features = ["write"] }
@@ -162,6 +165,7 @@ objc2-core-image = { version = "0.3" }
 objc2-core-services = { version = "0.3", default-features = false, features = ["AE", "AEDataModel", "FSEvents", "IconStorage", "IconsCore", "LaunchServices", "OSServices", "libc", "objc2", "std"] }
 objc2-core-text = { version = "0.3" }
 objc2-quartz-core = { version = "0.3" }
+read-fonts = { version = "0.47" }
 rustix = { version = "1", default-features = false, features = ["pipe"] }
 security-framework-sys = { version = "2" }
 smallvec = { version = "1", default-features = false, features = ["write"] }

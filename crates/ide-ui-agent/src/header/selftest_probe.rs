@@ -14,6 +14,21 @@ impl Header {
         (!self.badge.isHidden()).then(|| self.badge.stringValue().to_string())
     }
 
+    /// The height of each button's symbol, hidden buttons' too.
+    pub(crate) fn symbol_heights(&self) -> Vec<f64> {
+        [
+            &self.remote,
+            &self.subagents,
+            &self.background,
+            &self.focus,
+            &self.bookmark,
+            &self.history,
+            &self.new,
+        ]
+        .map(|button| button.intrinsicContentSize().height)
+        .to_vec()
+    }
+
     /// The size of the title's text and the head's height.
     pub(crate) fn size_seen(&self) -> (f64, f64) {
         let font = self.title.font().map_or(0.0, |font| font.pointSize());

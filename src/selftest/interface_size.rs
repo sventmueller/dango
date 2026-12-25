@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use ide_core::settings::{Settings, keys};
 use ide_ui_common::ui_size;
 use objc2::MainThreadOnly;
-use objc2_app_kit::{NSApplication, NSButton, NSControl, NSPanel, NSTextField, NSView};
+use objc2_app_kit::{
+    NSApplication, NSButton, NSCellImagePosition, NSFont, NSFontAttributeName, NSPanel, NSTextField, NSView,
+};
 
 use super::{check, helpers};
 use crate::window::{Panel, WindowController};
@@ -73,21 +75,38 @@ fn texts(controller: &WindowController) -> BTreeMap<(String, String), f64> {
 }
 
 fn collect(place: &str, view: &NSView, found: &mut BTreeMap<(String, String), f64>) {
-    let shown = if let Some(field) = view.downcast_ref::<NSTextField>() {
-        field.stringValue().to_string()
-    } else if let Some(button) = view.downcast_ref::<NSButton>() {
-        button.title().to_string()
-    } else {
-        String::new()
-    };
-    if !shown.is_empty()
-        && let Some(font) = view.downcast_ref::<NSControl>().and_then(NSControl::font)
+    if let Some(button) = view.downcast_ref::<NSButton>() {
+        // The text field AppKit draws a title with carries a font the title does not show, so it is not looked at.
+        if button.imagePosition() != NSCellImagePosition::ImageOnly
+            && let Some(points) = title_points(button)
+        {
+            found.insert((place.to_owned(), button.title().to_string()), points);
+        }
+        return;
+    }
+    if let Some(field) = view.downcast_ref::<NSTextField>()
+        && let Some(font) = field.font()
+        && !field.stringValue().is_empty()
     {
-        found.insert((place.to_owned(), shown), font.pointSize());
+        found.insert((place.to_owned(), field.stringValue().to_string()), font.pointSize());
     }
     for child in &view.subviews() {
         collect(place, &child, found);
     }
+}
+
+/// The size `button` shows its title at, which an attributed title sets itself.
+fn title_points(button: &NSButton) -> Option<f64> {
+    let title = button.attributedTitle();
+    if title.length() == 0 {
+        return None;
+    }
+    // SAFETY: The first character exists, and a null range asks for no range back.
+    let font = unsafe { title.attribute_atIndex_effectiveRange(NSFontAttributeName, 0, std::ptr::null_mut()) };
+    let font = font
+        .and_then(|font| font.downcast::<NSFont>().ok())
+        .or_else(|| button.font());
+    font.map(|font| font.pointSize())
 }
 
 fn window_of(root: &Path) -> Option<objc2::rc::Retained<WindowController>> {
