@@ -1360,7 +1360,7 @@ dependencies = [
 
 [[package]]
 name = "ide-agent"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "base64 0.23.1",
  "globset",
@@ -1502,7 +1502,7 @@ dependencies = [
 
 [[package]]
 name = "ide-dap"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-document",
@@ -1634,7 +1634,7 @@ dependencies = [
 
 [[package]]
 name = "ide-lsp"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "flate2",
  "ide-core",
@@ -1726,7 +1726,7 @@ dependencies = [
 
 [[package]]
 name = "ide-predict"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-lsp",
@@ -1769,7 +1769,7 @@ dependencies = [
 
 [[package]]
 name = "ide-product"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-workspace-hack",
 ]
@@ -1842,7 +1842,7 @@ dependencies = [
 
 [[package]]
 name = "ide-rpc"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-process",
@@ -1860,7 +1860,7 @@ dependencies = [
 
 [[package]]
 name = "ide-secrets"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-workspace-hack",
@@ -1925,7 +1925,7 @@ dependencies = [
 
 [[package]]
 name = "ide-syntax"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-document",
  "ide-workspace-hack",
@@ -1979,7 +1979,7 @@ dependencies = [
 
 [[package]]
 name = "ide-test"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-workspace-hack",
@@ -2114,7 +2114,7 @@ dependencies = [
 
 [[package]]
 name = "ide-wire"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-core",
  "ide-process",
@@ -2138,7 +2138,7 @@ dependencies = [
 
 [[package]]
 name = "ide-wire-net"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-base",
  "ide-workspace-hack",
@@ -2161,7 +2161,7 @@ dependencies = [
 
 [[package]]
 name = "ide-wire-types"
-version = "1.0.55"
+version = "1.0.56"
 dependencies = [
  "ide-base",
  "ide-workspace-hack",
