@@ -1,6 +1,7 @@
 //! The views of the search panel: the option toggles for the panel's title row, the field, the replace field behind a
 //! disclosure, the file filters, the status line and the list of matches.
 
+use ide_ui_common::paint;
 use ide_ui_common::style::space;
 use ide_ui_common::ui_size;
 use objc2::rc::Retained;
@@ -83,7 +84,7 @@ impl Views {
         let globs = glob_fields(mtm, &framed(&include), &framed(&exclude));
         let status = NSTextField::wrappingLabelWithString(&ns(""), mtm);
         ui_size::set_system_font(&status, SMALL_FONT);
-        status.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        status.setTextColor(Some(&paint::text_muted()));
         status.setHidden(true);
         let bar = top_bar(mtm);
         for view in [&*field_row as &NSView, &replace_row, &disclosure_row, &globs, &status] {
@@ -189,11 +190,7 @@ impl Views {
 
     pub(super) fn set_status(&self, text: &str, problem: bool) {
         self.status.setStringValue(&ns(text));
-        let color = if problem {
-            NSColor::systemRedColor()
-        } else {
-            NSColor::secondaryLabelColor()
-        };
+        let color = if problem { paint::red() } else { paint::text_muted() };
         self.status.setTextColor(Some(&color));
     }
 }
@@ -276,11 +273,7 @@ fn toggle(mtm: MainThreadMarker, panel: &SearchPanel, toggle: Toggle) -> Retaine
 }
 
 fn toggle_color(on: bool) -> Retained<NSColor> {
-    if on {
-        NSColor::controlAccentColor()
-    } else {
-        NSColor::secondaryLabelColor()
-    }
+    if on { paint::accent() } else { paint::text_muted() }
 }
 
 /// The chevron before the search field that shows the replace field, as in VS Code.
@@ -297,7 +290,7 @@ fn replace_toggle(mtm: MainThreadMarker, panel: &SearchPanel) -> Retained<NSButt
     button.setTitle(&ns(""));
     button.setImagePosition(NSCellImagePosition::ImageLeading);
     button.setButtonType(NSButtonType::PushOnPushOff);
-    button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    button.setContentTintColor(Some(&paint::text_muted()));
     button.setToolTip(Some(&ns(name)));
     crate::util::set_label(&button, Some(name));
     button.setAccessibilityExpanded(false);
@@ -355,7 +348,7 @@ fn disclosure(mtm: MainThreadMarker, panel: &SearchPanel) -> (Retained<NSStackVi
     chevron.setTitle(&ns(""));
     chevron.setImagePosition(NSCellImagePosition::ImageLeading);
     chevron.setButtonType(NSButtonType::PushOnPushOff);
-    chevron.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    chevron.setContentTintColor(Some(&paint::text_muted()));
     crate::util::set_label(&chevron, Some(title));
     chevron.setAccessibilityExpanded(false);
     chevron.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -366,7 +359,7 @@ fn disclosure(mtm: MainThreadMarker, panel: &SearchPanel) -> (Retained<NSStackVi
     set_action(&label, panel, sel!(ideSearchDisclose:));
     label.setBordered(false);
     ui_size::set_system_font(&label, SMALL_FONT);
-    label.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    label.setContentTintColor(Some(&paint::text_muted()));
     label.setAccessibilityElement(false);
     let row = NSStackView::new(mtm);
     row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);

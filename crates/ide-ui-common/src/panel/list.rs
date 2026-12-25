@@ -10,6 +10,7 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSEdgeInsets, NSPoint, NSRect, NSSize};
 
+use crate::paint;
 use crate::style::space;
 use crate::util::{activate, label, ns};
 
@@ -101,7 +102,7 @@ pub fn padded(mtm: MainThreadMarker, view: &NSView) -> Retained<NSStackView> {
 pub fn heading(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
     let heading = label(mtm, text);
     crate::ui_size::set_font(&heading, &NSFont::boldSystemFontOfSize(crate::style::SMALL));
-    heading.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    heading.setTextColor(Some(&paint::text_muted()));
     heading.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     heading.setContentCompressionResistancePriority_forOrientation(
         200.0,

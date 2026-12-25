@@ -5,10 +5,11 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSColor, NSControlSize, NSFont, NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute,
+    NSBezelStyle, NSButton, NSControlSize, NSFont, NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute,
     NSStackView, NSTextAlignment, NSTextField, NSUserInterfaceLayoutOrientation,
 };
 
+use crate::paint;
 use crate::style;
 use crate::ui_size::{self, Aspect};
 use crate::util::{borderless_button, is_own_symbol, label, ns, set_action, symbol, symbol_at};
@@ -63,7 +64,7 @@ pub fn empty_state(mtm: MainThreadMarker, state: EmptyState<'_>) -> Retained<NSS
     stack.addArrangedSubview(&heading);
     let explanation = NSTextField::wrappingLabelWithString(&ns(state.detail), mtm);
     ui_size::set_system_font(&explanation, style::BODY);
-    explanation.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    explanation.setTextColor(Some(&paint::text_muted()));
     explanation.setAlignment(NSTextAlignment::Center);
     explanation.setPreferredMaxLayoutWidth(state.width);
     stack.addArrangedSubview(&explanation);
@@ -93,7 +94,7 @@ fn symbol_view(mtm: MainThreadMarker, name: &str, description: &str) -> Option<R
             crate::constant!(objc2_app_kit::NSFontWeightLight),
         )));
     });
-    view.setContentTintColor(Some(&NSColor::tertiaryLabelColor()));
+    view.setContentTintColor(Some(&paint::text_faint()));
     Some(view)
 }
 
@@ -102,7 +103,7 @@ fn empty_button(mtm: MainThreadMarker, button: EmptyButton<'_>) -> Retained<NSBu
         EmptyButton::Link { title, target, action } => {
             let button = borderless_button(mtm, title, target, action);
             ui_size::set_system_font(&button, style::BODY);
-            button.setContentTintColor(Some(&NSColor::controlAccentColor()));
+            button.setContentTintColor(Some(&paint::accent()));
             button
         }
         EmptyButton::Push { title, target, action } => {

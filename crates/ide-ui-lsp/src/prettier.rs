@@ -8,10 +8,9 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ide_core::settings::Settings;
 use ide_process::complete::{self, Failure, Limits};
 use ide_process::{Ending, Kind, Supervisor};
-use ide_project::prettier::{self, Formatter, Outcome};
+use ide_project::prettier::{self, Outcome};
 use splat_i18n::{t, tf};
 
 use crate::LspState;
@@ -35,23 +34,11 @@ struct Run {
     there: Option<Arc<dyn FormatThere>>,
 }
 
-/// The run of Prettier for `view` when Prettier formats its file, else `None` and the server does.
+/// The run of Prettier for `view`, whose file it formats; `None` where its program is missing.
 fn run_for(view: &dyn Editor) -> Option<Run> {
     let file = view.document().path()?.to_path_buf();
     let root = view.project_root()?;
     let there = crate::host::prettier_there(&root);
-    if there.is_none() && !crate::host::is_trusted(&root) {
-        return None;
-    }
-    let language = view
-        .document()
-        .language()
-        .map(|l| l.name().to_string())
-        .unwrap_or_default();
-    let setting = Settings::load_user().in_project(&root).get(&crate::keys::FORMATTER);
-    if prettier::choose(&file, &root, &language, &setting) != Formatter::Prettier {
-        return None;
-    }
     if there.is_some() {
         return Some(Run {
             program: PathBuf::new(),
@@ -62,17 +49,16 @@ fn run_for(view: &dyn Editor) -> Option<Run> {
     }
     let env = ide_ui_common::workspace_host::try_environment(Duration::ZERO).unwrap_or_default();
     let path = ide_process::tool::var(&env, "PATH");
-    let (program, dir) = prettier::program(&file, &root, path)?;
+    let (program, dir) = prettier::program(&file, &root, path).or_else(|| {
+        let ours = ide_lsp::installed_program(&ide_lsp::default_tools(), ide_lsp::Tool::Prettier)?;
+        Some((ours, root))
+    })?;
     Some(Run {
         program,
         dir,
         file,
         there: None,
     })
-}
-
-pub(crate) fn formats(view: &dyn Editor) -> bool {
-    run_for(view).is_some()
 }
 
 /// Whether formatting may change `file` beside a running server: the server formats documents, or Prettier formats
@@ -82,7 +68,7 @@ pub(crate) fn may_format(server_formats: bool, file: Option<&Path>) -> bool {
 }
 
 /// Formats `view` with Prettier and calls `then` afterwards, also when it failed, took too long or the text changed
-/// meanwhile; `false` when Prettier does not format this document, and `then` was not called.
+/// meanwhile; `then` comes back uncalled where Prettier is missing.
 pub(crate) fn format(state: &LspState, view: &dyn Editor, then: Option<Then>) -> Result<(), Option<Then>> {
     let Some(run) = run_for(view) else { return Err(then) };
     let serial = view.lsp().borrow().serial;
@@ -93,6 +79,10 @@ pub(crate) fn format(state: &LspState, view: &dyn Editor, then: Option<Then>) ->
     let owed = Owed::new(serial, id, By::Prettier, revision);
     let spawned = ide_ui_common::util::spawn("prettier", move || {
         let env = ide_ui_common::workspace_host::environment(Duration::from_secs(10));
+        let env = match run.there {
+            Some(_) => env,
+            None => crate::languages::registry().with_node(&env),
+        };
         let input = text.to_string();
         let outcome = format_text(&run, &input, &env);
         drop(input);

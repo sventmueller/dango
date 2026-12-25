@@ -8,11 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use ide_lsp::Language;
 use ide_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, NumberOrString};
 use ide_ui_common::disk::{asked_within, real_path};
-
-use crate::languages::language_of;
 
 /// Told on any thread that what the servers published changed.
 type Listener = Arc<dyn Fn() + Send + Sync>;
@@ -28,15 +25,16 @@ pub(crate) struct AgentDiagnostics {
     published: Mutex<BTreeMap<PathBuf, BySource>>,
     /// The number of the latest list.
     issued: AtomicU64,
-    /// The project roots of the servers that run, as given and by their real path, and their languages.
+    /// The project roots of the servers that run and the checkers that found something, as given and by their real path.
     served: Mutex<Vec<Served>>,
     pub(crate) listeners: Mutex<Vec<Listener>>,
 }
 
 struct Served {
+    /// The server's slot, or the checker's number.
+    source: u64,
     root: PathBuf,
     real_root: PathBuf,
-    language: Language,
 }
 
 pub(crate) fn real(path: &Path) -> PathBuf {
@@ -45,13 +43,19 @@ pub(crate) fn real(path: &Path) -> PathBuf {
 }
 
 impl AgentDiagnostics {
-    /// A server for `language` runs in `root`.
-    pub(crate) fn started(self: &Arc<Self>, root: &Path, language: Language) {
-        self.served.lock_ignoring_poison().push(Served {
-            root: root.to_path_buf(),
-            real_root: root.to_path_buf(),
-            language,
-        });
+    /// The server or checker `source` publishes for the files below `root` from now on.
+    pub(crate) fn started(self: &Arc<Self>, source: u64, root: &Path) {
+        {
+            let mut served = self.served.lock_ignoring_poison();
+            if served.iter().any(|s| s.source == source) {
+                return;
+            }
+            served.push(Served {
+                source,
+                root: root.to_path_buf(),
+                real_root: root.to_path_buf(),
+            });
+        }
         let (shared, root) = (Arc::downgrade(self), root.to_path_buf());
         // An answer after the wait still puts the real path in place.
         asked_within(&ide_core::lane::READS, move || {
@@ -70,20 +74,20 @@ impl AgentDiagnostics {
         });
     }
 
-    /// The server for `language` in `root` stopped: what it published goes, since nothing keeps it current any more.
-    pub(crate) fn stopped(&self, root: &Path, language: &Language) {
-        let mut served = self.served.lock_ignoring_poison();
-        let ended = served.iter().position(|s| s.root == root && s.language == *language);
-        let Some(Served { real_root: root, .. }) = ended.map(|at| served.remove(at)) else {
-            return;
-        };
-        if served.iter().any(|s| s.real_root == root && s.language == *language) {
-            return;
+    /// The server or checker `source` stopped: what it published goes, since nothing keeps it current any more.
+    pub(crate) fn stopped(&self, source: u64) {
+        {
+            let mut served = self.served.lock_ignoring_poison();
+            let before = served.len();
+            served.retain(|s| s.source != source);
+            if served.len() == before {
+                return;
+            }
         }
-        drop(served);
-        self.published
-            .lock_ignoring_poison()
-            .retain(|path, _| !path.starts_with(&root) || language_of(path).is_none_or(|(l, _)| l != *language));
+        self.published.lock_ignoring_poison().retain(|_, sources| {
+            sources.remove(&source);
+            !sources.is_empty()
+        });
         self.changed();
     }
 
@@ -221,7 +225,8 @@ mod tests {
         std::fs::write(&file, "let a = 1;\n").unwrap();
         let (root, file) = (real(&root), real(&file));
         let shared = Arc::new(AgentDiagnostics::default());
-        shared.started(&root, Language::TypeScript);
+        shared.started(7, &root);
+        shared.started(8, &root);
         let said = |message: &str| Diagnostic {
             message: message.into(),
             ..Diagnostic::default()
@@ -235,6 +240,10 @@ mod tests {
         assert_eq!(shared.below(&root).len(), 2, "an older list replaces nothing");
         shared.publish_as(3, &file, 7, vec![].into());
         assert_eq!(shared.below(&root)[0].message, "lint");
+        shared.publish_as(4, &file, 7, vec![said("types")].into());
+        shared.stopped(8);
+        let left: Vec<String> = shared.below(&root).into_iter().map(|d| d.message).collect();
+        assert_eq!(left, ["types"], "only what the stopped one said goes");
         let _ = std::fs::remove_dir_all(root);
     }
 }

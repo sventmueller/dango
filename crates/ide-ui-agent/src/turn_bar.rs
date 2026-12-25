@@ -12,10 +12,11 @@ use ide_agent_host::turn_review::TurnReview;
 use ide_git::CommitId;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{NSColor, NSStackView, NSTextField, NSView};
+use objc2_app_kit::{NSStackView, NSTextField, NSView};
 use splat_i18n::{t, tf};
 
 use crate::{style, ui};
+use ide_ui_common::paint;
 
 pub(crate) use sheet::{Sheet, Target};
 
@@ -55,7 +56,7 @@ impl TurnBar {
     /// The bar, hidden until a turn changed files.
     pub(crate) fn new(mtm: MainThreadMarker) -> TurnBar {
         let target = Target::new(mtm);
-        let color = NSColor::secondaryLabelColor();
+        let color = paint::text_muted();
         let icon = ui::icon(mtm, "doc.badge.ellipsis", t("Geänderte Dateien"), 12.0, &color);
         let label = ui::label(mtm, "", &style::chat_small(), &color);
         let separator = ui::label(mtm, "·", &style::chat_small(), &color);

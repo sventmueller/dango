@@ -1,7 +1,8 @@
-- A gyorsjavítás menü akkor is megnyílik, ha közvetlenül egy kattintás után kéri, vagy ha a nyelvi szerver még problémákat jelez. Korábban semmi sem jelent meg.
-- Amikor egy ügynök munkamenete újraindul, a nyitott jóváhagyásai és kérdései visszavonódnak a Macen és az iPhone-on. Korábban a kártyáik ott maradtak, és nem fogadtak választ.
-- A Docker-kontextus váltása kiüríti a konténerek paneljét, amíg az új be nem töltődik. Egy művelet mindig azt a kontextust éri el, amelyből a sora származik, és az eltávolítás előtti kérdés megnevezi azt.
-- A Git-konfigurációban megadott hookok már nem futnak olyan mappákban, amelyekben nem bízik meg, és a Software Factory munkarendeléseinél sem.
-- A beállítások, az exportok és a terminálparancs a szimbolikus link mögötti fájlba írnak, ahelyett hogy lecserélnék a linket.
-- A létrehozás, az átnevezés és a törlés egy távoli munkaterületen hibát jelez, ha megszakad a kapcsolat, és az eredmény nem erősíthető meg. A magas kockázatú munkarendelés, amelynek módosításai csak bináris vagy visszatartott fájlok, csak a Macen fogadható el.
-- A tesztek paneljén a Leállítás az éppen induló futtatásokat is befejezi, a sérült .mcp.json, valamint az olvashatatlan mellékletek és piszkozatok pedig mostantól jelzést kapnak.
+- Témák, fájlikonok, kódrészletek és további nyelvek telepíthetők a Zed bővítménygalériájából, a beállítások új „Bővítmények” oldalán. Egy téma az egész alkalmazást színezi: az ablakot, az oldalsávot, a szerkesztőt és a terminált. Egyetlen téma is szolgálhat a világos és a sötét megjelenéshez, vagy egy témapár vált a macOS-szel együtt.
+- Az oldalsáv és a tartalom mögött áttűnhet az íróasztal, mindkettőnél saját csúszkával, egyszázalékos lépésekben.
+- A 18 beépített nyelv magától beállítja magát, amikor először nyit meg egy fájlt: a nyelvi szervert, az ellenőrző eszközt és a formázót. Az új „Nyelvek” oldal megmutatja, mi áll készen, és ott minden rész kiválasztható vagy kikapcsolható. A PHP előbb a licencének elfogadását kéri; a Go, a Ruby és a .NET saját eszközkészletet igényel, és a Dango megnevezi az azt telepítő parancsot.
+- A nyelvi bővítmények kódja elszigetelt szolgáltatásban fut, csak az Ön engedélye után, és csak olyan mappákban, amelyekben megbízik.
+- A beállítások új oldalakat kaptak a megjelenéshez, a szerkesztőhöz és a billentyűparancsokhoz. Beállítható a terminál betűtípusa, kurzora, előzményei és Option billentyűje, valamint az, hogy az új lapok mely ügynököket kínálják fel.
+- Egy ügynök és alügynökei nyitott kérései a beviteli mező fölött rögzítve maradnak, amíg választ nem kapnak.
+- A Dango mostantól külön érhető el Apple Silicon és Intel rendszerre, mindkettőhöz kisebb letöltéssel. A frissítések maguktól a megfelelő változatot választják.
+- Az iPhone-on a ^C ott van a terminál billentyűsávján, és a hosszú üzeneteknek már nem vész el az elejük.

@@ -8,7 +8,7 @@
 use crate::tab_ref::TabRef;
 pub(crate) use ide_session::agents::{AcpAgent, Agent, SandboxEffect};
 use ide_thread::OptionValue;
-use objc2_app_kit::NSColor;
+use ide_ui_common::paint;
 use splat_i18n::{t, tf};
 
 use super::composer::{ModePill, ModelPill, Pills, SandboxPill};
@@ -41,19 +41,15 @@ pub(crate) fn pills(state: &State, agent: &AcpAgent) -> Pills {
         );
     let available = agent.sandbox_available();
     let (symbol, tint, tip) = match (available, state.sandbox()) {
-        (false, _) => (
-            "shield.slash",
-            NSColor::tertiaryLabelColor(),
-            sandbox_unavailable(agent.name()),
-        ),
+        (false, _) => ("shield.slash", paint::text_faint(), sandbox_unavailable(agent.name())),
         (true, true) => (
             "checkmark.shield.fill",
-            NSColor::systemGreenColor(),
+            paint::green(),
             tf("Sandbox an: {}", &[&effect_text(agent.effect())]),
         ),
         (true, false) => (
             "shield.slash",
-            NSColor::secondaryLabelColor(),
+            paint::text_muted(),
             tf("Sandbox aus; eingeschaltet gilt: {}", &[&effect_text(agent.effect())]),
         ),
     };

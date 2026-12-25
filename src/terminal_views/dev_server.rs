@@ -7,13 +7,14 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBox, NSBoxType, NSButton, NSColor, NSControlSize, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation,
+    NSBox, NSBoxType, NSButton, NSControlSize, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation,
     NSLineBreakMode, NSStackView, NSTextField, NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSEdgeInsets, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
 use crate::util::{guarded, label, ns, pin_edges, set_action, symbol, symbol_button};
+use ide_ui_common::paint;
 
 /// The size of the close button's symbol, in points.
 const CLOSE_SYMBOL: f64 = 10.0;
@@ -76,7 +77,7 @@ impl DevServerBanner {
     }
 
     fn assemble(&self, mtm: MainThreadMarker) {
-        let tint = NSColor::controlAccentColor().colorWithAlphaComponent(0.14);
+        let tint = paint::accent().colorWithAlphaComponent(0.14);
         let background = NSBox::new(mtm);
         background.setBoxType(NSBoxType::Custom);
         background.setTitlePosition(NSTitlePosition::NoTitle);
@@ -96,7 +97,7 @@ impl DevServerBanner {
         });
         if let Some(image) = symbol("network", "") {
             let icon = NSImageView::imageViewWithImage(&image, mtm);
-            icon.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+            icon.setContentTintColor(Some(&paint::text_muted()));
             row.addArrangedSubview(&icon);
         }
         row.addArrangedSubview(&self.ivars().message);
@@ -118,7 +119,7 @@ impl DevServerBanner {
             Some(target),
             sel!(ideDismissDevServer:),
         );
-        dismiss.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        dismiss.setContentTintColor(Some(&paint::text_muted()));
         row.addArrangedSubview(&dismiss);
         self.addSubview(&background);
         pin_edges(&background, self);

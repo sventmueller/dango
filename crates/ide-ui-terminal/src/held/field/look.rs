@@ -9,6 +9,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_app_kit::{NSBezierPath, NSColor, NSView};
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 
+use ide_ui_common::paint;
 use ide_ui_common::util::guarded;
 
 /// The room between the pane's edges and the chips and text.
@@ -51,7 +52,7 @@ define_class!(
 impl Backdrop {
     pub(crate) fn new(mtm: MainThreadMarker) -> Retained<Backdrop> {
         let this = Self::alloc(mtm).set_ivars(Ivars {
-            ground: RefCell::new(NSColor::textBackgroundColor()),
+            ground: RefCell::new(paint::editor()),
         });
         // SAFETY: NSView's designated initializer, called once on the newly allocated object.
         unsafe { msg_send![super(this), initWithFrame: NSRect::ZERO] }
@@ -70,9 +71,9 @@ impl Backdrop {
         let increase_contrast =
             objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
         let line = if increase_contrast {
-            NSColor::secondaryLabelColor()
+            paint::text_muted()
         } else {
-            NSColor::separatorColor()
+            paint::border()
         };
         line.setFill();
         NSBezierPath::fillRect(NSRect::new(NSPoint::ZERO, NSSize::new(bounds.size.width, 1.0)));

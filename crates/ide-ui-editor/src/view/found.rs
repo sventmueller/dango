@@ -1,6 +1,7 @@
 //! The match `reveal` marked in the find colour until the selection moves.
 
 use ide_document::Unit;
+use ide_ui_common::paint;
 use objc2::DefinedClass;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -45,7 +46,7 @@ impl EditorTextView {
         let Some(range) = ide_ui_common::text_view::text_range(&content, &found) else {
             return;
         };
-        let marker: Retained<AnyObject> = objc2_app_kit::NSColor::findHighlightColor().into();
+        let marker: Retained<AnyObject> = paint::search_match().into();
         let color: Retained<AnyObject> = objc2_app_kit::NSColor::blackColor().into();
         let (marker_key, color_key) = (
             crate::util::constant!(objc2_app_kit::NSBackgroundColorAttributeName),

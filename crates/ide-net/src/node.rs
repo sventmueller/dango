@@ -2,8 +2,6 @@
 //! pinned release the app downloads into its tools folder after the user agreed, checked against the SHA-256 written
 //! here. A new release is a code change with new digests; a remote workspace finds its node on the server (E213).
 
-mod unpack;
-
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
@@ -15,6 +13,7 @@ use ide_process::Supervisor;
 use ide_process::tool::{self, Helper};
 
 use crate::install::{InstallError, Progress, Step};
+use crate::unpack::{self, Links};
 use crate::{Cancel, Net};
 
 /// The oldest major version of a node on the PATH that is used.
@@ -45,6 +44,9 @@ const UNPACK_LIMITS: unpack::Limits = unpack::Limits {
 
 /// How long `node --version` may take.
 const VERSION_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// How often an installation waiting for another one looks again.
+const TURN_POLL: Duration = Duration::from_millis(50);
 
 /// Where the node that is used comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,6 +138,8 @@ pub struct Resolver {
     tools: PathBuf,
     /// The major version of a node by its path, for its modification time.
     majors: Mutex<HashMap<PathBuf, Seen>>,
+    /// Held while the pinned release is installed, so that two tools that need it at once load it once.
+    installing: Mutex<()>,
 }
 
 impl Resolver {
@@ -145,6 +149,7 @@ impl Resolver {
             supervisor: supervisor.clone(),
             tools,
             majors: Mutex::default(),
+            installing: Mutex::default(),
         }
     }
 
@@ -183,7 +188,25 @@ impl Resolver {
         if let Some(node) = self.find(env) {
             return Ok(node);
         }
+        let _turn = self.turn(cancel)?;
+        if let Some(node) = self.find(env) {
+            return Ok(node);
+        }
         self.install(&Release::pinned(this_arch())?, env, net, cancel, progress)
+    }
+
+    /// Waits until no other installation of the pinned release runs, or `cancel` ends the wait.
+    fn turn(&self, cancel: &Cancel) -> Result<std::sync::MutexGuard<'_, ()>, InstallError> {
+        loop {
+            match self.installing.try_lock() {
+                Ok(turn) => return Ok(turn),
+                Err(std::sync::TryLockError::Poisoned(poisoned)) => return Ok(poisoned.into_inner()),
+                Err(std::sync::TryLockError::WouldBlock) if cancel.is_cancelled() => {
+                    return Err(InstallError::Cancelled);
+                }
+                Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(TURN_POLL),
+            }
+        }
     }
 
     /// The major version of the node [`find`](Self::find) picks; off the main thread like that.
@@ -263,7 +286,14 @@ impl Resolver {
         let unpacked = scratch.0.join("node");
         fs::create_dir(&unpacked)?;
         let mut gz = flate2::read::GzDecoder::new(File::open(&archive)?);
-        unpack::unpack(&mut gz, &unpacked, &release.top(), UNPACK_LIMITS, cancel)?;
+        unpack::unpack(
+            &mut gz,
+            &unpacked,
+            Some(&release.top()),
+            Links::Make,
+            UNPACK_LIMITS,
+            cancel,
+        )?;
         self.check_runs(&unpacked.join("bin/node"), &release.version, env)?;
         let target = folder(&self.tools);
         swap_in(&unpacked, &target, &scratch.0.join("previous"))?;

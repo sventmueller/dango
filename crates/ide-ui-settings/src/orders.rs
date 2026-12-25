@@ -10,6 +10,7 @@ use ide_factory::models::Catalog;
 use ide_factory::routing::Agent;
 use ide_factory::station::Role;
 use ide_factory::workflow::GateSandbox;
+use ide_ui_common::paint;
 use ide_ui_common::source::TableRows;
 use ide_ui_factory::model::ranks::{self, agent_name, takes};
 use ide_ui_factory::model::settings::{
@@ -20,7 +21,7 @@ use ide_ui_factory::model::words;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSButton, NSColor, NSComboBox, NSPopUpButton, NSSwitch, NSTableView, NSTextField, NSView};
+use objc2_app_kit::{NSButton, NSComboBox, NSPopUpButton, NSSwitch, NSTableView, NSTextField, NSView};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
@@ -512,7 +513,7 @@ impl OrdersSettings {
     fn problem(&self, words: &str) {
         let problem = &self.ui().problem;
         problem.setStringValue(&ns(words));
-        problem.setTextColor(Some(&NSColor::systemRedColor()));
+        problem.setTextColor(Some(&paint::red()));
         form::show(problem, true);
         self.show();
     }

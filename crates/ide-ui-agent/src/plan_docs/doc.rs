@@ -9,7 +9,7 @@ use ide_thread::{Decision, PlanApproval, RequestState};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSButton, NSColor, NSScrollView, NSStackView, NSTextField, NSTextStorage, NSTextView, NSView};
+use objc2_app_kit::{NSButton, NSScrollView, NSStackView, NSTextField, NSTextStorage, NSTextView, NSView};
 use objc2_foundation::{NSAttributedString, NSEdgeInsets, NSObjectProtocol, NSRange, NSSize};
 use splat_i18n::{t, tf};
 
@@ -19,6 +19,7 @@ use crate::look::AgentLook as _;
 use crate::markdown::{self, Tone};
 use crate::{Agent, AgentKey};
 use crate::{style, ui};
+use ide_ui_common::paint;
 use ide_ui_common::util::{activate, guarded, main_soon, ns, pin_inset};
 use ide_ui_common::workspace_host::{TabDecor, TabKind, Tabs, Workspace};
 
@@ -137,13 +138,7 @@ fn side(mtm: MainThreadMarker, notes: &NSStackView, hint: &str) -> Retained<NSVi
         .widthAnchor()
         .constraintEqualToAnchor(&scroll.contentView().widthAnchor())
         .setActive(true);
-    let hint = ui::wrapping(
-        mtm,
-        hint,
-        &style::small(),
-        &NSColor::tertiaryLabelColor(),
-        COLUMN - 28.0,
-    );
+    let hint = ui::wrapping(mtm, hint, &style::small(), &paint::text_faint(), COLUMN - 28.0);
     place(&side, &[&scroll, &hint], || {
         vec![
             scroll.topAnchor().constraintEqualToAnchor(&side.topAnchor()),
@@ -193,15 +188,10 @@ pub(crate) fn frame(mtm: MainThreadMarker, root: &NSView, heading: &Heading<'_>,
     text.setEditable(false);
     text.setSelectable(true);
     text.setTextContainerInset(NSSize::new(28.0, 22.0));
-    let icon = ui::icon(
-        mtm,
-        heading.icon.0,
-        heading.icon.1,
-        15.0,
-        &NSColor::secondaryLabelColor(),
-    );
-    let title = ui::label(mtm, heading.title, &style::bold(15.0), &NSColor::labelColor());
-    let state = ui::label(mtm, "", &style::small(), &NSColor::secondaryLabelColor());
+    ide_ui_common::ground::see_through(&scroll);
+    let icon = ui::icon(mtm, heading.icon.0, heading.icon.1, 15.0, &paint::text_muted());
+    let title = ui::label(mtm, heading.title, &style::bold(15.0), &paint::text());
+    let state = ui::label(mtm, "", &style::small(), &paint::text_muted());
     let spacer = ui::spacer(mtm);
     let mut parts: Vec<&NSView> = vec![&icon, &title, &spacer, &state];
     parts.extend(buttons.iter().map(|button| -> &NSView { button }));
@@ -259,13 +249,7 @@ pub(crate) fn show_notes(
         view.removeFromSuperview();
     }
     if notes.is_empty() {
-        let empty = ui::wrapping(
-            mtm,
-            empty,
-            &style::small(),
-            &NSColor::secondaryLabelColor(),
-            COLUMN - 28.0,
-        );
+        let empty = ui::wrapping(mtm, empty, &style::small(), &paint::text_muted(), COLUMN - 28.0);
         frame.notes.addArrangedSubview(&empty);
     } else {
         let list = super::note_list(mtm, target, notes, COLUMN - 28.0, (true, editable));
@@ -306,7 +290,7 @@ impl PlanDoc {
             tag(PLAN_REVISE),
         );
         let approve = ui::button(mtm, t("Plan annehmen"), target, sel!(ideAgentPlan:), tag(PLAN_APPROVE));
-        approve.setBezelColor(Some(&NSColor::controlAccentColor()));
+        approve.setBezelColor(Some(&paint::accent_ground()));
         let heading = Heading {
             icon: ("list.bullet.clipboard", t("Plan")),
             title: t("Plan zur Freigabe"),

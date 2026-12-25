@@ -6,12 +6,13 @@ use std::cell::RefCell;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSBox, NSBoxType, NSColor, NSFont, NSImageView, NSStackView, NSTextField, NSTitlePosition,
-    NSUserInterfaceLayoutOrientation, NSView,
+    NSBox, NSBoxType, NSFont, NSImageView, NSStackView, NSTextField, NSTitlePosition, NSUserInterfaceLayoutOrientation,
+    NSView,
 };
 use objc2_foundation::{NSObjectNSDelayedPerforming, NSSize};
 
 use crate::util::{activate, ns, symbol};
+use ide_ui_common::paint;
 
 /// How far the note keeps from the foot, above an editor's status line.
 const BOTTOM: f64 = 40.0;
@@ -47,8 +48,8 @@ fn show(mtm: MainThreadMarker, over: &NSView, text: &str) -> Retained<NSBox> {
     note.setTitlePosition(NSTitlePosition::NoTitle);
     note.setCornerRadius(8.0);
     note.setBorderWidth(1.0);
-    note.setBorderColor(&NSColor::separatorColor());
-    note.setFillColor(&NSColor::windowBackgroundColor());
+    note.setBorderColor(&paint::border());
+    note.setFillColor(&paint::window());
     note.setContentViewMargins(NSSize::new(12.0, 6.0));
     let label = NSTextField::labelWithString(&ns(text), mtm);
     label.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::LABEL)));
@@ -57,7 +58,7 @@ fn show(mtm: MainThreadMarker, over: &NSView, text: &str) -> Retained<NSBox> {
     stack.setSpacing(ide_ui_common::style::space::S);
     if let Some(image) = symbol("arrow.counterclockwise", "") {
         let icon = NSImageView::imageViewWithImage(&image, mtm);
-        icon.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        icon.setContentTintColor(Some(&paint::text_muted()));
         stack.addArrangedSubview(&icon);
     }
     stack.addArrangedSubview(&label);

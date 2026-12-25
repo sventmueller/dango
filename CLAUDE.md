@@ -7,6 +7,9 @@ Dango, a native macOS editor for working with coding agents. Rust 2024 on AppKit
 ## Commands
 `make help` lists the targets, [docs/development.md](docs/development.md) explains them and the self-test. `cargo xtask run` builds and opens the debug app; `make build` signs a release bundle, so it is no compile check.
 
+## Code navigation
+Use the `LSP` tool (plugin `rust-analyzer-lsp`) where the question is about a symbol: definition, references, implementations, callers, type of an expression, and always before renaming or changing the signature of something used across crates. Use `rg` for text, such as translation keys, plan IDs, comments and docs, and `ast-grep` for code shapes. An empty or partial answer while rust-analyzer still indexes proves nothing, and it does not see code behind a disabled feature (`selftest`) or another target (`ide-companion-ios`), so check those with `rg`. Its diagnostics do not replace the clippy run below. If the tool is missing, go on with `rg`.
+
 ## Testing
 Tests run once, in the main session, after the last edit. The owner set these tiers; more testing is not better here.
 - **Subagents run no tests:** no `cargo test`, `make check`, `make lint`, self-tests, coverage or fuzzing. They compile and lint only the crates they touched (`cargo fmt`, `cargo clippy -p ide-<name> --all-targets -- -D warnings`, with `--features ide-<name>/selftest` after touching self-test code; for `ide-companion-ios` `cargo xtask companion --check`, since the Mac compiles almost none of it), write the tests their task needs and hand back an uncommitted diff; the main session integrates and tests.

@@ -11,7 +11,7 @@ use crate::companion::grant;
 use crate::selftest::helpers::wait_until;
 use crate::selftest::{check, drawn_snapshot, finish, give_up, snapshot};
 
-const SERVER_PAGE: isize = 1;
+const SERVER_PAGE: isize = ide_ui_settings::probe::SERVER_TAB;
 const IPHONE: &str = "iPhone von Kim";
 const CODE: &str = "3F2A 91C0 0000 0000";
 

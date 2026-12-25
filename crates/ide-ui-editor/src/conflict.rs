@@ -8,14 +8,15 @@ use std::ops::Range;
 
 use ide_document::{Change, DiskFound, FileContent, MergeError, Outcome, ReadOnly};
 use ide_ui_common::alert::{Alert, Role};
+use ide_ui_common::paint;
 use ide_ui_common::workspace_host::Tabs;
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSBezelStyle, NSBox, NSBoxType, NSButton, NSColor,
-    NSControlSize, NSImageView, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSStackViewGravity,
-    NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
+    NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSBezelStyle, NSBox, NSBoxType, NSButton, NSControlSize,
+    NSImageView, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSStackViewGravity, NSTitlePosition,
+    NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSEdgeInsets, NSPoint, NSRange, NSSize};
 use splat_i18n::{t, tf};
@@ -45,7 +46,7 @@ impl Bar {
         view.setTitlePosition(NSTitlePosition::NoTitle);
         view.setBorderWidth(0.0);
         view.setCornerRadius(0.0);
-        view.setFillColor(&NSColor::systemYellowColor().colorWithAlphaComponent(0.18));
+        view.setFillColor(&paint::yellow().colorWithAlphaComponent(0.18));
         view.setContentViewMargins(NSSize::new(10.0, 5.0));
         let message = label(mtm, "");
         message.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
@@ -67,7 +68,7 @@ impl Bar {
         });
         if let Some(image) = symbol("exclamationmark.triangle.fill", "") {
             let icon = NSImageView::imageViewWithImage(&image, mtm);
-            icon.setContentTintColor(Some(&NSColor::systemOrangeColor()));
+            icon.setContentTintColor(Some(&paint::orange()));
             row.addView_inGravity(&icon, NSStackViewGravity::Leading);
         }
         row.addView_inGravity(&message, NSStackViewGravity::Leading);

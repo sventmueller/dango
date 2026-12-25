@@ -7,6 +7,7 @@ use std::cell::{OnceCell, RefCell};
 
 use ide_factory::options::Flow;
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, ns};
 use ide_ui_common::workspace_host::{TabId, Tabs};
 use objc2::rc::Retained;
@@ -557,11 +558,7 @@ fn untouched(draft: &Draft) -> bool {
 
 /// The colour of the lines under "Starten".
 fn message_color(ok: bool) -> Retained<NSColor> {
-    if ok {
-        NSColor::secondaryLabelColor()
-    } else {
-        NSColor::systemRedColor()
-    }
+    if ok { paint::text_muted() } else { paint::red() }
 }
 
 /// The popup's selected index, as the draft keeps it.

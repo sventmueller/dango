@@ -6,13 +6,14 @@ use ide_terminal::{NamedKey, Point, Scroll, SelectionKind, Session};
 use ide_vim::{Mode, Note};
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSColor, NSEvent, NSEventModifierFlags, NSTextField, NSView};
+use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSTextField, NSView};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
 use crate::held::copy::model::{self, CopyKey, CopyMode, Step};
 use crate::held::copy::{Copy, CopyState};
 use crate::view::TerminalView;
+use ide_ui_common::paint;
 use ide_ui_common::util::ns;
 
 /// The copy-mode key of a key press; none for one with ⌘, which belongs to the menus.
@@ -53,7 +54,7 @@ fn cursor_view(mtm: MainThreadMarker) -> Retained<NSView> {
     let view = NSView::new(mtm);
     view.setWantsLayer(true);
     if let Some(layer) = view.layer() {
-        let accent = NSColor::controlAccentColor();
+        let accent = paint::accent();
         layer.setBorderWidth(1.5);
         layer.setBorderColor(Some(&accent.CGColor()));
         layer.setBackgroundColor(Some(&accent.colorWithAlphaComponent(0.35).CGColor()));
@@ -69,7 +70,7 @@ fn status_badge(mtm: MainThreadMarker) -> (Retained<NSView>, Retained<NSTextFiel
         objc2_app_kit::NSFont::smallSystemFontSize(),
         ide_ui_terminal_render::constant!(objc2_app_kit::NSFontWeightMedium),
     )));
-    label.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    label.setTextColor(Some(&paint::text_muted()));
     let badge = objc2_app_kit::NSVisualEffectView::new(mtm);
     badge.setMaterial(objc2_app_kit::NSVisualEffectMaterial::Popover);
     badge.setBlendingMode(objc2_app_kit::NSVisualEffectBlendingMode::WithinWindow);
@@ -79,7 +80,7 @@ fn status_badge(mtm: MainThreadMarker) -> (Retained<NSView>, Retained<NSTextFiel
         layer.setCornerRadius(BADGE_HEIGHT / 2.0);
         layer.setMasksToBounds(true);
         layer.setBorderWidth(0.5);
-        layer.setBorderColor(Some(&NSColor::separatorColor().CGColor()));
+        layer.setBorderColor(Some(&paint::border().CGColor()));
     }
     badge.addSubview(&label);
     (badge.into_super(), label)

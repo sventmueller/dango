@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "dependencies": {
+    "@github/copilot-language-server": "1.583.0"
+  }
+}

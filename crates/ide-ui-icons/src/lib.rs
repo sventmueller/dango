@@ -1,7 +1,8 @@
 //! The icon of a program or a file in lists: the logo of a common program or language from Simple Icons, vendored in
 //! `assets/simple-icons` (see the README there), or an SF Symbol for its kind, in a system colour that keeps its
 //! contrast in every appearance (E66). Folders have no icon, only the outline view's disclosure triangle, and keep the
-//! icon's room so their names line up with the files'. The icons are decoration: VoiceOver reads the file's name beside them.
+//! icon's room so their names line up with the files'. A set of icons the user installed ([`set_pack`]) comes first for
+//! the files and folders it knows (E543). The icons are decoration: VoiceOver reads the file's name beside them.
 //!
 //! A file's kind follows from its name alone:
 //!
@@ -17,8 +18,10 @@
 
 mod kinds;
 mod logo;
+mod pack;
 mod programs;
 
+use ide_ui_common::paint;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
@@ -31,6 +34,7 @@ use splat_markdown::palette::Rgb;
 
 pub(crate) use kinds::Tint;
 pub use kinds::{Icon, Shape};
+pub use pack::{Pack, clear, has_pack, has_picture, on_change, set_pack, show_folder};
 pub use programs::{BROWSER, PROGRAM, REMOTE, SHELL, program_icon, shell_icon};
 
 /// The point size of the symbols, which matches the logos' drawn size.
@@ -40,7 +44,7 @@ pub fn icon_of(name: &str) -> Icon {
     kinds::icon_of(name)
 }
 
-/// An image view, 16 points square, with the icon of the file at `path`, or empty for a folder; hidden from
+/// An image view, 16 points square, with the icon of the file at `path`, or empty for a folder without a set; hidden from
 /// VoiceOver.
 pub fn image_view(mtm: MainThreadMarker, path: &Path, folder: bool) -> Retained<NSImageView> {
     let view = NSImageView::new(mtm);
@@ -57,6 +61,14 @@ pub fn show(view: &NSImageView, path: &Path, folder: bool) {
 
 /// [`show`] with the icon `scale` times as large, for a list that follows the interface size.
 pub fn show_scaled(view: &NSImageView, path: &Path, folder: bool, scale: f64) {
+    if pack::show(view, path, folder, scale, show_own) {
+        return;
+    }
+    show_own(view, path, folder, scale);
+}
+
+/// The app's own icon of the file at `path` in `view`.
+fn show_own(view: &NSImageView, path: &Path, folder: bool, scale: f64) {
     let icon = (!folder).then(|| icon_of(&file_name(path)));
     let image = icon.as_ref().and_then(|icon| template_at(icon, scale));
     view.setImage(image.as_deref());
@@ -71,6 +83,9 @@ pub fn image(path: &Path) -> Option<Retained<NSImage>> {
 
 /// [`image`] `scale` times as large, for a tab bar that follows the interface size.
 pub fn image_scaled(path: &Path, scale: f64) -> Option<Retained<NSImage>> {
+    if let Some(image) = pack::image(path, scale) {
+        return Some(image);
+    }
     let icon = icon_of(&file_name(path));
     let template = template_at(&icon, scale)?;
     Some(ide_ui_common::util::tinted(&template, &color(icon.tint)))
@@ -136,7 +151,7 @@ fn make_template(icon: &Icon, scale: f64) -> Option<Retained<NSImage>> {
 /// The colour of `tint`: Apple's system colour, darker or lighter where it would not stand out from the ground.
 fn color(tint: Tint) -> Retained<NSColor> {
     let rgb = match tint {
-        Tint::Plain => return NSColor::secondaryLabelColor(),
+        Tint::Plain => return paint::text_muted(),
         Tint::Blue => Rgb(0x00, 0x7A, 0xFF),
         Tint::Brown => Rgb(0xA2, 0x84, 0x5E),
         Tint::Cyan => Rgb(0x55, 0xBE, 0xF0),

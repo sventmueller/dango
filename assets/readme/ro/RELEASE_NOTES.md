@@ -1,7 +1,8 @@
-- Meniul de remediere rapidă se deschide chiar dacă îl cereți imediat după un clic sau cât timp serverul de limbaj încă raportează probleme. Înainte nu apărea nimic.
-- Când sesiunea unui agent repornește, aprobările și întrebările ei deschise sunt retrase pe Mac și pe iPhone. Înainte, cardurile rămâneau și nu acceptau niciun răspuns.
-- Schimbarea contextului Docker golește panoul de containere până când este citit cel nou. O acțiune ajunge mereu la contextul din care provine rândul ei, iar întrebarea dinaintea eliminării îl indică.
-- Hook-urile definite într-o configurație Git nu mai rulează în dosare în care nu aveți încredere și nici pentru ordinele de lucru din Software Factory.
-- Configurările, exporturile și comanda pentru terminal scriu în fișierul din spatele unui link simbolic, în loc să înlocuiască linkul.
-- Crearea, redenumirea și ștergerea într-un spațiu de lucru la distanță raportează o eroare când conexiunea cade și rezultatul nu poate fi confirmat. Un ordin de lucru cu risc ridicat ale cărui modificări sunt doar fișiere binare sau reținute poate fi acceptat numai pe Mac.
-- Opriți din panoul de teste încheie și rulările care abia pornesc, iar un .mcp.json deteriorat, precum și atașamentele și schițele ilizibile sunt acum semnalate.
+- Temele, pictogramele de fișiere, fragmentele de cod și alte limbaje pot fi instalate din galeria de extensii Zed, pe noua pagină „Extensii” din configurări. O temă colorează întreaga aplicație: fereastra, bara laterală, editorul și terminalul. O singură temă poate fi folosită atât pentru aspectul luminos, cât și pentru cel întunecat, sau o pereche se schimbă odată cu macOS.
+- Bara laterală și conținutul pot lăsa să se vadă biroul prin ele, fiecare cu propriul glisor, în pași de un procent.
+- Cele 18 limbaje integrate se configurează singure când deschideți prima dată un fișier: server de limbaj, verificator și formatator. Noua pagină „Limbaje” arată ce este pregătit și vă permite să alegeți sau să dezactivați fiecare componentă. Pentru PHP vi se cere mai întâi să acceptați licența; Go, Ruby și .NET au nevoie de propriul toolchain, iar Dango indică comanda care îl instalează.
+- Codul unei extensii de limbaj rulează într-un serviciu izolat, numai după ce ați permis acest lucru și numai în dosare în care aveți încredere.
+- Configurările au pagini noi pentru aspect, editor și scurtăturile de la tastatură. Pot fi configurate fontul, cursorul, istoricul și tasta Opțiune ale terminalului, precum și agenții oferiți în filele noi.
+- Cererile deschise ale unui agent și ale subagenților săi rămân fixate deasupra câmpului de introducere până când primesc un răspuns.
+- Dango este disponibil acum separat pentru Apple Silicon și Intel, cu o descărcare mai mică pentru fiecare. Actualizările aleg singure versiunea potrivită.
+- Pe iPhone, ^C se află în bara de taste a terminalului, iar mesajele lungi nu își mai pierd începutul.

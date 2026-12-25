@@ -4,14 +4,15 @@
 
 use std::cell::RefCell;
 
+use ide_ui_common::paint;
 use ide_ui_common::style::{self, space};
 use ide_ui_common::ui_size;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBox, NSBoxType, NSButton, NSColor, NSControl, NSFont, NSLineBreakMode, NSMenu, NSMenuItem, NSPopUpButton,
-    NSStackView, NSStackViewGravity, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSBox, NSBoxType, NSButton, NSControl, NSFont, NSLineBreakMode, NSMenu, NSMenuItem, NSPopUpButton, NSStackView,
+    NSStackViewGravity, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSRect};
 use splat_i18n::t;
@@ -300,11 +301,7 @@ impl FormatBar {
             control.setEnabled(editable);
         }
         let shown = crate::host::previews_host().preview_shown(editor.serial());
-        let color = if shown {
-            NSColor::controlAccentColor()
-        } else {
-            NSColor::secondaryLabelColor()
-        };
+        let color = if shown { paint::accent() } else { paint::text_muted() };
         self.preview.setContentTintColor(Some(&color));
         self.preview.setState(if shown {
             objc2_app_kit::NSControlStateValueOn
@@ -332,7 +329,7 @@ fn button(mtm: MainThreadMarker, command: Command, symbol: &str, target: &BarTar
         sel!(ideFormatBar:),
     );
     button.setTag(command as isize);
-    button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    button.setContentTintColor(Some(&paint::text_muted()));
     crate::util::set_label(&button, Some(tip));
     button
 }
@@ -362,7 +359,7 @@ fn menu_button(mtm: MainThreadMarker, menu: Menu, symbol: &str, target: &BarTarg
         let size = ui_size::scaled(style::symbol::SMALL);
         head.setImage(ide_ui_common::util::symbol_at(&name, title, size).as_deref());
     });
-    popup.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    popup.setContentTintColor(Some(&paint::text_muted()));
     popup.setToolTip(Some(&ns(title)));
     crate::util::set_label(&popup, Some(title));
     popup

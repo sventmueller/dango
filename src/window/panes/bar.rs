@@ -10,7 +10,7 @@ use objc2::runtime::AnyObject;
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSAccessibilityRadioButtonRole, NSAccessibilityTabButtonSubrole, NSAccessibilityTabGroupRole,
-    NSBezierPath, NSBox, NSBoxType, NSButton, NSColor, NSEvent, NSFont, NSFontManager, NSFontTraitMask, NSImageView,
+    NSBezierPath, NSBox, NSBoxType, NSButton, NSEvent, NSFont, NSFontManager, NSFontTraitMask, NSImageView,
     NSLayoutConstraint, NSLineBreakMode, NSMenu, NSStackView, NSTextField, NSTrackingArea, NSTrackingAreaOptions,
     NSUserInterfaceLayoutOrientation, NSView,
 };
@@ -23,6 +23,7 @@ use crate::util::{activate, constant, guarded, item, ns, pin_sides, separator, s
 use crate::window::tab_status;
 use crate::window::tabs::Document;
 use crate::window::{TabId, WindowController};
+use ide_ui_common::paint;
 use ide_ui_common::ui_size;
 use ide_ui_common::workspace_host::AgentStatus;
 
@@ -361,11 +362,11 @@ impl PaneTab {
         };
         ivars.close.setImage(symbol(name, t("Schließen")).as_deref());
         ivars.close.setHidden(!visible);
-        ivars.close.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        ivars.close.setContentTintColor(Some(&paint::text_muted()));
         let color = if ivars.selected.get() {
-            NSColor::labelColor()
+            paint::text()
         } else {
-            NSColor::secondaryLabelColor()
+            paint::text_muted()
         };
         ivars.title.setTextColor(Some(&color));
         self.setNeedsDisplay(true);
@@ -379,7 +380,7 @@ impl PaneTab {
         let radius = bounds.size.height / 2.0;
         let path = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(bounds, radius, radius);
         if ivars.selected.get() {
-            let plate = NSColor::controlBackgroundColor();
+            let plate = paint::raised();
             let plate = if ivars.active_bar.get() {
                 plate
             } else {
@@ -387,11 +388,11 @@ impl PaneTab {
             };
             plate.setFill();
             path.fill();
-            NSColor::separatorColor().setStroke();
+            paint::border().setStroke();
             path.setLineWidth(0.5);
             path.stroke();
         } else if ivars.hovered.get() {
-            NSColor::quaternarySystemFillColor().setFill();
+            paint::fill().setFill();
             path.fill();
         }
     }
@@ -450,7 +451,7 @@ pub(super) fn drop_highlight(mtm: MainThreadMarker) -> Retained<NSBox> {
     drop.setBoxType(NSBoxType::Custom);
     drop.setBorderWidth(0.0);
     drop.setCornerRadius(6.0);
-    drop.setFillColor(&NSColor::controlAccentColor().colorWithAlphaComponent(0.18));
+    drop.setFillColor(&paint::accent().colorWithAlphaComponent(0.18));
     drop.setTitlePosition(objc2_app_kit::NSTitlePosition::NoTitle);
     drop.setHidden(true);
     drop
@@ -476,11 +477,11 @@ impl PaneBar {
         view.setAccessibilityLabel(Some(&ns(t("Tabs"))));
         let close = ui_size::symbol_button(mtm, "xmark", t("Bereich schließen"), 11.0, None, sel!(ideClosePane:));
         close.setTag(isize::try_from(number).unwrap_or(0));
-        close.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        close.setContentTintColor(Some(&paint::text_muted()));
         crate::util::set_label(&close, Some(t("Bereich schließen")));
         let plus = ui_size::symbol_button(mtm, "plus", t("Neuer Tab …"), 13.0, None, sel!(ideNewTabInPane:));
         plus.setTag(isize::try_from(number).unwrap_or(0));
-        plus.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        plus.setContentTintColor(Some(&paint::text_muted()));
         crate::util::set_label(&plus, Some(t("Neuer Tab …")));
         let track = NSBox::new(mtm);
         track.setBoxType(NSBoxType::Custom);
@@ -488,7 +489,7 @@ impl PaneBar {
         ui_size::keep(&*track, ui_size::Aspect::Layout, |track| {
             track.setCornerRadius(ui_size::scaled(TRACK_HEIGHT) / 2.0);
         });
-        track.setFillColor(&NSColor::quaternarySystemFillColor());
+        track.setFillColor(&paint::fill());
         track.setTitlePosition(objc2_app_kit::NSTitlePosition::NoTitle);
         track.setContentViewMargins(objc2_foundation::NSSize::new(0.0, 0.0));
         let strip = Strip::new(mtm, MIN_TAB_WIDTH);

@@ -1,7 +1,8 @@
-- Menu szybkich poprawek otwiera się także wtedy, gdy wywołasz je zaraz po kliknięciu lub gdy serwer języka wciąż zgłasza problemy. Wcześniej nic się nie pojawiało.
-- Gdy sesja agenta uruchamia się ponownie, jej otwarte zatwierdzenia i pytania są wycofywane na Macu i iPhonie. Wcześniej ich karty pozostawały i nie przyjmowały odpowiedzi.
-- Zmiana kontekstu Dockera opróżnia panel kontenerów, dopóki nowy nie zostanie odczytany. Czynność zawsze trafia do kontekstu, z którego pochodzi jej wiersz, a pytanie przed usunięciem go podaje.
-- Hooki ustawione w konfiguracji Git nie są już uruchamiane w folderach, którym nie ufasz, ani przy zleceniach Software Factory.
-- Ustawienia, eksporty i polecenie terminala zapisują do pliku wskazywanego przez dowiązanie symboliczne, zamiast zastępować dowiązanie.
-- Tworzenie, zmiana nazwy i usuwanie w zdalnym obszarze roboczym zgłaszają błąd, gdy połączenie zostanie przerwane, a wyniku nie da się potwierdzić. Zlecenie wysokiego ryzyka, którego zmiany to tylko pliki binarne lub wstrzymane, można przyjąć wyłącznie na Macu.
-- Zatrzymaj w panelu testów kończy także przebiegi, które dopiero się uruchamiają, a uszkodzony plik .mcp.json oraz nieczytelne załączniki i szkice są teraz zgłaszane.
+- Motywy, ikony plików, fragmenty kodu i kolejne języki można instalować z galerii rozszerzeń Zed, na nowej stronie ustawień „Rozszerzenia”. Motyw nadaje kolory całej aplikacji: oknu, paskowi bocznemu, edytorowi i terminalowi. Jeden motyw może służyć zarówno do jasnego, jak i ciemnego wyglądu albo para motywów zmienia się razem z macOS.
+- Przez pasek boczny i treść może prześwitywać biurko, a każde z nich ma własny suwak z krokiem co jeden procent.
+- 18 wbudowanych języków konfiguruje się samodzielnie, gdy po raz pierwszy otwierasz plik: serwer języka, narzędzie sprawdzające i formater. Nowa strona „Języki” pokazuje, co jest gotowe, i pozwala wybrać lub wyłączyć każdą część. PHP najpierw prosi o akceptację licencji; Go, Ruby i .NET wymagają własnego zestawu narzędzi, a Dango podaje polecenie, które go instaluje.
+- Kod rozszerzenia językowego działa w odizolowanej usłudze, dopiero po Twojej zgodzie i tylko w folderach, którym ufasz.
+- Ustawienia mają nowe strony dotyczące wyglądu, edytora i skrótów klawiszowych. Można ustawić czcionkę, kursor, historię i klawisz Option w terminalu, a także to, jakich agentów proponują nowe karty.
+- Otwarte prośby agenta i jego subagentów pozostają przypięte nad polem wprowadzania, dopóki nie otrzymają odpowiedzi.
+- Dango jest teraz dostępne osobno dla Apple Silicon i Intel, w obu przypadkach z mniejszym plikiem do pobrania. Uaktualnienia same wybierają właściwą wersję.
+- Na iPhonie ^C znajduje się na pasku klawiszy terminala, a długie wiadomości nie tracą już początku.

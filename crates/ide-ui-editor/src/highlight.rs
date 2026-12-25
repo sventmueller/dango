@@ -1,8 +1,9 @@
 //! Colours of the text, lexed in slices that leave the main thread free. They are rendering attributes of the layout
 //! manager, painted for the lines on screen and the rest once they come into view: an attribute of the storage would
 //! make TextKit 2 lay its paragraph out again from estimated heights, which moves the lines on screen and the places a
-//! jump lands on. The language server's colours paint over them. Markdown's font traits change the layout and so go
-//! into the storage, but only for the lines on screen (`traits`).
+//! jump lands on. A grammar's colours take the lexer's place where they are shown (`structure`), and the language
+//! server's paint over both. The font traits of Markdown and of a theme change the layout and so go into the storage, but
+//! only for the lines on screen (`traits`).
 
 mod brackets;
 mod lines;
@@ -15,7 +16,6 @@ use objc2_app_kit::NSTextElementProvider;
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
-use ide_document::syntax::Language;
 use ide_document::{Change, Text};
 use objc2::sel;
 use objc2_app_kit::{NSColor, NSForegroundColorAttributeName, NSTextContentStorage, NSTextLayoutManager, NSView};
@@ -26,6 +26,7 @@ use crate::held::paint::Unpainted;
 use crate::style::{palette_color, token_color};
 use crate::util::{constant, with_editing};
 use crate::view::{EditorTextView, Follower};
+use ide_ui_common::paint;
 
 /// How long one slice of background colouring may hold the main thread.
 const SLICE: Duration = Duration::from_millis(4);
@@ -49,14 +50,14 @@ pub(crate) fn edited(view: &EditorTextView, change: &Change) {
         .unpainted
         .borrow_mut()
         .edited(first, old_end, new_end);
-    if is_markdown(view) {
+    if has_traits(view) {
         view.ivars().paint.unstyled.borrow_mut().edited(first, old_end, new_end);
     }
 }
 
 /// Marks `lines`, whose colours changed, for painting.
 fn changed(view: &EditorTextView, lines: Range<usize>) {
-    if is_markdown(view) {
+    if has_traits(view) {
         view.ivars().paint.unstyled.borrow_mut().add(lines.clone());
     }
     view.ivars().paint.unpainted.borrow_mut().add(lines);
@@ -67,8 +68,8 @@ pub(crate) fn schedule(view: &EditorTextView) {
     view.later(sel!(ideColorStep), 0.0);
 }
 
-fn is_markdown(view: &EditorTextView) -> bool {
-    view.document().language().is_some_and(Language::is_markdown)
+fn has_traits(view: &EditorTextView) -> bool {
+    traits::any(&view.document())
 }
 
 /// Lexes and paints the visible lines and, in a step that had nothing to paint on screen, lexes a slice of the rest
@@ -114,8 +115,8 @@ pub(crate) fn laid_out(view: &EditorTextView) {
 
 /// Colours everything again, after the whole text was replaced or its language changed.
 pub(crate) fn recolor_all(view: &EditorTextView) {
-    let markdown = is_markdown(view);
-    if view.ivars().paint.styled.get() && !markdown {
+    let traits = has_traits(view);
+    if view.ivars().paint.styled.get() && !traits {
         view.ivars().paint.styled.set(false);
         if let Some(storage) = view.storage() {
             let whole = NSRange::new(0, storage.length());
@@ -152,7 +153,7 @@ fn paint_due(view: &EditorTextView, lines: &Range<usize>) -> bool {
     let painted = !due.is_empty() || !restyle.is_empty();
     for restyle in restyle {
         if traits::paint(view, restyle.clone()) {
-            // Markdown's font traits change the heights of the lines they style.
+            // Markdown's font traits may change the heights of the lines they style.
             crate::viewport::forget(view);
         } else {
             view.ivars().paint.unstyled.borrow_mut().add(restyle);
@@ -212,6 +213,25 @@ pub(crate) fn redraw_utf16(view: &EditorTextView, range: &Range<usize>) {
     redraw(view, &lines_of(view, range));
 }
 
+/// Paints those of `lines` that are on screen, whose colours the grammar worked out anew, and the others once they are.
+#[cfg(feature = "syntax")]
+pub(crate) fn recoloured(view: &EditorTextView, lines: &[Range<usize>]) {
+    if lines.is_empty() {
+        return;
+    }
+    let visible = visible_lines(view);
+    for lines in lines {
+        changed(view, lines.clone());
+    }
+    paint_due(view, &visible);
+    for lines in lines {
+        let shown = lines.start.max(visible.start)..lines.end.min(visible.end);
+        if !shown.is_empty() {
+            redraw(view, &shown);
+        }
+    }
+}
+
 /// Gives the UTF-16 range `range` the colours of the lexing again, which a language server's then paint over.
 pub(crate) fn repaint(view: &EditorTextView, range: &Range<usize>) {
     let lines = lines_of(view, range);
@@ -226,6 +246,30 @@ fn lines_of(view: &EditorTextView, range: &Range<usize>) -> Range<usize> {
 
 fn layout_of(view: &EditorTextView) -> Option<(Retained<NSTextLayoutManager>, Retained<NSTextContentStorage>)> {
     Some((view.textLayoutManager()?, view.textContentStorage()?))
+}
+
+/// The colours of `line` of `document`, which `view` shows, by columns: the grammar's where it has the line, else the
+/// lexer's and those of Markdown's source.
+pub(crate) fn colours(
+    view: &EditorTextView,
+    document: &ide_document::Document,
+    line: usize,
+) -> Vec<(Range<u32>, Retained<NSColor>)> {
+    if let Some(parsed) = crate::line_colours::of(view, line) {
+        return parsed
+            .into_iter()
+            .filter_map(|(columns, code)| Some((columns, paint::code(code)?)))
+            .collect();
+    }
+    let lexed = document
+        .spans(line)
+        .iter()
+        .map(|span| (span.start..span.end, token_color(span.kind)));
+    let styled = document
+        .styles(line)
+        .iter()
+        .filter_map(|styled| Some((styled.start..styled.end, palette_color(styled.style.token?))));
+    lexed.chain(styled).collect()
 }
 
 /// Sets the colours of `lines` as rendering attributes from the document's spans; the UTF-16 range painted, unless
@@ -244,7 +288,7 @@ fn paint_shown(view: &EditorTextView, lines: Range<usize>) -> Option<Range<usize
         return None;
     }
     let key = constant!(NSForegroundColorAttributeName);
-    let plain: Retained<AnyObject> = NSColor::textColor().into();
+    let plain: Retained<AnyObject> = paint::editor_text().into();
     let mut painted: Option<Range<usize>> = None;
     let first = lines.start;
     for line in lines {
@@ -259,15 +303,9 @@ fn paint_shown(view: &EditorTextView, lines: Range<usize>) -> Option<Range<usize
             }
         };
         set(&utf16, &plain);
-        for span in document.spans(line) {
-            if let Some(part) = part(whole, span.start, span.end) {
-                let color: Retained<AnyObject> = token_color(span.kind).into();
-                set(&(part.location..part.location + part.length), &color);
-            }
-        }
-        for styled in document.styles(line) {
-            if let (Some(token), Some(part)) = (styled.style.token, part(whole, styled.start, styled.end)) {
-                let color: Retained<AnyObject> = palette_color(token).into();
+        for (columns, color) in colours(view, &document, line) {
+            if let Some(part) = part(whole, columns.start, columns.end) {
+                let color: Retained<AnyObject> = color.into();
                 set(&(part.location..part.location + part.length), &color);
             }
         }
@@ -283,43 +321,23 @@ fn paint_shown(view: &EditorTextView, lines: Range<usize>) -> Option<Range<usize
     painted
 }
 
-/// Gives `string`, which holds line `line` of `view` from its start, the colours and Markdown's font traits the
+/// Gives `string`, which holds line `line` of `view` from its start, the colours and font traits the
 /// view shows for that line once it is on screen.
 #[cfg(feature = "sticky")]
 pub(super) fn paint_copy(view: &EditorTextView, line: usize, string: &objc2_foundation::NSMutableAttributedString) {
     let document = view.document();
-    let markdown = document.language().is_some_and(Language::is_markdown);
     let whole = NSRange::new(0, string.length());
-    paint_line(string, whole, &document, line, markdown, view.ivars().font_size.get());
-}
-
-/// The colours of line `line` of `document` over `whole` of `string`, and in Markdown its font traits.
-#[cfg(feature = "sticky")]
-fn paint_line(
-    string: &objc2_foundation::NSMutableAttributedString,
-    whole: NSRange,
-    document: &ide_document::Document,
-    line: usize,
-    markdown: bool,
-    size: f64,
-) {
     let key = constant!(NSForegroundColorAttributeName);
     // SAFETY: The key is AppKit's foreground colour key and the value a colour.
-    unsafe { string.addAttribute_value_range(key, &NSColor::textColor(), whole) };
-    for span in document.spans(line) {
-        if let Some(range) = part(whole, span.start, span.end) {
-            // SAFETY: AppKit's foreground colour key with a colour value, over a range the span keeps inside the string.
-            unsafe { string.addAttribute_value_range(key, &token_color(span.kind), range) };
-        }
+    unsafe { string.addAttribute_value_range(key, &paint::editor_text(), whole) };
+    if traits::any(&document) {
+        let styles = traits::styles(view, &document, line);
+        traits::set(string, whole, &styles, view.ivars().font_size.get());
     }
-    if markdown {
-        let styles = document.styles(line);
-        traits::set(string, whole, styles, size);
-        for styled in styles {
-            if let (Some(token), Some(range)) = (styled.style.token, part(whole, styled.start, styled.end)) {
-                // SAFETY: AppKit's foreground colour key with a colour value, over a range inside the string.
-                unsafe { string.addAttribute_value_range(key, &palette_color(token), range) };
-            }
+    for (columns, color) in colours(view, &document, line) {
+        if let Some(range) = part(whole, columns.start, columns.end) {
+            // SAFETY: AppKit's foreground colour key with a colour value, over a range inside the string.
+            unsafe { string.addAttribute_value_range(key, &color, range) };
         }
     }
 }
@@ -327,6 +345,20 @@ fn paint_line(
 /// The lines on screen with a margin on both sides.
 pub(super) fn visible_lines(view: &EditorTextView) -> Range<usize> {
     lines_in(view, view.visibleRect())
+}
+
+/// The lines last laid out on screen, with a margin on both sides, without asking TextKit: inside an edit, where the
+/// followers run, it must not be asked for its layout.
+#[cfg(feature = "syntax")]
+pub(crate) fn lines_seen(view: &EditorTextView) -> Range<usize> {
+    let seen = crate::viewport::last_lines(view);
+    let count = view.document().text().line_count();
+    let line = |line: usize| line.min(count.saturating_sub(1));
+    lines::with_margin(
+        seen.as_ref().map(|seen| line(*seen.start())),
+        seen.as_ref().map(|seen| line(*seen.end())),
+        count,
+    )
 }
 
 /// The lines laid out in `rect` of the view, with a margin on both sides.

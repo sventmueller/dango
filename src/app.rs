@@ -82,7 +82,7 @@ define_class!(
                 crate::data_watch::start(&cx);
                 crate::settings_sync::launched(&cx, mtm);
                 let settings = ide_core::settings::Settings::load_user();
-                crate::settings::launched(&settings, mtm);
+                crate::settings::launched(&cx, &settings, mtm);
                 ide_ui_agent::set_text_size(settings.get(&crate::agent_tab::CHAT_FONT_SIZE));
                 ide_ui_common::ui_size::set(settings.get(&ide_ui_common::ui_size::INTERFACE_FONT_SIZE));
                 crate::terminal::follow_clicks(&cx);
@@ -484,6 +484,7 @@ struct Quit {
     /// Whether processes the app started still run.
     stops: bool,
     server: Box<dyn FnOnce() + Send>,
+    extensions: Box<dyn FnOnce() + Send>,
 }
 
 impl Quit {
@@ -505,6 +506,7 @@ impl Quit {
             prompts: ide_ui_agent::keep_for_next_start(cx.agent()),
             stops: Supervisor::global().has_managed_processes(),
             server: crate::server_link::ending_with_app(cx),
+            extensions: Box::new(ide_ui_lsp::ending_extensions(cx.lsp())),
         }
     }
 
@@ -519,6 +521,8 @@ impl Quit {
         slow.mark("orders");
         (self.server)();
         slow.mark("server");
+        ide_core::lane::contained(self.extensions);
+        slow.mark("extensions");
         if self.stops {
             // Launched programs end and attached ones are let go before the supervisor ends the adapters; the app
             // quits even if that fails, since macOS waits for the reply.

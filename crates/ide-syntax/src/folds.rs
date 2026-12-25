@@ -1,5 +1,5 @@
-//! Folds by syntax nodes: blocks and bodies between brackets, multi-line comments and strings, runs of comments and
-//! of imports, and Python's indented bodies.
+//! Folds by syntax nodes: blocks and bodies between brackets or up to a closing keyword or tag, multi-line comments and
+//! strings, runs of comments and of imports, Python's indented bodies and Markdown's sections.
 
 use ide_document::Text;
 use ide_document::syntax::Fold;
@@ -7,6 +7,9 @@ use tree_sitter::{Node, Tree};
 
 use crate::grammar::{Grammar, Rules};
 use crate::position::{last_line, line_at};
+
+/// What closes a bracketed node: a bracket, a keyword as in Ruby, Lua and the shell, or a directive.
+const CLOSERS: [&str; 9] = ["}", "]", ")", "end", "fi", "done", "esac", "#endif", "@end"];
 
 /// The folds of `tree`, a parse of `text` in `grammar`, ordered by first line with one per first line, the longest.
 pub(crate) fn folds(grammar: Grammar, tree: &Tree, text: &Text) -> Vec<Fold> {
@@ -47,7 +50,7 @@ fn node_fold(rules: &Rules, text: &Text, node: Node<'_>, out: &mut Vec<Fold>) {
         if let Some(fold) = bracketed(text, node) {
             out.push(fold);
         }
-    } else if rules.spans.contains(&kind) {
+    } else if rules.spans.contains(&kind) || rules.headed.contains(&kind) && begins_with_heading(node) {
         out.push(Fold {
             start: line_at(text, node.start_byte()),
             end: last_line(text, node),
@@ -61,11 +64,17 @@ fn node_fold(rules: &Rules, text: &Text, node: Node<'_>, out: &mut Vec<Fold>) {
     }
 }
 
+/// Whether the first thing in `node` is a heading of Markdown.
+fn begins_with_heading(node: Node<'_>) -> bool {
+    node.named_child(0)
+        .is_some_and(|first| matches!(first.kind(), "atx_heading" | "setext_heading"))
+}
+
 /// The fold of a node that ends in a closing bracket: from its first line to the line before the bracket when the
 /// bracket begins its line, else to the bracket's line.
 fn bracketed(text: &Text, node: Node<'_>) -> Option<Fold> {
     let close = node.child(node.child_count().checked_sub(1)?)?;
-    if close.is_named() || !matches!(close.kind(), "}" | "]" | ")") {
+    if !(close.kind() == "end_tag" || !close.is_named() && CLOSERS.contains(&close.kind())) {
         return None;
     }
     let start = line_at(text, node.start_byte());

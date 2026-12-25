@@ -9,7 +9,7 @@ use ide_session::{AgentPath, Launch, LaunchError, UserChoices};
 use ide_thread::{Change, EntryKind, PermissionOption, RequestState};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSColor, NSControlStateValueOn, NSMenu};
+use objc2_app_kit::{NSControlStateValueOn, NSMenu};
 use splat_i18n::{t, tf};
 
 use super::cards::request::ALLOW_ALWAYS;
@@ -20,6 +20,7 @@ use super::model::settings::Setting;
 use super::source::Problem;
 use super::tab::AgentTab;
 use crate::own_agent::{self, ModelChoice};
+use ide_ui_common::paint;
 use ide_ui_common::util::{item, main_soon, ns, separator};
 
 /// The mode menu's entry that takes back what the user granted the thread beyond its sandbox (E359).
@@ -244,13 +245,13 @@ pub(crate) fn pills(state: &State) -> Pills {
     let (shield, tint, tip) = if state.sandbox() {
         (
             "checkmark.shield.fill",
-            NSColor::systemGreenColor(),
+            paint::green(),
             tf("Sandbox an: {}", &[&sandbox_effect()]),
         )
     } else {
         (
             "shield.slash",
-            NSColor::secondaryLabelColor(),
+            paint::text_muted(),
             tf("Sandbox aus; eingeschaltet gilt: {}", &[&sandbox_effect()]),
         )
     };

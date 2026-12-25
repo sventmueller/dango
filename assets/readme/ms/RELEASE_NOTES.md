@@ -1,7 +1,8 @@
-- Menu pembetulan pantas terbuka walaupun anda memintanya sejurus selepas klik atau semasa pelayan bahasa masih melaporkan masalah. Sebelum ini tiada apa-apa muncul.
-- Apabila sesi ejen dimulakan semula, kelulusan dan soalannya yang masih terbuka ditarik balik pada Mac dan iPhone. Sebelum ini kadnya kekal dan tidak menerima jawapan.
-- Menukar konteks Docker mengosongkan panel container sehingga konteks baharu dibaca. Tindakan sentiasa mengenai konteks asal barisnya, dan soalan sebelum membuang menyatakannya.
-- Hook yang ditetapkan dalam konfigurasi Git tidak lagi dijalankan dalam folder yang anda tidak percayai, mahupun untuk pesanan kerja Software Factory.
-- Tetapan, eksport dan perintah terminal menulis ke fail di sebalik pautan simbolik dan bukannya menggantikan pautan itu.
-- Mencipta, menamakan semula atau memadam dalam ruang kerja jauh melaporkan ralat apabila sambungan terputus dan hasilnya tidak dapat disahkan. Pesanan kerja berisiko tinggi yang perubahannya hanya fail binari atau fail yang ditahan hanya boleh diterima pada Mac.
-- Henti dalam panel ujian turut menamatkan larian yang baru bermula, dan .mcp.json yang rosak serta lampiran dan draf yang tidak dapat dibaca kini dilaporkan.
+- Tema, ikon fail, coretan kod dan bahasa tambahan boleh dipasang daripada galeri sambungan Zed, pada halaman seting baharu “Sambungan”. Tema mewarnakan seluruh app: tetingkap, bar sisi, editor dan terminal. Satu tema boleh digunakan untuk cerah dan gelap, atau sepasang tema bertukar mengikut macOS.
+- Bar sisi dan kandungan boleh menampakkan desktop di belakangnya, masing-masing dengan gelangsar sendiri dalam langkah satu peratus.
+- 18 bahasa terbina dalam menyediakan dirinya sendiri apabila anda membuka fail buat kali pertama: pelayan bahasa, penyemak dan pemformat. Halaman baharu “Bahasa” menunjukkan apa yang sudah sedia dan membolehkan anda memilih atau mematikan setiap bahagian. PHP meminta persetujuan untuk lesennya dahulu; Go, Ruby dan .NET memerlukan toolchain masing-masing, dan Dango menyatakan perintah untuk memasangnya.
+- Kod sambungan bahasa berjalan dalam perkhidmatan yang diasingkan, hanya selepas anda membenarkannya dan hanya dalam folder yang anda percayai.
+- Seting mempunyai halaman baharu untuk rupa, editor dan pintasan papan kekunci. Fon, kursor, sejarah dan kekunci Option terminal boleh ditetapkan, begitu juga ejen yang ditawarkan oleh tab baharu.
+- Permintaan terbuka daripada ejen dan subejennya kekal disemat di atas medan input sehingga dijawab.
+- Dango kini tersedia secara berasingan untuk Apple Silicon dan Intel, masing-masing dengan muat turun yang lebih kecil. Kemas kini memilih versi yang betul dengan sendirinya.
+- Pada iPhone, ^C ada dalam bar kekunci terminal, dan mesej panjang tidak lagi kehilangan bahagian awalnya.

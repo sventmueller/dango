@@ -5,7 +5,7 @@ use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSBoxType, NSButton, NSButtonType, NSColor, NSControlSize, NSControlStateValueOff,
+    NSAccessibility, NSBox, NSBoxType, NSButton, NSButtonType, NSControlSize, NSControlStateValueOff,
     NSControlStateValueOn, NSFont, NSImageView, NSStackView, NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
     NSWorkspace,
 };
@@ -15,6 +15,7 @@ use splat_i18n::{t, tf};
 use super::ReviewDiff;
 use super::model::{ReviewFile, counts, shown_path};
 use crate::cells::{change_mark, letter_label};
+use ide_ui_common::paint;
 use ide_ui_common::style::space;
 use ide_ui_common::util::{label, ns, set_action, set_label, symbol};
 
@@ -86,9 +87,9 @@ pub(crate) fn file_header(
     name.setFont(Some(&NSFont::boldSystemFontOfSize(NSFont::systemFontSize())));
     let (added, removed) = counts(&file.diff);
     let plus = label(mtm, &format!("+{added}"));
-    plus.setTextColor(Some(&NSColor::systemGreenColor()));
+    plus.setTextColor(Some(&paint::green()));
     let minus = label(mtm, &format!("−{removed}"));
-    minus.setTextColor(Some(&NSColor::systemRedColor()));
+    minus.setTextColor(Some(&paint::red()));
     let spoken = tf(
         "{} Zeilen hinzugefügt, {} entfernt",
         &[&added.to_string(), &removed.to_string()],
@@ -195,7 +196,7 @@ pub(crate) fn whole_file_notice(
         row.addArrangedSubview(&accept);
     }
     let field = label(mtm, text);
-    field.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    field.setTextColor(Some(&paint::text_muted()));
     row.addArrangedSubview(&field);
     row.into_super()
 }
@@ -204,7 +205,7 @@ pub(crate) fn whole_file_notice(
 pub(crate) fn note_label(mtm: MainThreadMarker, text: &str) -> Retained<objc2_app_kit::NSTextField> {
     let field = objc2_app_kit::NSTextField::wrappingLabelWithString(&ns(text), mtm);
     field.setFont(Some(&ide_ui_common::style::small_system()));
-    field.setTextColor(Some(&NSColor::labelColor()));
+    field.setTextColor(Some(&paint::text()));
     field.setSelectable(true);
     field
 }
@@ -212,7 +213,7 @@ pub(crate) fn note_label(mtm: MainThreadMarker, text: &str) -> Retained<objc2_ap
 /// One of the checker's findings about a hunk, its text wrapped at `width`, on a tint of its own.
 pub(crate) fn note(mtm: MainThreadMarker, text: &str, width: f64) -> Retained<NSView> {
     let strong = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
-    let tint = NSColor::systemOrangeColor().colorWithAlphaComponent(if strong { 0.28 } else { 0.12 });
+    let tint = paint::orange().colorWithAlphaComponent(if strong { 0.28 } else { 0.12 });
     let plate = NSBox::new(mtm);
     plate.setBoxType(NSBoxType::Custom);
     plate.setTitlePosition(NSTitlePosition::NoTitle);
@@ -238,7 +239,7 @@ pub(crate) fn note(mtm: MainThreadMarker, text: &str, width: f64) -> Retained<NS
     content.addSubview(&field);
     field.setTranslatesAutoresizingMaskIntoConstraints(false);
     if let Some(icon) = icon {
-        icon.setContentTintColor(Some(&NSColor::systemOrangeColor()));
+        icon.setContentTintColor(Some(&paint::orange()));
         icon.setAccessibilityElement(false);
         icon.setTranslatesAutoresizingMaskIntoConstraints(false);
         content.addSubview(&icon);
@@ -259,7 +260,7 @@ pub(crate) fn note(mtm: MainThreadMarker, text: &str, width: f64) -> Retained<NS
 pub(crate) fn notice(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
     let row = row(mtm, NOTE_LEADING);
     let field = label(mtm, text);
-    field.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    field.setTextColor(Some(&paint::text_muted()));
     row.addArrangedSubview(&field);
     row.into_super()
 }

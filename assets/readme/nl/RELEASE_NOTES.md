@@ -1,7 +1,8 @@
-- Het menu met snelle oplossingen gaat ook open als je er direct na een klik om vraagt of terwijl de taalserver nog problemen meldt. Voorheen verscheen er niets.
-- Als de sessie van een agent opnieuw start, worden de openstaande goedkeuringen en vragen op de Mac en de iPhone ingetrokken. Voorheen bleven de kaarten staan en namen ze geen antwoord aan.
-- Wisselen van Docker-context maakt het containerpaneel leeg tot de nieuwe is gelezen. Een actie raakt altijd de context waaruit de rij afkomstig is, en de vraag vóór het verwijderen noemt die.
-- Hooks uit een Git-configuratie worden niet meer uitgevoerd in mappen die je niet vertrouwt en ook niet voor werkorders van de Software Factory.
-- Instellingen, exports en het terminalcommando schrijven naar het bestand achter een symbolische link in plaats van de link te vervangen.
-- Aanmaken, hernoemen en verwijderen in een externe werkruimte melden een fout als de verbinding wegvalt en het resultaat niet te bevestigen is. Een werkorder met hoog risico waarvan de wijzigingen alleen uit binaire of achtergehouden bestanden bestaan, kun je alleen op de Mac accepteren.
-- Stop in het testpaneel beëindigt ook runs die net starten, en een beschadigde .mcp.json, onleesbare bijlagen en onleesbare concepten worden nu gemeld.
+- Thema's, bestandssymbolen, codefragmenten en extra talen kun je installeren uit de extensiegalerie van Zed, op de nieuwe pagina 'Extensies' van de instellingen. Een thema kleurt de hele app: venster, navigatiekolom, editor en terminal. Eén thema kan voor zowel licht als donker gelden, of een paar wisselt mee met macOS.
+- De navigatiekolom en de inhoud kunnen het bureaublad laten doorschijnen, elk met een eigen schuifregelaar in stappen van één procent.
+- De 18 ingebouwde talen stellen zichzelf in als je voor het eerst een bestand opent: taalserver, controletool en formatter. De nieuwe pagina 'Talen' laat zien wat klaar is en laat je elk onderdeel kiezen of uitschakelen. PHP vraagt eerst om akkoord met de licentie; Go, Ruby en .NET hebben hun eigen toolchain nodig, en Dango noemt het commando dat die installeert.
+- De code van een taalextensie draait in een afgeschermde dienst, pas nadat je dat hebt toegestaan en alleen in mappen die je vertrouwt.
+- De instellingen hebben nieuwe pagina's voor de weergave, de editor en de toetscombinaties. Lettertype, cursor, geschiedenis en Option-toets van de terminal zijn in te stellen, en ook welke agents nieuwe tabbladen aanbieden.
+- Openstaande verzoeken van een agent en zijn subagents blijven boven het invoerveld vastgezet tot ze zijn beantwoord.
+- Dango is er nu apart voor Apple Silicon en Intel, elk met een kleinere download. Updates kiezen vanzelf de juiste versie.
+- Op de iPhone staat ^C in de toetsenbalk van de terminal, en lange berichten verliezen hun begin niet meer.

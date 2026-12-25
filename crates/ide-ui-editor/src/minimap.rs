@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use crate::keys;
 use ide_core::settings::Settings;
+use ide_ui_common::{ground, paint};
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
@@ -308,13 +309,13 @@ impl Minimap {
     }
 
     fn draw(&self, rect: NSRect) {
-        NSColor::textBackgroundColor().setFill();
+        ground::document().setFill();
         objc2_app_kit::NSRectFill(rect);
         let Some(editor) = self.ivars().editor.load() else {
             return;
         };
         let size = self.bounds().size;
-        NSColor::separatorColor().setFill();
+        paint::border().setFill();
         objc2_app_kit::NSRectFill(NSRect::new(
             NSPoint::new(0.0, rect.origin.y),
             NSSize::new(1.0, rect.size.height),
@@ -333,7 +334,7 @@ impl Minimap {
             };
             let y = row as f64 * ROW - rows.offset;
             if paused == Some(line) {
-                NSColor::systemGreenColor().colorWithAlphaComponent(0.35).setFill();
+                paint::green().colorWithAlphaComponent(0.35).setFill();
                 objc2_app_kit::NSRectFill(NSRect::new(NSPoint::new(1.0, y), NSSize::new(size.width, ROW)));
             }
             let Some(text) = document.text().line_head(line, columns) else {
@@ -341,7 +342,7 @@ impl Minimap {
             };
             let start = editor_line_start(&document, line);
             let painted = crate::lsp::painted(&lsp, start..start + text.encode_utf16().count());
-            for (range, color) in runs(&text, document.spans(line), &painted, start, columns) {
+            for (range, color) in runs(&text, &coloured(&editor, &document, line), &painted, start, columns) {
                 color.colorWithAlphaComponent(0.75).setFill();
                 objc2_app_kit::NSRectFill(NSRect::new(
                     NSPoint::new(LEFT + range.start as f64 * COLUMN, y),
@@ -369,9 +370,9 @@ impl Minimap {
                 (rows.visible.end - rows.visible.start).max(1) as f64 * ROW,
             ),
         );
-        NSColor::labelColor().colorWithAlphaComponent(0.08).setFill();
+        paint::text().colorWithAlphaComponent(0.08).setFill();
         objc2_app_kit::NSRectFillUsingOperation(frame, objc2_app_kit::NSCompositingOperation::SourceOver);
-        NSColor::tertiaryLabelColor().setStroke();
+        paint::text_faint().setStroke();
         objc2_app_kit::NSBezierPath::strokeRect(frame);
     }
 
@@ -462,11 +463,26 @@ fn editor_line_start(document: &ide_document::Document, line: usize) -> usize {
         .unwrap_or(0)
 }
 
+/// What the columns of `line` hold: by the grammar where it has the line, else by the lexer.
+fn coloured(editor: &EditorTextView, document: &ide_document::Document, line: usize) -> Vec<(Range<u32>, Kind)> {
+    if let Some(parsed) = crate::line_colours::of(editor, line) {
+        return parsed
+            .into_iter()
+            .map(|(columns, code)| (columns, Kind::Code(code)))
+            .collect();
+    }
+    document
+        .spans(line)
+        .iter()
+        .map(|span| (span.start..span.end, Kind::Lexer(span.kind)))
+        .collect()
+}
+
 /// The runs of code of `text`, a line starting at UTF-16 offset `start`, as column ranges with their colour, at most
-/// `columns` wide: whitespace stays empty, a semantic token's colour wins over the lexer's.
+/// `columns` wide: whitespace stays empty, a semantic token's colour wins over that of `spans`.
 fn runs(
     text: &str,
-    spans: &[ide_document::syntax::Span],
+    spans: &[(Range<u32>, Kind)],
     painted: &[crate::lsp::Painted],
     start: usize,
     columns: usize,
@@ -487,18 +503,18 @@ fn runs(
             while painted.get(token).is_some_and(|p| p.range.end <= at) {
                 token += 1;
             }
-            while spans.get(span).is_some_and(|s| (s.end as usize) <= unit) {
+            while spans.get(span).is_some_and(|(s, _)| (s.end as usize) <= unit) {
                 span += 1;
             }
             let kind = painted
                 .get(token)
                 .filter(|p| p.range.contains(&at))
-                .map(|p| Kind::Semantic(p.token))
+                .map(|p| Kind::Code(p.token))
                 .or_else(|| {
                     spans
                         .get(span)
-                        .filter(|s| (s.start as usize..s.end as usize).contains(&unit))
-                        .map(|s| Kind::Lexer(s.kind))
+                        .filter(|(s, _)| (s.start as usize..s.end as usize).contains(&unit))
+                        .map(|(_, kind)| *kind)
                 })
                 .unwrap_or(Kind::Plain);
             match out.last_mut() {
@@ -516,15 +532,15 @@ fn runs(
 enum Kind {
     Plain,
     Lexer(ide_document::syntax::CodeToken),
-    Semantic(splat_markdown::highlight::Token),
+    Code(paint::Code),
 }
 
 impl Kind {
     fn color(self) -> Retained<NSColor> {
         match self {
-            Kind::Plain => NSColor::textColor(),
+            Kind::Plain => paint::editor_text(),
             Kind::Lexer(token) => crate::style::token_color(token),
-            Kind::Semantic(token) => crate::style::palette_color(token),
+            Kind::Code(token) => paint::code(token).unwrap_or_else(paint::editor_text),
         }
     }
 }

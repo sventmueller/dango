@@ -1,0 +1,17 @@
+[package]
+name = "ide-tools"
+version.workspace = true
+description = "The language tools the app installs, each pinned to a version with its origin, checksums and dependencies"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

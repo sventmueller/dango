@@ -88,7 +88,7 @@ vibeedit/
     ide-rpc            Transport unter ide-lsp und ide-dap: Frames, Anfragen mit Frist, Antwortpflicht
     ide-secrets        Schlüsselbund für CI-Token, Anbieter- und Diktatschlüssel
     ide-lsp            JSON-RPC-Client, Server-Register, Sondierung und Installation
-    ide-syntax         Tree-sitter-Baum je Dokument für Faltung, Auswahl erweitern und Gliederung (E233)
+    ide-syntax         Tree-sitter-Baum je Dokument für Faltung, Auswahl erweitern, Gliederung und Farben (E233, E552)
     ide-ci             GitHub-/GitLab-API, Remote-Erkennung, Anmeldung
     ide-agent          eigener Agent: Anbieter-Clients, Werkzeuge, Regeln, Sandbox-Profil
     ide-predict, ide-dap  Vorhersage-Anbieter (B4), Debug Adapter Protocol (B1)
@@ -190,6 +190,7 @@ vibeedit/
 - **Phase 34 — Innere Qualität** *(Auftrag des Eigentümers 2026-12-23 nach dem Review vom selben Tag; Einzelheiten in [phase-34.md](phase-34.md); ergänzt E27, E98, E143, E197, E207, E335, E358)*: ein Fehler ist kein leeres Ergebnis (E508), Shell-Befehle liest ein Parser (E509), Server-Sitzungen ohne Fenster (E510), ein Protokoll für alle Clients (E511), ein Zug ist ein Zustand (E512), der Hauptthread fragt keine Platte (E513), große Typen nach Verantwortung (E514), Kommentare stehen für sich (E515).
 - **Phase 35 — Entwurf statt Zähler** *(Auftrag des Eigentümers 2026-12-23 nach dem zweiten Review vom selben Tag; Einzelheiten in [phase-35.md](phase-35.md); ergänzt E98, E508, E509, E510, E512, E513, E514)*: Optionen haben eine Grammatik (E516), Zustand und Thread in einem Schritt (E517), Speichern verliert kein fremdes Schreiben (E518), Aufträge ohne ungültige Zustände (E519), ein Weg zur Software Factory (E520), `ide-server` ohne Knoten (E521), Logik ohne Fenster (E522), Verantwortung statt Methodenzahl (E523).
 - **Phase 36 — Zustände an ihren Rändern** *(Auftrag des Eigentümers 2026-12-23 nach dem dritten Review vom selben Tag; Einzelheiten in [phase-36.md](phase-36.md); ergänzt E98, E192, E354, E508, E516, E517, E518, E522, E523)*: eine Antwort gehört zu ihrer Quelle (E524), Panel-Abläufe ohne Fenster (E525), eine Wiederholung belegt ihr Ergebnis (E526), Dateien des Nutzers schreibt ein Weg (E527), zufällige Reihenfolgen (E528), Module ohne Kreise (E529), verschluckte Fehler in jeder Form (E530).
+- **Phase 37 — Themes, Erweiterungen und fertige Sprachen** *(Auftrag des Eigentümers 2026-12-24; Einzelheiten in [phase-37.md](phase-37.md); ändert E3, E7, E10, E66, E70, E132, E140, E233, E375, E531, ergänzt E5, E26, E113, E133, E204, E213, E216, E268, E299)*: gemeinsamer Bestand für Erweiterungen von Zeds Server (E532–E537), eine Farbtabelle, Themes und Transparenz in Dango und Tapa (E538–E542, E550), Dateisymbole und Snippets (E543, E544), die 18 eingebauten Sprachen fertig eingerichtet (E545–E547, E552, E553, E555, E556), weitere Sprachen über abgeschotteten Erweiterungscode, nur in Dango (E548, E549, E551, E554).
 - **Danach:** Store-Lite (E20), I2.
 
 ### Code-Review vom 14.12.2026
@@ -586,3 +587,4 @@ Risiken aus Phase 33: **R174** falsche Leiste, **R175** Port im lokalen Netz, **
 Risiken aus Phase 34: **R181** mehr Rückfragen, **R182** haltende Aufträge, **R183** gemischte Versionen, **R184** geteilte Crates (docs/phase-34.md).
 Risiken aus Phase 35: **R185** mehr Rückfragen, **R186** gemischte Versionen, **R187** geteilte Crates, **R188** Breite des Umbaus (docs/phase-35.md).
 Risiken aus Phase 36: **R189** Breite des Umbaus, **R190** geteilte Crates, **R191** git-Hooks aus der Konfiguration, **R192** verschobene Module (docs/phase-36.md).
+Risiken aus Phase 37: **R193** Zeds Server ohne Zusage, **R194** Rechte geladener Sprachserver, **R195** Laden ohne Rückfrage, **R196** Breite der Farbumstellung, **R197** Kosten der Transparenz, **R198** Themes sehen anders aus, **R199** Größe und Speicher, **R200** fremde Formatänderungen, **R201** Pflege der Werkzeuge, **R202** Verwechslungsgefahr, **R203** geteilte Crates, **R204** proprietärer PHP-Server, **R205** Pakete ohne Lizenz, **R206** gebundene Wasmtime-Version, **R207** mehr Rückfragen, **R208** GPL-Werkzeuge (docs/phase-37.md).

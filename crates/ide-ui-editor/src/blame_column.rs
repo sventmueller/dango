@@ -14,6 +14,7 @@ use splat_i18n::t;
 use crate::blame::{self, Line};
 use crate::util::{constant, guarded, ns};
 use crate::view::EditorTextView;
+use ide_ui_common::{ground, paint};
 
 /// The column's width while it shows.
 pub(crate) const WIDTH: f64 = 190.0;
@@ -143,23 +144,23 @@ impl BlameColumn {
     }
 
     fn draw(&self, rect: NSRect) {
-        NSColor::textBackgroundColor().setFill();
+        ground::document().setFill();
         objc2_app_kit::NSRectFill(rect);
         let Some(editor) = self.ivars().editor.load() else {
             return;
         };
         let width = self.bounds().size.width;
-        NSColor::separatorColor().setFill();
+        paint::border().setFill();
         objc2_app_kit::NSRectFill(NSRect::new(
             NSPoint::new(width - 1.0, rect.origin.y),
             NSSize::new(1.0, rect.size.height),
         ));
-        let normal = Self::attributes(&NSColor::secondaryLabelColor());
-        let uncommitted = Self::attributes(&NSColor::labelColor());
+        let normal = Self::attributes(&paint::text_muted());
+        let uncommitted = Self::attributes(&paint::text());
         let entries = self.entries(&editor);
         for (index, entry) in entries.iter().enumerate() {
             if index > 0 {
-                NSColor::separatorColor().setStroke();
+                paint::border().setStroke();
                 let path = NSBezierPath::bezierPath();
                 path.moveToPoint(NSPoint::new(INSET, entry.top + 0.5));
                 path.lineToPoint(NSPoint::new(width - INSET, entry.top + 0.5));

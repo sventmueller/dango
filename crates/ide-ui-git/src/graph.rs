@@ -11,6 +11,7 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 
+use ide_ui_common::paint;
 use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::{guarded, ns};
 
@@ -25,14 +26,14 @@ pub(crate) use ide_git::panel::GraphRow;
 /// light and dark mode.
 fn lane_color(index: usize) -> Retained<NSColor> {
     match index % 8 {
-        0 => NSColor::controlAccentColor(),
-        1 => NSColor::systemPurpleColor(),
-        2 => NSColor::systemOrangeColor(),
-        3 => NSColor::systemGreenColor(),
-        4 => NSColor::systemPinkColor(),
-        5 => NSColor::systemTealColor(),
-        6 => NSColor::systemIndigoColor(),
-        _ => NSColor::systemBrownColor(),
+        0 => paint::accent(),
+        1 => paint::purple(),
+        2 => paint::orange(),
+        3 => paint::green(),
+        4 => paint::pink(),
+        5 => paint::teal(),
+        6 => paint::indigo(),
+        _ => paint::brown(),
     }
 }
 
@@ -185,9 +186,9 @@ define_class!(
                     return;
                 };
                 let color = if self.isEmphasized() {
-                    NSColor::selectedContentBackgroundColor()
+                    paint::selected()
                 } else {
-                    NSColor::unemphasizedSelectedContentBackgroundColor()
+                    paint::selected_inactive()
                 };
                 color.setFill();
                 NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(rect, SELECTION_RADIUS, SELECTION_RADIUS).fill();
@@ -216,7 +217,9 @@ impl GraphRowView {
     /// a selection style of its own.
     fn restyle(&self) {
         self.setNeedsDisplay(true);
-        let style = if self.isSelected() && self.isEmphasized() {
+        // On `Emphasized` AppKit turns the text white, which a theme's pale selection does not carry.
+        let system = ide_ui_common::theme::current().is_none();
+        let style = if system && self.isSelected() && self.isEmphasized() {
             NSBackgroundStyle::Emphasized
         } else {
             NSBackgroundStyle::Normal

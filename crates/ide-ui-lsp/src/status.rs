@@ -4,7 +4,7 @@
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSBox, NSBoxType, NSButton, NSCellImagePosition, NSColor, NSControlSize, NSFont, NSLayoutConstraintOrientation,
+    NSBox, NSBoxType, NSButton, NSCellImagePosition, NSControlSize, NSFont, NSLayoutConstraintOrientation,
     NSLineBreakMode, NSStackView, NSStackViewGravity, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::NSEdgeInsets;
@@ -15,6 +15,7 @@ use crate::held::marks::Severity;
 use crate::held::status::{Action, Bar};
 use crate::servers::server_of;
 use crate::{LspState, standing};
+use ide_ui_common::paint;
 use ide_ui_common::util::{activate, label, ns, pin_inset, set_action, symbol};
 
 pub const HEIGHT: f64 = 24.0;
@@ -39,7 +40,7 @@ pub fn bar(mtm: MainThreadMarker, view: &dyn Editor) -> Retained<NSView> {
     crumbs.setHidden(true);
     let server = label(mtm, "");
     server.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::SMALL)));
-    server.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    server.setTextColor(Some(&paint::text_muted()));
     server.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     server.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
     // SAFETY: A nil target and action until `set_action` aims the button at the view, which answers it.
@@ -121,11 +122,11 @@ pub(crate) fn refresh_in(state: &LspState, view: &dyn Editor) {
             bar.problems.setHidden(false);
             bar.problems.setTitle(&ns(&problems_text(errors, warnings)));
             let (name, color) = if errors > 0 {
-                ("xmark.octagon.fill", NSColor::systemRedColor())
+                ("xmark.octagon.fill", paint::red())
             } else if warnings > 0 {
-                ("exclamationmark.triangle.fill", NSColor::systemOrangeColor())
+                ("exclamationmark.triangle.fill", paint::orange())
             } else {
-                ("checkmark.circle", NSColor::secondaryLabelColor())
+                ("checkmark.circle", paint::text_muted())
             };
             bar.problems.setImage(symbol(name, t("Probleme")).as_deref());
             bar.problems.setContentTintColor(Some(&color));
@@ -139,9 +140,11 @@ pub(crate) fn refresh_in(state: &LspState, view: &dyn Editor) {
     bar.button.setTitle(&ns(action.title()));
 }
 
-/// Counts of the problems `view` shows, errors first, or `None` when no server watches its document.
+/// Counts of the problems `view` shows, errors first, or `None` when it shows none and no server watches its document.
 fn problem_counts(state: &LspState, view: &dyn Editor) -> Option<(usize, usize)> {
-    server_of(state, view)?;
+    if view.lsp().borrow().marks.is_empty() {
+        server_of(state, view)?;
+    }
     let view_state = view.lsp().borrow();
     let errors = view_state
         .marks

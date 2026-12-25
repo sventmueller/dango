@@ -18,6 +18,7 @@ use splat_i18n::{t, tf};
 
 use super::listing::{Item, Listing};
 use crate::ui;
+use ide_ui_common::paint;
 use ide_ui_common::util::{activate, guarded, pin_edges, pin_inset};
 
 /// The card's usual width, and the share of the tab's height it may take.
@@ -280,7 +281,7 @@ impl Frame {
     /// A frame over `tab`, not shown until `show`.
     pub(crate) fn new(mtm: MainThreadMarker, tab: RcWeak<dyn Covered>, title: &str, symbol: &str) -> Frame {
         let shade = Shade::new(mtm, tab);
-        let heading = ui::label(mtm, title, &crate::style::bold(13.0), &NSColor::labelColor());
+        let heading = ui::label(mtm, title, &crate::style::bold(13.0), &paint::text());
         let close = ui::symbol_button(mtm, "xmark", t("Schließen"), 12.0, &shade, sel!(ideDialogClose:), 0);
         close.setTitle(&ide_ui_common::util::ns(""));
         ide_ui_common::util::set_label(&close, Some(t("Schließen")));
@@ -288,19 +289,13 @@ impl Frame {
             mtm,
             8.0,
             &[
-                &ui::icon(mtm, symbol, title, 14.0, &NSColor::secondaryLabelColor()),
+                &ui::icon(mtm, symbol, title, 14.0, &paint::text_muted()),
                 &heading,
                 &ui::spacer(mtm),
                 &close,
             ],
         );
-        let notice = ui::wrapping(
-            mtm,
-            "",
-            &crate::style::small(),
-            &NSColor::secondaryLabelColor(),
-            WIDTH - 40.0,
-        );
+        let notice = ui::wrapping(mtm, "", &crate::style::small(), &paint::text_muted(), WIDTH - 40.0);
         notice.setHidden(true);
         let asking = asking_line(mtm, &shade);
         let search = objc2_app_kit::NSSearchField::new(mtm);
@@ -323,8 +318,8 @@ impl Frame {
         let card = ui::framed(
             mtm,
             &column,
-            &NSColor::separatorColor(),
-            Some(&NSColor::windowBackgroundColor()),
+            &paint::border(),
+            Some(&paint::window()),
             12.0,
             ui::insets(14.0, 16.0, 14.0, 16.0),
         );
@@ -386,14 +381,14 @@ impl Frame {
     pub(crate) fn set_notice(&self, text: Option<&str>) {
         self.notice
             .setStringValue(&ide_ui_common::util::ns(text.unwrap_or_default()));
-        self.notice.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        self.notice.setTextColor(Some(&paint::text_muted()));
         self.notice.setHidden(text.is_none());
     }
 
     /// Shows above the list what went wrong or what a form lacks, which VoiceOver hears.
     pub(crate) fn set_problem(&self, text: &str) {
         self.set_notice(Some(text));
-        self.notice.setTextColor(Some(&NSColor::systemRedColor()));
+        self.notice.setTextColor(Some(&paint::red()));
         crate::in_view::announce(self.shade.mtm(), text);
     }
 
@@ -636,7 +631,7 @@ fn asking_line(mtm: MainThreadMarker, shade: &Shade) -> Retained<NSStackView> {
         mtm,
         t("Der Agent wartet auf deine Antwort."),
         &crate::style::bold(12.0),
-        &NSColor::systemOrangeColor(),
+        &paint::orange(),
     );
     let go = ui::button(mtm, t("Zur Anfrage"), shade, sel!(ideDialogClose:), 0);
     let line = ui::row(mtm, 8.0, &[&said, &ui::spacer(mtm), &go]);

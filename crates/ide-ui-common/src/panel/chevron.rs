@@ -10,11 +10,12 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSAppearanceCustomization, NSBackgroundStyle, NSColor, NSEvent, NSEventModifierFlags, NSImage,
+    NSAccessibility, NSAppearanceCustomization, NSBackgroundStyle, NSEvent, NSEventModifierFlags, NSImage,
     NSImageSymbolConfiguration, NSOutlineView, NSTableRowView, NSUserInterfaceLayoutDirection, NSView,
 };
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol, NSPoint, NSRect, NSSize};
 
+use crate::paint;
 use crate::util::guarded;
 
 /// The size of the chevron, as the folder tree has it.
@@ -35,9 +36,9 @@ fn image(name: &'static str, emphasized: bool, appearance: String) -> Option<Ret
         return Some(image);
     }
     let color = if emphasized {
-        NSColor::alternateSelectedControlTextColor()
+        paint::text_on_selected()
     } else {
-        NSColor::secondaryLabelColor()
+        paint::text_muted()
     };
     let configuration = NSImageSymbolConfiguration::configurationWithPointSize_weight(
         points,

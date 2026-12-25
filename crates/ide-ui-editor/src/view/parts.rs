@@ -23,6 +23,9 @@ pub(crate) trait Parts {
     /// A parse found the text objects of `view`.
     #[cfg(feature = "syntax")]
     fn objects_found(&self, view: &EditorTextView);
+    /// `lines` of `view` have other colours than before.
+    #[cfg(feature = "syntax")]
+    fn recoloured(&self, view: &EditorTextView, lines: &[std::ops::Range<usize>]);
     /// The symbols of `view` moved while its folds stayed.
     #[cfg(feature = "syntax")]
     fn outline_moved(&self, view: &EditorTextView);

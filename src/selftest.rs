@@ -50,6 +50,7 @@ mod coverage;
 mod dialog_shapes;
 mod diff_inline;
 mod leitstand;
+mod look;
 mod markdown;
 mod markdown_commands;
 mod markdown_editor;
@@ -72,6 +73,7 @@ mod terminal_view;
 mod tests_panel;
 mod vim;
 
+pub(crate) use extensions::shop;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -106,6 +108,8 @@ mod editor_undo;
 mod encoding;
 mod ending;
 mod export;
+mod extension_languages;
+mod extensions;
 mod external_checkout;
 mod file_icons;
 mod files_header;
@@ -160,6 +164,7 @@ mod snappy_restore;
 mod snappy_scroll;
 mod snappy_typing;
 mod snappy_workspaces;
+mod snippets;
 mod split;
 mod stacks;
 mod sticky;
@@ -231,6 +236,7 @@ pub(crate) fn prepare() {
     };
     ide_core::paths::set_home(home.clone());
     ide_session::stand_in::begin_selftest();
+    installing_off();
     stacks::install(snappy::stall_threshold());
     if let Ok(name) = std::env::var("IDE_SELFTEST")
         && !scenarios::WITH_WORKSPACES.contains(&name.as_str())
@@ -243,6 +249,14 @@ pub(crate) fn prepare() {
             false,
             "Foundation made no defaults with -[NSUserDefaults _initWithSuiteName:container:]",
         );
+    }
+}
+
+/// Keeps the files scenarios open from installing tools from the network unasked (E545).
+fn installing_off() {
+    let mut settings = ide_core::settings::Settings::load_user();
+    if let Err(error) = settings.set(&ide_ui_lsp::keys::INSTALL_ON_OPEN, &false) {
+        crate::diag::report("turning the installation of tools off for the self-test", error);
     }
 }
 
@@ -296,7 +310,10 @@ pub(crate) fn after_launch(mtm: MainThreadMarker) {
     // A scenario starts once the app found its server, which lists the folders it opens.
     main_after(LAUNCH_SETTLE, move || {
         crate::server_link::when_settled(&crate::window::app(), move |_| match scenarios::named(&scenario) {
-            Some(found) => (found.run)(),
+            Some(found) => {
+                look::follow_variable();
+                (found.run)();
+            }
             None => give_up_saying(&scenario, "the scenario exists", format!("unknown scenario {scenario}")),
         });
     });

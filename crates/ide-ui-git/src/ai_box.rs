@@ -5,11 +5,12 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSColor, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation, NSStackView,
-    NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSButton, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation, NSStackView, NSTextField,
+    NSUserInterfaceLayoutOrientation, NSView,
 };
 use splat_i18n::t;
 
+use ide_ui_common::paint;
 use ide_ui_common::ui_size;
 use ide_ui_common::util::{borderless_button, ns};
 
@@ -29,11 +30,11 @@ impl AiBox {
     pub(crate) fn new(mtm: MainThreadMarker, panel: &AnyObject) -> AiBox {
         let icon = NSImageView::new(mtm);
         ui_size::follow_symbol_image(&icon, "sparkles", "");
-        icon.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        icon.setContentTintColor(Some(&paint::text_muted()));
         ide_ui_common::util::hide_from_voiceover(&icon);
         let note = NSTextField::wrappingLabelWithString(&ns(t("Von AI erstellt, bitte prüfen")), mtm);
         ui_size::set_font(&note, &ide_ui_common::style::small_system());
-        note.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        note.setTextColor(Some(&paint::text_muted()));
         note.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
         let line = NSStackView::new(mtm);
         line.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
@@ -43,7 +44,7 @@ impl AiBox {
         let link = |title: &str, action: Sel| {
             let button = borderless_button(mtm, title, Some(panel), action);
             ui_size::set_font(&button, &ide_ui_common::style::small_system());
-            button.setContentTintColor(Some(&NSColor::controlAccentColor()));
+            button.setContentTintColor(Some(&paint::accent()));
             button.setContentCompressionResistancePriority_forOrientation(
                 100.0,
                 NSLayoutConstraintOrientation::Horizontal,
@@ -85,7 +86,7 @@ pub(crate) fn button(mtm: MainThreadMarker, panel: &AnyObject, container: &NSVie
         Some(panel),
         sel!(ideGitMessage:),
     );
-    ai.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    ai.setContentTintColor(Some(&paint::text_muted()));
     container.addSubview(&ai);
     ai.setTranslatesAutoresizingMaskIntoConstraints(false);
     let corner = [

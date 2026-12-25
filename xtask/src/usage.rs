@@ -119,6 +119,9 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    worktrees, which then builds only its own crates; the post-checkout hook in
                                    xtask/hooks runs it for git worktree add, Claude Code's PreToolUse hook with --hook
                                    once per worktree, which it reads from the hook's input
+  tools                            compare the tools the app installs, pinned in crates/ide-tools, and the pinned
+                                   Node.js with their projects' newest releases (R201); a line with ! is behind; needs
+                                   network, gh and npm
   remote-testbed up|down           make or remove the folder remote workspaces are tested against (E218), on the machine
                                    IDE_REMOTE_TESTBED names as <host>:/opt/<name>; up changes nothing that is there
                                    already, down removes only a folder with the testbed's marker

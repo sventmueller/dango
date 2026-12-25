@@ -14,7 +14,8 @@ const ASK_TOKEN: Duration = Duration::from_secs(10);
 /// `glab`, and the environment's variables (E302); `unsaved` are this process's renewed tokens the keychain did not take.
 pub fn auth(login: Vec<(String, String)>, unsaved: Unsaved) -> Auth {
     let commands = Supervised::new(ide_process::Supervisor::global(), login.clone(), ASK_TOKEN);
-    Auth::new(Arc::new(ide_secrets::Keychain::of_app()), Arc::new(commands), login).sharing(unsaved)
+    let store = ide_secrets::debug_store().unwrap_or_else(|| Arc::new(ide_secrets::Keychain::of_app()));
+    Auth::new(store, Arc::new(commands), login).sharing(unsaved)
 }
 
 /// The remote the branch tracks, else `origin`, else the first, with its fetch URL, as the CI panel picks it. A status git

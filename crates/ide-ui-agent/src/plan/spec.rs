@@ -12,7 +12,7 @@ use dispatch2::MainThreadBound;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
-use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSButton, NSColor, NSModalResponse, NSView};
+use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSButton, NSModalResponse, NSView};
 use objc2_foundation::{NSAttributedString, NSObjectProtocol, NSRange};
 use splat_i18n::{t, tf};
 
@@ -24,6 +24,7 @@ use crate::plan_docs::ask::{self, Asking, Popover};
 use crate::plan_docs::doc::{Frame, Heading, frame, show_notes};
 use crate::ui::tag;
 use ide_ui_common::alert::{Alert, Role};
+use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, main_soon, ns};
 
 /// What the user does with a specification.
@@ -180,7 +181,7 @@ pub fn spec_view(mtm: MainThreadMarker, spec: Spec) -> Retained<NSView> {
     let discard = button(t("Verwerfen"), sel!(ideAgentPlan:), PLAN_REJECT);
     let send = button(t("Kommentare senden"), sel!(ideAgentPlan:), PLAN_REVISE);
     let approve = button(t("Freigeben"), sel!(ideAgentPlan:), PLAN_APPROVE);
-    approve.setBezelColor(Some(&NSColor::controlAccentColor()));
+    approve.setBezelColor(Some(&paint::accent_ground()));
     let heading = Heading {
         icon: ("doc.text.magnifyingglass", t("Spezifikation")),
         title: t("Spezifikation zur Freigabe"),

@@ -185,7 +185,7 @@ impl Bar {
         let keys = match layout {
             Layout::Typing | Layout::Away => keys_for(program),
             Layout::Commands => &COMMANDS,
-            Layout::Interrupt => &COMMANDS[..1],
+            Layout::Interrupt => &[BarKey::Interrupt],
         };
         for &key in keys {
             let button = key_button(mtm, key, &self.press);

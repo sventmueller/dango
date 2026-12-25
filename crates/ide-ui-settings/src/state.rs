@@ -8,31 +8,34 @@ use std::rc::Rc;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSPanel, NSWindow};
 
+/// Where the page of the look sits in the sidebar.
+pub(crate) const LOOK_TAB: isize = 1;
+/// Where the page of extensions sits in the sidebar.
+pub(crate) const EXTENSIONS_TAB: isize = 2;
 /// Where the Server page sits in the sidebar.
-pub(crate) const SERVER_TAB: isize = 1;
+pub(crate) const SERVER_TAB: isize = 3;
 /// Where the Editor page sits in the sidebar.
 #[cfg(feature = "selftest")]
-pub(crate) const EDITOR_TAB: isize = 2;
+pub(crate) const EDITOR_TAB: isize = 4;
 /// Where the Terminal page sits in the sidebar.
 #[cfg(feature = "selftest")]
-pub(crate) const TERMINAL_TAB: isize = 3;
+pub(crate) const TERMINAL_TAB: isize = 5;
 /// Where the Shortcuts page sits in the sidebar.
 #[cfg(feature = "selftest")]
-pub(crate) const SHORTCUTS_TAB: isize = 4;
+pub(crate) const SHORTCUTS_TAB: isize = 6;
 /// Where the CI page sits in the sidebar.
-pub(crate) const CI_TAB: isize = 5;
+pub(crate) const CI_TAB: isize = 7;
 /// Where the Agents page sits in the sidebar.
-pub(crate) const AGENTS_TAB: isize = 6;
+pub(crate) const AGENTS_TAB: isize = 8;
 /// Where the own agent's page sits in the sidebar.
-pub(crate) const AGENT_TAB: isize = 8;
-/// Where the language servers' page sits in the sidebar.
-#[cfg(feature = "selftest")]
-pub(crate) const SERVERS_TAB: isize = 9;
+pub(crate) const AGENT_TAB: isize = 10;
+/// Where the languages' page sits in the sidebar.
+pub(crate) const LANGUAGES_TAB: isize = 11;
 /// Where the dictation page sits in the sidebar.
 #[cfg(all(feature = "dictation", feature = "selftest"))]
-pub(crate) const DICTATION_TAB: isize = 10;
+pub(crate) const DICTATION_TAB: isize = 12;
 /// Where the page of edit prediction sits in the sidebar: the last.
-pub(crate) const PREDICTION_TAB: isize = if cfg!(feature = "dictation") { 11 } else { 10 };
+pub(crate) const PREDICTION_TAB: isize = if cfg!(feature = "dictation") { 13 } else { 12 };
 
 /// What changed, so the pages that show it read it again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +47,8 @@ pub(crate) enum Changed {
     Agents,
     Ci,
     Prediction,
+    /// An installation of a language's tool.
+    Tools,
 }
 
 /// The settings window as the state keeps it once it was built.
@@ -55,8 +60,10 @@ pub(crate) trait Shown {
     fn select(&self, index: isize);
     /// Shows on the pages `changed` names what the settings hold now.
     fn reload(&self, state: &State, changed: Changed);
-    /// Takes in where the built-in languages' servers are, as a survey found them.
-    fn servers_found(&self, lines: Vec<(String, String)>);
+    /// Takes in what a look at the tools of every built-in language found.
+    fn tools_found(&self, rows: Vec<ide_lsp::Row>);
+    /// Takes in whether the keychain holds a license key for PHP's server, or why that is not known.
+    fn license_key_told(&self, answer: Result<bool, ide_core::explain::Explained>);
     /// The window with its pages, for the self-test.
     #[cfg(feature = "selftest")]
     fn built(&self) -> &crate::window::SettingsWindow;
@@ -65,11 +72,17 @@ pub(crate) trait Shown {
 /// The settings window and what its pages keep beyond their views.
 #[derive(Default)]
 pub struct State {
+    extensions: Rc<ide_ui_extensions::State>,
     pub(crate) shown: RefCell<Option<Rc<dyn Shown>>>,
     pub(crate) agent_registry: AgentRegistryWindow,
 }
 
 impl State {
+    /// What the app keeps of extensions, which two of the pages show.
+    pub fn extensions(&self) -> &Rc<ide_ui_extensions::State> {
+        &self.extensions
+    }
+
     /// The settings window, if it was opened.
     pub(crate) fn shown(&self) -> Option<Rc<dyn Shown>> {
         self.shown.borrow().clone()

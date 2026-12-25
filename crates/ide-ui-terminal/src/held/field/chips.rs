@@ -6,11 +6,12 @@ use std::path::Path;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSColor, NSFont, NSImageView, NSLayoutAttribute, NSLineBreakMode, NSStackView, NSTextField,
+    NSFont, NSImageView, NSLayoutAttribute, NSLineBreakMode, NSStackView, NSTextField,
     NSUserInterfaceLayoutOrientation, NSView,
 };
 use splat_i18n::t;
 
+use ide_ui_common::paint;
 use ide_ui_common::util::{label, ns, symbol_at};
 
 pub(crate) const HEIGHT: f64 = 18.0;
@@ -36,12 +37,12 @@ impl Chip {
         let font = NSFont::systemFontOfSize(NSFont::smallSystemFontSize());
         if let Some(image) = symbol_at(symbol, description, NSFont::smallSystemFontSize() - 1.0) {
             let icon = NSImageView::imageViewWithImage(&image, mtm);
-            icon.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+            icon.setContentTintColor(Some(&paint::text_muted()));
             root.addArrangedSubview(&icon);
         }
         let text = label(mtm, "");
         text.setFont(Some(&font));
-        text.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        text.setTextColor(Some(&paint::text_muted()));
         text.setLineBreakMode(NSLineBreakMode::ByTruncatingHead);
         text.setContentCompressionResistancePriority_forOrientation(
             250.0,

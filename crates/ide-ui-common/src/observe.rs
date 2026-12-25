@@ -11,23 +11,24 @@ use objc2_app_kit::{
     NSWindow, NSWindowDidBecomeKeyNotification, NSWindowDidChangeOcclusionStateNotification,
     NSWindowDidDeminiaturizeNotification, NSWindowDidMiniaturizeNotification, NSWindowDidResignKeyNotification,
 };
-use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName, NSObjectProtocol};
+use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName, NSObjectProtocol, NSString};
 
 use ide_core::main_thread::guarded;
 
 use crate::constant;
 
-/// A watch on the default notification center that ends when the value drops, so it lives exactly as long as what
+/// A watch on a notification center that ends when the value drops, so it lives exactly as long as what
 /// keeps it.
 #[must_use = "the watch ends when this drops"]
 pub struct Observation {
+    center: Retained<NSNotificationCenter>,
     token: Retained<ProtocolObject<dyn NSObjectProtocol>>,
 }
 
 impl Drop for Observation {
     fn drop(&mut self) {
         // SAFETY: The token came from this center's block-based `addObserverForName` and is removed only here, once.
-        unsafe { NSNotificationCenter::defaultCenter().removeObserver(self.token.as_ref()) };
+        unsafe { self.center.removeObserver(self.token.as_ref()) };
     }
 }
 
@@ -39,6 +40,23 @@ impl Drop for Observation {
 /// does not reach `f`.
 pub fn observe(
     mtm: MainThreadMarker,
+    name: &NSNotificationName,
+    object: Option<&AnyObject>,
+    f: impl Fn(&NSNotification) + 'static,
+) -> Observation {
+    observe_in(mtm, NSNotificationCenter::defaultCenter(), name, object, f)
+}
+
+/// Tells every [`observe`] of `name`, one of the app's own notifications, that it happened; only from the main thread.
+pub fn post(name: &str) {
+    // SAFETY: The app's own notification, posted without an object, so no observer expects one of a type.
+    unsafe { NSNotificationCenter::defaultCenter().postNotificationName_object(&NSString::from_str(name), None) };
+}
+
+/// As [`observe`], on `center`.
+pub(crate) fn observe_in(
+    mtm: MainThreadMarker,
+    center: Retained<NSNotificationCenter>,
     name: &NSNotificationName,
     object: Option<&AnyObject>,
     f: impl Fn(&NSNotification) + 'static,
@@ -56,15 +74,8 @@ pub fn observe(
     });
     // SAFETY: The block captures only a `MainThreadBound`, which may be called and released on any thread and lets
     // `f` run only on the main thread; without a queue the center calls the block on the posting thread.
-    let token = unsafe {
-        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
-            Some(name),
-            object,
-            None,
-            &block,
-        )
-    };
-    Observation { token }
+    let token = unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), object, None, &block) };
+    Observation { center, token }
 }
 
 /// Watches the window events that can change which native tab is visible or has the keyboard.

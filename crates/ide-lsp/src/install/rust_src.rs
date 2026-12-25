@@ -6,8 +6,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::{Installer, Scratch};
-use crate::registry::{rust_src, toolchain};
+use super::{Installer, Run};
+use crate::rust_toolchain::{rust_src, toolchain};
 use ide_net::Cancel;
 use ide_net::install::{InstallError, Progress, Step};
 
@@ -70,7 +70,7 @@ impl Installer {
         let (archive, into) = (packed.0.display().to_string(), unpacking.0.display().to_string());
         let tar = Path::new("/usr/bin/tar");
         let args = ["-xzf", &archive, "-C", &into, "--strip-components", "1"];
-        self.run_in(&folder, &self.env, tar, &args, cancel, progress)?;
+        self.command(&self.env, tar, &args, &folder, &mut Run { cancel, progress })?;
         let kept = folder.join(release);
         let library = rust_src(&self.tools, release);
         let unpacked = unpacking.0.join(library.strip_prefix(&kept).unwrap_or(&library));
@@ -83,6 +83,15 @@ impl Installer {
         let _ = fs::remove_dir_all(&kept);
         fs::rename(&unpacking.0, &kept)?;
         Ok(library)
+    }
+}
+
+/// A file that exists only during an installation; removed when it ends, whichever way.
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
     }
 }
 

@@ -7,11 +7,12 @@ use std::rc::Rc;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::{
-    NSColor, NSLayoutConstraintOrientation, NSLayoutPriorityDefaultLow, NSMenuDelegate, NSOutlineView, NSScrollView,
+    NSLayoutConstraintOrientation, NSLayoutPriorityDefaultLow, NSMenuDelegate, NSOutlineView, NSScrollView,
     NSStackView, NSTextField, NSView,
 };
 
 use super::{Nesting, PanelOutline, TreeOwner, header_row, source_list_outline, tree_rows};
+use crate::paint;
 use crate::source::OutlineSource;
 use crate::util::{context_menu, ns};
 use crate::workbench::workspace_of;
@@ -71,7 +72,7 @@ pub fn tree_list<O: TreeOwner + NSMenuDelegate + Message>(
 pub fn note_line(mtm: MainThreadMarker, size: f64) -> Retained<NSTextField> {
     let note = NSTextField::wrappingLabelWithString(&ns(""), mtm);
     crate::ui_size::set_system_font(&note, size);
-    note.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    note.setTextColor(Some(&paint::text_muted()));
     note.setContentCompressionResistancePriority_forOrientation(
         NSLayoutPriorityDefaultLow,
         NSLayoutConstraintOrientation::Horizontal,

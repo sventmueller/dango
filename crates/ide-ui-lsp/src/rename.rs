@@ -7,6 +7,7 @@ use crate::keys;
 use ide_core::settings::Settings;
 use ide_lsp::lsp_types::{FormattingOptions, PrepareRenameResponse};
 use ide_lsp::{Error, offsets as text};
+use ide_project::prettier::Formatter;
 use ide_ui_common::alert::{Alert, Role, first, warn};
 use objc2::MainThreadOnly;
 use objc2_app_kit::NSTextField;
@@ -16,8 +17,8 @@ use splat_i18n::{t, tf};
 use crate::editor::{Editor, state_of};
 use crate::formatting::{By, Owed, Prepared, Then, settle, waiting};
 use crate::host as editor;
-use crate::servers::{next_id, server_by_id, server_of, slot};
-use crate::{LspState, edits, prettier};
+use crate::servers::{next_id, server_by_id, server_offering, slot};
+use crate::{LspState, edits, formatter, prettier};
 use ide_ui_common::util::{main_after, main_soon, ns};
 
 /// How long saving waits for the server's formatting before it saves the text as it is.
@@ -38,9 +39,19 @@ fn word_at(text: &str, index: usize) -> String {
     String::from_utf16_lossy(&units[start..end.max(start)])
 }
 
+/// The server of `view` that renames symbols.
+fn renaming(view: &dyn Editor) -> Option<(ide_lsp::Server, ide_lsp::lsp_types::Uri)> {
+    server_offering(&state_of(view), view, "renameProvider", "textDocument/rename")
+}
+
+/// The server of `view` that formats it.
+fn formatting(state: &LspState, view: &dyn Editor) -> Option<(ide_lsp::Server, ide_lsp::lsp_types::Uri)> {
+    server_offering(state, view, "documentFormattingProvider", "textDocument/formatting")
+}
+
 /// Asks for a new name for the symbol at the cursor, after the server said it can be renamed.
 pub fn rename(view: &dyn Editor) {
-    let Some((server, uri)) = server_of(&state_of(view), view) else {
+    let Some((server, uri)) = renaming(view) else {
         return;
     };
     let index = view.selectedRange().location;
@@ -104,7 +115,7 @@ fn ask_name(view: &dyn Editor, index: usize, current: &str) {
     expect(unreachable_pub, reason = "the self-test re-exports it")
 )]
 pub fn rename_to(view: &dyn Editor, index: usize, name: &str) {
-    let Some((server, uri)) = server_of(&state_of(view), view) else {
+    let Some((server, uri)) = renaming(view) else {
         return;
     };
     let Some(position) = text::position(view.document().text(), index) else {
@@ -139,15 +150,23 @@ fn options(view: &dyn Editor) -> FormattingOptions {
     view.formatting_options()
 }
 
-/// Formats the document with its server, as one undoable step; `then`, such as saving, runs afterwards, also when
-/// nothing changed or the server did not answer within `FORMAT_WAIT`.
+/// Formats the document with the one tool that formats it, as one undoable step; `then`, such as saving, runs
+/// afterwards, also when nothing changed, the tool is not there or its server did not answer within `FORMAT_WAIT`.
 pub fn format(view: &dyn Editor, then: Option<Then>) {
     let state = state_of(view);
-    let then = match prettier::format(&state, view, then) {
-        Ok(()) => return,
-        Err(then) => then,
+    let formatter = formatter::of(view);
+    let (server, then) = match formatter::companion(formatter) {
+        Some(language) => match companion_of(&state, view, &language) {
+            Some(server) => (Some(server), then),
+            None => return not_ready(view, language.name(), then),
+        },
+        None if formatter == Formatter::Prettier => match prettier::format(&state, view, then) {
+            Ok(()) => return,
+            Err(then) => return not_ready(view, "Prettier", then),
+        },
+        None => (formatting(&state, view), then),
     };
-    let Some((server, uri)) = server_of(&state, view) else {
+    let Some((server, uri)) = server else {
         if let Some(then) = then {
             then(view);
         }
@@ -175,6 +194,15 @@ pub fn format(view: &dyn Editor, then: Option<Then>) {
     }
 }
 
+/// Says that `tool`, which formats `view`, is missing or does not run yet, and goes on with `then`: no other tool formats
+/// in its place, as that would put the project into another style (E546).
+fn not_ready(view: &dyn Editor, tool: &str, then: Option<Then>) {
+    crate::status::note(view, &tf("Ohne Formatieren: {} ist noch nicht bereit", &[tool]));
+    if let Some(then) = then {
+        then(view);
+    }
+}
+
 /// Saves `view` as ⌘S does, with `write`, such as `Editor::save_soon`: fixed and formatted first when the settings ask
 /// for it and the servers can.
 pub fn save(view: &dyn Editor, write: Then) {
@@ -182,32 +210,46 @@ pub fn save(view: &dyn Editor, write: Then) {
         .project_root()
         .is_some_and(|root| Settings::load_user().in_project(&root).get(&keys::FORMAT_ON_SAVE));
     let state = state_of(view);
-    let can = server_of(&state, view).is_some_and(|(server, _)| {
-        server
-            .capabilities()
-            .is_some_and(|c| c.document_formatting_provider.is_some())
-    });
+    let can = |view: &dyn Editor| {
+        formatter::of(view) != Formatter::Server
+            || formatting(&state_of(view), view).is_some_and(|(server, _)| {
+                server
+                    .capabilities()
+                    .is_some_and(|c| c.document_formatting_provider.is_some())
+            })
+    };
     let format_then_save = move |view: &dyn Editor| {
-        if wanted && (can || prettier::formats(view)) {
+        if wanted && can(view) {
             format(view, Some(write));
         } else {
             write(view);
         }
     };
     let fixes = ide_core::settings::Settings::load_user().get(&keys::ESLINT_FIX_ON_SAVE);
-    match eslint_of(&state, view).filter(|_| fixes) {
+    match companion_of(&state, view, &ide_lsp::Language::Eslint).filter(|_| fixes) {
         Some((server, uri)) => fix_all(&state, view, &server, &uri, Box::new(format_then_save)),
         None => format_then_save(view),
     }
 }
 
-/// The running ESLint server of `view`, if one serves its file.
-fn eslint_of(state: &LspState, view: &dyn Editor) -> Option<(ide_lsp::Server, ide_lsp::lsp_types::Uri)> {
+/// The running server of `language` beside the main one of `view`, if one serves its file.
+fn companion_of(
+    state: &LspState,
+    view: &dyn Editor,
+    language: &ide_lsp::Language,
+) -> Option<(ide_lsp::Server, ide_lsp::lsp_types::Uri)> {
     let root = view.project_root()?;
     let ids: Vec<u64> = view.lsp().borrow().companions.iter().map(|(id, _)| *id).collect();
     ids.into_iter()
-        .find(|id| slot(state, &root, *id).is_some_and(|slot| slot.language == ide_lsp::Language::Eslint))
+        .find(|id| slot(state, &root, *id).is_some_and(|slot| slot.language == *language))
         .and_then(|id| server_by_id(state, view, id))
+}
+
+/// Whether a formatter with a server of its own runs beside the main server of `view`.
+pub(crate) fn companion_formats(state: &LspState, view: &dyn Editor) -> bool {
+    [ide_lsp::Language::Oxfmt, ide_lsp::Language::Ruff]
+        .iter()
+        .any(|language| companion_of(state, view, language).is_some())
 }
 
 /// Runs ESLint's `source.fixAll.eslint` on the whole document, applied only to the revision it was asked for, then

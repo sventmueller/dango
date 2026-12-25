@@ -8,11 +8,12 @@ use std::time::SystemTime;
 use dispatch2::MainThreadBound;
 use ide_factory::{OrderId, Station};
 use ide_ui_agent::{Agent, Resume};
+use ide_ui_common::paint;
 use ide_ui_common::style::space;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::Sel;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
-use objc2_app_kit::{NSColor, NSLineBreakMode, NSStackView, NSUserInterfaceLayoutOrientation, NSView};
+use objc2_app_kit::{NSLineBreakMode, NSStackView, NSUserInterfaceLayoutOrientation, NSView};
 use splat_i18n::t;
 
 use super::super::WindowController;
@@ -230,7 +231,7 @@ fn row(
     let mtm = controller.mtm();
     let button = borderless_button(mtm, title, Some(controller), action);
     button.setTag(isize::try_from(index).unwrap_or(-1));
-    button.setContentTintColor(Some(&NSColor::linkColor()));
+    button.setContentTintColor(Some(&paint::link()));
     button.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     button.setContentCompressionResistancePriority_forOrientation(
         objc2_app_kit::NSLayoutPriorityDefaultLow,

@@ -1,16 +1,22 @@
 //! What the language servers report: diagnostics, progress, messages and requests of their own, by slot.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use ide_extensions::ExtensionId;
 use ide_lsp::lsp_types::{Diagnostic, MessageType, Uri, WorkDoneProgress};
-use ide_lsp::{Event, Language, NotFound, Refresh, ServerConfig, Status, uri};
+use ide_lsp::{Event, Language, PackagedServer, Refresh, ServerConfig, Status, TSSERVER_REQUEST, uri};
 use splat_i18n::tf;
 
-use crate::held::servers::Follow;
-use crate::refreshing::refresh_in;
+use crate::editor::Editor;
+use crate::held::packaged::Extra;
+use crate::held::servers::{Absent, Follow};
+use crate::refreshing::{refresh_in, refresh_slot, withdraw};
 use crate::running::found_server;
 use crate::servers::{slot, views_of};
-use crate::{LspState, actions, decorate, edits, host, inlay, lens, navigate, project_symbols, status};
+use crate::{
+    LspState, actions, asking, bridge, decorate, edits, host, inlay, install, lens, navigate, packaged, running, status,
+};
 
 /// Follows the servers that run.
 pub(crate) struct Events;
@@ -20,20 +26,74 @@ impl Follow for Events {
         deliver(folder, id, event);
     }
 
-    fn found(&self, folder: &Path, id: u64, found: Result<ServerConfig, NotFound>) {
+    fn found(&self, folder: &Path, id: u64, found: Result<ServerConfig, Absent>) {
         let state = host::state();
+        let update = found.as_ref().ok().and_then(ServerConfig::update);
         if found_server(&state, folder, id, found, &Events) {
+            install::found(&state, folder, id, update, &Events);
             refresh_slot(&state, folder, id);
+            host::extensions_changed();
         }
+    }
+
+    fn loading(&self, extension: ExtensionId, server: String, status: ide_extension_host::Status) {
+        host::soon(move |state| {
+            let key = (extension.as_str().to_owned(), server);
+            state.packaged.loading.borrow_mut().insert(key, status);
+            refresh_extension(state, extension.as_str());
+        });
+    }
+
+    fn asked(&self, request: ide_extension_host::Request) {
+        host::soon(move |state| {
+            let extension = request.extension.clone();
+            asking::asked(state, request);
+            refresh_extension(state, extension.as_str());
+        });
+    }
+
+    fn taught(&self, folder: PathBuf, server: Arc<PackagedServer>, extra: Option<Extra>) {
+        host::soon(move |state| {
+            for id in running::taught(state, &folder, &server, extra, &Events) {
+                refresh_slot(state, &folder, id);
+            }
+        });
+    }
+
+    fn stopped(&self, extension: ExtensionId) {
+        host::soon(move |state| {
+            for (folder, id) in running::stop_extension(state, extension.as_str()) {
+                for view in views_of(&folder, id) {
+                    decorate::set_diagnostics_from(&*view, id, &[]);
+                    withdraw_from(state, &*view, id);
+                }
+                refresh_slot(state, &folder, id);
+            }
+            host::extensions_changed();
+        });
     }
 }
 
-/// The status bars of the editors of slot `id` in the window of `folder` follow it, and the symbol search there.
-pub(crate) fn refresh_slot(state: &LspState, folder: &Path, id: u64) {
-    for view in views_of(folder, id) {
-        status::refresh_in(state, &*view);
+/// The server of slot `id` ended for now: `view` loses what it computed if that is its main server.
+fn withdraw_from(state: &LspState, view: &dyn Editor, id: u64) {
+    let is_main = view.lsp().borrow().slot == Some(id);
+    if is_main {
+        withdraw(state, view);
     }
-    project_symbols::pump(state, folder);
+}
+
+/// The status bars of the editors whose servers are from `extension` follow it, and an open page that lists it.
+fn refresh_extension(state: &LspState, extension: &str) {
+    let workspaces = state.lsp_workspaces.workspaces.borrow().clone();
+    for workspace in workspaces {
+        let slots = workspace.slots.borrow().clone();
+        for slot in slots.iter().filter(|slot| packaged::is_from(&slot.language, extension)) {
+            for view in views_of(&workspace.root, slot.id) {
+                status::refresh_in(state, &*view);
+            }
+        }
+    }
+    host::extensions_changed();
 }
 
 /// `event_arrived`, where a set of diagnostics waits while the user gives input and a newer set of the same document
@@ -61,6 +121,9 @@ fn event_arrived(folder: &Path, id: u64, event: Event) {
         #[cfg(feature = "selftest")]
         Event::Log { message, .. } if std::env::var_os("IDE_SELFTEST_SERVER_LOG").is_some() => {
             eprintln!("server log [{}]: {message}", slot.language.name());
+        }
+        Event::Notice { method, params } if method == TSSERVER_REQUEST => {
+            bridge::forward(&state, folder, &slot, &params);
         }
         Event::Notice { method, .. } => {
             let text = notice_text(&slot.language, &method);
@@ -105,8 +168,17 @@ fn event_arrived(folder: &Path, id: u64, event: Event) {
             ide_ui_common::diag::report("language server", message);
         }
         Event::Crashed { stderr, restarting, .. } => {
-            let tail: String = stderr.lines().rev().take(5).collect::<Vec<_>>().join(" | ");
-            ide_ui_common::diag::report("language server crashed", format!("restarting: {restarting}; {tail}"));
+            let why = last_words(&stderr);
+            if let Some(why) = &why {
+                *slot.message.borrow_mut() = Some(why.clone());
+            }
+            let why = why.unwrap_or_default();
+            ide_ui_common::diag::report("language server crashed", format!("restarting: {restarting}; {why}"));
+            if !restarting {
+                for view in views_of(folder, id) {
+                    withdraw_from(&state, &*view, id);
+                }
+            }
         }
         Event::Refresh(kind) => refreshed(&state, folder, id, kind),
         Event::ApplyEdit { edit, reply, .. } => edits::apply_workspace_edit(&state, folder, &edit, move |applied| {
@@ -202,9 +274,26 @@ fn notice_text(language: &Language, method: &str) -> String {
     }
 }
 
+/// The last line a server wrote before it crashed, without the calls that led there, which are indented below it.
+fn last_words(stderr: &str) -> Option<String> {
+    let lines = stderr.lines().rev();
+    let mut said = lines.filter(|line| !line.trim().is_empty() && !line.starts_with(char::is_whitespace));
+    said.next().map(|line| line.trim_end().to_owned())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::progress_text;
+    use super::{last_words, progress_text};
+
+    #[test]
+    fn a_crash_is_told_by_its_error_and_not_by_the_calls_that_led_there() {
+        let said = "starting\nException in thread \"main\": 27.0.1.1\n\tat a.B.c(B.java:1)\n\n\tat a.D.e(D.java:2)\n";
+        assert_eq!(
+            last_words(said).as_deref(),
+            Some("Exception in thread \"main\": 27.0.1.1")
+        );
+        assert_eq!(last_words("\n  \n"), None);
+    }
 
     #[test]
     fn progress_reads_as_title_message_and_share() {

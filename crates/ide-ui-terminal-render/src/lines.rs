@@ -88,7 +88,7 @@ impl Lines {
     ) -> Vec<Quad> {
         let mut quads = Vec::with_capacity(screen.columns * screen.lines * 2);
         let mut canvas = QuadCanvas::new(sprites, fonts);
-        canvas.fill(screen.background, 1.0, bounds);
+        canvas.fill(screen.background, theme.ground, bounds);
         quads.append(&mut canvas.quads);
         drop(canvas);
         self.painted = 0;

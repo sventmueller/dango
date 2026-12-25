@@ -11,14 +11,15 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSColor, NSScrollView, NSStackView, NSTextField, NSTextFieldDelegate, NSTextStorage,
-    NSTextView, NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSBox, NSScrollView, NSStackView, NSTextField, NSTextFieldDelegate, NSTextStorage, NSTextView,
+    NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSAttributedString, NSDictionary, NSRange, NSSize, NSString};
 use splat_i18n::{t, tf};
 
 use super::model::console::Console;
 use ide_ui_common::constant;
+use ide_ui_common::paint;
 use ide_ui_common::util::{label, ns, pin_sides, set_action, with_editing};
 use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace};
 #[cfg(feature = "selftest")]
@@ -274,10 +275,10 @@ fn line_text(line: &ConsoleLine) -> String {
 /// A line of the console in the colour of its kind.
 fn styled(text: &str, kind: ConsoleKind) -> Retained<NSAttributedString> {
     let color = match kind {
-        ConsoleKind::Input | ConsoleKind::Output => NSColor::labelColor(),
-        ConsoleKind::Result => NSColor::secondaryLabelColor(),
-        ConsoleKind::Error => NSColor::systemRedColor(),
-        ConsoleKind::Note => NSColor::tertiaryLabelColor(),
+        ConsoleKind::Input | ConsoleKind::Output => paint::text(),
+        ConsoleKind::Result => paint::text_muted(),
+        ConsoleKind::Error => paint::red(),
+        ConsoleKind::Note => paint::text_faint(),
     };
     let font = ide_ui_common::style::mono(12.0);
     let keys = [
@@ -309,6 +310,7 @@ fn views(
     text.setTextContainerInset(NSSize::new(8.0, 8.0));
     text.setAutoresizingMask(objc2_app_kit::NSAutoresizingMaskOptions::ViewWidthSizable);
     scroll.setDocumentView(Some(&text));
+    ide_ui_common::ground::see_through(&scroll);
     let input = NSTextField::new(mtm);
     input.setPlaceholderString(Some(&ns(t("Ausdruck im angehaltenen Frame auswerten"))));
     input.setAccessibilityLabel(Some(&ns(t("Ausdruck auswerten"))));
@@ -317,7 +319,7 @@ fn views(
     // SAFETY: The field holds its delegate weakly; the panel registry keeps the panel alive.
     unsafe { input.setDelegate(Some(owner)) };
     let finished = label(mtm, t("Beendet: nur der Verlauf, ohne laufende Sitzung."));
-    finished.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    finished.setTextColor(Some(&paint::text_muted()));
     finished.setFont(Some(&ide_ui_common::style::small_system()));
     let stack = NSStackView::new(mtm);
     stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);

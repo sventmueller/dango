@@ -17,6 +17,7 @@ use super::ui;
 use crate::AgentKey;
 use crate::context_view::ContextGauges;
 use crate::usage::Usage as PlanUsage;
+use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, ns};
 
 #[derive(Default)]
@@ -46,7 +47,7 @@ define_class!(
                 );
                 let track = NSBezierPath::bezierPathWithOvalInRect(rect);
                 track.setLineWidth(2.0);
-                NSColor::quaternaryLabelColor().setStroke();
+                paint::faint_ground().setStroke();
                 track.stroke();
                 let fraction = self.ivars().fraction.get().clamp(0.0, 1.0);
                 if fraction <= 0.0 {
@@ -63,9 +64,9 @@ define_class!(
                 );
                 arc.setLineWidth(2.0);
                 let color = if fraction > 0.8 {
-                    NSColor::systemOrangeColor()
+                    paint::orange()
                 } else {
-                    NSColor::secondaryLabelColor()
+                    paint::text_muted()
                 };
                 color.setStroke();
                 arc.stroke();
@@ -119,10 +120,10 @@ impl StatusLine {
             ui::hug(&label);
             label
         };
-        let context = small(NSColor::secondaryLabelColor());
-        let cost = small(NSColor::secondaryLabelColor());
-        let activity = small(NSColor::secondaryLabelColor());
-        let problem = ui::label(mtm, "", &style::chat_small(), &NSColor::systemRedColor());
+        let context = small(paint::text_muted());
+        let cost = small(paint::text_muted());
+        let activity = small(paint::text_muted());
+        let problem = ui::label(mtm, "", &style::chat_small(), &paint::red());
         let spacer = ui::spacer(mtm);
         // What the session holds and does on the left, what it costs or how much of the plan is used on the right.
         let view = ui::row(mtm, 6.0, &[&ring, &context, &activity, &problem, &spacer, &cost]);

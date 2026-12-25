@@ -17,6 +17,7 @@ use objc2_foundation::{NSAttributedString, NSMutableAttributedString, NSRange, N
 use splat_i18n::{t, tf};
 
 use crate::util::{constant, ns};
+use ide_ui_common::paint;
 use ide_ui_common::util::{main_soon, spawn};
 use ide_ui_common::workspace_host::{Tabs, Workspace};
 
@@ -117,6 +118,7 @@ fn show_parts(
     text_view.setEditable(false);
     text_view.setSelectable(true);
     text_view.setTextContainerInset(objc2_foundation::NSSize::new(12.0, 10.0));
+    ide_ui_common::ground::see_through(&scroll);
     text_view.setUserInterfaceLayoutDirection(NSUserInterfaceLayoutDirection::LeftToRight);
     text_view.setAccessibilityLabel(Some(&ns(label)));
     let text = NSMutableAttributedString::new();
@@ -254,13 +256,9 @@ pub(crate) fn styled_between(
         unsafe { styled.addAttribute_value_range(key, value, range) };
     };
     set(constant!(NSFontAttributeName), &font, whole);
-    set(constant!(NSForegroundColorAttributeName), &NSColor::textColor(), whole);
+    set(constant!(NSForegroundColorAttributeName), &paint::editor_text(), whole);
     for range in quiet {
-        set(
-            constant!(NSForegroundColorAttributeName),
-            &NSColor::secondaryLabelColor(),
-            range,
-        );
+        set(constant!(NSForegroundColorAttributeName), &paint::text_muted(), range);
     }
     for (range, change) in shaded {
         set(constant!(NSBackgroundColorAttributeName), &background(change), range);
@@ -273,8 +271,8 @@ fn background(change: LineChange) -> Retained<NSColor> {
     let strong = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
     let alpha = if strong { 0.32 } else { 0.16 };
     match change {
-        LineChange::Added => NSColor::systemGreenColor(),
-        _ => NSColor::systemRedColor(),
+        LineChange::Added => paint::green(),
+        _ => paint::red(),
     }
     .colorWithAlphaComponent(alpha)
 }

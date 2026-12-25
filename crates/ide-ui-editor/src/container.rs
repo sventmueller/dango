@@ -39,6 +39,7 @@ pub(super) fn editor_container(
         body.addSubview(sticky);
     }
     crate::scrolling::follow(scroll, view);
+    crate::structure::follow_theme(view);
     auto_layout(&[bar.view(), &column, scroll, &status]);
     for part in [&blame, &map, &sticky].into_iter().flatten() {
         auto_layout(&[part]);

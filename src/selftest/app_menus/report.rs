@@ -2,25 +2,27 @@
 //! öffnen" as well and takes it into the problem form, "Schließen" does neither.
 
 use std::rc::Rc;
+use std::sync::LazyLock;
 
 use objc2::MainThreadMarker;
 use objc2_app_kit::{
     NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSAlertThirdButtonReturn, NSApplication, NSModalResponse,
-    NSPasteboard, NSPasteboardTypeString,
+    NSPasteboard, NSPasteboardTypeString, NSTextView, NSView, NSWindow,
 };
 use splat_i18n::tf;
 
 use super::{NAME, check, give_up, helpers};
 use crate::window::AppContext;
 
-const REPORT: &str = "thread 'main' panicked at src/main.rs:1:1\nthe self-test's report";
+/// Longer than the field that shows it.
+static REPORT: LazyLock<String> = LazyLock::new(|| "the self-test's report\n".repeat(60));
 
 /// Answers the offer of the report with each of its buttons in turn, then runs `then`.
 pub(super) fn offered(cx: Rc<AppContext>, then: impl FnOnce() + 'static) {
     answer(Rc::clone(&cx), NSAlertSecondButtonReturn, move |shown| {
         check(
             "the report of a run that ended without quitting shows, and Kopieren puts it on the pasteboard",
-            shown && pasted().as_deref() == Some(REPORT),
+            shown && pasted().as_deref() == Some(REPORT.as_str()),
             format!("shown {shown}, pasted {:?}", pasted()),
         );
         let before = crate::probe::feedback_pages(&cx).len();
@@ -31,7 +33,7 @@ pub(super) fn offered(cx: Rc<AppContext>, then: impl FnOnce() + 'static) {
             check(
                 "Issue öffnen copies the report and takes it into the problem form",
                 shown
-                    && pasted().as_deref() == Some(REPORT)
+                    && pasted().as_deref() == Some(REPORT.as_str())
                     && form.is_some_and(|form| form.contains("template=bug.yml") && form.contains("happened=")),
                 format!("shown {shown}, opened {opened:?}"),
             );
@@ -55,6 +57,7 @@ fn answer(cx: Rc<AppContext>, response: NSModalResponse, then: impl FnOnce(bool)
     let Some(mtm) = MainThreadMarker::new() else {
         return give_up(NAME, "the self-test runs on the main thread");
     };
+    let _ = helpers::look_at_alert(None, opened_at_start);
     let app = NSApplication::sharedApplication(mtm);
     let Some(window) = app.mainWindow().or_else(|| app.keyWindow()) else {
         let message = tf(
@@ -77,6 +80,23 @@ fn answer(cx: Rc<AppContext>, response: NSModalResponse, then: impl FnOnce(bool)
             helpers::wait_until(move || gone.attachedSheet().is_none(), move |gone| then(shown && gone));
         },
     );
+}
+
+fn opened_at_start(alert: &NSWindow) {
+    let at = alert.contentView().and_then(|content| scrolled(&content));
+    check(
+        "a report longer than its field shows from its start",
+        at == Some(0.0),
+        format!("scrolled to {at:?}"),
+    );
+}
+
+/// How far the report's text below `view` is scrolled; `None` without one.
+fn scrolled(view: &NSView) -> Option<f64> {
+    match view.downcast_ref::<NSTextView>() {
+        Some(text) if text.string().to_string() == *REPORT => Some(text.visibleRect().origin.y),
+        _ => view.subviews().iter().find_map(|child| scrolled(&child)),
+    }
 }
 
 fn pasted() -> Option<String> {

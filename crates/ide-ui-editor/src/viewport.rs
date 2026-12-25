@@ -97,6 +97,20 @@ pub(crate) fn seen(view: &EditorTextView) -> Rc<Seen> {
     seen
 }
 
+/// The first and the last line on screen among the fragments read last, also when these no longer hold.
+#[cfg(feature = "syntax")]
+pub(crate) fn last_lines(view: &EditorTextView) -> Option<std::ops::RangeInclusive<usize>> {
+    let seen = view.ivars().viewport.seen.borrow().clone()?;
+    let visible = view.visibleRect();
+    let shown = within(&seen.places, visible.origin.y, visible.origin.y + visible.size.height);
+    let places = seen
+        .places
+        .get(shown)
+        .filter(|places| !places.is_empty())
+        .unwrap_or(&seen.places);
+    Some(places.first()?.line..=places.last()?.line)
+}
+
 /// The fragments that reach into the heights `top..=bottom` of `view`: those on screen when they hold them, else
 /// read and laid out for these heights alone.
 pub(crate) fn seen_between(view: &EditorTextView, top: f64, bottom: f64) -> Rc<Seen> {

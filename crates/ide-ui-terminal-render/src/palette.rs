@@ -12,6 +12,8 @@ pub struct Theme {
     pub selection: Rgb,
     /// The least contrast text keeps against its background (F164); 1 leaves the colours alone.
     pub minimum_contrast: f64,
+    /// How opaque the screen's own ground is; what a program gives a background of its own stays opaque (E542).
+    pub ground: f64,
 }
 
 fn rgb(color: Color) -> Rgb {
@@ -31,6 +33,7 @@ impl Theme {
             },
             selection: rgb(theme.selection_background),
             minimum_contrast,
+            ground: 1.0,
         }
     }
 

@@ -27,6 +27,7 @@ pub use crate::view::insets::{Action, Inset, Layer, Place, Shown};
 use crate::view::insets::{Insets, Kerned};
 #[cfg(feature = "selftest")]
 use draw::fill;
+use ide_ui_common::paint;
 
 pub(crate) use draw::{click, click_gap, draw_fragment, offers, retarget, width_after_text};
 pub use draw::{draw, hits, shown, tooltip};
@@ -56,9 +57,9 @@ fn text_color(view: &EditorTextView) -> Retained<NSColor> {
     use objc2_app_kit::NSAppearanceCustomization;
     let system = objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
     if system || forced_contrast() || super::style::increased_contrast(&view.effectiveAppearance()) {
-        NSColor::labelColor()
+        paint::text()
     } else {
-        NSColor::secondaryLabelColor()
+        paint::text_muted()
     }
 }
 
@@ -89,7 +90,7 @@ fn ghost_attributes(font_size: f64) -> Retained<NSDictionary<NSString, AnyObject
         ],
         &[
             super::style::styled_code_font(font_size, super::style::Emphasis::ITALIC).into(),
-            NSColor::secondaryLabelColor().into(),
+            paint::text_muted().into(),
         ],
     )
 }
@@ -108,7 +109,7 @@ pub fn set(view: &EditorTextView, layer: Layer, mut insets: Vec<Inset>) {
         follow(view, None);
     }
     let font_size = view.ivars().font_size.get();
-    let attributes = attributes(font_size, &NSColor::secondaryLabelColor());
+    let attributes = attributes(font_size, &paint::text_muted());
     {
         let widths = &mut view.ivars().added.insets.borrow_mut().widths;
         for inset in &mut insets {

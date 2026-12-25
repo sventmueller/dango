@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use ide_lsp::lsp_types::{Range, SymbolKind};
 use ide_lsp::{HierarchyItem, Neighbour, Ticket};
+use ide_ui_common::paint;
 use ide_ui_common::panel::{KeptCells, RowItem, RowItems};
 use ide_ui_common::source::{OutlineRows, OutlineSource};
 use ide_ui_common::style::space;
@@ -16,7 +17,7 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSAutoresizingMaskOptions, NSColor, NSControlSize, NSImageView, NSLayoutConstraintOrientation,
+    NSAccessibility, NSAutoresizingMaskOptions, NSControlSize, NSImageView, NSLayoutConstraintOrientation,
     NSLineBreakMode, NSOutlineView, NSPopUpButton, NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl,
     NSStackView, NSUserInterfaceLayoutOrientation, NSView,
 };
@@ -536,7 +537,7 @@ fn row(mtm: MainThreadMarker, name: &str, kind: SymbolKind, place: &str) -> Reta
     let points = ui_size::scaled(ui_size::DEFAULT);
     if let Some(image) = ide_ui_common::util::symbol_at(ide_ui_lsp::kind_symbol(kind), "", points) {
         let icon = NSImageView::imageViewWithImage(&image, mtm);
-        icon.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        icon.setContentTintColor(Some(&paint::text_muted()));
         icon.setAccessibilityElement(false);
         stack.addArrangedSubview(&icon);
     }
@@ -546,7 +547,7 @@ fn row(mtm: MainThreadMarker, name: &str, kind: SymbolKind, place: &str) -> Reta
     title.setContentCompressionResistancePriority_forOrientation(750.0, NSLayoutConstraintOrientation::Horizontal);
     let where_ = label(mtm, place);
     where_.setFont(Some(&ui_size::system(SMALL_FONT)));
-    where_.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    where_.setTextColor(Some(&paint::text_muted()));
     where_.setLineBreakMode(NSLineBreakMode::ByTruncatingHead);
     where_.setContentCompressionResistancePriority_forOrientation(200.0, NSLayoutConstraintOrientation::Horizontal);
     stack.addArrangedSubview(&title);

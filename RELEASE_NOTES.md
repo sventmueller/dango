@@ -1,7 +1,8 @@
-- The quick fix menu opens even when you ask for it right after a click or while the language server still reports problems. Before, nothing appeared.
-- When an agent's session restarts, its open approvals and questions are withdrawn on the Mac and the iPhone. Before, their cards stayed and took no answer.
-- Switching the Docker context empties the containers panel until the new one is read. An action always reaches the context its row came from, and the question before removing something names it.
-- Hooks set in a Git configuration no longer run in folders you do not trust, nor for work orders of the Software Factory.
-- Settings, exports and the terminal command write to the file behind a symbolic link instead of replacing the link.
-- Creating, renaming or deleting in a remote workspace reports an error when the connection drops and the result cannot be confirmed. A high-risk work order whose changes are only binary or withheld files can be accepted only on the Mac.
-- Stop in the tests panel also ends runs that are just starting, and a damaged .mcp.json, unreadable attachments and unreadable drafts are now reported.
+- Themes, file icons, snippets and further languages can be installed from Zed's extension gallery, on the new Extensions page of the settings. A theme colours the whole app: window, sidebar, editor and terminal. One theme can stand for both light and dark, or a pair changes with macOS.
+- The sidebar and the content can let the desktop shine through, each with its own slider in steps of one percent.
+- The 18 built-in languages set themselves up when you first open a file: language server, checker and formatter. The new Languages page shows what is ready and lets you choose or switch off each part. PHP asks for its license first; Go, Ruby and .NET need their own toolchain, and Dango names the command that installs it.
+- The code of a language extension runs in a sandboxed service, only after you allowed it and only in folders you trust.
+- The settings have new pages for the appearance, the editor and the keyboard shortcuts. The terminal's font, cursor, history and Option key can be set, and which agents new tabs offer.
+- Open requests of an agent and its subagents stay pinned above the input field until they are answered.
+- Dango now comes separately for Apple Silicon and Intel, with a smaller download for each. Updates pick the right one by themselves.
+- On the iPhone, ^C is in the terminal's key bar, and long messages no longer lose their beginning.

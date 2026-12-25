@@ -14,6 +14,7 @@ use splat_markdown::palette;
 use crate::colour::{Appearance, Rgb, dynamic};
 pub use crate::colour::{accent, appearance_of};
 use crate::constant;
+use crate::paint;
 
 /// The size of running text in the timeline.
 pub const BODY: f64 = 13.0;
@@ -113,13 +114,26 @@ thread_local! {
 /// Claude's terracotta as it is in light and dark.
 pub const TERRACOTTA: Rgb = Rgb(0xD9, 0x77, 0x57);
 
-/// The colour of a code token in the current appearance, splat's palette.
+/// The theme's colour of `token`, else that of splat's palette.
+fn token_rgb(token: Token, appearance: Appearance) -> Rgb {
+    let strong = matches!(appearance, Appearance::LightHighContrast | Appearance::DarkHighContrast);
+    let Some(look) = crate::theme::current() else {
+        return palette::color(token, appearance);
+    };
+    let own = look
+        .code(crate::paint::kind_of(token).name(), strong)
+        .and_then(|style| style.color);
+    let shown = own.unwrap_or_else(|| look.color(ide_theme::Role::EditorText, strong));
+    Rgb(shown.r, shown.g, shown.b)
+}
+
+/// The colour of a code token in the current appearance.
 pub fn token_color(token: Token) -> Retained<NSColor> {
     TOKEN_COLORS.with(|cache| {
         cache
             .borrow_mut()
             .entry(token)
-            .or_insert_with(|| dynamic(move |appearance| palette::color(token, appearance)))
+            .or_insert_with(|| dynamic(move |appearance| token_rgb(token, appearance)))
             .clone()
     })
 }
@@ -142,13 +156,13 @@ pub fn terracotta() -> Retained<NSColor> {
 
 /// The background of inline code, code blocks and output boxes.
 pub fn code_background() -> Retained<NSColor> {
-    NSColor::quaternarySystemFillColor()
+    paint::fill()
 }
 
 pub fn removed_background() -> Retained<NSColor> {
-    NSColor::systemRedColor().colorWithAlphaComponent(0.16)
+    paint::red().colorWithAlphaComponent(0.16)
 }
 
 pub fn added_background() -> Retained<NSColor> {
-    NSColor::systemGreenColor().colorWithAlphaComponent(0.16)
+    paint::green().colorWithAlphaComponent(0.16)
 }

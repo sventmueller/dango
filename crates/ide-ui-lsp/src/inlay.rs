@@ -21,8 +21,8 @@ use crate::LspState;
 use crate::editor::{Editor, Hint, state_of};
 use crate::held::inlay::InlayRequests;
 use crate::host as editor;
-use crate::languages::language_of;
-use crate::servers::{CONTENT_MODIFIED, server_of};
+use crate::languages::language_in;
+use crate::servers::{CONTENT_MODIFIED, server_offering};
 use ide_ui_common::util::main_soon;
 
 /// How long scrolling pauses before the hints of the lines that came into view are asked for.
@@ -95,8 +95,7 @@ pub fn toggle_language(language: &str) {
 
 /// The name of the language whose server serves `view`.
 pub fn language(view: &dyn Editor) -> Option<String> {
-    let path = view.document().path()?.to_path_buf();
-    language_of(&path).map(|(language, _)| language.name().to_string())
+    language_in(&state_of(view), view).map(|(language, _)| language.name().to_string())
 }
 
 fn shows(view: &dyn Editor) -> bool {
@@ -141,7 +140,7 @@ pub(crate) fn request_in(state: &LspState, view: &dyn Editor) {
         view.clear_inlay_hints();
         return;
     }
-    let Some((server, uri)) = server_of(state, view) else {
+    let Some((server, uri)) = server_offering(state, view, "inlayHintProvider", "textDocument/inlayHint") else {
         return;
     };
     let visible = view.visible_utf16();
@@ -184,6 +183,14 @@ pub(crate) fn scrolled(view: &dyn Editor) {
 pub(crate) fn forget(requests: &InlayRequests, view: &dyn Editor) {
     let serial = view.lsp().borrow().serial;
     requests.shown.borrow_mut().remove(&serial);
+}
+
+/// Takes the hints of `view` away, also those an answer may still bring.
+pub(crate) fn withdraw(requests: &InlayRequests, view: &dyn Editor) {
+    forget(requests, view);
+    let serial = view.lsp().borrow().serial;
+    requests.asked.borrow_mut().remove(&serial);
+    view.clear_inlay_hints();
 }
 
 /// The text a question for hints was asked about, which places the hints of an answer that comes after an edit.

@@ -4,6 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, ns, set_label, symbol};
 use ide_ui_common::workspace_host::WorkspaceId;
 use objc2::rc::{Retained, Weak};
@@ -73,10 +74,10 @@ define_class!(
 
 pub(crate) fn color(tint: Tint) -> Retained<NSColor> {
     match tint {
-        Tint::Accent => NSColor::controlAccentColor(),
-        Tint::Orange => NSColor::systemOrangeColor(),
-        Tint::Secondary => NSColor::secondaryLabelColor(),
-        Tint::Tertiary => NSColor::tertiaryLabelColor(),
+        Tint::Accent => paint::accent(),
+        Tint::Orange => paint::orange(),
+        Tint::Secondary => paint::text_muted(),
+        Tint::Tertiary => paint::text_faint(),
     }
 }
 

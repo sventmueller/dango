@@ -118,7 +118,7 @@ define_class!(
 
         #[unsafe(method(isOpaque))]
         fn is_opaque(&self) -> bool {
-            true
+            guarded(true, || self.parts().appearance.theme().ground >= 1.0)
         }
 
         #[unsafe(method(drawRect:))]

@@ -40,13 +40,13 @@ pub(super) fn keys_for(program: Program) -> &'static [BarKey] {
         Program::Agent => &[
             NewLine,
             Escape,
+            Interrupt,
             BackTab,
             Char('/'),
             Char('@'),
             Tab,
             Left,
             Right,
-            Interrupt,
             Control,
             PageUp,
             PageDown,
@@ -68,13 +68,13 @@ pub(super) fn keys_for(program: Program) -> &'static [BarKey] {
         ],
         Program::Other => &[
             Escape,
+            Interrupt,
             Control,
             Left,
             Right,
             Tab,
             PageUp,
             PageDown,
-            Interrupt,
             Char('/'),
             Char(':'),
             BackTab,
@@ -83,12 +83,17 @@ pub(super) fn keys_for(program: Program) -> &'static [BarKey] {
     }
 }
 
-/// The large keys that stay when the keyboard is away, which answer a question of an agent.
-pub(super) const AWAY: [BarKey; 4] = [BarKey::Escape, BarKey::Up, BarKey::Down, BarKey::Enter];
-
-/// The keys beside [`AWAY`] where they go as commands, Ctrl-C first, which every Mac takes.
-pub(super) const COMMANDS: [BarKey; 6] = [
+/// The large keys that stay when the keyboard is away, which answer a question of an agent or stop what runs.
+pub(super) const AWAY: [BarKey; 5] = [
+    BarKey::Escape,
     BarKey::Interrupt,
+    BarKey::Up,
+    BarKey::Down,
+    BarKey::Enter,
+];
+
+/// The keys beside [`AWAY`] where they go as commands.
+pub(super) const COMMANDS: [BarKey; 5] = [
     BarKey::NewLine,
     BarKey::BackTab,
     BarKey::Tab,

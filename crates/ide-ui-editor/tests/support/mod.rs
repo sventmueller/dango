@@ -219,10 +219,6 @@ impl ide_ui_lsp::AppearanceHost for Stub {
     fn code_font(&self, size: f64) -> Retained<objc2_app_kit::NSFont> {
         ide_ui_editor::code_font(size)
     }
-
-    fn palette_color(&self, token: splat_markdown::highlight::Token) -> Retained<NSColor> {
-        ide_ui_editor::palette_color(token)
-    }
 }
 
 #[cfg(feature = "lsp")]

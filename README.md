@@ -61,7 +61,8 @@ Dango puts the code, the agents that change it and everything around them into o
 - **Workspaces, local and remote.** Every project is a workspace in the window's sidebar; one click switches, and the others keep running. A workspace can also live on a server: Dango connects with your own `ssh`, runs terminals, git and agents there and keeps a read-only copy on the Mac. Files, terminals, browser pages, AI threads, diffs and previews are macOS tabs, and a tab splits into panes. The sidebar holds Workspaces, Files, Search, Agents, Software Factory, Git, Tests, Debug, Containers and CI.
 - **The Software Factory.** A work order is a goal with criteria you can check. Agents in fixed roles plan, build and review it in a worktree of its own; you approve the plan and accept the result, and nothing is merged without you.
 - **The iPhone app.** Your workspaces, agent threads, work orders, git, CI, terminals and files on the phone, through your own iCloud: answer an agent's question, send a prompt, look at what it changed, or talk to the app in the car. It is not in the App Store yet; see [Putting the app on your iPhone](#putting-the-app-on-your-iphone).
-- **A real code editor.** Syntax colours, several carets, folding, `.editorconfig`, language servers for 21 languages with completion, go to definition, references, rename, quick fixes and hierarchies, and edit predictions from GitHub Copilot or a local model.
+- **A real code editor.** Syntax colours, several carets, folding, `.editorconfig`, language servers for 21 languages with completion, go to definition, references, rename, quick fixes and hierarchies, checkers and formatters that set themselves up, and edit predictions from GitHub Copilot or a local model.
+- **Themes and extensions.** Colour themes, file icons, snippets and further languages from Zed's gallery, and windows as see-through as you like, one percent at a time.
 - **Debugger, git and CI built in.** Breakpoints and stepping for Rust, C, C++, Swift, Go, JavaScript, TypeScript and Python; staging single hunks, branches, stashes, conflicts and a commit graph; runs, jobs and logs from GitHub Actions and GitLab CI.
 - **Tapa's terminal.** Command blocks whose output you copy, save or hand to an agent, an input field with suggestions from your history and the project, search through the whole history, pictures from Kitty, Sixel and iTerm2, and notifications and progress from the programs in it.
 - **Careful with your folders.** A folder you have not trusted starts nothing: no git processes, language servers, hooks or agents. Destructive git commands are never allowed for good, and commits are checked for secrets.
@@ -73,7 +74,7 @@ Dango puts the code, the agents that change it and everything around them into o
 
 - macOS 14 Sonoma or later, on Apple Silicon or Intel. Dango is developed and tested on macOS 27.
 - For the AI threads, the agent you want to use; see [AI agents](#ai-agents).
-- For language servers and debug adapters, which Dango installs when you ask: Go for gopls and `dlv`; Node.js for the TypeScript, Python, PHP, JSON, YAML, CSS, HTML and shell servers and the JavaScript debugger; the Xcode Command Line Tools for clangd, sourcekit-lsp and `lldb-dap`. rust-analyzer is downloaded from its GitHub releases.
+- For language servers, checkers and formatters, which Dango loads by itself when you open a file in a trusted folder, only the toolchain of the language: Go, Rust, Ruby, .NET, and the Xcode Command Line Tools for clangd and sourcekit-lsp. Where one is missing, **Settings › Languages** shows the command that installs it. Debug adapters come when you ask: `dlv` needs Go, the JavaScript debugger Node.js, and `lldb-dap` the Xcode Command Line Tools.
 - For edit predictions, a GitHub Copilot plan (the free one will do), or a fill-in-the-middle model in Ollama or LM Studio.
 - For remote workspaces, `ssh` access to a Linux or macOS server with `sha256sum` or `shasum`, `find` and `mv`; nothing needs to be installed there.
 - For the iPhone app, an iPhone with iOS 18 or later, signed in to the same Apple Account as the Mac, and for voice control your own OpenAI key.
@@ -95,7 +96,7 @@ Dango puts the code, the agents that change it and everything around them into o
 3. **Every document is a tab** of the window, macOS's own tabs. The “+” at the end of the tab bar and ⌘T offer a new file, a terminal, the browser and each installed agent, also in a git worktree of its own; holding the “+” shows the same as a menu. **View › Panes** splits a tab to the right (⌃⌘T) or below (⌃⌥⌘T).
 4. **Open Quickly** with ⌘P finds files, and with `#` the project's symbols; ⇧⌘F searches and replaces in the project.
 5. **Talk to an agent** in an AI tab. ⌘Esc moves the keyboard focus into its message field and back.
-6. **Settings** with ⌘, hold the pages General, Terminal, CI, Agents, Software Factory, Own Agent, Language server, Dictation and Prediction.
+6. **Settings** with ⌘, hold the pages General, Display, Extensions, Server, Editor, Terminal, Shortcuts, CI, Agents, Software Factory, Own Agent, Languages, Dictation and Prediction.
 
 The toolbar holds back and forward through the places you edited (⌃- and ⌃⇧-), the branch, buttons for a new terminal, AI thread and browser tab, Split Right and Split Down, the terminal's input field, Open Quickly and the Activity overview, which lists everything that runs. The first tab of a workspace is its start page, with the project's branch, changes and CI state and the recent sessions to continue. **Open to the Side** in the context menu of a file shows a second document beside the first. After a restart, or a crash, every window comes back with its tabs, and editors with unsaved text come back with it. Images, audio, video, fonts and Office documents open in a tab through Quick Look, PDFs through PDFKit.
 
@@ -179,23 +180,25 @@ Without the team's certificate the app still runs in the iPhone Simulator: `carg
 - **Indentation** follows the file and `.editorconfig`: tabs or spaces, automatic indentation, bracket pairs.
 - **Several carets:** ⌥-click, ⌥-drag for a column, ⌃⇧↑ and ⌃⇧↓, ⌘D for the next occurrence. **Expand Selection** (⌃⇧⌘→) and **Shrink Selection** (⌃⇧⌘←) grow and shrink the selection along the code's structure.
 - **Command Palette** (⇧⌘P) finds every command of the menus by name.
-- **Folding** (⌥⌘← and ⌥⌘→, with ⇧ for everything), toggling comments (⌘/), go to line (⌃G), visible whitespace and line wrapping (⌥Z). For Rust, Go, TypeScript, JavaScript, Python and JSON, folding, the outline, the breadcrumbs and Sticky Scroll work without a language server.
+- **Folding** (⌥⌘← and ⌥⌘→, with ⇧ for everything), toggling comments (⌘/), go to line (⌃G), visible whitespace and line wrapping (⌥Z). For the built-in languages, folding, the outline, the breadcrumbs and Sticky Scroll work without a language server.
 - **Files keep their encoding**, byte order mark and line endings. A file changed on disk reloads when the editor holds no unsaved text; otherwise a bar offers the differences and a merge. A file of 20 MB or more, or with a line over 10,000 characters, opens read-only with a notice.
 - **Edit predictions.** While you type, a suggestion appears in grey, and Tab takes it. It comes from GitHub Copilot or from a local model in Ollama or LM Studio, as chosen in **Settings › Prediction**; a local model keeps your code on this Mac.
 - **Minimap and Sticky Scroll** (Editor menu): a narrow picture of the whole file beside the text, and the header lines of the blocks the top line is in, held above it.
 - **Diagnostics at the line's end** (View menu): each line's most serious message after a second's rest, with a symbol for its severity.
 - **Live preview of static pages:** Editor › Open in Browser Tab serves a trusted folder's pages from Dango itself and reloads the tab when a file is saved.
-- **Prettier** formats JavaScript, TypeScript, CSS, HTML, Markdown and more where the project configures it, with the project's own `node_modules/.bin/prettier`; the setting `formatter` picks the formatter per language.
+- **Formatting** follows the project: Prettier or Oxfmt where it configures one, with its own copy from `node_modules` if it has one, else the language's usual formatter. **Settings › Languages** picks another per language, for all projects or for one.
 - **Vim mode** (Editor › Vim Mode): Normal, Insert, Visual and Replace mode, counts, operators with motions and text objects, `.`, registers, marks and macros. `u` and ⌃R use the editor's undo, and an insert pass is one step. `"+` and `"*` are the clipboard; the setting `vimClipboard` makes the unnamed register the clipboard too. `/`, `?`, `n`, `N`, `*`, `:s` and `:%s` search with Rust's regular expressions, not Vim's patterns: no `\v`, and `\b` in place of `\<` and `\>`. Ex commands are `:w`, `:q`, `:wq`, `:x`, `:noh` and `:<line>`. In Normal mode Vim takes ⌃G from go to line.
 - **Settings sync** through a folder in iCloud Drive (**Settings › General**): your settings and shortcuts follow you to your other Macs; paths, local addresses and consents stay on each.
 
 ## Language servers
 
-Go, Rust, TypeScript and JavaScript, Python, C, C++ and Objective-C, Swift, PHP, Ruby, C#, Java, shell scripts, JSON, YAML, CSS, HTML, TOML, Markdown and Lua, and servers of your own from **Settings › Language server**. Dango installs a server when you ask, into its own tools folder, and uses a TypeScript project's own `tsc` when it can serve as a language server.
+Go, Rust, TypeScript and JavaScript, Python, C, C++ and Objective-C, Swift, PHP, Ruby, C#, Java, shell scripts, JSON, YAML, CSS, HTML, TOML, Markdown and Lua, and servers of your own from **Settings › Languages**. In a trusted folder Dango loads what a language needs, the server, the checker and the formatter, when you first open a file of it, into its own tools folder and in versions pinned to a checksum; a switch on the same page turns that off. PHP asks once, since its server Intelephense has a licence of its own; the free Phpactor is the other choice. A TypeScript project's own `tsc` is used when it can serve as a language server.
 
 What they bring: diagnostics (⌘' and ⇧⌘' move between them), hover (⌃⌘I), completion (⌥Esc), signature help, go to definition (⌃⌘J), type definition and implementation, references (⌃⇧⌘F), call and type hierarchies (⌃⇧⌘H), rename (⌃⌘E), formatting (⌥⇧F), semantic colours, folding and the outline (⇧⌘O); types and parameter names inside the line; quick fixes and refactorings behind a light bulb (⌥⌘A); the project's symbols with ⌥⌘O.
 
-Beside a file's own server, ESLint checks JavaScript and TypeScript of projects that use it, with its quick fixes, and Emmet's abbreviations appear in completion for HTML, CSS and JSX. Dango installs both when you ask; **Settings › General** fixes ESLint's problems on save if you want.
+Beside a file's own server, ESLint or Oxlint checks JavaScript and TypeScript of projects that use it, Ruff checks Python, and Emmet's abbreviations appear in completion for HTML, CSS and JSX. PHPStan, golangci-lint, SwiftLint, Stylelint and markdownlint run after saving where the project configures them. **Settings › General** fixes ESLint's problems on save if you want.
+
+Further languages, such as Kotlin, Vue or Terraform, come as extensions from Zed's gallery (**Settings › Extensions**). An extension's code runs in a sandboxed service of its own, and Dango asks before it downloads or starts anything; the programs it brings then run with your rights, as any language server does. Snippets from extensions appear in completion, and so do your own (**Edit Snippets…**).
 
 ## Tests
 
@@ -298,6 +301,8 @@ Dango itself runs without the App Sandbox, because every program it starts would
 ## Appearance and accessibility
 
 - **Dark mode** follows the system unless you pick light or dark in Settings; **Increase Contrast** and **Reduce Motion** are respected.
+- **Themes.** **Settings › Display** dresses windows, editor and terminal in a theme from the gallery, or keeps the Mac's own look; a pair of themes can follow light and dark.
+- **Transparency** is set in steps of one percent, separately for the sidebars and bars and for code, chat and terminal, and stops where a theme's text would become hard to read. **Reduce Transparency** in macOS turns it off.
 - **VoiceOver** names the sidebar, the tabs, the cards of the AI timeline, Git and CI rows and the debugger, reads the terminal's lines and announces new output. Breakpoints are never told apart by colour alone.
 - **Keyboard.** Every command has a shortcut, and all of them can be changed in Settings ▸ Shortcuts; ⌥⌘\` moves to the next panel.
 - **Right to left.** In Arabic and Hebrew the window is mirrored, while code views and the terminal's grid stay left to right.
@@ -355,10 +360,10 @@ Settings ▸ Shortcuts changes any of them; the changes are kept in `keybindings
 
 - **No telemetry,** no analytics, no crash reports sent anywhere. Errors go to the system log (Console.app, under the app's name) and to `app.log` in the log folder (see [Where data lives](#where-data-lives)), which you can attach to a bug report yourself.
 - **Recording an agent's traffic** for a bug report is off. `defaults write local.agentide RecordAgentTraffic -bool true` turns it on for every Claude session started from then on, `defaults delete local.agentide RecordAgentTraffic` turns it off again. Each session's exchange with the CLI goes to a file of its own, up to 50 MB, deleted after 7 days. It holds your prompts, code and file contents and never leaves the Mac unless you send it.
-- **The network only for what you start:** the agents you use, each talking to its own service, and the limits of the subscriptions you added; the SSH connections of remote workspaces; the private iCloud database of your Apple Account once you connected a Mac to the iPhone app; the hosts of the Software Factory's pushes, pull or merge requests and issue comments; the ACP registry and the downloads of agents, language servers, debug adapters and dictation models when you ask for them; the CI hosts you sign in to; edit predictions from Copilot if you chose it; the providers of the own agent; online transcription if you chose it; the pages you open in the browser tab; and the update check once you allowed it.
+- **The network only for what you start:** the agents you use, each talking to its own service, and the limits of the subscriptions you added; the SSH connections of remote workspaces; the private iCloud database of your Apple Account once you connected a Mac to the iPhone app; the hosts of the Software Factory's pushes, pull or merge requests and issue comments; the ACP registry and the downloads of agents, debug adapters and dictation models when you ask for them; the language tools of the files you open in trusted folders, unless you switch that off; Zed's extension gallery when you open its page, and what an extension loads once you allowed it; the CI hosts you sign in to; edit predictions from Copilot if you chose it; the providers of the own agent; online transcription if you chose it; the pages you open in the browser tab; and the update check once you allowed it.
 - **Code that leaves the Mac** does so only where you chose a service for it: an agent, Copilot's predictions, an AI-written commit message. The diff for a commit message goes out only after gitleaks found no secret in it.
 - **Keys and tokens** stay in the macOS keychain, never in a settings file. Keys of other apps, such as Lowspeak's, are read only when you agree, and only once.
-- **Pinned downloads.** Agents, language servers and debug adapters Dango installs are pinned to tested versions and checked against their checksums.
+- **Pinned downloads.** Agents, language servers and debug adapters Dango installs are pinned to tested versions and checked against their checksums. What an extension downloads is not; Dango names the source and asks first.
 - **Code signing** with the Hardened Runtime; updates install only with the app's own signature.
 
 ## Where data lives
@@ -368,6 +373,7 @@ Settings ▸ Shortcuts changes any of them; the changes are kept in `keybindings
 | Place | What |
 |---|---|
 | `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (the terminals' command history); `threads/` (the AI panel's list), `agent-threads/` (own agent conversations), `layouts/` (tabs per project), `recovery/` (unsaved editors after a crash), `checkpoints/` (for folders without git), `worktrees/`, `agents/` and `tools/` (installed agents, language servers and debug adapters), `task-output/`, `leitstand/` (the Software Factory's work orders, drafts and logs), `claude-accounts/` and `codex-accounts/` (further subscriptions), `companion/` (the iPhone connection) |
+| `~/Library/Application Support/Editor Extensions/` | installed extensions, shared with Tapa |
 | `~/Library/Caches/<id>/` | pasted images, shell integration scripts, the ACP registry; can be deleted. `remote/` holds the copies of remote workspaces, which Dango fetches again |
 | `~/Library/Logs/<id>/` | `app.log` (errors with their time, started anew at 1 MB, the previous one kept as `app.log.1`), `agent-traffic/` (recorded agent sessions, only while recording is on) and `dictation/` (dictation's log files) |
 | `~/Library/Application Support/Lowspeak` and `FluidAudio` | local dictation models, shared with Lowspeak |

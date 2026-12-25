@@ -7,13 +7,14 @@ use std::cell::{Cell, RefCell};
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
-    NSAccessibility, NSBezierPath, NSColor, NSCursor, NSEvent, NSFont, NSFontAttributeName,
-    NSForegroundColorAttributeName, NSStringDrawing, NSToolTipTag, NSView, NSViewToolTipOwner, NSWindowOrderingMode,
+    NSAccessibility, NSBezierPath, NSCursor, NSEvent, NSFont, NSFontAttributeName, NSForegroundColorAttributeName,
+    NSStringDrawing, NSToolTipTag, NSView, NSViewToolTipOwner, NSWindowOrderingMode,
 };
 use objc2_foundation::{NSDictionary, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 
 use crate::util::{constant, guarded, ns};
 use crate::view::EditorTextView;
+use ide_ui_common::paint;
 
 pub(crate) struct OverlayIvars {
     editor: Weak<EditorTextView>,
@@ -272,13 +273,10 @@ impl Overlay {
                 constant!(NSFontAttributeName),
                 constant!(NSForegroundColorAttributeName),
             ],
-            &[
-                NSFont::systemFontOfSize(size).into(),
-                NSColor::secondaryLabelColor().into(),
-            ],
+            &[NSFont::systemFontOfSize(size).into(), paint::text_muted().into()],
         );
         for (rect, _) in super::fold::placeholders(editor) {
-            NSColor::quaternaryLabelColor().setFill();
+            paint::faint_ground().setFill();
             NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(rect, 4.0, 4.0).fill();
             let dots = ns("…");
             // SAFETY: The attributes hold a font and a colour, as the method expects.
@@ -300,9 +298,7 @@ impl Overlay {
             if range.is_empty() {
                 continue;
             }
-            NSColor::selectedTextBackgroundColor()
-                .colorWithAlphaComponent(0.4)
-                .setFill();
+            paint::text_selection().colorWithAlphaComponent(0.4).setFill();
             for rect in super::multi::rects(editor, range.clone()) {
                 NSBezierPath::fillRect(rect);
             }

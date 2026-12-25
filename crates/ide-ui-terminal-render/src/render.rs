@@ -120,7 +120,7 @@ pub fn draw(ctx: &CGContext, fonts: &Fonts, theme: &Theme, screen: &Snapshot, ov
     if screen.images.0.is_empty() && screen.objects.0.is_empty() {
         return paint(&mut canvas, fonts, theme, screen, overlay, dirty);
     }
-    canvas.fill(screen.background, 1.0, dirty);
+    canvas.fill(screen.background, theme.ground, dirty);
     crate::images::draw_with_core_graphics(ctx, &fonts.metrics, screen, true);
     paint_over(&mut canvas, fonts, theme, screen, overlay, dirty);
     crate::images::draw_with_core_graphics(ctx, &fonts.metrics, screen, false);
@@ -130,7 +130,12 @@ pub fn draw(ctx: &CGContext, fonts: &Fonts, theme: &Theme, screen: &Snapshot, ov
 
 /// Draws `screen` in 3D into `ctx`, a flipped context in points: the frame as it shows flat, laid on the surface.
 fn draw_3d(ctx: &CGContext, (fonts, theme): (&Fonts, &Theme), screen: &Snapshot, overlay: &Overlay, dirty: CGRect) {
-    fill(ctx, screen.background, dirty);
+    CgCanvas {
+        ctx,
+        fonts,
+        batch: None,
+    }
+    .fill(screen.background, theme.ground, dirty);
     let m = fonts.metrics;
     let bounds = rect(
         0.0,
@@ -161,7 +166,7 @@ pub fn paint(
     overlay: &Overlay,
     dirty: CGRect,
 ) {
-    canvas.fill(screen.background, 1.0, dirty);
+    canvas.fill(screen.background, theme.ground, dirty);
     paint_over(canvas, fonts, theme, screen, overlay, dirty);
 }
 

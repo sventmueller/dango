@@ -1,5 +1,6 @@
 //! Asking the servers of an editor again for what they compute over the whole document.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use ide_lsp::Server;
@@ -9,12 +10,20 @@ use ide_ui_common::util::main_soon;
 use objc2::sel;
 
 use crate::editor::{Editor, state_of};
-use crate::servers::{CONTENT_MODIFIED, server_of, servers_of};
+use crate::servers::{CONTENT_MODIFIED, server_of, servers_of, views_of};
 use crate::state::State as LspState;
-use crate::{decorate, host, inlay, lens, outline};
+use crate::{decorate, host, inlay, lens, outline, project_symbols, status};
 
 /// How long typing must pause before semantic tokens and pulled diagnostics are asked for again.
 pub(crate) const REFRESH_DELAY: f64 = 0.4;
+
+/// The status bars of the editors of slot `id` in the window of `folder` follow it, and the symbol search there.
+pub(crate) fn refresh_slot(state: &LspState, folder: &Path, id: u64) {
+    for view in views_of(folder, id) {
+        status::refresh_in(state, &*view);
+    }
+    project_symbols::pump(state, folder);
+}
 
 /// Asks again, after a pause in typing, for what the server computes over the whole document.
 pub fn refresh(view: &dyn Editor) {
@@ -41,6 +50,13 @@ pub(crate) fn refresh_in(state: &LspState, view: &dyn Editor) {
             });
         });
     });
+}
+
+/// The main server of `view` is gone: what it computed over the whole document goes with it.
+pub(crate) fn withdraw(state: &LspState, view: &dyn Editor) {
+    decorate::set_tokens(view, Vec::new());
+    inlay::withdraw(&state.inlay_requests, view);
+    lens::clear(view);
 }
 
 /// Runs `step` for `view` on a later turn of the run loop while its text stays as it is, so that the questions after

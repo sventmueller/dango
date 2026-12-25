@@ -5,7 +5,7 @@
 use std::ops::Range;
 
 use objc2::runtime::{AnyObject, ProtocolObject};
-use objc2_app_kit::{NSColor, NSFontManager, NSFontTraitMask, NSTextInputClient, NSTextStorage};
+use objc2_app_kit::{NSFontManager, NSFontTraitMask, NSTextInputClient, NSTextStorage};
 use objc2_foundation::NSRange;
 use splat_markdown::highlight::{Style, changed_region, changed_region_in};
 use splat_markdown::incremental::{Parsed, parse_and_color, reparse_edit_and_color};
@@ -14,6 +14,7 @@ use splat_markdown::text::{Byte, Utf16Cursor, byte_at_u16_exact};
 use super::ComposeField;
 use crate::attrs::{Attribute, add_attribute};
 use crate::style;
+use ide_ui_common::paint;
 
 /// How the text changed since its colours were computed, in UTF-16 units as the text storage counts.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -210,7 +211,7 @@ impl ComposeField {
         let manager = NSFontManager::sharedFontManager(self.mtm);
         storage.beginEditing();
         add_attribute(storage, &Attribute::font(&body), whole);
-        add_attribute(storage, &Attribute::foreground(&NSColor::labelColor()), whole);
+        add_attribute(storage, &Attribute::foreground(&paint::text()), whole);
         for (at, look) in styled {
             if let Some(token) = look.token {
                 add_attribute(storage, &Attribute::foreground(&style::token_color(token)), at);

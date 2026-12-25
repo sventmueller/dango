@@ -9,6 +9,7 @@ use objc2_app_kit::{NSColor, NSFont, NSFontAttributeName, NSForegroundColorAttri
 use objc2_foundation::{NSAttributedString, NSDictionary, NSMutableAttributedString, NSString};
 
 use ide_ui_common::constant;
+use ide_ui_common::paint;
 use ide_ui_common::util::ns;
 
 /// How a piece of text looks.
@@ -214,9 +215,9 @@ fn attributes(font: &NSFont, color: &NSColor) -> Retained<NSDictionary<NSString,
 /// `markdown` as styled text at `size` points.
 pub(crate) fn attributed(markdown: &str, size: f64) -> Retained<NSAttributedString> {
     let result = NSMutableAttributedString::new();
-    let text = attributes(&NSFont::systemFontOfSize(size), &NSColor::labelColor());
-    let bold = attributes(&NSFont::boldSystemFontOfSize(size), &NSColor::labelColor());
-    let code = attributes(&crate::host::code_font(size - 0.5), &NSColor::labelColor());
+    let text = attributes(&NSFont::systemFontOfSize(size), &paint::text());
+    let bold = attributes(&NSFont::boldSystemFontOfSize(size), &paint::text());
+    let code = attributes(&crate::host::code_font(size - 0.5), &paint::text());
     for (piece, style) in pieces(markdown) {
         let attributes = match style {
             Style::Text => &text,

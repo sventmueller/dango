@@ -101,8 +101,8 @@ pub enum Event {
     CapabilitiesChanged,
     /// Results of this kind are out of date and should be asked for again.
     Refresh(Refresh),
-    /// A request of the server's own beyond the protocol, such as ESLint's `eslint/noLibrary`, already answered;
-    /// the app shows what it says.
+    /// A request or notification of the server's own beyond the protocol, such as ESLint's `eslint/noLibrary`,
+    /// already answered; the app shows what it says.
     Notice { method: String, params: serde_json::Value },
 }
 

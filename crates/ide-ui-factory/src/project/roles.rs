@@ -7,13 +7,14 @@ use std::cell::{Cell, OnceCell};
 
 use ide_factory::routing::RankEntry;
 use ide_factory::station::Role;
+use ide_ui_common::paint;
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{guarded, label, ns, set_action};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSColor, NSComboBox, NSControlSize, NSImage, NSMenu, NSScrollView, NSSegmentStyle,
+    NSAccessibility, NSButton, NSComboBox, NSControlSize, NSImage, NSMenu, NSScrollView, NSSegmentStyle,
     NSSegmentSwitchTracking, NSSegmentedControl, NSStackView, NSTableColumn, NSTableView, NSTextField, NSView,
 };
 use objc2_foundation::{NSArray, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
@@ -255,6 +256,7 @@ impl RolesEditor {
         scroll.setAutohidesScrollers(true);
         scroll.setBorderType(objc2_app_kit::NSBorderType::BezelBorder);
         scroll.setDocumentView(Some(&table));
+        ide_ui_common::ground::boxed(&scroll);
         ide_ui_common::util::fixed_size(&scroll, CONTENT, HEIGHT);
         (table, scroll)
     }
@@ -287,7 +289,7 @@ impl RolesEditor {
                 let words = format!("{}.  {}", index + 1, agent_name(&entry.agent));
                 let cell = label(mtm, &words);
                 if !takes(&entry, self.role()) {
-                    cell.setTextColor(Some(&NSColor::tertiaryLabelColor()));
+                    cell.setTextColor(Some(&paint::text_faint()));
                     cell.setToolTip(Some(&ns(&ranks::entry_words(&entry, self.role(), &catalog))));
                 }
                 Retained::into_super(Retained::into_super(cell))

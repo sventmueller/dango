@@ -1,6 +1,7 @@
 //! The format bar a window tab shows over a Markdown document (E195): over all its panes while it is not split, where
 //! they are the document and its preview; while it is, each pane shows its own below its bar.
 
+use ide_ui_common::ground::{self, Part};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::NSView;
@@ -33,6 +34,7 @@ pub(super) fn content_views(
         documents.topAnchor().constraintEqualToAnchor(&slot.bottomAnchor()),
         documents.bottomAnchor().constraintEqualToAnchor(&area.bottomAnchor()),
     ]);
+    ground::lay_above(&content, &documents, Part::Window);
     let format_bar = crate::window::markdown::FormatBar::new(mtm);
     slot.addSubview(&format_bar.view);
     pin_edges(&format_bar.view, &slot);

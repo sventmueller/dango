@@ -3,6 +3,7 @@
 use ide_document::line_diff::{LineHunk, Touched};
 use ide_document::{Anchor, Change, Revision, Text};
 use ide_git::FileDiff;
+use ide_ui_common::paint;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSPopover};
 use splat_i18n::t;
@@ -69,9 +70,9 @@ pub enum Mark {
 impl Mark {
     pub(crate) fn color(self) -> Retained<NSColor> {
         match self {
-            Mark::Added => NSColor::systemGreenColor(),
-            Mark::Modified => NSColor::systemBlueColor(),
-            Mark::RemovedAbove | Mark::RemovedBelow => NSColor::systemRedColor(),
+            Mark::Added => paint::green(),
+            Mark::Modified => paint::blue(),
+            Mark::RemovedAbove | Mark::RemovedBelow => paint::red(),
         }
     }
 

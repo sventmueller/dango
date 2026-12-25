@@ -85,8 +85,8 @@ fn every_program_has_the_keys_to_get_along_and_none_twice() {
     }
     assert_eq!(keys_for(Program::Agent).first(), Some(&BarKey::NewLine));
     assert!(
-        AWAY.iter().all(|key| key.named().is_some()),
-        "they work over iCloud too"
+        AWAY.contains(&BarKey::Interrupt),
+        "a program can be stopped without the keyboard"
     );
 }
 

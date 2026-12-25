@@ -13,9 +13,23 @@ use crate::servers::next_id;
 struct Deaf;
 
 impl Follow for Deaf {
+    fn loading(&self, _extension: ide_extensions::ExtensionId, _server: String, _status: ide_extension_host::Status) {}
+
+    fn asked(&self, _request: ide_extension_host::Request) {}
+
+    fn taught(
+        &self,
+        _folder: PathBuf,
+        _server: std::sync::Arc<ide_lsp::PackagedServer>,
+        _extra: Option<crate::held::packaged::Extra>,
+    ) {
+    }
+
+    fn stopped(&self, _extension: ide_extensions::ExtensionId) {}
+
     fn reported(&self, _folder: PathBuf, _id: u64, _event: ide_lsp::Event) {}
 
-    fn found(&self, _folder: &Path, _id: u64, _found: Result<ide_lsp::ServerConfig, ide_lsp::NotFound>) {}
+    fn found(&self, _folder: &Path, _id: u64, _found: Result<ide_lsp::ServerConfig, crate::held::servers::Absent>) {}
 }
 
 fn planned(language: Language, root: &str) -> Planned {
@@ -173,7 +187,7 @@ fn pumping_forgets_slots_that_are_gone_or_done_starting() {
 fn a_slot_is_starting_until_it_runs_or_gives_up() {
     assert!(starting(&State::Finding(Cancel::new())));
     assert!(!starting(&State::Failed("x".into())));
-    assert!(!starting(&State::Installing(ide_lsp::Cancel::new(), "1 %".into())));
+    assert!(!starting(&State::Installing(ide_lsp::VTSLS)));
     let missing = ide_lsp::NotFound {
         language: Language::Go,
         program: "gopls".into(),

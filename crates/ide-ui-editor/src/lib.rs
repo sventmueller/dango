@@ -21,6 +21,8 @@
 //! 6. `opening`, `excerpt`, `settings_change` and `api`: what makes editors and what the app calls.
 
 mod actions;
+#[cfg(feature = "syntax")]
+mod answers;
 mod api;
 #[cfg(feature = "blame")]
 mod blame;
@@ -69,6 +71,7 @@ pub mod keys;
 mod late;
 #[cfg(feature = "lsp")]
 mod lenses;
+mod line_colours;
 #[cfg(feature = "lsp")]
 mod line_diagnostics;
 #[cfg(not(feature = "lsp"))]
@@ -95,6 +98,8 @@ mod on_disk;
 mod opening;
 mod output;
 mod overlay;
+#[cfg(feature = "syntax")]
+mod package_colours;
 mod permalink;
 mod place;
 #[cfg(feature = "prediction")]

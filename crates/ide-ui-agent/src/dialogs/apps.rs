@@ -11,6 +11,7 @@ use super::{Open, answer, rows};
 use crate::dialog::listing::Item;
 use crate::tab::AgentTab;
 use ide_core::explain::Explained;
+use ide_ui_common::paint;
 
 pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
     if !super::needs_session(tab, open, backend) {
@@ -62,8 +63,8 @@ fn row(mtm: MainThreadMarker, app: &App) -> Retained<NSView> {
 /// The colour of `app`'s dot and its state in words.
 fn look(app: &App) -> (Retained<NSColor>, &'static str) {
     match (app.reachable, app.enabled) {
-        (false, _) => (NSColor::tertiaryLabelColor(), t("Nicht verbunden")),
-        (true, true) => (NSColor::systemGreenColor(), t("Verbunden")),
-        (true, false) => (NSColor::secondaryLabelColor(), t("Ausgeschaltet")),
+        (false, _) => (paint::text_faint(), t("Nicht verbunden")),
+        (true, true) => (paint::green(), t("Verbunden")),
+        (true, false) => (paint::text_muted(), t("Ausgeschaltet")),
     }
 }

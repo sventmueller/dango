@@ -1,29 +1,32 @@
 //! Completion: a list below the cursor that typing filters, while the editor keeps the keyboard; a cursor moved
-//! elsewhere closes it. Return, Tab or a click inserts the chosen item with its extra edits, such as an import, as one
-//! undoable step; a snippet's tab stops are then visited with Tab.
+//! elsewhere closes it. The servers' items come first, then the snippets (E544), but for one typed exactly. Return, Tab
+//! or a click inserts the chosen item with its extra edits, such as an import, as one undoable step; a snippet's tab
+//! stops are then visited with Tab.
 
 use std::ops::Range;
 
 use ide_document::Change;
-use ide_lsp::Completions;
 use ide_lsp::lsp_types::{CompletionContext, CompletionItem, CompletionTriggerKind};
 use ide_lsp::offsets as text;
+use ide_snippets::syntax::Snippet;
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, msg_send, sel};
 use objc2_app_kit::{
-    NSBackingStoreType, NSColor, NSFont, NSLineBreakMode, NSPanel, NSScrollView, NSTableColumn, NSTableView,
-    NSTableViewStyle, NSTextView, NSView, NSWindowOrderingMode, NSWindowStyleMask,
+    NSBackingStoreType, NSFont, NSLineBreakMode, NSPanel, NSScrollView, NSTableColumn, NSTableView, NSTableViewStyle,
+    NSTextView, NSView, NSWindowOrderingMode, NSWindowStyleMask,
 };
 use objc2_foundation::{NSIndexSet, NSPoint, NSRect, NSSize};
 
 use crate::LspState;
 use crate::editor::{Editor, state_of};
-use crate::held::completion::{Completion, CompletionList, ListIvars, Session};
+use crate::held::completion::{Answer, Completion, CompletionList, ListIvars, Origin, Session};
 use crate::held::marks::follow;
 use crate::host as editor;
-use crate::servers::{server_by_id, server_of, servers_of};
+use crate::servers::{server_by_id, servers_of};
+use crate::snippets;
 use crate::state::ViewState;
+use ide_ui_common::paint;
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{activate, label, main_soon, ns};
 
@@ -70,9 +73,20 @@ fn word_start(view: &dyn Editor, at: usize) -> usize {
     start
 }
 
-/// Asks the server for completions at the cursor, as the menu command and trigger characters do.
-pub(crate) fn complete(state: &LspState, view: &dyn Editor) {
-    request(state, view, None);
+/// Asks the servers and the snippets for completions at the cursor, as the menu command does; whether the list shows or
+/// may still come.
+pub(crate) fn complete(state: &LspState, view: &dyn Editor) -> bool {
+    request(state, view, Ask::Invoked) || open_for(&state.completion, view).is_some()
+}
+
+/// Why completions are asked for.
+enum Ask {
+    /// The user asked.
+    Invoked,
+    /// A server wants to be asked again after the open list was typed on.
+    Again,
+    /// A character was typed that some servers registered.
+    Trigger(String),
 }
 
 /// The servers, by slot, that a request with `trigger` goes to: all for an invoked completion, else those that
@@ -85,8 +99,15 @@ fn addressed(trigger: Option<&str>, servers: &[(u64, Vec<String>)]) -> Vec<u64> 
         .collect()
 }
 
-/// Asks the servers of `view` that `trigger` addresses for completions at the cursor; the list shows their answers.
-fn request(state: &LspState, view: &dyn Editor, trigger: Option<String>) {
+/// Asks the servers of `view` that `ask` addresses for completions at the cursor, and for the user the snippets; the
+/// list shows their answers. Whether one may still come.
+fn request(state: &LspState, view: &dyn Editor, ask: Ask) -> bool {
+    let invoked = matches!(ask, Ask::Invoked) && view.isEditable();
+    let again = matches!(ask, Ask::Again);
+    let trigger = match ask {
+        Ask::Trigger(character) => Some(character),
+        Ask::Invoked | Ask::Again => None,
+    };
     let all = servers_of(state, view);
     let registered: Vec<(u64, Vec<String>)> = all
         .iter()
@@ -101,17 +122,22 @@ fn request(state: &LspState, view: &dyn Editor, trigger: Option<String>) {
         .collect();
     let wanted = addressed(trigger.as_deref(), &registered);
     let servers: Vec<_> = all.into_iter().filter(|(id, _, _)| wanted.contains(id)).collect();
-    if servers.is_empty() {
-        return;
+    if servers.is_empty() && !invoked {
+        return false;
     }
-    let cursor = view.selectedRange().location;
-    let Some(position) = text::position(view.document().text(), cursor) else {
-        return;
+    let selection = view.selectedRange();
+    let Some(position) = text::position(view.document().text(), selection.location) else {
+        return false;
     };
     let shared = list(&state.completion, view.mtm());
     let asked = shared.ivars().asked.get() + 1;
     shared.ivars().asked.set(asked);
+    shared.ivars().keeps_snippets.set(again);
+    if invoked {
+        *shared.ivars().selected.borrow_mut() = view.string().substringWithRange(selection).to_string();
+    }
     let serial = view.lsp().borrow().serial;
+    let pending = !servers.is_empty();
     let context = CompletionContext {
         trigger_kind: if trigger.is_some() {
             CompletionTriggerKind::TRIGGER_CHARACTER
@@ -127,18 +153,29 @@ fn request(state: &LspState, view: &dyn Editor, trigger: Option<String>) {
                 let Some(view) = editor::find_editor(serial) else {
                     return;
                 };
-                list(&state_of(&*view).completion, view.mtm()).show_from(&*view, origin, asked, completions);
+                let answer = Answer::of_server(&Origin::Server(origin), completions);
+                list(&state_of(&*view).completion, view.mtm()).show_from(&*view, asked, answer);
             });
         });
     }
+    if !invoked {
+        return pending;
+    }
+    let read = snippets::ask(state, view, move |templates| {
+        if let Some(view) = editor::find_editor(serial) {
+            let answer = snippets::answer(&templates);
+            list(&state_of(&*view).completion, view.mtm()).show_from(&*view, asked, answer);
+        }
+    });
+    pending || (read && shared.ivars().filled.get() != asked)
 }
 
 /// The user typed `typed` into `view`: the list filters or closes, a trigger character asks anew.
 pub(crate) fn typed(state: &LspState, view: &dyn Editor, typed: &str) {
     if let Some(list) = open_for(&state.completion, view) {
-        if typed.chars().all(is_word) {
+        if typed.chars().all(is_word) || list.goes_on(view, typed) {
             if list.ivars().incomplete.get() {
-                request(state, view, None);
+                request(state, view, Ask::Again);
             } else {
                 list.refilter();
             }
@@ -165,7 +202,7 @@ pub(crate) fn typed(state: &LspState, view: &dyn Editor, typed: &str) {
         .substringWithRange(objc2_foundation::NSRange::new(from, cursor - from))
         .to_string();
     if let Some(trigger) = triggers.find(|t| before.ends_with(t.as_str())) {
-        request(state, view, Some(trigger.clone()));
+        request(state, view, Ask::Trigger(trigger.clone()));
     }
 }
 
@@ -214,7 +251,7 @@ pub(crate) fn after_command(completion: &Completion, view: &dyn Editor, command:
 pub(crate) fn moved(completion: &Completion, view: &dyn Editor) {
     if let Some(list) = open_for(completion, view) {
         let range = view.selectedRange();
-        if range.length > 0 || range.location != list.ivars().followed.get() {
+        if (range.location, range.length) != list.ivars().followed.get() {
             list.close();
         }
     }
@@ -230,8 +267,8 @@ pub(crate) fn dismiss_for(completion: &Completion, view: &dyn Editor) {
 /// Keeps the tab stops of a snippet on their text while it is edited.
 pub(crate) fn shift(state: &mut ViewState, change: &Change) {
     if let Some(session) = &mut state.snippet {
-        for stop in &mut session.stops {
-            follow(stop, change);
+        for place in session.stops.iter_mut().flatten() {
+            follow(place, change);
         }
     }
 }
@@ -253,7 +290,7 @@ fn next_stop(view: &dyn Editor) -> bool {
         }
         stop
     };
-    view.setSelectedRange(objc2_foundation::NSRange::new(stop.start, stop.end - stop.start));
+    view.select_places(stop);
     true
 }
 
@@ -262,48 +299,59 @@ impl CompletionList {
         editor::find_editor(self.ivars().view.get()?)
     }
 
-    /// Takes the answer of the server of slot `origin` to request `asked`, unless a later request or closing the list
-    /// replaced it: the first answer of a request puts its items in place, later ones join them.
-    fn show_from(&self, view: &dyn Editor, origin: u64, asked: u64, completions: Completions) {
+    /// Takes a source's `answer` to request `asked`, unless a later request or closing the list replaced it: the first
+    /// answer of a request puts its items in place, later ones join them.
+    fn show_from(&self, view: &dyn Editor, asked: u64, answer: Answer) {
         if self.ivars().asked.get() != asked {
             return;
         }
         if self.ivars().filled.get() == asked && self.view().is_some() {
-            let count = completions.items.len();
-            self.ivars().items.borrow_mut().extend(completions.items);
-            self.ivars()
-                .origins
-                .borrow_mut()
-                .extend(std::iter::repeat_n(origin, count));
-            if completions.incomplete {
+            // The snippets came first and know no range, so the servers' first items say where the word starts.
+            if !answer.items.is_empty() && self.ivars().origins.borrow().iter().all(Origin::is_snippet) {
+                self.begin(start_of(view, &answer.items));
+            }
+            let chosen = self.chosen();
+            self.ivars().items.borrow_mut().extend(answer.items);
+            self.ivars().origins.borrow_mut().extend(answer.origins);
+            if answer.incomplete {
                 self.ivars().incomplete.set(true);
             }
             self.refilter();
+            if let Some(index) = chosen {
+                self.select(index);
+            }
             return;
         }
         self.ivars().filled.set(asked);
-        self.show(view, Some(origin), completions);
+        self.show(view, answer);
     }
 
-    /// Puts `completions` of the server of slot `origin`, or of the file's main server, in place of the list.
-    fn show(&self, view: &dyn Editor, origin: Option<u64>, completions: Completions) {
-        let cursor = view.selectedRange().location;
-        let start = completions
-            .items
-            .iter()
-            .find_map(ide_lsp::insert_range)
-            .map(|range| text::offset(view.document().text(), range.start))
-            .filter(|start| *start <= cursor)
-            .unwrap_or_else(|| word_start(view, cursor));
-        self.ivars().view.set(Some(view.serial()));
-        *self.ivars().origins.borrow_mut() =
-            origin.map_or_else(Vec::new, |origin| vec![origin; completions.items.len()]);
-        *self.ivars().items.borrow_mut() = completions.items;
-        self.ivars().keys.borrow_mut().clear();
-        *self.ivars().matched.borrow_mut() = (String::new(), 0, vec![]);
-        self.ivars().resolved.borrow_mut().clear();
+    /// Takes the word being completed to start at the UTF-16 offset `start`, which every item is filtered by anew.
+    fn begin(&self, start: usize) {
         self.ivars().start.set(start);
-        self.ivars().incomplete.set(completions.incomplete);
+        *self.ivars().matched.borrow_mut() = (String::new(), 0, vec![]);
+    }
+
+    /// Puts `answer` in place of the list, or of the servers' items in it while `keeps_snippets`.
+    fn show(&self, view: &dyn Editor, mut answer: Answer) {
+        let start = start_of(view, &answer.items);
+        self.ivars().view.set(Some(view.serial()));
+        let mut items = self.ivars().items.borrow_mut();
+        let mut origins = self.ivars().origins.borrow_mut();
+        if self.ivars().keeps_snippets.take() {
+            let old = items.drain(..).zip(origins.drain(..));
+            for (item, origin) in old.filter(|(_, origin)| origin.is_snippet()) {
+                answer.items.push(item);
+                answer.origins.push(origin);
+            }
+        }
+        *items = answer.items;
+        *origins = answer.origins;
+        drop((items, origins));
+        self.ivars().keys.borrow_mut().clear();
+        self.ivars().resolved.borrow_mut().clear();
+        self.begin(start);
+        self.ivars().incomplete.set(answer.incomplete);
         if self.ivars().panel.borrow().is_none() {
             self.build(view.mtm());
         }
@@ -314,8 +362,9 @@ impl CompletionList {
     fn refilter(&self) {
         let Some(view) = self.view() else { return };
         let start = self.ivars().start.get();
-        let cursor = view.selectedRange().location;
-        self.ivars().followed.set(cursor);
+        let selection = view.selectedRange();
+        let cursor = selection.location;
+        self.ivars().followed.set((cursor, selection.length));
         if cursor < start {
             self.close();
             return;
@@ -325,7 +374,10 @@ impl CompletionList {
             .substringWithRange(objc2_foundation::NSRange::new(start, cursor - start))
             .to_string()
             .to_lowercase();
+        let before = snippets::before(&*view);
         let items = self.ivars().items.borrow();
+        let origins = self.ivars().origins.borrow();
+        let is_snippet = |index: usize| origins.get(index).is_some_and(Origin::is_snippet);
         let mut keys = self.ivars().keys.borrow_mut();
         let known = keys.len();
         keys.extend(
@@ -343,14 +395,16 @@ impl CompletionList {
             .into_iter()
             .filter_map(|index| {
                 let (item, key) = (&items[index], &keys[index]);
-                let rank = if key.starts_with(&typed) {
-                    0
+                let place = if is_snippet(index) {
+                    snippets::place(&before, &item.label)?
+                } else if key.starts_with(&typed) {
+                    snippets::SERVER_START
                 } else if subsequence(&typed, key) {
-                    1
+                    snippets::SERVER_LETTERS
                 } else {
                     return None;
                 };
-                Some((rank, item.sort_text.as_deref().unwrap_or(&item.label), index))
+                Some((place, item.sort_text.as_deref().unwrap_or(&item.label), index))
             })
             .collect();
         let mut hits: Vec<usize> = ranked.iter().map(|(_, _, index)| *index).collect();
@@ -358,8 +412,19 @@ impl CompletionList {
         *matched = (typed, items.len(), hits);
         drop((matched, keys));
         ranked.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
-        let shown: Vec<usize> = ranked.into_iter().take(MOST).map(|(_, _, index)| index).collect();
-        drop(items);
+        // A server's many items leave room for the snippets below them.
+        let mut room = [MOST; 2];
+        let shown: Vec<usize> = ranked
+            .into_iter()
+            .map(|(_, _, index)| index)
+            .filter(|index| {
+                let left = &mut room[usize::from(is_snippet(*index))];
+                let fits = *left > 0;
+                *left = left.saturating_sub(1);
+                fits
+            })
+            .collect();
+        drop((items, origins));
         let empty = shown.is_empty();
         *self.ivars().shown.borrow_mut() = shown;
         if empty {
@@ -385,7 +450,7 @@ impl CompletionList {
         // SAFETY: Switching it off keeps AppKit from releasing the panel behind Rust's back; the ivars own it.
         unsafe { panel.setReleasedWhenClosed(false) };
         panel.setHasShadow(true);
-        panel.setBackgroundColor(Some(&NSColor::windowBackgroundColor()));
+        panel.setBackgroundColor(Some(&paint::window()));
         let table = NSTableView::new(mtm);
         let column = NSTableColumn::initWithIdentifier(NSTableColumn::alloc(mtm), &ns("item"));
         column.setWidth(WIDTH);
@@ -395,6 +460,7 @@ impl CompletionList {
         table.setRowHeight(ROW);
         table.setIntercellSpacing(NSSize::new(0.0, 0.0));
         table.setRefusesFirstResponder(true);
+        table.setBackgroundColor(&paint::raised());
         let rows = TableRows::new(
             |me: &Self, _| me.ivars().shown.borrow().len(),
             |me, _, _, row| {
@@ -470,6 +536,30 @@ impl CompletionList {
         self.ivars().shown.borrow().get(usize::try_from(row).ok()?).copied()
     }
 
+    /// The item the user went to, not the one first in the list, as an index into the items.
+    fn chosen(&self) -> Option<usize> {
+        let row = self.ivars().table.borrow().as_ref()?.selectedRow();
+        let shows = self.ivars().panel.borrow().as_ref().is_some_and(|p| p.isVisible());
+        (shows && row > 0).then(|| self.selected()).flatten()
+    }
+
+    /// Selects the item `index` if it is shown.
+    fn select(&self, index: usize) {
+        let row = self.ivars().shown.borrow().iter().position(|shown| *shown == index);
+        if let (Some(row), Some(table)) = (row, self.ivars().table.borrow().clone()) {
+            table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(row), false);
+            table.scrollRowToVisible(isize::try_from(row).unwrap_or(0));
+        }
+    }
+
+    /// Whether `typed`, which is no part of a word, goes on typing the prefix of a snippet in the list.
+    fn goes_on(&self, view: &dyn Editor, typed: &str) -> bool {
+        let before = snippets::before(view);
+        let (items, origins) = (self.ivars().items.borrow(), self.ivars().origins.borrow());
+        let mut rows = items.iter().zip(origins.iter());
+        rows.any(|(item, origin)| origin.is_snippet() && snippets::goes_on(&before, typed, &item.label))
+    }
+
     /// Asks the server for the details of the selected item, such as the import it needs.
     fn resolve_selected(&self) {
         let (Some(index), Some(view)) = (self.selected(), self.view()) else {
@@ -478,11 +568,11 @@ impl CompletionList {
         if self.ivars().resolved.borrow().contains_key(&index) {
             return;
         }
-        let origin = self.ivars().origins.borrow().get(index).copied();
+        let origin = self.ivars().origins.borrow().get(index).cloned();
         let state = state_of(&*view);
         let found = match origin {
-            Some(origin) => server_by_id(&state, &*view, origin),
-            None => server_of(&state, &*view),
+            Some(Origin::Server(id)) => server_by_id(&state, &*view, id),
+            Some(Origin::Snippet(_)) | None => return,
         };
         let Some((server, uri)) = found else { return };
         let Some(item) = self.ivars().items.borrow().get(index).cloned() else {
@@ -519,10 +609,17 @@ impl CompletionList {
             .get(&index)
             .cloned()
             .or_else(|| self.ivars().items.borrow().get(index).cloned());
+        let origin = self.ivars().origins.borrow().get(index).cloned();
         let start = self.ivars().start.get();
         self.close();
         if let Some(item) = item {
-            insert(&*view, &item, start);
+            if let Some(Origin::Snippet(template)) = origin {
+                let (range, snippet) =
+                    snippets::insertion(&*view, &template, &item.label, &self.ivars().selected.borrow());
+                put(&*view, range, &snippet, vec![]);
+            } else {
+                insert(&*view, &item, start);
+            }
             crate::signature::completed(&state_of(&*view), &*view);
         }
     }
@@ -556,8 +653,18 @@ fn utf16_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// Inserts `item` over the word from `start` to the cursor, with its extra edits, as one undoable step, and selects
-/// the snippet's first tab stop.
+/// Where the word that `items` complete at the cursor of `view` starts: as a server says, else as the editor sees it.
+fn start_of(view: &dyn Editor, items: &[CompletionItem]) -> usize {
+    let cursor = view.selectedRange().location;
+    items
+        .iter()
+        .find_map(ide_lsp::insert_range)
+        .map(|range| text::offset(view.document().text(), range.start))
+        .filter(|start| *start <= cursor)
+        .unwrap_or_else(|| word_start(view, cursor))
+}
+
+/// Inserts `item` over the word from `start` to the cursor with its extra edits.
 fn insert(view: &dyn Editor, item: &CompletionItem, start: usize) {
     let insertion = ide_lsp::insertion(item);
     let cursor = view.selectedRange().location;
@@ -566,33 +673,44 @@ fn insert(view: &dyn Editor, item: &CompletionItem, start: usize) {
         .map(|range| text::offset(view.document().text(), range.start))
         .unwrap_or(start)
         .min(cursor);
-    let mut edits = vec![(main_start..cursor, insertion.snippet.text.clone())];
     let extra = crate::edits::ranges(view, item.additional_text_edits.as_deref().unwrap_or_default());
+    put(view, main_start..cursor, &insertion.snippet, extra);
+}
+
+/// Puts `snippet` in place of the UTF-16 range `main`, with the edits `extra` elsewhere, as one undoable step, and
+/// selects its first tab stop.
+fn put(view: &dyn Editor, main: Range<usize>, snippet: &Snippet, extra: Vec<(Range<usize>, String)>) {
+    let mut edits = vec![(main.clone(), snippet.text.clone())];
     let shift: isize = extra
         .iter()
-        .filter(|(range, _)| range.end <= main_start)
+        .filter(|(range, _)| range.end <= main.start)
         .map(|(range, text)| isize::try_from(utf16_len(text)).unwrap_or(0) - isize::try_from(range.len()).unwrap_or(0))
         .sum();
     edits.extend(
         extra
             .into_iter()
-            .filter(|(range, _)| range.end <= main_start || range.start >= cursor),
+            .filter(|(range, _)| range.end <= main.start || range.start >= main.end),
     );
     crate::edits::apply_text_edits(view, edits);
-    let base = main_start.saturating_add_signed(shift);
+    let base = main.start.saturating_add_signed(shift);
     let base = u32::try_from(base).unwrap_or(u32::MAX);
-    let mut stops: Vec<Range<usize>> = insertion
-        .snippet
+    let place = |at: u32| usize::try_from(base.saturating_add(at)).unwrap_or(0);
+    let mut stops: Vec<Vec<Range<usize>>> = snippet
         .tabstops
         .iter()
-        .filter_map(|stop| stop.spans.first())
-        .map(|span| usize::try_from(base + span.start).unwrap_or(0)..usize::try_from(base + span.end).unwrap_or(0))
+        .filter(|stop| !stop.spans.is_empty())
+        .map(|stop| {
+            stop.spans
+                .iter()
+                .map(|span| place(span.start)..place(span.end))
+                .collect()
+        })
         .collect();
     if stops.is_empty() {
         return;
     }
     let first = stops.remove(0);
-    view.setSelectedRange(objc2_foundation::NSRange::new(first.start, first.end - first.start));
+    view.select_places(first);
     view.lsp().borrow_mut().snippet = (!stops.is_empty()).then_some(Session { stops });
 }
 
@@ -608,7 +726,7 @@ fn row_view(mtm: MainThreadMarker, item: &CompletionItem) -> Retained<NSView> {
         .unwrap_or_default();
     let detail = label(mtm, detail_text.lines().next().unwrap_or_default());
     detail.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::SMALL)));
-    detail.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    detail.setTextColor(Some(&paint::text_muted()));
     detail.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     let cell = NSView::new(mtm);
     for field in [&name, &detail] {

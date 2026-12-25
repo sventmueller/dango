@@ -1,0 +1,41 @@
+[package]
+name = "ide-extension-service"
+version.workspace = true
+description = "The sandboxed service that runs the code and grammars of extensions with Wasmtime (E548); the only program that contains it"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "ide-extension-service"
+path = "src/main.rs"
+
+# Never in the workspace-hack, and in no other program: the app and the tests build without this crate's features, since
+# `tree-sitter/wasm` would bring Wasmtime into both.
+[dependencies]
+ide-core.workspace = true
+ide-extension-wire.workspace = true
+# One release with what tree-sitter's `wasm` asks for: tree-sitter decides the major version, and a security fix within
+# it is `cargo update -p wasmtime --precise`, with these two pins raised (R206).
+wasmtime = { version = "=48.0.11", default-features = false, features = ["cache", "component-model", "cranelift", "runtime", "std"] }
+wasmtime-wasi = { version = "=48.0.11", default-features = false, features = ["p2"] }
+tree-sitter = { version = "0.27.3", features = ["wasm"] }
+streaming-iterator = "0.1.9"
+async-trait = "0.1"
+bytes = "1"
+memchr.workspace = true
+wasmparser = { version = "0.254.1", default-features = false, features = ["std", "component-model"] }
+
+[dev-dependencies]
+ide-core = { path = "../ide-core", features = ["testing"] }
+ide-document.workspace = true
+ide-extension-host.workspace = true
+ide-extensions = { workspace = true, features = ["languages"] }
+ide-net.workspace = true
+ide-process.workspace = true
+serde_json.workspace = true
+wasmtime = { version = "=48.0.11", default-features = false, features = ["wat"] }

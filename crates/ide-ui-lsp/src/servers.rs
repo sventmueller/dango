@@ -1,11 +1,12 @@
 //! Finding the servers of a window and of an editor.
 
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use ide_lsp::Server;
 use ide_lsp::lsp_types::Uri;
+use ide_lsp::{Language, Server};
 
 use crate::editor::Editor;
 use crate::held::servers::{Slot, State, Workspace};
@@ -70,19 +71,58 @@ pub(crate) fn serves(folder: &Path) -> bool {
     host::is_trusted(folder) || host::copy_of(folder).is_some()
 }
 
-/// The slot `view` belongs to and the running server in it.
+/// The running main server of `view`; for a package's language the first that runs of its servers, which complete each
+/// other.
 pub(crate) fn server_of(state: &LspState, view: &dyn Editor) -> Option<(Server, Uri)> {
-    let root = view.project_root()?;
-    let (id, uri) = {
-        let view_state = view.lsp().borrow();
-        (view_state.slot?, view_state.uri.clone()?)
+    main_servers(state, view).into_iter().next()
+}
+
+/// The servers that answer for `view` as its main one, in the order they are asked: one, or for a package's language all
+/// it brings that run.
+pub(crate) fn main_servers(state: &LspState, view: &dyn Editor) -> Vec<(Server, Uri)> {
+    let Some(root) = view.project_root() else {
+        return Vec::new();
     };
-    let slot = slot(state, &root, id)?;
-    let running = slot.state.borrow();
-    match &*running {
-        State::Running(server) => Some((server.clone(), uri)),
-        _ => None,
+    let main = view.lsp().borrow().slot;
+    let packaged = main
+        .and_then(|id| slot(state, &root, id))
+        .is_some_and(|slot| matches!(slot.language, Language::Packaged(_)));
+    let answers = |id: u64| {
+        main == Some(id) || (packaged && slot(state, &root, id).is_some_and(|slot| !slot.language.is_companion()))
+    };
+    servers_of(state, view)
+        .into_iter()
+        .filter(|(id, _, _)| answers(*id))
+        .map(|(_, server, uri)| (server, uri))
+        .collect()
+}
+
+/// The main servers of `view` to ask one after the other until one has an answer: those that offer `capability` or
+/// registered `method`, else the first alone, which then says that it does not.
+pub(crate) fn servers_in_turn(
+    state: &LspState,
+    view: &dyn Editor,
+    capability: &str,
+    method: &str,
+) -> VecDeque<(Server, Uri)> {
+    let servers = main_servers(state, view);
+    let (mut offering, others): (VecDeque<_>, VecDeque<_>) = servers
+        .into_iter()
+        .partition(|(server, _)| server.offers(capability, method));
+    if offering.is_empty() {
+        offering.extend(others.into_iter().next());
     }
+    offering
+}
+
+/// The first of the main servers of `view` that offers `capability` or registered `method`, else the first.
+pub(crate) fn server_offering(
+    state: &LspState,
+    view: &dyn Editor,
+    capability: &str,
+    method: &str,
+) -> Option<(Server, Uri)> {
+    servers_in_turn(state, view, capability, method).pop_front()
 }
 
 /// The running servers of `view`, the main one first, each with its slot's id (E140).

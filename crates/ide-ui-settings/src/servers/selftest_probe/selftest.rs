@@ -6,14 +6,11 @@ use ide_ui_common::util::ns;
 
 /// The rows the table of the user's servers or of the built-in languages shows, and how many it counts.
 pub(crate) fn rows(owner: &ServersSettings, custom: bool) -> (Vec<Vec<String>>, isize) {
-    let shown = owner.ivars().views.get().map_or(0, |views| {
-        if custom {
-            views.custom.numberOfRows()
-        } else {
-            views.built_in.numberOfRows()
-        }
-    });
-    (owner.rows(custom), shown)
+    if !custom {
+        return crate::languages::selftest::rows(owner.languages());
+    }
+    let shown = owner.ivars().views.get().map_or(0, |views| views.custom.numberOfRows());
+    (owner.rows(), shown)
 }
 
 /// Selects `row` of the user's servers and clicks the remove button.

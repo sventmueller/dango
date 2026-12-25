@@ -1,4 +1,9 @@
-//! The outline of a document: its functions, methods, types and constants, each with its range and where its name is.
+//! The outline of a document: its functions, methods, types and constants, or its headings and tables, each with its
+//! range and where its name is.
+
+mod compiled;
+mod marked;
+mod scripted;
 
 use std::ops::Range;
 
@@ -26,6 +31,8 @@ pub enum Kind {
     Module,
     /// A constant or a static.
     Const,
+    /// A part of a text below a heading.
+    Section,
 }
 
 impl Kind {
@@ -55,15 +62,28 @@ pub struct Symbol {
     pub depth: usize,
 }
 
+/// How deep nodes are looked into: a worker's stack holds as many frames of [`visit`], and no code nests as deep.
+const DEEPEST: usize = 500;
+
 /// The symbols of `tree`, a parse of `text` in `grammar`, each after the one it is inside.
 pub(crate) fn outline(grammar: Grammar, tree: &Tree, text: &Text) -> Vec<Symbol> {
     let mut out = Vec::new();
-    visit(grammar, text, tree.root_node(), &mut Vec::new(), &mut out);
+    if has_symbols(grammar) {
+        visit(grammar, text, tree.root_node(), &mut Vec::new(), &mut out, DEEPEST);
+    }
     out
 }
 
-/// Adds the symbols of `node` and below to `out`; `around` holds the kinds of the symbols it is inside.
-fn visit(grammar: Grammar, text: &Text, node: Node<'_>, around: &mut Vec<Kind>, out: &mut Vec<Symbol>) {
+/// Whether [`classify`] finds symbols in `grammar` at all.
+fn has_symbols(grammar: Grammar) -> bool {
+    !matches!(
+        grammar,
+        Grammar::Json | Grammar::Css | Grammar::Scss | Grammar::Html | Grammar::MarkdownInline | Grammar::Yaml
+    )
+}
+
+/// Adds the symbols of `node` and `levels` below it to `out`; `around` holds the kinds of the symbols it is inside.
+fn visit(grammar: Grammar, text: &Text, node: Node<'_>, around: &mut Vec<Kind>, out: &mut Vec<Symbol>, levels: usize) {
     let found = classify(grammar, text, node, around.last().copied());
     for (kind, name, head) in &found {
         out.push(Symbol {
@@ -80,9 +100,11 @@ fn visit(grammar: Grammar, text: &Text, node: Node<'_>, around: &mut Vec<Kind>, 
     if let Some(kind) = entered {
         around.push(kind);
     }
-    let mut cursor = node.walk();
-    for child in node.named_children(&mut cursor) {
-        visit(grammar, text, child, around, out);
+    if let Some(levels) = levels.checked_sub(1) {
+        let mut cursor = node.walk();
+        for child in node.named_children(&mut cursor) {
+            visit(grammar, text, child, around, out, levels);
+        }
     }
     if entered.is_some() {
         around.pop();
@@ -101,7 +123,22 @@ fn classify(grammar: Grammar, text: &Text, node: Node<'_>, parent: Option<Kind>)
         Grammar::Go => go(text, node),
         Grammar::TypeScript | Grammar::Tsx | Grammar::JavaScript => script(text, node, function, parent.is_none()),
         Grammar::Python => python(text, node, function, parent.is_none()).into_iter().collect(),
-        Grammar::Json => Vec::new(),
+        Grammar::C | Grammar::Cpp => compiled::c(text, node, function).into_iter().collect(),
+        Grammar::ObjectiveC => compiled::objective_c(text, node).into_iter().collect(),
+        Grammar::CSharp => compiled::csharp(text, node).into_iter().collect(),
+        Grammar::Swift => compiled::swift(text, node, function, parent.is_none())
+            .into_iter()
+            .collect(),
+        Grammar::Java => compiled::java(text, node).into_iter().collect(),
+        Grammar::Php => scripted::php(text, node).into_iter().collect(),
+        Grammar::Ruby => scripted::ruby(text, node, function).into_iter().collect(),
+        Grammar::Lua => scripted::lua(text, node).into_iter().collect(),
+        Grammar::Shell => scripted::shell(text, node).into_iter().collect(),
+        Grammar::Markdown => marked::markdown(text, node).into_iter().collect(),
+        Grammar::Toml => marked::toml(text, node).into_iter().collect(),
+        Grammar::Json | Grammar::Css | Grammar::Scss | Grammar::Html | Grammar::MarkdownInline | Grammar::Yaml => {
+            Vec::new()
+        }
     }
 }
 
@@ -109,6 +146,18 @@ fn classify(grammar: Grammar, text: &Text, node: Node<'_>, parent: Option<Kind>)
 fn named(text: &Text, node: Node<'_>, kind: Kind) -> Option<Found> {
     let name = node.child_by_field_name("name")?;
     Some((kind, text_of(text, name), name.byte_range()))
+}
+
+/// The first child of `node` that is of `kind`, as a symbol of kind `symbol`.
+fn named_by(text: &Text, node: Node<'_>, kind: &str, symbol: Kind) -> Option<Found> {
+    let name = child_of(node, kind)?;
+    Some((symbol, text_of(text, name), name.byte_range()))
+}
+
+/// The first child of `node` that is of `kind`.
+fn child_of<'tree>(node: Node<'tree>, kind: &str) -> Option<Node<'tree>> {
+    let mut cursor = node.walk();
+    node.children(&mut cursor).find(|child| child.kind() == kind)
 }
 
 fn rust(text: &Text, node: Node<'_>, function: Kind) -> Option<Found> {

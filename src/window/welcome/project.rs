@@ -3,12 +3,13 @@
 
 use std::path::Path;
 
+use ide_ui_common::paint;
 use ide_ui_common::style::{self, space};
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSCellImagePosition, NSColor, NSFont, NSGridCellPlacement, NSGridView, NSLayoutAttribute,
+    NSBezelStyle, NSButton, NSCellImagePosition, NSFont, NSGridCellPlacement, NSGridView, NSLayoutAttribute,
     NSLineBreakMode, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::NSArray;
@@ -87,7 +88,7 @@ fn head(controller: &WindowController, root: &Path) -> Retained<NSStackView> {
 /// A label in the secondary colour.
 pub(super) fn secondary(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
     let label = label(mtm, text);
-    label.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    label.setTextColor(Some(&paint::text_muted()));
     label
 }
 

@@ -3,7 +3,7 @@
 use ide_thread::{Attachment, Entry, EntryId, Thought, Todo, TodoStatus, UserMessage};
 use objc2::rc::Retained;
 use objc2::sel;
-use objc2_app_kit::{NSButton, NSCellImagePosition, NSColor, NSFont, NSView};
+use objc2_app_kit::{NSButton, NSCellImagePosition, NSFont, NSView};
 use objc2_foundation::NSMutableAttributedString;
 use splat_i18n::{t, tf};
 
@@ -14,6 +14,7 @@ use super::super::style;
 use super::super::text::CardText;
 use super::super::ui;
 use super::{Ctx, Part, markdown_text, pack};
+use ide_ui_common::paint;
 use ide_ui_common::util::{ns, set_action, symbol};
 
 /// The width of the button beside a user message.
@@ -24,13 +25,7 @@ pub(super) fn user(ctx: &Ctx<'_>, entry: &Entry, message: &UserMessage) -> Retai
     let mtm = ctx.mtm;
     if ctx.nested {
         let text = tf("Auftrag: {}", &[&format::first_line(&message.text, 400)]);
-        let label = ui::wrapping(
-            mtm,
-            &text,
-            &style::chat_small(),
-            &NSColor::secondaryLabelColor(),
-            ctx.width,
-        );
+        let label = ui::wrapping(mtm, &text, &style::chat_small(), &paint::text_muted(), ctx.width);
         return ui::view(&label);
     }
     let inner_width = ctx.width - 2.0 - 20.0 - style::chat(REWIND_WIDTH) - 6.0;
@@ -57,7 +52,7 @@ pub(super) fn user(ctx: &Ctx<'_>, entry: &Entry, message: &UserMessage) -> Retai
     let frame = ui::framed(
         mtm,
         &line,
-        &NSColor::separatorColor(),
+        &paint::border(),
         Some(&style::code_background()),
         8.0,
         ui::insets(8.0, 10.0, 8.0, 8.0),
@@ -66,7 +61,7 @@ pub(super) fn user(ctx: &Ctx<'_>, entry: &Entry, message: &UserMessage) -> Retai
         mtm,
         &format::time_of_day(entry.at),
         &style::chat_small(),
-        &NSColor::tertiaryLabelColor(),
+        &paint::text_faint(),
     );
     ui::hug(&time);
     let spacer = ui::spacer(mtm);
@@ -90,11 +85,11 @@ fn user_text(text: &str) -> Retained<objc2_foundation::NSAttributedString> {
             command,
             &[
                 Attribute::font(&style::mono(style::chat(style::BODY))),
-                Attribute::foreground(&NSColor::labelColor()),
+                Attribute::foreground(&paint::text()),
             ],
         ));
     }
-    out.appendAttributedString(&super::super::markdown::plain(rest, &body, &NSColor::labelColor()));
+    out.appendAttributedString(&super::super::markdown::plain(rest, &body, &paint::text()));
     objc2::rc::Retained::into_super(out)
 }
 
@@ -141,20 +136,14 @@ fn attachment_row(ctx: &Ctx<'_>, attachments: &[Attachment]) -> Retained<objc2_a
 
 /// The chip of outside text the message took along, with its mark.
 fn outside_chip(ctx: &Ctx<'_>, text: &str) -> Retained<NSView> {
-    let icon = ui::icon(
-        ctx.mtm,
-        "globe",
-        text,
-        style::chat(10.0),
-        &NSColor::secondaryLabelColor(),
-    );
-    let label = ui::label(ctx.mtm, text, &style::chat_small(), &NSColor::secondaryLabelColor());
+    let icon = ui::icon(ctx.mtm, "globe", text, style::chat(10.0), &paint::text_muted());
+    let label = ui::label(ctx.mtm, text, &style::chat_small(), &paint::text_muted());
     let marker = super::super::outside::marker(ctx.mtm);
     let line = ui::row(ctx.mtm, 3.0, &[&icon, &label, &marker]);
     ui::framed(
         ctx.mtm,
         &line,
-        &NSColor::systemOrangeColor().colorWithAlphaComponent(0.6),
+        &paint::orange().colorWithAlphaComponent(0.6),
         None,
         5.0,
         ui::insets(2.0, 5.0, 2.0, 6.0),
@@ -164,19 +153,13 @@ fn outside_chip(ctx: &Ctx<'_>, text: &str) -> Retained<NSView> {
 
 /// A small framed label with a symbol, as attachments show.
 pub(super) fn chip(ctx: &Ctx<'_>, symbol_name: &str, text: &str) -> Retained<NSView> {
-    let icon = ui::icon(
-        ctx.mtm,
-        symbol_name,
-        text,
-        style::chat(10.0),
-        &NSColor::secondaryLabelColor(),
-    );
-    let label = ui::label(ctx.mtm, text, &style::chat_small(), &NSColor::secondaryLabelColor());
+    let icon = ui::icon(ctx.mtm, symbol_name, text, style::chat(10.0), &paint::text_muted());
+    let label = ui::label(ctx.mtm, text, &style::chat_small(), &paint::text_muted());
     let line = ui::row(ctx.mtm, 3.0, &[&icon, &label]);
     ui::framed(
         ctx.mtm,
         &line,
-        &NSColor::separatorColor(),
+        &paint::border(),
         None,
         5.0,
         ui::insets(2.0, 5.0, 2.0, 6.0),
@@ -191,12 +174,7 @@ const COPY_WIDTH: f64 = 18.0;
 /// the button's room stays empty, so the text keeps its width when it is finished and the card built then takes it over.
 pub(super) fn answer(ctx: &Ctx<'_>, id: EntryId, markdown: &str, streaming: bool) -> Retained<NSView> {
     if markdown.trim().is_empty() && streaming {
-        return ui::view(&ui::label(
-            ctx.mtm,
-            "…",
-            &style::chat_body(),
-            &NSColor::secondaryLabelColor(),
-        ));
+        return ui::view(&ui::label(ctx.mtm, "…", &style::chat_body(), &paint::text_muted()));
     }
     if ctx.nested {
         return ui::view(&markdown_text(ctx, markdown, Tone::Primary));
@@ -259,7 +237,7 @@ pub(super) fn thought(ctx: &Ctx<'_>, id: EntryId, thought: &Thought) -> Retained
     let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(&title), None, None, mtm) };
     button.setBordered(false);
     button.setFont(Some(&NSFont::systemFontOfSize(style::chat(style::BODY - 1.0))));
-    button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    button.setContentTintColor(Some(&paint::text_muted()));
     let open = has_text && ctx.is_open(id, Part::Thought);
     if has_text {
         set_action(&button, ctx.target, sel!(ideAgentToggle:));
@@ -295,25 +273,19 @@ pub(super) fn todos(ctx: &Ctx<'_>, todos: &[Todo]) -> Retained<NSView> {
     let mut rows: Vec<Retained<NSView>> = vec![title.into_super()];
     for todo in todos {
         let (symbol_name, color, text) = match todo.status {
-            TodoStatus::Completed => (
-                "checkmark.circle.fill",
-                NSColor::systemGreenColor(),
-                todo.content.clone(),
-            ),
+            TodoStatus::Completed => ("checkmark.circle.fill", paint::green(), todo.content.clone()),
             TodoStatus::InProgress => (
                 "circle.lefthalf.filled",
-                NSColor::controlAccentColor(),
+                paint::accent(),
                 todo.active_form.clone().unwrap_or_else(|| todo.content.clone()),
             ),
-            TodoStatus::Pending | TodoStatus::Unknown(_) => {
-                ("circle", NSColor::tertiaryLabelColor(), todo.content.clone())
-            }
+            TodoStatus::Pending | TodoStatus::Unknown(_) => ("circle", paint::text_faint(), todo.content.clone()),
         };
         let icon = ui::icon(mtm, symbol_name, &text, style::chat(12.0), &color);
         let (font, text_color) = match todo.status {
-            TodoStatus::InProgress => (style::medium(style::chat(style::BODY)), NSColor::labelColor()),
-            TodoStatus::Completed => (style::chat_body(), NSColor::secondaryLabelColor()),
-            TodoStatus::Pending | TodoStatus::Unknown(_) => (style::chat_body(), NSColor::labelColor()),
+            TodoStatus::InProgress => (style::medium(style::chat(style::BODY)), paint::text()),
+            TodoStatus::Completed => (style::chat_body(), paint::text_muted()),
+            TodoStatus::Pending | TodoStatus::Unknown(_) => (style::chat_body(), paint::text()),
         };
         let label = ui::wrapping(mtm, &text, &font, &text_color, ctx.width - 24.0);
         if todo.status == TodoStatus::Completed {

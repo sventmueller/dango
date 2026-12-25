@@ -1,6 +1,7 @@
 //! The self-test's hooks of `highlight.rs`.
 
 use super::*;
+use objc2_app_kit::NSColor;
 
 /// Whether the lines on screen show the colours the document has for them, for the self-test.
 pub fn colours_painted(view: &EditorTextView) -> bool {

@@ -1,7 +1,8 @@
-- Das Menü mit den Schnellkorrekturen öffnet sich auch, wenn du es direkt nach einem Klick verlangst oder der Sprachserver noch Probleme meldet. Vorher erschien nichts.
-- Startet die Sitzung eines Agenten neu, werden ihre offenen Freigaben und Fragen auf dem Mac und dem iPhone zurückgezogen. Vorher blieben die Karten stehen und nahmen keine Antwort an.
-- Ein Wechsel des Docker-Kontexts leert das Container-Panel, bis der neue gelesen ist. Eine Aktion trifft immer den Kontext, aus dem ihre Zeile stammt, und die Rückfrage vor dem Entfernen nennt ihn.
-- Hooks aus einer Git-Konfiguration laufen nicht mehr in Ordnern, denen du nicht vertraust, und nicht mehr bei Aufträgen der Software Factory.
-- Einstellungen, Exporte und der Terminal-Befehl schreiben in die Datei hinter einem symbolischen Link, statt den Link zu ersetzen.
-- Anlegen, Umbenennen und Löschen in einem entfernten Arbeitsbereich melden einen Fehler, wenn die Verbindung abbricht und sich das Ergebnis nicht bestätigen lässt. Einen Auftrag mit hohem Risiko, dessen Änderungen nur aus binären oder zurückgehaltenen Dateien bestehen, nimmst du nur auf dem Mac an.
-- Stopp im Tests-Panel beendet auch Läufe, die gerade erst starten, und eine beschädigte .mcp.json, unlesbare Anhänge und unlesbare Entwürfe werden jetzt gemeldet.
+- Themes, Dateisymbole, Snippets und weitere Sprachen lassen sich aus der Erweiterungsgalerie von Zed installieren, auf der neuen Einstellungsseite „Erweiterungen“. Ein Theme färbt die ganze App: Fenster, Seitenleiste, Editor und Terminal. Ein Theme kann für Hell und Dunkel gelten, oder ein Paar wechselt mit macOS.
+- Seitenleiste und Inhalt können den Schreibtisch durchscheinen lassen, jeweils mit eigenem Regler in Schritten von einem Prozent.
+- Die 18 eingebauten Sprachen richten sich beim ersten Öffnen einer Datei selbst ein: Sprachserver, Prüfwerkzeug und Formatierer. Die neue Seite „Sprachen“ zeigt, was bereit ist, und lässt dich jeden Teil wählen oder abschalten. PHP fragt vorher nach seiner Lizenz; Go, Ruby und .NET brauchen ihre eigene Toolchain, und Dango nennt den Befehl, der sie installiert.
+- Der Code einer Spracherweiterung läuft in einem abgeschotteten Dienst, erst nach deiner Erlaubnis und nur in Ordnern, denen du vertraust.
+- Die Einstellungen haben neue Seiten für die Darstellung, den Editor und die Tastenkürzel. Schrift, Cursor, Verlauf und Wahltaste des Terminals sind einstellbar, ebenso, welche Agenten neue Tabs anbieten.
+- Offene Anfragen eines Agenten und seiner Subagenten bleiben über dem Eingabefeld angeheftet, bis sie beantwortet sind.
+- Dango gibt es jetzt getrennt für Apple Silicon und Intel, jeweils mit kleinerem Download. Updates wählen von selbst die richtige Fassung.
+- Auf dem iPhone steht ^C in der Tastenleiste des Terminals, und lange Nachrichten verlieren ihren Anfang nicht mehr.

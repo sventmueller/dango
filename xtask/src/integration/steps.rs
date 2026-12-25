@@ -173,6 +173,11 @@ fn lsp(cx: &Context) -> Vec<Step> {
             real("rust_analyzer_is_installed_from_its_release_and_runs"),
         ),
         step(
+            "every tool that needs nothing of the user's installed into the tools folder",
+            vec![Need::Network("github.com"), Need::Network(NPM)],
+            real("every_archive_and_npm_tool_installs_and_starts"),
+        ),
+        step(
             "gopls installed with go install",
             vec![Need::Program("go"), Need::Network("proxy.golang.org")],
             real("gopls_is_installed_with_go_install_into_the_tools_folder"),

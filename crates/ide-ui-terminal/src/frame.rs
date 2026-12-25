@@ -282,6 +282,7 @@ impl Screen {
         let fonts = view.ivars().appearance.fonts(view);
         self.with_frame(view, |theme, screen, overlay| match screen {
             Some(screen) => render::draw(&ctx, &fonts, theme, screen, overlay, dirty),
+            None if theme.ground < 1.0 => {}
             None => render::fill(&ctx, theme.palette.background, dirty),
         });
         view.ivars().latency.frame_drawn();

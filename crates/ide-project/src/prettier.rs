@@ -1,10 +1,11 @@
-//! Prettier as a formatter beside the language server (E133): whether a project uses it, where its program is, which
-//! files it formats, and what an answer of `prettier --stdin-filepath` means.
+//! Who formats a file (E133, E546): the language server, Prettier, Oxfmt or Ruff, by the setting and the project's
+//! configuration; for Prettier also where its program is and what an answer of `prettier --stdin-filepath` means.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use splat_i18n::t;
 
 /// Who formats a language, as the setting `formatter` names it (E133).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -13,9 +14,24 @@ pub enum FormatterChoice {
     /// The language server.
     Server,
     Prettier,
+    Oxfmt,
+    Ruff,
     /// A word the app does not know, kept as written; the language then follows the project's configuration.
     #[serde(untagged)]
     Other(String),
+}
+
+impl FormatterChoice {
+    /// The words for a menu.
+    pub fn label(&self) -> &str {
+        match self {
+            FormatterChoice::Server => t("Sprachserver"),
+            FormatterChoice::Prettier => "Prettier",
+            FormatterChoice::Oxfmt => "Oxfmt",
+            FormatterChoice::Ruff => "Ruff",
+            FormatterChoice::Other(word) => word,
+        }
+    }
 }
 
 /// Who formats a file.
@@ -24,7 +40,12 @@ pub enum Formatter {
     /// The language server.
     Server,
     Prettier,
+    Oxfmt,
+    Ruff,
 }
+
+/// The files that configure Oxfmt in a folder.
+const OXFMT_CONFIGS: &[&str] = &[".oxfmtrc.json", ".oxfmtrc.jsonc", "oxfmt.config.ts", "oxfmt.config.mts"];
 
 const CONFIG_FILES: &[&str] = &[
     ".prettierrc",
@@ -59,18 +80,34 @@ fn configures(dir: &Path) -> bool {
 }
 
 /// Whether `file` of the project at `root` has a Prettier configuration in its folder or one above it up to `root`.
-pub(crate) fn has_config(file: &Path, root: &Path) -> bool {
-    file.ancestors()
-        .skip(1)
-        .take_while(|dir| dir.starts_with(root))
-        .any(configures)
+pub fn has_config(file: &Path, root: &Path) -> bool {
+    folders(file, root).any(configures)
+}
+
+/// Whether `file` of the project at `root` has an Oxfmt configuration in its folder or one above it up to `root`.
+fn has_oxfmt_config(file: &Path, root: &Path) -> bool {
+    folders(file, root).any(|dir| OXFMT_CONFIGS.iter().any(|name| dir.join(name).is_file()))
+}
+
+/// The folders from that of `file` up to `root`.
+fn folders<'a>(file: &'a Path, root: &'a Path) -> impl Iterator<Item = &'a Path> {
+    file.ancestors().skip(1).take_while(move |dir| dir.starts_with(root))
+}
+
+/// The extension of `file` in lower case.
+fn extension(file: &Path) -> Option<String> {
+    file.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase)
+}
+
+/// Whether Oxfmt formats files like `file`.
+fn oxfmt_knows(file: &Path) -> bool {
+    knows(file) || extension(file).as_deref() == Some("toml")
 }
 
 /// Whether Prettier formats files like `file` by itself, without plugins.
 pub fn knows(file: &Path) -> bool {
-    let extension = file.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
     matches!(
-        extension.as_deref(),
+        extension(file).as_deref(),
         Some(
             "js" | "jsx"
                 | "mjs"
@@ -101,26 +138,39 @@ pub fn knows(file: &Path) -> bool {
     )
 }
 
-/// Who formats `file` of the project at `root` in `language`: the setting `formatter` for the language decides,
-/// else Prettier where the project configures it and knows the file, else the language server.
+/// Who formats `file` of the project at `root` in `language`: the setting `formatter` for the language decides where
+/// the tool it names formats such a file. Otherwise Prettier where the project configures it, else Oxfmt where it
+/// does, else Ruff for Python, Prettier for Markdown, whose server does not format, and the language server.
 pub fn choose(file: &Path, root: &Path, language: &str, setting: &BTreeMap<String, FormatterChoice>) -> Formatter {
     match setting.get(language) {
-        Some(FormatterChoice::Prettier) if knows(file) => Formatter::Prettier,
-        Some(FormatterChoice::Server) => Formatter::Server,
-        _ if knows(file) && has_config(file, root) => Formatter::Prettier,
-        _ => Formatter::Server,
+        Some(FormatterChoice::Server) => return Formatter::Server,
+        Some(FormatterChoice::Prettier) if knows(file) => return Formatter::Prettier,
+        Some(FormatterChoice::Oxfmt) if oxfmt_knows(file) => return Formatter::Oxfmt,
+        Some(FormatterChoice::Ruff) if language == PYTHON => return Formatter::Ruff,
+        _ => {}
+    }
+    if knows(file) && has_config(file, root) {
+        Formatter::Prettier
+    } else if oxfmt_knows(file) && has_oxfmt_config(file, root) {
+        Formatter::Oxfmt
+    } else if language == PYTHON {
+        Formatter::Ruff
+    } else if language == MARKDOWN && knows(file) {
+        Formatter::Prettier
+    } else {
+        Formatter::Server
     }
 }
+
+/// The names of the languages with a formatter of their own, as the setting `formatter` names them.
+const PYTHON: &str = "Python";
+const MARKDOWN: &str = "Markdown";
 
 /// The program to run for `file` of the project at `root` and the folder to run it in: the nearest
 /// `node_modules/.bin/prettier` from the file's folder up to `root`, run in the folder of that `node_modules` so that
 /// its `.prettierignore` counts, else `prettier` on `path` run in `root`.
 pub fn program(file: &Path, root: &Path, path: Option<&str>) -> Option<(PathBuf, PathBuf)> {
-    let local = file
-        .ancestors()
-        .skip(1)
-        .take_while(|dir| dir.starts_with(root))
-        .find(|dir| dir.join("node_modules/.bin/prettier").is_file());
+    let local = folders(file, root).find(|dir| dir.join("node_modules/.bin/prettier").is_file());
     if let Some(dir) = local {
         return Some((dir.join("node_modules/.bin/prettier"), dir.to_path_buf()));
     }
@@ -222,6 +272,41 @@ mod tests {
         );
         let keyed = project(&[("package.json", r#"{"prettier":{"semi":false}}"#), ("web/a.css", "")]);
         assert!(has_config(&keyed.join("web/a.css"), &keyed));
+    }
+
+    #[test]
+    fn prettier_wins_over_oxfmt_unless_the_user_chose_oxfmt() {
+        let root = project(&[
+            (".oxfmtrc.json", "{}"),
+            ("a.ts", ""),
+            ("a.toml", ""),
+            ("both/.prettierrc", "{}"),
+        ]);
+        let choice = |file: &str, language: &str, chosen: Option<FormatterChoice>| {
+            let setting = chosen.map(|c| (language.to_string(), c)).into_iter().collect();
+            choose(&root.join(file), &root, language, &setting)
+        };
+        assert_eq!(choice("a.ts", "TypeScript", None), Formatter::Oxfmt);
+        assert_eq!(choice("a.toml", "TOML", None), Formatter::Oxfmt);
+        assert_eq!(choice("both/a.ts", "TypeScript", None), Formatter::Prettier);
+        let oxfmt = Some(FormatterChoice::Oxfmt);
+        assert_eq!(choice("both/a.ts", "TypeScript", oxfmt.clone()), Formatter::Oxfmt);
+        assert_eq!(choice("a.rs", "Rust", oxfmt), Formatter::Server, "it knows no Rust");
+        let server = Some(FormatterChoice::Server);
+        assert_eq!(choice("a.ts", "TypeScript", server), Formatter::Server);
+    }
+
+    #[test]
+    fn python_and_markdown_have_a_formatter_without_a_configuration() {
+        let root = project(&[("a.py", ""), ("a.md", "")]);
+        let none = BTreeMap::new();
+        assert_eq!(choose(&root.join("a.py"), &root, "Python", &none), Formatter::Ruff);
+        assert_eq!(
+            choose(&root.join("a.md"), &root, "Markdown", &none),
+            Formatter::Prettier
+        );
+        let server = BTreeMap::from([("Python".to_string(), FormatterChoice::Server)]);
+        assert_eq!(choose(&root.join("a.py"), &root, "Python", &server), Formatter::Server);
     }
 
     #[test]

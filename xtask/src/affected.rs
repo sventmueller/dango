@@ -9,7 +9,7 @@ use std::process::Command;
 use serde_json::Value;
 
 use crate::time_limit::{self, Stop};
-use crate::{flags, root, stdout};
+use crate::{EXTENSION_SERVICE, flags, root, stdout};
 
 /// Files at the top of the workspace whose change can alter the build or the result of any crate.
 const EVERYTHING: &[&str] = &[
@@ -48,30 +48,58 @@ pub(crate) fn test_affected(args: &[String]) -> Result<(), String> {
         changed.extend(changed_outside(&root, &packages)?);
         plan(&root, &packages, &changed)
     };
-    let mut cargo = Command::new("cargo");
-    cargo.args(["test", "--locked", "--no-fail-fast"]);
     match &plan {
-        Plan::Workspace => {
-            println!("test-affected: every crate of the workspace");
-            cargo.arg("--workspace");
-        }
+        Plan::Workspace => println!("test-affected: every crate of the workspace"),
         Plan::Packages(names) if names.is_empty() => {
             println!("test-affected: no crate changed since the upstream branch, no tests to run");
-            return Ok(());
         }
-        Plan::Packages(names) => {
-            println!("test-affected: {}", names.join(", "));
-            for name in names {
-                cargo.args(["--package", name]);
-            }
+        Plan::Packages(names) => println!("test-affected: {}", names.join(", ")),
+    }
+    let mut failed = Vec::new();
+    for selection in runs(&plan) {
+        match run_tests(&root, &selection) {
+            Err(why) if why == Stop::Interrupted.to_string() => return Err(why),
+            result => failed.extend(result.err()),
         }
     }
-    match time_limit::run_naming(cargo.current_dir(&root), time_limit::LIMIT) {
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(failed.join("\n"))
+    }
+}
+
+/// What each `cargo test` of `plan` selects. The service for extensions gets a run of its own, since cargo builds
+/// Tree-sitter with Wasmtime for every crate of a run that has it in (E548).
+fn runs(plan: &Plan) -> Vec<Vec<&str>> {
+    let service = vec!["--package", EXTENSION_SERVICE];
+    match plan {
+        Plan::Workspace => vec![vec!["--workspace", "--exclude", EXTENSION_SERVICE], service],
+        Plan::Packages(names) => {
+            let others: Vec<&str> = names
+                .iter()
+                .filter(|name| *name != EXTENSION_SERVICE)
+                .flat_map(|name| ["--package", name])
+                .collect();
+            let alone = names.iter().any(|name| name == EXTENSION_SERVICE).then_some(service);
+            (!others.is_empty())
+                .then_some(others)
+                .into_iter()
+                .chain(alone)
+                .collect()
+        }
+    }
+}
+
+fn run_tests(root: &Path, selection: &[&str]) -> Result<(), String> {
+    let mut cargo = Command::new("cargo");
+    cargo.args(["test", "--locked", "--no-fail-fast"]).args(selection);
+    match time_limit::run_naming(cargo.current_dir(root), time_limit::LIMIT) {
         Ok(()) => Ok(()),
         Err((Stop::Failed(_), failed)) if !failed.is_empty() => again(&failed, |binary| {
             let mut cargo = Command::new("cargo");
             cargo.args(["test", "--locked"]).args(binary.split_whitespace());
-            time_limit::run(cargo.current_dir(&root), time_limit::LIMIT)
+            time_limit::run(cargo.current_dir(root), time_limit::LIMIT)
         }),
         Err((stop, _)) => Err(stop.to_string()),
     }

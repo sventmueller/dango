@@ -80,7 +80,9 @@ pub(crate) fn search(
         lease.waiting = 0;
         lease.found.clear();
         lease.query = query.trim().to_string();
-        lease.prefer = active.and_then(language_of).map(|(language, _)| language);
+        lease.prefer = active
+            .and_then(|path| language_of(&state, path))
+            .map(|(language, _)| language);
         lease.answer = Some(Rc::new(answer));
         if fresh {
             false
@@ -146,6 +148,14 @@ fn renew(state: &LspState, folder: &Path, now: Instant) {
         for id in taken {
             if !lease.slots.contains(&id) {
                 lease.slots.push(id);
+            }
+        }
+        // The survey knows no languages of packages, whose servers are taken where they run.
+        for (id, language, _) in &running {
+            let runs =
+                || slot(state, folder, *id).is_some_and(|slot| matches!(&*slot.state.borrow(), State::Running(_)));
+            if matches!(language, Language::Packaged(_)) && !lease.slots.contains(id) && runs() {
+                lease.slots.push(*id);
             }
         }
         for wanted in missing {
@@ -224,7 +234,7 @@ fn starting(state: &State) -> bool {
     match state {
         State::Finding(_) => true,
         State::Running(server) => matches!(server.status(), Status::Starting | Status::Restarting { .. }),
-        State::Missing(_) | State::Installing(..) | State::Failed(_) => false,
+        State::Missing(_) | State::Installing(_) | State::InstallFailed(..) | State::Failed(_) => false,
     }
 }
 
@@ -419,7 +429,7 @@ fn deliver(state: &LspState, folder: &Path) {
             let other_language = lease
                 .prefer
                 .as_ref()
-                .is_some_and(|prefer| language_of(&found.path).is_none_or(|(language, _)| language != *prefer));
+                .is_some_and(|prefer| language_of(state, &found.path).is_none_or(|(language, _)| language != *prefer));
             (
                 ide_lsp::symbol_search::rank(&found.symbol.name, &lease.query, &query),
                 found.dependency,

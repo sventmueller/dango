@@ -185,10 +185,17 @@ define_class!(
         }
 
         #[unsafe(method(ideComplete:))]
-        fn complete_action(&self, _sender: Option<&AnyObject>) {
+        fn complete_action(&self, sender: Option<&AnyObject>) {
             self.guarded((), || {
-                crate::lsp::complete(self.editor());
+                let view: &objc2_app_kit::NSTextView = self;
+                // SAFETY: The system's own action, which takes any sender; the editor's override asks the servers first.
+                unsafe { view.complete(sender) };
             });
+        }
+
+        #[unsafe(method(ideEditSnippets:))]
+        fn edit_snippets_action(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::lsp::edit_snippets(self.editor()));
         }
 
         #[unsafe(method(ideHover:))]

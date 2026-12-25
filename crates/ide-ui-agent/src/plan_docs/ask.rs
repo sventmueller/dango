@@ -5,13 +5,14 @@ use std::cell::RefCell;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{NSColor, NSLineBreakMode, NSPopover, NSPopoverBehavior, NSTextField, NSView, NSViewController};
+use objc2_app_kit::{NSLineBreakMode, NSPopover, NSPopoverBehavior, NSTextField, NSView, NSViewController};
 use objc2_foundation::{NSRect, NSRectEdge};
 use splat_i18n::{t, tf};
 
 use super::entry_tag;
 use crate::AgentKey;
 use crate::{style, ui};
+use ide_ui_common::paint;
 use ide_ui_common::util::{ns, set_action};
 
 const WIDTH: f64 = 300.0;
@@ -114,7 +115,7 @@ pub(crate) fn show(mtm: MainThreadMarker, asking: Asking<'_>, anchor: &NSView, r
         let shown: String = quote.trim().chars().take(80).collect();
         tf("Kommentar zu „{}“", &[&shown.replace('\n', " ")])
     };
-    let heading = ui::wrapping(mtm, &heading, &style::small(), &NSColor::secondaryLabelColor(), WIDTH);
+    let heading = ui::wrapping(mtm, &heading, &style::small(), &paint::text_muted(), WIDTH);
     heading.setMaximumNumberOfLines(3);
     let field = NSTextField::textFieldWithString(&ns(current), mtm);
     field.setPlaceholderString(Some(&ns(t("Was soll anders werden?"))));

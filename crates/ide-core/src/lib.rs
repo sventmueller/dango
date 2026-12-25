@@ -1,5 +1,5 @@
 //! What nearly every crate shares, without a window: the app's identity and folders, settings in two layers, and worker
-//! threads with a limit on what may wait; locks that survive a panic, cancelling, threads for one piece of work,
+//! threads with a limit on what may wait; locks that survive a panic, one between processes, cancelling, threads for one piece of work,
 //! deadlines, the diagnostics hook, errors in words, files replaced as a whole, what a file carries beside its content,
 //! the stamp that tells a changed file, bounded reads of untrusted files, the `Spawner` that keeps child processes,
 //! thread priorities, signposts, the login shell's environment, the system's process table, the main-thread hops of
@@ -20,6 +20,7 @@ pub mod clock;
 pub mod diag;
 pub mod explain;
 pub mod file_attributes;
+pub mod file_lock;
 pub mod identity;
 pub mod lane;
 mod locked;

@@ -602,7 +602,7 @@ fn sidebar_rows() -> TableRows<Sidebar> {
             Some(Retained::into_super(Retained::into_super(cell)))
         },
     )
-    .row_views(|sidebar, _, _| Some(crate::row_view::QuietRow::make(sidebar.mtm())))
+    .row_views(|sidebar, _, _| Some(ide_ui_common::panel::PanelRow::make_quiet(sidebar.mtm())))
     .heights(|_, _, _| Size::of(0).row_height())
     .selectable(|sidebar, _, row| sidebar.workspace_at(row.cast_signed()).is_some())
     .on_selection(Sidebar::user_picked)

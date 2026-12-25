@@ -97,7 +97,7 @@ impl MetricsSection {
             item.setWidth(width);
             table.addTableColumn(&item);
         }
-        table.setUsesAlternatingRowBackgroundColors(true);
+        table.setUsesAlternatingRowBackgroundColors(ide_ui_common::theme::current().is_none());
         table.setAllowsColumnReordering(false);
         table.setAccessibilityLabel(Some(&ns(t("Kennzahlen je Rolle, Agent, Modell und Risikoklasse"))));
         let (sort, ascending) = self.ivars().view.borrow().sorting();
@@ -118,6 +118,7 @@ impl MetricsSection {
         let scroll = NSScrollView::new(mtm);
         scroll.setHasVerticalScroller(true);
         scroll.setDocumentView(Some(&table));
+        ide_ui_common::ground::boxed(&scroll);
         scroll.setBorderType(objc2_app_kit::NSBorderType::BezelBorder);
         scroll.heightAnchor().constraintEqualToConstant(160.0).setActive(true);
         let column = ui::column(mtm, space::XS);

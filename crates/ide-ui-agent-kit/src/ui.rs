@@ -14,6 +14,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSEdgeInsets, NSSize};
 
 use ide_ui_common::constant;
+use ide_ui_common::paint;
 use ide_ui_common::util::{activate, fixed_size, ns, pin_edges, pin_inset, set_action, symbol};
 
 pub use crate::decoded::{Pictures, show_decoded};
@@ -156,8 +157,8 @@ pub fn picture_tile(
     let tile = framed(
         mtm,
         &view,
-        &NSColor::separatorColor(),
-        Some(&NSColor::controlBackgroundColor()),
+        &paint::border(),
+        Some(&paint::raised()),
         TILE_RADIUS,
         insets(TILE_PADDING, TILE_PADDING, TILE_PADDING, TILE_PADDING),
     );
@@ -242,7 +243,7 @@ pub fn link(mtm: MainThreadMarker, title: &str, target: &AnyObject, action: Sel,
     button.setTag(tag);
     button.setBordered(false);
     button.setFont(Some(&super::style::small()));
-    button.setContentTintColor(Some(&NSColor::linkColor()));
+    button.setContentTintColor(Some(&paint::link()));
     button
 }
 
@@ -258,7 +259,7 @@ pub fn symbol_button(
 ) -> Retained<NSButton> {
     let button = ide_ui_common::util::symbol_button(mtm, name, description, points, Some(target), action);
     button.setTag(tag);
-    button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    button.setContentTintColor(Some(&paint::text_muted()));
     button
 }
 

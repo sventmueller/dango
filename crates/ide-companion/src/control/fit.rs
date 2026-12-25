@@ -6,17 +6,18 @@ use super::{ThreadView, to_json};
 /// that JSON; a newest line too large on its own keeps its end, so the thread never arrives empty.
 pub fn fit(view: &mut ThreadView, bytes: usize) -> String {
     let json = to_json(view);
-    let mut size = json.len();
-    if size <= bytes {
+    if json.len() <= bytes {
         return json;
     }
+    // The mark is part of the JSON, so it is set before measuring how many lines have to go.
+    view.trimmed = true;
+    let mut size = to_json(view).len();
     let mut drop = 0;
     while size > bytes && drop + 1 < view.lines.len() {
         size -= to_json(&view.lines[drop]).len() + 1;
         drop += 1;
     }
     view.lines.drain(..drop);
-    view.trimmed |= drop > 0;
     let mut json = to_json(view);
     while json.len() > bytes
         && let Some(last) = view.lines.last_mut()
@@ -28,7 +29,6 @@ pub fn fit(view: &mut ThreadView, bytes: usize) -> String {
             start += 1;
         }
         last.text = format!("{TRIM_MARK}{}", &rest[start..]);
-        view.trimmed = true;
         json = to_json(view);
         if rest.len() == start {
             break;

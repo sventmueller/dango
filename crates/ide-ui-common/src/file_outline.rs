@@ -2,12 +2,13 @@
 //! opens shows a chevron where another row shows its icon, so names line up whatever a row is, and the outline view's
 //! own disclosure triangle is gone.
 
+use crate::paint;
 use std::cell::Cell;
 
 use objc2::rc::Retained;
 use objc2::runtime::NSObjectProtocol;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{NSColor, NSImage, NSImageSymbolConfiguration, NSOutlineView, NSUserInterfaceLayoutDirection};
+use objc2_app_kit::{NSImage, NSImageSymbolConfiguration, NSOutlineView, NSUserInterfaceLayoutDirection};
 use objc2_foundation::{NSRect, NSSize};
 
 /// Where a top-level row of the folder tree begins.
@@ -112,7 +113,7 @@ pub fn chevron(open: bool) -> Option<Retained<NSImage>> {
         crate::constant!(objc2_app_kit::NSFontWeightSemibold),
     )
     .configurationByApplyingConfiguration(&NSImageSymbolConfiguration::configurationWithHierarchicalColor(
-        &NSColor::secondaryLabelColor(),
+        &paint::text_muted(),
     ));
     let image = crate::util::symbol(name, "")?.imageWithSymbolConfiguration(&configuration)?;
     CHEVRONS.with(|cache| cache.borrow_mut().insert(key, image.clone()));

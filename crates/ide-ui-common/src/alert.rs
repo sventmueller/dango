@@ -10,6 +10,8 @@ use objc2_app_kit::{
 
 use crate::util::{guarded, ns};
 
+pub mod text;
+
 /// What a button of an alert does besides answering it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {

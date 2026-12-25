@@ -4,8 +4,7 @@
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSAccessibility, NSColor, NSLineBreakMode, NSStackViewGravity, NSTextField, NSUserInterfaceItemIdentification,
-    NSView,
+    NSAccessibility, NSLineBreakMode, NSStackViewGravity, NSTextField, NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::NSString;
 use splat_i18n::tf;
@@ -13,6 +12,7 @@ use splat_i18n::tf;
 use crate::model::list::Line;
 use crate::model::words;
 use crate::ui;
+use ide_ui_common::paint;
 use ide_ui_common::style;
 use ide_ui_common::util::{label, ns};
 
@@ -28,11 +28,7 @@ pub(crate) fn view(mtm: MainThreadMarker, line: &Line) -> Retained<NSView> {
         Line::Draft(_, title) => {
             let (row, _) = ide_ui_common::panel::icon_row(
                 mtm,
-                (
-                    "square.and.pencil",
-                    splat_i18n::t("Entwurf"),
-                    &NSColor::secondaryLabelColor(),
-                ),
+                ("square.and.pencil", splat_i18n::t("Entwurf"), &paint::text_muted()),
                 title,
                 0,
                 &tf("{}, {}", &[title, splat_i18n::t("Entwurf")]),
@@ -59,7 +55,7 @@ pub(crate) fn view(mtm: MainThreadMarker, line: &Line) -> Retained<NSView> {
             let detail = label(mtm, &order.detail());
             detail.setIdentifier(Some(&ns(DETAIL)));
             detail.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
-            detail.setTextColor(Some(&NSColor::secondaryLabelColor()));
+            detail.setTextColor(Some(&paint::text_muted()));
             ide_ui_common::ui_size::set_system_font(&detail, style::SMALL);
             detail.setContentCompressionResistancePriority_forOrientation(
                 objc2_app_kit::NSLayoutPriorityDefaultLow - 1.0,

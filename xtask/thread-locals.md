@@ -51,7 +51,11 @@ A thread-local may stay only for one of these reasons:
 | `crates/ide-ui-browser/src/web.rs` | `STORE` | the browser tabs' `WKWebsiteDataStore` | app | stays: once per process |
 | `crates/ide-ui-common/src/file_outline.rs` | `CHEVRONS` | the folder tree's chevrons by state and size | app | stays: cache |
 | `crates/ide-ui-common/src/panel/chevron.rs` | `IMAGES` | the chevrons the panels' outline views draw, by symbol, emphasis, appearance and size | app | stays: cache |
-| `crates/ide-ui-common/src/colour.rs` | `ACCENTS` | accent colours by base colour | app | stays: cache |
+| `crates/ide-ui-common/src/paint.rs` | `CODE` | the colours of code by its kind | app | stays: cache |
+| `crates/ide-ui-common/src/ground.rs` | `SHOWN` | how far windows let the desktop through, as last read from the settings | app | stays: cache (a setting as last read) |
+| `crates/ide-ui-common/src/paint.rs` | `COLOURS` | the views' colours by what they are for | app | stays: cache |
+| `crates/ide-ui-common/src/theme.rs` | `SHOWN` | the theme in use as last read from the settings | app | stays: cache (a setting as last read) |
+| `crates/ide-ui-common/src/colour.rs` | `ACCENTS` | accent colours by base colour or depth | app | stays: cache |
 | `crates/ide-ui-common/src/style.rs` | `ACCENT` | the terracotta as a dynamic colour | app | stays: cache |
 | `crates/ide-ui-common/src/style.rs` | `TOKEN_COLORS` | colours by token kind | app, until the appearance changes | stays: cache |
 | `crates/ide-ui-common/src/interface_size.rs` | `SIZE` | the interface's text size as last read from the settings | app | stays: cache (a setting as last read) |
@@ -68,6 +72,7 @@ A thread-local may stay only for one of these reasons:
 | `crates/ide-ui-git/src/toolbar.rs` | `SHOWN` | the toolbars' branch items with their window | while the toolbar exists | AppContext: `git.toolbar_items` |
 | `crates/ide-ui-icons/src/lib.rs` | `TEMPLATES` | file icons by shape and interface scale | app | stays: cache |
 | `crates/ide-ui-icons/src/logo.rs` | `IMAGES` | drawn logos by name | app | stays: cache |
+| `crates/ide-ui-icons/src/pack.rs` | `KEPT` | the set of file icons in use, its decoded pictures and the views that show them, weakly | until another set is chosen | stays: cache |
 | `crates/ide-ui-lsp/src/actions.rs` | `CHOOSER` | the menu that offers them | while it is open | AppContext: `code_actions` |
 | `crates/ide-ui-lsp/src/actions.rs` | `SHOWN` | the code actions on view | while the menu is open | AppContext: `code_actions` |
 | `crates/ide-ui-lsp/src/complete.rs` | `LIST` | the completion list on view | while it shows | AppContext: `completion` |
@@ -172,6 +177,7 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | File | Static | Holds | Reason |
 |---|---|---|---|
 
+| `crates/ide-secrets/src/lib.rs` | `STORE` | the secrets of a debug build, which has no keychain | once per process |
 | `crates/ide-ui-activity/src/host.rs` | `HOST` | the activity view's `Host` | install-once hook |
 | `crates/ide-ui-activity/src/popover.rs` | `WATCH` | whether the supervisor is watched already | once per process |
 | `crates/ide-ui-agent/src/host.rs` | `HOST` | the AI tab's `Host` | install-once hook |
@@ -194,6 +200,11 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-ui-common/src/workbench.rs` | `HOST` | the `WorkbenchHost` Dango's own crates reach a folder window's panels, inspector and preview tabs through | install-once hook |
 | `crates/ide-ui-common/src/workspace_host.rs` | `HOST` | the `WorkspaceHost` the UI crates of both apps reach workspaces through | install-once hook |
 | `crates/ide-ui-debug/src/host.rs` | `HOST` | the debugger's `Host` | install-once hook |
+| `crates/ide-extensions/src/store/process.rs` | `NEXT` | the number of the next file that says what a process holds | serial |
+| `crates/ide-ui-extensions/src/host.rs` | `HOST` | the `Host` of the look and the extensions page | install-once hook |
+| `crates/ide-ui-extensions/src/state.rs` | `GALLERY` | the lane that asks the gallery | worker threads |
+| `crates/ide-ui-extensions/src/state.rs` | `STORE` | the lane that reads and changes the extension store | worker threads |
+| `crates/ide-ui-icons/src/pack.rs` | `PICTURES` | the lane that has file icons decoded | worker threads |
 | `crates/ide-ui-lsp/src/host.rs` | `HOST` | the language servers' `Host` | install-once hook |
 | `crates/ide-ui-preview/src/host.rs` | `HOST` | the previews' `Host` | install-once hook |
 | `crates/ide-ui-remote/src/host.rs` | `HOST` | the remote workspaces' `Host` | install-once hook |
@@ -311,6 +322,8 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-suggest/src/spec.rs` | `CACHE` | the parsed specs | cache |
 | `crates/ide-suggest/src/spec.rs` | `GIVEN` | where the app said the specs are | install-once hook |
 | `crates/ide-suggest/src/spec.rs` | `SPECS` | the specs file, mapped once | cache |
+| `crates/ide-syntax/src/highlight/queries.rs` | `COMPILED` | each grammar's compiled queries for colours | cache |
+| `crates/ide-syntax/src/objects.rs` | `COMPILED` | each grammar's compiled query for text objects | cache |
 | `crates/ide-terminal/src/integration.rs` | `PREPARED` | the folders whose shell integration scripts are written | cache |
 | `crates/ide-terminal/src/loads.rs` | `LANE` | the threads that read and decode the terminals' images | worker threads |
 | `crates/ide-thread/src/model.rs` | `COUNTER` | the part of a thread id that keeps two ids of one moment apart | serial |

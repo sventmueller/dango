@@ -1,9 +1,11 @@
 use std::path::Path;
 
 use ide_document::syntax::Language;
-use ide_document::{Document, Edit};
+use ide_document::{Document, Edit, Text};
 
 use crate::{Grammar, Kind, Syntax};
+
+mod languages;
 
 /// A document of `text` in `grammar` with its parse settled.
 fn parsed(grammar: Grammar, text: &str) -> (Document, Syntax) {
@@ -217,17 +219,45 @@ fn a_new_grammar_drops_the_answer_to_the_old_one() {
 }
 
 #[test]
-fn languages_find_their_grammar_and_tsx_its_own() {
-    let language = |name: &str| Language::detect(Some(Path::new(name)), "");
-    let of = |name: &str| Grammar::of(language(name), Some(Path::new(name)));
-    assert_eq!(of("a.rs"), Some(Grammar::Rust));
-    assert_eq!(of("a.go"), Some(Grammar::Go));
-    assert_eq!(of("a.ts"), Some(Grammar::TypeScript));
-    assert_eq!(of("a.tsx"), Some(Grammar::Tsx));
-    assert_eq!(of("a.jsx"), Some(Grammar::JavaScript));
-    assert_eq!(of("a.py"), Some(Grammar::Python));
-    assert_eq!(of("a.json"), Some(Grammar::Json));
-    assert_eq!(of("a.c"), None);
+fn languages_find_their_grammar_by_name_extension_and_the_text_of_a_header() {
+    let of = |name: &str, text: &str| {
+        let path = Path::new(name);
+        Grammar::of(Language::detect(Some(path), text), Some(path), &Text::new(text))
+    };
+    for (name, grammar) in [
+        ("a.rs", Grammar::Rust),
+        ("a.go", Grammar::Go),
+        ("a.ts", Grammar::TypeScript),
+        ("a.tsx", Grammar::Tsx),
+        ("a.jsx", Grammar::JavaScript),
+        ("a.py", Grammar::Python),
+        ("a.json", Grammar::Json),
+        ("a.c", Grammar::C),
+        ("a.cpp", Grammar::Cpp),
+        ("a.m", Grammar::ObjectiveC),
+        ("a.mm", Grammar::ObjectiveC),
+        ("a.cs", Grammar::CSharp),
+        ("a.swift", Grammar::Swift),
+        ("a.java", Grammar::Java),
+        ("a.php", Grammar::Php),
+        ("a.rb", Grammar::Ruby),
+        ("a.lua", Grammar::Lua),
+        ("a.sh", Grammar::Shell),
+        ("a.css", Grammar::Css),
+        ("a.scss", Grammar::Scss),
+        ("a.html", Grammar::Html),
+        ("a.md", Grammar::Markdown),
+        ("a.toml", Grammar::Toml),
+        ("a.yaml", Grammar::Yaml),
+    ] {
+        assert_eq!(of(name, ""), Some(grammar), "{name}");
+    }
+    for name in ["a.less", "a.vue", "a.xml", "a.txt", "a"] {
+        assert_eq!(of(name, ""), None, "{name}");
+    }
+    assert_eq!(of("a.h", "#pragma once\nint f(void);\n"), Some(Grammar::C));
+    assert_eq!(of("a.h", "#pragma once\nnamespace a {\n"), Some(Grammar::Cpp));
+    assert_eq!(of("a.h", "#import <A/A.h>\n@class B;\n"), Some(Grammar::ObjectiveC));
 }
 
 #[test]

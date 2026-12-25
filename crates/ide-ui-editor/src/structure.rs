@@ -1,19 +1,23 @@
-//! The editor's own parse of its document by Tree-sitter (E233), for structure and not for colours: the folds where no
-//! language server sent any, the selection grown and shrunk by syntax nodes, and the symbols where the server has
-//! none. The parse runs on a worker after edits, one at a time; an answer the document has moved past only hands its
-//! tree to the next parse.
+//! The editor's own parse of its document by Tree-sitter (E233): the folds where no language server sent any, the
+//! selection grown and shrunk by syntax nodes, the symbols where the server has none, and under a theme the colours of
+//! the code (E552). The parse runs on a worker after edits, one at a time; an answer the document has moved past only
+//! hands its tree to the next parse. The colours of the lines on screen come before the rest of a parse's answer, those
+//! of the other lines after it, some at a time.
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use dispatch2::MainThreadBound;
 use ide_document::Change;
 use ide_lsp::lsp_types::SymbolKind;
-use ide_syntax::{Answer, Grammar, Kind, ObjectKind, TextObject};
+use ide_syntax::{Answer, Grammar, Kind, ObjectKind, Painted, TextObject};
+use ide_ui_common::theme;
 use objc2::rc::Weak;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::NSMenuItem;
 use objc2_foundation::NSRange;
 
+use crate::answers::on_main;
 use crate::followers::Turn;
 use crate::held::folds::Lines;
 use crate::view::{EditorTextView, Follower};
@@ -29,11 +33,13 @@ pub(crate) const EDITED: Follower =
 /// The text is parsed again on a worker.
 pub(crate) const PARSE: Follower =
     Follower::once(ide_core::signpost::name!("edit: parse"), Turn::Schedule, |view, _| {
-        schedule(view)
+        schedule(view);
+        crate::package_colours::tell(view);
     });
 
 pub(crate) fn edited(view: &EditorTextView, change: &Change) {
     view.ivars().parse.borrow_mut().syntax.edited(change);
+    crate::package_colours::edited(view, change);
 }
 
 /// The document's text was put back in the view as a whole: the parse starts anew.
@@ -45,38 +51,115 @@ pub(crate) fn restart(view: &EditorTextView) {
     }
     discard(view);
     schedule(view);
+    crate::package_colours::restart(view);
+}
+
+/// The document of `view` has a name, a new one, or the installed packages changed: it is parsed or coloured in the
+/// language it is in now.
+pub(crate) fn follow_language(view: &EditorTextView) {
+    schedule(view);
+    crate::package_colours::follow(view);
+}
+
+/// TextKit laid out the lines on screen of `view`.
+pub(crate) fn laid_out(view: &EditorTextView) {
+    crate::package_colours::laid_out(view);
 }
 
 /// Parses the document's current text on a worker, unless a parse runs, the structure is current or the language has
 /// no grammar; a document whose language changed starts anew in its grammar.
 pub(crate) fn schedule(view: &EditorTextView) {
+    let visible = crate::highlight::lines_seen(view);
     let job = {
         let document = view.document();
-        let grammar = Grammar::of(document.language(), document.path())
-            .filter(|_| document.text().rope().len_bytes() <= LARGEST_PARSED && !document.is_large());
+        let grammar = Some(())
+            .filter(|()| document.text().rope().len_bytes() <= LARGEST_PARSED && !document.is_large())
+            .and_then(|()| Grammar::of(document.language(), document.path(), document.text()));
         let mut parse = view.ivars().parse.borrow_mut();
         if parse.syntax.grammar() != grammar {
             parse.folds = None;
         }
         parse.syntax.set_grammar(grammar);
+        parse.syntax.set_coloured(shows_colours(&document));
         parse.syntax.job(document.text(), document.revision())
     };
     discard(view);
-    let Some(job) = job else { return };
-    let target = MainThreadBound::new(Weak::from(view), view.mtm());
+    let Some(job) = job.map(|job| job.showing(visible)) else {
+        colour_more(view);
+        return;
+    };
+    let target = Arc::new(MainThreadBound::new(Weak::from(view), view.mtm()));
+    let first = target.clone();
     let asked = ide_core::lane::WORK.ask(
-        move || job.run(),
-        move |answer| {
-            crate::util::main_soon(move || {
-                if let Some(view) = MainThreadMarker::new().and_then(|mtm| target.get(mtm).load()) {
-                    answered(&view, answer);
-                }
-            });
-        },
+        move || job.run_painting(|colours| on_main(first, move |view| painted(view, Some(colours)))),
+        move |answer| on_main(target, move |view| answered(view, answer)),
     );
     if asked.is_err() {
         view.ivars().parse.borrow_mut().syntax.refused();
     }
+}
+
+/// Whether `document` shows the grammar's colours: under a theme, and in a language Splat's lexer does not know, which
+/// would have none.
+fn shows_colours(document: &ide_document::Document) -> bool {
+    theme::current().is_some() || document.language().is_none()
+}
+
+/// Colours further lines on a worker, those on screen first, until every line has its colours.
+fn colour_more(view: &EditorTextView) {
+    let visible = crate::highlight::lines_seen(view);
+    let job = {
+        let document = view.document();
+        view.ivars()
+            .parse
+            .borrow_mut()
+            .syntax
+            .paint(document.text(), document.revision(), &visible)
+    };
+    let Some(job) = job else { return };
+    let target = Arc::new(MainThreadBound::new(Weak::from(view), view.mtm()));
+    let asked = ide_core::lane::WORK.ask(
+        move || job.run(),
+        move |colours| {
+            on_main(target, move |view| {
+                painted(view, colours);
+                colour_more(view);
+            });
+        },
+    );
+    if asked.is_err() {
+        view.ivars().parse.borrow_mut().syntax.paint_refused();
+    }
+}
+
+/// Colours came back, or their colouring ended in a panic with `None`.
+fn painted(view: &EditorTextView, colours: Option<Painted>) {
+    let changed = {
+        let document = view.document();
+        let mut parse = view.ivars().parse.borrow_mut();
+        match colours {
+            Some(colours) => parse.syntax.take_painted(colours, document.text(), document.revision()),
+            None => {
+                parse.syntax.lost();
+                ide_core::diag::report("colouring a document", "the colouring ended in a panic");
+                Vec::new()
+            }
+        }
+    };
+    discard(view);
+    view.parts().recoloured(view, &changed);
+}
+
+/// Colours `view` anew whenever the theme changes, as the grammar's colours show only under one.
+pub(crate) fn follow_theme(view: &EditorTextView) {
+    let editor = Weak::from(view);
+    let watch = theme::on_change(view.mtm(), move || {
+        if let Some(editor) = editor.load() {
+            schedule(&editor);
+            crate::highlight::recolor_all(&editor);
+        }
+    });
+    view.ivars().watches.borrow_mut().push(watch);
 }
 
 /// A parse came back, or ended in a panic with `None`.
@@ -129,6 +212,7 @@ fn answered(view: &EditorTextView, answer: Option<Answer>) {
     } else if outline_moved {
         view.parts().outline_moved(view);
     }
+    colour_more(view);
 }
 
 /// Drops what the parse let go of on a worker; a lane that takes no work leaves it to the main thread.
@@ -220,6 +304,7 @@ fn symbol_kind(kind: Kind) -> SymbolKind {
         Kind::Type => SymbolKind::TYPE_PARAMETER,
         Kind::Module => SymbolKind::MODULE,
         Kind::Const => SymbolKind::CONSTANT,
+        Kind::Section => SymbolKind::STRING,
     }
 }
 

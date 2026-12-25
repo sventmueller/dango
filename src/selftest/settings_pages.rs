@@ -33,7 +33,7 @@ use ide_ui_settings::probe::{self, AgentList as List};
 use splat_i18n::t;
 
 const NAME: &str = "settings-pages";
-const ORDERS_TAB: isize = 5;
+const ORDERS_TAB: isize = probe::ORDERS_TAB;
 const MODEL: &str = "stub-coder";
 const OLLAMA_MODEL: &str = "qwen2.5-coder:1.5b";
 /// The agent preset whose installation the scenario fakes, the first of the Agents tab.

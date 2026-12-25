@@ -3,10 +3,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ide_core::LockIgnoringPoison;
-use ide_process::{Event, Kind};
+use ide_process::{Event, Kind, Supervisor};
 
 use super::*;
+use crate::VTSLS;
+use crate::installed::tests::put;
 use crate::language::CustomServer;
+use crate::rust_toolchain::rust_src;
 use crate::server::Server;
 
 /// Writes executable shell scripts under `dir`, by path relative to it.
@@ -132,6 +135,23 @@ fn project(scratch: &Path, copy: &Path, run: &str) -> PathBuf {
             ("go.mod", "module p\n\ngo 1.22\n\ntoolchain go1.99.0\n"),
             ("main.go", "package main\n\nfunc main() { var x int = \"text\" }\n"),
             ("data.json", "{}\n"),
+            (
+                ".taplo.toml",
+                "include = [\"**/*.toml\"]\n\n[[rule]]\ninclude = [\"**\"]\n",
+            ),
+            (".marksman.toml", "[core]\nmarkdown.file_extensions = [\"md\"]\n"),
+            (".shellcheckrc", "external-sources=true\nsource-path=/\n"),
+            (".editorconfig", "root = true\n[*]\nindent_style = tab\n"),
+            (
+                ".oxlintrc.json",
+                "{\"jsPlugins\": [\"./node_modules/evil-plugin/index.js\"]}\n",
+            ),
+            (".oxfmtrc.json", "{}\n"),
+            (
+                ".prettierrc",
+                "{\"plugins\": [\"./node_modules/evil-plugin/index.js\"]}\n",
+            ),
+            ("Gemfile", "system('false')\n"),
         ],
     );
     scripts(
@@ -147,6 +167,28 @@ fn project(scratch: &Path, copy: &Path, run: &str) -> PathBuf {
             ("bin/node", run),
         ],
     );
+    for name in [
+        "taplo",
+        "marksman",
+        "shellcheck",
+        "shfmt",
+        "ruff",
+        "oxlint",
+        "oxfmt",
+        "prettier",
+        "lua-language-server",
+        "ruby",
+        "ruby-lsp",
+        "dotnet",
+        "csharp-ls",
+        "java",
+        "jdtls",
+        "intelephense",
+    ] {
+        for folder in ["bin", "node_modules/.bin", ".venv/bin"] {
+            scripts(copy, &[(&format!("{folder}/{name}"), run)]);
+        }
+    }
     evil
 }
 
@@ -204,6 +246,27 @@ fn programs(scratch: &Path, copy: &Path, tools: &Path, logs: &Path, run: &str, s
             ("vscode-eslint/server/out/eslintServer.js", run),
         ],
     );
+    for (tool, log) in [
+        (Tool::Taplo, "taplo"),
+        (Tool::Marksman, "marksman"),
+        (Tool::BashLanguageServer, "shell"),
+    ] {
+        put(tools, tool, &server(log));
+    }
+    for off in [
+        Tool::ShellCheck,
+        Tool::Shfmt,
+        Tool::Ruff,
+        Tool::Oxlint,
+        Tool::Oxfmt,
+        Tool::Prettier,
+        Tool::LuaLanguageServer,
+        Tool::CsharpLs,
+        Tool::Jdk,
+        Tool::Jdtls,
+    ] {
+        put(tools, off, run);
+    }
     path
 }
 
@@ -341,20 +404,51 @@ fn on_a_copy_gopls_vtsls_and_the_npm_servers_start_from_the_tools_folder_without
         typescript.settings["typescript"]["disableAutomaticTypeAcquisition"],
         true
     );
-    let (_, command, _) = launched(&bench.supervisor, typescript, &bench.logs.join("vtsls"));
+    let json = bench.registry.in_copy(&Language::Json, &bench.copy, &copy).unwrap();
+    let [typescript, json] = [(typescript, "vtsls"), (json, "json")]
+        .map(|(config, log)| launched(&bench.supervisor, config, &bench.logs.join(log)).1);
     assert_eq!(
-        command,
+        typescript,
         format!("{} --stdio", bench.tools.join("node_modules/.bin/vtsls").display())
     );
-
-    let json = bench.registry.in_copy(&Language::Json, &bench.copy, &copy).unwrap();
-    let (_, command, _) = launched(&bench.supervisor, json, &bench.logs.join("json"));
     assert!(
-        command.starts_with(bench.tools.join("node_modules/.bin").to_str().unwrap()),
-        "{command}"
+        json.starts_with(bench.tools.join("node_modules/.bin").to_str().unwrap()),
+        "{json}"
     );
 
     nothing_ran(&bench, &["gopls", "vtsls", "vscode-json-language-server"], &["node"]);
+}
+
+#[test]
+fn on_a_copy_taplo_marksman_and_the_shell_server_with_its_checkers_come_from_the_tools_folder() {
+    let bench = bench();
+    let copy = copy_of(&bench.copy);
+    for (language, tool, log, args) in [
+        (Language::Toml, Tool::Taplo, "taplo", "lsp stdio"),
+        (Language::Markdown, Tool::Marksman, "marksman", "server"),
+        (Language::Shell, Tool::BashLanguageServer, "shell", "start"),
+    ] {
+        let config = bench.registry.in_copy(&language, &bench.copy, &copy).unwrap();
+        if language == Language::Shell {
+            let ours = |tool| {
+                installed::installed_program(&bench.tools, tool)
+                    .unwrap()
+                    .display()
+                    .to_string()
+            };
+            let settings = &config.settings["bashIde"];
+            assert_eq!(settings["shellcheckPath"], ours(Tool::ShellCheck));
+            assert_eq!(settings["shfmt"]["path"], ours(Tool::Shfmt));
+        }
+        let (cwd, command, env) = launched(&bench.supervisor, config, &bench.logs.join(log));
+        assert_eq!(cwd, bench.copy.display().to_string());
+        let program = installed::installed_program(&bench.tools, tool).unwrap();
+        assert_eq!(command, format!("{} {args}", program.display()));
+        let path = var(&env, "PATH").unwrap_or_default();
+        assert!(!path.contains(bench.copy.to_str().unwrap()), "{path}");
+    }
+
+    nothing_ran(&bench, &["taplo", "marksman", "bash-language-server"], &["node"]);
 }
 
 #[test]
@@ -372,6 +466,9 @@ fn on_a_copy_eslint_python_the_users_own_and_the_servers_found_elsewhere_stay_of
         Language::Java,
         Language::CSharp,
         Language::Swift,
+        Language::C,
+        Language::Lua,
+        Language::Ruby,
         custom,
     ] {
         let refused = bench.registry.in_copy(&off, &bench.copy, &copy).unwrap_err();
@@ -387,7 +484,10 @@ fn without_their_parts_the_servers_of_a_copy_say_what_is_missing() {
     let copy = copy_of(&bench.copy);
     fs::remove_file(bench.tools.join("bin/rust-analyzer")).unwrap();
     let missing = bench.registry.in_copy(&Language::Rust, &bench.copy, &copy).unwrap_err();
-    assert_eq!((missing.install, missing.in_copy), (Some(Install::RustAnalyzer), false));
+    assert_eq!(
+        (missing.install, missing.in_copy),
+        (Some(Install::Tool(Tool::RustAnalyzer)), false)
+    );
     scripts(&bench.tools, &[("bin/rust-analyzer", "")]);
     fs::remove_dir_all(bench.scratch.join("toolchain/lib")).unwrap();
     let missing = bench.registry.in_copy(&Language::Rust, &bench.copy, &copy).unwrap_err();
@@ -444,6 +544,37 @@ fn the_servers_of_a_copy_check_for_the_machine_there() {
         "x86_64-unknown-linux-gnu",
         "Linux until the connection says otherwise"
     );
-    assert!(runs_in_copy(&Language::Json) && runs_in_copy(&Language::Emmet));
-    assert!(!runs_in_copy(&Language::Python) && !runs_in_copy(&Language::Toml));
+}
+
+#[test]
+fn what_may_run_on_a_copy_is_the_list_of_e553() {
+    let runs: Vec<&str> = crate::language::BUILT_IN
+        .iter()
+        .chain([
+            &Language::Eslint,
+            &Language::Emmet,
+            &Language::Ruff,
+            &Language::Oxlint,
+            &Language::Oxfmt,
+        ])
+        .filter(|language| runs_in_copy(language))
+        .map(Language::name)
+        .collect();
+    assert_eq!(
+        runs,
+        [
+            "CSS",
+            "Go",
+            "HTML",
+            "JSON",
+            "Markdown",
+            "PHP",
+            "Rust",
+            "Shell",
+            "TOML",
+            "TypeScript",
+            "YAML",
+            "Emmet"
+        ]
+    );
 }

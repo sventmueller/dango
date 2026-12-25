@@ -7,13 +7,14 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, Message, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSBoxType, NSColor, NSImageView, NSLayoutAttribute, NSLayoutConstraint, NSLineBreakMode,
+    NSAccessibility, NSBox, NSBoxType, NSImageView, NSLayoutAttribute, NSLayoutConstraint, NSLineBreakMode,
     NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView, NSWorkspace,
 };
 use objc2_foundation::{NSArray, NSEdgeInsets, NSURL};
 use splat_i18n::{t, tf};
 
 use ide_ui_common::constant;
+use ide_ui_common::paint;
 use ide_ui_common::util::{borderless_button, label, ns, symbol, symbol_button};
 
 pub(crate) struct Notice {
@@ -31,7 +32,7 @@ impl Notice {
     pub(crate) fn new(mtm: MainThreadMarker, target: &AnyObject) -> Notice {
         let icon = NSImageView::new(mtm);
         icon.setImage(symbol("arrow.down.circle", t("Download")).as_deref());
-        icon.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        icon.setContentTintColor(Some(&paint::text_muted()));
         let text = label(mtm, "");
         text.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
         text.setContentCompressionResistancePriority_forOrientation(
@@ -39,7 +40,7 @@ impl Notice {
             objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
         );
         let show = borderless_button(mtm, t("Im Finder zeigen"), Some(target), sel!(ideBrowserShowDownload:));
-        show.setContentTintColor(Some(&NSColor::controlAccentColor()));
+        show.setContentTintColor(Some(&paint::accent()));
         let close = symbol_button(
             mtm,
             "xmark",
@@ -48,7 +49,7 @@ impl Notice {
             Some(target),
             sel!(ideBrowserCloseNotice:),
         );
-        close.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        close.setContentTintColor(Some(&paint::text_muted()));
         let row = NSStackView::new(mtm);
         row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
         row.setAlignment(NSLayoutAttribute::CenterY);

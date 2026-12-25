@@ -9,10 +9,10 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject, Sel};
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBackingStoreType, NSColor, NSControl, NSControlTextEditingDelegate, NSFont,
-    NSFontWeightSemibold, NSForegroundColorAttributeName, NSPanel, NSScrollView, NSSearchField, NSSearchFieldDelegate,
-    NSTableColumn, NSTableView, NSTableViewStyle, NSTextField, NSTextFieldDelegate, NSTextView, NSView,
-    NSWindowDelegate, NSWindowStyleMask,
+    NSAccessibility, NSBackingStoreType, NSControl, NSControlTextEditingDelegate, NSFont, NSFontWeightSemibold,
+    NSForegroundColorAttributeName, NSPanel, NSScrollView, NSSearchField, NSSearchFieldDelegate, NSTableColumn,
+    NSTableView, NSTableViewStyle, NSTextField, NSTextFieldDelegate, NSTextView, NSView, NSWindowDelegate,
+    NSWindowStyleMask,
 };
 use objc2_foundation::{NSMutableAttributedString, NSNotification, NSObjectProtocol, NSPoint, NSRange, NSRect, NSSize};
 use splat_i18n::{t, tf};
@@ -21,6 +21,7 @@ use super::WindowController;
 use crate::util::{
     activate, auto_layout, constant, fixed_size, guarded, main_soon, ns, pin_sides, set_action, set_double_action,
 };
+use ide_ui_common::paint;
 use ide_ui_common::source::{TableRows, TableSource};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -215,14 +216,14 @@ impl QuickOpenPanel {
         scroll.setHasVerticalScroller(true);
         scroll.setDrawsBackground(false);
         let status = NSTextField::labelWithString(&ns(""), mtm);
-        status.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        status.setTextColor(Some(&paint::text_muted()));
         status.setHidden(true);
         let mode = NSTextField::labelWithString(&ns(t("Dateien")), mtm);
         mode.setFont(Some(&NSFont::systemFontOfSize_weight(
             ide_ui_common::style::SMALL,
             constant!(NSFontWeightSemibold),
         )));
-        mode.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        mode.setTextColor(Some(&paint::text_muted()));
         let Some(content) = panel.contentView() else { return };
         content.addSubview(&field);
         content.addSubview(&scroll);
@@ -522,11 +523,11 @@ fn symbol_view(mtm: MainThreadMarker, found: &ide_ui_lsp::FoundSymbol, root: &st
     }
     let place = NSTextField::labelWithString(&ns(&place), mtm);
     place.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::SMALL)));
-    place.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    place.setTextColor(Some(&paint::text_muted()));
     place.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingHead);
     let icon = objc2_app_kit::NSImageView::new(mtm);
     icon.setImage(crate::util::symbol(ide_ui_lsp::kind_symbol(symbol.kind), "").as_deref());
-    icon.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    icon.setContentTintColor(Some(&paint::text_muted()));
     icon.setAccessibilityElement(false);
     let cell = NSView::new(mtm);
     for view in [&*icon as &NSView, &name, &place] {
@@ -562,7 +563,7 @@ fn hit_view(mtm: MainThreadMarker, hit: &Hit) -> Retained<NSView> {
         unsafe {
             text.addAttribute_value_range(
                 key,
-                &NSColor::controlAccentColor(),
+                &paint::accent(),
                 NSRange::new(range.start, range.end - range.start),
             );
         }

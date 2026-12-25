@@ -3,11 +3,13 @@
 //! A CRLF counts as one line break there, so the places are those of the Vim mode's copy with LF line ends.
 
 use std::ops::Range;
+use std::sync::OnceLock;
 
 use ide_document::Text;
 use tree_sitter::{Node, Query, QueryCursor, StreamingIterator, Tree};
 
 use crate::grammar::Grammar;
+use crate::position::bytes_of;
 
 /// What a text object is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -36,15 +38,37 @@ pub struct TextObject {
 /// An object as bytes: its kind, the whole of it and its inside.
 type Found = (ObjectKind, Range<usize>, Option<Range<usize>>);
 
-/// The query of `grammar`'s text objects; `None` if it does not compile, which the tests rule out.
-pub(crate) fn query(grammar: Grammar) -> Option<Query> {
+/// The queries compiled so far, in the order of the grammars.
+static COMPILED: [OnceLock<Option<Query>>; Grammar::ALL.len()] = [const { OnceLock::new() }; Grammar::ALL.len()];
+
+/// The query of `grammar`'s text objects; `None` for one without any, or if it does not compile, which the tests rule
+/// out.
+pub(crate) fn query(grammar: Grammar) -> Option<&'static Query> {
+    COMPILED[grammar as usize].get_or_init(|| compile(grammar)).as_ref()
+}
+
+fn compile(grammar: Grammar) -> Option<Query> {
     let source = match grammar {
         Grammar::Rust => include_str!("../queries/rust/textobjects.scm"),
         Grammar::Go => include_str!("../queries/go/textobjects.scm"),
         Grammar::TypeScript | Grammar::Tsx => include_str!("../queries/typescript/textobjects.scm"),
         Grammar::JavaScript => include_str!("../queries/javascript/textobjects.scm"),
         Grammar::Python => include_str!("../queries/python/textobjects.scm"),
-        Grammar::Json => include_str!("../queries/json/textobjects.scm"),
+        Grammar::C => include_str!("../queries/c/textobjects.scm"),
+        Grammar::Cpp => include_str!("../queries/cpp/textobjects.scm"),
+        Grammar::ObjectiveC => include_str!("../queries/objective-c/textobjects.scm"),
+        Grammar::CSharp => include_str!("../queries/csharp/textobjects.scm"),
+        Grammar::Swift => include_str!("../queries/swift/textobjects.scm"),
+        Grammar::Java => include_str!("../queries/java/textobjects.scm"),
+        Grammar::Php => include_str!("../queries/php/textobjects.scm"),
+        Grammar::Ruby => include_str!("../queries/ruby/textobjects.scm"),
+        Grammar::Lua => include_str!("../queries/lua/textobjects.scm"),
+        Grammar::Shell => include_str!("../queries/shell/textobjects.scm"),
+        Grammar::Scss => include_str!("../queries/scss/textobjects.scm"),
+        Grammar::Json | Grammar::Css | Grammar::Html | Grammar::Toml | Grammar::Yaml => {
+            include_str!("../queries/comments/textobjects.scm")
+        }
+        Grammar::Markdown | Grammar::MarkdownInline => return None,
     };
     Query::new(&grammar.language(), source).ok()
 }
@@ -52,15 +76,9 @@ pub(crate) fn query(grammar: Grammar) -> Option<Query> {
 /// The text objects of `tree`, a parse of `text`, that `query` finds, ordered by where they begin.
 pub(crate) fn objects(query: &Query, tree: &Tree, text: &Text) -> Vec<TextObject> {
     let roles: Vec<Option<(ObjectKind, bool)>> = query.capture_names().iter().map(|name| role(name)).collect();
-    let rope = text.rope();
-    let source = |node: Node<'_>| {
-        let range = node.byte_range();
-        let end = range.end.min(rope.len_bytes());
-        rope.byte_slice(range.start.min(end)..end).chunks().map(str::as_bytes)
-    };
     let mut found: Vec<Found> = Vec::new();
     let mut cursor = QueryCursor::new();
-    let mut matches = cursor.matches(query, tree.root_node(), source);
+    let mut matches = cursor.matches(query, tree.root_node(), |node: Node<'_>| bytes_of(text, node));
     while let Some(each) = matches.next() {
         let mut around = None;
         let mut inside = None;
@@ -162,19 +180,25 @@ fn body(text: &Text, node: Node<'_>) -> Option<Range<usize>> {
     inside_space(text, range)
 }
 
-/// A comment's text without its delimiters, such as `//`, `///`, `//!`, `#`, `/*`, `/**` and `*/`.
+/// A comment's text without its delimiters, such as `//`, `///`, `//!`, `#`, `--`, `/*`, `/**`, `*/`, `<!--` and Lua's
+/// `--[[` and `]]`.
 fn comment_inside(text: &Text, whole: &Range<usize>) -> Option<Range<usize>> {
     let rope = text.rope();
     let comment = rope.get_byte_slice(whole.clone())?.to_string();
+    let enclosed = [("<!--", "-->"), ("--[[", "]]"), ("/*", "*/")]
+        .into_iter()
+        .find(|(open, _)| comment.starts_with(open));
     let mut end = comment.len();
-    let start = if let Some(rest) = comment.strip_prefix("/*") {
-        let start = 2 + (rest.len() - rest.trim_start_matches(['*', '!']).len());
-        if comment.len() >= start + 2 && comment.ends_with("*/") {
-            end = comment.len() - 2;
+    let start = if let Some((open, close)) = enclosed {
+        let rest = &comment[open.len()..];
+        let start = open.len() + (rest.len() - rest.trim_start_matches(['*', '!']).len());
+        if comment.len() >= start + close.len() && comment.ends_with(close) {
+            end = comment.len() - close.len();
         }
         start
     } else {
-        let rest = comment.trim_start_matches(['/', '#']);
+        let marks: &[char] = if comment.starts_with("--") { &['-'] } else { &['/', '#'] };
+        let rest = comment.trim_start_matches(marks);
         comment.len() - rest.len() + usize::from(rest.starts_with('!'))
     };
     inside_space(text, whole.start + start..whole.start + end.max(start))

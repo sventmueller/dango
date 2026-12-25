@@ -1,12 +1,13 @@
 use objc2::MainThreadOnly;
 use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSBox, NSBoxType, NSColor, NSFocusRingType, NSLayoutConstraint, NSLayoutConstraintOrientation, NSTextField,
-    NSTitlePosition, NSView,
+    NSBox, NSBoxType, NSFocusRingType, NSLayoutConstraint, NSLayoutConstraintOrientation, NSTextField, NSTitlePosition,
+    NSView,
 };
 use objc2_foundation::{NSEdgeInsets, NSSize};
 
 use crate::interface_size::{Aspect, keep, scaled};
+use crate::paint;
 
 /// No room between a view and its container's edges.
 const FLUSH: NSEdgeInsets = NSEdgeInsets {
@@ -100,8 +101,8 @@ pub fn framed_field(field: &NSTextField, radius: f64) -> Retained<NSBox> {
     let frame = NSBox::new(field.mtm());
     frame.setBoxType(NSBoxType::Custom);
     frame.setTitlePosition(NSTitlePosition::NoTitle);
-    frame.setFillColor(&NSColor::textBackgroundColor());
-    frame.setBorderColor(&NSColor::separatorColor());
+    frame.setFillColor(&paint::editor());
+    frame.setBorderColor(&paint::border());
     frame.setBorderWidth(1.0);
     keep(&*frame, Aspect::Layout, move |frame| {
         frame.setCornerRadius(scaled(radius));

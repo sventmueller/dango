@@ -180,6 +180,11 @@ define_class!(
     }
 
     unsafe impl NSOutlineViewDelegate for OutlineSource {
+        #[unsafe(method_id(outlineView:rowViewForItem:))]
+        fn row_view_for(&self, view: &NSOutlineView, _item: &AnyObject) -> Option<Retained<objc2_app_kit::NSTableRowView>> {
+            guarded(None, || Some(crate::panel_row::PanelRow::kept(view)))
+        }
+
         #[unsafe(method_id(outlineView:viewForTableColumn:item:))]
         fn view_for(
             &self,

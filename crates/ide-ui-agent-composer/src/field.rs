@@ -17,14 +17,15 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
 use ide_thread::Attachment;
+use ide_ui_common::paint;
 use ide_ui_common::util::{activate, ns};
 use ide_ui_common::workspace_host::WorkspaceId;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSAccessibility, NSAutoresizingMaskOptions, NSColor, NSLayoutConstraint, NSLayoutConstraintOrientation,
-    NSResponder, NSScrollView, NSStackView, NSTextField, NSView, NSWindow,
+    NSAccessibility, NSAutoresizingMaskOptions, NSLayoutConstraint, NSLayoutConstraintOrientation, NSResponder,
+    NSScrollView, NSStackView, NSTextField, NSView, NSWindow,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
@@ -190,12 +191,7 @@ impl ComposeField {
                     None
                 }
             };
-            let placeholder = ui::label(
-                mtm,
-                &setup.placeholder,
-                &style::chat_body(),
-                &NSColor::placeholderTextColor(),
-            );
+            let placeholder = ui::label(mtm, &setup.placeholder, &style::chat_body(), &paint::placeholder());
             let chips = ui::row(mtm, 4.0, &[]);
             chips.setHidden(true);
             let editor = editor(mtm, &scroll, &placeholder, mic.as_ref());

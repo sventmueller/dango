@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use ide_docker::board::{Look, Node, Row};
+use ide_ui_common::paint;
 use ide_ui_common::panel::{Fold, HeldReload, KeyedTree, Nesting, PanelFolder, TreeOwner};
 use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::ui_size;
@@ -294,24 +295,12 @@ fn look_of(row: &Row) -> u64 {
 /// The symbol, its description and colour for a row; the shapes differ, so the state reads without colour (E101).
 fn look_symbol(row: &Row) -> (&'static str, String, Retained<NSColor>) {
     match (&row.node, row.look) {
-        (Node::Section(_), _) => ("", String::new(), NSColor::secondaryLabelColor()),
-        (Node::Image(_), _) => (
-            "square.stack.3d.up",
-            t("Docker-Image").to_string(),
-            NSColor::secondaryLabelColor(),
-        ),
-        (Node::Volume(_), _) => (
-            "externaldrive",
-            t("Docker-Volume").to_string(),
-            NSColor::secondaryLabelColor(),
-        ),
-        (_, Look::Running) => ("play.circle.fill", t("Läuft").to_string(), NSColor::systemGreenColor()),
-        (_, Look::Partly) => (
-            "circle.lefthalf.filled",
-            t("Teilweise").to_string(),
-            NSColor::systemOrangeColor(),
-        ),
-        (_, Look::Stopped | Look::Plain) => ("stop.circle", t("Gestoppt").to_string(), NSColor::secondaryLabelColor()),
+        (Node::Section(_), _) => ("", String::new(), paint::text_muted()),
+        (Node::Image(_), _) => ("square.stack.3d.up", t("Docker-Image").to_string(), paint::text_muted()),
+        (Node::Volume(_), _) => ("externaldrive", t("Docker-Volume").to_string(), paint::text_muted()),
+        (_, Look::Running) => ("play.circle.fill", t("Läuft").to_string(), paint::green()),
+        (_, Look::Partly) => ("circle.lefthalf.filled", t("Teilweise").to_string(), paint::orange()),
+        (_, Look::Stopped | Look::Plain) => ("stop.circle", t("Gestoppt").to_string(), paint::text_muted()),
     }
 }
 
@@ -336,7 +325,7 @@ fn row_view(mtm: MainThreadMarker, row: &Row) -> Retained<NSView> {
         objc2_app_kit::NSLayoutPriorityDefaultLow - 1.0,
         objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
     );
-    detail.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    detail.setTextColor(Some(&paint::text_muted()));
     ui_size::set_system_font(&detail, ide_ui_common::style::SMALL);
     stack.addView_inGravity(&detail, NSStackViewGravity::Trailing);
     stack.into_super()

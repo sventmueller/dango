@@ -259,6 +259,7 @@ fn a_bundle_is_measured_by_its_parts_and_the_crates_its_dsyms_record() {
             ("bundle", 100 + 1500 + 800 + 300 + 200),
             ("program", 1500),
             ("service Decoder", 800),
+            ("service Extensions", 0),
             ("resources", 500),
             ("resources/js", 300),
             ("frameworks", 0),

@@ -14,9 +14,10 @@ use crate::*;
 pub(crate) const ACKNOWLEDGEMENTS: &str = "Acknowledgements.txt";
 
 /// The licenses the distribution may carry, the allow-list of `.config/deny.toml`.
-const ALLOWED: [&str; 13] = [
+const ALLOWED: [&str; 14] = [
     "0BSD",
     "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
     "BSD-2-Clause",
     "BSD-3-Clause",
     "BSL-1.0",
@@ -83,6 +84,9 @@ const MARKS: [(&str, &str); 11] = [
     ),
 ];
 
+/// What an expression adds to Apache 2.0 for LLVM's exception, and the words by which a license text has it.
+const LLVM_EXCEPTION: (&str, &str) = (" WITH LLVM-exception", "LLVM Exceptions to the Apache 2.0 License");
+
 /// Code inside a crate under a license of its own, which the crate's license files leave out: the crate, the license
 /// file within it and what the code is.
 const EMBEDDED: [(&str, &str, &str); 2] = [
@@ -96,7 +100,17 @@ const EMBEDDED: [(&str, &str, &str); 2] = [
 
 /// What the app carries from other projects, under their licenses: the license file in the repository and what it
 /// covers; `assets/simple-icons/README.md` names the version.
-const VENDORED: [(&str, &str); 1] = [("assets/simple-icons/LICENSE.md", "Simple Icons language logos")];
+const VENDORED: [(&str, &str); 3] = [
+    ("assets/simple-icons/LICENSE.md", "Simple Icons language logos"),
+    (
+        "crates/ide-extension-service/wit/interface/LICENSE-APACHE",
+        "Interface descriptions of extensions",
+    ),
+    (
+        "crates/ide-extension-service/wit/files/LICENSE",
+        "Interface descriptions of WASI",
+    ),
+];
 
 /// A crate in the program, from a line of `cargo tree` in the format `{p}|{l}|{r}`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -133,8 +147,20 @@ fn parse_crate(line: &str) -> Option<Crate> {
     })
 }
 
-/// The crates linked into the program with `features` for either processor, without the workspace's own.
+/// The crates linked into the app's programs with `features` and into the service for extensions, for either
+/// processor, without the workspace's own.
 fn crates(root: &Path, features: &[&str]) -> Result<Vec<Crate>, String> {
+    let mut found = BTreeSet::new();
+    for (package, features) in [(PACKAGE, features), (EXTENSION_SERVICE, &[])] {
+        found.extend(crates_of(root, package, features)?);
+    }
+    Ok(found
+        .into_iter()
+        .filter(|c| !c.path.as_ref().is_some_and(|p| p.starts_with(root)))
+        .collect())
+}
+
+fn crates_of(root: &Path, package: &str, features: &[&str]) -> Result<BTreeSet<Crate>, String> {
     let mut found = BTreeSet::new();
     for target in Processor::ALL.map(Processor::target) {
         let mut tree = Command::new(env!("CARGO"));
@@ -146,7 +172,7 @@ fn crates(root: &Path, features: &[&str]) -> Result<Vec<Crate>, String> {
             "--locked",
             "--offline",
             "--package",
-            PACKAGE,
+            package,
             "--edges",
             "normal,no-proc-macro",
             "--target",
@@ -161,10 +187,7 @@ fn crates(root: &Path, features: &[&str]) -> Result<Vec<Crate>, String> {
             found.insert(parse_crate(line).ok_or_else(|| format!("cargo tree: {line:?}"))?);
         }
     }
-    Ok(found
-        .into_iter()
-        .filter(|c| !c.path.as_ref().is_some_and(|p| p.starts_with(root)))
-        .collect())
+    Ok(found)
 }
 
 /// Where cargo unpacked a crate from the registry, or the folder of a path dependency.
@@ -206,7 +229,10 @@ fn chosen(expression: &str) -> Result<Vec<String>, String> {
             if let Some(preferred) = PREFERRED.iter().find(|p| options.contains(p)) {
                 return Ok((*preferred).to_string());
             }
-            let valid = |o: &&str| !o.is_empty() && o.chars().all(|c| c.is_ascii_alphanumeric() || "-.+".contains(c));
+            let plain = |o: &&str| o.strip_suffix(LLVM_EXCEPTION.0).unwrap_or(o).to_string();
+            let valid = |o: &&str| {
+                !plain(o).is_empty() && plain(o).chars().all(|c| c.is_ascii_alphanumeric() || "-.+".contains(c))
+            };
             if !options.iter().all(valid) {
                 return Err(not_understood());
             }
@@ -315,24 +341,33 @@ fn crate_license_files(c: &Crate, dir: &Path) -> Result<Found, String> {
     Ok(found)
 }
 
+/// Apache 2.0 as crates of the program ship it, as it stands and with LLVM's exception.
+#[derive(Clone, Copy, Default)]
+struct Apache<'a> {
+    plain: Option<&'a str>,
+    excepted: Option<&'a str>,
+}
+
 /// The texts a crate is used under, from its license files `found`. A crate that names MIT and ships no text of it
 /// gets the MIT terms with the holders its manifest names; one that names Apache 2.0 and ships no text gets
 /// `apache`, the license's text as another crate of the program ships it, since it names no holder.
-fn texts(c: &Crate, dir: &Path, found: &Found, apache: Option<&str>) -> Result<Vec<String>, String> {
+fn texts(c: &Crate, dir: &Path, found: &Found, apache: Apache) -> Result<Vec<String>, String> {
     let (licenses, notices) = found;
     // Unicode-3.0 replaced Unicode-DFS-2016, and crates name the one while shipping the other.
     let same = |a: &str, b: &str| a == b || (a.starts_with("Unicode-") && b.starts_with("Unicode-"));
     let mut out: Vec<String> = Vec::new();
     for license in chosen(&c.license)? {
         let before = out.len();
-        for (_, text) in licenses.iter().filter(|(l, _)| same(l, &license)) {
+        let excepted = license.ends_with(LLVM_EXCEPTION.0);
+        let license = license.trim_end_matches(LLVM_EXCEPTION.0);
+        for (_, text) in licenses.iter().filter(|(l, _)| same(l, license)) {
             if !out.iter().any(|t| words(t) == words(text)) {
                 out.push(text.clone());
             }
         }
         if out.len() == before
             && license == "Apache-2.0"
-            && let Some(apache) = apache
+            && let Some(apache) = if excepted { apache.excepted } else { apache.plain }
         {
             out.push(apache.to_string());
         }
@@ -395,14 +430,20 @@ pub(crate) fn acknowledgements(features: &[&str], sparkle: Option<&Path>) -> Res
         let files = crate_license_files(&c, &dir)?;
         found.push((c, dir, files));
     }
-    let apache = found
-        .iter()
-        .flat_map(|(_, _, (licenses, _))| licenses)
-        .find(|(kind, _)| *kind == "Apache-2.0")
-        .map(|(_, text)| text.clone());
+    let shipped = |excepted: bool| {
+        found
+            .iter()
+            .flat_map(|(_, _, (licenses, _))| licenses)
+            .find(|(kind, text)| *kind == "Apache-2.0" && text.contains(LLVM_EXCEPTION.1) == excepted)
+            .map(|(_, text)| text.as_str())
+    };
+    let apache = Apache {
+        plain: shipped(false),
+        excepted: shipped(true),
+    };
     let mut covered: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (c, dir, files) in &found {
-        let text = texts(c, dir, files, apache.as_deref())?
+        let text = texts(c, dir, files, apache)?
             .iter()
             .map(|t| tidy(t))
             .collect::<Vec<_>>()
@@ -420,6 +461,14 @@ pub(crate) fn acknowledgements(features: &[&str], sparkle: Option<&Path>) -> Res
                 .or_default()
                 .push(format!("{what} (in {} {})", c.name, c.version));
         }
+    }
+    // The crate names only its own license, though its queries say where they come from.
+    let queries = found.iter().find(|(c, ..)| c.name == "tree-sitter-md");
+    if let (Some((c, ..)), Some(text)) = (queries, apache.plain) {
+        covered
+            .entry(tidy(text))
+            .or_default()
+            .push(format!("the queries of nvim-treesitter (in {} {})", c.name, c.version));
     }
     for (file, what) in VENDORED {
         let text = files::read_to_string(root.join(file))?;
@@ -504,7 +553,11 @@ mod tests {
             ["MIT", "Unicode-3.0"]
         );
         assert!(chosen("MIT OR Apache-2.0 AND Unicode-3.0").is_err());
-        assert!(chosen("Apache-2.0 WITH LLVM-exception").is_err());
+        assert_eq!(
+            chosen("Apache-2.0 WITH LLVM-exception").unwrap(),
+            ["Apache-2.0 WITH LLVM-exception"]
+        );
+        assert!(chosen("Apache-2.0 WITH Swift-exception").is_err());
         assert_eq!(
             chosen("Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT").unwrap(),
             ["MIT"]
@@ -619,6 +672,11 @@ mod tests {
         assert!(section("lowspeak ").contains("Permission is hereby granted"));
         assert!(section("whisper.cpp (in whisper-rs-sys ").contains("ggml authors"));
         assert!(section("FluidAudio code translated to Rust (in lowspeak ").contains("Apache License"));
+        assert!(
+            section("wasmtime ").contains(LLVM_EXCEPTION.1),
+            "from the service for extensions"
+        );
+        assert!(section("Interface descriptions of extensions").contains("Apache License"));
         let names: Vec<&str> = text
             .lines()
             .filter_map(|l| l.strip_prefix("## "))

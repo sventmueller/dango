@@ -4,13 +4,14 @@
 
 use std::cell::RefCell;
 
+use ide_ui_common::paint;
 use ide_ui_common::panel::{EmptyButton, EmptyState, empty_state};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBox, NSBoxType, NSColor, NSControlSize, NSLayoutAttribute, NSProgressIndicator, NSProgressIndicatorStyle,
-    NSStackView, NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
+    NSBox, NSBoxType, NSControlSize, NSLayoutAttribute, NSProgressIndicator, NSProgressIndicatorStyle, NSStackView,
+    NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSRect, NSSize};
 use splat_i18n::t;
@@ -68,7 +69,7 @@ impl HeldCover {
         background.setTitlePosition(NSTitlePosition::NoTitle);
         background.setBorderWidth(0.0);
         background.setContentViewMargins(NSSize::new(0.0, 0.0));
-        background.setFillColor(&NSColor::windowBackgroundColor());
+        background.setFillColor(&paint::window());
         this.addSubview(&background);
         pin_edges(&background, &this);
         this.setHidden(true);
@@ -86,7 +87,7 @@ impl HeldCover {
         // SAFETY: The spinner is a fresh NSProgressIndicator on the main thread, without a sender.
         unsafe { spinner.startAnimation(None) };
         let text = label(mtm, t("Startet …"));
-        text.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        text.setTextColor(Some(&paint::text_muted()));
         let row = NSStackView::new(mtm);
         row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
         row.setAlignment(NSLayoutAttribute::CenterY);

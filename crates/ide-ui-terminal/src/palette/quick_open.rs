@@ -6,12 +6,12 @@ use ide_ui_terminal_render::constant;
 use objc2::rc::Retained;
 use objc2::{AnyThread, MainThreadMarker};
 use objc2_app_kit::{
-    NSColor, NSFont, NSLayoutAttribute, NSSearchField, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation,
-    NSView,
+    NSFont, NSLayoutAttribute, NSSearchField, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSEdgeInsets, NSMutableAttributedString, NSRange, NSStringCompareOptions};
 use splat_i18n::t;
 
+use ide_ui_common::paint;
 use ide_ui_common::util::{label, ns, set_label};
 
 pub(super) const WIDTH: f64 = 620.0;
@@ -24,7 +24,7 @@ pub(super) fn search_line(mtm: MainThreadMarker, placeholder: &str) -> (Retained
         ide_ui_common::style::SMALL,
         constant!(objc2_app_kit::NSFontWeightSemibold),
     )));
-    mode.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    mode.setTextColor(Some(&paint::text_muted()));
     let search = NSSearchField::new(mtm);
     search.setPlaceholderString(Some(&ns(placeholder)));
     search.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::FIELD_LARGE)));
@@ -52,8 +52,8 @@ pub(super) fn search_line(mtm: MainThreadMarker, placeholder: &str) -> (Retained
 pub(super) fn show_text(label: &NSTextField, path: &str, query: &str) {
     let string = ns(path);
     let text = NSMutableAttributedString::initWithString(NSMutableAttributedString::alloc(), &string);
-    let accent = NSColor::controlAccentColor();
-    let color = NSColor::labelColor();
+    let accent = paint::accent();
+    let color = paint::text();
     let font = NSFont::systemFontOfSize_weight(
         ide_ui_common::style::BODY,
         constant!(objc2_app_kit::NSFontWeightSemibold),

@@ -4,7 +4,10 @@
 pub mod agents;
 pub mod ci;
 pub mod commit_message;
+pub mod extension_languages;
 pub mod general;
+pub mod language_choices;
+pub mod languages;
 pub mod orders;
 pub mod own_agent;
 pub mod predict;

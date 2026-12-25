@@ -17,6 +17,7 @@ use super::field::{ComposeField, Shape};
 use super::style;
 use super::ui;
 use ide_ui_common::constant;
+use ide_ui_common::paint;
 use ide_ui_common::util::{ns, symbol};
 
 /// The text view's height on one line, and at most before it scrolls.
@@ -68,8 +69,8 @@ fn card(mtm: MainThreadMarker, column: &NSView) -> Retained<NSBox> {
     let card = ui::framed(
         mtm,
         column,
-        &NSColor::separatorColor(),
-        Some(&NSColor::controlBackgroundColor()),
+        &paint::border(),
+        Some(&paint::raised()),
         10.0,
         ui::insets(10.0, 12.0, 8.0, 10.0),
     );
@@ -84,7 +85,7 @@ fn pill(mtm: MainThreadMarker, target: &AnyObject, action: objc2::runtime::Sel, 
     ide_ui_common::util::set_action(&button, target, action);
     button.setBordered(false);
     button.setFont(Some(&style::chat_small()));
-    button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    button.setContentTintColor(Some(&paint::text_muted()));
     button.setImage(symbol("chevron.up.chevron.down", label).as_deref());
     button.setImagePosition(NSCellImagePosition::ImageTrailing);
     ide_ui_common::util::set_label(&button, Some(label));
@@ -198,11 +199,7 @@ impl Composer {
 
     /// The border of the card, in the system's accent colour while the composer has the keyboard focus.
     pub(crate) fn show_focus(&self, focused: bool) {
-        let color = if focused {
-            NSColor::controlAccentColor()
-        } else {
-            NSColor::separatorColor()
-        };
+        let color = if focused { paint::accent() } else { paint::border() };
         self.card.setBorderColor(&color);
     }
 
@@ -223,11 +220,7 @@ impl Composer {
         ide_ui_common::util::set_label(&self.send, Some(label));
         let active = running || can_send;
         if !glass {
-            let tint = if active {
-                NSColor::controlAccentColor()
-            } else {
-                NSColor::tertiaryLabelColor()
-            };
+            let tint = if active { paint::accent() } else { paint::text_faint() };
             self.send.setContentTintColor(Some(&tint));
         }
         self.send.setEnabled(active);
@@ -303,7 +296,7 @@ fn send_button(mtm: MainThreadMarker, target: &AnyObject) -> Retained<NSButton> 
         send.setContentTintColor(None);
         (12.0, constant!(objc2_app_kit::NSFontWeightBold))
     } else {
-        send.setContentTintColor(Some(&NSColor::controlAccentColor()));
+        send.setContentTintColor(Some(&paint::accent()));
         (22.0, constant!(objc2_app_kit::NSFontWeightRegular))
     };
     send.setSymbolConfiguration(Some(

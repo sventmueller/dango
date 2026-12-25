@@ -1,5 +1,6 @@
 //! How a tab shows the state of its document, such as an agent's turn: the colour of its dot and what the dot means.
 
+use ide_ui_common::paint;
 use ide_ui_common::workspace_host::AgentStatus;
 use objc2::rc::Retained;
 use objc2_app_kit::NSColor;
@@ -9,8 +10,8 @@ use splat_i18n::t;
 /// tab shows no dot, as for a turn that ended elsewhere, of which Dango tells with a notification.
 pub(crate) fn colour(status: AgentStatus) -> Option<Retained<NSColor>> {
     match status {
-        AgentStatus::Running => Some(NSColor::systemGreenColor()),
-        AgentStatus::Waiting | AgentStatus::Failed => Some(NSColor::systemRedColor()),
+        AgentStatus::Running => Some(paint::green()),
+        AgentStatus::Waiting | AgentStatus::Failed => Some(paint::red()),
         AgentStatus::Idle | AgentStatus::Attention => None,
     }
 }
@@ -51,8 +52,8 @@ mod tests {
 
     #[test]
     fn a_working_agent_has_a_green_dot_one_that_waits_a_red_one_and_a_resting_one_none() {
-        assert_eq!(colour(AgentStatus::Running), Some(NSColor::systemGreenColor()));
-        assert_eq!(colour(AgentStatus::Waiting), Some(NSColor::systemRedColor()));
+        assert_eq!(colour(AgentStatus::Running), Some(paint::green()));
+        assert_eq!(colour(AgentStatus::Waiting), Some(paint::red()));
         assert_eq!(colour(AgentStatus::Idle), None);
     }
 

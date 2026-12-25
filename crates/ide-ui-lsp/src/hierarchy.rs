@@ -6,7 +6,7 @@ use ide_lsp::{Calls, HierarchyItem, Neighbour, Ticket, Types, offsets as text};
 
 use crate::editor::{Editor, state_of};
 use crate::host::{self as editor, Direction, Hierarchy, HierarchyKind};
-use crate::servers::server_of;
+use crate::servers::server_offering;
 use ide_ui_common::util::main_soon;
 
 impl HierarchyKind {
@@ -63,7 +63,11 @@ pub fn type_hierarchy(view: &dyn Editor) {
 
 /// Asks the server of `view` for the hierarchy of `kind` around the symbol at the cursor; the search panel shows it.
 fn prepare(view: &dyn Editor, kind: HierarchyKind) {
-    let Some((server, uri)) = server_of(&state_of(view), view) else {
+    let (capability, method) = match kind {
+        HierarchyKind::Calls => ("callHierarchyProvider", "textDocument/prepareCallHierarchy"),
+        HierarchyKind::Types => ("typeHierarchyProvider", "textDocument/prepareTypeHierarchy"),
+    };
+    let Some((server, uri)) = server_offering(&state_of(view), view, capability, method) else {
         return;
     };
     let Some(folder) = view.project_root() else {

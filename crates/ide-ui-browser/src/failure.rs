@@ -5,13 +5,14 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSColor, NSFont, NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute, NSStackView,
+    NSBezelStyle, NSButton, NSFont, NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute, NSStackView,
     NSStackViewGravity, NSTextAlignment, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::NSError;
 use splat_i18n::{t, tf};
 
 use ide_browser::address;
+use ide_ui_common::paint;
 use ide_ui_common::util::{activate, label, ns, set_action, symbol};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -158,12 +159,12 @@ impl FailurePage {
             34.0,
             ide_ui_common::constant!(objc2_app_kit::NSFontWeightLight),
         )));
-        image.setContentTintColor(Some(&NSColor::tertiaryLabelColor()));
+        image.setContentTintColor(Some(&paint::text_faint()));
         let heading = label(mtm, "");
         heading.setFont(Some(&NSFont::boldSystemFontOfSize(ide_ui_common::style::PAGE_HEADING)));
         heading.setAlignment(NSTextAlignment::Center);
         let detail = NSTextField::wrappingLabelWithString(&ns(""), mtm);
-        detail.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        detail.setTextColor(Some(&paint::text_muted()));
         detail.setAlignment(NSTextAlignment::Center);
         detail.setPreferredMaxLayoutWidth(DETAIL_WIDTH);
         detail.setSelectable(true);

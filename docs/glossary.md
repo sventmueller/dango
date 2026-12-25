@@ -74,6 +74,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERT / REPLACE / VISUAL / VISUAL LINE / VISUAL BLOCK | Vim's mode in the status bar, in capitals and short as Vim shows it; a language whose Vim has its own message catalog takes the names from there (for Normal, which Vim leaves blank, the word the catalog uses for that mode), the others keep Vim's English names |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Pattern not found: {} … | Vim's messages in the status bar, with Vim's error number in front so that `:help E486` finds it; a language whose Vim has its own message catalog takes the wording from there, the others translate Vim's English; what names an option or a value Dango has not (`'modifiable'`, the register's name) is left out, and a message Vim does not have (no selection, unknown digraph, what the Vim mode cannot do) has no number, nor has Befehl nicht unterstützt: {}, which docs/phase-12.md words for every Ex command beyond the few the Vim mode knows |
 | Vorschlag | suggestion | what edit prediction proposes to write next, in grey until Tab takes it (E92) |
+| Snippet | snippet | a piece of text with placeholders, kept in a file per language, that the completion list inserts for its prefix (E544) |
+| Erweiterung | extension | a package from the gallery, a folder or a Git address that brings themes, file icons, snippets or languages (E532) |
+| Theme | theme | a set of colours for the whole window and the code, from an extension (E538) |
+| Nativ | Native | the look without a theme: the colours of macOS (E538) |
+| Transparenz | Transparency | how far the blurred desktop shows through the window (E542) |
+| Dateisymbol | file icon | the picture of a file or folder in a list or tab (E543) |
+| Prüfwerkzeug | checker | a tool beside the language server that finds problems in code, such as a linter (E546) |
+| Formatierer | formatter | a tool that lays code out anew, such as Prettier (E546) |
 | Vorhersage | Prediction | edit prediction: making suggestions while typing, and its settings tab |
 | Ausschlussliste | exclusion list | patterns of file names that never go to a provider |
 | Blame | blame | who changed a line last, at the line's end or in a column before the line numbers (E86); kept as git's word |
@@ -292,6 +300,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERT / REPLACE / VISUAL / VISUAL LINE / VISUAL BLOCK (Vim's English names) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: لم يُعثر على النمط: {} … (translated from Vim's English, Vim's numbers kept) |
 | Vorschlag | اقتراح |
+| Snippet | مقتطف |
+| Erweiterung | ملحق |
+| Theme | سمة |
+| Nativ | أصلي |
+| Transparenz | الشفافية |
+| Dateisymbol | أيقونة الملف |
+| Prüfwerkzeug | أداة الفحص |
+| Formatierer | أداة التنسيق |
 | Vorhersage | التنبؤ |
 | Ausschlussliste | قائمة الاستبعاد |
 | Blame | Blame |
@@ -502,6 +518,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERIR / SUBSTITUIR / VISUAL / VISUAL LÍNIA / VISUAL BLOC (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: No s’ha trobat el patró: {} … (as this language's Vim says them) |
 | Vorschlag | suggeriment |
+| Snippet | fragment de codi |
+| Erweiterung | extensió |
+| Theme | tema |
+| Nativ | Natiu |
+| Transparenz | Transparència |
+| Dateisymbol | icona de fitxer |
+| Prüfwerkzeug | Comprovador |
+| Formatierer | Formatador |
 | Vorhersage | Predicció |
 | Ausschlussliste | llista d’exclusió |
 | Blame | Blame |
@@ -713,6 +737,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERT / REPLACE / VISUAL / VISUAL LINE / VISUAL BLOCK (Vim's English names) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Vzor nenalezen: {} … (as this language's Vim says them; E748 translated, which the old catalog lacks, and E20 given the noun it drops) |
 | Vorschlag | návrh |
+| Snippet | fragment kódu |
+| Erweiterung | rozšíření |
+| Theme | motiv |
+| Nativ | Nativní |
+| Transparenz | Průhlednost |
+| Dateisymbol | ikona souboru |
+| Prüfwerkzeug | Kontrolní nástroj |
+| Formatierer | Formátovač |
 | Vorhersage | Předpověď |
 | Ausschlussliste | seznam vyloučení |
 | Blame | Blame |
@@ -923,6 +955,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INDSÆT / ERSTAT / VISUEL / VISUEL LINJE / VISUEL BLOK (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Mønster ikke fundet: {} … (as this language's Vim says them) |
 | Vorschlag | forslag |
+| Snippet | kodestykke |
+| Erweiterung | Udvidelse |
+| Theme | Tema |
+| Nativ | Systemeget |
+| Transparenz | Gennemsigtighed |
+| Dateisymbol | Filsymbol |
+| Prüfwerkzeug | Kontrolværktøj |
+| Formatierer | Formateringsværktøj |
 | Vorhersage | Forudsigelse |
 | Ausschlussliste | udelukkelsesliste |
 | Blame | Blame |
@@ -1133,6 +1173,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERT / REPLACE / VISUAL / VISUAL LINE / VISUAL BLOCK (Vim's English names) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Δεν βρέθηκε το μοτίβο: {} … (translated from Vim's English, Vim's numbers kept) |
 | Vorschlag | πρόταση |
+| Snippet | απόσπασμα κώδικα |
+| Erweiterung | επέκταση |
+| Theme | θέμα |
+| Nativ | Εγγενής |
+| Transparenz | Διαφάνεια |
+| Dateisymbol | εικονίδιο αρχείου |
+| Prüfwerkzeug | εργαλείο ελέγχου |
+| Formatierer | εργαλείο μορφοποίησης |
 | Vorhersage | Πρόβλεψη |
 | Ausschlussliste | λίστα εξαιρέσεων |
 | Blame | Blame |
@@ -1343,6 +1391,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERTAR / REEMPLAZAR / VISUAL / LÍNEA VISUAL / BLOQUE VISUAL (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Patrón no encontrado: {} … (as this language's Vim says them) |
 | Vorschlag | propuesta |
+| Snippet | fragmento de código |
+| Erweiterung | extensión |
+| Theme | tema |
+| Nativ | Nativo |
+| Transparenz | Transparencia |
+| Dateisymbol | icono de archivo |
+| Prüfwerkzeug | Comprobador |
+| Formatierer | Formateador |
 | Vorhersage | Predicción |
 | Ausschlussliste | lista de exclusión |
 | Blame | Blame |
@@ -1554,6 +1610,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAALI / SYÖTTÖ / KORVAUS / VALINTA / VALINTARIVI / VALINTALOHKO (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Kuviota ei löydy: {} … (as this language's Vim says them) |
 | Vorschlag | ehdotus |
+| Snippet | koodinpätkä |
+| Erweiterung | Laajennus |
+| Theme | Teema |
+| Nativ | Natiivi |
+| Transparenz | Läpinäkyvyys |
+| Dateisymbol | Tiedostokuvake |
+| Prüfwerkzeug | Tarkistin |
+| Formatierer | Muotoilija |
 | Vorhersage | Ennustus |
 | Ausschlussliste | poissulkemisluettelo |
 | Blame | Blame |
@@ -1764,6 +1828,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERTION / REMPLACEMENT / VISUEL / VISUEL LIGNE / VISUEL BLOC (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Motif introuvable : {} … (as this language's Vim says them) |
 | Vorschlag | suggestion |
+| Snippet | extrait de code |
+| Erweiterung | extension |
+| Theme | thème |
+| Nativ | Natif |
+| Transparenz | Transparence |
+| Dateisymbol | icône de fichier |
+| Prüfwerkzeug | Vérificateur |
+| Formatierer | Outil de formatage |
 | Vorhersage | Prédiction |
 | Ausschlussliste | liste d’exclusion |
 | Blame | Blame |
@@ -1974,6 +2046,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERT / REPLACE / VISUAL / VISUAL LINE / VISUAL BLOCK (Vim's English names) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: התבנית לא נמצאה: {} … (translated from Vim's English, Vim's numbers kept) |
 | Vorschlag | הצעה |
+| Snippet | קטע קוד |
+| Erweiterung | הרחבה |
+| Theme | ערכת נושא |
+| Nativ | מקורי |
+| Transparenz | שקיפות |
+| Dateisymbol | צלמית קובץ |
+| Prüfwerkzeug | כלי בדיקה |
+| Formatierer | כלי עיצוב |
 | Vorhersage | חיזוי |
 | Ausschlussliste | רשימת החרגה |
 | Blame | Blame |
@@ -2184,6 +2264,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERT / REPLACE / VISUAL / VISUAL LINE / VISUAL BLOCK (Vim's English names) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: पैटर्न नहीं मिला: {} … (translated from Vim's English, Vim's numbers kept) |
 | Vorschlag | सुझाव |
+| Snippet | स्निपेट |
+| Erweiterung | एक्सटेंशन |
+| Theme | थीम |
+| Nativ | नेटिव |
+| Transparenz | पारदर्शिता |
+| Dateisymbol | फ़ाइल आइकन |
+| Prüfwerkzeug | जाँच टूल |
+| Formatierer | फ़ॉर्मैटर |
 | Vorhersage | पूर्वानुमान |
 | Ausschlussliste | बहिष्करण सूची |
 | Blame | Blame |
@@ -2394,6 +2482,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERT / REPLACE / VISUAL / VISUAL LINE / VISUAL BLOCK (Vim's English names) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Uzorak nije pronađen: {} … (translated from Vim's English, Vim's numbers kept) |
 | Vorschlag | prijedlog |
+| Snippet | isječak koda |
+| Erweiterung | proširenje |
+| Theme | tema |
+| Nativ | Izvorni |
+| Transparenz | Prozirnost |
+| Dateisymbol | ikona datoteke |
+| Prüfwerkzeug | Alat za provjeru |
+| Formatierer | Formater |
 | Vorhersage | Predviđanje |
 | Ausschlussliste | popis izuzeća |
 | Blame | Blame |
@@ -2604,6 +2700,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMÁL / BESZÚR / CSERE / VIZUÁLIS / VIZUÁLIS SOR / VIZUÁLIS BLOKK (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Nincs találat: {} … (as this language's Vim says them) |
 | Vorschlag | javaslat |
+| Snippet | kódrészlet |
+| Erweiterung | Bővítmény |
+| Theme | Téma |
+| Nativ | Natív |
+| Transparenz | Átlátszóság |
+| Dateisymbol | Fájlikon |
+| Prüfwerkzeug | Ellenőrző eszköz |
+| Formatierer | Formázó |
 | Vorhersage | Előrejelzés |
 | Ausschlussliste | kizárási lista |
 | Blame | Blame |
@@ -2814,6 +2918,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERT / REPLACE / VISUAL / VISUAL LINE / VISUAL BLOCK (Vim's English names) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Pola tidak ditemukan: {} … (translated from Vim's English, Vim's numbers kept) |
 | Vorschlag | saran |
+| Snippet | cuplikan kode |
+| Erweiterung | ekstensi |
+| Theme | tema |
+| Nativ | Asli |
+| Transparenz | Transparansi |
+| Dateisymbol | ikon file |
+| Prüfwerkzeug | pemeriksa |
+| Formatierer | pemformat |
 | Vorhersage | Prediksi |
 | Ausschlussliste | daftar pengecualian |
 | Blame | Blame |
@@ -3024,6 +3136,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMALE / INSERISCI / SOSTITUISCI / VISUALE / VISUALE RIGA / VISUALE BLOCCO (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Espressione non trovata: {} … (as this language's Vim says them) |
 | Vorschlag | proposta |
+| Snippet | frammento di codice |
+| Erweiterung | estensione |
+| Theme | tema |
+| Nativ | Nativo |
+| Transparenz | Trasparenza |
+| Dateisymbol | icona file |
+| Prüfwerkzeug | Analizzatore |
+| Formatierer | Formattatore |
 | Vorhersage | Previsione |
 | Ausschlussliste | elenco di esclusione |
 | Blame | Blame |
@@ -3234,6 +3354,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | ノーマル / 挿入 / 置換 / ビジュアル / ビジュアル 行 / ビジュアル 矩形 (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: パターンは見つかりませんでした: {} … (as this language's Vim says them) |
 | Vorschlag | 提案 |
+| Snippet | スニペット |
+| Erweiterung | 拡張機能 |
+| Theme | テーマ |
+| Nativ | ネイティブ |
+| Transparenz | 透明度 |
+| Dateisymbol | ファイルアイコン |
+| Prüfwerkzeug | チェッカー |
+| Formatierer | フォーマッタ |
 | Vorhersage | 予測 |
 | Ausschlussliste | 除外リスト |
 | Blame | Blame |
@@ -3444,6 +3572,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERT / REPLACE / VISUAL / VISUAL LINE / VISUAL BLOCK (Vim's English names; Korean Vim's 끼워넣기 is not the word macOS uses for insert) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: 패턴을 찾을 수 없습니다: {} … (as this language's Vim says them; E748 translated, which the catalog leaves open) |
 | Vorschlag | 제안 |
+| Snippet | 코드 조각 |
+| Erweiterung | 확장 프로그램 |
+| Theme | 테마 |
+| Nativ | 네이티브 |
+| Transparenz | 투명도 |
+| Dateisymbol | 파일 아이콘 |
+| Prüfwerkzeug | 검사기 |
+| Formatierer | 포맷터 |
 | Vorhersage | 예측 |
 | Ausschlussliste | 제외 목록 |
 | Blame | Blame |
@@ -3654,6 +3790,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERT / REPLACE / VISUAL / VISUAL LINE / VISUAL BLOCK (Vim's English names) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Corak tidak ditemui: {} … (translated from Vim's English, Vim's numbers kept) |
 | Vorschlag | cadangan |
+| Snippet | coretan kod |
+| Erweiterung | sambungan |
+| Theme | tema |
+| Nativ | Asli |
+| Transparenz | Kelutsinaran |
+| Dateisymbol | ikon fail |
+| Prüfwerkzeug | penyemak |
+| Formatierer | pemformat |
 | Vorhersage | Ramalan |
 | Ausschlussliste | senarai pengecualian |
 | Blame | Blame |
@@ -3864,6 +4008,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAAL / INVOEGEN / VERVANGEN / VISUEEL / VISUELE REGEL / VISUEEL BLOK (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: patroon niet gevonden: {} … (as this language's Vim says them; E348, E748 and E354 translated, which the catalog leaves open) |
 | Vorschlag | voorstel |
+| Snippet | codefragment |
+| Erweiterung | Extensie |
+| Theme | Thema |
+| Nativ | Systeemeigen |
+| Transparenz | Doorzichtigheid |
+| Dateisymbol | Bestandssymbool |
+| Prüfwerkzeug | Controletool |
+| Formatierer | Formatter |
 | Vorhersage | Voorspelling |
 | Ausschlussliste | uitsluitingslijst |
 | Blame | Blame |
@@ -4074,6 +4226,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / SETT INN / ERSTATT / VISUELL / VISUELL LINJE / VISUELL BLOKK (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Fant ikke søketeksten: {} … (as this language's Vim says them) |
 | Vorschlag | forslag |
+| Snippet | kodesnutt |
+| Erweiterung | Utvidelse |
+| Theme | Tema |
+| Nativ | Systemeget |
+| Transparenz | Gjennomsiktighet |
+| Dateisymbol | Filsymbol |
+| Prüfwerkzeug | Kontrollverktøy |
+| Formatierer | Formaterer |
 | Vorhersage | Forutsigelse |
 | Ausschlussliste | utelatelsesliste |
 | Blame | Blame |
@@ -4284,6 +4444,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMALNY / WPROWADZANIE / ZAMIANA / WIZUALNY / WIZUALNY LINIOWY / WIZUALNY BLOKOWY (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Nie znaleziono wzorca: {} … (as this language's Vim says them) |
 | Vorschlag | propozycja |
+| Snippet | fragment kodu |
+| Erweiterung | rozszerzenie |
+| Theme | motyw |
+| Nativ | Natywny |
+| Transparenz | Przezroczystość |
+| Dateisymbol | ikona pliku |
+| Prüfwerkzeug | Narzędzie sprawdzające |
+| Formatierer | Formater |
 | Vorhersage | Przewidywanie |
 | Ausschlussliste | lista wykluczeń |
 | Blame | Blame |
@@ -4494,6 +4662,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERÇÃO / SUBSTITUIÇÃO / VISUAL / VISUAL/LINHA / VISUAL/BLOCO (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Padrão não encontrado: {} … (as this language's Vim says them) |
 | Vorschlag | sugestão |
+| Snippet | trecho de código |
+| Erweiterung | extensão |
+| Theme | tema |
+| Nativ | Nativo |
+| Transparenz | Transparência |
+| Dateisymbol | ícone de arquivo |
+| Prüfwerkzeug | Verificador |
+| Formatierer | Formatador |
 | Vorhersage | Previsão |
 | Ausschlussliste | lista de exclusão |
 | Blame | Blame |
@@ -4705,6 +4881,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERT / REPLACE / VISUAL / VISUAL LINE / VISUAL BLOCK (Vim's English names) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Padrão não encontrado: {} … (translated from Vim's English, Vim's numbers kept) |
 | Vorschlag | proposta |
+| Snippet | excerto de código |
+| Erweiterung | extensão |
+| Theme | tema |
+| Nativ | Nativo |
+| Transparenz | Transparência |
+| Dateisymbol | ícone de ficheiro |
+| Prüfwerkzeug | Verificador |
+| Formatierer | Formatador |
 | Vorhersage | Previsão |
 | Ausschlussliste | lista de exclusão |
 | Blame | Blame |
@@ -4916,6 +5100,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERT / REPLACE / VISUAL / VISUAL LINE / VISUAL BLOCK (Vim's English names) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Modelul nu a fost găsit: {} … (translated from Vim's English, Vim's numbers kept) |
 | Vorschlag | propunere |
+| Snippet | fragment de cod |
+| Erweiterung | extensie |
+| Theme | temă |
+| Nativ | Nativ |
+| Transparenz | Transparență |
+| Dateisymbol | pictogramă de fișier |
+| Prüfwerkzeug | Verificator |
+| Formatierer | Formatator |
 | Vorhersage | Predicție |
 | Ausschlussliste | listă de excludere |
 | Blame | Blame |
@@ -5126,6 +5318,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERT / REPLACE / VISUAL / VISUAL LINE / VISUAL BLOCK (Vim's English names; Russian Vim's names run to three words) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Не найдены совпадения с образцом {} … (as this language's Vim says them) |
 | Vorschlag | предложение |
+| Snippet | фрагмент кода |
+| Erweiterung | расширение |
+| Theme | тема |
+| Nativ | Системный |
+| Transparenz | Прозрачность |
+| Dateisymbol | значок файла |
+| Prüfwerkzeug | Инструмент проверки |
+| Formatierer | Форматтер |
 | Vorhersage | Предсказание |
 | Ausschlussliste | список исключений |
 | Blame | Blame |
@@ -5337,6 +5537,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMÁLNY / VLOŽIŤ / NAHRADIŤ / VIZUÁLNY / VIZUÁLNY RIADOK / VIZUÁLNY BLOK (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Vzor nenájdený: {} … (as this language's Vim says them) |
 | Vorschlag | návrh |
+| Snippet | úryvok kódu |
+| Erweiterung | rozšírenie |
+| Theme | motív |
+| Nativ | Natívny |
+| Transparenz | Priehľadnosť |
+| Dateisymbol | ikona súboru |
+| Prüfwerkzeug | Kontrolný nástroj |
+| Formatierer | Formátovač |
 | Vorhersage | Predpoveď |
 | Ausschlussliste | zoznam vylúčení |
 | Blame | Blame |
@@ -5548,6 +5756,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERT / REPLACE / VISUAL / VISUAL LINE / VISUAL BLOCK (Vim's English names) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Vzorca ni mogoče najti: {} … (translated from Vim's English, Vim's numbers kept) |
 | Vorschlag | predlog |
+| Snippet | izrezek kode |
+| Erweiterung | razširitev |
+| Theme | tema |
+| Nativ | Izvorni |
+| Transparenz | Prosojnost |
+| Dateisymbol | ikona datoteke |
+| Prüfwerkzeug | Preverjevalnik |
+| Formatierer | Oblikovalnik |
 | Vorhersage | Napovedovanje |
 | Ausschlussliste | seznam izključitev |
 | Blame | Blame |
@@ -5758,6 +5974,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INFOGA / ERSÄTT / VISUELL / VISUELL RAD / VISUELLT BLOCK (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Mönster hittades inte: {} … (as this language's Vim says them) |
 | Vorschlag | förslag |
+| Snippet | kodavsnitt |
+| Erweiterung | Tillägg |
+| Theme | Tema |
+| Nativ | Systemeget |
+| Transparenz | Genomskinlighet |
+| Dateisymbol | Filsymbol |
+| Prüfwerkzeug | Kontrollverktyg |
+| Formatierer | Formaterare |
 | Vorhersage | Förutsägelse |
 | Ausschlussliste | undantagslista |
 | Blame | Blame |
@@ -5969,6 +6193,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / INSERT / REPLACE / VISUAL / VISUAL LINE / VISUAL BLOCK (Vim's English names) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: ไม่พบรูปแบบ: {} … (translated from Vim's English, Vim's numbers kept) |
 | Vorschlag | ข้อเสนอ |
+| Snippet | ส่วนย่อยของโค้ด |
+| Erweiterung | ส่วนขยาย |
+| Theme | ธีม |
+| Nativ | เนทีฟ |
+| Transparenz | ความโปร่งใส |
+| Dateisymbol | ไอคอนไฟล์ |
+| Prüfwerkzeug | เครื่องมือตรวจโค้ด |
+| Formatierer | ตัวจัดรูปแบบ |
 | Vorhersage | การคาดการณ์ |
 | Ausschlussliste | รายการยกเว้น |
 | Blame | Blame |
@@ -6180,6 +6412,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / EKLE / DEĞİŞTİR / GÖRSEL / GÖRSEL SATIR / GÖRSEL BLOK (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Dizgi bulunamadı: {} … (as this language's Vim says them) |
 | Vorschlag | öneri |
+| Snippet | kod parçacığı |
+| Erweiterung | uzantı |
+| Theme | tema |
+| Nativ | Doğal |
+| Transparenz | Saydamlık |
+| Dateisymbol | dosya simgesi |
+| Prüfwerkzeug | Denetleyici |
+| Formatierer | Biçimlendirici |
 | Vorhersage | Tahmin |
 | Ausschlussliste | hariç tutma listesi |
 | Blame | Blame |
@@ -6390,6 +6630,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | НОРМАЛЬНИЙ / ВСТАВИТИ / ЗАМІНА / ВИБІР / ВИБІР РЯДКІВ / ВИБІР БЛОКУ (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Зразок не знайдено: {} … (as this language's Vim says them) |
 | Vorschlag | пропозиція |
+| Snippet | фрагмент коду |
+| Erweiterung | розширення |
+| Theme | тема |
+| Nativ | Системний |
+| Transparenz | Прозорість |
+| Dateisymbol | іконка файлу |
+| Prüfwerkzeug | Інструмент перевірки |
+| Formatierer | Форматер |
 | Vorhersage | Передбачення |
 | Ausschlussliste | список винятків |
 | Blame | Blame |
@@ -6601,6 +6849,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | NORMAL / CHÈN / THAY THẾ / VISUAL / DÒNG VISUAL / KHỐI VISUAL (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: Không tìm thấy mẫu (pattern): {} … (as this language's Vim says them; E748 translated, which the catalog leaves open) |
 | Vorschlag | đề xuất |
+| Snippet | đoạn mã |
+| Erweiterung | tiện ích mở rộng |
+| Theme | chủ đề |
+| Nativ | Nguyên bản |
+| Transparenz | Độ trong suốt |
+| Dateisymbol | biểu tượng tệp |
+| Prüfwerkzeug | trình kiểm tra |
+| Formatierer | trình định dạng |
 | Vorhersage | Dự đoán |
 | Ausschlussliste | danh sách loại trừ |
 | Blame | Blame |
@@ -6811,6 +7067,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | 正常 / 插入 / 替换 / 可视 / 可视 行 / 可视 块 (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: 找不到模式：{} … (as this language's Vim says them) |
 | Vorschlag | 建议 |
+| Snippet | 代码片段 |
+| Erweiterung | 扩展 |
+| Theme | 主题 |
+| Nativ | 原生 |
+| Transparenz | 透明度 |
+| Dateisymbol | 文件图标 |
+| Prüfwerkzeug | 检查工具 |
+| Formatierer | 格式化工具 |
 | Vorhersage | 预测 |
 | Ausschlussliste | 排除列表 |
 | Blame | Blame |
@@ -7022,6 +7286,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | NORMAL / EINFÜGEN / ERSETZEN / VISUELL / VISUELL ZEILE / VISUELL BLOCK | 一般 / 插入 / 取代 / 選取 / 選取 行 / 選取 區塊 (as this language's Vim shows them) |
 | E486: Muster nicht gefunden: {} … (Vim's messages) | E486: 找不到 {} … (as this language's Vim says them; E748 translated, which the catalog leaves open) |
 | Vorschlag | 建議 |
+| Snippet | 程式碼片段 |
+| Erweiterung | 擴充功能 |
+| Theme | 佈景主題 |
+| Nativ | 原生 |
+| Transparenz | 透明度 |
+| Dateisymbol | 檔案圖像 |
+| Prüfwerkzeug | 檢查工具 |
+| Formatierer | 格式化工具 |
 | Vorhersage | 預測 |
 | Ausschlussliste | 排除列表 |
 | Blame | Blame |

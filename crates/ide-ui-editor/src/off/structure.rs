@@ -5,7 +5,11 @@ use objc2_app_kit::NSMenuItem;
 use crate::held::folds::Lines;
 use crate::view::EditorTextView;
 
-pub(crate) fn schedule(_view: &EditorTextView) {}
+pub(crate) fn follow_language(_view: &EditorTextView) {}
+
+pub(crate) fn laid_out(_view: &EditorTextView) {}
+
+pub(crate) fn follow_theme(_view: &EditorTextView) {}
 
 pub(crate) fn folds(_view: &EditorTextView) -> Option<Lines> {
     None

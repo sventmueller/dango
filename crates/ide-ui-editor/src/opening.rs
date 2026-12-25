@@ -8,11 +8,13 @@ use ide_core::signpost;
 use ide_document::Document;
 use ide_document::recovery::{Recovered, RecoveryId};
 use ide_ui_common::alert::warn;
+use ide_ui_common::ground;
+use ide_ui_common::paint;
 use objc2::rc::{Retained, Weak};
 use objc2::{AllocAnyThread, DefinedClass, MainThreadOnly};
 use objc2_app_kit::{
-    NSAccessibility, NSColor, NSFontAttributeName, NSForegroundColorAttributeName, NSScrollView,
-    NSUserInterfaceLayoutDirection, NSView,
+    NSAccessibility, NSFontAttributeName, NSForegroundColorAttributeName, NSScrollView, NSUserInterfaceLayoutDirection,
+    NSView,
 };
 use objc2_foundation::{NSDictionary, NSRange, NSSize, NSString};
 use splat_i18n::{t, tf};
@@ -253,6 +255,8 @@ pub(super) fn build_editor(
     let mtm = workspace.mtm();
     let view = new_view(workspace, document, font_size, recovery);
     let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), ide_ui_common::style::START_FRAME);
+    // The text view fills it, and a second ground would add up with a translucent one (E542).
+    scroll.setDrawsBackground(false);
     scroll.setHasVerticalScroller(true);
     scroll.setHasHorizontalScroller(true);
     scroll.setAutohidesScrollers(true);
@@ -308,7 +312,7 @@ pub(super) fn register(view: &EditorTextView) {
         let _interval = signpost::begin(signpost::name!("open recolor"));
         highlight::recolor_all(view);
     }
-    crate::structure::schedule(view);
+    crate::structure::follow_language(view);
     crate::markdown::refresh_bar(view);
     if view.document().read_only().is_some() {
         crate::conflict::refresh(view);
@@ -358,7 +362,7 @@ pub(super) fn configure(view: &EditorTextView, font_size: f64) {
     view.setHorizontallyResizable(true);
     view.setMaxSize(NSSize::new(f64::MAX, f64::MAX));
     view.setTextContainerInset(INSET);
-    view.setBackgroundColor(&NSColor::textBackgroundColor());
+    view.setBackgroundColor(&ground::document());
     show_font(view, font_size);
     let (text, read_only, name) = {
         let document = view.document();
@@ -418,7 +422,7 @@ pub(super) fn show_font(view: &EditorTextView, font_size: f64) {
             constant!(NSFontAttributeName),
             constant!(NSForegroundColorAttributeName),
         ],
-        &[font.into(), NSColor::textColor().into()],
+        &[font.into(), paint::editor_text().into()],
     );
     // SAFETY: The dictionary holds a font and a colour under their keys, as typing attributes expect.
     unsafe { view.setTypingAttributes(&attributes) };

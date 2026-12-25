@@ -43,6 +43,7 @@ pub(in crate::window) fn window(controller: &WindowController, identifier: &str,
     window.setAutorecalculatesKeyViewLoop(true);
     window.setToolbarStyle(NSWindowToolbarStyle::Unified);
     window.setTitlebarSeparatorStyle(NSTitlebarSeparatorStyle::None);
+    ide_ui_common::ground::prepare(&window);
     window.setTabbingIdentifier(&ns(identifier));
     window.setDelegate(Some(ProtocolObject::from_ref(controller)));
     window

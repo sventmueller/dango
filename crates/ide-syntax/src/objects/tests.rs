@@ -40,15 +40,8 @@ fn pair(whole: &str, inner: Option<&str>) -> (String, Option<String>) {
 
 #[test]
 fn every_grammars_query_compiles() {
-    for grammar in [
-        Grammar::Rust,
-        Grammar::Go,
-        Grammar::TypeScript,
-        Grammar::Tsx,
-        Grammar::JavaScript,
-        Grammar::Python,
-        Grammar::Json,
-    ] {
+    let markdown = [Grammar::Markdown, Grammar::MarkdownInline];
+    for grammar in Grammar::ALL.into_iter().filter(|grammar| !markdown.contains(grammar)) {
         assert!(query(grammar).is_some(), "{grammar:?}");
     }
 }
@@ -277,4 +270,51 @@ fn javascript_and_json_find_what_their_grammars_have() {
         texts(json, &objects, ObjectKind::Comment),
         [pair("// note", Some("note"))]
     );
+}
+
+#[test]
+fn the_languages_of_e552_have_functions_classes_and_comments() {
+    for (grammar, source, function, class, comment) in [
+        (
+            Grammar::Cpp,
+            "// c\nclass A {\n  int f() { return 1; }\n};\n",
+            Some("return 1;"),
+            Some("int f() { return 1; }"),
+            "c",
+        ),
+        (
+            Grammar::Java,
+            "/* c */\nclass A {\n  int f() { return 1; }\n}\n",
+            Some("return 1;"),
+            Some("int f() { return 1; }"),
+            "c",
+        ),
+        (
+            Grammar::Ruby,
+            "# c\nclass A\n  def f\n    1\n  end\nend\n",
+            Some("1"),
+            Some("def f\n    1\n  end"),
+            "c",
+        ),
+        (
+            Grammar::Lua,
+            "--[[ c ]]\nfunction f()\n  g()\nend\n",
+            Some("g()"),
+            None,
+            "c",
+        ),
+        (Grammar::Shell, "# c\nf() {\n  g\n}\n", Some("g"), None, "c"),
+        (Grammar::Html, "<!-- c -->\n<p></p>\n", None, None, "c"),
+    ] {
+        let objects = parsed(grammar, source);
+        let inner = |kind| {
+            texts(source, &objects, kind)
+                .into_iter()
+                .next()
+                .and_then(|(_, inner)| inner)
+        };
+        assert_eq!(inner(ObjectKind::Function).as_deref(), function, "{grammar:?}");
+        assert_eq!(inner(ObjectKind::Class).as_deref(), class, "{grammar:?}");
+        assert_eq!(inner(ObjectKind::Comment).as_deref(), Some(comment), "{grammar:?}");
+    }
 }

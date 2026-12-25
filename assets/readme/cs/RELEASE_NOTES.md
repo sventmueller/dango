@@ -1,7 +1,8 @@
-- Nabídka rychlých oprav se otevře, i když o ni požádáte hned po kliknutí nebo když jazykový server ještě hlásí problémy. Dříve se nic neobjevilo.
-- Když se relace agenta restartuje, její otevřená schválení a otázky se na Macu i iPhonu stáhnou. Dříve jejich karty zůstaly a nepřijímaly odpověď.
-- Přepnutí kontextu Dockeru vyprázdní panel kontejnerů, dokud se nový nenačte. Akce vždy zasáhne kontext, ze kterého pochází její řádek, a dotaz před odstraněním jej uvádí.
-- Hooky nastavené v konfiguraci Gitu se už nespouštějí ve složkách, kterým nedůvěřujete, ani u zakázek Software Factory.
-- Nastavení, exporty a příkaz pro terminál zapisují do souboru za symbolickým odkazem, místo aby odkaz nahradily.
-- Vytvoření, přejmenování a smazání ve vzdáleném pracovním prostoru ohlásí chybu, když se spojení přeruší a výsledek nelze potvrdit. Vysoce rizikovou zakázku, jejíž změny tvoří jen binární nebo zadržené soubory, lze přijmout pouze na Macu.
-- Zastavit v panelu testů ukončí i běhy, které se teprve spouštějí, a poškozený .mcp.json, nečitelné přílohy a nečitelné koncepty se nyní hlásí.
+- Motivy, ikony souborů, fragmenty kódu a další jazyky lze instalovat z galerie rozšíření editoru Zed na nové stránce nastavení „Rozšíření“. Motiv obarví celou aplikaci: okno, boční panel, editor i terminál. Jeden motiv může platit pro světlý i tmavý vzhled, nebo se dvojice střídá podle macOS.
+- Bočním panelem i obsahem může prosvítat plocha, pokaždé s vlastním jezdcem v krocích po jednom procentu.
+- 18 vestavěných jazyků se nastaví samo, když poprvé otevřete soubor: jazykový server, kontrolní nástroj a formátovač. Nová stránka „Jazyky“ ukazuje, co je připraveno, a každou část na ní můžete zvolit nebo vypnout. PHP si nejdřív vyžádá souhlas s licencí; Go, Ruby a .NET potřebují vlastní sadu nástrojů a Dango uvede příkaz, který ji nainstaluje.
+- Kód jazykového rozšíření běží v izolované službě, a to až po vašem povolení a jen ve složkách, kterým důvěřujete.
+- Nastavení má nové stránky pro vzhled, editor a klávesové zkratky. U terminálu lze nastavit písmo, kurzor, historii a klávesu Option a také to, které agenty nabízejí nové panely.
+- Otevřené požadavky agenta a jeho subagentů zůstávají připnuté nad vstupním polem, dokud na ně neodpovíte.
+- Dango je nyní k dispozici zvlášť pro Apple Silicon a Intel, pokaždé s menším stahovaným souborem. Aktualizace samy vyberou správnou verzi.
+- Na iPhonu je ^C na liště kláves terminálu a dlouhé zprávy už nepřicházejí o začátek.

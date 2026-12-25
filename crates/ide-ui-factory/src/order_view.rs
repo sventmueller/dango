@@ -3,6 +3,7 @@
 //! E225), and the sections of the diff with a checkbox each for acceptance (G2, C55). Logs and the diff's places stay left to right
 //! (E3).
 
+use ide_ui_common::paint;
 use ide_ui_common::style::space;
 use ide_ui_common::util::{ns, symbol};
 use objc2::rc::Retained;
@@ -72,7 +73,7 @@ impl OrderTab {
             divide(mtm, body);
             section(mtm, body, t("Abschnitte des Diffs"));
             let note = ui::note(mtm, why, WIDTH);
-            note.setTextColor(Some(&NSColor::systemRedColor()));
+            note.setTextColor(Some(&paint::red()));
             body.addArrangedSubview(&note);
         } else if !detail.sections().is_empty() {
             divide(mtm, body);
@@ -94,13 +95,13 @@ fn timeline(mtm: MainThreadMarker, body: &NSStackView, detail: &Detail) -> Vec<R
     for stage in detail.timeline() {
         let passage = passage_words(stage.passage());
         let tint = match stage.passage() {
-            Passage::Current => NSColor::controlAccentColor(),
-            Passage::Passed => NSColor::secondaryLabelColor(),
-            Passage::Skipped | Passage::Ahead => NSColor::tertiaryLabelColor(),
+            Passage::Current => paint::accent(),
+            Passage::Passed => paint::text_muted(),
+            Passage::Skipped | Passage::Ahead => paint::text_faint(),
         };
         let name = ide_ui_common::util::label(mtm, crate::model::words::station(stage.station()));
         if stage.passage() != Passage::Current {
-            name.setTextColor(Some(&NSColor::secondaryLabelColor()));
+            name.setTextColor(Some(&paint::text_muted()));
         }
         let item = marked(mtm, stage.symbol(), passage, &tint, &name);
         item.setHuggingPriority_forOrientation(750.0, NSLayoutConstraintOrientation::Horizontal);
@@ -227,10 +228,10 @@ fn criteria(mtm: MainThreadMarker, body: &NSStackView, detail: &Detail) {
     section(mtm, body, t("Kriterien"));
     for criterion in detail.report().criteria() {
         let tint = match criterion.mark() {
-            Mark::Met => NSColor::systemGreenColor(),
-            Mark::NotMet => NSColor::systemRedColor(),
-            Mark::Unclear => NSColor::systemOrangeColor(),
-            Mark::Open => NSColor::tertiaryLabelColor(),
+            Mark::Met => paint::green(),
+            Mark::NotMet => paint::red(),
+            Mark::Unclear => paint::orange(),
+            Mark::Open => paint::text_faint(),
         };
         let label = ui::text(mtm, criterion.text(), WIDTH);
         body.addArrangedSubview(&marked(
@@ -273,7 +274,7 @@ fn report(tab: &OrderTab, body: &NSStackView, detail: &Detail) {
     );
     if !report.deviations().is_empty() {
         body.addArrangedSubview(&ui::subheading(mtm, t("Abweichungen")));
-        let warning = NSColor::systemOrangeColor();
+        let warning = paint::orange();
         for deviation in report.deviations() {
             let row = marked(
                 mtm,

@@ -166,3 +166,18 @@ fn a_test_binary_that_passes_alone_counts_as_passed_and_one_that_fails_again_is_
         Err("tests failed twice: -p ide-broken --lib".to_string())
     );
 }
+
+#[test]
+fn the_service_for_extensions_is_built_and_tested_apart_from_the_others() {
+    let alone = vec!["--package", EXTENSION_SERVICE];
+    assert_eq!(
+        runs(&Plan::Workspace),
+        [vec!["--workspace", "--exclude", EXTENSION_SERVICE], alone.clone()]
+    );
+    assert_eq!(
+        runs(&packages(&["ide-extension-service", "ide-extension-wire"])),
+        [vec!["--package", "ide-extension-wire"], alone.clone()]
+    );
+    assert_eq!(runs(&packages(&["ide-extension-service"])), [alone]);
+    assert!(runs(&packages(&[])).is_empty());
+}

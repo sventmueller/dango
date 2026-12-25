@@ -13,6 +13,7 @@ use objc2_app_kit::{
 };
 use objc2_foundation::NSLocale;
 
+use ide_ui_common::paint;
 use ide_ui_common::util::{activate, label, ns, set_action};
 
 pub(crate) use list::{cell, plain_cell, table, text_rows};
@@ -48,28 +49,31 @@ const EXTRA: &str = "settings.extra";
 const GROUP: &str = "settings.group";
 
 pub(crate) fn heading(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
-    let heading = label(mtm, &plain(text));
+    heading_of(&label(mtm, plain(text)))
+}
+
+/// `heading`, a label whose text changes, as a section's heading.
+pub(crate) fn heading_of(heading: &NSTextField) -> Retained<NSView> {
     heading.setFont(Some(&NSFont::boldSystemFontOfSize(NSFont::systemFontSize())));
     heading.setIdentifier(Some(&ns(HEADING)));
-    heading.into_super().into_super()
+    heading.retain().into_super().into_super()
 }
 
 /// `text` without the colon a title ended in: macOS's settings title their rows and sections without one, and the
 /// translations keep the colon the same keys have elsewhere.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> &str {
     let text = text.trim_end();
-    let text = text
-        .strip_suffix(':')
+    text.strip_suffix(':')
         .or_else(|| text.strip_suffix('：'))
-        .unwrap_or(text);
-    text.trim_end().to_string()
+        .unwrap_or(text)
+        .trim_end()
 }
 
 /// The small grey text that explains a section or a control, wrapped at `width`.
 pub(crate) fn note_field(mtm: MainThreadMarker, text: &str, width: f64) -> Retained<NSTextField> {
     let note = NSTextField::wrappingLabelWithString(&ns(text), mtm);
     note.setFont(Some(&ide_ui_common::style::small_system()));
-    note.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    note.setTextColor(Some(&paint::text_muted()));
     note.setPreferredMaxLayoutWidth(width);
     note
 }
@@ -89,7 +93,7 @@ pub(crate) fn value(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> 
 /// The red line that says what went wrong in a section, hidden until there is something to say.
 pub(crate) fn problem(mtm: MainThreadMarker) -> Retained<NSTextField> {
     let problem = NSTextField::wrappingLabelWithString(&ns(""), mtm);
-    problem.setTextColor(Some(&NSColor::systemRedColor()));
+    problem.setTextColor(Some(&paint::red()));
     problem.setPreferredMaxLayoutWidth(WIDTH);
     problem.setHidden(true);
     problem
@@ -157,7 +161,7 @@ pub(crate) struct Row {
 impl Row {
     /// `control` titled `title`, which VoiceOver also reads as the control's name when it is a control.
     pub(crate) fn new(mtm: MainThreadMarker, title: &str, control: &NSView) -> Row {
-        let caption = NSTextField::wrappingLabelWithString(&ns(&plain(title)), mtm);
+        let caption = NSTextField::wrappingLabelWithString(&ns(plain(title)), mtm);
         if let Some(control) = control.downcast_ref::<objc2_app_kit::NSControl>()
             && control
                 .downcast_ref::<NSTextField>()
@@ -201,6 +205,11 @@ impl Row {
             detail: Some(detail),
             ..self
         }
+    }
+
+    /// The text under the title.
+    pub(crate) fn detail_field(&self) -> Option<&NSTextField> {
+        self.detail.as_deref()
     }
 
     pub(crate) fn caption(&self) -> Option<&NSTextField> {
@@ -284,7 +293,7 @@ pub(crate) fn boxed(mtm: MainThreadMarker, content: &NSView) -> Retained<NSBox> 
         mtm,
         content,
         &NSColor::clearColor(),
-        Some(&NSColor::quaternarySystemFillColor()),
+        Some(&paint::fill()),
         RADIUS,
         ide_ui_agent::insets(0.0, 0.0, 0.0, 0.0),
     );

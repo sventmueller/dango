@@ -10,14 +10,12 @@ use ide_factory::models::Catalog;
 use ide_factory::routing::Agent;
 use ide_factory::workflow::UserDefaults;
 use ide_terminal_config::Chord;
-use ide_ui_settings::keys::{AGENTS_OFFERED, APPEARANCE, Appearance};
+use ide_ui_settings::keys::{AGENTS_OFFERED, APPEARANCE, THEME, TRANSPARENCY};
 use ide_ui_settings::model::server::{DeviceView, NetworkView, RefusedView, ServerView};
 use ide_ui_settings::model::sync::Status;
 use ide_wire::{ClientInfo, ClientKind};
 use objc2::MainThreadMarker;
-use objc2_app_kit::{
-    NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication, NSEvent, NSWorkspace,
-};
+use objc2_app_kit::{NSEvent, NSWorkspace};
 use objc2_foundation::{NSString, NSURL};
 use splat_i18n::t;
 
@@ -75,10 +73,8 @@ impl ide_ui_settings::ShortcutsHost for AppHost {
 /// Has the app follow the settings `names` that no part of it owns: its appearance and the agents of new tabs.
 pub(crate) fn changed(cx: &crate::window::AppContext, names: &[String]) {
     let is = |setting: Declared| names.iter().any(|name| name == setting.name);
-    if is(APPEARANCE.declared())
-        && let Some(mtm) = MainThreadMarker::new()
-    {
-        apply_appearance(mtm, Settings::load_user().get(&APPEARANCE));
+    if is(APPEARANCE.declared()) || is(THEME.declared()) || is(TRANSPARENCY.declared()) {
+        crate::look::again(&cx.back());
     }
     if is(AGENTS_OFFERED.declared()) {
         ide_session::agents::set_offer(Settings::load_user().get(&AGENTS_OFFERED));
@@ -88,26 +84,9 @@ pub(crate) fn changed(cx: &crate::window::AppContext, names: &[String]) {
 }
 
 /// Applies at launch what [`changed`] follows later, before any window opens.
-pub(crate) fn launched(settings: &Settings, mtm: MainThreadMarker) {
-    apply_appearance(mtm, settings.get(&APPEARANCE));
+pub(crate) fn launched(cx: &crate::window::AppContext, settings: &Settings, mtm: MainThreadMarker) {
+    crate::look::launched(cx, settings, mtm);
     ide_session::agents::set_offer(settings.get(&AGENTS_OFFERED));
-}
-
-/// Shows every window light, dark or as macOS is.
-fn apply_appearance(mtm: MainThreadMarker, appearance: Appearance) {
-    // SAFETY: AppKit sets its exported appearance names when it loads and never changes them.
-    let name = unsafe {
-        match appearance {
-            Appearance::System => None,
-            Appearance::Light => Some(NSAppearanceNameAqua),
-            Appearance::Dark => Some(NSAppearanceNameDarkAqua),
-        }
-    };
-    let app = NSApplication::sharedApplication(mtm);
-    let wanted = name.and_then(NSAppearance::appearanceNamed);
-    if app.appearance().map(|own| own.name()) != wanted.as_ref().map(|own| own.name()) {
-        app.setAppearance(wanted.as_deref());
-    }
 }
 
 impl ide_ui_settings::ServerHost for AppHost {
@@ -135,8 +114,14 @@ impl ide_ui_settings::ServerHost for AppHost {
         NSWorkspace::sharedWorkspace().openURL(&url);
     }
 
-    fn server_starts_at_login(&self) -> bool {
-        server_link::starts_at_login()
+    fn ask_server_starts_at_login(&self, mtm: MainThreadMarker, then: Box<dyn FnOnce(bool)>) {
+        ide_ui_common::disk::asked_here(
+            mtm,
+            &ide_core::lane::WORK,
+            "asking whether the server starts at login",
+            server_link::starts_at_login,
+            then,
+        );
     }
 
     fn set_server_starts_at_login(&self, on: bool) -> Result<(), ide_core::explain::Explained> {

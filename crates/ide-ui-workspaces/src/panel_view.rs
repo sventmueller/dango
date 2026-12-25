@@ -1,13 +1,14 @@
 //! The sidebar's place for one panel of a workspace, laid out as a folder window's panels: the way back to the workspaces at the
 //! top, the panel's title with its buttons at the end of that row, and the panel below it down to the sidebar's foot.
 
+use ide_ui_common::paint;
 use ide_ui_common::{ui_size, util::ns};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2_app_kit::{
-    NSCellImagePosition, NSColor, NSFont, NSFontWeightSemibold, NSImageSymbolConfiguration, NSLineBreakMode,
-    NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSCellImagePosition, NSFont, NSFontWeightSemibold, NSImageSymbolConfiguration, NSLineBreakMode, NSStackView,
+    NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
 use splat_i18n::t;
 
@@ -49,7 +50,7 @@ impl Chrome {
         });
         button.setImagePosition(NSCellImagePosition::ImageLeading);
         button.setImageHugsTitle(true);
-        button.setContentTintColor(Some(&NSColor::controlAccentColor()));
+        button.setContentTintColor(Some(&paint::accent()));
         ui_size::set_system_font(&button, NSFont::smallSystemFontSize());
         button.setToolTip(Some(&ns(t("Zurück zu den Arbeitsbereichen"))));
         ide_ui_common::util::set_label(&button, Some(t("Zurück zu den Arbeitsbereichen")));

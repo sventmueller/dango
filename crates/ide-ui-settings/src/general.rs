@@ -1,5 +1,5 @@
 //! The General tab (⌘,) and the controller of the settings window, which holds every tab: the app's own switches,
-//! its appearance, the text sizes and the sync's switch.
+//! the text sizes and the sync's switch.
 
 use ide_core::explain::Explain;
 use std::cell::RefCell;
@@ -7,16 +7,16 @@ use std::rc::Rc;
 
 use ide_browser::{SEARCH_ENGINE, SearchEngine};
 use ide_core::settings::{Settings, keys};
+use ide_ui_common::paint;
 use ide_ui_common::workbench::Panel;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSColor, NSPopUpButton, NSStepper, NSSwitch, NSTextField, NSView};
+use objc2_app_kit::{NSPopUpButton, NSStepper, NSSwitch, NSTextField, NSView};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
 
 use crate::form::{self, Row};
-use crate::keys::Appearance;
 use crate::model::general::{font_size_text, with_panel};
 use crate::state::State;
 use crate::{agent, agents, ci, editor, orders, server, servers, shortcuts, sync, terminal};
@@ -29,6 +29,8 @@ pub(crate) struct Ivars {
     controls: RefCell<Controls>,
     /// The object the sync's switch in the General tab sends its actions to.
     sync_target: RefCell<Option<Retained<NSObject>>>,
+    pub(crate) look: crate::look::LookPage,
+    pub(crate) extensions: Retained<ide_ui_extensions::ExtensionsPage>,
     pub(crate) server: Retained<server::ServerSettings>,
     pub(crate) editor: Retained<editor::EditorSettings>,
     pub(crate) terminal: Retained<terminal::TerminalSettings>,
@@ -51,7 +53,6 @@ struct Controls {
     switches: Vec<Switch>,
     sizes: Vec<Size>,
     engine: Option<Retained<NSPopUpButton>>,
-    appearance: Option<Retained<NSPopUpButton>>,
 }
 
 /// A switch of the General tab with how it reads its setting.
@@ -124,16 +125,6 @@ define_class!(
             });
         }
 
-        #[unsafe(method(ideAppearanceChanged:))]
-        fn appearance_changed(&self, sender: Option<&AnyObject>) {
-            guarded((), || {
-                // The app follows through `settings::on_change`, as for a change from another Mac.
-                if let Some(appearance) = form::chosen(sender).and_then(|n| Appearance::ALL.get(n)) {
-                    self.store(|settings| settings.set(&crate::keys::APPEARANCE, appearance));
-                }
-            });
-        }
-
         #[unsafe(method(ideToggleVerboseLog:))]
         fn toggle_verbose_log(&self, sender: Option<&AnyObject>) {
             guarded((), || {
@@ -201,6 +192,8 @@ impl SettingsController {
             settings: RefCell::new(Settings::load_user()),
             controls: RefCell::default(),
             sync_target: RefCell::new(None),
+            look: crate::look::LookPage::new(state.extensions(), mtm),
+            extensions: ide_ui_extensions::ExtensionsPage::new(state.extensions(), mtm),
             server: server::ServerSettings::new(mtm),
             editor: editor::EditorSettings::new(mtm),
             terminal: terminal::TerminalSettings::new(mtm),
@@ -232,9 +225,6 @@ impl SettingsController {
         if let Some(engine) = &controls.engine {
             form::choose(engine, engine_index(settings.get(&SEARCH_ENGINE)));
         }
-        if let Some(appearance) = &controls.appearance {
-            form::choose(appearance, appearance_index(settings.get(&crate::keys::APPEARANCE)));
-        }
     }
 
     /// Changes the user's settings as they are on disk now: a write sends every key, and others write some too.
@@ -253,7 +243,7 @@ impl SettingsController {
     }
 }
 
-/// The General tab: the windows' appearance and switches, the text sizes, the browser's search engine and the sync.
+/// The General tab: the windows' switches, the text sizes, the browser's search engine and the sync.
 pub(crate) fn view(mtm: MainThreadMarker, controller: &SettingsController) -> Retained<NSView> {
     let settings = controller.ivars().settings.borrow();
     let mut switches = Vec::new();
@@ -265,14 +255,7 @@ pub(crate) fn view(mtm: MainThreadMarker, controller: &SettingsController) -> Re
         });
         Row::new(mtm, title, &switch)
     };
-    let appearance = form::popup(
-        mtm,
-        (controller, sel!(ideAppearanceChanged:)),
-        Appearance::ALL.map(appearance_title),
-        appearance_index(settings.get(&crate::keys::APPEARANCE)),
-    );
     let windows = [
-        Row::new(mtm, t("Erscheinungsbild:"), &appearance),
         toggle(
             t("Beim Start die zuletzt offenen Ordner öffnen"),
             sel!(ideToggleReopen:),
@@ -333,7 +316,6 @@ pub(crate) fn view(mtm: MainThreadMarker, controller: &SettingsController) -> Re
         let mut controls = controller.ivars().controls.borrow_mut();
         controls.switches = switches;
         controls.engine = Some(engine.clone());
-        controls.appearance = Some(appearance);
     }
     let mut views = problems(mtm, &settings);
     views.extend([
@@ -378,7 +360,7 @@ fn problems(mtm: MainThreadMarker, settings: &Settings) -> Vec<Retained<NSView>>
         .map(|(path, locked)| {
             let reason = locked.explain();
             let warning = form::note_field(mtm, &tf("{}: {}", &[&path.display().to_string(), &reason]), form::WIDTH);
-            warning.setTextColor(Some(&NSColor::systemRedColor()));
+            warning.setTextColor(Some(&paint::red()));
             warning.into_super().into_super()
         })
         .collect()
@@ -443,30 +425,4 @@ fn size_row(
 /// Where `engine` stands in the pull-down of search engines.
 fn engine_index(engine: SearchEngine) -> usize {
     SearchEngine::ALL.iter().position(|e| *e == engine).unwrap_or(0)
-}
-
-/// Where `appearance` stands in the pull-down of appearances.
-fn appearance_index(appearance: Appearance) -> usize {
-    Appearance::ALL.iter().position(|a| *a == appearance).unwrap_or(0)
-}
-
-fn appearance_title(appearance: Appearance) -> &'static str {
-    match appearance {
-        Appearance::System => t("Automatisch"),
-        Appearance::Light => t("Hell"),
-        Appearance::Dark => t("Dunkel"),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_pull_down_picks_the_engine_its_index_names() {
-        for engine in SearchEngine::ALL {
-            assert_eq!(SearchEngine::ALL[engine_index(engine)], engine);
-        }
-        assert_eq!(engine_index(SearchEngine::default()), 0);
-    }
 }

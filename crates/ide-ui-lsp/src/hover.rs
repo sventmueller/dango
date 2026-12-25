@@ -1,9 +1,11 @@
 //! What the server says about the symbol under the resting mouse, or at the cursor on request, in a popover; the
 //! same popover shows a diagnostic's message when the cursor jumps to it.
 
+use std::collections::VecDeque;
 use std::ops::Range;
 
-use ide_lsp::offsets as text;
+use ide_lsp::lsp_types::{Position, Uri};
+use ide_lsp::{Hover, Server, offsets as text};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
@@ -14,7 +16,7 @@ use objc2_foundation::{NSPoint, NSRect, NSRectEdge, NSSize};
 
 use crate::editor::{Editor, state_of};
 use crate::host as editor;
-use crate::servers::server_of;
+use crate::servers::{server_of, servers_in_turn};
 use ide_ui_common::util::main_soon;
 
 /// How long the mouse rests before the server is asked.
@@ -101,9 +103,10 @@ pub fn hover_at_cursor(view: &dyn Editor) {
 
 /// Asks the server of `view` about the symbol at UTF-16 offset `index`; its answer shows in a popover.
 fn ask(view: &dyn Editor, index: usize) {
-    let Some((server, uri)) = server_of(&state_of(view), view) else {
+    let servers = servers_in_turn(&state_of(view), view, "hoverProvider", "textDocument/hover");
+    if servers.is_empty() {
         return;
-    };
+    }
     let Some(position) = text::position(view.document().text(), index) else {
         return;
     };
@@ -120,8 +123,7 @@ fn ask(view: &dyn Editor, index: usize) {
         .filter(|m| m.range().contains(&index) || m.range().start == index)
         .map(|m| m.item.message.clone())
         .collect();
-    let _ = server.hover(&uri, position, move |answer| {
-        let hover = answer.ok().flatten();
+    ask_in_turn(servers, position, move |hover| {
         main_soon(move || {
             let Some(view) = editor::find_editor(serial) else {
                 return;
@@ -138,6 +140,26 @@ fn ask(view: &dyn Editor, index: usize) {
                 .map_or(index..index + 1, |r| text::range(view.document().text(), r));
             show(&*view, range, &markdown);
         });
+    });
+}
+
+/// Asks `servers` one after the other what is at `position` until one says something; `then` hears it.
+fn ask_in_turn(
+    mut servers: VecDeque<(Server, Uri)>,
+    position: Position,
+    then: impl FnOnce(Option<Hover>) + Send + 'static,
+) {
+    let Some((server, uri)) = servers.pop_front() else {
+        return then(None);
+    };
+    let _ = server.hover(&uri, position, move |answer| {
+        let hover = answer.ok().flatten();
+        let is_silent = hover.as_ref().is_none_or(|hover| hover.markdown.trim().is_empty());
+        if is_silent && !servers.is_empty() {
+            ask_in_turn(servers, position, then);
+        } else {
+            then(hover);
+        }
     });
 }
 

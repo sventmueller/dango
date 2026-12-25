@@ -1,6 +1,7 @@
 use objc2::{DefinedClass, MainThreadOnly};
 
 use crate::editor::Editor;
+use crate::held::completion::{Answer, Origin};
 
 /// The labels the list shows for `view`, best first; empty when it is closed.
 pub fn shown(view: &dyn Editor) -> Vec<String> {
@@ -53,7 +54,13 @@ fn completions(labels: &[&str]) -> ide_lsp::Completions {
 
 /// Opens the list for `view` with items of `labels`, as an answer of its server would.
 pub fn show(view: &dyn Editor, labels: &[&str]) {
-    crate::complete::list(&crate::host::state().completion, view.mtm()).show(view, None, completions(labels));
+    crate::complete::list(&crate::host::state().completion, view.mtm()).show(
+        view,
+        Answer::of_server(
+            &Origin::Server(crate::selftest_probe::main_slot(view)),
+            completions(labels),
+        ),
+    );
 }
 
 /// Opens the list for `view` as the servers of a file answer one request, each with its labels in `answers`.
@@ -62,13 +69,26 @@ pub fn answers(view: &dyn Editor, answers: &[&[&str]]) {
     let asked = list.ivars().asked.get() + 1;
     list.ivars().asked.set(asked);
     for (origin, labels) in (1..).zip(answers) {
-        list.show_from(view, origin, asked, completions(labels));
+        list.show_from(
+            view,
+            asked,
+            Answer::of_server(&Origin::Server(origin), completions(labels)),
+        );
     }
+}
+
+/// Adds items of `labels` to the list of `view`, as a server that answers after the snippets does.
+pub fn join(view: &dyn Editor, labels: &[&str]) {
+    let list = crate::complete::list(&crate::host::state().completion, view.mtm());
+    let answer = Answer::of_server(&Origin::Server(1), completions(labels));
+    list.show_from(view, list.ivars().asked.get(), answer);
 }
 
 /// Starts filling in a snippet whose tab stops still to visit are `stops`, in UTF-16 code units.
 pub fn snippet(view: &dyn Editor, stops: Vec<std::ops::Range<usize>>) {
-    view.lsp().borrow_mut().snippet = Some(crate::held::completion::Session { stops });
+    view.lsp().borrow_mut().snippet = Some(crate::held::completion::Session {
+        stops: stops.into_iter().map(|stop| vec![stop]).collect(),
+    });
 }
 
 /// The completion panel, for a picture.

@@ -37,6 +37,8 @@ pub trait Editor: Deref<Target = NSTextView> {
     fn storage(&self) -> Option<Retained<NSTextStorage>>;
     /// Makes `changes` of the document in the text view, as one undo step.
     fn apply_model_changes(&self, changes: &[Change]);
+    /// Selects every one of the UTF-16 ranges `places`, the first as the view's own, so that typing goes to each.
+    fn select_places(&self, places: Vec<Range<usize>>);
     /// Marks the match the search panel revealed again, which painting colours took off.
     fn paint_found(&self);
     /// Gives the UTF-16 range `range` the editor's own colours again, which the server's then paint over.
@@ -62,6 +64,8 @@ pub trait Editor: Deref<Target = NSTextView> {
     fn save_soon(&self);
     /// The document's file moved; tab, title and colours follow.
     fn path_changed(&self);
+    /// The languages installed packages bring changed; colours from their grammars follow.
+    fn packages_changed(&self);
     /// The indentation a formatter should keep: its width and whether it uses spaces.
     fn formatting_options(&self) -> FormattingOptions;
     /// Lays the overlay of fold placeholders and further carets out again.

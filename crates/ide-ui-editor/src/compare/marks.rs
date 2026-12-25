@@ -12,6 +12,7 @@ use objc2_foundation::{NSMutableAttributedString, NSRange, NSString};
 use splat_i18n::{t, tf};
 
 use crate::util::{constant, ns};
+use ide_ui_common::paint;
 
 /// Where a compared line stands in the tab's text, in UTF-16 units: where its row starts and where its text does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,13 +80,13 @@ pub(super) fn apply(text: &NSMutableAttributedString, marked: &Marked) {
         // SAFETY: Each key is AppKit's attribute key for a value of the type passed with it.
         unsafe { text.addAttribute_value_range(key, value, NSRange::new(range.start, range.len())) };
     };
-    let moved_ground = color(&NSColor::systemBlueColor(), 0.16, 0.32);
+    let moved_ground = color(&paint::blue(), 0.16, 0.32);
     for (range, said) in &marked.moved {
         set(constant!(NSBackgroundColorAttributeName), &moved_ground, range);
         set(constant!(NSToolTipAttributeName), &ns(said), range);
     }
-    let added = color(&NSColor::systemGreenColor(), 0.3, 0.5);
-    let removed = color(&NSColor::systemRedColor(), 0.3, 0.5);
+    let added = color(&paint::green(), 0.3, 0.5);
+    let removed = color(&paint::red(), 0.3, 0.5);
     for (range, is_added) in &marked.words {
         let ground = if *is_added { &added } else { &removed };
         set(constant!(NSBackgroundColorAttributeName), ground, range);

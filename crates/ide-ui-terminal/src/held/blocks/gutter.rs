@@ -8,10 +8,11 @@ use ide_terminal::session::BlocksView;
 use ide_ui_terminal_render::render::{INSET_X, INSET_Y};
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{NSAutoresizingMaskOptions, NSBezierPath, NSColor, NSView};
+use objc2_app_kit::{NSAutoresizingMaskOptions, NSBezierPath, NSView};
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 
 use super::model::{self, Gutter};
+use ide_ui_common::paint;
 use ide_ui_common::util::guarded;
 
 /// The width of the bar in the gutter.
@@ -43,16 +44,16 @@ impl Mark {
         match *self {
             Mark::Bar { rect, gutter, current } => {
                 let colour = match gutter {
-                    Gutter::Failed => NSColor::systemRedColor(),
-                    Gutter::Running => NSColor::controlAccentColor(),
-                    Gutter::Done if current => NSColor::secondaryLabelColor(),
-                    Gutter::Done => NSColor::tertiaryLabelColor(),
+                    Gutter::Failed => paint::red(),
+                    Gutter::Running => paint::accent(),
+                    Gutter::Done if current => paint::text_muted(),
+                    Gutter::Done => paint::text_faint(),
                 };
                 colour.setFill();
                 NSBezierPath::fillRect(rect);
             }
             Mark::Bookmark { middle } => {
-                NSColor::systemOrangeColor().setFill();
+                paint::orange().setFill();
                 let path = NSBezierPath::bezierPath();
                 path.moveToPoint(NSPoint::new(0.0, middle - 4.0));
                 path.lineToPoint(NSPoint::new(INSET_X - 1.0, middle));
@@ -197,8 +198,8 @@ define_class!(
         fn update_layer(&self) {
             guarded((), || {
                 let colour = match self.ivars() {
-                    Fill::Failed => NSColor::systemRedColor().colorWithAlphaComponent(0.07),
-                    Fill::Rule => NSColor::separatorColor(),
+                    Fill::Failed => paint::red().colorWithAlphaComponent(0.07),
+                    Fill::Rule => paint::border(),
                 };
                 if let Some(layer) = self.layer() {
                     layer.setBackgroundColor(Some(&colour.CGColor()));

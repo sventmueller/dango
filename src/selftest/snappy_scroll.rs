@@ -65,6 +65,15 @@ const TREE: Part = (
         "scrolling a file tree of 5 000 entries a page at a time stays within its budget",
     ],
 );
+const ICONS: Part = (
+    "a file tree of 5 000 entries with installed file icons",
+    [
+        "scrolling a file tree with installed file icons smoothly stays within a frame",
+        "scrolling a file tree with installed file icons a page at a time stays within its budget",
+    ],
+);
+/// As many different icons as a colourful project shows.
+const KINDS: usize = 40;
 
 const SMOOTH: Pace = Pace {
     screens: 1.0 / 12.0,
@@ -213,7 +222,48 @@ fn scroll_tree(root: PathBuf) {
     let Some(scroll) = crate::probe::file_tree_outline(&controller).and_then(|o| o.enclosingScrollView()) else {
         return give_up(NAME, "the file tree shows");
     };
-    both(&controller, scroll, 1.0, TREE, || finish(NAME));
+    both(&controller, scroll, 1.0, TREE, move || scroll_icons(root));
+}
+
+/// A set of `KINDS` icons in a folder, which the files share by their names.
+struct Dots(PathBuf);
+
+impl ide_ui_icons::Pack for Dots {
+    fn file(&self, name: &str) -> Option<PathBuf> {
+        let sum: usize = name.bytes().map(usize::from).sum();
+        Some(self.0.join(format!("{}.svg", sum % KINDS)))
+    }
+
+    fn folder(&self, _name: &str, _open: bool) -> Option<PathBuf> {
+        Some(self.0.join("0.svg"))
+    }
+}
+
+fn scroll_icons(root: PathBuf) {
+    let icons = helpers::folder(NAME);
+    let _ = std::fs::create_dir_all(&icons);
+    for kind in 0..KINDS {
+        let hue = kind * 360 / KINDS;
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="hsl({hue},80%,50%)"/></svg>"#
+        );
+        let _ = std::fs::write(icons.join(format!("{kind}.svg")), svg);
+    }
+    ide_ui_icons::set_pack(Some(std::rc::Rc::new(Dots(icons))));
+    let first = root.join("wide/file0.txt");
+    helpers::wait_until(
+        move || ide_ui_icons::has_picture(&first),
+        move |arrived| {
+            check("the installed file icons arrive", arrived, "");
+            let scroll = window::for_project(&root)
+                .and_then(|controller| crate::probe::file_tree_outline(&controller)?.enclosingScrollView());
+            let (Some(controller), Some(scroll)) = (window::for_project(&root), scroll) else {
+                return give_up(NAME, "the file tree shows");
+            };
+            scroll.contentView().scrollToPoint(NSPoint::new(0.0, 0.0));
+            helpers::wait_windows_drawn(move || both(&controller, scroll, 1.0, ICONS, || finish(NAME)));
+        },
+    );
 }
 
 /// Scrolls `scroll` of `controller`'s window smoothly, then a page at a time, and reports both for `what`; then `then`.

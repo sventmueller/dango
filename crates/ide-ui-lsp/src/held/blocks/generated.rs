@@ -7,7 +7,7 @@ use ide_document::{Change, Document, Edit};
 
 use super::Blocks;
 use crate::held::tokens::Painted;
-use splat_markdown::highlight::Token;
+use ide_ui_common::paint::Code;
 
 /// A xorshift generator.
 pub(crate) struct Dice(u64);
@@ -74,7 +74,7 @@ pub(crate) fn edit(document: &mut Document, dice: &mut Dice) -> Change {
 pub(crate) fn painted(range: Range<usize>) -> Painted {
     Painted {
         range,
-        token: Token::Url,
+        token: Code::Type,
     }
 }
 

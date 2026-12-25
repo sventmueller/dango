@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use ide_core::settings::{Declared, Key, Sharing};
+use ide_theme::{Choice, Transparency};
 use serde::{Deserialize, Serialize};
 
 /// The settings this module declares, for the app's registry of every setting.
@@ -15,6 +16,8 @@ pub const SETTINGS: &[Declared] = &[
     SHOW_IGNORED_FILES.declared(),
     HIDDEN_PANELS.declared(),
     APPEARANCE.declared(),
+    THEME.declared(),
+    TRANSPARENCY.declared(),
     RENAME_ON_DOUBLE_CLICK.declared(),
     AGENTS_OFFERED.declared(),
 ];
@@ -32,10 +35,25 @@ pub enum Appearance {
 
 impl Appearance {
     pub const ALL: [Appearance; 3] = [Appearance::System, Appearance::Light, Appearance::Dark];
+
+    /// Whether windows are dark; none as macOS is.
+    pub fn dark(self) -> Option<bool> {
+        match self {
+            Appearance::System => None,
+            Appearance::Light => Some(false),
+            Appearance::Dark => Some(true),
+        }
+    }
 }
 
 /// The appearance of the app's windows.
 pub const APPEARANCE: Key<Appearance> = Key::user("appearance", Sharing::Shared, Appearance::default);
+
+/// The colour theme over that appearance.
+pub const THEME: Key<Choice> = Key::user("theme", Sharing::Shared, Choice::default);
+
+/// How much of the desktop shows through the windows; screens and wallpapers differ from Mac to Mac.
+pub const TRANSPARENCY: Key<Transparency> = Key::user("transparency", Sharing::PerMac, Transparency::default);
 
 /// Whether a double click on a workspace in the sidebar asks for its new name.
 pub const RENAME_ON_DOUBLE_CLICK: Key<bool> = Key::user("renameOnDoubleClick", Sharing::Shared, || true);

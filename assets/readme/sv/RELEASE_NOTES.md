@@ -1,7 +1,8 @@
-- Menyn med snabbkorrigeringar öppnas även när du ber om den direkt efter ett klick eller medan språkservern fortfarande rapporterar problem. Tidigare visades ingenting.
-- När en agents session startas om dras dess öppna godkännanden och frågor tillbaka på datorn och iPhone. Tidigare låg korten kvar och tog inte emot något svar.
-- När du byter Docker-kontext töms containerpanelen tills den nya har lästs. En åtgärd når alltid den kontext som raden kom från, och frågan före borttagning anger den.
-- Hookar som angetts i en Git-konfiguration körs inte längre i mappar du inte litar på och inte heller för arbetsordrar i Software Factory.
-- Inställningar, exporter och terminalkommandot skriver till filen bakom en symbolisk länk i stället för att ersätta länken.
-- Att skapa, byta namn på eller radera i en fjärrarbetsyta ger ett fel när anslutningen bryts och resultatet inte kan bekräftas. En arbetsorder med hög risk vars ändringar bara är binära eller undanhållna filer kan endast godkännas på datorn.
-- Stoppa i testpanelen avslutar även körningar som precis håller på att starta, och en skadad .mcp.json samt oläsbara bilagor och utkast rapporteras nu.
+- Teman, filsymboler, kodavsnitt och fler språk kan installeras från Zeds tilläggsgalleri på den nya inställningssidan ”Tillägg”. Ett tema färgar hela appen: fönster, sidofält, redigerare och terminal. Ett och samma tema kan gälla för både ljust och mörkt utseende, eller så växlar ett par med macOS.
+- Sidofältet och innehållet kan låta skrivbordet skina igenom, vart och ett med ett eget reglage i steg om en procent.
+- De 18 inbyggda språken ställer in sig själva första gången du öppnar en fil: språkserver, kontrollverktyg och formaterare. Den nya sidan ”Språk” visar vad som är klart och låter dig välja eller stänga av varje del. PHP ber dig först godkänna sin licens. Go, Ruby och .NET behöver sin egen verktygskedja, och Dango anger kommandot som installerar den.
+- Koden i ett språktillägg körs i en avskärmad tjänst, först när du har tillåtit det och bara i mappar du litar på.
+- Inställningarna har nya sidor för utseendet, redigeraren och kortkommandona. Terminalens typsnitt, markör, historik och alternativtangent går att ställa in, liksom vilka agenter nya flikar erbjuder.
+- Öppna förfrågningar från en agent och dess underagenter ligger kvar fästa ovanför inmatningsfältet tills de har besvarats.
+- Dango finns nu separat för Apple Silicon och Intel, med en mindre hämtning för båda. Uppdateringar väljer själva rätt version.
+- På iPhone finns ^C i terminalens tangentrad, och långa meddelanden förlorar inte längre sin början.

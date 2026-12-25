@@ -10,7 +10,7 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSColor, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSTableCellView,
+    NSAccessibility, NSButton, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSTableCellView,
     NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::NSArray;
@@ -26,6 +26,7 @@ use super::parts::Stashes;
 use super::row_actions::custom_actions;
 use super::text::Problem;
 use super::{sheets, work};
+use ide_ui_common::paint;
 use ide_ui_common::ui_size::{self, font_like, scaled, system};
 use ide_ui_common::util::{activate, center_y, label, ns, symbol_at, symbol_button};
 
@@ -79,7 +80,7 @@ pub(crate) fn entry_cell(panel: &GitPanel, mtm: MainThreadMarker, hash: &CommitI
     let cell = HoverCell::new(mtm);
     let icon = objc2_app_kit::NSImageView::new(mtm);
     icon.setImage(symbol_at("archivebox", "", scaled(ui_size::DEFAULT)).as_deref());
-    icon.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    icon.setContentTintColor(Some(&paint::text_muted()));
     ide_ui_common::util::hide_from_voiceover(&icon);
     let title = label(mtm, &words);
     title.setFont(Some(&system(ide_ui_common::style::BODY)));
@@ -87,7 +88,7 @@ pub(crate) fn entry_cell(panel: &GitPanel, mtm: MainThreadMarker, hash: &CommitI
     title.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
     let when = label(mtm, &age);
     when.setFont(Some(&font_like(&ide_ui_common::style::small_system())));
-    when.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    when.setTextColor(Some(&paint::text_muted()));
     when.setContentHuggingPriority_forOrientation(750.0, NSLayoutConstraintOrientation::Horizontal);
     let text = NSStackView::new(mtm);
     text.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
@@ -133,7 +134,7 @@ fn entry_buttons(panel: &GitPanel, mtm: MainThreadMarker) -> Retained<NSStackVie
     for (name, description, action) in actions() {
         let points = scaled(ACTION_POINTS);
         let button: Retained<NSButton> = symbol_button(mtm, name, description, points, Some(panel), action);
-        button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        button.setContentTintColor(Some(&paint::text_muted()));
         buttons.addArrangedSubview(&button);
     }
     buttons

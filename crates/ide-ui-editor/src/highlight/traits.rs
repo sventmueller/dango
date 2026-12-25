@@ -1,10 +1,11 @@
-//! Markdown's font traits, which change the layout and so live in the storage: painted only for the lines from the
+//! The font traits of Markdown and of a theme's code, which change the layout and so live in the storage: painted only for the lines from the
 //! top of the screen down, where TextKit lays the edited paragraphs out before it draws them, and only where the
 //! storage shows other traits, so a restyle that leaves a line's traits as they were costs that line no layout.
 
 use std::ops::Range;
 
-use ide_document::syntax::Styled;
+use ide_document::Document;
+use ide_ui_common::{paint as colours, theme};
 use objc2::DefinedClass;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -22,6 +23,57 @@ type Traits = (bool, bool, bool);
 
 const PLAIN: Traits = (false, false, false);
 
+/// Columns of a line with traits other than plain.
+pub(super) struct Styled {
+    start: u32,
+    end: u32,
+    traits: Traits,
+}
+
+/// Whether anything of `document` may show other traits than the plain font's.
+pub(super) fn any(document: &Document) -> bool {
+    is_markdown(document) || theme::current().is_some_and(|look| look.theme().has_emphasis())
+}
+
+fn is_markdown(document: &Document) -> bool {
+    document
+        .language()
+        .is_some_and(ide_document::syntax::Language::is_markdown)
+}
+
+/// The traits of `line` of `document`, which `view` shows: those of Markdown's source, else those the theme gives the
+/// code.
+pub(super) fn styles(view: &EditorTextView, document: &Document, line: usize) -> Vec<Styled> {
+    if is_markdown(document) {
+        return document
+            .styles(line)
+            .iter()
+            .map(|styled| Styled {
+                start: styled.start,
+                end: styled.end,
+                traits: (styled.style.bold, styled.style.italic, styled.style.strike),
+            })
+            .collect();
+    }
+    let code = |columns: Range<u32>, code| {
+        let (bold, italic) = colours::emphasis(code);
+        Styled {
+            start: columns.start,
+            end: columns.end,
+            traits: (bold, italic, false),
+        }
+    };
+    let all: Vec<Styled> = match crate::line_colours::of(view, line) {
+        Some(parsed) => parsed.into_iter().map(|(columns, kind)| code(columns, kind)).collect(),
+        None => document
+            .spans(line)
+            .iter()
+            .map(|span| code(span.start..span.end, colours::kind_of(span.kind.into())))
+            .collect(),
+    };
+    all.into_iter().filter(|styled| styled.traits != PLAIN).collect()
+}
+
 /// Gives `lines` of `view`'s storage the font traits of the document's styles where they show others; whether the
 /// view holds the document's text.
 pub(super) fn paint(view: &EditorTextView, lines: Range<usize>) -> bool {
@@ -33,15 +85,16 @@ pub(super) fn paint(view: &EditorTextView, lines: Range<usize>) -> bool {
         return false;
     }
     let size = view.ivars().font_size.get();
-    let stale: Vec<(NSRange, usize)> = lines
+    let stale: Vec<(NSRange, Vec<Styled>)> = lines
         .map_while(|line| Some((line_range(text, line, length)?, line)))
-        .filter(|(whole, line)| !shown(&storage, *whole, document.styles(*line), size))
+        .map(|(whole, line)| (whole, styles(view, &document, line)))
+        .filter(|(whole, styles)| !shown(&storage, *whole, styles, size))
         .collect();
     if !stale.is_empty() {
         view.ivars().paint.styled.set(true);
         with_editing(&storage, || {
-            for (whole, line) in stale {
-                set(&storage, whole, document.styles(line), size);
+            for (whole, styles) in &stale {
+                set(&storage, *whole, styles, size);
             }
         });
         // Changed inside the viewport's layout, a paragraph keeps its new height but stays undrawn until the next one.
@@ -50,16 +103,12 @@ pub(super) fn paint(view: &EditorTextView, lines: Range<usize>) -> bool {
     true
 }
 
-fn traits_of(styled: &Styled) -> Traits {
-    (styled.style.bold, styled.style.italic, styled.style.strike)
-}
-
 /// The stretches of the line laid out at `line` with traits other than plain, and the plain ones between them; `None`
 /// where styles overlap, which leaves the order they are set in to decide.
 fn stretches(line: NSRange, styles: &[Styled]) -> Option<Vec<(NSRange, Traits)>> {
     let mut stretches = Vec::new();
     let mut at = line.location;
-    for styled in styles.iter().filter(|s| traits_of(s) != PLAIN) {
+    for styled in styles.iter().filter(|s| s.traits != PLAIN) {
         let Some(range) = part(line, styled.start, styled.end) else {
             continue;
         };
@@ -69,7 +118,7 @@ fn stretches(line: NSRange, styles: &[Styled]) -> Option<Vec<(NSRange, Traits)>>
         if range.location > at {
             stretches.push((NSRange::new(at, range.location - at), PLAIN));
         }
-        stretches.push((range, traits_of(styled)));
+        stretches.push((range, styled.traits));
         at = range.location + range.length;
     }
     let end = line.location + line.length;
@@ -128,7 +177,7 @@ pub(super) fn plain(string: &NSMutableAttributedString, range: NSRange, size: f6
     }
 }
 
-/// Markdown's font traits of the line laid out at `line`.
+/// The font traits `styles` of the line laid out at `line`.
 pub(super) fn set(string: &NSMutableAttributedString, line: NSRange, styles: &[Styled], size: f64) {
     plain(string, line, size);
     let (font, strike) = (
@@ -139,23 +188,13 @@ pub(super) fn set(string: &NSMutableAttributedString, line: NSRange, styles: &[S
         let Some(range) = part(line, styled.start, styled.end) else {
             continue;
         };
-        let style = styled.style;
+        let (bold, italic, struck) = styled.traits;
         // SAFETY: AppKit's font and strike-through keys, with a font and a number as their values.
         unsafe {
-            if style.bold || style.italic {
-                string.addAttribute_value_range(
-                    font,
-                    &styled_code_font(
-                        size,
-                        Emphasis {
-                            bold: style.bold,
-                            italic: style.italic,
-                        },
-                    ),
-                    range,
-                );
+            if bold || italic {
+                string.addAttribute_value_range(font, &styled_code_font(size, Emphasis { bold, italic }), range);
             }
-            if style.strike {
+            if struck {
                 string.addAttribute_value_range(strike, &NSNumber::new_isize(1), range);
             }
         }

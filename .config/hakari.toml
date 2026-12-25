@@ -7,13 +7,15 @@ resolver = "2"
 unify-target-host = "replicate-target-on-host"
 platforms = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
 
+# The service that runs extensions is the only program with Wasmtime and is built by itself (E548).
 # xtask keeps its own dependencies out of the unification; CI runs it on macOS, where its crates' AppKit bindings build.
 [traversal-excludes]
-workspace-members = ["xtask"]
+workspace-members = ["ide-extension-service", "xtask"]
 
 # Members are simulated with all their features, so the self-test hooks of Splat would reach every build, the release
 # included.
 [final-excludes]
+workspace-members = ["ide-extension-service"]
 third-party = [
     { name = "splat-decoder", path = "../splat/crates/splat-decoder" },
     { name = "splat-editor-state", path = "../splat/crates/splat-editor-state" },

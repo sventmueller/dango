@@ -445,6 +445,7 @@ fn code_menu(mtm: MainThreadMarker, keys: &Keys) -> Retained<NSMenuItem> {
             entry(t("Vervollständigen"), sel!(ideComplete:), "code.complete"),
             entry(t("Info zum Symbol"), sel!(ideHover:), "code.hover"),
             item(mtm, t("Parameter zeigen"), Some(sel!(ideSignatureHelp:)), ""),
+            item(mtm, t("Snippets bearbeiten …"), Some(sel!(ideEditSnippets:)), ""),
             separator(mtm),
             entry(t("Schnellkorrektur …"), sel!(ideQuickFix:), "code.quickFix"),
             item(mtm, t("Refactoring …"), Some(sel!(ideRefactor:)), ""),

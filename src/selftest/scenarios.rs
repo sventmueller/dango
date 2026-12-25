@@ -243,6 +243,7 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     plain("local-history", local_history::run),
     plain("bracket-colors", bracket_colors::run),
     plain("editor-commands", editor_commands::run),
+    plain("snippets", snippets::run),
     timed("edit-prediction", predict::run),
     timed("editor-insets", insets::run),
     Scenario {
@@ -253,6 +254,16 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     plain("editor-blame", blame::run),
     timed("editor-minimap", minimap::run),
     plain("editor-sticky", sticky::run),
+    plain("look", look::run),
+    plain("extensions", extensions::run),
+    Scenario {
+        offline: false,
+        ..limited(
+            "extension-languages",
+            extension_languages::run,
+            Duration::from_secs(2400),
+        )
+    },
     plain("editor-vim", vim::run),
     timed("editor-line-diagnostics", line_diagnostics::run),
     plain("page-preview", page_preview::run),

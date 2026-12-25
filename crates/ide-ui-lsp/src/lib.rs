@@ -1,8 +1,8 @@
 //! Language servers for the editors of a window (E10): started only in folders the user trusts (E22), or restricted to
 //! the servers of the app's tools folder in a remote workspace's copy (E213), through the supervisor with the login
 //! shell's environment (E23), and told about every edit without making typing wait (E25).
-//! A missing server is offered for installation in the editor's status bar, never installed silently. The crate
-//! reaches an editor only through its `Editor` trait and the app through its `Host` (E144).
+//! Opening a file in a trusted folder installs what its language lacks without asking, unless the user switched that off
+//! (E545); elsewhere the editor's status bar offers it. The crate reaches an editor only through its `Editor` trait and the app through its `Host` (E144).
 //!
 //! A diagnostic's range follows the edits made before the server speaks again:
 //!
@@ -18,27 +18,42 @@
 //!
 //! The modules form layers without a cycle, each knowing only those below it:
 //!
-//! 1. Without an editor: `keys`, `languages`, `published` and `lease`, and in `held` the state each part keeps.
+//! 1. Without an editor: `keys`, `chosen`, `license`, `published` and `lease`; for installed extensions `catalog`, which
+//!    languages and servers they bring, and `consent`, the rights they wait for; and in `held` the state each part keeps.
 //! 2. `state`, which puts that state together for the app and for one editor; `editor`, the editor as this crate
-//!    reaches it; `host`, the app.
-//! 3. `servers`, which finds the running servers of an editor, `standing`, what the status bar says about one, and
-//!    `status`, the bar.
-//! 4. The parts, such as `edits`, `hover`, `navigate`, `actions`, `decorate`, `complete`, `inlay` and `formatting`, each
-//!    functions over an editor and its servers.
-//! 5. `running`, which starts and ends servers and tells a `Follow` of them, and `project_symbols`, which starts its own.
-//! 6. `refreshing`; `events`, which hands what the servers report to the parts; `install` and `lifecycle`; and here what
-//!    the editor calls.
+//!    reaches it; `host`, the app; `languages`, the language of a file; `engine`, the extensions at work, and `packaged`,
+//!    which finds their servers.
+//! 3. `servers`, which finds the running servers of an editor, `formatter`, which tells what formats it, `standing`, what
+//!    the status bar says about a server or a tool, and `status`, the bar.
+//! 4. The parts, such as `checks`, `edits`, `hover`, `navigate`, `actions`, `decorate`, `snippets`, `complete`, `inlay` and
+//!    `formatting`, each functions over an editor and its servers.
+//! 5. `running`, which starts and ends servers and tells a `Follow` of them, and `project_symbols`, which starts its own;
+//!    `asking`, the dialog for an extension's rights, and `bridge`, which carries a server's questions to TypeScript's.
+//! 6. `refreshing`; `install`; `events`, which hands what the servers report to the parts; `lifecycle`; `asked`, what the user
+//!    clicks; `following`, which has open editors follow a changed choice; `packages`, which takes the installed extensions; and here what the
+//!    editor calls.
 
 mod actions;
 mod agent;
 mod agent_tools;
+mod asked;
+mod asking;
+mod bridge;
 mod build_tags;
+mod catalog;
+mod checks;
+mod chosen;
+mod colouring;
 mod complete;
+mod consent;
 mod decorate;
 pub mod editor;
 mod edits;
+mod engine;
 mod events;
 mod file_rename;
+mod following;
+mod formatter;
 mod formatting;
 mod held;
 mod hierarchy;
@@ -52,11 +67,14 @@ pub mod keys;
 mod languages;
 mod lease;
 pub mod lens;
+mod license;
 mod lifecycle;
 mod markdown;
 mod navigate;
 mod occurrences;
 mod outline;
+mod packaged;
+mod packages;
 mod prettier;
 #[cfg(feature = "selftest")]
 pub mod probe;
@@ -70,39 +88,41 @@ mod running;
 mod selftest_probe;
 mod servers;
 mod signature;
+mod snippets;
 mod standing;
 mod state;
 pub mod status;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use ide_lsp::{Language, NotFound};
 use ide_ui_common::util::main_soon;
 use objc2::sel;
-use splat_i18n::tf;
 
 use editor::{Editor, state_of};
 use languages::registry;
-use servers::server_of;
-use standing::missing_text;
+use servers::{main_servers, server_of};
 
 pub use actions::{Kind as ActionKind, bulb_line, place_bulb};
 pub use agent::{agent_diagnostics, on_published, published_below};
 pub use agent_tools::agent_language;
+pub use asked::{cancel_tool, install_tool, remove_tool, status_action, tool_standing};
+pub use colouring::{Colouring, PackageColours, ReadyGrammar, package_colours};
 pub use decorate::{follow_squiggles, line_marks, line_messages, paint, paint_due, paint_tokens};
 pub use editor::SymbolRow;
 pub use edits::apply_text_edits;
 pub use file_rename::{Done as RenameDone, Rename, rename_following};
+pub use following::{choices_changed, clear_intelephense_key, intelephense_key_kept, set_intelephense_key};
 pub use held::marks::{Severity, follow};
+pub use held::packaged::ColourKey;
 pub use held::symbols::{FoundSymbol, SymbolAnswer};
 pub use held::tokens::Painted;
 pub use hierarchy::{call_hierarchy, kind_symbol, type_hierarchy};
 pub use host::{
-    AppearanceHost, CopyHost, Direction, EditorsHost, FormatThere, Hierarchy, HierarchyKind, Host, install,
+    AppearanceHost, CopyHost, Direction, EditorsHost, FormatThere, Hierarchy, HierarchyKind, Host, LicenseDialog,
+    install,
 };
 pub use hover::{dismiss as dismiss_hover, hover_at_cursor, hover_rest, mouse_moved, rect_of, show as show_hover};
 pub use ide_ui_common::text_view::{EditorSerial, new_serial, text_range};
-pub use install::status_action;
 pub use joint::held as undo_held;
 pub use languages::LANGUAGE_SERVERS;
 pub use lifecycle::{changed, closed, files_changed, opened, rescanned, saved, trust_changed, window_closed};
@@ -110,10 +130,16 @@ pub use navigate::{Goto, definition, go_to, jump_to, next_problem, open_at, refe
 pub use outline::{
     parsed_differ as parsed_symbols_differ, scopes as symbol_scopes, take_parsed as take_parsed_symbols,
 };
+pub use packages::{
+    DecidedRight, LanguageUse, PackagedLanguage, PackagedStanding, end_extension, ending_extensions, extension_rights,
+    extension_trouble, packaged_languages, revoke_right, use_installed_packages, use_language,
+};
 pub use project_symbols::{end_symbol_search, open_symbol};
 pub use refreshing::refresh;
 pub use rename::{format, rename, save};
 pub use reported::{Reported, show_reported};
+pub use snippets::{edit_snippets, use_installed_snippets};
+pub use standing::standing_text;
 pub use state::{State as LspState, ViewState};
 
 /// The semantic tokens of an editor's language server state that reach into `range`, by position.
@@ -131,43 +157,17 @@ pub fn search_symbols(folder: &Path, query: &str, active: Option<&Path>, answer:
 /// The settings this crate declares, for the app's registry of every setting.
 pub const SETTINGS: &[ide_core::settings::Declared] = &[LANGUAGE_SERVERS.declared(), standing::DECLINED.declared()];
 
-/// Looks off the main thread for the server of every built-in language, as for a file in the home folder, and hands
-/// `done` each language's name with where its server is or what is missing, on the main thread.
-pub fn survey(done: fn(Vec<(String, String)>)) {
-    if let Err(why) = ide_ui_common::util::spawn("lsp-survey", move || {
-        let registry = registry();
-        let home = ide_core::paths::home();
-        let found: Vec<(Language, Result<PathBuf, NotFound>)> = ide_lsp::BUILT_IN
-            .iter()
-            .map(|language| {
-                let found = registry.find(language, &home, &home).map(|launch| launch.program);
-                (language.clone(), found)
-            })
-            .collect();
-        main_soon(move || {
-            let lines = found
-                .into_iter()
-                .map(|(language, found)| (language.name().to_string(), survey_text(found)))
-                .collect();
-            done(lines);
-        });
-    }) {
-        done(
-            ide_lsp::BUILT_IN
-                .iter()
-                .map(|l| (l.name().to_string(), why.0.clone()))
-                .collect(),
-        );
-    }
-}
-
-fn survey_text(found: Result<PathBuf, NotFound>) -> String {
-    match found {
-        Ok(program) => ide_ui_common::panel::display_path(&program),
-        Err(missing) if missing.install.is_some() && matches!(missing.missing, None | Some("node")) => {
-            tf("{} fehlt – im Editor installierbar", &[&missing.program])
-        }
-        Err(missing) => missing_text(&missing).0,
+/// Looks off the main thread for the tools of every built-in language, as for a file in the home folder, and hands them
+/// to `done` on the main thread; how the installation of each stands is told by [`tool_standing`].
+pub fn tools_overview(done: fn(Vec<ide_lsp::Row>)) {
+    let looked = ide_ui_common::util::spawn("lsp-overview", move || {
+        let php = ide_core::settings::Settings::load_user().get(&keys::PHP_SERVER);
+        let rows = registry().overview(&ide_core::paths::home(), &php);
+        main_soon(move || done(rows));
+    });
+    if let Err(why) = looked {
+        ide_ui_common::diag::report("listing the tools of the languages", why);
+        done(Vec::new());
     }
 }
 
@@ -179,8 +179,8 @@ pub fn servers_changed() {
     }
 }
 
-/// Whether the menu command `action` can run in `view`: the code commands need a running server, the problem
-/// commands problems; `None` for every other command.
+/// Whether the menu command `action` can run in `view`: the code commands but completion need a running server, the
+/// problem commands problems; `None` for every other command.
 pub fn validate(view: &dyn Editor, action: Option<objc2::runtime::Sel>) -> Option<bool> {
     let action = action?;
     let code = [
@@ -194,15 +194,19 @@ pub fn validate(view: &dyn Editor, action: Option<objc2::runtime::Sel>) -> Optio
     ];
     let state = state_of(view);
     if code.contains(&action) {
-        let server = server_of(&state, view);
-        let offers = |capability, method| server.as_ref().is_some_and(|(s, _)| s.offers(capability, method));
+        let servers = main_servers(&state, view);
+        let offers = |capability, method| servers.iter().any(|(server, _)| server.offers(capability, method));
         return Some(if action == sel!(ideFormat:) {
             let formats = offers("documentFormattingProvider", "textDocument/formatting");
-            server.is_some() && prettier::may_format(formats, view.document().path())
+            (!servers.is_empty() && prettier::may_format(formats, view.document().path()))
+                || rename::companion_formats(&state, view)
         } else if action == sel!(ideRename:) {
             offers("renameProvider", "textDocument/rename")
         } else {
-            (action == sel!(ideSymbols:) && view.has_parsed_symbols()) || server.is_some()
+            // Snippets are there without a server.
+            (action == sel!(ideSymbols:) && view.has_parsed_symbols())
+                || (action == sel!(ideComplete:) && view.isEditable())
+                || !servers.is_empty()
         });
     }
     if let Some(offered) = navigate::offered(&state, view, action) {
@@ -212,20 +216,21 @@ pub fn validate(view: &dyn Editor, action: Option<objc2::runtime::Sel>) -> Optio
     {
         return Some(offered);
     }
+    if action == sel!(ideEditSnippets:) {
+        return Some(view.workspace_id().is_some());
+    }
     if action == sel!(ideNextProblem:) || action == sel!(idePreviousProblem:) {
         return Some(!view.lsp().borrow().marks.is_empty());
     }
     None
 }
 
-/// Asks for completions at the cursor; false when no server serves the editor, so the system's completion runs.
+/// Asks for completions at the cursor; false when no server serves the editor and no snippet fits, so the system's
+/// completion runs.
 pub fn complete(view: &dyn Editor) -> bool {
     let state = state_of(view);
-    if server_of(&state, view).is_none() {
-        return false;
-    }
-    complete::complete(&state, view);
-    true
+    let served = server_of(&state, view).is_some();
+    complete::complete(&state, view) || served
 }
 
 /// Text was typed into `view`: the completion list follows it.

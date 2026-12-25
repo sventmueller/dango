@@ -36,9 +36,8 @@ impl Default for Config {
 }
 
 impl Config {
-    /// The profile `name` with everything it inherits filled in; the name `Default` without a profile of that name
-    /// is the settings themselves.
-    pub fn profile(&self, name: &str) -> Result<Profile, ProfileError> {
+    /// The profile `name` and those it inherits from, nearest first.
+    fn chain(&self, name: &str) -> Result<Vec<&Profile>, ProfileError> {
         let mut chain = Vec::new();
         let mut next = Some(name.to_string());
         while let Some(current) = next {
@@ -56,6 +55,13 @@ impl Config {
                 None => return Err(ProfileError::Missing(current)),
             }
         }
+        Ok(chain)
+    }
+
+    /// The profile `name` with everything it inherits filled in; the name `Default` without a profile of that name
+    /// is the settings themselves.
+    pub fn profile(&self, name: &str) -> Result<Profile, ProfileError> {
+        let chain = self.chain(name)?;
         let mut resolved = Profile {
             name: name.to_string(),
             font: Some(self.font.clone()),
@@ -80,6 +86,12 @@ impl Config {
                 .extend(profile.env.iter().map(|(k, v)| (k.clone(), v.clone())));
         }
         Ok(resolved)
+    }
+
+    /// The colours the default profile sets or inherits from another; none where it leaves them to the settings.
+    pub fn own_theme(&self) -> Option<&ThemeChoice> {
+        let chain = self.chain(&self.default_profile).ok()?;
+        chain.into_iter().find_map(|profile| profile.theme.as_ref())
     }
 
     /// The face of the default profile, the settings' own where it names none or cannot be resolved.
@@ -120,5 +132,23 @@ mod tests {
         assert!(matches!(config.profile("a"), Err(ProfileError::Circle(_))));
         assert_eq!(config.profile("none"), Err(ProfileError::Missing("none".into())));
         assert_eq!(config.face(), config.font);
+    }
+
+    #[test]
+    fn the_default_profiles_own_colours_are_told_from_the_settings() {
+        let mut base = named("base", None);
+        base.theme = Some(ThemeChoice {
+            dark: "Dusk".into(),
+            ..ThemeChoice::default()
+        });
+        let mut config = Config {
+            profiles: vec![base, named("work", Some("base")), named("bare", None)],
+            ..Config::default()
+        };
+        assert_eq!(config.own_theme(), None);
+        config.default_profile = "bare".into();
+        assert_eq!(config.own_theme(), None);
+        config.default_profile = "work".into();
+        assert_eq!(config.own_theme().map(|theme| theme.dark.as_str()), Some("Dusk"));
     }
 }

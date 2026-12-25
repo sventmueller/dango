@@ -31,6 +31,9 @@ ide-layout = { path = "crates/ide-layout" }
 ide-dap = { path = "crates/ide-dap" }
 ide-document = { path = "crates/ide-document" }
 ide-syntax = { path = "crates/ide-syntax" }
+ide-extensions = { path = "crates/ide-extensions" }
+ide-extension-host = { path = "crates/ide-extension-host" }
+ide-extension-wire = { path = "crates/ide-extension-wire" }
 ide-factory = { path = "crates/ide-factory" }
 ide-factory-client = { path = "crates/ide-factory-client" }
 ide-session = { path = "crates/ide-session" }
@@ -58,6 +61,7 @@ ide-product = { path = "crates/ide-product" }
 ide-project = { path = "crates/ide-project" }
 ide-restore = { path = "crates/ide-restore" }
 ide-secrets = { path = "crates/ide-secrets" }
+ide-snippets = { path = "crates/ide-snippets" }
 ide-thread = { path = "crates/ide-thread" }
 ide-ui-activity = { path = "crates/ide-ui-activity" }
 ide-ui-agent = { path = "crates/ide-ui-agent" }
@@ -68,6 +72,7 @@ ide-ui-containers = { path = "crates/ide-ui-containers" }
 ide-ui-debug = { path = "crates/ide-ui-debug" }
 ide-ui-dictation = { path = "crates/ide-ui-dictation" }
 ide-ui-editor = { path = "crates/ide-ui-editor" }
+ide-ui-extensions = { path = "crates/ide-ui-extensions" }
 ide-ui-export = { path = "crates/ide-ui-export" }
 ide-ui-factory = { path = "crates/ide-ui-factory" }
 ide-ui-files = { path = "crates/ide-ui-files" }
@@ -93,6 +98,7 @@ lowspeak = { path = "../lowspeak" }
 splat-render = { path = "../splat/crates/splat-render" }
 # The terminal crates, moved here from Tapa with their history (E204); Tapa builds them from here.
 ide-terminal-config = { path = "crates/ide-terminal-config" }
+ide-theme = { path = "crates/ide-theme" }
 ide-remote = { path = "crates/ide-remote" }
 ide-remote-testing = { path = "crates/ide-remote-testing" }
 ide-mirror = { path = "crates/ide-mirror" }
@@ -247,6 +253,7 @@ ide-project = { workspace = true, features = ["search", "prettier"] }
 ide-session = { workspace = true, features = ["orders", "own-agent"] }
 ide-thread.workspace = true
 # Dango's own agent and the checkpoints rewinding brings back (phase 15 G5).
+ide-theme.workspace = true
 ide-ui-activity.workspace = true
 ide-ui-agent = { workspace = true, features = ["own-agent"] }
 ide-ui-browser.workspace = true
@@ -257,6 +264,7 @@ ide-ui-debug.workspace = true
 ide-ui-dictation = { workspace = true, optional = true }
 ide-ui-editor = { workspace = true, features = ["blame", "export", "lsp", "minimap", "prediction", "sticky", "syntax"] }
 ide-ui-export.workspace = true
+ide-ui-extensions = { workspace = true, features = ["languages"] }
 ide-ui-factory.workspace = true
 ide-ui-files.workspace = true
 ide-ui-git = { workspace = true, features = ["messages", "secrets", "worktrees"] }
@@ -316,7 +324,7 @@ ide-server-sessions = { workspace = true, features = ["testing"] }
 splat-i18n.workspace = true
 
 [features]
-selftest = ["ide-acp/testing", "ide-core/testing", "ide-agent/testing", "ide-dap/testing", "ide-predict/testing", "splat-decoder/selftest", "splat-render/selftest", "ide-ui-activity/selftest", "ide-ui-agent/selftest", "ide-ui-browser/selftest", "ide-ui-ci/selftest", "ide-ui-companion/selftest", "ide-ui-containers/selftest", "ide-ui-debug/selftest", "ide-ui-editor/selftest", "ide-ui-export/selftest", "ide-ui-factory/selftest", "ide-leitstand/selftest", "ide-server-sessions/selftest", "ide-ui-files/selftest", "ide-ui-git/selftest", "ide-ui-lsp/selftest", "ide-ui-preview/selftest", "ide-ui-remote/selftest", "ide-ui-settings/selftest", "ide-ui-terminal/selftest", "ide-ui-tests/selftest", "ide-ui-workspaces/selftest", "ide-ui-dictation?/selftest", "ide-session/selftest"]
+selftest = ["ide-acp/testing", "ide-core/testing", "ide-agent/testing", "ide-dap/testing", "ide-predict/testing", "splat-decoder/selftest", "splat-render/selftest", "ide-ui-activity/selftest", "ide-ui-agent/selftest", "ide-ui-browser/selftest", "ide-ui-ci/selftest", "ide-ui-companion/selftest", "ide-ui-containers/selftest", "ide-ui-debug/selftest", "ide-ui-editor/selftest", "ide-ui-export/selftest", "ide-ui-extensions/selftest", "ide-ui-factory/selftest", "ide-leitstand/selftest", "ide-server-sessions/selftest", "ide-ui-files/selftest", "ide-ui-git/selftest", "ide-ui-lsp/selftest", "ide-ui-preview/selftest", "ide-ui-remote/selftest", "ide-ui-settings/selftest", "ide-ui-terminal/selftest", "ide-ui-tests/selftest", "ide-ui-workspaces/selftest", "ide-ui-dictation?/selftest", "ide-session/selftest"]
 # Speech to text through lowspeak (E13), which builds whisper.cpp with cmake; only release bundles turn it on.
 dictation = ["dep:ide-ui-dictation", "ide-ui-dictation/engine", "ide-ui-editor/dictation", "ide-ui-settings/dictation", "dep:lowspeak"]
 
@@ -362,6 +370,7 @@ ide-ui-companion = { opt-level = "z" }
 ide-ui-containers = { opt-level = "z" }
 ide-ui-debug = { opt-level = "z" }
 ide-ui-export = { opt-level = "z" }
+ide-ui-extensions = { opt-level = "z" }
 ide-ui-factory = { opt-level = "z" }
 ide-ui-remote = { opt-level = "z" }
 ide-ui-settings = { opt-level = "z" }

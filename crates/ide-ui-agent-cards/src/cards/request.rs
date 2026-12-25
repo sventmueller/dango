@@ -22,6 +22,7 @@ use super::super::style;
 use super::super::text::CardText;
 use super::super::ui;
 use super::{Ctx, Part, disclosure, markdown_text, pack};
+use ide_ui_common::paint;
 use ide_ui_common::util::ns;
 
 /// What a permission card's buttons send in their tag beside the entry.
@@ -122,32 +123,32 @@ pub fn permission(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -> Re
                     if *always {
                         text.push_str(&format!(" · {}", t("Regel gespeichert")));
                     }
-                    ("checkmark.shield", NSColor::systemGreenColor(), text)
+                    ("checkmark.shield", paint::green(), text)
                 }
                 Decision::Denied { message } => {
                     let mut text = tf("{} abgelehnt", &[&request.tool_name]);
                     if let Some(message) = message.as_ref().filter(|m| !m.is_empty()) {
                         text.push_str(&format!(" · {message}"));
                     }
-                    ("xmark.shield", NSColor::systemRedColor(), text)
+                    ("xmark.shield", paint::red(), text)
                 }
-                _ => ("shield", NSColor::secondaryLabelColor(), t("Entschieden").to_string()),
+                _ => ("shield", paint::text_muted(), t("Entschieden").to_string()),
             };
             status_line(ctx, symbol, &color, &text)
         }
         RequestState::Withdrawn => status_line(
             ctx,
             "shield.slash",
-            &NSColor::tertiaryLabelColor(),
+            &paint::text_faint(),
             &tf("Anfrage für {} zurückgezogen", &[&request.tool_name]),
         ),
-        RequestState::Unknown(_) => status_line(ctx, "shield", &NSColor::secondaryLabelColor(), t("Entschieden")),
+        RequestState::Unknown(_) => status_line(ctx, "shield", &paint::text_muted(), t("Entschieden")),
     }
 }
 
 fn status_line(ctx: &Ctx<'_>, symbol: &str, color: &NSColor, text: &str) -> Retained<NSView> {
     let icon = ui::icon(ctx.mtm, symbol, text, style::chat(11.0), color);
-    let label = ui::label(ctx.mtm, text, &style::chat_small(), &NSColor::secondaryLabelColor());
+    let label = ui::label(ctx.mtm, text, &style::chat_small(), &paint::text_muted());
     let spacer = ui::spacer(ctx.mtm);
     ui::view(&ui::row(ctx.mtm, 5.0, &[&icon, &label, &spacer]))
 }
@@ -155,7 +156,7 @@ fn status_line(ctx: &Ctx<'_>, symbol: &str, color: &NSColor, text: &str) -> Reta
 /// The line in the timeline for the request `what`, which its pinned card takes the answer to.
 pub fn waits_below(ctx: &Ctx<'_>, what: &str) -> Retained<NSView> {
     let text = format!("{what} · {}", t("Wartet auf dich"));
-    status_line(ctx, "arrow.down.circle", &NSColor::systemOrangeColor(), &text)
+    status_line(ctx, "arrow.down.circle", &paint::orange(), &text)
 }
 
 /// The pinned line of a plan that waits, whose text and answers are in the timeline and in its document.
@@ -166,13 +167,13 @@ pub fn pinned_plan(ctx: &Ctx<'_>, id: EntryId) -> Retained<NSView> {
         "list.bullet.clipboard",
         t("Plan"),
         style::chat(13.0),
-        &NSColor::controlAccentColor(),
+        &paint::accent(),
     );
     let title = ui::label(
         mtm,
         t("Plan zur Freigabe"),
         &style::bold(style::chat(style::BODY)),
-        &NSColor::labelColor(),
+        &paint::text(),
     );
     let open = ui::link(
         mtm,
@@ -185,7 +186,7 @@ pub fn pinned_plan(ctx: &Ctx<'_>, id: EntryId) -> Retained<NSView> {
     ui::view(&ui::framed(
         mtm,
         &row,
-        &NSColor::controlAccentColor(),
+        &paint::accent(),
         None,
         8.0,
         ui::insets(8.0, 12.0, 8.0, 12.0),
@@ -215,7 +216,7 @@ fn pending_permission(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
             mtm,
             &text,
             &style::chat_small(),
-            &NSColor::secondaryLabelColor(),
+            &paint::text_muted(),
             inner,
         )));
     };
@@ -246,22 +247,17 @@ fn pending_permission(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
         if let Some(ToolView::Edit { edits, .. }) = view
             && let [edit] = edits.as_slice()
         {
-            let small = |text: &str| ui::label(mtm, text, &style::chat_small(), &NSColor::secondaryLabelColor());
+            let small = |text: &str| ui::label(mtm, text, &style::chat_small(), &paint::text_muted());
             parts.push(ui::view(&small(t("Bisher"))));
             let old = edit.old.lines().take(10).collect::<Vec<_>>().join("\n");
-            parts.push(ui::view(&super::mono_text(
-                ctx,
-                &old,
-                inner,
-                &NSColor::secondaryLabelColor(),
-            )));
+            parts.push(ui::view(&super::mono_text(ctx, &old, inner, &paint::text_muted())));
         }
         if let Some(caption) = edited_caption(&request.tool_name, &request.input) {
             parts.push(ui::view(&ui::label(
                 mtm,
                 caption,
                 &style::chat_small(),
-                &NSColor::secondaryLabelColor(),
+                &paint::text_muted(),
             )));
         }
         parts.push(ui::view(&editor(ctx, id, request, inner)));
@@ -269,7 +265,7 @@ fn pending_permission(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
         // ACP answers a permission with one of the agent's options and cannot carry a changed input; the tool's own
         // card shows the input where there is one.
         let text = editable_input(&request.tool_name, &request.input);
-        parts.push(ui::view(&super::mono_text(ctx, &text, inner, &NSColor::labelColor())));
+        parts.push(ui::view(&super::mono_text(ctx, &text, inner, &paint::text())));
     }
     parts.push(permission_buttons(ctx, id, request));
     let refs: Vec<&NSView> = parts.iter().map(|v| &**v).collect();
@@ -277,7 +273,7 @@ fn pending_permission(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
     ui::view(&ui::framed(
         mtm,
         &column,
-        &NSColor::systemOrangeColor(),
+        &paint::orange(),
         None,
         8.0,
         ui::insets(10.0, 12.0, 10.0, 12.0),
@@ -309,13 +305,13 @@ fn permission_head(
         "exclamationmark.shield",
         t("Freigabe"),
         style::chat(13.0),
-        &NSColor::systemOrangeColor(),
+        &paint::orange(),
     );
     let title = ui::wrapping(
         mtm,
         &tf("{} möchte {} verwenden", &[&who, &tool]),
         &style::bold(style::chat(style::BODY)),
-        &NSColor::labelColor(),
+        &paint::text(),
         inner - 26.0,
     );
     let spacer = ui::spacer(mtm);
@@ -360,7 +356,7 @@ fn permission_buttons(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
     );
     if !request.default_to_no {
         once.setKeyEquivalent(&ns(""));
-        once.setBezelColor(Some(&NSColor::controlAccentColor()));
+        once.setBezelColor(Some(&paint::accent_ground()));
     }
     let mut buttons: Vec<Retained<NSView>> = vec![ui::view(&once)];
     let rules: Vec<&PermissionOption> = request
@@ -435,6 +431,7 @@ fn editor(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest, width: f64) -
     view.setAllowsUndo(true);
     view.setAccessibilityLabel(Some(&ns(t("Eingabe des Werkzeugs, vor dem Erlauben änderbar"))));
     scroll.setDocumentView(Some(&view));
+    ide_ui_common::ground::boxed(&scroll);
     ctx.inputs.borrow_mut().editors.insert(id.get(), scroll.clone());
     scroll
 }
@@ -464,7 +461,7 @@ pub fn question(ctx: &Ctx<'_>, id: EntryId, question: &Question) -> Retained<NSV
                 mtm,
                 &lines.join("\n"),
                 &style::chat_body(),
-                &NSColor::labelColor(),
+                &paint::text(),
                 ctx.width - 20.0,
             );
             let icon = ui::icon(
@@ -472,7 +469,7 @@ pub fn question(ctx: &Ctx<'_>, id: EntryId, question: &Question) -> Retained<NSV
                 "questionmark.bubble",
                 t("Rückfrage"),
                 style::chat(12.0),
-                &NSColor::secondaryLabelColor(),
+                &paint::text_muted(),
             );
             let line = ui::row(mtm, 6.0, &[&icon, &text]);
             line.setAlignment(objc2_app_kit::NSLayoutAttribute::FirstBaseline);
@@ -482,17 +479,12 @@ pub fn question(ctx: &Ctx<'_>, id: EntryId, question: &Question) -> Retained<NSV
             return status_line(
                 ctx,
                 "questionmark.bubble",
-                &NSColor::tertiaryLabelColor(),
+                &paint::text_faint(),
                 t("Rückfrage ohne Antwort"),
             );
         }
         RequestState::Unknown(_) => {
-            return status_line(
-                ctx,
-                "questionmark.bubble",
-                &NSColor::tertiaryLabelColor(),
-                t("Entschieden"),
-            );
+            return status_line(ctx, "questionmark.bubble", &paint::text_faint(), t("Entschieden"));
         }
         RequestState::Pending => {}
     }
@@ -523,7 +515,7 @@ pub fn question(ctx: &Ctx<'_>, id: EntryId, question: &Question) -> Retained<NSV
     ui::view(&ui::framed(
         mtm,
         &column,
-        &NSColor::controlAccentColor(),
+        &paint::accent(),
         None,
         8.0,
         ui::insets(10.0, 12.0, 10.0, 12.0),
@@ -539,7 +531,7 @@ fn question_item(ctx: &Ctx<'_>, id: EntryId, index: u8, item: &QuestionItem, wai
             mtm,
             &header.to_uppercase(),
             &style::medium(style::chat(style::SMALL - 1.0)),
-            &NSColor::secondaryLabelColor(),
+            &paint::text_muted(),
         )));
     }
     // The first line of a waiting question leaves room for its cross.
@@ -548,7 +540,7 @@ fn question_item(ctx: &Ctx<'_>, id: EntryId, index: u8, item: &QuestionItem, wai
         mtm,
         &item.question,
         &style::bold(style::chat(style::BODY)),
-        &NSColor::labelColor(),
+        &paint::text(),
         if beside_close { inner - 24.0 } else { inner },
     )));
     let chosen = ctx.inputs.borrow().chosen.get(&(id.get(), index)).cloned();
@@ -596,7 +588,7 @@ fn question_item(ctx: &Ctx<'_>, id: EntryId, index: u8, item: &QuestionItem, wai
             mtm,
             &described.join("\n"),
             &style::chat_small(),
-            &NSColor::secondaryLabelColor(),
+            &paint::text_muted(),
             inner,
         )));
     }
@@ -626,30 +618,23 @@ pub fn plan(ctx: &Ctx<'_>, id: EntryId, plan: &PlanApproval) -> Retained<NSView>
 pub fn plan_outcome(plan: &PlanApproval) -> (&'static str, Retained<NSColor>, &'static str, Option<&str>) {
     let returned = "arrow.uturn.backward.circle";
     match &plan.state {
-        RequestState::Decided(Decision::Approved) => (
-            "checkmark.circle",
-            NSColor::systemGreenColor(),
-            t("Plan angenommen"),
-            None,
-        ),
+        RequestState::Decided(Decision::Approved) => ("checkmark.circle", paint::green(), t("Plan angenommen"), None),
         RequestState::Decided(Decision::Rejected { stop: true, .. }) => {
-            ("xmark.circle", NSColor::systemRedColor(), t("Plan abgelehnt"), None)
+            ("xmark.circle", paint::red(), t("Plan abgelehnt"), None)
         }
         RequestState::Decided(Decision::Rejected {
             feedback: Some(comments),
             ..
         }) => (
             returned,
-            NSColor::systemOrangeColor(),
+            paint::orange(),
             t("Plan mit Kommentaren zurückgegeben"),
             Some(comments.as_str()),
         ),
-        RequestState::Decided(Decision::Rejected { .. }) => {
-            (returned, NSColor::systemOrangeColor(), t("Plan zurückgegeben"), None)
-        }
+        RequestState::Decided(Decision::Rejected { .. }) => (returned, paint::orange(), t("Plan zurückgegeben"), None),
         _ => (
             "list.bullet.clipboard",
-            NSColor::tertiaryLabelColor(),
+            paint::text_faint(),
             t("Plan ohne Entscheidung"),
             None,
         ),
@@ -661,14 +646,14 @@ fn decided_plan(ctx: &Ctx<'_>, id: EntryId, plan: &PlanApproval) -> Retained<NSV
     let mtm = ctx.mtm;
     let (symbol, color, text, comments) = plan_outcome(plan);
     let icon = ui::icon(mtm, symbol, text, style::chat(11.0), &color);
-    let label = ui::label(mtm, text, &style::chat_small(), &NSColor::secondaryLabelColor());
+    let label = ui::label(mtm, text, &style::chat_small(), &paint::text_muted());
     let chevron = disclosure(ctx, id, Part::Plan);
     let spacer = ui::spacer(mtm);
     let line = ui::row(mtm, 5.0, &[&icon, &label, &chevron, &spacer]);
     let mut parts: Vec<Retained<NSView>> = vec![ui::view(&line)];
     if let Some(comments) = comments {
         let shown = markdown_text(&ctx.narrower(22.0), comments, Tone::Secondary);
-        let yellow = NSColor::systemYellowColor();
+        let yellow = paint::yellow();
         parts.push(ui::view(&ui::framed(
             mtm,
             &shown,
@@ -701,13 +686,13 @@ fn pending_plan(ctx: &Ctx<'_>, id: EntryId, plan: &PlanApproval) -> Retained<NSV
         "list.bullet.clipboard",
         t("Plan"),
         style::chat(13.0),
-        &NSColor::secondaryLabelColor(),
+        &paint::text_muted(),
     );
     let title = ui::label(
         mtm,
         t("Plan zur Freigabe"),
         &style::bold(style::chat(style::BODY)),
-        &NSColor::labelColor(),
+        &paint::text(),
     );
     let spacer = ui::spacer(mtm);
     let comment = ui::link(
@@ -757,7 +742,7 @@ fn pending_plan(ctx: &Ctx<'_>, id: EntryId, plan: &PlanApproval) -> Retained<NSV
     ui::view(&ui::framed(
         mtm,
         &column,
-        &NSColor::controlAccentColor(),
+        &paint::accent(),
         None,
         8.0,
         ui::insets(10.0, 12.0, 10.0, 12.0),
@@ -774,7 +759,7 @@ fn plan_answers(ctx: &Ctx<'_>, id: EntryId, waiting: bool, noted: bool) -> Retai
         sel!(ideAgentPlan:),
         pack(id, PLAN_APPROVE),
     );
-    approve.setBezelColor(Some(&NSColor::controlAccentColor()));
+    approve.setBezelColor(Some(&paint::accent_ground()));
     let revise_title = if !noted {
         t("Überarbeiten lassen")
     } else {

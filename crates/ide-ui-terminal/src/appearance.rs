@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use ide_ui_common::ground;
 use ide_ui_terminal_render::constant;
 use ide_ui_terminal_render::palette::Theme;
 use ide_ui_terminal_render::render::{self, Fonts};
@@ -63,9 +64,21 @@ impl Appearance {
         let high_contrast = is(constant!(NSAppearanceNameAccessibilityHighContrastAqua))
             || is(constant!(NSAppearanceNameAccessibilityHighContrastDarkAqua));
         let config = crate::host::settings_host().config();
-        let name = if dark { &config.theme.dark } else { &config.theme.light };
-        let chosen = crate::host::settings_host().themes().get(name, dark, high_contrast);
-        let theme = Theme::from_config(&chosen, config.theme.minimum_contrast);
+        let own = config.own_theme();
+        let choice = own.unwrap_or(&config.theme);
+        let name = if dark { &choice.dark } else { &choice.light };
+        let mut chosen = crate::host::settings_host().themes().get(name, dark, high_contrast);
+        // A profile's own colours stay under a theme of the app (E550).
+        if own.is_none()
+            && let Some(look) = ide_ui_common::theme::current()
+        {
+            crate::look::take(&mut chosen, &look, high_contrast);
+        }
+        let mut theme = Theme::from_config(&chosen, choice.minimum_contrast);
+        let coated = ground::tint(view, &crate::held::field::colour::ns_colour(theme.palette.background));
+        if coated && ground::behind_documents() {
+            theme.ground = 0.0;
+        }
         if *self.theme.borrow() == theme {
             return;
         }

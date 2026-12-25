@@ -14,6 +14,14 @@ use crate::{agent, agents, ci, commit_message, editor, host, predict, servers, s
 pub use crate::agent::List as AgentList;
 pub use crate::ci::List as CiList;
 
+/// Where the page of the look sits in the sidebar.
+pub const LOOK_TAB: isize = crate::state::LOOK_TAB;
+/// Where the page of extensions sits in the sidebar.
+pub const EXTENSIONS_TAB: isize = crate::state::EXTENSIONS_TAB;
+/// The page of the servers and iPhones.
+pub const SERVER_TAB: isize = crate::state::SERVER_TAB;
+/// The Software Factory page.
+pub const ORDERS_TAB: isize = crate::state::AGENTS_TAB + 1;
 /// Where the Editor page sits in the sidebar.
 pub const EDITOR_TAB: isize = crate::state::EDITOR_TAB;
 /// Where the Terminal page sits in the sidebar.
@@ -117,7 +125,7 @@ pub fn show_prediction(mtm: MainThreadMarker) {
 }
 
 pub fn show_servers(mtm: MainThreadMarker) {
-    show_tab(&host::host().state(), mtm, crate::state::SERVERS_TAB);
+    show_tab(&host::host().state(), mtm, crate::state::LANGUAGES_TAB);
 }
 
 pub fn show_terminal(mtm: MainThreadMarker) {
@@ -167,6 +175,30 @@ pub fn shortcut_button(command: &str, which: &str) -> Option<Retained<objc2_app_
 /// Which agents the Agents tab's switches say new tabs offer, by id.
 pub fn offered_agents() -> Vec<(String, bool)> {
     hooks::offered_agents()
+}
+
+/// Chooses the built-in language `row` and gives its tools as they show: name, detail and button.
+pub fn language_tools(row: usize) -> Vec<(String, String, Option<&'static str>)> {
+    let Some(owner) = hooks::servers_tab() else {
+        return Vec::new();
+    };
+    crate::languages::selftest::choose(owner.languages(), row)
+        .into_iter()
+        .map(|line| {
+            let button = crate::model::languages::button(line.act());
+            (line.title().to_owned(), line.detail().to_owned(), button)
+        })
+        .collect()
+}
+
+/// Picks the last item of the menu of who checks the chosen language, or the first, "automatic", and gives its words.
+pub fn choose_language_checker(last: bool) -> Option<String> {
+    crate::languages::selftest::choose_checker(hooks::servers_tab()?.languages(), last)
+}
+
+/// Presses the button that copies the command for what the chosen language lacks.
+pub fn copy_language_command() -> Option<&'static str> {
+    crate::languages::selftest::copy_command(hooks::servers_tab()?.languages())
 }
 
 /// The rows the table of the user's language servers or of the built-in languages shows, and how many it counts;

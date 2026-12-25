@@ -10,7 +10,7 @@ use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSButton, NSColor, NSControlStateValueOff,
+    NSAccessibility, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSButton, NSControlStateValueOff,
     NSControlStateValueOn, NSFont, NSLineBreakMode, NSStackView, NSTableCellView, NSUserInterfaceLayoutOrientation,
     NSView,
 };
@@ -27,6 +27,7 @@ use super::text::Problem;
 use super::{sheets, work};
 use crate::worktrees::{TakeOver, ThreadTree, TreeState};
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::paint;
 use ide_ui_common::ui_size::{self, font_like, scaled, system};
 use ide_ui_common::util::{activate, label, ns, symbol_at};
 
@@ -71,13 +72,13 @@ pub(crate) fn cell(panel: &GitPanel, mtm: MainThreadMarker, state: &TreeState) -
     let cell = NSTableCellView::new(mtm);
     let icon = objc2_app_kit::NSImageView::new(mtm);
     icon.setImage(symbol_at("arrow.triangle.branch", t("Worktree"), scaled(ui_size::DEFAULT)).as_deref());
-    icon.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    icon.setContentTintColor(Some(&paint::text_muted()));
     let title = label(mtm, &state.tree.title);
     title.setFont(Some(&system(ide_ui_common::style::BODY)));
     title.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     let detail = label(mtm, &summary(state));
     detail.setFont(Some(&font_like(&ide_ui_common::style::small_system())));
-    detail.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    detail.setTextColor(Some(&paint::text_muted()));
     detail.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     let lines = NSStackView::new(mtm);
     lines.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
@@ -142,7 +143,7 @@ pub(crate) fn file_cell(
         &file.parent().map_or_else(String::new, |p| p.display().to_string()),
     );
     folder.setFont(Some(&font_like(&ide_ui_common::style::small_system())));
-    folder.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    folder.setTextColor(Some(&paint::text_muted()));
     folder.setLineBreakMode(NSLineBreakMode::ByTruncatingHead);
     let row = NSStackView::new(mtm);
     row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);

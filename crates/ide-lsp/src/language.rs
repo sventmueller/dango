@@ -6,7 +6,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ide_tools::Tool;
 use serde::{Deserialize, Serialize};
+
+use crate::packaged::PackagedServer;
 
 /// A language with a server.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -49,10 +52,18 @@ pub enum Language {
     Java,
     /// A server the user set up in the settings.
     Custom(Arc<CustomServer>),
+    /// A server that comes with an installed package (E549).
+    Packaged(Arc<PackagedServer>),
     /// ESLint, a second server beside the language's for JavaScript and TypeScript (E132).
     Eslint,
     /// Emmet's abbreviations, a second server beside the language's for HTML, CSS and JSX (E109).
     Emmet,
+    /// Ruff, which checks and formats Python beside its server (E547).
+    Ruff,
+    /// Oxlint, which checks JavaScript and TypeScript beside their server (E547).
+    Oxlint,
+    /// Oxfmt, which formats scripts, styles and data beside their servers (E547).
+    Oxfmt,
 }
 
 /// The built-in languages, in the order lists show them.
@@ -77,16 +88,12 @@ pub const BUILT_IN: [Language; 18] = [
     Language::Yaml,
 ];
 
-/// How a common server is found and installed.
+/// How a common server is found.
 pub(crate) struct Common {
     /// The programs that serve the language with their arguments, the preferred first.
     pub(crate) programs: &'static [(&'static str, &'static [&'static str])],
-    /// The npm package that brings the first program, which the app can install into its tools folder.
-    pub(crate) npm: Option<&'static str>,
     /// Whether the programs come with Apple's developer tools.
     pub(crate) xcode: bool,
-    /// The command the user installs the server with, when the app cannot.
-    pub(crate) hint: Option<&'static str>,
     /// Folders in the home folder the programs are also looked for in, for installers that leave them off the PATH.
     pub(crate) dirs: &'static [&'static str],
     /// Files that mark a project root; the nearest wins, and without one the trusted folder is the root.
@@ -101,6 +108,19 @@ const JAVA_BUILDS: &[&str] = &[
     "build.gradle",
     "build.gradle.kts",
 ];
+
+/// The files that mark a Python project.
+const PYTHON_PROJECTS: &[&str] = &[
+    "pyproject.toml",
+    "pyrightconfig.json",
+    "setup.py",
+    "setup.cfg",
+    "Pipfile",
+    "requirements.txt",
+];
+
+/// What marks the root of a project for Ruff beside the files of a Python project: its configuration and its own Ruff.
+const RUFF_MARKERS: &[&str] = &["ruff.toml", ".ruff.toml", ".venv/bin/ruff", "venv/bin/ruff"];
 
 /// The files whose presence says that a folder configures ESLint.
 const ESLINT_CONFIGS: &[&str] = &[
@@ -156,20 +176,23 @@ pub(crate) fn uses_eslint(path: &Path, root: &Path) -> bool {
         })
 }
 
-/// The second servers for `path` in the trusted folder `root` (E140): ESLint for JavaScript and TypeScript where the
-/// project uses it, Emmet for HTML, CSS and JSX while `emmet` is on.
-pub fn companions(path: &Path, root: &Path, emmet: bool) -> Vec<Language> {
-    let extension = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
-    let extension = extension.as_deref().unwrap_or_default();
-    let mut out = Vec::new();
-    let script = matches!(extension, "js" | "jsx" | "mjs" | "cjs" | "ts" | "tsx" | "mts" | "cts");
-    if script && uses_eslint(path, root) {
-        out.push(Language::Eslint);
-    }
-    if emmet && matches!(extension, "html" | "htm" | "css" | "scss" | "less" | "jsx" | "tsx") {
-        out.push(Language::Emmet);
-    }
-    out
+/// The files that configure Oxlint in a folder.
+const OXLINT_CONFIGS: &[&str] = &[
+    ".oxlintrc.json",
+    ".oxlintrc.jsonc",
+    "oxlint.config.ts",
+    "oxlint.config.mts",
+];
+
+/// The files that configure Oxfmt in a folder.
+const OXFMT_CONFIGS: &[&str] = &[".oxfmtrc.json", ".oxfmtrc.jsonc", "oxfmt.config.ts", "oxfmt.config.mts"];
+
+/// Whether the project of `path` within `root` configures Oxlint in a folder up to `root`.
+pub(crate) fn configures_oxlint(path: &Path, root: &Path) -> bool {
+    path.ancestors()
+        .skip(1)
+        .take_while(|dir| dir.starts_with(root))
+        .any(|dir| OXLINT_CONFIGS.iter().any(|name| dir.join(name).is_file()))
 }
 
 impl Language {
@@ -188,6 +211,8 @@ impl Language {
                 | Language::Ruby
                 | Language::CSharp
                 | Language::Java
+                | Language::Ruff
+                | Language::Packaged(_)
         )
     }
 
@@ -264,57 +289,76 @@ impl Language {
             Language::CSharp => "C#",
             Language::Java => "Java",
             Language::Custom(server) => &server.name,
+            Language::Packaged(server) => &server.language,
             Language::Eslint => "ESLint",
             Language::Emmet => "Emmet",
+            Language::Ruff => "Ruff",
+            Language::Oxlint => "Oxlint",
+            Language::Oxfmt => "Oxfmt",
         }
     }
 
     /// Whether it is a second server beside a document's own (E140).
     pub fn is_companion(&self) -> bool {
-        matches!(self, Language::Eslint | Language::Emmet)
+        matches!(
+            self,
+            Language::Eslint | Language::Emmet | Language::Ruff | Language::Oxlint | Language::Oxfmt
+        )
     }
 
     /// Whether its servers search the project's symbols; the servers of data and style formats do not, so a project
     /// symbol search does not start them.
     pub(crate) fn searches_project(&self) -> bool {
-        !matches!(
-            self,
-            Language::Json
-                | Language::Yaml
-                | Language::Toml
-                | Language::Css
-                | Language::Html
-                | Language::Eslint
-                | Language::Emmet
-        )
+        !self.is_companion()
+            && !matches!(
+                self,
+                Language::Json
+                    | Language::Yaml
+                    | Language::Toml
+                    | Language::Css
+                    | Language::Html
+                    | Language::Packaged(_)
+            )
+    }
+
+    /// The tool that brings its server, which the app can install; `None` for the servers of Apple's developer tools and
+    /// the user's own.
+    pub fn tool(&self) -> Option<Tool> {
+        Some(match self {
+            Language::Go => Tool::Gopls,
+            Language::Rust => Tool::RustAnalyzer,
+            Language::TypeScript => Tool::Vtsls,
+            Language::Python => Tool::Basedpyright,
+            Language::Shell => Tool::BashLanguageServer,
+            Language::Yaml => Tool::YamlLanguageServer,
+            Language::Json | Language::Css | Language::Html => Tool::VscodeServers,
+            Language::Toml => Tool::Taplo,
+            Language::Markdown => Tool::Marksman,
+            Language::Lua => Tool::LuaLanguageServer,
+            Language::Php => Tool::Intelephense,
+            Language::Ruby => Tool::RubyLsp,
+            Language::CSharp => Tool::CsharpLs,
+            Language::Java => Tool::Jdtls,
+            Language::Eslint => Tool::Eslint,
+            Language::Emmet => Tool::Emmet,
+            Language::Ruff => Tool::Ruff,
+            Language::Oxlint => Tool::Oxlint,
+            Language::Oxfmt => Tool::Oxfmt,
+            Language::C | Language::Swift | Language::Custom(_) | Language::Packaged(_) => return None,
+        })
     }
 
     /// How the server of a common language is found; `None` for Go, Rust, TypeScript and the user's own servers.
     pub(crate) fn common(&self) -> Option<Common> {
-        const VSCODE: Option<&str> = Some("vscode-langservers-extracted");
-        let common = |programs, npm, markers| Common {
+        let common = |programs, markers| Common {
             programs,
-            npm,
             xcode: false,
-            hint: None,
-            dirs: &[],
-            markers,
-        };
-        let brew = |program, hint, markers| Common {
-            programs: program,
-            npm: None,
-            xcode: false,
-            hint: Some(hint),
             dirs: &[],
             markers,
         };
         let xcode = |programs, markers| Common {
-            programs,
-            npm: None,
             xcode: true,
-            hint: Some("xcode-select --install"),
-            dirs: &[],
-            markers,
+            ..common(programs, markers)
         };
         Some(match self {
             Language::Python => common(
@@ -323,74 +367,43 @@ impl Language {
                     ("pyright-langserver", &["--stdio"]),
                     ("pylsp", &[]),
                 ],
-                Some("basedpyright"),
-                &[
-                    "pyproject.toml",
-                    "pyrightconfig.json",
-                    "setup.py",
-                    "setup.cfg",
-                    "Pipfile",
-                    "requirements.txt",
-                ],
+                PYTHON_PROJECTS,
             ),
-            Language::Shell => common(
-                &[("bash-language-server", &["start"])],
-                Some("bash-language-server"),
-                &[],
-            ),
-            Language::Yaml => common(
-                &[("yaml-language-server", &["--stdio"])],
-                Some("yaml-language-server"),
-                &[],
-            ),
-            Language::Json => common(&[("vscode-json-language-server", &["--stdio"])], VSCODE, &[]),
-            Language::Css => common(&[("vscode-css-language-server", &["--stdio"])], VSCODE, &[]),
-            Language::Html => common(&[("vscode-html-language-server", &["--stdio"])], VSCODE, &[]),
+            Language::Shell => common(&[("bash-language-server", &["start"])], &[]),
+            Language::Yaml => common(&[("yaml-language-server", &["--stdio"])], &[]),
+            Language::Json => common(&[("vscode-json-language-server", &["--stdio"])], &[]),
+            Language::Css => common(&[("vscode-css-language-server", &["--stdio"])], &[]),
+            Language::Html => common(&[("vscode-html-language-server", &["--stdio"])], &[]),
             Language::C => xcode(
                 &[("clangd", &[])],
                 &["compile_commands.json", "compile_flags.txt", ".clangd"],
             ),
             Language::Swift => xcode(&[("sourcekit-lsp", &[])], &["Package.swift"]),
-            Language::Toml => brew(
-                &[("taplo", &["lsp", "stdio"])],
-                "brew install taplo",
-                &[".taplo.toml", "taplo.toml"],
-            ),
-            Language::Markdown => brew(
-                &[("marksman", &["server"])],
-                "brew install marksman",
-                &[".marksman.toml"],
-            ),
-            Language::Lua => brew(
-                &[("lua-language-server", &[])],
-                "brew install lua-language-server",
-                &[".luarc.json", ".luarc.jsonc"],
-            ),
+            Language::Toml => common(&[("taplo", &["lsp", "stdio"])], &[".taplo.toml", "taplo.toml"]),
+            Language::Markdown => common(&[("marksman", &["server"])], &[".marksman.toml"]),
+            Language::Lua => common(&[("lua-language-server", &[])], &[".luarc.json", ".luarc.jsonc"]),
             Language::Php => common(
                 &[("intelephense", &["--stdio"]), ("phpactor", &["language-server"])],
-                Some("intelephense"),
                 &["composer.json"],
             ),
-            Language::Ruby => brew(&[("ruby-lsp", &[])], "gem install ruby-lsp", &["Gemfile"]),
-            // csharp-ls looks for the solution in its root itself, and `dotnet tool install` leaves its programs
-            // off the PATH.
+            Language::Ruby => common(&[("ruby-lsp", &[])], &["Gemfile"]),
+            // csharp-ls looks for the solution in its root itself, and `dotnet tool install --global` leaves its
+            // programs off the PATH.
             Language::CSharp => Common {
-                programs: &[("csharp-ls", &[])],
-                npm: None,
-                xcode: false,
-                hint: Some("dotnet tool install --global csharp-ls"),
                 dirs: &[".dotnet/tools"],
-                markers: &[],
+                ..common(&[("csharp-ls", &[])], &[])
             },
-            Language::Java => brew(&[("jdtls", &[])], "brew install jdtls", JAVA_BUILDS),
-            Language::Emmet => common(
-                &[("emmet-language-server", &["--stdio"])],
-                Some("@olrtg/emmet-language-server"),
-                &[],
-            ),
-            Language::Go | Language::Rust | Language::TypeScript | Language::Custom(_) | Language::Eslint => {
-                return None;
-            }
+            Language::Java => common(&[("jdtls", &[])], JAVA_BUILDS),
+            Language::Emmet => common(&[("emmet-language-server", &["--stdio"])], &[]),
+            Language::Go
+            | Language::Rust
+            | Language::TypeScript
+            | Language::Custom(_)
+            | Language::Packaged(_)
+            | Language::Eslint
+            | Language::Ruff
+            | Language::Oxlint
+            | Language::Oxfmt => return None,
         })
     }
 }
@@ -456,7 +469,9 @@ impl CustomServer {
 ///
 /// Go: the nearest `go.work`, else the nearest `go.mod`. Rust: the topmost `Cargo.toml` with a `[workspace]`, else
 /// the nearest `Cargo.toml`. TypeScript: the nearest `tsconfig.json` or `jsconfig.json`, else `package.json`. Java:
-/// the topmost Maven or Gradle build file. The other common languages: the nearest of their marker files. The user's own servers: the trusted folder.
+/// the topmost Maven or Gradle build file. Oxlint and Oxfmt: the topmost folder with their configuration, below which
+/// they find the nested ones themselves, but not above the project's own copy of the tool. The other common languages:
+/// the nearest of their marker files. The user's own servers and those of packages: the trusted folder.
 pub fn root(language: &Language, file: &Path, trusted: &Path) -> PathBuf {
     let start = if file.is_dir() {
         file
@@ -480,13 +495,28 @@ pub fn root(language: &Language, file: &Path, trusted: &Path) -> PathBuf {
             .find(|d| has(d, "tsconfig.json") || has(d, "jsconfig.json"))
             .or_else(|| dirs.iter().find(|d| has(d, "package.json"))),
         Language::Java => dirs.iter().rev().find(|d| JAVA_BUILDS.iter().any(|m| has(d, m))),
-        Language::Custom(_) => None,
+        Language::Custom(_) | Language::Packaged(_) => None,
+        Language::Ruff => dirs
+            .iter()
+            .find(|d| PYTHON_PROJECTS.iter().chain(RUFF_MARKERS).any(|m| has(d, m))),
+        Language::Oxlint => oxc_root(&dirs, OXLINT_CONFIGS, "node_modules/.bin/oxlint"),
+        Language::Oxfmt => oxc_root(&dirs, OXFMT_CONFIGS, "node_modules/.bin/oxfmt"),
         other => {
             let markers = other.common().map_or(&[][..], |c| c.markers);
             dirs.iter().find(|d| markers.iter().any(|m| has(d, m)))
         }
     };
     found.map_or_else(|| trusted.to_path_buf(), |dir| dir.to_path_buf())
+}
+
+/// The root among `dirs`, the nearest first, for the Oxc tool `configs` configure and a project has as `program`.
+fn oxc_root<'a, 'b>(dirs: &'a [&'b Path], configs: &[&str], program: &str) -> Option<&'a &'b Path> {
+    let configured = |dir: &&&Path| configs.iter().any(|name| dir.join(name).is_file());
+    let own = dirs.iter().position(|dir| dir.join(program).is_file());
+    own.and_then(|own| dirs[..=own].iter().rev().find(configured))
+        .or_else(|| dirs.iter().rev().find(configured))
+        .or_else(|| dirs.get(own?))
+        .or_else(|| dirs.iter().find(|dir| dir.join("package.json").is_file()))
 }
 
 /// Whether the manifest at `path` declares a workspace.
@@ -562,10 +592,7 @@ mod tests {
             assert_eq!(common.is_none(), own_lookup, "{language:?}");
             if let Some(common) = common {
                 assert!(!common.programs.is_empty(), "{language:?}");
-                assert!(
-                    common.npm.is_some() || common.hint.is_some(),
-                    "{language:?} tells how to get its server"
-                );
+                assert!(common.xcode || language.tool().is_some(), "{language:?}");
             }
         }
     }
@@ -729,24 +756,26 @@ mod companion_tests {
     }
 
     #[test]
-    fn eslint_joins_scripts_of_projects_that_use_it_and_emmet_markup_and_styles() {
+    fn the_oxc_tools_are_rooted_at_their_topmost_configuration_below_the_projects_own_copy() {
         let root = project(&[
-            ("web/package.json", r#"{"devDependencies":{"eslint":"^9"}}"#),
-            ("web/a.tsx", ""),
-            ("plain/b.ts", ""),
-            ("page.html", ""),
+            (".oxlintrc.json", "{}"),
+            ("web/.oxlintrc.json", "{}"),
+            ("web/node_modules/.bin/oxlint", ""),
+            ("api/.oxlintrc.json", "{}"),
+            ("plain/package.json", "{}"),
         ]);
-        assert_eq!(
-            companions(&root.join("web/a.tsx"), &root, true),
-            [Language::Eslint, Language::Emmet]
-        );
-        assert_eq!(companions(&root.join("web/a.tsx"), &root, false), [Language::Eslint]);
-        assert_eq!(
-            companions(&root.join("plain/b.ts"), &root, true),
-            Vec::<Language>::new()
-        );
-        assert_eq!(companions(&root.join("page.html"), &root, true), [Language::Emmet]);
-        assert!(Language::Eslint.is_companion() && !Language::Rust.is_companion());
+        let of = |language: &Language, file: &str| super::root(language, &root.join(file), &root);
+        assert_eq!(of(&Language::Oxlint, "web/src/a.ts"), root.join("web"));
+        assert_eq!(of(&Language::Oxlint, "api/src/a.ts"), root.to_path_buf());
+        assert_eq!(of(&Language::Oxfmt, "plain/a.ts"), root.join("plain"));
+    }
+
+    #[test]
+    fn ruff_is_rooted_where_the_project_has_its_own() {
+        let root = project(&[("pyproject.toml", ""), ("svc/.venv/bin/ruff", ""), ("svc/app/a.py", "")]);
+        let of = |file: &str| super::root(&Language::Ruff, &root.join(file), &root);
+        assert_eq!(of("svc/app/a.py"), root.join("svc"));
+        assert_eq!(of("other/b.py"), root.to_path_buf());
     }
 
     #[test]

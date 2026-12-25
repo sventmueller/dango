@@ -1,10 +1,11 @@
 //! The sidebar's foot: the settings button at its bottom left, as beside a folder window's panels, under the list and under a panel alike.
 
+use ide_ui_common::paint;
 use ide_ui_common::{style, ui_size};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
-use objc2_app_kit::{NSButton, NSColor, NSView};
+use objc2_app_kit::{NSButton, NSView};
 use splat_i18n::t;
 
 /// The button's side, a sidebar row's height.
@@ -31,7 +32,7 @@ pub(crate) fn place(
         Some(target),
         action,
     );
-    button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    button.setContentTintColor(Some(&paint::text_muted()));
     ide_ui_common::util::set_label(&button, Some(t("Einstellungen")));
     button.setTranslatesAutoresizingMaskIntoConstraints(false);
     container.addSubview(&button);

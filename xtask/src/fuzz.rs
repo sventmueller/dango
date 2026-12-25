@@ -25,6 +25,11 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
         "inline_diff",
         &["fuzz/ide-inline-diff/seeds/inline_diff"],
     ),
+    (
+        "ide-extension-wire",
+        "extension_messages",
+        &["fuzz/ide-extension-wire/seeds/extension_messages"],
+    ),
     ("ide-git", "diff", &["fuzz/ide-git/seeds/diff"]),
     ("ide-git", "git_output", &["fuzz/ide-git/seeds/git_output"]),
     ("ide-git", "git_config", &["fuzz/ide-git/seeds/git_config"]),

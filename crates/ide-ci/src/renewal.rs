@@ -3,48 +3,27 @@
 //! keychain took it.
 
 use std::collections::HashMap;
-use std::fs::{File, TryLockError};
+use std::fs::File;
 use std::io;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use ide_core::LockIgnoringPoison;
+use ide_core::{LockIgnoringPoison, file_lock};
 
 use crate::kept::Kept;
-
-/// How often a wait for the lock looks again.
-const POLL: Duration = Duration::from_millis(50);
 
 /// Takes the lock for renewing the token of `host` in the folder `dir`, waiting at most `wait`; it holds against other
 /// threads as well as other processes until the file is dropped.
 pub(crate) fn lock(dir: &Path, host: &str, wait: Duration) -> io::Result<File> {
-    std::fs::create_dir_all(dir)?;
     let name: String = host
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || c == '.' { c } else { '-' })
         .collect();
-    let file = File::options()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .mode(0o600)
-        .open(dir.join(format!("{name}.lock")))?;
-    let deadline = Instant::now() + wait;
-    loop {
-        match file.try_lock() {
-            Ok(()) => return Ok(file),
-            Err(TryLockError::WouldBlock) if Instant::now() < deadline => std::thread::sleep(POLL),
-            Err(TryLockError::WouldBlock) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    "another renewal takes too long",
-                ));
-            }
-            Err(TryLockError::Error(error)) => return Err(error),
-        }
-    }
+    file_lock::take(&dir.join(format!("{name}.lock")), wait).map_err(|error| match error.kind() {
+        io::ErrorKind::TimedOut => io::Error::new(error.kind(), "another renewal takes too long"),
+        _ => error,
+    })
 }
 
 /// The renewed tokens the keychain did not take, which every [`Auth`](crate::Auth) of a process shares: the refresh

@@ -24,6 +24,7 @@ use splat_render::js;
 
 use super::attrs::{Attribute, add_attribute, attributed, attributed_mut};
 use super::style::{code_background, mono, token_color};
+use ide_ui_common::paint;
 use ide_ui_common::util::ns;
 
 mod stream;
@@ -209,19 +210,19 @@ impl Renderer {
 
     fn color(&self, run: &Run, para: &Para) -> Retained<NSColor> {
         if self.tone == Tone::Secondary {
-            return NSColor::secondaryLabelColor();
+            return paint::text_muted();
         }
         if matches!(run.map, RunMap::Atom { atom: Atom::Marker, .. })
             || para.style.quote_depth > 0
             || matches!(para.style.kind, ParaKind::FootnoteDef | ParaKind::FrontMatter)
             || run.style.html
         {
-            return NSColor::secondaryLabelColor();
+            return paint::text_muted();
         }
         if run.style.link.is_some() {
-            return NSColor::linkColor();
+            return paint::link();
         }
-        NSColor::labelColor()
+        paint::text()
     }
 
     fn paragraph_style(
@@ -491,7 +492,7 @@ fn code_frame(s: f64, last: bool) -> Retained<NSTextBlock> {
 fn rule_frame(s: f64) -> Retained<NSTextBlock> {
     let b = full_width_block();
     set_edge(&b, 1.0, NSTextBlockLayer::Border, NSRectEdge::MaxY);
-    b.setBorderColor_forEdge(Some(&NSColor::separatorColor()), NSRectEdge::MaxY);
+    b.setBorderColor_forEdge(Some(&paint::border()), NSRectEdge::MaxY);
     set_edge(&b, s * 0.5, NSTextBlockLayer::Margin, NSRectEdge::MaxY);
     b
 }
@@ -505,7 +506,7 @@ fn quote_frame(style: &ParaStyle, s: f64) -> Retained<NSTextBlock> {
         NSRectEdge::MinX
     };
     set_edge(&b, 3.0, NSTextBlockLayer::Border, edge);
-    b.setBorderColor_forEdge(Some(&NSColor::tertiaryLabelColor()), edge);
+    b.setBorderColor_forEdge(Some(&paint::text_faint()), edge);
     set_edge(&b, s * 0.7, NSTextBlockLayer::Padding, edge);
     set_edge(&b, s * 0.5, NSTextBlockLayer::Margin, NSRectEdge::MaxY);
     b
@@ -538,7 +539,7 @@ fn table_cell(
         to_isize(span),
     );
     cell.setWidth_type_forLayer(1.0, NSTextBlockValueType::AbsoluteValueType, NSTextBlockLayer::Border);
-    cell.setBorderColor(Some(&NSColor::separatorColor()));
+    cell.setBorderColor(Some(&paint::border()));
     cell.setWidth_type_forLayer(
         s * 0.4,
         NSTextBlockValueType::AbsoluteValueType,

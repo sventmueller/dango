@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use ide_inline_diff::{self as inline_diff, Kind};
 use ide_thread::Hunk;
+use ide_ui_common::paint;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSWorkspace};
 use splat_i18n::{t, tf};
@@ -89,16 +90,12 @@ pub(super) fn marks(lines: &[String], numbers: &[(Option<u64>, Option<u64>)]) ->
 
 /// The ground of a moved line, in place of red or green.
 pub(super) fn moved_background() -> Retained<NSColor> {
-    NSColor::systemBlueColor().colorWithAlphaComponent(alpha(0.16, 0.32))
+    paint::blue().colorWithAlphaComponent(alpha(0.16, 0.32))
 }
 
 /// The ground of the changed words of an added or removed line, over the line's own.
 pub(super) fn word_background(added: bool) -> Retained<NSColor> {
-    let color = if added {
-        NSColor::systemGreenColor()
-    } else {
-        NSColor::systemRedColor()
-    };
+    let color = if added { paint::green() } else { paint::red() };
     color.colorWithAlphaComponent(alpha(0.3, 0.5))
 }
 

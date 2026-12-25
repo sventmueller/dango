@@ -9,21 +9,22 @@ use std::sync::Arc;
 
 use ide_project::Entry;
 use ide_project::files_panel::{Command, Kind, Model, Row};
+use ide_ui_common::paint;
 use ide_ui_common::panel::{RowItem, RowItems};
 use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::ui_size;
-use ide_ui_common::util::{activate, after_tracking, auto_layout, guarded, ns};
+use ide_ui_common::util::{Observation, activate, after_tracking, auto_layout, guarded, ns};
 use ide_ui_common::workspace_host::{Workspace, WorkspaceId};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
-    NSApplication, NSColor, NSControlTextEditingDelegate, NSImageAlignment, NSImageView, NSLineBreakMode, NSMenu,
-    NSMenuDelegate, NSOutlineView, NSOutlineViewDataSource, NSOutlineViewDelegate, NSProgressIndicator,
+    NSApplication, NSControlTextEditingDelegate, NSImageAlignment, NSImageView, NSLayoutAttribute, NSLineBreakMode,
+    NSMenu, NSMenuDelegate, NSOutlineView, NSOutlineViewDataSource, NSOutlineViewDelegate, NSProgressIndicator,
     NSProgressIndicatorStyle, NSTableCellView, NSTableColumn, NSTextField, NSUserInterfaceItemIdentification,
     NSUserInterfaceLayoutDirection, NSView,
 };
-use objc2_foundation::{NSNotification, NSObjectProtocol};
+use objc2_foundation::{NSIndexSet, NSNotification, NSObjectProtocol, NSRange};
 
 use crate::folder::Folder;
 use crate::hover::TreeHover;
@@ -40,6 +41,8 @@ pub(crate) struct TreeIvars {
     outline: Weak<NSOutlineView>,
     /// The buttons of the panel's title row, once asked for.
     pub(crate) buttons: RefCell<Option<Retained<NSView>>>,
+    /// Fills the rows again when the user chose other file icons.
+    _icons: Observation,
     /// The pointer's reads ahead over the tree.
     _hover: Retained<TreeHover>,
     pub(crate) model: RefCell<Model>,
@@ -120,6 +123,11 @@ define_class!(
     unsafe impl NSControlTextEditingDelegate for FileTreeSource {}
 
     unsafe impl NSOutlineViewDelegate for FileTreeSource {
+        #[unsafe(method_id(outlineView:rowViewForItem:))]
+        fn row_view_for(&self, view: &NSOutlineView, _item: &AnyObject) -> Option<Retained<objc2_app_kit::NSTableRowView>> {
+            guarded(None, || Some(ide_ui_common::panel::PanelRow::kept(view)))
+        }
+
         #[unsafe(method_id(outlineView:viewForTableColumn:item:))]
         fn view_for(
             &self,
@@ -300,6 +308,16 @@ impl FileTreeSource {
         outline: Weak<NSOutlineView>,
         hover: Retained<TreeHover>,
     ) -> Retained<Self> {
+        let rows = outline.clone();
+        let icons = ide_ui_icons::on_change(mtm, move || {
+            if let Some(view) = rows.load() {
+                let all = NSRange::new(0, usize::try_from(view.numberOfRows()).unwrap_or(0));
+                view.reloadDataForRowIndexes_columnIndexes(
+                    &NSIndexSet::indexSetWithIndexesInRange(all),
+                    &NSIndexSet::indexSetWithIndex(0),
+                );
+            }
+        });
         let ivars = TreeIvars {
             id,
             workspace,
@@ -308,6 +326,7 @@ impl FileTreeSource {
             page,
             outline,
             buttons: RefCell::new(None),
+            _icons: icons,
             _hover: hover,
             items: RowItems::default(),
             shown: RefCell::new(HashMap::new()),
@@ -389,8 +408,11 @@ fn turn_chevron(notification: &NSNotification, open: bool) {
         .flatten()
         .and_then(|cell| cell.downcast::<NSTableCellView>().ok());
     // SAFETY: The cell is one this tree made, whose image view is the icon it set.
-    if let Some(image) = cell.and_then(|cell| unsafe { cell.imageView() }) {
+    if let Some(image) = cell.as_ref().and_then(|cell| unsafe { cell.imageView() }) {
         image.setImage(ide_ui_common::file_outline::chevron(open).as_deref());
+    }
+    if let (Some(cell), Some(path)) = (cell, path_of(&item)) {
+        fill_set_icon(&cell, &path, Some(open));
     }
 }
 
@@ -434,8 +456,8 @@ fn fill_row(cell: &NSTableCellView, path: &Path, ignored: bool, open: Option<boo
     let (Some(image), Some(label)) = (unsafe { cell.imageView() }, unsafe { cell.textField() }) else {
         return;
     };
-    ide_ui_icons::show_scaled(&image, path, open.is_some(), ui_size::scaled(1.0));
     if let Some(open) = open {
+        ide_ui_icons::clear(&image);
         image.setImage(ide_ui_common::file_outline::chevron(open).as_deref());
         // At the start of the icon's place, where the search panel's chevrons sit under the panel's title.
         let rtl = NSApplication::sharedApplication(mtm).userInterfaceLayoutDirection()
@@ -445,16 +467,42 @@ fn fill_row(cell: &NSTableCellView, path: &Path, ignored: bool, open: Option<boo
         } else {
             NSImageAlignment::AlignLeft
         });
+    } else if ide_ui_icons::has_pack() {
+        ide_ui_icons::clear(&image);
     } else {
+        ide_ui_icons::show_scaled(&image, path, false, ui_size::scaled(1.0));
         image.setImageAlignment(NSImageAlignment::AlignCenter);
     }
+    fill_set_icon(cell, path, open);
     label.setStringValue(&ns(&row_name(path)));
-    label.setTextColor(Some(&*if ignored {
-        NSColor::tertiaryLabelColor()
-    } else {
-        NSColor::labelColor()
-    }));
+    label.setTextColor(Some(&*if ignored { paint::text_faint() } else { paint::text() }));
     cell.setToolTip(Some(&ns(&path.to_string_lossy())));
+}
+
+/// Shows the icon of the user's own set beside the triangle's place, which a folder needs for its triangle; without a set
+/// the place is as good as gone.
+fn fill_set_icon(cell: &NSTableCellView, path: &Path, open: Option<bool>) {
+    let Some(icon) = cell
+        .viewWithTag(SET_ICON)
+        .and_then(|view| view.downcast::<NSImageView>().ok())
+    else {
+        return;
+    };
+    let has_set = ide_ui_icons::has_pack();
+    for constraint in &icon.constraints() {
+        if constraint.firstAttribute() == NSLayoutAttribute::Width {
+            constraint.setConstant(if has_set { ui_size::scaled(ICON_SIDE) } else { 0.0 });
+        }
+    }
+    match open {
+        _ if !has_set => ide_ui_icons::clear(&icon),
+        Some(open) => {
+            if !ide_ui_icons::show_folder(&icon, path, open, ui_size::scaled(1.0)) {
+                ide_ui_icons::clear(&icon);
+            }
+        }
+        None => ide_ui_icons::show_scaled(&icon, path, false, ui_size::scaled(1.0)),
+    }
 }
 
 fn row_name(path: &Path) -> String {
@@ -467,29 +515,36 @@ const ICON_SIDE: f64 = 16.0;
 /// The room between a row's icon and its name at the default interface size.
 const ICON_GAP: f64 = 5.0;
 
+/// The tag of the view with the icon of the user's own set.
+const SET_ICON: isize = 1;
+
 /// An empty row for `fill_row`, which the outline view keeps for reuse.
 fn row_view(mtm: MainThreadMarker) -> Retained<NSTableCellView> {
     let cell = NSTableCellView::new(mtm);
     cell.setIdentifier(Some(&ns(ROW)));
     let image: Retained<NSImageView> = ide_ui_icons::image_view(mtm, Path::new(""), true);
+    let set_icon = NSImageView::new(mtm);
+    set_icon.setTag(SET_ICON);
+    ide_ui_common::util::hide_from_voiceover(&set_icon);
     let label = NSTextField::labelWithString(&ns(""), mtm);
     ui_size::set_system_font(&label, ide_ui_common::style::BODY);
     label.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
     cell.addSubview(&image);
+    cell.addSubview(&set_icon);
     cell.addSubview(&label);
     // SAFETY: Both views are subviews of the cell, which keeps them.
     unsafe {
         cell.setImageView(Some(&image));
         cell.setTextField(Some(&label));
     }
-    auto_layout(&[&image, &label]);
+    auto_layout(&[&image, &set_icon, &label]);
     let (width, height) = (
         image.widthAnchor().constraintEqualToConstant(ICON_SIDE),
         image.heightAnchor().constraintEqualToConstant(ICON_SIDE),
     );
     let gap = label
         .leadingAnchor()
-        .constraintEqualToAnchor_constant(&image.trailingAnchor(), ICON_GAP);
+        .constraintEqualToAnchor_constant(&set_icon.trailingAnchor(), ICON_GAP);
     ui_size::follow_length(&width, ICON_SIDE);
     ui_size::follow_length(&height, ICON_SIDE);
     ui_size::follow_length(&gap, ICON_GAP);
@@ -498,6 +553,12 @@ fn row_view(mtm: MainThreadMarker) -> Retained<NSTableCellView> {
         image.centerYAnchor().constraintEqualToAnchor(&cell.centerYAnchor()),
         width,
         height,
+        set_icon
+            .leadingAnchor()
+            .constraintEqualToAnchor(&image.trailingAnchor()),
+        set_icon.centerYAnchor().constraintEqualToAnchor(&cell.centerYAnchor()),
+        set_icon.widthAnchor().constraintEqualToConstant(0.0),
+        set_icon.heightAnchor().constraintEqualToAnchor(&image.heightAnchor()),
         gap,
         label
             .trailingAnchor()

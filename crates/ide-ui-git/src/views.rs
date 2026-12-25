@@ -7,8 +7,8 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBezelStyle, NSBorderType, NSBox, NSBoxType, NSButton, NSColor, NSControlSize, NSFont,
-    NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation, NSLineBreakMode, NSPopUpButton, NSProgressIndicator,
+    NSAccessibility, NSBezelStyle, NSBorderType, NSBox, NSBoxType, NSButton, NSControlSize, NSFont, NSImageView,
+    NSLayoutAttribute, NSLayoutConstraintOrientation, NSLineBreakMode, NSPopUpButton, NSProgressIndicator,
     NSProgressIndicatorStyle, NSScrollView, NSStackView, NSStackViewDistribution, NSStackViewGravity, NSTextField,
     NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
 };
@@ -23,6 +23,7 @@ use super::model::Phase;
 use super::panel::GitPanel;
 use super::rows::GitOutlineView;
 use super::ui::{BANNER_INSET, Banner, MARGIN, PROBLEM_INSET, Ui, text_width};
+use ide_ui_common::paint;
 use ide_ui_common::panel::{header_button, header_row};
 use ide_ui_common::ui_size::{self, Aspect};
 use ide_ui_common::util::{
@@ -306,7 +307,7 @@ fn banner(mtm: MainThreadMarker, panel: &GitPanel) -> Banner {
     view.setBoxType(NSBoxType::Custom);
     view.setTitlePosition(NSTitlePosition::NoTitle);
     view.setBorderWidth(0.0);
-    view.setFillColor(&NSColor::systemOrangeColor().colorWithAlphaComponent(0.16));
+    view.setFillColor(&paint::orange().colorWithAlphaComponent(0.16));
     ui_size::keep(&*view, Aspect::Layout, |view| {
         view.setCornerRadius(ui_size::scaled(6.0));
         view.setContentViewMargins(NSSize::new(ui_size::scaled(BANNER_INSET / 2.0), ui_size::scaled(6.0)));
@@ -316,7 +317,7 @@ fn banner(mtm: MainThreadMarker, panel: &GitPanel) -> Banner {
     title.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     let detail = NSTextField::wrappingLabelWithString(&ns(""), mtm);
     ui_size::set_font(&detail, &ide_ui_common::style::small_system());
-    detail.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    detail.setTextColor(Some(&paint::text_muted()));
     // Text in the sidebar never makes it wider; it wraps or is cut instead.
     for text in [&title, &detail] {
         text.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
@@ -388,7 +389,7 @@ fn header(mtm: MainThreadMarker, panel: &GitPanel) -> Header {
             ide_ui_common::constant!(objc2_app_kit::NSFontWeightRegular),
         ),
     );
-    distance.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    distance.setTextColor(Some(&paint::text_muted()));
     let button = |name: &str, title: &str, action: Sel| header_button(mtm, name, title, Some(panel), action);
     let fetch = button("arrow.triangle.2.circlepath", t("Fetch"), sel!(ideGitFetch:));
     let pull = button("arrow.down.circle", t("Pull"), sel!(ideGitPull:));
@@ -425,7 +426,7 @@ fn progress_row(
     width.setActive(true);
     let text = label(mtm, "");
     ui_size::set_font(&text, &ide_ui_common::style::small_system());
-    text.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    text.setTextColor(Some(&paint::text_muted()));
     text.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     text.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
     let cancel = ui_size::symbol_button(
@@ -436,7 +437,7 @@ fn progress_row(
         Some(panel),
         sel!(ideGitCancel:),
     );
-    cancel.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    cancel.setContentTintColor(Some(&paint::text_muted()));
     let row = NSStackView::new(mtm);
     row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
     ui_size::follow_spacing(&row, ide_ui_common::style::space::S);
@@ -450,17 +451,17 @@ fn progress_row(
 fn untrusted_row(mtm: MainThreadMarker, panel: &GitPanel) -> Retained<NSView> {
     let icon = NSImageView::new(mtm);
     ui_size::follow_symbol_image(&icon, "lock.shield", "");
-    icon.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    icon.setContentTintColor(Some(&paint::text_muted()));
     ide_ui_common::util::hide_from_voiceover(&icon);
     icon.setContentHuggingPriority_forOrientation(750.0, NSLayoutConstraintOrientation::Horizontal);
     let text = label(mtm, t("Arbeitsbereich nicht vertraut"));
     ui_size::set_font(&text, &ide_ui_common::style::small_system());
-    text.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    text.setTextColor(Some(&paint::text_muted()));
     text.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     text.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
     let trust = borderless_button(mtm, t("Arbeitsbereich vertrauen"), Some(panel), sel!(ideGitTrust:));
     ui_size::set_font(&trust, &ide_ui_common::style::small_system());
-    trust.setContentTintColor(Some(&NSColor::controlAccentColor()));
+    trust.setContentTintColor(Some(&paint::accent()));
     trust.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
     let row = NSView::new(mtm);
     for part in [&*icon as &NSView, &text, &trust] {
@@ -496,14 +497,14 @@ fn problem_row(
 ) -> (Retained<NSStackView>, Retained<NSTextField>, Retained<NSButton>) {
     let icon = NSImageView::new(mtm);
     ui_size::follow_symbol_image(&icon, "exclamationmark.triangle.fill", t("Fehler"));
-    icon.setContentTintColor(Some(&NSColor::systemOrangeColor()));
+    icon.setContentTintColor(Some(&paint::orange()));
     icon.setContentHuggingPriority_forOrientation(750.0, NSLayoutConstraintOrientation::Horizontal);
     let text = NSTextField::wrappingLabelWithString(&ns(""), mtm);
     ui_size::set_font(&text, &ide_ui_common::style::small_system());
     text.setSelectable(true);
     let output = borderless_button(mtm, t("Details …"), Some(panel), sel!(ideGitShowOutput:));
     ui_size::set_font(&output, &ide_ui_common::style::small_system());
-    output.setContentTintColor(Some(&NSColor::controlAccentColor()));
+    output.setContentTintColor(Some(&paint::accent()));
     let dismiss = ui_size::symbol_button(
         mtm,
         "xmark",
@@ -512,7 +513,7 @@ fn problem_row(
         Some(panel),
         sel!(ideGitDismissProblem:),
     );
-    dismiss.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    dismiss.setContentTintColor(Some(&paint::text_muted()));
     let texts = NSStackView::new(mtm);
     texts.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
     texts.setAlignment(NSLayoutAttribute::Leading);
@@ -550,6 +551,7 @@ fn message_box(
     text.setDelegate(Some(ProtocolObject::from_ref(panel)));
     text.setAccessibilityLabel(Some(&ns(t("Commit-Nachricht"))));
     scroll.setDocumentView(Some(&text));
+    ide_ui_common::ground::boxed(&scroll);
     let container = NSView::new(mtm);
     container.addSubview(&scroll);
     pin_edges(&scroll, &container);
@@ -557,7 +559,7 @@ fn message_box(
     ui_size::follow_length(&height, MESSAGE_HEIGHT);
     height.setActive(true);
     let placeholder = label(mtm, "");
-    placeholder.setTextColor(Some(&NSColor::tertiaryLabelColor()));
+    placeholder.setTextColor(Some(&paint::text_faint()));
     ui_size::set_system_font(&placeholder, NSFont::systemFontSize());
     placeholder.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     placeholder
@@ -596,7 +598,7 @@ fn commit_row(
     ui_size::follow_control_size(&commit, NSControlSize::Small);
     // AppKit leaves the regular font on a button whose control size shrinks.
     ui_size::set_system_font(&commit, NSFont::systemFontSize());
-    commit.setBezelColor(Some(&NSColor::controlAccentColor()));
+    commit.setBezelColor(Some(&paint::accent_ground()));
     commit.setToolTip(Some(&ns(t("Committen (⌘↩)"))));
     let more = NSPopUpButton::initWithFrame_pullsDown(
         NSPopUpButton::alloc(mtm),

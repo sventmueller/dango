@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::Inner;
 use crate::encoding::Encoding;
+use crate::install::Install;
 
 /// How to start a language server and how patient to be with it.
 #[derive(Clone)]
@@ -37,11 +38,30 @@ pub struct ServerConfig {
     pub(crate) start_timeout: Duration,
     /// How long each step of stopping may take: `shutdown`, then SIGTERM, then SIGKILL.
     pub stop_grace: Duration,
+    pub(crate) update: Option<Install>,
+    /// The capabilities the server offers and the client does not use, by their key in the protocol.
+    pub(crate) withheld: &'static [&'static str],
 }
 
 impl ServerConfig {
+    /// The pinned version of the server, when an earlier one the app installed runs until that is there.
+    pub fn update(&self) -> Option<Install> {
+        self.update
+    }
+
     pub fn program(&self) -> &Path {
         &self.program
+    }
+
+    /// Adds what another server's package wants this one to be told: lists grow by what they lack, as each package brings
+    /// plugins of its own.
+    pub fn add(&mut self, options: Option<Value>, settings: Option<Value>) {
+        if let Some(options) = options {
+            extend(self.initialization_options.get_or_insert(Value::Null), options);
+        }
+        if let Some(settings) = settings {
+            extend(&mut self.settings, settings);
+        }
     }
 
     /// A configuration with the usual limits.
@@ -62,7 +82,29 @@ impl ServerConfig {
             request_timeout: Duration::from_secs(30),
             start_timeout: Duration::from_secs(60),
             stop_grace: Duration::from_secs(2),
+            update: None,
+            withheld: &[],
         }
+    }
+}
+
+/// Puts `extra` into `into` key by key, lists behind the ones there.
+fn extend(into: &mut Value, extra: Value) {
+    match (into, extra) {
+        (Value::Object(into), Value::Object(extra)) => {
+            for (key, value) in extra {
+                extend(into.entry(key).or_insert(Value::Null), value);
+            }
+        }
+        (Value::Array(into), Value::Array(extra)) => {
+            for value in extra {
+                if !into.contains(&value) {
+                    into.push(value);
+                }
+            }
+        }
+        (_, Value::Null) => {}
+        (into, extra) => *into = extra,
     }
 }
 
@@ -140,6 +182,8 @@ impl Inner {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]
@@ -148,6 +192,21 @@ mod tests {
         let config = ServerConfig::new("x", Path::new("/bin/x"), Path::new("/"), env);
         let printed = format!("{config:?}");
         assert!(!printed.contains("secret") && printed.contains("1 variables"));
+    }
+
+    #[test]
+    fn what_a_package_adds_keeps_what_is_there_and_lists_grow() {
+        let mut config = ServerConfig::new("x", Path::new("/bin/x"), Path::new("/"), vec![]);
+        config.settings = json!({"vtsls": {"a": 1, "tsserver": {"globalPlugins": [{"name": "own"}]}}});
+        let extra = json!({"vtsls": {"tsserver": {"globalPlugins": [{"name": "vue"}, {"name": "own"}]}}});
+        config.add(None, Some(extra.clone()));
+        config.add(Some(json!({"b": 2})), Some(extra));
+        config.add(Some(Value::Null), None);
+        assert_eq!(
+            config.settings,
+            json!({"vtsls": {"a": 1, "tsserver": {"globalPlugins": [{"name": "own"}, {"name": "vue"}]}}})
+        );
+        assert_eq!(config.initialization_options, Some(json!({"b": 2})));
     }
 
     #[test]

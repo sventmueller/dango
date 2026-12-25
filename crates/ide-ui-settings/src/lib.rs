@@ -1,5 +1,5 @@
-//! The settings window (⌘,), with a page per area in its sidebar: General, Server, Editor, Terminal, Shortcuts, CI,
-//! Agents, Software Factory, the own agent, language servers, with the feature `dictation` Dictation, and edit prediction. What a tab
+//! The settings window (⌘,), with a page per area in its sidebar: General, Appearance, Server, Editor, Terminal, Shortcuts, CI,
+//! Agents, Software Factory, the own agent, languages, with the feature `dictation` Dictation, and edit prediction. What a tab
 //! shows and writes back is decided in [`model`] without AppKit (E98); what it needs of the app beyond the settings
 //! file it reaches through its [`Host`] (E99). The app keeps the crate's [`State`] in its context and hands it to the
 //! functions that open the window or tell it of a change.
@@ -8,7 +8,7 @@
 //! - what knows neither the app nor a page: `form`, `list_bar`, [`keys`], [`model`];
 //! - `state`: what the app keeps, which knows the window only through a trait, and `host`: the app;
 //! - the pages and their parts: `sync`, `commit_message`, `stored_rules` and `server_network` before the
-//!   pages that show them, `server`, `servers`, `editor`, `terminal`, `shortcuts`, `ci`, `orders`, `dictation`, `agents`, `agent`, `predict`;
+//!   pages that show them, `look`, `server`, `languages` before `servers`, `editor`, `terminal`, `shortcuts`, `ci`, `orders`, `dictation`, `agents`, `agent`, `predict`;
 //! - `general`: the General tab with the controller that holds the pages, and `window`, which builds them all;
 //! - this file: what the app calls.
 
@@ -23,7 +23,9 @@ mod form;
 mod general;
 mod host;
 pub mod keys;
+mod languages;
 mod list_bar;
+mod look;
 pub mod model;
 mod orders;
 mod predict;
@@ -45,13 +47,17 @@ use objc2::rc::Retained;
 use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::NSWindow;
 
-use crate::state::{AGENT_TAB, AGENTS_TAB, CI_TAB, Changed, PREDICTION_TAB, SERVER_TAB, Shown};
+use crate::state::{
+    AGENT_TAB, AGENTS_TAB, CI_TAB, Changed, EXTENSIONS_TAB, LANGUAGES_TAB, LOOK_TAB, PREDICTION_TAB, SERVER_TAB, Shown,
+};
 
 #[cfg(feature = "dictation")]
 pub use host::DictationHost;
 pub use host::{
     AgentsHost, CiHost, GeneralHost, Host, OrdersHost, ServerHost, ShortcutsHost, StateHost, SyncHost, install,
 };
+pub use languages::ask_license;
+pub use look::{store_wish, wish};
 pub use state::State;
 pub use stored_rules::remember as remember_claude_rules;
 
@@ -82,8 +88,20 @@ pub fn show_prediction(state: &Rc<State>, mtm: MainThreadMarker) {
     show_tab(state, mtm, PREDICTION_TAB);
 }
 
+pub fn show_look(state: &Rc<State>, mtm: MainThreadMarker) {
+    show_tab(state, mtm, LOOK_TAB);
+}
+
+pub fn show_extensions(state: &Rc<State>, mtm: MainThreadMarker) {
+    show_tab(state, mtm, EXTENSIONS_TAB);
+}
+
 pub fn show_server(state: &Rc<State>, mtm: MainThreadMarker) {
     show_tab(state, mtm, SERVER_TAB);
+}
+
+pub fn show_languages(state: &Rc<State>, mtm: MainThreadMarker) {
+    show_tab(state, mtm, LANGUAGES_TAB);
 }
 
 pub fn show_ci(state: &Rc<State>, mtm: MainThreadMarker) {
@@ -114,6 +132,11 @@ pub fn settings_changed(state: &State) {
 /// Something else changed the CI settings; an open settings window shows them again.
 pub fn ci_changed(state: &State) {
     reload(state, Changed::Ci);
+}
+
+/// How the tools of the languages stand changed; an open settings window shows it.
+pub fn tools_changed(state: &State) {
+    reload(state, Changed::Tools);
 }
 
 /// Shows the tab of edit prediction as the settings and the providers are now.

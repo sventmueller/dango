@@ -8,7 +8,7 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSColor, NSFont, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSTableCellView,
+    NSAccessibility, NSFont, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSTableCellView,
     NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::NSArray;
@@ -24,6 +24,7 @@ use super::panel::GitPanel;
 use super::parts::History;
 use super::row_actions::custom_actions;
 use super::{sheets, work};
+use ide_ui_common::paint;
 use ide_ui_common::ui_size::{font_like, scaled, system};
 use ide_ui_common::util::{activate, center_y, label, ns};
 
@@ -90,16 +91,16 @@ fn badges(refs: &[String], remotes: &[String]) -> Vec<(Badge, String)> {
 
 /// The pill of `name`, the `place`th beside its commit; in a narrow row the last ones lose their text first.
 fn badge_view(mtm: MainThreadMarker, badge: Badge, name: &str, place: u8) -> Retained<NSView> {
-    let accent = NSColor::controlAccentColor();
+    let accent = paint::accent();
     let (symbol, fill, color) = match badge {
-        Badge::Current | Badge::Detached => ("target", accent.clone(), NSColor::alternateSelectedControlTextColor()),
+        Badge::Current | Badge::Detached => ("target", paint::accent_ground(), objc2_app_kit::NSColor::whiteColor()),
         Badge::Local => (
             "arrow.triangle.branch",
             accent.colorWithAlphaComponent(0.18),
-            NSColor::labelColor(),
+            paint::text(),
         ),
-        Badge::Remote => ("cloud", NSColor::quaternaryLabelColor(), NSColor::secondaryLabelColor()),
-        Badge::Tag => ("tag", NSColor::quaternaryLabelColor(), NSColor::secondaryLabelColor()),
+        Badge::Remote => ("cloud", paint::faint_ground(), paint::text_muted()),
+        Badge::Tag => ("tag", paint::faint_ground(), paint::text_muted()),
     };
     // A remote branch shows as its cloud alone, as in VS Code; its name is in the tooltip and for VoiceOver.
     let text = if badge == Badge::Remote { "" } else { name };
@@ -208,7 +209,7 @@ pub(crate) fn commit_cell(panel: &GitPanel, mtm: MainThreadMarker, hash: &Commit
     subject.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
     let author = label(mtm, &by);
     author.setFont(Some(&font_like(&ide_ui_common::style::small_system())));
-    author.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    author.setTextColor(Some(&paint::text_muted()));
     author.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     author.setContentCompressionResistancePriority_forOrientation(90.0, NSLayoutConstraintOrientation::Horizontal);
     let text = NSStackView::new(mtm);
@@ -309,7 +310,7 @@ pub(crate) fn more_cell(mtm: MainThreadMarker, lanes: GraphRow) -> Retained<NSVi
     let cell = NSTableCellView::new(mtm);
     let graph_view = add_graph(mtm, &cell, lanes);
     let more = label(mtm, &tf("{} weitere laden …", &[&HISTORY_PAGE.to_string()]));
-    more.setTextColor(Some(&NSColor::linkColor()));
+    more.setTextColor(Some(&paint::link()));
     more.setFont(Some(&font_like(&ide_ui_common::style::small_system())));
     cell.addSubview(&more);
     more.setTranslatesAutoresizingMaskIntoConstraints(false);

@@ -4,9 +4,12 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
-use ide_lsp::{Cancel, Event, Language, NotFound, Server, ServerConfig};
+use ide_extensions::ExtensionId;
+use ide_lsp::{Cancel, Event, Install, Language, NotFound, PackagedServer, Server, ServerConfig};
 
+use crate::held::packaged::Extra;
 use crate::lease::Hold;
 
 /// Hears of the servers that run, for the parts that follow them.
@@ -14,7 +17,22 @@ pub(crate) trait Follow: Sync {
     /// The server of slot `id` of the window of `folder` reported `event`.
     fn reported(&self, folder: PathBuf, id: u64, event: Event);
     /// The search for the server of slot `id` of the window of `folder` ended with `found`.
-    fn found(&self, folder: &Path, id: u64, found: Result<ServerConfig, NotFound>);
+    fn found(&self, folder: &Path, id: u64, found: Result<ServerConfig, Absent>);
+    /// The search for `server` of `extension` got as far as `status`; from any thread, as the next two.
+    fn loading(&self, extension: ExtensionId, server: String, status: ide_extension_host::Status);
+    /// An extension waits for the user's rights.
+    fn asked(&self, request: ide_extension_host::Request);
+    /// What `server` wants TypeScript's server of the window of `folder` to be told now, if anything.
+    fn taught(&self, folder: PathBuf, server: Arc<PackagedServer>, extra: Option<Extra>);
+    /// The servers of `extension` are to end.
+    fn stopped(&self, extension: ExtensionId);
+}
+
+/// Why there is no server to start.
+pub(crate) enum Absent {
+    Missing(NotFound),
+    /// The package it is from did not get it ready, for the reason given.
+    Failed(String),
 }
 
 pub(crate) type Follower = &'static dyn Follow;
@@ -25,7 +43,11 @@ pub(crate) enum State {
     Finding(Cancel),
     Running(Server),
     Missing(NotFound),
-    Installing(Cancel, String),
+    /// The one installation of it for every window runs; `Installs` knows how far it is (E545).
+    Installing(Install),
+    /// It could not be installed, for the reason given.
+    InstallFailed(Install, String),
+    /// It could not be started, for the reason given.
     Failed(String),
 }
 

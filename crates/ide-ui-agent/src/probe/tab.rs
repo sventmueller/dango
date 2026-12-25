@@ -12,6 +12,7 @@ use crate::Agent;
 use crate::composer::Composer;
 use crate::composer::selftest_probe::buttons;
 use crate::tab::AgentTab;
+use ide_ui_common::paint;
 use ide_ui_common::workspace_host::Workspace;
 
 /// A menu of the composer or the head, as a click on its button shows it.
@@ -102,9 +103,7 @@ impl TabProbe<'_> {
     pub fn work_button(&self, part: crate::work::Part) -> (String, bool, bool) {
         let button = self.tab.views.header().work_button(part);
         let tip = button.toolTip().map(|t| t.to_string()).unwrap_or_default();
-        let accent = button
-            .contentTintColor()
-            .is_some_and(|c| c == objc2_app_kit::NSColor::controlAccentColor());
+        let accent = button.contentTintColor().is_some_and(|c| c == paint::accent());
         (tip, button.isEnabled(), accent)
     }
 

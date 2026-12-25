@@ -4,10 +4,11 @@
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{NSColor, NSStackView};
+use objc2_app_kit::NSStackView;
 use splat_i18n::t;
 
 use crate::{style, ui};
+use ide_ui_common::paint;
 
 /// The note above the composer while the workspace is not trusted.
 pub(crate) struct TrustNote {
@@ -20,7 +21,7 @@ impl TrustNote {
         let text = t(
             "Arbeitsbereich nicht vertraut: Einstellungen, Skills, Hooks und MCP-Server des Projekts sind nicht geladen.",
         );
-        let color = NSColor::secondaryLabelColor();
+        let color = paint::text_muted();
         let icon = ui::icon(mtm, "lock.shield", text, 12.0, &color);
         let label = ui::wrapping(mtm, text, &style::chat_small(), &color, 560.0);
         let button = ui::button(mtm, t("Arbeitsbereich vertrauen"), target, sel!(ideAgentTrust:), 0);
