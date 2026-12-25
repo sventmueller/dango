@@ -1,8 +1,7 @@
-- Tema, ikon fail, coretan kod dan bahasa tambahan boleh dipasang daripada galeri sambungan Zed, pada halaman seting baharu “Sambungan”. Tema mewarnakan seluruh app: tetingkap, bar sisi, editor dan terminal. Satu tema boleh digunakan untuk cerah dan gelap, atau sepasang tema bertukar mengikut macOS.
-- Bar sisi dan kandungan boleh menampakkan desktop di belakangnya, masing-masing dengan gelangsar sendiri dalam langkah satu peratus.
-- 18 bahasa terbina dalam menyediakan dirinya sendiri apabila anda membuka fail buat kali pertama: pelayan bahasa, penyemak dan pemformat. Halaman baharu “Bahasa” menunjukkan apa yang sudah sedia dan membolehkan anda memilih atau mematikan setiap bahagian. PHP meminta persetujuan untuk lesennya dahulu; Go, Ruby dan .NET memerlukan toolchain masing-masing, dan Dango menyatakan perintah untuk memasangnya.
-- Kod sambungan bahasa berjalan dalam perkhidmatan yang diasingkan, hanya selepas anda membenarkannya dan hanya dalam folder yang anda percayai.
-- Seting mempunyai halaman baharu untuk rupa, editor dan pintasan papan kekunci. Fon, kursor, sejarah dan kekunci Option terminal boleh ditetapkan, begitu juga ejen yang ditawarkan oleh tab baharu.
-- Permintaan terbuka daripada ejen dan subejennya kekal disemat di atas medan input sehingga dijawab.
-- Dango kini tersedia secara berasingan untuk Apple Silicon dan Intel, masing-masing dengan muat turun yang lebih kecil. Kemas kini memilih versi yang betul dengan sendirinya.
-- Pada iPhone, ^C ada dalam bar kekunci terminal, dan mesej panjang tidak lagi kehilangan bahagian awalnya.
+- Semua teks dan simbol kini mengikut tetapan saiz fon pada kadar yang sama: dalam tab AI, dialog, bar sisi, tab, tetapan dan sepanduk.
+- Setiap sambungan yang dipasang mempunyai suisnya sendiri, dan satu bar menambah atau membuang sambungan. Tema yang disertakan terus ditawarkan, dan sambungan yang langsung tidak boleh digunakan oleh Dango tidak lagi disenaraikan.
+- Halaman selamat datang projek menawarkan fail baharu dan tab pelayar, dan menu “+” juga memulakan “Pesanan Kerja”.
+- Dalam mod “Pintas”, Dango hanya bertanya sebelum perintah Git yang memusnahkan.
+- Membuka semula sesi ejen lama tidak lagi mengembalikan tab yang telah ditutup, dan gesaan yang dipulangkan mengekalkan susunannya.
+- Pelayan yang lapuk dimulakan semula sebaik sahaja kerjanya selesai, juga selepas sambungan terputus, dan salinan ruang kerja jauh tidak lagi kekal dijeda.
+- Pembetulan CI yang diminta pada iPhone bermula serta-merta pada Mac dan dalam projek yang betul, dan rahsia dalam log disembunyikan.

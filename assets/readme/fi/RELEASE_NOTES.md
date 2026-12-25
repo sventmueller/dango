@@ -1,8 +1,7 @@
-- Teemoja, tiedostokuvakkeita, koodinpätkiä ja lisää kieliä voi asentaa Zedin laajennusgalleriasta asetusten uudella sivulla ”Laajennukset”. Teema värittää koko apin: ikkunan, sivupalkin, editorin ja päätteen. Yksi teema voi olla käytössä sekä vaaleassa että tummassa ulkoasussa, tai teemapari vaihtuu macOS:n mukana.
-- Työpöytä voi kuultaa sivupalkin ja sisällön läpi, ja kummallakin on oma liukusäädin yhden prosentin askelin.
-- 18 sisäänrakennettua kieltä ottavat itse käyttöön kielipalvelimen, tarkistimen ja muotoilijan, kun avaat tiedoston ensimmäisen kerran. Uusi sivu ”Kielet” näyttää, mikä on valmiina, ja voit valita jokaisen osan tai poistaa sen käytöstä. PHP pyytää ensin hyväksymään lisenssinsä; Go, Ruby ja .NET tarvitsevat oman työkaluketjunsa, ja Dango kertoo komennon, joka asentaa sen.
-- Kielilaajennuksen koodi suoritetaan eristetyssä palvelussa vasta, kun olet sallinut sen, ja vain kansioissa, joihin luotat.
-- Asetuksissa on uudet sivut ulkoasulle, editorille ja näppäinoikoteille. Päätteen fontin, kohdistimen, historian ja optionäppäimen voi määrittää, samoin sen, mitä agentteja uudet välilehdet tarjoavat.
-- Agentin ja sen aliagenttien avoimet pyynnöt pysyvät kiinnitettyinä syötekentän yläpuolella, kunnes niihin on vastattu.
-- Dango on nyt saatavilla erikseen Apple Siliconille ja Intelille, ja kummankin lataus on pienempi. Päivitykset valitsevat itse oikean version.
-- iPhonessa ^C on päätteen näppäinpalkissa, eivätkä pitkät viestit enää menetä alkuaan.
+- Kaikki tekstit ja symbolit noudattavat nyt fonttikoon asetusta samassa suhteessa: tekoälyvälilehdellä, valintaikkunoissa, sivupalkeissa, välilehdissä, asetuksissa ja ilmoituspalkeissa.
+- Jokaisella asennetulla laajennuksella on oma kytkin, ja palkista laajennuksia voi lisätä tai poistaa. Niiden mukana tulevat teemat ovat heti valittavissa, eikä luettelossa enää näy laajennuksia, joista Dango ei voi käyttää mitään.
+- Projektin tervetulosivu tarjoaa uuden tiedoston ja selainvälilehden, ja ”+”-valikosta löytyy myös ”Työtilaus”.
+- ”Ohita”-tilassa Dango kysyy vain ennen tuhoavia Git-komentoja.
+- Aiemman agentti-istunnon avaaminen uudelleen ei enää palauta sillä välin suljettua välilehteä, ja palautetut kehotteet säilyttävät järjestyksensä.
+- Vanhentunut palvelin käynnistyy uudelleen, kun sen työ on valmis, myös yhteyden katkettua, eikä etätyötilan kopio enää jää keskeytetyksi.
+- iPhonella pyydetty CI-korjaus käynnistyy Macissa heti ja oikeassa projektissa, ja lokin salaisuudet peitetään.

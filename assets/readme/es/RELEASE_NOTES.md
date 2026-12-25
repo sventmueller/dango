@@ -1,8 +1,7 @@
-- Los temas, los iconos de archivo, los fragmentos de código y más lenguajes se pueden instalar desde la galería de extensiones de Zed, en la nueva página «Extensiones» de los ajustes. Un tema da color a toda la app: ventana, barra lateral, editor y terminal. Un mismo tema puede servir para el modo claro y el oscuro, o una pareja cambia con macOS.
-- La barra lateral y el contenido pueden dejar ver el escritorio por detrás, cada uno con su propio regulador en pasos del uno por ciento.
-- Los 18 lenguajes integrados se configuran solos cuando abres un archivo por primera vez: servidor de lenguaje, comprobador y formateador. La nueva página «Lenguajes» muestra qué está listo y te deja elegir o desactivar cada parte. PHP pide antes que aceptes su licencia; Go, Ruby y .NET necesitan su propia cadena de herramientas, y Dango indica el comando que la instala.
-- El código de una extensión de lenguaje se ejecuta en un servicio aislado, solo después de que lo hayas permitido y solo en carpetas en las que confías.
-- Los ajustes tienen páginas nuevas para el aspecto, el editor y los atajos de teclado. Se pueden configurar el tipo de letra, el cursor, el historial y la tecla Opción del terminal, y también qué agentes ofrecen las pestañas nuevas.
-- Las solicitudes abiertas de un agente y de sus subagentes permanecen fijadas sobre el campo de entrada hasta que se responden.
-- Dango se ofrece ahora por separado para Apple Silicon e Intel, con una descarga más pequeña para cada uno. Las actualizaciones eligen por sí solas la versión correcta.
-- En el iPhone, ^C está en la barra de teclas del terminal, y los mensajes largos ya no pierden el principio.
+- Todos los textos y símbolos siguen ahora el tamaño de letra configurado en la misma proporción: en la pestaña de IA, los diálogos, las barras laterales, las pestañas, los ajustes y los avisos.
+- Cada extensión instalada tiene su propio interruptor, y una barra permite añadir o eliminar extensiones. Los temas que incluyen se ofrecen de inmediato, y las extensiones de las que Dango no puede aprovechar nada ya no aparecen en la lista.
+- La página de bienvenida de un proyecto ofrece un archivo nuevo y una pestaña de navegador, y el menú «+» también inicia una «Orden de trabajo».
+- En el modo «Omitir permisos», Dango solo pregunta antes de comandos de Git destructivos.
+- Al reabrir una sesión de agente anterior ya no vuelve una pestaña cerrada entretanto, y las instrucciones devueltas conservan su orden.
+- Un servidor desactualizado se reinicia cuando termina su trabajo, incluso tras perder la conexión, y la copia de un espacio de trabajo remoto ya no se queda en pausa.
+- Una corrección de CI solicitada en el iPhone empieza de inmediato en el Mac y en el proyecto correcto, y los secretos del registro se ocultan.

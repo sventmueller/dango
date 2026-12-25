@@ -263,14 +263,12 @@ impl PaneTab {
     fn size_parts(&self) {
         let ivars = self.ivars();
         ivars.title.setFont(Some(&self.title_font()));
-        let points = |size: f64| {
-            objc2_app_kit::NSImageSymbolConfiguration::configurationWithPointSize_weight(
-                ui_size::scaled(size),
-                constant!(objc2_app_kit::NSFontWeightRegular),
-            )
-        };
-        ivars.close.setSymbolConfiguration(Some(&points(CLOSE_POINTS)));
-        ivars.status.setSymbolConfiguration(Some(&points(STATUS_POINTS)));
+        crate::util::size_symbol(&ivars.close, ui_size::scaled(CLOSE_POINTS));
+        let dot = objc2_app_kit::NSImageSymbolConfiguration::configurationWithPointSize_weight(
+            ui_size::scaled(STATUS_POINTS),
+            constant!(objc2_app_kit::NSFontWeightRegular),
+        );
+        ivars.status.setSymbolConfiguration(Some(&dot));
     }
 
     /// The title's font: italic for the preview.

@@ -1,8 +1,7 @@
-- Themes, file icons, snippets and further languages can be installed from Zed's extension gallery, on the new Extensions page of the settings. A theme colours the whole app: window, sidebar, editor and terminal. One theme can stand for both light and dark, or a pair changes with macOS.
-- The sidebar and the content can let the desktop shine through, each with its own slider in steps of one percent.
-- The 18 built-in languages set themselves up when you first open a file: language server, checker and formatter. The new Languages page shows what is ready and lets you choose or switch off each part. PHP asks for its license first; Go, Ruby and .NET need their own toolchain, and Dango names the command that installs it.
-- The code of a language extension runs in a sandboxed service, only after you allowed it and only in folders you trust.
-- The settings have new pages for the appearance, the editor and the keyboard shortcuts. The terminal's font, cursor, history and Option key can be set, and which agents new tabs offer.
-- Open requests of an agent and its subagents stay pinned above the input field until they are answered.
-- Dango now comes separately for Apple Silicon and Intel, with a smaller download for each. Updates pick the right one by themselves.
-- On the iPhone, ^C is in the terminal's key bar, and long messages no longer lose their beginning.
+- Every text and symbol now follows its font size setting in the same proportion, in the AI tab, dialogs, sidebars, tabs, settings and banners.
+- Each installed extension has its own switch, and a bar adds or removes extensions. Themes they bring are offered at once, and extensions Dango can use nothing of are no longer listed.
+- A project's welcome page offers a new file and a browser tab, and the “+” menu also starts a “Work Order”.
+- In “Bypass” mode, Dango asks only before destructive Git commands.
+- Reopening a past agent session no longer brings back a tab closed in the meantime, and prompts handed back keep their order.
+- An outdated server restarts once its work is done, even after a lost connection, and the copy of a remote workspace no longer stays paused.
+- A CI fix requested on iPhone starts on the Mac at once and in the right project, and secrets in the log are masked.

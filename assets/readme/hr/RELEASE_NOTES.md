@@ -1,8 +1,7 @@
-- Teme, ikone datoteka, isječci koda i dodatni jezici mogu se instalirati iz Zedove galerije proširenja, na novoj stranici postavki “Proširenja”. Tema boji cijelu aplikaciju: prozor, rubni stupac, urednik i terminal. Jedna tema može vrijediti i za svijetli i za tamni izgled ili se par tema izmjenjuje s macOS-om.
-- Kroz rubni stupac i sadržaj može se nazirati radna površina, a svaki ima vlastiti kliznik u koracima od jedan posto.
-- 18 ugrađenih jezika postavlja se samo kada prvi put otvorite datoteku: jezični poslužitelj, alat za provjeru i formater. Nova stranica “Jezici” pokazuje što je spremno i omogućuje vam da svaki dio odaberete ili isključite. PHP najprije traži prihvaćanje svoje licencije; Go, Ruby i .NET trebaju vlastiti skup razvojnih alata, a Dango navodi naredbu koja ga instalira.
-- Kod jezičnog proširenja izvodi se u izoliranoj usluzi, tek nakon što to dopustite i samo u mapama kojima vjerujete.
-- Postavke imaju nove stranice za izgled, urednik i prečace tipkovnice. Mogu se podesiti font, kursor, povijest i tipka Option terminala, kao i to koje agente nude nove kartice.
-- Otvoreni zahtjevi agenta i njegovih podagenata ostaju prikvačeni iznad polja za unos dok se na njih ne odgovori.
-- Dango sada dolazi zasebno za Apple Silicon i Intel, uz manje preuzimanje za svaki. Ažuriranja sama odabiru ispravnu verziju.
-- Na iPhoneu je ^C na traci s tipkama terminala, a duge poruke više ne gube početak.
+- Svi tekstovi i simboli sada prate postavljenu veličinu fonta u istom omjeru: na kartici AI, u dijalozima, bočnim trakama, karticama, postavkama i obavijestima.
+- Svako instalirano proširenje ima vlastiti prekidač, a traka dodaje ili uklanja proširenja. Teme koje donose odmah su ponuđene, a proširenja od kojih Dango ne može ništa iskoristiti više se ne prikazuju.
+- Stranica dobrodošlice projekta nudi novu datoteku i karticu preglednika, a izbornik „+” pokreće i „Radni nalog”.
+- U načinu „Zaobilaženje” Dango pita samo prije destruktivnih Git naredbi.
+- Ponovno otvaranje prošle sesije agenta više ne vraća karticu koja je u međuvremenu zatvorena, a vraćeni upiti zadržavaju redoslijed.
+- Zastarjeli poslužitelj ponovno se pokreće čim završi posao, i nakon izgubljene veze, a kopija udaljenog radnog prostora više ne ostaje pauzirana.
+- Popravak CI-ja zatražen na iPhoneu odmah se pokreće na Macu i u pravom projektu, a tajne u zapisniku su skrivene.

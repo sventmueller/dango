@@ -44,6 +44,11 @@ impl TabProbe<'_> {
         self.tab().views.header().size_seen()
     }
 
+    /// The height of the symbol of each button in the tab's head.
+    pub fn header_symbol_heights(&self) -> Vec<f64> {
+        self.tab().views.header().symbol_heights()
+    }
+
     /// Whether a `claude` process runs for the tab.
     pub fn is_live(&self) -> bool {
         self.tab().state.borrow().source().is_live()

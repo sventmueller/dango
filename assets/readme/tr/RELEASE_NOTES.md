@@ -1,8 +1,7 @@
-- Temalar, dosya simgeleri, kod parçacıkları ve ek diller, ayarlardaki yeni “Uzantılar” sayfasında Zed’in uzantı galerisinden yüklenebilir. Bir tema tüm uygulamayı renklendirir: pencere, kenar çubuğu, düzenleyici ve terminal. Tek bir tema hem açık hem koyu görünüm için kullanılabilir ya da bir çift, macOS ile birlikte değişir.
-- Kenar çubuğu ve içerik, masaüstünün arkadan görünmesine izin verebilir; her birinin yüzde birlik adımlarla ilerleyen kendi sürgüsü vardır.
-- Yerleşik 18 dil, bir dosyayı ilk açtığınızda kendini ayarlar: dil sunucusu, denetleyici ve biçimlendirici. Yeni “Diller” sayfası nelerin hazır olduğunu gösterir ve her parçayı seçmenize ya da kapatmanıza olanak tanır. PHP önce lisansını kabul etmenizi ister; Go, Ruby ve .NET kendi araç zincirlerine gerek duyar ve Dango bunu yükleyen komutu belirtir.
-- Bir dil uzantısının kodu yalıtılmış bir hizmette, ancak siz izin verdikten sonra ve yalnızca güvendiğiniz klasörlerde çalışır.
-- Ayarlarda görünüm, düzenleyici ve klavye kısayolları için yeni sayfalar var. Terminalin yazı tipi, imleci, geçmişi ve Option tuşu ile yeni sekmelerin hangi ajanları sunacağı ayarlanabilir.
-- Bir ajanın ve alt ajanlarının açık istekleri, yanıtlanana kadar giriş alanının üzerinde sabitlenmiş olarak kalır.
-- Dango artık Apple Silicon ve Intel için ayrı ayrı sunuluyor ve her birinin indirme boyutu daha küçük. Güncellemeler doğru sürümü kendiliğinden seçer.
-- iPhone’da ^C, terminalin tuş çubuğunda yer alır ve uzun mesajların başı artık kaybolmaz.
+- Tüm metinler ve simgeler artık ayarlanan yazı tipi boyutunu aynı oranda izliyor: yapay zekâ sekmesinde, iletişim kutularında, kenar çubuklarında, sekmelerde, ayarlarda ve bildirim çubuklarında.
+- Yüklü her uzantının kendi anahtarı var ve bir çubuk uzantı ekliyor veya kaldırıyor. Birlikte gelen temalar hemen sunuluyor ve Dango’nun hiçbir şeyini kullanamadığı uzantılar artık listelenmiyor.
+- Bir projenin karşılama sayfası yeni bir dosya ve tarayıcı sekmesi sunuyor; “+” menüsü ayrıca “İş Emri” başlatıyor.
+- “Atla” modunda Dango yalnızca yıkıcı Git komutlarından önce soruyor.
+- Geçmiş bir ajan oturumunu yeniden açmak artık bu arada kapatılmış bir sekmeyi geri getirmiyor ve geri verilen istemler sırasını koruyor.
+- Eski bir sunucu, bağlantı kopsa bile işi biter bitmez yeniden başlıyor ve uzak bir çalışma alanının kopyası artık duraklatılmış kalmıyor.
+- iPhone’da istenen bir CI düzeltmesi Mac’te hemen ve doğru projede başlıyor, günlükteki gizli bilgiler maskeleniyor.

@@ -149,17 +149,22 @@ fn status_overlay(root: PathBuf, key: AgentKey) {
                 picture(&controller, "agent-dialog-status");
             }
             super::dialog_shapes::check_shape(key, super::dialog_shapes::Function::Status);
-            if let Some(tab) = tab_of(key) {
-                ide_ui_agent::probe::tab(&tab).press_escape();
-                check(
-                    "Esc closes the overlay and gives the focus back to the composer",
-                    ide_ui_agent::probe::tab(&tab).dialog_texts().is_none() && tab.composer_has_focus(),
-                    format!("{:?}", ide_ui_agent::probe::tab(&tab).dialog_texts()),
-                );
-            }
-            export_overlay(root, key);
+            super::agent_text_size::dialog(root, key, move |root| status_closes(root, key));
         },
     );
+}
+
+/// Esc closes the overlay; the next one is `/export`.
+fn status_closes(root: PathBuf, key: AgentKey) {
+    if let Some(tab) = tab_of(key) {
+        ide_ui_agent::probe::tab(&tab).press_escape();
+        check(
+            "Esc closes the overlay and gives the focus back to the composer",
+            ide_ui_agent::probe::tab(&tab).dialog_texts().is_none() && tab.composer_has_focus(),
+            format!("{:?}", ide_ui_agent::probe::tab(&tab).dialog_texts()),
+        );
+    }
+    export_overlay(root, key);
 }
 
 /// `/export` shows the conversation; Copy puts all of it on the pasteboard.

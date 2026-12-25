@@ -13,8 +13,8 @@ use objc2_app_kit::{
 use objc2_foundation::{NSEdgeInsets, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-use crate::util::{guarded, label, ns, pin_edges, set_action, symbol, symbol_button};
-use ide_ui_common::paint;
+use crate::util::{guarded, label, ns, pin_edges, set_action};
+use ide_ui_common::{paint, ui_size};
 
 /// The size of the close button's symbol, in points.
 const CLOSE_SYMBOL: f64 = 10.0;
@@ -95,11 +95,10 @@ impl DevServerBanner {
             bottom: 5.0,
             right: 8.0,
         });
-        if let Some(image) = symbol("network", "") {
-            let icon = NSImageView::imageViewWithImage(&image, mtm);
-            icon.setContentTintColor(Some(&paint::text_muted()));
-            row.addArrangedSubview(&icon);
-        }
+        let icon = NSImageView::new(mtm);
+        ui_size::follow_symbol_image(&icon, "network", "");
+        icon.setContentTintColor(Some(&paint::text_muted()));
+        row.addArrangedSubview(&icon);
         row.addArrangedSubview(&self.ivars().message);
         let spacer = NSView::new(mtm);
         spacer.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
@@ -111,7 +110,7 @@ impl DevServerBanner {
         set_action(&button, target, sel!(ideOpenDevServer:));
         button.setControlSize(NSControlSize::Small);
         row.addArrangedSubview(&button);
-        let dismiss = symbol_button(
+        let dismiss = ui_size::symbol_button(
             mtm,
             "xmark",
             t("Schließen"),
@@ -121,6 +120,7 @@ impl DevServerBanner {
         );
         dismiss.setContentTintColor(Some(&paint::text_muted()));
         row.addArrangedSubview(&dismiss);
+        ide_ui_common::scale::follow(&row);
         self.addSubview(&background);
         pin_edges(&background, self);
         self.addSubview(&row);

@@ -84,6 +84,22 @@ fn controls_in(view: &NSView, into: &mut Vec<String>) {
     }
 }
 
+fn points_in(view: &NSView, into: &mut std::collections::BTreeMap<String, f64>) {
+    let object: &objc2::runtime::AnyObject = view;
+    let text = if let Some(field) = object.downcast_ref::<NSTextField>() {
+        field.font().map(|font| (field.stringValue(), font))
+    } else {
+        let button = object.downcast_ref::<objc2_app_kit::NSButton>();
+        button.and_then(|button| Some((button.title(), button.font()?)))
+    };
+    if let Some((text, font)) = text.filter(|(text, _)| !text.is_empty()) {
+        into.insert(text.to_string(), font.pointSize());
+    }
+    for sub in view.subviews().iter().filter(|sub| !sub.isHidden()) {
+        points_in(&sub, into);
+    }
+}
+
 impl TabProbe<'_> {
     /// The controls of the open overlay in order, without their values, to compare overlays of one function across
     /// agents; none while none is open.
@@ -118,6 +134,15 @@ impl TabProbe<'_> {
         let mut texts = Vec::new();
         texts_in(&open.frame.shade, &mut texts);
         Some(texts)
+    }
+
+    /// The size of each text the open overlay shows, by the text; empty while none is open.
+    pub fn dialog_text_points(&self) -> std::collections::BTreeMap<String, f64> {
+        let mut points = std::collections::BTreeMap::new();
+        if let Some(open) = self.tab().overlays.current() {
+            points_in(&open.frame.shade, &mut points);
+        }
+        points
     }
 
     /// Clicks the overlay's button titled `title`, as the mouse does; whether there is one.

@@ -1,8 +1,7 @@
-- Có thể cài đặt chủ đề, biểu tượng tệp, đoạn mã và các ngôn ngữ khác từ thư viện tiện ích mở rộng của Zed, trên trang mới “Tiện ích mở rộng” trong phần cài đặt. Một chủ đề tô màu cho toàn bộ ứng dụng: cửa sổ, thanh bên, trình soạn thảo và terminal. Một chủ đề có thể dùng cho cả giao diện sáng và tối, hoặc một cặp chủ đề thay đổi theo macOS.
-- Thanh bên và nội dung có thể để màn hình nền hiện xuyên qua, mỗi phần có thanh trượt riêng với từng bước một phần trăm.
-- 18 ngôn ngữ tích hợp tự thiết lập khi bạn mở một tệp lần đầu: máy chủ ngôn ngữ, trình kiểm tra và trình định dạng. Trang mới “Ngôn ngữ” cho biết những gì đã sẵn sàng và cho phép bạn chọn hoặc tắt từng phần. PHP yêu cầu bạn chấp nhận giấy phép trước; Go, Ruby và .NET cần bộ công cụ riêng, và Dango nêu lệnh để cài đặt bộ công cụ đó.
-- Mã của tiện ích mở rộng ngôn ngữ chạy trong một dịch vụ được cách ly, chỉ sau khi bạn cho phép và chỉ trong những thư mục bạn tin cậy.
-- Phần cài đặt có các trang mới cho giao diện, trình soạn thảo và phím tắt. Có thể thiết lập phông chữ, con trỏ, lịch sử và phím Option của terminal, cũng như những tác nhân mà tab mới cung cấp.
-- Các yêu cầu đang mở của một tác nhân và các tác nhân phụ của nó vẫn được ghim phía trên trường nhập cho đến khi được trả lời.
-- Dango giờ đây có bản riêng cho Apple Silicon và Intel, mỗi bản có dung lượng tải về nhỏ hơn. Các bản cập nhật tự chọn đúng phiên bản.
-- Trên iPhone, ^C nằm trong thanh phím của terminal, và các tin nhắn dài không còn bị mất phần đầu.
+- Mọi văn bản và biểu tượng nay đều theo cỡ chữ đã đặt với cùng tỷ lệ: trong tab AI, hộp thoại, thanh bên, tab, cài đặt và biểu ngữ.
+- Mỗi tiện ích đã cài có công tắc riêng, và một thanh giúp thêm hoặc gỡ tiện ích. Các chủ đề đi kèm có thể chọn ngay, và những tiện ích mà Dango không dùng được gì sẽ không còn trong danh sách.
+- Trang chào mừng của dự án có tệp mới và tab trình duyệt, và menu “+” cũng bắt đầu được “Phiếu công việc”.
+- Ở chế độ “Bỏ qua quyền”, Dango chỉ hỏi trước các lệnh Git có tính phá hủy.
+- Mở lại một phiên tác nhân cũ không còn đưa về tab đã đóng trong lúc đó, và các câu lệnh được trả lại giữ nguyên thứ tự.
+- Máy chủ lỗi thời khởi động lại ngay khi xong việc, kể cả sau khi mất kết nối, và bản sao của không gian làm việc từ xa không còn bị tạm dừng mãi.
+- Bản sửa CI yêu cầu trên iPhone bắt đầu ngay trên máy Mac và trong đúng dự án, và các thông tin bí mật trong nhật ký được che đi.

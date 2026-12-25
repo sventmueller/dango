@@ -689,9 +689,10 @@ fn dark(root: PathBuf, key: AgentKey) {
                 };
                 picture(&controller, "agent-contrast");
                 appearance(&controller, constant!(NSAppearanceNameAqua));
-                super::agent_text_size::run(key);
-                controller.sidebar().activate_panel(Panel::Files);
-                requests(root, key);
+                super::agent_text_size::run(root, key, move |root| {
+                    controller.sidebar().activate_panel(Panel::Files);
+                    requests(root, key);
+                });
             });
         });
     });

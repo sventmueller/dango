@@ -200,7 +200,7 @@ pub(crate) struct Progress {
     last: Option<String>,
     /// Every test that ran over a minute, with its binary.
     pub(crate) slow: Vec<String>,
-    /// cargo's arguments for each test binary that failed.
+    /// cargo's arguments for each test binary and each crate's documentation tests that failed.
     failed: Vec<String>,
     /// The line each stream began and did not end yet.
     partial: [Vec<u8>; 2],
@@ -219,7 +219,10 @@ impl Progress {
 
     fn line(&mut self, line: &str) {
         let trimmed = line.trim_start();
-        if let Some((_, again)) = line.split_once("error: test failed, to rerun pass `") {
+        let failure = line
+            .split_once("error: test failed, to rerun pass `")
+            .or_else(|| line.split_once("error: doctest failed, to rerun pass `"));
+        if let Some((_, again)) = failure {
             self.failed.push(again.trim_end_matches('`').to_string());
         } else if let Some(binary) = trimmed.strip_prefix("Running ") {
             self.binary = binary.to_string();
@@ -337,11 +340,15 @@ mod tests {
 
     #[test]
     fn cargos_arguments_for_each_failed_binary_come_with_the_failure() {
-        let script = "echo 'error: test failed, to rerun pass `-p ide-core --lib`' >&2; \
-                      echo 'error: test failed, to rerun pass `-p ide-app --bin ide`' >&2; exit 101";
-        let (stop, failed) = run_naming(Command::new("/bin/sh").args(["-c", script]), LIMIT).unwrap_err();
-        assert!(matches!(stop, Stop::Failed(_)));
-        assert_eq!(failed, ["-p ide-core --lib", "-p ide-app --bin ide"]);
+        // Fed instead of printed by a program: a run of this test passes its output on, and the run around it would
+        // take the lines for failures of its own.
+        let mut progress = Progress::default();
+        progress.feed(
+            Stream::Err,
+            b"error: test failed, to rerun pass `-p ide-core --lib`\n\
+              error: doctest failed, to rerun pass `-p ide-core --doc`\n",
+        );
+        assert_eq!(progress.failed, ["-p ide-core --lib", "-p ide-core --doc"]);
     }
 
     #[test]

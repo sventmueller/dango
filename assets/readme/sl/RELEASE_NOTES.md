@@ -1,8 +1,7 @@
-- Teme, ikone datotek, izrezke kode in dodatne jezike je mogoče namestiti iz galerije razširitev urejevalnika Zed na novi strani nastavitev »Razširitve«. Tema obarva celotno aplikacijo: okno, stransko vrstico, urejevalnik in terminal. Ena tema lahko velja za svetli in temni videz, lahko pa se par menja skupaj z macOS.
-- Skozi stransko vrstico in vsebino lahko preseva namizje, vsaka ima svoj drsnik s korakom enega odstotka.
-- 18 vgrajenih jezikov se nastavi samodejno, ko prvič odprete datoteko: jezikovni strežnik, preverjevalnik in oblikovalnik. Nova stran »Jeziki« pokaže, kaj je pripravljeno, in omogoča izbiro ali izklop vsakega dela. PHP najprej zahteva sprejem licence; Go, Ruby in .NET potrebujejo svojo zbirko orodij, Dango pa navede ukaz, ki jo namesti.
-- Koda jezikovne razširitve se izvaja v izolirani storitvi, šele ko to dovolite, in samo v mapah, ki jim zaupate.
-- Nastavitve imajo nove strani za videz, urejevalnik in bližnjice na tipkovnici. Nastaviti je mogoče pisavo, kazalko, zgodovino in tipko Option v terminalu ter katere agente ponujajo novi zavihki.
-- Odprte zahteve agenta in njegovih podagentov ostanejo pripete nad vnosnim poljem, dokler nanje ne odgovorite.
-- Dango je zdaj na voljo ločeno za Apple Silicon in Intel, v obeh primerih z manjšim prenosom. Posodobitve same izberejo pravo različico.
-- Na iPhonu je ^C v vrstici s tipkami terminala, dolga sporočila pa ne izgubijo več svojega začetka.
+- Vsa besedila in simboli zdaj sledijo nastavljeni velikosti pisave v enakem razmerju: v zavihku UI, pogovornih oknih, stranskih vrsticah, zavihkih, nastavitvah in obvestilih.
+- Vsaka nameščena razširitev ima svoje stikalo, z vrstico pa razširitve dodate ali odstranite. Priložene teme so takoj na voljo, razširitve, od katerih Dango ne more uporabiti ničesar, pa niso več na seznamu.
+- Pozdravna stran projekta ponuja novo datoteko in zavihek brskalnika, v meniju »+« pa je tudi »Delovni nalog«.
+- V načinu »Obidi« Dango vpraša samo pred uničujočimi ukazi Git.
+- Ponovno odprtje pretekle seje agenta ne vrne več vmes zaprtega zavihka, vrnjeni pozivi pa ohranijo vrstni red.
+- Zastarel strežnik se znova zažene, ko konča delo, tudi po izgubljeni povezavi, kopija oddaljenega delovnega prostora pa ne ostane več zaustavljena.
+- Popravek CI, zahtevan na iPhonu, se na Macu začne takoj in v pravem projektu, skrivnosti v dnevniku pa so zakrite.

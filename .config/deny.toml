@@ -40,3 +40,11 @@ multiple-versions = "warn"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+required-git-spec = "rev"
+# Splat takes krilla from a commit that no release has yet, and krilla its own three crates in the same way.
+allow-git = [
+    "https://github.com/LaurenzV/krilla",
+    "https://github.com/LaurenzV/xmp-writer",
+    "https://github.com/typst/pdf-writer",
+    "https://github.com/typst/subsetter",
+]

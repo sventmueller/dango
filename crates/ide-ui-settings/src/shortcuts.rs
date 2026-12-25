@@ -20,7 +20,7 @@ use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
 use ide_ui_common::paint;
-use ide_ui_common::util::{guarded, main_soon, ns, set_action, set_label, symbol_button};
+use ide_ui_common::util::{guarded, main_soon, ns, set_action, set_label};
 
 use crate::form::{self, Row};
 use crate::model::shortcuts::{self, Changes, Command, Outcome};
@@ -145,7 +145,7 @@ impl ShortcutsSettings {
             .constraintGreaterThanOrEqualToConstant(BUTTON)
             .setActive(true);
         let small = |symbol: &str, title: &str, action: Sel| {
-            let small = symbol_button(mtm, symbol, title, SYMBOL, Some(self), action);
+            let small = ide_ui_common::ui_size::symbol_button(mtm, symbol, title, SYMBOL, Some(self), action);
             small.setTag(tag);
             set_label(&small, Some(&format!("{title}: {}", command.title())));
             small

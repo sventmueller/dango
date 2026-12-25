@@ -1,8 +1,7 @@
-- Motivy, ikony souborů, fragmenty kódu a další jazyky lze instalovat z galerie rozšíření editoru Zed na nové stránce nastavení „Rozšíření“. Motiv obarví celou aplikaci: okno, boční panel, editor i terminál. Jeden motiv může platit pro světlý i tmavý vzhled, nebo se dvojice střídá podle macOS.
-- Bočním panelem i obsahem může prosvítat plocha, pokaždé s vlastním jezdcem v krocích po jednom procentu.
-- 18 vestavěných jazyků se nastaví samo, když poprvé otevřete soubor: jazykový server, kontrolní nástroj a formátovač. Nová stránka „Jazyky“ ukazuje, co je připraveno, a každou část na ní můžete zvolit nebo vypnout. PHP si nejdřív vyžádá souhlas s licencí; Go, Ruby a .NET potřebují vlastní sadu nástrojů a Dango uvede příkaz, který ji nainstaluje.
-- Kód jazykového rozšíření běží v izolované službě, a to až po vašem povolení a jen ve složkách, kterým důvěřujete.
-- Nastavení má nové stránky pro vzhled, editor a klávesové zkratky. U terminálu lze nastavit písmo, kurzor, historii a klávesu Option a také to, které agenty nabízejí nové panely.
-- Otevřené požadavky agenta a jeho subagentů zůstávají připnuté nad vstupním polem, dokud na ně neodpovíte.
-- Dango je nyní k dispozici zvlášť pro Apple Silicon a Intel, pokaždé s menším stahovaným souborem. Aktualizace samy vyberou správnou verzi.
-- Na iPhonu je ^C na liště kláves terminálu a dlouhé zprávy už nepřicházejí o začátek.
+- Všechny texty a symboly se nyní řídí nastavenou velikostí písma ve stejném poměru: na panelu AI, v dialozích, postranních panelech, na kartách, v nastavení i v upozorněních.
+- Každé nainstalované rozšíření má vlastní přepínač a lišta umožňuje rozšíření přidat nebo odebrat. Motivy, které přinášejí, jsou hned k dispozici a rozšíření, ze kterých Dango nemůže nic využít, se už nezobrazují.
+- Uvítací stránka projektu nabízí nový soubor a panel prohlížeče a nabídka „+“ nově obsahuje i položku „Zakázka“.
+- V režimu „Obejít“ se Dango ptá jen před destruktivními příkazy Gitu.
+- Opětovné otevření dřívější relace agenta už nevrátí panel, který byl mezitím zavřen, a vrácené prompty si zachovají pořadí.
+- Zastaralý server se restartuje, jakmile dokončí práci, a to i po ztrátě spojení, a kopie vzdáleného pracovního prostoru už nezůstává pozastavená.
+- Oprava CI vyžádaná na iPhonu se na Macu spustí hned a ve správném projektu a tajné údaje v protokolu jsou skryté.

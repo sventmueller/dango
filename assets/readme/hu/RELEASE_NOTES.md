@@ -1,8 +1,7 @@
-- Témák, fájlikonok, kódrészletek és további nyelvek telepíthetők a Zed bővítménygalériájából, a beállítások új „Bővítmények” oldalán. Egy téma az egész alkalmazást színezi: az ablakot, az oldalsávot, a szerkesztőt és a terminált. Egyetlen téma is szolgálhat a világos és a sötét megjelenéshez, vagy egy témapár vált a macOS-szel együtt.
-- Az oldalsáv és a tartalom mögött áttűnhet az íróasztal, mindkettőnél saját csúszkával, egyszázalékos lépésekben.
-- A 18 beépített nyelv magától beállítja magát, amikor először nyit meg egy fájlt: a nyelvi szervert, az ellenőrző eszközt és a formázót. Az új „Nyelvek” oldal megmutatja, mi áll készen, és ott minden rész kiválasztható vagy kikapcsolható. A PHP előbb a licencének elfogadását kéri; a Go, a Ruby és a .NET saját eszközkészletet igényel, és a Dango megnevezi az azt telepítő parancsot.
-- A nyelvi bővítmények kódja elszigetelt szolgáltatásban fut, csak az Ön engedélye után, és csak olyan mappákban, amelyekben megbízik.
-- A beállítások új oldalakat kaptak a megjelenéshez, a szerkesztőhöz és a billentyűparancsokhoz. Beállítható a terminál betűtípusa, kurzora, előzményei és Option billentyűje, valamint az, hogy az új lapok mely ügynököket kínálják fel.
-- Egy ügynök és alügynökei nyitott kérései a beviteli mező fölött rögzítve maradnak, amíg választ nem kapnak.
-- A Dango mostantól külön érhető el Apple Silicon és Intel rendszerre, mindkettőhöz kisebb letöltéssel. A frissítések maguktól a megfelelő változatot választják.
-- Az iPhone-on a ^C ott van a terminál billentyűsávján, és a hosszú üzeneteknek már nem vész el az elejük.
+- Mostantól minden szöveg és szimbólum azonos arányban követi a beállított betűméretet: az MI-lapon, a párbeszédablakokban, az oldalsávokon, a lapokon, a beállításokban és az értesítősávokon.
+- Minden telepített bővítménynek saját kapcsolója van, és egy sávval bővítmények adhatók hozzá vagy távolíthatók el. A velük érkező témák azonnal választhatók, és a listában már nem jelennek meg azok a bővítmények, amelyekből a Dango semmit sem tud használni.
+- A projekt üdvözlőoldala új fájlt és böngészőlapot kínál, a „+” menüben pedig „Munkarendelés” is indítható.
+- „Megkerülés” módban a Dango csak a romboló Git-parancsok előtt kérdez.
+- Egy korábbi ügynök-munkamenet újranyitása már nem hoz vissza közben bezárt lapot, és a visszaadott promptok megőrzik a sorrendjüket.
+- Az elavult szerver újraindul, amint végzett a munkájával, megszakadt kapcsolat után is, és a távoli munkaterület másolata már nem marad szüneteltetve.
+- Az iPhone-on kért CI-javítás azonnal és a megfelelő projektben indul el a Macen, a naplóban lévő titkok pedig rejtve maradnak.

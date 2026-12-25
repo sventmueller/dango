@@ -1,8 +1,7 @@
-- Thema's, bestandssymbolen, codefragmenten en extra talen kun je installeren uit de extensiegalerie van Zed, op de nieuwe pagina 'Extensies' van de instellingen. Een thema kleurt de hele app: venster, navigatiekolom, editor en terminal. Eén thema kan voor zowel licht als donker gelden, of een paar wisselt mee met macOS.
-- De navigatiekolom en de inhoud kunnen het bureaublad laten doorschijnen, elk met een eigen schuifregelaar in stappen van één procent.
-- De 18 ingebouwde talen stellen zichzelf in als je voor het eerst een bestand opent: taalserver, controletool en formatter. De nieuwe pagina 'Talen' laat zien wat klaar is en laat je elk onderdeel kiezen of uitschakelen. PHP vraagt eerst om akkoord met de licentie; Go, Ruby en .NET hebben hun eigen toolchain nodig, en Dango noemt het commando dat die installeert.
-- De code van een taalextensie draait in een afgeschermde dienst, pas nadat je dat hebt toegestaan en alleen in mappen die je vertrouwt.
-- De instellingen hebben nieuwe pagina's voor de weergave, de editor en de toetscombinaties. Lettertype, cursor, geschiedenis en Option-toets van de terminal zijn in te stellen, en ook welke agents nieuwe tabbladen aanbieden.
-- Openstaande verzoeken van een agent en zijn subagents blijven boven het invoerveld vastgezet tot ze zijn beantwoord.
-- Dango is er nu apart voor Apple Silicon en Intel, elk met een kleinere download. Updates kiezen vanzelf de juiste versie.
-- Op de iPhone staat ^C in de toetsenbalk van de terminal, en lange berichten verliezen hun begin niet meer.
+- Alle teksten en symbolen volgen nu de ingestelde lettergrootte in dezelfde verhouding: in het AI-tabblad, dialogen, zijbalken, tabbladen, instellingen en meldingsbalken.
+- Elke geïnstalleerde extensie heeft een eigen schakelaar, en met een balk voeg je extensies toe of verwijder je ze. Meegeleverde thema’s zijn meteen beschikbaar, en extensies waarvan Dango niets kan gebruiken, staan niet meer in de lijst.
+- De welkomstpagina van een project biedt een nieuw bestand en een browsertabblad, en het menu ‘+’ start ook een ‘Werkorder’.
+- In de modus ‘Omzeil’ vraagt Dango alleen nog om bevestiging vóór destructieve Git-opdrachten.
+- Een eerdere agentsessie opnieuw openen brengt geen intussen gesloten tabblad meer terug, en teruggegeven prompts behouden hun volgorde.
+- Een verouderde server start opnieuw zodra zijn werk klaar is, ook na een verbroken verbinding, en de kopie van een externe werkruimte blijft niet meer gepauzeerd.
+- Een CI-reparatie die je op de iPhone aanvraagt, start meteen op de Mac en in het juiste project, en geheimen in het logboek zijn onleesbaar gemaakt.

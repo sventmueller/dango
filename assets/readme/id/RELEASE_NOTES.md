@@ -1,8 +1,7 @@
-- Tema, ikon file, cuplikan kode, dan bahasa tambahan dapat diinstal dari galeri ekstensi Zed, di halaman pengaturan baru “Ekstensi”. Tema mewarnai seluruh app: jendela, bar samping, editor, dan terminal. Satu tema dapat berlaku untuk terang dan gelap, atau sepasang tema berganti mengikuti macOS.
-- Bar samping dan konten dapat membuat desktop tampak tembus di baliknya, masing-masing dengan penggesernya sendiri dalam langkah satu persen.
-- Ke-18 bahasa bawaan menyiapkan dirinya sendiri saat Anda pertama kali membuka file: server bahasa, pemeriksa, dan pemformat. Halaman baru “Bahasa” menunjukkan apa yang sudah siap dan memungkinkan Anda memilih atau menonaktifkan setiap bagian. PHP lebih dulu meminta persetujuan atas lisensinya; Go, Ruby, dan .NET memerlukan toolchain masing-masing, dan Dango menyebutkan perintah untuk menginstalnya.
-- Kode ekstensi bahasa berjalan dalam layanan yang terisolasi, hanya setelah Anda mengizinkannya dan hanya di folder yang Anda percayai.
-- Pengaturan memiliki halaman baru untuk tampilan, editor, dan pintasan papan ketik. Font, kursor, riwayat, dan tombol Option di terminal dapat diatur, begitu pula agen yang ditawarkan tab baru.
-- Permintaan terbuka dari agen dan subagennya tetap disematkan di atas bidang input sampai dijawab.
-- Dango kini tersedia terpisah untuk Apple Silicon dan Intel, masing-masing dengan unduhan yang lebih kecil. Pembaruan memilih versi yang tepat dengan sendirinya.
-- Di iPhone, ^C ada di bar tombol terminal, dan pesan panjang tidak lagi kehilangan bagian awalnya.
+- Semua teks dan simbol kini mengikuti pengaturan ukuran font dengan proporsi yang sama: di tab AI, dialog, bilah samping, tab, pengaturan, dan banner.
+- Setiap ekstensi terpasang memiliki tombolnya sendiri, dan sebuah bilah menambah atau menghapus ekstensi. Tema bawaannya langsung ditawarkan, dan ekstensi yang sama sekali tidak dapat digunakan Dango tidak lagi ditampilkan.
+- Halaman selamat datang proyek menawarkan file baru dan tab browser, dan menu “+” juga memulai “Order Kerja”.
+- Dalam mode “Lewati”, Dango hanya bertanya sebelum perintah Git yang merusak.
+- Membuka kembali sesi agen lama tidak lagi memunculkan tab yang sudah ditutup, dan prompt yang dikembalikan mempertahankan urutannya.
+- Server yang usang dimulai ulang setelah pekerjaannya selesai, juga setelah koneksi terputus, dan salinan ruang kerja jarak jauh tidak lagi tetap dijeda.
+- Perbaikan CI yang diminta di iPhone langsung dimulai di Mac dan di proyek yang benar, dan rahasia dalam log disamarkan.

@@ -92,14 +92,17 @@ fn problems(waited: Waited) {
         format!("{waited}: {next:?} {marks:?}"),
     );
     ide_ui_lsp::dismiss_hover(&*view);
-    let (Some(at), Some(event)) = (twice(&view), mouse(&view, NSEventType::MouseMoved, twice(&view))) else {
+    let Some(at) = twice(&view) else {
         return give_up(SCENARIO, "main.rs calls twice");
     };
     put_cursor(&view, at);
-    ide_ui_lsp::mouse_moved(&*view, &event);
     ask(
         || {
-            if let Some(view) = main_view() {
+            // Only a settled server moves no more lines away from under the mouse, as a code lens above them does.
+            if let Some(view) = main_view()
+                && let Some(event) = mouse(&view, NSEventType::MouseMoved, twice(&view))
+            {
+                ide_ui_lsp::mouse_moved(&*view, &event);
                 ide_ui_lsp::hover_rest(&*view);
             }
         },

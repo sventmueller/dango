@@ -1,8 +1,7 @@
-- Els temes, les icones de fitxer, els fragments de codi i més llenguatges es poden instal·lar des de la galeria d’extensions de Zed, a la nova pàgina “Extensions” de la configuració. Un tema dona color a tota l’app: finestra, barra lateral, editor i terminal. Un sol tema pot servir per al mode clar i el fosc, o bé una parella canvia amb el macOS.
-- La barra lateral i el contingut poden deixar veure l’escriptori al darrere, cadascun amb el seu propi regulador en passos d’un u per cent.
-- Els 18 llenguatges integrats es configuren sols quan obres un fitxer per primera vegada: servidor de llenguatge, comprovador i formatador. La nova pàgina “Llenguatges” mostra què està a punt i et deixa triar o desactivar cada part. PHP demana abans que n’acceptis la llicència; Go, Ruby i .NET necessiten la seva pròpia cadena d’eines, i Dango indica l’ordre que la instal·la.
-- El codi d’una extensió de llenguatge s’executa en un servei aïllat, només després que ho hagis permès i només en carpetes en què confies.
-- La configuració té pàgines noves per a l’aspecte, l’editor i les dreceres de teclat. Es poden ajustar el tipus de lletra, el cursor, l’historial i la tecla d’opció del terminal, i també quins agents ofereixen les pestanyes noves.
-- Les sol·licituds obertes d’un agent i dels seus subagents es queden fixades sobre el camp d’entrada fins que es responen.
-- Dango ara es distribueix per separat per a Apple Silicon i Intel, amb una baixada més petita per a cadascun. Les actualitzacions trien soles la versió correcta.
-- A l’iPhone, ^C és a la barra de tecles del terminal, i els missatges llargs ja no perden el començament.
+- Tots els textos i símbols segueixen ara la mida de lletra configurada en la mateixa proporció: a la pestanya d'IA, els diàlegs, les barres laterals, les pestanyes, la configuració i els avisos.
+- Cada extensió instal·lada té el seu propi interruptor, i una barra permet afegir-ne o eliminar-ne. Els temes que inclouen s'ofereixen de seguida, i les extensions de què Dango no pot aprofitar res ja no apareixen a la llista.
+- La pàgina de benvinguda d'un projecte ofereix un fitxer nou i una pestanya de navegador, i el menú «+» també inicia una «Ordre de treball».
+- En el mode «Omet els permisos», Dango només pregunta abans d'ordres de Git destructives.
+- Tornar a obrir una sessió d'agent anterior ja no recupera una pestanya tancada mentrestant, i les peticions retornades conserven l'ordre.
+- Un servidor antiquat es reinicia quan acaba la feina, fins i tot després de perdre la connexió, i la còpia d'un espai de treball remot ja no queda en pausa.
+- Una correcció de CI demanada des de l'iPhone comença de seguida al Mac i en el projecte correcte, i els secrets del registre queden ocults.

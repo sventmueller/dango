@@ -1,8 +1,7 @@
-- Les thèmes, les icônes de fichiers, les extraits de code et d’autres langages s’installent depuis la galerie d’extensions de Zed, sur la nouvelle page « Extensions » des réglages. Un thème colore toute l’app : fenêtre, barre latérale, éditeur et terminal. Un même thème peut servir en clair et en sombre, ou une paire change avec macOS.
-- La barre latérale et le contenu peuvent laisser transparaître le bureau, chacun avec son propre curseur de réglage par pas d’un pour cent.
-- Les 18 langages intégrés se configurent d’eux-mêmes à la première ouverture d’un fichier : serveur de langage, vérificateur et outil de formatage. La nouvelle page « Langages » montre ce qui est prêt et vous laisse choisir ou désactiver chaque élément. PHP demande d’abord d’accepter sa licence ; Go, Ruby et .NET ont besoin de leur propre chaîne d’outils, et Dango indique la commande qui l’installe.
-- Le code d’une extension de langage s’exécute dans un service isolé, seulement après votre autorisation et uniquement dans les dossiers auxquels vous faites confiance.
-- Les réglages ont de nouvelles pages pour l’apparence, l’éditeur et les raccourcis clavier. La police, le curseur, l’historique et la touche Option du terminal sont réglables, tout comme les agents que proposent les nouveaux onglets.
-- Les demandes en attente d’un agent et de ses sous-agents restent épinglées au-dessus du champ de saisie jusqu’à ce qu’elles aient reçu une réponse.
-- Dango est désormais proposé séparément pour Apple Silicon et Intel, avec un téléchargement plus petit pour chacun. Les mises à jour choisissent d’elles-mêmes la bonne version.
-- Sur l’iPhone, ^C se trouve dans la barre de touches du terminal, et les longs messages ne perdent plus leur début.
+- Tous les textes et symboles suivent désormais la taille de police réglée, dans la même proportion : dans l’onglet IA, les dialogues, les barres latérales, les onglets, les réglages et les bandeaux.
+- Chaque extension installée a son propre interrupteur, et une barre permet d’ajouter ou de supprimer des extensions. Les thèmes qu’elles apportent sont proposés aussitôt, et les extensions dont Dango ne peut rien utiliser ne sont plus affichées.
+- La page de bienvenue d’un projet propose un nouveau fichier et un onglet de navigateur, et le menu « + » lance aussi un « Ordre de travail ».
+- En mode « Contourner », Dango ne demande confirmation qu’avant les commandes Git destructrices.
+- Rouvrir une ancienne session d’agent ne ramène plus un onglet fermé entre-temps, et les prompts rendus gardent leur ordre.
+- Un serveur obsolète redémarre dès que son travail est terminé, même après une perte de connexion, et la copie d’un espace de travail distant ne reste plus en pause.
+- Une correction de CI demandée sur l’iPhone démarre aussitôt sur le Mac et dans le bon projet, et les secrets du journal sont masqués.
