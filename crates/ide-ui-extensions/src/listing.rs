@@ -213,7 +213,7 @@ pub fn installed(stock: &Stock, updates: &[Update], working: &Working, query: &Q
     let broken = stock
         .broken
         .iter()
-        .filter(|(installed, _)| installed.used != Use::No && query.kind.is_none() && named(installed))
+        .filter(|(installed, _)| installed.used != Use::No && query.kind.is_none() && query.names(installed))
         .map(|(installed, _)| Line {
             id: installed.key.id.clone(),
             title: installed.name.clone(),

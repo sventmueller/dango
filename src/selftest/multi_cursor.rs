@@ -6,7 +6,6 @@
 
 use std::path::PathBuf;
 
-use objc2::rc::Retained;
 use objc2::{MainThreadOnly, sel};
 use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType, NSStandardKeyBindingResponding, NSTextInputClient};
 use objc2_foundation::{NSNotFound, NSPoint, NSRange};
@@ -17,7 +16,6 @@ use super::helpers::{self, utf16_len};
 use super::{check, finish, give_up, snapshot};
 use crate::editor::EditorTextView;
 use crate::util::ns;
-use crate::window::{self, WindowController};
 use ide_ui_editor::probe::folds as edit;
 
 const SCENARIO: &str = "multi-cursor";
@@ -39,10 +37,6 @@ fn wrapped() -> String {
 
 fn root() -> PathBuf {
     helpers::root(PROJECT)
-}
-
-fn controller() -> Option<Retained<WindowController>> {
-    window::for_project(&root())
 }
 
 /// The UTF-16 offset of the first `needle` in `haystack`.

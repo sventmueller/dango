@@ -131,18 +131,17 @@ fn page(root: PathBuf) {
         seen.status.contains(&branch) && counted,
         &seen.status,
     );
-    let mut starts = seen.starts.clone();
-    starts.sort();
-    let mut expected = [
-        t("Neuer AI-Thread"),
+    let expected = [
+        t("Neue Datei"),
         t("Neues Terminal"),
-        t("Schnell öffnen …"),
+        t("Neuer Browser-Tab"),
+        t("Neuer AI-Thread"),
         t("Neuer Auftrag …"),
+        t("Schnell öffnen …"),
     ];
-    expected.sort_unstable();
     check(
-        "the page offers a new agent tab, a terminal, Open Quickly and a new work order",
-        starts == expected,
+        "the page offers what the + menu does, in its order, and Open Quickly last",
+        seen.starts == expected,
         format!("{:?}", seen.starts),
     );
     check(

@@ -262,7 +262,8 @@ pub(crate) fn take_ticks(controller: &WindowController) -> TickReading {
 
 /// The menu of new tabs, filled as when the "+" opens it.
 pub(crate) fn new_tab_menu(controller: &WindowController) -> Retained<objc2_app_kit::NSMenu> {
-    let menu = tabs::new_tab_menu(controller.mtm(), &super::agent_choices::for_window(controller));
+    let choices = super::agent_choices::for_window(controller);
+    let menu = tabs::new_tab_menu(controller.mtm(), &choices, controller.folder().project().is_some());
     tabs::fill_new_tab_menu(controller, &menu);
     menu
 }

@@ -21,17 +21,9 @@ pub(crate) fn file_in(dir: &Path, number: u32) -> PathBuf {
 
 /// The instances whose records are still to go, as `dir` notes; blocks for the disk.
 pub(crate) fn owed(dir: &Path) -> io::Result<Vec<u32>> {
-    let entries = match std::fs::read_dir(dir) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        entries => entries?,
-    };
-    let mut owed = Vec::new();
-    for entry in entries {
-        let name = entry?.file_name();
-        let number = name.to_str().and_then(|name| name.strip_prefix(NOTE)?.parse().ok());
-        owed.extend(number);
-    }
-    Ok(owed)
+    let entries = ide_core::atomic_write::entries(dir)?;
+    let number = |path: &PathBuf| path.file_name()?.to_str()?.strip_prefix(NOTE)?.parse().ok();
+    Ok(entries.iter().filter_map(number).collect())
 }
 
 /// Brings the file up to whether a removal is owed, once the link is open.

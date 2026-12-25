@@ -186,21 +186,21 @@ pub fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> io::Result<Opti
     })
 }
 
+/// The paths of what lies in `dir`; none when there is no such folder yet. Blocks for the disk.
+pub fn entries(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    match fs::read_dir(dir) {
+        Ok(entries) => entries.map(|entry| entry.map(|entry| entry.path())).collect(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error),
+    }
+}
+
 /// The JSON files of a store that keeps one per item in `dir`, without the copies `read_json` kept; none when there is
 /// no such folder yet.
 pub fn json_files(dir: &Path) -> io::Result<Vec<PathBuf>> {
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(error),
-    };
-    entries
-        .map(|entry| entry.map(|entry| entry.path()))
-        .filter(|path| {
-            path.as_ref()
-                .map_or(true, |path| path.extension().is_some_and(|ext| ext == "json"))
-        })
-        .collect()
+    let mut files = entries(dir)?;
+    files.retain(|path| path.extension().is_some_and(|ext| ext == "json"));
+    Ok(files)
 }
 
 /// Writes `bytes` as a new file at `path` in a folder that exists, whole or not at all: an error of kind
