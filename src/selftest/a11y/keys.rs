@@ -386,7 +386,7 @@ pub(crate) fn perform(window: &NSWindow, item: &NSMenuItem) -> bool {
 fn chain_target(window: &NSWindow, action: Sel) -> Option<Retained<AnyObject>> {
     let mut next = window.firstResponder();
     while let Some(responder) = next {
-        if responder.class().responds_to(action) {
+        if ide_ui_common::util::responds(responder.as_ref(), action) {
             let object: &AnyObject = responder.as_ref();
             return Some(object.retain());
         }
@@ -404,7 +404,7 @@ fn chain_target(window: &NSWindow, action: Sel) -> Option<Retained<AnyObject>> {
     others
         .into_iter()
         .flatten()
-        .find(|other| other.class().responds_to(action))
+        .find(|other| ide_ui_common::util::responds(other, action))
 }
 
 /// Whether `target` enables `item`, as AppKit asks it before sending the item's action.

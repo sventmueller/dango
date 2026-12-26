@@ -1,7 +1,7 @@
 use crate::interface_size::{self, Aspect};
 use crate::paint;
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
+use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol, ProtocolObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
     NSAccessibility, NSButton, NSCellImagePosition, NSColor, NSControl, NSEventModifierFlags, NSImage, NSImageScaling,
@@ -18,14 +18,22 @@ fn arguments_of(selector: Sel) -> usize {
     selector.name().to_bytes().iter().filter(|&&byte| byte == b':').count()
 }
 
-/// Whether `target` has a method for `action` that takes one argument, the sender, as AppKit sends it.
+/// Whether `object` answers `action`, itself or through an object it hands the action on to, as a window's controller
+/// does with the commands of its areas; its class alone knows only the first.
+pub fn responds(object: &AnyObject, action: Sel) -> bool {
+    object
+        .downcast_ref::<NSObject>()
+        .is_some_and(|object| object.respondsToSelector(action))
+}
+
+/// Whether `target` answers `action` with one argument, the sender, as AppKit sends it.
 fn answers(target: &AnyObject, action: Sel) -> bool {
-    arguments_of(action) == 1 && target.class().responds_to(action)
+    arguments_of(action) == 1 && responds(target, action)
 }
 
 pub fn set_action(control: &NSControl, target: &AnyObject, action: Sel) {
     assert!(answers(target, action), "the target has no action {action:?}");
-    // SAFETY: The target has a method for the action that takes the sender, checked above; AppKit holds the target as
+    // SAFETY: The target answers the action that takes the sender, checked above; AppKit holds the target as
     // a zeroing weak reference, so one that is gone gets nothing.
     unsafe {
         control.setTarget(Some(target));
@@ -36,7 +44,7 @@ pub fn set_action(control: &NSControl, target: &AnyObject, action: Sel) {
 /// Has a double click on a row of `view` send `action` to `target`, which becomes the target of its click too.
 pub fn set_double_action(view: &NSTableView, target: &AnyObject, action: Sel) {
     assert!(answers(target, action), "the target has no action {action:?}");
-    // SAFETY: The target has a method for the action that takes the sender, checked above; AppKit holds the target as
+    // SAFETY: The target answers the action that takes the sender, checked above; AppKit holds the target as
     // a zeroing weak reference, so one that is gone gets nothing.
     unsafe {
         view.setTarget(Some(target));
@@ -64,7 +72,7 @@ pub fn set_target(item: &NSMenuItem, target: &AnyObject) {
         action.is_some_and(|action| answers(target, action)),
         "the target has no action {action:?}"
     );
-    // SAFETY: The target has a method for the item's action that takes the sender, checked above; AppKit holds the
+    // SAFETY: The target answers the item's action that takes the sender, checked above; AppKit holds the
     // target as a zeroing weak reference.
     unsafe { item.setTarget(Some(target)) };
 }
@@ -384,6 +392,30 @@ pub fn separator(mtm: MainThreadMarker) -> Retained<NSMenuItem> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use objc2::{AnyThread, define_class, msg_send, sel};
+
+    define_class!(
+        // SAFETY: NSObject has no subclassing requirements and `HandsOn` does not implement Drop.
+        #[unsafe(super(NSObject))]
+        #[name = "IDETestHandsOn"]
+        struct HandsOn;
+
+        impl HandsOn {
+            #[unsafe(method(respondsToSelector:))]
+            fn responds_to_selector(&self, selector: Sel) -> bool {
+                selector == sel!(ideHandedOn:)
+            }
+        }
+    );
+
+    #[test]
+    fn a_target_that_hands_an_action_on_answers_it() {
+        // SAFETY: NSObject's initializer, called once on the newly allocated object.
+        let target: Retained<HandsOn> = unsafe { msg_send![HandsOn::alloc(), init] };
+        assert!(answers(&target, sel!(ideHandedOn:)));
+        assert!(!answers(&target, sel!(ideUnknown:)));
+        assert!(!answers(&NSObject::new(), sel!(ideHandedOn:)));
+    }
 
     #[test]
     fn named_keys_become_the_characters_appkit_matches() {

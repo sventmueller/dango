@@ -5,6 +5,7 @@ use std::path::Path;
 
 use ide_ui_common::workspace_host::AsWorkspace;
 use objc2::DefinedClass;
+use objc2_app_kit::NSOutlineView;
 
 use crate::{FileTree, State};
 
@@ -91,6 +92,11 @@ pub fn delete(state: &State, workspace: &(impl AsWorkspace + ?Sized), path: &Pat
     };
     panel.0.delete_confirmed(vec![path.to_path_buf()]);
     true
+}
+
+/// The row of `path` in `outline`, the outline view of a file list or folder tree.
+pub fn row_of(outline: &NSOutlineView, path: &Path) -> Option<isize> {
+    (0..outline.numberOfRows()).find(|row| crate::view::path_at(outline, *row).is_some_and(|shown| shown == path))
 }
 
 pub fn tree_rows(tree: &FileTree) -> isize {

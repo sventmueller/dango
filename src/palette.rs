@@ -160,7 +160,7 @@ fn enabled_target(menu: &NSMenu, item: &NSMenuItem, window: &NSWindow) -> Option
 fn chain_target(window: &NSWindow, action: Sel) -> Option<Retained<AnyObject>> {
     let mut next = window.firstResponder();
     while let Some(responder) = next {
-        if responder.class().responds_to(action) {
+        if ide_ui_common::util::responds(responder.as_ref(), action) {
             let object: &AnyObject = responder.as_ref();
             return Some(object.retain());
         }
@@ -176,7 +176,7 @@ fn chain_target(window: &NSWindow, action: Sel) -> Option<Retained<AnyObject>> {
     ]
     .into_iter()
     .flatten()
-    .find(|other| other.class().responds_to(action))
+    .find(|other| ide_ui_common::util::responds(other, action))
 }
 
 fn encode(window: u32, path: &[usize]) -> Option<usize> {

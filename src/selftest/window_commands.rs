@@ -162,16 +162,6 @@ fn symbols(root: PathBuf) {
     wait_until(|| !panel_with_query("#"), move |_| files_menu(root));
 }
 
-/// The row of `path` in `outline`, whose items are the paths.
-fn row_of(outline: &NSOutlineView, path: &Path) -> Option<isize> {
-    (0..outline.numberOfRows()).find(|row| {
-        outline
-            .itemAtRow(*row)
-            .and_then(|item| ide_ui_common::panel::RowItems::<PathBuf>::key_of(&item))
-            .is_some_and(|item| item == path)
-    })
-}
-
 /// The context menu of `row` as a right click on it opens it, filled by its delegate.
 fn menu_at(outline: &NSOutlineView, row: isize) -> Option<Retained<NSMenu>> {
     let window = outline.window()?;
@@ -236,13 +226,13 @@ fn pasteboard() -> String {
 fn tree_command(c: &WindowController, path: &Path, title: &str) -> Option<Vec<String>> {
     let outline = crate::probe::file_tree_outline(c)?;
     if let Some(parent) = path.parent()
-        && let Some(row) = row_of(&outline, parent)
+        && let Some(row) = ide_ui_files::probe::row_of(&outline, parent)
         && let Some(item) = outline.itemAtRow(row)
     {
         // SAFETY: The item is one the outline's data source handed it, shown in `row`.
         unsafe { outline.expandItem(Some(&item)) };
     }
-    let row = row_of(&outline, path)?;
+    let row = ide_ui_files::probe::row_of(&outline, path)?;
     let menu = menu_at(&outline, row)?;
     let shown = titles(&menu);
     pick(&menu, title).then_some(shown)
@@ -256,11 +246,14 @@ fn several_rows(c: &WindowController, root: &Path) {
     };
     let files = [root.join("src/lib.rs"), root.join("src/main.rs")];
     let rows = NSMutableIndexSet::new();
-    for row in files.iter().filter_map(|file| row_of(&outline, file)) {
+    for row in files
+        .iter()
+        .filter_map(|file| ide_ui_files::probe::row_of(&outline, file))
+    {
         rows.addIndex(row.cast_unsigned());
     }
     outline.selectRowIndexes_byExtendingSelection(&rows, false);
-    let menu = row_of(&outline, &files[1]).and_then(|row| menu_at(&outline, row));
+    let menu = ide_ui_files::probe::row_of(&outline, &files[1]).and_then(|row| menu_at(&outline, row));
     let rename = menu.as_ref().and_then(|menu| {
         let index = menu.indexOfItemWithTitle(&ns("Umbenennen …"));
         menu.itemAtIndex(index).map(|item| item.isEnabled())
@@ -289,7 +282,7 @@ fn files_menu(root: PathBuf) {
         return give_up(NAME, "the folder's window is open");
     };
     if let Some(outline) = crate::probe::file_tree_outline(&c)
-        && let Some(row) = row_of(&outline, &root.join("src"))
+        && let Some(row) = ide_ui_files::probe::row_of(&outline, &root.join("src"))
         && let Some(item) = outline.itemAtRow(row)
     {
         // SAFETY: The item is one the outline's data source handed it, shown in `row`.
@@ -299,7 +292,7 @@ fn files_menu(root: PathBuf) {
     let shown = move || {
         controller(&probe)
             .and_then(|c| crate::probe::file_tree_outline(&c))
-            .is_some_and(|outline| row_of(&outline, &probe.join("src/lib.rs")).is_some())
+            .is_some_and(|outline| ide_ui_files::probe::row_of(&outline, &probe.join("src/lib.rs")).is_some())
     };
     wait_until(shown, move |_| files_menu_shown(root));
 }
@@ -349,7 +342,9 @@ fn files_menu_shown(root: PathBuf) {
                 helpers::no_alert()
                     && controller(&probe)
                         .and_then(|c| crate::probe::file_tree_outline(&c))
-                        .is_some_and(|outline| row_of(&outline, &probe.join("src/other2.rs")).is_some())
+                        .is_some_and(|outline| {
+                            ide_ui_files::probe::row_of(&outline, &probe.join("src/other2.rs")).is_some()
+                        })
             },
             move |_| rename_taken(root, renamed),
         );
@@ -405,7 +400,7 @@ fn tree_click(root: PathBuf) {
     };
     let notes = root.join("notes.md");
     let opened = crate::probe::file_tree_outline(&c).is_some_and(|outline| {
-        let Some(row) = row_of(&outline, &notes) else {
+        let Some(row) = ide_ui_files::probe::row_of(&outline, &notes) else {
             return false;
         };
         menu_at(&outline, row);
