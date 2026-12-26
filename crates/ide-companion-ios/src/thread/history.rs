@@ -2,8 +2,8 @@
 //! had, which spares those above a jump, and keeping the newest line in view.
 
 use std::cell::{Cell, RefCell};
-use std::ops::Range;
 
+use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
@@ -12,7 +12,7 @@ use objc2_foundation::{NSArray, NSIndexPath, NSInteger};
 use objc2_ui_kit::{
     NSIndexPathUIKitAdditions, UIContentUnavailableConfiguration, UIContentUnavailableView, UIControlEvents, UIImage,
     UIRefreshControl, UIScrollViewKeyboardDismissMode, UITableView, UITableViewCellSeparatorStyle,
-    UITableViewRowAnimation, UITableViewScrollPosition, UITableViewStyle,
+    UITableViewRowAnimation, UITableViewScrollPosition, UITableViewStyle, UIView,
 };
 
 use super::ThreadController;
@@ -96,7 +96,7 @@ impl History {
         match change {
             Change::Nothing => return false,
             Change::Reload => self.table.reloadData(),
-            Change::Rows { again, gone, new } => self.edit(&paths(again.into_iter()), gone, new),
+            Change::Rows { again, gone, new } => self.swap(&paths(again.into_iter()), &paths(gone), &paths(new)),
         }
         true
     }
@@ -105,16 +105,34 @@ impl History {
     pub(super) fn toggle(&self, path: &NSIndexPath, rows: Vec<Row>) {
         let Ok(at) = usize::try_from(path.row()) else { return };
         let (gone, new) = self.rows.borrow_mut().toggle(at, rows);
-        self.edit(&NSArray::from_slice(&[path]), gone, new);
-    }
-
-    fn edit(&self, again: &NSArray<NSIndexPath>, gone: Range<usize>, new: Range<usize>) {
         let table = &self.table;
         table.beginUpdates();
-        table.reloadRowsAtIndexPaths_withRowAnimation(again, UITableViewRowAnimation::None);
         table.deleteRowsAtIndexPaths_withRowAnimation(&paths(gone), UITableViewRowAnimation::Fade);
         table.insertRowsAtIndexPaths_withRowAnimation(&paths(new), UITableViewRowAnimation::Fade);
         table.endUpdates();
+        self.swap(&NSArray::from_slice(&[path]), &NSArray::new(), &NSArray::new());
+    }
+
+    /// Builds the rows `again` anew, takes out those `gone` and puts in the `new` ones, all at once: UIKit keeps the old
+    /// cell of a reloaded row over the new one until its update ends, and as cells here have no background both texts
+    /// would show.
+    fn swap(&self, again: &NSArray<NSIndexPath>, gone: &NSArray<NSIndexPath>, new: &NSArray<NSIndexPath>) {
+        let table = &self.table;
+        let old: Vec<_> = (again.iter().chain(gone.iter()))
+            .filter_map(|path| table.cellForRowAtIndexPath(&path))
+            .collect();
+        let update = RcBlock::new(|| {
+            table.beginUpdates();
+            table.reloadRowsAtIndexPaths_withRowAnimation(again, UITableViewRowAnimation::None);
+            table.deleteRowsAtIndexPaths_withRowAnimation(gone, UITableViewRowAnimation::None);
+            table.insertRowsAtIndexPaths_withRowAnimation(new, UITableViewRowAnimation::None);
+            table.endUpdates();
+            table.layoutIfNeeded();
+        });
+        UIView::performWithoutAnimation(&update, table.mtm());
+        for cell in old {
+            cell.setHidden(true);
+        }
     }
 
     /// Builds the row at `path` again, fading.
