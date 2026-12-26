@@ -130,6 +130,10 @@ impl workspace_host::TrustHost for AppHost {
         self.window(window).is_some_and(|c| c.folder().is_trusted())
     }
 
+    fn shows_trusted(&self, window: WorkspaceId) -> bool {
+        self.window(window).is_some_and(|c| c.folder().shows_trusted())
+    }
+
     fn ask_trust_again(&self, window: WorkspaceId) {
         if let Some(c) = self.window(window) {
             c.folder().ask_trust_again();
@@ -437,7 +441,9 @@ impl ide_ui_git::Host for AppHost {
     }
 
     fn show_panel(&self, window: WorkspaceId) {
-        workbench::PanelsHost::activate_panel(self, window, Panel::Git);
+        if let Some(c) = self.window(window) {
+            c.sidebar().reveal_panel(Panel::Git);
+        }
     }
 
     fn set_change_count(&self, window: WorkspaceId, count: usize) {
@@ -679,7 +685,9 @@ impl ide_ui_agent::ViewsHost for AppHost {
     }
 
     fn show_changes(&self, window: WorkspaceId) {
-        <Self as workbench::PanelsHost>::activate_panel(self, window, Panel::Git);
+        if let Some(c) = self.window(window) {
+            c.sidebar().reveal_panel(Panel::Git);
+        }
     }
 
     fn show_agents_panel(&self, window: WorkspaceId, page: &NSView, accessory: &NSView) {

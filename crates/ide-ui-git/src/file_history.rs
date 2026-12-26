@@ -25,7 +25,7 @@ use super::model::{Phase, RowKey};
 use super::panel::{GitPanel, PanelHandle};
 use super::row_actions::has_history;
 use super::text::{Problem, ago, problem};
-use super::work::{self, At, Source};
+use super::work::{At, Source};
 use ide_ui_common::reading::{Ended, Ticket};
 use ide_ui_common::registry::Handle;
 use ide_ui_common::source::TableSource;
@@ -218,6 +218,7 @@ impl HistoryTab {
             controller: panel.ivars().controller,
             panel: Box::new(panel.handle()),
             window_root: panel.root().to_path_buf(),
+            repository: panel.repository(),
             from: asked.from,
             file: asked.file,
             trusted: asked.trusted,
@@ -269,7 +270,8 @@ impl HistoryTab {
             let versions = &ivars.state.borrow().versions;
             (versions.limit(), versions.sought().cloned())
         };
-        let queued = work::local(
+        let queued = access::local(
+            &ivars.repository,
             move || read(&at, (&from, &trusted), &file, start.as_ref(), (limit, sought), known),
             move |result| handle.with(|tab| tab.loaded(&ticket, result)),
         );

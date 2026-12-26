@@ -248,24 +248,25 @@ impl Timeline {
         let ask = self.pacer.borrow_mut().ask(id, every, bring, now);
         match ask {
             pace::Ask::Now => true,
-            pace::Ask::Later(arm) => {
-                if let Some(after) = arm {
-                    self.arm_pacer(after);
+            pace::Ask::Later(timer) => {
+                if let Some(timer) = timer {
+                    self.start_pacer(timer);
                 }
                 false
             }
         }
     }
 
-    fn arm_pacer(&self, after: Duration) {
-        main_after(after, self.table.later(|owner| owner.timeline().paced_due()));
+    fn start_pacer(&self, timer: pace::Timer) {
+        let fired = self.table.later(move |owner| owner.timeline().paced_due(timer.number));
+        main_after(timer.after, fired);
     }
 
-    /// Brings the rows up to date whose time came, with the latest state of their entries.
-    fn paced_due(&self) {
-        let (due, next) = self.pacer.borrow_mut().take_due(Instant::now());
-        if let Some(after) = next {
-            self.arm_pacer(after);
+    /// Brings the rows up to date whose time came as the timer `number` fired, with the latest state of their entries.
+    fn paced_due(&self, number: u64) {
+        let (due, next) = self.pacer.borrow_mut().take_due(number, Instant::now());
+        if let Some(timer) = next {
+            self.start_pacer(timer);
         }
         let (mut refresh, mut build) = (Vec::new(), Vec::new());
         for (id, rebuild) in due {

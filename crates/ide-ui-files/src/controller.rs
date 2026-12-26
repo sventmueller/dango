@@ -77,7 +77,7 @@ impl FileTreeSource {
         self.run(effect);
     }
 
-    /// The folder `path` opens: its entries are read on the disk lane, with a spinner in the folder once that takes
+    /// The folder `path` opens: its entries are read off the main thread, with a spinner in the folder once that takes
     /// `SPINNER_AFTER`; `deep` opens the folders inside as well once they are known.
     pub(crate) fn folder_opens(&self, path: &Path, deep: bool) {
         let ivars = self.ivars();

@@ -3,12 +3,8 @@
 //! or a click inserts the chosen item with its extra edits, such as an import, as one undoable step; a snippet's tab
 //! stops are then visited with Tab.
 
-use std::ops::Range;
-
-use ide_document::Change;
 use ide_lsp::lsp_types::{CompletionContext, CompletionItem, CompletionTriggerKind};
 use ide_lsp::offsets as text;
-use ide_snippets::syntax::Snippet;
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, msg_send, sel};
@@ -20,16 +16,19 @@ use objc2_foundation::{NSIndexSet, NSPoint, NSRect, NSSize};
 
 use crate::LspState;
 use crate::editor::{Editor, state_of};
-use crate::held::completion::{Answer, Completion, CompletionList, ListIvars, Origin, Session};
-use crate::held::marks::follow;
+use crate::held::completion::{Answer, Completion, CompletionList, ListIvars, Origin, is_word};
 use crate::host as editor;
 use crate::servers::{server_by_id, servers_of};
 use crate::snippets;
-use crate::state::ViewState;
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::{activate, label, main_soon, ns};
 use ide_ui_common::{paint, scale, style};
+
+pub(crate) mod stops;
+mod waiting;
+
+use waiting::{any_goes_on, give_up_left, waiting_for};
 
 const WIDTH: f64 = 440.0;
 const ROW: f64 = 20.0;
@@ -51,13 +50,7 @@ fn list(completion: &Completion, mtm: MainThreadMarker) -> Retained<CompletionLi
 /// The list of `completion`, if it is shown for `view`.
 fn open_for(completion: &Completion, view: &dyn Editor) -> Option<Retained<CompletionList>> {
     let list = completion.list.borrow().clone()?;
-    let showing = list.ivars().view.get() == Some(view.serial())
-        && list.ivars().panel.borrow().as_ref().is_some_and(|p| p.isVisible());
-    showing.then_some(list)
-}
-
-fn is_word(c: char) -> bool {
-    c.is_alphanumeric() || c == '_' || c == '$'
+    list.shows_for(view).then_some(list)
 }
 
 /// Where the word before UTF-16 offset `at` starts.
@@ -131,6 +124,7 @@ fn request(state: &LspState, view: &dyn Editor, ask: Ask) -> bool {
     let shared = list(&state.completion, view.mtm());
     let asked = shared.ivars().asked.get() + 1;
     shared.ivars().asked.set(asked);
+    shared.supersede(None);
     shared.ivars().keeps_snippets.set(again);
     if invoked {
         *shared.ivars().selected.borrow_mut() = view.string().substringWithRange(selection).to_string();
@@ -145,8 +139,9 @@ fn request(state: &LspState, view: &dyn Editor, ask: Ask) -> bool {
         },
         trigger_character: trigger,
     };
+    let mut tickets = Vec::new();
     for (origin, server, uri) in servers {
-        let _ = server.completion(&uri, position, Some(context.clone()), move |answer| {
+        let ticket = server.completion(&uri, position, Some(context.clone()), move |answer| {
             let Ok(completions) = answer else { return };
             main_soon(move || {
                 let Some(view) = editor::find_editor(serial) else {
@@ -156,7 +151,9 @@ fn request(state: &LspState, view: &dyn Editor, ask: Ask) -> bool {
                 list(&state_of(&*view).completion, view.mtm()).show_from(&*view, asked, answer);
             });
         });
+        tickets.extend(ticket);
     }
+    shared.wait_at(view, tickets);
     if !invoked {
         return pending;
     }
@@ -171,6 +168,7 @@ fn request(state: &LspState, view: &dyn Editor, ask: Ask) -> bool {
 
 /// The user typed `typed` into `view`: the list filters or closes, a trigger character asks anew.
 pub(crate) fn typed(state: &LspState, view: &dyn Editor, typed: &str) {
+    give_up_left(&state.completion, view);
     if let Some(list) = open_for(&state.completion, view) {
         if typed.chars().all(is_word) || list.goes_on(view, typed) {
             list.refilter();
@@ -206,6 +204,9 @@ pub(crate) fn typed(state: &LspState, view: &dyn Editor, typed: &str) {
 
 /// A command of the keyboard reached `view`; whether the list of `completion` or a snippet took it.
 pub(crate) fn command(completion: &Completion, view: &dyn Editor, command: Sel) -> bool {
+    if let Some(list) = completion.list.borrow().as_ref() {
+        list.ivars().escaped.set(false);
+    }
     if let Some(list) = open_for(completion, view) {
         let step = |by: isize| list.step(by);
         match command {
@@ -224,9 +225,13 @@ pub(crate) fn command(completion: &Completion, view: &dyn Editor, command: Sel) 
         return true;
     }
     if command == sel!(insertTab:) {
-        return next_stop(view);
+        return stops::next(view);
     }
     if command == sel!(cancelOperation:) {
+        if let Some(list) = waiting_for(completion, view) {
+            list.close();
+            list.ivars().escaped.set(true);
+        }
         return view.lsp().borrow_mut().snippet.take().is_some();
     }
     false
@@ -234,6 +239,12 @@ pub(crate) fn command(completion: &Completion, view: &dyn Editor, command: Sel) 
 
 /// After a command the editor ran itself, such as deleting backwards: the list of `completion` follows or closes.
 pub(crate) fn after_command(completion: &Completion, view: &dyn Editor, command: Sel) {
+    let list = completion.list.borrow().clone();
+    if let Some(list) = list.filter(|list| list.ivars().escaped.take()) {
+        list.close();
+        return;
+    }
+    give_up_left(completion, view);
     if let Some(list) = open_for(completion, view)
         && command == sel!(deleteBackward:)
     {
@@ -247,6 +258,8 @@ pub(crate) fn after_command(completion: &Completion, view: &dyn Editor, command:
 
 /// The cursor of `view` settled: the list closes unless typing moved it there, which the list already followed.
 pub(crate) fn moved(completion: &Completion, view: &dyn Editor) {
+    stops::moved(view);
+    give_up_left(completion, view);
     if let Some(list) = open_for(completion, view) {
         let range = view.selectedRange();
         if (range.location, range.length) != list.ivars().followed.get() {
@@ -255,41 +268,11 @@ pub(crate) fn moved(completion: &Completion, view: &dyn Editor) {
     }
 }
 
-/// Closes the list of `completion` if it belongs to `view`.
+/// Closes the list of `completion` if it belongs to `view`, and gives up a request for it.
 pub(crate) fn dismiss_for(completion: &Completion, view: &dyn Editor) {
-    if let Some(list) = open_for(completion, view) {
+    if let Some(list) = open_for(completion, view).or_else(|| waiting_for(completion, view)) {
         list.close();
     }
-}
-
-/// Keeps the tab stops of a snippet on their text while it is edited.
-pub(crate) fn shift(state: &mut ViewState, change: &Change) {
-    if let Some(session) = &mut state.snippet {
-        for place in session.stops.iter_mut().flatten() {
-            follow(place, change);
-        }
-    }
-}
-
-/// Selects the next tab stop of the snippet being filled in; whether there was one.
-fn next_stop(view: &dyn Editor) -> bool {
-    let stop = {
-        let mut state = view.lsp().borrow_mut();
-        let Some(session) = &mut state.snippet else {
-            return false;
-        };
-        if session.stops.is_empty() {
-            state.snippet = None;
-            return false;
-        }
-        let stop = session.stops.remove(0);
-        if session.stops.is_empty() {
-            state.snippet = None;
-        }
-        stop
-    };
-    view.select_places(stop);
-    true
 }
 
 impl CompletionList {
@@ -297,10 +280,15 @@ impl CompletionList {
         editor::find_editor(self.ivars().view.get()?)
     }
 
-    /// Takes a source's `answer` to request `asked`, unless a later request or closing the list replaced it: the first
-    /// answer of a request puts its items in place, later ones join them.
+    fn shows_for(&self, view: &dyn Editor) -> bool {
+        self.ivars().view.get() == Some(view.serial())
+            && self.ivars().panel.borrow().as_ref().is_some_and(|p| p.isVisible())
+    }
+
+    /// Takes a source's `answer` to request `asked`, unless a later request, closing the list or leaving the word
+    /// ended it: the first answer of a request puts its items in place, later ones join them.
     fn show_from(&self, view: &dyn Editor, asked: u64, answer: Answer) {
-        if self.ivars().asked.get() != asked {
+        if self.ivars().asked.get() != asked || !self.fits(view, &answer) {
             return;
         }
         if self.ivars().filled.get() == asked && self.view().is_some() {
@@ -556,10 +544,12 @@ impl CompletionList {
 
     /// Whether `typed`, which is no part of a word, goes on typing the prefix of a snippet in the list.
     fn goes_on(&self, view: &dyn Editor, typed: &str) -> bool {
-        let before = snippets::before(view);
-        let (items, origins) = (self.ivars().items.borrow(), self.ivars().origins.borrow());
-        let mut rows = items.iter().zip(origins.iter());
-        rows.any(|(item, origin)| origin.is_snippet() && snippets::goes_on(&before, typed, &item.label))
+        any_goes_on(
+            view,
+            typed,
+            &self.ivars().items.borrow(),
+            &self.ivars().origins.borrow(),
+        )
     }
 
     /// Asks the server for the details of the selected item, such as the import it needs.
@@ -619,7 +609,7 @@ impl CompletionList {
             if let Some(Origin::Snippet(template)) = origin {
                 let (range, snippet) =
                     snippets::insertion(&*view, &template, &item.label, &self.ivars().selected.borrow());
-                put(&*view, range, &snippet, vec![]);
+                stops::put(&*view, range, &snippet, vec![]);
             } else {
                 insert(&*view, &item, start);
             }
@@ -630,6 +620,7 @@ impl CompletionList {
     pub(crate) fn close(&self) {
         self.hide();
         self.ivars().asked.set(self.ivars().asked.get() + 1);
+        self.supersede(None);
     }
 
     /// Takes the list off the screen while the answers of other servers to its request may still bring it back.
@@ -650,10 +641,6 @@ impl CompletionList {
 fn subsequence(needle: &str, haystack: &str) -> bool {
     let mut letters = haystack.chars();
     needle.chars().all(|c| letters.any(|h| h == c))
-}
-
-fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
 }
 
 /// Where the word that `items` complete at the cursor of `view` starts: as a server says, else as the editor sees it.
@@ -677,44 +664,7 @@ fn insert(view: &dyn Editor, item: &CompletionItem, start: usize) {
         .unwrap_or(start)
         .min(cursor);
     let extra = crate::edits::ranges(view, item.additional_text_edits.as_deref().unwrap_or_default());
-    put(view, main_start..cursor, &insertion.snippet, extra);
-}
-
-/// Puts `snippet` in place of the UTF-16 range `main`, with the edits `extra` elsewhere, as one undoable step, and
-/// selects its first tab stop.
-fn put(view: &dyn Editor, main: Range<usize>, snippet: &Snippet, extra: Vec<(Range<usize>, String)>) {
-    let mut edits = vec![(main.clone(), snippet.text.clone())];
-    let shift: isize = extra
-        .iter()
-        .filter(|(range, _)| range.end <= main.start)
-        .map(|(range, text)| isize::try_from(utf16_len(text)).unwrap_or(0) - isize::try_from(range.len()).unwrap_or(0))
-        .sum();
-    edits.extend(
-        extra
-            .into_iter()
-            .filter(|(range, _)| range.end <= main.start || range.start >= main.end),
-    );
-    crate::edits::apply_text_edits(view, edits);
-    let base = main.start.saturating_add_signed(shift);
-    let base = u32::try_from(base).unwrap_or(u32::MAX);
-    let place = |at: u32| usize::try_from(base.saturating_add(at)).unwrap_or(0);
-    let mut stops: Vec<Vec<Range<usize>>> = snippet
-        .tabstops
-        .iter()
-        .filter(|stop| !stop.spans.is_empty())
-        .map(|stop| {
-            stop.spans
-                .iter()
-                .map(|span| place(span.start)..place(span.end))
-                .collect()
-        })
-        .collect();
-    if stops.is_empty() {
-        return;
-    }
-    let first = stops.remove(0);
-    view.select_places(first);
-    view.lsp().borrow_mut().snippet = (!stops.is_empty()).then_some(Session { stops });
+    stops::put(view, main_start..cursor, &insertion.snippet, extra);
 }
 
 fn row_view(mtm: MainThreadMarker, item: &CompletionItem) -> Retained<NSView> {

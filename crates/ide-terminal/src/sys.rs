@@ -62,6 +62,22 @@ pub(crate) fn wait_readable(file: &std::fs::File, milliseconds: i32) -> bool {
     }
 }
 
+/// Waits until `file` can be read or is hung up; false once `wake` can be read or its other end is closed.
+pub(crate) fn wait_readable_unless(file: &File, wake: &io::PipeReader) -> bool {
+    let mut wanted = [PollFd::new(file, PollFlags::IN), PollFd::new(wake, PollFlags::IN)];
+    loop {
+        match rustix::event::poll(&mut wanted, None) {
+            Ok(_) => {
+                let [_, wake] = &wanted;
+                return wake.revents().is_empty();
+            }
+            Err(rustix::io::Errno::INTR) => {}
+            // The read that follows meets what is wrong with the file.
+            Err(_) => return true,
+        }
+    }
+}
+
 /// Whether the terminal whose master side is `master` reads a line without echoing it, as `sudo`, `ssh` and `read -s`
 /// switch it to for a password.
 pub(crate) fn reads_hidden_line(master: &File) -> bool {

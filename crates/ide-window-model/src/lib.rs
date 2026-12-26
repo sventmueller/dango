@@ -3,8 +3,9 @@
 //! (`history`), which tabs are open, where a new one goes and what it is called (`open`, `placing`, `order`,
 //! `titles`), what closing one or its window does and would lose (`closing`), where a closed one comes back (`closed`),
 //! what the Problems panel lists (`problems`), when the window asks for trust and what the disk says of it (`question`,
-//! `trust`), what the terminals' programs ask (`terminals`), and the calls of the terminal command that wait for tabs
-//! (`calls`). The ids of tabs and the frames of windows are the app's.
+//! `trust`), what the terminals' programs ask (`terminals`), what a click on the Dock icon brings back (`reopen`), and
+//! the calls of the terminal command that wait for tabs (`calls`). The ids of tabs and the frames of windows are the
+//! app's.
 
 #![forbid(unsafe_code)]
 
@@ -20,6 +21,7 @@ pub mod placing;
 pub mod problems;
 pub mod question;
 pub mod record;
+pub mod reopen;
 pub mod restore;
 pub mod stored;
 pub mod terminals;

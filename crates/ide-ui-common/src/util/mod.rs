@@ -27,7 +27,7 @@ pub use layout::{
 pub use modal::{later_in_modal_too, main_in_modal_too};
 pub use own_symbol::{FACTORY_SYMBOL, GIT_SYMBOL, is_own_symbol, own_symbol_in};
 pub use thread::{Joined, spawn, spawn_joined, spawn_with};
-pub use undo::undo_step;
+pub use undo::{forget_undo, undo_step};
 
 /// Whether `window` can show its contents. AppKit counts the tabs behind the selected tab as visible.
 pub fn window_in_front(window: &objc2_app_kit::NSWindow) -> bool {

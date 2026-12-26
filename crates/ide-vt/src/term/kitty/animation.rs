@@ -38,7 +38,7 @@ impl Terminal {
 
     /// Moves the animations that show and whose next frame is due by `now` on; whether one of them changed.
     pub fn animate(&mut self, now: Instant) -> bool {
-        let objects = self.ratty.animates(&self.grid, self.modes.screen());
+        let objects = self.ratty.animate(&self.grid, self.modes.screen(), now);
         let due = |image: &Image| {
             image
                 .animation

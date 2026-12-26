@@ -6,8 +6,9 @@
 //! through.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use ide_core::stamp::Stamp;
 use ide_git_files as git_files;
 
 /// Bytes of the fixed fields before an entry's object id: times, device, inode, mode, ids and size.
@@ -18,14 +19,26 @@ const LISTING: &str = "listing the files git tracks";
 const GITLINK: u32 = 0o160000;
 const DIRECTORY: u32 = 0o040000;
 
+/// Which index a project has and how it was last written. git replaces the file each time it writes it, so an equal
+/// version lists the same files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Version {
+    index: PathBuf,
+    stamp: Stamp,
+}
+
+/// The version of the index of the project at `root`, asked before its files are read so that a write in between is
+/// not missed; `None` where there is no index or it cannot be found.
+pub(crate) fn version(root: &Path) -> Option<Version> {
+    let index = repository(root)?.git_dir.join("index");
+    let stamp = Stamp::of(&index)?;
+    Some(Version { index, stamp })
+}
+
 /// The files git tracks below `root`, relative to it with `/` between folders; empty outside a repository or for an
 /// index this cannot read.
 pub(crate) fn files(root: &Path) -> Vec<String> {
-    let repository = git_files::find(root).unwrap_or_else(|error| {
-        ide_core::diag::report(LISTING, format!("{}: {error}", root.display()));
-        None
-    });
-    let Some(repository) = repository else {
+    let Some(repository) = repository(root) else {
         return Vec::new();
     };
     let Ok(prefix) = root.strip_prefix(&repository.root) else {
@@ -50,6 +63,14 @@ pub(crate) fn files(root: &Path) -> Vec<String> {
         .into_iter()
         .filter_map(|path| path.strip_prefix(&prefix).map(str::to_string))
         .collect()
+}
+
+/// The repository `root` lies in, `None` also where looking for it failed, which is reported.
+fn repository(root: &Path) -> Option<git_files::Found> {
+    git_files::find(root).unwrap_or_else(|error| {
+        ide_core::diag::report(LISTING, format!("{}: {error}", root.display()));
+        None
+    })
 }
 
 /// The length of an object id in the repository whose shared git folder is `common`: 32 bytes for SHA-256, else 20.

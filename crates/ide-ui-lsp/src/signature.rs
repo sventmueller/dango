@@ -80,6 +80,7 @@ fn build(mtm: MainThreadMarker) -> Help {
         shown: RefCell::new(None),
         active: Cell::new(0),
         asked: Cell::new(0),
+        ticket: RefCell::new(None),
         about: Cell::new((Revision::new(u64::MAX), usize::MAX)),
         announced: RefCell::new(String::new()),
     }
@@ -207,9 +208,10 @@ fn request(state: &LspState, view: &dyn Editor, context: SignatureHelpContext) {
     let shared = help(&state.signature_help, view.mtm());
     let asked = shared.asked.get() + 1;
     shared.asked.set(asked);
+    cancel(&shared);
     shared.about.set((revision, cursor));
     let serial = view.lsp().borrow().serial;
-    let _ = server.signature_help(&uri, position, Some(context), move |answer| {
+    let ticket = server.signature_help(&uri, position, Some(context), move |answer| {
         main_soon(move || {
             let (Some(view), Some(mtm)) = (editor::find_editor(serial), MainThreadMarker::new()) else {
                 return;
@@ -242,6 +244,14 @@ fn request(state: &LspState, view: &dyn Editor, context: SignatureHelpContext) {
             }
         });
     });
+    *shared.ticket.borrow_mut() = ticket.ok();
+}
+
+fn cancel(help: &Help) {
+    let ticket = help.ticket.borrow_mut().take();
+    if let Some(ticket) = ticket {
+        ticket.cancel();
+    }
 }
 
 /// A command of the keyboard reached `view`; whether the window of `shown` took it: ↑ and ↓ between overloads, Esc to
@@ -287,6 +297,7 @@ fn close(help: &Help) {
     }
     help.panel.orderOut(None);
     help.asked.set(help.asked.get() + 1);
+    cancel(help);
     help.shown.borrow_mut().take();
     help.announced.borrow_mut().clear();
 }

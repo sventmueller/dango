@@ -22,6 +22,12 @@ pub(super) fn single(text: &str) -> Option<char> {
     }
 }
 
+/// Whether ⌥ and a key typed a letter of a Latin alphabet, such as the ż of a Polish layout, rather than one of the
+/// signs the US and German layouts have there, which are free for shortcuts; ı, œ and Œ are among those signs.
+pub(super) fn types_a_letter(typed: &str) -> bool {
+    single(typed).is_some_and(|c| matches!(c, '\u{100}'..='\u{17f}') && !matches!(c, 'ı' | 'œ' | 'Œ'))
+}
+
 /// The line, from 0, that the user's `input` names in a text of `count` lines, kept within the text.
 pub(super) fn line_to_go(input: &str, count: usize) -> Option<usize> {
     let line = input.trim().parse::<usize>().ok()?;
@@ -69,6 +75,20 @@ mod tests {
         assert_eq!(single("é"), Some('é'));
         assert_eq!(single("()"), None);
         assert_eq!(single(""), None);
+    }
+
+    #[test]
+    fn option_types_the_letters_of_other_alphabets() {
+        for letter in ["ż", "Ż", "ź", "ł", "ą", "ž", "ő", "ş"] {
+            assert!(types_a_letter(letter), "{letter}");
+        }
+    }
+
+    #[test]
+    fn option_keeps_its_shortcuts_where_a_layout_has_signs() {
+        for sign in ["Ω", "ƒ", "å", "Ï", "ı", "œ", "Œ", "\u{1b}", "\u{f700}", "", "żż"] {
+            assert!(!types_a_letter(sign), "{sign:?}");
+        }
     }
 
     #[test]

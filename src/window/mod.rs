@@ -53,6 +53,7 @@ mod validate;
 mod welcome;
 pub(crate) mod workspaces;
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use objc2::rc::Retained;
@@ -94,6 +95,8 @@ pub(crate) struct Ivars {
     context: Rc<AppContext>,
     /// The window's id among the open ones, which answers from other threads carry.
     id: WindowId,
+    /// When the window took the keyboard last, as `AppContext::next_use` counts; 0 before it first did.
+    used: Cell<u64>,
     folder: folder::State,
     sidebar: sidebar::State,
     inspector: inspector::State,
@@ -132,6 +135,7 @@ define_class!(
         #[unsafe(method(windowDidBecomeKey:))]
         fn did_become_key(&self, notification: &NSNotification) {
             guarded((), || {
+                self.ivars().used.set(self.context().next_use());
                 if let Some(tab) = self.tabs().of_notification(notification) {
                     self.tabs().make_current(&tab);
                     tab.clear_above_sidebar(true);

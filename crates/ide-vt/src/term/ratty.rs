@@ -33,17 +33,21 @@ pub(crate) struct Ratty {
     cameras: Cameras,
     /// When the session started, from which animations count their time.
     epoch: Instant,
+    /// When animated objects next move; past where none moved for a while, so that one coming into view moves at once.
+    due: Instant,
     next_key: u64,
 }
 
 impl Default for Ratty {
     fn default() -> Ratty {
+        let now = Instant::now();
         Ratty {
             models: HashMap::new(),
             loads: Loads::default(),
             objects: HashMap::new(),
             cameras: Cameras::default(),
-            epoch: Instant::now(),
+            epoch: now,
+            due: now,
             next_key: 0,
         }
     }
@@ -276,11 +280,20 @@ impl Ratty {
 
     /// When an animated object on `screen`, the one `grid` holds, next needs a frame.
     pub(super) fn next_frame(&self, grid: &Grid, screen: Screen) -> Option<Instant> {
-        self.animates(grid, screen).then(|| Instant::now() + FRAME)
+        self.animates(grid, screen).then_some(self.due)
     }
 
-    /// Whether an animated object on `screen` shows in the view of `grid`, so a new frame is due.
-    pub(super) fn animates(&self, grid: &Grid, screen: Screen) -> bool {
+    /// Moves the animated objects on that show, where that is due by `now`; whether any did.
+    pub(super) fn animate(&mut self, grid: &Grid, screen: Screen, now: Instant) -> bool {
+        let moves = self.due <= now && self.animates(grid, screen);
+        if moves {
+            self.due = now + FRAME;
+        }
+        moves
+    }
+
+    /// Whether an animated object on `screen` shows in the view of `grid`.
+    fn animates(&self, grid: &Grid, screen: Screen) -> bool {
         let animated: Vec<u64> = self
             .objects
             .values()

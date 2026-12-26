@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use block2::{Block, IntoBlock, RcBlock};
 use objc2::encode::{EncodeArgument, EncodeArguments, EncodeReturn};
-use objc2::rc::Retained;
+use objc2::rc::{Retained, autoreleasepool};
 use objc2_cloud_kit::{
     CKAccountStatus, CKContainer, CKDatabase, CKDatabaseOperation, CKErrorDomain, CKErrorRetryAfterKey, CKOperation,
     CKOperationConfiguration, CKPartialErrorsByItemIDKey, CKRecordID, CKSubscription,
@@ -178,7 +178,7 @@ impl Shared {
 
     fn start(&self, request: Held) {
         match &self.target {
-            Target::CloudKit { database, .. } => request.start(database),
+            Target::CloudKit { database, .. } => autoreleasepool(|_| request.start(database)),
             #[cfg(test)]
             Target::Kept(kept) => kept.lock().unwrap_or_else(PoisonError::into_inner).push(request),
         }

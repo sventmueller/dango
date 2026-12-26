@@ -118,7 +118,7 @@ pub(crate) fn install(mtm: MainThreadMarker) {
         .map_or_else(|| ide_product::BUNDLE_ID.to_string(), |id| id.to_string());
     let started = crate::util::spawn("install-command", move || {
         let outcome = write_command(&target(), &bundle_id);
-        crate::util::main_soon(move || {
+        crate::util::main_on_run_loop(move || {
             if let Some(mtm) = ide_core::main_thread::marker() {
                 tell(mtm, outcome);
             }

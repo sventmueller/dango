@@ -96,3 +96,16 @@ pub(crate) fn ignore_file_matcher(root: &Path) -> IncrementalIgnore {
 pub(crate) fn in_git_dir(relative: &Path) -> bool {
     relative.components().any(|c| c.as_os_str() == GIT_DIR)
 }
+
+/// Whether `relative` lies in the folder git's file system monitor keeps in a git folder. It writes a file there for
+/// each `git status` it answers, so a status that followed it would never come to rest.
+pub(crate) fn in_monitor_dir(relative: &Path) -> bool {
+    let mut parts = relative
+        .components()
+        .map(|part| part.as_os_str())
+        .skip_while(|part| *part != GIT_DIR)
+        .skip(1)
+        // A branch may carry the folder's name.
+        .take_while(|part| *part != "refs" && *part != "logs");
+    parts.any(|part| part == "fsmonitor--daemon") && parts.next().is_some()
+}

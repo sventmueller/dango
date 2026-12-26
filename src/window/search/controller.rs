@@ -253,6 +253,10 @@ impl SearchPanel {
             Taken::Added(added) if self.ivars().synced.get() && self.visible() => self.add(&added),
             Taken::Added(_) | Taken::Replaced => self.show(),
         }
+        let follow_up = self.model().follow_up();
+        if let Some(refresh) = follow_up {
+            self.refresh(refresh);
+        }
     }
 
     /// Puts the groups at `added` into the outline, which holds every other group already, and opens those the user

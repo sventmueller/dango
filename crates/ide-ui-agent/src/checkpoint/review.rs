@@ -384,9 +384,7 @@ fn failed(tab: &AgentTab, title: &str, text: &str) {
     let alert = Alert::new(tab.mtm, title).informative(text);
     match tab.views.window() {
         Some(window) => alert.sheet(&window, |_| {}),
-        None => {
-            alert.run_modal();
-        }
+        None => alert.run_later(|_| {}),
     }
 }
 

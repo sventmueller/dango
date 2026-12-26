@@ -249,6 +249,12 @@ impl Folder<'_> {
             .is_some_and(|root| crate::trust::is_trusted(self.controller.context(), &root))
     }
 
+    /// [`Folder::is_trusted`] for what only shows it, without waiting for the disk again.
+    pub(crate) fn shows_trusted(&self) -> bool {
+        self.project_root()
+            .is_some_and(|root| crate::trust::shows_trusted(self.controller.context(), &root))
+    }
+
     pub(crate) fn project(&self) -> Option<PathBuf> {
         self.state.project.borrow().clone()
     }

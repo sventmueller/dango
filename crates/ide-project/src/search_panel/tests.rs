@@ -300,6 +300,57 @@ fn a_search_again_replaces_the_matches_only_when_it_ends() {
     assert_eq!(model.files(), [PathBuf::from("/p/b.rs")]);
 }
 
+/// A search for "a" whose thread is at work, asked to search again twice meanwhile.
+fn changed_while_running(model: &mut Model) -> (u64, Cancel) {
+    let generation = searching(model, "a");
+    let cancel = Cancel::new();
+    model.spawned(cancel.clone(), true);
+    for _ in 0..2 {
+        let refresh = model.refresh_soon().expect("a search is on show");
+        assert_eq!(model.refresh(refresh, &query("a")), None);
+    }
+    (generation, cancel)
+}
+
+#[test]
+fn changes_during_a_search_let_it_end_and_are_followed_by_one_more() {
+    let mut model = Model::new("/p".into());
+    let (generation, cancel) = changed_while_running(&mut model);
+    assert!(!cancel.is_cancelled());
+    let batch = vec![found("/p/a.rs", &[(1, 1)])];
+    assert_eq!(model.take(generation, batch, None), Taken::Added(vec![0]));
+    assert_eq!(model.follow_up(), None, "it still runs");
+    assert_eq!(model.take(generation, vec![], done(false)), Taken::Added(vec![]));
+    let refresh = model.follow_up().expect("the files changed meanwhile");
+    assert_eq!(model.follow_up(), None);
+    let again = model.refresh(refresh, &query("a")).expect("nothing runs");
+    model.spawned(Cancel::new(), false);
+    assert_eq!(model.take(again, vec![], done(false)), Taken::Replaced);
+    assert_eq!(model.follow_up(), None, "nothing changed since");
+}
+
+#[test]
+fn a_search_stopped_suspended_or_replaced_is_not_followed_by_another() {
+    let mut model = Model::new("/p".into());
+    let (generation, _) = changed_while_running(&mut model);
+    model.stop();
+    model.take(generation, vec![], done(false));
+    assert_eq!(model.follow_up(), None);
+
+    let mut model = Model::new("/p".into());
+    changed_while_running(&mut model);
+    assert!(model.suspend().is_some(), "coming into view searches again");
+    assert_eq!(model.follow_up(), None);
+
+    let mut model = Model::new("/p".into());
+    let (old, _) = changed_while_running(&mut model);
+    let new = searching(&mut model, "b");
+    model.spawned(Cancel::new(), true);
+    assert_eq!(model.take(old, vec![], done(false)), Taken::Nothing);
+    model.take(new, vec![], done(false));
+    assert_eq!(model.follow_up(), None);
+}
+
 #[test]
 fn suspending_a_search_cancels_it_and_drops_batches_still_in_flight() {
     let mut model = Model::new("/p".into());

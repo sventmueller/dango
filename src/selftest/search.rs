@@ -1,8 +1,8 @@
 //! The `search` scenario: the files panel's header creates a file and a folder in the selected folder and folds every
-//! folder; ⌘⇧F focuses the field of the search panel; a query lists its matches grouped per file, follows the case,
-//! whole-word and regex options and the file filters, opens a match with its text selected, follows unsaved text in
-//! that editor and a file written on disk; replacing works on one line of a closed file, on an open file as one undo
-//! step and, after a question, on everything; Esc empties the field.
+//! folder; ⌘⇧F brings back a folded sidebar and focuses the field of the search panel; a query lists its matches
+//! grouped per file, follows the case, whole-word and regex options and the file filters, opens a match with its text
+//! selected, follows unsaved text in that editor and a file written on disk; replacing works on one line of a closed
+//! file, on an open file as one undo step and, after a question, on everything; Esc empties the field.
 
 use std::path::{Path, PathBuf};
 
@@ -36,13 +36,37 @@ pub(crate) fn run() {
     });
 }
 
-/// After the files header: ⌘⇧F, then the first query.
+/// After the files header: the sidebar folds away.
 fn searching(root: PathBuf) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
     controller.sidebar().activate_panel(Panel::Agents);
+    crate::probe::toggle_sidebar(&controller);
+    let probe = root.clone();
+    wait_until(
+        move || window_of(&probe).is_some_and(|c| crate::probe::sidebar_folded(&c)),
+        move |folded| searching_from_folded(root, folded),
+    );
+}
+
+/// ⌘⇧F while the sidebar is folded away, then the first query.
+fn searching_from_folded(root: PathBuf, folded: bool) {
+    let Some(controller) = window_of(&root) else {
+        return give_up(SCENARIO, "the folder's window is open");
+    };
+    controller.sidebar().activate_panel(Panel::Files);
+    check(
+        "a panel the program opens leaves a folded sidebar folded",
+        folded && crate::probe::sidebar_folded(&controller),
+        format!("folded before {folded}"),
+    );
     controller.folder().show_search();
+    check(
+        "⌘⇧F brings back a sidebar folded away",
+        !crate::probe::sidebar_folded(&controller),
+        "",
+    );
     let seen = crate::probe::search_panel(&controller).map(|p| search::seen(&p));
     let inspected = crate::probe::inspect(&controller);
     check(

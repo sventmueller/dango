@@ -19,7 +19,7 @@ use splat_i18n::{t, tf};
 
 use super::WindowController;
 use crate::util::{
-    activate, auto_layout, constant, fixed_size, guarded, label, main_soon, ns, pin_sides, set_action,
+    activate, auto_layout, constant, fixed_size, guarded, label, main_after, main_soon, ns, pin_sides, set_action,
     set_double_action,
 };
 use ide_ui_common::source::{TableRows, TableSource};
@@ -27,12 +27,13 @@ use ide_ui_common::ui_size::{self, scaled};
 use ide_ui_common::{paint, scale};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+mod turns;
 
 const WIDTH: f64 = 620.0;
 const HEIGHT: f64 = 380.0;
 const RESULTS: usize = 60;
 /// How often a symbol search that found nothing asks again while a server still indexes.
-const RETRY: f64 = 1.0;
+const RETRY: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// What the list shows.
 enum Rows {
@@ -77,8 +78,7 @@ pub(crate) struct QuickIvars {
     panel: RefCell<Option<Retained<NSPanel>>>,
     field: RefCell<Option<Retained<NSSearchField>>>,
     table: RefCell<Option<Retained<NSTableView>>>,
-    /// Counts queries, so a late answer to an older one is dropped.
-    asked: std::cell::Cell<u64>,
+    turns: turns::Turns,
     prewarm: ide_project::prewarm::Prewarm,
     /// From the query typed last until its results show.
     searching: RefCell<Option<ide_core::signpost::Interval>>,
@@ -102,7 +102,7 @@ define_class!(
 
         #[unsafe(method(controlTextDidChange:))]
         fn text_changed(&self, _notification: &NSNotification) {
-            guarded((), || self.ask());
+            guarded((), || self.edited());
         }
     }
 
@@ -122,11 +122,6 @@ define_class!(
         fn open_hit(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.open_selected());
         }
-
-        #[unsafe(method(ideQuickOpenRetry))]
-        fn retry(&self) {
-            guarded((), || self.ask());
-        }
     }
 );
 
@@ -141,7 +136,7 @@ impl QuickOpenPanel {
             panel: RefCell::new(None),
             field: RefCell::new(None),
             table: RefCell::new(None),
-            asked: std::cell::Cell::new(0),
+            turns: turns::Turns::default(),
             prewarm: ide_project::prewarm::Prewarm::default(),
             searching: RefCell::new(None),
         };
@@ -187,7 +182,7 @@ impl QuickOpenPanel {
                 editor.setSelectedRange(NSRange::new(query.encode_utf16().count(), 0));
             }
         }
-        self.ask();
+        self.edited();
     }
 
     fn build(&self, mtm: MainThreadMarker) {
@@ -269,6 +264,12 @@ impl QuickOpenPanel {
         *self.ivars().table.borrow_mut() = Some(table);
     }
 
+    /// The field holds another query.
+    fn edited(&self) {
+        self.ivars().turns.forget();
+        self.ask();
+    }
+
     fn ask(&self) {
         let query = self
             .ivars()
@@ -280,8 +281,7 @@ impl QuickOpenPanel {
         let Some(controller) = self.ivars().controller.load() else {
             return;
         };
-        let asked = self.ivars().asked.get() + 1;
-        self.ivars().asked.set(asked);
+        let asked = self.ivars().turns.ask();
         *self.ivars().searching.borrow_mut() = ide_core::signpost::begin(ide_core::signpost::name!("quick-open"));
         let root = self.ivars().root.clone();
         let symbols = symbol_query(&query).map(str::to_string);
@@ -314,7 +314,7 @@ impl QuickOpenPanel {
 
     /// Shows `hits`, the answer to query number `asked`, unless a newer one was sent since.
     pub(crate) fn answered(&self, asked: u64, hits: Vec<Hit>) {
-        if asked != self.ivars().asked.get() {
+        if !self.ivars().turns.is_current(asked) {
             return;
         }
         let query = self
@@ -325,9 +325,36 @@ impl QuickOpenPanel {
             .map(|f| f.stringValue().to_string())
             .unwrap_or_default();
         let status = (hits.is_empty() && !query.trim().is_empty()).then(|| t("Keine Dateien gefunden"));
-        *self.ivars().hits.borrow_mut() = Rows::Files(hits);
+        self.show_answer(Rows::Files(hits), status);
+    }
+
+    /// Shows `rows`, the answer to the query sent last, or `status`; a Return that waited for them opens the first.
+    fn show_answer(&self, rows: Rows, status: Option<&str>) {
+        let any = rows.len() > 0;
+        *self.ivars().hits.borrow_mut() = rows;
         self.set_status(status);
         self.reload();
+        if self.ivars().turns.answered(any) {
+            self.open_selected();
+        }
+    }
+
+    /// Asks again shortly, unless the user typed on or closed the panel by then.
+    fn ask_again(&self, asked: u64) {
+        let Some(controller) = self.ivars().controller.load() else {
+            return;
+        };
+        let (back, window) = (controller.context().back(), controller.id());
+        main_after(RETRY, move || {
+            back.with(|cx| {
+                let controller = cx.windows().get(window.get());
+                if let Some(panel) = controller.and_then(|controller| controller.folder().quick_open_panel())
+                    && panel.ivars().turns.is_current(asked)
+                {
+                    panel.ask();
+                }
+            });
+        });
     }
 
     /// Names what the panel searches, in the label above the field, the field's placeholder and the list.
@@ -356,7 +383,7 @@ impl QuickOpenPanel {
     /// Shows the symbols found for query number `asked`; while nothing is found and a server still indexes, the list
     /// says so and asks again shortly.
     fn symbols_answered(&self, asked: u64, answer: ide_ui_lsp::SymbolAnswer) {
-        if asked != self.ivars().asked.get() {
+        if !self.ivars().turns.is_current(asked) {
             return;
         }
         let query = self
@@ -378,22 +405,9 @@ impl QuickOpenPanel {
         };
         let open = self.ivars().panel.borrow().as_ref().is_some_and(|p| p.isVisible());
         if answer.indexing && answer.symbols.is_empty() && typed && open {
-            use objc2_foundation::NSObjectNSDelayedPerforming;
-            let object: &NSObject = self;
-            // SAFETY: A selector without arguments that this class answers; the run loop retains the target until
-            // the call.
-            unsafe {
-                NSObject::cancelPreviousPerformRequestsWithTarget_selector_object(
-                    object,
-                    sel!(ideQuickOpenRetry),
-                    None,
-                );
-                object.performSelector_withObject_afterDelay(sel!(ideQuickOpenRetry), None, RETRY);
-            }
+            self.ask_again(asked);
         }
-        *self.ivars().hits.borrow_mut() = Rows::Symbols(answer.symbols);
-        self.set_status(status);
-        self.reload();
+        self.show_answer(Rows::Symbols(answer.symbols), status);
     }
 
     fn set_status(&self, text: Option<&str>) {
@@ -433,11 +447,15 @@ impl QuickOpenPanel {
             }
         };
         if command == sel!(moveDown:) {
+            self.ivars().turns.forget();
             select(selected + 1);
         } else if command == sel!(moveUp:) {
+            self.ivars().turns.forget();
             select(selected - 1);
         } else if command == sel!(insertNewline:) {
-            self.open_selected();
+            if self.ivars().turns.returned() {
+                self.open_selected();
+            }
         } else if command == sel!(cancelOperation:) {
             self.close();
         } else {
@@ -486,6 +504,7 @@ impl QuickOpenPanel {
     }
 
     pub(super) fn close(&self) {
+        self.ivars().turns.end();
         if let Some(panel) = self.ivars().panel.borrow().as_ref() {
             if let Some(parent) = panel.parentWindow() {
                 parent.removeChildWindow(panel);

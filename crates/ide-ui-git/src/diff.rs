@@ -24,7 +24,7 @@ use super::inline::{self, Inline};
 use super::lines;
 use super::sheets;
 use super::text::{Problem, problem};
-use super::work::{self, At, Source};
+use super::work::{At, Source};
 use super::{access, files};
 use crate::State;
 use ide_ui_common::reading::Ticket;
@@ -71,11 +71,11 @@ pub(crate) fn follow_trees(
     }
 }
 
-/// Reads the diffs of the tabs of the workspace whose base path is `window_root` again.
+/// Has the diffs of the tabs of the workspace whose base path is `window_root` follow a change in the repository.
 pub(crate) fn refresh_for(state: &State, window_root: &Path) {
     for tab in state.shared.diff_tabs.live() {
         if tab.ivars().window_root == window_root {
-            tab.reload();
+            tab.refresh();
         }
     }
 }
@@ -308,6 +308,13 @@ impl DiffTab {
         let _ = ivars.ui.set(ui);
         let _ = ivars.watches.set(lines::watch(mtm, &tab, crate::host::diff_font_size));
         tabs.insert(ivars.handle.id(), Weak::from(&*tab));
+        let weak = Weak::from(&*tab);
+        let came = move || {
+            if let Some(tab) = weak.load() {
+                tab.catch_up();
+            }
+        };
+        ide_ui_common::panel::watch_view(&tab, came, None);
         tab
     }
 
@@ -384,6 +391,33 @@ impl DiffTab {
         matches!(self.ivars().commit, Some(Fixed::Version(_)))
     }
 
+    /// The repository changed: a diff that can have changed with it is read again, out of view once it shows.
+    fn refresh(&self) {
+        let ivars = self.ivars();
+        let source = self.at().source(&ivars.repo_root);
+        let settled = matches!(
+            &ivars.commit,
+            Some(Fixed::Commit(_) | Fixed::Stash(..) | Fixed::Version(_))
+        );
+        // A window behind others in its tab group counts as in view, as no view hears of its coming to the front.
+        let shows = !ide_ui_common::panel::out_of_view(self);
+        let asked = self.version();
+        if ivars
+            .state
+            .borrow_mut()
+            .changed(settled, asked.as_ref(), &source, shows)
+        {
+            self.reload();
+        }
+    }
+
+    /// The tab came into view: a change it missed meanwhile is read.
+    fn catch_up(&self) {
+        if self.ivars().state.borrow().is_stale() {
+            self.reload();
+        }
+    }
+
     /// Reads the diff again, or once more after the read that runs; nothing before a version is chosen.
     pub(crate) fn reload(&self) {
         let ivars = self.ivars();
@@ -398,7 +432,8 @@ impl DiffTab {
         let (root, path, staged) = (ivars.repo_root.clone(), ivars.path.clone(), ivars.staged);
         let handle = ivars.handle.clone();
         let commit = ivars.commit.clone();
-        let queued = work::local(
+        let queued = access::local(
+            &ivars.repo_root,
             move || {
                 let diff = match commit {
                     Some(Fixed::Commit(hash)) => load_commit(&root, &at, &path, &hash),
@@ -554,7 +589,8 @@ impl DiffTab {
         let root = self.ivars().repo_root.clone();
         let handle = self.ivars().handle.clone();
         let at = self.at();
-        let queued = work::local(
+        let queued = access::local(
+            &self.ivars().repo_root,
             move || {
                 let repo = at.discover(&root)?;
                 match action {

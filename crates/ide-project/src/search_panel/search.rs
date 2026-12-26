@@ -6,6 +6,8 @@ use crate::{Cancel, SearchOptions};
 pub(super) struct Search {
     pub(super) options: SearchOptions,
     stage: Stage,
+    /// Something changed while the run was under way, so another follows once it ends.
+    again: bool,
 }
 
 enum Stage {
@@ -32,6 +34,7 @@ impl Search {
                 quiet: false,
                 before: None,
             },
+            again: false,
         }
     }
 
@@ -59,8 +62,20 @@ impl Search {
         }
     }
 
-    /// Tells its thread to stop, whose end may still come.
+    /// Has another run follow the one whose thread is at work; whether one is.
+    pub(super) fn follow(&mut self) -> bool {
+        self.again = matches!(self.stage, Stage::Running { cancel: Some(_), .. });
+        self.again
+    }
+
+    /// Whether the run that ended is to be followed by another, once.
+    pub(super) fn take_follow(&mut self) -> bool {
+        !self.running() && std::mem::take(&mut self.again)
+    }
+
+    /// Tells its thread to stop, whose end may still come; no other run follows it.
     pub(super) fn stop(&mut self) {
+        self.again = false;
         if let Stage::Running { cancel, .. } = &mut self.stage
             && let Some(cancel) = cancel.take()
         {

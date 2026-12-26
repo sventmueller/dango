@@ -5,7 +5,7 @@
 //! only as fast as the stage drains the PTY's small kernel queue, so any work here stalls the program.
 
 use std::fs::File;
-use std::io::{ErrorKind, Read};
+use std::io::{ErrorKind, PipeReader, PipeWriter, Read, Write};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
@@ -35,9 +35,6 @@ const BRIDGE_WAIT_MS: i32 = 1;
 /// The longest a batch bridges gaps before it goes regardless, well under a display frame.
 const BRIDGE_BUDGET: Duration = Duration::from_millis(3);
 
-/// How long the stage waits for the PTY before it looks whether it should stop.
-const WAIT_MS: i32 = 100;
-
 /// What the gather stage hands over.
 pub(crate) enum Batch {
     /// Output, to parse and give back; `settled` when the program paused after it rather than writing on.
@@ -59,7 +56,9 @@ pub(crate) struct Gather {
     /// The stage panicked and reads no more, so the session cannot go on.
     broken: Arc<AtomicBool>,
     free: Sender<Vec<u8>>,
-    stop: Arc<AtomicBool>,
+    stop: Arc<Stop>,
+    /// Wakes a stage waiting for the PTY; closing it, as dropping the stage's owner does, stops the stage as well.
+    wake: PipeWriter,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -67,12 +66,16 @@ impl Gather {
     /// Starts draining `pty`, a duplicate of the PTY's descriptor, waking `poller` for each batch.
     pub(crate) fn start(pty: &File, poller: Arc<Poller>) -> std::io::Result<Gather> {
         let file = pty.try_clone()?;
+        let (woken, wake) = std::io::pipe()?;
         let (batch_sender, batches) = channel();
         let (free, free_buffers) = channel();
         for _ in 0..BUFFERS {
             let _ = free.send(Vec::with_capacity(CAPACITY));
         }
-        let stop = Arc::new(AtomicBool::new(false));
+        let stop = Arc::new(Stop {
+            asked: AtomicBool::new(false),
+            woken,
+        });
         let stopping = Arc::clone(&stop);
         let out = Arc::new(AtomicUsize::new(0));
         let shared = Shared {
@@ -107,6 +110,7 @@ impl Gather {
             broken,
             free,
             stop,
+            wake,
             thread: Some(thread),
         })
     }
@@ -162,13 +166,23 @@ impl Gather {
 
     /// Stops the stage and waits for it, so that its descriptor is closed before the PTY hangs up.
     pub(crate) fn stop(mut self) {
-        self.stop.store(true, Ordering::Release);
+        self.stop.asked.store(true, Ordering::Release);
+        // Written rather than only closed: a program started meanwhile may have inherited this end of the pipe.
+        if let Err(error) = self.wake.write_all(&[0]) {
+            ide_core::diag::report("stopping a terminal's gather stage", error);
+        }
         // A stage waiting for a free buffer wakes when the senders go.
         drop(std::mem::replace(&mut self.free, channel().0));
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
     }
+}
+
+/// How the stage learns that it should stop.
+struct Stop {
+    asked: AtomicBool,
+    woken: PipeReader,
 }
 
 /// The counters both stages read.
@@ -198,7 +212,7 @@ fn drain(
     batches: &Sender<Batch>,
     free: &Receiver<Vec<u8>>,
     poller: &Poller,
-    stop: &AtomicBool,
+    stop: &Stop,
     shared: &Shared,
 ) {
     let out = &shared.out;
@@ -213,7 +227,7 @@ fn drain(
                 Err(_) => return,
             },
         };
-        if !hot && !readable(&pty, stop) {
+        if !hot && !crate::sys::wait_readable_unless(&pty, &stop.woken) {
             return;
         }
         buffer.resize(CAPACITY, 0);
@@ -287,20 +301,8 @@ fn drain(
         if closed {
             shared.send(batches, Batch::Closed, poller);
         }
-        if closed || stop.load(Ordering::Acquire) {
+        if closed || stop.asked.load(Ordering::Acquire) {
             return;
-        }
-    }
-}
-
-/// Waits until `pty` can be read; false once the stage should stop.
-fn readable(pty: &File, stop: &AtomicBool) -> bool {
-    loop {
-        if stop.load(Ordering::Acquire) {
-            return false;
-        }
-        if crate::sys::wait_readable(pty, WAIT_MS) {
-            return true;
         }
     }
 }

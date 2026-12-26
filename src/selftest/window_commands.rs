@@ -364,11 +364,23 @@ fn rename_taken(root: PathBuf, renamed: bool) {
     name_in_alert("Umbenennen", "main.rs");
     let said = answer_alert_saying("„main.rs“ gibt es schon.".to_string(), NSAlertFirstButtonReturn);
     let asked = tree_command(&c, &renamed_to, "Umbenennen …").is_some();
-    check(
-        "a name that is taken is refused and the alert says so",
-        asked && said.get() && renamed_to.is_file(),
-        "",
+    wait_until(
+        move || said.get() && helpers::no_alert(),
+        move |said| {
+            check(
+                "a name that is taken is refused and the alert says so",
+                asked && said && renamed_to.is_file(),
+                "",
+            );
+            make_in_folder(root);
+        },
     );
+}
+
+fn make_in_folder(root: PathBuf) {
+    let Some(c) = controller(&root) else {
+        return give_up(NAME, "the folder's window is open");
+    };
     let src = root.join("src");
     name_in_alert("Neuer Ordner", "neu");
     let folder = tree_command(&c, &src, "Neuer Ordner …").is_some();

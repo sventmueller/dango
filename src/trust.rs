@@ -2,8 +2,8 @@
 //! main thread waits for it only so long, since a network volume that hangs answers never (E513). Until the answer is
 //! there the folder counts as not trusted; a late yes tells the parts of the windows that wait for trust.
 //!
-//! No answer is kept: a link on the way to a folder can lead elsewhere the next moment, and what it leads to then must
-//! not inherit the trust.
+//! No answer is kept for what starts programs: a link on the way to a folder can lead elsewhere the next moment, and
+//! what it leads to then must not inherit the trust.
 
 use std::path::Path;
 use std::rc::Rc;
@@ -35,8 +35,9 @@ pub(crate) fn is_trusted<W: HearsTrust>(cx: &AppContext<W>, folder: &Path) -> bo
     let asked = folder.to_path_buf();
     match TRUST.ask_within(wait, move || is_trusted_on_disk(&asked)) {
         Ok(Answer::Now(trusted)) => {
-            questions.in_time(folder);
-            trusted.unwrap_or(false)
+            let trusted = trusted.unwrap_or(false);
+            questions.in_time(folder, trusted);
+            trusted
         }
         Ok(Answer::Later(pending)) => {
             questions.late(folder);
@@ -53,6 +54,31 @@ pub(crate) fn is_trusted<W: HearsTrust>(cx: &AppContext<W>, folder: &Path) -> bo
             false
         }
     }
+}
+
+/// [`is_trusted`] for what only shows it: the disk's last answer, checked in the background so that the next look shows
+/// what changed; the first look waits as [`is_trusted`] does. Nothing may start a program by it.
+pub(crate) fn shows_trusted<W: HearsTrust>(cx: &AppContext<W>, folder: &Path) -> bool {
+    let questions = cx.trust();
+    let Some(shown) = questions.shown(folder) else {
+        return is_trusted(cx, folder);
+    };
+    if let Some(check) = questions.check(folder) {
+        let (back, asked) = (cx.back(), folder.to_path_buf());
+        let answered = asked.clone();
+        let sent = TRUST.ask(
+            move || is_trusted_on_disk(&asked),
+            move |trusted| {
+                main_soon(move || {
+                    back.with(|cx| cx.trust().checked(&answered, check, trusted));
+                });
+            },
+        );
+        if sent.is_err() {
+            questions.checked(folder, check, None);
+        }
+    }
+    shown
 }
 
 fn came<W: HearsTrust>(cx: &Rc<AppContext<W>>, folder: &Path, trusted: bool) {

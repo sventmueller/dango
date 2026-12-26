@@ -98,7 +98,7 @@ pub(crate) fn store_for(state: &crate::State, folder: &std::path::Path) -> Store
 mod restoring {
     use ide_git::{Restore, RestoreOptions};
     use ide_ui_common::alert::{Alert, Role};
-    use ide_ui_common::util::main_soon;
+    use ide_ui_common::util::main_on_run_loop;
     use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn};
     use splat_i18n::{t, tf};
 
@@ -118,7 +118,7 @@ mod restoring {
         let asked = TabRef::of(tab);
         let again = checkpoint.clone();
         store_for(&state, tab.cwd()).restore(checkpoint, options, move |outcome| {
-            main_soon(move || {
+            main_on_run_loop(move || {
                 if let Some(tab) = asked.get() {
                     restored(&tab, again, conversation, outcome);
                 }

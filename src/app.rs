@@ -41,6 +41,9 @@ const WRITE_LIMIT: Duration = Duration::from_secs(5);
 /// How long quitting waits for the prompts that did not go out yet, which nothing else keeps.
 const PROMPTS_LIMIT: Duration = Duration::from_secs(30);
 
+/// How long quitting waits for the last lines of its log.
+const LOG_LIMIT: Duration = Duration::from_secs(1);
+
 /// The interface texts in the language macOS picks for the app, as a `.strings` file; empty outside a bundle.
 pub(crate) fn localized_strings() -> String {
     NSBundle::mainBundle()
@@ -136,10 +139,7 @@ define_class!(
                 if cx.session().is_quitting() {
                     return false;
                 }
-                if !visible {
-                    WindowController::open(&cx, self.mtm(), None);
-                }
-                true
+                visible || WindowController::reopen(&cx, self.mtm())
             })
         }
 
@@ -559,6 +559,7 @@ impl Quit {
             ide_core::diag::report("quit", "prompts that had not gone out were not written in time");
         }
         slow.mark("prompts");
+        ide_health::app_log::wait_for_writes(LOG_LIMIT);
         crate::health::quit();
     }
 }

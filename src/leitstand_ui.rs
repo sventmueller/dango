@@ -88,9 +88,7 @@ impl ide_ui_factory::OpenHost for Orders {
             let shown = tree.and_then(|tree| {
                 back.with(|cx| {
                     let controller = cx.windows().get(window_of(window).get())?;
-                    controller
-                        .sidebar()
-                        .activate_panel(ide_ui_common::workbench::Panel::Git);
+                    controller.sidebar().reveal_panel(ide_ui_common::workbench::Panel::Git);
                     ide_ui_git::reveal_tree(cx.git(), &*controller, &tree);
                     Some(())
                 })

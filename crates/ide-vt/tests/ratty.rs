@@ -180,6 +180,32 @@ fn past_the_most_bytes_in_flight_the_oldest_load_goes() {
 }
 
 #[test]
+fn an_animated_object_moves_when_its_frame_is_due_and_then_waits_for_the_next() {
+    let mut terminal = terminal();
+    send(
+        &mut terminal,
+        &format!(
+            "r;id=1;fmt=obj;source=payload;more=0;{}",
+            base64::engine::general_purpose::STANDARD.encode(TETRAHEDRON)
+        ),
+    );
+    send(&mut terminal, "p;id=1;row=1;col=1;w=1;h=1;animate=1");
+    let mut due = terminal.next_animation().expect("an animated object asks for frames");
+    for _ in 0..3 {
+        assert_eq!(
+            terminal.next_animation(),
+            Some(due),
+            "asking does not put the frame off"
+        );
+        assert!(terminal.animate(due));
+        assert!(!terminal.animate(due), "one frame each time");
+        let next = terminal.next_animation().expect("it goes on");
+        assert!(next > due);
+        due = next;
+    }
+}
+
+#[test]
 fn an_animated_object_out_of_view_asks_for_no_frames() {
     let mut terminal = terminal();
     send(

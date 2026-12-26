@@ -172,6 +172,89 @@ fn an_update_ending_in_a_batch_that_begins_the_next_shows_and_the_next_has_its_o
 }
 
 #[test]
+fn output_after_an_update_that_never_ended_shows_at_once() {
+    let (mut reader, source) = reader();
+    reader.consume(b"\x1b[?2026hhalf", true);
+    let_time_run_out(&reader);
+    reader.serve_timers();
+    assert_eq!(drawn(&source).as_deref(), Some("half"));
+    reader.consume(b" done", true);
+    assert_eq!(drawn(&source).as_deref(), Some("half done"));
+
+    reader.consume(b"\x1b[?2026h\r\x1b[Kmore", true);
+    let_time_run_out(&reader);
+    reader.consume(b" of", true);
+    assert_eq!(
+        drawn(&source).as_deref(),
+        Some("more of"),
+        "output came before the timer"
+    );
+    reader.consume(b" it", true);
+    assert_eq!(drawn(&source).as_deref(), Some("more of it"));
+}
+
+#[test]
+fn an_update_ended_for_its_length_may_still_end_itself_and_the_next_holds_the_screen() {
+    let (mut reader, source) = reader();
+    reader.consume(b"\x1b[?2026hlong", true);
+    let_time_run_out(&reader);
+    reader.serve_timers();
+    assert_eq!(drawn(&source).as_deref(), Some("long"));
+    reader.consume(b" one\x1b[?2026l", true);
+    assert_eq!(drawn(&source).as_deref(), Some("long one"));
+    reader.consume(b"\x1b[?2026h\r\x1b[Knext", true);
+    let_it_last(&reader);
+    reader.serve_timers();
+    assert_eq!(drawn(&source), None);
+    reader.consume(b" one\x1b[?2026l", true);
+    assert_eq!(drawn(&source).as_deref(), Some("next one"));
+}
+
+/// An image of one pixel with a second frame, running without end.
+const ANIMATION: &[u8] = b"\x1b_Ga=T,f=32,s=1,v=1,i=1,C=1,q=2;/wAA/w==\x1b\\\
+    \x1b_Ga=f,f=32,s=1,v=1,i=1,z=40,q=2;AP8A/w==\x1b\\\x1b_Ga=a,i=1,r=1,z=40,s=3,q=2\x1b\\";
+
+#[test]
+fn animations_wake_the_reader_only_while_the_terminal_is_on_screen() {
+    let (mut reader, _source) = reader();
+    reader.consume(ANIMATION, true);
+    // The history is packed a while after output, which wakes the reader too.
+    reader.quiet_since = None;
+    assert!(reader.shared.own.lock().terminal.next_animation().is_some());
+    assert_eq!(reader.timeout(false), None, "nobody said it is on screen");
+
+    assert!(reader.shared.set_on_screen(true), "the reader has to look");
+    assert!(!reader.shared.set_on_screen(true), "it knows already");
+    assert!(reader.timeout(false).is_some());
+
+    assert!(!reader.shared.set_on_screen(false));
+    assert_eq!(reader.timeout(false), None);
+}
+
+/// How long the writer of the test below goes on at most, so that a reader waiting for its end fails the test.
+const WRITES_AT_MOST: std::time::Duration = std::time::Duration::from_secs(30);
+
+#[test]
+fn a_job_left_writing_in_the_background_does_not_keep_the_session_from_ending() {
+    let (mut reader, _source) = reader();
+    let (output, mut job) = std::io::pipe().expect("a pipe");
+    let output = std::fs::File::from(std::os::fd::OwnedFd::from(output));
+    crate::pty::set_nonblocking(&output).expect("the pipe does not block");
+    reader.gather = Some(Gather::start(&output, Arc::clone(&reader.poller)).expect("the stage starts"));
+    let writing = std::thread::spawn(move || {
+        let started = Instant::now();
+        while started.elapsed() < WRITES_AT_MOST && job.write_all(b"x\r\n").is_ok() {}
+    });
+    reader.take_last_words();
+    assert!(!reader.closed, "the job wrote on");
+    assert!(!writing.is_finished());
+    assert!(!reader.pty.holds_slave());
+    reader.gather.take().expect("the stage").stop();
+    drop(output);
+    writing.join().expect("the job ends");
+}
+
+#[test]
 fn a_batch_is_cut_only_where_an_update_follows_a_whole_frame() {
     let cut = |tail: &[u8], bytes: &[u8]| whole_frame(tail, bytes);
     assert_eq!(cut(b"", b"a\x1b[?2026lb"), 0);

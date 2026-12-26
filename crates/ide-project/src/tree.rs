@@ -10,8 +10,8 @@ use std::time::SystemTime;
 use ignore::IncrementalIgnore;
 
 use crate::order::NameKey;
-use crate::rules;
 use crate::watch::{Changes, WatchEvent};
+use crate::{git_index, rules};
 
 /// Finder's per-folder view settings, never project content.
 const FINDER_STORE: &str = ".DS_Store";
@@ -85,6 +85,8 @@ pub struct Tree {
     git_rules: Option<IncrementalIgnore>,
     /// The files git tracks, relative and sorted, read once the rules cover an entry; git ignores none of them.
     tracked: Option<Vec<String>>,
+    /// The index `tracked` was read from.
+    index: Option<git_index::Version>,
     /// What the `.ignore` files alone hide, which they do even for a file git tracks.
     ignore_files: Option<IncrementalIgnore>,
     loaded: HashMap<PathBuf, Arc<[Entry]>>,
@@ -101,6 +103,7 @@ impl Tree {
             rules: rules::matcher(&root),
             git_rules: None,
             tracked: None,
+            index: None,
             ignore_files: None,
             root,
             options,
@@ -228,7 +231,10 @@ impl Tree {
         let Some(relative) = relative.to_str() else {
             return false;
         };
-        let tracked = self.tracked.get_or_insert_with(|| sorted_tracked(&self.root));
+        let tracked = self.tracked.get_or_insert_with(|| {
+            self.index = git_index::version(&self.root);
+            sorted_tracked(&self.root)
+        });
         if is_dir {
             let folder = format!("{relative}/");
             let at = tracked.partition_point(|file| *file < folder);
@@ -249,10 +255,17 @@ impl Tree {
     }
 
     /// Whether git's index lists other files than when the tree read it, as after `git add -f` or `git rm --cached`.
-    fn tracked_changed(&self) -> bool {
-        self.tracked
-            .as_ref()
-            .is_some_and(|before| *before != sorted_tracked(&self.root))
+    fn tracked_changed(&mut self) -> bool {
+        let Some(before) = &self.tracked else {
+            return false;
+        };
+        let index = git_index::version(&self.root);
+        if index.is_some() && index == self.index {
+            return false;
+        }
+        let changed = *before != sorted_tracked(&self.root);
+        self.index = index;
+        changed
     }
 
     fn reload_all(&mut self) -> Vec<PathBuf> {
@@ -366,7 +379,7 @@ impl Tree {
 }
 
 fn sorted_tracked(root: &Path) -> Vec<String> {
-    let mut files = crate::git_index::files(root);
+    let mut files = git_index::files(root);
     files.sort_unstable();
     files
 }
@@ -666,6 +679,21 @@ mod tests {
         };
         assert!(tree.apply(&WatchEvent::Changed(added)).contains(&docs));
         assert_eq!(names(tree.children(&docs).unwrap()), ["local.md", "plan.md"]);
+    }
+
+    #[test]
+    fn the_files_git_tracks_are_compared_only_once_its_index_was_written() {
+        let root = scratch("tree-index-version");
+        git(&root, &["init", "-q"]);
+        write(&root, ".gitignore", "*.log\n");
+        write(&root, "kept.log", "");
+        git(&root, &["add", "-f", "kept.log"]);
+        let mut tree = Tree::new(&root, TreeOptions::default()).unwrap();
+        tree.expand(&root).unwrap();
+        tree.tracked = Some(vec!["not in the index".into()]);
+        assert!(!tree.tracked_changed(), "the index is as it was read");
+        git(&root, &["add", ".gitignore"]);
+        assert!(tree.tracked_changed());
     }
 
     #[test]

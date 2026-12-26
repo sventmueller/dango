@@ -228,7 +228,7 @@ impl StoredRules {
             if let Err(why) = removed {
                 Alert::new(this.mtm(), t("Die Regel ließ sich nicht entfernen."))
                     .informative(&format!("{file}\n{}", why.0))
-                    .run_modal();
+                    .run_later(|_| {});
             }
             this.reload();
         });

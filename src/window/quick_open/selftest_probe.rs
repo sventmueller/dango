@@ -35,6 +35,6 @@ impl QuickOpenPanel {
         if let Some(field) = self.ivars().field.borrow().as_ref() {
             field.setStringValue(&ns(query));
         }
-        self.ask();
+        self.edited();
     }
 }

@@ -3,7 +3,7 @@ use std::io::Write;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::{BRIDGE_WAIT_MS, Batch, Gather};
+use super::{BRIDGE_WAIT_MS, BUFFERS, Batch, CAPACITY, Gather};
 
 /// The bytes of one piece and the pieces of one screen, as htop writes them.
 const PIECE: usize = 90;
@@ -85,6 +85,50 @@ fn echo_at_a_prompt() -> Duration {
     assert_eq!(seen, vec![(1, true)]);
     gather.stop();
     took
+}
+
+/// Runs `wait` on a thread of its own, so that a stage that never ends fails the test rather than hanging it.
+fn ends(wait: impl FnOnce() + Send + 'static) {
+    let (ended, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        wait();
+        let _ = ended.send(());
+    });
+    heard
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the stage never ended");
+}
+
+#[test]
+fn a_stage_waiting_for_a_quiet_program_stops_when_told() {
+    let (reader, _writer) = pipe();
+    let poller = Arc::new(polling::Poller::new().expect("a poller"));
+    let gather = Gather::start(&reader, poller).expect("the stage starts");
+    ends(|| gather.stop());
+}
+
+#[test]
+fn a_stage_waiting_for_a_free_buffer_stops_when_told() {
+    let (reader, mut writer) = pipe();
+    let poller = Arc::new(polling::Poller::new().expect("a poller"));
+    let gather = Gather::start(&reader, poller).expect("the stage starts");
+    // More than the ring takes, so that the writer goes on until the pipe closes.
+    let flood = std::thread::spawn(move || writer.write_all(&vec![b'x'; (BUFFERS + 4) * CAPACITY]));
+    let taken: Vec<Batch> = gather.batches.iter().take(BUFFERS).collect();
+    assert_eq!(taken.len(), BUFFERS, "none is given back");
+    ends(|| gather.stop());
+    drop(reader);
+    assert!(flood.join().expect("the writer ends").is_err(), "nobody reads on");
+}
+
+#[test]
+fn a_stage_whose_owner_goes_without_stopping_it_ends() {
+    let (reader, _writer) = pipe();
+    let poller = Arc::new(polling::Poller::new().expect("a poller"));
+    let mut gather = Gather::start(&reader, poller).expect("the stage starts");
+    let stage = gather.thread.take().expect("the stage's thread");
+    drop(gather);
+    ends(move || stage.join().expect("the stage ends in peace"));
 }
 
 #[test]

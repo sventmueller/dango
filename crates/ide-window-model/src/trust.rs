@@ -1,8 +1,8 @@
 //! Whether the user trusts a folder (E22), as the main thread asks the disk for it (E513): how long it waits, and what
 //! comes of an answer that is late.
 
-use std::cell::RefCell;
-use std::collections::HashSet;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -20,7 +20,17 @@ pub struct Questions {
     slow: RefCell<HashSet<PathBuf>>,
     /// The folder whose late yes is being told, which the parts told ask about again.
     telling: RefCell<Option<PathBuf>>,
+    /// The disk's last answers, which views show without a wait; nothing that starts a program goes by them.
+    shown: RefCell<HashMap<PathBuf, bool>>,
+    /// Asked anew for the views.
+    checking: RefCell<HashSet<PathBuf>>,
+    /// Counts what the user trusted, as an answer from before that is none any more.
+    granted: Cell<u64>,
 }
+
+/// A question for the views, as [`Questions::check`] let it go out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Check(u64);
 
 #[derive(Debug, PartialEq)]
 pub enum Next {
@@ -43,8 +53,27 @@ impl Questions {
         })
     }
 
-    pub fn in_time(&self, folder: &Path) {
+    pub fn in_time(&self, folder: &Path, trusted: bool) {
         self.slow.borrow_mut().remove(folder);
+        self.shown.borrow_mut().insert(folder.to_path_buf(), trusted);
+    }
+
+    /// The disk's last answer for `folder`, for a view.
+    pub fn shown(&self, folder: &Path) -> Option<bool> {
+        self.shown.borrow().get(folder).copied()
+    }
+
+    /// A question for `folder` to go out for the views; `None` while one is out.
+    pub fn check(&self, folder: &Path) -> Option<Check> {
+        (self.checking.borrow_mut().insert(folder.to_path_buf())).then(|| Check(self.granted.get()))
+    }
+
+    /// The disk answered `check` for `folder`, with `None` where it could not.
+    pub fn checked(&self, folder: &Path, check: Check, trusted: Option<bool>) {
+        self.checking.borrow_mut().remove(folder);
+        if let Some(trusted) = trusted.filter(|_| check == Check(self.granted.get())) {
+            self.shown.borrow_mut().insert(folder.to_path_buf(), trusted);
+        }
     }
 
     pub fn late(&self, folder: &Path) {
@@ -55,12 +84,15 @@ impl Questions {
     /// stays slow, as those told ask again.
     pub fn came(&self, folder: &Path, trusted: bool) -> bool {
         self.out.borrow_mut().remove(folder);
+        self.shown.borrow_mut().insert(folder.to_path_buf(), trusted);
         self.slow.borrow_mut().insert(folder.to_path_buf()) && trusted
     }
 
     /// The user trusts `folder` now, so an answer still out for it is of before.
     pub fn granted(&self, folder: &Path) {
         self.out.borrow_mut().remove(folder);
+        self.shown.borrow_mut().clear();
+        self.granted.set(self.granted.get() + 1);
     }
 
     pub fn telling<R>(&self, folder: &Path, tell: impl FnOnce() -> R) -> R {
@@ -101,9 +133,42 @@ mod tests {
         assert_eq!(questions.next(folder), Next::Ask(WAIT_AGAIN));
         questions.late(folder);
         assert!(!questions.came(folder, true), "those told asked again");
-        questions.in_time(folder);
+        questions.in_time(folder, true);
         questions.late(folder);
         assert!(questions.came(folder, true), "it was quick in between");
+    }
+
+    #[test]
+    fn a_view_shows_the_last_answer_and_one_question_at_a_time_checks_it() {
+        let questions = Questions::default();
+        let folder = Path::new("/p");
+        assert_eq!(questions.shown(folder), None);
+        questions.in_time(folder, true);
+        assert_eq!(questions.shown(folder), Some(true));
+        assert_eq!(
+            questions.next(folder),
+            Next::Ask(WAIT),
+            "what starts programs asks the disk"
+        );
+        let check = questions.check(folder).expect("none is out");
+        assert_eq!(questions.check(folder), None);
+        questions.checked(folder, check, Some(false));
+        assert_eq!(questions.shown(folder), Some(false));
+        let check = questions.check(folder).expect("the last one is back");
+        questions.checked(folder, check, None);
+        assert_eq!(questions.shown(folder), Some(false), "the disk could not say");
+    }
+
+    #[test]
+    fn an_answer_from_before_the_user_trusted_a_folder_is_not_shown() {
+        let questions = Questions::default();
+        let folder = Path::new("/p/below");
+        questions.in_time(folder, false);
+        let check = questions.check(folder).expect("none is out");
+        questions.granted(Path::new("/p"));
+        assert_eq!(questions.shown(folder), None);
+        questions.checked(folder, check, Some(false));
+        assert_eq!(questions.shown(folder), None);
     }
 
     #[test]

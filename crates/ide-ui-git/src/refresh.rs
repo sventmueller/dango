@@ -13,7 +13,7 @@ use super::model::{Loaded, Phase, RowKey, Section};
 use super::panel::GitPanel;
 use super::text::{Problem, problem};
 use super::watch::{Pending, Since, Watch, load};
-use super::work::{self, Source};
+use super::work::Source;
 use ide_ui_common::reading::{Ended, Ticket};
 use ide_ui_common::util::main_after;
 use ide_ui_common::workspace_host::Workspace;
@@ -74,7 +74,8 @@ impl Watch {
             pending: self.pending.replace(Pending::Files(BTreeSet::new())),
             base: self.base.clone(),
         };
-        let queued = work::local(
+        let queued = access::local(
+            &panel.repository(),
             move || load(&root, &at, status, newest, &since),
             move |loaded| handle.with(|panel| panel.watch().loaded(panel, &ticket, loaded)),
         );

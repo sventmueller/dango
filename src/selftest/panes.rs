@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_foundation::NSRect;
+use objc2_app_kit::NSAlertThirdButtonReturn;
+use objc2_foundation::{NSRange, NSRect};
 use splat_i18n::{t, tf};
 
 use super::helpers::tab_of_file as tab_of;
@@ -347,8 +348,8 @@ fn commands(root: PathBuf, a: TabId) {
     from_tree(root, a, d);
 }
 
-/// The tree's Option click opens a file beside the document in front, its pane menu opens one in the pane picked, and
-/// closing the other documents of a pane leaves the one asked for.
+/// The tree's Option click opens a file beside the document in front, its pane menu opens one in the pane picked; then
+/// the other documents of that pane are to close, one of them changed.
 fn from_tree(root: PathBuf, a: TabId, d: TabId) {
     let Some(controller) = window_of(&root) else {
         return helpers::gone();
@@ -373,6 +374,74 @@ fn from_tree(root: PathBuf, a: TabId, d: TabId) {
     }
     let e = tab_of(&controller, &root, "e.rs");
     let picked = e.and_then(|e| crate::probe::pane_of(&controller, e));
+    let b = tab_of(&controller, &root, "b.rs");
+    let (Some(b), Some(into)) = (b, crate::probe::pane_of(&controller, d)) else {
+        return give_up_saying(
+            SCENARIO,
+            "b.rs and d.rs are open",
+            crate::probe::pane_shape(&controller),
+        );
+    };
+    crate::probe::drop_tab_on_pane(&controller, b, into, 0.5, 0.5);
+    lay_out(&controller);
+    let Some(view) = helpers::editor_in(&controller, &root.join("b.rs")) else {
+        return give_up_saying(SCENARIO, "b.rs has its editor", crate::probe::pane_shape(&controller));
+    };
+    helpers::type_at(&view, NSRange::new(0, 0), "x");
+    let cancelled =
+        helpers::answer_alert_saying(tf("Änderungen an „{}“ sichern?", &["b.rs"]), NSAlertThirdButtonReturn);
+    let asking = root.clone();
+    ide_core::main_thread::main_on_run_loop(move || {
+        if let Some(controller) = helpers::window_of(&asking) {
+            crate::probe::close_others_in_pane(&controller, d);
+        }
+    });
+    helpers::wait_until(
+        move || cancelled.get() && helpers::no_alert(),
+        move |asked| close_others_given_up(root, [a, b, d], picked, asked),
+    );
+}
+
+/// Closing the other documents of the pane of `d` was cancelled at the changed `b`: all of them stay. Then `b` is saved
+/// and goes back to the pane of `a`.
+fn close_others_given_up(root: PathBuf, [a, b, d]: [TabId; 3], picked: Option<usize>, asked: bool) {
+    let Some(controller) = window_of(&root) else {
+        return helpers::gone();
+    };
+    check(
+        "cancelling the question about one of a pane's other documents closes none of them",
+        asked
+            && ["b.rs", "e.rs"]
+                .iter()
+                .all(|name| tab_of(&controller, &root, name).is_some()),
+        format!("asked {asked}, {}", crate::probe::pane_shape(&controller)),
+    );
+    let Some(view) = helpers::editor_in(&controller, &root.join("b.rs")) else {
+        return give_up_saying(SCENARIO, "b.rs stays open", crate::probe::pane_shape(&controller));
+    };
+    ide_ui_editor::probe::save_view(&view);
+    helpers::wait_until(
+        move || !view.document().is_dirty(),
+        move |_| {
+            let Some(controller) = window_of(&root) else {
+                return helpers::gone();
+            };
+            if let Some(into) = crate::probe::pane_of(&controller, a) {
+                crate::probe::drop_tab_on_pane(&controller, b, into, 0.5, 0.5);
+            }
+            lay_out(&controller);
+            close_others(root, a, d, picked);
+        },
+    );
+}
+
+/// Closing the other documents of the pane of `d` closes the file picked into it, and closing a pane hands its document
+/// on.
+fn close_others(root: PathBuf, a: TabId, d: TabId, picked: Option<usize>) {
+    let Some(controller) = window_of(&root) else {
+        return helpers::gone();
+    };
+    let c = tab_of(&controller, &root, "c.rs");
     crate::probe::close_others_in_pane(&controller, d);
     check(
         "a file picked from the tree's pane menu opens in that pane, and closing the others of the pane closes it again",

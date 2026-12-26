@@ -25,7 +25,7 @@ pub fn ask_usage(cx: &crate::State, account: &str) -> bool {
 pub fn learn_usage(cx: &Rc<crate::State>, account: &str, report: Option<Vec<UsageWindow>>) {
     cx.usage.learn(account, report);
     for tab in cx.tabs() {
-        tab.refresh_in(cx);
+        tab.show_usage(cx);
     }
     crate::host::host().account_usage_changed();
 }

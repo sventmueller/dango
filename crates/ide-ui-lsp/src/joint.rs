@@ -19,7 +19,6 @@ use ide_ui_common::workspace_host::{Notices, Workspace};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
-use objc2_app_kit::NSTextView;
 use objc2_foundation::{NSNumber, NSObjectProtocol, NSString, NSUndoManager};
 use splat_i18n::tf;
 
@@ -74,7 +73,7 @@ impl Joint {
         });
         let index = open.len() - 1;
         drop(open);
-        self.register(&manager, view, index);
+        self.register(&manager, index);
     }
 
     /// The edit ran out, in full when `ran` is true.
@@ -89,16 +88,14 @@ impl Joint {
     }
 
     /// Puts the handler of step `index` into the undo group `manager` builds, with the edit's mark.
-    fn register(self: &Rc<Self>, manager: &NSUndoManager, view: &dyn Editor, index: usize) {
+    fn register(self: &Rc<Self>, manager: &NSUndoManager, index: usize) {
         let joint = self.clone();
         let handler = RcBlock::new(move |_: NonNull<AnyObject>| {
             guarded((), || joint.ran(index));
         });
-        let text_view: &NSTextView = view;
-        let target: &AnyObject = text_view.as_ref();
-        // SAFETY: The target is the editor's text view, which the handler does not use; the handler is a block that
-        // takes it as an object, as the method expects.
-        unsafe { manager.registerUndoWithTarget_handler(target, &handler) };
+        // SAFETY: The target lives as long as the record, which the handler holds; the handler is a block that takes
+        // it as an object, as the method expects.
+        unsafe { manager.registerUndoWithTarget_handler(&self.target, &handler) };
         let mark = self.mark();
         // SAFETY: The value is an `NSNumber`, which the user info holds as any object.
         unsafe { manager.setActionUserInfoValue_forKey(Some(&mark), &mark_key()) };
@@ -117,7 +114,7 @@ impl Joint {
         if let Some(step) = self.open.borrow().get(index) {
             step.back.set(undoing);
         }
-        self.register(&manager, &*view, index);
+        self.register(&manager, index);
         if self.following.get() {
             return;
         }

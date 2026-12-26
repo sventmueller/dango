@@ -135,7 +135,7 @@ pub fn changed(view: &dyn Editor, change: &Change) {
     {
         let mut state = view.lsp().borrow_mut();
         decorate::shift(&mut state, change);
-        complete::shift(&mut state, change);
+        complete::stops::shift(&mut state, change);
         outline::shift(&mut state, change);
     }
     occurrences::edited(view, change);

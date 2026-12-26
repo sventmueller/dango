@@ -77,6 +77,7 @@ pub fn answers(view: &dyn Editor, answers: &[&[&str]]) {
     let list = crate::complete::list(&state_of(view).completion, view.mtm());
     let asked = list.ivars().asked.get() + 1;
     list.ivars().asked.set(asked);
+    list.wait_at(view, Vec::new());
     for (origin, labels) in (1..).zip(answers) {
         list.show_from(
             view,
@@ -95,8 +96,10 @@ pub fn join(view: &dyn Editor, labels: &[&str]) {
 
 /// Starts filling in a snippet whose tab stops still to visit are `stops`, in UTF-16 code units.
 pub fn snippet(view: &dyn Editor, stops: Vec<std::ops::Range<usize>>) {
+    let within = 0..view.document().text().len_utf16();
     view.lsp().borrow_mut().snippet = Some(crate::held::completion::Session {
         stops: stops.into_iter().map(|stop| vec![stop]).collect(),
+        within,
     });
 }
 

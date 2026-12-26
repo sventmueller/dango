@@ -44,6 +44,8 @@ const LAST_WORDS: std::time::Duration = std::time::Duration::from_millis(200);
 /// The longest it waits while output the gather stage has not read yet still lies in the PTY, as when the system did
 /// not run the stage for a while.
 const LAST_WORDS_AT_MOST: std::time::Duration = std::time::Duration::from_secs(2);
+/// How long it still reads once the terminal's side is released, as a job left in the background may write forever.
+const LEFT_BEHIND_AT_MOST: std::time::Duration = std::time::Duration::from_secs(2);
 /// How soon the reader asks again for the status of a program the kernel reported ended: macOS posts the exit to
 /// kqueue before the process can be waited for, and the one-shot filter does not fire a second time.
 const REAP_AGAIN: std::time::Duration = std::time::Duration::from_millis(1);
@@ -240,10 +242,7 @@ impl Reader {
     fn timeout(&mut self, ended: bool) -> Option<std::time::Duration> {
         let (sync, frame) = {
             let own = self.shared.own.lock();
-            (
-                own.sync_since.map(|since| since + SYNC_TIMEOUT),
-                own.terminal.next_animation(),
-            )
+            (own.sync_since.map(|since| since + SYNC_TIMEOUT), own.next_animation())
         };
         let packing = self.quiet_since.map(|since| since + IDLE);
         let wake_at = [sync, packing, self.show_by, frame, self.loads.deadline()]
@@ -292,7 +291,7 @@ impl Reader {
         let (sync_over, animated, shed) = {
             let mut own = self.shared.own.lock();
             let sync_over = own.sync_since.is_some_and(|since| now >= since + SYNC_TIMEOUT);
-            let due = own.terminal.next_animation().is_some_and(|at| now >= at);
+            let due = own.next_animation().is_some_and(|at| now >= at);
             let animated = due && own.terminal.animate(now);
             (sync_over, animated, own.terminal.keep_image_budget())
         };
@@ -369,22 +368,28 @@ impl Reader {
         }
     }
 
-    /// Parses what the gather stage still drains after the program ended, until the PTY closes or stays quiet.
+    /// Parses what the gather stage still drains after the program ended, until the PTY closes or stays quiet or
+    /// `LEFT_BEHIND_AT_MOST` passed.
     fn take_last_words(&mut self) {
         let started = Instant::now();
+        let mut read_until: Option<Instant> = None;
         loop {
             if self.loads.waiting() {
+                let paused = Instant::now();
                 self.loads.wait();
                 self.settle_loads();
+                // Output read before the load is still to be parsed after it.
+                read_until = read_until.map(|until| until + paused.elapsed());
                 continue;
             }
-            if self.closed {
+            if self.closed || read_until.is_some_and(|until| Instant::now() >= until) {
                 return;
             }
             // The terminal's side closes once the stage has read what lies in the PTY, so nothing is dropped and the
             // stage sees the end unless a program the ended one left behind still holds it.
             if !crate::sys::wait_readable(self.pty.file(), 0) || started.elapsed() >= LAST_WORDS_AT_MOST {
                 self.pty.release();
+                read_until.get_or_insert_with(|| Instant::now() + LEFT_BEHIND_AT_MOST);
             }
             let Some(batch) = self.gather.as_ref().map(|gather| gather.next_within(LAST_WORDS)) else {
                 return;
@@ -473,7 +478,11 @@ impl Reader {
             }
             if own.terminal.modes().contains(ide_vt::term::Modes::SYNC) {
                 let since = *own.sync_since.get_or_insert_with(Instant::now);
-                since.elapsed() >= SYNC_TIMEOUT
+                let over = since.elapsed() >= SYNC_TIMEOUT;
+                if over {
+                    own.end_synchronized_update();
+                }
+                over
             } else {
                 own.sync_since = None;
                 true
@@ -525,7 +534,7 @@ impl Reader {
     }
 
     fn end_synchronized_update(&mut self) {
-        self.shared.own.lock().sync_since = None;
+        self.shared.own.lock().end_synchronized_update();
         self.shared.wake();
         self.dispatch();
     }

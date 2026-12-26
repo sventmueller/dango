@@ -9,6 +9,8 @@ use std::sync::Arc;
 use ide_core::memory::held::{Kind, Part};
 use ide_document::Text;
 use ide_ui_common::text_view::EditorSerial;
+use objc2::rc::Retained;
+use objc2_foundation::NSObject;
 
 pub(crate) mod delta;
 pub(crate) use delta::Delta;
@@ -48,6 +50,9 @@ pub(crate) struct Joint {
     pub(crate) queued: Cell<Option<(usize, bool)>>,
     /// Whether the edit ran out; an undo before that waits for it.
     pub(crate) settled: Cell<bool>,
+    /// The target of the steps' undo handlers. An undo manager keeps no target alive, and a tab's one outlives the
+    /// editors of its panes, while its handlers keep the record and this with it.
+    pub(crate) target: Retained<NSObject>,
 }
 
 impl Joint {
@@ -63,6 +68,7 @@ impl Joint {
             writing: Cell::new(false),
             queued: Cell::new(None),
             settled: Cell::new(false),
+            target: NSObject::new(),
         })
     }
 

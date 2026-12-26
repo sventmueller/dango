@@ -2,16 +2,39 @@
 //! can hand over what went wrong after the system log has dropped it.
 
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use ide_core::lane::{Answer, Lane};
 
 pub const NAME: &str = "app.log";
 /// How large the log grows before it starts anew, its lines so far kept as `app.log.1`.
 const MOST: u64 = 1024 * 1024;
+static WRITER: Lane = Lane::new("app-log", 1, 256);
 
 /// Adds the report that `what` failed with `detail` to `app.log` in the log folder; a failure is dropped, as there is
 /// nowhere left to report it.
 pub fn append(what: &str, detail: &str) {
     append_in(&ide_core::paths::logs_dir(), SystemTime::now(), what, detail, MOST);
+}
+
+/// [`append`] for the main thread, which must not wait for a busy disk: a lane of the log's own writes the line, with
+/// the time of the report. A panicking thread, which may end the app, writes it at once, as does one the lane refuses.
+pub fn append_soon(what: &str, detail: &str) {
+    if std::thread::panicking() {
+        return append(what, detail);
+    }
+    let at = SystemTime::now();
+    let (later, why) = (what.to_owned(), detail.to_owned());
+    let taken = WRITER.try_run(move || append_in(&ide_core::paths::logs_dir(), at, &later, &why, MOST));
+    if taken.is_err() {
+        append(what, detail);
+    }
+}
+
+/// Waits at most `within` until every line handed to [`append_soon`] is written, for an app about to end; whether they
+/// are.
+pub fn wait_for_writes(within: Duration) -> bool {
+    matches!(WRITER.ask_within(within, || ()), Ok(Answer::Now(_)))
 }
 
 fn append_in(dir: &Path, at: SystemTime, what: &str, detail: &str, most: u64) {

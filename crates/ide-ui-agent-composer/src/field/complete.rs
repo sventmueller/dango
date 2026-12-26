@@ -19,8 +19,7 @@ impl ComposeField {
         let caret = byte_offset(text, self.text_view.selectedRange().location);
         let hooks = self.hooks();
         if let Some((range, items)) = hooks.as_ref().and_then(|h| h.completions(text, caret)) {
-            self.suggestions.ask();
-            self.suggestions.show(items, range);
+            self.suggestions.offer(items, range);
             return;
         }
         let Some((range, query)) = mention::typing(text, caret) else {
@@ -28,14 +27,13 @@ impl ComposeField {
             return;
         };
         let special = hooks.map_or_else(Vec::new, |h| h.mention_items(&query.to_lowercase()));
-        self.suggestions.show(special.clone(), range.clone());
+        let offer = self.suggestions.offer(special.clone(), range.clone());
         let Some(workspace) = self.setup.workspace.filter(|id| Workspace::open(*id).is_some()) else {
             return;
         };
         if query.is_empty() {
             return;
         }
-        let asked = self.suggestions.ask();
         let me = MainThreadBound::new(self.me(), self.mtm);
         let answer = move |hits: Vec<crate::Hit>| {
             let files: Vec<(String, String)> = hits
@@ -50,9 +48,6 @@ impl ComposeField {
                     return;
                 };
                 let Some(field) = me.get(mtm).upgrade() else { return };
-                if !field.suggestions.is_current(asked) {
-                    return;
-                }
                 let mut items = special;
                 items.extend(files.into_iter().map(|(name, path)| Item {
                     label: name,
@@ -60,7 +55,7 @@ impl ComposeField {
                     detail: path,
                     symbol: "doc.text",
                 }));
-                field.suggestions.show(items, range);
+                field.suggestions.answer(offer, items, range);
             });
         };
         crate::host::host().query_files(workspace, &query, SHOWN, Box::new(answer));

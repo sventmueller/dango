@@ -276,9 +276,28 @@ impl Sidebar<'_> {
         }
     }
 
-    /// Shows `panel`, opening the sidebar if it is closed; the panel that already shows stays open.
+    /// `activate_panel` for a command of the user, who wants to see the panel: a sidebar folded away comes back.
+    pub(crate) fn reveal_panel(&self, panel: Panel) {
+        self.activate_panel(panel);
+        if may_show(panel)
+            && let Some(tab) = self.controller.tabs().current()
+            && tab.sidebar_collapsed()
+        {
+            tab.toggle_sidebar();
+        }
+    }
+
+    fn is_folded(&self) -> bool {
+        self.controller
+            .tabs()
+            .current()
+            .is_some_and(|tab| tab.sidebar_collapsed())
+    }
+
+    /// Shows `panel` beside the activity bar, opening its place if it is closed; the panel that already shows stays
+    /// open, and a sidebar folded away stays so.
     pub(crate) fn activate_panel(&self, panel: Panel) {
-        if panel == Panel::Workspaces && !super::workspaces::enabled() {
+        if !may_show(panel) {
             return;
         }
         let _interval = ide_core::signpost::begin(ide_core::signpost::name!("panel"));
@@ -343,14 +362,19 @@ impl Sidebar<'_> {
         }
     }
 
-    /// Puts the keyboard focus into the panel beside the activity bar while it shows, else back into the active tab.
+    /// Puts the keyboard focus into the panel beside the activity bar while it shows, else back into the active tab;
+    /// nowhere while the sidebar is folded away.
     pub(super) fn focus_panel(&self) {
+        if self.is_folded() {
+            return;
+        }
         let Some(window) = self.controller.window() else { return };
         // The search's first view that takes the focus is the replace chevron before its field.
         if self.shown_panel() == Some(Panel::Search) {
             if self.controller.folder().is_loading() {
                 return self.controller.folder().when_ready(|controller| {
-                    if controller.sidebar().shown_panel() == Some(Panel::Search) {
+                    let sidebar = controller.sidebar();
+                    if sidebar.shown_panel() == Some(Panel::Search) && !sidebar.is_folded() {
                         controller.folder().focus_search();
                     }
                 });
@@ -465,6 +489,11 @@ impl Sidebar<'_> {
             panels.set_accessory(panel, view);
         }
     }
+}
+
+/// Whether there is `panel` at all; the workspaces' only while they are on.
+fn may_show(panel: Panel) -> bool {
+    panel != Panel::Workspaces || super::workspaces::enabled()
 }
 
 /// Whether the window of `previous` stays on screen once `next` comes to the front: it is visible and not in the tab

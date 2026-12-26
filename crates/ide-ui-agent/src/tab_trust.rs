@@ -10,7 +10,8 @@ use super::tab::AgentTab;
 /// Whether the note shows in `tab`: its agent runs without the project's configuration, in an untrusted workspace other
 /// than the home folder, which is no project, unless the overlay for `problem` offers the trust already.
 pub(super) fn wants_note(tab: &AgentTab, problem: Option<&Problem>) -> bool {
-    !(trusted(tab)
+    !(tab.place.workspace().shows_trusted()
+        || crate::host::host().runs_there(tab.cwd()) == Some(true)
         || tab.cwd() == ide_core::home()
         || matches!(
             problem,

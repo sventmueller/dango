@@ -142,7 +142,11 @@ fn event_arrived(state: &LspState, folder: &Path, id: u64, event: Event) {
     let Some(slot) = slot(state, folder, id) else { return };
     match event {
         Event::Diagnostics { .. } if !publishes(&slot) => {}
-        Event::Diagnostics { uri, diagnostics, .. } => diagnostics_arrived(state, folder, id, &uri, diagnostics.into()),
+        Event::Diagnostics {
+            uri,
+            version,
+            diagnostics,
+        } => diagnostics_arrived(state, folder, id, (&uri, version), diagnostics.into()),
         #[cfg(feature = "selftest")]
         Event::Log { message, .. } if std::env::var_os("IDE_SELFTEST_SERVER_LOG").is_some() => {
             eprintln!("server log [{}]: {message}", slot.language.name());
@@ -293,21 +297,22 @@ fn refreshed(state: &LspState, folder: &Path, id: u64, kind: Refresh) {
     }
 }
 
-/// The server of slot `source` of the window of `folder` published `diagnostics` for `uri`: the own agent keeps them in
-/// `state`, and the editors of the file show them.
+/// The server of slot `source` of the window of `folder` published `diagnostics` for the document and version
+/// `about`: the own agent keeps them in `state`, and the editors of the file show them.
 fn diagnostics_arrived(
     state: &LspState,
     folder: &Path,
     source: u64,
-    uri: &Uri,
+    about: (&Uri, Option<i32>),
     diagnostics: std::sync::Arc<[Diagnostic]>,
 ) {
     let _interval = ide_core::signpost::begin(ide_core::signpost::name!("diagnostics"));
+    let (uri, version) = about;
     let Some(path) = uri::to_path(uri) else { return };
     state.lsp_diagnostics.publish_soon(&path, source, diagnostics.clone());
     for view in host::all_editors() {
         if view.document().path() == Some(&path) && view.project_root().as_deref() == Some(folder) {
-            decorate::arriving::arrived(&*view, source, diagnostics.clone());
+            decorate::arriving::published(&*view, source, version, diagnostics.clone());
         }
     }
 }

@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 
 use ide_document::Revision;
+use ide_lsp::Ticket;
 use ide_lsp::lsp_types::SignatureHelp;
 use ide_ui_common::text_view::EditorSerial;
 use objc2::rc::Retained;
@@ -18,6 +19,8 @@ pub(crate) struct Help {
     pub(crate) active: Cell<usize>,
     /// Counts questions, so that an answer to an older one is dropped.
     pub(crate) asked: Cell<u64>,
+    /// The last question, for the server to stop working on it once another or closing the window replaced it.
+    pub(crate) ticket: RefCell<Option<Ticket>>,
     /// The revision and cursor the last question was about, so a cursor that rests is not asked about twice.
     pub(crate) about: Cell<(Revision, usize)>,
     /// The parameter VoiceOver read last.

@@ -93,19 +93,28 @@ impl CiPanel {
         self.refresh(true);
     }
 
-    /// What a read of the service is of by now.
+    /// What a read of the service that starts now is of.
     fn source(&self) -> Source {
+        self.source_with(|w| w.is_trusted())
+    }
+
+    /// What the service is read of by now, for a read that ended: a change of trust abandons it by itself.
+    fn source_shown(&self) -> Source {
+        self.source_with(|w| w.shows_trusted())
+    }
+
+    fn source_with(&self, trusted: impl Fn(&Workspace) -> bool) -> Source {
         let remote = self.remote();
         Source {
             allowed: self
                 .workspace()
-                .is_some_and(|w| w.is_trusted() || remote.is_some_and(|remote| remote.runs_there())),
+                .is_some_and(|w| trusted(&w) || remote.is_some_and(|remote| remote.runs_there())),
             server: remote.map(|remote| remote.target().account()),
         }
     }
 
     fn loaded(&self, ticket: &Ticket<Source>, loaded: Option<Loaded>) {
-        let ended = self.ivars().reading.borrow_mut().end_at(ticket, self.source());
+        let ended = self.ivars().reading.borrow_mut().end_at(ticket, self.source_shown());
         let again = match ended {
             Ended::Current { again } => again,
             Ended::Stale => {

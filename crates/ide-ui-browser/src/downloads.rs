@@ -29,12 +29,20 @@ pub(crate) trait Tabs {
 }
 
 pub(crate) struct Ivars {
-    /// The downloads under way, with the file each writes to.
-    running: RefCell<Vec<(Retained<WKDownload>, Retained<NSURL>)>>,
+    running: RefCell<Vec<Running>>,
     /// The tabs with a save panel open, by their web view, `None` for downloads whose tab is gone.
     asking: RefCell<Vec<Asking>>,
     rules: &'static dyn Rules,
     tabs: Weak<dyn Tabs>,
+}
+
+/// A download under way.
+struct Running {
+    download: Retained<WKDownload>,
+    /// Where it writes to.
+    file: Retained<NSURL>,
+    /// The file it replaces, where it lies in the Trash.
+    replaced: Option<Retained<NSURL>>,
 }
 
 /// The tab a save panel asks for; the view is kept so that no other takes its place in memory meanwhile.
@@ -99,7 +107,7 @@ define_class!(
         #[unsafe(method(downloadDidFinish:))]
         fn did_finish(&self, download: &WKDownload) {
             guarded((), || {
-                if let Some(file) = self.take(download) {
+                if let Some(Running { file, .. }) = self.take(download) {
                     mark_as_downloaded(download, &file);
                     // SAFETY: The download is valid during the delegate call that passed it.
                     let page = unsafe { download.webView() };
@@ -113,7 +121,14 @@ define_class!(
         #[unsafe(method(download:didFailWithError:resumeData:))]
         fn did_fail(&self, download: &WKDownload, error: &NSError, _resume: Option<&NSData>) {
             guarded((), || {
-                self.take(download);
+                if let Some(Running {
+                    file,
+                    replaced: Some(replaced),
+                    ..
+                }) = self.take(download)
+                {
+                    put_back(&replaced, &file);
+                }
                 let cancelled = error.domain().to_string() == "NSURLErrorDomain" && error.code() == -999;
                 if !cancelled {
                     report_failure(download, error);
@@ -197,13 +212,7 @@ impl Downloads {
                 // WebKit waits for its completion handler, so it is called even when choosing the file panics.
                 let destination = guarded(None, || {
                     let file = (response == NSModalResponseOK).then(|| chosen.URL()).flatten()?;
-                    if !makes_room(&download, &file) {
-                        return None;
-                    }
-                    if let Some(this) = this.load() {
-                        this.ivars().running.borrow_mut().push((download.clone(), file.clone()));
-                    }
-                    Some(file)
+                    this.load()?.begin(&download, &file).then_some(file)
                 });
                 let pointer = destination
                     .as_ref()
@@ -220,25 +229,54 @@ impl Downloads {
         }
     }
 
-    /// Forgets `download`, and returns the file it wrote.
-    fn take(&self, download: &WKDownload) -> Option<Retained<NSURL>> {
+    /// Notes that `download` writes to `file`, once a file of that name is out of its way; false where it cannot be
+    /// moved, which the user hears of.
+    fn begin(&self, download: &WKDownload, file: &NSURL) -> bool {
+        match make_room(file) {
+            Ok(replaced) => {
+                self.ivars().running.borrow_mut().push(Running {
+                    download: objc2::Message::retain(download),
+                    file: objc2::Message::retain(file),
+                    replaced,
+                });
+                true
+            }
+            Err(error) => {
+                report_failure(download, &error);
+                false
+            }
+        }
+    }
+
+    /// Forgets `download`, and returns what was known of it.
+    fn take(&self, download: &WKDownload) -> Option<Running> {
         let mut running = self.ivars().running.borrow_mut();
-        let index = running.iter().position(|(d, _)| std::ptr::eq(&**d, download))?;
-        Some(running.remove(index).1)
+        let index = running
+            .iter()
+            .position(|running| std::ptr::eq(&*running.download, download))?;
+        Some(running.remove(index))
     }
 }
 
-/// Moves the file `download` replaces to the Trash, as WebKit writes only to a file that does not exist yet; false
-/// where that fails, which the user hears of.
-fn makes_room(download: &WKDownload, file: &NSURL) -> bool {
+/// Moves `file`, if there is one, to the Trash, as WebKit writes only to a file that does not exist yet; where it lies
+/// there.
+fn make_room(file: &NSURL) -> Result<Option<Retained<NSURL>>, Retained<NSError>> {
     if file.checkResourceIsReachableAndReturnError().is_err() {
-        return true;
+        return Ok(None);
     }
-    let trashed = NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(file, None);
-    if let Err(error) = &trashed {
-        report_failure(download, error);
+    let mut trashed = None;
+    NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(file, Some(&mut trashed))?;
+    Ok(trashed)
+}
+
+/// Moves `replaced` out of the Trash back to `file`, unless something lies there by now.
+fn put_back(replaced: &NSURL, file: &NSURL) {
+    if file.checkResourceIsReachableAndReturnError().is_ok() {
+        return;
     }
-    trashed.is_ok()
+    if let Err(error) = NSFileManager::defaultManager().moveItemAtURL_toURL_error(replaced, file) {
+        ide_ui_common::diag::report("putting back the file a failed download replaced", error.code());
+    }
 }
 
 /// The window of the tab a download started in, if it is still open.
@@ -307,5 +345,30 @@ mod tests {
         end_asking(&mut asking, &1);
         assert!(begin_asking(&mut asking, 1));
         assert_eq!(asking, [2, 1]);
+    }
+
+    fn url(path: &std::path::Path) -> Retained<NSURL> {
+        NSURL::fileURLWithPath(&ns(&path.to_string_lossy()))
+    }
+
+    #[test]
+    fn a_failed_download_gives_back_the_file_it_replaced() {
+        let folder = ide_core::testing::scratch("download-put-back");
+        let (trashed, file) = (folder.join("trashed.txt"), folder.join("report.txt"));
+        std::fs::write(&trashed, "old").unwrap();
+        put_back(&url(&trashed), &url(&file));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "old");
+        assert!(!trashed.exists());
+    }
+
+    #[test]
+    fn a_file_that_lies_there_by_now_is_never_overwritten() {
+        let folder = ide_core::testing::scratch("download-taken");
+        let (trashed, file) = (folder.join("trashed.txt"), folder.join("report.txt"));
+        std::fs::write(&trashed, "old").unwrap();
+        std::fs::write(&file, "new").unwrap();
+        put_back(&url(&trashed), &url(&file));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
+        assert_eq!(std::fs::read_to_string(&trashed).unwrap(), "old");
     }
 }

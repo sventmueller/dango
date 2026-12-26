@@ -17,6 +17,7 @@ use ide_companion::{
     live_record, receipt_record, thread_record, to_json, wait_record,
 };
 use ide_core::clock::now_ms_f64 as now_ms;
+use ide_core::pool::draining;
 use ide_server_agents::sessions;
 
 use super::Host;
@@ -165,20 +166,16 @@ pub fn run<S: Store>(
 ) {
     let mut bridge = Bridge::new(cloud, identity, answers);
     loop {
-        let wait = match hub.upgrade() {
-            Some(hub) if bridge.cloud.ready() && bridge.allowed(&*hub) => {
-                bridging(&*hub, true);
-                bridge.round(&hub)
-            }
-            Some(hub) => {
-                bridging(&*hub, false);
-                NOT_READY_LOOK
-            }
-            None => return,
-        };
+        let round = draining(|| {
+            let hub = hub.upgrade()?;
+            let on = bridge.cloud.ready() && bridge.allowed(&*hub);
+            bridging(&*hub, on);
+            Some(if on { bridge.round(&hub) } else { NOT_READY_LOOK })
+        });
+        let Some(wait) = round else { return };
         match wakes.recv_timeout(wait) {
             Ok(Wake::Answered { command, handled }) => {
-                let written = hub.upgrade().map(|hub| bridge.answered(&*hub, &command, *handled));
+                let written = draining(|| hub.upgrade().map(|hub| bridge.answered(&*hub, &command, *handled)));
                 if let Some(Err(error)) = written {
                     eprintln!("ide-server: iCloud: an answer was not written: {error:?}");
                 }

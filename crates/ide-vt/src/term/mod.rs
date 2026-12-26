@@ -416,6 +416,11 @@ impl Terminal {
         self.modes
     }
 
+    /// Ends the synchronized update (mode 2026) the program began, as its owner does once the update lasted too long.
+    pub fn end_synchronized_update(&mut self) {
+        self.modes.remove(Modes::SYNC);
+    }
+
     /// The title the program set last.
     pub fn title(&self) -> Option<&str> {
         self.titles.current()

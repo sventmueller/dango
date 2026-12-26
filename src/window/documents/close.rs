@@ -113,6 +113,12 @@ impl Tabs<'_> {
         crate::editor::closing(controller.context().editor(), controller, id);
         ide_ui_preview::tab_closing(controller.context().previews(), controller.handle().id(), id);
         controller.context().beyond().documents.closing(controller, id);
+        if let Some(document) = tab.panes.document(id) {
+            // A document moved between tabs has steps in each it was edited in.
+            for tab in self.all() {
+                ide_ui_common::util::forget_undo(&tab.undo_manager(), &document.host);
+            }
+        }
         tab.remove(id);
         controller.context().calls().closed(&(controller.id(), id));
     }

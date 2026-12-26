@@ -179,11 +179,13 @@ fn crates_of(root: &Path, package: &str, features: &[&str]) -> Result<BTreeSet<C
             target,
             "--prefix",
             "none",
-            "--no-dedupe",
             "--format",
             "{p}|{l}|{r}",
         ]))?;
         for line in tree.lines().filter(|l| !l.trim().is_empty()) {
+            // Cargo marks a crate whose dependencies it listed before; `--no-dedupe` repeats them all for every path
+            // that leads to it, which takes minutes with wasmtime in the tree.
+            let line = line.strip_suffix(" (*)").unwrap_or(line);
             found.insert(parse_crate(line).ok_or_else(|| format!("cargo tree: {line:?}"))?);
         }
     }

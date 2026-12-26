@@ -20,7 +20,7 @@ define_class!(
         fn show_panel(&self, sender: Option<&AnyObject>) {
             self.ivars().act(|window| {
                 if let Some(panel) = Panel::from_tag(tag_of(sender)) {
-                    window.sidebar().activate_panel(panel);
+                    window.sidebar().reveal_panel(panel);
                     // From the keyboard the focus follows, since Tab cannot leave an editor or a terminal; into the
                     // search it follows a click too, as typing is what the search is opened for.
                     let from_menu = sender.is_some_and(|sender| sender.downcast_ref::<NSMenuItem>().is_some());

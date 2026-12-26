@@ -29,11 +29,16 @@ pub(crate) struct State {
     of: Option<Version>,
     /// The last read failed, which the tab says until one succeeds.
     failed: bool,
+    /// What the last read that came to its end was of.
+    read: Option<Source>,
+    /// The repository changed while the tab was out of view, so the diff is read once it shows.
+    stale: bool,
 }
 
 impl State {
     /// A read of `source` that starts now; while one runs, another follows it instead.
     pub(crate) fn begin_load(&mut self, source: Source) -> Option<Ticket<Source>> {
+        self.stale = false;
         self.reading.point_at(source);
         self.reading.begin()
     }
@@ -48,8 +53,27 @@ impl State {
     pub(crate) fn end_load(&mut self, ticket: &Ticket<Source>, now: Source) -> Option<bool> {
         match self.reading.end_at(ticket, now) {
             Ended::Stale => None,
-            Ended::Current { again } => Some(again),
+            Ended::Current { again } => {
+                self.read = Some(ticket.source().clone());
+                Some(again)
+            }
         }
+    }
+
+    /// The repository changed; whether the diff is to be read now. One of a commit or a stash entry, which is
+    /// `settled`, needs no other read once the one of `asked` from `source` runs or arrived; any other is read, and
+    /// noted as stale while the tab does not show.
+    pub(crate) fn changed(&mut self, settled: bool, asked: Option<&Version>, source: &Source, shows: bool) -> bool {
+        let arrived = self.loaded && !self.failed && self.of.as_ref() == asked && self.read.as_ref() == Some(source);
+        if settled && (self.is_loading() || arrived) {
+            return false;
+        }
+        self.stale = !shows;
+        shows
+    }
+
+    pub(crate) fn is_stale(&self) -> bool {
+        self.stale
     }
 
     pub(crate) fn is_loading(&self) -> bool {

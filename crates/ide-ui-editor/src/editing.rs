@@ -86,12 +86,16 @@ pub(crate) fn double_space(view: &EditorTextView, object: &AnyObject, replacemen
 }
 
 /// Offers a key with ⌥ but without ⌘ or ⌃, such as ⌥⇧F, to the menu bar before the view types the character it makes:
-/// AppKit hands such keys to the text view first, so a menu item with that shortcut would never fire. Whether one did.
+/// AppKit hands such keys to the text view first, so a menu item with that shortcut would never fire. A letter of the
+/// user's alphabet is typed instead. Whether an item fired.
 pub(crate) fn menu_shortcut(view: &EditorTextView, event: &NSEvent) -> bool {
     let flags = event.modifierFlags();
     if !flags.contains(NSEventModifierFlags::Option)
         || flags.intersects(NSEventModifierFlags::Command | NSEventModifierFlags::Control)
         || view.hasMarkedText()
+        || event
+            .characters()
+            .is_some_and(|typed| model::types_a_letter(&typed.to_string()))
     {
         return false;
     }

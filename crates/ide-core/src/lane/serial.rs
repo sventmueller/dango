@@ -113,7 +113,7 @@ fn drive(queue: &Receiver<SerialJob>, waiting: &AtomicUsize) {
 fn run_through(job: SerialJob, queue: &Receiver<SerialJob>, later: &mut VecDeque<SerialJob>) -> bool {
     let mut job = job;
     loop {
-        let Step::Again(pause, again) = job() else {
+        let Step::Again(pause, again) = crate::pool::draining(job) else {
             return true;
         };
         let until = Instant::now() + pause;

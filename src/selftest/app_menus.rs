@@ -1,9 +1,9 @@
 //! The `app-menus` scenario: the commands the app delegate and the navigator answer. Back and forward from the Go menu
 //! and the toolbar skip a place whose file is gone and say which way there is to go; Open Recent lists the recent
 //! folders, opens one and clears them; folders handed to the app open, a file does not; a click on the Dock icon
-//! without a window opens one; installing the terminal command writes it, never over a file of the user's, and says
-//! how it went; the Help menu leads to the project's forms and repository on GitHub, and the report offered after a run
-//! that ended without quitting goes to the pasteboard or into the problem form.
+//! opens no second window; installing the terminal command writes it, never over a file of the user's, and
+//! says how it went; the Help menu leads to the project's forms and repository on GitHub, and the report offered after
+//! a run that ended without quitting goes to the pasteboard or into the problem form.
 
 mod report;
 
@@ -170,10 +170,11 @@ fn recent(mtm: MainThreadMarker) {
         format!("{:?}", titles(&menu)),
     );
     handed(mtm, &delegate, &a, &b);
+    dock_click(mtm, &delegate);
     helpers::wait_until(helpers::no_alert, |_| install());
 }
 
-/// Folders and files handed to the app, as the Finder or the terminal command hand them, and a click on the Dock icon.
+/// Folders and files handed to the app, as the Finder or the terminal command hand them.
 fn handed(mtm: MainThreadMarker, delegate: &AnyObject, a: &Path, b: &Path) {
     let windows = crate::probe::open_windows().len();
     let urls = NSArray::from_retained_slice(&[
@@ -192,11 +193,17 @@ fn handed(mtm: MainThreadMarker, delegate: &AnyObject, a: &Path, b: &Path) {
             && crate::probe::open_windows().len() == windows,
         format!("{:?}", crate::window::open_projects(&crate::window::app())),
     );
+}
+
+/// A click on the Dock icon while windows are open but none is minimised.
+fn dock_click(mtm: MainThreadMarker, delegate: &AnyObject) {
+    let windows = crate::probe::open_windows().len();
+    let app = NSApplication::sharedApplication(mtm);
     // SAFETY: The delegate answers `applicationShouldHandleReopen:hasVisibleWindows:` with a BOOL.
-    let handled: Bool = unsafe { msg_send![delegate, applicationShouldHandleReopen: &*app, hasVisibleWindows: false] };
+    let goes_on: Bool = unsafe { msg_send![delegate, applicationShouldHandleReopen: &*app, hasVisibleWindows: false] };
     check(
-        "a click on the Dock icon without a visible window opens one",
-        handled.as_bool() && crate::probe::open_windows().len() == windows + 1,
+        "a click on the Dock icon leaves the open windows to AppKit and opens none",
+        goes_on.as_bool() && crate::probe::open_windows().len() == windows,
         format!("{} → {}", windows, crate::probe::open_windows().len()),
     );
 }

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
+use ide_document::{Change, Revision};
 use ide_lsp::lsp_types::CompletionItem;
 use ide_lsp::{Completions, Ticket};
 use ide_snippets::Template;
@@ -16,10 +17,90 @@ use objc2::{DefinedClass, MainThreadOnly, define_class};
 use objc2_app_kit::{NSControlTextEditingDelegate, NSPanel, NSTableView};
 use objc2_foundation::NSObjectProtocol;
 
+use super::marks::follow;
+
+/// How far typing may take the cursor from where a request was made, in UTF-16 code units.
+const TYPED_MOST: usize = 200;
+
 /// The tab stops of an inserted snippet still to visit, in order, each with every place that repeats it; the last is
 /// where the cursor ends.
 pub(crate) struct Session {
     pub(crate) stops: Vec<Vec<Range<usize>>>,
+    /// The snippet's text, in UTF-16 code units; the session ends once the selection leaves it.
+    pub(crate) within: Range<usize>,
+}
+
+impl Session {
+    /// Keeps the stops and the snippet's range on their text; what is typed at either end of the snippet joins it.
+    pub(crate) fn shift(&mut self, change: &Change) {
+        for place in self.stops.iter_mut().flatten() {
+            follow(place, change);
+        }
+        let old = &change.utf16;
+        if self.within.start <= old.start && old.end <= self.within.end {
+            self.within.end = self.within.end - old.len() + change.text_utf16;
+        } else {
+            follow(&mut self.within, change);
+        }
+    }
+
+    pub(crate) fn holds(&self, selection: &Range<usize>) -> bool {
+        self.within.start <= selection.start && selection.end <= self.within.end
+    }
+}
+
+/// Whether `c` belongs to a word that completion replaces.
+pub(crate) fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || c == '$'
+}
+
+/// A selection of a text at one of its revisions, in UTF-16 code units.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Place {
+    pub(crate) revision: Revision,
+    pub(crate) at: usize,
+    pub(crate) length: usize,
+}
+
+/// How a selection stands to the place a request was made for.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Stand {
+    /// Nothing or only a word's characters were typed since.
+    Here,
+    /// This was typed since, which only a snippet's prefix may go on with.
+    Punctuated(String),
+    Gone,
+}
+
+/// How the selection `now` stands to `asked`; `between` gives the text of a range of the text as it is now.
+pub(crate) fn stand(asked: Place, now: Place, between: impl FnOnce(Range<usize>) -> String) -> Stand {
+    if now.revision == asked.revision {
+        return if now == asked { Stand::Here } else { Stand::Gone };
+    }
+    if now.length > 0 || now.at < asked.at || now.at - asked.at > TYPED_MOST {
+        return Stand::Gone;
+    }
+    let typed = between(asked.at..now.at);
+    if typed.chars().all(is_word) {
+        Stand::Here
+    } else if typed.contains(['\n', '\r']) {
+        Stand::Gone
+    } else {
+        Stand::Punctuated(typed)
+    }
+}
+
+/// A request whose answers may still come, with a ticket `T` for each server asked.
+pub(crate) struct Waiting<T = Ticket> {
+    pub(crate) view: EditorSerial,
+    pub(crate) place: Place,
+    pub(crate) tickets: Vec<T>,
+}
+
+/// Puts `next` in place of the request `waiting`, whose servers are told by `cancel` to stop working on it.
+pub(crate) fn supersede<T>(waiting: &RefCell<Option<Waiting<T>>>, next: Option<Waiting<T>>, cancel: impl Fn(&T)) {
+    let old = waiting.replace(next);
+    old.iter().flat_map(|old| &old.tickets).for_each(cancel);
 }
 
 /// Where an item of the list came from.
@@ -80,6 +161,10 @@ pub(crate) struct ListIvars {
     pub(crate) incomplete: Cell<bool>,
     /// Counts requests, so that an answer to an older one is dropped.
     pub(crate) asked: Cell<u64>,
+    /// The latest request, until the list closes.
+    pub(crate) waiting: RefCell<Option<Waiting>>,
+    /// Esc gave up a request, and AppKit may turn the same Esc into a new one.
+    pub(crate) escaped: Cell<bool>,
     pub(crate) resolved: RefCell<HashMap<usize, CompletionItem>>,
     pub(crate) resolving: RefCell<Option<Ticket>>,
     /// Each item's filter text in lower case, by its place in `items`.
@@ -118,3 +203,6 @@ define_class!(
 pub(crate) struct Completion {
     pub(crate) list: RefCell<Option<Retained<CompletionList>>>,
 }
+
+#[cfg(test)]
+mod tests;

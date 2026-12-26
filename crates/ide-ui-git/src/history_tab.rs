@@ -39,6 +39,8 @@ pub(crate) struct HistoryIvars {
     pub(crate) panel: Box<dyn Panel>,
     /// The workspace's base path, whose Git panel says when git changed.
     pub(crate) window_root: PathBuf,
+    /// The repository as the Git panel named it, for the lane its reads run on.
+    pub(crate) repository: PathBuf,
     /// Where git looks for the repository: its root, or the file itself where nothing knows it.
     pub(crate) from: PathBuf,
     pub(crate) file: PathBuf,

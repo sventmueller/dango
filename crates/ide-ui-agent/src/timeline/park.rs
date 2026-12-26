@@ -53,6 +53,12 @@ impl Timeline {
     /// Lets go of the cards now, as staying out of view does, under memory pressure; a timeline in view keeps them.
     pub(crate) fn relieve(&self) {
         self.park();
+        self.forget_pictures();
+    }
+
+    /// Lets go of the decoded pictures, which the views that show them keep.
+    fn forget_pictures(&self) {
+        self.inputs.borrow().pictures.clear();
     }
 
     /// The entries, counted once however many timelines, cards and bridges share them, a version the thread replaced
@@ -76,6 +82,7 @@ impl Timeline {
         self.backlog.park(self.screen.bounds().origin.y);
         self.table.reloadData();
         self.stock.let_go();
+        self.forget_pictures();
         self.heights.borrow_mut().forget_corrections();
         ide_core::memory::give_back_soon();
     }
@@ -84,6 +91,7 @@ impl Timeline {
     /// holds the tab.
     pub(crate) fn closed(&self) {
         self.stock.close();
+        self.forget_pictures();
         self.close_pinned();
         self.heights.borrow_mut().forget_corrections();
     }

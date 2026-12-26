@@ -66,7 +66,7 @@ fn answer(cx: Rc<AppContext>, response: NSModalResponse, then: impl FnOnce(bool)
         );
         let answered = helpers::answer_alert_saying(message, response);
         crate::probe::offer_health_report(&cx, REPORT.to_string());
-        return then(answered.get());
+        return helpers::wait_until(move || answered.get() && helpers::no_alert(), then);
     };
     crate::probe::offer_health_report(&cx, REPORT.to_string());
     let shown = window.clone();

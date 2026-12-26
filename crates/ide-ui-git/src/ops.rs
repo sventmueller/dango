@@ -16,7 +16,8 @@ impl GitPanel {
     pub(crate) fn run_local(&self, operation: impl FnOnce(&Repository) -> ide_git::Result<()> + Send + 'static) {
         let Some(repo) = self.repo() else { return };
         let handle = self.handle();
-        let queued = work::local(
+        let queued = access::local(
+            &self.repository(),
             move || operation(&repo),
             move |result| handle.with(|panel| panel.local_done(result)),
         );

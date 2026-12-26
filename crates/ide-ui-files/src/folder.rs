@@ -1,5 +1,5 @@
-//! The folder a file list shows: the tree, read one folder at a time on the disk lane, and the watcher that keeps it
-//! current as long as the folder exists.
+//! The folder a file list shows: the tree, read one folder at a time on a lane of its own, and the watcher that keeps
+//! it current as long as the folder exists.
 
 use std::collections::HashMap;
 use std::io;
@@ -7,8 +7,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use ide_core::LockIgnoringPoison;
+use ide_core::lane::Lane;
 use ide_core::main_thread::main_soon;
 use ide_project::{Entry, RescanReason, Tree, TreeOptions, WatchEvent, Watcher};
+
+/// Reading the folders the user opens, one at a time, as closing a folder counts only after its opening. A folder on a
+/// volume that hangs, or one whose watcher holds the tree, so holds up no save on `DISK`.
+static FOLDERS: Lane = Lane::with_start("ide-tree-folders", 1, 256, ide_core::priority::user_initiated);
 
 /// A folder of the tree with its entries as last read, `None` once the tree no longer follows it.
 pub type Listing = (PathBuf, Option<Arc<[Entry]>>);
@@ -19,7 +24,7 @@ type Show = Arc<dyn Fn(&Path, &[Listing]) + Send + Sync>;
 /// A folder as its file list reads it.
 pub struct Folder {
     root: PathBuf,
-    /// Locked only off the main thread, by the watcher and the disk lane, which read the disk while they hold it.
+    /// Locked only off the main thread, by the watcher and the folders' lane, which read the disk while they hold it.
     tree: Arc<Mutex<Tree>>,
     show: Show,
     watcher: Option<Watcher>,
@@ -108,10 +113,10 @@ impl Folder {
         self.on_disk(move |tree| recheck(tree, root));
     }
 
-    /// Runs `work` with the tree on the disk lane and shows the folders it names, as they are then.
+    /// Runs `work` with the tree on the folders' lane and shows the folders it names, as they are then.
     fn on_disk(&self, work: impl FnOnce(&mut Tree) -> Vec<PathBuf> + Send + 'static) {
         let (tree, show, root) = (self.tree.clone(), self.show.clone(), self.root.clone());
-        let queued = ide_core::lane::DISK.try_run(move || {
+        let queued = FOLDERS.try_run(move || {
             let mut tree = tree.lock_ignoring_poison();
             let dirs = work(&mut tree);
             if !dirs.is_empty() {
@@ -120,7 +125,7 @@ impl Folder {
             }
         });
         if queued.is_err() {
-            ide_core::diag::report("reading a folder", "the disk lane is full");
+            ide_core::diag::report("reading a folder", "the folders' lane is full");
         }
     }
 }
@@ -243,6 +248,20 @@ mod tests {
         assert_eq!(listed[1].1.as_deref().map(<[Entry]>::len), Some(0));
         tree.collapse(&root);
         assert_eq!(listings(&tree, vec![root.join("empty")]), [(root.join("empty"), None)]);
+    }
+
+    #[test]
+    fn a_folder_that_waits_for_its_tree_holds_up_no_save() {
+        let scratch = Scratch::new("files-lane");
+        let options = TreeOptions { show_ignored: false };
+        let unwatched = |_: &Path, _| Err(io::Error::other("not watched"));
+        let folder = Folder::open(scratch.path(), options, |_, _| (), unwatched).unwrap();
+        let held = folder.tree.lock_ignoring_poison();
+        folder.expand(folder.root());
+        let (saved, heard) = std::sync::mpsc::channel();
+        ide_core::lane::DISK.try_run(move || saved.send(()).unwrap()).unwrap();
+        heard.recv_timeout(Duration::from_secs(5)).unwrap();
+        drop(held);
     }
 
     #[test]

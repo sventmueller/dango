@@ -17,6 +17,7 @@ use crate::held::blocks::Blocks;
 use crate::held::completion::Session;
 use crate::held::marks::{Arriving, LineMarks, Mark};
 use crate::held::outline::Crumb;
+use crate::held::recent::Recent;
 use crate::held::tokens::{Painted, Repaint};
 use crate::held::{
     actions, agent_actions, commands, completion, formatting, hover, inlay, joint, lens, navigation, occurrences,
@@ -92,6 +93,8 @@ pub struct ViewState {
     pub(crate) line_marks: Option<(Revision, Rc<LineMarks>)>,
     /// Diagnostics being converted off the main thread.
     pub(crate) arriving: Arriving,
+    /// The latest edits, which diagnostics for an older version of the text follow.
+    pub(crate) recent: Recent,
     /// A passing remark in the status bar, such as why a save went without formatting.
     pub(crate) note: Option<String>,
     /// The crate's state in the running app, handed to what the editor asks for.

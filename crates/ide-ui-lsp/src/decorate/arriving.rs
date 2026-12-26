@@ -20,8 +20,15 @@ const OFF_MAIN: usize = 500;
 /// Shows `diagnostics` of the server of slot `source` in `view`, as `set_diagnostics_from` does; many are converted
 /// on a worker first.
 pub(crate) fn arrived(view: &dyn Editor, source: u64, diagnostics: Arc<[Diagnostic]>) {
+    published(view, source, None, diagnostics);
+}
+
+/// `arrived` for `diagnostics` of `version` of the text, if the server named one: they follow the edits made since.
+pub(crate) fn published(view: &dyn Editor, source: u64, version: Option<i32>, diagnostics: Arc<[Diagnostic]>) {
+    let now = view.document().revision();
+    let since = view.lsp().borrow().recent.since(version, now);
     if diagnostics.len() < OFF_MAIN {
-        return super::set_diagnostics_from(view, source, &diagnostics);
+        return super::set_diagnostics_since(view, source, &diagnostics, &since);
     }
     let text = view.document().text().clone();
     let (serial, ticket) = {
@@ -31,14 +38,15 @@ pub(crate) fn arrived(view: &dyn Editor, source: u64, diagnostics: Arc<[Diagnost
     let kept = diagnostics.clone();
     let asked = ide_core::lane::WORK.ask(
         move || {
-            let marks = marks_of(&text, source, &diagnostics);
+            let marks = marks_of(&text, source, &diagnostics, &since);
             let lines = lines_of_marks(&text, marks.iter().map(|m| (m.range.start, m)));
             (marks, lines)
         },
         move |converted| main_soon(move || converted_marks(serial, source, ticket, converted)),
     );
     if asked.is_err() {
-        super::set_diagnostics_from(view, source, &kept);
+        let since = view.lsp().borrow().recent.since(version, now);
+        super::set_diagnostics_since(view, source, &kept, &since);
     }
 }
 

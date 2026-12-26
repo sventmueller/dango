@@ -707,6 +707,12 @@ impl TabWindow {
         self.sidebar.isCollapsed()
     }
 
+    /// Folds the sidebar away or brings it back as the command does, also while it still folds.
+    pub(crate) fn toggle_sidebar(&self) {
+        // SAFETY: The action takes no sender.
+        unsafe { self.split.toggleSidebar(None) };
+    }
+
     /// Holds the sidebar at `width`, which a window tab that has not shown yet takes only this way.
     pub(crate) fn pin_sidebar(&self, width: f64, collapsed: bool) {
         self.sidebar.setMinimumThickness(width);

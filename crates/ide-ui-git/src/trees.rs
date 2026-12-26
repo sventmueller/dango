@@ -22,7 +22,7 @@ use super::model::Task;
 use super::panel::GitPanel;
 use super::row_actions::custom_actions;
 use super::text::Problem;
-use super::{sheets, work};
+use super::{access, sheets, work};
 use crate::worktrees::{TakeOver, ThreadTree, TreeState};
 use ide_ui_common::alert::{Alert, Role, first};
 use ide_ui_common::style::space;
@@ -389,7 +389,8 @@ pub(crate) fn create(panel: &GitPanel, title: String, agent: String) {
     let Some(repo) = panel.repo() else { return };
     let root = panel.root().to_path_buf();
     let handle = panel.handle();
-    let queued = work::local(
+    let queued = access::local(
+        &panel.repository(),
         move || crate::worktrees::create(&repo, &root, &title, &agent),
         move |made| handle.with(|panel| created(panel, made)),
     );

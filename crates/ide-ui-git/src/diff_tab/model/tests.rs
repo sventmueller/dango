@@ -63,15 +63,62 @@ fn a_read_while_one_runs_waits_and_follows_it_once() {
     assert_eq!(state.end_load(&second, Source::default()), Some(false));
 }
 
+fn trusted() -> Source {
+    At {
+        policy: ide_git::Policy::Trusted,
+        place: ide_git::Where::Here,
+    }
+    .source("/r".as_ref())
+}
+
+/// A read of the version `asked` from `source` that brings a diff.
+fn read(state: &mut State, asked: Option<Version>, source: &Source) {
+    let ticket = state.begin_load(source.clone()).unwrap();
+    assert_eq!(state.end_load(&ticket, source.clone()), Some(false));
+    state.arrived(asked);
+    show(state, Some(diff(&[(LineKind::Added, "x")])));
+}
+
+#[test]
+fn the_diff_of_a_commit_is_read_again_only_for_another_source_or_version_or_after_a_failure() {
+    let mut state = State::default();
+    let (untrusted, asked) = (Source::default(), version("a"));
+    assert!(state.changed(true, None, &untrusted, true), "nothing was read yet");
+    let ticket = state.begin_load(untrusted.clone()).unwrap();
+    assert!(!state.changed(true, None, &untrusted, true), "it is read already");
+    assert_eq!(state.end_load(&ticket, untrusted.clone()), Some(false));
+    state.missed(None);
+    assert!(state.changed(true, None, &untrusted, true), "the read failed");
+    read(&mut state, None, &untrusted);
+    assert!(!state.changed(true, None, &untrusted, true));
+    assert!(!state.changed(true, None, &untrusted, false));
+    assert!(!state.is_stale());
+    assert!(state.changed(true, None, &trusted(), true));
+    assert!(state.changed(true, asked.as_ref(), &untrusted, true));
+    read(&mut state, asked.clone(), &trusted());
+    assert!(!state.changed(true, asked.as_ref(), &trusted(), true));
+}
+
+#[test]
+fn a_diff_of_the_working_tree_out_of_view_is_read_once_it_shows() {
+    let mut state = State::default();
+    let source = Source::default();
+    read(&mut state, None, &source);
+    assert!(state.changed(false, None, &source, true) && !state.is_stale());
+    assert!(!state.changed(false, None, &source, false));
+    assert!(state.is_stale());
+    read(&mut state, None, &source);
+    assert!(!state.is_stale());
+
+    let running = state.begin_load(source.clone()).unwrap();
+    assert!(!state.changed(false, None, &source, false));
+    assert_eq!(state.end_load(&running, source.clone()), Some(false));
+    assert!(state.is_stale(), "the read may have come before the change");
+    assert!(state.begin_load(source).is_some() && !state.is_stale());
+}
+
 #[test]
 fn a_diff_read_before_the_trust_changed_is_not_shown() {
-    let trusted = || {
-        At {
-            policy: ide_git::Policy::Trusted,
-            place: ide_git::Where::Here,
-        }
-        .source("/r".as_ref())
-    };
     let mut state = State::default();
     let first = state.begin_load(Source::default()).unwrap();
     assert_eq!(state.end_load(&first, trusted()), None);

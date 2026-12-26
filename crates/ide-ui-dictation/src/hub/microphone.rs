@@ -8,7 +8,7 @@ use block2::RcBlock;
 use objc2::runtime::Bool;
 use objc2_av_foundation::{AVAuthorizationStatus, AVCaptureDevice, AVMediaTypeAudio};
 
-use ide_ui_common::util::{guarded, main_soon};
+use ide_ui_common::util::{guarded, main_on_run_loop};
 
 /// Whether macOS has no answer about the microphone yet; the self-test counts as answered.
 pub(super) fn undecided() -> bool {
@@ -50,7 +50,7 @@ pub(super) fn once_on_main(answered: impl FnOnce(bool) + Send + 'static) -> impl
         let answered = answered.lock_ignoring_poison().take();
         if let Some(answered) = answered {
             let granted = granted.as_bool();
-            main_soon(move || answered(granted));
+            main_on_run_loop(move || answered(granted));
         }
     }
 }

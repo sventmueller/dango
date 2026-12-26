@@ -2,8 +2,8 @@
 //! threads with a limit on what may wait; locks that survive a panic, one between processes, cancelling, threads for one piece of work,
 //! deadlines, the diagnostics hook, errors in words, files replaced as a whole, what a file carries beside its content,
 //! the stamp that tells a changed file, bounded reads of untrusted files, the `Spawner` that keeps child processes,
-//! thread priorities, signposts, the login shell's environment, the system's process table, the main-thread hops of
-//! AppKit callbacks with the record of the callback that runs, the JSON forms other programs read, and the helpers
+//! thread priorities, autorelease pools, signposts, the login shell's environment, the system's process table, the
+//! main-thread hops of AppKit callbacks with the record of the callback that runs, the JSON forms other programs read, and the helpers
 //! every crate would otherwise copy: shell quoting, the wall clock, whether a file is a program and the loop that takes
 //! a socket's connections. What one subject needs lives in a crate of its own, such as `ide-health` for hangs and
 //! unclean exits.
@@ -38,6 +38,11 @@ pub mod paths;
 #[cfg(any(test, feature = "testing"))]
 pub mod perf;
 mod poison;
+#[cfg_attr(
+    all(test, target_vendor = "apple"),
+    expect(unsafe_code, reason = "its tests define an Objective-C class")
+)]
+pub mod pool;
 #[cfg_attr(
     target_vendor = "apple",
     expect(unsafe_code, reason = "sets a thread's QoS class through libc")

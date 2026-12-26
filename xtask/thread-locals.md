@@ -147,10 +147,13 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-ui-dictation/src/hub.rs` | `HOST` | the dictation's `Host` | install-once hook |
 | `crates/ide-ui-editor/src/host.rs` | `HOST` | the editor's `Host` | install-once hook |
 | `crates/ide-ui-factory/src/host.rs` | `HOST` | the Leitstand's `Host` | install-once hook |
+| `crates/ide-ui-files/src/folder.rs` | `FOLDERS` | the thread that reads the folders of the file list | worker threads |
 | `crates/ide-ui-files/src/host.rs` | `HOST` | the file list's `Host` | install-once hook |
 | `crates/ide-ui-git/src/host.rs` | `HOST` | the Git panel's `Host` | install-once hook |
 | `crates/ide-ui-git/src/work.rs` | `GIT` | the git program and its environment | once per process |
-| `crates/ide-ui-git/src/work.rs` | `LOCAL` | the thread of local git work | worker threads |
+| `crates/ide-health/src/app_log.rs` | `WRITER` | the thread that writes the main thread's log lines | worker threads |
+| `crates/ide-ui-git/src/work.rs` | `HERE` | the threads of git work in repositories on this Mac | worker threads |
+| `crates/ide-ui-git/src/work.rs` | `THERE` | the threads of git work in remote workspaces | worker threads |
 | `crates/ide-ui-ci/src/login.rs` | `CALLBACK_PORT` | the login's local callback port while one listens on it | worker threads |
 | `crates/ide-ui-ci/src/work.rs` | `AUTH` | the app-wide keeper of CI tokens, which CI work on worker threads and the Leitstand's calls of `client` and `access` share | worker threads |
 | `crates/ide-ui-ci/src/work.rs` | `LANE` | the CI panel's worker threads | worker threads |

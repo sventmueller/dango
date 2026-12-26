@@ -208,5 +208,5 @@ pub(crate) fn failed(what: &str, failure: &Failure) {
         .warning()
         .informative(&failure.to_string())
         .button(t("OK"), ide_ui_common::alert::Role::Plain)
-        .run_modal();
+        .run_later(|_| {});
 }

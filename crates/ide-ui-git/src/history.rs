@@ -19,7 +19,7 @@ use super::model::{HISTORY_PAGE, State};
 use super::panel::GitPanel;
 use super::parts::History;
 use super::row_actions::custom_actions;
-use super::{commit_actions, work};
+use super::{access, commit_actions};
 use ide_ui_common::style::space;
 use ide_ui_common::ui_size::{font_like, scaled, system};
 use ide_ui_common::util::{activate, center_y, label, ns};
@@ -328,7 +328,8 @@ impl History {
         let handle = panel.handle();
         let theirs = hash.clone();
         let mine = hash.clone();
-        let queued = work::local(
+        let queued = access::local(
+            &panel.repository(),
             move || repo.commit_changes(&theirs),
             move |result| handle.with(|panel| panel.history().changes_read(panel, &mine, result)),
         );

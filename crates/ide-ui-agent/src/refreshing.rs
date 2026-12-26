@@ -66,9 +66,7 @@ impl AgentTab {
         {
             crate::usage_asking::fetch(cx, &session, &self.launcher.account(), self.mtm);
         }
-        self.views
-            .status()
-            .show(&cx.usage, &cx.context_gauges, &thread, &self.launcher.account());
+        self.show_status(cx, &thread);
         self.refresh_composer();
         let shown = problem.as_ref().map(|problem| {
             let methods = self.state.borrow().acp_caps().map(|caps| caps.auth_methods.clone());
@@ -80,6 +78,18 @@ impl AgentTab {
             crate::tab_trust::wants_note(self, problem.as_ref()),
         );
         self.refresh_tab_mark();
+    }
+
+    /// Brings the status line up to date with the plan's usage.
+    pub(crate) fn show_usage(&self, cx: &State) {
+        let thread = self.state.borrow().thread().clone();
+        self.show_status(cx, &thread);
+    }
+
+    fn show_status(&self, cx: &State, thread: &ide_thread::Thread) {
+        self.views
+            .status()
+            .show(&cx.usage, &cx.context_gauges, thread, &self.launcher.account());
     }
 
     pub(crate) fn refresh_remote(&self) {

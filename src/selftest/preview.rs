@@ -301,7 +301,13 @@ fn pdf_and_html(root: PathBuf) {
         crate::probe::tab_titles(&controller).contains(&"heft.pdf".to_string()) && pages == Some(1),
         format!("{:?}, {pages:?} pages", crate::probe::tab_titles(&controller)),
     );
-    documents_again(&controller, &root);
+    documents_again(&controller, root);
+}
+
+fn picture(root: PathBuf) {
+    let Some(controller) = window_of(&root) else {
+        return give_up(SCENARIO, "the folder's window is open");
+    };
     controller.tabs().open_file(&root.join("bild.png"));
     let quick_look = crate::probe::selected_view(&controller).is_some_and(|view| seen::is_quick_look(&view));
     check(
@@ -319,7 +325,7 @@ fn pdf_and_html(root: PathBuf) {
 }
 
 /// A PDF opened again selects its tab, kept; a file that only claims to be a PDF opens no tab and says why.
-fn documents_again(controller: &crate::window::WindowController, root: &Path) {
+fn documents_again(controller: &crate::window::WindowController, root: PathBuf) {
     let heft = root.join("heft.pdf");
     let tabs = crate::probe::tab_count(controller);
     let shown = crate::preview::open_document(controller, &heft, false);
@@ -334,10 +340,17 @@ fn documents_again(controller: &crate::window::WindowController, root: &Path) {
     let message = splat_i18n::tf("„{}“ lässt sich nicht öffnen.", &["kaputt.pdf"]);
     let said = helpers::answer_alert_saying(message, objc2_app_kit::NSAlertFirstButtonReturn);
     let taken = crate::preview::open_document(controller, &broken, true);
-    check(
-        "a file that only claims to be a PDF opens no tab, and an alert says it is no readable PDF",
-        taken && said.get() && !crate::probe::tab_titles(controller).contains(&"kaputt.pdf".to_string()),
-        format!("alert {}, {:?}", said.get(), crate::probe::tab_titles(controller)),
+    helpers::wait_until(
+        move || said.get() && helpers::no_alert(),
+        move |said| {
+            let titles = window_of(&root).map_or_else(Vec::new, |controller| crate::probe::tab_titles(&controller));
+            check(
+                "a file that only claims to be a PDF opens no tab, and an alert says it is no readable PDF",
+                taken && said && !titles.contains(&"kaputt.pdf".to_string()),
+                format!("alert {said}, {titles:?}"),
+            );
+            picture(root);
+        },
     );
 }
 

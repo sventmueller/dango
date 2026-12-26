@@ -1,7 +1,7 @@
 use std::sync::mpsc::channel;
 
 use super::*;
-use crate::testing::{compute_factor, one, scratch, walk_factor, write};
+use crate::testing::{compute_factor, git, one, scratch, walk_factor, write};
 
 /// `dirs` folders of `per_dir` files each, plus as many again below an ignored folder.
 fn generate(name: &str, dirs: usize, per_dir: usize) -> ide_core::testing::Scratch {
@@ -94,6 +94,31 @@ fn a_query_ranks_hits_and_reports_where_they_matched() {
         FileIndex::build(&root, &cancelled).unwrap_err().kind(),
         io::ErrorKind::Interrupted
     );
+}
+
+#[test]
+fn an_index_git_did_not_write_again_is_not_read_but_its_files_are_looked_for() {
+    let root = scratch("index-version");
+    git(&root, &["init", "-q"]);
+    write(&root, ".gitignore", "*.log\n");
+    write(&root, "kept.log", "");
+    write(&root, "other.log", "");
+    git(&root, &["add", "-f", "kept.log"]);
+    let mut index = FileIndex::build(&root, &Cancel::new()).unwrap();
+    let in_git = || {
+        WatchEvent::Changed(Changes {
+            git_changed: true,
+            ..Changes::default()
+        })
+    };
+    index.files.retain(|file| &**file != "kept.log");
+    index.tracked.push("not in the index".into());
+    index.apply(&in_git(), &Cancel::new()).unwrap();
+    assert!(index.contains("kept.log"), "a tracked file that is on disk");
+    assert!(index.is_tracked("not in the index"), "the index was not read");
+    git(&root, &["add", "-f", "other.log"]);
+    index.apply(&in_git(), &Cancel::new()).unwrap();
+    assert!(index.contains("other.log") && !index.is_tracked("not in the index"));
 }
 
 #[test]

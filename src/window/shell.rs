@@ -5,7 +5,7 @@ use std::cell::OnceCell;
 use std::path::Path;
 use std::rc::Rc;
 
-use ide_ui_common::registry::Registry;
+use ide_ui_common::registry::{Registry, Serial};
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -23,6 +23,8 @@ pub(crate) type Back = crate::context::Back<Shell>;
 #[derive(Default)]
 pub(crate) struct Shell {
     windows: Registry<Retained<WindowController>>,
+    /// Numbers the windows in the order they took the keyboard.
+    uses: Serial,
     workspaces: workspaces::Groups,
     new_tab_menu: NewTabMenu,
     agent_choices: AgentChoicesCache,
@@ -50,6 +52,11 @@ impl AppContext {
 
     pub(crate) fn windows(&self) -> &Registry<Retained<WindowController>> {
         &self.shell().windows
+    }
+
+    /// The number of a window that takes the keyboard now, higher than that of any before.
+    pub(super) fn next_use(&self) -> u64 {
+        self.shell().uses.next()
     }
 
     pub(crate) fn workspaces(&self) -> &workspaces::Groups {

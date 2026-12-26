@@ -139,7 +139,7 @@ fn run(clock: &dyn Clock) {
         if !fired.is_empty() {
             drop(timers);
             for fire in fired {
-                crate::panic::contained(fire);
+                crate::panic::contained(|| crate::pool::draining(fire));
             }
             timers = shared.timers(true);
             continue;

@@ -22,13 +22,28 @@ pub fn on_main<T: Send + 'static>(then: impl FnOnce(T) + 'static) -> Box<dyn FnO
         return Box::new(drop);
     };
     let then: Box<dyn FnOnce(T)> = Box::new(then);
-    let bound = MainThreadBound::new(then, mtm);
+    let bound = Unrun(Some(MainThreadBound::new(then, mtm)));
     Box::new(move |value| {
         ide_core::main_thread::main_soon(move || {
-            if let Some(mtm) = MainThreadMarker::new() {
-                let then = bound.into_inner(mtm);
+            let mut bound = bound;
+            if let (Some(mtm), Some(then)) = (MainThreadMarker::new(), bound.0.take()) {
+                let then = then.into_inner(mtm);
                 ide_core::main_thread::guarded((), || then(value));
             }
         });
     })
+}
+
+/// What was to run on the main thread. A [`MainThreadBound`] dropped elsewhere waits for the main thread, which may
+/// itself wait for a lock the dropping thread holds; this one goes there without a wait.
+struct Unrun<T: 'static>(Option<MainThreadBound<T>>);
+
+impl<T> Drop for Unrun<T> {
+    fn drop(&mut self) {
+        if let Some(bound) = self.0.take()
+            && MainThreadMarker::new().is_none()
+        {
+            ide_core::main_thread::main_soon(move || drop(bound));
+        }
+    }
 }

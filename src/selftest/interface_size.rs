@@ -75,6 +75,8 @@ fn texts(controller: &WindowController) -> BTreeMap<(String, String), f64> {
     found
 }
 
+/// Adds the texts `view` shows. The page of a panel that showed once stays in the window hidden, where its text would
+/// take the place of one with the same words that does show.
 fn collect(place: &str, view: &NSView, found: &mut BTreeMap<(String, String), f64>) {
     if let Some(button) = view.downcast_ref::<NSButton>() {
         // The text field AppKit draws a title with carries a font the title does not show, so it is not looked at.
@@ -91,7 +93,7 @@ fn collect(place: &str, view: &NSView, found: &mut BTreeMap<(String, String), f6
     {
         found.insert((place.to_owned(), field.stringValue().to_string()), font.pointSize());
     }
-    for child in &view.subviews() {
+    for child in view.subviews().iter().filter(|child| !child.isHidden()) {
         collect(place, &child, found);
     }
 }

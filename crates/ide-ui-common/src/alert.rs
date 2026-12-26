@@ -1,6 +1,8 @@
 //! Alerts, built in one place: the message, its explanation, the buttons in their order with what each one does, and
 //! whether the alert runs on its own or as a sheet on a window (E101).
 
+use dispatch2::MainThreadBound;
+use ide_core::main_thread::{main_on_run_loop, marker};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
@@ -96,6 +98,19 @@ impl Alert {
         self.alert.runModal()
     }
 
+    /// `run_modal` from the run loop's next turn, for what a callback of the main dispatch queue has to ask: inside it
+    /// the alert would hold up every other callback until it is answered.
+    pub fn run_later(self, then: impl FnOnce(NSModalResponse) + 'static) {
+        let mtm = self.alert.mtm();
+        let waiting = MainThreadBound::new((self, then), mtm);
+        main_on_run_loop(move || {
+            if let Some(mtm) = marker() {
+                let (alert, then) = waiting.into_inner(mtm);
+                then(alert.run_modal());
+            }
+        });
+    }
+
     /// Shows the alert as a sheet on `window`; `then` gets the answer, as `run_modal` gives it.
     pub fn sheet(self, window: &NSWindow, then: impl FnOnce(NSModalResponse) + 'static) {
         let then = std::cell::Cell::new(Some(then));
@@ -116,24 +131,39 @@ pub fn first(response: NSModalResponse) -> bool {
     response == NSAlertFirstButtonReturn
 }
 
-/// Shows a warning that says `message` and `detail` and waits for OK.
+/// Shows a warning that says `message` and `detail`, without waiting for OK.
 pub fn warn(mtm: MainThreadMarker, message: &str, detail: &str) {
-    Alert::new(mtm, message).warning().informative(detail).run_modal();
+    Alert::new(mtm, message).warning().informative(detail).run_later(|_| {});
 }
 
 /// Warns with `message` and `detail` without waiting for the answer, on the front window where there is one; not while
 /// the warning called `id` still shows, so that what fails again and again asks for one click.
 pub fn notice(mtm: MainThreadMarker, id: &str, message: &str, detail: &str) {
-    let app = NSApplication::sharedApplication(mtm);
-    let shows = |window: &NSWindow| {
+    if shows(mtm, id) {
+        return;
+    }
+    let (id, message, detail) = (id.to_owned(), message.to_owned(), detail.to_owned());
+    main_on_run_loop(move || {
+        if let Some(mtm) = marker()
+            && !shows(mtm, &id)
+        {
+            show_notice(mtm, &id, &message, &detail);
+        }
+    });
+}
+
+/// Whether the warning called `id` is on screen.
+fn shows(mtm: MainThreadMarker, id: &str) -> bool {
+    NSApplication::sharedApplication(mtm).windows().iter().any(|window| {
         window.isVisible()
             && window
                 .identifier()
                 .is_some_and(|identifier| identifier.to_string() == id)
-    };
-    if app.windows().iter().any(|window| shows(&window)) {
-        return;
-    }
+    })
+}
+
+fn show_notice(mtm: MainThreadMarker, id: &str, message: &str, detail: &str) {
+    let app = NSApplication::sharedApplication(mtm);
     let alert = Alert::new(mtm, message).warning().informative(detail);
     alert.ns().window().setIdentifier(Some(&ns(id)));
     let front = app.keyWindow().or_else(|| app.mainWindow());

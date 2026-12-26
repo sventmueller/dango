@@ -3,6 +3,7 @@
 
 use objc2::runtime::Sel;
 use objc2::sel;
+use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSEventType};
 use objc2_foundation::NSPoint;
 
 use super::Tabs;
@@ -88,15 +89,20 @@ impl Panes<'_> {
             .is_some_and(|tab| tab.panes.of_document(id).is_some_and(|pane| tab.panes.count(pane) > 1))
     }
 
-    /// Closes the other documents of the pane of `id`, each once it agrees.
+    /// Closes the other documents of the pane of `id` once all of them agree.
     pub(in crate::window) fn close_other_tabs(&self, id: TabId) {
         let Some(tab) = self.tabs.holding(id) else {
             return;
         };
         let Some(pane) = tab.panes.of_document(id) else { return };
-        for other in tab.panes.documents_in(pane).iter().filter(|doc| doc.id != id) {
-            self.tabs.close(other.id);
-        }
+        let mut others = super::ids_of(&tab.panes.documents_in(pane));
+        others.retain(|other| *other != id);
+        let closing = others.clone();
+        self.tabs.close_together(&others, move |controller| {
+            for other in &closing {
+                controller.tabs().close_now(*other);
+            }
+        });
     }
 
     /// Moves the document `id` into a new pane at `side` of its own, which keeps its other documents.
@@ -237,18 +243,22 @@ impl Panes<'_> {
     }
 }
 
-/// The side a split from the toolbar or the menu goes to: below with Option held, else right, as Xcode's "Add Editor"
-/// does.
+/// The side a split from the toolbar or the menu goes to: below on a click with Option held, else right, as Xcode's
+/// "Add Editor" does.
 pub(in crate::window) fn side_with_option() -> Side {
-    let mtm = objc2::MainThreadMarker::new();
-    let held = mtm
-        .and_then(|mtm| objc2_app_kit::NSApplication::sharedApplication(mtm).currentEvent())
-        .is_some_and(|event| {
-            event
-                .modifierFlags()
-                .contains(objc2_app_kit::NSEventModifierFlags::Option)
-        });
-    if held { Side::Below } else { Side::Right }
+    objc2::MainThreadMarker::new()
+        .and_then(|mtm| NSApplication::sharedApplication(mtm).currentEvent())
+        .map_or(Side::Right, |event| side_for(event.r#type(), event.modifierFlags()))
+}
+
+/// The side a split goes to that an event of `kind` with `flags` asked for. A shortcut may contain Option itself, so
+/// there it says nothing about the side.
+fn side_for(kind: NSEventType, flags: NSEventModifierFlags) -> Side {
+    if kind != NSEventType::KeyDown && flags.contains(NSEventModifierFlags::Option) {
+        Side::Below
+    } else {
+        Side::Right
+    }
 }
 
 #[cfg(test)]
@@ -260,6 +270,15 @@ mod tests {
         documents: 1,
         zoomed: false,
     };
+
+    #[test]
+    fn option_splits_below_on_a_click_but_not_as_part_of_a_shortcut() {
+        let option = NSEventModifierFlags::Option;
+        let shortcut = option | NSEventModifierFlags::Command;
+        assert!(side_for(NSEventType::LeftMouseUp, option) == Side::Below);
+        assert!(side_for(NSEventType::LeftMouseUp, NSEventModifierFlags::empty()) == Side::Right);
+        assert!(side_for(NSEventType::KeyDown, shortcut) == Side::Right);
+    }
 
     #[test]
     fn moving_through_panes_needs_two() {

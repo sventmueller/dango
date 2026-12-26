@@ -262,7 +262,7 @@ impl<T> Shared<T> {
 fn run_queued(queued: Queued, timings: &timings::Clock, now: &dyn crate::timer::Clock) {
     let taken = now.now();
     timings.taken(taken.saturating_duration_since(queued.at));
-    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(queued.job));
+    let _ = contained(|| crate::pool::draining(queued.job));
     timings.ran(now.now().saturating_duration_since(taken));
 }
 
@@ -407,6 +407,15 @@ mod tests {
         };
         assert_eq!(saved, Some("saved"));
         gate.wait();
+    }
+
+    #[cfg(target_vendor = "apple")]
+    #[test]
+    fn what_a_job_autoreleased_goes_with_the_job() {
+        static LANE: Lane = Lane::new("test-pool", 1, 4);
+        let (freed, heard) = channel();
+        LANE.try_run(move || crate::pool::tests::autorelease(freed)).unwrap();
+        assert_eq!(heard.recv_timeout(Duration::from_secs(5)), Ok(()));
     }
 
     #[test]

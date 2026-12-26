@@ -215,20 +215,24 @@ fn trash_refused(root: PathBuf, then: fn(PathBuf)) {
     let (at, path) = (root.clone(), file.clone());
     super::helpers::next_turn(move || {
         let offered = controller(&at).is_some_and(|c| ide_ui_files::probe::trash(c.context().files(), &*c, &path));
-        asking.stop();
         let unlocked = set_mode(&folder, 0o755);
-        let texts = warned.take();
-        check(
-            "a file that cannot go to the Trash stays, and a warning names it",
-            offered
-                && locked.is_ok()
-                && unlocked.is_ok()
-                && file.is_file()
-                && texts.iter().any(|t| t.contains("kept.txt")),
-            format!("{locked:?}, {unlocked:?}, warned {texts:?}"),
-        );
-        let _ = std::fs::remove_file(&file);
-        collapse(root, then);
+        let told = Rc::clone(&warned);
+        let answered = move || !told.borrow().is_empty() && super::helpers::no_alert();
+        wait_until(answered, move |_| {
+            asking.stop();
+            let texts = warned.take();
+            check(
+                "a file that cannot go to the Trash stays, and a warning names it",
+                offered
+                    && locked.is_ok()
+                    && unlocked.is_ok()
+                    && file.is_file()
+                    && texts.iter().any(|t| t.contains("kept.txt")),
+                format!("{locked:?}, {unlocked:?}, warned {texts:?}"),
+            );
+            let _ = std::fs::remove_file(&file);
+            collapse(root, then);
+        });
     });
 }
 

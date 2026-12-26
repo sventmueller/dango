@@ -14,14 +14,10 @@ impl Downloads {
         let folder = ide_core::paths::home().join("Downloads");
         let _ = std::fs::create_dir_all(&folder);
         let file = NSURL::fileURLWithPath(&ns(&folder.join(suggested).to_string_lossy()));
-        if !makes_room(download, &file) {
+        if !self.begin(download, &file) {
             handler.call((std::ptr::null_mut(),));
             return;
         }
-        self.ivars()
-            .running
-            .borrow_mut()
-            .push((objc2::Message::retain(download), file.clone()));
         handler.call((Retained::as_ptr(&file).cast_mut(),));
     }
 }

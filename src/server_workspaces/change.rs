@@ -128,7 +128,7 @@ fn ask_to_stop(cx: &Rc<AppContext>, server: Option<String>, id: String, running:
     };
     match crate::window::frontmost_in(cx, mtm).and_then(|front| front.window()) {
         Some(window) => alert.sheet(&window, answered),
-        None => answered(alert.run_modal()),
+        None => alert.run_later(answered),
     }
 }
 

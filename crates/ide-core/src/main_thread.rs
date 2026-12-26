@@ -37,17 +37,23 @@ pub fn marker() -> Option<objc2::MainThreadMarker> {
 }
 
 /// Runs `f` on the main thread when its turn comes. dispatch2 calls it through `extern "C"`, so a panic that left it
-/// would end the app.
+/// would end the app. The caller counts as the callback that runs, as with [`guarded`].
+#[track_caller]
 pub fn main_soon(f: impl FnOnce() + Send + 'static) {
+    let caller = std::panic::Location::caller();
     dispatch2::DispatchQueue::main().exec_async(move || {
+        let _entered = crate::callback::enter_installed(caller);
         contained(f);
     });
 }
 
 /// `main_soon` after `delay`.
+#[track_caller]
 pub fn main_after(delay: std::time::Duration, f: impl FnOnce() + Send + 'static) {
+    let caller = std::panic::Location::caller();
     if let Ok(when) = dispatch2::DispatchTime::try_from(delay) {
         let _ = dispatch2::DispatchQueue::main().after(when, move || {
+            let _entered = crate::callback::enter_installed(caller);
             contained(f);
         });
     }

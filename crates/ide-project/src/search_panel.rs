@@ -244,17 +244,25 @@ impl Model {
     }
 
     /// Searches again for the matches on show, if `refresh` is still the latest request and the options are the same;
-    /// the generation of the search.
+    /// the generation of the search. A search at work goes on to its end, and [`Model::follow_up`] then asks for the
+    /// next: files that change again and again would otherwise keep it from ever ending.
     pub fn refresh(&mut self, refresh: u64, options: &SearchOptions) -> Option<u64> {
         if self.refresh != refresh {
             return None;
         }
-        self.search
-            .as_mut()
-            .filter(|search| search.options == *options)?
-            .again();
+        let search = self.search.as_mut().filter(|search| search.options == *options)?;
+        if search.follow() {
+            return None;
+        }
+        search.again();
         self.run += 1;
         Some(self.run)
+    }
+
+    /// The id of the one search again that changes during the search that just ended ask for.
+    pub fn follow_up(&mut self) -> Option<u64> {
+        let wanted = self.search.as_mut().is_some_and(Search::take_follow);
+        wanted.then(|| self.next_refresh())
     }
 
     /// Takes `files` and maybe the end of search `generation`, and says what that changed of what shows, which is

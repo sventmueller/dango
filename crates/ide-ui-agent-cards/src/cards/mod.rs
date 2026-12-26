@@ -119,7 +119,7 @@ impl Inputs {
 
     /// Forgets what belongs to entries that no longer wait.
     pub fn forget(&mut self, id: u64) {
-        self.editors.remove(&id);
+        self.forget_editor(id);
         self.fields.retain(|(entry, _), _| *entry != id);
         self.checks.retain(|(entry, _), _| *entry != id);
         self.chosen.retain(|(entry, _), _| *entry != id);
@@ -128,6 +128,10 @@ impl Inputs {
 
     /// Forgets what belongs to any entry; the pictures stay, as they are kept by their bytes.
     pub fn forget_all(&mut self) {
+        let editors: Vec<u64> = self.editors.keys().copied().collect();
+        for id in editors {
+            self.forget_editor(id);
+        }
         *self = Inputs {
             pictures: std::mem::take(&mut self.pictures),
             ..Inputs::default()
@@ -146,8 +150,17 @@ impl Inputs {
                     |entry| matches!(&entry.kind, EntryKind::PermissionRequest(r) if r.state != RequestState::Pending),
                 )
             {
-                self.editors.remove(&id.get());
+                self.forget_editor(id.get());
             }
+        }
+    }
+
+    /// Forgets the input editor of entry `id` with its undo steps, which the tab's undo manager would keep.
+    fn forget_editor(&mut self, id: u64) {
+        if let Some(scroll) = self.editors.remove(&id)
+            && let Some(manager) = scroll.undoManager()
+        {
+            ide_ui_common::util::forget_undo(&manager, &scroll);
         }
     }
 }

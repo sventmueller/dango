@@ -16,6 +16,7 @@ pub(crate) mod navigation;
 pub(crate) mod occurrences;
 pub(crate) mod outline;
 pub(crate) mod packaged;
+pub(crate) mod recent;
 pub(crate) mod search;
 pub(crate) mod servers;
 pub(crate) mod signature;

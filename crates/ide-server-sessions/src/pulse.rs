@@ -17,7 +17,11 @@ const WAIT: Duration = Duration::from_secs(5);
 /// What hears that a connection's server stopped answering.
 type Silent = Box<dyn FnOnce(Arc<Client>) + Send>;
 
+type Open = (Followed, Arc<Client>);
+type Gone = (Followed, Option<Arc<Client>>);
+
 /// A connection the heartbeat asks.
+#[derive(Clone)]
 struct Followed {
     client: Weak<Client>,
     /// Whether it is being asked, so a slow answer is waited for once.
@@ -66,21 +70,40 @@ impl Pulse {
 
     /// Asks every connection that is still open and forgets the others.
     fn beat(&self) {
-        let mut followed = self.0.lock_or_reset("the connections the heartbeat asks");
-        followed.retain(|followed| match followed.client.upgrade() {
-            Some(client) if client.is_open() => {
-                followed.ask(client);
-                true
+        let (open, gone) = self.sorted();
+        for (followed, client) in &open {
+            followed.ask(Arc::clone(client));
+        }
+        // Freeing what hears of a silent server waits for the main thread, which may wait for the lock in `follow`.
+        drop(gone);
+    }
+
+    /// The connections still open, and those that ended, which are no longer followed.
+    fn sorted(&self) -> (Vec<Open>, Vec<Gone>) {
+        let mut open = Vec::new();
+        let mut gone = Vec::new();
+        let mut kept = self.0.lock_or_reset("the connections the heartbeat asks");
+        for followed in kept.drain(..) {
+            match followed.client.upgrade() {
+                Some(client) if client.is_open() => open.push((followed, client)),
+                client => gone.push((followed, client)),
             }
-            _ => false,
-        });
+        }
+        kept.extend(open.iter().map(|(followed, _)| followed.clone()));
+        (open, gone)
     }
 
     /// How long until the next question: `beat`, or less where a server allows less than three times that of silence.
     fn pace(&self, beat: Duration) -> Duration {
-        let followed = self.0.lock_or_reset("the connections the heartbeat asks");
-        let allowed = followed.iter().filter_map(|followed| {
-            let silence = followed.client.upgrade()?.welcome().limits.silence_ms?;
+        let clients: Vec<Arc<Client>> = {
+            let followed = self.0.lock_or_reset("the connections the heartbeat asks");
+            followed
+                .iter()
+                .filter_map(|followed| followed.client.upgrade())
+                .collect()
+        };
+        let allowed = clients.iter().filter_map(|client| {
+            let silence = client.welcome().limits.silence_ms?;
             Some((Duration::from_millis(silence) / 3).max(SHORTEST))
         });
         allowed.fold(beat, Duration::min)
@@ -186,5 +209,28 @@ mod tests {
         pulse.beat();
         assert!(pulse.0.lock().unwrap().is_empty(), "closed, so it is asked no more");
         assert!(told.recv().is_err(), "once");
+    }
+
+    /// Follows a connection when it goes, as the main thread may while the heartbeat waits for it.
+    struct FollowsAnother(Pulse, Sender<()>);
+
+    impl Drop for FollowsAnother {
+        fn drop(&mut self) {
+            let (client, _calls) = heard(true);
+            self.0.follow(&client, Box::new(|_| {}));
+            let _ = self.1.send(());
+        }
+    }
+
+    #[test]
+    fn what_hears_of_an_ended_connection_goes_without_holding_up_a_new_one() {
+        let pulse = Pulse::default();
+        let (client, _calls) = heard(true);
+        let (tell, went) = channel();
+        let held = FollowsAnother(pulse.clone(), tell);
+        pulse.follow(&client, Box::new(move |_| drop(held)));
+        drop(client);
+        std::thread::spawn(move || pulse.beat());
+        went.recv_timeout(Duration::from_secs(10)).expect("the lock is free");
     }
 }

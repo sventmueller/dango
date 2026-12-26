@@ -29,7 +29,7 @@ impl Folder<'_> {
     /// Shows the search panel with the keyboard focus in its field (⌘⇧F).
     pub(crate) fn show_search(&self) {
         if self.is_loading() {
-            self.controller.sidebar().activate_panel(Panel::Search);
+            self.controller.sidebar().reveal_panel(Panel::Search);
         }
         self.when_ready(|controller| controller.folder().open_search());
     }
@@ -38,7 +38,7 @@ impl Folder<'_> {
         let Some(search) = self.state.search.borrow().clone() else {
             return;
         };
-        self.controller.sidebar().activate_panel(Panel::Search);
+        self.controller.sidebar().reveal_panel(Panel::Search);
         search.focus();
     }
 
@@ -60,7 +60,7 @@ impl Folder<'_> {
         let Some(search) = self.state.search.borrow().clone() else {
             return;
         };
-        self.controller.sidebar().activate_panel(Panel::Search);
+        self.controller.sidebar().reveal_panel(Panel::Search);
         search.show_hierarchy(self.controller.context().hierarchy_panels(), hierarchy);
     }
 

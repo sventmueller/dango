@@ -115,11 +115,6 @@ impl TabWindow {
     }
 
     /// Folds the sidebar away or back, as the menu's command does.
-    pub(crate) fn toggle_sidebar(&self) {
-        // SAFETY: The action takes no sender.
-        unsafe { self.split.toggleSidebar(None) };
-    }
-
     pub(crate) fn shows_picture(&self) -> bool {
         !self.picture.isHidden()
     }

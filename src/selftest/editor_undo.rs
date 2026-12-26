@@ -15,6 +15,7 @@ use crate::window;
 
 const SCENARIO: &str = "editor-undo";
 const FILE: &str = "undo.txt";
+const BESIDE: &str = "beside.txt";
 const START: &str = "fn main() {\r\n    let ä = \"😀\";\n}\rtail\n";
 const STEPS: usize = 60;
 /// What the replacements are made of; no brackets or quotes, which the editor would pair.
@@ -45,7 +46,7 @@ fn shown(view: &EditorTextView) -> String {
 }
 
 pub(crate) fn run() {
-    helpers::open_project(SCENARIO, PROJECT, &[(FILE, START)], |_| {
+    helpers::open_project(SCENARIO, PROJECT, &[(FILE, START), (BESIDE, "")], |_| {
         let root = helpers::root(PROJECT);
         helpers::wait_for_editor(&root, &root.join(FILE), |view| {
             let Some(view) = view else {
@@ -84,14 +85,9 @@ fn replace(view: &EditorTextView, mut random: Dice, mut texts: Vec<String>, done
         // Typing on where the last edit ended would continue its undo step, as AppKit means it to.
         let text_view: &NSTextView = view;
         text_view.breakUndoCoalescing();
-        super::helpers::post_event();
         texts.push(shown(view));
     }
-    // The next edit waits until AppKit closed the undo group of this one, which it does once the posted event passed.
-    helpers::wait_until(
-        || open().is_none_or(|view| view.undoManager().is_none_or(|undo| undo.groupingLevel() == 0)),
-        move |_| helpers::next_turn(move || step(random, texts, done + 1)),
-    );
+    once_grouped(move || helpers::next_turn(move || step(random, texts, done + 1)));
 }
 
 fn walk(view: &EditorTextView, texts: &[String]) {
@@ -138,5 +134,58 @@ fn walk(view: &EditorTextView, texts: &[String]) {
     while undo.canUndo() {
         undo.undo();
     }
+    beside();
+}
+
+/// A document typed in and closed beside the first, whose undo manager it shares, leaves no step behind.
+fn beside() {
+    let root = helpers::root(PROJECT);
+    let Some(controller) = window::for_project(&root) else {
+        return give_up(SCENARIO, "the window stays open");
+    };
+    controller
+        .tabs()
+        .open_file_beside(&root.join(BESIDE), window::panes::Side::Right);
+    let file = root.join(BESIDE);
+    helpers::wait_for_editor(&root.clone(), &file, move |second| {
+        let (Some(first), Some(second)) = (open(), second) else {
+            return give_up(SCENARIO, "a second file opens beside the first");
+        };
+        ide_ui_editor::probe::type_text(&second, "typed");
+        once_grouped(move || {
+            let could = first.undoManager().is_some_and(|undo| undo.canUndo());
+            if let Some(id) = helpers::tab_of_file(&controller, &root, BESIDE) {
+                controller.tabs().close_now(id);
+            }
+            drop(second);
+            once_grouped(move || closed_beside(&first, could));
+        });
+    });
+}
+
+/// Runs `then` once AppKit closed the undo group of the edits so far, which it does after an event.
+fn once_grouped(then: impl FnOnce() + 'static) {
+    helpers::post_event();
+    helpers::wait_until(
+        || open().is_none_or(|view| view.undoManager().is_none_or(|undo| undo.groupingLevel() == 0)),
+        move |_| then(),
+    );
+}
+
+fn closed_beside(first: &EditorTextView, could: bool) {
+    let undo = first.undoManager();
+    check(
+        "a document that closed leaves no undo step in the tab it shared",
+        could && undo.as_ref().is_some_and(|undo| !undo.canUndo()),
+        format!("before the close {could}"),
+    );
+    if let Some(undo) = undo {
+        undo.undo();
+    }
+    check(
+        "undo leaves the document beside it alone",
+        shown(first) == START,
+        shown(first),
+    );
     finish(SCENARIO);
 }

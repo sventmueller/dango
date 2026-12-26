@@ -25,6 +25,7 @@ use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect};
 use crate::editor::Editor;
 use crate::held::blocks::Blocks;
 use crate::held::marks::{LineMarks, Mark, Severity, edited, follow};
+use crate::held::recent::Since;
 use crate::held::tokens::{Painted, Repaint, overlapping};
 use crate::state::ViewState;
 use ide_ui_common::constant;
@@ -69,6 +70,7 @@ pub(crate) fn shift(state: &mut ViewState, change: &Change) {
     let old = &change.utf16;
     shift_marks(&mut state.marks, change);
     edited(&mut state.arriving, change);
+    state.recent.record(change);
     let moved = state.repaint.edited.take().map(|mut range| {
         follow(&mut range, change);
         range
@@ -107,13 +109,19 @@ pub(crate) fn painted_in(state: &ViewState, range: &Range<usize>) -> Vec<Painted
 /// Shows `diagnostics` of the server of slot `source` in `view`, in place of what that server sent before; the other
 /// servers' stay.
 pub(crate) fn set_diagnostics_from(view: &dyn Editor, source: u64, diagnostics: &[Diagnostic]) {
-    let marks = marks_of(view.document().text(), source, diagnostics);
+    set_diagnostics_since(view, source, diagnostics, &Since::default());
+}
+
+/// `set_diagnostics_from` for `diagnostics` of the text as it was before the edits `since`.
+fn set_diagnostics_since(view: &dyn Editor, source: u64, diagnostics: &[Diagnostic], since: &Since) {
+    let marks = marks_of(view.document().text(), source, diagnostics, since);
     view.lsp().borrow_mut().arriving.forget(source);
     show_marks(view, source, marks, None);
 }
 
-/// `diagnostics` of the server of slot `source` as marks on `text`, ordered as the view keeps them.
-fn marks_of(text: &Text, source: u64, diagnostics: &[Diagnostic]) -> Vec<Mark> {
+/// `diagnostics` of the server of slot `source`, sent before the edits `since`, as marks on `text`, ordered as the
+/// view keeps them.
+fn marks_of(text: &Text, source: u64, diagnostics: &[Diagnostic], since: &Since) -> Vec<Mark> {
     let mut marks: Vec<Mark> = diagnostics
         .iter()
         .map(|d| {
@@ -123,7 +131,7 @@ fn marks_of(text: &Text, source: u64, diagnostics: &[Diagnostic]) -> Vec<Mark> {
                 None => String::new(),
             };
             Mark {
-                range: ide_lsp::offsets::range(text, d.range),
+                range: ide_lsp::offsets::range(text, since.carry(d.range)),
                 severity: Severity::of(d),
                 message: format!("{}{code}", d.message),
                 diagnostic: d.clone(),

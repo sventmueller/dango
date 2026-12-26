@@ -1,5 +1,5 @@
-//! Changes on disk below a project folder, from one FSEvents stream for the whole tree, gathered for about 50 ms and
-//! reported per folder.
+//! Changes on disk below a project folder, from one FSEvents stream for the whole tree and for git's folders where they
+//! lie outside it, gathered for about 50 ms and reported per folder.
 
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -13,6 +13,9 @@ use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 
 use crate::changes::MAX_FILES;
 use crate::rules;
+
+mod outside_git;
+use outside_git::OutsideGit;
 
 pub use crate::changes::{Changes, FileChange, RescanReason, WatchEvent};
 
@@ -33,26 +36,30 @@ pub struct Watcher {
 }
 
 impl Watcher {
-    /// Starts watching `root`; `on_event` runs on a thread of the watcher's own, never after the watcher is dropped.
+    /// Starts watching `root`, and git's folders of a linked worktree or of a folder inside a repository, which lie
+    /// outside it and are reported as `git_changed` alone; `on_event` runs on a thread of the watcher's own, never
+    /// after the watcher is dropped.
     pub fn start(root: &Path, on_event: impl FnMut(WatchEvent) + Send + 'static) -> io::Result<Watcher> {
         let root = root.canonicalize()?;
         let (events, received) = sync_channel(QUEUE);
         let lost = Arc::new(AtomicBool::new(false));
         let open = Arc::new(AtomicBool::new(true));
+        let git = Arc::new(OutsideGit::of(&root));
         let handler = {
-            let lost = lost.clone();
+            let (lost, git) = (lost.clone(), git.clone());
             move |event: notify::Result<notify::Event>| {
+                if event.as_ref().is_ok_and(|event| git.ignores(event)) {
+                    return;
+                }
                 if let Err(TrySendError::Full(_)) = events.try_send(event) {
                     lost.store(true, Ordering::Relaxed);
                 }
             }
         };
-        let mut stream = notify::recommended_watcher(handler).map_err(io::Error::other)?;
-        stream
-            .watch(&root, RecursiveMode::Recursive)
-            .map_err(io::Error::other)?;
+        let stream = stream(&root, &git, handler).map_err(io::Error::other)?;
         let gather = Gather {
             root: root.clone(),
+            git,
             lost,
             open: open.clone(),
         };
@@ -94,8 +101,35 @@ impl Drop for Watcher {
     }
 }
 
+/// The stream of `root` and of `git`'s folders, or of `root` alone where those cannot be watched, which is reported.
+fn stream(
+    root: &Path,
+    git: &OutsideGit,
+    handler: impl notify::EventHandler + Clone,
+) -> notify::Result<RecommendedWatcher> {
+    if git.dirs().next().is_some() {
+        match stream_of(std::iter::once(root).chain(git.dirs()), handler.clone()) {
+            Ok(stream) => return Ok(stream),
+            Err(error) => ide_core::diag::report("watching git's folders", format!("{}: {error}", root.display())),
+        }
+    }
+    stream_of(std::iter::once(root), handler)
+}
+
+fn stream_of<'a>(
+    dirs: impl Iterator<Item = &'a Path>,
+    handler: impl notify::EventHandler,
+) -> notify::Result<RecommendedWatcher> {
+    let mut stream = notify::recommended_watcher(handler)?;
+    for dir in dirs {
+        stream.watch(dir, RecursiveMode::Recursive)?;
+    }
+    Ok(stream)
+}
+
 struct Gather {
     root: PathBuf,
+    git: Arc<OutsideGit>,
     lost: Arc<AtomicBool>,
     open: Arc<AtomicBool>,
 }
@@ -105,13 +139,13 @@ impl Gather {
         let mut index_rules = None;
         while let Ok(first) = received.recv() {
             let mut batch = Batch::default();
-            batch.add(&self.root, first);
+            self.take(&mut batch, first);
             let deadline = Instant::now() + WINDOW;
             let mut ended = false;
             loop {
                 let left = deadline.saturating_duration_since(Instant::now());
                 match received.recv_timeout(left) {
-                    Ok(event) => batch.add(&self.root, event),
+                    Ok(event) => self.take(&mut batch, event),
                     Err(RecvTimeoutError::Timeout) => break,
                     Err(RecvTimeoutError::Disconnected) => {
                         ended = true;
@@ -132,6 +166,13 @@ impl Gather {
             if ended {
                 return;
             }
+        }
+    }
+
+    fn take(&self, batch: &mut Batch, event: notify::Result<notify::Event>) {
+        match &event {
+            Ok(inside) if self.git.holds(inside) => batch.in_git(&self.git, inside),
+            _ => batch.add(&self.root, event),
         }
     }
 }
@@ -179,8 +220,19 @@ impl Batch {
         }
     }
 
+    /// Notes what `event`, which is about `git`'s folders alone, says of the repository.
+    fn in_git(&mut self, git: &OutsideGit, event: &notify::Event) {
+        // Events were lost there, so any of git's files may have changed, but nothing below the project folder.
+        let lost = event.need_rescan();
+        self.changes.rules_changed |= lost || event.paths.iter().any(|path| git.is_exclude(path));
+        self.changes.git_changed |= lost || event.paths.iter().any(|path| git.concerns(path));
+    }
+
     fn path(&mut self, root: &Path, path: &Path, whole: bool) {
         let Ok(relative) = path.strip_prefix(root) else { return };
+        if rules::in_monitor_dir(relative) {
+            return;
+        }
         if rules::in_git_dir(relative) {
             self.changes.git_changed = true;
             self.changes.rules_changed |= relative.ends_with(".git/info/exclude");
@@ -257,7 +309,7 @@ mod tests {
 
     use super::*;
     use crate::file_list::is_too_wide;
-    use crate::testing::{scratch, write};
+    use crate::testing::{git, scratch, write};
 
     fn event(kind: EventKind, path: PathBuf) -> notify::Result<notify::Event> {
         Ok(notify::Event::new(kind).add_path(path))
@@ -330,6 +382,102 @@ mod tests {
                 .keys()
                 .any(|p| p.starts_with(root.join(".git")) || p == &root.join("src/moved"))
         );
+    }
+
+    #[test]
+    fn what_gits_file_system_monitor_writes_is_no_change() {
+        let root = scratch("watch-monitor");
+        let reported = |changed: &str| {
+            let mut batch = Batch::default();
+            batch.add(&root, event(EventKind::Create(CreateKind::File), root.join(changed)));
+            batch.finish()
+        };
+        for cookie in [
+            ".git/fsmonitor--daemon/cookies/1-0",
+            ".git/worktrees/topic/fsmonitor--daemon/cookies/1-0",
+            "vendor/lib/.git/fsmonitor--daemon/cookies/1-0",
+        ] {
+            assert_eq!(reported(cookie), None, "{cookie}");
+        }
+        for change in [
+            ".git/index",
+            ".git/worktrees/topic/HEAD",
+            ".git/refs/heads/fsmonitor--daemon/topic",
+        ] {
+            let Some(WatchEvent::Changed(changes)) = reported(change) else {
+                panic!("{change}")
+            };
+            assert!(changes.git_changed, "{change}");
+        }
+        assert!(
+            reported("fsmonitor--daemon/notes.txt").is_some(),
+            "a folder of the project"
+        );
+    }
+
+    #[test]
+    fn a_change_in_gits_folders_outside_the_project_names_no_file_or_folder() {
+        let dir = scratch("watch-outside");
+        git(&dir, &["init", "-q", "main"]);
+        write(&dir, "main/sub/a.txt", "");
+        let root = dir.join("main/sub");
+        let gather = Gather {
+            root: root.clone(),
+            git: Arc::new(OutsideGit::of(&root)),
+            lost: Arc::default(),
+            open: Arc::default(),
+        };
+        let reported = |event| {
+            let mut batch = Batch::default();
+            gather.take(&mut batch, event);
+            batch.finish()
+        };
+        let only = |rules_changed| {
+            Some(WatchEvent::Changed(Changes {
+                git_changed: true,
+                rules_changed,
+                ..Changes::default()
+            }))
+        };
+        let git_dir = dir.join("main/.git");
+        assert_eq!(reported(event(written(), git_dir.join("index"))), only(false));
+        assert_eq!(reported(event(written(), git_dir.join("info/exclude"))), only(true));
+        let lost = notify::Event::new(EventKind::Other)
+            .add_path(git_dir.join("objects"))
+            .set_flag(Flag::Rescan);
+        assert_eq!(
+            reported(Ok(lost)),
+            only(true),
+            "the project itself need not be read again"
+        );
+        let Some(WatchEvent::Changed(changes)) = reported(event(written(), root.join("a.txt"))) else {
+            panic!()
+        };
+        assert!(!changes.git_changed && changes.dirs.contains(&root));
+    }
+
+    #[test]
+    fn a_commit_in_a_linked_worktree_is_reported_though_nothing_below_the_folder_changed() {
+        let dir = scratch("watch-worktree");
+        git(&dir, &["init", "-q", "main"]);
+        let main = dir.join("main");
+        git(&main, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        git(&main, &["worktree", "add", "-q", "../topic"]);
+        // The worktree's own `.git` file stays outside the watched folder, so only git's folders can tell.
+        write(&dir, "topic/sub/a.txt", "");
+        let (sender, received) = channel();
+        let watcher = Watcher::start(&dir.join("topic/sub"), move |event| {
+            if let WatchEvent::Changed(changes) = event
+                && changes.git_changed
+            {
+                let _ = sender.send(changes);
+            }
+        })
+        .unwrap();
+        git(&dir.join("topic"), &["commit", "-q", "--allow-empty", "-m", "second"]);
+        let changes = received.recv_timeout(Duration::from_secs(10)).unwrap();
+        let below = |path: &PathBuf| path.starts_with(watcher.root());
+        assert!(changes.dirs.iter().chain(changes.files.keys()).all(below));
     }
 
     #[test]

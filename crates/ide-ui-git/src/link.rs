@@ -52,7 +52,8 @@ pub fn copy_commit_link(workspace: Workspace, root: &Path, commit: CommitId) {
 fn copy(workspace: Workspace, path: PathBuf, commit: CommitId, lines: Option<(usize, usize)>) {
     let policy = access::policy_of(&workspace, &path);
     let at = access::at(policy, &path);
-    let queued = work::local(
+    let queued = access::local(
+        &path.clone(),
         move || locate(&at, &path, &commit, lines),
         move |found| {
             let found = found.unwrap_or_else(|| Err(Gap::Failed(t("Git ist unerwartet abgebrochen.").to_string())));

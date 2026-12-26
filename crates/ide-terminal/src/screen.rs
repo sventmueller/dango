@@ -36,6 +36,8 @@ pub(crate) struct Own {
     pub(crate) selection: Option<Selection>,
     /// When the program began a synchronized update (mode 2026) that has not ended.
     pub(crate) sync_since: Option<std::time::Instant>,
+    /// The owner shows the terminal; one nobody said so of, as on a server, is not shown.
+    pub(crate) on_screen: bool,
     pub(crate) find: search::Find,
     /// Counts the changes of size, after each of which a row may have another number.
     pub(crate) resizes: u64,
@@ -53,12 +55,25 @@ impl Own {
             terminal,
             selection: None,
             sync_since: None,
+            on_screen: false,
             find: search::Find::default(),
             resizes: 0,
             blocks: blocks::Blocks::default(),
             hide_prompt: false,
             drawn: drawn::Drawn::default(),
         }
+    }
+
+    /// Ends a synchronized update that held the screen as long as one may; without the mode off as well, the
+    /// program's next output would be held back anew.
+    pub(crate) fn end_synchronized_update(&mut self) {
+        self.sync_since = None;
+        self.terminal.end_synchronized_update();
+    }
+
+    /// When the next frame of an animation is due; none while nobody sees it.
+    pub(crate) fn next_animation(&self) -> Option<std::time::Instant> {
+        self.on_screen.then(|| self.terminal.next_animation()).flatten()
     }
 
     /// Takes a new size; the selection and the search's matches go with the old one, as the rows wrap anew.

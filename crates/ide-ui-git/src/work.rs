@@ -1,6 +1,7 @@
-//! Where git runs: one app-wide `Git` once the login shell's environment is known, a lane for local work and threads
-//! for work that may take minutes.
+//! Where git runs: one app-wide `Git` once the login shell's environment is known, a few lanes for local work, of which
+//! each repository keeps to one, and threads for work that may take minutes.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -11,8 +12,25 @@ use ide_git::{Git, Policy, Repository, Where};
 use ide_process::Supervisor;
 use ide_ui_common::util::main_soon;
 
-/// Local git work, one job at a time, so that a status read after a change sees it.
-static LOCAL: Lane = Lane::with_start("ide-git", 1, 64, ide_core::priority::utility);
+const LANES: usize = 4;
+
+/// Git work in repositories on this Mac, one job of a repository at a time, so that a status read after a change sees
+/// it, while one on a volume that hangs holds up few others.
+static HERE: [Lane; LANES] = [const { lane("ide-git") }; LANES];
+
+/// The same for the repositories of remote workspaces, whose servers may be slow to answer.
+static THERE: [Lane; LANES] = [const { lane("ide-git-there") }; LANES];
+
+const fn lane(name: &'static str) -> Lane {
+    Lane::with_start(name, 1, 64, ide_core::priority::utility)
+}
+
+/// The lane of `lanes` that all work in the repository at `root` runs on.
+fn lane_of<'a>(lanes: &'a [Lane; LANES], root: &Path) -> &'a Lane {
+    let mut hasher = DefaultHasher::new();
+    root.hash(&mut hasher);
+    &lanes[usize::try_from(hasher.finish() % LANES as u64).unwrap_or(0)]
+}
 
 static GIT: OnceLock<Git> = OnceLock::new();
 
@@ -95,13 +113,18 @@ fn for_selftest(environment: Vec<(String, String)>) -> Vec<(String, String)> {
     environment
 }
 
-/// Runs `work` on the git lane and hands its result to `done` on the main thread, `None` if it panicked; false when
-/// the lane is full and nothing runs.
-pub(crate) fn local<T: Send + 'static>(
+/// Runs `work` on the lane of `repository`, among those of `remote` workspaces or of this Mac, and hands its result to
+/// `done` on the main thread, `None` if it panicked; false when the lane is full and nothing runs.
+pub(crate) fn queue<T: Send + 'static>(
+    repository: &Path,
+    remote: bool,
     work: impl FnOnce() -> T + Send + 'static,
     done: impl FnOnce(Option<T>) + Send + 'static,
 ) -> bool {
-    LOCAL.ask(work, move |result| main_soon(move || done(result))).is_ok()
+    let lanes = if remote { &THERE } else { &HERE };
+    lane_of(lanes, repository)
+        .ask(work, move |result| main_soon(move || done(result)))
+        .is_ok()
 }
 
 /// Runs `work` on a thread of its own, for hooks and the network, which may take minutes, and hands its result to
@@ -132,3 +155,37 @@ pub(crate) fn long<T: Send + 'static, D: FnOnce(Option<T>) + Send + 'static>(
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+
+    use super::*;
+
+    #[test]
+    fn a_repository_that_hangs_holds_up_its_own_work_alone_and_keeps_its_order() {
+        let hung = Path::new("/r/hung");
+        let other = (0..)
+            .map(|n| PathBuf::from(format!("/r/{n}")))
+            .find(|other| !std::ptr::eq(lane_of(&HERE, other), lane_of(&HERE, hung)))
+            .unwrap();
+        let (release, held) = channel::<()>();
+        let (ran, heard) = channel();
+        let note = |name: &'static str| {
+            let ran = ran.clone();
+            move || ran.send(name).unwrap()
+        };
+        lane_of(&HERE, hung)
+            .try_run(move || held.recv().unwrap_or_default())
+            .unwrap();
+        lane_of(&HERE, hung).try_run(note("change")).unwrap();
+        lane_of(&HERE, hung).try_run(note("read")).unwrap();
+        let next = || heard.recv_timeout(Duration::from_secs(5)).unwrap();
+        lane_of(&HERE, &other).try_run(note("other")).unwrap();
+        assert_eq!(next(), "other");
+        lane_of(&THERE, hung).try_run(note("remote")).unwrap();
+        assert_eq!(next(), "remote");
+        release.send(()).unwrap();
+        assert_eq!([next(), next()], ["change", "read"]);
+    }
+}

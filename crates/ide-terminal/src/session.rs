@@ -505,9 +505,12 @@ impl Session {
         self.shared.own.lock().terminal.set_image_budget(budget, wake);
     }
 
-    /// Tells the shared image budget whether the terminal is on screen.
+    /// Tells whether the terminal is on screen, which it is not until this says so: its animations run only there, and
+    /// the shared image budget takes the images of others first.
     pub fn set_images_visible(&self, visible: bool) {
-        self.shared.own.lock().terminal.set_images_visible(visible);
+        if self.shared.set_on_screen(visible) {
+            let _ = self.poller.notify();
+        }
     }
 
     /// Answers the program's last request to read the clipboard (`Event::ClipboardLoad`) with `text`.

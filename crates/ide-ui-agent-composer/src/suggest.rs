@@ -38,8 +38,23 @@ pub struct Suggestions {
     selected: Cell<usize>,
     /// The bytes of the field's text the chosen completion replaces.
     range: RefCell<Range<usize>>,
-    /// Counts the questions to the file index, so a late answer to an older one is dropped.
-    asked: Cell<u64>,
+    offers: Offers,
+}
+
+/// Counts what the list offered, so that a late answer to the question of an older offer is dropped.
+#[derive(Default)]
+struct Offers(Cell<u64>);
+
+impl Offers {
+    /// The number of a new offer.
+    fn next(&self) -> u64 {
+        self.0.set(self.0.get() + 1);
+        self.0.get()
+    }
+
+    fn is_current(&self, offer: u64) -> bool {
+        self.0.get() == offer
+    }
 }
 
 impl Suggestions {
@@ -63,26 +78,30 @@ impl Suggestions {
             rows: RefCell::new(Vec::new()),
             selected: Cell::new(0),
             range: RefCell::new(0..0),
-            asked: Cell::new(0),
+            offers: Offers::default(),
         }
-    }
-
-    /// A new question to the file index; answers to earlier ones are dropped.
-    pub fn ask(&self) -> u64 {
-        self.asked.set(self.asked.get() + 1);
-        self.asked.get()
-    }
-
-    pub fn is_current(&self, asked: u64) -> bool {
-        self.asked.get() == asked
     }
 
     pub fn is_shown(&self) -> bool {
         !self.view.isHidden()
     }
 
-    /// Shows `items` for the mention at `range`, the first chosen.
-    pub fn show(&self, items: Vec<Item>, range: Range<usize>) {
+    /// Shows `items` for what is typed at `range`, the first chosen; the number under which [`Suggestions::answer`]
+    /// adds to them. Answers to earlier offers are dropped.
+    pub fn offer(&self, items: Vec<Item>, range: Range<usize>) -> u64 {
+        let offer = self.offers.next();
+        self.show(items, range);
+        offer
+    }
+
+    /// Shows `items` in place of those of `offer`, unless the user typed on since.
+    pub fn answer(&self, offer: u64, items: Vec<Item>, range: Range<usize>) {
+        if self.offers.is_current(offer) {
+            self.show(items, range);
+        }
+    }
+
+    fn show(&self, items: Vec<Item>, range: Range<usize>) {
         *self.range.borrow_mut() = range;
         let items: Vec<Item> = items.into_iter().take(SHOWN).collect();
         let empty = items.is_empty();
@@ -94,7 +113,7 @@ impl Suggestions {
 
     /// Hides the list; answers still on their way are dropped.
     pub fn hide(&self) {
-        self.ask();
+        self.offers.next();
         self.view.setHidden(true);
         self.items.borrow_mut().clear();
     }
@@ -215,3 +234,21 @@ fn full_width(stack: &NSStackView, view: &NSView) {
 
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_answer_is_late_as_soon_as_the_list_offers_something_else() {
+        let offers = Offers::default();
+        let files = offers.next();
+        assert!(offers.is_current(files));
+        let bare_mention = offers.next();
+        assert!(
+            !offers.is_current(files),
+            "an offer that asks no question drops the answer too"
+        );
+        assert!(offers.is_current(bare_mention));
+    }
+}

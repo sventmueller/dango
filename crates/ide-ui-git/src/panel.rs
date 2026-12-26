@@ -521,6 +521,17 @@ impl GitPanel {
         self.ivars().state.borrow().repo.clone()
     }
 
+    /// The repository as [`access::local`](crate::access::local) tells it from others: its root, which workspaces of
+    /// different folders in it share, or the base path until git found it.
+    pub(crate) fn repository(&self) -> PathBuf {
+        let state = self.ivars().state.borrow();
+        state
+            .repo
+            .as_ref()
+            .map_or(self.root(), |repo| repo.root())
+            .to_path_buf()
+    }
+
     /// The rows below the row of `parent`, the sections for the top.
     pub(crate) fn children(&self, parent: Option<&RowKey>) -> Rc<[RowKey]> {
         self.list().children(parent, |parent| self.read().children(parent))

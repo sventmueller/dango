@@ -31,6 +31,17 @@ pub(crate) fn policy_of(workspace: &Workspace, root: &Path) -> Policy {
     }
 }
 
+/// Runs `work` on the git lane of `repository` as [`work::queue`](crate::work::queue) does, where the app places it now;
+/// on the main thread. `repository` is the root as git names it, or
+/// [`GitPanel::repository`](crate::panel::GitPanel::repository), so that all work in one meets on one lane.
+pub(crate) fn local<T: Send + 'static>(
+    repository: &Path,
+    work: impl FnOnce() -> T + Send + 'static,
+    done: impl FnOnce(Option<T>) + Send + 'static,
+) -> bool {
+    crate::work::queue(repository, host().place(repository).is_remote(), work, done)
+}
+
 /// The way to the repository at `root` under `policy`, as the app places it now; on the main thread.
 pub(crate) fn at(policy: Policy, root: &Path) -> At {
     At {

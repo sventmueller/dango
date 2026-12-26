@@ -92,6 +92,10 @@ pub trait IdentityHost {
 /// The user's trust in a workspace: in Dango in the folder on disk, in Tapa in the app's state.
 pub trait TrustHost {
     fn is_trusted(&self, workspace: WorkspaceId) -> bool;
+    /// [`TrustHost::is_trusted`] as last known, for what only shows it; nothing may start a program by it.
+    fn shows_trusted(&self, workspace: WorkspaceId) -> bool {
+        self.is_trusted(workspace)
+    }
     fn ask_trust_again(&self, workspace: WorkspaceId);
 }
 
@@ -328,6 +332,11 @@ impl Workspace {
 pub trait Trust: AsWorkspace {
     fn is_trusted(&self) -> bool {
         host().is_trusted(self.as_workspace().0)
+    }
+
+    /// [`TrustHost::shows_trusted`].
+    fn shows_trusted(&self) -> bool {
+        host().shows_trusted(self.as_workspace().0)
     }
 
     fn ask_trust_again(&self) {

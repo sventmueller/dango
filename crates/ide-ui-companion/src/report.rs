@@ -69,7 +69,7 @@ fn reported(cx: &State, workspace: Workspace) -> ReportedWorkspace {
         name: shown.name,
         path: shown.path,
         remote: shown.remote,
-        trusted: workspace.is_trusted(),
+        trusted: workspace.shows_trusted(),
         runs_untrusted: shown.runs_untrusted,
         orders: shown.orders,
         agents: shown.agents,

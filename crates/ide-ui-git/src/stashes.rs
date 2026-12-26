@@ -23,7 +23,7 @@ use super::panel::GitPanel;
 use super::parts::Stashes;
 use super::row_actions::custom_actions;
 use super::text::Problem;
-use super::{sheets, work};
+use super::{access, sheets, work};
 use ide_ui_common::style::space;
 use ide_ui_common::ui_size::{self, font_like, scaled, system};
 use ide_ui_common::util::{activate, center_y, label, ns, symbol_at, symbol_button};
@@ -183,7 +183,8 @@ impl Stashes {
             return;
         };
         let (handle, theirs, mine) = (panel.handle(), hash.clone(), hash.clone());
-        let queued = work::local(
+        let queued = access::local(
+            &panel.repository(),
             move || repo.stashes().changes(&theirs),
             move |result| handle.with(|panel| panel.stashes().changes_read(panel, &mine, result)),
         );

@@ -1,4 +1,5 @@
-use objc2_app_kit::NSTextView;
+use objc2_app_kit::{NSTextView, NSView};
+use objc2_foundation::NSUndoManager;
 
 use super::UndoGroupGuard;
 
@@ -20,4 +21,22 @@ pub fn undo_step(view: &NSTextView, edit: impl FnOnce()) {
     edit();
     drop(group);
     view.breakUndoCoalescing();
+}
+
+/// Takes the steps of every text view in `view` out of `manager`, for a `view` about to go: AppKit registers what is
+/// typed with the text storage as the target, which an undo manager that outlives it calls all the same.
+pub fn forget_undo(manager: &NSUndoManager, view: &NSView) {
+    if let Some(text) = view.downcast_ref::<NSTextView>() {
+        // SAFETY: The manager only compares the targets with the text view and its storage, both alive here.
+        unsafe {
+            if let Some(storage) = text.textStorage() {
+                manager.removeAllActionsWithTarget(&storage);
+            }
+            manager.removeAllActionsWithTarget(text);
+        }
+        return;
+    }
+    for child in &view.subviews() {
+        forget_undo(manager, &child);
+    }
 }

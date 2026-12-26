@@ -1,17 +1,20 @@
 //! Opening windows: the one that shows a folder already, a new one, or one off screen; and building a window with its
 //! first tab from what was kept of it.
 
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, msg_send};
+use objc2_app_kit::NSWindow;
 
 use super::{
     Ivars, WindowController, WindowId, account_menu, activity_bar, agent_choices, commands, documents, folder, frame,
     inspector, layout, new_tab_button, notice, sidebar, ticks, welcome, workspaces,
 };
 use crate::window::AppContext;
+use ide_window_model::reopen::{Open, Reopen, reopen};
 
 impl WindowController {
     /// Brings the window of `project` to the front, or puts it into an empty window, or opens a new one.
@@ -38,6 +41,43 @@ impl WindowController {
         let controller = WindowController::open_new(cx, mtm, project);
         controller.restoring().open_layout();
         controller
+    }
+
+    /// A click on the Dock icon while no window shows: the minimised one used last comes back, or a new one opens where
+    /// there is none. Whether AppKit goes on with what it does by itself.
+    pub(crate) fn reopen(cx: &Rc<AppContext>, mtm: MainThreadMarker) -> bool {
+        let mut windows = cx.windows().all();
+        windows.retain(|controller| !controller.is_closed() && !controller.workspace().is_away());
+        let open = windows.iter().map(|controller| {
+            let minimised = controller.minimised_window();
+            Open {
+                minimised: minimised.is_some(),
+                window: minimised,
+                used: controller.ivars().used.get(),
+            }
+        });
+        match reopen(open.collect()) {
+            Reopen::BringBack(window) => {
+                if let Some(window) = window {
+                    window.deminiaturize(None);
+                    window.makeKeyAndOrderFront(None);
+                }
+                false
+            }
+            Reopen::Leave => true,
+            Reopen::OpenNew => {
+                WindowController::open(cx, mtm, None);
+                true
+            }
+        }
+    }
+
+    /// The window that lies in the Dock, of the tab in front if that is one.
+    fn minimised_window(&self) -> Option<Retained<NSWindow>> {
+        self.window()
+            .into_iter()
+            .chain(self.tabs().windows())
+            .find(|window| window.isMiniaturized())
     }
 
     /// A new window for `project`, even if another shows it, as a launch puts back the windows of the last run.
@@ -84,6 +124,7 @@ impl WindowController {
     ) -> Retained<WindowController> {
         let ivars = Ivars {
             id: WindowId::new(cx.windows().next_id()),
+            used: Cell::new(0),
             context: Rc::clone(cx),
             folder: folder::State::new(project),
             sidebar: sidebar::State::default(),

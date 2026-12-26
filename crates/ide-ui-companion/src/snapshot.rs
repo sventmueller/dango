@@ -84,7 +84,7 @@ pub(crate) fn shown_workspace(agents: &Rc<ide_ui_agent::State>, workspace: Works
         mac: mac.to_owned(),
         remote: remote.map(|remote| remote.host),
         agents,
-        trusted: workspace.is_trusted(),
+        trusted: workspace.shows_trusted(),
         runs_untrusted: trust_policy_host().runs_untrusted(),
         orders: extras_host().orders(),
         git: summaries_host().git(workspace),

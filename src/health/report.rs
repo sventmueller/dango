@@ -39,7 +39,7 @@ pub(super) fn offer(cx: &AppContext, report: String) {
     let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
     match app.mainWindow().or_else(|| app.keyWindow()) {
         Some(window) => alert.sheet(&window, answered),
-        None => answered(alert.run_modal()),
+        None => alert.run_later(answered),
     }
 }
 

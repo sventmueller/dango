@@ -16,7 +16,7 @@ use ignore::{DirEntry, ParallelVisitor, ParallelVisitorBuilder, WalkState};
 
 use crate::fuzzy::{Pattern, Scratch};
 use crate::watch::{Changes, WatchEvent};
-use crate::{Cancel, rules};
+use crate::{Cancel, git_index, rules};
 
 /// Paths matched on one thread; a larger index is split over several.
 const CHUNK: usize = 16_384;
@@ -43,14 +43,22 @@ pub struct FileIndex {
     files: Vec<Arc<str>>,
     /// The files git tracks that the ignore rules cover, sorted, whether they are on disk now or not.
     tracked: Vec<Arc<str>>,
+    /// The version of git's index `tracked` was read from.
+    index: Option<git_index::Version>,
 }
 
 impl FileIndex {
     /// Walks `root` on several threads; fails with `Interrupted` when `cancel` stops it.
     pub fn build(root: &Path, cancel: &Cancel) -> io::Result<FileIndex> {
         let root = root.canonicalize()?;
+        let index = git_index::version(&root);
         let (files, tracked) = walk_all(&root, cancel)?;
-        Ok(FileIndex { root, files, tracked })
+        Ok(FileIndex {
+            root,
+            files,
+            tracked,
+            index,
+        })
     }
 
     /// The project folder with links resolved.
@@ -82,8 +90,8 @@ impl FileIndex {
     #[cfg(test)]
     pub(crate) fn apply(&mut self, event: &WatchEvent, cancel: &Cancel) -> io::Result<()> {
         match self.plan(event, cancel)? {
-            Plan::Rebuild => (self.files, self.tracked) = walk_all(&self.root, cancel)?,
-            Plan::Edit(edit) => self.commit(edit),
+            Plan::Rebuild => *self = FileIndex::build(&self.root, cancel)?,
+            Plan::Edit(edit) => self.commit(*edit),
         }
         Ok(())
     }
@@ -159,13 +167,18 @@ impl FileIndex {
         if changes.git_changed {
             self.retrack(&mut edit);
         }
-        Ok(Plan::Edit(edit))
+        Ok(Plan::Edit(Box::new(edit)))
     }
 
     /// Reads which files git tracks again, as a checkout or `git add -f` changes which covered files belong in.
     fn retrack(&self, edit: &mut Edit) {
+        let index = git_index::version(&self.root);
+        if index.is_some() && index == self.index {
+            let there = |path: &&Arc<str>| self.files.binary_search(path).is_err() && on_disk(&self.root, path);
+            return edit.added.extend(self.tracked.iter().filter(there).cloned());
+        }
         let walked = |path: &str| self.files.binary_search_by(|f| (**f).cmp(path)).is_ok() && !self.is_tracked(path);
-        let mut now: Vec<Arc<str>> = crate::git_index::files(&self.root)
+        let mut now: Vec<Arc<str>> = git_index::files(&self.root)
             .into_iter()
             .filter(|path| !walked(path) && !rules::in_git_dir(Path::new(path)))
             .map(Arc::from)
@@ -181,7 +194,7 @@ impl FileIndex {
         {
             edit.added.push(new.clone());
         }
-        edit.tracked = Some(now);
+        edit.tracked = Some((now, index));
     }
 
     /// Notes the tracked files covered by a rule that came or went with what `changes` name: files directly in a
@@ -292,7 +305,7 @@ impl FileIndex {
 
     fn commit(&mut self, mut edit: Edit) {
         if let Some(tracked) = edit.tracked.take() {
-            self.tracked = tracked;
+            (self.tracked, self.index) = tracked;
         }
         let mut gone: Vec<Range<usize>> = edit
             .gone_below
@@ -349,7 +362,7 @@ impl FileIndex {
 
 enum Plan {
     Rebuild,
-    Edit(Edit),
+    Edit(Box<Edit>),
 }
 
 #[derive(Default)]
@@ -358,8 +371,8 @@ struct Edit {
     gone_below: Vec<String>,
     added: Vec<Arc<str>>,
     walked: HashSet<String>,
-    /// The tracked files the rules cover, read again after git's folder changed.
-    tracked: Option<Vec<Arc<str>>>,
+    /// The tracked files the rules cover, read again after git's index changed, and the version they were read from.
+    tracked: Option<(Paths, Option<git_index::Version>)>,
 }
 
 impl Edit {
@@ -443,7 +456,7 @@ type Paths = Vec<Arc<str>>;
 fn walk_all(root: &Path, cancel: &Cancel) -> io::Result<(Paths, Paths)> {
     let files = walk_parallel(root, cancel)?;
     let found = |path: &str| files.binary_search_by(|f| (**f).cmp(path)).is_ok();
-    let mut tracked: Vec<Arc<str>> = crate::git_index::files(root)
+    let mut tracked: Vec<Arc<str>> = git_index::files(root)
         .into_iter()
         .filter(|path| !found(path) && !rules::in_git_dir(Path::new(path)))
         .map(Arc::from)
@@ -668,7 +681,7 @@ impl Shared {
             Ok(Plan::Rebuild) => self.rebuild(on_indexed),
             Ok(Plan::Edit(edit)) => {
                 if let Some(index) = self.index.write().ignoring_poison().as_mut() {
-                    index.commit(edit);
+                    index.commit(*edit);
                 }
             }
             Err(error) => self.failed(&error),

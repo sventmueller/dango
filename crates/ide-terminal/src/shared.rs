@@ -98,6 +98,14 @@ impl Shared {
         InputModes::from_bits(self.modes.load(Ordering::Acquire))
     }
 
+    /// Notes whether the terminal is on screen; whether it just came there, so that the reader has to look at the
+    /// animations that stood still.
+    pub(crate) fn set_on_screen(&self, visible: bool) -> bool {
+        let mut own = self.own.lock();
+        own.terminal.set_images_visible(visible);
+        !std::mem::replace(&mut own.on_screen, visible) && visible
+    }
+
     /// Scrolls through the history; whether the view moved.
     pub(crate) fn scroll(&self, scroll: Scroll) -> bool {
         let mut own = self.own.lock();

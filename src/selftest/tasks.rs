@@ -232,7 +232,7 @@ fn without_tasks(what: &'static str, then: impl FnOnce() + 'static) {
     perform(sel!(ideRunTask:));
     let seen = Rc::clone(&answered);
     wait_until(
-        move || seen.get(),
+        move || seen.get() && super::helpers::no_alert(),
         move |ok| {
             check(
                 what,
