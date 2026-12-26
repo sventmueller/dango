@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "Het bestand is nieuw en leeg.";
 "Die gelöschte Datei war leer." = "Het verwijderde bestand was leeg.";
 "Das Modell hat die Anfrage abgelehnt." = "Het model heeft het verzoek geweigerd.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "De hunk is niet weggegooid omdat het bestand intussen is gewijzigd.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "De bewerking is niet meer zo bezig als eerst; er is niets afgebroken.";

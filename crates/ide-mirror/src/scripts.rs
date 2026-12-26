@@ -111,20 +111,44 @@ const MODULES: &str = concat!(
     "\\( -type f -o -type l \\) -print0"
 );
 
-/// The listing of `folder` there: a line `lock` while Git holds its index, `partial` where `find` met a folder it
-/// could not read, then `list <n>` and `n` bytes of names separated by NUL, then one line of `stat` per name.
+/// What ends a listing whose `stat` lines are all there; no name can hold its NUL.
+pub(crate) const WHOLE: &[u8] = b"\0whole\n";
+
+/// The `stat` lines of the names in the file `names`, then `WHOLE` unless `stat` or a write failed for another reason
+/// than a name that is gone. Through `cat`, as the `stat` of the BSDs does not say when its output could not be
+/// written.
+fn stat_lines(names: &str, flavour: Flavour) -> String {
+    format!(
+        "{{ LC_ALL=C xargs -0 {stat} <{names} 2>\"$D/x\";echo $? >\"$D/c\";}}|cat&&\
+         {{ [ \"$(cat \"$D/c\")\" = 0 ]||{{ [ -s \"$D/x\" ]&&{gone};}};}}&&printf '\\000whole\\n';rm -f \"$D/x\" \"$D/c\"",
+        stat = flavour.stat(),
+        gone = only_says(&["No such file", "Not a directory"]),
+    )
+}
+
+/// Whether every line of the errors in `$D/x` holds one of `reasons`.
+fn only_says(reasons: &[&str]) -> String {
+    let reasons: String = reasons.iter().map(|reason| format!(" -e {}", quote(reason))).collect();
+    format!("{{ LC_ALL=C grep -v{reasons} \"$D/x\" >/dev/null;[ $? = 1 ];}}")
+}
+
+/// The listing of `folder` there: a line `lock` while Git holds its index, `partial` where the names are not all
+/// there, as `find` met a folder it could not read, then `list <n>` and `n` bytes of names separated by NUL, then what
+/// `stat_lines` prints of them.
 pub(crate) fn listing(folder: &str, listing: Listing, flavour: Flavour) -> String {
     let names = match listing {
         Listing::Find => format!("{FIND} >\"$D/n\" 2>/dev/null||printf 'partial\\n'"),
         Listing::Git => format!(
-            "git -c core.fsmonitor=false ls-files -z -co --exclude-standard >\"$D/n\" 2>/dev/null||exit {NO_LIST};{MODULES} >>\"$D/n\" 2>/dev/null"
+            "git -c core.fsmonitor=false ls-files -z -co --exclude-standard >\"$D/n\" 2>/dev/null||exit {NO_LIST};\
+             LC_ALL=C {MODULES} >>\"$D/n\" 2>\"$D/x\"||{{ [ -s \"$D/x\" ]&&{passed_over};}}||printf 'partial\\n'",
+            passed_over = only_says(&["Permission denied", "No such file", "Not a directory"]),
         ),
     };
     format!(
         "{cd};printf 'now %s\\n' \"$(date +%s)\";[ -e .git/index.lock ]&&printf 'lock\\n';{names};printf 'list %s\\n' $(($(wc -c <\"$D/n\")));\
-         cat \"$D/n\";xargs -0 {stat} <\"$D/n\" 2>/dev/null;rm -f \"$D/n\";exit 0",
+         cat \"$D/n\"||exit {NO_LIST};{stats};rm -f \"$D/n\";exit 0",
         cd = cd(folder),
-        stat = flavour.stat(),
+        stats = stat_lines("\"$D/n\"", flavour),
     )
 }
 
@@ -141,9 +165,9 @@ pub(crate) fn archive(folder: &str) -> String {
 /// `listing`.
 pub(crate) fn listing_of_input(folder: &str, flavour: Flavour) -> String {
     format!(
-        "{};printf 'now %s\\n' \"$(date +%s)\";printf 'list %s\\n' $(($(wc -c <\"$D/i\")));cat \"$D/i\";xargs -0 {} <\"$D/i\" 2>/dev/null;exit 0",
+        "{};printf 'now %s\\n' \"$(date +%s)\";printf 'list %s\\n' $(($(wc -c <\"$D/i\")));cat \"$D/i\"||exit {NO_LIST};{};exit 0",
         cd(folder),
-        flavour.stat(),
+        stat_lines("\"$D/i\"", flavour),
     )
 }
 
@@ -164,6 +188,16 @@ pub(crate) const OTHER: i32 = 14;
 /// The function `h` that prints the SHA-256 of a file in hex, with whichever program the machine has.
 const CHECKSUM: &str = "if command -v sha256sum >/dev/null 2>&1;then h(){ sha256sum <\"$1\"|cut -c1-64;};\
                         else h(){ shasum -a 256 <\"$1\"|cut -c1-64;};fi";
+
+/// Ends the script before it changes anything where the job's input does not have the checksum `$N`; a machine without
+/// a program for checksums goes on.
+const WHOLE_INPUT: &str =
+    "c=$(h \"$D/i\");[ -z \"$c\" ]||[ \"$c\" = \"$N\" ]||{ echo 'the content did not arrive whole' >&2;exit 11;}";
+
+/// The function `w` that writes the job's input over the file `$f` in place, whose old content goes back where that
+/// fails, as on a full volume.
+const IN_PLACE: &str = "w(){ cat \"$f\" >\"$D/b\"||{ rm -f \"$D/b\";exit 11;};\
+                        cat \"$D/i\" >\"$f\"||{ cat \"$D/b\" >\"$f\" 2>/dev/null;rm -f \"$D/b\";exit 11;};rm -f \"$D/b\";}";
 
 /// What a script that changed `path` there prints last: the time there, the path, and its `stat` line.
 fn report(path: &str, flavour: Flavour) -> String {
@@ -194,25 +228,26 @@ pub(crate) fn check(folder: &str, rel: &str, flavour: Flavour) -> String {
 /// one that holds neither them nor the bytes `expected` sums to stays and the script prints `changed`. Otherwise the
 /// bytes go to a file beside it named after their checksum, which takes the mode, group and times of the old one, and
 /// is renamed over it, so an abort at any step leaves the old content or the new one. A file with further hard links or
-/// of another owner is written in place, as a save on this Mac does. It prints `same`, `written` or `changed`, then
-/// what `report` says of the file.
+/// of another owner is written in place, as a save on this Mac does. Input that did not arrive whole changes nothing.
+/// It prints `same`, `written` or `changed`, then what `report` says of the file.
 pub(crate) fn write(folder: &str, rel: &str, expected: Option<&str>, new: &str, flavour: Flavour) -> String {
     format!(
-        "{cd};{CHECKSUM}\n\
+        "{cd};{CHECKSUM}\n{IN_PLACE}\n\
          f={rel};E={expected};N={new}\n{FOLLOW}\n\
          o=;if [ -e \"$f\" ];then [ -f \"$f\" ]||exit {NOT_A_FILE};o=$(h \"$f\");fi\n\
          if [ \"$o\" = \"$N\" ];then printf 'same\\n'\n\
          elif [ -n \"$E\" ]&&[ \"$o\" != \"$E\" ];then printf 'changed\\n';exit 0\n\
          else\n\
+         {WHOLE_INPUT}\n\
          case $f in */*) d=${{f%/*}};b=${{f##*/}};; *) d=.;b=$f;; esac\n\
          t=\"$d/.$b.$(printf %.12s \"$N\").tmp\";s=\n\
          [ -e \"$f\" ]&&s=$(ls -ldn \"$f\"|awk '{{print $2\" \"$3\" \"$4}}')\n\
          set -- $s\n\
-         if [ -n \"$s\" ]&&{{ [ \"$1\" != 1 ]||[ \"$2\" != \"$(id -u)\" ];}};then cat \"$D/i\" >\"$f\"||exit {REFUSED}\n\
+         if [ -n \"$s\" ]&&{{ [ \"$1\" != 1 ]||[ \"$2\" != \"$(id -u)\" ];}};then w\n\
          else\n\
          rm -f \"$t\"\n\
          if [ -n \"$s\" ];then cp -p \"$f\" \"$t\"||exit {REFUSED};\
-         if [ \"$(ls -ldn \"$t\"|awk '{{print $4}}')\" != \"$3\" ];then rm -f \"$t\";cat \"$D/i\" >\"$f\"||exit {REFUSED};t=;fi\n\
+         if [ \"$(ls -ldn \"$t\"|awk '{{print $4}}')\" != \"$3\" ];then rm -f \"$t\";w;t=;fi\n\
          else : >\"$t\"||exit {REFUSED};fi\n\
          if [ -n \"$t\" ];then cat \"$D/i\" >\"$t\"||{{ rm -f \"$t\";exit {REFUSED};}};\
          mv -f \"$t\" \"$f\"||{{ rm -f \"$t\";exit {REFUSED};}};fi\n\
@@ -228,19 +263,20 @@ pub(crate) fn write(folder: &str, rel: &str, expected: Option<&str>, new: &str, 
     )
 }
 
-/// Makes `rel` of `folder` there: a folder, or a file holding the job's input, which appears whole; `EXISTS` where
-/// something has that name.
-pub(crate) fn create(folder: &str, rel: &str, is_folder: bool, flavour: Flavour) -> String {
-    let make = if is_folder {
-        format!("mkdir -- \"$p\"||exit {REFUSED}")
-    } else {
+/// Makes `rel` of `folder` there: a file holding the job's input, whose checksum is `sum`, which appears whole, or a
+/// folder for `None`; `EXISTS` where something has that name.
+pub(crate) fn create(folder: &str, rel: &str, sum: Option<&str>, flavour: Flavour) -> String {
+    let make = if let Some(sum) = sum {
         // A hard link to a whole file never replaces another one, unlike a rename; without hard links a rename does.
         format!(
-            "t=\"$p.$$.tmp\";cat \"$D/i\" >\"$t\"||{{ rm -f \"$t\";exit {REFUSED};}}\n\
+            "{CHECKSUM}\nN={sum}\n{WHOLE_INPUT}\nt=\"$p.$$.tmp\";cat \"$D/i\" >\"$t\"||{{ rm -f \"$t\";exit {REFUSED};}}\n\
              if ln \"$t\" \"$p\" 2>/dev/null;then rm -f \"$t\";\
              elif [ -e \"$p\" ]||[ -h \"$p\" ];then rm -f \"$t\";exit {EXISTS};\
-             else mv -f \"$t\" \"$p\"||{{ rm -f \"$t\";exit {REFUSED};}};fi"
+             else mv -f \"$t\" \"$p\"||{{ rm -f \"$t\";exit {REFUSED};}};fi",
+            sum = quote(sum),
         )
+    } else {
+        format!("mkdir -- \"$p\"||exit {REFUSED}")
     };
     format!(
         "{cd};p={rel}\nif [ -e \"$p\" ]||[ -h \"$p\" ];then exit {EXISTS};fi\n{make}\n{report}",

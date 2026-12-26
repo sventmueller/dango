@@ -13,19 +13,22 @@ use crate::capabilities::ModelRef;
 use crate::http::encode;
 use crate::requests::{self, AskKind, Offer};
 
-/// What a failed switch puts back, and the notice it shows.
-fn undo(restore: impl FnOnce(&mut super::State) -> Vec<Update> + Send + 'static) -> After {
+/// What follows the server's word on a switch: `settle` gets whether it took it, and says what the thread shows then;
+/// a refusal also shows a notice.
+fn switched(settle: impl FnOnce(&mut super::State, bool) -> Vec<Update> + Send + 'static) -> After {
     Box::new(move |result, shared: &Arc<Shared>| {
-        if let Err(error) = result {
-            shared.core.update(|state| {
-                let mut updates = restore(state);
+        shared.core.update(|state| {
+            let mut updates = settle(state, result.is_ok());
+            if let Err(error) = result {
                 updates.extend(
                     state
                         .mapper
                         .error(ErrorKind::Other, error.to_string(), SystemTime::now()),
                 );
-                updates
-            });
+            }
+            updates
+        });
+        if result.is_err() {
             shared.core.emit(Event::Capabilities);
         }
     })
@@ -194,19 +197,18 @@ impl Session {
             return Err(SessionError::Own(OpenCodeError::UnknownOption(id.to_string())));
         }
         let path = self.shared.session_path("/agent")?;
-        let previous = self.shared.core.change(|state| {
-            let previous = state.caps.agent.replace(id.to_string());
-            (vec![Update::Mode(id.to_string())], previous)
+        self.shared.core.update(|state| {
+            state.agents.ask(&mut state.caps.agent, id.to_string());
+            vec![Update::Mode(id.to_string())]
         });
         self.shared.core.emit(Event::Capabilities);
-        let after = undo(move |state| {
-            state.caps.agent.clone_from(&previous);
-            previous.into_iter().map(Update::Mode).collect()
+        let asked = id.to_string();
+        let after = switched(move |state, taken| {
+            let back = state.agents.answered(&mut state.caps.agent, &asked, taken);
+            let agent = state.caps.agent.clone().filter(|_| back);
+            agent.into_iter().map(Update::Mode).collect()
         });
-        drop(
-            self.shared
-                .call("POST", path, Some(json!({"agent": id})), Some(after), unit),
-        );
+        self.shared.call_in_order(path, json!({"agent": id}), after);
         Ok(())
     }
 
@@ -225,20 +227,20 @@ impl Session {
 
     fn switch_model(&self, model: ModelRef) -> Result<(), SessionError> {
         let path = self.shared.session_path("/model")?;
-        let previous = self.shared.core.change(|state| {
-            let previous = state.caps.model.replace(model.clone());
-            let shown = vec![Update::Model(model.id()), Update::Effort(model.variant.clone())];
-            (shown, previous)
+        self.shared.core.update(|state| {
+            state.models.ask(&mut state.caps.model, model.clone());
+            vec![Update::Model(model.id()), Update::Effort(model.variant.clone())]
         });
         self.shared.core.emit(Event::Capabilities);
-        let after = undo(move |state| {
-            state.caps.model.clone_from(&previous);
-            previous
+        let body = json!({"model": model.json()});
+        let after = switched(move |state, taken| {
+            let back = state.models.answered(&mut state.caps.model, &model, taken);
+            let model = state.caps.model.clone().filter(|_| back);
+            model
                 .map(|m| vec![Update::Model(m.id()), Update::Effort(m.variant)])
                 .unwrap_or_default()
         });
-        let body = json!({"model": model.json()});
-        drop(self.shared.call("POST", path, Some(body), Some(after), unit));
+        self.shared.call_in_order(path, body, after);
         Ok(())
     }
 

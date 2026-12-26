@@ -564,10 +564,16 @@ fn question_item(ctx: &Ctx<'_>, id: EntryId, index: u8, item: &QuestionItem, wai
     let chosen = ctx.inputs.borrow().chosen.get(&(id.get(), index)).cloned();
     let mut options: Vec<Retained<NSView>> = Vec::new();
     let mut checks = Vec::new();
+    let ticked: Vec<isize> = (ctx.inputs.borrow().checks.get(&(id.get(), index)))
+        .map(|kept| kept.iter().map(|check| check.state()).collect())
+        .unwrap_or_default();
     for (o, option) in item.options.iter().enumerate().take(16) {
         let tag = pack(id, index << 4 | u8::try_from(o).unwrap_or(0));
         let button = if item.multi_select {
             let check = build::checkbox(mtm, &option.label);
+            if let Some(state) = ticked.get(o) {
+                check.setState(*state);
+            }
             checks.push(check.clone());
             check
         } else {

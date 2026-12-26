@@ -98,6 +98,10 @@ fn described(error: &Error) -> Problem {
             t("Der Remote hat den Push abgelehnt. Hol zuerst seine neuen Commits (Pull)."),
             output,
         ),
+        Error::OffBranch { branch } => Problem::plain(tf(
+            "Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch.",
+            &[branch],
+        )),
         Error::NotMerged { branch, output } => Problem::with(tf("„{}“ ist nicht zusammengeführt.", &[branch]), output),
         Error::PatchDoesNotApply { output } => Problem::with(
             t("Die Datei hat sich inzwischen geändert; der Abschnitt passt nicht mehr."),
@@ -281,6 +285,12 @@ mod tests {
             ),
             (Error::Untracked { paths: Vec::new() }, "Papierkorb"),
             (Error::InvalidName { name: "a..b".into() }, "„a..b“"),
+            (
+                Error::OffBranch {
+                    branch: "thread/fix".into(),
+                },
+                "„thread/fix“",
+            ),
             (
                 Error::OutsideFolder {
                     path: PathBuf::from("/etc/hosts"),

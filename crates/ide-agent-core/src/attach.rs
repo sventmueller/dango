@@ -35,9 +35,10 @@ pub fn lines_of(content: &str, (first, last): (u32, u32)) -> String {
         .join("\n")
 }
 
-/// `content` in a code fence under `name`, with a longer fence when it holds one itself.
+/// `content` in a code fence under `name`, longer than any it holds itself.
 pub fn fenced(name: &str, content: &str) -> String {
-    let fence = if content.contains("```") { "````" } else { "```" };
+    let longest = content.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    let fence = "`".repeat(longest.saturating_add(1).max(3));
     format!("{name}\n{fence}\n{content}\n{fence}")
 }
 
@@ -176,5 +177,11 @@ mod tests {
         std::fs::write(&binary, [0xff, 0xfe, 0x00]).unwrap();
         assert_eq!(small_text(&binary), None);
         assert_eq!(small_text(&dir.join("gone")), None);
+    }
+
+    #[test]
+    fn a_fence_is_longer_than_any_the_content_holds() {
+        assert_eq!(fenced("x", "a"), "x\n```\na\n```");
+        assert_eq!(fenced("x", "````\na\n````"), "x\n`````\n````\na\n````\n`````");
     }
 }

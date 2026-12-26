@@ -257,3 +257,10 @@ fn two_compose_files_of_one_folder_are_one_project() {
         [Node::Project("shop".into(), Some("/p/shop/compose.yaml".into()))]
     );
 }
+
+#[test]
+fn neighbouring_ports_written_as_a_range_are_all_there() {
+    let found = ports("0.0.0.0:9000-9001->9000-9001/tcp, [::]:9000-9001->9000-9001/tcp");
+    let numbers: Vec<(u16, u16)> = found.iter().map(|p| (p.host_port, p.container_port)).collect();
+    assert_eq!(numbers, [(9000, 9000), (9001, 9001)]);
+}

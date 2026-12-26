@@ -52,7 +52,7 @@ pub fn sessions(leitstand: &Leitstand, root: &Path, workspace: &str) -> Vec<Sess
     let orders = (panel.groups().iter())
         .flat_map(|(_, rows)| rows)
         .filter_map(|row| session(row, workspace));
-    let drafts = ide_leitstand::drafts(leitstand, root);
+    let drafts = ide_leitstand::drafts(leitstand, root).unwrap_or_default();
     orders
         .chain(drafts.iter().map(|draft| draft_session(draft, workspace)))
         .collect()
@@ -78,7 +78,7 @@ fn draft_session(draft: &Draft, workspace: &str) -> Session {
 /// The draft of `root` the iPhone knows as `session` in workspace `workspace`, while the folder keeps it.
 fn draft_of(leitstand: &Leitstand, root: &Path, workspace: &str, session: &str) -> Option<Draft> {
     let id = session.strip_prefix(&format!("{workspace}-order-"))?;
-    ide_leitstand::drafts(leitstand, root)
+    ide_leitstand::drafts(leitstand, root)?
         .into_iter()
         .find(|d| d.id() == id)
 }

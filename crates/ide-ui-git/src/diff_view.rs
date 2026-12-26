@@ -242,11 +242,7 @@ pub(crate) fn hunk_header(
     let row = build::row(mtm, space::S, &[]);
     row.setEdgeInsets(build::insets(0.0, 8.0, 0.0, 8.0));
     row.setTranslatesAutoresizingMaskIntoConstraints(true);
-    let button = |title: &str, action: Sel| {
-        let button = build::small_button(mtm, title, tab, action);
-        button.setTag(isize::try_from(index).unwrap_or(-1));
-        button
-    };
+    let button = |title: &str, action: Sel| build::small_button(mtm, title, tab, action);
     if !diff.binary && !read_only {
         if staged {
             row.addArrangedSubview(&button(t("Abschnitt zurücknehmen"), sel!(ideDiffUnstageHunk:)));

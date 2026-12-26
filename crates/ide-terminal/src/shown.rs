@@ -38,7 +38,7 @@ pub enum CellSide {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Found {
-    /// How many matches there are, at most 10 000.
+    /// How many matches there are, at most the newest 10 000.
     pub count: usize,
     /// Which one shows, from 0.
     pub current: Option<usize>,

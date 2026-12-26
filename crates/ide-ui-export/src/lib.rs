@@ -15,7 +15,7 @@ mod sheet;
 
 use ide_core::explain::Explained;
 use std::cell::{Cell, OnceCell, RefCell};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -36,7 +36,7 @@ use splat_render::remote;
 
 use ide_ui_common::util::{main_after, main_soon, ns};
 
-use run::{Handle, Job, Run};
+use run::{Handle, Job, Run, written};
 use sheet::Sheet;
 
 pub use run::{Kind, Outcome, Source, State, cancel};
@@ -158,16 +158,6 @@ impl Job {
             return Outcome::Cancelled;
         }
         written(&self.path, data)
-    }
-}
-
-/// Puts `data`, where it could be built, over the file at `path` or as a new one.
-fn written(path: &Path, data: Result<Vec<u8>, Explained>) -> Outcome {
-    let written =
-        data.and_then(|data| ide_core::atomic_write::write_chosen(path, &data).map_err(|e| Explained::of(&e)));
-    match written {
-        Ok(()) => Outcome::Written,
-        Err(Explained(reason)) => Outcome::Failed(reason),
     }
 }
 

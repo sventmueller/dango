@@ -71,7 +71,9 @@ define_class!(
         #[unsafe(method(ideActivityAction:))]
         fn action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let tag = sender.and_then(|s| s.downcast_ref::<NSButton>()).map_or(-1, |b| b.tag());
+                // The rows are built anew each second; the tag of a button replaced while pressed means another action.
+                let button = sender.and_then(|s| s.downcast_ref::<NSButton>()).filter(|b| b.window().is_some());
+                let tag = button.map_or(-1, |b| b.tag());
                 let action = usize::try_from(tag).ok().and_then(|i| self.ivars().actions.borrow().get(i).cloned());
                 if let Some(action) = action {
                     action.run();

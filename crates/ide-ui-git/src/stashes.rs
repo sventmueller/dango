@@ -311,6 +311,7 @@ impl Stashes {
             return;
         };
         let handle = panel.handle();
+        let asked = panel.read().stash_apply.clone();
         ide_ui_common::alert::confirm_delete(
             &window,
             t("Anwenden des Stashs abbrechen?"),
@@ -320,8 +321,12 @@ impl Stashes {
             t("Anwenden abbrechen"),
             move || {
                 handle.with(|panel| {
-                    before_stash(panel, |panel| {
-                        run_stash(panel, |repo| repo.destructive().abort_stash_apply())
+                    before_stash(panel, move |panel| {
+                        if panel.read().stash_apply != asked {
+                            panel.set_problem(Some(Problem::plain(super::ops::another_operation())));
+                            return;
+                        }
+                        run_stash(panel, |repo| repo.destructive().abort_stash_apply());
                     });
                 });
             },

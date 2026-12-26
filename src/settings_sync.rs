@@ -94,7 +94,19 @@ fn source() -> Source {
 
 /// This Mac's id, made once and kept in the data folder, never synced.
 fn device_id() -> Result<String, SyncError> {
-    device_id_in(&ide_core::paths::data_dir().join("device-id"))
+    let machine = machine().map_err(SyncError::Io)?;
+    device_id_in(&ide_core::paths::data_dir().join("device-id"), &machine)
+}
+
+/// The hardware UUID of this Mac.
+fn machine() -> std::io::Result<String> {
+    let mut uuid = [0u8; 16];
+    let wait = libc::timespec { tv_sec: 5, tv_nsec: 0 };
+    // SAFETY: `uuid` has the 16 bytes a `uuid_t` takes, and both pointers are valid for the call.
+    if unsafe { libc::gethostuuid(uuid.as_mut_ptr(), &raw const wait) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(uuid.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 pub(crate) fn status(cx: &AppContext) -> SyncStatus {

@@ -132,6 +132,7 @@ impl Drafts for Local {
 
     fn drafts(&self) -> Option<Vec<Draft>> {
         self.with(|cx| ide_leitstand::drafts(cx.leitstand(), &self.root))
+            .flatten()
     }
 
     fn new_draft_id(&self, then: Then<Option<String>>) {

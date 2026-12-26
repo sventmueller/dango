@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "File ini baru dan kosong.";
 "Die gelöschte Datei war leer." = "File yang dihapus itu kosong.";
 "Das Modell hat die Anfrage abgelehnt." = "Model menolak permintaan.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Hunk tidak dibuang karena file telah berubah sementara itu.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Operasi tidak lagi berlangsung seperti sebelumnya; tidak ada yang dibatalkan.";

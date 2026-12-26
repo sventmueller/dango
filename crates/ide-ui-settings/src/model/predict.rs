@@ -40,7 +40,6 @@ pub fn copilot_line(folder: bool, state: Option<CopilotState>) -> (String, Optio
             Some(t("Installieren")),
         ),
         Some(CopilotState::Installing(progress)) => (progress, Some(t("Abbrechen"))),
-        Some(CopilotState::Failed(message)) => (message, None),
         Some(CopilotState::Running(Some(Account::NeedsSignIn))) => {
             (t("Nicht angemeldet.").to_string(), Some(t("Anmelden …")))
         }
@@ -50,7 +49,9 @@ pub fn copilot_line(folder: bool, state: Option<CopilotState>) -> (String, Optio
         Some(CopilotState::Running(Some(Account::NoSubscription { user }))) => {
             (tf("Copilot: {} hat kein Copilot-Abo", &[&user]), Some(t("Abmelden")))
         }
-        Some(CopilotState::Running(Some(Account::Unavailable(message)))) => (message, None),
+        Some(CopilotState::Failed(message) | CopilotState::Running(Some(Account::Unavailable(message)))) => {
+            (message, Some(t("Starten")))
+        }
     }
 }
 
@@ -159,10 +160,24 @@ mod tests {
         );
         assert_eq!(
             copilot_line(true, Some(CopilotState::Failed("kaputt".into()))),
-            ("kaputt".to_string(), None)
+            ("kaputt".to_string(), Some("Starten"))
         );
         let unavailable = CopilotState::Running(Some(Account::Unavailable("gesperrt".into())));
-        assert_eq!(copilot_line(true, Some(unavailable)), ("gesperrt".to_string(), None));
+        assert_eq!(
+            copilot_line(true, Some(unavailable)),
+            ("gesperrt".to_string(), Some("Starten"))
+        );
+    }
+
+    #[test]
+    fn copilot_can_be_started_again_after_it_failed() {
+        let failed = CopilotState::Failed("kaputt".into());
+        assert_eq!(
+            copilot_line(true, Some(failed)),
+            ("kaputt".to_string(), Some("Starten"))
+        );
+        let down = CopilotState::Running(Some(Account::Unavailable("weg".into())));
+        assert_eq!(copilot_line(true, Some(down)), ("weg".to_string(), Some("Starten")));
     }
 
     #[test]

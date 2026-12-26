@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "เริ่มเซิร์ฟเวอร์ {} บน {} ใหม่หรือไม่";
 "{} Server auf {} nicht neu gestartet" = "ไม่ได้เริ่มเซิร์ฟเวอร์ {} บน {} ใหม่";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "ขณะนี้เซิร์ฟเวอร์บอกไม่ได้ว่ามีอะไรทำงานอยู่บ้าง การเริ่มใหม่จะหยุดสิ่งเหล่านั้น";
+"Port ungültig" = "พอร์ตไม่ถูกต้อง";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "พอร์ตเป็นตัวเลขตั้งแต่ 1 ถึง 65535 หากเว้นว่างจะใช้พอร์ตของ ssh";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "ไม่มีพื้นที่ว่างเหลือบนเซิร์ฟเวอร์ การเปลี่ยนแปลงยังคงอยู่ที่นี่โดยไม่ได้บันทึก";

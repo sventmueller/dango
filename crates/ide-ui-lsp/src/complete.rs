@@ -173,10 +173,9 @@ fn request(state: &LspState, view: &dyn Editor, ask: Ask) -> bool {
 pub(crate) fn typed(state: &LspState, view: &dyn Editor, typed: &str) {
     if let Some(list) = open_for(&state.completion, view) {
         if typed.chars().all(is_word) || list.goes_on(view, typed) {
+            list.refilter();
             if list.ivars().incomplete.get() {
                 request(state, view, Ask::Again);
-            } else {
-                list.refilter();
             }
             return;
         }

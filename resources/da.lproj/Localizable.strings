@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "Worktree-mappen slettes med alt, hvad tråden ikke har committet i den. Det kan ikke fortrydes.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "Tråden arbejder på sin egen branch i sin egen kopi af repositoryet. Din arbejdskopi forbliver urørt, indtil du overfører dens ændringer i Git-panelet.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "Tråden “{}” er stadig åben. Luk dens fane, før dens worktree forsvinder.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "Worktreet står ikke på sin branch “{}”. Skift først til den branch dér.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "Arbejdet fra {} føres over i {}. Det, tråden ikke har committet, committer appen først på dens branch. Konflikter løser du bagefter som ved enhver merge.";
 "Ein Worktree braucht einen ersten Commit." = "Et worktree kræver et første commit.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "Der er stadig åbne konflikter i worktreet “{}”. Løs dem først dér.";
 "Entfernen" = "Fjern";
 "Entfernen …" = "Fjern…";
 "In eigenem Worktree" = "I eget worktree";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Du har siden selv ændret {} arkiver. Gendan på Mac’en for at beholde eller overskrive dem.";
 "Erfolgreich" = "Lykkedes";
 "Fehlgeschlagene Jobs wiederholen" = "Gentag mislykkede jobs";
-"Frühere Zeilen sind ausgelassen." = "Tidligere linjer er udeladt.";
+"Ein Teil der Zeilen ist ausgelassen." = "Nogle linjer er udeladt.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Der er ingen CI-kørsler for denne branch.";
 "Für diesen Branch lief noch keine CI." = "Der har endnu ikke kørt CI for denne branch.";
 "Gelöscht" = "Slettet";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Prompts, der stadig ventede på at blive sendt på denne iPhone, kunne ikke længere læses. Tjek dine tråde, og send dem igen, hvis det er nødvendigt.";
 "Kopplungen nicht lesbar" = "Parringer kan ikke læses";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "De gemte parringer var beskadiget og kunne ikke læses. En server, der mangler her, skal parres igen.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Der er ikke mere ledig plads på serveren; ændringerne forbliver her uden at være gemt.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "En port er et tal fra 1 til 65535. Er feltet tomt, bruges den fra ssh.";
+"Port ungültig" = "Ugyldig port";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Blokken blev ikke kasseret, fordi arkivet er ændret i mellemtiden.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Handlingen er ikke længere i gang som før; intet blev afbrudt.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Kommandoen mangler et afsluttende anførselstegn.";
+"„{}“ ließ sich nicht anlegen: {}" = "“{}” kunne ikke oprettes: {}";

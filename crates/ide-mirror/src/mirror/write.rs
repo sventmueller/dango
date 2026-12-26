@@ -135,7 +135,8 @@ impl Mirror {
         let inner = &self.inner;
         let rel = inner.rel(path)?;
         let flavour = inner.ready()?;
-        let script = scripts::create(&inner.folder, &rel, bytes.is_none(), flavour);
+        let sum = bytes.map(checksum);
+        let script = scripts::create(&inner.folder, &rel, sum.as_deref(), flavour);
         let limit = answer_limit(bytes.map_or(0, <[u8]>::len));
         let (mut out, lost) = inner.change(&script, &script, bytes, limit)?;
         if out.code == scripts::EXISTS && lost.is_some() {

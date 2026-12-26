@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "工作树的文件夹将被删除，包括对话在其中所有未提交的内容。此操作无法撤销。";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "该对话在自己的分支上、在仓库的独立副本中工作。在你于 Git 面板中并入它的更改之前，你的工作区不会受到影响。";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "对话“{}”仍处于打开状态。请在其工作树被移除之前关闭它的标签页。";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "工作树不在其分支“{}”上。请先在那里切换到该分支。";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "{} 的工作将并入 {}。对话尚未提交的内容，此 App 会先在其分支上提交。之后像处理任何合并一样解决冲突。";
 "Ein Worktree braucht einen ersten Commit." = "工作树需要一个初始提交。";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "工作树“{}”中仍有未解决的冲突。请先在那里解决。";
 "Entfernen" = "移除";
 "Entfernen …" = "移除…";
 "In eigenem Worktree" = "在独立工作树中";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "自那时起你已自行更改了 {} 个文件。请在 Mac 上还原，以保留或覆盖它们。";
 "Erfolgreich" = "成功";
 "Fehlgeschlagene Jobs wiederholen" = "重试失败的作业";
-"Frühere Zeilen sind ausgelassen." = "更早的行已省略。";
+"Ein Teil der Zeilen ist ausgelassen." = "部分行已省略。";
 "Für diesen Branch gibt es keine CI-Läufe." = "此分支没有 CI 运行。";
 "Für diesen Branch lief noch keine CI." = "此分支还没有运行过 CI。";
 "Gelöscht" = "已删除";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "此 iPhone 上仍在等待发送的提示已无法读取。请检查你的对话，并在需要时重新发送。";
 "Kopplungen nicht lesbar" = "无法读取配对";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "存储的配对已损坏，无法读取。此处缺少的服务器必须重新配对。";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "服务器上已没有可用空间；更改仍在此处，尚未存储。";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "端口是 1 到 65535 之间的数字。留空时使用 ssh 的端口。";
+"Port ungültig" = "端口无效";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "未放弃该变更块，因为文件在此期间已更改。";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "操作已不是先前的状态；未中止任何内容。";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "命令缺少右引号。";
+"„{}“ ließ sich nicht anlegen: {}" = "无法创建“{}”：{}";

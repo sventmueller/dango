@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "ワークツリーのフォルダは、スレッドがコミットしていない内容ごと削除されます。この操作は取り消せません。";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "スレッドは、リポジトリの専用コピー内の専用ブランチで作業します。Gitパネルで変更を取り込むまで、自分の作業コピーは変更されません。";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "スレッド“{}”はまだ開いています。ワークツリーがなくなる前に、そのタブを閉じてください。";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "ワークツリーが自身のブランチ“{}”にありません。先にそちらでこのブランチに切り替えてください。";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "{}の作業が{}に取り込まれます。スレッドがコミットしていないものは、アプリが先にそのブランチでコミットします。競合はその後、通常のマージと同様に解決します。";
 "Ein Worktree braucht einen ersten Commit." = "ワークツリーには最初のコミットが必要です。";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "ワークツリー“{}”に未解決の競合があります。先にそちらで解決してください。";
 "Entfernen" = "削除";
 "Entfernen …" = "削除…";
 "In eigenem Worktree" = "専用のワークツリーで";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "それ以降、{} 個のファイルを自分で変更しています。保持または上書きするには、Macで戻してください。";
 "Erfolgreich" = "成功";
 "Fehlgeschlagene Jobs wiederholen" = "失敗したジョブを再実行";
-"Frühere Zeilen sind ausgelassen." = "前の行は省略されています。";
+"Ein Teil der Zeilen ist ausgelassen." = "一部の行は省略されています。";
 "Für diesen Branch gibt es keine CI-Läufe." = "このブランチにはCIの実行がありません。";
 "Für diesen Branch lief noch keine CI." = "このブランチではまだCIが実行されていません。";
 "Gelöscht" = "削除済み";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "このiPhoneで送信を待っていたプロンプトを読み込めなくなりました。スレッドを確認し、必要に応じてもう一度送信してください。";
 "Kopplungen nicht lesbar" = "ペアリングを読み込めません";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "保存されたペアリングが破損しており、読み込めませんでした。ここに表示されないサーバは、ペアリングし直す必要があります。";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "サーバに空き容量がありません。変更は保存されないままここに残ります。";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "ポートは 1 から 65535 までの数字です。空欄の場合は ssh のポートが使われます。";
+"Port ungültig" = "ポートが無効です";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "その間にファイルが変更されたため、ハンクは破棄されませんでした。";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "操作の状況が変わったため、何も中止されませんでした。";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "コマンドに閉じる引用符がありません。";
+"„{}“ ließ sich nicht anlegen: {}" = "“{}”を作成できませんでした: {}";

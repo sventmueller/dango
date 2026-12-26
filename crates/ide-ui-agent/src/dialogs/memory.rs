@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use objc2::rc::Retained;
 use objc2_app_kit::{NSView, NSWorkspace};
 use objc2_foundation::NSURL;
-use splat_i18n::t;
+use splat_i18n::{t, tf};
 
 use super::manage::Manage;
 use super::model::{AutoMemory, Memory};
@@ -15,6 +15,7 @@ use crate::tab::AgentTab;
 use crate::ui;
 use ide_core::explain::Explained;
 use ide_ui_common::util::ns;
+use ide_ui_common::workspace_host::{Files, Notices, Workspace};
 
 pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
     if !super::needs_session(tab, open, backend) {
@@ -106,12 +107,24 @@ fn open_or_make(tab: &AgentTab, path: &Path, exists: bool) {
     let Some(controller) = tab.controller() else { return };
     let path: PathBuf = path.to_path_buf();
     if exists {
-        ide_ui_common::workspace_host::Files::open_file(&controller, &path);
+        Files::open_file(&controller, &path);
         tab.overlays.close(tab);
         return;
     }
-    let opened = path.clone();
-    let _ = ide_core::lane::DISK.ask(
+    make(tab, &controller, path);
+    tab.overlays.close(tab);
+}
+
+/// Makes the empty file `path` and opens it: in a remote workspace on its server, as the copy here is read-only.
+fn make(tab: &AgentTab, controller: &Workspace, path: PathBuf) {
+    let host = crate::host::host();
+    if host.runs_there(tab.cwd()).is_some() {
+        let (theirs, wanted) = (*controller, path.clone());
+        let done = Box::new(move |made| show_made(&theirs, &wanted, made));
+        return host.make_there(tab.cwd(), &path, done);
+    }
+    let (theirs, wanted) = (*controller, path.clone());
+    let queued = ide_core::lane::DISK.ask(
         move || {
             if let Some(folder) = path.parent() {
                 std::fs::create_dir_all(folder)?;
@@ -120,15 +133,27 @@ fn open_or_make(tab: &AgentTab, path: &Path, exists: bool) {
                 .create(true)
                 .append(true)
                 .open(&path)
-                .map(|_| ())
+                .map(drop)
         },
         move |made| {
-            if matches!(made, Some(Ok(()))) {
-                ide_ui_common::util::main_soon(move || {
-                    ide_ui_common::workspace_host::Files::open_file(&controller, &opened)
-                });
-            }
+            let made = made.unwrap_or_else(|| Err(std::io::ErrorKind::Interrupted.into()));
+            ide_ui_common::util::main_soon(move || show_made(&theirs, &wanted, made));
         },
     );
-    tab.overlays.close(tab);
+    if queued.is_err() {
+        ide_core::diag::report("making a file of instructions", "the disk lane took no work");
+        objc2_app_kit::NSBeep();
+    }
+}
+
+/// Opens the file `path` in `controller` once it was `made`, or says why it was not.
+fn show_made(controller: &Workspace, path: &Path, made: std::io::Result<()>) {
+    match made {
+        Ok(()) => Files::open_file(controller, path),
+        Err(error) => {
+            let why = ide_core::explain::Explain::explain(&error);
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            controller.show_notice(&tf("„{}“ ließ sich nicht anlegen: {}", &[&name, &why]));
+        }
+    }
 }

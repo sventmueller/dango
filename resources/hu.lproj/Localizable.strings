@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "A worktree mappája törlődik mindazzal együtt, amit a szál nem commitolt benne. Ez nem vonható vissza.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "A szál saját ágon, a tároló saját példányában dolgozik. Az Ön munkakönyvtára érintetlen marad, amíg a Git-panelen át nem veszi a módosításait.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "A(z) „{}” szál még nyitva van. Zárja be a lapját, mielőtt a worktree-je megszűnik.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "A worktree nem a saját ágán („{}”) áll. Előbb váltson ott erre az ágra.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "A(z) {} munkája ide kerül: {}. Amit a szál nem commitolt, azt az app előbb commitolja az ágán. Az ütközéseket utána úgy oldja fel, mint bármely összefésülésnél.";
 "Ein Worktree braucht einen ersten Commit." = "A worktree-nek kell egy első commit.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "A(z) „{}” worktree-ben még vannak feloldatlan ütközések. Előbb ott oldja fel őket.";
 "Entfernen" = "Eltávolítás";
 "Entfernen …" = "Eltávolítás…";
 "In eigenem Worktree" = "Saját worktree-ben";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Azóta {} fájlt módosított saját maga. Állítsa vissza a Mac gépen, hogy megtartsa vagy felülírja őket.";
 "Erfolgreich" = "Sikeres";
 "Fehlgeschlagene Jobs wiederholen" = "Sikertelen jobok újrafuttatása";
-"Frühere Zeilen sind ausgelassen." = "A korábbi sorok ki vannak hagyva.";
+"Ein Teil der Zeilen ist ausgelassen." = "Néhány sor ki van hagyva.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Ehhez az ághoz nincs CI-futás.";
 "Für diesen Branch lief noch keine CI." = "Ehhez az ághoz még nem futott CI.";
 "Gelöscht" = "Törölve";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Az ezen az iPhone-on még küldésre váró promptok már nem voltak olvashatók. Ellenőrizze a szálait, és szükség esetén küldje el őket újra.";
 "Kopplungen nicht lesbar" = "A párosítások nem olvashatók";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "A mentett párosítások sérültek voltak, és nem lehetett beolvasni őket. Az innen hiányzó szervert újra párosítani kell.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Nincs több szabad hely a szerveren; a módosítások itt mentetlenül maradnak.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "A port 1 és 65535 közötti szám. Ha üres, az ssh portja érvényes.";
+"Port ungültig" = "Érvénytelen port";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "A blokk nem lett elvetve, mert a fájl időközben megváltozott.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "A művelet már nem úgy van folyamatban, mint korábban; semmi sem lett megszakítva.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "A parancsból hiányzik a záró idézőjel.";
+"„{}“ ließ sich nicht anlegen: {}" = "A(z) „{}” nem hozható létre: {}";

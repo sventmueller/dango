@@ -109,6 +109,15 @@ impl TurnError {
     }
 }
 
+/// Whether `item` of a turn that still runs has not completed, being the last one so far or not. Only tools say so; a
+/// message or a thought may still stream while nothing follows it.
+fn goes_on(item: &Item, is_last: bool) -> bool {
+    match item {
+        Item::AgentMessage { .. } | Item::Plan { .. } | Item::Reasoning { .. } => is_last,
+        tool => cards::card(tool).is_some_and(|card| !card.is_over()),
+    }
+}
+
 fn todos(plan: &[PlanStep]) -> Vec<Todo> {
     plan.iter()
         .filter_map(|step| {
@@ -253,11 +262,13 @@ impl Mapper {
         self.keys.notice(Notice::Info { level, text }, at)
     }
 
-    /// The conversation of a resumed thread, as `thread/resume` answered it: what the thread showed goes first.
+    /// The conversation of a resumed thread, as `thread/resume` answered it: what the thread showed goes first. A turn
+    /// that still runs, as another client of the server may have started it, is the session's from now on.
     pub(crate) fn history(&mut self, thread: &Value, at: SystemTime) -> Vec<Update> {
         self.tasks = tasks::Tasks::default();
         let thread: ThreadHistory = read(thread);
         let mut out = vec![Update::Clear];
+        let running = self.still_running(&thread);
         for turn in thread.turns.iter() {
             let Some(id) = turn.id.as_deref() else {
                 continue;
@@ -266,12 +277,16 @@ impl Mapper {
                 .started_at
                 .and_then(|s| since_epoch(Duration::from_secs(s)))
                 .unwrap_or(at);
-            for item in &turn.items {
+            let runs = running.as_deref() == Some(id);
+            for (n, item) in turn.items.iter().enumerate() {
                 let item_at = at_ms(item.started_at_ms, started);
                 let ended = at_ms(item.completed_at_ms, item_at);
                 if let Some(parsed) = &item.item {
                     out.extend(self.item_started(parsed, id, item_at));
-                    out.extend(self.item_completed(parsed, id, ended));
+                    let is_last = n + 1 == turn.items.len();
+                    if !runs || item.completed_at_ms.is_some() || !goes_on(parsed, is_last) {
+                        out.extend(self.item_completed(parsed, id, ended));
+                    }
                     out.extend(self.tasks.item(parsed, self.thread.as_deref(), ended));
                 }
             }
@@ -281,11 +296,24 @@ impl Mapper {
                 out.extend(self.error(error.kind(), error.text(), started));
             }
         }
-        out.extend(self.settle(at));
+        match running {
+            Some(id) => {
+                self.turn.started(id);
+                self.usage.turn_started();
+            }
+            None => out.extend(self.settle(at)),
+        }
         if let Some(name) = thread.name.filter(|n| !n.is_empty()) {
             out.push(Update::Title(name));
         }
         out
+    }
+
+    /// The id of the turn of `thread` that still runs, unless its end came before the thread itself.
+    fn still_running(&self, thread: &ThreadHistory) -> Option<String> {
+        let last = thread.turns.iter().next_back()?;
+        let runs = thread.status.is_active() && last.status.as_deref() == Some("inProgress") && self.turn.rests();
+        last.id.clone().filter(|id| runs && self.ended.as_ref() != Some(id))
     }
 
     /// Maps one notification; `caps` learns what changed about the session, and the flag says whether it did.

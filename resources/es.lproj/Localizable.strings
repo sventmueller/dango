@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "La carpeta del worktree se eliminará con todo lo que el hilo no haya incluido en un commit. Esta acción no se puede deshacer.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "El hilo trabaja en una rama propia, en su propia copia del repositorio. Tu copia de trabajo no se toca hasta que incorporas sus cambios en el panel Git.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "El hilo «{}» sigue abierto. Cierra su pestaña antes de que desaparezca su worktree.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "El worktree no está en su rama «{}». Cambia primero allí a esa rama.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "El trabajo de {} pasa a {}. Si el hilo tiene cambios sin commit, la app hace antes un commit con ellos en su rama. Después resuelves los conflictos como en cualquier fusión.";
 "Ein Worktree braucht einen ersten Commit." = "Un worktree necesita un primer commit.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "En el worktree «{}» quedan conflictos por resolver. Resuélvelos primero allí.";
 "Entfernen" = "Eliminar";
 "Entfernen …" = "Eliminar…";
 "In eigenem Worktree" = "En un worktree propio";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Desde entonces has cambiado {} archivos tú mismo. Restaura en el Mac para conservarlos o sobrescribirlos.";
 "Erfolgreich" = "Correcto";
 "Fehlgeschlagene Jobs wiederholen" = "Repetir jobs fallidos";
-"Frühere Zeilen sind ausgelassen." = "Se omiten las líneas anteriores.";
+"Ein Teil der Zeilen ist ausgelassen." = "Se omiten algunas líneas.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Esta rama no tiene ejecuciones de CI.";
 "Für diesen Branch lief noch keine CI." = "Esta rama aún no ha tenido ninguna ejecución de CI.";
 "Gelöscht" = "Eliminado";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Ya no se han podido leer los prompts que aún esperaban para enviarse en este iPhone. Revisa tus hilos y vuelve a enviarlos si hace falta.";
 "Kopplungen nicht lesbar" = "No se pueden leer las vinculaciones";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Las vinculaciones guardadas estaban dañadas y no se han podido leer. Un servidor que falte aquí debe vincularse de nuevo.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "No queda espacio libre en el servidor; los cambios se quedan aquí sin guardar.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Un puerto es un número del 1 al 65535. Si se deja vacío, se usa el de ssh.";
+"Port ungültig" = "Puerto no válido";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "El fragmento no se ha descartado porque el archivo ha cambiado entretanto.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "La operación ya no está en curso como antes; no se ha cancelado nada.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Al comando le faltan las comillas de cierre.";
+"„{}“ ließ sich nicht anlegen: {}" = "No se ha podido crear «{}»: {}";

@@ -229,6 +229,7 @@ impl ide_leitstand::OwnAgentHost for ServerServices {
                 Supervisor::global().clone(),
                 Arc::new(ide_agent::words::Words),
                 Some(diagnostics),
+                None,
             )
             .map_err(|error| Explained::of(&error))
     }

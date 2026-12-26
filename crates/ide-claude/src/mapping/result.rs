@@ -53,6 +53,7 @@ impl Mapper {
             lane: (!aborted).then_some(Lane::Main),
         });
         out.push(Update::Activity(None));
+        self.turn_over = true;
         out.push(self.status(Status::Idle));
         self.turn += 1;
         self.auth_reported = false;

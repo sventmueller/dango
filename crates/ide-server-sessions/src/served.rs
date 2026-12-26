@@ -10,6 +10,7 @@ use ide_agent_host::reach::{Link, Then, Unreached};
 use ide_session::{Command, Handle, PathKind, Reply, SessionId, SubscriberId};
 use ide_thread::ThreadId;
 
+use super::agents::of_own_server;
 use super::crossing::{run_asking, run_opening};
 use super::following::{self, catch_up};
 use super::mirror::{self, Learned, Mirror, Opening};
@@ -173,6 +174,9 @@ impl Served {
         if let Command::Unsubscribe(subscriber) = command {
             self.leave(session, subscriber);
             return done(Ok(Reply::Done));
+        }
+        if of_own_server(session) && matches!(command, Command::Send(_) | Command::Join(_) | Command::Steer(_)) {
+            let _ = self.back.with(|cx| cx.server_needed());
         }
         if !matches!(command, Command::Own(_)) {
             return self.send(session, command, once, done);

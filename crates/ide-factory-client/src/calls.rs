@@ -1,7 +1,8 @@
 //! The views' calls to the factories in the servers, off the main thread (E430): in the order they were made, one lane
 //! per server, so a machine that is slow to answer holds up no other (R160). Reads hand out the answer kept from the
 //! last time and ask again, and the views look again once a new answer differs. A call that changes an order and went
-//! unanswered is asked after under its id, over whatever connection there is by then.
+//! unanswered is asked after under its id, over whatever connection there is by then. Changes to drafts go out again until
+//! the server confirmed them.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -9,20 +10,22 @@ use std::time::{Duration, Instant, SystemTime};
 
 use ide_agent_host::reach::Unreached;
 use ide_core::lane::{Serial, SerialJob, Step, Unqueued};
+use ide_leitstand::model::draft::Draft;
 use ide_leitstand::wire::{Call, Kept};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::host::{Calls, Done, Host, Route};
 use crate::kept::Read;
+use crate::unsaved::Change;
 
 /// How many calls may wait for one server before the next is turned down.
 const DEPTH: usize = 256;
 
 /// How long a call under an id is asked after before it counts as unanswered.
 const ASKED_AFTER: Duration = Duration::from_secs(30);
-/// The pause before it is asked after again.
-const PAUSE: Duration = Duration::from_millis(500);
+/// The pause before a call is asked after or made again.
+pub(crate) const PAUSE: Duration = Duration::from_millis(500);
 
 /// A call on its way, `waiting` under its number since it was made.
 #[derive(Clone)]
@@ -195,6 +198,11 @@ pub(crate) fn amend<T: Kept>(cx: &dyn Host, call: &Call, change: impl FnOnce(&mu
     }
 }
 
+/// The answer kept for the read `call`, without asking for it again.
+pub(crate) fn known<T: Kept>(cx: &dyn Host, call: &Call) -> Option<T> {
+    cx.factory_calls().kept.known(&key(call)?)
+}
+
 /// The answer kept for the read `call` about `root`, whose answer is a `T`, which is asked for again; the views of the
 /// folder look again once the new answer says something else.
 pub(crate) fn read<T: Kept>(cx: &dyn Host, root: &Path, call: &Call) -> Read<T> {
@@ -212,12 +220,67 @@ pub(crate) fn read<T: Kept>(cx: &dyn Host, root: &Path, call: &Call) -> Read<T> 
                 cx.leitstand().changed_elsewhere(&folder);
                 cx.refresh_activity(&folder);
             }
+            if matches!(asked, Call::Drafts(_)) {
+                push(cx, &folder);
+            }
             if came.outdated {
                 let _: Read<T> = self::read(cx, &folder, &asked);
             }
         });
     }
     read
+}
+
+/// Makes `change` to draft `id` of `root`, at once for the app's views and as soon as its server takes it there.
+pub(crate) fn change(cx: &dyn Host, root: &Path, id: &str, change: Change) {
+    amend(
+        cx,
+        &Call::Drafts(root.to_path_buf()),
+        |known: &mut Option<Vec<Draft>>| {
+            if let Some(drafts) = known {
+                change.make(id, drafts);
+            }
+        },
+    );
+    let calls = cx.factory_calls();
+    calls.unsaved.put(root, id, change);
+    if known::<Option<Vec<Draft>>>(cx, &Call::Drafts(root.to_path_buf())).is_some() {
+        push(cx, root);
+    } else if cx.factory_route(root).is_some() {
+        // Its answer sends the change.
+        let _: Read<Option<Vec<Draft>>> = read(cx, root, &Call::Drafts(root.to_path_buf()));
+    }
+}
+
+/// Sends the server of `root` the changes to its drafts it lacks, once it says which it has: before that it may not have
+/// loaded the folder and would drop them.
+pub(crate) fn push(cx: &dyn Host, root: &Path) {
+    let read = Call::Drafts(root.to_path_buf());
+    let loaded = known::<Option<Vec<Draft>>>(cx, &read).flatten().is_some();
+    if !loaded || cx.factory_route(root).is_none() {
+        return;
+    }
+    for (id, number, change) in cx.factory_calls().unsaved.take(root) {
+        cx.factory_calls().outdate();
+        amend(cx, &read, |known: &mut Option<Vec<Draft>>| {
+            if let Some(drafts) = known {
+                change.make(&id.1, drafts);
+            }
+        });
+        let call = change.call(id.clone());
+        let name = call.name();
+        call_then(cx, root, call, move |cx, answer| {
+            if let Err(why) = answer {
+                unanswered(&name, why);
+            }
+            if cx.factory_calls().unsaved.answered(&id, number, answer.map(drop)) {
+                let back = cx.factory_back();
+                ide_core::main_thread::main_after(PAUSE, move || {
+                    back.with(|cx| push(cx, &id.0));
+                });
+            }
+        });
+    }
 }
 
 #[cfg(test)]

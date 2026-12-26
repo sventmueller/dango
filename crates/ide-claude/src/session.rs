@@ -74,6 +74,7 @@ struct State {
     /// The CLI refused `get_context_usage`, so it is not asked after turns any more.
     context_refused: bool,
     remote: RemoteControl,
+    remote_chosen: Option<bool>,
     /// The connection the latest `remote_control` answer opened, which `bridge_state` frames name.
     remote_epoch: Option<u64>,
     /// The page of the latest connection, kept for when it recovers.
@@ -226,8 +227,12 @@ impl Session {
     }
 
     pub fn answer(&self, request_id: &str, answer: PermissionAnswer) -> Result<(), SessionError> {
+        let mut allowed = None;
         self.settle(request_id, |ask| {
             let answer = answer.offered_by(ask);
+            if matches!(answer, PermissionAnswer::Allow { .. }) {
+                allowed = Some(ask.tool_use_id.clone());
+            }
             let decision = match &answer {
                 PermissionAnswer::Allow { updated_input, always } => Decision::Allowed {
                     always: !always.is_empty(),
@@ -238,7 +243,11 @@ impl Session {
                 },
             };
             (answer.payload(ask), decision)
-        })
+        })?;
+        if let Some(call) = allowed {
+            self.shared.keep_turn_free_of(&call);
+        }
+        Ok(())
     }
 
     /// Answers the AskUserQuestion request `request_id`; several labels of one question are joined by a comma.
@@ -317,6 +326,11 @@ impl Session {
         self.shared.lock_state().remote.clone()
     }
 
+    /// Whether the user last connected the session to Remote Control or ended that; `None` while they did neither.
+    pub fn remote_control_chosen(&self) -> Option<bool> {
+        self.shared.lock_state().remote_chosen
+    }
+
     /// Connects the session to Remote Control or ends that, when the CLI offers it.
     pub fn set_remote_control(&self, on: bool) {
         {
@@ -324,6 +338,7 @@ impl Session {
             if state.remote == RemoteControl::Unavailable {
                 return;
             }
+            state.remote_chosen = Some(on);
             self.shared.ask_remote(&mut state, on);
         }
         self.shared.core.emit(Event::RemoteControl);
@@ -568,15 +583,6 @@ fn spawn_threads(
         return Err(error);
     }
     Ok(())
-}
-
-/// The mapper for a session `launch` starts; a resumed session's totals are not known yet.
-fn mapper_for(launch: &Launch) -> Mapper {
-    let mut mapper = Mapper::new();
-    if launch.resume.is_some() {
-        mapper.resumed();
-    }
-    mapper
 }
 
 /// Keeps a `get_context_usage` answer on the thread.

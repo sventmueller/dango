@@ -54,3 +54,19 @@ pub fn apply_workspace_edit(
 ) {
     apply_kept(state, folder, edit, false, None, move |applied, _| done(applied));
 }
+
+/// Applies `edit` as `apply_workspace_edit` does and takes it back at once, as after a rename that failed; `done` hears
+/// whether all of it went back.
+pub fn apply_and_take_back(
+    state: &LspState,
+    folder: &Path,
+    edit: &ide_lsp::lsp_types::WorkspaceEdit,
+    done: impl FnOnce(bool) + Send + 'static,
+) {
+    apply_kept(state, folder, edit, false, None, move |applied, joint| {
+        match (applied, joint, objc2::MainThreadMarker::new()) {
+            (Ok(()), Some(joint), Some(mtm)) => joint.take_back(mtm, move |back| done(back.is_ok())),
+            _ => done(false),
+        }
+    });
+}

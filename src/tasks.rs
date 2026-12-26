@@ -97,11 +97,8 @@ fn front(f: impl FnOnce(&WindowController)) {
 }
 
 fn last_of(controller: &WindowController) -> Option<Task> {
-    let id = controller.id().get();
-    let last = controller.context().tasks().last.borrow();
-    last.iter()
-        .find(|(window, _)| *window == id)
-        .map(|(_, task)| task.clone())
+    let root = controller.folder().project_root()?;
+    controller.context().tasks().last_in(controller.id().get(), &root)
 }
 
 /// Reads with `read` off the main thread, which also hears whether the folder `root` of `controller` may run what it
@@ -255,12 +252,7 @@ fn start(controller: &WindowController, root: &Path, task: &Task, allowed: bool,
             return;
         }
     };
-    {
-        let id = controller.id().get();
-        let mut last = controller.context().tasks().last.borrow_mut();
-        last.retain(|(window, _)| *window != id);
-        last.push((id, task.clone()));
-    }
+    (controller.context().tasks()).ran(controller.id().get(), root, task.clone());
     if let Some(tab) = crate::terminal::open_with(controller, root, Some(line)) {
         controller.tabs().set_title(tab, &task.label);
     }

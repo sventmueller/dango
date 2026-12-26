@@ -262,6 +262,7 @@ impl Factory {
         };
         let now = cx.now.mono;
         order.crew_mut().touch(now);
+        let by_hand = *order.condition() == Condition::Waiting(WaitReason::ByHand);
         match event {
             SessionEvent::Activity {
                 running,
@@ -301,7 +302,12 @@ impl Factory {
                     request,
                     answer: Answer::Refuse("Orders do not take plan requests; carry on within the order.".into()),
                 }),
-                RequestKind::Question | RequestKind::OutsideBounds => self.ledger.asked(cx, id, request, asked),
+                RequestKind::Question | RequestKind::OutsideBounds => {
+                    // By hand the user answers in the session itself, and the order stays with them.
+                    if !by_hand {
+                        self.ledger.asked(cx, id, request, asked);
+                    }
+                }
             },
             SessionEvent::Answered { request } => self.answered(cx, id, request),
             SessionEvent::Usage { report } => {
@@ -309,7 +315,7 @@ impl Factory {
                     .spent(&mut self.ledger, self.regime.rules(), cx, id, role, report)
             }
             SessionEvent::Gap { reconciled } => {
-                if !reconciled {
+                if !reconciled && !by_hand {
                     self.ledger.stop_work(cx, id);
                     self.ledger.pause(cx, id, PauseReason::StreamGap);
                 }

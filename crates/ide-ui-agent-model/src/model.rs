@@ -48,6 +48,8 @@ pub struct State {
     in_flight: Vec<outbox::Pending>,
     /// The commands of those that go out only once the outbox on the disk holds them.
     held: Vec<String>,
+    /// The messages the user sent whose files or page are still read.
+    pub arriving: arriving::Arriving,
 }
 
 /// The tab's session, with what the tab knows of its agent beyond it.
@@ -108,6 +110,8 @@ struct Rewind {
     fork: Option<Fork>,
     /// The prompt sent last, which goes out again when the agent refuses the rewind.
     last_sent: Option<UserMessage>,
+    /// The agent cuts its stored thread now, after which the session starts again.
+    reverting: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -179,6 +183,7 @@ impl State {
             confirmed: Vec::new(),
             in_flight: Vec::new(),
             held: Vec::new(),
+            arriving: arriving::Arriving::default(),
         }
     }
 
@@ -202,7 +207,7 @@ impl State {
 
     /// Takes the first queued message off the queue, once the session rests and nothing else is on its way.
     pub fn next_queued(&mut self) -> Option<UserMessage> {
-        if self.running() || !self.run.source.is_live() || self.queue.is_empty() {
+        if self.running() || self.rewind.reverting || !self.run.source.is_live() || self.queue.is_empty() {
             return None;
         }
         self.commands.left(0);
@@ -342,6 +347,7 @@ impl State {
     /// background command runs and no request waits without a session, also where its end never came, as when the server
     /// that ran it stopped.
     pub fn end(&mut self) -> Source {
+        self.rewind.reverting = false;
         self.requeue_held();
         let held = self.turn.outgoing.take_back();
         self.commands.put_before(held.len());
@@ -765,8 +771,10 @@ pub(crate) mod selftest_probe;
 #[cfg(test)]
 mod tests;
 
+pub mod arriving;
 pub mod commands;
 pub mod keeping;
 pub mod outbox;
 mod outgoing;
+pub mod restart;
 pub mod settings;

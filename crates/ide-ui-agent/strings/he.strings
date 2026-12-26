@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "יש לחבר את השרת בדפדפן ואז ללחוץ כאן על ״חיבור מחדש״.";
 "Weitere anzeigen ({})" = "הצגת עוד ({})";
 "„{}“ liegt in der Zwischenablage." = "הפקודה ״{}״ נמצאת בלוח העריכה.";
+"„{}“ ließ sich nicht anlegen: {}" = "לא היה ניתן ליצור את ״{}״: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "בפקודה חסרות מירכאות סוגרות.";

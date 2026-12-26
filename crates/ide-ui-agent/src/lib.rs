@@ -149,7 +149,7 @@ pub use feed::{retry_unclear, session_changed, session_fed, session_link_changed
 pub use format::{age, elapsed, percent, tokens};
 pub(crate) use format::{short_age, time_of_day};
 pub use host::{
-    AgentChoice, CheckpointsHost, ChoicesHost, Host, OwnAgentHost, SessionEventsHost, StateHost, TrustPolicyHost,
+    AgentChoice, CheckpointsHost, ChoicesHost, Host, Made, OwnAgentHost, SessionEventsHost, StateHost, TrustPolicyHost,
     ViewsHost, host, state,
 };
 pub use ide_session::agents::{AcpAgent, Agent, agent_name, set_offer};

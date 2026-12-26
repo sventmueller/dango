@@ -70,3 +70,10 @@ fn the_microphone_goes_out_as_little_endian_samples() {
     let sent: Value = serde_json::from_str(&append(&[1, -1])).unwrap();
     assert_eq!(sent["audio"], STANDARD.encode([1, 0, 255, 255]));
 }
+
+#[test]
+fn an_answer_after_silence_starts_where_the_players_clock_stands() {
+    assert_eq!(begins(0, 720_000, false), 720_000, "30 s of silence at 24 kHz");
+    assert_eq!(begins(48_000, 10_000, true), 48_000, "it follows what still plays");
+    assert_eq!(begins(48_000, 0, false), 48_000, "the player has no time yet");
+}

@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "Файл новый и пустой.";
 "Die gelöschte Datei war leer." = "Удаленный файл был пустым.";
 "Das Modell hat die Anfrage abgelehnt." = "Модель отклонила запрос.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Фрагмент не был отброшен, потому что файл за это время изменился.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Операция уже не выполняется в прежнем виде; ничего не прервано.";

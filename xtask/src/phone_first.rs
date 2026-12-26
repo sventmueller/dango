@@ -13,9 +13,8 @@ pub(crate) const INSTALLED: &str = "--iphone-installed";
 /// In `dist/`: the checksums of the recorded messages the last iPhone app on TestFlight was built with.
 const UPLOADED: &str = "iphone-protocol.txt";
 
-/// Notes in `dist` that the iPhone app of the checkout in `dir` was uploaded.
-pub(crate) fn uploaded(sh: &mut dyn Shell, dir: &Path, dist: &Path) -> Result<(), String> {
-    let messages = released::messages(sh, dir)?;
+/// Notes in `dist` that the iPhone app built with the recorded `messages` was uploaded.
+pub(crate) fn uploaded(dist: &Path, messages: &str) -> Result<(), String> {
     files::create_dir_all(dist)?;
     files::write(dist.join(UPLOADED), messages)
 }
@@ -104,7 +103,8 @@ mod tests {
             error.contains("v1.0.8 speaks protocol 4") && error.contains("--testflight"),
             "{error}"
         );
-        uploaded(&mut checkout(4), &dir, &dist).unwrap();
+        let messages = released::messages(&mut checkout(4), &dir).unwrap();
+        uploaded(&dist, &messages).unwrap();
         assert!(at(4, resumed, false).unwrap_err().contains(INSTALLED));
         at(4, resumed, true).unwrap();
         std::fs::write(dist.join(UPLOADED), "other  6/calls.json\n").unwrap();

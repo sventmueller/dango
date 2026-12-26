@@ -145,14 +145,9 @@ pub(super) fn freeze(
     }
 }
 
-/// The drafts of `root`, oldest first.
-pub fn drafts(leitstand: &Leitstand, root: &Path) -> Vec<Draft> {
-    leitstand
-        .folders
-        .borrow()
-        .get(root)
-        .map(|f| f.drafts.clone())
-        .unwrap_or_default()
+/// The drafts of `root`, oldest first; `None` while its folder is not loaded, when nobody knows them.
+pub fn drafts(leitstand: &Leitstand, root: &Path) -> Option<Vec<Draft>> {
+    leitstand.folders.borrow().get(root).map(|f| f.drafts.clone())
 }
 
 /// Keeps `draft` as it reads now, on disk too.
@@ -185,7 +180,8 @@ pub fn save_draft(leitstand: &Leitstand, root: &Path, draft: Draft) {
 }
 
 pub fn draft_id(leitstand: &Leitstand, root: &Path) -> String {
-    let taken: Vec<String> = drafts(leitstand, root).iter().map(|d| d.id().to_string()).collect();
+    let known = drafts(leitstand, root).unwrap_or_default();
+    let taken: Vec<String> = known.iter().map(|d| d.id().to_string()).collect();
     let mut n = leitstand.clock.now().wall;
     while taken.contains(&format!("d-{n}")) {
         n += 1;

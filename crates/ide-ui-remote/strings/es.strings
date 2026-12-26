@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "¿Reiniciar el servidor de {} en {}?";
 "{} Server auf {} nicht neu gestartet" = "Servidor de {} no reiniciado en {}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Ahora mismo no puede decir todo lo que se ejecuta en él; un reinicio lo termina.";
+"Port ungültig" = "Puerto no válido";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Un puerto es un número del 1 al 65535. Si se deja vacío, se usa el de ssh.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "No queda espacio libre en el servidor; los cambios se quedan aquí sin guardar.";

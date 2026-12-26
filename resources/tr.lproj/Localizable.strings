@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "Worktree’nin klasörü, sohbetin orada commit etmediği her şeyle birlikte silinir. Bu işlem geri alınamaz.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "Sohbet, deponun kendine ait bir kopyasında kendi dalı üzerinde çalışır. Siz değişikliklerini Git panelinde aktarana kadar çalışma kopyanıza dokunulmaz.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "“{}” sohbeti hâlâ açık. Worktree’si kaldırılmadan önce sekmesini kapatın.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "Worktree kendi dalında (“{}”) değil. Önce orada bu dala geçin.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "{} üzerindeki çalışma {} dalına aktarılır. Sohbetin commit etmediği değişiklikleri uygulama önce onun dalında commit eder. Çakışmaları ardından her birleştirmede olduğu gibi çözersiniz.";
 "Ein Worktree braucht einen ersten Commit." = "Bir worktree için ilk commit gerekir.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "“{}” worktree’sinde hâlâ açık çakışmalar var. Önce onları orada çözün.";
 "Entfernen" = "Kaldır";
 "Entfernen …" = "Sil…";
 "In eigenem Worktree" = "Kendi Worktree’sinde";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "O zamandan beri {} dosyayı kendiniz değiştirdiniz. Bunları korumak veya üzerine yazmak için Mac’te geri dönün.";
 "Erfolgreich" = "Başarılı";
 "Fehlgeschlagene Jobs wiederholen" = "Başarısız İşleri Yeniden Dene";
-"Frühere Zeilen sind ausgelassen." = "Önceki satırlar atlandı.";
+"Ein Teil der Zeilen ist ausgelassen." = "Bazı satırlar atlandı.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Bu dal için CI çalıştırması yok.";
 "Für diesen Branch lief noch keine CI." = "Bu dal için henüz CI çalışmadı.";
 "Gelöscht" = "Silindi";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Bu iPhone’da hâlâ gönderilmeyi bekleyen prompt’lar artık okunamadı. Sohbetlerinizi denetleyin ve gerekirse bunları yeniden gönderin.";
 "Kopplungen nicht lesbar" = "Eşlemeler Okunamıyor";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Kaydedilmiş eşlemeler hasarlıydı ve okunamadı. Burada eksik olan bir sunucunun yeniden eşlenmesi gerekir.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Sunucuda boş yer kalmadı; değişiklikler burada kaydedilmemiş olarak duruyor.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Port, 1 ile 65535 arasında bir sayıdır. Boş bırakılırsa ssh’ninki geçerlidir.";
+"Port ungültig" = "Geçersiz port";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Dosya bu arada değiştiği için parça atılmadı.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "İşlem artık önceki hâliyle sürmüyor; hiçbir şey durdurulmadı.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Komutta kapanış tırnağı eksik.";
+"„{}“ ließ sich nicht anlegen: {}" = "“{}” oluşturulamadı: {}";

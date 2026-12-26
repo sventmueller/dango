@@ -164,14 +164,14 @@ pub(crate) fn files_changed(mtm: MainThreadMarker, root: &Path, files: &[PathBuf
     if origins.is_empty() {
         return;
     }
-    let generation = cx.site_previews().changes.get() + 1;
-    cx.site_previews().changes.set(generation);
+    let change = cx.site_previews().changed.note(origins);
     crate::util::main_after(QUIET, move || {
         let Some(mtm) = ide_core::main_thread::marker() else {
             return;
         };
         let cx = AppContext::get(mtm);
-        if cx.site_previews().changes.get() != generation {
+        let origins = cx.site_previews().changed.rested(change);
+        if origins.is_empty() {
             return;
         }
         for controller in cx.windows().all() {

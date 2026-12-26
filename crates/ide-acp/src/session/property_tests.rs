@@ -67,6 +67,8 @@ struct Model {
     stopped: bool,
     /// The user's messages the thread shows since it was cleared last.
     shown: usize,
+    /// Whether a conversation is being loaded that the agent told nothing of yet.
+    replaced: bool,
     /// How often the agent heard an answer to each of its requests.
     heard: Vec<Arc<AtomicUsize>>,
     ended: bool,
@@ -81,6 +83,7 @@ impl Model {
             unsent: None,
             stopped: false,
             shown: 0,
+            replaced: false,
             heard: Vec::new(),
             ended: false,
         };
@@ -135,6 +138,9 @@ impl Model {
     }
 
     fn ask(&mut self, ours: bool) {
+        if ours {
+            self.told();
+        }
         let session = if ours { "s" } else { "stranger" };
         let request = json!({"sessionId": session, "toolCall": {"toolCallId": "c"},
             "options": [{"optionId": "yes", "name": "Yes", "kind": "allow_once"}]});
@@ -173,9 +179,14 @@ impl Model {
         let shared = &self.session.shared;
         if shared.core.change(|state| state.begin_opening(load.then_some(&id))) {
             self.stage = Stage::Opening;
-            if load {
-                self.shown = 0;
-            }
+            self.replaced = load;
+        }
+    }
+
+    /// The agent told of the conversation being loaded, which takes the place of what the thread showed.
+    fn told(&mut self) {
+        if std::mem::take(&mut self.replaced) {
+            self.shown = 0;
         }
     }
 
@@ -190,6 +201,10 @@ impl Model {
                 state.fail_opening()
             }
         });
+        if opens {
+            self.told();
+        }
+        self.replaced = false;
         self.stage = if opens { Stage::Open } else { Stage::Closed };
     }
 
@@ -206,7 +221,10 @@ impl Model {
             Op::Answer(ends) => self.answer(*ends)?,
             // The connection is gone with the session, so nothing below comes after its end.
             _ if self.ended => {}
-            Op::Says => self.session.shared.on_update(says("s", "word")),
+            Op::Says => {
+                self.told();
+                self.session.shared.on_update(says("s", "word"));
+            }
             Op::Ask(ours) => self.ask(*ours),
             Op::Reply(n) => self.reply(*n)?,
             Op::Stop => self.stop()?,

@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use ide_git::{Blame, BlameCommit};
+use ide_git::{Blame, BlameCommit, CommitId};
 use ide_ui_common::reading::Reading;
 use objc2::rc::Retained;
 use objc2_app_kit::NSPopover;
@@ -27,6 +27,13 @@ pub(crate) struct State {
     pub(crate) hover: Option<objc2_foundation::NSPoint>,
     /// The commit the popover is about, for its buttons.
     pub(crate) shown: Option<(Rc<Loaded>, BlameCommit)>,
+}
+
+impl State {
+    /// Whether the popover is about `commit`, whose message may arrive after another line's popover opened.
+    pub(crate) fn shows(&self, commit: &CommitId) -> bool {
+        self.shown.as_ref().is_some_and(|(_, shown)| shown.hash == *commit)
+    }
 }
 
 /// The blame an editor holds or waits for, of one file at one commit.
@@ -70,6 +77,23 @@ mod tests {
             relative: PathBuf::from(relative),
             blame: Blame::default(),
         })
+    }
+
+    #[test]
+    fn a_message_belongs_only_to_the_commit_the_popover_is_about() {
+        let commit = |digit: &str| CommitId::parse(&digit.repeat(40)).unwrap();
+        let mut state = State::default();
+        assert!(!state.shows(&commit("a")), "nothing shown");
+        let shown = BlameCommit {
+            hash: commit("b"),
+            author: "Bea".into(),
+            author_email: String::new(),
+            author_time: 0,
+            summary: String::new(),
+        };
+        state.shown = Some((loaded("a.rs"), shown));
+        assert!(state.shows(&commit("b")));
+        assert!(!state.shows(&commit("a")));
     }
 
     #[test]

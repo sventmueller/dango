@@ -20,8 +20,8 @@ impl Around for Place {
         self.there
     }
 
-    fn scratch(&self) -> PathBuf {
-        "/scratch".into()
+    fn scratch(&self, key: u64) -> PathBuf {
+        format!("/scratch/{key}").into()
     }
 
     fn path(&self) -> Option<String> {
@@ -89,6 +89,7 @@ impl World {
                     generation,
                     pending,
                     text,
+                    ..
                 } => done.reports.push((generation, pending, text)),
                 Step::AskRunThere => done.asked += 1,
                 Step::Say(text) => done.said.push(text),
@@ -637,4 +638,40 @@ proptest! {
             panel.world.flow.board.entries().iter().all(|entry| entry.state != ide_test::State::Running)
         );
     }
+}
+
+#[test]
+fn a_panel_that_goes_stops_what_runs() {
+    let mut world = World::with(&[Tool::Cargo]);
+    let start = world.tell(Event::RunAll).starts.remove(0);
+    world.started(&start);
+    assert_eq!(world.tell(Event::Closed).stopped, [ProcessId(1000 + start.key)]);
+}
+
+#[test]
+fn runs_at_the_same_time_write_their_results_apart() {
+    let mut world = World::with(&[Tool::Vitest, Tool::Jest]);
+    let starts = std::mem::take(&mut world.tell(Event::RunAll).starts);
+    let again = world.tell(Event::Run(Tool::Vitest, Scope::All)).starts.remove(0);
+    let files: Vec<_> = starts
+        .iter()
+        .chain([&again])
+        .map(|start| &start.command.results)
+        .collect();
+    assert!(files.iter().all(|file| file.is_some()));
+    assert_ne!(files[0], files[1], "two tools");
+    assert_ne!(files[0], files[2], "two runs of one tool");
+}
+
+#[test]
+fn the_folder_of_a_run_goes_once_the_run_ended_or_did_not_start() {
+    let mut world = World::with(&[Tool::Vitest, Tool::Jest]);
+    let starts = std::mem::take(&mut world.tell(Event::RunAll).starts);
+    world.started(&starts[0]);
+    assert_eq!(world.flow.scratches.len(), 2);
+    let error = std::io::Error::other("no such program");
+    world.tell(Event::Started(starts[1].key, Some(Box::new(Err(error)))));
+    assert_eq!(world.flow.scratches.len(), 1);
+    world.polled(vec![ended(starts[0].key, 0)]);
+    assert!(world.flow.scratches.is_empty());
 }

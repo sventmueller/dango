@@ -70,7 +70,10 @@ pub(crate) fn changed(state: &State, root: &Path) {
         tab.reload();
     }
     for tab in state.drafts.live().into_iter().filter(|tab| tab.root() == root) {
-        tab.take_outside_change();
+        // A folder its factory has not loaded says nothing of its drafts, which older servers answer as none.
+        if host().factory(root).loaded() {
+            tab.take_outside_change();
+        }
         tab.show_state();
     }
 }

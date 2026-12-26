@@ -286,3 +286,98 @@ fn a_commit_waits_for_a_lock_another_git_holds() {
     );
     assert!(matches!(done, OpResult::Committed { .. }), "{done:?}");
 }
+
+#[test]
+fn a_commit_the_user_made_in_the_worktree_becomes_part_of_the_order() {
+    let (_scratch, root, repos) = repository("by-hand");
+    let order = OrderId("o-1".into());
+    let tree = worktree(&repos, &root, &order);
+    let copy = open_in(&repos, &tree.path).unwrap();
+    let parent = at(&copy);
+    std::fs::write(tree.path.join("b.txt"), "by hand\n").unwrap();
+    raw(&tree.path, &["add", "."]);
+    raw(&tree.path, &["commit", "--quiet", "-m", "by hand"]);
+    let op = OperationId("op-1".into());
+    let OpResult::Committed { commit: made, .. } = commit(&copy, &order.branch(), &op, "Turn 1", &parent) else {
+        panic!("the user's commit is not taken in");
+    };
+    let changed = diff_names(&copy, &parent, &made).unwrap();
+    assert_eq!(changed.len(), 1);
+}
+
+#[test]
+fn a_restart_finds_the_commit_on_top_of_the_users_and_names_the_base_of_an_older_worktree() {
+    let (_scratch, root, repos) = repository("by-hand-older");
+    let frozen = at(&repos);
+    commit_in_main(&root, "later.txt", "taken over meanwhile\n");
+    let (tip, order) = (at(&repos), OrderId("o-1".into()));
+    let tree = worktree(&repos, &root, &order);
+    let copy = open_in(&repos, &tree.path).unwrap();
+    std::fs::write(tree.path.join("b.txt"), "by hand\n").unwrap();
+    raw(&tree.path, &["add", "."]);
+    raw(&tree.path, &["commit", "--quiet", "-m", "by hand"]);
+    std::fs::write(tree.path.join("c.txt"), "not committed\n").unwrap();
+    let op = OperationId("op-1".into());
+    let made = commit_turn(&copy, Some(&tree), &order.branch(), &op, "Turn 1", &frozen);
+    let OpResult::Committed { commit: head, base, .. } = &made else {
+        panic!("a commit: {made:?}");
+    };
+    assert_eq!(base.as_ref(), Some(&tip));
+    assert_eq!(diff_names(&repos, &tip, head).unwrap().len(), 2);
+    let action = Action::Commit {
+        branch: order.branch(),
+        parent: frozen.clone(),
+    };
+    let found = verify(&repos, &root, &order, &action, &action.target(&op)).unwrap();
+    assert_eq!(found.as_ref(), Some(&made));
+    let range = |head: &CommitHash| own_range(&repos, &root, &order, &ScanRange::Pending { head: head.clone() });
+    assert_eq!(range(&frozen).unwrap(), ScanRange::Pending { head: tip });
+    assert_eq!(range(head).unwrap(), ScanRange::Pending { head: head.clone() });
+}
+
+#[test]
+fn a_head_that_left_the_orders_branch_or_its_known_commit_is_refused() {
+    let (_scratch, root, repos) = repository("left-branch");
+    let order = OrderId("o-1".into());
+    let (tree, _, made) = committed(&repos, &root, &order, "b.txt", "b\n");
+    let copy = open_in(&repos, &tree.path).unwrap();
+    let op = OperationId("op-2".into());
+    let again = || commit(&copy, &order.branch(), &op, "Turn 2", &made);
+    let on_top = &["commit", "--quiet", "--allow-empty", "-m", "elsewhere"];
+    for leave in [
+        &["checkout", "--quiet", "--detach"][..],
+        &["checkout", "--quiet", "-b", "other"],
+    ] {
+        raw(&tree.path, leave);
+        raw(&tree.path, on_top);
+        assert_eq!(again(), stopped(Stopped::OtherCommit), "{leave:?}");
+        raw(&tree.path, &["checkout", "--quiet", "order/o-1"]);
+    }
+    raw(&tree.path, &["commit", "--quiet", "--amend", "-m", "rewritten"]);
+    assert_eq!(again(), stopped(Stopped::OtherCommit), "the known commit is gone");
+}
+
+#[test]
+fn a_target_the_builder_merged_by_hand_becomes_the_base_of_the_order() {
+    let (_scratch, root, repos) = repository("resolved");
+    let order = OrderId("o-1".into());
+    let (tree, _, made) = committed(&repos, &root, &order, "a.txt", "from the order\n");
+    commit_in_main(&root, "a.txt", "from main\n");
+    commit_in_main(&root, "docs.txt", "from main\n");
+    let conflict = merge_target(&repos, &tree, &main_branch());
+    assert!(matches!(conflict, OpResult::Conflict { .. }), "{conflict:?}");
+    raw(&tree.path, &["merge", "--quiet", "--no-commit", "-X", "ours", "main"]);
+    let copy = open_in(&repos, &tree.path).unwrap();
+    let op = OperationId("op-2".into());
+    let resolved = commit(&copy, &order.branch(), &op, "Turn 2", &made);
+    let OpResult::Committed { commit: head, .. } = &resolved else {
+        panic!("the merge is committed: {resolved:?}");
+    };
+    let merged = merge_target(&repos, &tree, &main_branch());
+    let OpResult::Merged { head: same, base, .. } = &merged else {
+        panic!("the target is in: {merged:?}");
+    };
+    assert_eq!((same, base), (head, &at(&repos)));
+    let names = diff_names(&repos, base, head).unwrap();
+    assert_eq!(names.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(), ["a.txt"]);
+}

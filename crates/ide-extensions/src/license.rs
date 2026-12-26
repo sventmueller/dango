@@ -1,9 +1,11 @@
 //! The licence of a package, from the file beside its manifest (E537, R205).
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
+use ide_core::small_file::{self, Links};
+
 use crate::error::Error;
-use crate::files;
 
 /// How much of a licence file is read.
 const LONGEST: u64 = 256 * 1024;
@@ -46,7 +48,9 @@ impl License {
         let Some(first) = names.into_iter().next() else {
             return Ok(License::Unknown);
         };
-        let bytes = files::read(root, &first, LONGEST)?;
+        let (file, _) = small_file::open(&root.join(&first), Links::Refuse)?;
+        let mut bytes = Vec::new();
+        file.take(LONGEST).read_to_end(&mut bytes)?;
         let words: Vec<String> = String::from_utf8_lossy(&bytes)
             .split_whitespace()
             .map(str::to_lowercase)

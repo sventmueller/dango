@@ -58,6 +58,11 @@ fn the_prompt_gets_only_the_rest_of_a_word_that_goes_on_and_deletes_one_that_cha
         "\x7f\x7fx",
         "a delete per character, not per byte"
     );
+    assert_eq!(
+        typed_keys("git a\u{308}b", "git x", 4),
+        "\x7f\x7fx",
+        "a mark goes with its character"
+    );
     assert_eq!(typed_keys("ab", "abc", 10), "", "nothing past the line");
 }
 

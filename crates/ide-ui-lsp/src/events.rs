@@ -40,6 +40,11 @@ impl Follow for Events {
             let follower = follower(state);
             if found_server(state, folder, id, found, &follower) {
                 install::found(state, folder, id, update, &follower);
+                if slot(state, folder, id).is_some_and(|slot| !matches!(&*slot.state.borrow(), State::Running(_))) {
+                    for view in views_of(folder, id) {
+                        forget_from(state, &*view, id);
+                    }
+                }
                 refresh_slot(state, folder, id);
                 host::extensions_changed();
             }
@@ -136,7 +141,7 @@ fn deliver(way: &Way, folder: PathBuf, id: u64, event: Event) {
 fn event_arrived(state: &LspState, folder: &Path, id: u64, event: Event) {
     let Some(slot) = slot(state, folder, id) else { return };
     match event {
-        Event::Diagnostics { .. } if gave_up(&slot) => {}
+        Event::Diagnostics { .. } if !publishes(&slot) => {}
         Event::Diagnostics { uri, diagnostics, .. } => diagnostics_arrived(state, folder, id, &uri, diagnostics.into()),
         #[cfg(feature = "selftest")]
         Event::Log { message, .. } if std::env::var_os("IDE_SELFTEST_SERVER_LOG").is_some() => {
@@ -229,9 +234,11 @@ fn apply_asked(
     });
 }
 
-/// Whether the server of `slot` crashed too often to start again on its own.
-fn gave_up(slot: &Slot) -> bool {
-    matches!(&*slot.state.borrow(), State::Running(server) if server.status() == Status::Failed)
+/// Whether the server of `slot` still runs, or starts again on its own after a crash; what an ended one sent before may
+/// arrive later.
+fn publishes(slot: &Slot) -> bool {
+    matches!(&*slot.state.borrow(), State::Running(server)
+        if !matches!(server.status(), Status::Failed | Status::Stopping | Status::Stopped))
 }
 
 /// The server of `slot` crashed: the work it reported is over, and without a restart what it published goes.

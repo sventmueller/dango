@@ -50,7 +50,7 @@ impl Replay {
 
     /// The same replay of a resumed session, whose totals the CLI may count from an earlier process.
     pub fn resumed(mut self) -> Replay {
-        self.mapper.resumed();
+        self.mapper.resuming(Vec::new());
         self
     }
 

@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "새 파일이며 비어 있습니다.";
 "Die gelöschte Datei war leer." = "삭제된 파일은 비어 있었습니다.";
 "Das Modell hat die Anfrage abgelehnt." = "모델이 요청을 거부했습니다.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "그 사이에 파일이 변경되어 헝크를 폐기하지 않았습니다.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "작업이 더 이상 이전 상태로 진행 중이 아니므로 아무것도 중단하지 않았습니다.";

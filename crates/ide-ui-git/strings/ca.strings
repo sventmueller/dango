@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "El fitxer és nou i buit.";
 "Die gelöschte Datei war leer." = "El fitxer suprimit era buit.";
 "Das Modell hat die Anfrage abgelehnt." = "El model ha rebutjat la sol·licitud.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "El fragment no s’ha descartat perquè el fitxer ha canviat mentrestant.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "L’operació ja no està en curs tal com estava; no s’ha anul·lat res.";

@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "Käynnistetäänkö {}-palvelin uudelleen kohteessa {}?";
 "{} Server auf {} nicht neu gestartet" = "{}-palvelinta ei käynnistetty uudelleen kohteessa {}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Se ei juuri nyt pysty kertomaan, mitä kaikkea siinä on käynnissä; uudelleenkäynnistys lopettaa sen.";
+"Port ungültig" = "Virheellinen portti";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Portti on luku väliltä 1–65535. Tyhjänä käytetään ssh:n porttia.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Palvelimella ei ole enää vapaata tilaa; muutokset jäävät tänne tallentamatta.";

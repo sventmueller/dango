@@ -111,6 +111,8 @@ pub struct Mapper {
     sent: HashSet<String>,
     /// Whether the last status sent was other than idle.
     busy: bool,
+    /// Whether the main turn ended and no other began, while the agents it left in the background may still ask.
+    turn_over: bool,
     /// The error the last turn ended with, which the CLI also writes as its last words before it exits.
     turn_error: Option<String>,
 }
@@ -193,8 +195,12 @@ impl Mapper {
     }
 
     pub fn map(&mut self, message: &Message, now: SystemTime) -> Vec<Update> {
+        let writes = writes_in_main(message);
+        if writes {
+            self.turn_over = false;
+        }
         // The CLI starts a turn of its own when a background task ends, with no frame that says so.
-        let mut out = if !self.history && !self.busy && writes_in_main(message) {
+        let mut out = if !self.history && !self.busy && writes {
             vec![self.status(Status::Running)]
         } else {
             Vec::new()
@@ -206,6 +212,11 @@ impl Mapper {
     fn status(&mut self, status: Status) -> Update {
         self.busy = status != Status::Idle;
         Update::Status(status)
+    }
+
+    /// How the thread goes on once nothing waits for the user any more.
+    fn resumed(&mut self) -> Update {
+        self.status(if self.turn_over { Status::Idle } else { Status::Running })
     }
 
     fn frame(&mut self, message: &Message, now: SystemTime) -> Vec<Update> {
@@ -296,13 +307,15 @@ impl Mapper {
             }),
         )];
         out.extend(self.link(&[key], uuid));
+        self.turn_over = false;
         out.push(self.status(Status::Running));
         out
     }
 
     /// Appends the main conversation's frame `uuid` to the chain and ties the entries with `keys` to it.
     fn link(&mut self, keys: &[String], uuid: &str) -> Vec<Update> {
-        let follows = self.chain.last().cloned();
+        // A prompt sent again to a new process is in the conversation already.
+        let follows = self.chain.iter().rfind(|frame| *frame != uuid).cloned();
         self.chain.push(uuid.to_string());
         keys.iter()
             .map(|key| Update::Chain {
@@ -313,10 +326,11 @@ impl Mapper {
             .collect()
     }
 
-    /// Forgets the session's totals: a resumed CLI may count on from an earlier process, so the next turn's cost
-    /// stays unknown unless `baseline` learns the totals first.
-    pub(crate) fn resumed(&mut self) {
+    /// Takes up a conversation whose main frames so far are `chain`. Its totals are not known: a resumed CLI may count
+    /// on from an earlier process, so the next turn's cost stays unknown unless `baseline` learns them first.
+    pub(crate) fn resuming(&mut self, chain: Vec<String>) {
         self.totals_unknown = true;
+        self.chain = chain;
     }
 
     pub(crate) fn prompts(&self) -> u64 {
@@ -442,9 +456,24 @@ mod tests {
     }
 
     #[test]
+    fn a_prompt_sent_again_after_a_resume_follows_what_came_before_it() {
+        let mut mapper = Mapper::new();
+        mapper.resuming(vec!["a-1".into(), "u-2".into()]);
+        let mut follows = |uuid: &str| {
+            let updates = mapper.user_message(UserMessage::default(), uuid, SystemTime::UNIX_EPOCH);
+            updates.into_iter().find_map(|update| match update {
+                Update::Chain { follows, .. } => follows,
+                _ => None,
+            })
+        };
+        assert_eq!(follows("u-2").as_deref(), Some("a-1"));
+        assert_eq!(follows("u-3").as_deref(), Some("u-2"));
+    }
+
+    #[test]
     fn a_resumed_session_dequeuing_a_stopped_task_starts_no_turn() {
         let mut mapper = Mapper::new();
-        mapper.resumed();
+        mapper.resuming(Vec::new());
         let frame = r#"{"type":"user","uuid":"q-1","isReplay":true,"origin":{"kind":"task-notification"},"message":{"role":"user","content":"<task-notification>\n<task-id>b1</task-id>\n<status>stopped</status>\n<summary>loop stopped</summary>\n</task-notification>"},"session_id":"s"}"#;
         assert!(
             statuses(&mut mapper, frame).is_empty(),

@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "El archivo es nuevo y está vacío.";
 "Die gelöschte Datei war leer." = "El archivo eliminado estaba vacío.";
 "Das Modell hat die Anfrage abgelehnt." = "El modelo ha rechazado la solicitud.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "El fragmento no se ha descartado porque el archivo ha cambiado entretanto.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "La operación ya no está en curso como antes; no se ha cancelado nada.";

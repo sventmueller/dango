@@ -2,6 +2,8 @@
 //! word boundaries, over logical lines, so a match may span rows that wrapped. Matches are anchored in global line
 //! numbers like a selection.
 
+use std::collections::VecDeque;
+
 pub use regex::Regex;
 use regex::RegexBuilder;
 
@@ -44,7 +46,7 @@ pub fn compile(pattern: &str, options: Options) -> Result<Regex, regex::Error> {
         .build()
 }
 
-/// Every match of `expression` in `grid`, oldest first; at most `limit`.
+/// Every match of `expression` in `grid`, oldest first; at most the newest `limit`.
 pub fn find_all(grid: &Grid, expression: &Regex, limit: usize) -> Vec<Match> {
     let mut scan = Scan::new(grid, limit);
     while !scan.is_done() {
@@ -70,7 +72,7 @@ pub struct Scan {
     open: Line,
     /// The logical lines read and not searched yet.
     lines: Vec<Line>,
-    found: Vec<Match>,
+    found: VecDeque<Match>,
     limit: usize,
 }
 
@@ -91,21 +93,21 @@ struct Place {
 }
 
 impl Scan {
-    /// A search of the rows `grid` holds now, for at most `limit` matches, the oldest ones.
+    /// A search of the rows `grid` holds now, for at most `limit` matches, the newest ones.
     pub fn new(grid: &Grid, limit: usize) -> Scan {
         Scan {
             next: grid.dropped(),
             end: grid.global(grid.history().len() + grid.lines()),
             open: Line::default(),
             lines: Vec::new(),
-            found: Vec::new(),
+            found: VecDeque::new(),
             limit,
         }
     }
 
     /// Whether all matches are found.
     pub fn is_done(&self) -> bool {
-        self.lines.is_empty() && (self.next >= self.end || self.found.len() >= self.limit)
+        self.lines.is_empty() && self.next >= self.end
     }
 
     /// Reads up to `rows` more rows of `grid`.
@@ -137,17 +139,18 @@ impl Scan {
     /// Searches the logical lines read since the last call for `expression`.
     pub fn search(&mut self, expression: &Regex) {
         for line in std::mem::take(&mut self.lines) {
-            let room = self.limit.saturating_sub(self.found.len());
-            if room == 0 {
-                break;
+            for hit in line.matches(expression) {
+                self.found.push_back(hit);
+                if self.found.len() > self.limit {
+                    self.found.pop_front();
+                }
             }
-            self.found.extend(line.matches(expression).take(room));
         }
     }
 
     /// The matches found, oldest first.
     pub fn into_matches(self) -> Vec<Match> {
-        self.found
+        self.found.into()
     }
 }
 
@@ -330,10 +333,11 @@ mod tests {
     }
 
     #[test]
-    fn a_search_stops_at_its_limit_and_where_the_history_was_cleared() {
+    fn a_search_keeps_the_newest_up_to_its_limit_and_stops_where_the_history_was_cleared() {
         let mut terminal = filled(1_000);
         let expression = plain("needle");
-        assert_eq!(find_all(terminal.grid(), &expression, 7).len(), 7);
+        let all = find_all(terminal.grid(), &expression, usize::MAX);
+        assert_eq!(find_all(terminal.grid(), &expression, 7), all[all.len() - 7..]);
         let mut scan = Scan::new(terminal.grid(), usize::MAX);
         scan.read(terminal.grid(), 10);
         terminal.clear_for_user(true);

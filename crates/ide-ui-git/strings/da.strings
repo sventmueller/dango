@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "Arkivet er nyt og tomt.";
 "Die gelöschte Datei war leer." = "Det slettede arkiv var tomt.";
 "Das Modell hat die Anfrage abgelehnt." = "Modellen afviste forespørgslen.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Blokken blev ikke kasseret, fordi arkivet er ændret i mellemtiden.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Handlingen er ikke længere i gang som før; intet blev afbrudt.";

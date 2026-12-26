@@ -5,9 +5,14 @@
 //! Every function works on a piece of the text and a selection in it, both in AppKit's UTF-16 units, and returns the
 //! `Step` the view makes. The piece may be the whole text; what it must hold at least is said at each function. Lines
 //! end at LF, CRLF and a lone CR, as for the document. With several carets the view asks once per caret, from the
-//! last to the first, so the edits at the later carets do not move the earlier ones.
+//! last to the first, so the edits at the later carets do not move the earlier ones; only for `shift_lines` it hands over
+//! all selections at once, as several may touch one line.
 
 use std::ops::Range;
+
+mod several;
+
+pub use several::{Shifted, shift_lines};
 
 /// What a key does to the text, in UTF-16 units of the piece it was worked out on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -289,16 +294,7 @@ pub fn untab(text: &str, selection: Range<usize>, unit: &str) -> Option<Outdent>
             outdented.push_str(line);
             continue;
         }
-        let mut seen = 0;
-        let cut: usize = line
-            .chars()
-            .take_while(|&c| {
-                let fits = seen < width && (c == ' ' || c == '\t');
-                seen += if c == '\t' { width } else { 1 };
-                fits
-            })
-            .map(char::len_utf8)
-            .sum();
+        let cut = cut_of(line, width);
         first_cut.get_or_insert(cut);
         outdented.push_str(&line[cut..]);
     }
@@ -318,6 +314,18 @@ pub fn untab(text: &str, selection: Range<usize>, unit: &str) -> Option<Outdent>
         text: outdented,
         select,
     })
+}
+
+/// How long the white space is that one level of indentation, `width` columns, takes from the start of `line`.
+fn cut_of(line: &str, width: usize) -> usize {
+    let mut seen = 0;
+    line.chars()
+        .take_while(|&c| {
+            let fits = seen < width && (c == ' ' || c == '\t');
+            seen += if c == '\t' { width } else { 1 };
+            fits
+        })
+        .count()
 }
 
 /// What Vim's `=` makes of the lines `selection` touches in `text`, by the rule of `newline`: each line indented like

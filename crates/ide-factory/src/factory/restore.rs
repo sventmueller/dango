@@ -129,7 +129,12 @@ impl Factory {
             if order.finished() && order.work().open_ops().is_empty() && !order.work().left_behind() {
                 continue;
             }
-            if *order.condition() == Condition::Running && !order.finished() {
+            // A sleeping order counts on its process going on after waking, which ended with the app.
+            let ran = matches!(
+                order.condition(),
+                Condition::Running | Condition::Paused(PauseReason::Sleep)
+            );
+            if ran && !order.finished() {
                 self.ledger.pause(cx, id, PauseReason::AppEnded);
             }
             let Some(order) = self.ledger.orders.get(id) else {

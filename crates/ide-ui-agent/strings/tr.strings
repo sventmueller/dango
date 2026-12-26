@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Sunucuyu tarayıcıda bağlayın, sonra burada “Yeniden Bağlan” düğmesini tıklayın.";
 "Weitere anzeigen ({})" = "Daha Fazla Göster ({})";
 "„{}“ liegt in der Zwischenablage." = "“{}” panoda.";
+"„{}“ ließ sich nicht anlegen: {}" = "“{}” oluşturulamadı: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Komutta kapanış tırnağı eksik.";

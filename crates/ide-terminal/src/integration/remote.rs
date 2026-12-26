@@ -257,6 +257,11 @@ mod tests {
         }
         assert_eq!(wrapped(&["host"], "remotecommand tmux attach", true), ["host"]);
         assert_eq!(wrapped(&["host"], "requesttty no", true), ["host"]);
+        assert_eq!(
+            wrapped(&["host"], "requesttty false", true),
+            ["host"],
+            "what ssh -G prints"
+        );
         assert_eq!(wrapped(&["host"], "sessiontype subsystem", true), ["host"]);
         assert_eq!(wrapped(&["host"], auto, false), ["host"], "not in a terminal");
     }

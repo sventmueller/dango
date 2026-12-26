@@ -365,3 +365,38 @@ fn toggling_case_moves_on_over_other_characters_and_when_repeated() {
         "only `~` itself moves on"
     );
 }
+
+#[test]
+fn an_empty_pattern_of_a_substitution_is_the_last_one_searched_for() {
+    let mut vim = Vim::new("foo bar\nfoo\n");
+    vim.keys("/foo<Enter>");
+    vim.keys(":%s//x/g<Enter>");
+    assert_eq!(vim.text(), "x bar\nx\n");
+    let mut fresh = Vim::new("ab\n");
+    let effects = fresh.keys(":%s//x/g<Enter>").effects;
+    assert_eq!(fresh.text(), "ab\n");
+    assert!(
+        matches!(effects.as_slice(), [Effect::Note(Note::NoPreviousPattern)]),
+        "{effects:?}"
+    );
+}
+
+#[test]
+fn a_substitution_with_an_unknown_flag_changes_nothing_and_says_so() {
+    let mut vim = Vim::new("a a\n");
+    let effects = vim.keys(":%s/a/b/gc<Enter>").effects;
+    assert_eq!(vim.text(), "a a\n");
+    assert!(
+        matches!(effects.as_slice(), [Effect::Note(Note::UnsupportedCommand(_))]),
+        "{effects:?}"
+    );
+}
+
+#[test]
+fn an_empty_pattern_after_a_substitution_is_the_one_it_replaced() {
+    let mut vim = Vim::new("foo bar foo\n");
+    vim.keys("/bar<Enter>");
+    vim.keys(":s/foo/x/<Enter>");
+    vim.keys(":s//y/<Enter>");
+    assert_eq!(vim.text(), "x bar y\n");
+}

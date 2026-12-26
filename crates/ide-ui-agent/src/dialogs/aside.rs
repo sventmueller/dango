@@ -49,6 +49,12 @@ fn ask(tab: &AgentTab, open: &Open, backend: &dyn Manage, question: &str) {
 /// The exchanges so far, `asking` while its answer is out, and the field for the next question.
 fn show(tab: &AgentTab, open: &Open, asking: Option<&str>) {
     let mtm = tab.mtm;
+    // What was asked just now is shown above; anything else in the field is the next question.
+    let typed = if asking.is_some() {
+        String::new()
+    } else {
+        open.text("question")
+    };
     open.clear_fields();
     open.frame.set_notice(None);
     let mut views: Vec<Retained<NSView>> = Vec::new();
@@ -72,7 +78,7 @@ fn show(tab: &AgentTab, open: &Open, asking: Option<&str>) {
         views.push(rows::lines(mtm, rows::TEXT_WIDTH, question, true, &[]));
         views.push(rows::waiting(mtm));
     }
-    let field = rows::field(mtm, open, "question", t("Was möchtest du wissen?"));
+    let field = rows::field_with(mtm, open, "question", t("Was möchtest du wissen?"), &typed);
     views.push(rows::labelled(mtm, t("Frage"), &field));
     open.frame.set_rows(&views);
     open.frame.scroll_to_end();

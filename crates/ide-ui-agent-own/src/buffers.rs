@@ -25,8 +25,8 @@ impl ide_agent::Buffers for EditorBuffers {
     }
 }
 
-/// Whether one of `open` names the file at `path`, a resolved path.
-fn holds(open: &[PathBuf], path: &Path) -> bool {
+/// Whether one of `open` names the file at `path`, a resolved path; reads the disk, so never on the main thread.
+pub fn holds(open: &[PathBuf], path: &Path) -> bool {
     ide_core::main_guard::blocking("resolving the paths of the open editors");
     open.iter()
         .any(|open| open == path || open.canonicalize().is_ok_and(|real| real == path))

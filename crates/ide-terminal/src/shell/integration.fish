@@ -59,6 +59,7 @@ if status is-interactive
 
     function __ide_prompt --on-event fish_prompt
         __ide_report
+        __ide_report_pwd
         printf '\e]133;A\a'
         # config.fish runs after this file and may define the prompt, so it is wrapped only at the first prompt.
         if not set -q __ide_prompt_wrapped; and functions -q fish_prompt
@@ -76,6 +77,10 @@ if status is-interactive
         set -g __ide_ssh_dir $IDE_SSH_DIR
         set -e IDE_SSH_DIR
         function ssh --wraps ssh
+            # The shell on the other host reports to the same terminal, so the next prompt here has to report again.
+            set -g __ide_sent_own
+            set -g __ide_sent_path
+            set -g __ide_sent_names
             /bin/sh $__ide_ssh_dir/ssh.sh $__ide_ssh_dir/remote $argv
         end
     end

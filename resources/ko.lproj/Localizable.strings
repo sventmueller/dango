@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "워크트리의 폴더가 스레드가 커밋하지 않은 모든 내용과 함께 삭제됩니다. 이 작업은 실행 취소할 수 없습니다.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "스레드는 저장소의 별도 사본에서 자체 브랜치로 작업합니다. Git 패널에서 변경 사항을 가져올 때까지 사용자의 작업 트리는 그대로 유지됩니다.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "‘{}’ 스레드가 아직 열려 있습니다. 워크트리가 사라지기 전에 탭을 닫으십시오.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "워크트리가 해당 브랜치 ‘{}’에 있지 않습니다. 먼저 그곳에서 이 브랜치로 전환하십시오.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "{}의 작업이 {}(으)로 들어옵니다. 스레드가 커밋하지 않은 것은 앱이 먼저 해당 브랜치에 커밋합니다. 충돌은 그 후 다른 병합과 마찬가지로 해결합니다.";
 "Ein Worktree braucht einen ersten Commit." = "워크트리에는 첫 번째 커밋이 필요합니다.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "‘{}’ 워크트리에 아직 해결되지 않은 충돌이 있습니다. 먼저 그곳에서 해결하십시오.";
 "Entfernen" = "제거";
 "Entfernen …" = "제거…";
 "In eigenem Worktree" = "별도 워크트리에서";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "그 이후 파일 {}개를 직접 변경했습니다. 유지하거나 덮어쓰려면 Mac에서 복원하십시오.";
 "Erfolgreich" = "성공";
 "Fehlgeschlagene Jobs wiederholen" = "실패한 잡 다시 실행";
-"Frühere Zeilen sind ausgelassen." = "이전 줄은 생략되었습니다.";
+"Ein Teil der Zeilen ist ausgelassen." = "일부 줄은 생략되었습니다.";
 "Für diesen Branch gibt es keine CI-Läufe." = "이 브랜치에는 CI 실행이 없습니다.";
 "Für diesen Branch lief noch keine CI." = "이 브랜치에서는 아직 CI가 실행되지 않았습니다.";
 "Gelöscht" = "삭제됨";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "이 iPhone에서 보내기를 기다리던 프롬프트를 더 이상 읽을 수 없습니다. 스레드를 확인하고 필요하면 다시 보내십시오.";
 "Kopplungen nicht lesbar" = "페어링을 읽을 수 없음";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "저장된 페어링이 손상되어 읽을 수 없습니다. 여기에 없는 서버는 다시 페어링해야 합니다.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "서버에 남은 저장 공간이 없습니다. 변경 사항은 저장되지 않은 채 여기에 남습니다.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "포트는 1부터 65535까지의 숫자입니다. 비워 두면 ssh의 포트가 적용됩니다.";
+"Port ungültig" = "포트가 잘못됨";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "그 사이에 파일이 변경되어 헝크를 폐기하지 않았습니다.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "작업이 더 이상 이전 상태로 진행 중이 아니므로 아무것도 중단하지 않았습니다.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "명령에 닫는 따옴표가 없습니다.";
+"„{}“ ließ sich nicht anlegen: {}" = "‘{}’을(를) 생성할 수 없음: {}";

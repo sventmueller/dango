@@ -3,11 +3,12 @@
 use std::sync::Arc;
 
 use ide_session::RemoteControl;
-use ide_thread::{Entry, Status};
+use ide_thread::Entry;
 use objc2_app_kit::{NSPasteboard, NSView};
 use splat_i18n::t;
 
 use super::composer::{ModePill, ModelPill, Pills, SandboxPill};
+use super::model::restart::RestartDue;
 use super::model::{State, find_entry};
 use super::tab::AgentTab;
 use crate::Agent;
@@ -130,7 +131,7 @@ impl AgentTab {
         self.views.composer().field.attach();
     }
 
-    /// The sandbox switch: the CLI takes it at start, so a resting session starts again with it.
+    /// The sandbox switch: the CLI takes it at start, so the session starts again with it, a running turn first ending.
     pub fn toggle_sandbox(&self) {
         #[cfg(feature = "own-agent")]
         if self.identity.agent().is_own() {
@@ -148,13 +149,17 @@ impl AgentTab {
             let restart = {
                 let mut state = tab.state.borrow_mut();
                 state.toggle_sandbox();
-                state.source().is_live() && state.status() == Status::Idle
+                state.restart_due()
             };
             tab.refresh_composer();
-            if restart {
-                let source = tab.state.borrow_mut().end();
-                source.end();
-                tab.launcher.start(tab);
+            match restart {
+                RestartDue::Now => {
+                    let source = tab.state.borrow_mut().end();
+                    source.end();
+                    tab.launcher.start(tab);
+                }
+                RestartDue::AfterTurn => tab.launcher.restart_after_turn(),
+                RestartDue::Never => {}
             }
         });
     }

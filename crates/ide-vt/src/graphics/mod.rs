@@ -240,7 +240,10 @@ impl Graphics {
             let before = self.placements.len();
             let known: Vec<(u64, u32)> = self.placements.iter().map(|p| (p.image, p.id)).collect();
             self.placements.retain(|placement| match placement.anchor {
-                Anchor::Relative { image, placement, .. } => known.contains(&(image, placement)),
+                // Parent placement 0 stands for any placement of the image.
+                Anchor::Relative { image, placement, .. } => known
+                    .iter()
+                    .any(|&(key, id)| key == image && (placement == 0 || id == placement)),
                 _ => true,
             });
             if self.placements.len() == before {

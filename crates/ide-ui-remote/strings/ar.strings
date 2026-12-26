@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "هل تريد إعادة تشغيل خادم {} على {}؟";
 "{} Server auf {} nicht neu gestartet" = "لم تتم إعادة تشغيل خادم {} على {}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "لا يمكنه الآن تحديد كل ما يعمل فيه؛ وتؤدي إعادة التشغيل إلى إنهائه.";
+"Port ungültig" = "منفذ غير صالح";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "المنفذ رقم من 1 إلى 65535. إذا تُرك فارغًا يُستخدم منفذ ssh.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "لم تعد هناك مساحة تخزين متاحة على الخادم؛ تبقى التغييرات هنا غير محفوظة.";

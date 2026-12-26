@@ -25,6 +25,9 @@ pub(crate) struct AgentDiagnostics {
     published: Mutex<BTreeMap<PathBuf, BySource>>,
     /// The number of the latest list.
     issued: AtomicU64,
+    /// The number the next list had when a server or checker stopped, by its slot: a smaller one is of the server that
+    /// ended, as the slot's next server takes its place under the same number.
+    ended: Mutex<BTreeMap<u64, u64>>,
     /// The project roots of the servers that run and the checkers that found something, as given and by their real path.
     served: Mutex<Vec<Served>>,
     pub(crate) listeners: Mutex<Vec<Listener>>,
@@ -76,6 +79,9 @@ impl AgentDiagnostics {
 
     /// The server or checker `source` stopped: what it published goes, since nothing keeps it current any more.
     pub(crate) fn stopped(&self, source: u64) {
+        self.ended
+            .lock_repairing("the ends of the language servers", |_| {})
+            .insert(source, self.issued.load(Ordering::Relaxed));
         {
             let mut served = self.served.lock_ignoring_poison();
             let before = served.len();
@@ -178,6 +184,14 @@ impl AgentDiagnostics {
             })
             .collect();
         let mut published = self.published.lock_ignoring_poison();
+        let ended = self
+            .ended
+            .lock_repairing("the ends of the language servers", |_| {})
+            .get(&source)
+            .copied();
+        if ended.is_some_and(|ended| number < ended) {
+            return;
+        }
         let file = published.entry(path.to_path_buf()).or_default();
         if file.get(&source).is_some_and(|(held, _, _)| *held > number) {
             return;
@@ -244,6 +258,32 @@ mod tests {
         shared.stopped(8);
         let left: Vec<String> = shared.below(&root).into_iter().map(|d| d.message).collect();
         assert_eq!(left, ["types"], "only what the stopped one said goes");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_list_still_on_its_way_when_its_server_ends_is_dropped() {
+        let root = std::env::temp_dir().join(format!("ide-lsp-late-list-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("a.ts");
+        std::fs::write(&file, "let a = 1;\n").unwrap();
+        let (root, file) = (real(&root), real(&file));
+        let shared = Arc::new(AgentDiagnostics::default());
+        shared.started(1, &root);
+        shared.started(2, &root);
+        let said = Diagnostic {
+            message: "old".into(),
+            ..Diagnostic::default()
+        };
+        let number = shared.issued.fetch_add(1, Ordering::Relaxed);
+        shared.stopped(1);
+        shared.publish_as(number, &file, 1, vec![said.clone()].into());
+        assert!(shared.below(&root).is_empty(), "the server that said it is gone");
+
+        shared.started(1, &root);
+        let number = shared.issued.fetch_add(1, Ordering::Relaxed);
+        shared.publish_as(number, &file, 1, vec![said].into());
+        assert_eq!(shared.below(&root).len(), 1, "the slot's next server is heard");
         let _ = std::fs::remove_dir_all(root);
     }
 }

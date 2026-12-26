@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "要重新启动 {} 服务器（位于 {}）吗？";
 "{} Server auf {} nicht neu gestartet" = "{} 服务器未能在 {} 上重新启动";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "它目前无法说明其中正在运行的全部内容；重新启动会结束这些内容。";
+"Port ungültig" = "端口无效";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "端口是 1 到 65535 之间的数字。留空时使用 ssh 的端口。";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "服务器上已没有可用空间；更改仍在此处，尚未存储。";

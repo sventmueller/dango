@@ -7,6 +7,8 @@
 )]
 
 mod common;
+#[path = "session/shell_integration.rs"]
+mod shell_integration;
 
 use std::time::{Duration, Instant};
 
@@ -325,132 +327,6 @@ fn an_agent_in_front_gets_ctrl_v_and_a_shell_gets_the_images_path() {
         harness.session.paste_image(b"png", &images).unwrap(),
         PasteAction::SendCtrlV
     );
-}
-
-#[test]
-fn zsh_integration_marks_commands_and_still_reads_the_users_startup_files() {
-    let home = temporary("zsh-home");
-    std::fs::write(home.join(".zshenv"), "export MARK_ENV=1\n").unwrap();
-    std::fs::write(home.join(".zprofile"), "export MARK_PROFILE=1\n").unwrap();
-    std::fs::write(
-        home.join(".zshrc"),
-        "export MARK_RC=1\nPS1='%# '\nprecmd() { USER_PRECMD=1 }\n",
-    )
-    .unwrap();
-    let scripts = temporary("zsh-scripts");
-    let options = Options {
-        program: ide_terminal::Program::LoginShell("/bin/zsh".into()),
-        shell_integration: Some(scripts.to_path_buf()),
-        ..Options::new(&*home)
-    };
-    let mut harness = Harness::start(options, &home);
-    assert!(
-        harness.wait_until(|h| h.saw_mark(&Mark::Prompt)),
-        "{:?}",
-        harness.session.visible_text()
-    );
-    harness
-        .session
-        .write("echo \"marks:$MARK_ENV$MARK_PROFILE$MARK_RC$USER_PRECMD:${ZDOTDIR-unset}\"; (exit 3)\n");
-    assert!(
-        harness.wait_until(|h| h.saw_mark(&Mark::CommandFinished { exit_code: Some(3) })),
-        "{:?}",
-        harness.events
-    );
-    assert!(
-        harness.screen_line("marks:1111:unset"),
-        "{:?}",
-        harness.session.visible_text()
-    );
-    let zsh_line = "echo \"marks:$MARK_ENV$MARK_PROFILE$MARK_RC$USER_PRECMD:${ZDOTDIR-unset}\"; (exit 3)";
-    assert!(
-        harness.saw_mark(&Mark::CommandStarted {
-            command: Some(zsh_line.into())
-        }),
-        "{:?}",
-        harness.events
-    );
-    let cwd = harness.marks.iter().find_map(|mark| match mark {
-        Mark::WorkingDirectory(directory) => Some(directory.clone()),
-        _ => None,
-    });
-    let cwd = cwd.expect("zsh reports its directory");
-    assert_eq!(cwd.path, *home);
-    assert!(cwd.is_local());
-}
-
-fn bash_integration(bash: &str) {
-    let home = temporary("bash-home");
-    std::fs::write(home.join(".bash_profile"), "export MARK_PROFILE=1\n. ~/.bashrc\n").unwrap();
-    let rc = "export MARK_RC=1\nPS1='$ '\nPROMPT_COMMAND='USER_PC=$((USER_PC+1))'\ntrap 'USER_TRAP=$((USER_TRAP+1))' DEBUG\n";
-    std::fs::write(home.join(".bashrc"), rc).unwrap();
-    let scripts = temporary("bash-scripts");
-    let options = Options {
-        program: ide_terminal::Program::LoginShell(bash.into()),
-        shell_integration: Some(scripts.to_path_buf()),
-        ..Options::new(&*home)
-    };
-    let mut harness = Harness::start(options, &home);
-    assert!(
-        harness.wait_until(|h| h.saw_mark(&Mark::Prompt)),
-        "{:?}",
-        harness.session.visible_text()
-    );
-    harness.session.write("trap_before=$USER_TRAP; pc_before=$USER_PC\n");
-    harness.session.write(
-        "echo \"marks:$MARK_PROFILE$MARK_RC:$((USER_TRAP > trap_before)):$((USER_PC > pc_before))\"; (exit 4)\n",
-    );
-    assert!(
-        harness.wait_until(|h| h.saw_mark(&Mark::CommandFinished { exit_code: Some(4) })),
-        "{:?}",
-        harness.events
-    );
-    assert!(
-        harness.screen_line("marks:11:1:1"),
-        "{:?}",
-        harness.session.visible_text()
-    );
-    assert!(
-        harness
-            .marks
-            .iter()
-            .any(|mark| matches!(mark, Mark::CommandStarted { command: Some(line) } if line.contains("marks:"))),
-        "{:?}",
-        harness.events
-    );
-    harness.events.clear();
-    harness.marks.clear();
-    harness.session.write("\n");
-    assert!(harness.wait_until(|h| h.saw_mark(&Mark::Prompt)));
-    assert!(
-        !harness
-            .marks
-            .iter()
-            .any(|mark| matches!(mark, Mark::CommandFinished { .. })),
-        "an empty line is no command: {:?}",
-        harness.events
-    );
-    assert!(
-        harness
-            .marks
-            .iter()
-            .any(|mark| matches!(mark, Mark::WorkingDirectory(d) if d.path == *home))
-    );
-}
-
-#[test]
-fn bash_3_integration_marks_commands_and_keeps_the_users_prompt_command_and_debug_trap() {
-    bash_integration("/bin/bash");
-}
-
-#[test]
-fn bash_5_integration_marks_commands_and_keeps_the_users_prompt_command_and_debug_trap() {
-    let bash = "/opt/homebrew/bin/bash";
-    if !std::path::Path::new(bash).exists() {
-        eprintln!("skipped: no {bash}");
-        return;
-    }
-    bash_integration(bash);
 }
 
 /// A program that switches on mouse reports in SGR, focus reports and bracketed paste, then shows its input lines

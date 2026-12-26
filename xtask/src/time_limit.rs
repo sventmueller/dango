@@ -70,17 +70,18 @@ fn run_into(cmd: &mut Command, limit: Duration, progress: &Arc<Mutex<Progress>>)
             Stream::Out => child.stdout.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>),
             Stream::Err => child.stderr.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>),
         };
-        let (progress, done) = (progress.clone(), done.clone());
+        let (seen, done) = (progress.clone(), done.clone());
         let passed = std::thread::Builder::new()
             .name(format!("test output {stream:?}"))
             .spawn(move || {
                 if let Some(pipe) = pipe {
-                    pass(pipe, stream, &progress);
+                    pass(pipe, stream, &seen);
                 }
                 let _ = done.send(());
             });
         if let Err(e) = passed {
             end_group(&mut child);
+            progress.lock().unwrap_or_else(PoisonError::into_inner).failed.clear();
             return Err(Stop::Failed(format!("passing on the output of {cmd:?}: {e}")));
         }
     }
@@ -91,7 +92,11 @@ fn run_into(cmd: &mut Command, limit: Duration, progress: &Arc<Mutex<Progress>>)
     #[cfg(target_os = "macos")]
     crate::interrupt::restore();
     settle(&drained);
-    let progress = progress.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut progress = progress.lock().unwrap_or_else(PoisonError::into_inner);
+    // Only a cargo that came to its own end ran every binary, so that those that failed are all that is left to run.
+    if !matches!(&ended, Ended::Exited(status) if status.code().is_some()) {
+        progress.failed.clear();
+    }
     if !progress.slow.is_empty() {
         eprintln!("warning: tests over 60 s: {}", progress.slow.join(", "));
     }
@@ -406,5 +411,18 @@ mod tests {
             run(&mut Command::new("/usr/bin/false"), LIMIT),
             Err(Stop::Failed(_))
         ));
+    }
+
+    #[test]
+    fn a_run_that_was_killed_names_no_binaries_to_repeat() {
+        let progress = Arc::new(Mutex::new(Progress::default()));
+        progress.lock().unwrap().failed.push("-p ide-core --lib".into());
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", "kill -KILL $$"]);
+        assert!(run_into(&mut cmd, LIMIT, &progress).is_err());
+        assert!(
+            progress.lock().unwrap().failed.is_empty(),
+            "the binaries after it never ran, so repeating the failed ones proves nothing"
+        );
     }
 }

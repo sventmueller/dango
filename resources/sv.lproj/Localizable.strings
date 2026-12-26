@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "Worktreets mapp raderas, med allt som tråden inte har committat i den. Det går inte att ångra.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "Tråden arbetar på en egen gren i en egen kopia av repot. Din arbetskopia förblir orörd tills du tar över trådens ändringar i Git-panelen.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "Tråden ”{}” är fortfarande öppen. Stäng dess flik innan dess worktree försvinner.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "Worktreet står inte på sin gren ”{}”. Byt till den grenen där först.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "Arbetet från {} förs in i {}. Det som tråden inte har committat committar appen först på trådens gren. Konflikter löser du sedan som vid alla sammanslagningar.";
 "Ein Worktree braucht einen ersten Commit." = "Ett worktree behöver en första commit.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "Det finns fortfarande öppna konflikter i worktreet ”{}”. Lös dem där först.";
 "Entfernen" = "Ta bort";
 "Entfernen …" = "Ta bort…";
 "In eigenem Worktree" = "I eget worktree";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Du har ändrat {} filer själv sedan dess. Återställ på Macen för att behålla eller skriva över dem.";
 "Erfolgreich" = "Lyckades";
 "Fehlgeschlagene Jobs wiederholen" = "Kör misslyckade jobb igen";
-"Frühere Zeilen sind ausgelassen." = "Tidigare rader är utelämnade.";
+"Ein Teil der Zeilen ist ausgelassen." = "Vissa rader är utelämnade.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Det finns inga CI-körningar för den här grenen.";
 "Für diesen Branch lief noch keine CI." = "CI har inte körts för den här grenen ännu.";
 "Gelöscht" = "Raderad";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Prompter som fortfarande väntade på att skickas på denna iPhone kunde inte längre läsas. Kontrollera dina trådar och skicka dem igen vid behov.";
 "Kopplungen nicht lesbar" = "Parkopplingar kan inte läsas";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "De sparade parkopplingarna var skadade och kunde inte läsas. En server som saknas här måste parkopplas igen.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Det finns inget ledigt utrymme kvar på servern; ändringarna ligger kvar här osparade.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "En port är ett tal från 1 till 65535. Är fältet tomt gäller den från ssh.";
+"Port ungültig" = "Ogiltig port";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Ändringsblocket förkastades inte eftersom filen har ändrats under tiden.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Åtgärden pågår inte längre som förut; inget avbröts.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Kommandot saknar ett avslutande citattecken.";
+"„{}“ ließ sich nicht anlegen: {}" = "”{}” kunde inte skapas: {}";

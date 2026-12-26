@@ -19,6 +19,9 @@ const LONGEST_HEAD: usize = 16 * 1024;
 /// How long a connection may take to send its request.
 const HEAD_TIME: Duration = Duration::from_secs(2);
 
+/// How often an answer whose client does not read looks whether the server stopped.
+const STOP_LOOK: Duration = Duration::from_secs(1);
+
 const ANSWERING: &str = "answering a request to a previewed page";
 
 /// A running server for one folder; it stops when dropped.
@@ -128,10 +131,18 @@ fn is_gone(error: &io::Error) -> bool {
     matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory)
 }
 
-fn accept(listener: &TcpListener, stop: &AtomicBool, rules: &Arc<Rules>) {
+fn accept(listener: &TcpListener, stop: &Arc<AtomicBool>, rules: &Arc<Rules>) {
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
-            Ok((stream, _)) => serve(stream, rules),
+            Ok((stream, _)) => {
+                let (stop, rules) = (stop.clone(), rules.clone());
+                let answering = std::thread::Builder::new()
+                    .name("preview-answer".into())
+                    .spawn(move || serve(stream, &stop, &rules));
+                if let Err(error) = answering {
+                    ide_core::diag::report(ANSWERING, error);
+                }
+            }
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                 std::thread::sleep(Duration::from_millis(25));
             }
@@ -241,9 +252,13 @@ fn answer(rules: &Rules, request: &Request) -> Answer {
     Answer::File(real)
 }
 
-fn serve(stream: TcpStream, rules: &Rules) {
-    let mut write = match stream.set_nonblocking(false).and_then(|()| stream.try_clone()) {
-        Ok(write) => write,
+fn serve(stream: TcpStream, stop: &AtomicBool, rules: &Rules) {
+    let prepared = stream
+        .set_nonblocking(false)
+        .and_then(|()| stream.set_write_timeout(Some(STOP_LOOK)))
+        .and_then(|()| stream.try_clone());
+    let mut write = match prepared {
+        Ok(stream) => Patient { stream, stop },
         Err(error) => return ide_core::diag::report(ANSWERING, error),
     };
     let mut reader = BufReader::new(Timed {
@@ -268,11 +283,35 @@ fn serve(stream: TcpStream, rules: &Rules) {
         },
         Answer::Status(code, text) => respond_status(&mut write, code, text),
     };
-    let _ = write.shutdown(Shutdown::Both);
+    let _ = write.stream.shutdown(Shutdown::Both);
 }
 
-/// A connection whose reads fail once `until` passed, so that a client sending its request a byte at a time holds the
-/// server's one thread no longer than one that sends nothing.
+/// A connection that waits for its client to read for as long as the server runs, as a page may leave a paused film
+/// half read.
+struct Patient<'a> {
+    stream: TcpStream,
+    stop: &'a AtomicBool,
+}
+
+impl Write for Patient<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        loop {
+            match self.stream.write(bytes) {
+                Err(error)
+                    if matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut)
+                        && !self.stop.load(Ordering::Relaxed) => {}
+                written => return written,
+            }
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.stream.flush()
+    }
+}
+
+/// A connection whose reads fail once `until` passed, so that a client sending its request a byte at a time holds its
+/// thread no longer than one that sends nothing.
 struct Timed {
     stream: TcpStream,
     until: Instant,
@@ -546,5 +585,25 @@ mod tests {
         stream.read_to_string(&mut text).unwrap();
         assert!(text.starts_with("HTTP/1.1 403"), "{text}");
         assert_eq!(get(&site, "/", Some("k"), None).0, 200);
+    }
+
+    #[test]
+    fn a_client_that_stops_reading_holds_up_no_other() {
+        let dir = folder();
+        std::fs::write(dir.join("large.bin"), vec![0u8; 64 << 20]).unwrap();
+        let site = Site::start(&dir, "k".into()).unwrap();
+        let port = site.port();
+        let mut stalled = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        write!(
+            stalled,
+            "GET /large.bin HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nCookie: site_preview_{port}=k\r\n\r\n"
+        )
+        .unwrap();
+        stalled.read_exact(&mut [0u8; 1]).unwrap();
+        let (sent, received) = std::sync::mpsc::channel();
+        std::thread::spawn(move || sent.send(get(&site, "/", Some("k"), None).0));
+        let answer = received.recv_timeout(Duration::from_secs(5));
+        drop(stalled);
+        assert_eq!(answer, Ok(200));
     }
 }

@@ -53,6 +53,12 @@ impl ide_factory_client::Host for AppContext {
         remote::route(self, root)
     }
 
+    fn factory_needed(&self, root: &Path) {
+        if !remote::is_remote(root) {
+            crate::server_link::needed(self);
+        }
+    }
+
     fn factory_client(&self, lane: u64) -> Option<Arc<ide_server::Client>> {
         match lane {
             OWN => self.server().client(),

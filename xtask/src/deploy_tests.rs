@@ -21,7 +21,7 @@ fn prepared_repository(name: &str) -> (std::path::PathBuf, Git, Deployment) {
     (dir, git, prepared)
 }
 
-fn app() -> BTreeSet<String> {
+pub(super) fn app() -> BTreeSet<String> {
     ["app".to_string()].into()
 }
 
@@ -192,11 +192,8 @@ fn staging_uploads_every_file_into_a_draft_and_never_publishes_it() {
 #[test]
 fn a_published_release_is_never_overwritten_and_a_failed_upload_stops() {
     let mut published = Fake::new(|_: &Command, _: &str| (0, "false\n".into()));
-    assert!(
-        stage(&mut published, Path::new("/dist"), &deployment())
-            .unwrap_err()
-            .contains("already published")
-    );
+    let staged = stage(&mut published, Path::new("/dist"), &deployment()).unwrap();
+    assert_eq!(staged, Staged::Published);
     assert_eq!(published.commands.len(), 1);
     let mut failed = Fake::new(|_: &Command, line: &str| {
         if line.contains("release upload") {
@@ -257,6 +254,17 @@ fn publishing_needs_the_release_commit_on_origin_and_every_notarized_file_in_the
         let error = publish(&mut sh, &git, Path::new("/dist"), &deployment()).unwrap_err();
         assert!(error.contains(refusal), "{error}");
         assert!(!sh.commands.iter().any(|c| c.contains("release edit")));
+    }
+}
+
+#[test]
+fn a_published_release_is_this_deploys_only_with_exactly_its_files() {
+    let mut sh = Fake::new(github("release", "false", None));
+    check_published(&mut sh, Path::new("/dist"), &deployment()).unwrap();
+    for (draft, changed) in [("false", Some("appcast.xml")), ("true", None)] {
+        let mut sh = Fake::new(github("release", draft, changed));
+        let error = check_published(&mut sh, Path::new("/dist"), &deployment()).unwrap_err();
+        assert!(error.contains("already published with other files"), "{error}");
     }
 }
 
@@ -326,9 +334,9 @@ fn a_version_committed_without_its_sha_saved_resumes() {
 
 /// A shell that runs git, shasum and cargo metadata for real and has `answer` stand in for gh and the companion's
 /// upload.
-struct Mixed<F> {
-    commands: Vec<String>,
-    answer: F,
+pub(super) struct Mixed<F> {
+    pub(super) commands: Vec<String>,
+    pub(super) answer: F,
 }
 
 impl<F: FnMut(&str) -> (i32, String)> Mixed<F> {
@@ -366,7 +374,7 @@ impl<F: FnMut(&str) -> (i32, String)> Shell for Mixed<F> {
 }
 
 /// What the notarized release of 0.1.1 leaves in `dist` before deploy copies its images to the names that stay the same.
-fn write_release(dist: &Path) -> Result<(), String> {
+pub(super) fn write_release(dist: &Path) -> Result<(), String> {
     files::create_dir_all(dist)?;
     for processor in Processor::ALL {
         files::write(dist.join(updates::image_name("0.1.1", processor)), [1u8; 42])?;
@@ -377,7 +385,7 @@ fn write_release(dist: &Path) -> Result<(), String> {
 }
 
 /// A repository prepared for 0.1.1 with its notarized files in `dist`, which a draft on GitHub holds once uploaded.
-fn notarized(name: &str) -> (std::path::PathBuf, Git, Deployment) {
+pub(super) fn notarized(name: &str) -> (std::path::PathBuf, Git, Deployment) {
     let (dir, git, mut prepared) = prepared_repository(name);
     let dist = dir.join("dist");
     write_release(&dist).unwrap();
@@ -392,7 +400,7 @@ fn notarized(name: &str) -> (std::path::PathBuf, Git, Deployment) {
 }
 
 /// What GitHub and the companion's upload answer: the draft holds what `dist` holds, the upload exits with `phone`.
-fn github_of(dist: std::path::PathBuf, phone: i32) -> impl FnMut(&str) -> (i32, String) {
+pub(super) fn github_of(dist: std::path::PathBuf, phone: i32) -> impl FnMut(&str) -> (i32, String) {
     move |line: &str| {
         if line.starts_with("gh release view v0.1.1") && line.contains("isDraft,assets") {
             let listed: String = assets("0.1.1", &[])
@@ -505,7 +513,7 @@ fn a_feed_that_does_not_match_stops_shipping_before_anything_is_uploaded() {
 
 /// The repository of `prepared_repository` with the siblings the release builds from, each pushed to an origin it
 /// tracks.
-fn with_siblings(name: &str) -> (std::path::PathBuf, Git) {
+pub(super) fn with_siblings(name: &str) -> (std::path::PathBuf, Git) {
     let (dir, git, _) = prepared_repository(name);
     for sibling in seal::SIBLINGS {
         let origin = git.sibling(&format!("{sibling}-origin.git"));
@@ -564,7 +572,8 @@ fn a_release_that_breaks_the_protocol_waits_for_the_iphone() {
     let mut nothing = || -> Result<(), String> { panic!("nothing is built") };
     let error = deploy_in(&mut sh, &git, &dist, (false, false), true, &mut nothing).unwrap_err();
     assert!(error.contains("companion --testflight"), "{error}");
-    phone_first::uploaded(&mut System, git.dir(), &dist).unwrap();
+    let messages = released::messages(&mut System, git.dir()).unwrap();
+    phone_first::uploaded(&dist, &messages).unwrap();
     let error = deploy_in(&mut sh, &git, &dist, (false, false), false, &mut nothing).unwrap_err();
     assert!(error.contains(phone_first::INSTALLED), "{error}");
     let mut notarize = || write_release(&dist);

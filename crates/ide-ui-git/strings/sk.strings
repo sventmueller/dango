@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "Súbor je nový a prázdny.";
 "Die gelöschte Datei war leer." = "Vymazaný súbor bol prázdny.";
 "Das Modell hat die Anfrage abgelehnt." = "Model požiadavku odmietol.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Úsek nebol zahodený, pretože súbor sa medzitým zmenil.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Operácia už neprebieha tak ako predtým; nič nebolo prerušené.";

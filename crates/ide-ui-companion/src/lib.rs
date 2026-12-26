@@ -34,6 +34,7 @@ mod git;
 mod held;
 mod host;
 mod latency;
+mod links;
 mod live;
 mod notices;
 #[cfg(feature = "selftest")]

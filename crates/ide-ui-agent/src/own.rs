@@ -16,6 +16,7 @@ use super::cards::request::ALLOW_ALWAYS;
 use super::composer::{ModePill, ModelPill, Pills, SandboxPill};
 use super::driven::Driven;
 use super::model::State;
+use super::model::restart::RestartDue;
 use super::model::settings::Setting;
 use super::source::Problem;
 use super::tab::AgentTab;
@@ -210,6 +211,8 @@ pub(crate) fn launch_own(
     };
     if let Some(session) = driven.own_agent() {
         apply_choice(&session, &super::choices::of(tab.identity.agent().id()));
+        // The switch may have moved while the session was prepared.
+        session.set_sandbox(tab.state.borrow().sandbox());
     }
     let snapshot = first.map(|batch| batch.thread);
     tab.state.borrow_mut().pick_own(choice);
@@ -356,7 +359,8 @@ pub(crate) fn own_pick_model(tab: &AgentTab, index: usize) {
     crate::tab_menu::asked(tab, Setting::Model, model, &picked);
     let session = tab.state.borrow().source().own_agent();
     match session {
-        Some(session) if same_endpoint => {
+        // Until it starts again, the session still runs with the endpoint before the last pick.
+        Some(session) if same_endpoint && !tab.launcher.restarts_after_turn() => {
             let listed = own_agent::models(endpoint).into_iter().find(|m| m.id == model);
             session.set_model(
                 model,
@@ -380,10 +384,11 @@ pub(crate) fn own_pick_effort(tab: &AgentTab, index: usize) {
     tab.refresh_composer();
 }
 
-/// Starts the session again, as another endpoint or the sandbox needs; the conversation goes on from its store.
+/// Starts the session again, as another endpoint needs, a running turn first ending; the conversation goes on from
+/// its store.
 pub(crate) fn restart_own(tab: &AgentTab) {
-    if tab.state.borrow().status() != ide_thread::Status::Idle {
-        return;
+    if tab.state.borrow().restart_due() == RestartDue::AfterTurn {
+        return tab.launcher.restart_after_turn();
     }
     let source = tab.state.borrow_mut().end();
     source.end();

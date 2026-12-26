@@ -30,12 +30,13 @@ struct Assembly {
     buttons: Text,
 }
 
-/// A payload as its chunks arrive: base64 decodes once it is whole groups of four characters, so a chunk may end in
-/// the middle of one.
+/// A payload as its chunks arrive: base64 decodes once it is whole groups of four characters and becomes text once
+/// it ended, so a chunk may end in the middle of a group or of a character.
 #[derive(Debug, Default)]
 struct Text {
     text: String,
     encoded: String,
+    decoded: Vec<u8>,
 }
 
 impl Text {
@@ -43,18 +44,28 @@ impl Text {
         if base64 {
             self.encoded.push_str(payload);
             if self.encoded.len().is_multiple_of(4) {
-                self.flush();
+                self.decode();
             }
         } else {
+            self.settle();
             self.append(payload);
         }
     }
 
-    fn flush(&mut self) {
+    /// Decodes the base64 that came, up to the bytes `MOST_TEXT` characters may take.
+    fn decode(&mut self) {
         let encoded = std::mem::take(&mut self.encoded);
         if let Some(bytes) = ide_vt_shapes::base64(encoded.as_bytes()) {
-            self.append(&String::from_utf8_lossy(&bytes));
+            let room = (MOST_TEXT * char::MAX.len_utf8()).saturating_sub(self.decoded.len());
+            self.decoded.extend(bytes.into_iter().take(room));
         }
+    }
+
+    /// Makes text of what was decoded, as nothing continues it.
+    fn settle(&mut self) {
+        self.decode();
+        let decoded = std::mem::take(&mut self.decoded);
+        self.append(&String::from_utf8_lossy(&decoded));
     }
 
     /// Appends `text` without control characters, which the protocol does not allow, up to `MOST_TEXT` characters.
@@ -64,7 +75,7 @@ impl Text {
     }
 
     fn finish(&mut self) -> String {
-        self.flush();
+        self.settle();
         std::mem::take(&mut self.text)
     }
 }
@@ -323,5 +334,14 @@ mod tests {
         assert!(shown(&events(&mut terminal, "\x1b]99;p=icon;abc\x1b\\")).is_empty());
         let cleaned = shown(&events(&mut terminal, "\x1b]99;e=1;YQliDGM=\x1b\\"));
         assert_eq!(cleaned[0].title.as_deref(), Some("abc"));
+    }
+
+    #[test]
+    fn a_character_split_between_two_encoded_chunks_stays_whole() {
+        let mut terminal = terminal();
+        // "abé" in base64, cut after the first of the two bytes of "é".
+        let output = "\x1b]99;i=1:d=0:e=1;YWLD\x1b\\\x1b]99;i=1:e=1;qQ==\x1b\\";
+        let shown = shown(&events(&mut terminal, output));
+        assert_eq!(shown[0].title.as_deref(), Some("abé"));
     }
 }

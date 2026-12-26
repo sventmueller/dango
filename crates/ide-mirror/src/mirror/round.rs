@@ -284,10 +284,13 @@ impl Inner {
             self.tell(Report::Held(Hold::Empty));
             return false;
         }
+        let mut control = self.control();
+        control.forget_empty();
+        // The question about a mass of deletions and its answer wait for a listing that is whole.
         if !listed.complete {
             plan.delete.clear();
+            return true;
         }
-        let mut control = self.control();
         let mass = plan.delete.len() > MASS && plan.delete.len() * 2 > kept;
         if mass && !control.allow_deletions {
             let count = plan.delete.len();
@@ -297,6 +300,7 @@ impl Inner {
             return true;
         }
         control.allow_deletions = false;
+        control.forget_deletions();
         true
     }
 
@@ -488,7 +492,11 @@ impl Inner {
         let script = scripts::listing_of_input(&self.folder, probed.flavour);
         let out = self.short.run(&script, Some(&input), PROBE_LIMIT, &self.long)?;
         let listed = list::parse(&out.stdout, probed.flavour).map_err(io::Error::other)?;
-        let stat = *listed.entries.get(rel).ok_or(io::ErrorKind::NotFound)?;
+        let stat = match listed.entries.get(rel) {
+            Some(stat) => *stat,
+            None if listed.complete => return Err(io::ErrorKind::NotFound.into()),
+            None => return Err(io::Error::other("the file there could not be looked at")),
+        };
         {
             let manifest = self.manifest.lock_ignoring_poison();
             let mut known: Vec<String> = manifest.files.keys().filter(|path| *path != rel).cloned().collect();

@@ -3,8 +3,7 @@
 use std::time::{Duration, SystemTime};
 
 use ide_thread::{
-    Decision, EntryKind, Lane, RequestState, Status, SubagentPatch, TaskStatus, ToolPatch, ToolStatus, Update,
-    UserMessage,
+    Decision, EntryKind, Lane, RequestState, SubagentPatch, TaskStatus, ToolPatch, ToolStatus, Update, UserMessage,
 };
 use serde_json::Value;
 
@@ -137,7 +136,7 @@ impl Mapper {
         let answered = self.answered.remove(id);
         let waiting = self.settled_elsewhere(id);
         if waiting.is_some() && self.asks.is_empty() {
-            out.push(self.status(Status::Running));
+            out.push(self.resumed());
         }
         match tools::shape(&name) {
             Shape::Todos => {}

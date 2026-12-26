@@ -267,3 +267,30 @@ fn a_list_of_versions_that_does_not_parse_keeps_every_version_and_stays_as_it_is
     assert_eq!(std::fs::read(&state).unwrap(), damaged);
     assert_eq!(std::fs::read(dir.join("agents/fake/state.json.bad")).unwrap(), damaged);
 }
+
+#[test]
+fn an_update_that_fails_keeps_the_version_that_was_there() {
+    let dir = scratch("install-again");
+    let net = Arc::new(FakeNet::default());
+    let installs = Installs::new(dir.join("agents"));
+    let installer = Installer::new(
+        &Supervisor::new(),
+        ide_agent_core::testing::env(&[]),
+        installs.clone(),
+        net.clone(),
+    );
+    let mut plans = Vec::new();
+    for version in ["1.0.0", "2.0.0"] {
+        let bytes = archive(&dir, version);
+        plans.push(plan(version, Some(sha(&bytes)), true));
+        net.files
+            .lock()
+            .unwrap()
+            .insert(format!("https://example.test/agent-{version}.zip"), bytes);
+        installer.install(plans.last().unwrap(), false, &|_| {}).unwrap();
+    }
+    installs.rollback("fake").unwrap();
+    net.files.lock().unwrap().clear();
+    assert!(installer.install(&plans[1], false, &|_| {}).is_err());
+    assert_eq!(installs.previous("fake").unwrap().version, "2.0.0");
+}

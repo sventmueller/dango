@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Conectați serverul în browser, apoi faceți clic aici pe „Reconectați”.";
 "Weitere anzeigen ({})" = "Afișați mai multe ({})";
 "„{}“ liegt in der Zwischenablage." = "„{}” este în clipboard.";
+"„{}“ ließ sich nicht anlegen: {}" = "„{}” nu a putut fi creat: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Din comandă lipsesc ghilimelele de închidere.";

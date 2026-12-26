@@ -116,7 +116,7 @@ impl Job {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stage<'a> {
     pub name: &'a str,
-    /// Its jobs, in the order they were created.
+    /// Its jobs, in the order the pipeline has them.
     pub(crate) jobs: Vec<&'a Job>,
 }
 
@@ -127,7 +127,7 @@ impl Stage<'_> {
     }
 }
 
-/// The stages of `jobs` in the order the pipeline runs them; none if a job has no stage, as on GitHub.
+/// The stages of `jobs`, which come in the order the pipeline runs them; none if a job has no stage, as on GitHub.
 pub fn stages(jobs: &[Job]) -> Vec<Stage<'_>> {
     let mut stages: Vec<Stage<'_>> = Vec::new();
     for job in jobs {
@@ -139,11 +139,6 @@ pub fn stages(jobs: &[Job]) -> Vec<Stage<'_>> {
             None => stages.push(Stage { name, jobs: vec![job] }),
         }
     }
-    for stage in &mut stages {
-        stage.jobs.sort_by_key(|j| j.id);
-    }
-    // GitLab creates a pipeline's jobs stage by stage, so the lowest id tells a stage's place.
-    stages.sort_by_key(|s| s.jobs.first().map(|j| j.id));
     stages
 }
 
@@ -356,12 +351,12 @@ mod tests {
     }
 
     #[test]
-    fn stages_follow_the_pipeline_even_when_the_service_lists_newest_first() {
+    fn stages_come_in_the_order_of_their_jobs() {
         let jobs = [
-            job(9, Some("deploy"), State::Queued),
-            job(7, Some("test"), State::Failed),
+            job(20, Some("build"), State::Success),
             job(5, Some("test"), State::Success),
-            job(3, Some("build"), State::Success),
+            job(7, Some("test"), State::Failed),
+            job(9, Some("deploy"), State::Queued),
         ];
         let stages = stages(&jobs);
         let seen: Vec<_> = stages
@@ -371,7 +366,7 @@ mod tests {
         assert_eq!(
             seen,
             [
-                ("build", vec![3], State::Success),
+                ("build", vec![20], State::Success),
                 ("test", vec![5, 7], State::Failed),
                 ("deploy", vec![9], State::Queued),
             ]

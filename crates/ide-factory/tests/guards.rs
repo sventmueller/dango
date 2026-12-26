@@ -147,15 +147,21 @@ fn a_rule_change_voids_an_acceptance_kept_over_a_moved_base() {
         base: CommitHash::new("base1"),
         moved: true,
     });
+    app.takeovers.push_back(OpResult::Blocked {
+        blocker: TakeOverBlocker::Dirty,
+    });
     app.identical = true;
     app.hold.insert("take_over");
     app.accept(&id);
     app.settle();
     assert!(app.get(&id).acceptance().kept() && matches!(app.get(&id).phase(), Phase::TakingOver { .. }));
-    app.pending.clear();
-    app.hold.clear();
+    let take_over = app.take("take_over").expect("the take-over runs");
     let stricter = rules(&format!("{WORKFLOW}[limits]\nturns_per_station = 10\n"));
     app.send(InputKind::Rules(Box::new(stricter)));
+    let blocked = app.reply(&take_over).expect("it ends");
+    app.send(blocked);
+    app.hold.clear();
+    app.send(InputKind::Continue(id.clone()));
     app.settle();
     assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::Acceptance));
     assert!(!app.get(&id).acceptance().kept());

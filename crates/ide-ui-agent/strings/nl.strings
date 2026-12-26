@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Verbind de server in de browser en klik daarna hier op 'Maak opnieuw verbinding'.";
 "Weitere anzeigen ({})" = "Toon meer ({})";
 "„{}“ liegt in der Zwischenablage." = "'{}' staat op het klembord.";
+"„{}“ ließ sich nicht anlegen: {}" = "'{}' kon niet worden aangemaakt: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "In de opdracht ontbreekt een sluitend aanhalingsteken.";

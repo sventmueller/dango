@@ -499,14 +499,17 @@ impl Ledger {
         if !self.moves(id) {
             return;
         }
-        let Some(Ground { worktree, frozen, .. }) = self.ground(cx, id) else {
+        let Some(Ground {
+            worktree, frozen, head, ..
+        }) = self.ground(cx, id)
+        else {
             return;
         };
         let run_id = self.start_run(id);
         cx.effect(CheckEffect::ScanSecrets {
             order: id.clone(),
             run_id,
-            range: ScanRange::Pending,
+            range: ScanRange::Pending { head },
             worktree,
             frozen,
         });

@@ -69,6 +69,8 @@ pub(crate) struct Link<C: 'static> {
     /// Counts the connections, so the end of one the app already gave up on leaves the next alone.
     pub(crate) generation: Cell<u64>,
     pub(crate) looking: Cell<bool>,
+    /// The user ended the server, which stays so until they start it or do something that needs it.
+    pub(crate) ended: Cell<bool>,
     pub(crate) reconnects: Reconnects,
 }
 
@@ -83,6 +85,7 @@ impl<C: 'static> Default for Link<C> {
             restart: RefCell::default(),
             generation: Cell::default(),
             looking: Cell::default(),
+            ended: Cell::default(),
             reconnects: Reconnects::default(),
         }
     }

@@ -194,3 +194,23 @@ fn a_fresh_book_numbers_after_every_session_given_before() {
     let next = start_at(&agents, ide_wire::SERVER_SESSIONS + 42);
     assert!(not_free(&next), "the next id is still to be given: {next:?}");
 }
+
+#[test]
+fn a_session_that_ends_over_a_failed_job_leaves_its_tab_stopped() {
+    let dir = ide_core::testing::Scratch::new("agents-failed-tab");
+    let server = crate::testing::Server::new();
+    server.tabs().list_for_test(dir.path(), true);
+    let tab = ide_server_tabs::Tab::kept_new(ide_companion::Kind::Agent, "Claude", Some("claude".into()), None);
+    let id = tab.id.clone();
+    server.tabs().insert(dir.path(), tab, None).expect("kept");
+    let backing = ide_companion::Backing::Agent("c-1".into());
+    (server.tabs()).started(&id, backing, Some(5), None, &crate::testing::local());
+    assert!(server.tabs().entry_of(&id).expect("listed").runs());
+
+    let failing = Queued::plain(Kind::Control, Box::new(|_| panic!("a job of the session fails")));
+    server.agents().post(failing.of(SessionId::new(5)));
+    assert_eq!(listed(server.agents()), [], "the job before this one is over");
+
+    let entry = server.tabs().entry_of(&id).expect("the tab stays");
+    assert!(!entry.runs(), "the tab names no session that ended");
+}

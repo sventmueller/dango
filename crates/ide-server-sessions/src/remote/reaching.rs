@@ -76,13 +76,15 @@ fn arrived(cx: &dyn Host, bin: &Path, reached: Result<(Client, Route), NoWay>) {
         (After::Rejoin, _) => {
             rejoin_all(cx, hosts.of(bin));
             resting::connected(cx, Some(bin.to_path_buf()));
-            cx.follow_there(bin);
         }
         (After::Pause, Err(why)) => {
             relink(cx, bin, why.clone().link());
             later(cx, bin);
         }
         _ => {}
+    }
+    if reached.is_ok() {
+        cx.follow_there(bin);
     }
     for then in waiting {
         then(reached.clone());
@@ -151,13 +153,13 @@ fn is_needed(agents: &Agents, bin: &Path) -> bool {
 }
 
 /// Builds the lost connection to the machine whose stand-ins are in `bin` again after the pause numbered `round`,
-/// directly or through the bridge as they answer now; a machine no tab needs any more is let go.
+/// directly or through the bridge as they answer now; a machine no tab needs and no window follows is let go.
 fn attempt(cx: &dyn Host, bin: &Path, round: u64) {
     let agents = cx.server_agents();
     if !agents.hosts.is_due(bin, round) {
         return;
     }
-    if !is_needed(agents, bin) {
+    if !is_needed(agents, bin) && !cx.follows_there(bin) {
         agents.hosts.hosts.borrow_mut().remove(bin);
         return;
     }
@@ -222,6 +224,32 @@ mod tests {
         hosts().forget(session);
         attempt(&cx, bin, round);
         assert!(hosts().hosts.borrow().is_empty(), "no tab needs it");
+    }
+
+    #[test]
+    fn a_connection_that_ends_is_looked_for_while_a_window_follows_the_tabs_there() {
+        let (_dir, _hub, client) = served("reaching-followed");
+        let (cx, bin) = (TestHost::default(), Path::new(THERE));
+        let hosts = || &cx.server_agents().hosts;
+        cx.follows.set(true);
+        super::super::connected_in_test(&cx, bin, Arc::clone(&client));
+        dropped(&cx, bin, &client);
+        let round = hosts().reaching.pauses.get();
+        attempt(&cx, bin, round);
+        assert!(hosts().is_due(bin, round), "the machine is still looked for");
+        cx.follows.set(false);
+        attempt(&cx, bin, round);
+        assert!(hosts().hosts.borrow().is_empty(), "nothing needs it any more");
+    }
+
+    #[test]
+    fn the_tabs_of_a_machine_reached_for_the_first_time_are_read() {
+        let (_dir, _hub, client) = served("reaching-first");
+        let client = Arc::try_unwrap(client).ok().expect("the only one");
+        let (cx, bin) = (TestHost::default(), Path::new(THERE));
+        cx.server_agents().hosts.reaching.join(bin, None);
+        arrived(&cx, bin, Ok((client, Route::Bridge)));
+        assert_eq!(cx.take_told(), [format!("follow {THERE}")]);
     }
 
     #[test]

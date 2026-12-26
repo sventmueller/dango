@@ -100,8 +100,8 @@ pub trait DiskHost {
     /// How the list makes, renames and deletes files below `root` when it is the copy of a remote workspace: on the
     /// server, which has no Trash; `None` for a folder of this Mac.
     fn store(&self, root: &Path) -> Option<Arc<dyn ide_document::Store>>;
-    /// Renames `from` to `to` below `root`, a folder of this Mac, and tells `done` on the main thread; an app
-    /// with language servers lets them change what names the file first.
+    /// Renames `from` to `to` below `root`, a folder of this Mac, never over something else there, and tells `done` on
+    /// the main thread; an app with language servers lets them change what names the file first.
     fn rename(&self, root: &Path, from: &Path, to: &Path, done: Box<dyn FnOnce(std::io::Result<()>)>) {
         let _ = root;
         let Some(mtm) = ide_core::main_thread::marker() else {
@@ -114,7 +114,7 @@ pub trait DiskHost {
             mtm,
             &ide_core::lane::DISK,
             "renaming a file",
-            move || std::fs::rename(from, to),
+            move || ide_core::atomic_write::rename_new(&from, &to),
             move |result| {
                 if let Some(done) = told.take() {
                     done(result);

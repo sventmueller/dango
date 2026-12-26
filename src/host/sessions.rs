@@ -66,6 +66,10 @@ impl Host for AppContext {
         crate::server_link::retry_after_pause(self);
     }
 
+    fn server_needed(&self) {
+        crate::server_link::needed(self);
+    }
+
     fn connections(&self) -> Arc<dyn SecretStore> {
         self.secrets().connections()
     }
@@ -124,6 +128,10 @@ impl AgentTabs for AppContext {
 impl ListedTabs for AppContext {
     fn follow_there(&self, bin: &Path) {
         crate::server_tabs::follow_there(self, bin);
+    }
+
+    fn follows_there(&self, bin: &Path) -> bool {
+        crate::server_tabs::follows_there(self, bin)
     }
 
     fn begin(&self) {

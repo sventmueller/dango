@@ -13,7 +13,7 @@ use super::held::{Held, Kept};
 use super::stopping::notice;
 use crate::backend::{Backend, GRACE};
 use crate::inbox::{Inbound, Inbox};
-use crate::launch::{Launch, LaunchError};
+use crate::launch::{AgentPath, Launch, LaunchError};
 use crate::words;
 
 /// How long the session waits for an ended agent's process: longer than the supervisor takes for all its signals.
@@ -142,8 +142,12 @@ impl Restart {
         Ok(trusted)
     }
 
-    /// The launch of the next agent, which takes up the conversation of `thread` with what the user chose since.
-    pub(super) fn launch(&mut self, thread: &Thread) -> Option<Launch> {
+    /// The launch of the next agent, which takes up the conversation of `thread` with what the user chose since, also
+    /// for Claude's Remote Control in `remote`.
+    pub(super) fn launch(&mut self, thread: &Thread, remote: Option<bool>) -> Option<Launch> {
+        if let Some(AgentPath::Claude { remote_control, .. }) = self.again.as_mut().map(|again| &mut again.path) {
+            *remote_control = remote.or(*remote_control);
+        }
         let mut launch = self.again.as_ref().and_then(Launch::again)?;
         launch.take_up(thread, self.held.settings());
         self.held.go_with(&mut launch);
@@ -208,7 +212,7 @@ impl Launch {
         if let Some(session) = thread.session() {
             // A branch taken at a rewind has an id of its own, and rewinding it again would cut off what came since.
             if self.resume.as_deref() != Some(session)
-                && let crate::AgentPath::Claude { rewind, .. } = &mut self.path
+                && let AgentPath::Claude { rewind, .. } = &mut self.path
             {
                 *rewind = None;
             }
@@ -226,7 +230,7 @@ mod tests {
 
     use super::super::held::tests::select;
     use super::*;
-    use crate::{AgentPath, UserChoices};
+    use crate::UserChoices;
 
     fn thread(session: Option<&str>) -> Thread {
         let mut thread = Thread::new(ThreadId::from("t"), "claude", "/work");
@@ -325,11 +329,24 @@ mod tests {
         assert!(restart.hold_model("big").is_none() && restart.hold_effort("high").is_none());
         restart.lay_down("n".into(), true, None);
         assert!(restart.hold_model("big").is_some() && restart.hold_effort("high").is_some());
-        let launch = restart.launch(&thread(Some("s"))).unwrap();
+        let launch = restart.launch(&thread(Some("s")), None).unwrap();
         assert_eq!(
             (launch.model.as_deref(), launch.effort.as_deref()),
             (Some("big"), Some("high"))
         );
+    }
+
+    #[test]
+    fn remote_control_stays_as_the_user_chose_it_over_every_further_start() {
+        let (mut restart, _) = restart();
+        let mut chosen = |remote| match restart.launch(&thread(None), remote).unwrap().path {
+            AgentPath::Claude { remote_control, .. } => remote_control,
+            _ => panic!("another path"),
+        };
+        assert_eq!(chosen(None), None, "as the settings ask");
+        assert_eq!(chosen(Some(false)), Some(false));
+        assert_eq!(chosen(None), Some(false), "the second agent was not asked to change it");
+        assert_eq!(chosen(Some(true)), Some(true));
     }
 
     #[test]
@@ -340,6 +357,6 @@ mod tests {
         assert!(!restart.is_trusted().unwrap());
         restart.set_trust_gate(Box::new(|| Ok(true)));
         assert!(restart.is_trusted().unwrap());
-        assert!(!restart.launch(&thread(None)).unwrap().trusted);
+        assert!(!restart.launch(&thread(None), None).unwrap().trusted);
     }
 }

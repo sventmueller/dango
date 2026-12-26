@@ -127,3 +127,11 @@ fn git_there_refuses_until_the_user_lets_the_workspace_run_programs_there() {
     copy.mirror.wait();
     assert!(copy.mirror.holds(&copy.root.join("c.txt")), "a change starts a round");
 }
+
+#[test]
+fn a_full_server_is_not_told_as_a_full_volume_of_this_mac() {
+    use ide_core::explain::Explain;
+    let full = super::said(io::Error::new(io::ErrorKind::StorageFull, "No space left on device"));
+    assert_eq!(full.kind(), io::ErrorKind::StorageFull);
+    assert_ne!(full.explain(), io::Error::from(io::ErrorKind::StorageFull).explain());
+}

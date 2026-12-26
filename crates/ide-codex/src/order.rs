@@ -152,76 +152,30 @@ pub fn mcp_servers(
 /// The names of the MCP servers Codex's configuration file under `CODEX_HOME` or `~/.codex` defines; none where there
 /// is no file.
 fn configured_servers(env: &[(String, String)]) -> std::io::Result<Vec<String>> {
-    let var = |name: &str| env.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
-    let home = var("CODEX_HOME")
-        .map(std::path::PathBuf::from)
-        .or_else(|| var("HOME").map(|home| Path::new(&home).join(".codex")));
-    let Some(home) = home else { return Ok(Vec::new()) };
+    let Some(home) = crate::remote::codex_home(env) else {
+        return Ok(Vec::new());
+    };
     match std::fs::read_to_string(home.join("config.toml")) {
-        Ok(text) => Ok(server_names(&text)),
+        Ok(text) => server_names(&text).map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(error),
     }
 }
 
-/// The servers a `config.toml` defines in its `mcp_servers` table, however TOML spells that: `[mcp_servers.<name>]`
-/// headers with or without quotes, spaces and comments, keys of an `[mcp_servers]` table, or dotted keys.
-fn server_names(text: &str) -> Vec<String> {
-    let mut names: Vec<String> = Vec::new();
-    let mut table: Vec<String> = Vec::new();
-    for line in text.lines() {
-        let line = without_comment(line).trim();
-        let path = if let Some(header) = line.strip_prefix('[') {
-            table = key_path(header.trim_start_matches('[').split(']').next().unwrap_or_default());
-            table.clone()
-        } else if let Some((key, _)) = line.split_once('=') {
-            table.iter().cloned().chain(key_path(key)).collect()
-        } else {
-            continue;
-        };
+/// The servers a `config.toml` defines in its `mcp_servers` table, however TOML spells that, sorted.
+fn server_names(text: &str) -> Result<Vec<String>, toml::de::Error> {
+    let config: toml::Table = toml::from_str(text)?;
+    let servers = config.get("mcp_servers").and_then(toml::Value::as_table);
+    let mut names: Vec<String> = servers
+        .into_iter()
+        .flat_map(toml::Table::keys)
         // A name with other characters would not survive the dotted `-c` path that switches it off.
-        if let [first, name, ..] = path.as_slice()
-            && first == "mcp_servers"
-            && !name.is_empty()
-            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-            && !names.contains(name)
-        {
-            names.push(name.clone());
-        }
-    }
-    names
-}
-
-/// `line` up to a `#` outside quotes.
-fn without_comment(line: &str) -> &str {
-    let mut quote = None;
-    for (at, c) in line.char_indices() {
-        match (quote, c) {
-            (None, '#') => return &line[..at],
-            (None, '"' | '\'') => quote = Some(c),
-            (Some(open), c) if c == open => quote = None,
-            _ => {}
-        }
-    }
-    line
-}
-
-/// The parts of a dotted TOML key, without their quotes.
-fn key_path(key: &str) -> Vec<String> {
-    let mut parts = Vec::new();
-    let mut part = String::new();
-    let mut quote = None;
-    for c in key.chars() {
-        match (quote, c) {
-            (Some(open), c) if c == open => quote = None,
-            (Some(_), c) => part.push(c),
-            (None, '"' | '\'') => quote = Some(c),
-            (None, '.') => parts.push(std::mem::take(&mut part).trim().to_string()),
-            (None, c) => part.push(c),
-        }
-    }
-    parts.push(part.trim().to_string());
-    parts
+        .filter(|name| !name.is_empty())
+        .filter(|name| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        .cloned()
+        .collect();
+    names.sort();
+    Ok(names)
 }
 
 #[cfg(test)]
@@ -336,7 +290,6 @@ mod tests {
     #[test]
     fn every_spelling_of_a_server_in_config_toml_is_found() {
         let text = r#"model = "gpt-5.5"
-mcp_servers.inline.command = "a"
 
 [mcp_servers.plain]
 command = "npx"
@@ -364,8 +317,34 @@ command = "e"
 model = "o3"
 "#;
         assert_eq!(
-            server_names(text),
-            ["inline", "plain", "quoted", "spaced", "keyed", "dotted"]
+            server_names(text).unwrap(),
+            ["dotted", "keyed", "plain", "quoted", "spaced"]
+        );
+        let dotted = "mcp_servers.inline.command = \"a\"\n[mcp_servers.plain]\ncommand = \"b\"\n";
+        assert_eq!(server_names(dotted).unwrap(), ["inline", "plain"]);
+        assert_eq!(server_names("model = \"o3\"\n").unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn servers_in_one_inline_table_are_found() {
+        let text = "mcp_servers = { docs = { command = \"x\" }, web = { url = \"https://example.test\" } }\n";
+        assert_eq!(server_names(text).unwrap(), ["docs", "web"]);
+    }
+
+    #[test]
+    fn an_empty_codex_home_counts_as_not_set() {
+        let home = ide_core::testing::scratch("codex-order-home");
+        std::fs::create_dir(home.join(".codex")).unwrap();
+        std::fs::write(home.join(".codex/config.toml"), "[mcp_servers.docs]\ncommand = \"x\"\n").unwrap();
+        let env = [
+            ("CODEX_HOME".to_string(), String::new()),
+            ("HOME".to_string(), home.display().to_string()),
+        ];
+        assert_eq!(configured_servers(&env).unwrap(), ["docs"]);
+        std::fs::write(home.join(".codex/config.toml"), "[mcp_servers.docs").unwrap();
+        assert!(
+            configured_servers(&env).is_err(),
+            "its servers are not known, so the order does not start"
         );
     }
 }

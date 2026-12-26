@@ -6,7 +6,7 @@ use ide_thread::{ModelCost, Tokens, TurnUsage as ThreadTurn, UsagePatch};
 
 use super::State;
 use crate::chat::TurnUsage;
-use crate::prices::PriceTable;
+use crate::prices::{Price, PriceTable};
 use crate::store::Totals;
 
 /// What a turn took: the difference of the totals after it and before it.
@@ -29,13 +29,37 @@ pub(super) fn turn_usage(before: Totals, after: Totals, duration: Duration) -> T
     }
 }
 
-/// Adds what a request used to the thread's totals and its model's.
-pub(crate) fn count(state: &mut State, prices: &PriceTable, usage: &TurnUsage) {
-    let price = prices.price(state.provider.endpoint().kind, &state.model, state.listed_price);
+/// The model a request went to, which the user may change before its tokens are counted.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Served {
+    model: String,
+    listed: Option<Price>,
+}
+
+impl Served {
+    /// The model `state` has chosen now.
+    pub(crate) fn by(state: &State) -> Served {
+        Served {
+            model: state.model.clone(),
+            listed: state.listed_price,
+        }
+    }
+
+    /// The model the provider handed the request to, whose price its list did not come with.
+    pub(crate) fn fallback(model: &str) -> Served {
+        Served {
+            model: model.to_string(),
+            listed: None,
+        }
+    }
+}
+
+/// Adds what a request to `served` used to the thread's totals and that model's.
+pub(crate) fn count(state: &mut State, prices: &PriceTable, served: &Served, usage: &TurnUsage) {
+    let price = prices.price(state.provider.endpoint().kind, &served.model, served.listed);
     let cost = crate::prices::cost(usage, price.as_ref());
-    let model = state.model.clone();
     add(&mut state.totals, usage, cost);
-    add(state.by_model.entry(model).or_default(), usage, cost);
+    add(state.by_model.entry(served.model.clone()).or_default(), usage, cost);
 }
 
 fn add(totals: &mut Totals, usage: &TurnUsage, cost: Option<f64>) {

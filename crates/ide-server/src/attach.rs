@@ -167,28 +167,40 @@ fn copy_down(mut stream: &UnixStream) {
 }
 
 /// Tells the server whenever this program's terminal changes its size, on a thread of its own, while `joined` is.
-fn follow_size(endpoint: Endpoint, id: u64, mut known: (u16, u16), joined: Weak<UnixStream>) {
-    let spawned = std::thread::Builder::new().name("attach-size".into()).spawn(move || {
-        loop {
-            std::thread::sleep(SIZE_CHECK);
-            if joined.strong_count() == 0 {
-                return;
-            }
-            let now = size();
-            if now == known || now == (0, 0) {
-                continue;
-            }
-            known = now;
-            let Ok(client) = crate::Client::connect(&endpoint, ide_wire::ClientKind::Cli, ide_product::VERSION) else {
-                return;
-            };
-            let (columns, rows) = now;
-            let _ = client.call(Call::Resize { id, columns, rows }, Duration::from_secs(2));
-        }
-    });
+fn follow_size(endpoint: Endpoint, id: u64, known: (u16, u16), joined: Weak<UnixStream>) {
+    let is_joined = move || {
+        std::thread::sleep(SIZE_CHECK);
+        joined.strong_count() > 0
+    };
+    let spawned = (std::thread::Builder::new().name("attach-size".into()))
+        .spawn(move || tell_sizes(known, is_joined, size, |now| resized(&endpoint, id, now)));
     if let Err(error) = spawned {
         ide_core::diag::report("server", format!("cannot start the size watch: {error}"));
     }
+}
+
+/// Hands `tell` each size `size` gives that the server does not know yet, `known` at first, while `is_joined`; one that
+/// did not reach the server is told again.
+fn tell_sizes(
+    mut known: (u16, u16),
+    mut is_joined: impl FnMut() -> bool,
+    mut size: impl FnMut() -> (u16, u16),
+    mut tell: impl FnMut((u16, u16)) -> bool,
+) {
+    while is_joined() {
+        let now = size();
+        if now != known && now != (0, 0) && tell(now) {
+            known = now;
+        }
+    }
+}
+
+/// Tells the server that terminal `id` is `columns` by `rows` large; whether it answered, also with a refusal.
+fn resized(endpoint: &Endpoint, id: u64, (columns, rows): (u16, u16)) -> bool {
+    crate::Client::connect(endpoint, ide_wire::ClientKind::Cli, ide_product::VERSION).is_ok_and(|client| {
+        let told = client.call(Call::Resize { id, columns, rows }, Duration::from_secs(2));
+        matches!(told, Ok(_) | Err(crate::CallError::Refused(_)))
+    })
 }
 
 /// This program's terminal size in columns and rows, `(0, 0)` without a terminal.
@@ -286,6 +298,28 @@ mod tests {
         line.join(&next);
         assert_eq!(heard(&server, 10), b"make test\r");
         sent.join().unwrap();
+    }
+
+    #[test]
+    fn a_size_the_server_did_not_take_is_told_again_and_later_ones_too() {
+        let sizes = [(80, 24), (100, 30), (100, 30), (100, 30), (0, 0), (120, 40)];
+        let (mut left, mut now) = (sizes.len(), sizes.into_iter());
+        let is_joined = || {
+            let joined = left > 0;
+            left = left.saturating_sub(1);
+            joined
+        };
+        let mut told = Vec::new();
+        tell_sizes(
+            (80, 24),
+            is_joined,
+            || now.next().unwrap(),
+            |size| {
+                told.push(size);
+                told.len() > 1
+            },
+        );
+        assert_eq!(told, [(100, 30), (100, 30), (120, 40)]);
     }
 
     #[test]

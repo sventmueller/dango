@@ -229,11 +229,14 @@ impl Breakpoints {
         }
         // An insertion at the very start of a line pushes that line down with it.
         let pushes_start = change.start.utf16 == 0 && old_end == start && change.text.ends_with('\n');
+        // An edit of whole lines ends at the start of the line behind them, which stays as it is.
+        let keeps_end = change.old_end.utf16 == 0 && change.new_end.utf16 == 0;
         self.checks.retain(|c| c.path != path);
         let mut moved = false;
         for breakpoint in self.list.iter_mut().filter(|b| b.path == path) {
             let line = breakpoint.line;
-            let new = if line > old_end || (line == start && pushes_start) {
+            let follows = line > old_end || (line == old_end && keeps_end) || (line == start && pushes_start);
+            let new = if follows {
                 line - old_end + new_end
             } else if line > start {
                 line.min(new_end)
@@ -438,5 +441,13 @@ mod tests {
         assert_eq!(breakpoints.all().len(), 1);
         breakpoints.clear(None);
         assert!(breakpoints.is_empty());
+    }
+
+    #[test]
+    fn a_breakpoint_below_lines_replaced_by_more_of_them_stays_on_its_line() {
+        let text = "a\nb\nc\nd\ne\n";
+        let mut breakpoints = Breakpoints::new(vec![Breakpoint::new(FILE, 3)], true);
+        assert!(breakpoints.shift(&path(), &change(text, 2, 4, "x\ny\nz\n")));
+        assert_eq!(lines(&breakpoints), [4], "d is line 4 now");
     }
 }

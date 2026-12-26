@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Csatlakoztassa a szervert a böngészőben, majd kattintson itt az „Újracsatlakozás” gombra.";
 "Weitere anzeigen ({})" = "Továbbiak megjelenítése ({})";
 "„{}“ liegt in der Zwischenablage." = "A „{}” a vágólapon van.";
+"„{}“ ließ sich nicht anlegen: {}" = "A(z) „{}” nem hozható létre: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "A parancsból hiányzik a záró idézőjel.";

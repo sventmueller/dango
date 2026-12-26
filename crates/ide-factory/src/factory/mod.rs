@@ -29,7 +29,7 @@ pub use supply::Supply;
 use ledger::{Ledger, Pace};
 
 use crate::effect::{AppEffect, Effect};
-use crate::event::{Event, Phase};
+use crate::event::{Action, Event, Phase};
 use crate::ids::OrderId;
 use crate::input::{Input, InputKind};
 use crate::log::LogEntry;
@@ -300,6 +300,11 @@ impl Factory {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
+        // The work may be in the target already; a take-over that ends without it checks the evidence again.
+        let taking_over = |a: &Action| matches!(a, Action::TakeOver { .. });
+        if order.work().open_ops().values().any(taking_over) {
+            return;
+        }
         let holds = order.review().evidence().is_some_and(|e| e.invalid().is_none());
         let back = matches!(order.condition(), Condition::Waiting(WaitReason::Acceptance))
             || (order.station() == Station::TakeOver && *order.condition() == Condition::Running);

@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Anslut servern i webbläsaren och klicka sedan på ”Anslut igen” här.";
 "Weitere anzeigen ({})" = "Visa fler ({})";
 "„{}“ liegt in der Zwischenablage." = "”{}” finns i urklipp.";
+"„{}“ ließ sich nicht anlegen: {}" = "”{}” kunde inte skapas: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Kommandot saknar ett avslutande citattecken.";

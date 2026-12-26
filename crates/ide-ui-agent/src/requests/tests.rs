@@ -85,3 +85,17 @@ fn an_answer_the_agent_did_not_take_leaves_the_request_waiting() {
         Err(Refused::Failed)
     );
 }
+
+#[test]
+fn ticks_changed_after_an_incomplete_try_are_the_ones_sent() {
+    let mut chosen = std::collections::HashMap::from([((7, 0), "One".to_string())]);
+    let ticked = |tick: &'static str| move |n: u8| if n == 1 { tick.to_string() } else { String::new() };
+    let first = super::answers_now(3, 7, &chosen, ticked("A"));
+    assert_eq!(first, None, "the third question has no answer yet");
+    chosen.insert((7, 2), "Three".to_string());
+    let sent = super::answers_now(3, 7, &chosen, ticked("B"));
+    assert_eq!(
+        sent,
+        Some(vec!["One".to_string(), "B".to_string(), "Three".to_string()])
+    );
+}

@@ -32,7 +32,8 @@ pub(crate) struct LogIvars {
     pub(crate) handle: Handle<Weak<LogTab>>,
     pub(crate) window: WorkspaceId,
     pub(crate) window_root: PathBuf,
-    pub(crate) client: Client,
+    /// The client the panel read with last, whose token may be a new one since the tab opened.
+    pub(crate) client: RefCell<Client>,
     pub(crate) job: RefCell<Job>,
     run: String,
     /// Hands the failing part of a job's log to an agent.
@@ -99,7 +100,7 @@ impl LogTab {
             handle,
             window: window.id(),
             window_root,
-            client,
+            client: RefCell::new(client),
             job: RefCell::new(job),
             run,
             to_agent,

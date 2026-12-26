@@ -27,7 +27,10 @@ impl OutboxFile {
     }
 
     fn draft(tab: &AgentTab) -> Draft {
-        Draft::new(tab.views.composer().text(), tab.views.composer().field.attachments())
+        let composer = tab.views.composer();
+        let state = tab.state.borrow();
+        let (text, attachments) = (state.arriving).before(composer.text(), composer.field.attachments());
+        Draft::new(text, attachments)
     }
 
     /// Writes the outbox when its prompts changed since the last write; the draft goes along.

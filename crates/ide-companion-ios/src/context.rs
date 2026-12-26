@@ -11,7 +11,7 @@ use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_ui_kit::{UIApplication, UIDevice, UIResponder};
 
-use crate::clock::local;
+use crate::clock::now;
 use crate::outbox::Store;
 use crate::push_wait::PushWait;
 use crate::reach::Reach;
@@ -85,7 +85,7 @@ pub(crate) fn with_outbox<T>(mtm: MainThreadMarker, f: impl FnOnce(&Store) -> T)
 
 /// Whether the product answers on the Mac of `prefix`, as [`Reach::answers`] tells it.
 pub(crate) fn reachable(mtm: MainThreadMarker, prefix: &str) -> Option<(bool, Option<f64>)> {
-    with_reach(mtm, |reach| reach.answers(prefix, local())).flatten()
+    with_reach(mtm, |reach| reach.answers(prefix, now())).flatten()
 }
 
 /// The background push being handled, which the read or write about to start keeps from reporting done; `None`

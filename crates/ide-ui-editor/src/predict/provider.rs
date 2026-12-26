@@ -206,6 +206,13 @@ pub fn wake(cx: &State, root: &Path) {
     }
 }
 
+/// Starts Copilot for `root` anew after it failed or its server gave up.
+pub fn restart(cx: &State, root: &Path) {
+    drop(cx.predictions().forget_copilot(root));
+    wake(cx, root);
+    super::follow_settings(cx);
+}
+
 /// Keeps the user's consent for the provider the settings name.
 pub fn consent(cx: &State) {
     let Some(id) = cx.predictions().chosen().consent_id() else {
@@ -320,6 +327,18 @@ mod tests {
             assert_eq!(predictions.copilot_answer(root).map(Result::err), Some(Some(blocked)));
             assert_eq!(predictions.copilot_state(root), state);
         }
+    }
+
+    #[test]
+    fn a_failed_copilot_is_forgotten_with_its_account_to_start_anew() {
+        let predictions = Predictions::default();
+        let root = Path::new("/project");
+        predictions.insert_slot(root, Slot::Failed("no node".into()));
+        let down = Account::Unavailable("down".into());
+        predictions.accounts.borrow_mut().insert(root.to_path_buf(), down);
+        assert!(predictions.forget_copilot(root).is_some());
+        assert_eq!(predictions.copilot_state(root), CopilotState::NotStarted);
+        assert!(predictions.accounts.borrow().is_empty());
     }
 
     #[test]

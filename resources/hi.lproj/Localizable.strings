@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "वर्कट्री का फ़ोल्डर डिलीट हो जाएगा, उसमें थ्रेड का बिना कमिट किया गया सब कुछ भी। इसे पहले जैसा नहीं किया जा सकता।";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "थ्रेड रिपॉज़िटरी की अपनी कॉपी में अपनी अलग ब्रांच पर काम करता है। जब तक आप Git पैनल में उसके बदलाव शामिल नहीं करते, आपका वर्किंग ट्री अछूता रहता है।";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "थ्रेड “{}” अभी खुला है। उसका वर्कट्री हटने से पहले उसका टैब बंद करें।";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "वर्कट्री अपनी ब्रांच “{}” पर नहीं है। पहले वहाँ इस ब्रांच पर जाएँ।";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "{} का काम {} में आएगा। थ्रेड ने जो कमिट नहीं किया, उसे ऐप पहले उसकी ब्रांच पर कमिट करता है। इसके बाद आप कॉन्फ़्लिक्ट किसी भी मर्ज की तरह हल करते हैं।";
 "Ein Worktree braucht einen ersten Commit." = "वर्कट्री के लिए पहला कमिट ज़रूरी है।";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "वर्कट्री “{}” में कॉन्फ़्लिक्ट अभी बाकी हैं। पहले उन्हें वहीं हल करें।";
 "Entfernen" = "हटाएँ";
 "Entfernen …" = "हटाएँ…";
 "In eigenem Worktree" = "अलग वर्कट्री में";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "इसके बाद आपने {} फ़ाइलें खुद बदली हैं। उन्हें रखने या ओवरराइट करने के लिए Mac पर लौटें।";
 "Erfolgreich" = "सफल";
 "Fehlgeschlagene Jobs wiederholen" = "विफल जॉब दोबारा चलाएँ";
-"Frühere Zeilen sind ausgelassen." = "पिछली पंक्तियाँ छोड़ दी गई हैं।";
+"Ein Teil der Zeilen ist ausgelassen." = "कुछ पंक्तियाँ छोड़ दी गई हैं।";
 "Für diesen Branch gibt es keine CI-Läufe." = "इस ब्रांच के लिए कोई CI रन नहीं है।";
 "Für diesen Branch lief noch keine CI." = "इस ब्रांच पर अभी तक CI नहीं चला।";
 "Gelöscht" = "डिलीट किया गया";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "इस iPhone पर भेजे जाने की प्रतीक्षा कर रहे प्रॉम्प्ट अब पढ़े नहीं जा सके। अपने थ्रेड देखें और ज़रूरत हो तो उन्हें फिर से भेजें।";
 "Kopplungen nicht lesbar" = "पेयरिंग पढ़ी नहीं जा सकतीं";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "सहेजी गई पेयरिंग क्षतिग्रस्त थीं और पढ़ी नहीं जा सकीं। जो सर्वर यहाँ नहीं दिख रहा है, उसे दोबारा पेयर करना होगा।";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "सर्वर पर अब कोई खाली जगह नहीं है; बदलाव यहाँ बिना सहेजे रहते हैं।";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "पोर्ट 1 से 65535 तक की संख्या है। खाली छोड़ने पर ssh का पोर्ट लागू होता है।";
+"Port ungültig" = "पोर्ट अमान्य";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "हंक त्यागा नहीं गया क्योंकि इस बीच फ़ाइल बदल गई है।";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "ऑपरेशन अब पहले जैसा नहीं चल रहा है; कुछ भी रद्द नहीं किया गया।";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "कमांड में समापन उद्धरण चिह्न नहीं है।";
+"„{}“ ließ sich nicht anlegen: {}" = "“{}” नहीं बनाया जा सका: {}";

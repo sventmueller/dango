@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "De map van de worktree wordt verwijderd, met alles wat de thread er niet in heeft gecommit. Dit kan niet ongedaan worden gemaakt.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "De thread werkt op een eigen branch in een eigen kopie van de repository. Je werkkopie blijft onaangeroerd tot je de wijzigingen overneemt in het Git-paneel.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "De thread '{}' is nog open. Sluit het tabblad voordat de worktree verdwijnt.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "De worktree staat niet op zijn branch '{}'. Schakel daar eerst over naar deze branch.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "Het werk van {} komt in {}. Wat de thread niet heeft gecommit, commit de app eerst op zijn branch. Conflicten los je daarna op zoals bij elke samenvoeging.";
 "Ein Worktree braucht einen ersten Commit." = "Een worktree heeft een eerste commit nodig.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "In de worktree '{}' zijn nog conflicten open. Los ze eerst daar op.";
 "Entfernen" = "Verwijder";
 "Entfernen …" = "Verwijder…";
 "In eigenem Worktree" = "In eigen worktree";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Je hebt sindsdien {} bestanden zelf gewijzigd. Zet terug op de Mac om ze te behouden of te overschrijven.";
 "Erfolgreich" = "Geslaagd";
 "Fehlgeschlagene Jobs wiederholen" = "Mislukte jobs opnieuw uitvoeren";
-"Frühere Zeilen sind ausgelassen." = "Eerdere regels zijn weggelaten.";
+"Ein Teil der Zeilen ist ausgelassen." = "Sommige regels zijn weggelaten.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Voor deze branch zijn er geen CI-runs.";
 "Für diesen Branch lief noch keine CI." = "Voor deze branch is nog geen CI gedraaid.";
 "Gelöscht" = "Verwijderd";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Prompts die op deze iPhone nog wachtten om verstuurd te worden, konden niet meer worden gelezen. Controleer je threads en verstuur ze zo nodig opnieuw.";
 "Kopplungen nicht lesbar" = "Koppelingen niet leesbaar";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "De bewaarde koppelingen waren beschadigd en konden niet worden gelezen. Een server die hier ontbreekt, moet opnieuw worden gekoppeld.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Er is geen vrije ruimte meer op de server; de wijzigingen blijven hier onbewaard.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Een poort is een getal van 1 tot en met 65535. Als het veld leeg is, geldt die van ssh.";
+"Port ungültig" = "Ongeldige poort";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "De hunk is niet weggegooid omdat het bestand intussen is gewijzigd.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "De bewerking is niet meer zo bezig als eerst; er is niets afgebroken.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "In de opdracht ontbreekt een sluitend aanhalingsteken.";
+"„{}“ ließ sich nicht anlegen: {}" = "'{}' kon niet worden aangemaakt: {}";

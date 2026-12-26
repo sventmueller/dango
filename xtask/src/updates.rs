@@ -36,6 +36,9 @@ const DRY_RUN_RELEASES: &str = "https://example.invalid/releases";
 /// The feed's file name among a release's files.
 pub(crate) const FEED: &str = "appcast.xml";
 
+/// In `dist/`: the feed of the last release that was published, which the notes of the next one must differ from.
+pub(crate) const PUBLISHED_FEED: &str = "published-appcast.xml";
+
 pub(crate) fn releases(dry_run: bool) -> Result<&'static str, String> {
     match (RELEASES.is_empty(), dry_run) {
         (false, _) => Ok(RELEASES),

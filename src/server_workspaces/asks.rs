@@ -45,6 +45,9 @@ pub(crate) fn ask_on(
     then: impl FnOnce(&Rc<AppContext>, Result<Reply, Failure>) + 'static,
 ) {
     let id = cx.server_asks().wait(Box::new(then));
+    if server.is_none() {
+        crate::server_link::needed(cx);
+    }
     send(cx.back(), server, id, call, Instant::now() + WAIT);
 }
 

@@ -569,3 +569,11 @@ fn the_output_of_go_and_nextest_reads_as_text_without_their_json_events() {
         "        PASS [   0.007s] (1/2) sample tests::adds\n"
     );
 }
+
+#[test]
+fn a_test_that_should_panic_is_reported_under_its_listed_name() {
+    let output = "     Running unittests src/lib.rs (target/debug/deps/sample-2269f62bb3dee741)\n\
+                  test tests::it_panics - should panic ... ok\n";
+    let reports = Tool::Cargo.reports(&sample("rust"), output);
+    assert_eq!(state(&reports, "tests::it_panics"), State::Passed, "{reports:#?}");
+}

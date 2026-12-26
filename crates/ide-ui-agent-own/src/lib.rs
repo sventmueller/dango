@@ -25,7 +25,7 @@ use splat_i18n::t;
 mod buffers;
 pub mod host;
 
-pub use buffers::EditorBuffers;
+pub use buffers::{EditorBuffers, holds};
 pub use host::{OwnAgentHost, install};
 
 pub use ide_agent::words::load_error;

@@ -4,20 +4,43 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use ide_agent_core::{Acceptance, Prompts};
-use ide_thread::{Thread, Update, UserMessage};
+use ide_thread::{Lane, Thread, Update, UserMessage};
 
+use crate::mapping::Mapper;
 use crate::protocol::Message;
 
-use super::{Capabilities, Launch, RemoteControl, SessionError, State, mapper_for};
+use super::{Capabilities, Launch, RemoteControl, SessionError, State};
+
+/// The mapper for a session `launch` starts, which goes on with the conversation of `thread` where it resumes one.
+fn mapper_for(launch: &Launch, thread: &Thread) -> Mapper {
+    let mut mapper = Mapper::new();
+    if launch.resume.is_some() {
+        mapper.resuming(chain_of(thread, launch.resume_at.as_deref()));
+    }
+    mapper
+}
+
+/// The frames of `thread`'s main conversation, up to `last` where the session resumes there.
+fn chain_of(thread: &Thread, last: Option<&str>) -> Vec<String> {
+    let mut chain: Vec<String> = (thread.entries(&Lane::Main).iter())
+        .filter_map(|entry| entry.uuid.clone())
+        .collect();
+    if let Some(last) = last {
+        chain.truncate(chain.iter().rposition(|frame| frame == last).unwrap_or(0));
+        chain.push(last.to_owned());
+    }
+    chain
+}
 
 impl State {
     pub(super) fn new(launch: &Launch, thread: Thread) -> Self {
         Self {
-            mapper: mapper_for(launch),
+            mapper: mapper_for(launch, &thread),
             thread: Arc::new(thread),
             capabilities: Capabilities::default(),
             context_refused: false,
             remote: RemoteControl::Unavailable,
+            remote_chosen: None,
             remote_epoch: None,
             remote_url: None,
             remote_asked: 0,

@@ -206,7 +206,7 @@ impl Client {
 }
 
 /// The first of `candidates` whose API knows the project, for a GitLab instance whose prefix the remote does not tell;
-/// a single candidate is taken as it is.
+/// a single candidate is taken as it is. Where none does and one could not be reached, that is the answer.
 pub fn locate(candidates: &[Forge], token: Option<&str>, transport: Arc<dyn Transport>) -> Result<Forge> {
     let [first, ..] = candidates else {
         return Err(Error::NotFound {
@@ -216,16 +216,18 @@ pub fn locate(candidates: &[Forge], token: Option<&str>, transport: Arc<dyn Tran
     if candidates.len() == 1 || first.kind != Kind::GitLab {
         return Ok(first.clone());
     }
+    let mut lost = None;
     for forge in candidates {
         let client = Client::new(forge.clone(), token.map(str::to_string), transport.clone());
         match client.get(&gitlab::project_url(&client), "project") {
             Ok(_) => return Ok(forge.clone()),
-            Err(Error::NotFound { .. } | Error::Network(_) | Error::Decode(_)) => {}
+            Err(Error::NotFound { .. } | Error::Decode(_)) => {}
+            Err(error @ Error::Network(_)) => lost = lost.or(Some(error)),
             Err(Error::Http { status, .. }) if status < 500 => {}
             Err(other) => return Err(other),
         }
     }
-    Err(Error::NotFound { what: "project".into() })
+    Err(lost.unwrap_or_else(|| Error::NotFound { what: "project".into() }))
 }
 
 /// Whether a job in `state` has not started, so it has no log.

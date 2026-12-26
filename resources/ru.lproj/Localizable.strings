@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "Папка worktree будет удалена вместе со всем, что чат в ней не закоммитил. Это действие нельзя отменить.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "Чат работает в собственной ветке в отдельной копии репозитория. Ваша рабочая копия остается нетронутой, пока Вы не перенесете его изменения на панели Git.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "Чат «{}» еще открыт. Закройте его вкладку, прежде чем удалять worktree.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "Worktree находится не на своей ветке «{}». Сначала переключитесь там на эту ветку.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "Работа из {} переносится в {}. То, что чат не закоммитил, приложение сначала закоммитит в его ветке. Конфликты Вы затем разрешаете, как при любом слиянии.";
 "Ein Worktree braucht einen ersten Commit." = "Для worktree нужен первый коммит.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "В worktree «{}» еще есть неразрешенные конфликты. Сначала разрешите их там.";
 "Entfernen" = "Удалить";
 "Entfernen …" = "Удалить…";
 "In eigenem Worktree" = "В собственном worktree";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "С тех пор Вы сами изменили файлов: {}. Вернитесь на Mac, чтобы сохранить или перезаписать их.";
 "Erfolgreich" = "Успешно";
 "Fehlgeschlagene Jobs wiederholen" = "Повторить неудавшиеся задания";
-"Frühere Zeilen sind ausgelassen." = "Более ранние строки опущены.";
+"Ein Teil der Zeilen ist ausgelassen." = "Часть строк опущена.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Для этой ветки нет запусков CI.";
 "Für diesen Branch lief noch keine CI." = "Для этой ветки CI еще не запускался.";
 "Gelöscht" = "Удалено";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Промпты, которые еще ожидали отправки на этом iPhone, больше не удалось прочитать. Проверьте свои чаты и при необходимости отправьте их снова.";
 "Kopplungen nicht lesbar" = "Не удается прочитать пары";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Сохраненные пары были повреждены, и прочитать их не удалось. С сервером, которого здесь нет, нужно снова создать пару.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "На сервере больше нет свободного места; изменения остаются здесь несохраненными.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Порт — это число от 1 до 65535. Если поле пустое, действует порт ssh.";
+"Port ungültig" = "Недопустимый порт";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Фрагмент не был отброшен, потому что файл за это время изменился.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Операция уже не выполняется в прежнем виде; ничего не прервано.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "В команде не хватает закрывающей кавычки.";
+"„{}“ ließ sich nicht anlegen: {}" = "Не удалось создать «{}»: {}";

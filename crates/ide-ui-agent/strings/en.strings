@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Connect the server in the browser, then click “Reconnect” here.";
 "Weitere anzeigen ({})" = "Show More ({})";
 "„{}“ liegt in der Zwischenablage." = "“{}” is on the clipboard.";
+"„{}“ ließ sich nicht anlegen: {}" = "“{}” could not be created: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "The command is missing a closing quotation mark.";

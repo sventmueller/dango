@@ -69,7 +69,7 @@ impl EditorTextView {
     }
 
     /// Hands `undo:` or `redo:` to the window, which undoes as it would without this view in the way; what was typed at
-    /// several carets must be a closed step by then, as the undo manager throws while a group of the top level is open.
+    /// several carets or in Vim's Insert mode must be a closed step by then, as the undo manager throws while a group of the top level is open.
     pub(crate) fn window_undo(&self, action: Sel, sender: Option<&objc2::runtime::AnyObject>) {
         let Some(window) = self.window() else { return };
         // SAFETY: NSWindow answers both actions, which return nothing, with the sender as their one argument.

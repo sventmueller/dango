@@ -76,6 +76,9 @@ pub fn route(state: &State) -> Route {
     if state.source().driven().is_some() {
         return Route::Deliver;
     }
+    if state.is_reverting() {
+        return Route::Queue;
+    }
     let source = state.source();
     let joins = source.is_live() && source.handle().is_some_and(|handle| handle.kind().traits().joins_turn);
     if reaches_turn(state.status(), state.is_sending(), joins, !state.queue().is_empty()) {

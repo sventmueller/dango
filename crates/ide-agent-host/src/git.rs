@@ -213,15 +213,17 @@ pub fn commit(repo: &Repository, message: &str, head: &str, here: Here) -> Resul
         return Err(Explained(here.staged_already().to_owned()));
     }
     repo.stage_all().map_err(|e| Explained::of(&e))?;
-    if let Err(why) = checked(repo, here) {
-        if let Err(error) = repo.unstage_all() {
-            ide_core::diag::report("unstaging what the iPhone's refused commit had staged", error);
-        }
-        return Err(why);
+    let committed = checked(repo, here).and_then(|()| {
+        repo.commit(message, ide_git::CommitOptions::default())
+            .map(drop)
+            .map_err(|e| Explained::of(&e))
+    });
+    if committed.is_err()
+        && let Err(error) = repo.unstage_all()
+    {
+        ide_core::diag::report("unstaging what the iPhone's refused commit had staged", error);
     }
-    repo.commit(message, ide_git::CommitOptions::default())
-        .map(drop)
-        .map_err(|e| Explained::of(&e))
+    committed
 }
 
 /// Goes on when the secrets check of what `repo` stages found nothing; without gitleaks, or built without the check,

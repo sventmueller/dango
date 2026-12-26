@@ -53,9 +53,10 @@ fn a_scan_that_cannot_read_the_changes_is_neither_clean_nor_without_gitleaks() {
         head: at(&repos),
     };
     assert!(scan(&repos, &tree.path, &since_unknown, &rules).is_err());
-    assert!(scan(&repos, &root.join("gone"), &ScanRange::Pending, &rules).is_err());
+    let pending = ScanRange::Pending { head: at(&repos) };
+    assert!(scan(&repos, &root.join("gone"), &pending, &rules).is_err());
     break_index(&repos, &tree.path);
-    assert!(scan(&repos, &tree.path, &ScanRange::Pending, &rules).is_err());
+    assert!(scan(&repos, &tree.path, &pending, &rules).is_err());
 }
 
 #[test]

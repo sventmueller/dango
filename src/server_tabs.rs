@@ -31,7 +31,7 @@ use ide_ui_common::reading::Ended;
 
 pub(crate) use closes::{closing, keep_before};
 pub(crate) use terminals::{start as start_terminal, trust_changed};
-pub(crate) use there::{began_there, follow_there, listed_there, tab_start_there};
+pub(crate) use there::{began_there, follow_there, follows_there, listed_there, tab_start_there};
 
 /// How long the server may take to list, name, order, register or close tabs.
 const ASK: Duration = Duration::from_secs(5);

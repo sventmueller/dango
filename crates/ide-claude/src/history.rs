@@ -341,7 +341,7 @@ fn between<'a>(text: &'a str, open: &str, close: &str) -> Option<&'a str> {
 
 /// `thread` with the main conversation of the transcript at `path`, to show before resuming the session; a record
 /// without its time gets the one before it, the first the transcript's. Records that cannot be read are left out and
-/// reported.
+/// reported. What the transcript leaves running or waiting ended with its last record.
 pub fn rebuild(mut thread: Thread, path: &Path) -> io::Result<Thread> {
     let mut at = std::fs::metadata(path)?.modified()?;
     let mut mapper = Mapper::for_history();
@@ -352,7 +352,8 @@ pub fn rebuild(mut thread: Thread, path: &Path) -> io::Result<Thread> {
     if unreadable > 0 {
         report(READING, format!("{}: {unreadable} records left out", path.display()));
     }
-    thread.apply(ide_thread::Update::WithdrawPreviews { lane: None });
+    let left = thread.unfinished(at);
+    thread.apply_all(left);
     Ok(thread)
 }
 
@@ -717,5 +718,27 @@ mod tests {
             Some("Why is the list off?")
         );
         assert_eq!(session(None, None).heading(), None);
+    }
+
+    #[test]
+    fn what_the_transcript_leaves_running_has_ended_once_rebuilt() {
+        let folder = scratch("left-running");
+        let path = folder.join("s8.jsonl");
+        let transcript = [
+            r#"{"type":"assistant","uuid":"a1","message":{"id":"m1","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu_bg","name":"Agent","input":{"description":"review code","subagent_type":"general-purpose","prompt":"Review","run_in_background":true}}]}}"#,
+            r#"{"type":"user","uuid":"u1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_bg","content":"Async agent launched successfully."}]},"toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"agent7"}}"#,
+            r#"{"type":"assistant","uuid":"a2","message":{"id":"m2","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu_sh","name":"Bash","input":{"command":"sleep 60"}}]}}"#,
+        ];
+        std::fs::write(&path, transcript.join("\n")).unwrap();
+        let thread = rebuild(Thread::new(ide_thread::ThreadId::from("t"), "claude", &folder), &path).unwrap();
+        let agent = thread.subagent("toolu_bg").expect("the call starts a subagent");
+        assert_eq!(agent.status, ide_thread::TaskStatus::Stopped);
+        let call = thread.entry_by_key("toolu_sh").expect("the command is shown");
+        assert!(
+            matches!(&call.kind, ide_thread::EntryKind::ToolCall(c) if c.status == ide_thread::ToolStatus::Failed),
+            "{:?}",
+            call.kind
+        );
+        assert!(!thread.busy());
     }
 }

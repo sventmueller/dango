@@ -7,7 +7,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ide_product::TEAM_ID;
 
+use super::source::{RELEASED, Source};
 use super::{PACKAGE, assemble, cargo, dir, entitlements_plist};
+use crate::git::Git;
 use crate::*;
 
 const TARGET: &str = "aarch64-apple-ios";
@@ -22,8 +24,13 @@ const ISSUER_ID: &str = "APP_STORE_CONNECT_ISSUER_ID";
 
 /// Builds, signs and uploads the app; App Store Connect hands it to TestFlight once it processed it.
 pub(super) fn upload(sh: &mut dyn Shell, target: &Path) -> Result<(), String> {
-    upload_with(sh, target, api_key(), &build_number())?;
-    crate::phone_first::uploaded(sh, &root(), &root().join("dist"))
+    let git = Git::at(&root());
+    let released = std::env::var(RELEASED).ok();
+    let source = Source::of(sh, &git, released.as_deref())?;
+    upload_with(sh, target, api_key(), &build_number(), &mut |sh| {
+        source.unchanged(sh, &git)
+    })?;
+    crate::phone_first::uploaded(&root().join("dist"), &source.messages)
 }
 
 /// The id of this Mac's App Store Connect API key and its issuer.
@@ -33,12 +40,13 @@ pub(crate) fn api_key() -> Option<(String, String)> {
     home.and_then(|home| credentials(&home, named))
 }
 
-/// `upload` signed in with `credentials`, the key id and issuer, as `build`.
+/// `upload` signed in with `credentials`, the key id and issuer, as `build`, once `check` let the finished app pass.
 fn upload_with(
     sh: &mut dyn Shell,
     target: &Path,
     credentials: Option<(String, String)>,
     build: &str,
+    check: &mut dyn FnMut(&mut dyn Shell) -> Result<(), String>,
 ) -> Result<(), String> {
     let (key, issuer) = credentials.ok_or_else(missing_key)?;
     let profile = root().join(PROFILE);
@@ -55,6 +63,7 @@ fn upload_with(
         "codesigning",
     ]))?)?;
     let ipa = package(sh, target, &profile, &identity, build)?;
+    check(sh)?;
     sh.run(
         Command::new("xcrun")
             .args(["altool", "--upload-app", "--type", "ios", "--file"])
@@ -319,7 +328,7 @@ mod tests {
         std::fs::create_dir_all(&stale).unwrap();
         let mut sh = store(&target, DISTRIBUTION.replace("TEAM", TEAM_ID));
         let credentials = Some(("KEY".into(), "ISSUER".into()));
-        upload_with(&mut sh, &target, credentials, "29999999").unwrap();
+        upload_with(&mut sh, &target, credentials, "29999999", &mut |_| Ok(())).unwrap();
         assert!(!stale.exists(), "the staging folder starts empty");
         let dir = target.join("companion");
         let app = dir.join(format!("{}.app", ide_product::NAME));
@@ -379,13 +388,27 @@ mod tests {
     fn the_upload_needs_a_key_and_the_teams_distribution_identity() {
         let target = scratch("companion-testflight-missing");
         let mut sh = store(&target, DISTRIBUTION.replace("TEAM", TEAM_ID));
-        let error = upload_with(&mut sh, &target, None, "1").unwrap_err();
+        let error = upload_with(&mut sh, &target, None, "1", &mut |_| Ok(())).unwrap_err();
         assert_eq!(error, missing_key());
         assert!(sh.commands.is_empty());
         let mut sh = store(&target, DISTRIBUTION.repeat(2).replace("TEAM", TEAM_ID));
-        let error = upload_with(&mut sh, &target, Some(("K".into(), "I".into())), "1").unwrap_err();
+        let error = upload_with(&mut sh, &target, Some(("K".into(), "I".into())), "1", &mut |_| Ok(())).unwrap_err();
         assert!(error.starts_with("several \"Apple Distribution"), "{error}");
         assert_eq!(sh.commands, ["security find-identity -v -p codesigning"]);
+    }
+
+    #[test]
+    fn an_app_whose_source_changed_meanwhile_is_not_uploaded() {
+        let target = scratch("companion-testflight-changed");
+        let mut sh = store(&target, DISTRIBUTION.replace("TEAM", TEAM_ID));
+        let credentials = Some(("K".into(), "I".into()));
+        let error = upload_with(&mut sh, &target, credentials, "1", &mut |_| Err("changed".into())).unwrap_err();
+        assert_eq!(error, "changed");
+        assert!(
+            sh.of("ditto").len() == 2 && sh.of("xcrun altool").is_empty(),
+            "{:?}",
+            sh.commands
+        );
     }
 
     #[test]
@@ -400,7 +423,7 @@ mod tests {
                 _ => (0, "odd\n".into()),
             })
         });
-        let error = upload_with(&mut sh, &target, Some(("K".into(), "I".into())), "1").unwrap_err();
+        let error = upload_with(&mut sh, &target, Some(("K".into(), "I".into())), "1", &mut |_| Ok(())).unwrap_err();
         assert_eq!(error, "xcodebuild -version: odd\n");
         assert!(sh.of("codesign").is_empty());
     }

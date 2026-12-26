@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "此檔案是新建的空檔案。";
 "Die gelöschte Datei war leer." = "已刪除的檔案是空的。";
 "Das Modell hat die Anfrage abgelehnt." = "模型拒絕了要求。";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "未捨棄該變更區塊，因為檔案在此期間已變更。";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "操作已不是先前的狀態；未中止任何內容。";

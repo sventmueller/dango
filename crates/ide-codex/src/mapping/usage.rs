@@ -11,7 +11,7 @@ use ide_thread::{RateLimit, TokenReport, Tokens, TurnUsage, Update, UsagePatch};
 use serde_json::Value;
 
 use crate::capabilities::Capabilities;
-use crate::protocol::{RateLimitSnapshot, TokenUsageBreakdown, TokenUsageNotification};
+use crate::protocol::{RateLimitSnapshot, RateLimitWindow, TokenUsageBreakdown, TokenUsageNotification};
 
 /// The session's totals as the thread model counts them.
 fn totals(breakdown: &TokenUsageBreakdown) -> Tokens {
@@ -118,7 +118,15 @@ fn window_name(minutes: Option<u64>, fallback: &str) -> String {
 
 /// The windows of `snapshot`; a notice when one is close to or at its limit.
 pub(crate) fn snapshot(snapshot: &RateLimitSnapshot, at: SystemTime) -> Vec<Update> {
-    let reached = snapshot.rate_limit_reached_type.is_some();
+    // The server says that a limit is reached but not whose, so a full window tells.
+    let is_full = |window: &Option<RateLimitWindow>| {
+        window
+            .as_ref()
+            .and_then(|w| w.used_percent)
+            .is_some_and(|used| used >= 100)
+    };
+    let reached =
+        snapshot.rate_limit_reached_type.is_some() && !is_full(&snapshot.primary) && !is_full(&snapshot.secondary);
     let mut out = Vec::new();
     for (slot, window) in [("primary", &snapshot.primary), ("secondary", &snapshot.secondary)] {
         let Some(window) = window else {
@@ -213,5 +221,23 @@ mod tests {
             UNIX_EPOCH,
         );
         assert!(matches!(&updates[0], Update::RateLimit(l) if l.resets_at.is_none()));
+    }
+
+    #[test]
+    fn a_full_week_does_not_reject_the_five_hours() {
+        let updates = rate_limits(
+            &json!({"primary": {"usedPercent": 10, "windowDurationMins": 300},
+                "secondary": {"usedPercent": 100, "windowDurationMins": 10080},
+                "rateLimitReachedType": "rate_limit_reached"}),
+            UNIX_EPOCH,
+        );
+        let status = |window: &str| {
+            updates.iter().find_map(|u| match u {
+                Update::RateLimit(l) if l.window == window => Some(l.status.clone()),
+                _ => None,
+            })
+        };
+        assert_eq!(status("five_hour"), Some(LimitStatus::Allowed));
+        assert_eq!(status("seven_day"), Some(LimitStatus::Rejected));
     }
 }

@@ -1,5 +1,6 @@
 //! What the user answers in an agent tab's cards: permissions and their rules, questions, plans, and the background tasks a turn started.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use ide_core::explain::Explained;
@@ -236,7 +237,7 @@ impl RequestCard<'_> {
             .inputs()
             .borrow_mut()
             .chosen
-            .insert((id, question), text);
+            .remove(&(id, question));
         if self.send_answers() != Ok(true) {
             objc2_app_kit::NSBeep();
         }
@@ -355,46 +356,21 @@ impl RequestCard<'_> {
             return Err(Refused::NotWaiting);
         }
         let request = asked.request_id.clone().ok_or(Refused::NotWaiting)?;
-        for question in (0..asked.items.len()).filter_map(|n| u8::try_from(n).ok()) {
-            if self
-                .tab
-                .conversation()
-                .inputs()
-                .borrow()
-                .chosen
-                .contains_key(&(id, question))
-            {
-                continue;
-            }
-            let text = self.typed(question);
-            if !text.is_empty() {
-                self.tab
-                    .conversation()
-                    .inputs()
-                    .borrow_mut()
-                    .chosen
-                    .insert((id, question), text);
-            }
-        }
-        let answers: Option<Vec<Answer>> = {
+        let count = u8::try_from(asked.items.len()).map_err(|_| Refused::Unfit)?;
+        let answers = {
             let inputs = self.tab.conversation().inputs().borrow();
-            asked
-                .items
-                .iter()
-                .enumerate()
-                .map(|(n, item)| {
-                    let chosen = inputs.chosen.get(&(id, u8::try_from(n).ok()?))?;
-                    Some(Answer {
-                        question: item.question.clone(),
-                        answer: chosen.clone(),
-                    })
-                })
-                .collect()
+            answers_now(count, id, &inputs.chosen, |question| self.typed(question))
         };
         let Some(answers) = answers else {
             self.tab.conversation().reload_entry(id);
             return Ok(false);
         };
+        let answers = (asked.items.iter().zip(answers))
+            .map(|(item, answer)| Answer {
+                question: item.question.clone(),
+                answer,
+            })
+            .collect();
         let result = self.tab.state.borrow().source().answer_questions(&request, answers);
         sent(result, "answering a question")?;
         self.tab.conversation().inputs().borrow_mut().forget(id);
@@ -505,6 +481,22 @@ impl RequestCard<'_> {
             .answer_option(&request.request_id, Some(index));
         sent(result, "answering a permission request")
     }
+}
+
+/// The answer of each of `count` questions of request `id`: the option clicked, else what is `typed` now; none while
+/// one is missing.
+fn answers_now(
+    count: u8,
+    id: u64,
+    chosen: &HashMap<(u64, u8), String>,
+    typed: impl Fn(u8) -> String,
+) -> Option<Vec<String>> {
+    (0..count)
+        .map(|n| {
+            let answer = chosen.get(&(id, n)).cloned().unwrap_or_else(|| typed(n));
+            (!answer.is_empty()).then_some(answer)
+        })
+        .collect()
 }
 
 /// The option of `options` an ACP agent hears for the button tagged `what`: the rule `rule` when given, else the first

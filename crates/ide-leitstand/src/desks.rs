@@ -64,7 +64,7 @@ impl Folders {
         match effect {
             Effect::Check(
                 CheckEffect::ScanSecrets {
-                    range: ScanRange::Pending,
+                    range: ScanRange::Pending { .. },
                     ..
                 }
                 | CheckEffect::CompareRefs { .. },

@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "{} सर्वर को {} पर रीस्टार्ट करें?";
 "{} Server auf {} nicht neu gestartet" = "{} सर्वर {} पर रीस्टार्ट नहीं हुआ";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "वह अभी यह नहीं बता सकता कि उसमें क्या-क्या चल रहा है; रीस्टार्ट करने से वह बंद हो जाएगा।";
+"Port ungültig" = "पोर्ट अमान्य";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "पोर्ट 1 से 65535 तक की संख्या है। खाली छोड़ने पर ssh का पोर्ट लागू होता है।";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "सर्वर पर अब कोई खाली जगह नहीं है; बदलाव यहाँ बिना सहेजे रहते हैं।";

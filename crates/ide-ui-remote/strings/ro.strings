@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "Reporniți serverul {} pe {}?";
 "{} Server auf {} nicht neu gestartet" = "Serverul {} nu a fost repornit pe {}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Momentan nu poate spune tot ce rulează în el; o repornire oprește tot.";
+"Port ungültig" = "Port nevalid";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Un port este un număr de la 1 la 65535. Dacă e gol, se aplică cel din ssh.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Nu mai există spațiu liber pe server; modificările rămân aici nesalvate.";

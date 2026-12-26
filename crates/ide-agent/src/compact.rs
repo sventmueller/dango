@@ -7,10 +7,10 @@ use std::collections::BTreeSet;
 use ide_thread::{Activity, ErrorKind as ThreadError, Notice, Todo, TodoStatus, Update};
 use serde_json::Value;
 
-use crate::chat::{Cancel, Request, Stop, TurnUsage};
+use crate::chat::{Cancel, Delta, ErrorKind, ProviderError, Reply, Request, Stop, TurnUsage};
 use crate::conversation::{Block, Message, Role};
 use crate::notes::Note;
-use crate::state::{Compacted, Shared};
+use crate::state::{Compacted, Served, Shared};
 
 /// The share of the context window, in percent, from which the conversation is compacted.
 const THRESHOLD: u64 = 85;
@@ -44,11 +44,12 @@ pub(crate) fn due(shared: &Shared) -> bool {
 
 /// Compacts the conversation, telling the user; whether it was compacted.
 pub(crate) fn run(shared: &Shared, cancel: &Cancel, manual: bool, focus: Option<&str>) -> bool {
-    let (messages, provider, model, window, before, todos) = {
+    let (messages, provider, mut served, model, window, before, todos) = {
         let state = shared.lock();
         (
             state.conversation.clone(),
             state.provider.clone(),
+            Served::by(&state),
             state.model.clone(),
             state.context_size.unwrap_or(DEFAULT_WINDOW),
             state.context_used.unwrap_or_else(|| estimate(&state.conversation)),
@@ -86,11 +87,15 @@ pub(crate) fn run(shared: &Shared, cancel: &Cancel, manual: bool, focus: Option<
         effort: None,
     };
     shared.apply(vec![Update::Activity(Some(Activity::Compacting))]);
-    let result = provider.stream(&request, cancel, &mut |_| {});
+    let result = provider.stream(&request, cancel, &mut |delta| {
+        if let Delta::Fallback { to, .. } = delta {
+            served = Served::fallback(&to);
+        }
+    });
     shared.apply(vec![Update::Activity(None)]);
-    let reply = match result {
-        Ok(reply) if reply.stop != Stop::Cancelled && !reply.message.text().trim().is_empty() => reply,
-        Ok(_) => return false,
+    let reply = match result.and_then(finished) {
+        Ok(Some(reply)) => reply,
+        Ok(None) => return false,
         Err(error) => {
             crate::state::notice(
                 shared,
@@ -109,15 +114,28 @@ pub(crate) fn run(shared: &Shared, cancel: &Cancel, manual: bool, focus: Option<
         Some(first) => first.content.insert(0, Block::text(&summary)),
         None => kept.push(Message::user(&summary)),
     }
-    replace(shared, kept, &reply.usage, manual, before);
+    replace(shared, kept, (&served, &reply.usage), manual, before);
     true
 }
 
-/// Puts the compacted conversation in place, with its notice and what the summary `took`.
-fn replace(shared: &Shared, kept: Vec<Message>, took: &TurnUsage, manual: bool, before: u64) {
+/// `reply` when it holds a whole summary, `None` when the user cancelled; an error for one that was cut off, refused or
+/// empty, which must not take the place of the conversation.
+fn finished(reply: Reply) -> Result<Option<Reply>, ProviderError> {
+    let incomplete = |why: String| Err(ProviderError::new(ErrorKind::Incomplete, why));
+    match &reply.stop {
+        Stop::Cancelled => Ok(None),
+        Stop::EndTurn | Stop::Other(_) if !reply.message.text().trim().is_empty() => Ok(Some(reply)),
+        Stop::MaxTokens => incomplete("max_tokens".into()),
+        Stop::Refusal(category) => incomplete(category.clone().unwrap_or_else(|| "refusal".into())),
+        Stop::EndTurn | Stop::ToolUse | Stop::Other(_) => incomplete(String::new()),
+    }
+}
+
+/// Puts the compacted conversation in place, with its notice and what the summary took of the model that wrote it.
+fn replace(shared: &Shared, kept: Vec<Message>, (served, took): (&Served, &TurnUsage), manual: bool, before: u64) {
     let after = estimate(&kept);
     shared.update(|state| {
-        crate::state::count(state, &shared.prices, took);
+        crate::state::count(state, &shared.prices, served, took);
         let key = state.next_key("n");
         state.conversation = kept;
         state.context_used = None;

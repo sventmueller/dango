@@ -147,7 +147,10 @@ impl Session {
         if self.resuming {
             updates.extend(self.mapper.history(thread, now));
         }
-        updates.extend(self.mapper.settle(now));
+        let runs = self.mapper.turn().is_some();
+        if !runs {
+            updates.extend(self.mapper.settle(now));
+        }
         updates.push(Update::Session(id.to_string()));
         if let Some(model) = &self.caps.model {
             updates.push(Update::Model(model.clone()));
@@ -156,7 +159,7 @@ impl Session {
         if let Some(mode) = self.caps.mode() {
             updates.push(Update::Mode(mode.to_string()));
         }
-        updates.push(Update::Status(Status::Idle));
+        updates.push(Update::Status(if runs { Status::Running } else { Status::Idle }));
         self.thread = Some(id.to_string());
         self.apply(updates);
     }

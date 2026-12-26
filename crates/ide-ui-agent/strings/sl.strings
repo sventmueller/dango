@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Povežite strežnik v brskalniku in nato tukaj kliknite »Znova poveži«.";
 "Weitere anzeigen ({})" = "Prikaži več ({})";
 "„{}“ liegt in der Zwischenablage." = "»{}« je v odložišču.";
+"„{}“ ließ sich nicht anlegen: {}" = "»{}« ni bilo mogoče ustvariti: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "V ukazu manjka zaključni narekovaj.";

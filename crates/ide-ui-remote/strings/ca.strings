@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "Vols reiniciar el servidor del {} a {}?";
 "{} Server auf {} nicht neu gestartet" = "No s’ha reiniciat el servidor del {} a {}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Ara mateix no pot dir tot el que s’hi executa; un reinici ho acaba.";
+"Port ungültig" = "Port no vàlid";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Un port és un número de l’1 al 65535. Si es deixa buit, s’usa el de ssh.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "El servidor no té més espai lliure; els canvis es queden aquí sense desar.";

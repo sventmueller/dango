@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::ffi::OsString;
 use std::fs::Metadata;
 use std::io::ErrorKind;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 /// The most symbolic links one path may lead through, as the system's own limit.
@@ -47,6 +48,21 @@ impl Plan {
             Place::Made => true,
             Place::From(origin) => origin.symlink_metadata().is_ok(),
         }
+    }
+
+    /// Whether what is at `to` is the file or folder at `from`, whose name only changes its case on a volume that
+    /// ignores case.
+    pub(super) fn only_respells(&self, from: &Path, to: &Path) -> bool {
+        let named_alike = from.parent() == to.parent()
+            && from
+                .file_name()
+                .zip(to.file_name())
+                .is_some_and(|(from, to)| from.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase());
+        let on_disk = |path: &Path| match self.place(path) {
+            Place::From(origin) => origin.symlink_metadata().map(|meta| (meta.dev(), meta.ino())),
+            Place::Gone | Place::Made => Err(std::io::ErrorKind::NotFound.into()),
+        };
+        named_alike && on_disk(from).is_ok_and(|place| on_disk(to).is_ok_and(|other| other == place))
     }
 
     /// Where the file at `path` is on disk before the steps run, for the editor that shows it; `None` once they

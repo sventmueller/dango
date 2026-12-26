@@ -1,6 +1,9 @@
 //! GitLab: pipelines, their jobs, job traces, retrying, playing and cancelling; open merge requests and issues, and
 //! issues with their text and labels.
 
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+
 use serde::Deserialize;
 
 use crate::api::{Client, encode};
@@ -137,8 +140,12 @@ fn read_pipelines(client: &Client, url: &str) -> Result<Vec<Run>> {
 }
 
 pub(crate) fn jobs(client: &Client, run: &Run) -> Result<Vec<Job>> {
-    let url = format!("{}/pipelines/{}/jobs?per_page=100", project_url(client), run.id);
-    client.pages(&url, "jobs", |response| {
+    let url = format!(
+        "{}/pipelines/{}/jobs?include_retried=true&per_page=100",
+        project_url(client),
+        run.id
+    );
+    let jobs = client.pages(&url, "jobs", |response| {
         let jobs: Vec<RawJob> = http::json(response)?;
         Ok(jobs
             .into_iter()
@@ -154,7 +161,33 @@ pub(crate) fn jobs(client: &Client, run: &Run) -> Result<Vec<Job>> {
                 steps: Vec::new(),
             })
             .collect())
-    })
+    })?;
+    Ok(in_order(jobs))
+}
+
+/// The newest try of each of `jobs`, in the order the pipeline runs them. GitLab creates a pipeline's jobs stage by
+/// stage, so the lowest id tells a place, and a retry gets a new, higher one.
+fn in_order(jobs: Vec<Job>) -> Vec<Job> {
+    let mut stages: HashMap<Option<String>, u64> = HashMap::new();
+    let mut newest: HashMap<String, (u64, Job)> = HashMap::new();
+    for job in jobs {
+        let id = job.id;
+        let stage = stages.entry(job.stage.clone()).or_insert(id);
+        *stage = id.min(*stage);
+        match newest.entry(job.name.clone()) {
+            Entry::Vacant(free) => drop(free.insert((id, job))),
+            Entry::Occupied(mut known) => {
+                let (first, newest) = known.get_mut();
+                *first = id.min(*first);
+                if id > newest.id {
+                    *newest = job;
+                }
+            }
+        }
+    }
+    let mut jobs: Vec<(u64, Job)> = newest.into_values().collect();
+    jobs.sort_by_key(|(first, job)| (stages.get(&job.stage).copied(), *first));
+    jobs.into_iter().map(|(_, job)| job).collect()
 }
 
 pub(crate) fn log_url(client: &Client, job: &Job) -> String {

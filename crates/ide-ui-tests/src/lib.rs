@@ -11,6 +11,7 @@ mod model;
 mod outline;
 mod panel;
 mod run;
+mod scratch;
 mod there;
 mod work;
 

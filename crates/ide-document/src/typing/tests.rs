@@ -616,3 +616,42 @@ fn shifted(step: Step, by: usize) -> Step {
         Step::Replace { range: r, text } => Step::Replace { range: range(r), text },
     }
 }
+
+/// `marked` after Tab, when it goes `deeper`, or Shift-Tab over all its selections.
+fn shift_all(marked: &str, deeper: bool) -> Option<String> {
+    let (mut text, selections) = parse(marked);
+    let shifted = shift_lines(&text, &selections, "  ", deeper)?;
+    for (range, with) in shifted.edits.into_iter().rev() {
+        text = replaced(&text, range, &with);
+    }
+    Some(mark(&text, &shifted.selections))
+}
+
+#[test]
+fn several_selections_on_a_line_move_it_by_one_level() {
+    assert_eq!(shift_all("    a│b│c\n", false).as_deref(), Some("  a│b│c\n"));
+    assert_eq!(
+        shift_all("  a│\n    b│\nc│\n", false).as_deref(),
+        Some("a│\n  b│\nc│\n"),
+        "each line by its own white space"
+    );
+    let shared = shift_lines("a\nbbb\n\r\nc\n", &[0..3, 4..9], "  ", true).unwrap();
+    assert_eq!(
+        shared.edits,
+        [(0..0, "  ".to_string()), (2..2, "  ".into()), (8..8, "  ".into())],
+        "a line two selections touch is indented once, a blank one not"
+    );
+    assert_eq!(shared.selections, [0..10, 4..16], "whole lines, which the view merges");
+}
+
+#[test]
+fn a_tab_at_carets_beside_a_selection_of_lines_types_at_the_carets() {
+    assert_eq!(shift_all("a│b\nc│\n", true), None, "only carets, which type");
+    assert_eq!(shift_all("a│b\n⟨c\nd⟩\n", true).as_deref(), Some("a  │b\n⟨  c\n  d\n⟩"));
+    assert_eq!(
+        shift_all("⟨a\nb⟩c│\n", true)
+            .as_deref()
+            .map(|text| text.replace(['⟨', '⟩', '│'], "")),
+        Some("  a\n  bc  \n".into())
+    );
+}

@@ -271,6 +271,9 @@ impl PredictionSettings {
         let cx = editors();
         match cx.predictions().copilot_state(&root) {
             CopilotState::NotStarted => provider::wake(&cx, &root),
+            CopilotState::Failed(_) | CopilotState::Running(Some(Account::Unavailable(_))) => {
+                provider::restart(&cx, &root);
+            }
             CopilotState::Missing => provider::install(&cx, &root),
             CopilotState::Installing(_) => provider::cancel_install(&cx, &root),
             CopilotState::Running(Some(Account::NeedsSignIn)) => {

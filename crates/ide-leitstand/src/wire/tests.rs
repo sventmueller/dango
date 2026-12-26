@@ -158,6 +158,7 @@ fn every_read_of_a_folder_the_server_does_not_run_answers_empty() {
         },
         Call::ConfirmSetup(root.clone()),
         Call::ReloadRules(root.clone()),
+        Call::Drafts(root.clone()),
     ] {
         let name = format!("{call:?}");
         assert_eq!(answer(call), Value::Null, "{name}");
@@ -168,7 +169,6 @@ fn every_read_of_a_folder_the_server_does_not_run_answers_empty() {
             order: order.clone(),
         },
         Call::Activity(root.clone()),
-        Call::Drafts(root.clone()),
     ] {
         let name = format!("{call:?}");
         assert_eq!(answer(call), json!([]), "{name}");

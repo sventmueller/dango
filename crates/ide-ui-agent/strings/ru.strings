@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Подключите сервер в браузере, затем нажмите здесь «Переподключить».";
 "Weitere anzeigen ({})" = "Показать ещё ({})";
 "„{}“ liegt in der Zwischenablage." = "«{}» в буфере обмена.";
+"„{}“ ließ sich nicht anlegen: {}" = "Не удалось создать «{}»: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "В команде не хватает закрывающей кавычки.";

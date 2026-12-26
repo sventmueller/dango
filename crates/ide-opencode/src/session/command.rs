@@ -43,7 +43,7 @@ impl Session {
         })?;
         let body = json!({"name": name, "text": text});
         let after = turn_after(Sent::Command, key);
-        drop(self.shared.call("POST", path, Some(body), Some(after), unit));
+        self.shared.call_in_order(path, body, after);
         Ok(())
     }
 

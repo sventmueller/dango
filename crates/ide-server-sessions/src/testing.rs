@@ -1,6 +1,6 @@
 //! What tests of the sessions and of the app that holds them share: a served hub and a host without an app.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -46,6 +46,8 @@ pub struct TestHost {
     agents: Rc<Agents>,
     store: OnceCell<Arc<dyn SecretStore>>,
     told: RefCell<Vec<String>>,
+    /// Whether a window follows the tabs of every machine.
+    pub follows: Cell<bool>,
 }
 
 impl TestHost {
@@ -90,6 +92,10 @@ impl Host for TestHost {
 
     fn look_for_server_after_pause(&self) {
         self.tell("look", "after a pause");
+    }
+
+    fn server_needed(&self) {
+        self.tell("needed", "server");
     }
 
     fn connections(&self) -> Arc<dyn SecretStore> {
@@ -152,6 +158,10 @@ impl ListedTabs for TestHost {
         self.tell("follow", bin.display());
     }
 
+    fn follows_there(&self, _bin: &Path) -> bool {
+        self.follows.get()
+    }
+
     fn begin(&self) {}
 
     fn began(&self, _thread: Option<String>, _entry: Option<&TabEntry>) {}
@@ -166,8 +176,8 @@ impl ListedTabs for TestHost {
         None
     }
 
-    fn open_key(&self, _local: &Local) -> String {
-        String::new()
+    fn open_key(&self, local: &Local) -> String {
+        format!("open-{local:?}")
     }
 
     fn open_refused(&self, _local: &Local) {}

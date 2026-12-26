@@ -18,7 +18,8 @@ use common::{Scratch, read, write, write_bytes};
 use ide_git::thread_trees::order::{self, BaseMerge, Refusal, TakeOverError};
 use ide_git::thread_trees::{self, TakeOver, TreeError};
 use ide_git::{
-    Change, CheckpointThread, Checkpoints, CommitId, CommitOptions, Git, Operation, Repository, SecretScan, ThreadTree,
+    Change, CheckpointThread, Checkpoints, CommitId, CommitOptions, Error, Git, Operation, Repository, SecretScan,
+    ThreadTree,
 };
 use ide_process::Supervisor;
 
@@ -498,4 +499,100 @@ fn a_comparison_that_failed_is_not_taken_for_nothing_ahead_and_is_read_again() {
     std::fs::remove_file(&fails).unwrap();
     let state = read();
     assert_eq!((state.known, state.ahead), (true, 1));
+}
+
+#[test]
+fn a_thread_tree_with_open_conflicts_is_not_taken_over() {
+    let (scratch, repository) = repository("thread-conflicted", &[("a.txt", "a\n")]);
+    let root = repository.root().to_path_buf();
+    let tree = thread_trees::create(&repository, &root, "Clash", "claude").unwrap();
+    write(&tree.path, "a.txt", "the thread's line\n");
+    commit_in(&scratch, &tree, "thread");
+    write(&root, "a.txt", "the user's line\n");
+    scratch.raw(&root, &["commit", "--quiet", "-am", "user"]);
+    assert!(!scratch.try_raw(&tree.path, &["merge", "--quiet", "main"]));
+
+    let git = scratch.git();
+    let conflicted = |result: ide_git::Result<()>| {
+        assert!(
+            matches!(&result, Err(Error::Conflicts { paths, .. }) if paths == &[PathBuf::from("a.txt")]),
+            "{result:?}"
+        );
+    };
+    conflicted(thread_trees::stage_pending(&git, &tree).map(drop));
+    conflicted(thread_trees::take_over(&git, &repository, &tree, TakeOver::Merge));
+    conflicted(thread_trees::keep_branch(&git, &repository, &tree));
+    assert!(tree.path.exists());
+    assert_eq!(read(&root, "a.txt"), "the user's line\n");
+}
+
+#[test]
+fn a_thread_tree_away_from_its_branch_is_neither_taken_over_nor_removed() {
+    let (scratch, repository) = repository("thread-detached", &[("a.txt", "a\n")]);
+    let root = repository.root().to_path_buf();
+    let tree = thread_trees::create(&repository, &root, "Detached", "claude").unwrap();
+    scratch.raw(&tree.path, &["checkout", "--quiet", "--detach"]);
+    write(&tree.path, "b.txt", "left uncommitted\n");
+
+    let git = scratch.git();
+    assert!(thread_trees::take_over(&git, &repository, &tree, TakeOver::Merge).is_err());
+    assert!(thread_trees::keep_branch(&git, &repository, &tree).is_err());
+    assert_eq!(read(&tree.path, "b.txt"), "left uncommitted\n");
+}
+
+#[test]
+fn a_thread_that_merged_the_users_branch_is_picked_without_the_merge() {
+    let (scratch, repository) = repository("thread-pick-merge", &[("a.txt", "a\n")]);
+    let root = repository.root().to_path_buf();
+    let tree = thread_trees::create(&repository, &root, "Merged", "claude").unwrap();
+    write(&tree.path, "x.txt", "x\n");
+    commit_in(&scratch, &tree, "x of the thread");
+    write(&root, "main.txt", "main moved\n");
+    repository.stage_all().unwrap();
+    repository.commit("main moved", CommitOptions::default()).unwrap();
+    scratch.raw(&tree.path, &["merge", "--quiet", "--no-edit", "main"]);
+    write(&tree.path, "y.txt", "y\n");
+    commit_in(&scratch, &tree, "y of the thread");
+
+    thread_trees::take_over(&scratch.git(), &repository, &tree, TakeOver::CherryPick).unwrap();
+    assert_eq!(read(&root, "x.txt"), "x\n");
+    assert_eq!(read(&root, "y.txt"), "y\n");
+    assert!(!repository.git_dir().join("sequencer").exists());
+}
+
+#[test]
+fn a_pick_goes_on_after_the_user_committed_the_resolved_conflict_themselves() {
+    let (scratch, repository) = repository("thread-pick-committed", &[("a.txt", "a\n")]);
+    let root = repository.root().to_path_buf();
+    let tree = thread_trees::create(&repository, &root, "Two", "claude").unwrap();
+    write(&tree.path, "a.txt", "the thread's line\n");
+    commit_in(&scratch, &tree, "first of the thread");
+    write(&tree.path, "b.txt", "second\n");
+    commit_in(&scratch, &tree, "second of the thread");
+    write(&root, "a.txt", "the user's line\n");
+    scratch.raw(&root, &["commit", "--quiet", "-am", "user"]);
+
+    let stopped = thread_trees::take_over(&scratch.git(), &repository, &tree, TakeOver::CherryPick);
+    assert!(matches!(stopped, Err(Error::Conflicts { .. })), "{stopped:?}");
+    write(&root, "a.txt", "both lines\n");
+    repository.stage_all().unwrap();
+    repository.commit("resolved", CommitOptions::default()).unwrap();
+
+    assert_eq!(repository.operation().unwrap(), Some(Operation::CherryPick));
+    repository.continue_operation().unwrap();
+    assert_eq!(read(&root, "b.txt"), "second\n");
+    assert_eq!(repository.operation().unwrap(), None);
+}
+
+#[test]
+fn keeping_the_branch_of_a_detached_thread_tree_keeps_its_work_reachable() {
+    let (scratch, repository) = repository("thread-detached-keep", &[("a.txt", "a\n")]);
+    let root = repository.root().to_path_buf();
+    let tree = thread_trees::create(&repository, &root, "DetachedKeep", "claude").unwrap();
+    scratch.raw(&tree.path, &["checkout", "--quiet", "--detach"]);
+    write(&tree.path, "b.txt", "left uncommitted\n");
+    let kept = thread_trees::keep_branch(&scratch.git(), &repository, &tree);
+    let on_disk = tree.path.join("b.txt").exists();
+    let on_branch = scratch.try_raw(&root, &["cat-file", "-e", &format!("{}:b.txt", tree.branch)]);
+    assert!(on_disk || on_branch, "the work is gone: result {kept:?}");
 }

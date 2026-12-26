@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "Перезапустить сервер {} на {}?";
 "{} Server auf {} nicht neu gestartet" = "Сервер {} не перезапущен на {}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Сейчас он не может сказать, что в нем выполняется; перезапуск завершит все это.";
+"Port ungültig" = "Недопустимый порт";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Порт — это число от 1 до 65535. Если поле пустое, действует порт ssh.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "На сервере больше нет свободного места; изменения остаются здесь несохраненными.";

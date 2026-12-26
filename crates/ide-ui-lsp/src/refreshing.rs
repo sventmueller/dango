@@ -119,6 +119,7 @@ fn ask_again(serial: EditorSerial) {
 
 /// Asks every server of `view` that offers pulled diagnostics for them; ESLint sends no others.
 fn pull_diagnostics(state: &LspState, view: &dyn Editor, serial: EditorSerial) {
+    let revision = view.document().revision();
     for (source, server, uri) in servers_of(state, view) {
         if !server.offers("diagnosticProvider", "textDocument/diagnostic") {
             continue;
@@ -126,7 +127,12 @@ fn pull_diagnostics(state: &LspState, view: &dyn Editor, serial: EditorSerial) {
         let _ = server.pull_diagnostics(&uri, move |answer| {
             if let Ok(diagnostics) = answer {
                 main_soon(move || {
-                    if let Some(view) = host::find_editor(serial) {
+                    if let Some(view) = host::find_editor(serial)
+                        && view.document().revision() == revision
+                        && servers_of(&state_of(&*view), &*view)
+                            .iter()
+                            .any(|(id, ..)| *id == source)
+                    {
                         let diagnostics: Arc<[Diagnostic]> = diagnostics.into();
                         if let Some(path) = view.document().path() {
                             state_of(&*view)

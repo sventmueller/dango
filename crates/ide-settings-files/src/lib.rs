@@ -13,6 +13,7 @@ use ide_core::explain::{Explain, Explained};
 use ide_core::settings::Settings;
 use ide_settings_sync::{DeviceFile, Inputs, Round};
 use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
 use splat_i18n::{t, tf};
 
 /// The prefix of a shortcut of `keybindings.json` among the synced settings, one per command.
@@ -124,12 +125,15 @@ pub fn written_within(limit: Duration) {
     }
 }
 
-/// The id kept in the file at `path`. One that cannot be read or kept is an error, since every new id leaves a file in
-/// the shared folder that stands for a Mac which does not exist.
-pub fn device_id_in(path: &Path) -> Result<String, SyncError> {
-    let kept = ide_core::atomic_write::read(path).map_err(SyncError::Io)?;
-    let kept = kept.map(|bytes| String::from_utf8_lossy(&bytes).trim().to_string());
-    if let Some(id) = kept.filter(|id| !id.is_empty()) {
+/// The id kept in the file at `path` for the Mac whose hardware is `machine`, of which only a hash is kept beside it. An
+/// id without that hash or with another one may have come from another Mac with the data folder, and two Macs with one
+/// id would write one file, so a new one takes its place. One that cannot be read or kept is an error, since every new
+/// id leaves a file in the shared folder that stands for a Mac which does not exist.
+pub fn device_id_in(path: &Path, machine: &str) -> Result<String, SyncError> {
+    let machine: String = Sha256::digest(machine).iter().map(|b| format!("{b:02x}")).collect();
+    let beside = path.with_extension("machine");
+    let (kept, known) = (read_line(path)?, read_line(&beside)?);
+    if let Some(id) = kept.filter(|_| known.as_ref() == Some(&machine)) {
         return Ok(id);
     }
     let mut bytes = [0u8; 8];
@@ -137,8 +141,18 @@ pub fn device_id_in(path: &Path) -> Result<String, SyncError> {
         .and_then(|mut random| std::io::Read::read_exact(&mut random, &mut bytes))
         .map_err(SyncError::Io)?;
     let id: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    // In this order a crash between the two leaves an id that is replaced once more, never another Mac's.
     ide_core::atomic_write::write(path, id.as_bytes()).map_err(SyncError::Io)?;
+    ide_core::atomic_write::write(&beside, machine.as_bytes()).map_err(SyncError::Io)?;
     Ok(id)
+}
+
+/// The text of the file at `path` without the space around it; `None` without one or when it is empty.
+fn read_line(path: &Path) -> Result<Option<String>, SyncError> {
+    let bytes = ide_core::atomic_write::read(path).map_err(SyncError::Io)?;
+    Ok(bytes
+        .map(|bytes| String::from_utf8_lossy(&bytes).trim().to_string())
+        .filter(|text| !text.is_empty()))
 }
 
 /// Why a round of syncing did not finish.

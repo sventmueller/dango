@@ -107,6 +107,13 @@ impl Answers {
         (read, ask)
     }
 
+    /// The answer kept for `key`, without asking for a new one.
+    pub(super) fn known<T: Kept>(&self, key: &str) -> Option<T> {
+        let entries = self.0.borrow();
+        let (answer, _) = entries.get(key)?.last.as_ref()?;
+        answer.as_ref()?.downcast_ref::<T>().cloned()
+    }
+
     /// Keeps `answer`, which came at `now`, for `key`; `None` is that the server gave none.
     pub(super) fn keep<T: Kept>(&self, key: &str, answer: Option<T>, now: SystemTime) -> Came {
         let mut entries = self.0.borrow_mut();

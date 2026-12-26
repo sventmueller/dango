@@ -115,6 +115,7 @@ pub(crate) fn insert_text(view: &EditorTextView, text: &AnyObject) -> bool {
         return false;
     };
     if mode == Mode::Insert && !in_block(view) {
+        resume_group(view);
         follow_typing(view, |vim| typed.chars().for_each(|c| drop(vim.char(c))));
         return false;
     }
@@ -181,6 +182,9 @@ pub(crate) fn command(view: &EditorTextView, command: Sel) -> bool {
         } else if in_block(view) {
             run(view, |vim| vim.keys(key));
         } else {
+            if matches!(key, "<Enter>" | "<BS>" | "<Tab>") {
+                resume_group(view);
+            }
             follow_typing(view, |vim| drop(vim.keys(key)));
             return false;
         }
@@ -293,6 +297,11 @@ pub(crate) fn before_model_change(view: &EditorTextView) {
     close_group(view);
 }
 
+/// Undo or redo from outside Vim: what the insert pass typed so far is a closed step by then, and what follows is another.
+pub(crate) fn before_undo(view: &EditorTextView) {
+    close_group(view);
+}
+
 /// Another part of the editor replaced text and put the caret where it is now: Vim goes there and leaves Visual mode.
 #[cfg(feature = "rewrite")]
 pub(crate) fn caret_placed(view: &EditorTextView) {
@@ -373,8 +382,12 @@ fn run(view: &EditorTextView, f: impl FnOnce(&mut Vim) -> Outcome) {
         f(vim)
     };
     let after = mode(view);
-    if before != Some(Mode::Insert) && after == Some(Mode::Insert) {
-        open_group(view);
+    if after == Some(Mode::Insert) {
+        if before == Some(Mode::Insert) {
+            resume_group(view);
+        } else {
+            open_group(view);
+        }
     }
     apply(view, &outcome);
     for effect in outcome.effects {
@@ -446,6 +459,8 @@ fn perform(view: &EditorTextView, effect: Effect) {
         Effect::Undo(count) | Effect::Redo(count) => {
             let undo = matches!(effect, Effect::Undo(_));
             crate::multi::end_typing(view);
+            // ⌃O runs one command of Normal mode with the insert pass still open.
+            close_group(view);
             if let Some(manager) = view.undoManager() {
                 for _ in 0..count {
                     if undo { manager.undo() } else { manager.redo() }
@@ -566,8 +581,8 @@ pub(crate) fn block(view: &EditorTextView) -> Option<objc2_foundation::NSRect> {
     Some(rect)
 }
 
-/// Opens the undo group of an insert pass, which closes on Esc, a lost focus, another document or a change from
-/// outside.
+/// Opens the undo group of an insert pass, which closes on Esc, a lost focus, another document, an undo or a change
+/// from outside.
 fn open_group(view: &EditorTextView) {
     if view.ivars().vim.borrow().grouping {
         return;
@@ -576,6 +591,13 @@ fn open_group(view: &EditorTextView) {
         manager.setGroupsByEvent(false);
         manager.beginUndoGrouping();
         view.ivars().vim.borrow_mut().grouping = true;
+    }
+}
+
+/// Opens the group again for typing in Insert mode after something else closed it.
+fn resume_group(view: &EditorTextView) {
+    if view.undoManager().is_some_and(|manager| manager.groupingLevel() == 0) {
+        open_group(view);
     }
 }
 

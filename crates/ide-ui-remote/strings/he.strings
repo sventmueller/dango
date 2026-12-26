@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "להפעיל מחדש את שרת {} ב-{}?";
 "{} Server auf {} nicht neu gestartet" = "שרת {} לא הופעל מחדש ב-{}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "הוא לא יכול לומר כרגע את כל מה שפועל בו; הפעלה מחדש תסיים זאת.";
+"Port ungültig" = "פורט לא חוקי";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "פורט הוא מספר מ‑1 עד 65535. אם השדה ריק, חל הפורט של ssh.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "לא נותר שטח אחסון פנוי בשרת; השינויים נשארים כאן ללא שמירה.";

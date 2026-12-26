@@ -10,7 +10,7 @@ use ide_companion::{ALIVE_PREFIX, COMMAND_TYPE, SEEN_FIELD};
 use objc2::MainThreadMarker;
 use objc2_foundation::{NSNotificationCenter, NSString};
 
-use crate::clock::local;
+use crate::clock::now;
 use crate::context::{with_cloud, with_reach};
 use crate::reach::{Reach, rereads_list};
 use crate::signals;
@@ -77,7 +77,7 @@ fn read(cloud: &Cloud) {
             .collect();
         DispatchQueue::main().exec_async(move || {
             let Some(mtm) = MainThreadMarker::new() else { return };
-            let flipped = with_reach(mtm, |reach| reach.read(seen, local()));
+            let flipped = with_reach(mtm, |reach| reach.read(seen, now()));
             if flipped == Some(true) {
                 crate::deliver::kick(mtm);
                 // SAFETY: posting a named notification without object or user info has no further requirements.

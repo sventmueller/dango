@@ -9,10 +9,10 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
 use objc2_app_kit::{
-    NSButton, NSControlStateValueOff, NSControlStateValueOn, NSScrollView, NSTableColumn, NSTableRowView, NSTableView,
-    NSView,
+    NSBackingStoreType, NSButton, NSControlStateValueOff, NSControlStateValueOn, NSScrollView, NSTableColumn,
+    NSTableRowView, NSTableView, NSView, NSWindow, NSWindowStyleMask,
 };
-use objc2_foundation::NSSize;
+use objc2_foundation::{NSRect, NSSize};
 
 /// How many lines of a hunk the review shows before its "more" row.
 const CAP: usize = 300;
@@ -130,6 +130,19 @@ fn cell(
 /// Clicks a control of the review that carries `tag` and is on or off afterwards, as its action `name` says.
 fn click(review: &ReviewDiff, mtm: MainThreadMarker, name: &str, tag: isize, on: bool) {
     let button = NSButton::new(mtm);
+    // SAFETY: A plain window, which its owner here releases, not its closing.
+    let window = unsafe {
+        let window = NSWindow::initWithContentRect_styleMask_backing_defer(
+            NSWindow::alloc(mtm),
+            NSRect::ZERO,
+            NSWindowStyleMask::Borderless,
+            NSBackingStoreType::Buffered,
+            true,
+        );
+        window.setReleasedWhenClosed(false);
+        window
+    };
+    window.setContentView(Some(&button));
     button.setTag(tag);
     button.setState(if on {
         NSControlStateValueOn

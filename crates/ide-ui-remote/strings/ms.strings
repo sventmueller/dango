@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "Mula Semula Pelayan {} pada {}?";
 "{} Server auf {} nicht neu gestartet" = "Pelayan {} Tidak Dimulakan Semula pada {}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Buat masa ini pelayan tidak dapat menyatakan semua yang berjalan di dalamnya; mula semula menamatkannya.";
+"Port ungültig" = "Port tidak sah";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Port ialah nombor dari 1 hingga 65535. Jika kosong, port ssh digunakan.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Tiada lagi ruang kosong pada pelayan; perubahan kekal di sini tanpa disimpan.";

@@ -57,18 +57,19 @@ impl Composer {
             return;
         }
         let handle = panel.handle();
+        let sent = message.clone();
         work::long(
             move || repo.commit(&message, CommitOptions { amend, signoff: false }),
-            move |result| handle.with(|panel| panel.composer().committed(panel, result)),
+            move |result| handle.with(|panel| panel.composer().committed(panel, &sent, result)),
         );
     }
 
-    fn committed(&self, panel: &GitPanel, result: Option<ide_git::Result<ide_git::CommitId>>) {
+    fn committed(&self, panel: &GitPanel, message: &str, result: Option<ide_git::Result<ide_git::CommitId>>) {
         panel.end();
         let after = self.after.take();
         match result {
             Some(Ok(_)) => {
-                self.clear(panel.ui().as_deref());
+                self.clear(panel.ui().as_deref(), message);
                 if let Some(task) = after {
                     panel.remote().after_commit(panel, task);
                     return;

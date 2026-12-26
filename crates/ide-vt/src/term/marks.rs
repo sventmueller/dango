@@ -288,18 +288,14 @@ impl<'a> Shell<'a> {
             .find(|&line| grid.rows()[line].serial == mark.serial)?;
         let mut text = String::new();
         for line in first..=cursor {
-            let cells = &grid.rows()[line].cells;
+            let row = &grid.rows()[line];
             let from = if line == first { mark.column } else { 0 };
             let to = if line == cursor {
                 self.cursor.column
             } else {
-                cells.len()
+                row.cells.len()
             };
-            for cell in cells.get(from.min(to)..to.min(cells.len()))? {
-                if !cell.flags.contains(crate::cell::CellFlags::WIDE_SPACER) {
-                    text.push(cell.c);
-                }
-            }
+            text.push_str(&row.text_in(from.min(to)..to));
         }
         let after = grid.rows()[cursor].cells.get(self.cursor.column..).unwrap_or_default();
         let room = after.iter().take_while(|cell| cell.c == ' ').count();
@@ -403,5 +399,22 @@ mod tests {
                 _ => None,
             });
         assert_eq!(output.as_deref(), Some("ls"));
+    }
+
+    #[test]
+    fn a_wide_character_that_wraps_adds_no_blank_to_the_typed_line() {
+        let mut terminal = Terminal::new(Size { columns: 5, lines: 3 }, 100);
+        terminal.advance("\x1b]133;A\x07\x1b]133;B\x07abcd漢".as_bytes());
+        assert_eq!(
+            terminal.shell().typed_line().map(|typed| typed.text).as_deref(),
+            Some("abcd漢")
+        );
+        terminal.advance("e\u{301}".as_bytes());
+        assert_eq!(
+            terminal.shell().typed_line().map(|typed| typed.text).as_deref(),
+            Some("abcd漢e\u{301}")
+        );
+        terminal.advance(b"\r\n\x1b]133;C\x07");
+        assert_eq!(terminal.shell().blocks()[0].command.as_deref(), Some("abcd漢e\u{301}"));
     }
 }

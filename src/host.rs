@@ -690,6 +690,10 @@ impl ide_ui_agent::ViewsHost for AppHost {
     fn show_agents_settings(&self, mtm: MainThreadMarker) {
         ide_ui_settings::show_agents(self.context().settings(), mtm);
     }
+
+    fn make_there(&self, folder: &Path, path: &Path, done: ide_ui_agent::Made) {
+        crate::remote::make_there(folder, path, done);
+    }
 }
 
 impl ide_ui_agent::DictationHost for AppHost {

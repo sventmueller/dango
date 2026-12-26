@@ -15,6 +15,9 @@ use crate::*;
 /// The flag of the process that runs the deploy and keeps its log.
 pub(crate) const WORKER: &str = "--background-worker";
 
+/// The flag of the deploy that `work` starts, which holds the lock for it.
+pub(crate) const HELD: &str = "--lock-held";
+
 /// How long the deploy may print nothing before a notification says so; the link of one processor's program takes ten
 /// minutes in silence.
 const SILENCE: Duration = Duration::from_secs(20 * 60);
@@ -54,10 +57,19 @@ fn locked() -> Result<File, String> {
     lock(&target_dir().join("deploy.lock"))
 }
 
+/// The lock for a deploy started in the terminal; `None` where the process that started this one holds it.
+pub(crate) fn lock_unless(held: bool) -> Result<Option<File>, String> {
+    (!held).then(locked).transpose()
+}
+
 fn lock(path: &Path) -> Result<File, String> {
     let file = File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    file.try_lock()
-        .map_err(|_| format!("a deploy is already running; {} shows it", log_file().display()))?;
+    file.try_lock().map_err(|_| {
+        format!(
+            "a deploy is already running; {} shows it, unless it runs in a terminal",
+            log_file().display()
+        )
+    })?;
     Ok(file)
 }
 
@@ -70,7 +82,7 @@ pub(crate) fn work(given: &[&str]) -> Result<(), String> {
     deploy
         .arg("-i")
         .arg(std::env::current_exe().map_err(|e| e.to_string())?)
-        .arg("deploy")
+        .args(["deploy", HELD])
         .args(given)
         .stdin(Stdio::null());
     let result = logged(&mut deploy, &mut log, SILENCE, &mut |text| notify(text));
@@ -179,6 +191,11 @@ mod tests {
     #[test]
     fn the_clock_counts_minutes_past_the_hour() {
         assert_eq!(clock(Duration::from_secs(3723)), "62:03");
+    }
+
+    #[test]
+    fn a_deploy_whose_worker_holds_the_lock_takes_none() {
+        assert!(lock_unless(true).unwrap().is_none());
     }
 
     #[test]

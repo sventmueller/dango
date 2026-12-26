@@ -16,6 +16,8 @@
 
 pub mod board;
 
+use std::collections::HashSet;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 use ide_core::shell_quote::quote_any_shell as quote;
@@ -40,7 +42,7 @@ pub struct Port {
 }
 
 /// The transport of a published port, as Docker writes it after the slash.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Protocol {
     /// `tcp`, the one a browser tab can open.
     Tcp,
@@ -308,6 +310,7 @@ fn label(labels: &str, key: &str) -> Option<String> {
 /// out.
 pub(crate) fn ports(text: &str) -> Vec<Port> {
     let mut out: Vec<Port> = Vec::new();
+    let mut seen = HashSet::new();
     for part in text.split(", ") {
         let Some((host, inner)) = part.split_once("->") else {
             continue;
@@ -318,21 +321,31 @@ pub(crate) fn ports(text: &str) -> Vec<Port> {
         let Some((ip, port)) = host.rsplit_once(':') else {
             continue;
         };
-        let (Ok(host_port), Ok(container_port)) = (port.parse::<u16>(), container.parse::<u16>()) else {
+        let (Some(host_ports), Some(container_ports)) = (port_range(port), port_range(container)) else {
             continue;
         };
-        let protocol = Protocol::read(protocol);
-        if out.iter().any(|p| p.host_port == host_port && p.protocol == protocol) {
+        if host_ports.len() != container_ports.len() {
             continue;
         }
-        out.push(Port {
-            host_ip: ip.to_string(),
-            host_port,
-            container_port,
-            protocol,
-        });
+        let protocol = Protocol::read(protocol);
+        for (host_port, container_port) in host_ports.zip(container_ports) {
+            if seen.insert((host_port, protocol.clone())) {
+                out.push(Port {
+                    host_ip: ip.to_string(),
+                    host_port,
+                    container_port,
+                    protocol: protocol.clone(),
+                });
+            }
+        }
     }
     out
+}
+
+/// The ports `text` names, one or a range such as `9000-9001`, as Docker sums up neighbouring ones.
+fn port_range(text: &str) -> Option<RangeInclusive<u16>> {
+    let (first, last) = text.split_once('-').unwrap_or((text, text));
+    Some(first.parse().ok()?..=last.parse().ok()?)
 }
 
 /// The containers `docker ps -a --format '{{json .}}'` printed.

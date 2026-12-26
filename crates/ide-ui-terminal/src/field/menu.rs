@@ -211,13 +211,16 @@ fn spoken(text: &str, about: &str) -> String {
 }
 
 /// The keys that make the line `old` read `new` at the shell's prompt: what `new` adds to the word from byte `start`
-/// on, or as many deletes as the word has characters and then the new word.
+/// on, or as many deletes as the word has characters and then the new word; a delete takes a character's marks along.
 fn typed_keys(old: &str, new: &str, start: usize) -> String {
     let old_word = old.get(start..).unwrap_or_default();
     let new_word = new.get(start..).unwrap_or_default();
     match new_word.strip_prefix(old_word) {
         Some(rest) => rest.to_string(),
-        None => format!("{}{new_word}", "\x7f".repeat(old_word.chars().count())),
+        None => {
+            let characters = old_word.chars().filter(|&c| !ide_terminal::is_zero_width(c)).count();
+            format!("{}{new_word}", "\x7f".repeat(characters))
+        }
     }
 }
 

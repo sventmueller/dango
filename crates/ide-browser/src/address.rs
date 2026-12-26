@@ -170,12 +170,12 @@ fn bare_host(input: &str) -> Option<String> {
     let labels: Vec<&str> = host.split('.').collect();
     let plain = labels
         .iter()
-        .all(|label| !label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
+        .all(|label| !label.is_empty() && label.chars().all(|c| c.is_alphanumeric() || c == '-'));
     if !plain {
         return None;
     }
     let top = labels.last().copied().unwrap_or("");
-    let named = labels.len() > 1 && top.len() >= 2 && top.bytes().all(|b| b.is_ascii_alphabetic());
+    let named = labels.len() > 1 && top.chars().count() >= 2 && top.chars().all(char::is_alphabetic);
     (host == "localhost" || is_ipv4(&host) || named || port.is_some()).then_some(host)
 }
 
@@ -439,5 +439,14 @@ mod tests {
         assert_eq!(title_before_load(&url, 30).as_deref(), Some("docs.rs"));
         let file = Address::File(PathBuf::from("/p/site/index.html"));
         assert_eq!(title_before_load(&file, 30).as_deref(), Some("index.html"));
+    }
+
+    #[test]
+    fn a_host_with_letters_beyond_ascii_is_a_host() {
+        assert_eq!(url("müller.de").as_deref(), Some("https://müller.de"));
+        assert_eq!(
+            url("www.köln.de/rathaus").as_deref(),
+            Some("https://www.köln.de/rathaus")
+        );
     }
 }

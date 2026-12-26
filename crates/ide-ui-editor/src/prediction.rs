@@ -182,6 +182,13 @@ impl Predictions {
     pub(crate) fn remove_slot(&self, root: &Path) -> Option<Slot> {
         self.copilots.borrow_mut().remove(root)
     }
+
+    /// Forgets the Copilot of `root` and its account, so that it can start anew, handing its slot back like
+    /// `remove_slot`.
+    pub(crate) fn forget_copilot(&self, root: &Path) -> Option<Slot> {
+        self.accounts.borrow_mut().remove(root);
+        self.remove_slot(root)
+    }
 }
 
 /// What keeps an editor from proposals, for its status bar.

@@ -73,10 +73,13 @@ impl Mapper {
             System::BackgroundTasksChanged(tasks) => self.background_changed(tasks, now),
             System::Hook(hook) => vec![hook_notice(hook, now)],
             System::SessionStateChanged(state) => match state.as_str() {
-                "idle" => vec![self.status(Status::Idle)],
+                "idle" => {
+                    self.turn_over = true;
+                    vec![self.status(Status::Idle)]
+                }
                 // The CLI says it runs while only background agents work after its turn ended; that is no turn the
                 // user could stop, and a stop would end those agents too.
-                "running" if self.busy => vec![self.status(Status::Running)],
+                "running" if self.busy && !(self.turn_over && self.waits_for_user()) => vec![self.resumed()],
                 "running" => Vec::new(),
                 "requires_action" => vec![self.status(Status::RequiresAction)],
                 _ => Vec::new(),

@@ -253,7 +253,7 @@ pub(crate) fn parse_metadata(metadata: &Value) -> Option<Vec<Package>> {
 fn changed_files(root: &Path) -> Result<Vec<PathBuf>, String> {
     let git = |args: &[&str]| stdout(Command::new("git").arg("-C").arg(root).args(args));
     let base = git(&["merge-base", "HEAD", "@{upstream}"]).unwrap_or_else(|_| "HEAD".into());
-    let tracked = git(&["diff", "--name-only", "-z", base.trim()])?;
+    let tracked = git(&["diff", "--name-only", "--no-renames", "-z", base.trim()])?;
     let untracked = git(&["ls-files", "--others", "--exclude-standard", "-z"])?;
     Ok(tracked
         .split('\0')

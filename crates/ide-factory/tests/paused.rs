@@ -242,3 +242,62 @@ fn a_request_taken_back_while_another_waits_is_not_asked() {
     app.send(answered("q1"));
     assert_eq!(app.condition(&id), Condition::Running);
 }
+
+#[test]
+fn a_question_while_the_user_works_by_hand_leaves_the_order_with_the_user() {
+    let mut app = app();
+    app.hold.insert("send_prompt");
+    let id = app.order("o1");
+    app.settle();
+    let session = app.turn_session(&id);
+    app.send(InputKind::ByHand(id.clone()));
+    let request = RequestId("q".into());
+    app.send(InputKind::Session(
+        id.clone(),
+        session.clone(),
+        SessionEvent::Request {
+            request: request.clone(),
+            kind: RequestKind::Question,
+            asked: Asked {
+                text: "Which format?".into(),
+                tool: None,
+            },
+        },
+    ));
+    assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::ByHand));
+    app.send(InputKind::Session(
+        id.clone(),
+        session,
+        SessionEvent::Answered { request },
+    ));
+    assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::ByHand));
+}
+
+#[test]
+fn a_question_from_before_the_work_by_hand_leaves_the_order_with_the_user_when_answered() {
+    let mut app = app();
+    app.hold.insert("send_prompt");
+    let id = app.order("o1");
+    app.settle();
+    let session = app.turn_session(&id);
+    let request = RequestId("q".into());
+    let asks = SessionEvent::Request {
+        request: request.clone(),
+        kind: RequestKind::Question,
+        asked: Asked::default(),
+    };
+    app.send(InputKind::Session(id.clone(), session.clone(), asks));
+    app.send(InputKind::ByHand(id.clone()));
+    app.send(InputKind::Answer {
+        order: id.clone(),
+        request,
+        text: "Commas.".into(),
+    });
+    assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::ByHand));
+    app.send(InputKind::Session(
+        id.clone(),
+        session,
+        SessionEvent::Gap { reconciled: false },
+    ));
+    assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::ByHand));
+}

@@ -101,10 +101,14 @@ fn packed(bytes: &[u8], algorithm: Algorithm, path: &Path) -> Result<Option<Vec<
     Ok(Some(packed))
 }
 
+/// Packs the program `from` into `to`, which is there whole or not at all: its age alone later says it is up to date.
 pub(crate) fn pack_program(from: &Path, to: &Path) -> Result<(), String> {
     let packed = packed(&files::read(from)?, Algorithm::Lzma, from)?
         .ok_or_else(|| format!("{}: packing does not make it smaller", from.display()))?;
-    files::write(to, &packed)
+    let mut partial = to.to_path_buf().into_os_string();
+    partial.push(".partial");
+    files::write(&partial, &packed)?;
+    files::rename(&partial, to)
 }
 
 /// Replaces every file below `dir` larger than `PACKED_ABOVE` with its packed `<name>.lzfse`, once that unpacks to the
@@ -213,5 +217,22 @@ mod tests {
         names.sort();
         assert_eq!(names, ["font.woff2", "mathjax", "mermaid.min.js.lzfse", "render.js"]);
         files::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_packed_program_replaces_the_old_file_instead_of_overwriting_it() {
+        let dir = scratch("pack-program-replaces");
+        let (program, packed, before) = (dir.join("ide-server"), dir.join("packed.lzma"), dir.join("before"));
+        std::fs::write(&program, "one ".repeat(1000)).unwrap();
+        std::fs::write(&packed, "old").unwrap();
+        std::fs::hard_link(&packed, &before).unwrap();
+        pack_program(&program, &packed).unwrap();
+        assert_eq!(
+            std::fs::read(&before).unwrap(),
+            b"old",
+            "written in place, a cut write would stay"
+        );
+        assert_eq!(unpack_program(&packed), "one ".repeat(1000).into_bytes());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "请在浏览器中连接服务器，然后在此处点按“重新连接”。";
 "Weitere anzeigen ({})" = "显示更多（{}）";
 "„{}“ liegt in der Zwischenablage." = "“{}”已在剪贴板中。";
+"„{}“ ließ sich nicht anlegen: {}" = "无法创建“{}”：{}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "命令缺少右引号。";

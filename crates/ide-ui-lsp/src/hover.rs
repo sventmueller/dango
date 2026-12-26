@@ -113,8 +113,7 @@ fn ask(view: &dyn Editor, index: usize) {
     };
     let (serial, asked) = {
         let mut state = view.lsp().borrow_mut();
-        state.hover.asked += 1;
-        (state.serial, state.hover.asked)
+        (state.serial, state.hover.ask())
     };
     let problems: Vec<String> = view
         .lsp()
@@ -241,11 +240,7 @@ fn content(mtm: MainThreadMarker, markdown: &str) -> Retained<NSView> {
 }
 
 pub fn dismiss(view: &dyn Editor) {
-    let popover = {
-        let mut state = view.lsp().borrow_mut();
-        state.hover.about = None;
-        state.hover.popover.take()
-    };
+    let popover = view.lsp().borrow_mut().hover.dismiss();
     if let Some(popover) = popover {
         popover.close();
     }

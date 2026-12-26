@@ -194,6 +194,8 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-core/src/paths.rs` | `HOME` | the user's home folder, read once | cache |
 | `crates/ide-core/src/redact.rs` | `ASSIGNED` | a compiled regex | cache |
 | `crates/ide-core/src/redact.rs` | `BEARER` | a compiled regex | cache |
+| `crates/ide-core/src/redact.rs` | `KEY` | a compiled regex | cache |
+| `crates/ide-core/src/redact.rs` | `KEY_REST` | a compiled regex | cache |
 | `crates/ide-core/src/redact.rs` | `TOKENS` | a compiled regex | cache |
 | `crates/ide-core/src/redact.rs` | `URL_PASSWORD` | a compiled regex | cache |
 | `crates/ide-core/src/settings_listeners.rs` | `LISTENERS` | the callbacks the app installs for writes of a setting, called on the writing thread | install-once hook |

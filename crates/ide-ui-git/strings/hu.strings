@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "A fájl új és üres.";
 "Die gelöschte Datei war leer." = "A törölt fájl üres volt.";
 "Das Modell hat die Anfrage abgelehnt." = "A modell elutasította a kérést.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "A blokk nem lett elvetve, mert a fájl időközben megváltozott.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "A művelet már nem úgy van folyamatban, mint korábban; semmi sem lett megszakítva.";

@@ -1,7 +1,8 @@
 //! A small ACP agent for tests and the self-test: it speaks the protocol line by line without the SDK, so it also
 //! checks what the client puts on the wire, and plays a fixed turn with every kind of update the app shows.
 //!
-//! Scenarios: `basic`; `auth`, which wants a sign-in before a session; `v2`, which only speaks protocol version 2.
+//! Scenarios: `basic`; `auth`, which wants a sign-in before a session; `v2`, which only speaks protocol version 2;
+//! `unclosed`, which says nothing more of a call whose permission request the client cancelled.
 //! A prompt containing `slow` streams one chunk and waits to be cancelled; one containing `crash` streams a chunk, says
 //! [`CRASH`] on stderr and exits mid-turn; one containing `quit` ends its turn and then exits. Every prompt comes back as
 //! a user message chunk first, as Antigravity sends it. It forks a session for a question beside the conversation,
@@ -355,6 +356,9 @@ impl<W: Write> Agent<W> {
         self.waiting = None;
         if id == PERMISSION_ID {
             let outcome = &message["result"]["outcome"];
+            if self.scenario == "unclosed" && outcome["outcome"] == "cancelled" {
+                return;
+            }
             let chosen = outcome["optionId"].as_str().unwrap_or_default();
             let allowed = outcome["outcome"] == "selected" && chosen != "reject";
             self.steps = closing(allowed).into();

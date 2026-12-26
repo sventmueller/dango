@@ -26,6 +26,7 @@ pub struct Work {
     pub(super) head: Option<(CommitHash, TreeHash)>,
     pub(super) next_op: u64,
     pub(super) ops: BTreeMap<OperationId, Action>,
+    pub(super) conflicted: bool,
     pub(super) taken_over: bool,
     pub(super) branch_kept: bool,
     pub(super) checkpoints_removed: bool,
@@ -43,6 +44,7 @@ impl Default for Work {
             head: None,
             next_op: 1,
             ops: BTreeMap::new(),
+            conflicted: false,
             taken_over: false,
             branch_kept: false,
             checkpoints_removed: false,
@@ -87,6 +89,12 @@ impl Work {
     /// How many operations are begun and not finished.
     pub fn open_operations(&self) -> usize {
         self.ops.len()
+    }
+
+    /// Whether the target conflicted with its work and has not been merged in since, so its base is older than what
+    /// the builder merges.
+    pub(crate) fn conflicted(&self) -> bool {
+        self.conflicted
     }
 
     pub fn taken_over(&self) -> bool {

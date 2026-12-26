@@ -18,6 +18,38 @@ pub enum Operation {
     Revert,
 }
 
+/// The most of the sequencer's list that is read, far beyond what a branch's commits take.
+const MAX_TODO: u64 = 16 * 1024 * 1024;
+
+/// What the first instruction of the sequencer's list `todo` does.
+fn queued_in(todo: &str) -> Option<Operation> {
+    match todo.split_whitespace().next()? {
+        "pick" | "p" => Some(Operation::CherryPick),
+        "revert" => Some(Operation::Revert),
+        _ => None,
+    }
+}
+
+/// The cherry-pick or revert of several commits that still has some to come: a commit the user made themselves where it
+/// stopped takes its head away, but not what git's sequencer has left to do.
+fn queued(repository: &Repository) -> Result<Option<Operation>> {
+    let todo = repository.git_dir().join("sequencer/todo");
+    match repository.git().files().read_small(&todo, MAX_TODO) {
+        Ok(todo) => Ok(queued_in(&todo)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// The commit the cherry-pick or revert `operation` stopped at; `None` once the user committed it themselves.
+fn stopped_at(repository: &Repository, operation: Operation) -> Result<Option<CommitId>> {
+    match operation {
+        Operation::CherryPick => repository.resolve("CHERRY_PICK_HEAD"),
+        Operation::Revert => repository.resolve("REVERT_HEAD"),
+        Operation::Merge | Operation::Rebase => Ok(None),
+    }
+}
+
 /// How picking or reverting a commit, or carrying an operation on, ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Picked {
@@ -60,7 +92,7 @@ impl Repository {
                 return Ok(Some(operation));
             }
         }
-        Ok(None)
+        queued(self)
     }
 
     /// Carries the operation on once every conflict is resolved and staged; a merge commits with the message git
@@ -77,7 +109,7 @@ impl Repository {
                 output: String::new(),
             });
         }
-        if matches!(operation, Operation::CherryPick | Operation::Revert) && !self.has_staged_changes()? {
+        if stopped_at(self, operation)?.is_some() && !self.has_staged_changes()? {
             let before = self.head()?;
             self.past_empty(self.pass_over(operation))?;
             return Ok(if self.head()? == before {
@@ -127,15 +159,13 @@ impl Repository {
 
     /// The cherry-pick or revert that stopped with nothing to resolve or commit, and the commit it stopped at.
     fn stopped_at_empty(&self) -> Result<Option<(Operation, CommitId)>> {
-        let (operation, head) = match self.operation()? {
-            Some(operation @ Operation::CherryPick) => (operation, "CHERRY_PICK_HEAD"),
-            Some(operation @ Operation::Revert) => (operation, "REVERT_HEAD"),
-            _ => return Ok(None),
+        let Some(operation) = self.operation()? else {
+            return Ok(None);
         };
         if !self.unmerged_paths()?.is_empty() || self.has_staged_changes()? {
             return Ok(None);
         }
-        Ok(self.resolve(head)?.map(|commit| (operation, commit)))
+        Ok(stopped_at(self, operation)?.map(|commit| (operation, commit)))
     }
 
     /// Leaves out the commit the cherry-pick or revert `operation` stopped at and goes on with the next. git keeps the

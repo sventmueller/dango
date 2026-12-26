@@ -395,7 +395,7 @@ fn value(kind: &FieldKind, given: &str) -> Option<Value> {
     match kind {
         FieldKind::Text(options) => Some(json!(pick(options, given))),
         FieldKind::Number(true) => given.parse::<i64>().ok().map(Value::from),
-        FieldKind::Number(false) => given.parse::<f64>().ok().map(Value::from),
+        FieldKind::Number(false) => decimal(given).map(Value::from),
         FieldKind::Boolean(yes, no) => match given.to_lowercase().as_str() {
             "true" | "yes" | "y" | "1" | "ja" => Some(json!(true)),
             "false" | "no" | "n" | "0" | "nein" => Some(json!(false)),
@@ -404,13 +404,43 @@ fn value(kind: &FieldKind, given: &str) -> Option<Value> {
             _ => None,
         },
         FieldKind::Multiselect(options) => Some(json!(
-            given
-                .split(", ")
-                .filter(|p| !p.is_empty())
+            parts(options, given)
+                .into_iter()
                 .map(|p| pick(options, p))
                 .collect::<Vec<_>>()
         )),
     }
+}
+
+/// The number in `given`, also with a decimal comma.
+fn decimal(given: &str) -> Option<f64> {
+    given.parse().ok().or_else(|| given.replacen(',', ".", 1).parse().ok())
+}
+
+/// The choices in `given`, which the card joins with ", ", as are some options' own commas; what names no option goes
+/// up to the next ", ".
+fn parts<'a>(options: &[(String, String)], given: &'a str) -> Vec<&'a str> {
+    let mut rest = given;
+    let mut parts = Vec::new();
+    while !rest.is_empty() {
+        let whole = options
+            .iter()
+            .flat_map(|(label, value)| [label, value])
+            .filter(|said| {
+                rest.strip_prefix(said.as_str())
+                    .is_some_and(|after| after.is_empty() || after.starts_with(", "))
+            })
+            .map(String::len)
+            .max();
+        let end = whole
+            .filter(|end| *end > 0)
+            .or_else(|| rest.find(", "))
+            .unwrap_or(rest.len());
+        parts.push(&rest[..end]);
+        rest = rest[end..].strip_prefix(", ").unwrap_or_default();
+    }
+    parts.retain(|part| !part.is_empty());
+    parts
 }
 
 /// The `Form.Reply` for `answers`, matched to the fields by their question.
@@ -650,5 +680,32 @@ mod tests {
         let decision = Pick::Reject.decision();
         assert!(!decided(&offer, decision.clone(), false).contains(&Update::Status(Status::Running)));
         assert!(decided(&offer, decision, true).contains(&Update::Status(Status::Running)));
+    }
+
+    #[test]
+    fn a_multiple_choice_answer_keeps_labels_with_a_comma_and_a_number_its_decimal_comma() {
+        let fields = [
+            Field {
+                key: "k".into(),
+                question: "Which?".into(),
+                kind: FieldKind::Multiselect(vec![("Red, green".into(), "rg".into()), ("Blue".into(), "b".into())]),
+            },
+            Field {
+                key: "n".into(),
+                question: "How much?".into(),
+                kind: FieldKind::Number(false),
+            },
+        ];
+        let given = |question: &str, answer: &str| Answer {
+            question: question.into(),
+            answer: answer.into(),
+        };
+        assert_eq!(
+            form_reply(
+                &fields,
+                &[given("Which?", "Red, green, Blue"), given("How much?", "1,5")]
+            ),
+            json!({"answer": {"k": ["rg", "b"], "n": 1.5}})
+        );
     }
 }

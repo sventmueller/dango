@@ -406,3 +406,20 @@ proptest! {
         prop_assert!(repaired.problems.iter().all(|p| !p.cut && p.stopped_at.is_none()));
     }
 }
+
+#[test]
+fn after_another_sleep_the_restored_order_really_moves() {
+    let mut app = App::new(Stage::One, rules(WORKFLOW));
+    app.hold.insert("send_prompt");
+    let id = app.order("o1");
+    app.settle();
+    app.send(InputKind::Sleep);
+    assert_eq!(app.condition(&id), Condition::Paused(PauseReason::Sleep));
+    let mut next = restart(&app);
+    assert_eq!(next.condition(&id), Condition::Paused(PauseReason::AppEnded));
+    next.send(InputKind::Sleep);
+    next.send(InputKind::Wake);
+    next.send(InputKind::Resume(None));
+    next.settle();
+    assert_eq!(next.station(&id), Station::Acceptance);
+}

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use ide_git::{ChangedFile, CommitId, EntryKind, FileDiff, FileState, Line, LineKind, StatusEntry};
+use ide_git::{ChangedFile, CommitId, EntryKind, FileDiff, FileState, Hunk, Line, LineKind, StatusEntry};
 
 use super::Version;
 use crate::diff_view::{self, Row};
@@ -150,6 +150,13 @@ impl State {
         Some(diff)
     }
 
+    /// The diff on view and the place in it of `asked`, the hunk the user confirmed to discard, which may have moved;
+    /// `None` once it changed or while another hunk action runs.
+    pub(crate) fn begin_discard(&mut self, asked: &Hunk) -> Option<(FileDiff, usize)> {
+        let index = (self.diff.as_ref()?.hunks.iter()).position(|hunk| same_change(hunk, asked))?;
+        Some((self.begin_hunk()?, index))
+    }
+
     /// The hunk action is over, or could not be queued.
     pub(crate) fn end_hunk(&mut self) {
         self.busy = false;
@@ -200,6 +207,17 @@ impl State {
         }
         text
     }
+}
+
+/// Whether `a` and `b` change the same old lines in the same way, wherever that ends up in the new file.
+fn same_change(a: &Hunk, b: &Hunk) -> bool {
+    a.old_start == b.old_start
+        && a.old_count == b.old_count
+        && a.lines.len() == b.lines.len()
+        && a.lines.iter().zip(&b.lines).all(|(a, b)| {
+            (a.kind, a.old_number, a.missing_newline, &a.content)
+                == (b.kind, b.old_number, b.missing_newline, &b.content)
+        })
 }
 
 /// The key of the tab that shows `path`'s staged or unstaged changes.

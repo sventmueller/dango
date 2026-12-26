@@ -892,3 +892,39 @@ fn the_records_an_earlier_run_left_are_taken_over_and_deleted_in_time() {
         assert!(!deleted.iter().any(|name| name == kept), "{kept} stays: {deleted:?}");
     }
 }
+
+#[test]
+fn a_notice_that_could_not_be_saved_goes_out_with_the_next_round() {
+    let store = Fake::ready();
+    let (mut bridge, _wakes) = bridge(&store, Device::Mac);
+    let hub = Server::new();
+    let shown = |status| ide_companion::Snapshot {
+        workspaces: vec![ide_companion::Workspace {
+            served: None,
+            id: "l-1".into(),
+            name: "api".into(),
+            path: "~/api".into(),
+            mac: "box".into(),
+            remote: None,
+            agents: Vec::new(),
+            trusted: true,
+            runs_untrusted: true,
+            orders: false,
+            git: None,
+            ci: Some(ide_companion::CiSummary {
+                status,
+                end: ide_companion::CiEnd::Success,
+                text: String::new(),
+            }),
+        }],
+        ..ide_companion::Snapshot::default()
+    };
+    let failed = shown(ide_companion::Status::Failed);
+    (bridge.tell(&hub, &shown(ide_companion::Status::Running), 1_000.0)).expect("nothing to tell");
+    store.script().unsaved = true;
+    assert!(bridge.tell(&hub, &failed, 2_000.0).is_err(), "iCloud took nothing");
+    store.script().unsaved = false;
+    bridge.tell(&hub, &failed, 3_000.0).expect("told now");
+    bridge.tell(&hub, &failed, 4_000.0).expect("nothing left to tell");
+    assert_eq!(store.saved(WAIT_TYPE).len(), 1, "told once");
+}

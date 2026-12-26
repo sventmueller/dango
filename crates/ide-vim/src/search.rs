@@ -128,6 +128,63 @@ impl Search {
         self.last = Some((pattern.clone(), forward));
         find(&pattern, text, cursor, forward, count)
     }
+
+    /// `:s/old/new/[g]` on the cursor's line `line` or `:%s/…` on every line of `text`: the text after it, or why not;
+    /// `None` for any other command. An empty `old` is the last pattern searched for or replaced.
+    pub(crate) fn substitute(&mut self, command: &str, text: &str, line: usize) -> Option<Result<String, Note>> {
+        let (whole, rest) = match command.strip_prefix('%') {
+            Some(rest) => (true, rest),
+            None => (false, command),
+        };
+        let rest = rest.strip_prefix('s')?;
+        let separator = rest.chars().next().filter(|c| !c.is_alphanumeric())?;
+        let given = &rest[separator.len_utf8()..];
+        let (old, rest) = part(given, separator, &regex::escape(&separator.to_string()));
+        let (new, flags) = part(rest, separator, &separator.to_string());
+        if flags.chars().any(|flag| flag != 'g') {
+            return Some(Err(Note::UnsupportedCommand(command.to_string())));
+        }
+        let global = !flags.is_empty();
+        let old = if old.is_empty() {
+            match &self.last {
+                Some((pattern, _)) => pattern.clone(),
+                None => return Some(Err(Note::NoPreviousPattern)),
+            }
+        } else {
+            old
+        };
+        let regex = match Regex::new(&old) {
+            Ok(regex) => regex,
+            Err(error) => return Some(Err(invalid(&old, &error))),
+        };
+        let forward = self.last.as_ref().is_none_or(|(_, forward)| *forward);
+        self.last = Some((old.clone(), forward));
+        let with = Replacement::read(&new);
+        // Only a pattern that names the line break reaches it, as in Vim, where `\s` and `[^x]` do not.
+        let with_break = old.contains("\\n");
+        let mut matched = false;
+        let lines: Vec<String> = text
+            .split_inclusive('\n')
+            .enumerate()
+            .map(|(n, line_with_break)| {
+                let (content, line_break) = match line_with_break.strip_suffix('\n') {
+                    Some(content) if !with_break => (content, "\n"),
+                    _ => (line_with_break, ""),
+                };
+                if !(whole || n == line) || !regex.is_match(content) {
+                    return line_with_break.to_string();
+                }
+                matched = true;
+                let limit = usize::from(!global);
+                let replaced = regex.replacen(content, limit, |found: &Captures<'_>| with.fill(found));
+                format!("{replaced}{line_break}")
+            })
+            .collect();
+        if !matched {
+            return Some(Err(Note::PatternNotFound(old)));
+        }
+        Some(Ok(lines.concat()))
+    }
 }
 
 /// The `count`th next match of `pattern` in `text` after `cursor`, or before it backwards, wrapping around the end.
@@ -178,50 +235,6 @@ fn before(regex: &Regex, text: &str, at: usize) -> Option<(usize, usize)> {
         last = Some(m);
     }
     last.or_else(|| matches.last()).map(|m| (m.start(), m.end()))
-}
-
-/// `:s/old/new/[g]` on the cursor's line `line` or `:%s/…` on every line of `text`: the text after it, or why not;
-/// `None` for any other command.
-pub(crate) fn substitute(command: &str, text: &str, line: usize) -> Option<Result<String, Note>> {
-    let (whole, rest) = match command.strip_prefix('%') {
-        Some(rest) => (true, rest),
-        None => (false, command),
-    };
-    let rest = rest.strip_prefix('s')?;
-    let separator = rest.chars().next().filter(|c| !c.is_alphanumeric())?;
-    let given = &rest[separator.len_utf8()..];
-    let (old, rest) = part(given, separator, &regex::escape(&separator.to_string()));
-    let (new, flags) = part(rest, separator, &separator.to_string());
-    let global = flags.contains('g');
-    let regex = match Regex::new(&old) {
-        Ok(regex) => regex,
-        Err(error) => return Some(Err(invalid(&old, &error))),
-    };
-    let with = Replacement::read(&new);
-    // Only a pattern that names the line break reaches it, as in Vim, where `\s` and `[^x]` do not.
-    let with_break = old.contains("\\n");
-    let mut matched = false;
-    let lines: Vec<String> = text
-        .split_inclusive('\n')
-        .enumerate()
-        .map(|(n, line_with_break)| {
-            let (content, line_break) = match line_with_break.strip_suffix('\n') {
-                Some(content) if !with_break => (content, "\n"),
-                _ => (line_with_break, ""),
-            };
-            if !(whole || n == line) || !regex.is_match(content) {
-                return line_with_break.to_string();
-            }
-            matched = true;
-            let limit = usize::from(!global);
-            let replaced = regex.replacen(content, limit, |found: &Captures<'_>| with.fill(found));
-            format!("{replaced}{line_break}")
-        })
-        .collect();
-    if !matched {
-        return Some(Err(Note::PatternNotFound(old)));
-    }
-    Some(Ok(lines.concat()))
 }
 
 /// The part of a command up to its next `separator`, and what follows that; `\` before a separator makes it a
@@ -337,7 +350,7 @@ mod tests {
 
     #[test]
     fn a_failed_search_keeps_why_and_says_it_as_vim_does() {
-        let invalid = substitute("s/(/x/", "a\n", 0);
+        let invalid = Search::default().substitute("s/(/x/", "a\n", 0);
         let Some(Err(Note::InvalidPattern { pattern, detail })) = &invalid else {
             panic!("{invalid:?}")
         };
@@ -351,9 +364,12 @@ mod tests {
             find("(", "a\n", (0, 0), true, 1),
             Err(Note::InvalidPattern { .. })
         ));
-        assert_eq!(substitute("s/a/b/", "a\n", 0).map(Result::ok), Some(Some("b\n".into())));
         assert_eq!(
-            substitute("s/q/z/", "a\n", 0),
+            Search::default().substitute("s/a/b/", "a\n", 0).map(Result::ok),
+            Some(Some("b\n".into()))
+        );
+        assert_eq!(
+            Search::default().substitute("s/q/z/", "a\n", 0),
             Some(Err(Note::PatternNotFound("q".into())))
         );
     }
@@ -376,7 +392,12 @@ mod tests {
 
     #[test]
     fn a_replacement_reads_as_vim_writes_it() {
-        let replaced = |command: &str, text: &str| substitute(command, text, 0).and_then(Result::ok).unwrap();
+        let replaced = |command: &str, text: &str| {
+            Search::default()
+                .substitute(command, text, 0)
+                .and_then(Result::ok)
+                .unwrap()
+        };
         assert_eq!(replaced("s/foo/&bar/", "a foo b\n"), "a foobar b\n");
         assert_eq!(replaced(r"s/foo/\&/", "foo\n"), "&\n");
         assert_eq!(replaced("s/foo/$name $0/", "foo\n"), "$name $0\n");

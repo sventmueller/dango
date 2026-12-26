@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Ligue o servidor no navegador e depois clique aqui em “Voltar a ligar”.";
 "Weitere anzeigen ({})" = "Mostrar mais ({})";
 "„{}“ liegt in der Zwischenablage." = "“{}” está no clipboard.";
+"„{}“ ließ sich nicht anlegen: {}" = "Não foi possível criar “{}”: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Faltam as aspas de fecho no comando.";

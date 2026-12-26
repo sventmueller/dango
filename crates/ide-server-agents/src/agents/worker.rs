@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, Weak};
 use ide_core::LockIgnoringPoison;
 use ide_process::Supervisor;
 use ide_session::{Registry, SessionId};
+use ide_thread::actor::{Actor, SERVER};
 use ide_wire::refusal::NOT_RUN;
 
 use super::queue::{Poster, Queue};
@@ -171,6 +172,9 @@ fn let_go(book: &mut Book, session: SessionId) {
     if resumable && alone {
         watch::park(book, session);
     } else {
+        if let Some(host) = book.host.upgrade() {
+            host.tabs().session_ended(session.get(), &Actor::of(SERVER));
+        }
         super::prompt_handover::released(book, session);
         book.registry.remove(session);
     }

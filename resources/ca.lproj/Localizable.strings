@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "S’eliminarà la carpeta del worktree, amb tot el que el fil no hi hagi inclòs en cap commit. Aquesta acció no es pot desfer.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "El fil treballa en una branca pròpia, en una còpia pròpia del repositori. La teva còpia de treball no es toca fins que n’incorporis els canvis al tauler de Git.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "El fil “{}” encara és obert. Tanca’n la pestanya abans que desaparegui el seu worktree.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "El worktree no és a la seva branca “{}”. Canvia-hi primer a aquesta branca.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "La feina de la branca {} s’incorpora a {}. Abans, l’app fa commit a la branca del fil de tot el que el fil no hi hagi inclòs en cap commit. Després, resols els conflictes com en qualsevol fusió.";
 "Ein Worktree braucht einen ersten Commit." = "Un worktree necessita un primer commit.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "Al worktree “{}” encara hi ha conflictes oberts. Resol-los primer allà.";
 "Entfernen" = "Elimina";
 "Entfernen …" = "Elimina…";
 "In eigenem Worktree" = "En un worktree propi";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Des d’aleshores has canviat {} fitxers tu mateix. Restaura al Mac per conservar-los o sobreescriure’ls.";
 "Erfolgreich" = "Correcte";
 "Fehlgeschlagene Jobs wiederholen" = "Repeteix els jobs fallits";
-"Frühere Zeilen sind ausgelassen." = "S’han omès les línies anteriors.";
+"Ein Teil der Zeilen ist ausgelassen." = "S’han omès algunes línies.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Aquesta branca no té execucions de CI.";
 "Für diesen Branch lief noch keine CI." = "Aquesta branca encara no ha tingut cap execució de CI.";
 "Gelöscht" = "Suprimit";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Ja no s’han pogut llegir els prompts que encara esperaven per enviar-se en aquest iPhone. Revisa els teus fils i torna’ls a enviar si cal.";
 "Kopplungen nicht lesbar" = "No es poden llegir les vinculacions";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Les vinculacions desades estaven malmeses i no s’han pogut llegir. Cal tornar a vincular qualsevol servidor que falti aquí.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "El servidor no té més espai lliure; els canvis es queden aquí sense desar.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Un port és un número de l’1 al 65535. Si es deixa buit, s’usa el de ssh.";
+"Port ungültig" = "Port no vàlid";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "El fragment no s’ha descartat perquè el fitxer ha canviat mentrestant.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "L’operació ja no està en curs tal com estava; no s’ha anul·lat res.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "A l’ordre li falten les cometes de tancament.";
+"„{}“ ließ sich nicht anlegen: {}" = "No s’ha pogut crear «{}»: {}";

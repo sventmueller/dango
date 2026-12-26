@@ -77,6 +77,8 @@ struct State {
     /// The fork answering a question beside the conversation, while it does.
     side: Option<aside::Side>,
     prompts: Prompts,
+    /// Whether the thread still shows what the conversation being loaded replaces.
+    replaced: bool,
 }
 
 ide_agent_core::session_state!(State);
@@ -140,8 +142,12 @@ impl Shared {
                 return (Vec::new(), (false, false));
             }
             let taken = acceptance::is_of_turn(&notification.update) && state.works_on_prompt();
+            let tells = acceptance::is_of_turn(&notification.update)
+                || matches!(notification.update, acp::SessionUpdate::UsageUpdate(_));
+            let mut updates = Vec::from_iter(tells.then(|| state.makes_room()).flatten());
             let State { mapper, caps, .. } = state;
-            let (updates, learned) = mapper.update(&notification.update, caps, SystemTime::now());
+            let (told, learned) = mapper.update(&notification.update, caps, SystemTime::now());
+            updates.extend(told);
             (updates, (learned, taken))
         });
         if taken {
@@ -314,6 +320,7 @@ impl Session {
             asks: Asks::default(),
             side: None,
             prompts: Prompts::default(),
+            replaced: false,
         };
         let shared = Arc::new(Shared {
             core: Core::new("acp", supervisor, started.id, started.stderr, state, sink),

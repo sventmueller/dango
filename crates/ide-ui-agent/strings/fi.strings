@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Yhdistä palvelin selaimessa ja klikkaa sitten täällä ”Yhdistä uudelleen”.";
 "Weitere anzeigen ({})" = "Näytä lisää ({})";
 "„{}“ liegt in der Zwischenablage." = "”{}” on leikepöydällä.";
+"„{}“ ließ sich nicht anlegen: {}" = "Kohdetta ”{}” ei voitu luoda: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Komennosta puuttuu lainausmerkkien lopetus.";

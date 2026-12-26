@@ -172,6 +172,12 @@ impl Writer {
         let Some(ending) = ending else { return };
         lock(panel, false);
         panel.end();
+        if panel.ui().is_none() {
+            panel.composer().keep_text(match &ending {
+                Ending::Written { text, .. } => text,
+                Ending::Back { before, .. } => before,
+            });
+        }
         match ending {
             Ending::Written { before, text } => {
                 self.put_text(panel, &before, &text);
@@ -188,6 +194,13 @@ impl Writer {
             ui.show_placeholder();
         }
         self.update_controls(panel);
+    }
+
+    /// The views were built anew: the message stays locked while the model writes it.
+    pub(crate) fn views_built(&self, panel: &GitPanel) {
+        if self.draft.borrow().is_running() {
+            lock(panel, true);
+        }
     }
 
     /// Whether the command `action` of the commit message can run now; `None` for another command. `ready` says that

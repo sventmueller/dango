@@ -2,7 +2,7 @@
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,6 +17,7 @@ use splat_render::images::{ImageFile, ImageStore};
 use splat_render::js::Key;
 
 use crate::sheet::Sheet;
+use ide_core::explain::Explained;
 use ide_ui_common::back::Back;
 use ide_ui_common::util::main_soon;
 
@@ -53,6 +54,16 @@ pub enum Outcome {
     Cancelled,
     /// Why it failed, in words for the user.
     Failed(String),
+}
+
+/// Puts `data`, where it could be built, over the file at `path` or as a new one.
+pub(crate) fn written(path: &Path, data: Result<Vec<u8>, Explained>) -> Outcome {
+    let written =
+        data.and_then(|data| ide_core::atomic_write::write_chosen(path, &data).map_err(|e| Explained::of(&e)));
+    match written {
+        Ok(()) => Outcome::Written,
+        Err(Explained(reason)) => Outcome::Failed(reason),
+    }
 }
 
 /// What an export makes a file of.

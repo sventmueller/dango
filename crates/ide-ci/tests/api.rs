@@ -254,14 +254,14 @@ fn gitlab_pipelines_jobs_over_next_page_headers_trace_retry_and_cancel() {
             )
             .answer(
                 Method::Get,
-                &format!("{GITLAB}/pipelines/501/jobs?per_page=100"),
+                &format!("{GITLAB}/pipelines/501/jobs?include_retried=true&per_page=100"),
                 200,
                 &fixture("gitlab/jobs-page1.json"),
                 &[("X-Next-Page", "2")],
             )
             .answer(
                 Method::Get,
-                &format!("{GITLAB}/pipelines/501/jobs?per_page=100&page=2"),
+                &format!("{GITLAB}/pipelines/501/jobs?include_retried=true&per_page=100&page=2"),
                 200,
                 &fixture("gitlab/jobs-page2.json"),
                 &[("X-Next-Page", "")],
@@ -653,4 +653,49 @@ fn github_issues_behind_a_page_of_pull_requests_are_still_listed_up_to_fifty() {
     let (client, _) = github(recorded, None);
     let listed = client.issues().unwrap();
     assert_eq!((listed.len(), listed[0].number), (50, 51), "no third page is asked for");
+}
+
+#[test]
+fn a_self_managed_gitlab_out_of_reach_is_not_a_missing_project() {
+    let forges = candidates("https://gitlab.example.com/group/sub/app.git", &[]);
+    assert_eq!(forges.len(), 2);
+    let found = locate(&forges, Some("t"), Arc::new(Recorded::new()));
+    assert!(matches!(found, Err(Error::Network(_))), "{found:?}");
+}
+
+#[test]
+fn gitlab_stages_keep_their_place_once_their_jobs_were_retried() {
+    let job = |id: u64, name: &str, stage: &str, status: &str| {
+        format!(r#"{{"id": {id}, "name": "{name}", "stage": "{stage}", "status": "{status}"}}"#)
+    };
+    let newest_first = [
+        job(20, "build", "build", "success"),
+        job(9, "deploy", "deploy", "manual"),
+        job(8, "lint", "test", "success"),
+        job(7, "unit", "test", "success"),
+        job(5, "build", "build", "failed"),
+    ];
+    let (client, _) = gitlab(
+        Recorded::new()
+            .answer(
+                Method::Get,
+                &format!("{GITLAB}/pipelines?sha={SHA}&per_page=20"),
+                200,
+                &fixture("gitlab/pipelines.json"),
+                &[],
+            )
+            .answer(
+                Method::Get,
+                &format!("{GITLAB}/pipelines/501/jobs?include_retried=true&per_page=100"),
+                200,
+                &format!("[{}]", newest_first.join(",")),
+                &[],
+            ),
+    );
+    let runs = client.runs(Some("main"), SHA).unwrap();
+    let jobs = client.jobs(&runs[0]).unwrap();
+    let ids: Vec<u64> = jobs.iter().map(|job| job.id).collect();
+    assert_eq!(ids, [20, 7, 8, 9], "the newest try of each job");
+    let stages: Vec<_> = ide_ci::stages(&jobs).iter().map(|stage| stage.name).collect();
+    assert_eq!(stages, ["build", "test", "deploy"]);
 }

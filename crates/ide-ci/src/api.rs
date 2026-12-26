@@ -194,8 +194,9 @@ mod tests {
         assert_eq!(asked(&recorded), [first]);
 
         let gitlab = crate::forge::candidates("git@gitlab.com:group/app.git", &[]).remove(0);
-        let first = "https://gitlab.com/api/v4/projects/group%2Fapp/pipelines/7/jobs?per_page=100";
-        let second = "https://gitlab.com/api/v4/projects/group%2Fapp/pipelines/7/jobs?per_page=100&page=2";
+        let first = "https://gitlab.com/api/v4/projects/group%2Fapp/pipelines/7/jobs?include_retried=true&per_page=100";
+        let second =
+            "https://gitlab.com/api/v4/projects/group%2Fapp/pipelines/7/jobs?include_retried=true&per_page=100&page=2";
         let plain = "<http://gitlab.com/api/v4/projects/group%2Fapp/pipelines/7/jobs?page=2>; rel=\"next\"";
         let recorded = Arc::new(
             crate::http::Recorded::new()

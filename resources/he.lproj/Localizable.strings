@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "התיקיה של ה-Worktree תימחק, יחד עם כל מה שהשרשור לא ביצע לו Commit בה. לא ניתן לבטל פעולה זו.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "השרשור עובד ב-Branch משלו, בעותק נפרד של המאגר. עותק העבודה שלך לא ישתנה עד לשילוב השינויים שלו בחלונית Git.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "השרשור ״{}״ עדיין פתוח. יש לסגור את הכרטיסיה שלו לפני הסרת ה-Worktree שלו.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "ה-Worktree אינו על ה-Branch שלו ״{}״. יש לעבור שם תחילה ל-Branch הזה.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "העבודה של {} תשולב ב-{}. את מה שהשרשור לא ביצע לו Commit, היישום יבצע לו Commit קודם ב-Branch שלו. התנגשויות נפתרות לאחר מכן כמו בכל מיזוג.";
 "Ein Worktree braucht einen ersten Commit." = "ליצירת Worktree נדרש Commit ראשון.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "ב-Worktree ״{}״ יש עדיין התנגשויות פתוחות. יש לפתור אותן שם תחילה.";
 "Entfernen" = "הסרה";
 "Entfernen …" = "הסרה…";
 "In eigenem Worktree" = "ב-Worktree נפרד";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "מאז שונו על ידך {} קבצים. יש לחזור לנקודת שחזור ב-Mac כדי לשמור אותם או לדרוס אותם.";
 "Erfolgreich" = "הצליח";
 "Fehlgeschlagene Jobs wiederholen" = "הרצה חוזרת של Job שנכשלו";
-"Frühere Zeilen sind ausgelassen." = "שורות קודמות הושמטו.";
+"Ein Teil der Zeilen ist ausgelassen." = "חלק מהשורות הושמטו.";
 "Für diesen Branch gibt es keine CI-Läufe." = "אין הרצות CI עבור ה-Branch הזה.";
 "Für diesen Branch lief noch keine CI." = "עדיין לא רצה CI עבור ה-Branch הזה.";
 "Gelöscht" = "נמחק";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "לא ניתן עוד לקרוא הנחיות שחיכו לשליחה ב‑iPhone הזה. יש לבדוק את השרשורים ולשלוח אותן שוב במידת הצורך.";
 "Kopplungen nicht lesbar" = "לא ניתן לקרוא את הצימודים";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "הצימודים השמורים היו פגומים ולא ניתן היה לקרוא אותם. יש לצמד מחדש שרת שחסר כאן.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "לא נותר שטח אחסון פנוי בשרת; השינויים נשארים כאן ללא שמירה.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "פורט הוא מספר מ‑1 עד 65535. אם השדה ריק, חל הפורט של ssh.";
+"Port ungültig" = "פורט לא חוקי";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "השינויים בקטע לא בוטלו כי הקובץ השתנה בינתיים.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "הפעולה כבר אינה מתבצעת כפי שהייתה; דבר לא הופסק.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "בפקודה חסרות מירכאות סוגרות.";
+"„{}“ ließ sich nicht anlegen: {}" = "לא היה ניתן ליצור את ״{}״: {}";

@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Conecte o servidor no navegador e depois clique aqui em “Reconectar”.";
 "Weitere anzeigen ({})" = "Mostrar Mais ({})";
 "„{}“ liegt in der Zwischenablage." = "“{}” está na área de transferência.";
+"„{}“ ließ sich nicht anlegen: {}" = "Não foi possível criar “{}”: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Faltam as aspas de fechamento no comando.";

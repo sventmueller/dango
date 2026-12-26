@@ -14,7 +14,7 @@ use crate::window::WindowController;
 
 mod tools;
 
-pub(crate) use tools::{open_page, prettier_there, runs_there_changed};
+pub(crate) use tools::{make_there, open_page, prettier_there, runs_there_changed};
 
 /// Opens `path` with `open` in `controller`'s window: in a remote workspace the file of its copy that a path from
 /// there or of the copy names, after fetching one the copy left out, and elsewhere `path` itself. A path outside the

@@ -467,9 +467,15 @@ impl Row {
 
     /// The row's text, double-width characters once, zero-width ones after their cell's.
     pub fn text(&self) -> String {
-        let mut text = String::with_capacity(self.cells.len());
-        for (column, cell) in self.cells.iter().enumerate() {
-            if cell.flags.contains(CellFlags::WIDE_SPACER) {
+        self.text_in(0..self.cells.len())
+    }
+
+    /// `text` of the cells at `columns` alone.
+    pub(crate) fn text_in(&self, columns: std::ops::Range<usize>) -> String {
+        let spacer = CellFlags(CellFlags::WIDE_SPACER.0 | CellFlags::LEADING_WIDE_SPACER.0);
+        let mut text = String::with_capacity(columns.len());
+        for (column, cell) in self.cells.iter().enumerate().take(columns.end).skip(columns.start) {
+            if cell.flags.intersects(spacer) {
                 continue;
             }
             text.push(cell.c);
@@ -481,6 +487,11 @@ impl Row {
         }
         text
     }
+}
+
+/// Whether `c` takes no cell of its own but joins the one before it, as a combining mark does.
+pub fn is_zero_width(c: char) -> bool {
+    unicode_width::UnicodeWidthChar::width(c) == Some(0)
 }
 
 #[cfg(test)]

@@ -23,6 +23,18 @@ pub(crate) fn key(host: &str, job: &Job) -> String {
 pub(crate) fn show(state: &State, window: Workspace, window_root: &Path, client: Client, job: Job, run: String) {
     let key = key(&client.forge().host, &job);
     if window.select_tab(&key) {
+        let shown = state.log_tabs.live().into_iter().find(|tab| {
+            let ivars = tab.ivars();
+            ivars.window == window.id()
+                && ivars.job.borrow().id == job.id
+                && ivars.client.borrow().forge().host == client.forge().host
+        });
+        if let Some(tab) = shown {
+            *tab.ivars().client.borrow_mut() = client;
+            if tab.ivars().shown.get().is_none() {
+                tab.reload();
+            }
+        }
         came_to_front(state, window);
         return;
     }
@@ -51,8 +63,9 @@ pub(crate) fn show(state: &State, window: Workspace, window_root: &Path, client:
     }
 }
 
-/// Takes the jobs of a read of the window that shows `window_root`; a tab whose job runs reads its log again.
-pub(crate) fn refresh_for(state: &State, window_root: &Path, runs: &[ide_ci::panel::RunRow]) {
+/// Takes the jobs and the client of a read of the window that shows `window_root`; a tab whose job runs reads its log
+/// again.
+pub(crate) fn refresh_for(state: &State, window_root: &Path, client: Option<&Client>, runs: &[ide_ci::panel::RunRow]) {
     for tab in state.log_tabs.live() {
         if tab.ivars().window_root != window_root {
             continue;
@@ -61,6 +74,9 @@ pub(crate) fn refresh_for(state: &State, window_root: &Path, runs: &[ide_ci::pan
         let Some(job) = runs.iter().flat_map(|r| r.jobs.iter()).find(|j| j.id == id) else {
             continue;
         };
+        if let Some(client) = client {
+            tab.ivars().client.replace(client.clone());
+        }
         let was_active = tab.ivars().job.borrow().state.is_active();
         *tab.ivars().job.borrow_mut() = job.clone();
         tab.show_state();
@@ -85,7 +101,7 @@ impl LogTab {
             return;
         };
         self.ivars().stale.set(false);
-        let client = self.ivars().client.clone();
+        let client = self.ivars().client.borrow().clone();
         let job = self.ivars().job.borrow().clone();
         let handle = self.ivars().handle.clone();
         let before = self.ivars().shown.get();

@@ -36,7 +36,8 @@ limit = 28
 limit = 71
 
 [test_waits]
-limit = 578
+limit = 592
+raised = "the bugs of the audit of 2026-12-26 in the agents' sessions are tested against their stand-in servers and processes, whose every start counts"
 
 [unsafe_blocks]
 limit = 185

@@ -410,6 +410,8 @@ impl SearchPanel {
         }
         let with = views.replace.stringValue().to_string();
         let (question, detail) = self.read().replace_question(&with);
+        // The results may change while the question shows, and only what it names was agreed to.
+        let (files, options) = (self.read().files(), self.options());
         let id = self.ivars().id;
         Alert::new(self.mtm(), &question)
             .informative(&detail)
@@ -419,8 +421,7 @@ impl SearchPanel {
                 if first(response)
                     && let Some(panel) = panel(crate::window::app().search_panels(), id)
                 {
-                    let files = panel.read().files();
-                    panel.replace(files, super::model::Only::All);
+                    panel.replace(files, super::model::Only::All, options, with);
                 }
             });
     }
@@ -433,22 +434,22 @@ impl SearchPanel {
         };
         let replacement = self.read().replacement(&spot);
         if let Some((path, only)) = replacement {
-            self.replace(vec![path], only);
+            let Some(views) = self.ivars().views.get() else { return };
+            let with = views.replace.stringValue().to_string();
+            self.replace(vec![path], only, self.options(), with);
         }
     }
 
-    /// Replaces in `files` with what the replace field holds, then searches again and says what it did.
-    fn replace(&self, files: Vec<PathBuf>, only: super::model::Only) {
-        let Some(views) = self.ivars().views.get() else { return };
+    /// Replaces what `options` find in `files` with `with`, then searches again and says what it did.
+    fn replace(&self, files: Vec<PathBuf>, only: super::model::Only, options: SearchOptions, with: String) {
         let Some(controller) = self.ivars().controller.load() else {
             return;
         };
         // A remote workspace's closed files change on its server.
         let store = crate::window::remote_of(&controller).map(|remote| remote.store());
-        let with = views.replace.stringValue().to_string();
         let id = self.ivars().id;
         let how = replace::How {
-            options: self.options(),
+            options,
             with,
             only,
             store,

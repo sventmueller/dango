@@ -17,6 +17,7 @@ mod reply;
 mod resync;
 #[cfg(test)]
 mod stub;
+mod switching;
 mod turns;
 
 use std::collections::{HashMap, HashSet};
@@ -34,15 +35,18 @@ use ide_agent_core::{
     Resyncing, SessionSettings,
 };
 use ide_core::LockIgnoringPoison;
+use ide_core::lane::Serial;
 use ide_process::{ProcessId, Supervisor};
 use ide_thread::{ErrorKind, Status, Thread, Update, UserMessage};
 use serde_json::{Value, json};
 
-use crate::capabilities::Capabilities;
+use crate::capabilities::{Capabilities, ModelRef};
 use crate::http::{Endpoint, READ_TIMEOUT, encode};
 use crate::launch::{Launch, Secret};
 use crate::mapping::Mapper;
 use crate::requests::{AskKind, Offer};
+
+use switching::Switching;
 
 pub use crate::error::{OpenCodeError, ServerError, SessionError};
 pub use ide_agent_core::Choice;
@@ -86,6 +90,8 @@ struct State {
     /// The user's messages whose turn was over by the last such reading, by OpenCode's ids, as one may come before the
     /// answer to the message's request.
     worked: HashSet<String>,
+    agents: Switching<String>,
+    models: Switching<ModelRef>,
 }
 
 ide_agent_core::session_state!(State);
@@ -104,6 +110,8 @@ struct Shared {
     endpoint: Mutex<Option<Endpoint>>,
     stdin: Mutex<Option<ChildStdin>>,
     stream: Mutex<Option<TcpStream>>,
+    /// Sends the requests that take effect in the order they were made, from the first of them on.
+    ordered: Mutex<Option<Serial>>,
 }
 
 /// A running OpenCode session; clones share it. It runs until `stop`, the supervisor ends it or the server exits.
@@ -378,6 +386,8 @@ impl Session {
             reading: None,
             readings: 0,
             worked: HashSet::new(),
+            agents: Switching::default(),
+            models: Switching::default(),
         };
         let shared = Arc::new(Shared {
             core: Core::new("opencode", supervisor, started.id, started.stderr, state, sink),
@@ -386,6 +396,7 @@ impl Session {
             endpoint: Mutex::new(None),
             stdin: Mutex::new(Some(started.stdin)),
             stream: Mutex::new(None),
+            ordered: Mutex::new(None),
         });
         let weak = Arc::downgrade(&shared);
         supervisor.on_stop(started.id, move || {

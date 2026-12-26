@@ -18,6 +18,7 @@ use crate::flow::{Event, Start, Step};
 use crate::gutter;
 use crate::panel::{TestsPanel, login_path};
 use crate::run;
+use crate::scratch::Scratch;
 
 /// How often a running tool's output is read again.
 const POLL: Duration = Duration::from_millis(300);
@@ -54,7 +55,8 @@ impl TestsPanel {
                 generation,
                 pending,
                 text,
-            } => self.read_report(generation, pending, text),
+                scratch,
+            } => self.read_report(generation, pending, text, scratch),
             Step::AskRunThere => {
                 if let Some(remote) = self.ivars().folder.remote() {
                     remote.ask_run_there();
@@ -173,7 +175,7 @@ impl TestsPanel {
         }
     }
 
-    fn read_report(&self, generation: u64, pending: Pending, text: Option<String>) {
+    fn read_report(&self, generation: u64, pending: Pending, text: Option<String>, scratch: Option<Scratch>) {
         let Pending {
             tool,
             folder,
@@ -183,9 +185,12 @@ impl TestsPanel {
         } = pending;
         self.ask(
             &ide_core::lane::DISK,
-            move || match text {
-                Some(text) => Ok(ide_test::coverage::read_report(&format, &text, &folder)),
-                None => ide_test::coverage::read_file(&format, &report, &folder),
+            move || {
+                let _until_read = scratch;
+                match text {
+                    Some(text) => Ok(ide_test::coverage::read_report(&format, &text, &folder)),
+                    None => ide_test::coverage::read_file(&format, &report, &folder),
+                }
             },
             move |read| {
                 let (coverage, written) = match read {

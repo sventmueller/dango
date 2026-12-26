@@ -122,6 +122,8 @@ fn message(message: &Message) -> Vec<Value> {
 /// A tool call while it streams.
 #[derive(Default)]
 struct Call {
+    /// The index the server gave it, which several calls may share.
+    index: usize,
     id: Option<String>,
     name: String,
     arguments: String,
@@ -198,19 +200,16 @@ impl Answer {
             .and_then(Value::as_u64)
             .and_then(|i| usize::try_from(i).ok())
             .unwrap_or(position);
-        if self.calls.len() <= index {
-            self.calls.resize_with(index + 1, Call::default);
-        }
-        let generated = format!("call_{index}");
-        let call = &mut self.calls[index];
-        if let Some(id) = part.get("id").and_then(Value::as_str).filter(|id| !id.is_empty()) {
-            call.id = Some(id.to_string());
-        }
+        let id = part.get("id").and_then(Value::as_str).filter(|id| !id.is_empty());
         let function = &part["function"];
-        if let Some(name) = function.get("name").and_then(Value::as_str) {
-            call.name.push_str(name);
+        let name = function.get("name").and_then(Value::as_str).unwrap_or_default();
+        let at = self.place(index, id, name);
+        let call = &mut self.calls[at];
+        if call.id.is_none() {
+            call.id = id.map(str::to_string);
         }
-        let id = call.id.clone().unwrap_or(generated);
+        call.name.push_str(name);
+        let id = call.id.clone().unwrap_or_else(|| format!("call_{at}"));
         if !call.announced && !call.name.is_empty() {
             call.announced = true;
             on(Delta::ToolStarted {
@@ -226,6 +225,30 @@ impl Answer {
         if !arguments.is_empty() {
             call.arguments.push_str(&arguments);
             on(Delta::ToolInput { id, json: arguments });
+        }
+    }
+
+    /// Where the call stands that a part with `index`, `id` and `name` belongs to. Servers that leave out the index, or
+    /// always send 0, tell calls apart by their ids alone; others send a new id with each part of one call, but its
+    /// name only with the first.
+    fn place(&mut self, index: usize, id: Option<&str>, name: &str) -> usize {
+        let at_index = |call: &Call| call.index == index;
+        let same =
+            id.and_then(|id| (self.calls.iter()).rposition(|call| at_index(call) && call.id.as_deref() == Some(id)));
+        let begun = same.or_else(|| self.calls.iter().rposition(at_index));
+        let is_new = |at: usize| {
+            let held = &self.calls[at];
+            same.is_none() && id.is_some() && held.id.is_some() && !name.is_empty() && !held.name.is_empty()
+        };
+        match begun.filter(|at| !is_new(*at)) {
+            Some(at) => at,
+            None => {
+                self.calls.push(Call {
+                    index,
+                    ..Call::default()
+                });
+                self.calls.len() - 1
+            }
         }
     }
 
@@ -488,5 +511,39 @@ mod tests {
         );
         assert!(not_for_chat(ProviderKind::OpenAi, "text-embedding-3-large"));
         assert!(!not_for_chat(ProviderKind::Ollama, "qwen3:8b"));
+    }
+
+    #[test]
+    fn calls_without_an_index_are_told_apart_by_their_ids() {
+        let mut answer = Answer::default();
+        for id in ["a", "b"] {
+            let chunk = json!({"choices": [{"delta": {"tool_calls": [
+            {"id": id, "function": {"name": "read_file", "arguments": "{\"path\":\"x\"}"}}]}}]});
+            assert!(answer.take(&chunk, &mut |_| {}).is_ok());
+        }
+        let calls = answer
+            .message(true)
+            .content
+            .iter()
+            .filter(|block| matches!(block, Block::ToolUse { .. }))
+            .count();
+        assert_eq!(calls, 2);
+    }
+
+    #[test]
+    fn a_new_id_without_a_name_goes_on_with_the_call_at_its_index() {
+        let mut answer = Answer::default();
+        for (id, function) in [
+            ("a", json!({"name": "read_file", "arguments": "{\"path\":"})),
+            ("b", json!({"arguments": "\"x\"}"})),
+        ] {
+            let chunk = json!({"choices": [{"delta": {"tool_calls": [{"index": 0, "id": id, "function": function}]}}]});
+            assert!(answer.take(&chunk, &mut |_| {}).is_ok());
+        }
+        let content = answer.message(true).content;
+        assert!(
+            matches!(&content[..], [Block::ToolUse { id, input, .. }] if id == "a" && *input == json!({"path": "x"})),
+            "{content:?}"
+        );
     }
 }

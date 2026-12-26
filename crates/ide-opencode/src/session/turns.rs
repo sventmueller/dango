@@ -11,7 +11,7 @@ use ide_core::explain::Explain;
 use ide_thread::{ErrorKind, Update, UserMessage};
 use serde_json::{Value, json};
 
-use super::{After, Event, OpenCodeError, Session, SessionError, Shared, State, payload, unit};
+use super::{After, Event, OpenCodeError, Session, SessionError, Shared, State, payload};
 
 /// What went to the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,7 +74,7 @@ impl Session {
             body["delivery"] = json!("steer");
         }
         let after = turn_after(sent, key);
-        drop(self.shared.call("POST", path, Some(body), Some(after), unit));
+        self.shared.call_in_order(path, body, after);
         Ok(())
     }
 }

@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "Riavviare il server di {} su {}?";
 "{} Server auf {} nicht neu gestartet" = "Server di {} non riavviato su {}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Al momento non può dire tutto ciò che vi è in esecuzione; un riavvio lo termina.";
+"Port ungültig" = "Porta non valida";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Una porta è un numero da 1 a 65535. Se il campo è vuoto, vale quella di ssh.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Sul server non c’è più spazio libero; le modifiche restano qui non salvate.";

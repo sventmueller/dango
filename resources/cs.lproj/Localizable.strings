@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "Složka worktree bude smazána se vším, co v ní vlákno necommitnulo. Tuto akci nelze odvolat.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "Vlákno pracuje na vlastní větvi ve vlastní kopii repozitáře. Vaše pracovní kopie zůstane nedotčena, dokud jeho změny nepřevezmete v bočním panelu Git.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "Vlákno „{}“ je stále otevřené. Zavřete jeho panel, než jeho worktree zmizí.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "Worktree není na své větvi „{}“. Nejprve tam přejděte na tuto větev.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "Práce z větve {} se přenese do {}. Co vlákno necommitnulo, aplikace předtím commitne na jeho větvi. Konflikty pak vyřešíte jako při každém sloučení.";
 "Ein Worktree braucht einen ersten Commit." = "Worktree potřebuje první commit.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "Ve worktree „{}“ jsou stále nevyřešené konflikty. Nejprve je vyřešte tam.";
 "Entfernen" = "Odstranit";
 "Entfernen …" = "Odstranit…";
 "In eigenem Worktree" = "Ve vlastním worktree";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Od té doby jste ručně změnili {} souborů. Obnovte na Macu, abyste je zachovali nebo přepsali.";
 "Erfolgreich" = "Úspěšné";
 "Fehlgeschlagene Jobs wiederholen" = "Opakovat neúspěšné joby";
-"Frühere Zeilen sind ausgelassen." = "Dřívější řádky jsou vynechány.";
+"Ein Teil der Zeilen ist ausgelassen." = "Některé řádky jsou vynechány.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Pro tuto větev nejsou žádné běhy CI.";
 "Für diesen Branch lief noch keine CI." = "Pro tuto větev zatím neběžela žádná CI.";
 "Gelöscht" = "Smazáno";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Prompty, které v tomto iPhonu ještě čekaly na odeslání, už nebylo možné přečíst. Zkontrolujte svá vlákna a v případě potřeby je odešlete znovu.";
 "Kopplungen nicht lesbar" = "Spárování nelze přečíst";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Uložená spárování byla poškozená a nebylo možné je přečíst. Server, který tu chybí, je potřeba znovu spárovat.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Na serveru už není volné místo; změny zde zůstávají neuložené.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Port je číslo od 1 do 65535. Zůstane-li pole prázdné, platí port z ssh.";
+"Port ungültig" = "Neplatný port";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Blok nebyl zahozen, protože se soubor mezitím změnil.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Operace už neprobíhá tak jako předtím; nic nebylo přerušeno.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "V příkazu chybí koncová uvozovka.";
+"„{}“ ließ sich nicht anlegen: {}" = "„{}“ se nepodařilo vytvořit: {}";

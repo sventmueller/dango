@@ -1,16 +1,19 @@
 //! What a remote workspace's tools need of the app (E216, stage 6): a page a dev server or container serves on the
 //! server's loopback opens in the window's browser tab through a port forwarded to this Mac's 127.0.0.1.
 
+use std::cell::Cell;
 use std::ffi::OsString;
+use std::io;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ide_core::explain::Explained;
+use ide_document::{New, Store};
 use ide_project::prettier::Outcome;
-
 use objc2::{MainThreadMarker, MainThreadOnly};
-use splat_i18n::tf;
+use splat_i18n::{t, tf};
 
 use crate::window::AppContext;
 use crate::window::WindowController;
@@ -49,6 +52,60 @@ pub(crate) fn open_page(controller: &WindowController, url: &str) {
             ),
         }
     });
+}
+
+/// Makes the empty file `path`, as the copy or the server names it, on the server of the remote workspace whose copy
+/// holds `folder`, with the folders it lies in, and tells `done` on the main thread.
+pub(crate) fn make_there(folder: &Path, path: &Path, done: ide_ui_agent::Made) {
+    let (Some(mtm), Some(remote)) = (MainThreadMarker::new(), ide_ui_remote::remote_of(folder)) else {
+        return done(Err(io::ErrorKind::NotFound.into()));
+    };
+    let Some(file) = remote.here(path) else {
+        let outside = Explained(t("Der Pfad liegt außerhalb des Projekts").to_owned());
+        return done(Err(io::Error::new(io::ErrorKind::InvalidInput, outside)));
+    };
+    let (store, base) = (remote.store(), remote.base.clone());
+    let worker = store.clone();
+    let done = Arc::new(dispatch2::MainThreadBound::new(Cell::new(Some(done)), mtm));
+    let answer = done.clone();
+    let queued = store.lane().ask(
+        move || make_file(&*worker, &base, &file),
+        move |made| {
+            let made = made.unwrap_or_else(|| Err(ide_document::store::refused()));
+            ide_ui_common::util::main_soon(move || told(&answer, made));
+        },
+    );
+    if queued.is_err() {
+        told(&done, Err(ide_document::store::refused()));
+    }
+}
+
+/// Tells the one who waits in `done`, once, on the main thread, whether the file was `made`.
+fn told(done: &dispatch2::MainThreadBound<Cell<Option<ide_ui_agent::Made>>>, made: io::Result<()>) {
+    if let Some(done) = MainThreadMarker::new().and_then(|mtm| done.get(mtm).take()) {
+        done(made);
+    }
+}
+
+/// Makes the empty `file` and the folders between it and `base` with `store`.
+fn make_file(store: &dyn Store, base: &Path, file: &Path) -> io::Result<()> {
+    let mut folders: Vec<&Path> = (file.ancestors().skip(1))
+        .take_while(|folder| *folder != base && folder.starts_with(base))
+        .collect();
+    folders.reverse();
+    for folder in folders {
+        // The copy leaves some folders out, so only the server knows which are there.
+        unless_there(store.create(folder, New::Folder))?;
+    }
+    unless_there(store.create(file, New::File(b"")))
+}
+
+/// `made`, where something that was there already counts as made.
+fn unless_there(made: io::Result<()>) -> io::Result<()> {
+    match made {
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        made => made,
+    }
 }
 
 /// Prettier on the server of the remote workspace whose copy `root` is, once the user let it run programs there; it
@@ -269,5 +326,68 @@ mod tests {
         assert_eq!(loopback("http://localhost/"), None);
         assert_eq!(loopback("http://localhost:0/"), None);
         assert_eq!(loopback("file:///tmp/a.html"), None);
+    }
+
+    /// A server that notes what is made on it, where `/copy/.claude` is there already.
+    struct Noted {
+        lane: ide_core::lane::Lane,
+        made: Mutex<Vec<String>>,
+    }
+
+    impl Store for Noted {
+        fn lane(&self) -> &ide_core::lane::Lane {
+            &self.lane
+        }
+
+        fn write(
+            &self,
+            _: &Path,
+            _: &[u8],
+            _: Option<ide_document::Checksum>,
+        ) -> Result<(), ide_document::store::StoreError> {
+            Err(ide_document::store::refused().into())
+        }
+
+        fn create(&self, path: &Path, new: New<'_>) -> io::Result<()> {
+            if path == Path::new("/copy/.claude") {
+                return Err(io::ErrorKind::AlreadyExists.into());
+            }
+            let kind = if matches!(new, New::Folder) { "folder" } else { "file" };
+            self.made
+                .lock_ignoring_poison()
+                .push(format!("{kind} {}", path.display()));
+            Ok(())
+        }
+
+        fn rename(&self, _: &Path, _: &Path) -> io::Result<()> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+
+        fn delete(&self, _: &Path) -> io::Result<()> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+
+        fn holds(&self, _: &Path) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn a_file_is_made_there_with_the_folders_that_are_missing() {
+        let noted = Noted {
+            lane: ide_core::lane::Lane::new("noted store", 1, 1),
+            made: Mutex::default(),
+        };
+        let base = Path::new("/copy");
+        make_file(&noted, base, Path::new("/copy/AGENTS.md")).unwrap();
+        make_file(&noted, base, Path::new("/copy/.claude/rules/a.md")).unwrap();
+        assert_eq!(
+            *noted.made.lock_ignoring_poison(),
+            [
+                "file /copy/AGENTS.md",
+                "folder /copy/.claude/rules",
+                "file /copy/.claude/rules/a.md"
+            ]
+        );
     }
 }

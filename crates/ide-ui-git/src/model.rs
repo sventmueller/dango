@@ -221,7 +221,9 @@ impl State {
             Loaded::NoGit => (self.phase, self.repo) = (Phase::NoGit, None),
             Loaded::NotRepository => (self.phase, self.repo) = (Phase::NotRepository, None),
             Loaded::WaitsForServer => (self.phase, self.repo) = (Phase::WaitsForServer, None),
-            Loaded::Failed(problem) if was_ready => self.notice.show(Some(problem)),
+            Loaded::Failed(problem) if was_ready => {
+                self.notice.note_unread(Some(problem));
+            }
             Loaded::Failed(problem) => (self.phase, self.repo) = (Phase::Failed(problem.message), None),
             Loaded::Ready {
                 repo,
@@ -742,5 +744,17 @@ mod reload_tests {
                 RowKey::File(Section::Changes, "w.rs".into())
             ])
         );
+    }
+
+    #[test]
+    fn the_problem_of_a_failed_refresh_goes_once_git_reads_again() {
+        let mut state = State {
+            phase: Phase::Ready,
+            ..State::default()
+        };
+        state.apply(Loaded::Failed(Problem::plain("again")));
+        assert!(state.notice.shown().is_some());
+        state.notice.note_unread(None);
+        assert!(state.notice.shown().is_none(), "a good refresh takes it away");
     }
 }

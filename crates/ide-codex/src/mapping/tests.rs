@@ -1,6 +1,6 @@
 use std::time::UNIX_EPOCH;
 
-use ide_thread::{Lane, Thread, ThreadId};
+use ide_thread::{Lane, Thread, ThreadId, ToolStatus};
 use serde_json::json;
 
 use super::*;
@@ -79,4 +79,53 @@ fn usage_that_is_there_as_null_still_reports_and_a_missing_one_does_not() {
     assert!(matches!(null.as_slice(), [Update::Usage(p)] if p.input_tokens == Some(0)));
     let (missing, _) = mapper.notification("thread/tokenUsage/updated", &json!({}), &mut caps, UNIX_EPOCH);
     assert!(missing.is_empty());
+}
+
+#[test]
+fn a_turn_that_runs_as_its_thread_is_resumed_goes_on() {
+    let items = json!([
+        {"type": "commandExecution", "id": "c1", "command": "ls", "status": "completed"},
+        {"type": "commandExecution", "id": "c2", "command": "make", "status": "inProgress"},
+        {"type": "agentMessage", "id": "m1", "text": "It bui"}]);
+    let resumed = |status: &str, active: &str| {
+        let thread = json!({"id": "thr", "status": {"type": active}, "turns": [
+            {"id": "u1", "status": status, "items": items}]});
+        let mut mapper = Mapper::new(7);
+        mapper.set_thread("thr");
+        let mut read = Thread::new(ThreadId::from("t"), crate::AGENT, "/w");
+        read.apply_all(mapper.history(&thread, UNIX_EPOCH));
+        (mapper, read)
+    };
+    let card = |thread: &Thread, item: &str| match &thread.entry_by_key(&item_key("u1", item)).unwrap().kind {
+        EntryKind::ToolCall(call) => call.status.clone(),
+        other => panic!("{other:?}"),
+    };
+    let streams = |thread: &Thread| {
+        let entry = thread.entry_by_key(&item_key("u1", "m1")).unwrap();
+        matches!(&entry.kind, EntryKind::AgentMessage(message) if message.streaming)
+    };
+    let (mut mapper, mut thread) = resumed("inProgress", "active");
+    assert_eq!(mapper.turn(), Some("u1"));
+    assert_eq!(card(&thread, "c1"), ToolStatus::Completed);
+    assert_eq!(card(&thread, "c2"), ToolStatus::InProgress);
+    assert!(streams(&thread));
+    let mut caps = Capabilities::default();
+    let mut note = |method: &str, params: Value| mapper.notification(method, &params, &mut caps, UNIX_EPOCH).0;
+    thread.apply_all(note(
+        "item/completed",
+        json!({"threadId": "thr", "turnId": "u1", "item":
+            {"type": "commandExecution", "id": "c2", "command": "make", "status": "failed"}}),
+    ));
+    thread.apply_all(note(
+        "turn/completed",
+        json!({"threadId": "thr", "turn": {"id": "u1", "status": "completed"}}),
+    ));
+    assert_eq!(card(&thread, "c2"), ToolStatus::Failed);
+    assert!(!streams(&thread));
+    assert_eq!(mapper.turn(), None);
+    for (status, active) in [("inProgress", "idle"), ("completed", "active")] {
+        let (mapper, thread) = resumed(status, active);
+        assert_eq!(mapper.turn(), None, "{status} in a thread that is {active}");
+        assert!(!streams(&thread) && card(&thread, "c2") == ToolStatus::Completed);
+    }
 }

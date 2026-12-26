@@ -394,7 +394,7 @@ impl Installer {
         if plan.needs_confirmation() && !confirmed {
             return Err(InstallError::NotConfirmed);
         }
-        // A registry entry names both, and the version's folder is emptied before it is filled.
+        // A registry entry names both, and the version's folder is replaced.
         if let Some(name) = [&plan.id, &plan.version].into_iter().find(|name| !plain_name(name)) {
             return Err(InstallError::Unusable(format!("{name} leaves its folder")));
         }
@@ -409,12 +409,22 @@ impl Installer {
         if let Some(problem) = self.missing(plan) {
             return Err(problem);
         }
-        let folder = self.installs.version_folder(&plan.id, &plan.version);
-        if folder.exists() {
-            fs::remove_dir_all(&folder)?;
+        self.installs.set_aside(&plan.id, &plan.version)?;
+        let installed = self.fill(plan, progress).and_then(|installed| {
+            self.installs.record(&plan.id, installed.clone())?;
+            Ok(installed)
+        });
+        if installed.is_err() {
+            self.installs.put_back(&plan.id, &plan.version);
         }
-        fs::create_dir_all(&folder)?;
-        let result = match &plan.source {
+        installed
+    }
+
+    /// Fetches what `plan` names into its version's folder, which does not exist yet.
+    fn fill(&self, plan: &Plan, progress: &dyn Fn(Progress)) -> Result<Installed, InstallError> {
+        let folder = &self.installs.version_folder(&plan.id, &plan.version);
+        fs::create_dir_all(folder)?;
+        let (program, args, env) = match &plan.source {
             Source::Archive {
                 url,
                 sha256,
@@ -422,7 +432,7 @@ impl Installer {
                 args,
                 env,
             } => self
-                .archive(&folder, url, sha256.as_deref(), cmd, progress)
+                .archive(folder, url, sha256.as_deref(), cmd, progress)
                 .map(|p| (p, args, env)),
             Source::Npm {
                 package,
@@ -433,7 +443,7 @@ impl Installer {
                 env,
             } => {
                 progress(Progress::Installing);
-                self.npm(&folder, package, version, integrity.as_deref(), bin.as_deref())
+                self.npm(folder, package, version, integrity.as_deref(), bin.as_deref())
                     .map(|p| (p, args, env))
             }
             Source::Uv {
@@ -443,25 +453,16 @@ impl Installer {
                 env,
             } => {
                 progress(Progress::Installing);
-                self.uv(&folder, package, version).map(|p| (p, args, env))
+                self.uv(folder, package, version).map(|p| (p, args, env))
             }
-        };
-        let (program, args, env) = match result {
-            Ok(found) => found,
-            Err(error) => {
-                unless_missing("removing a failed installation", &folder, fs::remove_dir_all(&folder));
-                return Err(error);
-            }
-        };
-        let installed = Installed {
+        }?;
+        Ok(Installed {
             version: plan.version.clone(),
             program,
             args: args.clone(),
             env: env.clone(),
             verified: plan.verified,
-        };
-        self.installs.record(&plan.id, installed.clone())?;
-        Ok(installed)
+        })
     }
 
     /// Downloads `url` into `folder`, checks it against `sha256` and unpacks it; the program's path in the folder.

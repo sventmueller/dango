@@ -9,16 +9,46 @@ use std::sync::Arc;
 use ide_agent_host::reach::Unreached;
 use ide_server_client::{Client, SessionOutcome, TabOpening};
 use ide_session::{LaunchError, PortableLaunch};
+use ide_thread::ThreadId;
 use ide_wire::{KnownTab, TabEntry, TabKind};
 
 use super::calls::{self, COMMAND, Start};
 use super::lane::Step;
 use super::starts::Started;
 use super::way;
-use crate::tabs::TabStart;
+use crate::tabs::{Local, TabStart};
+use crate::{Back, Host};
 
 /// What a start as a tab found: the session's start, and the tab where the server answered with one.
 pub(super) type Tabbed = (Started, Option<TabEntry>);
+
+/// The Mac's agent tab of `thread` where `tab` opens a new one in the server for it.
+pub(super) fn opened_by(thread: Option<&str>, tab: &TabStart) -> Option<Local> {
+    let thread = thread.filter(|_| matches!(tab, TabStart::Open { .. }))?;
+    Some(Local::Agent(thread.to_owned()))
+}
+
+/// The keys the start of `thread` as `tab` and its feed go under.
+pub(super) fn start_keys(back: &Back, thread: Option<&str>, tab: Option<&TabStart>) -> (String, String) {
+    let start = back.with(|cx| start_key(cx, thread, tab)).unwrap_or_else(fresh_key);
+    (start, format!("feed-{}", ThreadId::new()))
+}
+
+/// An open asked again after its answer did not come goes under the same key, so the server opens one tab.
+fn start_key(cx: &dyn Host, thread: Option<&str>, tab: Option<&TabStart>) -> String {
+    tab.and_then(|tab| opened_by(thread, tab))
+        .map_or_else(fresh_key, |local| cx.open_key(&local))
+}
+
+fn fresh_key() -> String {
+    format!("start-{}", ThreadId::new())
+}
+
+/// Whether the server refused an open without a tab, as one whose key named a tab closed since, so the next try opens
+/// under a new key.
+pub(super) fn open_refused(started: &Started, entry: Option<&TabEntry>) -> bool {
+    entry.is_none() && matches!(started.0, Start::Refused(_))
+}
 
 /// Starts `launch` as the tab `tab` says in `client`'s server under `key`, opening a feed under `feed`; a running
 /// session the launch resumes is joined unless it is one of `known`. `done` hears it.
@@ -65,7 +95,7 @@ pub(super) fn start(
                         Ok(entry) => {
                             // The open's key is the thread's for good, under which the server still answers with the
                             // start of a tab of this thread closed since.
-                            let key = format!("start-{}", ide_thread::ThreadId::new());
+                            let key = fresh_key();
                             started(client, launch, Ask::Start(entry.id), (key, feed), done)
                         }
                         Err(error) => match there {
@@ -312,6 +342,26 @@ mod tests {
         assert!(
             matches!(started, Ok(Err(LaunchError::Untrusted(_)))),
             "a tab in an untrusted folder does not start"
+        );
+    }
+
+    #[test]
+    fn a_new_tab_is_opened_under_the_same_key_at_every_try() {
+        let cx = crate::testing::TestHost::default();
+        let open = TabStart::Open {
+            workspace: "w".into(),
+            agent: "claude",
+            title: None,
+        };
+        let first = start_key(&cx, Some("t-1"), Some(&open));
+        assert_eq!(start_key(&cx, Some("t-1"), Some(&open)), first, "asked again");
+        assert_ne!(start_key(&cx, Some("t-2"), Some(&open)), first, "another tab");
+        let kept = TabStart::Kept("tab-1".into());
+        let again = start_key(&cx, Some("t-1"), Some(&kept));
+        assert_ne!(
+            start_key(&cx, Some("t-1"), Some(&kept)),
+            again,
+            "each start of a kept tab is its own"
         );
     }
 

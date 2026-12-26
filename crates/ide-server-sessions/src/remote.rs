@@ -21,12 +21,12 @@ use ide_core::explain::Explained;
 use ide_server_client::Client;
 use ide_server_net::Route;
 use ide_session::{Launch, LaunchError, SessionId};
-use ide_thread::ThreadId;
 use ide_wire::Event;
 
 use super::backoff::Backoff;
 use super::hop::on_main;
 use super::hosts::{Hosts, Ids, Machine, NoWay, fed_app};
+use super::tabbed::{open_refused, opened_by, start_keys};
 use crate::{Back, Greeting, Host};
 
 mod direct;
@@ -229,16 +229,19 @@ impl Start {
             }
         });
         let portable = self.portable.clone();
-        let keys = (
-            format!("start-{}", ThreadId::new()),
-            format!("feed-{}", ThreadId::new()),
-        );
+        let keys = start_keys(&back, thread.as_deref(), tab.as_ref());
         let known = std::collections::HashSet::new();
         let job: super::lane::Job = match tab {
             Some(tab) => {
                 let _ = back.with(|cx| cx.begin());
+                let opened = opened_by(thread.as_deref(), &tab);
                 let then = on_main(move |(started, entry): super::tabbed::Tabbed| {
-                    back.with(|cx| cx.began_there(&bin, thread, entry.as_ref()));
+                    back.with(|cx| {
+                        if let Some(local) = opened.filter(|_| open_refused(&started, entry.as_ref())) {
+                            cx.open_refused(&local);
+                        }
+                        cx.began_there(&bin, thread, entry.as_ref());
+                    });
                     then(started);
                 });
                 Box::new(move || super::tabbed::start(client, portable, tab, &known, keys, then))

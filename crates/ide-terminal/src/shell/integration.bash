@@ -6,7 +6,11 @@
 if [ -n "${IDE_SSH_DIR:-}" ]; then
   __ide_ssh_dir=$IDE_SSH_DIR
   unset IDE_SSH_DIR
-  ssh() { /bin/sh "$__ide_ssh_dir/ssh.sh" "$__ide_ssh_dir/remote" "$@"; }
+  ssh() {
+    # The shell on the other host reports to the same terminal, so the next prompt here has to report again.
+    __ide_sent_own= __ide_sent_path= __ide_sent_names=
+    /bin/sh "$__ide_ssh_dir/ssh.sh" "$__ide_ssh_dir/remote" "$@"
+  }
 fi
 
 if [ -r /etc/profile ]; then . /etc/profile; fi
@@ -28,7 +32,8 @@ __ide_urlencode() {
     c="${text:i:1}"
     case "$c" in
       [a-zA-Z0-9/._~-]) out+="$c" ;;
-      *) printf -v hex '%%%02X' "'$c"; out+="$hex" ;;
+      # bash 3.2 reads a byte from 0x80 on as a negative number.
+      *) printf -v hex %d "'$c"; printf -v hex '%%%02X' "$((hex & 255))"; out+="$hex" ;;
     esac
   done
   __ide_reply="$out"
@@ -85,6 +90,7 @@ __ide_prompt_end() {
     *'\[\033]133;B\007\]'*) ;;
     *) PS1="$PS1"'\[\033]133;B\007\]' ;;
   esac
+  __ide_history=$(HISTTIMEFORMAT= builtin history 1)
   __ide_in_prompt=
   return $ret
 }
@@ -99,6 +105,18 @@ __ide_preexec() {
   __ide_running=1
   local line
   line=$(HISTTIMEFORMAT= builtin history 1)
+  # Without a new line in the history the command is unknown here, unless it can only repeat the one before.
+  if [ "$line" = "$__ide_history" ]; then
+    case "${HISTIGNORE:-}:${HISTCONTROL:-}:$SHELLOPTS:" in
+      *ignorespace*) line= ;;
+      :*ignoredups*:history:* | :*erasedups*:history:*) ;;
+      *) line= ;;
+    esac
+  fi
+  if [ -z "$line" ]; then
+    printf '\033]133;C\007'
+    return 0
+  fi
   line="${line#*[0-9]  }"
   __ide_urlencode "$line"
   printf '\033]133;C;cmdline_url=%s\007' "$__ide_reply"
@@ -107,6 +125,7 @@ __ide_preexec() {
 
 __ide_running=
 __ide_in_prompt=
+__ide_history=
 __ide_sent_own=
 __ide_sent_path=
 __ide_sent_names=

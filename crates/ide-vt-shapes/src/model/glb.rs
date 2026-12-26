@@ -3,7 +3,7 @@
 //! texture, which the owner decodes. Everything must be in the file, as Ratty asks: an external or data URI and any
 //! required extension are refused.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -71,7 +71,16 @@ pub(super) fn read(bytes: &[u8], decode: Option<&Decode<'_>>) -> Result<Vec<Mesh
     let roots: Vec<u64> = match array(&json, "scenes").get(usize::try_from(scene).map_err(|_| Refusal::Malformed)?) {
         Some(scene) => array(scene, "nodes").iter().filter_map(Value::as_u64).collect(),
         // A file without scenes shows every node no other node holds.
-        None => (0..u64::try_from(array(&json, "nodes").len()).unwrap_or(0)).collect(),
+        None => {
+            let nodes = array(&json, "nodes");
+            let held: HashSet<u64> = nodes
+                .iter()
+                .flat_map(|node| array(node, "children"))
+                .filter_map(Value::as_u64)
+                .collect();
+            let count = u64::try_from(nodes.len()).unwrap_or(0);
+            (0..count).filter(|node| !held.contains(node)).collect()
+        }
     };
     for root in roots {
         reader.node(root, IDENTITY, 0)?;

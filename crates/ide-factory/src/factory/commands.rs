@@ -517,7 +517,8 @@ impl Factory {
     }
 
     fn answer(&mut self, cx: &mut Cx, id: &OrderId, request: crate::ids::RequestId, text: String) {
-        let fits = |o: &Order| o.request() == Some(&request);
+        let fits =
+            |o: &Order| o.request() == Some(&request) && *o.condition() != Condition::Waiting(WaitReason::ByHand);
         if !self.ledger.fitting(cx, id, fits) {
             return;
         }

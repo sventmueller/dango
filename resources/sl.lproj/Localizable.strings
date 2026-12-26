@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "Mapa worktreeja bo izbrisana skupaj z vsem, za kar nit v njej ni naredila commita. Tega ni mogoče razveljaviti.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "Nit dela na svoji veji v svoji kopiji repozitorija. Vaša delovna kopija ostane nedotaknjena, dokler njenih sprememb ne prevzamete v podoknu Git.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "Nit »{}« je še odprta. Zaprite njen zavihek, preden njen worktree izgine.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "Worktree ni na svoji veji »{}«. Najprej tam preklopite na to vejo.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "Delo z veje {} pride na vejo {}. Za vse, za kar nit ni naredila commita, aplikacija prej naredi commit na njeni veji. Konflikte nato razrešite kot pri vsaki združitvi.";
 "Ein Worktree braucht einen ersten Commit." = "Worktree potrebuje prvi commit.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "V worktreeju »{}« so še odprti konflikti. Najprej jih razrešite tam.";
 "Entfernen" = "Odstrani";
 "Entfernen …" = "Odstrani …";
 "In eigenem Worktree" = "V lastnem worktreeju";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Od takrat ste sami spremenili datoteke ({}). Povrnite na Macu, da jih obdržite ali prepišete.";
 "Erfolgreich" = "Uspešno";
 "Fehlgeschlagene Jobs wiederholen" = "Ponovi neuspele jobe";
-"Frühere Zeilen sind ausgelassen." = "Prejšnje vrstice so izpuščene.";
+"Ein Teil der Zeilen ist ausgelassen." = "Nekatere vrstice so izpuščene.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Za to vejo ni zagonov CI.";
 "Für diesen Branch lief noch keine CI." = "Za to vejo CI še ni tekel.";
 "Gelöscht" = "Izbrisano";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Pozivov, ki so v tem iPhonu še čakali na pošiljanje, ni bilo več mogoče prebrati. Preverite svoje niti in jih po potrebi pošljite znova.";
 "Kopplungen nicht lesbar" = "Seznanitev ni mogoče prebrati";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Shranjene seznanitve so bile poškodovane in jih ni bilo mogoče prebrati. Strežnik, ki tukaj manjka, je treba znova seznaniti.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Na strežniku ni več prostega prostora; spremembe ostanejo tukaj neshranjene.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Vrata so število od 1 do 65535. Če je polje prazno, veljajo vrata iz ssh.";
+"Port ungültig" = "Neveljavna vrata";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Odsek ni bil zavržen, ker se je datoteka medtem spremenila.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Postopek ne poteka več tako kot prej; nič ni bilo prekinjeno.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "V ukazu manjka zaključni narekovaj.";
+"„{}“ ließ sich nicht anlegen: {}" = "»{}« ni bilo mogoče ustvariti: {}";

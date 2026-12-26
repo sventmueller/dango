@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "เชื่อมต่อเซิร์ฟเวอร์ในเบราว์เซอร์ แล้วคลิก “เชื่อมต่อใหม่” ที่นี่";
 "Weitere anzeigen ({})" = "แสดงเพิ่มเติม ({})";
 "„{}“ liegt in der Zwischenablage." = "“{}” อยู่ในคลิปบอร์ดแล้ว";
+"„{}“ ließ sich nicht anlegen: {}" = "ไม่สามารถสร้าง “{}” ได้: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "คำสั่งขาดเครื่องหมายคำพูดปิด";

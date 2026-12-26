@@ -1,7 +1,7 @@
 //! Writing one changed value back into the workflow file's text, with comments, order and formatting of everything
 //! else kept (E183); the dialog "Software Factory für `<Ordner>`" saves through it.
 
-use toml_edit::{Array, DocumentMut, Item, Table, Value};
+use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, TableLike, Value};
 
 use super::WorkflowError;
 
@@ -105,6 +105,79 @@ pub fn set(text: &str, key: &[&str], value: EditValue) -> Result<String, EditErr
         }
     }
     Ok(doc.to_string())
+}
+
+/// `text` with the gate commands `commands`, each a name and its command line: one the text has under that name keeps
+/// everything else it says, such as its risk classes, and one it has that is not among `commands` goes.
+pub fn set_commands(text: &str, commands: &[(&str, &str)]) -> Result<String, EditError> {
+    let mut doc = document(text)?;
+    let gates = table_at(doc.as_table_mut(), &["gates"])?;
+    let wanted = |table: &dyn TableLike| commands.iter().find(|(name, _)| command_name(table) == Some(name));
+    let missing = |there: Vec<Option<&str>>| -> Vec<(&str, &str)> {
+        let new = commands.iter().filter(|(name, _)| !there.contains(&Some(name)));
+        new.copied().collect()
+    };
+    match gates.get_mut("command") {
+        Some(Item::Value(Value::Array(list))) => {
+            list.retain(|value| value.as_inline_table().is_some_and(|table| wanted(table).is_some()));
+            for table in list.iter_mut().filter_map(Value::as_inline_table_mut) {
+                if let Some((_, run)) = wanted(table) {
+                    set_run(table, run);
+                }
+            }
+            let there = list
+                .iter()
+                .map(|value| command_name(value.as_inline_table()?))
+                .collect();
+            for (name, run) in missing(there) {
+                list.push(InlineTable::from_iter([("name", name), ("run", run)]));
+            }
+        }
+        Some(Item::ArrayOfTables(list)) => {
+            let heading = list.get(0).map(|first| first.decor().clone());
+            list.retain(|table| wanted(table).is_some());
+            for table in list.iter_mut() {
+                if let Some((_, run)) = wanted(table) {
+                    set_run(table, run);
+                }
+            }
+            let there = list.iter().map(|table| command_name(table)).collect();
+            for (name, run) in missing(there) {
+                list.push(command_table(name, run));
+            }
+            if let (Some(first), Some(heading)) = (list.get_mut(0), heading) {
+                *first.decor_mut() = heading;
+            }
+        }
+        _ => {
+            let list: ArrayOfTables = commands.iter().map(|(name, run)| command_table(name, run)).collect();
+            gates.insert("command", Item::ArrayOfTables(list));
+        }
+    }
+    Ok(doc.to_string())
+}
+
+fn command_name(table: &dyn TableLike) -> Option<&str> {
+    table.get("name").and_then(Item::as_str)
+}
+
+fn command_table(name: &str, run: &str) -> Table {
+    Table::from_iter([("name", name), ("run", run)])
+}
+
+/// Sets the command line of the gate command `table`, with its comment kept.
+fn set_run(table: &mut dyn TableLike, run: &str) {
+    match table.get_mut("run") {
+        Some(Item::Value(old)) if old.as_str() == Some(run) => {}
+        Some(Item::Value(old)) => {
+            let mut new = Value::from(run);
+            *new.decor_mut() = old.decor().clone();
+            *old = new;
+        }
+        _ => {
+            table.insert("run", Item::Value(Value::from(run)));
+        }
+    }
 }
 
 /// Whether `text` sets a value at `key`, which the project dialog shows as coming from the file; `false` for a text
@@ -230,6 +303,44 @@ network = [\"crates.io\"]
                 .role(crate::station::Role::Planner)
                 .is_some()
         );
+    }
+
+    #[test]
+    fn gate_commands_keep_what_the_file_says_of_them() {
+        let text = "# Ours.\n[[gates.command]]\nname = \"unit\"\nrun = \"make unit\" # fast\n\n# Slow.\n\
+                    [[gates.command]]\nname = \"e2e\"\nrun = \"make e2e\"\nclasses = [\"high\"]\n";
+        let same = [("e2e", "make e2e"), ("unit", "make unit")];
+        assert_eq!(set_commands(text, &same).unwrap(), text);
+        let out = set_commands(
+            text,
+            &[("unit", "make fast"), ("e2e", "make e2e"), ("lint", "make lint")],
+        )
+        .unwrap();
+        let expected = text.replace("make unit", "make fast");
+        assert!(out.starts_with(&expected), "{out}");
+        let gates = |text: &str| super::super::parse(text).unwrap().workflow.gates().to_vec();
+        assert_eq!(gates(&out).len(), 3, "{out}");
+        assert_eq!(gates(&out)[2].run, "make lint");
+        let out = set_commands(text, &[("e2e", "make e2e")]).unwrap();
+        assert!(out.starts_with("# Ours.") && !out.contains("unit"), "{out}");
+        assert_eq!(gates(&out)[0].classes, [crate::station::RiskClass::High]);
+    }
+
+    #[test]
+    fn gate_commands_written_inline_or_not_at_all_are_set_too() {
+        let gates = |text: &str| super::super::parse(text).unwrap().workflow.gates().to_vec();
+        let text = "[gates]\ncommand = [{ name = \"e2e\", run = \"make e2e\", classes = [\"high\"] }]\n";
+        let out = set_commands(text, &[("e2e", "make slow"), ("lint", "make lint")]).unwrap();
+        let read = gates(&out);
+        assert_eq!(
+            (read[0].run.as_str(), read[1].run.as_str()),
+            ("make slow", "make lint"),
+            "{out}"
+        );
+        assert_eq!(read[0].classes, [crate::station::RiskClass::High], "{out}");
+        let out = set_commands(FILE, &[("check", "make check")]).unwrap();
+        assert_eq!(gates(&out)[0].name, "check", "{out}");
+        assert!(out.contains("network = [\"crates.io\"]"), "{out}");
     }
 
     #[test]

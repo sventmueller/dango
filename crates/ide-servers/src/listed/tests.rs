@@ -205,3 +205,39 @@ fn the_others_are_the_listed_workspaces_no_window_shows() {
     assert_eq!(ids(&["/no/such/a", "/elsewhere"]), ["b"]);
     assert_eq!(ids(&[]), ["a", "b"]);
 }
+
+#[test]
+fn a_list_overtaken_by_a_newer_one_removes_nothing() {
+    let lists = lists();
+    let list = |revision, names: &[&str]| WorkspaceList {
+        revision,
+        workspaces: names
+            .iter()
+            .map(|name| entry(name, &format!("/no/such/{name}")))
+            .collect(),
+    };
+    lists.connected(true);
+    lists.take(list(1, &["a"]));
+    lists.take(list(3, &["a", "new"]));
+    assert!(lists.take(list(2, &["a"])).gone.is_empty());
+    assert_eq!(lists.entries().len(), 2);
+    assert_eq!(lists.revision(), 3);
+}
+
+#[test]
+fn a_workspace_noted_since_the_list_was_read_stays_until_a_newer_list_lacks_it() {
+    let lists = lists();
+    let list = |revision, names: &[&str]| WorkspaceList {
+        revision,
+        workspaces: names
+            .iter()
+            .map(|name| entry(name, &format!("/no/such/{name}")))
+            .collect(),
+    };
+    lists.connected(true);
+    lists.take(list(1, &["a"]));
+    lists.note(entry("new", "/no/such/new"));
+    assert!(lists.take(list(1, &["a"])).gone.is_empty());
+    assert_eq!(lists.entries().len(), 2);
+    assert_eq!(lists.take(list(3, &["a"])).gone, [entry("new", "/no/such/new")]);
+}

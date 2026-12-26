@@ -70,6 +70,7 @@ impl Mapper {
             title,
             kind,
             mut input,
+            ..
         } = self.tools.get(&id).cloned().unwrap_or_default();
         if let Some(given) = &call.fields.raw_input {
             input.clone_from(given);

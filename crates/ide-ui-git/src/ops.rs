@@ -124,6 +124,10 @@ impl GitPanel {
             t("Vorgang abbrechen"),
             move || {
                 handle.with(|panel| {
+                    if panel.read().operation != Some(operation) {
+                        panel.set_problem(Some(Problem::plain(another_operation())));
+                        return;
+                    }
                     let Some(repo) = panel.repo() else { return };
                     if !panel.begin(Task::Abort, None) {
                         return;
@@ -201,4 +205,9 @@ impl GitPanel {
             self.history().run_action(self, action, &keys);
         }
     }
+}
+
+/// Why nothing was aborted when what the user was asked about is over by the time of the answer.
+pub(crate) fn another_operation() -> &'static str {
+    t("Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen.")
 }

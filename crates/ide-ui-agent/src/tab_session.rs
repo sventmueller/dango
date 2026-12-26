@@ -46,6 +46,7 @@ impl Launcher {
             tab.set_problem(Some(problem));
             return;
         }
+        self.after_turn.set(false);
         tab.parking.resting.borrow_mut().started();
         let before = tab.state.borrow_mut().start();
         before.end();
@@ -136,7 +137,7 @@ impl Launcher {
         };
         let mut launch = self.claude_launch(tab, exe, env, thread);
         git.hand_to(&mut launch);
-        let back = TabRef::of(tab);
+        let (back, sandbox) = (TabRef::of(tab), launch.choices.sandbox);
         Driven::start_then(&sessions, launch, move |started| {
             let Some(tab) = back.get() else {
                 if let Ok((driven, _)) = started {
@@ -145,6 +146,10 @@ impl Launcher {
                 return;
             };
             match started {
+                Ok((driven, _)) if tab.state.borrow().sandbox() != sandbox => {
+                    driven.leave();
+                    tab.launcher.start(&tab);
+                }
                 Ok((driven, first)) => {
                     tab.launcher.run(&tab, driven.clone());
                     if let Some(first) = first {

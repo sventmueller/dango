@@ -104,7 +104,7 @@ pub struct Rest {
 
 #[derive(Debug, Default)]
 pub struct Deliverer {
-    /// The commands on their way, with their threads.
+    /// The commands on their way, with the threads or workspaces they go to.
     sending: HashMap<String, String>,
     /// The commands that wait for the next try after a failure, and the threads behind them.
     resting: HashSet<String>,
@@ -127,8 +127,9 @@ impl Deliverer {
         self.resting.remove(id);
     }
 
-    /// The first prompt of each thread of `queues`, as [`crate::outbox::Outbox::queues`] gives them, that goes now:
-    /// while fewer than [`PARALLEL`] are on their way and none of its thread is; they count as on their way from now.
+    /// The first command of each thread or workspace of `queues`, as [`crate::outbox::Outbox::queues`] gives them,
+    /// that goes now: while fewer than [`PARALLEL`] are on their way and none to the same one is; they count as on
+    /// their way from now.
     pub fn pick(&mut self, queues: Vec<Vec<Entry>>) -> Vec<Entry> {
         let mut going = Vec::new();
         for queue in queues {
@@ -138,11 +139,11 @@ impl Deliverer {
             let Some(first) = queue.into_iter().next() else {
                 continue;
             };
-            let session = first.session().unwrap_or_default().to_owned();
-            if self.sending.values().any(|busy| *busy == session) || self.resting.contains(&first.command.id) {
+            let target = first.target().to_owned();
+            if self.sending.values().any(|busy| *busy == target) || self.resting.contains(&first.command.id) {
                 continue;
             }
-            self.sending.insert(first.command.id.clone(), session);
+            self.sending.insert(first.command.id.clone(), target);
             going.push(first);
         }
         going
@@ -276,5 +277,24 @@ mod tests {
         ] {
             assert!(!kept.settles(), "{kept:?} keeps it");
         }
+    }
+
+    #[test]
+    fn new_threads_in_different_workspaces_do_not_wait_for_each_other() {
+        let new_thread = |id: &str, workspace: &str| {
+            let mut entry = entry(id, "", 1.0);
+            entry.command.action = Action::NewThread {
+                workspace: workspace.into(),
+                agent: "claude".into(),
+                prompt: Some(id.into()),
+                images: Vec::new(),
+            };
+            entry
+        };
+        let mut deliverer = Deliverer::default();
+        let queues = vec![vec![new_thread("n1", "mac-1")], vec![new_thread("n2", "else-1")]];
+        assert_eq!(ids(&deliverer.pick(queues)), ["n1", "n2"]);
+        let same = vec![vec![new_thread("n3", "mac-1")]];
+        assert!(deliverer.pick(same).is_empty(), "one at a time in a workspace");
     }
 }

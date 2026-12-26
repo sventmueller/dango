@@ -201,7 +201,11 @@ impl Joint {
         }
         // Each step's undo stays apart from now on, as redoing the edit alone would name what is not there.
         self.whole.set(false);
-        let open_back = (0..self.open.borrow().len()).all(|index| self.undo_step(index));
+        // Editors that share an undo manager, as the panes of a tab do, have the edit's last step on top.
+        let mut open_back = true;
+        for index in (0..self.open.borrow().len()).rev() {
+            open_back &= self.undo_step(index);
+        }
         let open_back = if open_back { Ok(()) } else { Err(None) };
         let files = self.closed_files();
         if files.is_empty() {

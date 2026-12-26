@@ -3,6 +3,7 @@
 //! thread model has no place for is ignored, never guessed at.
 #![deny(clippy::indexing_slicing)]
 
+mod ending;
 mod permission;
 mod pictures;
 
@@ -45,6 +46,8 @@ struct Tool {
     kind: acp::ToolKind,
     /// Dropped once the call ended.
     input: Value,
+    /// Whether the running turn waits for its end.
+    open: bool,
 }
 
 /// What a content block reads as in markdown; images and audio have no text.
@@ -257,6 +260,8 @@ impl Mapper {
     pub(crate) fn end_turn(&mut self, reason: acp::StopReason, at: SystemTime) -> Vec<Update> {
         self.turn = Turn::Idle;
         let mut out = self.settle(at);
+        let open = self.close_calls(at);
+        out.extend(open.into_iter().filter(|_| reason != acp::StopReason::EndTurn));
         out.push(Update::Status(Status::Idle));
         let notice = match reason {
             acp::StopReason::EndTurn => None,
@@ -274,6 +279,7 @@ impl Mapper {
     pub(crate) fn turn_failed(&mut self, kind: ErrorKind, message: String, at: SystemTime) -> Vec<Update> {
         self.turn = Turn::Idle;
         let mut out = self.error(kind, message, at);
+        out.extend(self.close_calls(at));
         out.push(Update::Status(Status::Idle));
         out
     }
@@ -343,6 +349,7 @@ impl Mapper {
             title: call.title.clone(),
             kind: call.kind,
             input: if ended { Value::Null } else { input.clone() },
+            open: !ended,
         };
         self.tools.insert(id.clone(), known);
         let view = view(&kind, &input, &call.content, &call.locations);
@@ -399,6 +406,7 @@ impl Mapper {
         let status = fields.status.as_ref().map(tool_status);
         if matches!(status, Some(ToolStatus::Completed | ToolStatus::Failed)) {
             known.input = Value::Null;
+            known.open = false;
         }
         let mut out = self.settle(at);
         let patch = ToolPatch {

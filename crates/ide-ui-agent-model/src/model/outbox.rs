@@ -561,7 +561,10 @@ impl super::State {
 
     /// Whether prompts wait, are on their way or have an outcome that is unclear.
     pub fn holds_prompts(&self) -> bool {
-        !self.queue.is_empty() || !self.turn.outgoing.held().is_empty() || !self.in_flight.is_empty()
+        !self.queue.is_empty()
+            || !self.turn.outgoing.held().is_empty()
+            || !self.in_flight.is_empty()
+            || !self.arriving.is_empty()
     }
 
     /// The prompt under `command`: two prompts may say the same, but each has an id of its own.

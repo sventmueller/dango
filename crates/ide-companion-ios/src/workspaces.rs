@@ -592,7 +592,7 @@ impl WorkspacesController {
 
 /// The time the snapshots count in, in seconds since 1970.
 fn now() -> f64 {
-    crate::clock::local() / 1000.0
+    crate::clock::now() / 1000.0
 }
 
 impl Aged for WorkspacesController {

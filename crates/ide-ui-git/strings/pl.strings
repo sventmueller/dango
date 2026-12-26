@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "Plik jest nowy i pusty.";
 "Die gelöschte Datei war leer." = "Usunięty plik był pusty.";
 "Das Modell hat die Anfrage abgelehnt." = "Model odrzucił żądanie.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Fragment nie został odrzucony, ponieważ plik w międzyczasie się zmienił.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Operacja nie trwa już w tej postaci; niczego nie przerwano.";

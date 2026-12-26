@@ -11,8 +11,8 @@ use crate::palette::Theme;
 use crate::tint::{colour, error};
 use crate::underline::Stroke;
 
-/// The cells from `start` up to `cursor`, one per character as the typed text counts them.
-fn cells(screen: &Snapshot, start: Point, cursor: Point) -> Vec<(Point, &Cell)> {
+/// The cells from `start` up to `cursor`, each once per character it holds as the typed text counts them.
+pub(crate) fn cells(screen: &Snapshot, start: Point, cursor: Point) -> Vec<(Point, &Cell)> {
     let mut found = Vec::new();
     for line in start.line..=cursor.line {
         let Some(row) = screen.rows.get(line) else { break };
@@ -24,7 +24,10 @@ fn cells(screen: &Snapshot, start: Point, cursor: Point) -> Vec<(Point, &Cell)> 
         };
         for (column, cell) in row.iter().enumerate().take(to).skip(from) {
             if !cell.flags.contains(CellFlags::WIDE_SPACER) {
-                found.push((Point { line, column }, cell));
+                found.extend(std::iter::repeat_n(
+                    (Point { line, column }, cell),
+                    1 + cell.zero_width.len(),
+                ));
             }
         }
     }
@@ -47,7 +50,7 @@ pub(crate) fn paint(canvas: &mut impl Canvas, fonts: &Fonts, theme: &Theme, scre
             .get(span.chars.start.min(cells.len())..span.chars.end.min(cells.len()))
             .unwrap_or_default();
         if let Some(kind) = span.kind {
-            for &(point, cell) in covered {
+            for &(point, cell) in covered.chunk_by(|a, b| a.0 == b.0).filter_map(<[_]>::first) {
                 if cell.fg != theme.palette.foreground || cell.flags.contains(CellFlags::HIDDEN) || selected(point) {
                     continue;
                 }

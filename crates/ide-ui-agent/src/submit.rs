@@ -8,6 +8,7 @@ use splat_i18n::t;
 
 use crate::context;
 use crate::mention::{self, Mention};
+use crate::model::arriving::Ticket;
 use crate::sending::dispatch;
 use crate::tab::AgentTab;
 use crate::tab_ref::TabRef;
@@ -47,23 +48,26 @@ pub(crate) fn submit_typed(tab: &AgentTab) {
     if typed.trim().is_empty() && attached.is_empty() {
         return;
     }
+    let ticket = tab
+        .state
+        .borrow_mut()
+        .arriving
+        .begin(message(typed.clone(), attached.clone()));
     if !reads_files(&typed, &attached) {
         tab.views.composer().clear();
         tab.refresh_chips();
         let (text, attachments) = resolve(&typed, attached, tab.cwd());
-        return send_typed(tab, text, attachments);
+        return send_typed(tab, ticket, text, attachments);
     }
     let (sender, cwd) = (TabRef::of(tab), tab.cwd().to_path_buf());
-    let kept = attached.clone();
-    let unsent = (typed.clone(), attached.clone());
     let queued = ide_core::lane::DISK.ask(
         move || resolve(&typed, attached, &cwd),
         move |resolved| {
             main_soon(move || {
                 let Some(tab) = sender.get() else { return };
                 match resolved {
-                    Some((text, attachments)) => send_typed(&tab, text, attachments),
-                    None => take_back(&tab, &unsent.0, unsent.1),
+                    Some((text, attachments)) => send_typed(&tab, ticket, text, attachments),
+                    None => take_back(&tab, ticket),
                 }
             });
         },
@@ -71,28 +75,40 @@ pub(crate) fn submit_typed(tab: &AgentTab) {
     if queued.is_err() {
         ide_core::diag::report("sending a message with files", "the read lane took no work");
         objc2_app_kit::NSBeep();
-        tab.views.composer().field.set_attachments(kept);
+        let unsent = tab.state.borrow_mut().arriving.take_back(ticket);
+        let attached = unsent.map(|unsent| unsent.attachments).unwrap_or_default();
+        tab.views.composer().field.set_attachments(attached);
         return;
     }
     tab.views.composer().clear();
     tab.refresh_chips();
 }
 
-/// Puts the message `typed` with `attached`, which could not be read for sending, back into the composer before what the
-/// user typed there since, and says so.
-fn take_back(tab: &AgentTab, typed: &str, mut attached: Vec<Attachment>) {
-    let composer = tab.views.composer();
-    composer.set_text(&before(typed, &composer.text()));
-    attached.extend(composer.field.take_attachments());
-    composer.field.set_attachments(attached);
-    tab.refresh_send(&composer.text());
-    tab.place
-        .workspace()
-        .show_notice(t("Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld."));
+fn message(text: String, attachments: Vec<Attachment>) -> UserMessage {
+    UserMessage {
+        text,
+        attachments,
+        message_id: None,
+        actor: None,
+    }
 }
 
-/// The composer's text with the unsent message `typed` before `since`, what was typed after it.
-fn before(typed: &str, since: &str) -> String {
+/// Puts the message of `ticket`, which could not be read for sending, back into the composer before what the user typed
+/// there since, and says so.
+fn take_back(tab: &AgentTab, ticket: Ticket) {
+    let unsent = tab.state.borrow_mut().arriving.take_back(ticket);
+    if let Some(unsent) = unsent {
+        crate::sending::give_back(tab, &unsent);
+        tab.refresh_send(&tab.views.composer().text());
+        tab.place
+            .workspace()
+            .show_notice(t("Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld."));
+    }
+    send_arrived(tab);
+}
+
+/// The composer's text with `typed`, a message that comes back or a picked command, before `since`, the draft there.
+pub(crate) fn before(typed: &str, since: &str) -> String {
     if since.trim().is_empty() {
         typed.to_string()
     } else {
@@ -100,20 +116,16 @@ fn before(typed: &str, since: &str) -> String {
     }
 }
 
-/// Sends `text` with `attachments`, the output of the terminal and the page of the browser it mentions along.
-fn send_typed(tab: &AgentTab, text: String, mut attachments: Vec<Attachment>) {
+/// Sends the message of `ticket` as `text` with `attachments`, the output of the terminal and the page of the browser it
+/// mentions along.
+fn send_typed(tab: &AgentTab, ticket: Ticket, text: String, mut attachments: Vec<Attachment>) {
     let controller = tab.controller();
     if let Some(controller) = &controller
         && mention::mentions(&text, &Mention::Terminal)
     {
         attachments.extend(context::terminal(controller));
     }
-    let message = UserMessage {
-        text,
-        attachments,
-        message_id: None,
-        actor: None,
-    };
+    let message = message(text, attachments);
     let browser = controller.filter(|_| mention::mentions(&message.text, &Mention::Browser));
     match browser.zip(tab.agents()) {
         Some((controller, agents)) => {
@@ -122,11 +134,25 @@ fn send_typed(tab: &AgentTab, text: String, mut attachments: Vec<Attachment>) {
                 if let Some(tab) = tabs.upgrade().and_then(|tabs| tabs.tab(key)) {
                     let mut message = message;
                     message.attachments.extend(page);
-                    dispatch(&tab, message);
+                    arrived(&tab, ticket, message);
                 }
             });
         }
-        None => dispatch(tab, message),
+        None => arrived(tab, ticket, message),
+    }
+}
+
+/// The message of `ticket` is complete as `message`: it goes out behind those sent before it.
+fn arrived(tab: &AgentTab, ticket: Ticket, message: UserMessage) {
+    tab.state.borrow_mut().arriving.complete(ticket, message);
+    send_arrived(tab);
+}
+
+fn send_arrived(tab: &AgentTab) {
+    loop {
+        let next = tab.state.borrow_mut().arriving.take_next();
+        let Some(message) = next else { return };
+        dispatch(tab, message);
     }
 }
 

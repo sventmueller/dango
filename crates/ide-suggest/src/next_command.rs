@@ -174,15 +174,14 @@ fn formula_in(table: &[(String, Vec<String>)], program: &str) -> Option<String> 
         .map(|(formula, _)| formula.clone())
 }
 
-/// Lockfiles and the command that installs what they name, with the folder or file that install leaves behind.
+/// Lockfiles and the command that installs what they name, with the folder or file that install leaves behind. Bundler
+/// and uv are missing, as they leave nothing whose time tells that an install ran.
 const INSTALLS: &[(&str, &str, &str)] = &[
     ("bun.lock", "bun install", "node_modules"),
     ("bun.lockb", "bun install", "node_modules"),
     ("pnpm-lock.yaml", "pnpm install", "node_modules"),
     ("yarn.lock", "yarn install", "node_modules"),
     ("package-lock.json", "npm install", "node_modules/.package-lock.json"),
-    ("uv.lock", "uv sync", ".venv"),
-    ("Gemfile.lock", "bundle install", ".bundle"),
 ];
 
 /// What `folder` asks for: an install where a lockfile is newer than what the last install left.
@@ -196,8 +195,8 @@ fn project_state(folder: &Path, context: &Context) -> Option<Next> {
             continue;
         };
         let done = modified(&folder.join(installed)).unwrap_or(SystemTime::UNIX_EPOCH);
-        let just_failed = context.previous.as_deref() == Some(*command) && context.exit_code.is_some_and(|c| c != 0);
-        if locked > done && !just_failed {
+        let just_ran = context.previous.as_deref() == Some(*command);
+        if locked > done && !just_ran {
             return Some(Next {
                 line: (*command).to_string(),
                 reason: Reason::Project,
@@ -278,5 +277,24 @@ mod tests {
             None,
             "installed after the lockfile changed"
         );
+    }
+
+    #[test]
+    fn an_install_that_just_succeeded_is_not_suggested_again() {
+        let dir = ide_core::testing::scratch("suggest-next-installed");
+        std::fs::write(dir.join("Gemfile.lock"), "").unwrap();
+        let context = Context {
+            folder: dir.to_path_buf(),
+            branch: None,
+            previous: Some("bundle install".into()),
+            exit_code: Some(0),
+        };
+        assert_eq!(project_state(&dir, &context), None);
+        std::fs::write(dir.join("bun.lock"), "{}").unwrap();
+        let context = Context {
+            previous: Some("bun install".into()),
+            ..context
+        };
+        assert_eq!(project_state(&dir, &context), None);
     }
 }

@@ -298,7 +298,6 @@ fn workspace_manifests(folder: &Path) -> Vec<PathBuf> {
         .collect();
     let root = manifests
         .iter()
-        .rev()
         .find(|path| text(path).is_some_and(|text| text.contains("[workspace]")))
         .or(manifests.first());
     let Some(root) = root.cloned() else {
@@ -525,5 +524,15 @@ mod tests {
         std::fs::write(dir.join("crates/a/src/bin/tool.rs"), "").unwrap();
         assert_eq!(cargo_packages(&dir.join("crates/a")), ["alpha"]);
         assert_eq!(cargo_targets(&dir, "bin"), ["alpha", "tool"]);
+    }
+
+    #[test]
+    fn the_nearest_of_two_nested_cargo_workspaces_counts() {
+        let dir = ide_core::testing::scratch("suggest-files-cargo-nested");
+        let inner = dir.join("fuzz");
+        std::fs::create_dir_all(&inner).unwrap();
+        std::fs::write(dir.join("Cargo.toml"), "[workspace]\n[package]\nname = \"outer\"\n").unwrap();
+        std::fs::write(inner.join("Cargo.toml"), "[workspace]\n[package]\nname = \"inner\"\n").unwrap();
+        assert_eq!(cargo_packages(&inner), ["inner"]);
     }
 }

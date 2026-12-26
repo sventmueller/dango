@@ -111,7 +111,7 @@ fn discard(controller: &Retained<WindowController>, then: fn(&Retained<WindowCon
         move || seen(&probe).is_none(),
         move |gone| {
             let root = controller.folder().project_root().unwrap_or_default();
-            let kept = ide_leitstand::drafts(crate::window::app().leitstand(), &root);
+            let kept = ide_leitstand::drafts(crate::window::app().leitstand(), &root).unwrap_or_default();
             if !pressed || !gone {
                 return give_up(SCENARIO, "\"Verwerfen\" closes the draft's tab");
             }

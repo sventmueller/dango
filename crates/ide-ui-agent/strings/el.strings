@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Συνδέστε τον διακομιστή στο πρόγραμμα περιήγησης και μετά κάντε κλικ εδώ στο «Επανασύνδεση».";
 "Weitere anzeigen ({})" = "Εμφάνιση περισσότερων ({})";
 "„{}“ liegt in der Zwischenablage." = "Το «{}» βρίσκεται στο πρόχειρο.";
+"„{}“ ließ sich nicht anlegen: {}" = "Δεν ήταν δυνατή η δημιουργία του «{}»: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Από την εντολή λείπει το κλείσιμο των εισαγωγικών.";

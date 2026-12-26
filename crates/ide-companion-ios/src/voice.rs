@@ -3,6 +3,7 @@
 //! field (E247). The Mac takes no part in either.
 
 mod audio;
+mod background;
 mod bar;
 mod dictate;
 mod key;
@@ -16,6 +17,7 @@ use std::cell::RefCell;
 use std::ffi::c_void;
 use std::ptr;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 pub(crate) use bar::button;
@@ -34,8 +36,9 @@ pub(crate) use settings::{key_form, key_stored};
 use splat_i18n::t;
 use talk::Talk;
 
+use self::audio::Change;
 use crate::appearance::ns;
-use crate::speech::dictating::{self, Tap, Tapped, Worth};
+use crate::speech::dictating::{self, Heard, Tap, Tapped, Worth};
 use crate::speech::state::{self, Phase, Shown};
 
 /// The thread of session `old` goes on under the id `new`; a dictation into it stays with it.
@@ -76,6 +79,8 @@ pub(crate) struct Hub {
     talk: RefCell<Option<Rc<Talk>>>,
     shown: RefCell<Shown>,
     dictations: RefCell<Dictations>,
+    /// Held from the end of a recording until its text or its failure is there.
+    transcribing: RefCell<Option<background::BackgroundTime>>,
     bars: RefCell<Vec<Weak<bar::BarButton>>>,
     pushes: RefCell<Vec<Weak<push::PushButton>>>,
 }
@@ -110,6 +115,7 @@ pub(crate) fn hub(mtm: MainThreadMarker) -> Rc<Hub> {
         talk: RefCell::new(None),
         shown: RefCell::new(Shown::default()),
         dictations: RefCell::new(Dictations::default()),
+        transcribing: RefCell::new(None),
         bars: RefCell::new(Vec::new()),
         pushes: RefCell::new(Vec::new()),
     });
@@ -262,9 +268,9 @@ impl Hub {
             Tapped::Finish => return self.finish(false),
             Tapped::Cancel => return self.cancel(session),
             Tapped::Ignored => return,
-            Tapped::Explain(reason) => {
+            Tapped::Explain { why, again } => {
                 self.show_pushes();
-                return self.explain(from, t("Die Spracheingabe ist fehlgeschlagen"), &reason);
+                return self.explain_dictation(from, session, &why, again);
             }
             Tapped::Begin => {}
         }
@@ -300,10 +306,25 @@ impl Hub {
         };
         match dictate::Recording::start(full) {
             Ok(recording) => {
+                let me = Rc::downgrade(self);
+                recording.observe(move |change| {
+                    if let Some(hub) = me.upgrade() {
+                        Back::of(&hub).run(move |hub| hub.microphone_changed(change));
+                    }
+                });
                 self.dictations.borrow_mut().listens(recording);
                 self.show_pushes();
             }
             Err(why) => self.dictation_failed(&why),
+        }
+    }
+
+    /// A call ends the dictation, which keeps what it heard; on a new route it records on.
+    fn microphone_changed(self: &Rc<Self>, change: Change) {
+        let records_on = change != Change::Interrupted
+            && (self.dictations.borrow().recording()).is_none_or(dictate::Recording::go_on);
+        if !records_on {
+            self.stop_dictation();
         }
     }
 
@@ -352,6 +373,9 @@ impl Hub {
         if let Some(recording) = recording {
             let _ = recording.finish();
         }
+        if !self.dictations.borrow().runs() {
+            self.transcribing.take();
+        }
         self.show_pushes();
     }
 
@@ -359,20 +383,50 @@ impl Hub {
     fn finish(self: &Rc<Self>, send: bool) {
         let recording = self.dictations.borrow_mut().finish(send);
         let Some(recording) = recording else { return };
+        // Asked for while the microphone still keeps the app running, as closing it lets iOS suspend the app.
+        self.transcribing
+            .replace(Some(background::BackgroundTime::begin(self.mtm)));
         let (ran, pcm) = recording.finish();
         match dictating::worth(ran, pcm.len()) {
             Worth::Slip => return self.transcribed(Ok(String::new())),
             Worth::Nothing => return self.dictation_failed(t("Das Mikrofon hat nichts aufgenommen.")),
             Worth::Speech => {}
         }
-        let key = self.dictations.borrow_mut().thinks();
-        let Some(key) = key else { return };
+        let heard = Arc::new(pcm);
+        let key = self.dictations.borrow_mut().thinks(Arc::clone(&heard));
+        if let Some(key) = key {
+            self.transcribe(&key, &heard);
+        }
+    }
+
+    /// Tries the recording of thread `session`'s failed dictation once more, with the key as it is now.
+    fn transcribe_again(self: &Rc<Self>, from: &UIView, session: &str) {
+        let Some(key) = key::load() else {
+            settings::present(from);
+            return;
+        };
+        let heard = self.dictations.borrow_mut().again(session, key.clone());
+        if let Some(heard) = heard {
+            self.transcribing
+                .replace(Some(background::BackgroundTime::begin(self.mtm)));
+            self.transcribe(&key, &heard);
+        }
+    }
+
+    fn transcribe(self: &Rc<Self>, key: &str, heard: &Heard) {
         self.show_pushes();
-        let back = Back::of(self);
-        dictate::transcribe(&key, &pcm, move |result| back.run(move |hub| hub.transcribed(result)));
+        let (back, asked) = (Back::of(self), Arc::clone(heard));
+        dictate::transcribe(key, heard, move |result| {
+            back.run(move |hub| {
+                if hub.dictations.borrow().awaits(&asked) {
+                    hub.transcribed(result);
+                }
+            });
+        });
     }
 
     fn transcribed(&self, result: Result<String, String>) {
+        let _until_delivered = self.transcribing.take();
         match result {
             Ok(text) => {
                 let dictated = self.dictations.borrow_mut().transcribed(text);
@@ -389,37 +443,67 @@ impl Hub {
     fn dictation_failed(&self, why: &str) {
         eprintln!("companion: dictation failed: {why}");
         self.dictations.borrow_mut().fail(why);
+        self.transcribing.take();
         self.show_pushes();
+    }
+
+    /// Shows why the last dictation of thread `session` failed, offering another try of its recording when `again`.
+    fn explain_dictation(self: &Rc<Self>, from: &UIView, session: &str, why: &str, again: bool) {
+        let title = t("Die Spracheingabe ist fehlgeschlagen");
+        if !again {
+            return self.explain(from, title, why);
+        }
+        let (me, anchor, thread) = (Rc::downgrade(self), Weak::from(from), session.to_owned());
+        let retry = self.action(t("Erneut versuchen"), UIAlertActionStyle::Default, move || {
+            if let (Some(hub), Some(view)) = (me.upgrade(), anchor.load()) {
+                hub.transcribe_again(&view, &thread);
+            }
+        });
+        let (me, thread) = (Rc::downgrade(self), session.to_owned());
+        let discard = self.action(t("Verwerfen"), UIAlertActionStyle::Destructive, move || {
+            if let Some(hub) = me.upgrade() {
+                hub.dictations.borrow_mut().drop_failed(&thread);
+                hub.show_pushes();
+            }
+        });
+        let alert = self.failure(title, why);
+        alert.addAction(&retry);
+        alert.setPreferredAction(Some(&retry));
+        alert.addAction(&self.change_key(from));
+        alert.addAction(&discard);
+        alert.addAction(&self.action(t("Abbrechen"), UIAlertActionStyle::Cancel, || {}));
+        present(from, &alert);
     }
 
     /// Shows why the last conversation or dictation failed, under `title`, offering to change the key.
     fn explain(&self, from: &UIView, title: &str, reason: &str) {
-        let mtm = self.mtm;
-        let alert = UIAlertController::alertControllerWithTitle_message_preferredStyle(
+        let alert = self.failure(title, reason);
+        alert.addAction(&self.change_key(from));
+        alert.addAction(&self.action(t("OK"), UIAlertActionStyle::Cancel, || {}));
+        present(from, &alert);
+    }
+
+    fn failure(&self, title: &str, reason: &str) -> Retained<UIAlertController> {
+        UIAlertController::alertControllerWithTitle_message_preferredStyle(
             Some(&ns(title)),
             Some(&ns(reason)),
             UIAlertControllerStyle::Alert,
-            mtm,
-        );
+            self.mtm,
+        )
+    }
+
+    fn change_key(&self, from: &UIView) -> Retained<UIAlertAction> {
         let anchor = Weak::from(from);
-        let change = RcBlock::new(move |_| {
+        self.action(t("Schlüssel ändern"), UIAlertActionStyle::Default, move || {
             if let Some(view) = anchor.load() {
                 settings::present(&view);
             }
-        });
-        alert.addAction(&UIAlertAction::actionWithTitle_style_handler(
-            Some(&ns(t("Schlüssel ändern"))),
-            UIAlertActionStyle::Default,
-            Some(&change),
-            mtm,
-        ));
-        alert.addAction(&UIAlertAction::actionWithTitle_style_handler(
-            Some(&ns(t("OK"))),
-            UIAlertActionStyle::Cancel,
-            None,
-            mtm,
-        ));
-        present(from, &alert);
+        })
+    }
+
+    fn action(&self, title: &str, style: UIAlertActionStyle, f: impl Fn() + 'static) -> Retained<UIAlertAction> {
+        let f = RcBlock::new(move |_| crate::appearance::guarded((), &f));
+        UIAlertAction::actionWithTitle_style_handler(Some(&ns(title)), style, Some(&f), self.mtm)
     }
 }
 

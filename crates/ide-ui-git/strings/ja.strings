@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "このファイルは新規で、空です。";
 "Die gelöschte Datei war leer." = "削除されたファイルは空でした。";
 "Das Modell hat die Anfrage abgelehnt." = "モデルがリクエストを拒否しました。";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "その間にファイルが変更されたため、ハンクは破棄されませんでした。";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "操作の状況が変わったため、何も中止されませんでした。";

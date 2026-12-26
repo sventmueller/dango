@@ -68,6 +68,8 @@ pub(super) enum Build {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Review {
+    /// The target goes in again after the builder resolved its conflicts, before the diff is read.
+    Merging(OperationId),
     Diffing,
     Scanning,
     Gate(usize),
@@ -318,6 +320,7 @@ impl TryFrom<Phase> for Review {
 
     fn try_from(phase: Phase) -> Result<Review, Other> {
         match phase {
+            Phase::Merging { op } => Ok(Review::Merging(op)),
             Phase::Diffing => Ok(Review::Diffing),
             Phase::Scanning => Ok(Review::Scanning),
             Phase::Gate { index } => Ok(Review::Gate(index)),
@@ -331,6 +334,7 @@ impl TryFrom<Phase> for Review {
 impl From<Review> for Phase {
     fn from(review: Review) -> Phase {
         match review {
+            Review::Merging(op) => Phase::Merging { op },
             Review::Diffing => Phase::Diffing,
             Review::Scanning => Phase::Scanning,
             Review::Gate(index) => Phase::Gate { index },
@@ -445,7 +449,7 @@ mod tests {
             (Phase::Rejecting, vec![Acceptance]),
             (Phase::Manifest, vec![Review, TakeOver]),
             (Phase::Queue, vec![TakeOver]),
-            (Phase::Merging { op: op() }, vec![TakeOver]),
+            (Phase::Merging { op: op() }, vec![Review, TakeOver]),
             (Phase::Comparing, vec![TakeOver]),
             (Phase::TakingOver { op: op() }, vec![TakeOver]),
             (Phase::PublishScan, vec![Done]),

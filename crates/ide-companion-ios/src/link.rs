@@ -53,7 +53,7 @@ pub(crate) fn snapshots(cloud: &Cloud, done: impl FnOnce(Option<Snapshots>) + Se
         done(
             found
                 .ok()
-                .and_then(|found| found.active(local() / 1000.0, ide_product::NAME)),
+                .and_then(|found| found.active(crate::clock::now() / 1000.0, ide_product::NAME)),
         );
     });
 }

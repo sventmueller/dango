@@ -57,7 +57,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben.";
 "Erfolgreich" = "Erfolgreich";
 "Fehlgeschlagene Jobs wiederholen" = "Fehlgeschlagene Jobs wiederholen";
-"Frühere Zeilen sind ausgelassen." = "Frühere Zeilen sind ausgelassen.";
+"Ein Teil der Zeilen ist ausgelassen." = "Ein Teil der Zeilen ist ausgelassen.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Für diesen Branch gibt es keine CI-Läufe.";
 "Für diesen Branch lief noch keine CI." = "Für diesen Branch lief noch keine CI.";
 "Gelöscht" = "Gelöscht";

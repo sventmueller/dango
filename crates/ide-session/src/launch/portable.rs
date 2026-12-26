@@ -286,29 +286,34 @@ impl PortableLaunch {
     }
 
     /// The launch again, in the process that runs the session, whose processes start through `supervisor`; the own
-    /// agent's tools read no diagnostics.
+    /// agent's tools read no diagnostics and know no editor.
     pub fn into_launch(self, supervisor: &ide_process::Supervisor) -> Result<Launch, LaunchError> {
         self.rebuild(
             supervisor,
             #[cfg(feature = "own-agent")]
             None,
+            #[cfg(feature = "own-agent")]
+            None,
         )
     }
 
-    /// The same, with the own agent's tools reading the language servers' diagnostics from `diagnostics`.
+    /// The same, with the own agent's tools reading the language servers' diagnostics from `diagnostics` and asking
+    /// `buffers` for an editor's unsaved changes before they write a file.
     #[cfg(feature = "own-agent")]
     pub fn into_launch_with(
         self,
         supervisor: &ide_process::Supervisor,
         diagnostics: std::sync::Arc<dyn ide_agent::Diagnostics>,
+        buffers: std::sync::Arc<dyn ide_agent::Buffers>,
     ) -> Result<Launch, LaunchError> {
-        self.rebuild(supervisor, Some(diagnostics))
+        self.rebuild(supervisor, Some(diagnostics), Some(buffers))
     }
 
     fn rebuild(
         self,
         supervisor: &ide_process::Supervisor,
         #[cfg(feature = "own-agent")] diagnostics: Option<std::sync::Arc<dyn ide_agent::Diagnostics>>,
+        #[cfg(feature = "own-agent")] buffers: Option<std::sync::Arc<dyn ide_agent::Buffers>>,
     ) -> Result<Launch, LaunchError> {
         let path = match self.path {
             PortablePath::Claude {
@@ -331,7 +336,7 @@ impl PortableLaunch {
             PortablePath::Own { config, stored } => {
                 let wording = std::sync::Arc::new(ide_agent::words::Words);
                 let config = config
-                    .into_config(supervisor.clone(), wording, diagnostics)
+                    .into_config(supervisor.clone(), wording, diagnostics, buffers)
                     .map_err(|error| LaunchError::Start(error.to_string()))?;
                 match stored {
                     Some(stored) => AgentPath::OwnStored(Box::new(config), stored),

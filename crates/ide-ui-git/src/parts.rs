@@ -129,16 +129,31 @@ impl Composer {
         self.undo.removeAllActions();
     }
 
-    /// Empties the commit message and its amend switch, as after a commit.
-    pub(crate) fn clear(&self, ui: Option<&Ui>) {
+    /// Switches amending off after the commit of `message` and empties the commit message, unless the user wrote
+    /// another one meanwhile.
+    pub(crate) fn clear(&self, ui: Option<&Ui>, message: &str) {
         match ui {
             Some(ui) => {
-                ui.message.setString(&ns(""));
+                if ui.message_text() == message {
+                    ui.message.setString(&ns(""));
+                }
                 ui.amend.setState(NSControlStateValueOff);
                 ui.show_placeholder();
             }
-            None => *self.kept.borrow_mut() = (String::new(), false),
+            None => {
+                let mut kept = self.kept.borrow_mut();
+                if kept.0 == message {
+                    kept.0.clear();
+                }
+                kept.1 = false;
+            }
         }
+    }
+
+    /// Replaces the message kept while the views are let go.
+    #[cfg(feature = "messages")]
+    pub(crate) fn keep_text(&self, text: &str) {
+        self.kept.borrow_mut().0 = text.to_string();
     }
 
     /// Nothing follows the commit, which does not happen.

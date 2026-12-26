@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "הקובץ חדש וריק.";
 "Die gelöschte Datei war leer." = "הקובץ שנמחק היה ריק.";
 "Das Modell hat die Anfrage abgelehnt." = "המודל דחה את הבקשה.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "השינויים בקטע לא בוטלו כי הקובץ השתנה בינתיים.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "הפעולה כבר אינה מתבצעת כפי שהייתה; דבר לא הופסק.";

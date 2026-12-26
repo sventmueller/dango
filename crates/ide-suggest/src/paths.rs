@@ -7,10 +7,11 @@ use crate::folders::{self, Folders, Listing};
 
 static NAMES: Folders = Folders::new(|entry| Some(folders::leads_to_folder(entry)));
 
-/// Where the names for `word` are: the folder, the start of the name typed, and what of the word goes before each.
+/// Where the names for `word` are: the folder, the start of the name typed, and what of the word goes before each. Only
+/// `~/` stands for the home folder; `~name` is another user's, which is not looked up.
 fn place<'w>(word: &'w str, folder: &Path, home: &Path) -> (PathBuf, String, &'w str) {
-    let expanded = match word.strip_prefix('~') {
-        Some(rest) => format!("{}{rest}", home.display()),
+    let expanded = match word.strip_prefix("~/") {
+        Some(rest) => format!("{}/{rest}", home.display()),
         None => word.to_string(),
     };
     let (dir_part, name_part) = match expanded.rfind('/') {
@@ -42,6 +43,9 @@ fn matching(listing: &Listing, name_part: &str, typed_prefix: &str) -> Vec<Strin
 /// asks for them with a leading dot. The folder is listed unless what was kept of it is still the same, so this is
 /// for the delayed stage.
 pub fn complete_path(word: &str, folder: &Path, home: &Path) -> Vec<String> {
+    if word == "~" {
+        return vec!["~/".into()];
+    }
     let (dir, name_part, typed_prefix) = place(word, folder, home);
     matching(&NAMES.list(&dir), &name_part, typed_prefix)
 }
@@ -49,6 +53,9 @@ pub fn complete_path(word: &str, folder: &Path, home: &Path) -> Vec<String> {
 /// `complete_path` from what was kept of the folder, nothing before it was listed, without touching the disk; with
 /// the folder, which the delayed stage lists again in case it changed.
 pub(crate) fn complete_path_kept(word: &str, folder: &Path, home: &Path) -> (Vec<String>, PathBuf) {
+    if word == "~" {
+        return (vec!["~/".into()], home.to_path_buf());
+    }
     let (dir, name_part, typed_prefix) = place(word, folder, home);
     let names = NAMES
         .kept(&dir)
@@ -87,5 +94,20 @@ mod tests {
         assert_eq!(complete_path_kept("sr", &dir, &dir).0, ["src/"], "until listed again");
         assert_eq!(complete_path("sr", &dir, &dir), ["src.txt", "src/"]);
         assert_eq!(complete_path_kept("sr", &dir, &dir).0, ["src.txt", "src/"]);
+    }
+
+    #[test]
+    fn a_lone_tilde_never_becomes_a_relative_name() {
+        let dir = ide_core::testing::scratch("suggest-paths-tilde");
+        let home = dir.join("me");
+        std::fs::create_dir_all(&home).unwrap();
+        let names = complete_path("~", &dir, &home);
+        assert_eq!(names, ["~/"]);
+        assert_eq!(complete_path_kept("~", &dir, &home).0, names);
+        std::fs::create_dir_all(dir.join("measure")).unwrap();
+        assert!(
+            complete_path("~me", &dir, &home).is_empty(),
+            "another user's home folder"
+        );
     }
 }

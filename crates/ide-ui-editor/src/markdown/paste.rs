@@ -3,6 +3,7 @@
 //! remote workspace's copy (E211); plain text stays as it is.
 
 use std::collections::BTreeSet;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -40,13 +41,20 @@ pub fn rich(view: &EditorTextView, pasteboard: &NSPasteboard) -> bool {
     let folder = doc_dir(view);
     let store = folder.as_deref().and_then(|dir| crate::host::disk_host().store(dir));
     let mut named = BTreeSet::new();
+    let mut refused = None;
     let converted = paste_as_markdown(&pasted, &mut |image| match image {
         ImageSource::Address(address) => Some((*address).to_string()),
         ImageSource::Data { mime, bytes } => folder.as_deref().and_then(|dir| match &store {
             Some(store) => send_picture(store, dir, mime, bytes, &mut named),
-            None => write_picture(dir, mime, bytes),
+            None => write_picture(dir, mime, bytes).unwrap_or_else(|error| {
+                refused.get_or_insert(error);
+                None
+            }),
         }),
     });
+    if let Some(error) = refused {
+        say_refused(error);
+    }
     let Some(Converted { markdown, placement }) = converted else {
         return false;
     };
@@ -103,12 +111,7 @@ fn send_picture(
         move || theirs.create(&wanted, New::File(&bytes)),
         move |made| {
             if let Some(Err(error)) = made {
-                crate::util::main_on_run_loop(move || {
-                    if let Some(mtm) = objc2::MainThreadMarker::new() {
-                        use ide_core::explain::Explain;
-                        ide_ui_common::alert::warn(mtm, t("Sichern fehlgeschlagen"), &error.explain());
-                    }
-                });
+                say_refused(error);
             }
         },
     );
@@ -118,12 +121,26 @@ fn send_picture(
     Some(link_destination(&name))
 }
 
-/// Writes a picture a paste carries along beside the document; the address it has from there.
-fn write_picture(dir: &Path, mime: &str, bytes: &[u8]) -> Option<String> {
-    let extension = extension(mime)?;
-    let written = splat_editor_state::files::write_new_file(dir, t("Bild"), extension, bytes).ok()?;
-    let name = written.file_name()?.to_string_lossy().into_owned();
-    Some(link_destination(&name))
+/// Tells the user, once the paste is through, that a picture it carried along could not be written.
+fn say_refused(error: io::Error) {
+    crate::util::main_on_run_loop(move || {
+        if let Some(mtm) = objc2::MainThreadMarker::new() {
+            use ide_core::explain::Explain;
+            ide_ui_common::alert::warn(mtm, t("Sichern fehlgeschlagen"), &error.explain());
+        }
+    });
+}
+
+/// Writes a picture a paste carries along beside the document; the address it has from there, `None` for a picture
+/// Markdown does not show.
+fn write_picture(dir: &Path, mime: &str, bytes: &[u8]) -> io::Result<Option<String>> {
+    let Some(extension) = extension(mime) else {
+        return Ok(None);
+    };
+    let written = splat_editor_state::files::write_new_file(dir, t("Bild"), extension, bytes)?;
+    Ok(written
+        .file_name()
+        .map(|name| link_destination(&name.to_string_lossy())))
 }
 
 #[cfg(test)]
@@ -220,11 +237,11 @@ mod tests {
     fn a_pasted_picture_lands_beside_the_document_under_a_name_not_taken() {
         let dir = ide_core::testing::scratch("paste-pictures");
         assert_eq!(
-            write_picture(&dir, "image/png", b"one"),
+            write_picture(&dir, "image/png", b"one").unwrap(),
             Some(link_destination("Bild.png"))
         );
         assert_eq!(
-            write_picture(&dir, "image/png", b"two"),
+            write_picture(&dir, "image/png", b"two").unwrap(),
             Some(link_destination("Bild 2.png"))
         );
         assert_eq!(std::fs::read(dir.join("Bild.png")).unwrap(), b"one");
@@ -234,7 +251,7 @@ mod tests {
             ("image/gif", "Bild.gif"),
             ("image/webp", "Bild.webp"),
         ] {
-            assert_eq!(write_picture(&dir, mime, b"x"), Some(link_destination(name)));
+            assert_eq!(write_picture(&dir, mime, b"x").unwrap(), Some(link_destination(name)));
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -242,7 +259,16 @@ mod tests {
     #[test]
     fn a_picture_of_a_kind_markdown_cannot_show_is_left_out() {
         let dir = ide_core::testing::scratch("paste-tiff");
-        assert_eq!(write_picture(&dir, "image/tiff", b"x"), None);
+        assert_eq!(write_picture(&dir, "image/tiff", b"x").unwrap(), None);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_picture_that_cannot_be_written_is_an_error_and_one_of_another_kind_is_not() {
+        let missing = std::env::temp_dir().join(format!("ide-paste-missing-{}", std::process::id()));
+        let refused = write_picture(&missing, "image/png", b"x").map_err(|error| error.kind());
+        assert_eq!(refused, Err(io::ErrorKind::NotFound));
+        let unknown = write_picture(&missing, "image/tiff", b"x").map_err(|error| error.kind());
+        assert_eq!(unknown, Ok(None), "a kind Markdown does not show is left out");
     }
 }

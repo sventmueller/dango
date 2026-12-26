@@ -11,7 +11,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::NSStackView;
 use splat_i18n::t;
 
-use crate::docker::{self, DockerError};
+use crate::docker::{self, DockerError, Purpose};
 use crate::flow::{Event, Now, Step};
 use crate::host::{host, with_panel};
 use crate::model::Origin;
@@ -89,7 +89,7 @@ impl ContainersPanel {
                         move || {
                             source
                                 .place(ENVIRONMENT_WAIT)
-                                .run(&ide_docker::list_containers(&context))
+                                .run(&ide_docker::list_containers(&context), Purpose::Read)
                                 .map_err(|error| Explained::of(&error))
                         },
                         move |listed| Event::Listed(ticket, listed.and_then(|listed| listed)),
@@ -156,7 +156,7 @@ impl ContainersPanel {
         let id = self.id();
         let source = self.source();
         let spawned = ide_ui_common::util::spawn("docker-action", move || {
-            let outcome = source.place(ENVIRONMENT_WAIT).run(&command);
+            let outcome = source.place(ENVIRONMENT_WAIT).run(&command, Purpose::Action);
             main_soon(move || {
                 if let Err(error) = outcome
                     && let Some(mtm) = MainThreadMarker::new()

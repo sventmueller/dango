@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "Vill du starta om {}-servern på {}?";
 "{} Server auf {} nicht neu gestartet" = "{}-servern startades inte om på {}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Den kan inte säga just nu vad allt som körs i den; en omstart avslutar det.";
+"Port ungültig" = "Ogiltig port";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "En port är ett tal från 1 till 65535. Är fältet tomt gäller den från ssh.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Det finns inget ledigt utrymme kvar på servern; ändringarna ligger kvar här osparade.";

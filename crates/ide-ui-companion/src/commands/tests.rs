@@ -99,6 +99,32 @@ mod carried {
     }
 
     #[test]
+    fn a_queried_presence_record_is_no_command_and_stays() {
+        let stage = stage(Vec::new());
+        let (cx, fake) = stage.linked("mac");
+        let now = millis_now();
+        let mine = command("mine", now, stop("mac-1-2"));
+        let watch = command(
+            "watch",
+            now,
+            Action::Watch {
+                sessions: vec!["mac-1-2".into()],
+            },
+        );
+        let field = |text: String| vec![(COMMAND_FIELD.to_owned(), Value::Text(text))];
+        let records = vec![
+            (format!("{HERE_PREFIX}phone"), field(hint_json(&[mine.clone(), watch]))),
+            (mine.record(), field(ide_companion::to_json(&mine))),
+        ];
+        carry_out(&cx, queried(records));
+        assert_eq!(
+            fake.names("delete"),
+            [mine.record()],
+            "the presence record is the iPhone's"
+        );
+    }
+
+    #[test]
     fn a_push_about_a_command_or_a_presence_reads_the_commands_once_at_a_time() {
         let stage = stage(Vec::new());
         let (cx, fake) = stage.linked("mac");

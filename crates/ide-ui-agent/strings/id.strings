@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Sambungkan server di browser, lalu klik “Sambungkan Ulang” di sini.";
 "Weitere anzeigen ({})" = "Tampilkan Lainnya ({})";
 "„{}“ liegt in der Zwischenablage." = "“{}” ada di papan klip.";
+"„{}“ ließ sich nicht anlegen: {}" = "“{}” tidak dapat dibuat: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Perintah tidak memiliki tanda kutip penutup.";

@@ -1478,6 +1478,7 @@ dependencies = [
  "serde",
  "serde_json",
  "splat-i18n",
+ "toml",
 ]
 
 [[package]]

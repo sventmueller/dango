@@ -31,7 +31,7 @@ const GAP: f64 = 8.0;
 pub(crate) type Asking = (Retained<objc2_app_kit::NSAlert>, Vec<Retained<NSTextField>>);
 
 /// Asks for a remote workspace's machine in a sheet of `window`, filled with `current`; `done` gets the target and the
-/// password typed, which may be empty. A host or user ssh would misread asks again.
+/// password typed, which may be empty. A host, port or user ssh would misread asks again.
 pub(crate) fn ask(
     window: &NSWindow,
     current: Option<&Target>,
@@ -62,6 +62,7 @@ pub(crate) fn ask(
     }
     let window = objc2::Message::retain(window);
     let edited = current.is_some();
+    let port_before = current.and_then(|target| target.port);
     alert.sheet(&window.clone(), move |response| {
         #[cfg(feature = "selftest")]
         shared.sheet.borrow_mut().take();
@@ -69,35 +70,75 @@ pub(crate) fn ask(
             return;
         }
         let text = |index: usize| fields[index].stringValue().to_string().trim().to_string();
+        let port = port_of(&text(1));
         let target = Target {
             host: text(0),
-            port: text(1).parse().ok(),
+            port: port.unwrap_or(port_before),
             user: Some(text(2)).filter(|user| !user.is_empty()),
             folder: text(4),
         };
         let password = fields[3].stringValue().to_string();
-        if target.is_valid() {
+        let why = if !target.is_valid() {
+            Refused::Machine
+        } else if port.is_none() {
+            Refused::Port
+        } else {
             done(target, password);
             return;
-        }
-        refuse(&window, edited.then_some(target), shared, done);
+        };
+        refuse(&window, why, edited.then_some(target), shared, done);
     });
 }
 
-/// Says why the host or user cannot be taken, then asks again, filled with `again` where an edit is refused.
-fn refuse(window: &NSWindow, again: Option<Target>, shared: Rc<Shared>, done: impl FnOnce(Target, String) + 'static) {
-    Alert::new(window.mtm(), t("Host oder Benutzer ungültig"))
+/// The port typed as `text`, none given where it is empty; `None` where it is no port.
+fn port_of(text: &str) -> Option<Option<u16>> {
+    if text.is_empty() {
+        return Some(None);
+    }
+    text.parse().ok().filter(|port| *port > 0).map(Some)
+}
+
+/// What of the entries cannot be taken.
+#[derive(Clone, Copy)]
+enum Refused {
+    Machine,
+    Port,
+}
+
+/// Says why the entries cannot be taken, then asks again, filled with `again` where an edit is refused.
+fn refuse(
+    window: &NSWindow,
+    why: Refused,
+    again: Option<Target>,
+    shared: Rc<Shared>,
+    done: impl FnOnce(Target, String) + 'static,
+) {
+    let (heading, detail) = match why {
+        Refused::Machine => (
+            t("Host oder Benutzer ungültig"),
+            t(
+                "Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten.",
+            ),
+        ),
+        Refused::Port => (
+            t("Port ungültig"),
+            t("Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh."),
+        ),
+    };
+    Alert::new(window.mtm(), heading)
         .warning()
-        .informative(t(
-            "Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten.",
-        ))
+        .informative(detail)
         .button(t("OK"), Role::Plain)
         .sheet(window, move |_| {
             // A sheet cannot show before the one before it has gone.
-            let Some(mtm) = objc2::MainThreadMarker::new() else { return };
+            let Some(mtm) = objc2::MainThreadMarker::new() else {
+                return;
+            };
             let again = MainThreadBound::new((again, shared, done), mtm);
             main_soon(move || {
-                let Some(mtm) = objc2::MainThreadMarker::new() else { return };
+                let Some(mtm) = objc2::MainThreadMarker::new() else {
+                    return;
+                };
                 let (again, shared, done) = again.into_inner(mtm);
                 if let Some(window) = windows_host().front_window() {
                     ask(&window, again.as_ref(), &shared, done);
@@ -177,4 +218,18 @@ fn stack(mtm: objc2::MainThreadMarker, fields: &[Retained<NSTextField>]) -> Reta
         unsafe { pair[0].setNextKeyView(Some(&pair[1])) };
     }
     stack
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_port_is_empty_or_a_number_ssh_takes() {
+        assert_eq!(port_of(""), Some(None));
+        assert_eq!(port_of("22222"), Some(Some(22222)));
+        for none in ["22222x", "70000", "0", "-1", "ssh"] {
+            assert_eq!(port_of(none), None, "{none}");
+        }
+    }
 }

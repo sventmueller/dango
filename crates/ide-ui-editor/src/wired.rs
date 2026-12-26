@@ -183,6 +183,7 @@ define_class!(
             }
             if self.guarded(false, || {
                 self.parts().extras().iter().any(|extra| extra.command(self, command))
+                    || crate::editing::shifts_lines(self, command)
                     || crate::multi::command(self, command)
                     || crate::vim::command(self, command)
             }) {
@@ -298,6 +299,7 @@ define_class!(
         fn undo(&self, sender: Option<&AnyObject>) {
             self.guarded((), || {
                 crate::multi::end_typing(self);
+                crate::vim::before_undo(self);
                 self.window_undo(objc2::sel!(undo:), sender);
             });
         }
@@ -306,6 +308,7 @@ define_class!(
         fn redo(&self, sender: Option<&AnyObject>) {
             self.guarded((), || {
                 crate::multi::end_typing(self);
+                crate::vim::before_undo(self);
                 self.window_undo(objc2::sel!(redo:), sender);
             });
         }

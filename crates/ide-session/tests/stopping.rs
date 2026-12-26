@@ -603,3 +603,41 @@ mod own_agent {
         assert_eq!(next, ["check", "go on"]);
     }
 }
+
+/// What the agent was asked about Remote Control, in order.
+fn remote_asked(dir: &Scratch) -> Vec<bool> {
+    (lines(dir, "heard").iter())
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|frame| frame["request"]["subtype"] == "remote_control")
+        .filter_map(|frame| frame["request"]["enabled"].as_bool())
+        .collect()
+}
+
+#[test]
+fn remote_control_the_user_ended_stays_off_when_the_agent_starts_again() {
+    let scratch = folder("stop-remote");
+    let mut launch = deaf_claude(&scratch);
+    let program = scratch.join("claude");
+    let body = std::fs::read_to_string(&program).unwrap().replace(
+        r#""commands":[]"#,
+        r#""remote_control_available":true,"session_url":"https://claude.ai/code/s","commands":[]"#,
+    );
+    std::fs::write(&program, body).unwrap();
+    if let AgentPath::Claude { remote_control, .. } = &mut launch.path {
+        *remote_control = Some(true);
+    }
+    let mut run = Run::start(launch);
+    run.harness
+        .until_state("Remote Control to be asked for", |_| remote_asked(&scratch) == [true]);
+    run.driver().handle().unwrap().set_remote_control(false);
+    run.harness
+        .until_state("Remote Control to end", |_| remote_asked(&scratch) == [true, false]);
+
+    let (mut run, hung) = hang(run);
+    let waiting = run.send("then this");
+    run.end_the_agent();
+    assert_eq!(run.harness.end_of(run.watcher, hung).outcome, Outcome::Cancelled);
+    assert_eq!(run.harness.end_of(run.watcher, waiting).outcome, Outcome::Succeeded);
+    assert_eq!(lines(&scratch, "argv").len(), 2, "the agent started again");
+    assert_eq!(remote_asked(&scratch), [true, false], "it is not connected again");
+}

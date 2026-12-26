@@ -648,7 +648,13 @@ fn read_message(view: &EditorTextView, hash: ide_git::CommitId) {
             let (Some(message), Some(view)) = (message, find_editor(cx, serial)) else {
                 return;
             };
-            let popover = view.ivars().blame.borrow().popover.clone();
+            let popover = {
+                let state = view.ivars().blame.borrow();
+                if !state.shows(&hash) {
+                    return;
+                }
+                state.popover.clone()
+            };
             let field = popover
                 .as_ref()
                 .and_then(|p| p.contentViewController())

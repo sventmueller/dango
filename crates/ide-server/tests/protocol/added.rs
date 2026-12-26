@@ -63,4 +63,7 @@ pub(crate) const ADDED: &[(&str, &str, Tie)] = &[
     ("RestoreProblem", "file", Tie::Skippable),
     ("UnreadFile", "name", Tie::Skippable),
     ("UnreadFile", "aside", Tie::Skippable),
+    // An older client gives no answer, and the server goes by the unsaved files it reported.
+    ("enum WindowEvent", "unsaved", Tie::Skippable),
+    ("unsaved", "path", Tie::Skippable),
 ];

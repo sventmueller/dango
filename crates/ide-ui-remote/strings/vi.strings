@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "Khởi động lại máy chủ {} trên {}?";
 "{} Server auf {} nicht neu gestartet" = "Chưa khởi động lại máy chủ {} trên {}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Hiện máy chủ không thể cho biết tất cả những gì đang chạy trong đó; khởi động lại sẽ kết thúc chúng.";
+"Port ungültig" = "Cổng không hợp lệ";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Cổng là một số từ 1 đến 65535. Nếu để trống, cổng của ssh sẽ được dùng.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Máy chủ không còn dung lượng trống; các thay đổi vẫn ở đây mà chưa được lưu.";

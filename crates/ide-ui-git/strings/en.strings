@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "The file is new and empty.";
 "Die gelöschte Datei war leer." = "The deleted file was empty.";
 "Das Modell hat die Anfrage abgelehnt." = "The model declined the request.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "The hunk was not discarded because the file has changed in the meantime.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "The operation is no longer under way as it was; nothing was aborted.";

@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "Filen är ny och tom.";
 "Die gelöschte Datei war leer." = "Den raderade filen var tom.";
 "Das Modell hat die Anfrage abgelehnt." = "Modellen avböjde begäran.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Ändringsblocket förkastades inte eftersom filen har ändrats under tiden.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Åtgärden pågår inte längre som förut; inget avbröts.";

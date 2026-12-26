@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::scripts::Flavour;
+use crate::scripts::{Flavour, WHOLE};
 
 /// What a file there is, as the copy compares it: a new inode, a new change time or another size means new content; the
 /// mode with its type bits.
@@ -49,7 +49,7 @@ pub(crate) struct Listed {
     pub(crate) now: Option<i64>,
     /// Git holds its index there, so the files may be changing.
     pub(crate) lock: bool,
-    /// Every folder could be read; only then may the copy delete what the listing lacks.
+    /// Every folder and file could be read; only then may the copy delete what the listing lacks.
     pub(crate) complete: bool,
     /// The files and links by their path relative to the folder.
     pub(crate) entries: BTreeMap<String, Stat>,
@@ -94,6 +94,7 @@ pub(crate) fn parse(out: &[u8], flavour: Flavour) -> Result<Listed, String> {
     };
     let names = out.get(at..at + length).ok_or("the listing's names are cut off")?;
     at += length;
+    listed.complete &= out[at..].ends_with(WHOLE);
     let mut known = BTreeSet::new();
     // Git lists a `package.json` of a `node_modules` it does not ignore, and the search for type declarations again.
     let mut repeated = BTreeSet::new();
@@ -170,6 +171,7 @@ mod tests {
         let mut out = format!("{head}list {}\n", list.len()).into_bytes();
         out.extend_from_slice(&list);
         out.extend_from_slice(stats.as_bytes());
+        out.extend_from_slice(WHOLE);
         out
     }
 
@@ -243,9 +245,18 @@ mod tests {
     }
 
     #[test]
+    fn a_listing_whose_stat_lines_are_cut_is_not_complete() {
+        let out = output("", &[b"./a", b"./b"], "1 1 1 81a4 ./a\n2 1 1 81a4 ./b\n");
+        assert!(parse(&out, Flavour::Gnu).unwrap().complete);
+        let cut = parse(&out[..out.len() - WHOLE.len() - 5], Flavour::Gnu).unwrap();
+        assert_eq!(cut.entries.keys().collect::<Vec<_>>(), ["a"]);
+        assert!(!cut.complete, "b may still be there");
+    }
+
+    #[test]
     fn a_listing_cut_off_is_an_error() {
         let out = output("", &[b"./a", b"./b"], "");
-        assert!(parse(&out[..out.len() - 3], Flavour::Gnu).is_err());
+        assert!(parse(&out[..out.len() - WHOLE.len() - 3], Flavour::Gnu).is_err());
         assert!(parse(b"lock\n", Flavour::Gnu).is_err());
         let twice = output("", &[b"a"], "1 1 1 81a4 a\n1 1 1 81a4 ./a\n");
         assert!(parse(&twice, Flavour::Gnu).is_err());

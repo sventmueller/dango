@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Connectez le serveur dans le navigateur, puis cliquez ici sur « Reconnecter ».";
 "Weitere anzeigen ({})" = "Afficher plus ({})";
 "„{}“ liegt in der Zwischenablage." = "« {} » est dans le presse-papiers.";
+"„{}“ ließ sich nicht anlegen: {}" = "Impossible de créer « {} » : {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Il manque un guillemet fermant dans la commande.";

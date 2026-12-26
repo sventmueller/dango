@@ -10,7 +10,7 @@ use crate::event::{Action, Event, OpResult, Phase};
 use crate::evidence::Invalidation;
 use crate::fault::{Fault, FaultKind, UNEXPECTED_RESULT};
 use crate::gates::CommandOutcome;
-use crate::ids::{CommitHash, OperationId, OrderId, WorktreePath};
+use crate::ids::{BranchName, CommitHash, OperationId, OrderId, WorktreePath};
 use crate::order::{Ground, Order};
 use crate::station::{Condition, FailReason, Station, WaitReason};
 
@@ -61,19 +61,11 @@ impl Factory {
         let scratch = self.ledger.scratch.get(id).cloned().unwrap_or_default();
         if scratch.merge != Merge::Done {
             let Ground { target, base, head, .. } = ground;
-            let action = Action::MergeTarget {
-                branch: id.branch(),
+            self.ledger.scratch(id).merge = Merge::Running {
+                base,
                 head: head.clone(),
-                target: target.clone(),
             };
-            self.ledger.scratch(id).merge = Merge::Running { base, head };
-            if let Some(op) = self.ledger.begin(cx, id, action, |op| Phase::Merging { op }) {
-                cx.effect(OperationEffect::MergeTarget {
-                    order: id.clone(),
-                    op,
-                    target,
-                });
-            }
+            self.ledger.merge_target(cx, id, head, target);
             return;
         }
         let Some(manifest) = scratch.manifest else {
@@ -248,8 +240,12 @@ impl Factory {
                 self.merged(cx, id, head, base, moved);
             }
             (Action::MergeTarget { .. }, OpResult::Conflict { paths }) => {
-                self.ledger.conflicted(cx, id, &paths);
-                self.advance(cx, id);
+                if self.ledger.orders.get(id).map(Order::station) == Some(Station::Review) {
+                    self.rework(cx, id, &conflict_text(&paths));
+                } else {
+                    self.ledger.conflicted(cx, id, &paths);
+                    self.advance(cx, id);
+                }
             }
             (Action::TakeOver { .. }, OpResult::TakenOver { .. }) => self.cleanup_next(cx, id, false),
             (Action::TakeOver { .. }, OpResult::Blocked { blocker }) => {
@@ -298,8 +294,14 @@ impl Factory {
     }
 
     /// The target branch was merged in: an unmoved target goes on, a moved one sends the order back to the review, where
-    /// G2 stands only for a byte-identical diff.
+    /// G2 stands only for a byte-identical diff. In the review, after a conflict, the row begins on the new base.
     fn merged(&mut self, cx: &mut Cx, id: &OrderId, new_head: CommitHash, new_base: CommitHash, moved: bool) {
+        if let Some(order) = self.ledger.orders.get(id).filter(|o| o.station() == Station::Review) {
+            if !order.review().gates().is_empty() {
+                self.ledger.enter(cx, id, Station::Review);
+            }
+            return self.advance(cx, id);
+        }
         if !moved {
             self.ledger.scratch(id).merge = Merge::Done;
             return self.take_over_next(cx, id);
@@ -433,6 +435,22 @@ impl Factory {
 }
 
 impl Ledger {
+    /// Merges `target` into the branch of order `id`, whose head is `head`.
+    pub(super) fn merge_target(&mut self, cx: &mut Cx, id: &OrderId, head: CommitHash, target: BranchName) {
+        let action = Action::MergeTarget {
+            branch: id.branch(),
+            head,
+            target: target.clone(),
+        };
+        if let Some(op) = self.begin(cx, id, action, |op| Phase::Merging { op }) {
+            cx.effect(OperationEffect::MergeTarget {
+                order: id.clone(),
+                op,
+                target,
+            });
+        }
+    }
+
     /// The worktree is there; a setup command that failed stops the order. Whether the order goes on.
     fn prepared(&mut self, cx: &mut Cx, id: &OrderId, setup: Option<&CommandOutcome>) -> bool {
         let Some(failure) = setup.and_then(|s| crate::gates::judge_command(s).err()) else {
@@ -448,10 +466,7 @@ impl Ledger {
 
     /// The target branch conflicts with the order's work: back to the builder.
     fn conflicted(&mut self, cx: &mut Cx, id: &OrderId, paths: &[String]) {
-        let text = format!(
-            "Merging the target branch into the order's branch conflicts in:\n{}\nMerge it and resolve the conflicts.",
-            paths.iter().map(|p| format!("- {p}")).collect::<Vec<_>>().join("\n")
-        );
+        let text = conflict_text(paths);
         let why = Invalidation::Base;
         self.emit(cx, id, Event::Invalidated { why });
         self.emit(cx, id, Event::Findings { text, round: false });
@@ -478,6 +493,14 @@ impl Ledger {
                         .is_some_and(|at| (at.wall, at.mono, other.id()) < (mine.wall, mine.mono, order.id())))
         })
     }
+}
+
+/// What the builder is told of a target branch that conflicts in `paths`.
+fn conflict_text(paths: &[String]) -> String {
+    format!(
+        "Merging the target branch into the order's branch conflicts in:\n{}\nMerge it and resolve the conflicts.",
+        paths.iter().map(|p| format!("- {p}")).collect::<Vec<_>>().join("\n")
+    )
 }
 
 fn phase_op(phase: &Phase) -> Option<&OperationId> {

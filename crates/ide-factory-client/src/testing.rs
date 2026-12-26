@@ -56,6 +56,8 @@ impl Host for TestHost {
     fn factory_route(&self, _root: &Path) -> Option<Route> {
         None
     }
+    fn factory_needed(&self, _root: &Path) {}
+
     fn factory_client(&self, _lane: u64) -> Option<Arc<Client>> {
         None
     }

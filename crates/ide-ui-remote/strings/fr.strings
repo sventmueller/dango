@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "Redémarrer le serveur {} sur {} ?";
 "{} Server auf {} nicht neu gestartet" = "Serveur {} non redémarré sur {}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Il ne peut pas dire pour le moment tout ce qui s’y exécute ; un redémarrage y met fin.";
+"Port ungültig" = "Port non valide";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Un port est un nombre de 1 à 65535. Si le champ est vide, celui de ssh s’applique.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Il n’y a plus d’espace libre sur le serveur ; les modifications restent ici non enregistrées.";

@@ -195,18 +195,7 @@ fn read(cx: &Rc<State>) {
                     .filter(|(name, _)| name.starts_with(HERE_PREFIX))
                     .map(|(name, fields)| presence_of(name, fields))
                     .collect();
-                let commands: Vec<(String, Option<Command>)> = records
-                    .into_iter()
-                    .map(|(name, fields)| {
-                        let command = fields.into_iter().find_map(|(key, value)| match value {
-                            value if key == COMMAND_FIELD => {
-                                value.text().and_then(|text| ide_companion::commands(text).pop())
-                            }
-                            _ => None,
-                        });
-                        (name, command)
-                    })
-                    .collect();
+                let commands = queried(records);
                 main_soon(move || {
                     back.with(|cx| {
                         cx.commands.viewers.borrow_mut().keep_only(&here);
@@ -226,6 +215,20 @@ fn read(cx: &Rc<State>) {
                 });
             }
         });
+}
+
+/// The commands of the queried `records`; those a presence record repeats have records of their own, and it stays the
+/// iPhone's.
+fn queried(records: Vec<(String, ide_cloud::Fields)>) -> Vec<(String, Option<Command>)> {
+    (records.into_iter())
+        .filter(|(name, _)| !name.starts_with(HERE_PREFIX))
+        .map(|(name, fields)| {
+            let command = (fields.into_iter())
+                .find(|(key, _)| key == COMMAND_FIELD)
+                .and_then(|(_, value)| ide_companion::commands(value.text()?).pop());
+            (name, command)
+        })
+        .collect()
 }
 
 /// A presence record as read: its name, when its iPhone was last in front and the commands its hint carries.

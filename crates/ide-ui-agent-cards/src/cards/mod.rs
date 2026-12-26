@@ -126,6 +126,14 @@ impl Inputs {
         self.plan_text.remove(&id);
     }
 
+    /// Forgets what belongs to any entry; the pictures stay, as they are kept by their bytes.
+    pub fn forget_all(&mut self) {
+        *self = Inputs {
+            pictures: std::mem::take(&mut self.pictures),
+            ..Inputs::default()
+        };
+    }
+
     /// Forgets the input editors of the permission requests that `changes` answered or withdrew in `thread`, however
     /// they were answered.
     pub fn forget_answered(&mut self, thread: &Thread, changes: &[ide_thread::Change]) {

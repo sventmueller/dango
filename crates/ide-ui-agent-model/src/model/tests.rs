@@ -288,3 +288,37 @@ fn a_request_of_a_session_taken_off_the_tab_waits_no_more() {
         "the next session could not take an answer to it"
     );
 }
+
+/// A state whose session takes prompts, in a registry of its own.
+fn with_session() -> (Rc<dyn crate::driven::Sessions>, State) {
+    let wake: Arc<dyn ide_session::Wake> = Arc::new(|_: ide_session::SessionId| {});
+    let registry = ide_session::Registry::new(ide_process::Supervisor::new(), wake);
+    let sessions: Rc<dyn crate::driven::Sessions> = Rc::new(Registered(std::cell::RefCell::new(registry)));
+    let mut state = state();
+    state.started(own_session(&sessions)).end();
+    (sessions, state)
+}
+
+#[test]
+fn what_a_session_takes_at_its_start_waits_for_the_running_turn_only() {
+    use super::restart::RestartDue;
+    assert_eq!(state().restart_due(), RestartDue::Never, "the next start takes it");
+    let (_sessions, mut state) = with_session();
+    assert_eq!(state.restart_due(), RestartDue::Now);
+    for status in [Status::Running, Status::RequiresAction] {
+        state.turn.status = status;
+        assert_eq!(state.restart_due(), RestartDue::AfterTurn, "{status:?}");
+    }
+}
+
+#[test]
+fn messages_wait_while_the_agent_cuts_its_thread_and_go_out_once_it_is_over() {
+    use crate::flow::{Route, route};
+    let (_sessions, mut state) = with_session();
+    state.set_reverting(true);
+    assert_eq!(route(&state), Route::Queue);
+    state.enqueue(message("next"));
+    assert!(state.next_queued().is_none());
+    state.end().end();
+    assert!(!state.is_reverting(), "the session that starts next takes the queue");
+}

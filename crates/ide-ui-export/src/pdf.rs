@@ -1,6 +1,6 @@
 //! A Markdown document as PDF: the preview's text set for paper in the light appearance. The layout runs on the
 //! export's thread, the pictures load as the preview loads them, the text is set on the main thread a few blocks at a
-//! time, and the pages are laid out and drawn into the file on the export's thread again.
+//! time, and the pages are laid out, drawn and written on the export's thread again.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -15,9 +15,9 @@ use objc2::rc::Retained;
 use objc2_app_kit::{
     NSAppearance, NSAppearanceNameAqua, NSGraphicsContext, NSLayoutManager, NSPrintInfo, NSTextContainer, NSTextStorage,
 };
-use objc2_core_foundation::{CFRetained, CFString, CFURL, CFURLPathStyle, CGPoint, CGRect, CGSize};
+use objc2_core_foundation::{CFMutableData, CFRetained, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{
-    CGContext, CGPDFContextBeginPage, CGPDFContextClose, CGPDFContextCreateWithURL, CGPDFContextEndPage,
+    CGContext, CGDataConsumer, CGPDFContextBeginPage, CGPDFContextClose, CGPDFContextCreate, CGPDFContextEndPage,
 };
 use objc2_foundation::{NSDictionary, NSMutableAttributedString, NSPoint, NSRange, NSSize};
 use splat_i18n::t;
@@ -29,7 +29,7 @@ use splat_render::remote;
 use splat_render::render::{Drawn, RenderCtx};
 
 use super::pictures::{PRINT_SCALE, may_carry_along};
-use super::run::{Handle, Job, Outcome, Work};
+use super::run::{Handle, Job, Outcome, Work, written};
 use ide_ui_common::constant;
 use ide_ui_common::util::{main_after, main_soon};
 
@@ -207,7 +207,8 @@ struct Handed(Retained<NSMutableAttributedString>);
 // then on only the export's thread reads it, and the pictures in it are only drawn, which AppKit allows anywhere.
 unsafe impl Send for Handed {}
 
-/// Lays the text out page by page and draws the pages into the export's file; on the export's thread.
+/// Lays the text out page by page, draws the pages and puts them into the export's file once all are there; on the
+/// export's thread.
 fn draw(text: Handed, paper: NSSize, job: &Job) -> Outcome {
     let size = NSSize::new(paper.width - 2.0 * MARGIN, paper.height - 2.0 * MARGIN);
     let storage = NSTextStorage::new();
@@ -231,21 +232,24 @@ fn draw(text: Handed, paper: NSSize, job: &Job) -> Outcome {
             break;
         }
     }
-    let path = CFString::from_str(&job.path.to_string_lossy());
-    let Some(url) = CFURL::with_file_system_path(None, Some(&path), CFURLPathStyle::CFURLPOSIXPathStyle, false) else {
+    let Some(data) = CFMutableData::new(None, 0) else {
+        return failed();
+    };
+    let Some(consumer) = CGDataConsumer::with_cf_data(Some(&data)) else {
         return failed();
     };
     let media = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(paper.width, paper.height));
-    // SAFETY: A file URL, a rectangle that lives across the call and no auxiliary information.
-    let Some(pdf) = (unsafe { CGPDFContextCreateWithURL(Some(&url), &media, None) }) else {
+    // SAFETY: A consumer, a rectangle that lives across the call and no auxiliary information.
+    let Some(pdf) = (unsafe { CGPDFContextCreate(Some(&consumer), &media, None) }) else {
         return failed();
     };
     let outcome = draw_pages(&pdf, &layout, &pages, paper, job);
     CGPDFContextClose(Some(&pdf));
-    if outcome != Outcome::Written {
-        ide_core::diag::unless_missing("unfinished PDF", &job.path, std::fs::remove_file(&job.path));
+    match outcome {
+        Outcome::Written if job.cancelled.load(Ordering::SeqCst) => Outcome::Cancelled,
+        Outcome::Written => written(&job.path, Ok(data.to_vec())),
+        ended => ended,
     }
-    outcome
 }
 
 fn draw_pages(
@@ -264,7 +268,7 @@ fn draw_pages(
         if job.cancelled.load(Ordering::SeqCst) {
             return Outcome::Cancelled;
         }
-        // SAFETY: A context the export made, between the opening and closing of its file, with no page information.
+        // SAFETY: A context the export made, between its opening and closing, with no page information.
         unsafe { CGPDFContextBeginPage(Some(pdf), None) };
         CGContext::save_g_state(Some(pdf));
         // Text lays out from the top down, PDF pages count from the bottom up.
@@ -307,5 +311,58 @@ impl Drawn for Paper {
 
     fn drawing(&self, key: &Key) -> Option<Rendered> {
         js::cached(key)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicBool;
+
+    use objc2_foundation::NSString;
+
+    use super::*;
+    use crate::run::{Kind, Source};
+
+    #[test]
+    fn a_cancelled_export_keeps_the_pdf_it_was_to_replace() {
+        let path = std::env::temp_dir().join(format!("ide-export-keeps-{}.pdf", std::process::id()));
+        let old = b"the old file".to_vec();
+        std::fs::write(&path, &old).unwrap();
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let done = Arc::new(AtomicBool::new(false));
+        let watcher = {
+            let (path, old, cancelled, done) = (path.clone(), old.clone(), cancelled.clone(), done.clone());
+            std::thread::spawn(move || {
+                while !done.load(Ordering::SeqCst) {
+                    if std::fs::read(&path).ok().as_ref() != Some(&old) {
+                        cancelled.store(true, Ordering::SeqCst);
+                        return;
+                    }
+                }
+            })
+        };
+        let text = NSString::from_str(&"A line of the document.\n".repeat(40_000));
+        let text = NSMutableAttributedString::initWithString(NSMutableAttributedString::alloc(), &text);
+        let job = Job {
+            source: Source {
+                text: String::new(),
+                doc_dir: None,
+                title: "Long".into(),
+                trusted: false,
+            },
+            kind: Kind::Pdf,
+            path: path.clone(),
+            cancelled,
+        };
+        let outcome = draw(Handed(text), NSSize::new(595.0, 842.0), &job);
+        done.store(true, Ordering::SeqCst);
+        watcher.join().unwrap();
+        let now = std::fs::read(&path).unwrap_or_default();
+        let _ = std::fs::remove_file(&path);
+        match outcome {
+            Outcome::Cancelled => assert_eq!(now, old, "a cancelled export writes no file"),
+            Outcome::Written => assert!(now.starts_with(b"%PDF"), "a finished one replaces it"),
+            Outcome::Failed(why) => panic!("{why}"),
+        }
     }
 }

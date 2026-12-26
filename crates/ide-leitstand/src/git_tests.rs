@@ -105,9 +105,12 @@ fn an_order_commits_without_hooks_and_a_restart_finds_its_commit_and_worktree() 
         !root.join("hooked").exists(),
         "the repository's hook does not run (C53)"
     );
-    assert_eq!(
-        commit(&copy, &order.branch(), &op, "Turn 2", &parent),
-        stopped(Stopped::OtherCommit)
+    assert!(
+        matches!(
+            commit(&copy, &order.branch(), &op, "Turn 1", &parent),
+            OpResult::Committed { commit: ref again, .. } if *again == made
+        ),
+        "the same operation again finds its commit"
     );
     let action = Action::Commit {
         branch: order.branch(),
@@ -229,7 +232,6 @@ fn a_worktree_an_older_version_made_at_the_moved_target_commits_there() {
     );
 
     std::fs::write(tree.path.join("c.txt"), "more\n").unwrap();
-    assert_eq!(turn("op-2", "Turn 2", &frozen), stopped(Stopped::OtherCommit));
     let next = turn("op-2", "Turn 2", head);
     assert!(matches!(next, OpResult::Committed { base: None, .. }), "{next:?}");
 }

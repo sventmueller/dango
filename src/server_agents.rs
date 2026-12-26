@@ -27,7 +27,18 @@ pub(crate) fn asked(cx: &AppContext, question: ide_server::Question) {
     let Some(client) = cx.server().client() else {
         return;
     };
-    let answer = match question.call.read() {
+    let asked = question.call.read();
+    if let Ok(WindowEvent::Unsaved { path }) = asked {
+        let open = crate::editor::unsaved_below(cx.editor(), Path::new("/"));
+        off_main(move || {
+            let is_unsaved = ide_ui_agent::own_agent::holds(&open, &path);
+            let answer = ide_wire::Content::of(&is_unsaved)
+                .inspect_err(|error| ide_core::diag::report("telling the server of unsaved files", error));
+            client.answer(&question, answer.ok());
+        });
+        return;
+    }
+    let answer = match asked {
         Ok(WindowEvent::Diagnostics { root, path }) => {
             ide_wire::Content::of(&ide_ui_lsp::agent_diagnostics(cx.lsp(), &root).diagnostics(path.as_deref())).ok()
         }

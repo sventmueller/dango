@@ -14,6 +14,8 @@ use ide_thread::{
 use ide_ui_agent::{PlanReply, Reply};
 use splat_i18n::{t, tf};
 
+use crate::links::unlink;
+
 /// How much of a request's detail, such as a plan, the iPhone gets.
 const DETAIL_CHARS: usize = 20_000;
 /// How many background tasks the iPhone gets, running ones first.
@@ -436,7 +438,7 @@ pub(super) fn reply_of(choice: &str) -> Option<Reply> {
 /// `markdown` without its marks: headings, emphasis, code spans and fences, and links as their text.
 pub(super) fn plain(markdown: &str) -> String {
     let mut out = Vec::new();
-    for line in markdown.lines() {
+    for line in unlink(markdown).lines() {
         let trimmed = line.trim_start();
         if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
             continue;
@@ -444,25 +446,9 @@ pub(super) fn plain(markdown: &str) -> String {
         let line = trimmed
             .strip_prefix('#')
             .map_or(line, |_| trimmed.trim_start_matches('#').trim_start());
-        out.push(unlink(&line.replace("**", "").replace("__", "").replace('`', "")));
+        out.push(line.replace("**", "").replace("__", "").replace('`', ""));
     }
     out.join("\n")
-}
-
-/// `text` with every `[label](target)` as its label.
-fn unlink(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(open) = rest.find('[') {
-        let after = &rest[open + 1..];
-        let Some(close) = after.find("](") else { break };
-        let Some(end) = after[close + 2..].find(')') else { break };
-        out.push_str(&rest[..open]);
-        out.push_str(&after[..close]);
-        rest = &after[close + 2 + end + 1..];
-    }
-    out.push_str(rest);
-    out
 }
 
 #[cfg(test)]

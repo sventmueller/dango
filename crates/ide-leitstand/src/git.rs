@@ -181,8 +181,31 @@ fn made_later(repo: &Repository, tree: &ThreadTree, parent: &CommitHash) -> ide_
         .then_some(made_at))
 }
 
-/// [`commit`] for an order's worktree `tree`: one without a commit yet that was made after `parent` commits on where it
-/// was made, and the result names that commit as the order's base.
+/// [`made_later`] where `head` stands on that commit, which is the order's base then.
+fn later_base(
+    repo: &Repository,
+    tree: Option<&ThreadTree>,
+    parent: &CommitHash,
+    head: &CommitHash,
+) -> ide_git::Result<Option<CommitHash>> {
+    let later = match tree {
+        Some(tree) => made_later(repo, tree, parent)?,
+        None => None,
+    };
+    match later {
+        Some(later) if descends(repo, &later, head)? => Ok(Some(later)),
+        _ => Ok(None),
+    }
+}
+
+/// Whether `head` is `from` or stands on it.
+fn descends(repo: &Repository, from: &CommitHash, head: &CommitHash) -> ide_git::Result<bool> {
+    let shared = repo.merge_base(from.as_str(), head.as_str())?;
+    Ok(shared.is_some_and(|shared| shared.as_str() == from.as_str()))
+}
+
+/// [`commit`] for an order's worktree `tree`: one that was made after `parent` commits on where it was made, and the
+/// result names that commit as the order's base.
 pub(super) fn commit_turn(
     copy: &Repository,
     tree: Option<&ThreadTree>,
@@ -192,13 +215,11 @@ pub(super) fn commit_turn(
     parent: &CommitHash,
 ) -> OpResult {
     let later = || -> ide_git::Result<Option<CommitHash>> {
-        let Some(tree) = tree.filter(|tree| tree.branch == branch.as_str()) else {
-            return Ok(None);
-        };
-        if copy.head()?.as_ref() != Some(&tree.base) {
-            return Ok(None);
+        let tree = tree.filter(|tree| tree.branch == branch.as_str());
+        match copy.head()? {
+            Some(head) => later_base(copy, tree, parent, &hash(&head)),
+            None => Ok(None),
         }
-        made_later(copy, tree, parent)
     };
     let later = match later() {
         Ok(later) => later,
@@ -214,8 +235,14 @@ pub(super) fn commit_turn(
     }
 }
 
+/// Whether the worktree is on `branch` with its head `head` on top of `parent`, as after commits of the user or the
+/// agent.
+fn on_top(copy: &Repository, branch: &BranchName, parent: &CommitHash, head: &CommitHash) -> ide_git::Result<bool> {
+    Ok(copy.current_branch()?.as_deref() == Some(branch.as_str()) && descends(copy, parent, head)?)
+}
+
 /// Commits what the worktree holds with `message` and the operation in its trailer, without hooks, if its head is
-/// still `parent`.
+/// `parent` or the order's branch went on from there; commits made meanwhile become part of the order.
 pub(super) fn commit(
     copy: &Repository,
     branch: &BranchName,
@@ -223,28 +250,36 @@ pub(super) fn commit(
     message: &str,
     parent: &CommitHash,
 ) -> OpResult {
-    match copy.head() {
-        Ok(Some(head)) if hash(&head) == *parent => {}
-        Ok(_) => {
-            return stopped(Stopped::OtherCommit);
-        }
+    let head = match copy.head() {
+        Ok(Some(head)) => hash(&head),
+        Ok(None) => return stopped(Stopped::OtherCommit),
         Err(error) => return failed(&error),
+    };
+    let went_on = head != *parent;
+    if went_on {
+        match on_top(copy, branch, parent, &head) {
+            Ok(true) => {}
+            Ok(false) => return stopped(Stopped::OtherCommit),
+            Err(error) => return failed(&error),
+        }
     }
     if let Err(error) = copy.stage_all() {
         return failed(&error);
     }
     let message = format!("{}\n\n{OPERATION_TRAILER}: {op}\n", message.trim_end());
-    match copy.commit(&message, CommitOptions::default()) {
-        Ok(commit) => match tree(copy, branch) {
-            Ok(Some(tree)) => OpResult::Committed {
-                commit: hash(&commit),
-                tree,
-                base: None,
-            },
-            Ok(None) => stopped(Stopped::NoBranch(branch.to_string())),
-            Err(error) => failed(&error),
+    let commit = match copy.commit(&message, CommitOptions::default()) {
+        Ok(commit) => hash(&commit),
+        Err(ide_git::Error::NothingToCommit) if went_on => head,
+        Err(ide_git::Error::NothingToCommit) => return OpResult::NothingToCommit,
+        Err(error) => return failed(&error),
+    };
+    match tree(copy, branch) {
+        Ok(Some(tree)) => OpResult::Committed {
+            commit,
+            tree,
+            base: None,
         },
-        Err(ide_git::Error::NothingToCommit) => OpResult::NothingToCommit,
+        Ok(None) => stopped(Stopped::NoBranch(branch.to_string())),
         Err(error) => failed(&error),
     }
 }
@@ -315,6 +350,21 @@ fn scanned_lines(content: &[u8]) -> Vec<String> {
     lines
 }
 
+/// `range` for the worktree of `order`: what one made after the commit its order froze holds from before is not the
+/// order's.
+pub(super) fn own_range(main: &Repos, root: &Path, order: &OrderId, range: &ScanRange) -> ide_git::Result<ScanRange> {
+    let ScanRange::Pending { head } = range else {
+        return Ok(range.clone());
+    };
+    let later = match tree_of(root, order)? {
+        Some(tree) => made_later(main, &tree, head)?,
+        None => None,
+    };
+    Ok(ScanRange::Pending {
+        head: later.unwrap_or_else(|| head.clone()),
+    })
+}
+
 /// The secrets scan of the worktree's changes in `range` with the rules frozen from the main checkout.
 pub(super) fn scan(
     repos: &Repos,
@@ -324,7 +374,7 @@ pub(super) fn scan(
 ) -> ide_git::Result<SecretScan> {
     let copy = open_in(repos, worktree)?;
     let since = match range {
-        ScanRange::Pending => "HEAD",
+        ScanRange::Pending { head } => head.as_str(),
         ScanRange::Diff { base, .. } => base.as_str(),
     };
     let (text, places) = added_text(&copy, since)?;
@@ -530,21 +580,13 @@ pub(super) fn verify(
                 .branch_head(branch.as_str())?
                 .filter(|head| head.message.lines().any(|line| line.trim() == trailer));
             let Some(head) = made else { return Ok(None) };
-            let on = |commit: &CommitHash| head.parents.iter().any(|p| hash(p) == *commit);
-            let base = if on(parent) {
-                None
-            } else {
-                let later = match tree_of(root, order)? {
-                    Some(tree) => made_later(main, &tree, parent)?,
-                    None => None,
-                };
-                let Some(later) = later.filter(on) else {
-                    return Ok(None);
-                };
-                Some(later)
-            };
+            let commit = hash(&head.commit);
+            if !descends(main, parent, &commit)? {
+                return Ok(None);
+            }
+            let base = later_base(main, tree_of(root, order)?.as_ref(), parent, &commit)?;
             Some(OpResult::Committed {
-                commit: hash(&head.commit),
+                commit,
                 tree: TreeHash::new(head.tree),
                 base,
             })

@@ -63,7 +63,7 @@ newline='
 '
 config=$newline$(ssh -G "$@" 2>/dev/null) || exec ssh "$@"
 case $config in
-  *"${newline}remotecommand "* | *"${newline}requesttty no"* | *"${newline}sessiontype none"* | *"${newline}sessiontype subsystem"*)
+  *"${newline}remotecommand "* | *"${newline}requesttty no"* | *"${newline}requesttty false"* | *"${newline}sessiontype none"* | *"${newline}sessiontype subsystem"*)
     exec ssh "$@"
     ;;
 esac

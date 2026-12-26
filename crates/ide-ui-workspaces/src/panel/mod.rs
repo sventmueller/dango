@@ -15,21 +15,22 @@ use std::rc::Rc;
 
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{guarded, ns, set_action};
+use ide_ui_common::workspace_host::WorkspaceId;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSDragOperation, NSDraggingInfo, NSMenu, NSMenuDelegate, NSPasteboardItem, NSScrollView, NSStackView, NSTableView,
-    NSTableViewDropOperation, NSView,
+    NSDragOperation, NSDraggingInfo, NSMenu, NSMenuDelegate, NSMenuItem, NSPasteboardItem, NSScrollView, NSStackView,
+    NSTableView, NSTableViewDropOperation, NSView,
 };
-use objc2_foundation::{NSArray, NSIndexSet, NSMutableIndexSet, NSObjectProtocol, NSString};
+use objc2_foundation::{NSArray, NSIndexSet, NSMutableIndexSet, NSObjectProtocol};
 use splat_i18n::t;
 
 pub use host::{Host, OpenHost, RemoteAction, RowsHost, Section, ServersHost, WorkspacesHost};
 pub use menus::choose_folder;
 pub use rows::{Row, Status};
 
-/// The type a dragged row carries, its index, which only this list reads.
+/// The type a dragged row carries, its workspace's id, which only this list reads.
 const ROW_TYPE: &str = "ide.workspace.row";
 
 pub struct Ivars {
@@ -77,7 +78,7 @@ define_class!(
         fn double_clicked(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 if self.workspaces_host().double_click_renames()
-                    && let Some(target) = self.member_at(self.row_of(sender))
+                    && let Some(target) = self.target_of(sender)
                 {
                     menus::rename(self, &target);
                 }
@@ -87,7 +88,7 @@ define_class!(
         #[unsafe(method(ideWorkspaceRename:))]
         fn rename_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(target) = self.member_at(self.row_of(sender)) {
+                if let Some(target) = self.target_of(sender) {
                     menus::rename(self, &target);
                 }
             });
@@ -96,7 +97,7 @@ define_class!(
         #[unsafe(method(ideWorkspaceReveal:))]
         fn reveal_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(folder) = self.member_at(self.row_of(sender)).and_then(|target| target.folder) {
+                if let Some(folder) = self.target_of(sender).and_then(|target| target.folder) {
                     menus::reveal(&folder);
                 }
             });
@@ -105,7 +106,7 @@ define_class!(
         #[unsafe(method(ideWorkspaceCopyPath:))]
         fn copy_path_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(folder) = self.member_at(self.row_of(sender)).and_then(|target| target.folder) {
+                if let Some(folder) = self.target_of(sender).and_then(|target| target.folder) {
                     menus::copy_text(&folder.to_string_lossy());
                 }
             });
@@ -114,7 +115,7 @@ define_class!(
         #[unsafe(method(ideWorkspaceRevokeTrust:))]
         fn revoke_trust_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(target) = self.member_at(self.row_of(sender)) {
+                if let Some(target) = self.target_of(sender) {
                     self.workspaces_host().revoke_trust(target.id);
                 }
             });
@@ -123,7 +124,7 @@ define_class!(
         #[unsafe(method(ideWorkspaceRemove:))]
         fn remove_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(target) = self.member_at(self.row_of(sender)) {
+                if let Some(target) = self.target_of(sender) {
                     self.workspaces_host().remove(target.id);
                 }
             });
@@ -145,10 +146,9 @@ define_class!(
         #[unsafe(method(ideWorkspaceOpenRecent:))]
         fn open_recent_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let item = sender.and_then(|s| s.downcast_ref::<objc2_app_kit::NSMenuItem>());
-                let path = item.and_then(|item| item.representedObject()?.downcast::<NSString>().ok());
-                if let Some(path) = path {
-                    self.open(PathBuf::from(path.to_string()));
+                let item = sender.and_then(|s| s.downcast_ref::<NSMenuItem>());
+                if let Some(path) = item.and_then(menus::subject) {
+                    self.open(PathBuf::from(path));
                 }
             });
         }
@@ -181,7 +181,7 @@ define_class!(
         #[unsafe(method(ideWorkspaceCreateOn:))]
         fn create_on_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(Some(server)) = self.heading_at(self.line_of(sender)) {
+                if let Some(server) = self.server_of(sender) {
                     self.servers_host().create_on(&server);
                 }
             });
@@ -190,7 +190,7 @@ define_class!(
         #[unsafe(method(ideWorkspaceRemoveServer:))]
         fn remove_server_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(Some(server)) = self.heading_at(self.line_of(sender)) {
+                if let Some(server) = self.server_of(sender) {
                     self.servers_host().remove_server(&server);
                 }
             });
@@ -373,37 +373,46 @@ impl WorkspacesPanel {
         before[start..].len()
     }
 
-    /// The row a menu item acts on, its tag, else the row clicked last.
-    fn row_of(&self, sender: Option<&AnyObject>) -> isize {
-        sender
-            .and_then(|sender| sender.downcast_ref::<objc2_app_kit::NSMenuItem>())
-            .map_or_else(|| self.ui().table.clickedRow(), objc2_app_kit::NSMenuItem::tag)
-    }
-
-    /// The line a button or menu item acts on, its tag, else the line clicked last.
-    fn line_of(&self, sender: Option<&AnyObject>) -> isize {
-        if let Some(button) = sender.and_then(|sender| sender.downcast_ref::<objc2_app_kit::NSButton>()) {
-            return button.tag();
+    /// The workspace a menu item is about while the list still has it, else the one clicked last.
+    fn target_of(&self, sender: Option<&AnyObject>) -> Option<Row> {
+        match sender.and_then(|sender| sender.downcast_ref::<NSMenuItem>()) {
+            Some(item) => {
+                let workspace = WorkspaceId::new(menus::subject(item)?.parse().ok()?);
+                let row = self.row_with(workspace)?;
+                self.member_at(row.cast_signed())
+            }
+            None => self.member_at(self.ui().table.clickedRow()),
         }
-        self.row_of(sender)
     }
 
-    /// Moves the workspace of row `from` before row `to`; whether it moved.
-    fn move_row(&self, from: usize, to: usize) -> bool {
-        let Some(target) = self.member_at(isize::try_from(from).unwrap_or(-1)) else {
+    /// The added server a menu item names or whose heading holds the button pressed.
+    fn server_of(&self, sender: Option<&AnyObject>) -> Option<String> {
+        let sender = sender?;
+        if let Some(button) = sender.downcast_ref::<objc2_app_kit::NSButton>() {
+            return self.heading_at(button.tag()).flatten();
+        }
+        menus::subject(sender.downcast_ref::<NSMenuItem>()?)
+    }
+
+    /// The row of `workspace`.
+    fn row_with(&self, workspace: WorkspaceId) -> Option<usize> {
+        let items = self.ivars().items.borrow();
+        (items.iter()).position(|item| matches!(item, rows::Item::Row(row) if row.id == workspace))
+    }
+
+    /// Moves `workspace` before row `to`; whether it moved.
+    fn move_before(&self, workspace: WorkspaceId, to: usize) -> bool {
+        let Some(from) = self.row_with(workspace) else {
             return false;
         };
         let (from, to) = (self.place_of(from), self.place_of(to));
         let index = if from < to { to - 1 } else { to };
-        self.workspaces_host().move_to(target.id, index);
+        self.workspaces_host().move_to(workspace, index);
         true
     }
 
     fn act_on_connection(&self, sender: Option<&AnyObject>, action: RemoteAction) {
-        if let Some(target) = self
-            .member_at(self.row_of(sender))
-            .filter(|target| target.remote.is_some())
-        {
+        if let Some(target) = self.target_of(sender).filter(|target| target.remote.is_some()) {
             self.workspaces_host().connection(target.id, action);
         }
     }
@@ -432,9 +441,10 @@ fn panel_rows() -> TableRows<WorkspacesPanel> {
     })
     .row_views(|panel, _, _| Some(crate::row_view::WideRow::make(panel.mtm())))
     .drag(
-        |_, _, row| {
+        |panel, _, row| {
+            let dragged = panel.member_at(row.cast_signed())?.id;
             let item = NSPasteboardItem::new();
-            item.setString_forType(&ns(&row.to_string()), &ns(ROW_TYPE));
+            item.setString_forType(&ns(&dragged.get().to_string()), &ns(ROW_TYPE));
             Some(ProtocolObject::from_retained(item))
         },
         |_, table, _, row, operation| {
@@ -447,9 +457,9 @@ fn panel_rows() -> TableRows<WorkspacesPanel> {
             let dragged = info
                 .draggingPasteboard()
                 .stringForType(&ns(ROW_TYPE))
-                .and_then(|text| text.to_string().parse::<usize>().ok());
+                .and_then(|text| text.to_string().parse().ok());
             match (dragged, usize::try_from(row)) {
-                (Some(from), Ok(to)) => panel.move_row(from, to),
+                (Some(workspace), Ok(to)) => panel.move_before(WorkspaceId::new(workspace), to),
                 _ => false,
             }
         },

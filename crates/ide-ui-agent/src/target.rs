@@ -409,7 +409,9 @@ impl AgentTarget {
 
     fn on_index(&self, sender: Option<&AnyObject>, f: impl FnOnce(&AgentTab, usize)) {
         guarded((), || {
-            if let (Some(tab), Ok(index)) = (self.tab(), usize::try_from(tag(sender))) {
+            // A button whose row was replaced while it was pressed names another item by now.
+            let gone = (sender.and_then(|s| s.downcast_ref::<NSView>())).is_some_and(|view| view.window().is_none());
+            if let (Some(tab), Ok(index), false) = (self.tab(), usize::try_from(tag(sender)), gone) {
                 f(&tab, index);
             }
         });

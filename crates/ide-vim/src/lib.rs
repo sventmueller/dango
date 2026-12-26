@@ -601,6 +601,12 @@ impl Vim {
         (selected && start != nowhere).then(|| (start, found.cursor().clone()))
     }
 
+    /// The text after the substitution `command`, or why not; `None` for any other command.
+    fn substitute(&mut self, command: &str) -> Option<Result<String, Note>> {
+        let (text, line) = (self.text(), self.cursor().0);
+        self.search.substitute(command, &text, line)
+    }
+
     /// Runs the Ex command `command`, typed after `:`.
     fn ex(&mut self, command: &str) -> Vec<Effect> {
         let command = command.trim();
@@ -616,7 +622,7 @@ impl Vim {
                 self.set_cursor(line, 0);
                 Vec::new()
             }
-            _ => match search::substitute(command, &self.text(), self.cursor().0) {
+            _ => match self.substitute(command) {
                 Some(Ok(text)) => {
                     let cursor = self.cursor();
                     let (copy, added_break) = shadow(&text);

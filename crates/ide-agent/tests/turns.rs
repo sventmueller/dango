@@ -5,12 +5,14 @@
 
 mod common;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
-use common::{Project, config, entries, event, idle, next_request, notices, says, send, sent_results, start, tool};
+use common::{
+    Project, Run, config, entries, event, idle, next_request, notices, says, send, sent_results, start, tool,
+};
 use ide_agent::stub::{Answer, Stub};
-use ide_agent::{Approval, Choice, Event, Profile, SessionError};
+use ide_agent::{Approval, Choice, Event, Profile, Session, SessionError};
 use ide_thread::{EntryKind, InfoLevel, Notice, PermissionOption, ToolStatus, UserMessage};
 use serde_json::{Value, json};
 
@@ -372,4 +374,179 @@ fn a_destructive_command_that_widens_the_sandbox_names_both_and_is_allowed_once_
     run.session.answer(&asked.request_id, Choice::Option(deny)).unwrap();
     idle(&run);
     assert!(run.session.policy().grants.is_empty());
+}
+
+#[test]
+fn a_summary_cut_off_by_the_length_limit_replaces_nothing() {
+    let project = Project::new("cut-summary");
+    let stub = Stub::script(vec![
+        says("First."),
+        stream(&[text_block("The user wan")], "max_tokens", None),
+        says("Next."),
+    ])
+    .unwrap();
+    let run = start(config(&stub, &project, Approval::Manual, false, None));
+    send(&run, "one");
+    idle(&run);
+    send(&run, "/compact");
+    idle(&run);
+    send(&run, "next");
+    idle(&run);
+    let body = stub.seen()[2].json();
+    assert_eq!(body["messages"].as_array().unwrap().len(), 3, "{body}");
+    assert_eq!(body["messages"][0]["content"][0]["text"], "one");
+}
+
+#[test]
+fn a_call_in_a_reply_that_ends_the_turn_is_still_answered() {
+    let project = Project::new("end-turn-call");
+    let stub = Stub::script(vec![
+        stream(
+            &[tool_block("a1", "read_file", r#"{"path":"src/main.rs"}"#)],
+            "end_turn",
+            None,
+        ),
+        says("Read."),
+    ])
+    .unwrap();
+    let run = start(config(&stub, &project, Approval::Manual, false, None));
+    send(&run, "read it");
+    idle(&run);
+    assert_eq!(stub.seen().len(), 2);
+    assert_eq!(sent_results(&stub, 1)[0]["tool_use_id"], "a1");
+}
+
+#[test]
+fn a_request_that_fails_inside_a_call_leaves_no_waiting_card() {
+    let project = Project::new("fail-in-call");
+    let mut text = event(
+        "message_start",
+        &json!({"type": "message_start", "message": {"model": "claude-opus-5-5", "usage": {"input_tokens": 5, "output_tokens": 1}}}),
+    );
+    text.push_str(&event(
+        "content_block_start",
+        &json!({"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": "t1", "name": "read_file", "input": {}}}),
+    ));
+    text.push_str(&event(
+        "error",
+        &json!({"type": "error", "error": {"type": "invalid_request_error", "message": "x"}}),
+    ));
+    let stub = Stub::script(vec![Answer::events(&text)]).unwrap();
+    let run = start(config(&stub, &project, Approval::Manual, false, None));
+    send(&run, "read it");
+    let thread = idle(&run);
+    assert!(
+        !entries(&thread)
+            .iter()
+            .any(|e| matches!(&e.kind, EntryKind::ToolCall(call) if call.status == ToolStatus::Pending))
+    );
+}
+
+#[test]
+fn a_reply_without_token_counts_does_not_empty_the_context_meter() {
+    let project = Project::new("no-usage");
+    let mut text = event(
+        "message_start",
+        &json!({"type": "message_start", "message": {"model": "m"}}),
+    );
+    text.push_str(&event(
+        "content_block_start",
+        &json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": "Hello"}}),
+    ));
+    text.push_str(&event(
+        "message_delta",
+        &json!({"type": "message_delta", "delta": {"stop_reason": "end_turn"}}),
+    ));
+    text.push_str(&event("message_stop", &json!({"type": "message_stop"})));
+    let stub = Stub::script(vec![Answer::events(&text)]).unwrap();
+    let run = start(config(&stub, &project, Approval::Manual, false, None));
+    send(&run, "hi");
+    assert_ne!(idle(&run).usage().context_used, Some(0));
+}
+
+#[test]
+fn a_refused_or_empty_summary_replaces_nothing_and_says_so() {
+    let project = Project::new("refused-summary");
+    let stub = Stub::script(vec![
+        says("First."),
+        stream(&[text_block("I can't")], "refusal", None),
+        stream(&[], "end_turn", None),
+        says("Next."),
+    ])
+    .unwrap();
+    let run = start(config(&stub, &project, Approval::Manual, false, None));
+    send(&run, "one");
+    idle(&run);
+    for failures in 1..=2 {
+        send(&run, "/compact");
+        let thread = idle(&run);
+        let told = notices(&thread)
+            .iter()
+            .filter(|notice| matches!(notice, Notice::Error { kind, .. } if *kind == ide_thread::ErrorKind::Compaction))
+            .count();
+        assert_eq!(told, failures, "{:?}", notices(&thread));
+    }
+    send(&run, "next");
+    idle(&run);
+    assert_eq!(stub.seen()[3].json()["messages"].as_array().unwrap().len(), 3);
+}
+
+/// A session whose provider's stub runs `during` at request number `at`, counted from 0, before it answers with the next
+/// of `answers`.
+fn meddling(
+    project: &Project,
+    at: usize,
+    during: impl Fn(&Session) + Send + Sync + 'static,
+    answers: Vec<Answer>,
+) -> (Run, Stub) {
+    let held: Arc<OnceLock<Weak<Session>>> = Arc::default();
+    let (session, answers) = (held.clone(), Mutex::new(answers.into_iter().enumerate()));
+    let stub = Stub::start(move |_| {
+        let (n, answer) = answers.lock().unwrap().next().unwrap();
+        if n == at {
+            during(&session.get().and_then(Weak::upgrade).unwrap());
+        }
+        answer
+    })
+    .unwrap();
+    let run = start(config(&stub, project, Approval::Manual, false, None));
+    held.set(Arc::downgrade(&run.session)).unwrap();
+    (run, stub)
+}
+
+#[test]
+fn a_request_is_counted_under_the_model_it_went_to() {
+    let project = Project::new("model-switched");
+    let switch = |session: &Session| session.set_model("another", None, Some(1_000_000));
+    let (run, _stub) = meddling(&project, 0, switch, vec![says("Done.")]);
+    send(&run, "hi");
+    let thread = idle(&run);
+    assert_eq!(thread.model(), Some("another"));
+    let models: Vec<&str> = thread.usage().models.iter().map(|cost| cost.model.as_str()).collect();
+    assert_eq!(models, ["claude-opus-5-5"]);
+    let cost = thread.usage().cost_usd.unwrap();
+    assert!(
+        (cost - 0.001).abs() < 1e-9,
+        "200 tokens in and 10 out at 4 and 20 dollars, not {cost}"
+    );
+}
+
+#[test]
+fn stopping_while_a_full_window_is_compacted_is_told_as_a_stop() {
+    let project = Project::new("stop-compaction");
+    let answers = vec![
+        says("First."),
+        Answer::json(
+            400,
+            &json!({"type": "error", "error": {"type": "invalid_request_error",
+                    "message": "prompt is too long: 250000 tokens > 200000 maximum"}}),
+        ),
+        says("A summary."),
+    ];
+    let (run, _stub) = meddling(&project, 2, Session::cancel, answers);
+    send(&run, "one");
+    idle(&run);
+    send(&run, "two");
+    let thread = idle(&run);
+    assert_eq!(notices(&thread), [Notice::Interrupted]);
 }

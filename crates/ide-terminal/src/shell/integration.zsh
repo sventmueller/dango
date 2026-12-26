@@ -89,5 +89,9 @@ precmd_functions+=(_ide_first_prompt)
 if [[ -n ${IDE_SSH_DIR-} ]]; then
   builtin typeset -g _ide_ssh_dir=$IDE_SSH_DIR
   builtin unset IDE_SSH_DIR
-  ssh() { /bin/sh "$_ide_ssh_dir/ssh.sh" "$_ide_ssh_dir/remote" "$@" }
+  ssh() {
+    # The shell on the other host reports to the same terminal, so the next prompt here has to report again.
+    _ide_sent_own= _ide_sent_path= _ide_sent_names=
+    /bin/sh "$_ide_ssh_dir/ssh.sh" "$_ide_ssh_dir/remote" "$@"
+  }
 fi

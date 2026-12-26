@@ -147,7 +147,8 @@ impl Repository {
 
     /// Applies the commits of `branch` since `base` to the current branch one by one, like
     /// [`Repository::merge_branch`] with its errors; a stop at conflicts waits for the user. Commits whose change is
-    /// there already, such as those picked before, are passed over.
+    /// there already, such as those picked before, are passed over, and so are merge commits, which git picks only
+    /// against one parent.
     pub fn cherry_pick_branch(&self, base: &str, branch: &str) -> Result<()> {
         let (without, both) = (format!("^{}", word(base)?), format!("HEAD...{}", word(branch)?));
         let output = self.git().ok(self.call([
@@ -155,6 +156,7 @@ impl Repository {
             "--reverse",
             "--cherry-pick",
             "--right-only",
+            "--no-merges",
             both.as_str(),
             without.as_str(),
             "--",

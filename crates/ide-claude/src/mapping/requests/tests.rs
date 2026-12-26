@@ -275,3 +275,70 @@ fn a_shell_request_without_a_readable_command_offers_no_rule_and_says_so() {
         );
     }
 }
+
+#[test]
+fn an_answer_after_the_turn_leaves_the_thread_at_rest() {
+    use ide_thread::Status;
+
+    let allowed = || Decision::Allowed {
+        always: false,
+        edited: false,
+    };
+    for asked_before_the_end in [true, false] {
+        for answered in [true, false] {
+            let mut run = Run::new();
+            run.frame(&assistant("a1", "", "t1", "Bash"));
+            if asked_before_the_end {
+                run.ask("r1", "Bash", "t1");
+                run.frame(RESULT);
+            } else {
+                run.frame(RESULT);
+                run.ask("r1", "Bash", "t1");
+            }
+            assert_eq!(run.thread.pending_requests().len(), 1);
+            if answered {
+                run.decide("r1", allowed());
+            } else {
+                run.withdraw("r1");
+            }
+            assert_eq!(
+                run.thread.status(),
+                Status::Idle,
+                "asked before the end: {asked_before_the_end}, answered: {answered}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_answer_during_the_turn_lets_it_go_on() {
+    let mut run = Run::new();
+    run.frame(&assistant("a1", "", "t1", "Bash"));
+    run.ask("r1", "Bash", "t1");
+    run.decide(
+        "r1",
+        Decision::Allowed {
+            always: false,
+            edited: false,
+        },
+    );
+    assert_eq!(run.thread.status(), ide_thread::Status::Running);
+}
+
+#[test]
+fn a_request_past_the_turn_that_is_settled_elsewhere_leaves_the_thread_at_rest() {
+    use ide_thread::Status;
+
+    let running =
+        r#"{"type":"system","subtype":"session_state_changed","state":"running","session_id":"s","uuid":"u"}"#;
+    let mut run = Run::new();
+    run.frame(&assistant("a1", "", "t1", "Bash"));
+    run.frame(RESULT);
+    run.ask("r1", "Bash", "t1");
+    run.frame(running);
+    assert_eq!(run.thread.status(), Status::RequiresAction, "it still waits");
+    run.frame(&tool_result("t1", "null", false));
+    assert_eq!(run.thread.status(), Status::Idle);
+    run.frame(&start("null"));
+    assert_eq!(run.thread.status(), Status::Running, "the CLI began a turn of its own");
+}

@@ -27,7 +27,7 @@ pub fn default_template(kind: PromptKind) -> &'static str {
             "Plan this order. Read the code, do not change anything.\n\n# {{title}}\n\n{{goal}}\n\n{{criteria}}\n\n\
              {{answers}}\n\n{{findings}}\n\n{{choices}}\n\n## The specification\n\nWrite it in Markdown with the \
              sections Goal, Criteria (one testable criterion per line, starting with \"- \"), Test plan, Path scope (one \
-             pattern per line) and Risk (low, medium or high)."
+             pattern per line, starting with \"- \") and Risk (low, medium or high)."
         }
         PromptKind::Build => {
             "Carry out this order in this worktree. Do not commit; the factory commits after your turn. Stay within the \

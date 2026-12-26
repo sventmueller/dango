@@ -111,8 +111,12 @@ impl Menus {
         let Some(name) = self.offered.borrow().commands.get(index).cloned() else {
             return;
         };
-        tab.views.composer().set_text(&format!("/{name} "));
+        let command = format!("/{name} ");
+        let composer = tab.views.composer();
+        composer.set_text(&crate::submit::before(&command, &composer.text()));
         tab.focus_composer();
+        let end = objc2_foundation::NSRange::new(command.encode_utf16().count(), 0);
+        composer.field.text_view.setSelectedRange(end);
         tab.refresh_composer();
     }
 

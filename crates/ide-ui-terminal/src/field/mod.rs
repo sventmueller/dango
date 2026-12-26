@@ -16,7 +16,7 @@ mod vim_glue;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSResponder, NSTextView, NSView};
+use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSResponder, NSTextInputClient, NSTextView, NSView};
 
 use crate::held::field::{InputField, set_text, text_of};
 use crate::held::menu::Caret;
@@ -98,6 +98,10 @@ impl FieldText {
 
     /// Handles the keys the field gives a meaning of its own; whether it did.
     fn handle_key(&self, event: &NSEvent) -> bool {
+        // Return, Esc, Tab and the arrows belong to the input method while it composes.
+        if self.hasMarkedText() {
+            return false;
+        }
         let Some(view) = self.ivars().view.get() else {
             return false;
         };

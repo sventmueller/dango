@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "{}-server op {} herstarten?";
 "{} Server auf {} nicht neu gestartet" = "{}-server niet herstart op {}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Hij kan nu niet zeggen wat er allemaal in draait; een herstart beëindigt het.";
+"Port ungültig" = "Ongeldige poort";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Een poort is een getal van 1 tot en met 65535. Als het veld leeg is, geldt die van ssh.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Er is geen vrije ruimte meer op de server; de wijzigingen blijven hier onbewaard.";

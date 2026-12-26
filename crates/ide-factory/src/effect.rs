@@ -20,8 +20,10 @@ pub use crate::workflow::rules::SandboxRun;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "range")]
 pub enum ScanRange {
-    /// The worktree's uncommitted changes, before the factory commits them.
-    Pending,
+    /// The worktree's changes since `head`, the last commit the factory knows, before it commits them.
+    Pending {
+        head: CommitHash,
+    },
     Diff {
         base: CommitHash,
         head: CommitHash,

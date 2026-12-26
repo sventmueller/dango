@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "Genstart {}-serveren på {}?";
 "{} Server auf {} nicht neu gestartet" = "{}-server ikke genstartet på {}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Den kan ikke sige lige nu, hvad der alt sammen kører i den; en genstart afslutter det.";
+"Port ungültig" = "Ugyldig port";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "En port er et tal fra 1 til 65535. Er feltet tomt, bruges den fra ssh.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Der er ikke mere ledig plads på serveren; ændringerne forbliver her uden at være gemt.";

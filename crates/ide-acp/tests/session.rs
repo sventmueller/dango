@@ -630,3 +630,17 @@ fn an_agent_that_cannot_skip_the_projects_configuration_does_not_start_untrusted
         Some(SessionError::Own(AcpError::Untrusted("Test Agent".into())))
     );
 }
+
+#[test]
+fn a_call_that_waits_when_the_turn_is_cancelled_is_closed() {
+    let dir = scratch("acp-session");
+    let (session, _, _) = ready("unclosed", &dir);
+    session.send(message("list the files")).unwrap();
+    wait("a permission request", || {
+        session.with_thread(|t| t.pending_requests().len() == 1)
+    });
+    session.cancel();
+    wait("the cancelled turn", || session.snapshot().status() == Status::Idle);
+    assert_eq!(tool(&session.snapshot(), "call-1").status, ToolStatus::Failed);
+    session.stop(Duration::from_millis(500));
+}

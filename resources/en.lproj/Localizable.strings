@@ -1142,8 +1142,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "The worktree's folder is deleted with everything the thread did not commit in it. This cannot be undone.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "The thread works on a branch of its own in its own copy of the repository. Your working copy stays untouched until you take its changes over in the Git panel.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "The thread “{}” is still open. Close its tab before its worktree goes away.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "The worktree is not on its branch “{}”. Switch to that branch there first.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "The work of {} comes into {}. What the thread did not commit, the app commits on its branch first. You resolve conflicts afterwards as with any merge.";
 "Ein Worktree braucht einen ersten Commit." = "A worktree needs a first commit.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "The worktree “{}” still has open conflicts. Resolve them there first.";
 "Entfernen" = "Remove";
 "Entfernen …" = "Remove…";
 "In eigenem Worktree" = "In Its Own Worktree";
@@ -3273,7 +3275,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "You changed {} files yourself since then. Restore on the Mac to keep or overwrite them.";
 "Erfolgreich" = "Succeeded";
 "Fehlgeschlagene Jobs wiederholen" = "Retry Failed Jobs";
-"Frühere Zeilen sind ausgelassen." = "Earlier lines are left out.";
+"Ein Teil der Zeilen ist ausgelassen." = "Some lines are left out.";
 "Für diesen Branch gibt es keine CI-Läufe." = "There are no CI runs for this branch.";
 "Für diesen Branch lief noch keine CI." = "No CI has run for this branch yet.";
 "Gelöscht" = "Deleted";
@@ -4012,3 +4014,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Prompts still waiting to be sent on this iPhone could no longer be read. Check your threads and send them again if needed.";
 "Kopplungen nicht lesbar" = "Pairings Not Readable";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "The saved pairings were damaged and could not be read. A server missing here has to be paired again.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "The server has no free storage left; the changes stay unsaved here.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "A port is a number from 1 to 65535. Left empty, the one ssh uses applies.";
+"Port ungültig" = "Invalid port";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "The hunk was not discarded because the file has changed in the meantime.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "The operation is no longer under way as it was; nothing was aborted.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "The command is missing a closing quotation mark.";
+"„{}“ ließ sich nicht anlegen: {}" = "“{}” could not be created: {}";

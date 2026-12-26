@@ -19,6 +19,7 @@ use serde::de::DeserializeOwned;
 use splat_i18n::t;
 
 use crate::kept::Read;
+use crate::unsaved::Change;
 use crate::{
     Back, Commands, Drafts, FolderNotices, Host, Lifecycle, OrderTab, Orders, Sessions, SetupSteps, Then, calls, new_id,
 };
@@ -60,6 +61,7 @@ impl Server {
         self.back.with(|cx| {
             let Some(then) = then.take() else { return };
             let name = call.name();
+            cx.factory_needed(&self.root);
             calls::call_then(cx, &self.root, call, move |cx, answer| {
                 let answer = answer
                     .map_err(|why| calls::unanswered(&name, why))
@@ -94,15 +96,6 @@ impl Server {
                 })
             })
             .flatten()
-    }
-}
-
-impl Server {
-    /// The tab of a draft closes once the drafts lack it and takes over what they say of it, so what the app changed
-    /// itself has to be among them at once.
-    fn amend_drafts(&self, change: impl FnOnce(&mut Vec<Draft>)) {
-        self.back
-            .with(|cx| calls::amend(cx, &Call::Drafts(self.root()), change));
     }
 }
 
@@ -252,7 +245,11 @@ impl Drafts for Server {
     }
 
     fn drafts(&self) -> Option<Vec<Draft>> {
-        self.answer(&Call::Drafts(self.root()))
+        let drafts = self
+            .answer::<Option<Vec<Draft>>>(&Call::Drafts(self.root()))
+            .flatten()?;
+        // The tab of a draft closes once the drafts lack it and takes over what they say of it.
+        self.back.with(|cx| cx.factory_calls().unsaved.over(&self.root, drafts))
     }
 
     fn new_draft_id(&self, then: Then<Option<String>>) {
@@ -260,12 +257,9 @@ impl Drafts for Server {
     }
 
     fn save_draft(&self, draft: Draft) {
-        let root = self.root();
-        self.amend_drafts(|drafts| match drafts.iter_mut().find(|kept| kept.id() == draft.id()) {
-            Some(kept) => *kept = draft.clone(),
-            None => drafts.push(draft.clone()),
-        });
-        self.tell(Call::SaveDraft { root, draft });
+        let id = draft.id().to_owned();
+        self.back
+            .with(|cx| calls::change(cx, &self.root, &id, Change::Save(Box::new(draft))));
     }
 
     fn keep_file(&self, draft: &str, file: KeptFile, then: Then<Option<PathBuf>>) {
@@ -279,9 +273,8 @@ impl Drafts for Server {
     }
 
     fn discard_draft(&self, draft: &str) {
-        let (root, draft) = (self.root(), draft.to_string());
-        self.amend_drafts(|drafts| drafts.retain(|kept| kept.id() != draft));
-        self.tell(Call::DiscardDraft { root, draft });
+        self.back
+            .with(|cx| calls::change(cx, &self.root, draft, Change::Discard));
     }
 
     fn start_draft(&self, draft: Draft) {
@@ -293,8 +286,12 @@ impl Drafts for Server {
         };
         self.back.with(|cx| {
             cx.factory_calls().outdate();
+            cx.factory_calls().unsaved.starts(&root, &id);
+            cx.factory_needed(&self.root);
             let name = call.name();
             calls::call_then(cx, &self.root, call, move |cx, answer| {
+                cx.factory_calls().unsaved.started(&root, &id, answer.is_ok());
+                calls::push(cx, &root);
                 if let Err(why) = answer {
                     calls::unanswered(&name, why);
                     cx.draft_started(&root, &id, Err(vec![not_started(why)]));

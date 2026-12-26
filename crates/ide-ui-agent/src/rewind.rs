@@ -7,7 +7,8 @@ use std::time::SystemTime;
 use ide_thread::{
     Change, Entry, EntryId, EntryKind, IndexEntry, Lane, Notice, Subagent, SubagentPatch, TaskStatus, Thread, Update,
 };
-use splat_i18n::tf;
+use ide_ui_common::workspace_host::Notices;
+use splat_i18n::{t, tf};
 
 use super::tab::AgentTab;
 
@@ -90,6 +91,9 @@ pub(crate) fn rewind_conversation(tab: &AgentTab, id: u64) {
     if !matches!(entry.kind, EntryKind::UserMessage(_)) || !crate::rewind::conversation_rewindable(tab, &entry) {
         return;
     }
+    if tab.state.borrow().is_reverting() {
+        return;
+    }
     // Codex and OpenCode cut their stored thread themselves, before the session resumes it.
     if let Some(point) = thread.rewind_before(entry.id)
         && crate::rewind::revert_in_agent(tab, &point.drops_turn, id)
@@ -115,16 +119,29 @@ pub(crate) fn revert_in_agent(tab: &AgentTab, turn: &str, id: u64) -> bool {
                 Ok(()) => {
                     let thread = tab.snapshot();
                     let entry = thread.entries(&Lane::Main).iter().find(|e| e.id.get() == id).cloned();
+                    tab.state.borrow_mut().set_reverting(false);
                     if let Some(entry) = entry {
                         crate::rewind::cut_conversation(&tab, &thread, &entry, false);
                     }
                 }
-                Err(why) => ide_ui_common::diag::report("rewinding the agent's thread", why.0),
+                Err(why) => {
+                    tab.state.borrow_mut().set_reverting(false);
+                    ide_ui_common::diag::report("rewinding the agent's thread", &why.0);
+                    let said = format!("{}: {}", t("Zurückspulen fehlgeschlagen"), why.0);
+                    tab.place.workspace().show_notice(&said);
+                    crate::sending::send_queued(&tab);
+                }
             }
         });
     };
     let handle = tab.state.borrow().source().handle();
-    handle.is_some_and(|handle| handle.revert(turn, then))
+    // A message sent meanwhile waits, as the session that starts after the cut would not know its turn.
+    tab.state.borrow_mut().set_reverting(true);
+    let reverts = handle.is_some_and(|handle| handle.revert(turn, then));
+    if !reverts {
+        tab.state.borrow_mut().set_reverting(false);
+    }
+    reverts
 }
 
 /// Ends the session and starts it again as a branch before the prompt `entry` of `thread`; the history keeps the
@@ -160,18 +177,24 @@ pub(crate) fn cut_conversation(tab: &AgentTab, thread: &Thread, entry: &Entry, i
         );
         replaying
     };
+    forget_entries(tab);
     tab.conversation().apply(Arc::new(kept), &[Change::Cleared]);
-    tab.views.composer().set_text(&message.text);
-    tab.views
-        .composer()
-        .field
-        .replace_attachments(message.attachments.clone());
-    tab.refresh_chips();
+    crate::sending::give_back(tab, message);
     tab.refresh();
     if !replaying {
         tab.launcher.start(tab);
     }
     tab.focus_composer();
+}
+
+/// Lets go of what the views of `tab` keep by the numbers of entries, which another thread gives to other entries: its
+/// plan documents, the comments on plans, what was typed into cards and the cards opened.
+fn forget_entries(tab: &AgentTab) {
+    if let (Some(state), Some(controller)) = (tab.agents(), tab.controller()) {
+        crate::plan::close_comment(&state);
+        crate::plan_docs::doc::close_all(&state.plan.docs, &controller, tab.key);
+    }
+    tab.conversation().forget_entries();
 }
 
 /// The agent refused the rewind: the whole conversation comes back, the session resumes without the rewind, and
@@ -199,6 +222,7 @@ pub(crate) fn rewind_refused(tab: &AgentTab, why: &str) {
         old.end();
         state.rewind_undone(before.clone(), message);
     }
+    forget_entries(tab);
     tab.conversation().apply(Arc::new(before), &[Change::Cleared]);
     tab.refresh_queue();
     tab.refresh();

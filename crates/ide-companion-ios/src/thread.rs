@@ -428,12 +428,12 @@ impl ThreadController {
             let tokens = found.requests.iter().map(|request| request.token.clone()).collect();
             crate::notify::withdraw(vec![(found.session.clone(), tokens)]);
         }
-        let arrived = ivars.feed.borrow_mut().show(found, crate::clock::local());
+        let arrived = ivars.feed.borrow_mut().show(found, crate::clock::now());
         ivars.composer.keep_photos(arrived.images);
         if !ivars.demo {
             crate::prompts::settle(&arrived.commands);
         }
-        let rows = ivars.feed.borrow().rows(crate::clock::local());
+        let rows = ivars.feed.borrow().rows(crate::clock::now());
         if first || !same || self.with_history(|history| history.shows(&rows)) != Some(true) {
             self.redraw_with(rows);
         }
@@ -443,7 +443,7 @@ impl ThreadController {
 
     /// Shows the feed as it stands: the history, the title, the request cards and the bar.
     fn redraw(&self) {
-        let rows = self.ivars().feed.borrow().rows(crate::clock::local());
+        let rows = self.ivars().feed.borrow().rows(crate::clock::now());
         self.redraw_with(rows);
     }
 
@@ -549,7 +549,7 @@ impl ThreadController {
             }
             Tap::Tools(id) => {
                 feed.borrow_mut().toggle(id);
-                let rows = feed.borrow().rows(crate::clock::local());
+                let rows = feed.borrow().rows(crate::clock::now());
                 self.with_history(|history| history.toggle(path, rows));
             }
             Tap::Offer(id) => unclear::offer(self, &id, path),

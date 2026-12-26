@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "Folder worktree akan dihapus beserta semua yang belum di-commit thread di dalamnya. Tindakan ini tidak dapat diurungkan.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "Thread bekerja di branch-nya sendiri dalam salinan repositori tersendiri. Salinan kerja Anda tidak tersentuh sampai Anda mengambil perubahannya di panel Git.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "Thread “{}” masih terbuka. Tutup tab-nya sebelum worktree-nya hilang.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "Worktree tidak berada di branch-nya “{}”. Beralihlah dulu ke branch itu di sana.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "Pekerjaan {} masuk ke {}. Apa yang belum di-commit thread akan di-commit aplikasi terlebih dahulu di branch-nya. Anda menyelesaikan konflik setelahnya seperti pada merge lainnya.";
 "Ein Worktree braucht einen ersten Commit." = "Worktree memerlukan commit pertama.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "Worktree “{}” masih memiliki konflik yang terbuka. Selesaikan dulu di sana.";
 "Entfernen" = "Hapus";
 "Entfernen …" = "Hapus…";
 "In eigenem Worktree" = "Di Worktree Sendiri";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Sejak itu Anda mengubah {} file sendiri. Pulihkan di Mac untuk mempertahankan atau menimpanya.";
 "Erfolgreich" = "Berhasil";
 "Fehlgeschlagene Jobs wiederholen" = "Ulangi Job yang Gagal";
-"Frühere Zeilen sind ausgelassen." = "Baris sebelumnya dilewati.";
+"Ein Teil der Zeilen ist ausgelassen." = "Beberapa baris dilewati.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Tidak ada eksekusi CI untuk branch ini.";
 "Für diesen Branch lief noch keine CI." = "CI belum pernah berjalan untuk branch ini.";
 "Gelöscht" = "Dihapus";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Prompt yang masih menunggu dikirim di iPhone ini tidak dapat dibaca lagi. Periksa thread Anda dan kirim lagi jika perlu.";
 "Kopplungen nicht lesbar" = "Pemasangan Tidak Dapat Dibaca";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Pemasangan yang disimpan rusak dan tidak dapat dibaca. Server yang tidak ada di sini harus dipasangkan ulang.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Tidak ada lagi ruang kosong di server; perubahan tetap di sini tanpa disimpan.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Port adalah angka dari 1 sampai 65535. Jika kosong, port dari ssh berlaku.";
+"Port ungültig" = "Port tidak valid";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Hunk tidak dibuang karena file telah berubah sementara itu.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Operasi tidak lagi berlangsung seperti sebelumnya; tidak ada yang dibatalkan.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Perintah tidak memiliki tanda kutip penutup.";
+"„{}“ ließ sich nicht anlegen: {}" = "“{}” tidak dapat dibuat: {}";

@@ -270,3 +270,30 @@ fn taking_the_change_after_the_build_voids_the_evidence_and_builds_again() {
     assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::Acceptance));
     assert_ne!(app.fingerprint(&id), before);
 }
+
+#[test]
+fn taking_the_change_after_g1_but_before_the_build_asks_for_g1_again() {
+    let mut app = App::new(Stage::One, rules(WORKFLOW));
+    let id = app.order_with("o1", |o| *o = issue());
+    app.settle();
+    assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::SpecApproval));
+    app.hold.insert("send_prompt");
+    app.order("o2");
+    app.settle();
+    app.send(InputKind::Approve(id.clone()));
+    app.settle();
+    assert_eq!(
+        app.get(&id).phase(),
+        ide_factory::event::Phase::Slot,
+        "o2 holds the slot"
+    );
+    app.send(InputKind::IssueRead {
+        order: id.clone(),
+        body: CHANGED.into(),
+    });
+    app.send(InputKind::TakeIssueChange(id.clone()));
+    app.hold.clear();
+    app.settle();
+    assert_eq!(app.station(&id), Station::Spec);
+    assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::SpecApproval));
+}

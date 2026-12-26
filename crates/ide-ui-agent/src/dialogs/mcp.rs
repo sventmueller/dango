@@ -302,8 +302,12 @@ fn draft(open: &Open) -> Result<McpDraft, &'static str> {
         return Err(t("Der Server braucht einen Namen."));
     }
     let transport = Transport::ALL[open.chosen("transport").unwrap_or(0).min(2)];
-    let command: Vec<String> = open.text("command").split_whitespace().map(str::to_string).collect();
+    let command = command_words(&open.text("command"));
     let url = open.text("url");
+    let command = match (transport, command) {
+        (Transport::Stdio, None) => return Err(t("Im Befehl fehlt ein schließendes Anführungszeichen.")),
+        (_, command) => command.unwrap_or_default(),
+    };
     match transport {
         Transport::Stdio if command.is_empty() => return Err(t("Ein Programm braucht einen Befehl.")),
         Transport::Http | Transport::Sse if url.is_empty() => {
@@ -322,6 +326,37 @@ fn draft(open: &Open) -> Result<McpDraft, &'static str> {
     })
 }
 
+/// The words of `text` as a shell splits them, with quotes and backslashes; `None` where a quote is not closed or
+/// nothing follows a backslash.
+fn command_words(text: &str) -> Option<Vec<String>> {
+    let mut words = Vec::new();
+    let mut word: Option<String> = None;
+    let mut quote = None;
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some(open), c) if c == open => quote = None,
+            (Some('"'), '\\') => {
+                let next = chars.next()?;
+                let word = word.get_or_insert_default();
+                if !matches!(next, '"' | '\\' | '$' | '`') {
+                    word.push('\\');
+                }
+                word.push(next);
+            }
+            (None, '\\') => word.get_or_insert_default().push(chars.next()?),
+            (None, '"' | '\'') => {
+                quote = Some(c);
+                word.get_or_insert_default();
+            }
+            (None, c) if c.is_whitespace() => words.extend(word.take()),
+            (_, c) => word.get_or_insert_default().push(c),
+        }
+    }
+    words.extend(word);
+    quote.is_none().then_some(words)
+}
+
 /// `NAME=value, NAME2=value` (or with `:`) as pairs.
 fn pairs(text: &str, separator: char) -> Vec<(String, String)> {
     text.split(',')
@@ -335,7 +370,20 @@ fn pairs(text: &str, separator: char) -> Vec<(String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::pairs;
+    use super::{command_words, pairs};
+
+    #[test]
+    fn a_quoted_argument_keeps_its_space() {
+        let words = command_words(r#"npx -y  server "/tmp/My Folder""#).unwrap();
+        assert_eq!(words, ["npx", "-y", "server", "/tmp/My Folder"]);
+        assert_eq!(
+            command_words(r#"a\ b --at='c "d"' "" "e\"f\n""#).unwrap(),
+            ["a b", r#"--at=c "d""#, "", r#"e"f\n"#]
+        );
+        assert_eq!(command_words(r#"server "open"#), None);
+        assert_eq!(command_words("server \\"), None);
+        assert_eq!(command_words("  "), Some(Vec::new()));
+    }
 
     #[test]
     fn pairs_read_names_and_values() {

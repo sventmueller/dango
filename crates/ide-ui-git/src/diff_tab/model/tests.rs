@@ -159,6 +159,27 @@ fn only_one_hunk_action_runs_at_a_time_and_none_without_a_diff() {
 }
 
 #[test]
+fn a_confirmed_discard_follows_its_hunk_and_never_takes_another() {
+    let mut state = State::default();
+    let asked = diff(&[(LineKind::Added, "mine")]);
+    assert!(show(&mut state, Some(asked.clone())));
+
+    let mut grown = asked.clone();
+    let above = diff(&[(LineKind::Added, "new above")]);
+    grown.hunks[0].new_start += 1;
+    grown.hunks[0].lines[0].new_number = Some(2);
+    grown.hunks.insert(0, above.hunks[0].clone());
+    assert!(show(&mut state, Some(grown)));
+    let (_, index) = state.begin_discard(&asked.hunks[0]).unwrap();
+    assert_eq!(index, 1, "a hunk that only moved is the same one");
+    state.end_hunk();
+
+    assert!(show(&mut state, Some(above)));
+    assert!(state.begin_discard(&asked.hunks[0]).is_none(), "the hunk is gone");
+    assert!(state.begin_hunk().is_some(), "a refused discard leaves nothing busy");
+}
+
+#[test]
 fn rows_outside_the_table_and_hunk_headers_have_no_line_kind() {
     let mut state = State::default();
     show(

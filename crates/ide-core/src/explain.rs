@@ -51,6 +51,9 @@ impl Explain for io::Error {
         if let Some(locked) = self.get_ref().and_then(|error| error.downcast_ref::<StaysLocked>()) {
             return locked.explain();
         }
+        if let Some(said) = self.get_ref().and_then(|error| error.downcast_ref::<Explained>()) {
+            return said.explain();
+        }
         let known = match self.kind() {
             io::ErrorKind::NotFound => t("Die Datei oder der Ordner existiert nicht."),
             io::ErrorKind::PermissionDenied => t("Dafür fehlt die Berechtigung."),

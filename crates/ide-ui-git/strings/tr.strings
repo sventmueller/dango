@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "Dosya yeni ve boş.";
 "Die gelöschte Datei war leer." = "Silinen dosya boştu.";
 "Das Modell hat die Anfrage abgelehnt." = "Model isteği reddetti.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Dosya bu arada değiştiği için parça atılmadı.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "İşlem artık önceki hâliyle sürmüyor; hiçbir şey durdurulmadı.";

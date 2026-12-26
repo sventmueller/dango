@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "Datoteka je nova i prazna.";
 "Die gelöschte Datei war leer." = "Izbrisana datoteka bila je prazna.";
 "Das Modell hat die Anfrage abgelehnt." = "Model je odbio zahtjev.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Blok nije odbačen jer se datoteka u međuvremenu promijenila.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Postupak više nije u tijeku kao prije; ništa nije prekinuto.";

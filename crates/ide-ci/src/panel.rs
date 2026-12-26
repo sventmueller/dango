@@ -707,8 +707,8 @@ mod tests {
             runs: vec![RunRow {
                 run,
                 jobs: vec![
-                    job(3, "test", crate::State::Running),
                     job(1, "build", crate::State::Success),
+                    job(3, "test", crate::State::Running),
                 ],
                 problem: None,
             }],

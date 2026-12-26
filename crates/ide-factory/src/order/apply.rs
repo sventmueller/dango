@@ -269,6 +269,7 @@ impl Order {
             Event::Specified { markdown, risk } => {
                 self.review.spec = Some(markdown.clone());
                 self.review.spec_risk = *risk;
+                self.review.approved = false;
                 self.review.findings = None;
                 self.family.drop_proposal();
             }
@@ -412,7 +413,9 @@ impl Order {
             OpResult::Merged { head, tree, base, .. } => {
                 self.work.head = Some((head.clone(), tree.clone()));
                 self.base.commit = Some(base.clone());
+                self.work.conflicted = false;
             }
+            OpResult::Conflict { .. } => self.work.conflicted = true,
             OpResult::Removed => match action {
                 Some(Action::RemoveWorktree { .. }) => {
                     self.work.worktree = None;
@@ -440,7 +443,6 @@ impl Order {
             OpResult::Commented { url } => self.publication().comment = Some(url.clone()),
             OpResult::NothingToCommit
             | OpResult::Reversed
-            | OpResult::Conflict { .. }
             | OpResult::Blocked { .. }
             | OpResult::TargetMoved
             | OpResult::Failed { .. } => {}

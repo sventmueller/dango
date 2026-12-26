@@ -56,10 +56,8 @@ pub(crate) fn release(options: Options) -> Result<PathBuf, String> {
     } else {
         root().join("dist")
     };
-    // The notes must be new against the release before, which only `dist/` holds; a dry run may repeat itself.
-    let previous_feed = (!dry_run)
-        .then(|| std::fs::read_to_string(out.join(updates::FEED)).ok())
-        .flatten();
+    // A dry run may repeat itself.
+    let previous_feed = (!dry_run).then(|| previous_feed(&out, version)).flatten();
     let notes = notes(&root(), dry_run, previous_feed.as_deref())?;
     let (identity, name) = if dry_run {
         print!("{}", preflight(sh));
@@ -380,6 +378,15 @@ fn without_draft(written: &str) -> (&str, bool) {
     }
 }
 
+/// The feed of the release before `version`, which only `dist` holds. Until a deploy first kept it apart, it is the feed
+/// built last, unless an attempt at `version` itself wrote that.
+fn previous_feed(dist: &Path, version: &str) -> Option<String> {
+    let read = |name: &str| std::fs::read_to_string(dist.join(name)).ok();
+    read(updates::PUBLISHED_FEED).or_else(|| {
+        read(updates::FEED).filter(|feed| !feed.contains(&format!("<sparkle:version>{version}</sparkle:version>")))
+    })
+}
+
 /// The notes written in `file`, neither empty nor those of the release before.
 fn checked_notes(file: &str, written: &str, previous_feed: Option<&str>) -> Result<String, String> {
     let written = written.trim();
@@ -552,6 +559,20 @@ mod tests {
         let stale = checked_notes(&translated_notes("de"), "- New.\n", Some(feed)).unwrap_err();
         assert!(stale.contains("assets/readme/de/RELEASE_NOTES.md"), "{stale}");
         assert!(checked_notes(NOTES, "- Newer.\n", Some(feed)).is_ok());
+    }
+
+    #[test]
+    fn new_notes_are_compared_with_the_published_release_not_with_a_failed_attempt() {
+        let dist = crate::shell::fake::scratch("release-previous-feed");
+        let feed = |version: &str| format!("<sparkle:version>{version}</sparkle:version>");
+        assert_eq!(previous_feed(&dist, "0.1.2"), None);
+        files::write(dist.join(updates::FEED), feed("0.1.1")).unwrap();
+        assert_eq!(previous_feed(&dist, "0.1.2"), Some(feed("0.1.1")));
+        files::write(dist.join(updates::FEED), feed("0.1.2")).unwrap();
+        assert_eq!(previous_feed(&dist, "0.1.2"), None, "the attempt before");
+        files::write(dist.join(updates::PUBLISHED_FEED), feed("0.1.0")).unwrap();
+        assert_eq!(previous_feed(&dist, "0.1.2"), Some(feed("0.1.0")));
+        files::remove_dir_all(&dist).unwrap();
     }
 
     #[test]

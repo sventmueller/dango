@@ -17,6 +17,7 @@ use splat_i18n::{t, tf};
 use crate::coverage::{Pending, Shown};
 use crate::model::{listing_refused, run_label, summary, unavailable};
 use crate::run::{self, Look, Polled, Running};
+use crate::scratch::Scratch;
 
 /// Whether tests may be found and run in the panel's folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,8 +34,8 @@ pub(crate) trait Around {
     fn access(&self) -> Access;
     /// Whether the tests run on a remote workspace's server.
     fn is_there(&self) -> bool;
-    /// The folder for the files of one run, a new one for each on a server.
-    fn scratch(&self) -> PathBuf;
+    /// The folder for the files of the run `key`, which no other run uses.
+    fn scratch(&self, key: u64) -> PathBuf;
     /// The login shell's PATH.
     fn path(&self) -> Option<String>;
 }
@@ -103,6 +104,8 @@ pub(crate) enum Step {
         generation: u64,
         pending: Pending,
         text: Option<String>,
+        /// The run's folder on this Mac, which holds the file.
+        scratch: Option<Scratch>,
     },
     /// Ask the user to let the workspace run programs on its server.
     AskRunThere,
@@ -156,6 +159,8 @@ pub(crate) struct Flow {
     listed: bool,
     next_key: u64,
     starts: BTreeMap<u64, Starting>,
+    /// The folder on this Mac of each run that starts or goes.
+    scratches: BTreeMap<u64, Scratch>,
     cancel: Cancel,
     runs: Vec<(Tool, Running)>,
     /// Whether a poll is planned or on the worker.
@@ -210,7 +215,7 @@ impl Flow {
             }
             Event::CoverageArrived(key, text) => {
                 if let Some(pending) = self.coverage.ended(key) {
-                    out.push(self.read_report(pending, Some(text)));
+                    out.push(self.read_report(pending, Some(text), None));
                 }
             }
             Event::CoverageRead {
@@ -219,7 +224,7 @@ impl Flow {
                 coverage,
                 written,
             } => self.coverage_read(generation, tool, &coverage, written, out),
-            Event::Closed => self.cancel_starts(),
+            Event::Closed => self.stop(out),
         }
         steps
     }
@@ -322,8 +327,10 @@ impl Flow {
             if tool.lists_by_building() && !all {
                 out.push(Step::ReadSources(tool, folder));
             } else {
-                let command = tool.list(&folder, &around.scratch());
-                self.start(tool, command, true, None, out);
+                let scratch = around.scratch(self.next_key);
+                let command = tool.list(&folder, &scratch);
+                let key = self.start(tool, command, true, None, out);
+                self.keep(key, scratch, around);
             }
         }
         out.push(Step::Show);
@@ -341,9 +348,18 @@ impl Flow {
     }
 
     fn run_in(&mut self, tool: Tool, scope: &Scope, around: &dyn Around, out: &mut Vec<Step>) {
-        let command = tool.run(&self.folder(tool), scope, Some(&around.scratch()));
+        let scratch = around.scratch(self.next_key);
+        let command = tool.run(&self.folder(tool), scope, Some(&scratch));
         self.board.started(tool, scope);
-        self.start(tool, command, false, None, out);
+        let key = self.start(tool, command, false, None, out);
+        self.keep(key, scratch, around);
+    }
+
+    /// Holds the folder `scratch` of the run `key` until the run ended; one on a server goes with the run there.
+    fn keep(&mut self, key: u64, scratch: PathBuf, around: &dyn Around) {
+        if !around.is_there() {
+            self.scratches.insert(key, Scratch::new(scratch));
+        }
     }
 
     fn run_all(&mut self, around: &dyn Around, out: &mut Vec<Step>) {
@@ -418,6 +434,7 @@ impl Flow {
                 self.poll_later(out);
             }
             failed => {
+                self.scratches.remove(&key);
                 if !start.listing {
                     self.board.finished(start.tool, false);
                 }
@@ -479,8 +496,9 @@ impl Flow {
             if self.coverage.comes_back(key) {
                 continue;
             }
+            let scratch = self.scratches.remove(&key);
             if let Some(pending) = self.coverage.ended(key) {
-                out.push(self.read_report(pending, None));
+                out.push(self.read_report(pending, None, scratch));
             }
         }
         let revision = self.board.revision();
@@ -576,7 +594,7 @@ impl Flow {
         let path = around.path();
         self.coverage.start(SystemTime::now());
         for (tool, folder) in self.tools.clone() {
-            let scratch = around.scratch();
+            let scratch = around.scratch(self.next_key);
             let plan = if there {
                 tool.coverage_there(&folder, &Scope::All, &scratch)
             } else {
@@ -587,6 +605,7 @@ impl Flow {
                     self.board.started(tool, &Scope::All);
                     let fetch = there.then(|| plan.report.clone());
                     let key = self.start(tool, plan.command, false, fetch, out);
+                    self.keep(key, scratch, around);
                     self.coverage.wait_for(Pending {
                         key,
                         tool,
@@ -603,11 +622,12 @@ impl Flow {
         self.say_coverage_notes(out);
     }
 
-    fn read_report(&self, pending: Pending, text: Option<String>) -> Step {
+    fn read_report(&self, pending: Pending, text: Option<String>, scratch: Option<Scratch>) -> Step {
         Step::ReadReport {
             generation: self.coverage.generation(),
             pending,
             text,
+            scratch,
         }
     }
 

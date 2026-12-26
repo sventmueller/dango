@@ -13,7 +13,7 @@ use ide_process::Supervisor;
 use ide_thread::ThreadId;
 use serde::{Deserialize, Serialize};
 
-use crate::workspace::Diagnostics;
+use crate::workspace::{Buffers, Diagnostics};
 use crate::{ApiKey, Config, Endpoint, Http, Policy, Price, PriceTable, Provider, Wording, Workspace};
 
 /// A configuration of the own agent without the objects of the process that built it.
@@ -80,12 +80,13 @@ impl Config {
 
 impl PortableConfig {
     /// The configuration again, with this process's `supervisor` and `wording`, and `diagnostics` where the sender's
-    /// workspace had them; fails when the project folder is not there.
+    /// workspace had them, and `buffers`, which knows what the editors hold unsaved; fails when the project folder is not there.
     pub fn into_config(
         self,
         supervisor: Supervisor,
         wording: Arc<dyn Wording>,
         diagnostics: Option<Arc<dyn Diagnostics>>,
+        buffers: Option<Arc<dyn Buffers>>,
     ) -> std::io::Result<Config> {
         let http = Http::new();
         let mut workspace =
@@ -98,6 +99,9 @@ impl PortableConfig {
         }
         if let Some(diagnostics) = diagnostics.filter(|_| self.diagnostics) {
             workspace = workspace.with_diagnostics(diagnostics);
+        }
+        if let Some(buffers) = buffers {
+            workspace = workspace.with_buffers(buffers);
         }
         let key = self.key.as_deref().and_then(ApiKey::new);
         Ok(Config {
@@ -127,6 +131,14 @@ mod tests {
     impl Diagnostics for NoDiagnostics {
         fn diagnostics(&self, _: Option<&std::path::Path>) -> Option<Vec<crate::Diagnostic>> {
             None
+        }
+    }
+
+    struct AllUnsaved;
+
+    impl Buffers for AllUnsaved {
+        fn unsaved(&self, _: &std::path::Path) -> Option<bool> {
+            Some(true)
         }
     }
 
@@ -180,11 +192,17 @@ mod tests {
         let back: PortableConfig = serde_json::from_str(&text).expect("reads back");
         assert_eq!(back, portable);
         let again = back
-            .into_config(Supervisor::new(), Arc::new(crate::Plain), Some(Arc::new(NoDiagnostics)))
+            .into_config(
+                Supervisor::new(),
+                Arc::new(crate::Plain),
+                Some(Arc::new(NoDiagnostics)),
+                Some(Arc::new(AllUnsaved)),
+            )
             .expect("the folder is there");
         assert_eq!(again.provider.key.as_ref().map(ApiKey::expose), Some("sk-secret"));
         assert_eq!(again.policy.approval, Approval::Edits);
         assert_eq!(again.effort.as_deref(), Some("high"));
+        assert_eq!(again.workspace.unsaved(&root.join("a.rs")), Some(true));
         assert!(again.workspace.is_checkpointed() && again.workspace.diagnostics().is_some());
         assert_eq!(again.workspace.allowed().len(), 1);
     }
@@ -195,7 +213,12 @@ mod tests {
         let mut portable = config(&root).portable();
         portable.diagnostics = false;
         let again = portable
-            .into_config(Supervisor::new(), Arc::new(crate::Plain), Some(Arc::new(NoDiagnostics)))
+            .into_config(
+                Supervisor::new(),
+                Arc::new(crate::Plain),
+                Some(Arc::new(NoDiagnostics)),
+                None,
+            )
             .expect("the folder is there");
         assert!(again.workspace.diagnostics().is_none());
     }

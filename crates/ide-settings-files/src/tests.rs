@@ -85,10 +85,35 @@ fn every_failure_of_a_round_explains_itself() {
 fn a_mac_keeps_its_id_and_makes_none_it_cannot_keep() {
     let dir = ide_core::testing::Scratch::new("sync-id");
     let path = dir.path().join("device-id");
-    let id = device_id_in(&path).unwrap();
+    let id = device_id_in(&path, "mac-a").unwrap();
     assert_eq!(id.len(), 16);
-    assert_eq!(device_id_in(&path).unwrap(), id);
-    assert!(device_id_in(dir.path()).is_err(), "a folder in its place");
+    assert_eq!(device_id_in(&path, "mac-a").unwrap(), id);
+    assert!(device_id_in(dir.path(), "mac-a").is_err(), "a folder in its place");
+}
+
+#[test]
+fn an_id_that_came_from_another_mac_is_replaced() {
+    let dir = ide_core::testing::Scratch::new("sync-id-moved");
+    let path = dir.path().join("device-id");
+    let first = device_id_in(&path, "mac-a").unwrap();
+    assert_eq!(device_id_in(&path, "mac-a").unwrap(), first);
+    let second = device_id_in(&path, "mac-b").unwrap();
+    assert_ne!(second, first, "two Macs would write one file");
+    assert_eq!(device_id_in(&path, "mac-b").unwrap(), second);
+    for entry in std::fs::read_dir(dir.path()).unwrap() {
+        let kept = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+        assert!(!kept.contains("mac-"), "the machine itself is kept: {kept}");
+    }
+}
+
+#[test]
+fn an_id_that_names_no_machine_is_replaced_once() {
+    let dir = ide_core::testing::Scratch::new("sync-id-shared");
+    let path = dir.path().join("device-id");
+    std::fs::write(&path, "0123456789abcdef").unwrap();
+    let id = device_id_in(&path, "mac-a").unwrap();
+    assert_ne!(id, "0123456789abcdef", "another Mac may have it too");
+    assert_eq!(device_id_in(&path, "mac-a").unwrap(), id);
 }
 
 #[test]

@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "اربط الخادم في المتصفح، ثم انقر هنا على “إعادة الاتصال”.";
 "Weitere anzeigen ({})" = "عرض المزيد ({})";
 "„{}“ liegt in der Zwischenablage." = "الأمر “{}” في الحافظة.";
+"„{}“ ließ sich nicht anlegen: {}" = "تعذّر إنشاء “{}”: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "ينقص الأمر علامة اقتباس الإغلاق.";

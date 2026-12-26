@@ -137,7 +137,7 @@ impl Mapper {
             state: RequestState::Decided(decision),
         });
         if self.asks.is_empty() {
-            out.push(self.status(Status::Running));
+            out.push(self.resumed());
         }
         out
     }
@@ -148,7 +148,7 @@ impl Mapper {
         };
         let mut out = vec![withdrawn(key)];
         if self.asks.is_empty() {
-            out.push(self.status(Status::Running));
+            out.push(self.resumed());
         }
         out
     }
@@ -156,6 +156,11 @@ impl Mapper {
     /// The CLI's request `request_id`, while it waits for the user.
     pub(crate) fn asked(&self, request_id: &str) -> Option<&PermissionAsk> {
         self.asks.get(request_id).map(|asked| &*asked.ask)
+    }
+
+    /// Whether the user answered a request about tool call `call`, which has no result yet.
+    pub(crate) fn was_answered(&self, call: &str) -> bool {
+        self.answered.contains(call)
     }
 
     pub(crate) fn waits_for_user(&self) -> bool {

@@ -37,6 +37,7 @@ impl Factory {
         let Some(Ground {
             worktree,
             frozen,
+            target,
             base,
             head,
             ..
@@ -44,6 +45,9 @@ impl Factory {
         else {
             return;
         };
+        if self.ledger.orders.get(id).is_some_and(|o| o.work().conflicted()) {
+            return self.ledger.merge_target(cx, id, head, target);
+        }
         let diffed = self
             .ledger
             .scratch

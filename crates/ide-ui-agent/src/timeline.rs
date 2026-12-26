@@ -167,6 +167,12 @@ impl Timeline {
         self.reload_entry(id);
     }
 
+    /// Forgets what is kept by the numbers of entries, as another thread numbers its own anew.
+    pub(crate) fn forget_entries(&self) {
+        self.expanded.borrow_mut().clear();
+        self.inputs.borrow_mut().forget_all();
+    }
+
     /// The text of the plan in `row`, which the keyboard selects passages of.
     pub(crate) fn plan_text_of_row(&self, row: isize) -> Option<Retained<NSTextView>> {
         let entry = usize::try_from(row).ok().and_then(|r| self.entry(r))?;

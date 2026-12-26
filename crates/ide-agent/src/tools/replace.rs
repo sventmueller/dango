@@ -60,7 +60,6 @@ pub(crate) fn listed(input: &Value) -> Result<Vec<Replacement>, ToolNote> {
 /// `before` with every one of `edits` applied, and how many places changed; the place in the list of the first
 /// replacement that cannot be applied, and why.
 pub(crate) fn apply(before: &str, edits: &[Replacement]) -> Result<(String, usize), (usize, Miss)> {
-    let crlf = before.contains("\r\n");
     let mut found: Vec<(Range<usize>, String, usize)> = Vec::new();
     for (n, edit) in edits.iter().enumerate() {
         if edit.old.is_empty() {
@@ -69,23 +68,22 @@ pub(crate) fn apply(before: &str, edits: &[Replacement]) -> Result<(String, usiz
         if edit.old == edit.new {
             return Err((n, Miss::Same));
         }
-        let (old, new) = if crlf && !edit.old.contains('\r') {
-            (edit.old.replace('\n', "\r\n"), edit.new.replace('\n', "\r\n"))
-        } else {
-            (edit.old.clone(), edit.new.clone())
+        let exact = exact(before, &edit.old);
+        let new = |range: &Range<usize>| {
+            if edit.old.contains('\r') {
+                edit.new.clone()
+            } else {
+                with_line_ends(&edit.new, line_end(before, range))
+            }
         };
-        let exact: Vec<Range<usize>> = before
-            .match_indices(old.as_str())
-            .map(|(at, _)| at..at + old.len())
-            .collect();
         match exact.len() {
             0 => {
-                let (range, new) = tolerant(before, &edit.old, &edit.new, crlf).map_err(|miss| (n, miss))?;
+                let (range, new) = tolerant(before, &edit.old, &edit.new).map_err(|miss| (n, miss))?;
                 found.push((range, new, n));
             }
-            1 => found.push((exact[0].clone(), new, n)),
+            1 => found.push((exact[0].clone(), new(&exact[0]), n)),
             count if !edit.all => return Err((n, Miss::Ambiguous(count))),
-            _ => found.extend(exact.into_iter().map(|range| (range, new.clone(), n))),
+            _ => found.extend(exact.into_iter().map(|range| (range.clone(), new(&range), n))),
         }
     }
     found.sort_by_key(|(range, _, n)| (range.start, *n));
@@ -106,10 +104,48 @@ pub(crate) fn apply(before: &str, edits: &[Replacement]) -> Result<(String, usiz
     Ok((after, found.len()))
 }
 
+/// Where `old` stands in `text` as it is or, where it has no carriage return itself, with the line ends of Windows.
+fn exact(text: &str, old: &str) -> Vec<Range<usize>> {
+    let places = |old: &str| -> Vec<Range<usize>> {
+        (text.match_indices(old))
+            .map(|(at, found)| at..at + found.len())
+            .collect()
+    };
+    let mut found = places(old);
+    if old.contains('\n') && !old.contains('\r') {
+        let windows = places(&with_line_ends(old, "\r\n"));
+        // One that begins with a line end is found inside the Windows line end as well.
+        found.retain(|plain| {
+            let next = windows.partition_point(|whole| whole.end <= plain.start);
+            windows.get(next).is_none_or(|whole| whole.start >= plain.end)
+        });
+        found.extend(windows);
+        found.sort_by_key(|range| range.start);
+    }
+    found
+}
+
+/// The line end `text` has in `range`, else after it, else before it.
+fn line_end(text: &str, range: &Range<usize>) -> &'static str {
+    let next = text[range.start..].find('\n').map(|at| range.start + at);
+    match next.or_else(|| text[..range.start].rfind('\n')) {
+        Some(at) if text[..at].ends_with('\r') => "\r\n",
+        _ => "\n",
+    }
+}
+
+fn with_line_ends(text: &str, end: &str) -> String {
+    if end == "\n" {
+        return text.to_string();
+    }
+    text.replace("\r\n", "\n").replace('\n', end)
+}
+
 /// The one place where `old` stands in `text` with whitespace and indentation ignored, as whole lines, and `new`
-/// indented as that place is.
-fn tolerant(text: &str, old: &str, new: &str, crlf: bool) -> Result<(Range<usize>, String), Miss> {
-    let wanted: Vec<String> = trimmed_lines(old).iter().map(|line| collapsed(line)).collect();
+/// indented as that place is. A line of `new` whose indentation goes back to none of `old` is not guessed at.
+fn tolerant(text: &str, old: &str, new: &str) -> Result<(Range<usize>, String), Miss> {
+    let old = trimmed_lines(old);
+    let wanted: Vec<String> = old.iter().map(|line| collapsed(line)).collect();
     if wanted.is_empty() {
         return Err(Miss::NotFound);
     }
@@ -128,17 +164,24 @@ fn tolerant(text: &str, old: &str, new: &str, crlf: bool) -> Result<(Range<usize
         many => return Err(Miss::Ambiguous(many.len())),
     };
     let range = lines[start].start..lines[start + wanted.len() - 1].end;
-    let had = indent(trimmed_lines(old).first().copied().unwrap_or_default());
-    let has = indent(&text[lines[start].clone()]);
-    let reindented: Vec<String> = trimmed_lines(new)
+    let indents: Vec<(&str, &str)> = (old.iter().zip(&lines[start..]))
+        .filter(|(line, _)| !line.trim().is_empty())
+        .map(|(line, place)| (indent(line), indent(&text[place.clone()])))
+        .collect();
+    let reindented: Option<Vec<String>> = trimmed_lines(new)
         .iter()
-        .map(|line| match line.strip_prefix(had) {
-            _ if line.trim().is_empty() => String::new(),
-            Some(rest) => format!("{has}{rest}"),
-            None => format!("{has}{}", line.trim_start()),
+        .map(|line| {
+            if line.trim().is_empty() {
+                return Some(String::new());
+            }
+            let known = indents.iter().filter(|(had, _)| line.starts_with(had));
+            // The first of equally long ones, as `max_by_key` takes the last.
+            let (had, has) = known.rev().max_by_key(|(had, _)| had.len())?;
+            Some(format!("{has}{}", &line[had.len()..]))
         })
         .collect();
-    Ok((range, reindented.join(if crlf { "\r\n" } else { "\n" })))
+    let end = line_end(text, &range);
+    Ok((range, reindented.ok_or(Miss::NotFound)?.join(end)))
 }
 
 /// The lines of `text` without the empty ones at its start and end, and without line ends.
@@ -278,5 +321,58 @@ mod tests {
         );
         assert_eq!(listed(&serde_json::json!({"edits": []})), Err(field("edits")));
         assert_eq!(listed(&serde_json::json!({"edits": "x"})), Err(field("edits")));
+    }
+
+    #[test]
+    fn a_tolerant_hit_keeps_a_line_that_leaves_the_block_outside_it() {
+        let before = "def f():\n\tif a:\n\t\tfoo()\n\tbar()\n";
+        let edits = [edit("        foo()\n    bar()", "        foo2()\n    bar()")];
+        assert_eq!(
+            apply(before, &edits),
+            Ok(("def f():\n\tif a:\n\t\tfoo2()\n\tbar()\n".to_string(), 1))
+        );
+    }
+
+    #[test]
+    fn an_edit_among_mixed_line_ends_keeps_those_of_its_place() {
+        assert_eq!(
+            apply("a\nb\nc\r\n", &[edit("a\nb", "x\ny")]),
+            Ok(("x\ny\nc\r\n".to_string(), 1))
+        );
+    }
+
+    #[test]
+    fn a_line_new_to_the_block_follows_the_line_it_is_indented_from() {
+        let before = "def f():\n\tif a:\n\t\tfoo()\n\tbar()\n";
+        let deeper = edit(
+            "    if a:\n        foo()",
+            "    if a:\n        if b:\n            foo()",
+        );
+        assert_eq!(
+            apply(before, &[deeper]),
+            Ok(("def f():\n\tif a:\n\t\tif b:\n\t\t    foo()\n\tbar()\n".to_string(), 1))
+        );
+        let outside = edit("        foo()", "        foo2()\n    baz()");
+        assert_eq!(
+            apply(before, &[outside]),
+            Err((0, Miss::NotFound)),
+            "how far `baz` stands to the left cannot be told"
+        );
+    }
+
+    #[test]
+    fn a_text_with_either_line_end_is_found_wherever_it_stands() {
+        let before = "a\nb\n--\r\na\r\nb\r\n";
+        assert_eq!(apply(before, &[edit("a\nb", "x\ny")]), Err((0, Miss::Ambiguous(2))));
+        let all = Replacement {
+            all: true,
+            ..edit("a\nb", "x\ny")
+        };
+        assert_eq!(apply(before, &[all]), Ok(("x\ny\n--\r\nx\r\ny\r\n".to_string(), 2)));
+        assert_eq!(apply("a\r\nb", &[edit("\nb", "")]), Ok(("a".to_string(), 1)));
+        assert_eq!(
+            apply("a\r\nb", &[edit("b", "b\nc")]),
+            Ok(("a\r\nb\r\nc".to_string(), 1))
+        );
     }
 }

@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Kết nối máy chủ trong trình duyệt, sau đó bấm “Kết nối lại” tại đây.";
 "Weitere anzeigen ({})" = "Hiển thị thêm ({})";
 "„{}“ liegt in der Zwischenablage." = "“{}” đã ở trong bảng nhớ tạm.";
+"„{}“ ließ sich nicht anlegen: {}" = "Không thể tạo “{}”: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Lệnh thiếu dấu ngoặc kép đóng.";

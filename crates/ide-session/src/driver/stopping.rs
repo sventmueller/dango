@@ -284,7 +284,8 @@ impl Driver {
                 return signals.extend(not_resumed(why));
             }
         }
-        let launch = self.restart.launch(&self.agent.snapshot());
+        let remote = (self.agent.get::<ide_claude::Session>()).and_then(ide_claude::Session::remote_control_chosen);
+        let launch = self.restart.launch(&self.agent.snapshot(), remote);
         #[cfg(any(test, feature = "selftest"))]
         let launch = launch.map(|launch| rest_of_script(launch, &self.agent));
         let Some(launch) = launch else {

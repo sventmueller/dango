@@ -93,15 +93,30 @@ fn stays_older(cx: &AppContext, status: Status) {
     crate::server_agents::unreachable(cx, Some(why));
 }
 
-/// Has the server of 1.0.48 carry out `ask`, which ends it, and connects to the one that follows.
+/// Has the server of 1.0.48 carry out `ask`, which ends it, and connects to the one that follows a restart.
 pub(super) fn end_older(cx: &AppContext, ask: Ask) {
     let pid = cx.server().status().map_or(0, |status| status.pid);
     let back = cx.back();
     cx.server().looking.set(true);
-    super::off_main(move || match ask_older(&ide_server::endpoint(), &ask) {
-        Asked::Agreed => super::replaced(back, true, pid),
+    super::off_main(move || match (ask_older(&ide_server::endpoint(), &ask), ask) {
+        (Asked::Agreed, Ask::Shutdown) => ide_core::main_thread::main_soon(move || {
+            back.with(|cx| ended(cx));
+        }),
+        (Asked::Agreed, _) => super::replaced(back, true, pid),
         _ => super::look(back, true, super::Older::Keep),
     });
+}
+
+/// The server of 1.0.48 ended as the user asked: the app goes on without one.
+fn ended(cx: &AppContext) {
+    let link = cx.server();
+    link.looking.set(false);
+    link.ended.set(true);
+    link.restart.borrow_mut().over();
+    link.reach.take();
+    super::changed();
+    super::settle(cx);
+    crate::server_agents::unreachable(cx, None);
 }
 
 /// The text of the question for the server of `status`, as far as it says what runs in it.
@@ -425,6 +440,20 @@ mod tests {
         let waits = std::rc::Rc::clone(&ran);
         super::super::when_settled(&cx, move |_| waits.set(true));
         assert!(!ran.get(), "what may run in it waits for its restart");
+    }
+
+    #[test]
+    fn a_server_of_1_0_48_the_user_ended_leaves_the_app_without_one() {
+        let cx = AppContext::default();
+        cx.unbind();
+        stays_older(&cx, status(&["claude"]));
+        let ran = std::rc::Rc::new(std::cell::Cell::new(false));
+        let waits = std::rc::Rc::clone(&ran);
+        super::super::when_settled(&cx, move |_| waits.set(true));
+        ended(&cx);
+        assert!(ran.get(), "what waited for its restart goes on without it");
+        super::super::retry_after_pause(&cx);
+        assert!(!cx.server().looking.get() && super::super::can_start(&cx));
     }
 
     #[test]

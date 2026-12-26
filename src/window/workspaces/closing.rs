@@ -175,6 +175,7 @@ impl Workspace<'_> {
     /// A close was refused: every editor of the group keeps its text after all, those of workspaces that were to close
     /// with this one included.
     pub(in crate::window) fn keep_texts(&self) {
+        self.stays();
         for member in members(self.controller) {
             crate::editor::store_copies(member.context().editor(), &*member);
         }
@@ -240,6 +241,11 @@ impl Workspace<'_> {
     pub(crate) fn remove(&self) {
         *self.state.removing.borrow_mut() = super::listed::listed_as(self.controller);
         self.close_removed();
+    }
+
+    /// The window does not close after all, so a later close of it removes nothing from the server's list.
+    pub(crate) fn stays(&self) {
+        self.state.removing.take();
     }
 
     /// Closes the workspace, which the server no longer lists: it shows first, so its questions have a window, then

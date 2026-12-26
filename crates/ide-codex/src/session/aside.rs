@@ -38,17 +38,24 @@ struct Side {
     question: Question,
     thread: Option<String>,
     turn: Option<String>,
+    /// The message that streams now.
     streamed: String,
+    /// The messages before it.
     completed: Vec<String>,
 }
 
 impl Side {
+    /// The message that streamed is over, with `text` where the server repeats it whole.
+    fn message_completed(&mut self, text: Option<String>) {
+        let streamed = std::mem::take(&mut self.streamed);
+        self.completed
+            .push(text.filter(|text| !text.is_empty()).unwrap_or(streamed));
+    }
+
     fn answer(&self) -> String {
-        if self.streamed.is_empty() {
-            self.completed.join("\n\n")
-        } else {
-            self.streamed.clone()
-        }
+        let messages = self.completed.iter().chain([&self.streamed]);
+        let said: Vec<&str> = messages.map(String::as_str).filter(|text| !text.is_empty()).collect();
+        said.join("\n\n")
     }
 }
 
@@ -185,7 +192,7 @@ impl Shared {
                 }
                 "item/completed" => {
                     if params.item.kind.as_deref() == Some("agentMessage") {
-                        side.completed.push(params.item.text.unwrap_or_default());
+                        side.message_completed(params.item.text);
                     }
                     None
                 }
@@ -470,6 +477,28 @@ mod tests {
         let odd: SideNotification = read(&json!({"turn": "t", "item": null, "willRetry": "yes", "delta": 2}));
         assert!(odd.turn.id.is_none() && odd.turn.error.is_null() && odd.item.kind.is_none());
         assert!(!odd.will_retry && odd.delta.is_none() && odd.error.is_null());
+    }
+
+    #[test]
+    fn an_answer_of_several_messages_keeps_them_apart() {
+        let (answering, _reply) = reply::pair(answer);
+        let mut side = Side {
+            question: Question {
+                id: 1,
+                text: "What is it?".into(),
+                answering,
+            },
+            thread: None,
+            turn: None,
+            streamed: "I look.".into(),
+            completed: Vec::new(),
+        };
+        assert_eq!(side.answer(), "I look.");
+        side.message_completed(Some("I look.".into()));
+        side.streamed.push_str("# It is x.");
+        assert_eq!(side.answer(), "I look.\n\n# It is x.");
+        side.message_completed(None);
+        assert_eq!(side.answer(), "I look.\n\n# It is x.");
     }
 
     #[test]

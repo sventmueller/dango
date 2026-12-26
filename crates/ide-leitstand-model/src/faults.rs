@@ -186,6 +186,7 @@ pub fn of_git(error: &ide_git::Error) -> Fault {
         Error::NotFastForward { .. } => (NeedsUser, "git.not_fast_forward", Vec::new()),
         Error::NoUpstream { .. } => (NeedsUser, "git.no_upstream", Vec::new()),
         Error::PushRejected { .. } => (NeedsUser, "git.push_rejected", Vec::new()),
+        Error::OffBranch { branch } => (NeedsUser, "git.off_branch", vec![branch.clone()]),
         Error::NotMerged { branch, .. } => (NeedsUser, "git.not_merged", vec![branch.clone()]),
         Error::PatchDoesNotApply { .. } => (Permanent, "git.patch_does_not_apply", Vec::new()),
         Error::Binary { path: at } => (Permanent, "git.binary", path(at)),
@@ -252,6 +253,7 @@ fn git_error(fault: &Fault) -> Option<ide_git::Error> {
             refs: Vec::new(),
             output: output(),
         },
+        "off_branch" => Error::OffBranch { branch: first()? },
         "not_merged" => Error::NotMerged {
             branch: first()?,
             output: output(),

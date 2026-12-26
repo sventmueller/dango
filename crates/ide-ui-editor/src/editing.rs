@@ -7,8 +7,8 @@ use ide_document::typing::{self, Step};
 use ide_ui_common::alert::{Alert, Role, first};
 use ide_ui_common::scale;
 use ide_ui_common::ui_size::scaled;
-use objc2::runtime::AnyObject;
-use objc2::{DefinedClass, MainThreadOnly};
+use objc2::runtime::{AnyObject, Sel};
+use objc2::{DefinedClass, MainThreadOnly, sel};
 use objc2_app_kit::NSTextInputClient;
 use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSTextField};
 use objc2_foundation::{NSAttributedString, NSNotFound, NSPoint, NSRange, NSRect, NSSize, NSString};
@@ -175,6 +175,40 @@ pub(crate) fn untab(view: &EditorTextView) {
     view.setSelectedRange(NSRange::new(outdent.select.start + start, outdent.select.len()));
 }
 
+/// Whether `command` is a Tab at several carets that shifted their lines, which it then did.
+pub(crate) fn shifts_lines(view: &EditorTextView, command: Sel) -> bool {
+    let deeper = command == sel!(insertTab:);
+    (deeper || command == sel!(insertBacktab:)) && crate::multi::active(view) && shift_lines(view, deeper)
+}
+
+/// Indents the lines the selections of `view` touch one level `deeper`, or takes one away, each line once however many
+/// selections touch it, as one undoable step; whether it did, as a Tab at carets within their lines types at each.
+fn shift_lines(view: &EditorTextView, deeper: bool) -> bool {
+    let (selections, primary) = crate::multi::selections(view);
+    let (Some(first), Some(last)) = (selections.first(), selections.last()) else {
+        return false;
+    };
+    let string = view.string();
+    let from = string.lineRangeForRange(NSRange::new(first.start, 0)).location;
+    let to = string.lineRangeForRange(NSRange::new(last.start, last.len())).end();
+    let (start, piece) = piece(view, from, to);
+    let within: Vec<Range<usize>> = selections.iter().map(|r| r.start - start..r.end - start).collect();
+    let unit = view.ivars().indent.borrow().clone();
+    let Some(shifted) = typing::shift_lines(&piece, &within, &unit, deeper) else {
+        return false;
+    };
+    if shifted.edits.is_empty() {
+        return true;
+    }
+    let moved = |range: Range<usize>| range.start + start..range.end + start;
+    let edits = shifted.edits.into_iter().map(|(range, text)| (moved(range), text));
+    crate::multi::end_typing(view);
+    if apply(view, edits.collect()) {
+        crate::multi::put(view, shifted.selections.into_iter().map(moved).collect(), primary);
+    }
+    true
+}
+
 /// Comments the selected lines out, or in again when all of them are comments.
 pub(crate) fn toggle_comment(view: &EditorTextView) {
     let Some(marker) = view.document().language().and_then(|l| l.line_comment()) else {
@@ -190,7 +224,6 @@ pub(crate) fn toggle_comment(view: &EditorTextView) {
     );
 }
 
-/// Replaces `range` like typing would, as one undoable step.
 /// Replaces `edits`, UTF-16 ranges that do not overlap, as one undoable step; whether the view took every one.
 pub(crate) fn apply(view: &EditorTextView, edits: Vec<(Range<usize>, String)>) -> bool {
     view.storage().is_some_and(|storage| {
@@ -198,6 +231,7 @@ pub(crate) fn apply(view: &EditorTextView, edits: Vec<(Range<usize>, String)>) -
     })
 }
 
+/// Replaces `range` like typing would, as one undoable step.
 fn replace(view: &EditorTextView, range: NSRange, text: &str) {
     if view.shouldChangeTextInRange_replacementString(range, Some(&ns(text))) {
         if let Some(storage) = view.storage() {

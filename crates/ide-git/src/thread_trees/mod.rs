@@ -221,9 +221,30 @@ fn forget(tree: &ThreadTree) {
     }
 }
 
-/// Stages what the thread left uncommitted in its worktree and checks it for secrets, before it is committed.
-pub fn stage_pending(git: &Git, tree: &ThreadTree) -> crate::Result<SecretScan> {
+/// The worktree of `tree`, whose files may be committed: `Error::Conflicts` while some are unresolved, which staging
+/// would mark as resolved, and `Error::OffBranch` where a commit would not land on the thread's branch.
+fn committable(git: &Git, tree: &ThreadTree) -> crate::Result<Repository> {
     let copy = git.discover(&tree.path, Policy::Trusted)?;
+    let paths = copy.unmerged_paths()?;
+    if !paths.is_empty() {
+        return Err(Error::Conflicts {
+            paths,
+            output: String::new(),
+        });
+    }
+    if copy.current_branch()?.as_deref() != Some(tree.branch.as_str()) {
+        return Err(Error::OffBranch {
+            branch: tree.branch.clone(),
+        });
+    }
+    Ok(copy)
+}
+
+/// Stages what the thread left uncommitted in its worktree and checks it for secrets, before it is committed. A
+/// worktree with unresolved conflicts gives `Error::Conflicts`, one that is not on the thread's branch
+/// `Error::OffBranch`, as for [`take_over`] and [`keep_branch`].
+pub fn stage_pending(git: &Git, tree: &ThreadTree) -> crate::Result<SecretScan> {
+    let copy = committable(git, tree)?;
     let status = copy.status(StatusOptions::default())?;
     if !status.entries.iter().any(|e| e.kind != EntryKind::Ignored) {
         return Ok(SecretScan::Clean);
@@ -234,7 +255,7 @@ pub fn stage_pending(git: &Git, tree: &ThreadTree) -> crate::Result<SecretScan> 
 
 /// Commits what the thread left uncommitted in its worktree, titled as the thread.
 fn commit_pending(git: &Git, tree: &ThreadTree) -> crate::Result<()> {
-    let copy = git.discover(&tree.path, Policy::Trusted)?;
+    let copy = committable(git, tree)?;
     copy.stage_all()?;
     match copy.commit(&tree.title, CommitOptions::default()) {
         Ok(_) | Err(Error::NothingToCommit) => Ok(()),

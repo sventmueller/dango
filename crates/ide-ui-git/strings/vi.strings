@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "Tệp mới và trống.";
 "Die gelöschte Datei war leer." = "Tệp đã xóa là tệp trống.";
 "Das Modell hat die Anfrage abgelehnt." = "Mô hình đã từ chối yêu cầu.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Khối thay đổi chưa bị loại bỏ vì tệp đã thay đổi trong lúc đó.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Thao tác không còn diễn ra như trước; không có gì bị hủy.";

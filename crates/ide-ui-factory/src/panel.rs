@@ -39,6 +39,8 @@ pub(crate) struct PanelIvars {
     /// The objects that stand for the outline's rows, the same one for a key as long as its row shows.
     items: RowItems<Key>,
     ui: OnceCell<PanelUi>,
+    /// The order the context menu was opened on, whose row may move while it is open.
+    menu_order: RefCell<Option<ide_factory::OrderId>>,
     held: HeldReload,
     /// Whether the outline shows `list`, which a step that leaves the list as it was does not load again.
     fresh: Cell<bool>,
@@ -150,12 +152,22 @@ define_class!(
             });
         }
 
+        #[unsafe(method(ideFactoryOpenMenuOrder:))]
+        fn open_menu_order_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                let order = self.ivars().menu_order.borrow().clone();
+                if let Some(id) = order {
+                    self.target().open_order(&id);
+                }
+            });
+        }
+
         #[unsafe(method(ideFactoryRowCommand:))]
         fn command_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let command = Command::of_tag(build::tag_of(sender));
-                let row = self.ui().outline.clickedRow();
-                if let (Some(command), Some(id)) = (command, self.order_at(row)) {
+                let order = self.ivars().menu_order.borrow().clone();
+                if let (Some(command), Some(id)) = (command, order) {
                     crate::actions::run_on(&self.target(), &id, command);
                 }
             });
@@ -190,6 +202,7 @@ impl FactoryPanel {
             list: RefCell::new(List::default()),
             items: RowItems::default(),
             ui: OnceCell::new(),
+            menu_order: RefCell::new(None),
             held: HeldReload::default(),
             fresh: Cell::new(false),
             cells: KeptCells::default(),
@@ -431,12 +444,14 @@ impl FactoryPanel {
     fn fill_menu(&self, menu: &NSMenu) {
         menu.removeAllItems();
         let mtm = self.mtm();
-        let Some(id) = self.order_at(self.ui().outline.clickedRow()) else {
+        let order = self.order_at(self.ui().outline.clickedRow());
+        self.ivars().menu_order.replace(order.clone());
+        let Some(id) = order else {
             return;
         };
         let detail = host().factory(&self.ivars().root).order(&id);
         let me: &AnyObject = self.as_ref();
-        let open = ide_ui_common::util::item(mtm, t("Auftrag öffnen"), Some(sel!(ideFactoryOpenRow:)), "");
+        let open = ide_ui_common::util::item(mtm, t("Auftrag öffnen"), Some(sel!(ideFactoryOpenMenuOrder:)), "");
         // SAFETY: The panel answers the action and outlives the menu through the state's registry.
         unsafe { open.setTarget(Some(me)) };
         menu.addItem(&open);

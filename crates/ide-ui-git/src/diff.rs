@@ -7,9 +7,11 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Instant;
 
-use ide_git::{Change, CommitId, DiffSource, FileCommit, FileDiff};
+use ide_git::{Change, CommitId, DiffSource, FileCommit, FileDiff, Hunk};
 use objc2::rc::{Retained, Weak};
+use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, msg_send};
+use objc2_app_kit::NSView;
 use splat_i18n::{t, tf};
 
 use super::diff_tab::model;
@@ -17,7 +19,7 @@ use super::diff_tab::model;
 pub(crate) use super::diff_tab::model::since_key;
 pub(crate) use super::diff_tab::model::{commit_key, key, stash_key};
 use super::diff_tab::{DiffIvars, DiffTab, Fixed, HunkAction, Version, line_rows};
-use super::diff_view::{self, Ui};
+use super::diff_view::{self, Row, Ui};
 use super::inline::{self, Inline};
 use super::lines;
 use super::sheets;
@@ -492,28 +494,63 @@ impl DiffTab {
             && !at.place.is_remote()
     }
 
-    pub(crate) fn hunk_action(&self, action: HunkAction, index: Option<usize>) {
-        let Some(index) = index else { return };
+    /// The hunk whose header holds the button `sender`; `None` for one whose row was replaced while it was pressed.
+    fn hunk_of(&self, sender: Option<&AnyObject>) -> Option<usize> {
+        let button = sender?.downcast_ref::<NSView>()?;
+        match self
+            .ivars()
+            .state
+            .borrow()
+            .row(self.ui().lines.table.rowForView(button))
+        {
+            Some(Row::Hunk(index)) => Some(index),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn hunk_action(&self, action: HunkAction, sender: Option<&AnyObject>) {
+        let Some(index) = self.hunk_of(sender) else { return };
         if action != HunkAction::Discard {
             self.run_hunk(action, index);
             return;
         }
-        let Some(window) = self.window() else { return };
+        let asked = {
+            let state = self.ivars().state.borrow();
+            state.diff.as_ref().and_then(|diff| diff.hunks.get(index).cloned())
+        };
+        let (Some(asked), Some(window)) = (asked, self.window()) else {
+            return;
+        };
         let handle = self.ivars().handle.clone();
         sheets::confirm(
             &window,
             t("Abschnitt verwerfen?"),
             t("Die Änderungen dieses Abschnitts gehen verloren. Das lässt sich nicht widerrufen."),
             t("Verwerfen"),
-            move || handle.with(|tab| tab.run_hunk(HunkAction::Discard, index)),
+            move || handle.with(|tab| tab.discard_hunk(&asked)),
         );
+    }
+
+    /// Discards the hunk `asked`, which the user confirmed, unless it changed since.
+    fn discard_hunk(&self, asked: &Hunk) {
+        let begun = self.ivars().state.borrow_mut().begin_discard(asked);
+        match begun {
+            Some((diff, index)) => self.change_hunk(HunkAction::Discard, diff, index),
+            None => self.ui().show_message(Some(t(
+                "Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat.",
+            ))),
+        }
     }
 
     /// Stages, unstages or discards the hunk at `index` of the diff on view.
     pub(crate) fn run_hunk(&self, action: HunkAction, index: usize) {
-        let Some(diff) = self.ivars().state.borrow_mut().begin_hunk() else {
-            return;
-        };
+        let diff = self.ivars().state.borrow_mut().begin_hunk();
+        if let Some(diff) = diff {
+            self.change_hunk(action, diff, index);
+        }
+    }
+
+    fn change_hunk(&self, action: HunkAction, diff: FileDiff, index: usize) {
         let root = self.ivars().repo_root.clone();
         let handle = self.ivars().handle.clone();
         let at = self.at();

@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Koble til tjeneren i nettleseren, og klikk deretter på «Koble til på nytt» her.";
 "Weitere anzeigen ({})" = "Vis flere ({})";
 "„{}“ liegt in der Zwischenablage." = "«{}» ligger på utklippstavlen.";
+"„{}“ ließ sich nicht anlegen: {}" = "«{}» kunne ikke opprettes: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Kommandoen mangler et avsluttende anførselstegn.";

@@ -23,6 +23,8 @@ use crate::view::{EditorTextView, Follower};
 
 mod model;
 
+use model::Sweep;
+
 fn range_of(r: NSRange) -> Range<usize> {
     r.location..r.location + r.length
 }
@@ -37,7 +39,7 @@ pub(crate) fn extra(view: &EditorTextView) -> Vec<Range<usize>> {
 }
 
 /// Whether the view has more than one caret and is not already running an operation at each.
-fn active(view: &EditorTextView) -> bool {
+pub(crate) fn active(view: &EditorTextView) -> bool {
     let carets = view.ivars().carets.borrow();
     !carets.extra.is_empty() && !carets.replaying && !carets.committing
 }
@@ -152,9 +154,14 @@ pub(crate) fn selections(view: &EditorTextView) -> (Vec<Range<usize>>, usize) {
 }
 
 /// Runs `op` at every caret, from the last to the first, as one undoable step; `op` gets the caret's place in
-/// document order. The carets done move by how much the text grew, because the storage may report an operation's
-/// edits as one change that spans carets.
+/// document order.
 fn at_every_caret(view: &EditorTextView, op: impl Fn(&EditorTextView, usize)) {
+    sweep(view, Sweep::backward(), op);
+}
+
+/// Runs `op` at every caret in the order of `sweep`. The carets done move by how much the text grew, because the
+/// storage may report an operation's edits as one change that spans carets.
+fn sweep(view: &EditorTextView, mut sweep: Sweep, op: impl Fn(&EditorTextView, usize)) {
     let (ranges, primary) = selections(view);
     {
         let mut carets = view.ivars().carets.borrow_mut();
@@ -163,14 +170,22 @@ fn at_every_caret(view: &EditorTextView, op: impl Fn(&EditorTextView, usize)) {
     }
     let replaying = OnDrop::new(|| view.ivars().carets.borrow_mut().replaying = false);
     crate::util::undo_step(view, || {
-        for (index, range) in ranges.iter().enumerate().rev() {
+        for index in sweep.order(ranges.len()) {
+            let Some(range) = ranges.get(index).and_then(|range| sweep.left_of(range)) else {
+                let gone = sweep.edge();
+                view.ivars().carets.borrow_mut().done.push((index, gone..gone));
+                continue;
+            };
             let before = view.string().length();
-            view.setSelectedRange(ns_range(range));
+            view.setSelectedRange(ns_range(&range));
             op(view, index);
             let grown = isize::try_from(view.string().length()).unwrap_or(0) - isize::try_from(before).unwrap_or(0);
             let now = range_of(view.selectedRange());
+            sweep.record(now.start, grown);
             let mut carets = view.ivars().carets.borrow_mut();
-            model::shift(&mut carets.done, grown);
+            if !sweep.is_forward() {
+                model::shift(&mut carets.done, grown);
+            }
             carets.done.push((index, now));
         }
     });
@@ -315,8 +330,13 @@ pub(crate) fn command(view: &EditorTextView, command: Sel) -> bool {
     } else {
         end_typing(view);
     }
+    let order = if model::deletes_forward(&name) {
+        Sweep::forward()
+    } else {
+        Sweep::backward()
+    };
     // SAFETY: The selector is one the keyboard sent this view, which it answers as it did a moment ago.
-    at_every_caret(view, |view, _| unsafe { view.doCommandBySelector(command) });
+    sweep(view, order, |view, _| unsafe { view.doCommandBySelector(command) });
     true
 }
 

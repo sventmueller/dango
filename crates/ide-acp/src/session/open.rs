@@ -46,20 +46,27 @@ pub(super) type Opened = (
 impl State {
     /// Begins to open a conversation, the one `load` names or a new one; false where one is being opened already or a
     /// turn is on its way in the one that is open. The agent replays the whole conversation while it loads, so what
-    /// the thread showed goes first.
+    /// the thread showed goes once the agent has it ([`State::makes_room`]).
     pub(super) fn begin_opening(&mut self, load: Option<&acp::SessionId>) -> (Vec<Update>, bool) {
         if !self.mapper.turn.is_idle() || !self.conversation.begin(load.cloned()) {
             return (Vec::new(), false);
         }
         // Before the cards go, as a request that waits without one could never be answered.
         let mut updates = self.withdraw_asks();
-        updates.extend(load.map(|_| Update::Clear));
+        updates.extend(self.mapper.settle(SystemTime::now()));
+        self.replaced = load.is_some();
         (updates, true)
+    }
+
+    /// The agent has the conversation it loads, so what the thread showed before makes room for it.
+    pub(super) fn makes_room(&mut self) -> Option<Update> {
+        std::mem::take(&mut self.replaced).then_some(Update::Clear)
     }
 
     /// The agent did not open the conversation, so none takes prompts.
     pub(super) fn fail_opening(&mut self) -> Vec<Update> {
         self.conversation.close();
+        self.replaced = false;
         let mut updates = self.withdraw_asks();
         updates.extend(self.mapper.settle(SystemTime::now()));
         updates.push(Update::Status(Status::Idle));
@@ -68,10 +75,11 @@ impl State {
 
     /// The conversation is open as the agent answered and takes prompts.
     pub(super) fn finish_opening(&mut self, (session, modes, options): Opened) -> Vec<Update> {
+        let room = self.makes_room();
         let State { mapper, caps, .. } = self;
         caps.learn_modes(modes.as_ref());
         caps.learn_options(options.as_deref().unwrap_or_default());
-        let mut updates = mapper.settle(SystemTime::now());
+        let mut updates: Vec<Update> = room.into_iter().chain(mapper.settle(SystemTime::now())).collect();
         updates.push(Update::Session(session.0.to_string()));
         if let Some(mode) = &caps.mode {
             updates.push(Update::Mode(mode.clone()));
@@ -191,5 +199,42 @@ mod tests {
         assert!(!begun);
         assert!(session.is_ready());
         assert_eq!(session.with_thread(ide_thread::Thread::status), Status::Running);
+    }
+
+    #[test]
+    fn a_conversation_the_agent_cannot_load_stays_on_the_screen() {
+        let (session, _supervisor, _dir) = silent("acp-load-fails");
+        let shared = &session.shared;
+        let id = acp::SessionId::new("earlier");
+        shared
+            .core
+            .update(|state| state.finish_opening((id.clone(), None, None)));
+        shared.on_update(says("earlier", "answer"));
+        assert_eq!(texts(&session), ["agent answer"]);
+        assert!(shared.core.change(|state| state.begin_opening(Some(&id))));
+        shared.core.update(State::fail_opening);
+        assert_eq!(texts(&session), ["agent answer"]);
+    }
+
+    #[test]
+    fn a_conversation_the_agent_loads_again_replaces_what_the_thread_showed() {
+        let (session, _supervisor, _dir) = silent("acp-load-again");
+        let shared = &session.shared;
+        let id = acp::SessionId::new("earlier");
+        shared
+            .core
+            .update(|state| state.finish_opening((id.clone(), None, None)));
+        shared.on_update(says("earlier", "answer"));
+        assert!(shared.core.change(|state| state.begin_opening(Some(&id))));
+        shared.on_update(says("earlier", "answer"));
+        shared.on_update(says("earlier", ", whole"));
+        assert_eq!(texts(&session), ["agent answer, whole"]);
+        let reload = |state: &mut State| {
+            assert!(state.begin_opening(Some(&id)).1);
+            state.finish_opening((id.clone(), None, None))
+        };
+        shared.core.update(State::fail_opening);
+        shared.core.update(reload);
+        assert!(texts(&session).is_empty(), "the agent has nothing to replay");
     }
 }

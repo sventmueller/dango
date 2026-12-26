@@ -715,3 +715,20 @@ fn a_write_of_another_program_amid_a_rewrite_stays_and_the_rest_goes_back() {
     assert_eq!(read(&first), "old\n");
     assert_eq!(read(&second), "from another program\n");
 }
+
+#[test]
+fn a_rename_that_changes_only_the_case_of_a_name_is_made() {
+    let dir = scratch("workspace-edit-case");
+    let root = dir.path().canonicalize().unwrap();
+    std::fs::write(root.join("Foo.rs"), "x").unwrap();
+    if !root.join("foo.rs").exists() {
+        return; // The volume tells the two names apart.
+    }
+    let edit = operations(vec![rename(&root.join("Foo.rs"), &root.join("foo.rs"))]);
+    assert_eq!(apply(&root, &edit, &mut Mock::default()), Ok(()));
+    let names: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(names, ["foo.rs"]);
+}

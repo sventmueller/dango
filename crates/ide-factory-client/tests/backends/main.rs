@@ -120,6 +120,7 @@ fn main() {
     let gone = Local::new(app.factory_back(), &home.join("gone"));
     a_draft_without_its_factory_hears_so(&app, &gone);
     connection(&app, &*served, &connect);
+    a_draft_typed_without_the_server_reaches_it(&app, &*served, &home, &connect);
     without_the_factory(&app, &*served, dir.path());
     without_a_host();
     workflow_file_off_the_main_thread(&home, mtm);
@@ -342,4 +343,49 @@ fn workflow_file_off_the_main_thread(home: &Path, mtm: MainThread) {
         assert!(matches!(saved, Err(workflow_file::Unsaved::Failed(_))));
     }
     assert_eq!(std::fs::read(root.join(WORKFLOW_FILE)).unwrap(), b"\xff\xfe");
+}
+
+/// What is typed into a draft while the server is away reaches it once it is back.
+fn a_draft_typed_without_the_server_reaches_it(
+    app: &App,
+    served: &dyn Backend,
+    home: &Path,
+    connect: &dyn Fn() -> Arc<Client>,
+) {
+    let id = heard("a draft's id", |then| served.new_draft_id(then)).unwrap();
+    let mut draft = Draft::new(&id, 1);
+    draft.set_texts("Export", "First line");
+    served.save_draft(draft.clone());
+    assert_eq!(settled(served, || served.drafts()), Some(vec![draft.clone()]));
+    app.connect(None);
+    draft.set_texts("Export", "First line and a second");
+    served.save_draft(draft.clone());
+    app.connect(Some(connect()));
+    until("the drafts", || served.drafts().is_some());
+    assert_eq!(settled(served, || served.drafts()), Some(vec![draft]));
+    let kept = || {
+        let folder = folder_named(home, &id)?;
+        std::fs::read_to_string(folder.join("draft.json")).ok()
+    };
+    until("the server's copy of the draft", || {
+        kept().is_some_and(|draft| draft.contains("and a second"))
+    });
+    app.connect(None);
+    served.discard_draft(&id);
+    app.connect(Some(connect()));
+    until("the drafts", || served.drafts().is_some());
+    assert_eq!(settled(served, || served.drafts()), Some(vec![]));
+    until("the discarded draft's end", || kept().is_none());
+}
+
+/// The folder called `name` somewhere below `dir`.
+fn folder_named(dir: &Path, name: &str) -> Option<PathBuf> {
+    let folders = std::fs::read_dir(dir).ok()?.flatten().map(|entry| entry.path());
+    let mut folders = folders.filter(|path| path.is_dir() && !path.is_symlink());
+    folders.find_map(|path| {
+        if path.file_name().is_some_and(|found| found == name) {
+            return Some(path);
+        }
+        folder_named(&path, name)
+    })
 }

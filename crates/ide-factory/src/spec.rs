@@ -7,7 +7,7 @@ use crate::station::RiskClass;
 pub struct SpecParts {
     /// The criteria, one per list item of the section "Criteria".
     pub criteria: Vec<String>,
-    /// The path scope, one pattern per list item of the section "Path scope".
+    /// The path scope, one pattern per list item or path on a line of its own in the section "Path scope".
     pub scope: Vec<String>,
     /// The proposed risk class from the section "Risk".
     pub risk: Option<RiskClass>,
@@ -35,7 +35,7 @@ pub fn read_spec(markdown: &str) -> SpecParts {
                 }
             }
             s if s.starts_with("path scope") || s == "scope" => {
-                if let Some(item) = item.filter(|i| !i.is_empty()) {
+                if let Some(item) = item.or_else(|| plain_pattern(trimmed)).filter(|i| !i.is_empty()) {
                     parts.scope.push(item);
                 }
             }
@@ -52,6 +52,17 @@ pub fn read_spec(markdown: &str) -> SpecParts {
     parts
 }
 
+/// The path pattern `line` holds without a list mark; `None` for prose, which as a pattern would match no file and keep
+/// the order from changing any.
+fn plain_pattern(line: &str) -> Option<String> {
+    if let Some(quoted) = line.strip_prefix('`').and_then(|rest| rest.strip_suffix('`')) {
+        return Some(quoted.trim_matches('`').trim().to_string());
+    }
+    let path = line.contains(['/', '*']) || line.trim_end_matches('.').contains('.');
+    let prose = line.contains(char::is_whitespace) || line.eq_ignore_ascii_case("n/a");
+    (path && !prose).then(|| line.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -65,5 +76,25 @@ mod tests {
         assert_eq!(parts.scope, ["src/export/**"]);
         assert_eq!(parts.risk, Some(RiskClass::Medium));
         assert_eq!(read_spec("no sections"), SpecParts::default());
+    }
+
+    #[test]
+    fn a_path_scope_without_list_marks_counts_too() {
+        let parts = read_spec("## Path scope\nsrc/export/**\n`docs/**`\n\n## Risk\nlow\n");
+        assert_eq!(parts.scope, ["src/export/**", "docs/**"]);
+    }
+
+    #[test]
+    fn prose_in_the_path_scope_is_no_pattern() {
+        for prose in [
+            "None.",
+            "n/a",
+            "No limit, see src/export and docs/.",
+            "```\n```",
+            "Whole repository",
+        ] {
+            let parts = read_spec(&format!("## Path scope\n{prose}\n"));
+            assert_eq!(parts.scope, [""; 0], "{prose}");
+        }
     }
 }

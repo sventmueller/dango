@@ -298,12 +298,12 @@ impl Stub {
             ("GET", t) if t == format!("{base}/pipelines?sha={sha}&per_page=20") => {
                 (200, cancel(self.fill(fixture!("gitlab/pipelines.json"))), Vec::new())
             }
-            ("GET", t) if t == format!("{base}/pipelines/501/jobs?per_page=100") => (
+            ("GET", t) if t == format!("{base}/pipelines/501/jobs?include_retried=true&per_page=100") => (
                 200,
                 self.fill(fixture!("gitlab/jobs-page1.json")),
                 vec![("X-Next-Page".into(), "2".into())],
             ),
-            ("GET", t) if t == format!("{base}/pipelines/501/jobs?per_page=100&page=2") => (
+            ("GET", t) if t == format!("{base}/pipelines/501/jobs?include_retried=true&per_page=100&page=2") => (
                 200,
                 cancel(self.fill(fixture!("gitlab/jobs-page2.json"))),
                 vec![("X-Next-Page".into(), String::new())],

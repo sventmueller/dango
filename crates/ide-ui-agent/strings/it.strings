@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Connetti il server nel browser, poi fai clic qui su “Riconnetti”.";
 "Weitere anzeigen ({})" = "Mostra altro ({})";
 "„{}“ liegt in der Zwischenablage." = "“{}” è negli appunti.";
+"„{}“ ließ sich nicht anlegen: {}" = "Impossibile creare “{}”: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Nel comando mancano le virgolette di chiusura.";

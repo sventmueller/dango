@@ -4,13 +4,14 @@
 use std::path::{Path, PathBuf};
 
 use ide_ui_common::alert::{Alert, Role, first};
-use ide_ui_common::util::{item, ns, separator, set_target, tagged};
+use ide_ui_common::util::{item, ns, separator, set_target};
 use objc2::rc::Retained;
+use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSMenu, NSModalResponseOK, NSOpenPanel, NSPasteboard, NSPasteboardTypeString, NSTextField, NSWorkspace,
+    NSMenu, NSMenuItem, NSModalResponseOK, NSOpenPanel, NSPasteboard, NSPasteboardTypeString, NSTextField, NSWorkspace,
 };
-use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize, NSURL};
+use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize, NSString, NSURL};
 use splat_i18n::{t, tf};
 
 use super::{Row, WorkspacesPanel};
@@ -40,18 +41,17 @@ impl WorkspacesPanel {
     /// Fills a row's context menu for the row `row`, the one clicked; on no row it stays empty.
     pub(super) fn fill_context_menu(&self, menu: &NSMenu, row: isize) {
         menu.removeAllItems();
-        if let Some(Some(_)) = self.heading_at(row) {
+        if let Some(Some(server)) = self.heading_at(row) {
             let create = (t("Neuer Arbeitsbereich …"), sel!(ideWorkspaceCreateOn:));
             let remove = (t("Server entfernen"), sel!(ideWorkspaceRemoveServer:));
             let create = self.takes_new(row).then_some(create);
             for (title, action) in create.into_iter().chain([remove]) {
-                let entry = tagged(self.mtm(), title, action, "", row);
-                set_target(&entry, self);
-                menu.addItem(&entry);
+                menu.addItem(&about(self, title, action, &server));
             }
             return;
         }
         let Some(target) = self.member_at(row) else { return };
+        let id = target.id.get().to_string();
         let mtm = self.mtm();
         let has_folder = target.folder.is_some();
         if target.remote.is_some() {
@@ -64,9 +64,7 @@ impl WorkspacesPanel {
                     sel!(ideWorkspaceServer:),
                 ),
             ] {
-                let entry = tagged(mtm, title, action, "", row);
-                set_target(&entry, self);
-                menu.addItem(&entry);
+                menu.addItem(&about(self, title, action, &id));
             }
             menu.addItem(&separator(mtm));
         }
@@ -77,27 +75,33 @@ impl WorkspacesPanel {
         ];
         for (title, action, shown) in entries {
             if shown {
-                let entry = tagged(mtm, title, action, "", row);
-                set_target(&entry, self);
-                menu.addItem(&entry);
+                menu.addItem(&about(self, title, action, &id));
             }
         }
         if target.trusted_on_phone {
-            let revoke = tagged(
-                mtm,
-                t("Vertrauen vom iPhone entziehen"),
-                sel!(ideWorkspaceRevokeTrust:),
-                "",
-                row,
-            );
-            set_target(&revoke, self);
-            menu.addItem(&revoke);
+            let title = t("Vertrauen vom iPhone entziehen");
+            menu.addItem(&about(self, title, sel!(ideWorkspaceRevokeTrust:), &id));
         }
         menu.addItem(&separator(mtm));
-        let remove = tagged(mtm, t("Arbeitsbereich entfernen"), sel!(ideWorkspaceRemove:), "", row);
-        set_target(&remove, self);
-        menu.addItem(&remove);
+        let title = t("Arbeitsbereich entfernen");
+        menu.addItem(&about(self, title, sel!(ideWorkspaceRemove:), &id));
     }
+}
+
+/// An item titled `title` for `action` of `panel` about `subject`, a workspace's id or a server's key, which it names
+/// as its row may be another's once the user chooses.
+fn about(panel: &WorkspacesPanel, title: &str, action: Sel, subject: &str) -> Retained<NSMenuItem> {
+    let entry = item(panel.mtm(), title, Some(action), "");
+    set_target(&entry, panel);
+    // SAFETY: Any object may be represented; the action reads it back as the string it is.
+    unsafe { entry.setRepresentedObject(Some(&ns(subject))) };
+    entry
+}
+
+/// What the item made by [`about`] is about.
+pub(super) fn subject(item: &NSMenuItem) -> Option<String> {
+    let subject = item.representedObject()?.downcast::<NSString>().ok()?;
+    Some(subject.to_string())
 }
 
 /// Asks for a new name of `target`'s workspace; an empty one goes back to the folder's.

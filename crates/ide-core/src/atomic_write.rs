@@ -6,9 +6,12 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+
+use rustix::fs::{CWD, RenameFlags, renameat_with};
+use rustix::io::Errno;
 
 /// The permissions of a new file in the data folder: nobody but the user reads it.
 const PRIVATE_MODE: u32 = 0o600;
@@ -212,13 +215,60 @@ pub fn create(path: &Path, bytes: &[u8]) -> io::Result<()> {
     };
     let name = path.file_name().map_or_else(|| "file".into(), |n| n.to_string_lossy());
     let (temporary, mut file) = create_beside(dir, &name)?;
-    // A hard link fails when the name is taken, so a file that appeared meanwhile is never replaced.
     let created = file
         .write_all(bytes)
         .and_then(|()| file.sync_all())
-        .and_then(|()| fs::hard_link(&temporary, path));
+        .and_then(|()| place_new(&temporary, path, |new, path| fs::hard_link(new, path)));
     let _ = fs::remove_file(&temporary);
     created
+}
+
+/// Gives the finished file `new` the name `path` unless that is taken: with `link`, which fails for a taken name, or by
+/// a rename on a volume without hard links, such as exFAT.
+fn place_new(new: &Path, path: &Path, link: impl Fn(&Path, &Path) -> io::Result<()>) -> io::Result<()> {
+    match link(new, path) {
+        Err(error) if Errno::from_io_error(&error).is_some_and(|e| e == Errno::PERM || is_unsupported(e)) => {}
+        linked => return linked,
+    }
+    match renameat_with(CWD, new, CWD, path, RenameFlags::NOREPLACE) {
+        Err(error) if is_unsupported(error) => take_name(new, path),
+        renamed => Ok(renamed?),
+    }
+}
+
+/// Renames the file `new` to `path` over an empty file it makes there first, which fails for a taken name.
+fn take_name(new: &Path, path: &Path) -> io::Result<()> {
+    File::create_new(path)?;
+    fs::rename(new, path).inspect_err(|_| {
+        let _ = fs::remove_file(path);
+    })
+}
+
+/// Whether `error` says that the file system or the kernel knows no such way to link or rename.
+fn is_unsupported(error: Errno) -> bool {
+    [Errno::NOTSUP, Errno::OPNOTSUPP, Errno::INVAL, Errno::NOSYS].contains(&error)
+}
+
+/// Gives the file or folder `from` the name `to`; an error of kind `AlreadyExists` where something else has that name,
+/// which stays as it is. A name that differs only in case is no other one on a volume that ignores case. On a volume
+/// that cannot rename so in one step, `to` is looked at right before.
+pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
+        Err(Errno::EXIST) if changes_only_case(from, to)? => fs::rename(from, to),
+        Err(error) if is_unsupported(error) => match fs::symlink_metadata(to) {
+            Ok(_) if !changes_only_case(from, to)? => Err(io::ErrorKind::AlreadyExists.into()),
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => fs::rename(from, to),
+        },
+        renamed => Ok(renamed?),
+    }
+}
+
+/// Whether `from` and `to`, which are both there, are one entry of a folder whose volume ignores case.
+fn changes_only_case(from: &Path, to: &Path) -> io::Result<bool> {
+    let lower = |path: &Path| path.to_string_lossy().to_lowercase();
+    let (old, new) = (fs::symlink_metadata(from)?, fs::symlink_metadata(to)?);
+    Ok((old.dev(), old.ino()) == (new.dev(), new.ino()) && lower(from) == lower(to))
 }
 
 /// Moves the file at `path`, which could not be read, to `to`, out of the way of the next write.
@@ -435,6 +485,42 @@ mod tests {
         assert_eq!(again.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(fs::read(&path).unwrap(), b"first");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_new_file_is_made_without_hard_links_too_and_still_replaces_none() {
+        let dir = scratch("atomic-create-no-links");
+        let (new, path) = (dir.join("new"), dir.join("notes.md"));
+        for without in [Errno::NOTSUP, Errno::PERM] {
+            fs::write(&new, "first").unwrap();
+            place_new(&new, &path, |_, _| Err(without.into())).unwrap();
+            fs::write(&new, "second").unwrap();
+            let taken = place_new(&new, &path, |_, _| Err(without.into())).unwrap_err();
+            assert_eq!(taken.kind(), io::ErrorKind::AlreadyExists);
+            assert_eq!(fs::read(&path).unwrap(), b"first");
+            fs::remove_file(&path).unwrap();
+        }
+        take_name(&new, &path).unwrap();
+        fs::write(&new, "third").unwrap();
+        assert_eq!(take_name(&new, &path).unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&path).unwrap(), b"second");
+    }
+
+    #[test]
+    fn a_rename_never_replaces_another_file_but_may_change_case() {
+        let dir = scratch("rename-new");
+        fs::write(dir.join("a.txt"), "a").unwrap();
+        fs::write(dir.join("b.txt"), "b").unwrap();
+        let error = rename_new(&dir.join("a.txt"), &dir.join("b.txt")).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read_to_string(dir.join("b.txt")).unwrap(), "b");
+        assert_eq!(fs::read_to_string(dir.join("a.txt")).unwrap(), "a");
+        rename_new(&dir.join("a.txt"), &dir.join("A.txt")).unwrap();
+        let names: Vec<_> = (fs::read_dir(dir.path()).unwrap())
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert!(names.iter().any(|name| name == "A.txt"), "{names:?}");
+        assert!(!names.iter().any(|name| name == "a.txt"), "{names:?}");
     }
 
     #[test]

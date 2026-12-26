@@ -14,16 +14,19 @@ use ide_session::SessionId;
 use serde_json::Value;
 
 use crate::kept::Answers;
+use crate::unsaved::Unsaved;
 
 pub(crate) type Done = Box<dyn FnOnce(&dyn Host, Result<Value, Unreached>)>;
 
-/// The lanes, the calls that wait for their answer by number, and the answers kept for reads.
+/// The lanes, the calls that wait for their answer by number, the answers kept for reads, and the changes to drafts no
+/// server confirmed yet.
 #[derive(Default)]
 pub struct Calls {
     pub(crate) lanes: RefCell<HashMap<u64, Serial>>,
     pub(crate) waiting: RefCell<HashMap<u64, Done>>,
     pub(crate) next: Cell<u64>,
     pub(crate) kept: Answers,
+    pub(crate) unsaved: Unsaved,
 }
 
 impl Calls {
@@ -32,9 +35,10 @@ impl Calls {
         self.kept.outdate();
     }
 
-    /// Forgets the answers kept for reads, as when a server came or went.
+    /// Forgets the answers kept for reads, as when a server came or went; changes to drafts stay until one took them.
     pub fn forget(&self) {
         self.kept.forget();
+        self.unsaved.resend();
     }
 }
 
@@ -47,6 +51,8 @@ pub trait Host: ide_leitstand::Host {
     /// The server that runs the orders of `root` while it answers; where there is no connection to it yet, one is made
     /// and the folder's views look again once it answers.
     fn factory_route(&self, root: &Path) -> Option<Route>;
+    /// The user asks something of the orders of `root`, so its server starts again where they had ended it.
+    fn factory_needed(&self, root: &Path);
     /// The connection there is now to the server of lane `lane`.
     fn factory_client(&self, lane: u64) -> Option<Arc<Client>>;
     /// Why the server that would run the orders of `root` cannot: it is missing, may run nothing, or has to be updated,

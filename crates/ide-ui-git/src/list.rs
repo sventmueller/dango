@@ -74,9 +74,14 @@ impl List {
         }
         let Some(ui) = panel.ui() else { return Vec::new() };
         let outline = &ui.outline;
-        let row = sender
-            .and_then(|s| s.downcast_ref::<NSView>())
-            .map_or(-1, |view| outline.rowForView(view));
+        let Some(view) = sender.and_then(|s| s.downcast_ref::<NSView>()) else {
+            return KeyedTree::selected(outline);
+        };
+        let row = outline.rowForView(view);
+        if row < 0 && view.window().is_none() {
+            // A refresh replaced the button's cell while it was pressed.
+            return Vec::new();
+        }
         super::rows::keys_around(outline, row)
     }
 

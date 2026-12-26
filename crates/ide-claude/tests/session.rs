@@ -18,6 +18,11 @@ use ide_process::Supervisor;
 use ide_thread::{Decision, EntryKind, ErrorKind, Lane, Notice, RequestState, Status, Thread, ThreadId, UserMessage};
 use serde_json::{Value, json};
 
+#[path = "session/allowed_late.rs"]
+mod allowed_late;
+#[path = "session/resumed.rs"]
+mod resumed;
+
 const WAIT: Duration = Duration::from_secs(10);
 
 /// A stand-in CLI in `dir` that answers `initialize` with `account` and then prints `frames`.

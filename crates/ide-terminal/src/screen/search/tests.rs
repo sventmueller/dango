@@ -164,3 +164,23 @@ fn known_matches_and_the_selection_do_not_outlive_a_change_of_size() {
     assert_eq!(found(run(&mut own, &mut again).0).count, 1_000);
     assert_eq!(own.selected_text().as_deref(), Some("needle"));
 }
+
+#[test]
+fn past_the_most_matches_the_newest_ones_are_kept() {
+    let mut own = screen(10_050);
+    let mut search = begin(&mut own, "needle");
+    let _ = found(run(&mut own, &mut search).0);
+    let line = own.selection.as_ref().map(|selection| selection.start.0.line);
+    assert_eq!(line, Some(10_049), "the last row with a match");
+}
+
+#[test]
+fn known_matches_do_not_carry_over_to_the_alternate_screen() {
+    let mut own = screen(1_000);
+    let mut search = begin(&mut own, "needle");
+    let _ = run(&mut own, &mut search);
+    own.terminal.advance(b"\x1b[?1049h\x1b[Hone needle");
+    assert!(own.search_lines().is_empty(), "the rows are the main screen's");
+    let mut again = begin(&mut own, "needle");
+    assert_eq!(found(run(&mut own, &mut again).0).count, 1);
+}

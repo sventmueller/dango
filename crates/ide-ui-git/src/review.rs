@@ -172,9 +172,11 @@ define_class!(
     }
 );
 
-/// The tag of the control that sent an action and whether it is on.
+/// The tag of the control that sent an action and whether it is on; `None` for one whose row was replaced while it was
+/// pressed, as its number may mean something else by now.
 fn control(sender: Option<&AnyObject>) -> Option<(usize, bool)> {
     let button = sender?.downcast_ref::<NSButton>()?;
+    button.window()?;
     Some((build::place_of(sender)?, button.state() == NSControlStateValueOn))
 }
 

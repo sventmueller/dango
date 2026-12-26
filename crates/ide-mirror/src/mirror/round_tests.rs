@@ -689,3 +689,62 @@ fn a_copy_that_broke_off_after_its_first_archive_still_deletes_what_goes_there()
     assert!(bench.copy("f/00000.txt").is_none(), "nothing there has it any more");
     assert_eq!(next.len(), super::BATCH_FILES);
 }
+
+#[test]
+fn a_second_mass_deletion_of_as_many_files_asks_again() {
+    let bench = Bench::new("mirror-mass-again");
+    let write = |range: std::ops::Range<usize>| range.for_each(|n| bench.write(&format!("f/{n}.txt"), "x"));
+    let remove = || {
+        for n in 0..200 {
+            std::fs::remove_file(bench.server.join(format!("f/{n}.txt"))).unwrap();
+        }
+    };
+    write(0..300);
+    bench.sync(Trigger::Connected);
+    remove();
+    assert!(bench.sync(Trigger::Focus).contains(&Report::Held(Hold::Deletions(200))));
+    bench.mirror.allow_deletions();
+    bench.mirror.wait();
+    assert_eq!(bench.mirror.len(), 100);
+    bench.reports.lock_ignoring_poison().clear();
+
+    write(0..200);
+    bench.sync(Trigger::Focus);
+    assert_eq!(bench.mirror.len(), 300);
+    remove();
+    let reports = bench.sync(Trigger::Focus);
+    assert!(reports.contains(&Report::Held(Hold::Deletions(200))), "{reports:?}");
+}
+
+#[test]
+fn a_listing_whose_stat_breaks_off_deletes_nothing() {
+    let bench = Bench::new("mirror-stat-cut");
+    let names = ["a.rs", "b.rs", "c.rs"];
+    for name in names {
+        bench.write(name, "x");
+    }
+    bench.sync(Trigger::Connected);
+    let (bin, full) = (bench.server.with_file_name("bin"), bench.server.with_file_name("full"));
+    std::fs::create_dir_all(&bin).unwrap();
+    let path = std::env::var("PATH").unwrap_or_default();
+    let real = std::env::split_paths(&path).map(|folder| folder.join("stat"));
+    let real = real.into_iter().find(|file| file.is_file()).unwrap();
+    let wrapper = format!(
+        "#!/bin/sh\n[ -e '{}' ]||exec {real} \"$@\"\n{real} \"$@\"|head -n 1\n\
+         echo 'stat: write error: No space left on device' >&2;exit 1\n",
+        full.display(),
+        real = real.display(),
+    );
+    ide_core::testing::script(&bin, "stat", &wrapper);
+    for channel in [&bench.mirror.inner.short, &bench.mirror.inner.long] {
+        channel.close();
+        channel.keep_path(&format!("{}:{path}", bin.display()));
+    }
+    std::fs::remove_file(bench.server.join("a.rs")).unwrap();
+    std::fs::write(&full, "").unwrap();
+    bench.sync(Trigger::Focus);
+    assert!(names.iter().all(|name| bench.copy(name).is_some()));
+    std::fs::remove_file(&full).unwrap();
+    bench.sync(Trigger::Focus);
+    assert_eq!(names.map(|name| bench.copy(name).is_some()), [false, true, true]);
+}

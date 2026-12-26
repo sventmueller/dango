@@ -289,13 +289,15 @@ fn close(shell: Live) {
 }
 
 /// What a new shell runs first: a folder of its own for the jobs' files, removed when it ends, the decoder and the way
-/// to a process group that this machine has, and the function `r` that runs a job.
+/// to a process group that this machine has, and the function `r` that runs a job, or says `cut` where the machine
+/// could not store its script or input whole (`J`).
 fn init(token: &str) -> String {
     format!(
         "D=$(mktemp -d 2>/dev/null||mktemp -d -t copy);export D;trap 'rm -rf \"$D\"' EXIT\n\
          if printf YQ==|base64 -d >/dev/null 2>&1;then B='base64 -d';else B='base64 -D';fi\n\
          if command -v setsid >/dev/null 2>&1;then G=s;elif command -v perl >/dev/null 2>&1;then G=p;else G=n;fi\n\
-         r(){{ case $G in\n\
+         r(){{ if [ -n \"$J\" ];then rm -f \"$D/s\" \"$D/i\";printf '%s cut\\n' {token};return;fi\n\
+         case $G in\n\
          s) setsid /bin/sh \"$D/s\" >\"$D/o\" 2>\"$D/e\" </dev/null & ;;\n\
          p) perl -e 'setpgrp(0,0);exec @ARGV' /bin/sh \"$D/s\" >\"$D/o\" 2>\"$D/e\" </dev/null & ;;\n\
          *) /bin/sh \"$D/s\" >\"$D/o\" 2>\"$D/e\" </dev/null & ;;\n\
@@ -306,15 +308,19 @@ fn init(token: &str) -> String {
     )
 }
 
-/// `bytes` as a here-document that `$B` decodes into `file` there.
+/// `bytes` as a here-document that `$B` decodes into `file` there, with `J` set where the file does not hold them all.
 fn here_document(file: &str, bytes: &[u8], token: &str) -> String {
     let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
-    let mut text = format!("$B >\"$D/{file}\" <<'{token}_{file}'\n");
+    let mut text = format!("$B >\"$D/{file}\" <<'{token}_{file}'||J=1\n");
     for line in encoded.as_bytes().chunks(LINE) {
         text.push_str(std::str::from_utf8(line).unwrap_or_default());
         text.push('\n');
     }
-    text.push_str(&format!("{token}_{file}\n"));
+    // Not every `base64` ends with an error for a write that failed, and a shell may cut the here-document itself.
+    text.push_str(&format!(
+        "{token}_{file}\n[ \"$(wc -c <\"$D/{file}\"|tr -d ' ')\" = {} ]||J=1\n",
+        bytes.len()
+    ));
     text
 }
 
@@ -355,7 +361,8 @@ const CANCEL_LOOK: Duration = Duration::from_millis(50);
 
 /// What the shell reads to run `script` with `input`.
 fn command(shell: &Live, script: &str, input: Option<&[u8]>) -> Vec<u8> {
-    let mut command = here_document("s", script.as_bytes(), &shell.token);
+    let mut command = String::from("J=\n");
+    command.push_str(&here_document("s", script.as_bytes(), &shell.token));
     if let Some(input) = input {
         command.push_str(&here_document("i", input, &shell.token));
     }
@@ -396,10 +403,18 @@ fn send(mut line: impl Write + AsFd, bytes: &[u8], idle: Duration, cancel: Optio
     Ok(())
 }
 
-/// Waits for what the job sent last prints and how it ends.
+/// Waits for what the job sent last prints and how it ends; `io::ErrorKind::StorageFull` for one that never ran, as
+/// the machine could not store what was sent.
 fn answer(shell: &mut Live, ends: &Ends<'_>, running: &AtomicU32) -> io::Result<Output> {
     let started = format!("{} pid ", shell.token);
-    let line = read_line(shell, ends, |line| line.starts_with(&started))?;
+    let cut = format!("{} cut", shell.token);
+    let line = read_line(shell, ends, |line| line.starts_with(&started) || line == cut)?;
+    if line == cut {
+        return Err(io::Error::new(
+            io::ErrorKind::StorageFull,
+            "the server's temporary folder could not store what was sent",
+        ));
+    }
     let mut fields = line[started.len()..].split(' ');
     let pid = fields.next().and_then(|pid| pid.parse::<u32>().ok()).unwrap_or(0);
     let group = matches!(fields.next(), Some("s" | "p"));
@@ -519,6 +534,37 @@ mod tests {
         let before = pid(&short);
         short.run("true", None, Duration::from_secs(10), &long).unwrap();
         assert_eq!(pid(&short), before, "the shell stays open");
+    }
+
+    #[test]
+    fn a_job_whose_script_or_input_did_not_arrive_whole_never_runs() {
+        let dir = ide_core::testing::scratch("copy-channel-cut");
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        // Cuts what is long and yet ends well, as a decoder that does not look at its writes.
+        ide_core::testing::script(
+            &bin,
+            "base64",
+            "#!/bin/sh\n/usr/bin/base64 \"$@\"|head -c 1000\nexit 0\n",
+        );
+        let local = Local::new(&dir);
+        let path = std::env::var("PATH").unwrap_or_default();
+        *local.env.lock_ignoring_poison() = vec![("PATH".into(), format!("{}:{path}", bin.display()))];
+        let transport: Arc<dyn Transport> = Arc::new(local);
+        let (short, long) = (
+            Channel::new("short", transport.clone()),
+            Channel::new("long", transport),
+        );
+        let ran = dir.join("ran");
+        let script = format!("touch {}", crate::scripts::quote(&ran.to_string_lossy()));
+        let limit = Duration::from_secs(10);
+        let error = short.run(&script, Some(&[b'x'; 5000]), limit, &long).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::StorageFull);
+        let padded = format!("{script}\n#{}", "x".repeat(5000));
+        assert!(short.run(&padded, None, limit, &long).is_err());
+        assert!(!ran.exists());
+        short.run(&script, Some(b"short"), limit, &long).unwrap();
+        assert!(ran.exists(), "what fits runs");
     }
 
     #[test]

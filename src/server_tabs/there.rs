@@ -143,13 +143,23 @@ pub(super) fn read_due(cx: &AppContext) {
     }
 }
 
-/// Makes the window of the remote workspace whose stand-ins are in `bin` show `list` of `client`'s server; where none shows it and the list has tabs to open, one opens behind the others.
-fn shown_there(cx: &Rc<AppContext>, bin: &Path, list: &TabList, client: Arc<Client>) {
-    let window = (cx.windows().all().into_iter()).find(|controller| {
+/// The open window of the remote workspace whose stand-ins are in `bin`.
+fn window_there(cx: &AppContext, bin: &Path) -> Option<objc2::rc::Retained<WindowController>> {
+    (cx.windows().all().into_iter()).find(|controller| {
         !controller.is_closed()
             && crate::window::remote_of(controller)
                 .is_some_and(|remote| ide_remote::registry::bin_for(&remote.base).as_deref() == Some(bin))
-    });
+    })
+}
+
+/// Whether an open window follows the tabs of the remote workspace whose stand-ins are in `bin`.
+pub(crate) fn follows_there(cx: &AppContext, bin: &Path) -> bool {
+    cx.server_tabs().there.borrow().contains_key(bin) && window_there(cx, bin).is_some()
+}
+
+/// Makes the window of the remote workspace whose stand-ins are in `bin` show `list` of `client`'s server; where none shows it and the list has tabs to open, one opens behind the others.
+fn shown_there(cx: &Rc<AppContext>, bin: &Path, list: &TabList, client: Arc<Client>) {
+    let window = window_there(cx, bin);
     apply::took_in(cx, Some(bin), &list.epoch, std::slice::from_ref(list));
     let source = Source {
         client,

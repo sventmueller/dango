@@ -211,7 +211,14 @@ fn package_scripts_run_only_after_the_integrity_is_checked() {
         Err(InstallError::Tool(stderr)) => assert_eq!(stderr.trim(), "postinstall failed"),
         other => panic!("{other:?}"),
     }
-    assert!(!dir.join("agents/node-agent/1.4.2").exists());
+    let kept = std::fs::read_dir(dir.join("agents/node-agent")).unwrap();
+    let mut kept: Vec<_> = kept.map(|entry| entry.unwrap().file_name()).collect();
+    kept.sort();
+    assert_eq!(
+        kept,
+        ["1.4.2", "state.json"],
+        "the version installed first stays, and nothing of the failed ones"
+    );
 }
 
 #[test]

@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "Reštartovať server {} na {}?";
 "{} Server auf {} nicht neu gestartet" = "Server {} na {} nebol reštartovaný";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Práve teraz nevie povedať, čo všetko v ňom beží; reštart to ukončí.";
+"Port ungültig" = "Neplatný port";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Port je číslo od 1 do 65535. Ak ostane prázdny, platí port z ssh.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Na serveri už nie je voľné miesto; zmeny tu zostávajú neuložené.";

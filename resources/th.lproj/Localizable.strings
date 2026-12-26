@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "โฟลเดอร์ของ Worktree จะถูกลบพร้อมทุกสิ่งที่เธรดยังไม่ได้ Commit ไว้ในนั้น และไม่สามารถเลิกทำได้";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "เธรดจะทำงานบน Branch ของตัวเองในสำเนา Repository ของตัวเอง สำเนาที่ใช้งานของคุณจะไม่ถูกแตะต้องจนกว่าคุณจะนำการเปลี่ยนแปลงของเธรดมาใช้ในแผง Git";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "เธรด “{}” ยังเปิดอยู่ ปิดแถบของเธรดก่อนที่ Worktree จะถูกลบ";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "Worktree ไม่ได้อยู่บน Branch “{}” ของตัวเอง สลับไปที่ Branch นี้ที่นั่นก่อน";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "งานของ {} จะถูกนำเข้าสู่ {} สิ่งที่เธรดยังไม่ได้ Commit แอปจะ Commit บน Branch ของเธรดก่อน จากนั้นคุณจะแก้ไขความขัดแย้งเหมือนการผสานทั่วไป";
 "Ein Worktree braucht einen ersten Commit." = "Worktree ต้องมี Commit แรก";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "Worktree “{}” ยังมีความขัดแย้งที่ค้างอยู่ แก้ไขที่นั่นก่อน";
 "Entfernen" = "เอาออก";
 "Entfernen …" = "เอาออก…";
 "In eigenem Worktree" = "ใน Worktree ของตัวเอง";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "ตั้งแต่นั้นคุณแก้ไขไฟล์ด้วยตัวเองแล้ว {} ไฟล์ กู้คืนบน Mac เพื่อเก็บไว้หรือเขียนทับ";
 "Erfolgreich" = "สำเร็จ";
 "Fehlgeschlagene Jobs wiederholen" = "รัน Job ที่ล้มเหลวอีกครั้ง";
-"Frühere Zeilen sind ausgelassen." = "ข้ามบรรทัดก่อนหน้า";
+"Ein Teil der Zeilen ist ausgelassen." = "ข้ามบางบรรทัด";
 "Für diesen Branch gibt es keine CI-Läufe." = "ไม่มีการรัน CI สำหรับ Branch นี้";
 "Für diesen Branch lief noch keine CI." = "Branch นี้ยังไม่เคยรัน CI";
 "Gelöscht" = "ลบแล้ว";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "ไม่สามารถอ่านพรอมต์ที่ยังรอส่งบน iPhone เครื่องนี้ได้อีก ตรวจสอบเธรดของคุณและส่งอีกครั้งหากจำเป็น";
 "Kopplungen nicht lesbar" = "ไม่สามารถอ่านการจับคู่ได้";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "การจับคู่ที่บันทึกไว้เสียหายและไม่สามารถอ่านได้ เซิร์ฟเวอร์ที่ไม่อยู่ที่นี่ต้องจับคู่ใหม่";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "ไม่มีพื้นที่ว่างเหลือบนเซิร์ฟเวอร์ การเปลี่ยนแปลงยังคงอยู่ที่นี่โดยไม่ได้บันทึก";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "พอร์ตเป็นตัวเลขตั้งแต่ 1 ถึง 65535 หากเว้นว่างจะใช้พอร์ตของ ssh";
+"Port ungültig" = "พอร์ตไม่ถูกต้อง";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "ไม่ได้ละทิ้งส่วนที่เปลี่ยนแปลง เนื่องจากไฟล์มีการเปลี่ยนแปลงในระหว่างนี้";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "การดำเนินการไม่ได้อยู่ในสถานะเดิมแล้ว จึงไม่มีการยกเลิกใดๆ";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "คำสั่งขาดเครื่องหมายคำพูดปิด";
+"„{}“ ließ sich nicht anlegen: {}" = "ไม่สามารถสร้าง “{}” ได้: {}";

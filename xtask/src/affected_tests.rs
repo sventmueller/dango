@@ -181,3 +181,35 @@ fn the_service_for_extensions_is_built_and_tested_apart_from_the_others() {
     assert_eq!(runs(&packages(&["ide-extension-service"])), [alone]);
     assert!(runs(&packages(&[])).is_empty());
 }
+
+#[test]
+fn a_moved_file_counts_as_changed_where_it_was_and_where_it_is() {
+    let dir = crate::shell::fake::scratch("affected-moved");
+    let git = |args: &[&str]| {
+        let done = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&dir)
+            .args(["-c", "user.name=Test", "-c", "user.email=test@example.invalid"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            done.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+    };
+    let (from, to) = (dir.join("crates/a/fixture.txt"), dir.join("crates/b/fixture.txt"));
+    std::fs::create_dir_all(from.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+    std::fs::write(&from, "one\ntwo\nthree\nfour\n").unwrap();
+    git(&["init", "--quiet", "-b", "main"]);
+    git(&["add", "--all"]);
+    git(&["commit", "--quiet", "-m", "first"]);
+    git(&["mv", "crates/a/fixture.txt", "crates/b/fixture.txt"]);
+    let mut changed = changed_files(&dir).unwrap();
+    changed.sort();
+    assert_eq!(changed, [from, to]);
+    std::fs::remove_dir_all(dir).unwrap();
+}

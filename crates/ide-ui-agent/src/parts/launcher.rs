@@ -35,4 +35,9 @@ impl Launcher {
     pub(crate) fn restart_after_turn(&self) {
         self.after_turn.set(true);
     }
+
+    #[cfg(feature = "own-agent")]
+    pub(crate) fn restarts_after_turn(&self) -> bool {
+        self.after_turn.get()
+    }
 }

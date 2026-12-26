@@ -22,7 +22,7 @@ mod running;
 mod tally;
 
 pub(crate) use running::{Running, Waiting, Work};
-pub(crate) use tally::{count, usage};
+pub(crate) use tally::{Served, count, usage};
 
 /// What a session tells the UI, on one of its threads.
 #[derive(Debug, Clone, PartialEq)]

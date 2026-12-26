@@ -41,7 +41,7 @@ impl WorkspacesPanel {
 
     /// Drops row `from` before row `to`, as dragging does.
     pub(crate) fn drop_row(&self, from: usize, to: usize) -> bool {
-        self.move_row(from, to)
+        (self.member_at(from.cast_signed())).is_some_and(|dragged| self.move_before(dragged.id, to))
     }
 
     /// The titles of the menu of "+" and whether each is enabled.

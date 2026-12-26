@@ -243,7 +243,7 @@ fn second_launch() {
             wait_within(
                 SHORT,
                 move || {
-                    let listed = ide_leitstand::drafts(crate::window::app().leitstand(), &probe);
+                    let listed = ide_leitstand::drafts(crate::window::app().leitstand(), &probe).unwrap_or_default();
                     let tab = window_of(&probe).and_then(|c| seen(&c));
                     listed.len() == 1 && tab.is_some_and(|tab| tab.start)
                 },
@@ -304,7 +304,7 @@ fn started(root: &Path, prompted: bool) {
         "the started draft leaves no draft behind, and the builder's prompt names the copy of the brief in the order's \
          folder without pasting it",
         prompted
-            && ide_leitstand::drafts(leitstand, root).is_empty()
+            && ide_leitstand::drafts(leitstand, root).is_some_and(|drafts| drafts.is_empty())
             && prompt.contains(&copy)
             && !prompt.contains("Write the notes."),
         prompt.clone(),

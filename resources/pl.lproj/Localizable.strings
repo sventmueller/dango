@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "Folder worktree zostanie usunięty wraz ze wszystkim, czego wątek w nim nie scommitował. Tej operacji nie można cofnąć.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "Wątek pracuje na własnej gałęzi we własnej kopii repozytorium. Twoja kopia robocza pozostaje nietknięta, dopóki nie przejmiesz jego zmian w panelu Git.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "Wątek „{}” jest wciąż otwarty. Zamknij jego kartę, zanim jego worktree zniknie.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "Worktree nie jest na swojej gałęzi „{}”. Najpierw przełącz się tam na tę gałąź.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "Praca z {} trafia do {}. To, czego wątek nie scommitował, aplikacja najpierw commituje na jego gałęzi. Konflikty rozwiązujesz potem jak przy każdym scalaniu.";
 "Ein Worktree braucht einen ersten Commit." = "Worktree potrzebuje pierwszego commitu.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "W worktree „{}” są wciąż otwarte konflikty. Najpierw rozwiąż je tam.";
 "Entfernen" = "Usuń";
 "Entfernen …" = "Usuń…";
 "In eigenem Worktree" = "We własnym worktree";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Od tego czasu samodzielnie zmieniono plików: {}. Przywróć na Macu, aby je zachować lub nadpisać.";
 "Erfolgreich" = "Powodzenie";
 "Fehlgeschlagene Jobs wiederholen" = "Ponów nieudane joby";
-"Frühere Zeilen sind ausgelassen." = "Wcześniejsze wiersze zostały pominięte.";
+"Ein Teil der Zeilen ist ausgelassen." = "Niektóre wiersze zostały pominięte.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Dla tej gałęzi nie ma uruchomień CI.";
 "Für diesen Branch lief noch keine CI." = "Dla tej gałęzi nie uruchomiono jeszcze CI.";
 "Gelöscht" = "Usunięto";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Nie można już było odczytać promptów, które na tym iPhonie czekały jeszcze na wysłanie. Sprawdź swoje wątki i w razie potrzeby wyślij je ponownie.";
 "Kopplungen nicht lesbar" = "Nie można odczytać parowań";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Zapisane parowania były uszkodzone i nie można było ich odczytać. Serwer, którego tu brakuje, trzeba sparować ponownie.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Na serwerze nie ma już wolnego miejsca; zmiany pozostają tutaj niezachowane.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Port to liczba od 1 do 65535. Jeśli pole jest puste, obowiązuje port z ssh.";
+"Port ungültig" = "Nieprawidłowy port";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Fragment nie został odrzucony, ponieważ plik w międzyczasie się zmienił.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Operacja nie trwa już w tej postaci; niczego nie przerwano.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "W poleceniu brakuje cudzysłowu zamykającego.";
+"„{}“ ließ sich nicht anlegen: {}" = "Nie udało się utworzyć „{}”: {}";

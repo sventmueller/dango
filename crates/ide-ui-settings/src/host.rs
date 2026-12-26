@@ -67,6 +67,9 @@ pub trait ServerHost {
     fn server(&self) -> Option<ServerView>;
     /// Why the app found no server it could talk to, when more went wrong than none running; `None` while connected.
     fn server_failure(&self) -> Option<ide_core::explain::Explained>;
+    /// Whether no server answers and none is looked for, so the user may start one.
+    fn can_start_server(&self) -> bool;
+    /// Restarts the server, or starts it where [`ServerHost::can_start_server`] says so.
     fn restart_server(&self);
     /// Asks the server to quit; running work ends with it.
     fn quit_server(&self);

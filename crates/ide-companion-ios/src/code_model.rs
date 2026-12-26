@@ -46,7 +46,7 @@ pub(crate) fn shown(detail: Detail) -> Result<Shown, String> {
                 return Err(t("Noch keine Ausgabe.").to_owned());
             }
             Ok(Shown {
-                note: tail.truncated.then(|| t("Frühere Zeilen sind ausgelassen.")),
+                note: tail.truncated.then(|| t("Ein Teil der Zeilen ist ausgelassen.")),
                 tail: true,
                 body: Body::Lines(tail.lines),
             })

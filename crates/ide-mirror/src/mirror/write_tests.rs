@@ -459,3 +459,63 @@ fn a_path_from_a_link_is_resolved_inside_the_folder_or_not_at_all() {
     assert_eq!(super::normalize("../a"), None);
     assert!(super::below("src/a", "src") && super::below("src", "src") && !super::below("srcx", "src"));
 }
+
+#[test]
+fn an_input_the_server_cannot_store_whole_replaces_nothing() {
+    let bench = Bench::new("write-full-tmp", &[("a.txt", "read\n")]);
+    let bin = bench.dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    // Stands for a full temporary folder: a large input arrives cut short and the decode fails.
+    ide_core::testing::script(
+        &bin,
+        "base64",
+        "#!/bin/sh\no=$(mktemp)\n/usr/bin/base64 \"$@\" >\"$o\";c=$?\n\
+         if [ $(($(wc -c <\"$o\"))) -gt 50000 ];then head -c 50000 \"$o\";c=1;else cat \"$o\";fi\n\
+         rm -f \"$o\";exit $c\n",
+    );
+    let path = std::env::var("PATH").unwrap_or_default();
+    *bench.local.env.lock_ignoring_poison() = vec![("PATH".into(), format!("{}:{path}", bin.display()))];
+    bench.mirror.inner.short.close();
+    bench.mirror.inner.long.close();
+    bench.mirror.inner.control().held = true;
+
+    let large = vec![b'x'; 100_000];
+    let written = bench
+        .mirror
+        .write(&bench.copy("a.txt"), &large, Some(&checksum(b"read\n")));
+    assert!(written.is_err(), "a cut input counts as written");
+    assert_eq!(bench.there("a.txt").as_deref(), Some("read\n"));
+
+    assert!(bench.mirror.create(&bench.copy("new.txt"), Some(&large)).is_err());
+    assert_eq!(bench.there("new.txt"), None);
+}
+
+#[test]
+fn a_file_written_in_place_goes_back_where_the_write_breaks_off() {
+    let bench = Bench::new("write-in-place-full", &[("a.txt", "read\n")]);
+    std::fs::hard_link(bench.server.join("a.txt"), bench.server.join("b.txt")).unwrap();
+    let bin = bench.dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    // Stands for a full volume of the project: only the start of the job's input fits.
+    ide_core::testing::script(
+        &bin,
+        "cat",
+        "#!/bin/sh\ncase $1 in */i) head -c 3 \"$1\";echo 'cat: No space left on device' >&2;exit 1;; esac\n\
+         exec /bin/cat \"$@\"\n",
+    );
+    let path = std::env::var("PATH").unwrap_or_default();
+    let path = format!("{}:{path}", bin.display());
+    for channel in [&bench.mirror.inner.short, &bench.mirror.inner.long] {
+        channel.close();
+        channel.keep_path(&path);
+    }
+    bench.mirror.inner.control().held = true;
+    let written = bench
+        .mirror
+        .write(&bench.copy("a.txt"), b"longer\n", Some(&checksum(b"read\n")));
+    assert!(
+        matches!(&written, Err(WriteError::Io(error)) if error.kind() == io::ErrorKind::StorageFull),
+        "{written:?}"
+    );
+    assert_eq!(bench.there("a.txt").as_deref(), Some("read\n"));
+}

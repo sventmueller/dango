@@ -609,6 +609,18 @@ fn completion_keys() {
         narrowed == ["abc", "able"] && widened == 5 && closed,
         format!("{narrowed:?}, {widened}, closed {closed}"),
     );
+    completion::show_incomplete(&*view, &LABELS);
+    type_at(&view, NSRange::new(14, 0), "b");
+    // SAFETY: The editor's own action, which takes no argument and returns nothing.
+    let () = unsafe { objc2::msg_send![&*view, ideSelectionSettled] };
+    let kept = completion::shown(&*view);
+    press(&view, sel!(deleteBackward:));
+    press(&view, sel!(cancelOperation:));
+    check(
+        "a list its server knows more of stays while the next letter asks for the rest",
+        kept == ["abc", "able"],
+        format!("{kept:?}"),
+    );
     completion::show(&*view, &LABELS);
     press(&view, sel!(moveLeft:));
     let left = (completion::shown(&*view).is_empty(), selection(&view));

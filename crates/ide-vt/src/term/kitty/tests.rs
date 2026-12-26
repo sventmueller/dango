@@ -254,3 +254,14 @@ fn an_upper_case_deletion_frees_the_images_too() {
     let answer = send(&mut terminal, "a=p,I=5");
     assert!(answer[0].ends_with(",I=5;ENOENT:no such image\x1b\\"), "{answer:?}");
 }
+
+#[test]
+fn a_placement_relative_to_any_of_its_parents_survives_a_clean_up() {
+    let mut terminal = terminal();
+    send(&mut terminal, &format!("a=T,i=1,p=5,s=1,v=1,q=1;{PIXEL}"));
+    send(&mut terminal, &format!("a=t,i=2,s=1,v=1,q=1;{PIXEL}"));
+    assert!(send(&mut terminal, "a=p,i=2,P=1,H=1,q=1").is_empty());
+    assert_eq!(terminal.visible_images().len(), 2);
+    terminal.advance(b"\x1b[?1049h\x1b[?1049l");
+    assert_eq!(terminal.visible_images().len(), 2);
+}

@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "ब्राउज़र में सर्वर कनेक्ट करें, फिर यहाँ “फिर से कनेक्ट करें” पर क्लिक करें।";
 "Weitere anzeigen ({})" = "और दिखाएँ ({})";
 "„{}“ liegt in der Zwischenablage." = "“{}” क्लिपबोर्ड पर है।";
+"„{}“ ließ sich nicht anlegen: {}" = "“{}” नहीं बनाया जा सका: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "कमांड में समापन उद्धरण चिह्न नहीं है।";

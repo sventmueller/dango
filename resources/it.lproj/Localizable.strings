@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "La cartella del worktree viene eliminata con tutto ciò che il thread non vi ha messo in commit. L’operazione non può essere annullata.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "Il thread lavora su un proprio branch in una propria copia del repository. La tua copia di lavoro resta intatta finché non ne riprendi le modifiche nel pannello Git.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "Il thread “{}” è ancora aperto. Chiudi il suo pannello prima che il suo worktree scompaia.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "Il worktree non è sul suo branch “{}”. Passa prima lì a questo branch.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "Il lavoro di {} confluisce in {}. Ciò che il thread non ha messo in commit, l’app lo mette prima in commit sul suo branch. I conflitti li risolvi dopo come in ogni unione.";
 "Ein Worktree braucht einen ersten Commit." = "Un worktree richiede un primo commit.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "Nel worktree “{}” ci sono ancora conflitti aperti. Risolvili prima lì.";
 "Entfernen" = "Rimuovi";
 "Entfernen …" = "Rimuovi…";
 "In eigenem Worktree" = "In un worktree proprio";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Da allora hai modificato tu stesso {} file. Ripristina sul Mac per conservarli o sovrascriverli.";
 "Erfolgreich" = "Riuscito";
 "Fehlgeschlagene Jobs wiederholen" = "Ripeti i job non riusciti";
-"Frühere Zeilen sind ausgelassen." = "Le righe precedenti sono omesse.";
+"Ein Teil der Zeilen ist ausgelassen." = "Alcune righe sono omesse.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Per questo branch non ci sono esecuzioni CI.";
 "Für diesen Branch lief noch keine CI." = "Per questo branch non è ancora stata eseguita nessuna CI.";
 "Gelöscht" = "Eliminato";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Non è stato più possibile leggere i prompt ancora in attesa di invio su questo iPhone. Controlla i tuoi thread e, se necessario, inviali di nuovo.";
 "Kopplungen nicht lesbar" = "Abbinamenti non leggibili";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Gli abbinamenti salvati erano danneggiati e non è stato possibile leggerli. Un server che manca qui deve essere abbinato di nuovo.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Sul server non c’è più spazio libero; le modifiche restano qui non salvate.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Una porta è un numero da 1 a 65535. Se il campo è vuoto, vale quella di ssh.";
+"Port ungültig" = "Porta non valida";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Il blocco non è stato scartato perché nel frattempo il file è cambiato.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "L’operazione non è più in corso com’era; non è stato interrotto nulla.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Nel comando mancano le virgolette di chiusura.";
+"„{}“ ließ sich nicht anlegen: {}" = "Impossibile creare “{}”: {}";

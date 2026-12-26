@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "Želite znova zagnati strežnik {} na {}?";
 "{} Server auf {} nicht neu gestartet" = "Strežnik {} ni znova zagnan na {}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Trenutno ne more povedati, kaj vse se v njem izvaja; ponovni zagon to konča.";
+"Port ungültig" = "Neveljavna vrata";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Vrata so število od 1 do 65535. Če je polje prazno, veljajo vrata iz ssh.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Na strežniku ni več prostega prostora; spremembe ostanejo tukaj neshranjene.";

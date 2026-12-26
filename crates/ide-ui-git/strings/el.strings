@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "Το αρχείο είναι νέο και κενό.";
 "Die gelöschte Datei war leer." = "Το διαγραμμένο αρχείο ήταν κενό.";
 "Das Modell hat die Anfrage abgelehnt." = "Το μοντέλο απέρριψε το αίτημα.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Το τμήμα δεν απορρίφθηκε, επειδή το αρχείο άλλαξε στο μεταξύ.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Η λειτουργία δεν εκτελείται πλέον όπως πριν· δεν ματαιώθηκε τίποτα.";

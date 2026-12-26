@@ -25,6 +25,7 @@ use crate::fixture::{button, click};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Asked {
+    Removed(u64),
     Revoked(u64),
     CreateOn(String),
     RemovedServer(String),
@@ -33,17 +34,17 @@ enum Asked {
 
 /// A window with this Mac's workspaces and one added server's.
 struct Window {
-    rows: Vec<Row>,
-    sections: Vec<Section>,
+    rows: RefCell<Vec<Row>>,
+    sections: RefCell<Vec<Section>>,
     asked: RefCell<Vec<Asked>>,
 }
 
 impl RowsHost for Window {
     fn rows(&self) -> Vec<Row> {
-        self.rows.clone()
+        self.rows.borrow().clone()
     }
     fn sections(&self) -> Vec<Section> {
-        self.sections.clone()
+        self.sections.borrow().clone()
     }
 }
 
@@ -54,7 +55,9 @@ impl WorkspacesHost for Window {
     }
     fn rename(&self, _workspace: WorkspaceId, _name: &str) {}
     fn move_to(&self, _workspace: WorkspaceId, _index: usize) {}
-    fn remove(&self, _workspace: WorkspaceId) {}
+    fn remove(&self, workspace: WorkspaceId) {
+        self.asked.borrow_mut().push(Asked::Removed(workspace.get()));
+    }
     fn connection(&self, _workspace: WorkspaceId, _action: RemoteAction) {}
     fn revoke_trust(&self, workspace: WorkspaceId) {
         self.asked.borrow_mut().push(Asked::Revoked(workspace.get()));
@@ -205,6 +208,7 @@ impl Shown {
 
 pub(crate) fn run(mtm: MainThreadMarker) {
     servers(mtm);
+    changes_while_a_menu_shows(mtm);
     defaults(mtm);
 }
 
@@ -220,15 +224,15 @@ fn servers(mtm: MainThreadMarker) {
         ..row(7, "box", false)
     };
     let host = Rc::new(Window {
-        rows: vec![row(1, "dango", true), row(2, "tapa", false)],
-        sections: vec![Section {
+        rows: RefCell::new(vec![row(1, "dango", true), row(2, "tapa", false)]),
+        sections: RefCell::new(vec![Section {
             server: "me@box".into(),
             title: "box".into(),
             detail: None,
             why: None,
             takes_new: true,
             rows: vec![remote],
-        }],
+        }]),
         asked: RefCell::default(),
     });
     let shown = Shown::new(mtm, host.clone());
@@ -278,6 +282,44 @@ fn servers(mtm: MainThreadMarker) {
             Asked::AddServer,
         ]
     );
+}
+
+/// The list changes between the opening of a menu and the choice in it: the choice is about what was clicked.
+fn changes_while_a_menu_shows(mtm: MainThreadMarker) {
+    let section = |server: &str| Section {
+        server: server.into(),
+        title: server.into(),
+        detail: None,
+        why: None,
+        takes_new: true,
+        rows: Vec::new(),
+    };
+    let host = Rc::new(Window {
+        rows: RefCell::new(vec![row(1, "a", false), row(2, "b", false), row(3, "c", false)]),
+        sections: RefCell::new(vec![section("one"), section("two")]),
+        asked: RefCell::default(),
+    });
+    let shown = Shown::new(mtm, host.clone());
+    let choose = |menu: &NSMenu, title: &str| {
+        menu.performActionForItemAtIndex(menu.indexOfItemWithTitle(&NSString::from_str(title)));
+    };
+    let remove = t("Arbeitsbereich entfernen");
+    let of_b = shown.menu(2);
+    host.rows.borrow_mut().remove(0);
+    shown.panel.refresh();
+    choose(&of_b, remove);
+    assert_eq!(host.asked.take(), [Asked::Removed(2)], "not the one now in its row");
+    let of_two = shown.menu(4);
+    host.sections.borrow_mut().remove(0);
+    shown.panel.refresh();
+    choose(&of_two, t("Server entfernen"));
+    assert_eq!(host.asked.take(), [Asked::RemovedServer("two".into())]);
+
+    let of_c = shown.menu(2);
+    host.rows.borrow_mut().pop();
+    shown.panel.refresh();
+    choose(&of_c, remove);
+    assert!(host.asked.take().is_empty(), "a workspace gone meanwhile");
 }
 
 /// A host that keeps the defaults lists no headings and does nothing on the servers' items.

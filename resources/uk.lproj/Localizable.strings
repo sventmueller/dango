@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "Папку worktree буде видалено разом з усім, що чат у ній не закомітив. Цю дію не можна відмінити.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "Чат працює у власній гілці, у власній копії репозиторію. Ваша робоча копія залишається незмінною, доки ви не перенесете його зміни на панелі Git.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "Чат «{}» ще відкритий. Закрийте його вкладку, перш ніж його worktree зникне.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "Worktree перебуває не на своїй гілці «{}». Спершу перемкніться там на цю гілку.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "Робота з {} переходить у {}. Те, що чат не закомітив, програма спершу закомітить у його гілці. Конфлікти ви потім розвʼязуєте, як і під час будь-якого злиття.";
 "Ein Worktree braucht einen ersten Commit." = "Для worktree потрібен перший коміт.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "У worktree «{}» ще є нерозвʼязані конфлікти. Спершу розвʼяжіть їх там.";
 "Entfernen" = "Вилучити";
 "Entfernen …" = "Вилучити…";
 "In eigenem Worktree" = "В окремому worktree";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Відтоді ви самі змінили файли ({}). Відновіть на Mac, щоб зберегти їх або перезаписати.";
 "Erfolgreich" = "Успішно";
 "Fehlgeschlagene Jobs wiederholen" = "Повторити невдалі завдання";
-"Frühere Zeilen sind ausgelassen." = "Попередні рядки пропущено.";
+"Ein Teil der Zeilen ist ausgelassen." = "Частину рядків пропущено.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Для цієї гілки немає запусків CI.";
 "Für diesen Branch lief noch keine CI." = "Для цієї гілки CI ще не запускалася.";
 "Gelöscht" = "Видалено";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Промпти, які ще чекали на надсилання на цьому iPhone, більше не вдалося прочитати. Перевірте свої чати й за потреби надішліть їх ще раз.";
 "Kopplungen nicht lesbar" = "Не вдається прочитати пари";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Збережені пари було пошкоджено, і їх не вдалося прочитати. Із сервером, якого тут бракує, потрібно створити пару ще раз.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "На сервері більше немає вільного місця; зміни лишаються тут незбереженими.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Порт — це число від 1 до 65535. Якщо поле порожнє, діє порт ssh.";
+"Port ungültig" = "Недійсний порт";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Фрагмент не відкинуто, бо файл тим часом змінився.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Операція вже не виконується в попередньому вигляді; нічого не перервано.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "У команді бракує закривальних лапок.";
+"„{}“ ließ sich nicht anlegen: {}" = "Не вдалося створити «{}»: {}";

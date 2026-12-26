@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "ไฟล์นี้เป็นไฟล์ใหม่และว่างเปล่า";
 "Die gelöschte Datei war leer." = "ไฟล์ที่ลบไปนั้นว่างเปล่า";
 "Das Modell hat die Anfrage abgelehnt." = "โมเดลปฏิเสธคำขอ";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "ไม่ได้ละทิ้งส่วนที่เปลี่ยนแปลง เนื่องจากไฟล์มีการเปลี่ยนแปลงในระหว่างนี้";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "การดำเนินการไม่ได้อยู่ในสถานะเดิมแล้ว จึงไม่มีการยกเลิกใดๆ";

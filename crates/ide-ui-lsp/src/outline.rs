@@ -65,6 +65,9 @@ pub(crate) fn refresh(view: &dyn Editor, server: &Server, uri: &Uri) {
             let Some(view) = editor::find_editor(serial) else {
                 return;
             };
+            if view.document().revision() != revision {
+                return;
+            }
             let lines = ranges
                 .iter()
                 .filter_map(|r| Some((usize::try_from(r.start_line).ok()?, usize::try_from(r.end_line).ok()?)))

@@ -8,7 +8,6 @@ use std::time::Duration;
 
 use ide_agent_host::reach::{Link, Sleeper, Then, Unreached};
 use ide_session::{Command, Driver, Handle, Launch, LaunchError, PathKind, Reply, SessionId, SubscriberId};
-use ide_thread::ThreadId;
 
 use super::agents::on_server;
 use super::calls::{self, ASK};
@@ -18,6 +17,7 @@ use super::lane;
 use super::remote;
 use super::served::Served;
 use super::starts::{Started, agent_of, start_there, unclear_start};
+use super::tabbed::{open_refused, opened_by, start_keys};
 
 /// The registry of the AI tabs.
 pub(super) struct Routed {
@@ -201,20 +201,15 @@ impl ide_agent_host::reach::Sessions for Routed {
         let tab = (self.served.back)
             .with(|cx| cx.tab_start(thread.as_deref(), agent_of(&portable), &launch.folder))
             .flatten();
-        // An open asked again after its answer did not come goes under the same key, so the server opens one tab.
-        let local = thread.clone().map(crate::tabs::Local::Agent);
-        let opening = matches!(tab, Some(crate::tabs::TabStart::Open { .. }));
-        let key = (local.as_ref().filter(|_| opening))
-            .and_then(|local| (self.served.back).with(|cx| cx.open_key(local)))
-            .unwrap_or_else(|| format!("start-{}", ThreadId::new()));
-        let keys = (key, format!("feed-{}", ThreadId::new()));
+        let keys = start_keys(&self.served.back, thread.as_deref(), tab.as_ref());
         let job: lane::Job = match tab {
             Some(tab) => {
                 let back = self.served.back.clone();
                 let _ = back.with(|cx| cx.begin());
+                let opened = opened_by(thread.as_deref(), &tab);
                 let then = on_main(move |(started, entry): super::tabbed::Tabbed| {
                     back.with(|cx| {
-                        if let Some(local) = local.filter(|_| opening && open_refused(&started, entry.as_ref())) {
+                        if let Some(local) = opened.filter(|_| open_refused(&started, entry.as_ref())) {
                             cx.open_refused(&local);
                         }
                         cx.began(thread, entry.as_ref());
@@ -271,10 +266,4 @@ impl ide_agent_host::reach::Sessions for Routed {
             self.local.answered(session, request);
         }
     }
-}
-
-/// Whether the server refused an open without a tab, as one whose key named a tab closed since, so the next try opens
-/// under a new key.
-fn open_refused(started: &Started, entry: Option<&ide_wire::TabEntry>) -> bool {
-    entry.is_none() && matches!(started.0, calls::Start::Refused(_))
 }

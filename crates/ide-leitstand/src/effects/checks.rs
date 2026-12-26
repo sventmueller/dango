@@ -147,7 +147,7 @@ impl Leitstand {
         frozen: FrozenDir,
     ) {
         let desk = self.folders.desk(root, &order);
-        let id = order.clone();
+        let (folder, id) = (root.to_path_buf(), order.clone());
         self.bridge.on_git(
             root,
             move |why| InputKind::Scanned(id, run_id, Err(why.into())),
@@ -157,6 +157,7 @@ impl Leitstand {
                 }
                 let scan = main.and_then(|main| {
                     let rules = freeze::frozen_rules(frozen.as_path())?;
+                    let range = git::own_range(&main, &folder, &order, &range)?;
                     git::scan(&main, worktree.as_path(), &range, &rules)
                 });
                 InputKind::Scanned(order.clone(), run_id, scan.map_err(cause))

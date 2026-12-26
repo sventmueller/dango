@@ -115,6 +115,10 @@ impl ide_ui_settings::ServerHost for AppHost {
         self.context().server().failure()
     }
 
+    fn can_start_server(&self) -> bool {
+        server_link::can_start(&self.context())
+    }
+
     fn restart_server(&self) {
         server_link::restart(&self.context());
     }

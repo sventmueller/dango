@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "Ponovno pokrenuti poslužitelj {} na {}?";
 "{} Server auf {} nicht neu gestartet" = "Poslužitelj {} nije ponovno pokrenut na {}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Trenutačno ne može reći što se sve u njemu izvodi; ponovno pokretanje to prekida.";
+"Port ungültig" = "Neispravan priključak";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Priključak je broj od 1 do 65535. Ako je prazno, vrijedi onaj iz ssh-a.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Na poslužitelju više nema slobodnog prostora; promjene ostaju ovdje nespremljene.";

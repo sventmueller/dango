@@ -181,11 +181,9 @@ impl FolderCi {
             .lines()
             .map(str::to_owned)
             .collect::<Vec<_>>();
+        let truncated = lines.len() < all.len();
         ide_core::redact::redact_lines(&mut lines);
-        let tail = LogTail {
-            lines,
-            truncated: all.len() > max,
-        };
+        let tail = LogTail { lines, truncated };
         Ok((job, tail))
     }
 

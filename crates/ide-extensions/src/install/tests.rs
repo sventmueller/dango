@@ -287,3 +287,12 @@ fn a_repository_or_revision_that_is_not_there_says_what_git_said() {
         );
     }
 }
+
+#[test]
+fn a_long_licence_file_does_not_keep_a_package_out() {
+    let package = theme_package("dusk", "1.0.0");
+    fs::write(package.join("LICENSE"), "Apache License\n".repeat(30_000)).unwrap();
+    let root = scratch("extensions-install");
+    let store = store(&root, "app.one");
+    install_with(&store, &Canned::default(), &Source::Folder(package.to_path_buf())).unwrap();
+}

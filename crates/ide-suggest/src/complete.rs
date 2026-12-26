@@ -73,11 +73,14 @@ impl Completion {
     }
 }
 
-/// Backslashes before what the shell would split or expand.
+/// Backslashes before what the shell would split or expand; `~/` at the start stays the home folder.
 fn escape(word: &str) -> String {
     let mut out = String::with_capacity(word.len());
+    if word.starts_with('~') && !word.starts_with("~/") {
+        out.push('\\');
+    }
     for c in word.chars() {
-        if " '\"\\$`&|;<>()*?!#".contains(c) {
+        if " '\"\\$`&|;<>()[]{}*?!#".contains(c) {
             out.push('\\');
         }
         out.push(c);
@@ -499,5 +502,14 @@ mod tests {
         };
         assert_eq!(completion.apply("cd my", "my dir/"), "cd my\\ dir/");
         assert_eq!(completion.apply("ls x", "x.txt"), "ls x.txt ");
+    }
+
+    #[test]
+    fn brackets_and_braces_of_a_name_are_escaped() {
+        let completion = Completion::default();
+        assert_eq!(completion.apply("", "[slug]/"), "\\[slug\\]/");
+        assert_eq!(completion.apply("", "{a}.txt"), "\\{a\\}.txt ");
+        assert_eq!(completion.apply("", "~backup"), "\\~backup ");
+        assert_eq!(completion.apply("", "~/a~b"), "~/a~b ");
     }
 }

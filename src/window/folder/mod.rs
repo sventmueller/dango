@@ -255,6 +255,7 @@ impl Folder<'_> {
 
     pub(super) fn set_project(&self, project: Option<PathBuf>) {
         *self.state.project.borrow_mut() = project;
+        self.controller.workspace().stays();
         self.update_title();
         self.controller.sidebar().panels_follow_project();
         self.load_project();

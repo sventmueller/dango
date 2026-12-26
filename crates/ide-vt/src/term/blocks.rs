@@ -171,11 +171,7 @@ impl Shell<'_> {
         for line in input.0..output.max(input.0 + 1) {
             let row = grid.row_global(line)?;
             let from = if line == input.0 { input.1 } else { 0 };
-            for cell in row.cells.get(from..)? {
-                if !cell.flags.contains(CellFlags::WIDE_SPACER) {
-                    text.push(cell.c);
-                }
-            }
+            text.push_str(&row.text_in(from..row.cells.len()));
         }
         Some(text.trim().to_string())
     }

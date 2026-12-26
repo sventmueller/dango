@@ -29,6 +29,8 @@ pub(crate) struct Find {
 struct Known {
     pattern: String,
     options: Options,
+    /// The screen the matches are on.
+    screen: Screen,
     matches: Vec<Match>,
     current: Option<usize>,
 }
@@ -78,6 +80,15 @@ struct Screen {
     alternate: bool,
 }
 
+impl Screen {
+    fn of(own: &Own) -> Screen {
+        Screen {
+            resizes: own.resizes,
+            alternate: own.input_modes().alternate_screen,
+        }
+    }
+}
+
 /// How a step of a search ended.
 pub(crate) enum Step {
     /// More rows are left.
@@ -99,17 +110,14 @@ impl Search {
         {
             return Step::Stale;
         }
-        let screen = Screen {
-            resizes: own.resizes,
-            alternate: own.input_modes().alternate_screen,
-        };
+        let screen = Screen::of(own);
         let grid = own.terminal.grid();
         let mut scan = match self.scan.take() {
             Some((read, scan)) if read == screen => scan,
             _ => Scan::new(grid, MOST_MATCHES),
         };
         if scan.is_done() {
-            return own.found(scan.into_matches());
+            return own.found(screen, scan.into_matches());
         }
         scan.read(grid, STEP_ROWS);
         self.scan = Some((screen, scan));
@@ -158,6 +166,7 @@ impl Own {
         if let Some(known) = &self.find.known
             && known.pattern == pattern
             && known.options == options
+            && known.screen == Screen::of(self)
         {
             return Ok(Asked::Shown(self.show_match(step)));
         }
@@ -184,14 +193,15 @@ impl Own {
         }))
     }
 
-    /// The running search found `matches`: the first one shows, or the one the user went on to meanwhile.
-    fn found(&mut self, matches: Vec<Match>) -> Step {
+    /// The running search found `matches` on `screen`: the first one shows, or the one the user went on to meanwhile.
+    fn found(&mut self, screen: Screen, matches: Vec<Match>) -> Step {
         let Some(running) = self.find.running.take() else {
             return Step::Stale;
         };
         self.find.known = Some(Known {
             pattern: running.pattern,
             options: running.options,
+            screen,
             matches,
             current: None,
         });
@@ -239,11 +249,12 @@ impl Own {
         }
     }
 
-    /// The rows the search's matches start on.
+    /// The rows the search's matches start on, none while the other screen shows.
     pub(crate) fn search_lines(&self) -> Vec<u64> {
         self.find
             .known
             .as_ref()
+            .filter(|known| known.screen == Screen::of(self))
             .map(|known| known.matches.iter().map(|hit| hit.start.line).collect())
             .unwrap_or_default()
     }

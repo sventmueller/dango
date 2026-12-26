@@ -236,6 +236,18 @@ impl Control {
             .retain(|report| *report != Report::Held(super::Hold::Locked));
     }
 
+    /// Has the next round that finds the folder there empty tell so again.
+    pub(super) fn forget_empty(&mut self) {
+        self.reported
+            .retain(|report| *report != Report::Held(super::Hold::Empty));
+    }
+
+    /// Has the next round that would delete a mass of files ask again, even about as many.
+    pub(super) fn forget_deletions(&mut self) {
+        self.reported
+            .retain(|report| !matches!(report, Report::Held(super::Hold::Deletions(_))));
+    }
+
     /// Notes `report`; whether it is news, rather than what the last report of its kind said.
     pub(super) fn is_news(&mut self, report: &Report) -> bool {
         let kind = std::mem::discriminant(report);

@@ -70,6 +70,7 @@ impl Factory {
                 order: id.clone(),
                 markdown,
             });
+            self.advance(cx, id);
             return;
         }
         let role = order.spec_role();

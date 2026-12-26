@@ -119,7 +119,7 @@ impl CiPanel {
         let wait = self.state().apply(loaded, crate::model::problem);
         self.show();
         if let Some(app) = self.app() {
-            logs::refresh_for(&app, self.root(), &self.read().runs);
+            logs::refresh_for(&app, self.root(), self.read().client.as_ref(), &self.read().runs);
         }
         if again {
             self.refresh(false);

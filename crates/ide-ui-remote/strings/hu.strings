@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "Újraindítja a(z) {} szervert itt: {}?";
 "{} Server auf {} nicht neu gestartet" = "A(z) {} szerver nem indult újra itt: {}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "Most nem tudja megmondani, mi minden fut benne; az újraindítás leállítja.";
+"Port ungültig" = "Érvénytelen port";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "A port 1 és 65535 közötti szám. Ha üres, az ssh portja érvényes.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Nincs több szabad hely a szerveren; a módosítások itt mentetlenül maradnak.";

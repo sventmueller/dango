@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "Ο φάκελος του worktree θα διαγραφεί μαζί με ό,τι δεν έχει κάνει commit το νήμα σε αυτόν. Δεν είναι δυνατή η αναίρεση αυτής της ενέργειας.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "Το νήμα εργάζεται σε δικό του branch, σε δικό του αντίγραφο του αποθετηρίου. Το αντίγραφο εργασίας σας μένει ανέγγιχτο μέχρι να ενσωματώσετε τις αλλαγές του από το πλαίσιο Git.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "Το νήμα «{}» είναι ακόμη ανοιχτό. Κλείστε την καρτέλα του πριν αφαιρεθεί το worktree του.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "Το worktree δεν βρίσκεται στο branch του «{}». Αλλάξτε πρώτα εκεί σε αυτό το branch.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "Η εργασία του {} θα ενσωματωθεί στο {}. Ό,τι δεν έχει κάνει commit το νήμα, η εφαρμογή θα το κάνει πρώτα commit στο branch του. Τις διενέξεις θα τις επιλύσετε μετά, όπως σε κάθε συγχώνευση.";
 "Ein Worktree braucht einen ersten Commit." = "Ένα worktree χρειάζεται ένα πρώτο commit.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "Στο worktree «{}» υπάρχουν ακόμη ανοιχτές διενέξεις. Επιλύστε τις πρώτα εκεί.";
 "Entfernen" = "Αφαίρεση";
 "Entfernen …" = "Αφαίρεση…";
 "In eigenem Worktree" = "Σε δικό του worktree";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Έχετε αλλάξει μόνοι σας {} αρχεία από τότε. Κάντε επαναφορά στο Mac για να τα κρατήσετε ή να τα αντικαταστήσετε.";
 "Erfolgreich" = "Επιτυχία";
 "Fehlgeschlagene Jobs wiederholen" = "Επανάληψη αποτυχημένων job";
-"Frühere Zeilen sind ausgelassen." = "Οι προηγούμενες γραμμές παραλείπονται.";
+"Ein Teil der Zeilen ist ausgelassen." = "Ορισμένες γραμμές παραλείπονται.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Δεν υπάρχουν εκτελέσεις CI για αυτό το branch.";
 "Für diesen Branch lief noch keine CI." = "Δεν έχει εκτελεστεί ακόμη CI για αυτό το branch.";
 "Gelöscht" = "Διαγράφηκε";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Δεν ήταν πλέον δυνατή η ανάγνωση των prompt που περίμεναν να σταλούν σε αυτό το iPhone. Ελέγξτε τα νήματά σας και στείλτε τα ξανά αν χρειάζεται.";
 "Kopplungen nicht lesbar" = "Δεν είναι δυνατή η ανάγνωση των συζεύξεων";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Οι αποθηκευμένες συζεύξεις ήταν κατεστραμμένες και δεν ήταν δυνατή η ανάγνωσή τους. Για έναν διακομιστή που λείπει εδώ πρέπει να γίνει ξανά σύζευξη.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Δεν υπάρχει άλλος ελεύθερος χώρος στον διακομιστή· οι αλλαγές παραμένουν εδώ χωρίς αποθήκευση.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Η θύρα είναι αριθμός από 1 έως 65535. Αν μείνει κενή, ισχύει η θύρα του ssh.";
+"Port ungültig" = "Μη έγκυρη θύρα";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Το τμήμα δεν απορρίφθηκε, επειδή το αρχείο άλλαξε στο μεταξύ.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Η λειτουργία δεν εκτελείται πλέον όπως πριν· δεν ματαιώθηκε τίποτα.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Από την εντολή λείπει το κλείσιμο των εισαγωγικών.";
+"„{}“ ließ sich nicht anlegen: {}" = "Δεν ήταν δυνατή η δημιουργία του «{}»: {}";

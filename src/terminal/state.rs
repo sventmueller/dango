@@ -232,8 +232,13 @@ impl Terminals {
         }
     }
 
+    /// The shell of `view` runs `line`; after a command it did not name, the one before the next is unknown.
     pub(super) fn started(&self, view: u64, line: Option<String>) {
         if let Some(shell) = self.shells.borrow_mut().get_mut(&view) {
+            if line.is_none() {
+                shell.previous = None;
+                shell.previous_exit = None;
+            }
             shell.running = line;
         }
     }

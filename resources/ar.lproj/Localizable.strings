@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "سيتم حذف مجلد Worktree، مع كل ما لم تُنشئ له السلسلة Commit فيه. لا يمكن التراجع عن هذا الإجراء.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "تعمل السلسلة على فرع خاص بها في نسخة خاصة بها من المستودع. تبقى نسخة العمل الخاصة بك دون مساس إلى أن تضم تغييراتها في لوحة Git.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "السلسلة “{}” لا تزال مفتوحة. أغلق علامة تبويبها قبل أن يختفي Worktree الخاص بها.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "الـWorktree ليس على فرعه “{}”. انتقل هناك إلى هذا الفرع أولًا.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "ينتقل عمل {} إلى {}. ما لم تُنشئ له السلسلة Commit، يُنشئ له التطبيق Commit على فرعها أولًا. بعد ذلك تحل التعارضات كما في أي دمج.";
 "Ein Worktree braucht einen ersten Commit." = "يحتاج Worktree إلى Commit أول.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "لا تزال في الـWorktree “{}” تعارضات دون حل. حُلّها هناك أولًا.";
 "Entfernen" = "إزالة";
 "Entfernen …" = "إزالة…";
 "In eigenem Worktree" = "في Worktree خاص";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "غيّرت {} ملفات بنفسك منذ ذلك الحين. استعد الحالة على Mac لإبقائها أو الكتابة فوقها.";
 "Erfolgreich" = "نجح";
 "Fehlgeschlagene Jobs wiederholen" = "إعادة محاولة الوظائف الفاشلة";
-"Frühere Zeilen sind ausgelassen." = "تم إغفال الأسطر السابقة.";
+"Ein Teil der Zeilen ist ausgelassen." = "تم إغفال بعض الأسطر.";
 "Für diesen Branch gibt es keine CI-Läufe." = "لا توجد عمليات تشغيل CI لهذا الفرع.";
 "Für diesen Branch lief noch keine CI." = "لم يُشغَّل CI لهذا الفرع بعد.";
 "Gelöscht" = "محذوف";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "لم تعد قراءة الموجّهات التي كانت تنتظر الإرسال على هذا iPhone ممكنة. راجع سلاسلك وأرسلها مرة أخرى عند الحاجة.";
 "Kopplungen nicht lesbar" = "تعذّرت قراءة الاقترانات";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "كانت الاقترانات المحفوظة تالفة وتعذّرت قراءتها. يجب إقران أي خادم غير موجود هنا من جديد.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "لم تعد هناك مساحة تخزين متاحة على الخادم؛ تبقى التغييرات هنا غير محفوظة.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "المنفذ رقم من 1 إلى 65535. إذا تُرك فارغًا يُستخدم منفذ ssh.";
+"Port ungültig" = "منفذ غير صالح";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "لم يتم تجاهل المقطع لأن الملف تغيّر في هذه الأثناء.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "لم تعد العملية جارية كما كانت؛ لم يتم إلغاء أي شيء.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "ينقص الأمر علامة اقتباس الإغلاق.";
+"„{}“ ließ sich nicht anlegen: {}" = "تعذّر إنشاء “{}”: {}";

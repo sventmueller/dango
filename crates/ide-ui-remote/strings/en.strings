@@ -59,3 +59,6 @@
 "{} Server auf {} neu starten?" = "Restart {} Server on {}?";
 "{} Server auf {} nicht neu gestartet" = "{} Server Not Restarted on {}";
 "Was alles in ihm läuft, kann er gerade nicht sagen; ein Neustart beendet es." = "It cannot tell everything that runs in it right now; a restart ends it.";
+"Port ungültig" = "Invalid port";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "A port is a number from 1 to 65535. Left empty, the one ssh uses applies.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "The server has no free storage left; the changes stay unsaved here.";

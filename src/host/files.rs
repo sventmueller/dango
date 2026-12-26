@@ -102,7 +102,7 @@ impl ide_ui_files::DiskHost for FilesHost {
             root,
             from,
             to,
-            Box::new(move || std::fs::rename(&source, &target)),
+            Box::new(move || ide_core::atomic_write::rename_new(&source, &target)),
             done,
         );
     }

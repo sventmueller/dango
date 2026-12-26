@@ -15,7 +15,6 @@ use super::diff_view::{self, Row, Ui};
 use super::lines::cells::background;
 use super::lines::model::{Columns, Room};
 use super::lines::{LineTable, Lined, choice};
-use ide_ui_common::build;
 use ide_ui_common::constant;
 use ide_ui_common::registry::Handle;
 use ide_ui_common::source::TableRows;
@@ -87,17 +86,17 @@ define_class!(
     impl DiffTab {
         #[unsafe(method(ideDiffStageHunk:))]
         fn stage_hunk_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.hunk_action(HunkAction::Stage, build::place_of(sender)));
+            guarded((), || self.hunk_action(HunkAction::Stage, sender));
         }
 
         #[unsafe(method(ideDiffUnstageHunk:))]
         fn unstage_hunk_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.hunk_action(HunkAction::Unstage, build::place_of(sender)));
+            guarded((), || self.hunk_action(HunkAction::Unstage, sender));
         }
 
         #[unsafe(method(ideDiffDiscardHunk:))]
         fn discard_hunk_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.hunk_action(HunkAction::Discard, build::place_of(sender)));
+            guarded((), || self.hunk_action(HunkAction::Discard, sender));
         }
 
         #[unsafe(method(ideDiffOpenFile:))]

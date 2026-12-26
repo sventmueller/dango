@@ -70,6 +70,48 @@ pub(crate) fn run() {
     });
 }
 
+/// Two carets on one line of the numbered lines: ⌘⌫ takes the text before the later one, ⇧⇥ one level of the line.
+fn shared_line(view: &EditorTextView) {
+    edit::set_carets(view, vec![2..2, 4..4]);
+    command(view, sel!(deleteToBeginningOfLine:));
+    let deleted = text(view);
+    let undone = undo_redo(view);
+    check(
+        "⌘⌫ at two carets of a line leaves what is behind the later one",
+        deleted == "ha\n2beta\n3gamma\n" && undone == "1alpha\n2beta\n3gamma\n",
+        format!("{deleted:?} {undone:?}"),
+    );
+    // SAFETY: The editor answers undo:, which returns nothing, with an optional sender.
+    let () = unsafe { objc2::msg_send![view, undo: Option::<&objc2::runtime::AnyObject>::None] };
+    helpers::next_turn(shared_line_outdented);
+}
+
+fn shared_line_outdented() {
+    let Some(view) = open("lines.txt") else {
+        return give_up(SCENARIO, "lines.txt opens");
+    };
+    let view = &*view;
+    edit::set_carets(view, vec![0..0, 7..7, 13..13]);
+    edit::paste_text(view, "        ");
+    edit::set_carets(view, vec![9..9, 11..11]);
+    command(view, sel!(insertBacktab:));
+    let (outdented, carets) = (text(view), edit::carets(view));
+    check(
+        "⇧⇥ at two carets of a line takes one level from it",
+        outdented == "    1alpha\n        2beta\n        3gamma\n" && carets == [5..5, 7..7],
+        format!("{outdented:?} {carets:?}"),
+    );
+    helpers::next_turn(|| {
+        if let Some(view) = open("lines.txt") {
+            for _ in 0..2 {
+                // SAFETY: As above.
+                let () = unsafe { objc2::msg_send![&*view, undo: Option::<&objc2::runtime::AnyObject>::None] };
+            }
+        }
+        helpers::next_turn(indent_and_paste);
+    });
+}
+
 fn carets_type_and_delete() {
     let Some(view) = open("lines.txt") else {
         return give_up(SCENARIO, "the file opens");
@@ -123,7 +165,7 @@ fn carets_type_and_delete() {
         edit::carets(&view).len() == 1,
         format!("{:?}", edit::carets(&view)),
     );
-    helpers::next_turn(indent_and_paste);
+    shared_line(&view);
 }
 
 fn indent_and_paste() {

@@ -78,6 +78,8 @@ impl GitPanel {
         let ui = Rc::new(build(self.mtm(), self));
         self.composer().restore(&ui);
         *self.ivars().ui.borrow_mut() = Some(ui.clone());
+        #[cfg(feature = "messages")]
+        self.writer().views_built(self);
         if let Some(unused) = style().keeps_views {
             let handle = self.handle();
             let away = move || handle.with(GitPanel::drop_ui);

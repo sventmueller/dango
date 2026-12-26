@@ -60,11 +60,15 @@ pub fn rename(view: &dyn Editor) {
         return;
     };
     let serial = view.lsp().borrow().serial;
+    let revision = view.document().revision();
     let started = server.prepare_rename(&uri, position, move |answer| {
         main_soon(move || {
             let Some(view) = editor::find_editor(serial) else {
                 return;
             };
+            if view.document().revision() != revision {
+                return changed_meanwhile(&*view);
+            }
             let current = match answer {
                 Ok(Some(PrepareRenameResponse::RangeWithPlaceholder { placeholder, .. })) => placeholder,
                 Ok(Some(PrepareRenameResponse::Range(range))) => {
@@ -97,6 +101,7 @@ fn ask_name(view: &dyn Editor, index: usize, current: &str) {
         NSSize::new(scaled(280.0), scaled(24.0)),
     ));
     let serial = view.lsp().borrow().serial;
+    let revision = view.document().revision();
     Alert::new(mtm, &tf("„{}“ umbenennen", &[current]))
         .informative(t("Der neue Name gilt in allen Dateien des Ordners."))
         .button(t("Umbenennen"), Role::Plain)
@@ -109,9 +114,22 @@ fn ask_name(view: &dyn Editor, index: usize, current: &str) {
                 && !name.trim().is_empty()
                 && let Some(view) = editor::find_editor(serial)
             {
-                rename_to(&*view, index, name.trim());
+                if view.document().revision() == revision {
+                    rename_to(&*view, index, name.trim());
+                } else {
+                    changed_meanwhile(&*view);
+                }
             }
         });
+}
+
+/// Says that the text changed since the renaming began, so that another symbol may stand where it was asked for.
+fn changed_meanwhile(view: &dyn Editor) {
+    warn(
+        view.mtm(),
+        t("Umbenennen fehlgeschlagen"),
+        t("Die Datei hat sich inzwischen geändert"),
+    );
 }
 
 /// Renames the symbol at UTF-16 offset `index` to `name` in every file the server names.

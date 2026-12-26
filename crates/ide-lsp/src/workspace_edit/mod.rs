@@ -373,7 +373,7 @@ fn check(folder: &Path, steps: Vec<Step>, editors: &impl Editors) -> Result<Vec<
                 if !plan.exists(&from) {
                     return Err(missing(&from, index));
                 }
-                if plan.exists(&to) && !overwrite {
+                if plan.exists(&to) && !overwrite && !plan.only_respells(&from, &to) {
                     if ignore {
                         continue;
                     }

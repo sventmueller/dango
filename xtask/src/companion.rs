@@ -12,9 +12,11 @@ use crate::*;
 
 mod device;
 mod entry;
+mod source;
 mod testflight;
 mod widget;
 
+pub(crate) use source::{RELEASED, holds};
 pub(crate) use testflight::api_key;
 
 const PACKAGE: &str = "ide-companion-ios";

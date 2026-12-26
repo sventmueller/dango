@@ -142,7 +142,7 @@ impl TasksController {
             clippy::cast_sign_loss,
             reason = "a positive time in ms"
         )]
-        let now = crate::clock::local() as u64;
+        let now = crate::clock::now() as u64;
         let at = usize::try_from(path.section())
             .ok()
             .zip(usize::try_from(path.row()).ok());

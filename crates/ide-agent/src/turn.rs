@@ -18,7 +18,7 @@ use crate::chat::{Cancel, Delta, ErrorKind, ProviderError, Reply, Request, Stop}
 use crate::conversation::{Block, Message, Role};
 use crate::notes::{Note, ToolNote};
 use crate::policy::{Action, Grant, Rule, Verdict, Widen};
-use crate::state::{Shared, State, Waiting, count, notice, put_notice, usage};
+use crate::state::{Served, Shared, State, Waiting, count, notice, put_notice, usage};
 use crate::tools::{self, Context, Outcome};
 
 /// Tries of one request before a passing failure counts.
@@ -98,8 +98,8 @@ pub(crate) fn run(shared: &Shared, cancel: &Cancel) {
 /// Whether the turn goes on after a reply that stopped for `stop`, telling the user why when it does not.
 fn go_on(shared: &Shared, stop: &Stop, no_calls: bool) -> bool {
     match stop {
-        Stop::ToolUse | Stop::Other(_) if !no_calls => true,
-        Stop::MaxTokens if !no_calls => true,
+        // Some servers end a reply that calls tools as any other; a call left unanswered makes the next request invalid.
+        Stop::EndTurn | Stop::ToolUse | Stop::MaxTokens | Stop::Other(_) if !no_calls => true,
         Stop::EndTurn | Stop::ToolUse | Stop::Other(_) => false,
         Stop::Cancelled => {
             notice(shared, Notice::Interrupted);
@@ -138,6 +138,8 @@ struct Streamed {
     message: Option<String>,
     thought: Option<String>,
     tools: Vec<Announced>,
+    /// What the request was made to, for its price.
+    served: Option<Served>,
 }
 
 /// A tool call the model has begun.
@@ -183,6 +185,10 @@ fn request(shared: &Shared, cancel: &Cancel) -> Option<Reply> {
                 attempt = 0;
                 continue;
             }
+            if cancel.is_cancelled() {
+                notice(shared, Notice::Interrupted);
+                return None;
+            }
             streamed = Streamed::default();
         }
         if error.is_retryable() && attempt < ATTEMPTS && !cancel.is_cancelled() {
@@ -219,6 +225,7 @@ fn wait_to_retry(shared: &Shared, cancel: &Cancel, error: &ProviderError, attemp
 
 /// Ends the streaming of what arrived and tells the user why the turn stops.
 fn fail(shared: &Shared, streamed: Streamed, error: &ProviderError) {
+    let calls = streamed.tools.into_iter().map(|call| Update::Remove { key: call.id });
     let finished = [streamed.message, streamed.thought]
         .into_iter()
         .flatten()
@@ -227,6 +234,7 @@ fn fail(shared: &Shared, streamed: Streamed, error: &ProviderError) {
             text: None,
             at: SystemTime::now(),
         })
+        .chain(calls)
         .collect();
     shared.apply(finished);
     let kind = match error.kind {
@@ -257,6 +265,7 @@ fn sleep(delay: Duration, cancel: &Cancel) -> bool {
 fn stream_once(shared: &Shared, cancel: &Cancel, streamed: &mut Streamed) -> Result<Reply, ProviderError> {
     let (provider, model, effort, policy, messages) = {
         let state = shared.lock();
+        streamed.served = Some(Served::by(&state));
         (
             state.provider.clone(),
             state.model.clone(),
@@ -331,6 +340,7 @@ fn on_delta(shared: &Shared, streamed: &mut Streamed, delta: Delta) {
             Delta::ToolInput { .. } => {}
             Delta::Fallback { from, to } => {
                 updates.extend(streamed.tools.drain(..).map(|call| Update::Remove { key: call.id }));
+                streamed.served = Some(Served::fallback(&to));
                 updates.push(put(
                     &state.next_key("n"),
                     EntryKind::Notice(Notice::Info {
@@ -356,11 +366,13 @@ fn finish(shared: &Shared, mut streamed: Streamed, reply: &mut Reply) {
         updates.extend(streamed.thought.map(|key| ended(key, None)));
         name_calls(state, &mut streamed.tools, &mut reply.message);
         updates.extend(streamed.tools.into_iter().map(|call| Update::Remove { key: call.id }));
-        count(state, &shared.prices, &reply.usage);
-        let used = reply.usage.prompt() + reply.usage.output;
-        state.context_used = Some(used);
+        let served = streamed.served.unwrap_or_else(|| Served::by(state));
+        count(state, &shared.prices, &served, &reply.usage);
+        // Some servers report no tokens, and a cancelled reply may end before its counts.
+        let reported = |tokens: u64| (tokens > 0).then_some(tokens);
+        state.context_used = reported(reply.usage.prompt() + reply.usage.output);
         let mut patch = usage(state);
-        patch.context_used = Some(used);
+        patch.context_used = state.context_used;
         updates.push(Update::Usage(patch));
         if let Some(compacted) = state.compacted.take() {
             updates.push(put_notice(
@@ -368,7 +380,7 @@ fn finish(shared: &Shared, mut streamed: Streamed, reply: &mut Reply) {
                 Notice::Compaction {
                     manual: compacted.manual,
                     tokens_before: compacted.tokens_before,
-                    tokens_after: Some(reply.usage.prompt()),
+                    tokens_after: reported(reply.usage.prompt()),
                 },
             ));
         }

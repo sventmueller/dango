@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "Tiedosto on uusi ja tyhjä.";
 "Die gelöschte Datei war leer." = "Poistettu tiedosto oli tyhjä.";
 "Das Modell hat die Anfrage abgelehnt." = "Malli hylkäsi pyynnön.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Lohkoa ei hylätty, koska tiedosto on muuttunut sillä välin.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Toiminto ei ole enää käynnissä entisellään; mitään ei keskeytetty.";

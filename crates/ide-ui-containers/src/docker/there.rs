@@ -9,7 +9,7 @@ use ide_process::complete;
 use ide_process::{Ending, Kind, ProcessId, Supervisor};
 use ide_ui_remote::{Mirror, Start};
 
-use super::DockerError;
+use super::{DockerError, Purpose};
 
 /// Where `docker` runs: on this Mac with the login shell's environment, or on a remote workspace's server.
 pub(crate) enum Place {
@@ -35,10 +35,10 @@ impl Place {
     }
 
     /// Runs `args` to its end on the calling thread: its output, or what went wrong.
-    pub(crate) fn run(&self, args: &ide_docker::Command) -> Result<String, DockerError> {
+    pub(crate) fn run(&self, args: &ide_docker::Command, purpose: Purpose) -> Result<String, DockerError> {
         match self {
-            Place::Here(env) => super::run(args, env),
-            Place::There { mirror, root, path } => run_there(mirror, &start(mirror, root, path, args), args),
+            Place::Here(env) => super::run(args, env, purpose),
+            Place::There { mirror, root, path } => run_there(mirror, &start(mirror, root, path, args), args, purpose),
         }
     }
 
@@ -87,7 +87,12 @@ fn label(args: &ide_docker::Command) -> String {
     format!("docker {}", args.args.get(2).cloned().unwrap_or_default())
 }
 
-fn run_there(mirror: &Mirror, start: &Start, args: &ide_docker::Command) -> Result<String, DockerError> {
+fn run_there(
+    mirror: &Mirror,
+    start: &Start,
+    args: &ide_docker::Command,
+    purpose: Purpose,
+) -> Result<String, DockerError> {
     let started = mirror
         .start_there(start, Kind::Tool, &label(args))
         .map_err(DockerError::Start)?;
@@ -95,7 +100,7 @@ fn run_there(mirror: &Mirror, start: &Start, args: &ide_docker::Command) -> Resu
     let input = started.stdin;
     let complete = complete::Run {
         supervisor: Supervisor::global(),
-        limits: super::limits(),
+        limits: super::limits(purpose),
         cancel: None,
     };
     let served = complete.serve(
@@ -276,10 +281,13 @@ mod tests {
         assert!(docker_there.has_docker());
         let compose = bench.root.join("compose.yaml");
         let out = docker_there
-            .run(&docker(
-                &["--context", "default", "compose", "-f", &compose.to_string_lossy()],
-                None,
-            ))
+            .run(
+                &docker(
+                    &["--context", "default", "compose", "-f", &compose.to_string_lossy()],
+                    None,
+                ),
+                Purpose::Action,
+            )
             .unwrap();
         assert_eq!(
             out,
@@ -290,12 +298,12 @@ mod tests {
             )
         );
         assert!(matches!(
-            docker_there.run(&docker(&["--context", "default", "fail"], None)),
+            docker_there.run(&docker(&["--context", "default", "fail"], None), Purpose::Read),
             Err(DockerError::Failed(said)) if said == "no such context"
         ));
         let without = place(&bench, Some("/usr/bin:/bin".into()));
         assert!(matches!(
-            without.run(&docker(&["--context", "default", "ps"], None)),
+            without.run(&docker(&["--context", "default", "ps"], None), Purpose::Read),
             Err(DockerError::Missing)
         ));
     }
@@ -330,7 +338,7 @@ mod tests {
         bench.synced();
         let docker_there = place(&bench, None);
         assert!(matches!(
-            docker_there.run(&docker(&["--context", "default", "ps"], None)),
+            docker_there.run(&docker(&["--context", "default", "ps"], None), Purpose::Read),
             Err(DockerError::Start(error)) if error.kind() == std::io::ErrorKind::PermissionDenied
         ));
         assert!(matches!(
@@ -344,7 +352,7 @@ mod tests {
         let here = Place::Here(vec![("PATH".into(), "/nonexistent".into())]);
         assert!(!here.has_docker());
         assert!(matches!(
-            here.run(&docker(&["--context", "default", "ps"], None)),
+            here.run(&docker(&["--context", "default", "ps"], None), Purpose::Read),
             Err(DockerError::Missing)
         ));
         assert!(matches!(

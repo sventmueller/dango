@@ -61,6 +61,9 @@ pub enum WindowEvent {
         root: PathBuf,
         path: Option<PathBuf>,
     },
+    /// Asks whether an editor of the client shows the file at `path`, a resolved path, with changes not saved yet. A
+    /// client that does not know the question gives no answer.
+    Unsaved { path: PathBuf },
 }
 
 #[cfg(test)]
@@ -91,6 +94,11 @@ mod tests {
         assert_eq!(
             json(&asked),
             r#"{"method":"diagnostics","params":{"folder":"/w","path":null}}"#
+        );
+        let path = "/w/a.rs".into();
+        assert_eq!(
+            json(&WindowEvent::Unsaved { path }),
+            r#"{"method":"unsaved","params":{"path":"/w/a.rs"}}"#
         );
     }
 }

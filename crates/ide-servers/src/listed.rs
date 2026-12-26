@@ -160,9 +160,23 @@ impl<R: Resolve> Lists<R> {
         self.live.set(false);
     }
 
-    /// The server gave `list`, which takes the place of the one before.
-    pub fn take(&self, list: WorkspaceList) -> Taken {
+    /// The server gave `list`, which takes the place of the one before unless a newer one overtook it.
+    pub fn take(&self, mut list: WorkspaceList) -> Taken {
         let first = self.first_read.replace(false);
+        if !first && list.revision < self.revision() {
+            return Taken {
+                first,
+                gone: Vec::new(),
+                lost: false,
+            };
+        }
+        if !first && list.revision == self.revision() {
+            // What the list lacks at the revision known already was noted since it was read.
+            let noted: Vec<WorkspaceEntry> = (self.entries().into_iter())
+                .filter(|entry| !list.workspaces.iter().any(|listed| listed.id == entry.id))
+                .collect();
+            list.workspaces.extend(noted);
+        }
         let gone = self.replace(list);
         let lost = first && !gone.is_empty() && self.known.borrow().workspaces.is_empty();
         Taken { first, gone, lost }

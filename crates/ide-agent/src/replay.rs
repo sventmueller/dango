@@ -63,7 +63,7 @@ pub(crate) fn updates(messages: &[Message], workspace: &Workspace, wording: &dyn
                 }
                 (Role::User, Block::Text { text, .. }) => EntryKind::UserMessage(UserMessage {
                     text: typed(text).to_string(),
-                    attachments: images(&message.content),
+                    attachments: images(&message.content[m + 1..]),
                     message_id: None,
                     actor: None,
                 }),
@@ -99,11 +99,13 @@ pub(crate) fn updates(messages: &[Message], workspace: &Workspace, wording: &dyn
     updates
 }
 
-/// The images of a user message, to show with it again.
+/// The images that follow a text of a user message in `content`, up to the next text, to show with it again; messages
+/// sent before an answer came are stored as one.
 fn images(content: &[Block]) -> Vec<ide_thread::Attachment> {
     use base64::Engine;
     content
         .iter()
+        .take_while(|block| !matches!(block, Block::Text { .. }))
         .filter_map(|block| match block {
             Block::Image { media_type, data } => match base64::engine::general_purpose::STANDARD.decode(data) {
                 Ok(data) => Some(ide_thread::Attachment::Image {
@@ -121,11 +123,15 @@ fn images(content: &[Block]) -> Vec<ide_thread::Attachment> {
         .collect()
 }
 
-/// What the user typed, without the files and selections the app attached after it.
+/// What the user typed, without the files, selections and external texts the app attached after it.
 fn typed(text: &str) -> &str {
+    let external = text
+        .find(&format!(". {}\n<external>\n", ide_thread::EXTERNAL_NOTICE))
+        .and_then(|notice| text[..notice].rfind("\n\nThe following is "));
     ["\n\n<file path=", "\n\n<selection path="]
         .iter()
         .filter_map(|mark| text.find(mark))
+        .chain(external)
         .min()
         .map_or(text, |end| &text[..end])
 }
@@ -267,5 +273,46 @@ mod tests {
     fn attachments_are_left_out_of_the_shown_message() {
         assert_eq!(typed("Fix it\n\n<file path=\"a.rs\">\nx\n</file>"), "Fix it");
         assert_eq!(typed("plain"), "plain");
+        let outside = ide_thread::external_text("a web page", "The following is a list.");
+        assert_eq!(typed(&format!("Read it\n\n{outside}")), "Read it");
+        assert_eq!(typed("a\n\nThe following is mine."), "a\n\nThe following is mine.");
+    }
+
+    #[test]
+    fn each_image_of_messages_stored_as_one_is_shown_once_with_its_own_text() {
+        let dir = ide_core::testing::scratch("agent-replay-images");
+        let workspace = Workspace::new(
+            dir.path(),
+            Vec::new(),
+            ide_process::Supervisor::new(),
+            crate::Http::new(),
+        )
+        .unwrap();
+        let image = |data: &str| Block::Image {
+            media_type: "image/png".into(),
+            data: data.into(),
+        };
+        let message = Message {
+            role: Role::User,
+            content: vec![
+                Block::text("first"),
+                image("AAAA"),
+                Block::text("second"),
+                Block::text("third"),
+                image("BBBB"),
+                image("CCCC"),
+            ],
+        };
+        let shown: Vec<(String, usize)> = updates(&[message], &workspace, &crate::Plain)
+            .into_iter()
+            .filter_map(|update| match update {
+                Update::Put {
+                    entry: EntryKind::UserMessage(message),
+                    ..
+                } => Some((message.text, message.attachments.len())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(shown, [("first".into(), 1), ("second".into(), 0), ("third".into(), 2)]);
     }
 }

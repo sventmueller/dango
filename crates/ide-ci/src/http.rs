@@ -198,17 +198,18 @@ pub(crate) fn checked(response: Response, host: &str, what: &str) -> Result<Resp
     let remaining = response
         .header("x-ratelimit-remaining")
         .or(response.header("ratelimit-remaining"));
-    let limited = status == 429 || (status == 403 && remaining == Some("0"));
+    let after = response
+        .header("retry-after")
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .map(|seconds| now() + seconds);
+    // GitHub's secondary limits answer 403 with `retry-after` while the hourly quota has requests left.
+    let limited = status == 429 || (status == 403 && (remaining == Some("0") || after.is_some()));
     if limited {
         let reset = response
             .header("x-ratelimit-reset")
             .or(response.header("ratelimit-reset"))
             .and_then(|v| v.trim().parse().ok());
-        let after = response
-            .header("retry-after")
-            .and_then(|v| v.trim().parse::<i64>().ok())
-            .map(|seconds| now() + seconds);
-        return Err(Error::RateLimited { until: reset.or(after) });
+        return Err(Error::RateLimited { until: after.or(reset) });
     }
     if status == 403
         && let Some(scope) = missing_scope(&response)
@@ -446,5 +447,21 @@ mod tests {
         );
         assert_eq!(next_page(&page).as_deref(), Some("https://api.github.com/x?page=3"));
         assert_eq!(next_page(&response(200, &[], "")), None);
+    }
+
+    #[test]
+    fn a_wait_the_service_asks_for_is_a_rate_limit_and_goes_before_the_quotas_reset() {
+        let headers = [
+            ("retry-after", "30"),
+            ("x-ratelimit-remaining", "4000"),
+            ("x-ratelimit-reset", "99999999999"),
+        ];
+        for status in [403, 429] {
+            let limited = checked(response(status, &headers, ""), "h", "x");
+            assert!(
+                matches!(limited, Err(Error::RateLimited { until: Some(until) }) if until < 99_999_999_999),
+                "{status}: {limited:?}"
+            );
+        }
     }
 }

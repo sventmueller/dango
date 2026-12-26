@@ -110,6 +110,11 @@ pub(crate) fn parse(text: &str) -> Event {
     }
 }
 
+/// The frame at which samples scheduled now start: the player's clock runs on while it has nothing to play.
+pub(crate) fn begins(scheduled: u64, played: u64, pending: bool) -> u64 {
+    if pending { scheduled } else { scheduled.max(played) }
+}
+
 fn samples(delta: &str) -> Vec<i16> {
     // A piece that does not decode is a gap in the sound, which the user hears.
     let bytes = STANDARD.decode(delta).unwrap_or_default();

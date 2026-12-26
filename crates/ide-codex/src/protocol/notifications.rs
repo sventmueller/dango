@@ -103,6 +103,8 @@ impl From<Value> for TurnItem {
 /// A thread as `thread/resume` answers with it.
 #[derive(Debug, Default, Deserialize)]
 pub(crate) struct ThreadHistory {
+    #[serde(default, deserialize_with = "object")]
+    pub(crate) status: ThreadStatus,
     #[serde(default, deserialize_with = "lenient")]
     pub(crate) turns: List<Turn>,
     #[serde(default, deserialize_with = "lenient")]
@@ -351,6 +353,13 @@ pub(crate) struct StatusNotification {
 pub(crate) struct ThreadStatus {
     #[serde(default, rename = "type", deserialize_with = "lenient")]
     pub(crate) kind: Option<String>,
+}
+
+impl ThreadStatus {
+    /// Whether a turn runs in the thread, perhaps one of another client of the server.
+    pub(crate) fn is_active(&self) -> bool {
+        self.kind.as_deref() == Some("active")
+    }
 }
 
 /// A PTY process `thread/backgroundTerminals/list` names.

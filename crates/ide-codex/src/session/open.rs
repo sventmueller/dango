@@ -146,7 +146,12 @@ fn is_unsaved(error: &SessionError) -> bool {
 
 /// The thread's head as the opened thread sets it.
 fn header(mapper: &mut Mapper, caps: &crate::Capabilities, id: &str) -> Vec<Update> {
-    let mut updates = mapper.settle(SystemTime::now());
+    let runs = mapper.turn().is_some();
+    let mut updates = if runs {
+        Vec::new()
+    } else {
+        mapper.settle(SystemTime::now())
+    };
     updates.push(Update::Session(id.to_string()));
     if let Some(model) = &caps.model {
         updates.push(Update::Model(model.clone()));
@@ -155,6 +160,6 @@ fn header(mapper: &mut Mapper, caps: &crate::Capabilities, id: &str) -> Vec<Upda
     if let Some(mode) = caps.mode() {
         updates.push(Update::Mode(mode.to_string()));
     }
-    updates.push(Update::Status(Status::Idle));
+    updates.push(Update::Status(if runs { Status::Running } else { Status::Idle }));
     updates
 }

@@ -46,11 +46,12 @@ impl Tail {
         self.dropped
     }
 
-    /// The kept output as text; after a drop it starts at the next full line.
+    /// The kept output as text; after a drop it starts at the next full line, or in the middle of the only one.
     pub fn text(&self) -> String {
         let bytes: Vec<u8> = self.bytes.iter().copied().collect();
         let start = if self.dropped > 0 {
-            bytes.iter().position(|&b| b == b'\n').map_or(0, |i| i + 1)
+            let next = bytes.iter().position(|&b| b == b'\n').map_or(0, |i| i + 1);
+            if next < bytes.len() { next } else { 0 }
         } else {
             0
         };
@@ -138,5 +139,12 @@ mod tests {
         let start = Instant::now();
         assert!(!Collecting::wait_all([&collecting], Duration::from_millis(50)));
         assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_last_line_longer_than_the_limit_keeps_its_end() {
+        let mut tail = Tail::new(10);
+        tail.push(b"0123456789abc\n");
+        assert_eq!(tail.text(), "456789abc\n");
     }
 }

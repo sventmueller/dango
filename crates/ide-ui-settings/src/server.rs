@@ -1,5 +1,5 @@
 //! The Server page of the settings (E295): how the app's server runs, whether it starts when the user logs in, and
-//! the buttons that show its log, restart it and quit it.
+//! the buttons that show its log, start or restart it and quit it.
 
 use std::cell::{Cell, OnceCell};
 
@@ -128,7 +128,10 @@ impl ServerSettings {
             views.offline.setStringValue(&ns(&offline));
         }
         form::show(&views.offline, !connected);
-        views.restart.setEnabled(connected);
+        let starts = host.can_start_server();
+        let title = if starts { t("Starten") } else { t("Neu starten") };
+        views.restart.setTitle(&ns(title));
+        views.restart.setEnabled(connected || starts);
         views.quit.setEnabled(connected);
         self.show_login();
         self.ask_login();

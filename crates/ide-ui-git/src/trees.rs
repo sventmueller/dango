@@ -322,7 +322,7 @@ fn checked(panel: &GitPanel, tree: ThreadTree, step: Step) {
         return;
     }
     let handle = panel.handle();
-    let scanned = tree.clone();
+    let (scanned, title) = (tree.clone(), tree.title.clone());
     work::long(
         move || {
             let git = work::git().ok_or(ide_git::Error::GitMissing)?;
@@ -348,6 +348,11 @@ fn checked(panel: &GitPanel, tree: ThreadTree, step: Step) {
                         sheets::secrets(&window, &findings, action, go_on);
                     }
                     (Some(Ok(SecretScan::Found(_))), None) => {}
+                    // These are the worktree's, so they are no conflicts this panel lists and sees resolved.
+                    (Some(Err(ide_git::Error::Conflicts { .. })), _) => panel.set_problem(Some(Problem::plain(tf(
+                        "Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort.",
+                        &[&title],
+                    )))),
                     (Some(Err(error)), _) => panel.report(&error),
                     (None, _) => panel.set_problem(Some(Problem::plain(t("Git ist unerwartet abgebrochen.")))),
                 }

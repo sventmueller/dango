@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Połącz serwer w przeglądarce, a następnie kliknij tutaj „Połącz ponownie”.";
 "Weitere anzeigen ({})" = "Pokaż więcej ({})";
 "„{}“ liegt in der Zwischenablage." = "„{}” jest w schowku.";
+"„{}“ ließ sich nicht anlegen: {}" = "Nie udało się utworzyć „{}”: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "W poleceniu brakuje cudzysłowu zamykającego.";

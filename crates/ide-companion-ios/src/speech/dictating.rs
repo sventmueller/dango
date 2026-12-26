@@ -1,6 +1,7 @@
 //! The dictation into a thread's input field (E247) as far as it needs no iPhone: which thread it belongs to, how far
 //! it is, what a tap on its button and on the send button make of it, and what becomes of its text.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 /// A shorter press is a slip, not a dictation.
@@ -23,12 +24,25 @@ pub(crate) enum Stage {
     Thinking,
 }
 
+/// What a dictation recorded.
+pub(crate) type Heard = Arc<Vec<i16>>;
+
+/// A dictation that brought no text.
+struct Failure {
+    session: String,
+    why: String,
+    /// The recording for another try, where there is one.
+    heard: Option<Heard>,
+}
+
 /// A dictation from the first tap on a thread's button until its text arrives, recorded by `R`.
 struct Dictation<R> {
     session: String,
     key: String,
     stage: Stage,
     recording: Option<R>,
+    /// The samples being transcribed.
+    heard: Option<Heard>,
     /// The text goes out as soon as it arrives.
     send: bool,
 }
@@ -62,7 +76,11 @@ pub(crate) enum Tapped {
     /// Nothing: the text is on its way, or another thread dictates.
     Ignored,
     /// The user reads why the thread's last dictation failed.
-    Explain(String),
+    Explain {
+        why: String,
+        /// Whether its recording can be tried again.
+        again: bool,
+    },
     Begin,
 }
 
@@ -96,18 +114,17 @@ pub(crate) enum Standing {
     Failed,
 }
 
-/// The one dictation of the app and the last one that failed, recorded by `R`.
+/// The one dictation of the app and the last failed one of each thread, recorded by `R`.
 pub(crate) struct Dictations<R> {
     running: Option<Dictation<R>>,
-    /// The thread whose last dictation failed, and why.
-    failed: Option<(String, String)>,
+    failed: Vec<Failure>,
 }
 
 impl<R> Default for Dictations<R> {
     fn default() -> Self {
         Dictations {
             running: None,
-            failed: None,
+            failed: Vec::new(),
         }
     }
 }
@@ -121,13 +138,15 @@ impl<R> Dictations<R> {
         if let Some(running) = self.running.as_ref().filter(|d| d.session == session) {
             return Standing::Runs(running.stage);
         }
-        match &self.failed {
-            Some((failed, _)) if failed == session => Standing::Failed,
-            _ => Standing::Rest,
+        if self.failed.iter().any(|failure| failure.session == session) {
+            Standing::Failed
+        } else {
+            Standing::Rest
         }
     }
 
-    /// The button of thread `session` was tapped; a failure is explained once.
+    /// The button of thread `session` was tapped; a failure without a recording is explained once, one
+    /// with a recording until it is tried again or dropped.
     pub(crate) fn tapped(&mut self, session: &str) -> Tapped {
         if let Some(running) = &self.running {
             return match running.stage {
@@ -136,10 +155,39 @@ impl<R> Dictations<R> {
                 _ => Tapped::Ignored,
             };
         }
-        match self.failed.take_if(|(failed, _)| failed == session) {
-            Some((_, why)) => Tapped::Explain(why),
-            None => Tapped::Begin,
+        let Some(failure) = self.failed.iter().find(|failure| failure.session == session) else {
+            return Tapped::Begin;
+        };
+        let (why, again) = (failure.why.clone(), failure.heard.is_some());
+        if !again {
+            self.drop_failed(session);
         }
+        Tapped::Explain { why, again }
+    }
+
+    /// Forgets the failed dictation of thread `session` and its recording.
+    pub(crate) fn drop_failed(&mut self, session: &str) {
+        self.failed.retain(|failure| failure.session != session);
+    }
+
+    /// The recording of thread `session`'s failed dictation, to be transcribed once more with `key`; its text goes
+    /// into the field unsent. `None` where there is none or another dictation runs.
+    pub(crate) fn again(&mut self, session: &str, key: String) -> Option<Heard> {
+        if self.runs() {
+            return None;
+        }
+        let failure = self.failed.iter().find(|failure| failure.session == session)?;
+        let heard = failure.heard.clone()?;
+        self.drop_failed(session);
+        self.running = Some(Dictation {
+            session: session.to_owned(),
+            key,
+            stage: Stage::Thinking,
+            recording: None,
+            heard: Some(Arc::clone(&heard)),
+            send: false,
+        });
+        Some(heard)
     }
 
     pub(crate) fn begin(&mut self, session: &str, key: String) {
@@ -148,6 +196,7 @@ impl<R> Dictations<R> {
             key,
             stage: Stage::Connecting,
             recording: None,
+            heard: None,
             send: false,
         });
     }
@@ -198,11 +247,18 @@ impl<R> Dictations<R> {
         running.recording.take()
     }
 
-    /// The recording is being transcribed from now on; the key for it.
-    pub(crate) fn thinks(&mut self) -> Option<String> {
+    /// The recording `heard` is being transcribed from now on; the key for it.
+    pub(crate) fn thinks(&mut self, heard: Heard) -> Option<String> {
         let running = self.running.as_mut()?;
         running.stage = Stage::Thinking;
+        running.heard = Some(heard);
         Some(running.key.clone())
+    }
+
+    /// Whether the running dictation waits for the text of `heard`, not one begun after it was dropped.
+    pub(crate) fn awaits(&self, heard: &Heard) -> bool {
+        let waiting = self.running.as_ref().and_then(|running| running.heard.as_ref());
+        waiting.is_some_and(|waiting| Arc::ptr_eq(waiting, heard))
     }
 
     /// Thread `session` went away, and its dictation with it; the recording to close.
@@ -222,14 +278,19 @@ impl<R> Dictations<R> {
 
     pub(crate) fn fail(&mut self, why: &str) {
         if let Some(running) = self.running.take() {
-            self.failed = Some((running.session, why.to_owned()));
+            self.drop_failed(&running.session);
+            self.failed.push(Failure {
+                session: running.session,
+                why: why.to_owned(),
+                heard: running.heard,
+            });
         }
     }
 
     /// The thread of session `old` goes on under the id `new`, and so does its dictation, running or failed.
     pub(crate) fn rebind(&mut self, old: &str, new: &str) {
         let running = self.running.as_mut().map(|dictation| &mut dictation.session);
-        let failed = self.failed.as_mut().map(|(session, _)| session);
+        let failed = self.failed.iter_mut().map(|failure| &mut failure.session);
         for session in running.into_iter().chain(failed).filter(|session| *session == old) {
             new.clone_into(session);
         }
@@ -248,7 +309,7 @@ mod tests {
         }
         if stage == Stage::Thinking {
             assert_eq!(dictations.finish(false), Some(()));
-            assert_eq!(dictations.thinks().as_deref(), Some("sk"));
+            assert_eq!(dictations.thinks(Arc::new(vec![7])).as_deref(), Some("sk"));
         }
         dictations
     }
@@ -271,8 +332,49 @@ mod tests {
         assert_eq!(dictations.standing("old"), Standing::Rest);
         assert_eq!(dictations.standing("new"), Standing::Failed);
         assert_eq!(dictations.tapped("other"), Tapped::Begin);
-        assert_eq!(dictations.tapped("new"), Tapped::Explain("why".to_owned()));
+        let explained = Tapped::Explain {
+            why: "why".to_owned(),
+            again: false,
+        };
+        assert_eq!(dictations.tapped("new"), explained);
         assert_eq!(dictations.tapped("new"), Tapped::Begin, "it was explained");
+    }
+
+    #[test]
+    fn a_recording_without_a_text_stays_for_another_try_until_it_is_dropped() {
+        let mut dictations = running(Stage::Thinking);
+        dictations.fail("offline");
+        let explained = Tapped::Explain {
+            why: "offline".to_owned(),
+            again: true,
+        };
+        assert_eq!(dictations.tapped("old"), explained);
+        assert_eq!(dictations.tapped("old"), explained, "reading why keeps it");
+
+        dictations.begin("other", "sk".to_owned());
+        assert_eq!(dictations.again("old", "new key".to_owned()), None, "another one runs");
+        dictations.fail("no microphone");
+        assert_eq!(
+            dictations.standing("old"),
+            Standing::Failed,
+            "each thread keeps its own"
+        );
+
+        let heard = dictations.again("old", "new key".to_owned());
+        assert_eq!(heard.as_deref(), Some(&vec![7]));
+        assert_eq!(dictations.standing("old"), Standing::Runs(Stage::Thinking));
+        dictations.fail("still offline");
+        assert!(
+            dictations.again("old", "new key".to_owned()).is_some(),
+            "as often as needed"
+        );
+        assert!(!dictations.transcribed("text".to_owned()).unwrap().send);
+        assert_eq!(dictations.tapped("old"), Tapped::Begin);
+
+        let mut dropped = running(Stage::Thinking);
+        dropped.fail("offline");
+        dropped.drop_failed("old");
+        assert_eq!(dropped.tapped("old"), Tapped::Begin);
     }
 
     #[test]
@@ -327,5 +429,19 @@ mod tests {
         assert_eq!(worth(Duration::from_millis(200), 0), Worth::Slip);
         assert_eq!(worth(Duration::from_millis(400), FEWEST_SAMPLES - 1), Worth::Nothing);
         assert_eq!(worth(Duration::from_millis(400), FEWEST_SAMPLES), Worth::Speech);
+    }
+
+    #[test]
+    fn the_text_of_a_dropped_dictation_is_not_taken_for_the_next_one() {
+        let mut dictations = Dictations::<()>::default();
+        dictations.begin("a", "sk".to_owned());
+        let dropped: Heard = Arc::new(vec![1]);
+        dictations.thinks(Arc::clone(&dropped));
+        assert!(dictations.awaits(&dropped));
+        dictations.cancel("a");
+        dictations.begin("a", "sk".to_owned());
+        assert!(!dictations.awaits(&dropped));
+        dictations.thinks(Arc::new(vec![1]));
+        assert!(!dictations.awaits(&dropped));
     }
 }

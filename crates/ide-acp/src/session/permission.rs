@@ -112,7 +112,9 @@ impl Shared {
             }
             state.works_on_prompt();
             let id = state.mapper.request_id(n);
-            let (key, options, updates) = state.mapper.permission(&id, &request, SystemTime::now());
+            let mut updates = Vec::from_iter(state.makes_room());
+            let (key, options, asked) = state.mapper.permission(&id, &request, SystemTime::now());
+            updates.extend(asked);
             let ask = Ask { respond, options, key };
             state.asks.insert(id, ask);
             updates

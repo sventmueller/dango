@@ -76,6 +76,11 @@ impl Lines {
         if let Some(rest) = line.strip_prefix("test ")
             && let Some((name, outcome)) = rest.rsplit_once(" ... ")
         {
+            // libtest adds how the test must end, which its list of tests leaves out.
+            let name = [" - should panic", " - compile fail", " - compile"]
+                .iter()
+                .find_map(|mode| name.strip_suffix(mode))
+                .unwrap_or(name);
             let state = match outcome.trim() {
                 "ok" => State::Passed,
                 "FAILED" => State::Failed,

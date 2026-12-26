@@ -616,12 +616,15 @@ impl AgentSettings {
             return;
         }
         self.set_status(Some(&tf("Lade die Modelle von {} …", &[&endpoint.name])), false);
-        let name = endpoint.name.clone();
+        let (name, asked) = (endpoint.name.clone(), endpoint.clone());
         let tab = MainThreadBound::new(objc2::rc::Weak::from(self), self.mtm());
         own_agent::load_models(endpoint, move |result| {
             let Some(this) = MainThreadMarker::new().and_then(|mtm| tab.get(mtm).load()) else {
                 return;
             };
+            if this.chosen_endpoint().as_ref() != Some(&asked) {
+                return;
+            }
             match result {
                 Ok(models) => {
                     if let Some(views) = this.ivars().views.get() {

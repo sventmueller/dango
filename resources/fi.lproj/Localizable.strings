@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "Worktreen kansio poistetaan, samoin kaikki, mitä ketju ei ole siinä commitoinut. Tätä ei voi kumota.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "Ketju työskentelee omassa haarassaan ja omassa repositorion kopiossaan. Työkopiosi pysyy koskemattomana, kunnes otat sen muutokset käyttöön Git-paneelissa.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "Ketju ”{}” on vielä auki. Sulje sen välilehti, ennen kuin sen worktree poistetaan.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "Worktree ei ole haarassaan ”{}”. Vaihda siellä ensin tähän haaraan.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "Haaran {} työ yhdistetään haaraan {}. Mitä ketju ei ole commitoinut, appi commitoi ensin sen haaraan. Ristiriidat ratkaiset sen jälkeen kuten minkä tahansa yhdistämisen yhteydessä.";
 "Ein Worktree braucht einen ersten Commit." = "Worktree tarvitsee ensimmäisen commitin.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "Worktreessä ”{}” on vielä ratkaisemattomia ristiriitoja. Ratkaise ne ensin siellä.";
 "Entfernen" = "Poista";
 "Entfernen …" = "Poista…";
 "In eigenem Worktree" = "Omassa worktreessä";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Olet muuttanut sen jälkeen itse {} tiedostoa. Palauta Macissa säilyttääksesi tai korvataksesi ne.";
 "Erfolgreich" = "Onnistui";
 "Fehlgeschlagene Jobs wiederholen" = "Toista epäonnistuneet työt";
-"Frühere Zeilen sind ausgelassen." = "Aiemmat rivit on jätetty pois.";
+"Ein Teil der Zeilen ist ausgelassen." = "Osa riveistä on jätetty pois.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Tälle haaralle ei ole CI-ajoja.";
 "Für diesen Branch lief noch keine CI." = "Tälle haaralle ei ole vielä ajettu CI:tä.";
 "Gelöscht" = "Poistettu";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Tässä iPhonessa vielä lähetystä odottaneita kehotteita ei voitu enää lukea. Tarkista ketjusi ja lähetä ne tarvittaessa uudelleen.";
 "Kopplungen nicht lesbar" = "Pariliitoksia ei voi lukea";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Tallennetut pariliitokset olivat vahingoittuneet, eikä niitä voitu lukea. Täältä puuttuvan palvelimen kanssa on muodostettava pari uudelleen.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Palvelimella ei ole enää vapaata tilaa; muutokset jäävät tänne tallentamatta.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Portti on luku väliltä 1–65535. Tyhjänä käytetään ssh:n porttia.";
+"Port ungültig" = "Virheellinen portti";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Lohkoa ei hylätty, koska tiedosto on muuttunut sillä välin.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Toiminto ei ole enää käynnissä entisellään; mitään ei keskeytetty.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Komennosta puuttuu lainausmerkkien lopetus.";
+"„{}“ ließ sich nicht anlegen: {}" = "Kohdetta ”{}” ei voitu luoda: {}";

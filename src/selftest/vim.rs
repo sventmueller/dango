@@ -159,7 +159,28 @@ fn insert_pass(view: &EditorTextView) {
         typed.contains("first\n") && typed.contains("second\n") && text(view) == before,
         format!("{typed:?} / {:?}", text(view)),
     );
+    undo_while_inserting(view);
     input_method(view);
+}
+
+/// ⌘Z in Insert mode takes back the pass so far and stays there, and what is typed then is a pass of its own.
+fn undo_while_inserting(view: &EditorTextView) {
+    let undo = || {
+        // SAFETY: The editor answers undo:, which returns nothing, with an optional sender.
+        let () = unsafe { objc2::msg_send![view, undo: Option::<&objc2::runtime::AnyObject>::None] };
+    };
+    let before = text(view);
+    keys(view, "ixyz");
+    undo();
+    let (undone, mode) = (text(view), ide_ui_editor::probe::vim_mode(view));
+    keys(view, "uv<BS>w<Esc>");
+    let typed = text(view);
+    keys(view, "u");
+    check(
+        "⌘Z in Insert mode undoes the pass and stays in Insert mode, and the next pass is one undo step",
+        undone == before && mode == Some(ide_vim::Mode::Insert) && typed != before && text(view) == before,
+        format!("{undone:?} {mode:?} {typed:?} {:?}", text(view)),
+    );
 }
 
 fn input_method(view: &EditorTextView) {

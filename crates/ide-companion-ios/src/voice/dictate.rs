@@ -11,7 +11,7 @@ use objc2_foundation::{
 };
 use splat_i18n::t;
 
-use super::audio::{self, Audio};
+use super::audio::{self, Audio, Change};
 use crate::dictation;
 use crate::speech::dictating::MOST_SAMPLES;
 use crate::speech::realtime::RATE_HZ;
@@ -59,6 +59,25 @@ impl Recording {
 
     pub(crate) fn is_full(&self) -> bool {
         self.samples.lock().is_ok_and(|samples| samples.len() >= MOST_SAMPLES)
+    }
+
+    /// Calls `f` on the main thread when a call takes the microphone or its route changes.
+    pub(crate) fn observe(&self, f: impl Fn(Change) + 'static) {
+        self.audio.observe(f);
+    }
+
+    /// Records on where the engine stopped for a new route; whether the microphone is open.
+    pub(crate) fn go_on(&self) -> bool {
+        if self.audio.running() {
+            return true;
+        }
+        match self.audio.restart() {
+            Ok(()) => true,
+            Err(why) => {
+                crate::diag::failed("recording on after a new route", &why);
+                false
+            }
+        }
     }
 
     /// Closes the microphone; gives how long it was open and what it heard.

@@ -39,6 +39,7 @@ fn every_error_of_git_says_the_same_after_the_log() {
             refs: Vec::new(),
             output: output(),
         },
+        Error::OffBranch { branch: name.clone() },
         Error::NotMerged {
             branch: name.clone(),
             output: output(),

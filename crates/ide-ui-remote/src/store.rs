@@ -102,15 +102,16 @@ impl ide_git::Server for CurrentGit {
     }
 }
 
-/// `error` with words for a closed connection, which the system has none for.
+/// `error` in words that name the server where the system's own have none or would mean this Mac's volume.
 fn said(error: io::Error) -> io::Error {
-    if error.kind() == io::ErrorKind::NotConnected {
-        return io::Error::new(
-            io::ErrorKind::NotConnected,
-            Explained(t("Keine Verbindung zum Server; die Änderungen bleiben hier ungesichert.").to_string()),
-        );
-    }
-    error
+    let words = match error.kind() {
+        io::ErrorKind::NotConnected => t("Keine Verbindung zum Server; die Änderungen bleiben hier ungesichert."),
+        io::ErrorKind::StorageFull => {
+            t("Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert.")
+        }
+        _ => return error,
+    };
+    io::Error::new(error.kind(), Explained(words.to_string()))
 }
 
 #[cfg(test)]

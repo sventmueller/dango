@@ -1,6 +1,7 @@
 //! A workspace edit over two open files and one no editor shows, as a rename makes it (E236): one ⌘Z takes it back
 //! in all three and redo brings it back; once the closed file changed on disk since, ⌘Z takes back only the file it
-//! was pressed in.
+//! was pressed in; and an edit over two panes of one tab, which share its undo, goes back when what it was made for
+//! failed.
 
 use std::time::Duration;
 
@@ -61,7 +62,19 @@ pub(super) fn run() {
     if helpers::open_file(&root(), A).is_none() || helpers::open_file(&root(), B).is_none() {
         return give_up(SCENARIO, "two files of the joint edit open in editors");
     }
-    let documents = FILES
+    ide_ui_lsp::probe::apply_workspace_edit(&servers(), &root(), &edit(&FILES), |applied| {
+        check(
+            "a workspace edit changes two open files and one no editor shows",
+            applied.is_ok() && all_say("new"),
+            format!("{applied:?}: {}", states()),
+        );
+        helpers::next_turn(undo_whole);
+    });
+}
+
+/// The edit that turns `old` into `new` in `files`, each with the name its line begins with.
+fn edit(files: &[(&str, &str)]) -> WorkspaceEdit {
+    let documents = files
         .iter()
         .map(|(file, name)| {
             let start = u32::try_from(name.len() + 1).unwrap_or(0);
@@ -77,19 +90,11 @@ pub(super) fn run() {
             }
         })
         .collect();
-    let edit = WorkspaceEdit {
+    WorkspaceEdit {
         changes: None,
         document_changes: Some(DocumentChanges::Edits(documents)),
         change_annotations: None,
-    };
-    ide_ui_lsp::probe::apply_workspace_edit(&servers(), &root(), &edit, |applied| {
-        check(
-            "a workspace edit changes two open files and one no editor shows",
-            applied.is_ok() && all_say("new"),
-            format!("{applied:?}: {}", states()),
-        );
-        helpers::next_turn(undo_whole);
-    });
+    }
 }
 
 /// ⌘Z in the editor of the file changed last, whose step is the one on top.
@@ -143,6 +148,36 @@ fn undo_after_change() {
             kept && text(B) == line("beta", "old") && on_disk(CLOSED) == changed,
             states(),
         );
-        super::next(super::server_question);
+        super::next(take_back_in_panes);
     });
+}
+
+fn take_back_in_panes() {
+    const PANES: [(&str, &str); 2] = [("joint-left.txt", "left"), ("joint-right.txt", "right")];
+    let [(left, _), (right, _)] = PANES;
+    for (file, name) in PANES {
+        let _ = std::fs::write(root().join(file), line(name, "old"));
+    }
+    let opened = helpers::open_file(&root(), left).is_some();
+    if let Some(controller) = controller() {
+        controller
+            .tabs()
+            .open_file_beside(&root().join(right), crate::window::panes::Side::Right);
+    }
+    wait_until(
+        move || shown(right).is_some(),
+        move |beside| {
+            if !opened || !beside {
+                return give_up(SCENARIO, "two files open in panes of one tab");
+            }
+            ide_ui_lsp::probe::apply_and_take_back(&servers(), &root(), &edit(&PANES), move |back| {
+                check(
+                    "an edit over two panes of one tab goes back in both when what it was made for failed",
+                    back && text(left) == line("left", "old") && text(right) == line("right", "old"),
+                    format!("back {back}: {:?} {:?}", text(left), text(right)),
+                );
+                super::next(super::server_question);
+            });
+        },
+    );
 }

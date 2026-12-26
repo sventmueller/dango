@@ -21,9 +21,9 @@ use objc2_avf_audio::{
 };
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSNumber, NSObjectProtocol, NSOperationQueue, NSString};
 
-use crate::speech::realtime::RATE;
+use crate::speech::realtime::{RATE, begins};
 
-/// What changed under the conversation's sound.
+/// What changed under the sound of a conversation or a dictation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Change {
     /// A call or another app took the sound.
@@ -111,6 +111,8 @@ pub(crate) struct Audio {
     format: Retained<AVAudioFormat>,
     mic: Mic,
     drained: Drained,
+    /// Whether the sound is a call's, with the speaker's echo cancelled.
+    echo: bool,
     pending: Arc<AtomicUsize>,
     /// Frames scheduled since the player last started.
     scheduled: Cell<u64>,
@@ -150,6 +152,7 @@ impl Audio {
             format,
             mic,
             drained,
+            echo,
             pending: Arc::new(AtomicUsize::new(0)),
             scheduled: Cell::new(0),
             held: Cell::new(None),
@@ -201,7 +204,7 @@ impl Audio {
     /// Starts again after an interruption or a new route.
     pub(crate) fn restart(&self) -> Result<(), String> {
         self.stop_engine();
-        activate()?;
+        activate_in(self.echo)?;
         self.run()
     }
 
@@ -227,7 +230,7 @@ impl Audio {
 
     /// Plays `samples` after what is already scheduled; gives the frame they start at.
     pub(crate) fn play(&self, samples: &[i16]) -> u64 {
-        let start = self.scheduled.get();
+        let start = begins(self.scheduled.get(), self.played(), self.playing());
         let Ok(frames) = u32::try_from(samples.len()) else {
             return start;
         };
@@ -347,7 +350,7 @@ impl Audio {
                     f(change);
                 }
             });
-            // SAFETY: the block runs on the main queue, where the conversation lives.
+            // SAFETY: the block runs on the main queue, where the conversation and the dictation live.
             let observer =
                 unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), None, Some(&queue), &block) };
             self.observers.borrow_mut().push(observer);

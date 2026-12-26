@@ -23,6 +23,108 @@ pub(super) fn types(name: &str) -> bool {
     name.starts_with("insert")
 }
 
+/// Whether the keyboard command `name` deletes text behind the caret.
+pub(super) fn deletes_forward(name: &str) -> bool {
+    ["deleteForward", "deleteWordForward", "deleteToEndOf"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+}
+
+/// The order an operation goes through the carets, against the direction it deletes in, so that text it takes joins no
+/// other caret's; and what the deletions so far left of the selections still waiting, which keep the places they had
+/// before the first.
+#[derive(Debug)]
+pub(super) struct Sweep {
+    forward: bool,
+    /// How far the deletions so far reach towards the selections still waiting, in the text before the first.
+    reach: Option<usize>,
+    /// How many code units went before the selections still waiting.
+    taken: usize,
+}
+
+impl Sweep {
+    /// From the last caret to the first.
+    pub(super) fn backward() -> Self {
+        Self {
+            forward: false,
+            reach: None,
+            taken: 0,
+        }
+    }
+
+    /// From the first caret to the last.
+    pub(super) fn forward() -> Self {
+        Self {
+            forward: true,
+            ..Self::backward()
+        }
+    }
+
+    pub(super) fn is_forward(&self) -> bool {
+        self.forward
+    }
+
+    /// The places of `count` carets in the order their turn comes.
+    pub(super) fn order(&self, count: usize) -> Vec<usize> {
+        if self.forward {
+            (0..count).collect()
+        } else {
+            (0..count).rev().collect()
+        }
+    }
+
+    /// Where `waiting` is now, without what the deletions took of it; `None` when they took the text it stood in.
+    pub(super) fn left_of(&self, waiting: &Range<usize>) -> Option<Range<usize>> {
+        let Some(reach) = self.reach else {
+            return Some(waiting.clone());
+        };
+        if self.forward {
+            let left = right_of(waiting, reach)?;
+            Some(left.start - self.taken..left.end - self.taken)
+        } else {
+            left_of(waiting, reach)
+        }
+    }
+
+    /// Where the text the deletions took was, on the side of the selections still waiting.
+    pub(super) fn edge(&self) -> usize {
+        self.reach.unwrap_or(0) - self.taken
+    }
+
+    /// Notes that the operation left its caret at `start` and the text `grown` code units longer.
+    pub(super) fn record(&mut self, start: usize, grown: isize) {
+        if grown >= 0 {
+            return;
+        }
+        if self.forward {
+            let shrunk = grown.unsigned_abs();
+            let end = start + shrunk + self.taken;
+            self.reach = Some(self.reach.map_or(end, |reach| reach.max(end)));
+            self.taken += shrunk;
+        } else {
+            self.reach = Some(self.reach.map_or(start, |reach| reach.min(start)));
+        }
+    }
+}
+
+/// What an operation that shrank the text back to `start` left of `waiting`, a selection before the operation's own;
+/// `None` when it took it all.
+fn left_of(waiting: &Range<usize>, start: usize) -> Option<Range<usize>> {
+    if waiting.end <= start {
+        return Some(waiting.clone());
+    }
+    (waiting.start < start).then_some(waiting.start..start)
+}
+
+/// What an operation that took the text up to `end` left of `waiting`, a selection behind the operation's own; `None`
+/// when it took it all.
+fn right_of(waiting: &Range<usize>, end: usize) -> Option<Range<usize>> {
+    if waiting.start >= end {
+        return Some(waiting.clone());
+    }
+    (waiting.end > end).then_some(end..waiting.end)
+}
+
 /// Moves the carets `done` by `grown` code units, after an edit at a caret before all of them.
 pub(super) fn shift(done: &mut [(usize, Range<usize>)], grown: isize) {
     for (_, range) in done {
@@ -154,6 +256,104 @@ mod tests {
             vec![(2, 3..5), (1, 0..0)],
             "a shrinking text never moves a caret before its start"
         );
+    }
+
+    #[test]
+    fn a_caret_in_text_a_later_one_deleted_is_not_run_again() {
+        assert_eq!(
+            left_of(&(3..3), 0),
+            None,
+            "⌘⌫ at 8 took the text the caret at 3 stood in"
+        );
+        assert_eq!(
+            left_of(&(3..3), 3),
+            Some(3..3),
+            "a deletion that ends at the caret leaves it"
+        );
+        assert_eq!(left_of(&(1..6), 4), Some(1..4), "a selection keeps what is left of it");
+        assert_eq!(left_of(&(4..6), 4), None, "a selection whose text is gone");
+        assert_eq!(left_of(&(1..2), 4), Some(1..2));
+    }
+
+    #[test]
+    fn a_selection_behind_a_forward_deletion_keeps_what_is_left_of_it() {
+        assert_eq!(right_of(&(5..5), 8), None);
+        assert_eq!(right_of(&(8..8), 8), Some(8..8), "a caret right behind the deletion");
+        assert_eq!(right_of(&(5..11), 8), Some(8..11));
+        assert_eq!(right_of(&(5..8), 8), None);
+        assert_eq!(right_of(&(9..12), 8), Some(9..12));
+    }
+
+    /// `text` after an operation at every caret of `at` that deletes what `reach` names, and where the carets are.
+    fn swept(
+        mut sweep: Sweep,
+        text: &str,
+        at: &[usize],
+        reach: impl Fn(&str, usize) -> Range<usize>,
+    ) -> (String, Vec<usize>) {
+        let mut text = text.to_string();
+        let mut done = vec![];
+        for index in sweep.order(at.len()) {
+            let Some(caret) = sweep.left_of(&(at[index]..at[index])) else {
+                done.push((index, sweep.edge()..sweep.edge()));
+                continue;
+            };
+            let taken = reach(&text, caret.start);
+            let grown = -isize::try_from(taken.len()).unwrap();
+            text.replace_range(taken.clone(), "");
+            sweep.record(taken.start, grown);
+            if !sweep.is_forward() {
+                shift(&mut done, grown);
+            }
+            done.push((index, taken.start..taken.start));
+        }
+        done.sort_by_key(|(index, _)| *index);
+        (text, done.into_iter().map(|(_, range)| range.start).collect())
+    }
+
+    #[test]
+    fn deleting_at_several_carets_of_a_line_takes_only_what_each_would() {
+        let line_start = |text: &str, at: usize| text[..at].rfind('\n').map_or(0, |found| found + 1)..at;
+        let (text, carets) = swept(Sweep::backward(), "abcdefghXYZ", &[3, 8], line_start);
+        assert_eq!((text.as_str(), carets), ("XYZ", vec![0, 0]));
+        let (text, carets) = swept(Sweep::backward(), "ab\ncdef", &[1, 4, 6], line_start);
+        assert_eq!((text.as_str(), carets), ("b\nf", vec![0, 2, 2]));
+
+        let word_start = |text: &str, at: usize| text[..at].trim_end().rfind(' ').map_or(0, |found| found + 1)..at;
+        let (text, _) = swept(Sweep::backward(), "one two three", &[5, 7, 10], word_start);
+        assert_eq!(text, "one  ree", "two carets in one word");
+
+        let line_end = |text: &str, at: usize| match text[at..].find('\n') {
+            Some(0) => at..at + 1,
+            Some(found) => at..at + found,
+            None => at..text.len(),
+        };
+        let (text, carets) = swept(Sweep::forward(), "abcdefgh\nnext", &[3, 5, 8], line_end);
+        assert_eq!(
+            (text.as_str(), carets),
+            ("abcnext", vec![3, 3, 3]),
+            "the caret at the line's end joins the next line, which the others leave alone"
+        );
+    }
+
+    #[test]
+    fn only_forward_deletions_go_from_the_first_caret_on() {
+        for name in [
+            "deleteForward:",
+            "deleteWordForward:",
+            "deleteToEndOfLine:",
+            "deleteToEndOfParagraph:",
+        ] {
+            assert!(deletes_forward(name), "{name}");
+        }
+        for name in [
+            "deleteBackward:",
+            "deleteWordBackward:",
+            "deleteToBeginningOfLine:",
+            "moveForward:",
+        ] {
+            assert!(!deletes_forward(name), "{name}");
+        }
     }
 
     #[test]

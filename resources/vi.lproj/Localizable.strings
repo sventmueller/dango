@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "Thư mục của worktree sẽ bị xóa, cùng mọi thứ mà luồng chưa commit trong đó. Không thể hoàn tác thao tác này.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "Luồng làm việc trên nhánh riêng, trong bản sao riêng của kho lưu trữ. Bản sao làm việc của bạn không bị ảnh hưởng cho đến khi bạn tiếp nhận các thay đổi của luồng trong khung Git.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "Luồng “{}” vẫn đang mở. Hãy đóng tab của luồng trước khi worktree của nó bị xóa.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "Worktree không ở trên nhánh “{}” của nó. Hãy chuyển sang nhánh này ở đó trước.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "Công việc của {} được đưa vào {}. Những gì luồng chưa commit, ứng dụng sẽ commit trước trên nhánh của luồng. Sau đó bạn giải quyết xung đột như với mọi lần hợp nhất.";
 "Ein Worktree braucht einen ersten Commit." = "Worktree cần có commit đầu tiên.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "Worktree “{}” vẫn còn xung đột chưa giải quyết. Hãy giải quyết chúng ở đó trước.";
 "Entfernen" = "Xóa";
 "Entfernen …" = "Xóa…";
 "In eigenem Worktree" = "Trong worktree riêng";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Từ đó bạn đã tự sửa {} tệp. Hãy khôi phục trên Mac để giữ lại hoặc ghi đè chúng.";
 "Erfolgreich" = "Thành công";
 "Fehlgeschlagene Jobs wiederholen" = "Chạy lại các job thất bại";
-"Frühere Zeilen sind ausgelassen." = "Các dòng trước đó đã bị bỏ qua.";
+"Ein Teil der Zeilen ist ausgelassen." = "Một số dòng đã bị bỏ qua.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Không có lần chạy CI nào cho nhánh này.";
 "Für diesen Branch lief noch keine CI." = "Nhánh này chưa chạy CI.";
 "Gelöscht" = "Đã xóa";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Không còn đọc được các prompt vẫn đang chờ gửi trên iPhone này. Hãy kiểm tra các luồng của bạn và gửi lại nếu cần.";
 "Kopplungen nicht lesbar" = "Không thể đọc các ghép đôi";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Các ghép đôi đã lưu bị hỏng và không thể đọc được. Máy chủ nào không có ở đây thì phải ghép đôi lại.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Máy chủ không còn dung lượng trống; các thay đổi vẫn ở đây mà chưa được lưu.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Cổng là một số từ 1 đến 65535. Nếu để trống, cổng của ssh sẽ được dùng.";
+"Port ungültig" = "Cổng không hợp lệ";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Khối thay đổi chưa bị loại bỏ vì tệp đã thay đổi trong lúc đó.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Thao tác không còn diễn ra như trước; không có gì bị hủy.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Lệnh thiếu dấu ngoặc kép đóng.";
+"„{}“ ließ sich nicht anlegen: {}" = "Không thể tạo “{}”: {}";

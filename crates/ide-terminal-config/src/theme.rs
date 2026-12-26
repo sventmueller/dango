@@ -84,10 +84,11 @@ pub fn readable(foreground: Color, background: Color, minimum: f64) -> Color {
     if minimum <= 1.0 || foreground.contrast(background) >= minimum {
         return foreground;
     }
-    let toward = if background.luminance() > 0.5 {
-        Color::hex(0x000000)
+    let (black, white) = (Color::hex(0x000000), Color::hex(0xffffff));
+    let toward = if black.contrast(background) > white.contrast(background) {
+        black
     } else {
-        Color::hex(0xffffff)
+        white
     };
     let (mut low, mut high) = (0.0, 1.0);
     for _ in 0..16 {
@@ -337,5 +338,11 @@ mod tests {
         assert!(moved.contrast(black) < 7.3, "not further than needed");
         assert_eq!(readable(Color::hex(0xffffff), black, 7.0), Color::hex(0xffffff));
         assert_eq!(Color::parse("#fff"), Some(Color::hex(0xffffff)));
+    }
+
+    #[test]
+    fn text_on_a_medium_grey_goes_toward_black() {
+        let ground = Color::hex(0xaaaaaa);
+        assert!(readable(Color::hex(0xffffff), ground, 4.5).contrast(ground) >= 4.5);
     }
 }

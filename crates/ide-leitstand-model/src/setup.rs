@@ -8,7 +8,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use ide_core::explain::Explained;
 use ide_factory::ids::ConfirmationHash;
 use ide_factory::workflow::GateSandbox;
-use ide_factory::workflow::edit::{EditValue, set};
+use ide_factory::workflow::edit::{EditError, EditValue, set, set_commands};
 use splat_i18n::{t, tf};
 
 use super::words;
@@ -245,19 +245,33 @@ impl Setup {
         self.copy.iter().filter(|c| c.chosen).map(|c| c.path.clone()).collect()
     }
 
-    /// The workflow file's text with the setup's choices, written into `existing` with its comments kept.
+    /// What the worktrees copy where the workflow file lists `listed`: the user decides only about the paths offered.
+    pub fn copied(&self, listed: &[String]) -> Vec<String> {
+        let left_out = |path: &String| self.copy.iter().any(|c| c.path == *path && !c.chosen);
+        let mut paths: Vec<String> = listed.iter().filter(|path| !left_out(path)).cloned().collect();
+        for path in self.chosen() {
+            if !paths.contains(&path) {
+                paths.push(path);
+            }
+        }
+        paths
+    }
+
+    /// The workflow file's text with the setup's choices, written into `existing` with its comments and everything
+    /// the setup does not show kept.
     pub fn file(&self, existing: Option<&str>) -> Result<String, Explained> {
         let mut text = existing.map_or_else(|| "version = 1\n".to_string(), str::to_string);
-        let commands = self
-            .runnable()
-            .into_iter()
-            .map(|c| vec![("name".to_string(), c.name.clone()), ("run".to_string(), c.run.clone())])
+        let commands: Vec<_> = (self.runnable().into_iter())
+            .map(|c| (c.name.as_str(), c.run.as_str()))
             .collect();
+        text = set_commands(&text, &commands).map_err(super::settings::explain_edit)?;
+        let parsed = ide_factory::workflow::parse(&text)
+            .map_err(|errors| super::settings::explain_edit(EditError::Invalid(errors)))?;
+        let listed = parsed.workflow.copy();
         let edit = |text: &str, key: &[&str], value| set(text, key, value).map_err(super::settings::explain_edit);
-        text = edit(&text, &["gates", "command"], EditValue::Tables(commands))?;
-        let chosen = self.chosen();
-        if !chosen.is_empty() {
-            text = edit(&text, &["worktree", "copy"], EditValue::Texts(chosen))?;
+        let copied = self.copied(listed);
+        if copied != listed {
+            text = edit(&text, &["worktree", "copy"], EditValue::Texts(copied))?;
         }
         text = edit(&text, &["gates", "sandbox"], EditValue::Text(self.sandbox.key().into()))?;
         Ok(text)
@@ -345,5 +359,41 @@ mod tests {
         setup.choose(&["npm test".into()], &[], GateSandbox::Strict);
         assert_eq!(setup.runnable().len(), 1);
         assert!(setup.can_try());
+    }
+
+    #[test]
+    fn confirming_an_existing_file_keeps_its_classes_and_its_other_copies() {
+        let existing = "version = 1\n\n[worktree]\ncopy = [\"node_modules\", \"fixtures/local.db\"]\n\n\
+                    [[gates.command]]\nname = \"e2e\"\nrun = \"make e2e\"\nclasses = [\"high\"]\n";
+        let setup = Setup::new(
+            vec![SetupCommand::new("e2e", "make e2e")],
+            vec![CopyChoice::new("node_modules", true)],
+            vec![],
+            GateSandbox::Strict,
+            vec![],
+        );
+        let text = setup.file(Some(existing)).unwrap_or_default();
+        let workflow = ide_factory::workflow::parse(&text)
+            .map(|p| p.workflow)
+            .unwrap_or_default();
+        assert_eq!(workflow.copy(), ["node_modules", "fixtures/local.db"], "{text}");
+        assert_eq!(
+            workflow.gates()[0].classes,
+            [ide_factory::station::RiskClass::High],
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn copies_follow_the_choices_among_those_offered_and_leave_the_others() {
+        let mut setup = setup();
+        let listed = [".env".to_string(), "fixtures".to_string()];
+        assert_eq!(setup.copied(&listed), ["fixtures", "node_modules"]);
+        setup.choose(&["cargo test".into()], &[false, false], GateSandbox::Strict);
+        let existing = "[worktree]\ncopy = [\"node_modules\"]\n";
+        let text = setup.file(Some(existing)).unwrap_or_default();
+        assert!(text.starts_with("[worktree]\ncopy = []\n"), "{text}");
+        let text = setup.file(None).unwrap_or_default();
+        assert!(!text.contains("copy"), "{text}");
     }
 }

@@ -97,7 +97,16 @@ pub trait ViewsHost {
         let _ = (workspace, page, accessory);
     }
     fn show_agents_settings(&self, mtm: MainThreadMarker);
+    /// Makes the missing file `path` empty, with the folders it lies in, on the server of the remote workspace whose
+    /// copy holds `folder`, and tells `done` on the main thread.
+    fn make_there(&self, folder: &Path, path: &Path, done: Made) {
+        let _ = (folder, path);
+        done(Err(std::io::ErrorKind::Unsupported.into()));
+    }
 }
+
+/// Hears whether a file was made.
+pub type Made = Box<dyn FnOnce(std::io::Result<()>)>;
 
 #[cfg(feature = "own-agent")]
 pub use ide_ui_agent_own::OwnAgentHost;

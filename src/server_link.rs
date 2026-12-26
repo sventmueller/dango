@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ide_server::handover::Ask;
-use ide_server::{Client, ConnectError};
+use ide_server::{AskError, Client, ConnectError};
 use ide_session::SessionId;
 use ide_wire::{Call, ClientKind, Reply, Status};
 use objc2_app_kit::{NSWorkspace, NSWorkspaceOpenConfiguration};
@@ -112,20 +112,46 @@ pub(crate) fn ending_with_app(cx: &AppContext) -> Box<dyn FnOnce() + Send> {
     }
 }
 
-/// Asks the server to restart, as the settings' button does.
+/// Whether no server answers and none is looked for, so the user may start one.
+pub(crate) fn can_start(cx: &AppContext) -> bool {
+    matches!(*cx.server().reach.borrow(), Reach::Nothing(_)) && !cx.server().looking.get()
+}
+
+/// Asks the server to restart, or starts it where none answers, as the settings' button does.
 pub(crate) fn restart(cx: &AppContext) {
+    if can_start(cx) {
+        retry(cx);
+        return changed();
+    }
     if cx.server().reach.borrow().is_older() {
         return update::end_older(cx, Ask::Restart);
     }
     call(cx, Call::Restart { if_idle: false });
 }
 
-/// Asks the server to quit, as the settings' button does; running work ends with it.
+/// Asks the server to quit, as the settings' button does; running work ends with it, and the app starts none until
+/// something needs one.
 pub(crate) fn quit(cx: &AppContext) {
     if cx.server().reach.borrow().is_older() {
         return update::end_older(cx, Ask::Shutdown);
     }
-    call(cx, Call::Shutdown);
+    let Some(client) = cx.server().client() else { return };
+    cx.server().ended.set(true);
+    let back = cx.back();
+    off_main(move || {
+        if let Err(AskError::Refused(_)) = client.ask(Call::Shutdown, ASK) {
+            ide_core::main_thread::main_soon(move || {
+                back.with(|cx| cx.server().ended.set(false));
+            });
+        }
+    });
+}
+
+/// The user needs the server for what they do now: one they ended starts again.
+pub(crate) fn needed(cx: &AppContext) {
+    if cx.server().ended.get() {
+        retry(cx);
+    }
 }
 
 fn call(cx: &AppContext, call: Call) {
@@ -139,6 +165,7 @@ fn call(cx: &AppContext, call: Call) {
 fn connect(back: Back, start: bool) {
     let _ = back.with(|cx| {
         cx.server().looking.set(true);
+        cx.server().ended.set(false);
         cx.server().reconnects.cut_short();
     });
     let spawned = ide_ui_common::util::spawn("server-connect", move || look(back, start, Older::Replace));
@@ -295,6 +322,7 @@ fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
     let fronts = cx.server().fronts();
     let connection = Connection::begin(cx);
     cx.server().looking.set(false);
+    cx.server().ended.set(false);
     cx.server().reconnects.connected();
     let current = connection.clone();
     let at_once = cx.server().hears().map(|parts| parts.at_once(cx));
@@ -370,15 +398,19 @@ fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
 }
 
 /// The connection to the server ended, or stopped answering: the app lets it go, tells what depends on it and looks for
-/// the server again after a pause, which grows while the connections keep ending soon.
+/// the server again after a pause, which grows while the connections keep ending soon, unless the user ended it.
 fn dropped(cx: &AppContext) {
     let generation = Connection::begin(cx).generation();
-    let pause = (cx.server().reconnects).pause(generation, crate::server_agents::joining_own(cx));
+    let ended = cx.server().ended.get();
+    let pause = (!ended).then(|| (cx.server().reconnects).pause(generation, crate::server_agents::joining_own(cx)));
     cx.server().reach.take();
     changed();
     if let Some(parts) = cx.server().hears() {
         parts.disconnected(cx);
     }
+    let Some(pause) = pause else {
+        return crate::server_agents::unreachable(cx, None);
+    };
     let back = cx.back();
     ide_core::main_thread::main_after(pause, move || {
         back.with(|cx| {
@@ -398,9 +430,9 @@ pub(crate) fn retry(cx: &AppContext) {
     }
 }
 
-/// [`retry`] once no pause runs, as the tabs on the server's sessions wait for it.
+/// [`retry`] once no pause runs, as the tabs on the server's sessions wait for it, unless the user ended the server.
 pub(crate) fn retry_after_pause(cx: &AppContext) {
-    if !cx.server().reconnects.is_pausing() {
+    if !cx.server().reconnects.is_pausing() && !cx.server().ended.get() {
         retry(cx);
     }
 }
@@ -585,12 +617,41 @@ mod tests {
     }
 
     #[test]
-    fn without_a_connection_asking_the_server_does_nothing_and_the_app_leaves_it_running() {
+    fn without_a_connection_quitting_the_server_does_nothing_and_the_app_leaves_it_running() {
         let cx = AppContext::default();
-        restart(&cx);
         quit(&cx);
         assert!(cx.server().failure().is_none());
         ending_with_app(&cx)();
         assert!(cx.server().client().is_none());
+    }
+
+    #[test]
+    fn a_server_the_user_ended_is_not_looked_for_again_while_one_that_went_away_is() {
+        let connected = |name: &str| {
+            let cx = AppContext::default();
+            cx.unbind();
+            let (dir, client) = network::tests::served(name);
+            cx.server().reach.replace(Reach::Connected(Box::new(Connected {
+                client: Arc::new(client),
+                status: None,
+                network: None,
+            })));
+            (dir, cx)
+        };
+        let (_dir, cx) = connected("link-ended");
+        assert!(!can_start(&cx));
+        quit(&cx);
+        dropped(&cx);
+        assert!(!cx.server().reconnects.is_pausing(), "no look is planned");
+        retry_after_pause(&cx);
+        assert!(
+            !cx.server().looking.get(),
+            "a waiting tab brings it back no more than a pause"
+        );
+        assert!(can_start(&cx), "the user may start it");
+
+        let (_dir, cx) = connected("link-away");
+        dropped(&cx);
+        assert!(cx.server().reconnects.is_pausing(), "a crashed server is looked for");
     }
 }

@@ -373,3 +373,16 @@ fn a_texture_too_large_drops_every_other_pixel_until_it_fits() {
     assert_eq!(shrink(pixels.clone(), 3), pixels);
     assert_eq!(narrow(0.5), 0.5);
 }
+
+#[test]
+fn a_file_without_scenes_shows_a_child_node_once() {
+    let bytes = triangle(|json| {
+        let file = json.as_object_mut().unwrap();
+        file.remove("scene");
+        file.remove("scenes");
+        json["nodes"] = json!([{"children": [1], "translation": [0, 0, 5]}, {"mesh": 0}]);
+    });
+    let meshes = read(&bytes, None).unwrap();
+    assert_eq!(meshes.len(), 1);
+    assert_eq!(meshes[0].positions[0], [0.0, 0.0, 5.0]);
+}

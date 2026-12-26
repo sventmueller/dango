@@ -21,10 +21,13 @@ impl Around for TestsPanel {
         self.ivars().folder.remote().is_some()
     }
 
-    fn scratch(&self) -> PathBuf {
+    fn scratch(&self, key: u64) -> PathBuf {
         match self.ivars().folder.remote() {
             Some(remote) => PathBuf::from(remote.mirror().scratch_there()),
-            None => std::env::temp_dir().join(format!("dango-tests-{}", self.window().get())),
+            None => {
+                let (app, window) = (std::process::id(), self.window().get());
+                std::env::temp_dir().join(format!("dango-tests-{app}-{window}-{key}"))
+            }
         }
     }
 

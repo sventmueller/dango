@@ -262,3 +262,21 @@ fn a_frame_in_3d_shows_its_cells_in_the_middle_and_its_background_around_them() 
     let corner = at(0, 0);
     assert!(corner[0] > 180 && corner[1] < 60, "the background: {corner:?}");
 }
+
+/// The colours count the characters of the typed line, combining marks included.
+#[test]
+fn a_cell_counts_once_per_character_for_the_colours_of_the_typed_line() {
+    let theme = palette::theme(true, true);
+    let mut screen = blank(&theme, CursorShape::Block);
+    let row = screen.rows[0].iter().cloned().enumerate();
+    let row: Vec<Cell> = row
+        .map(|(column, cell)| Cell {
+            zero_width: if column == 1 { vec!['\u{301}'] } else { vec![] },
+            ..cell
+        })
+        .collect();
+    screen.rows[0] = row.into();
+    let cells = crate::tinted::cells(&screen, Point { line: 0, column: 0 }, Point { line: 0, column: 3 });
+    let columns: Vec<usize> = cells.iter().map(|(point, _)| point.column).collect();
+    assert_eq!(columns, [0, 1, 1, 2]);
+}

@@ -32,6 +32,8 @@ pub trait Host: AgentTabs + ListedTabs {
     fn look_for_server(&self);
     /// [`Host::look_for_server`] unless a pause before the next look runs.
     fn look_for_server_after_pause(&self);
+    /// The user sent the app's server something, so it starts again where they had ended it.
+    fn server_needed(&self);
     /// Where the keys of the paired machines are kept.
     fn connections(&self) -> Arc<dyn SecretStore>;
     /// Whether the last look at the machine of the remote workspace of `folder` found a server there.
@@ -71,6 +73,8 @@ pub trait AgentTabs {
 pub trait ListedTabs {
     /// Reads the tabs of the machine whose stand-ins are in `bin` again.
     fn follow_there(&self, bin: &Path);
+    /// Whether an open window follows the tabs of the machine whose stand-ins are in `bin`.
+    fn follows_there(&self, bin: &Path) -> bool;
     /// A start of a tab goes to a server; lists read until its answer came are read again.
     fn begin(&self);
     /// The start [`ListedTabs::begin`] noted answered with `entry`, which the agent tab of `thread` shows from now on.

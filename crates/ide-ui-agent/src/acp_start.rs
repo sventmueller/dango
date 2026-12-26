@@ -98,7 +98,7 @@ impl Launcher {
         };
         let mut launch = prepared.launch(resume, thread, crate::tab_trust::trusted(tab));
         git.hand_to(&mut launch);
-        let back = TabRef::of(tab);
+        let (back, sandbox) = (TabRef::of(tab), tab.state.borrow().sandbox());
         crate::driven::Driven::start_then(&sessions, launch, move |started| {
             let Some(tab) = back.get() else {
                 if let Ok((driven, _)) = started {
@@ -107,6 +107,10 @@ impl Launcher {
                 return;
             };
             match started {
+                Ok((driven, _)) if tab.state.borrow().sandbox() != sandbox => {
+                    driven.leave();
+                    tab.launcher.start(&tab);
+                }
                 Ok((driven, first)) => {
                     tab.launcher.run(&tab, driven.clone());
                     if let Some(first) = first {

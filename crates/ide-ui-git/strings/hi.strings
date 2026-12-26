@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "फ़ाइल नई और खाली है।";
 "Die gelöschte Datei war leer." = "हटाई गई फ़ाइल खाली थी।";
 "Das Modell hat die Anfrage abgelehnt." = "मॉडल ने अनुरोध अस्वीकार कर दिया।";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "हंक त्यागा नहीं गया क्योंकि इस बीच फ़ाइल बदल गई है।";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "ऑपरेशन अब पहले जैसा नहीं चल रहा है; कुछ भी रद्द नहीं किया गया।";

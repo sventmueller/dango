@@ -117,6 +117,8 @@ impl Host for App {
         })
     }
 
+    fn factory_needed(&self, _root: &Path) {}
+
     fn factory_client(&self, _lane: u64) -> Option<Arc<Client>> {
         self.client.borrow().clone()
     }

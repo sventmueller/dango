@@ -479,3 +479,14 @@ fn every_state_has_its_word() {
     assert_eq!(status(State::Queued), Status::Running);
     assert_eq!(end(State::Failed), CiEnd::Success);
 }
+
+#[test]
+fn a_short_log_that_ends_after_its_error_says_it_was_cut() {
+    let mut raw = vec!["a".to_string(), "##[error]boom".to_string()];
+    raw.extend((0..20).map(|n| format!("tidy {n}")));
+    let Ok(Detail::Text(tail)) = log(&github(logged(&raw.join("\n"))), (5, 51), SERVER) else {
+        panic!("no log");
+    };
+    assert!(tail.lines.len() < raw.len());
+    assert!(tail.truncated);
+}

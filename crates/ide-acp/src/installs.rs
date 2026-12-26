@@ -4,6 +4,7 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 
+use ide_core::diag::unless_missing;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,6 +47,30 @@ impl Installs {
 
     pub(crate) fn version_folder(&self, id: &str, version: &str) -> PathBuf {
         self.folder(id).join(version)
+    }
+
+    /// Where what was installed as `version` waits while that version is installed again. The new one is not built
+    /// beside it, as the scripts uv writes name their own folder and so cannot be moved.
+    fn aside(&self, id: &str, version: &str) -> PathBuf {
+        self.folder(id).join(format!(".replaced-{version}"))
+    }
+
+    /// Makes room for installing `version` of agent `id` anew; recording the new one removes the old, and `put_back`
+    /// brings it back. One that waits already is the last whole one, as the attempt after it never ended.
+    pub(crate) fn set_aside(&self, id: &str, version: &str) -> io::Result<()> {
+        let (folder, aside) = (self.version_folder(id, version), self.aside(id, version));
+        match (folder.exists(), aside.exists()) {
+            (false, _) => Ok(()),
+            (true, true) => fs::remove_dir_all(&folder),
+            (true, false) => fs::rename(&folder, &aside),
+        }
+    }
+
+    /// Installing `version` of agent `id` failed: what it left goes, and what was there before is back.
+    pub(crate) fn put_back(&self, id: &str, version: &str) {
+        let (folder, aside) = (self.version_folder(id, version), self.aside(id, version));
+        unless_missing("removing a failed installation", &folder, fs::remove_dir_all(&folder));
+        unless_missing("keeping the installed version", &aside, fs::rename(&aside, &folder));
     }
 
     /// What `state.json` of agent `id` names; an error when it holds something else, which then stays as it is, as

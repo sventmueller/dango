@@ -122,7 +122,7 @@ fn assets(version: &str, deltas: &[(Processor, String)]) -> Vec<String> {
 
 /// `cargo xtask deploy`. Normal builds and a standalone notarization never change the version.
 pub(crate) fn deploy(args: &[String]) -> Result<(), String> {
-    let [minor, major, installed, background, worker] = flags(
+    let [minor, major, installed, background, worker, held] = flags(
         args,
         [
             "--minor",
@@ -130,6 +130,7 @@ pub(crate) fn deploy(args: &[String]) -> Result<(), String> {
             phone_first::INSTALLED,
             "--background",
             detached::WORKER,
+            detached::HELD,
         ],
     )?;
     if minor && major {
@@ -150,6 +151,7 @@ pub(crate) fn deploy(args: &[String]) -> Result<(), String> {
             detached::start(&given)
         };
     }
+    let _lock = detached::lock_unless(held)?;
     let mut notarize = || {
         release::release(release::Options {
             notarize: true,
@@ -215,11 +217,11 @@ fn deploy_in(
         released::tested(sh, git.dir())?;
         // The build embeds the version it compiles with, so the bump comes first and goes again unless committed.
         let prepared = versions::raise(sh, git.dir(), &members, &next)
-            .and_then(|()| prepare(sh, git, dist, (&fp, &head), (next, siblings), notarize));
-        if prepared.is_err() {
-            undo_bump(sh, git)?;
+            .and_then(|()| prepare(sh, git, dist, (&fp, &head), (next.clone(), siblings), notarize));
+        match prepared {
+            Ok(prepared) => prepared,
+            Err(why) => return Err(take_back(sh, git, &members, &next, why)),
         }
-        prepared?
     };
     ship(sh, git, dist, deployment, &members)
 }
@@ -261,14 +263,19 @@ fn ship(
     let tag = format!("v{}", deployment.version);
     ensure_tag(sh, git, &tag, &deployment.commit)?;
     deployment.check_feed(dist)?;
-    stage(sh, dist, &deployment)?;
-    // Do not push if files or source changed during the upload.
-    deployment.verify(sh, dist)?;
-    if git.output(sh, &["rev-parse", "HEAD"])?.trim() != deployment.commit {
-        return Err("HEAD changed during the upload; nothing was pushed".into());
+    match stage(sh, dist, &deployment)? {
+        Staged::Draft => {
+            // Do not push if files or source changed during the upload.
+            deployment.verify(sh, dist)?;
+            if git.output(sh, &["rev-parse", "HEAD"])?.trim() != deployment.commit {
+                return Err("HEAD changed during the upload; nothing was pushed".into());
+            }
+            seal::push(sh, git, &tag)?;
+            publish(sh, git, dist, &deployment)?;
+        }
+        Staged::Published => check_published(sh, dist, &deployment)?,
     }
-    seal::push(sh, git, &tag)?;
-    publish(sh, git, dist, &deployment)?;
+    files::copy(dist.join(updates::FEED), dist.join(updates::PUBLISHED_FEED))?;
     files::remove_file(dist.join(MANIFEST))?;
     println!("published https://github.com/{REPOSITORY}/releases/tag/{tag}");
     let folder = git.sibling(crate::homebrew_tap::TAP);
@@ -278,16 +285,19 @@ fn ship(
         )
     });
     // This process was compiled with the version before the bump, which a new xtask build carries.
-    let phone = sh
-        .run(
-            Command::new("cargo")
-                .args(["xtask", "companion", "--testflight"])
-                .current_dir(git.dir()),
-        )
+    let phone = companion::holds(sh, git, &deployment.fingerprint)
+        .and_then(|()| {
+            sh.run(
+                Command::new("cargo")
+                    .args(["xtask", "companion", "--testflight"])
+                    .env(companion::RELEASED, &deployment.fingerprint)
+                    .current_dir(git.dir()),
+            )
+        })
         .map_err(|why| {
             format!(
-                "{tag} is published, but TestFlight did not get its iPhone app: {why}; cargo xtask companion \
-                 --testflight repeats this step"
+                "{tag} is published, but TestFlight did not get its iPhone app: {why}; with {tag} checked out and \
+                 nothing changed, cargo xtask companion --testflight repeats this step"
             )
         });
     match (tap, phone) {
@@ -369,6 +379,45 @@ fn undo_bump(sh: &mut dyn Shell, git: &Git) -> Result<bool, String> {
     Ok(true)
 }
 
+/// `why` a deploy failed, after taking back the bump to `next` it wrote itself: each file that holds nothing else goes
+/// back to HEAD, also beside changes another session made meanwhile. Names where the version stays.
+fn take_back(sh: &mut dyn Shell, git: &Git, members: &BTreeSet<String>, next: &str, why: String) -> String {
+    let stays = match restore_bumped(sh, git, members) {
+        Err(error) => format!("the version {next} may stay in the working tree: {error}"),
+        Ok(mixed) if !mixed.is_empty() => format!(
+            "the version {next} stays in {}, which changed otherwise as well; take it back there by hand",
+            mixed.join(", ")
+        ),
+        Ok(_) if versions::read(git.dir()).is_ok_and(|now| now == next) => {
+            format!("a commit made meanwhile holds the version {next}; take it back there by hand")
+        }
+        Ok(_) => return why,
+    };
+    format!("{why}\n{stays}")
+}
+
+/// Restores from HEAD each file that differs from it in nothing but what a bump writes; returns the others that differ.
+fn restore_bumped(sh: &mut dyn Shell, git: &Git, members: &BTreeSet<String>) -> Result<Vec<&'static str>, String> {
+    let status = git.output(sh, &["status", "--porcelain", "--untracked-files=no"])?;
+    let tracked = git.output(sh, &["ls-files"])?;
+    let mut mixed = Vec::new();
+    for file in versions::FILES {
+        if !status.lines().any(|line| line.get(3..) == Some(file)) {
+            continue;
+        }
+        let neutral = |text: &str| versions::neutral(file, text, members, &tracked);
+        let committed = neutral(&git.output(sh, &["show", &format!("HEAD:{file}")])?);
+        let staged = neutral(&git.output(sh, &["show", &format!(":{file}")])?);
+        let written = neutral(&files::read_to_string(git.dir().join(file))?);
+        if staged == committed && written == committed {
+            git.output(sh, &["restore", "--source=HEAD", "--staged", "--worktree", "--", file])?;
+        } else {
+            mixed.push(file);
+        }
+    }
+    Ok(mixed)
+}
+
 fn pending(dist: &Path, fp: &str, head: &str, current: &str) -> Result<Option<Deployment>, String> {
     let file = dist.join(MANIFEST);
     if !file.exists() {
@@ -402,7 +451,7 @@ fn commit_version(
 ) -> Result<(), String> {
     let head = git.output(sh, &["rev-parse", "HEAD"])?;
     if head.trim() == deployment.source_commit {
-        versions::raise(sh, git.dir(), members, &deployment.version)?;
+        let raised = versions::raise(sh, git.dir(), members, &deployment.version);
         let bumped: Vec<&str> = versions::FILES
             .into_iter()
             .filter(|file| git.dir().join(file).exists())
@@ -412,13 +461,15 @@ fn commit_version(
         add.extend(&bumped);
         let mut commit = vec!["commit", "-m", &message, "--"];
         commit.extend(&bumped);
-        let committed = git.output(sh, &add).and_then(|_| git.output(sh, &commit));
+        let committed = raised
+            .and_then(|()| git.output(sh, &add))
+            .and_then(|_| git.output(sh, &commit));
         if let Err(error) = committed {
             // Undo only our own bump after, for example, a failed commit hook or signing request.
-            if git.output(sh, &["rev-parse", "HEAD"])? == head {
-                undo_bump(sh, git)?;
-            }
-            return Err(error);
+            return Err(match git.output(sh, &["rev-parse", "HEAD"]) {
+                Ok(now) if now == head => take_back(sh, git, members, &deployment.version, error),
+                _ => error,
+            });
         }
     }
     let parent = git.output(sh, &["rev-parse", "HEAD^"])?;
@@ -453,7 +504,16 @@ fn ensure_tag(sh: &mut dyn Shell, git: &Git, tag: &str, commit: &str) -> Result<
     Ok(())
 }
 
-fn stage(sh: &mut dyn Shell, dist: &Path, deployment: &Deployment) -> Result<(), String> {
+/// What GitHub holds of a release once `stage` is done.
+#[derive(Debug, PartialEq)]
+enum Staged {
+    /// A draft with every file.
+    Draft,
+    /// The release was published before, as by a deploy that ended right after it; nothing was uploaded.
+    Published,
+}
+
+fn stage(sh: &mut dyn Shell, dist: &Path, deployment: &Deployment) -> Result<Staged, String> {
     let tag = format!("v{}", deployment.version);
     let query = format!(".[] | select(.tagName == \"{tag}\") | .isDraft");
     let draft = sh.stdout(&mut gh(&[
@@ -469,7 +529,7 @@ fn stage(sh: &mut dyn Shell, dist: &Path, deployment: &Deployment) -> Result<(),
         &query,
     ]))?;
     match draft.trim() {
-        "false" => return Err(format!("{tag} is already published; refusing to replace its assets")),
+        "false" => return Ok(Staged::Published),
         "true" => {}
         "" => {
             sh.run(
@@ -496,17 +556,14 @@ fn stage(sh: &mut dyn Shell, dist: &Path, deployment: &Deployment) -> Result<(),
         upload.arg(dist.join(file));
     }
     upload.arg(dist.join(MANIFEST));
-    sh.run(&mut upload)
+    sh.run(&mut upload)?;
+    Ok(Staged::Draft)
 }
 
-/// Publishes the draft as latest, once origin's main is the release commit, so latest never moves backwards, and every
-/// file of the draft has the checksum of its notarized original.
-fn publish(sh: &mut dyn Shell, git: &Git, dist: &Path, deployment: &Deployment) -> Result<(), String> {
+/// Whether the release of `deployment` on GitHub is a draft, as gh prints it, and whether it holds exactly the notarized
+/// files and the manifest.
+fn compare_files(sh: &mut dyn Shell, dist: &Path, deployment: &Deployment) -> Result<(String, bool), String> {
     let tag = format!("v{}", deployment.version);
-    let main = git.output(sh, &["ls-remote", "origin", "refs/heads/main"])?;
-    if main.split_whitespace().next() != Some(deployment.commit.as_str()) {
-        return Err(format!("origin's main is not the release commit; {tag} stays a draft"));
-    }
     let mut expected: BTreeMap<String, String> = deployment
         .files
         .iter()
@@ -526,14 +583,40 @@ fn publish(sh: &mut dyn Shell, git: &Git, dist: &Path, deployment: &Deployment) 
         r#"(.isDraft | tostring), (.assets[] | "\(.digest) \(.name)")"#,
     ]))?;
     let mut lines = listed.lines();
-    if lines.next() != Some("true") {
-        return Err(format!("{tag} is no longer a draft; refusing to publish it again"));
-    }
+    let draft = lines.next().unwrap_or_default().to_string();
     let uploaded: BTreeMap<String, String> = lines
         .filter_map(|line| line.split_once(' '))
         .map(|(digest, file)| (file.into(), digest.into()))
         .collect();
-    if uploaded != expected {
+    Ok((draft, uploaded == expected))
+}
+
+/// Refuses unless the published release is the one `deployment` made.
+fn check_published(sh: &mut dyn Shell, dist: &Path, deployment: &Deployment) -> Result<(), String> {
+    let (draft, same) = compare_files(sh, dist, deployment)?;
+    if draft == "false" && same {
+        Ok(())
+    } else {
+        Err(format!(
+            "v{} is already published with other files; refusing to replace its assets",
+            deployment.version
+        ))
+    }
+}
+
+/// Publishes the draft as latest, once origin's main is the release commit, so latest never moves backwards, and every
+/// file of the draft has the checksum of its notarized original.
+fn publish(sh: &mut dyn Shell, git: &Git, dist: &Path, deployment: &Deployment) -> Result<(), String> {
+    let tag = format!("v{}", deployment.version);
+    let main = git.output(sh, &["ls-remote", "origin", "refs/heads/main"])?;
+    if main.split_whitespace().next() != Some(deployment.commit.as_str()) {
+        return Err(format!("origin's main is not the release commit; {tag} stays a draft"));
+    }
+    let (draft, same) = compare_files(sh, dist, deployment)?;
+    if draft != "true" {
+        return Err(format!("{tag} is no longer a draft; refusing to publish it again"));
+    }
+    if !same {
         return Err(format!(
             "the draft's files differ from the notarized ones; {tag} stays a draft"
         ));
@@ -554,6 +637,10 @@ fn publish(sh: &mut dyn Shell, git: &Git, dist: &Path, deployment: &Deployment) 
 #[cfg(test)]
 #[path = "deploy_feed_tests.rs"]
 mod feed_tests;
+
+#[cfg(test)]
+#[path = "deploy_recovery_tests.rs"]
+mod recovery_tests;
 
 #[cfg(test)]
 #[path = "deploy_tests.rs"]

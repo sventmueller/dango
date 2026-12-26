@@ -1093,8 +1093,10 @@
 "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen." = "Dosarul worktree-ului este șters împreună cu tot ce conversația nu a inclus acolo într-un commit. Această acțiune nu poate fi anulată.";
 "Der Thread arbeitet auf einem eigenen Branch in einer eigenen Kopie des Repositorys. Deine Arbeitskopie bleibt unberührt, bis du seine Änderungen im Git-Panel übernimmst." = "Conversația lucrează pe o ramură proprie, într-o copie proprie a depozitului. Copia dvs. de lucru rămâne neatinsă până când preluați modificările ei în panoul Git.";
 "Der Thread „{}“ ist noch offen. Schließ seinen Tab, bevor sein Worktree verschwindet." = "Conversația „{}” este încă deschisă. Închideți-i fila înainte ca worktree-ul să dispară.";
+"Der Worktree steht nicht auf seinem Branch „{}“. Wechsle dort zuerst auf diesen Branch." = "Worktree-ul nu este pe ramura sa „{}”. Comutați mai întâi acolo pe această ramură.";
 "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge." = "Munca din {} este adusă în {}. Pentru ce conversația nu a inclus într-un commit, aplicația face mai întâi commit pe ramura ei. Conflictele le rezolvați apoi ca la orice comasare.";
 "Ein Worktree braucht einen ersten Commit." = "Un worktree are nevoie de un prim commit.";
+"Im Worktree „{}“ sind noch Konflikte offen. Löse sie zuerst dort." = "În worktree-ul „{}” sunt încă conflicte nerezolvate. Rezolvați-le mai întâi acolo.";
 "Entfernen" = "Eliminați";
 "Entfernen …" = "Eliminați…";
 "In eigenem Worktree" = "În worktree propriu";
@@ -3217,7 +3219,7 @@
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "De atunci ați modificat singur {} fișiere. Restabiliți pe Mac pentru a le păstra sau a le suprascrie.";
 "Erfolgreich" = "Reușit";
 "Fehlgeschlagene Jobs wiederholen" = "Repetați joburile eșuate";
-"Frühere Zeilen sind ausgelassen." = "Rândurile anterioare au fost omise.";
+"Ein Teil der Zeilen ist ausgelassen." = "Unele rânduri au fost omise.";
 "Für diesen Branch gibt es keine CI-Läufe." = "Pentru această ramură nu există rulări CI.";
 "Für diesen Branch lief noch keine CI." = "Pentru această ramură nu a rulat încă CI.";
 "Gelöscht" = "Șters";
@@ -3972,3 +3974,10 @@
 "Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Prompturile care încă așteptau să fie trimise de pe acest iPhone nu au mai putut fi citite. Verificați conversațiile și trimiteți-le din nou dacă este nevoie.";
 "Kopplungen nicht lesbar" = "Asocierile nu pot fi citite";
 "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Asocierile salvate erau deteriorate și nu au putut fi citite. Un server care lipsește aici trebuie asociat din nou.";
+"Auf dem Server ist kein Speicherplatz mehr frei; die Änderungen bleiben hier ungesichert." = "Nu mai există spațiu liber pe server; modificările rămân aici nesalvate.";
+"Ein Port ist eine Zahl von 1 bis 65535. Bleibt er leer, gilt der von ssh." = "Un port este un număr de la 1 la 65535. Dacă e gol, se aplică cel din ssh.";
+"Port ungültig" = "Port nevalid";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Nu s-a renunțat la fragment, deoarece fișierul s-a modificat între timp.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "Operațiunea nu mai este în curs ca înainte; nu s-a abandonat nimic.";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "Din comandă lipsesc ghilimelele de închidere.";
+"„{}“ ließ sich nicht anlegen: {}" = "„{}” nu a putut fi creat: {}";

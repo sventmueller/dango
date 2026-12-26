@@ -111,6 +111,14 @@ fn the_context_of_a_view_is_its_folder_branch_and_the_command_before() {
     );
     assert_eq!(context.previous.as_deref(), Some("make"));
     assert_eq!(context.exit_code, Some(2));
+    terminals.started(VIEW, None);
+    terminals.finished(VIEW, Some(0));
+    let unnamed = terminals.context(VIEW).unwrap();
+    assert_eq!(
+        (unnamed.previous, unnamed.exit_code),
+        (None, None),
+        "after a command without a name"
+    );
     let mut off = Config::default();
     off.input.suggestions = false;
     *terminals.config.borrow_mut() = Some(Rc::new(off));

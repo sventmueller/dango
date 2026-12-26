@@ -64,6 +64,14 @@ pub fn show(view: &dyn Editor, labels: &[&str]) {
     );
 }
 
+/// Opens the list for `view` with items of `labels`, as an answer of its server that knows more of them would.
+pub fn show_incomplete(view: &dyn Editor, labels: &[&str]) {
+    let mut completions = completions(labels);
+    completions.incomplete = true;
+    let origin = Origin::Server(crate::selftest_probe::main_slot(view));
+    crate::complete::list(&state_of(view).completion, view.mtm()).show(view, Answer::of_server(&origin, completions));
+}
+
 /// Opens the list for `view` as the servers of a file answer one request, each with its labels in `answers`.
 pub fn answers(view: &dyn Editor, answers: &[&[&str]]) {
     let list = crate::complete::list(&state_of(view).completion, view.mtm());

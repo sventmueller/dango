@@ -241,7 +241,14 @@ fn environment_as_list(arguments: &mut Map<String, Value>) {
     if let Some(Value::Object(env)) = arguments.get("env") {
         let list: Vec<Value> = env
             .iter()
-            .map(|(key, value)| json!(format!("{key}={}", value.as_str().unwrap_or_default())))
+            .filter_map(|(key, value)| {
+                let value = match value {
+                    Value::Null => return None,
+                    Value::String(text) => text.clone(),
+                    other => other.to_string(),
+                };
+                Some(json!(format!("{key}={value}")))
+            })
             .collect();
         arguments.insert("env".into(), Value::Array(list));
     }
@@ -446,6 +453,20 @@ mod tests {
         assert_eq!(
             launch_configs(Path::new("/nonexistent"), true, &variables()),
             Err(LaunchError::Missing)
+        );
+    }
+
+    #[test]
+    fn numbers_in_the_environment_reach_lldb_as_written() {
+        let entries = parse_launch_json(
+            r#"{"configurations": [{"type": "lldb", "request": "launch", "name": "N", "program": "/x",
+            "env": {"PORT": 8080}}]}"#,
+            &variables(),
+        )
+        .unwrap();
+        assert_eq!(
+            entries[0].config.as_ref().unwrap().arguments["env"],
+            json!(["PORT=8080"])
         );
     }
 }

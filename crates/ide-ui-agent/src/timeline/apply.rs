@@ -403,12 +403,11 @@ impl Timeline {
         if rows.is_empty() {
             return;
         }
+        if !self.screen.is_visible() || self.is_parked() {
+            return self.hold_back(rows.into_iter(), self.follows(), Held::Changed);
+        }
         for row in &rows {
             self.forget_card(*row);
-        }
-        if !self.screen.is_visible() || self.is_parked() {
-            self.backlog.hold(self.follows());
-            return;
         }
         self.reload_rows(rows.into_iter());
         self.correct_now();

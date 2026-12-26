@@ -300,3 +300,5 @@
 "Die Datei ist neu und leer." = "Le fichier est nouveau et vide.";
 "Die gelöschte Datei war leer." = "Le fichier supprimé était vide.";
 "Das Modell hat die Anfrage abgelehnt." = "Le modèle a refusé la demande.";
+"Der Abschnitt wurde nicht verworfen, weil sich die Datei inzwischen geändert hat." = "Le bloc n’a pas été abandonné, car le fichier a changé entre-temps.";
+"Der Vorgang läuft so nicht mehr; es wurde nichts abgebrochen." = "L’opération n’est plus en cours telle quelle ; rien n’a été interrompu.";

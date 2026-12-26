@@ -697,3 +697,5 @@
 "Verbinde den Server im Browser und klicke danach hier auf „Neu verbinden“." = "Pripojte server v prehliadači a potom tu kliknite na „Znova pripojiť“.";
 "Weitere anzeigen ({})" = "Zobraziť ďalšie ({})";
 "„{}“ liegt in der Zwischenablage." = "„{}“ je v schránke.";
+"„{}“ ließ sich nicht anlegen: {}" = "„{}“ sa nepodarilo vytvoriť: {}";
+"Im Befehl fehlt ein schließendes Anführungszeichen." = "V príkaze chýba koncová úvodzovka.";

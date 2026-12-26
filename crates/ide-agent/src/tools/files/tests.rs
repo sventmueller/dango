@@ -358,7 +358,12 @@ fn the_tools_write_no_git_folder_and_read_no_credentials() {
     assert!(matches!(read("~/.netrc"), Some(Refusal::Secret(_))));
     assert!(matches!(read("~/.ssh/id_ed25519"), Some(Refusal::Secret(_))));
     assert_eq!(read(".git/config"), None, "reading the git folder stays open");
-    let found = crate::tools::search::glob(&serde_json::json!({"pattern": "*", "path": "~/.ssh"}), &workspace).unwrap();
+    let found = crate::tools::search::glob(
+        &serde_json::json!({"pattern": "*", "path": "~/.ssh"}),
+        &workspace,
+        &ide_core::Cancel::new(),
+    )
+    .unwrap();
     assert!(!found.content.contains("id_ed25519"), "{}", found.content);
     let _ = std::fs::remove_dir_all(dir);
 }

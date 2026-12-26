@@ -71,6 +71,10 @@ pub enum Error {
         refs: Vec<PushedRef>,
         output: String,
     },
+    /// The worktree is not on the branch whose work it holds: its HEAD is detached or on another one.
+    OffBranch {
+        branch: String,
+    },
     /// The branch holds commits no other branch has, so deleting it would lose them.
     NotMerged {
         branch: String,
@@ -143,6 +147,7 @@ impl fmt::Display for Error {
             Error::NotFastForward { .. } => write!(f, "the branch cannot be fast-forwarded"),
             Error::NoUpstream { .. } => write!(f, "the branch has no upstream"),
             Error::PushRejected { .. } => write!(f, "the remote rejected the push"),
+            Error::OffBranch { branch } => write!(f, "the worktree is not on its branch {branch}"),
             Error::NotMerged { branch, .. } => write!(f, "{branch} is not merged"),
             Error::PatchDoesNotApply { .. } => write!(f, "the change no longer applies"),
             Error::Binary { path } => write!(f, "{} is binary", path.display()),
@@ -249,6 +254,12 @@ mod tests {
         };
         let cases = [
             (Error::NothingToCommit, "nothing to commit"),
+            (
+                Error::OffBranch {
+                    branch: "thread/fix".into(),
+                },
+                "the worktree is not on its branch thread/fix",
+            ),
             (Error::EmptyMessage, "the commit message is empty"),
             (
                 Error::HookFailed {

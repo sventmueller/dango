@@ -11,6 +11,7 @@ use ide_factory::effect::SandboxRun;
 use ide_factory::gates::CommandOutcome;
 use ide_factory::ids::ConfirmationHash;
 use ide_factory::station::RiskClass;
+use ide_factory::workflow::edit::has;
 use ide_factory::workflow::rules::{Confirmations, Rules};
 use ide_factory::workflow::{UserDefaults, WORKFLOW_FILE, parse};
 use ide_git::thread_trees::order;
@@ -79,12 +80,16 @@ pub(super) fn rules_changed(leitstand: &Leitstand, root: &Path, now: &Rules) {
     }
 }
 
-/// What the setup of `root` offers under `rules`; reads the disk.
+/// What the setup of `root` offers under `rules`, chosen as the workflow file lists it where it has a list; reads the
+/// disk.
 fn found(root: &Path, rules: &Rules) -> Setup {
+    let file = root.join(WORKFLOW_FILE);
+    let text = ide_core::diag::unless_missing("reading a project's setup", &file, std::fs::read_to_string(&file));
+    let decided = text.is_some_and(|text| has(&text, &["worktree", "copy"]));
     let copy = OFFERED
         .iter()
         .filter(|(path, _)| root.join(path).exists())
-        .map(|(path, chosen)| CopyChoice::new(path, *chosen || rules.copy().iter().any(|c| c == path)))
+        .map(|(path, chosen)| CopyChoice::new(path, (*chosen && !decided) || rules.copy().iter().any(|c| c == path)))
         .collect();
     let dependencies = siblings::targets(root)
         .iter()
@@ -288,7 +293,7 @@ pub fn try_setup(leitstand: &Leitstand, root: &Path) {
                 root: root.to_path_buf(),
                 project,
                 commands: setup.runnable().into_iter().cloned().collect(),
-                copy: setup.chosen(),
+                copy: setup.copied(rules.copy()),
                 run: SandboxRun {
                     sandbox: setup.sandbox(),
                     ..rules.gate_run("")
@@ -534,6 +539,25 @@ mod tests {
         assert_eq!(typed.commands(), [SetupCommand::new("db", "make mine")]);
         assert!(!typed.can_confirm(), "a trial without the services counts no more");
         assert_eq!(reread(&untouched, &now, &now), None);
+    }
+
+    #[test]
+    fn confirming_a_file_as_it_is_leaves_its_classes_and_copies() {
+        let root = ide_core::testing::scratch("trial-confirm");
+        let text = "version = 1\n\n[worktree]\ncopy = [\"fixtures/local.db\"]\n\n[gates]\nsandbox = \"strict\"\n\n\
+                    [[gates.command]]\nname = \"e2e\"\nrun = \"make e2e\"\nclasses = [\"high\"]\n";
+        std::fs::create_dir_all(root.join("node_modules")).unwrap();
+        std::fs::create_dir_all(root.join(".dango")).unwrap();
+        std::fs::write(root.join(WORKFLOW_FILE), text).unwrap();
+        let (defaults, confirmed) = (UserDefaults::default(), Confirmations::default());
+        let setup = found(&root, &super::super::rules::load(&root, &defaults, &confirmed, None));
+        assert_eq!(
+            setup.copy(),
+            [CopyChoice::new("node_modules", false)],
+            "the file decided against it"
+        );
+        write(&root, &setup, &defaults, &confirmed, None).unwrap();
+        assert_eq!(std::fs::read_to_string(root.join(WORKFLOW_FILE)).unwrap(), text);
     }
 
     #[test]

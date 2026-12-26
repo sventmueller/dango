@@ -538,7 +538,10 @@ impl<S: Store> Bridge<S> {
     /// Writes the state record when it changed or its heartbeat is due.
     fn publish(&mut self, hub: &dyn Host, agents: &[sessions::Agent], now: f64) -> Result<(), Error> {
         let shown = snapshot::snapshot(hub, agents, &self.identity);
-        self.tell(hub, &shown, now)?;
+        // What was not told goes out with the next round, and must not hold up the state till then.
+        if let Err(error) = self.tell(hub, &shown, now) {
+            eprintln!("ide-server: iCloud: the notices were not written: {error:?}");
+        }
         let json = shown.to_json();
         if json == self.last_snapshot && now - self.published < HEARTBEAT_MS {
             return Ok(());

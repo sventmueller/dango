@@ -19,8 +19,17 @@ use splat_i18n::t;
 use crate::flow::{Read as Everything, context_of};
 use crate::model::{Lists, Reach};
 
-/// How long a single call may take.
-const LIMIT: Duration = Duration::from_secs(120);
+/// How long a read may take.
+const READ_LIMIT: Duration = Duration::from_secs(120);
+/// How long an action may take, as building an image or pulling a large one takes its time.
+const ACTION_LIMIT: Duration = Duration::from_secs(12 * 60 * 60);
+
+/// What a call does, which says how long it may take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    Read,
+    Action,
+}
 
 /// The most a call may answer with; lists of containers, images and volumes stay far below it.
 const OUTPUT: usize = 64 * 1024 * 1024;
@@ -31,7 +40,11 @@ const SAID: usize = 64 * 1024;
 /// Reads everything the panel shows of `context`, or of the current one where none is `chosen`, on the calling thread; the
 /// Compose files are those below `root`.
 pub(crate) fn read_all(place: &Place, chosen: Option<&str>, root: &std::path::Path) -> Everything {
-    let ask = |command: ide_docker::Command| place.run(&command).map_err(|error| Explained::of(&error));
+    let ask = |command: ide_docker::Command| {
+        place
+            .run(&command, Purpose::Read)
+            .map_err(|error| Explained::of(&error))
+    };
     let installed = place.has_docker();
     let mut contexts = Vec::new();
     let unread_contexts = installed
@@ -112,15 +125,23 @@ impl Explain for DockerError {
 }
 
 /// Runs `args` to its end on the calling thread: its output, or what went wrong.
-pub(crate) fn run(args: &ide_docker::Command, env: &[(String, String)]) -> Result<String, DockerError> {
-    run_with(Supervisor::global(), args, env, limits())
+pub(crate) fn run(
+    args: &ide_docker::Command,
+    env: &[(String, String)],
+    purpose: Purpose,
+) -> Result<String, DockerError> {
+    run_with(Supervisor::global(), args, env, limits(purpose))
 }
 
-/// How far a call may go: [`LIMIT`] for the whole call, [`OUTPUT`] of answer.
-fn limits() -> Limits {
+/// How far a call may go: its time by its `purpose`, [`OUTPUT`] of answer.
+fn limits(purpose: Purpose) -> Limits {
+    let deadline = match purpose {
+        Purpose::Read => READ_LIMIT,
+        Purpose::Action => ACTION_LIMIT,
+    };
     Limits {
         stdout: OUTPUT,
-        ..Limits::new(LIMIT)
+        ..Limits::new(deadline)
     }
 }
 
@@ -243,13 +264,13 @@ mod tests {
         let scratch = ide_core::testing::scratch("docker-run");
         let env = stand_in(&scratch);
         assert_eq!(
-            run(&call("ps", Some(&scratch)), &env).unwrap(),
+            run(&call("ps", Some(&scratch)), &env, Purpose::Read).unwrap(),
             format!("web running in {}\n", scratch.display())
         );
-        let failed = run(&call("rm", None), &env).unwrap_err();
+        let failed = run(&call("rm", None), &env, Purpose::Read).unwrap_err();
         assert!(matches!(&failed, DockerError::Failed(said) if said == "no such container"));
         assert_eq!(failed.explain(), "no such container");
-        let quiet = run(&call("quiet", None), &env).unwrap_err();
+        let quiet = run(&call("quiet", None), &env, Purpose::Read).unwrap_err();
         assert_eq!(
             quiet.explain(),
             "said on stdout",
@@ -284,10 +305,16 @@ mod tests {
     }
 
     #[test]
+    fn an_action_may_build_for_hours_where_a_read_gives_up_soon() {
+        assert_eq!(limits(Purpose::Read).deadline, Duration::from_secs(120));
+        assert!(limits(Purpose::Action).deadline >= Duration::from_secs(3600));
+    }
+
+    #[test]
     fn a_long_failure_keeps_its_last_words_within_bounds() {
         let scratch = ide_core::testing::scratch("docker-noisy");
         let env = stand_in(&scratch);
-        let failed = run(&call("noisy", None), &env).unwrap_err();
+        let failed = run(&call("noisy", None), &env, Purpose::Read).unwrap_err();
         let DockerError::Failed(said) = failed else {
             panic!("{failed:?}")
         };
@@ -302,7 +329,7 @@ mod tests {
     fn without_docker_on_the_path_nothing_runs() {
         let env = [("PATH".to_string(), "/nonexistent".to_string())];
         assert!(program(&env).is_none());
-        let missing = run(&call("ps", None), &env).unwrap_err();
+        let missing = run(&call("ps", None), &env, Purpose::Read).unwrap_err();
         assert!(matches!(missing, DockerError::Missing));
         assert_eq!(missing.explain(), t("Docker ist nicht installiert."));
         assert!(matches!(
