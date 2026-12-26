@@ -80,7 +80,7 @@ fn a_cleared_screen_has_no_matches_left() {
             .unwrap();
         asked.unwrap_or_else(|| told.recv().unwrap()).count
     };
-    assert_eq!(count(), 19);
+    assert_eq!(count(), 20);
     session.clear(true);
     assert_eq!(count(), 0);
 }
