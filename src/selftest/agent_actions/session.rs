@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use ide_thread::{EntryKind, Status};
-use objc2_app_kit::NSAlertFirstButtonReturn;
+use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertThirdButtonReturn};
 use serde_json::Value;
 
 use super::{NAME, call_entry, index_of, soon, stand_in, titles};
@@ -14,6 +14,9 @@ use crate::selftest::helpers::{self, answer_when_shown, answered};
 use crate::selftest::{check, give_up, give_up_saying};
 use ide_ui_agent::probe::TabMenu;
 use ide_ui_agent::{AgentKey, AgentTab};
+
+/// How long the conversation must stay whole once the user refused a rewind.
+const REFUSED: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// The phone connects the session to Remote Control and its menu ends it again.
 pub(super) fn remote(root: PathBuf, key: AgentKey) {
@@ -149,7 +152,7 @@ fn attachments(root: PathBuf, key: AgentKey) {
                 sent.contains("README.md") && sent.contains("image/png") && sent.contains("docs.example.org"),
                 sent.chars().take(400).collect::<String>(),
             );
-            rewind(root, key);
+            both_refused(root, key);
         },
     );
 }
@@ -261,6 +264,56 @@ fn paste(tab: &AgentTab, root: &std::path::Path) {
     );
 }
 
+/// "Beides zurückspulen" changes nothing when the user keeps the files they changed since: neither these nor the
+/// conversation go back.
+fn both_refused(root: PathBuf, key: AgentKey) {
+    const TYPED: &str = "typed by the user\n";
+    let Some(tab) = tab_of(key) else {
+        return give_up(NAME, "the AI tab is open");
+    };
+    let prompts = move || {
+        tab_of(key)
+            .map(|tab| ide_ui_agent::probe::tab(&tab).entry_ids(|kind| matches!(kind, EntryKind::UserMessage(_))))
+    };
+    let before = prompts();
+    let Some(second) = before.as_ref().and_then(|prompts| prompts.get(1).copied()) else {
+        return give_up_saying(NAME, "both prompts are in the conversation", format!("{before:?}"));
+    };
+    let file = root.join("hello.txt");
+    let had = std::fs::read_to_string(&file).unwrap_or_default();
+    if let Err(error) = std::fs::write(&file, TYPED) {
+        return give_up_saying(NAME, "the user's file is written", error.to_string());
+    }
+    ide_ui_agent::probe::answer_alerts(&[NSAlertThirdButtonReturn]);
+    // The background work still runs, which the rewind would end.
+    answer_when_shown(NSAlertFirstButtonReturn, None);
+    if let Some(menu) = ide_ui_agent::probe::tab(&tab).rewind_menu_of(second) {
+        menu.performActionForItemAtIndex(2);
+    }
+    soon(
+        "rewinding both asks about the files the user changed",
+        || !ide_ui_agent::probe::alerts_seen().is_empty(),
+        move || {
+            let same = before.clone();
+            let whole = move || {
+                prompts() == same && tab_of(key).is_some_and(|tab| !ide_ui_agent::probe::tab(&tab).rewind_pending())
+            };
+            helpers::stays(REFUSED, whole, move |kept| {
+                let text = std::fs::read_to_string(&file).unwrap_or_default();
+                check(
+                    "cancelling the question about changed files keeps the files and the whole conversation",
+                    kept && text == TYPED,
+                    format!("{kept}, {text:?}, asked {:?}", ide_ui_agent::probe::alerts_seen()),
+                );
+                if let Err(error) = std::fs::write(&file, had) {
+                    return give_up_saying(NAME, "the user's file goes back", error.to_string());
+                }
+                rewind(root, key);
+            });
+        },
+    );
+}
+
 /// The code and then the conversation go back to before the second prompt, which starts the stand-in again.
 fn rewind(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
@@ -279,12 +332,13 @@ fn rewind(root: PathBuf, key: AgentKey) {
         answer_when_shown(NSAlertFirstButtonReturn, None);
     }
     let seen_before = answered().len();
+    let rewound_before = ide_ui_agent::probe::alerts_seen().len();
     if let Some(menu) = &menu {
         menu.performActionForItemAtIndex(1);
     }
     soon(
         "the code rewind reports",
-        move || !ide_ui_agent::probe::alerts_seen().is_empty() || answered().len() > seen_before,
+        move || ide_ui_agent::probe::alerts_seen().len() > rewound_before || answered().len() > seen_before,
         move || {
             check(
                 "the rewind menu offers the conversation, the code and both, and the code goes back",

@@ -197,14 +197,8 @@ impl Downloads {
                 // WebKit waits for its completion handler, so it is called even when choosing the file panics.
                 let destination = guarded(None, || {
                     let file = (response == NSModalResponseOK).then(|| chosen.URL()).flatten()?;
-                    if file.checkResourceIsReachableAndReturnError().is_ok() {
-                        // The panel asked before replacing; WebKit writes only to a file that does not exist yet.
-                        let trashed =
-                            NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&file, None);
-                        if let Err(error) = trashed {
-                            report_failure(&download, &error);
-                            return None;
-                        }
+                    if !makes_room(&download, &file) {
+                        return None;
                     }
                     if let Some(this) = this.load() {
                         this.ivars().running.borrow_mut().push((download.clone(), file.clone()));
@@ -232,6 +226,19 @@ impl Downloads {
         let index = running.iter().position(|(d, _)| std::ptr::eq(&**d, download))?;
         Some(running.remove(index).1)
     }
+}
+
+/// Moves the file `download` replaces to the Trash, as WebKit writes only to a file that does not exist yet; false
+/// where that fails, which the user hears of.
+fn makes_room(download: &WKDownload, file: &NSURL) -> bool {
+    if file.checkResourceIsReachableAndReturnError().is_err() {
+        return true;
+    }
+    let trashed = NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(file, None);
+    if let Err(error) = &trashed {
+        report_failure(download, error);
+    }
+    trashed.is_ok()
 }
 
 /// The window of the tab a download started in, if it is still open.

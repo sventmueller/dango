@@ -37,7 +37,7 @@ pub(crate) struct Scenario {
 }
 
 /// The scenarios that run with workspaces on, as a new user has them; every other one runs with them off.
-pub(crate) const WITH_WORKSPACES: [&str; 14] = [
+pub(crate) const WITH_WORKSPACES: [&str; 15] = [
     "memory",
     "memory-rounds",
     "probe",
@@ -47,6 +47,7 @@ pub(crate) const WITH_WORKSPACES: [&str; 14] = [
     "settings-general",
     "snappy-workspaces",
     "workspaces",
+    "workspaces-alone",
     "workspaces-restore",
     "workspaces-server-tabs",
     "workspaces-full-screen",
@@ -183,10 +184,12 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     plain("editor-extras", change_marks::run),
     plain("export", export::run),
     plain("tabs", tabs::run),
+    plain("close-unsaved", tabs::unsaved::run),
     plain("reopen-tab", reopen_tab::run),
     plain("tasks", tasks::run),
     plain("replace-folder", replace::run),
     plain("workspaces", workspaces::run),
+    launched("workspaces-alone", workspaces_restore::alone::run, Launches::Quit),
     launched("workspaces-restore", workspaces_restore::run, Launches::Quit),
     launched("workspaces-server-tabs", workspaces_server_tabs::run, Launches::Quit),
     launched("server-detach", server_detach::run, Launches::Quit),

@@ -1,7 +1,10 @@
 //! The header of the files panel, part of the `search` scenario: its folder name, a new file and a new folder in the
-//! selected folder, each named in the question the context menu's "Neu" asks too, and folding every folder.
+//! selected folder, each named in the question the context menu's "Neu" asks too, a file that cannot
+//! go to the Trash, and folding every folder.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use objc2::MainThreadMarker;
 use objc2::runtime::Sel;
@@ -193,9 +196,44 @@ fn folder(root: PathBuf, then: fn(PathBuf)) {
                 pressed && ok,
                 "",
             );
-            collapse(root, then);
+            trash_refused(root, then);
         },
     );
+}
+
+/// A file in a folder nobody may write to does not go to the Trash, and a warning says so with its name.
+fn trash_refused(root: PathBuf, then: fn(PathBuf)) {
+    let folder = root.join("made");
+    let file = folder.join("kept.txt");
+    let locked = std::fs::write(&file, "kept\n").and_then(|()| set_mode(&folder, 0o555));
+    let warned = Rc::new(RefCell::new(Vec::new()));
+    let texts = Rc::clone(&warned);
+    let asking = when_alert_shows(None, move |_| {
+        texts.replace(super::helpers::alert_texts());
+        answer_alert(NSAlertFirstButtonReturn);
+    });
+    let (at, path) = (root.clone(), file.clone());
+    super::helpers::next_turn(move || {
+        let offered = controller(&at).is_some_and(|c| ide_ui_files::probe::trash(c.context().files(), &*c, &path));
+        asking.stop();
+        let unlocked = set_mode(&folder, 0o755);
+        let texts = warned.take();
+        check(
+            "a file that cannot go to the Trash stays, and a warning names it",
+            offered
+                && locked.is_ok()
+                && unlocked.is_ok()
+                && file.is_file()
+                && texts.iter().any(|t| t.contains("kept.txt")),
+            format!("{locked:?}, {unlocked:?}, warned {texts:?}"),
+        );
+        let _ = std::fs::remove_file(&file);
+        collapse(root, then);
+    });
+}
+
+fn set_mode(path: &Path, mode: u32) -> std::io::Result<()> {
+    std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(mode))
 }
 
 /// "Alle einklappen" leaves only the root's entries.

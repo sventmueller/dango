@@ -838,6 +838,23 @@ fn file_operations() {
                 && !root().join("moved.txt").exists(),
             format!("{applied:?}, tabs {titles:?}"),
         );
+        let Some(controller) = controller() else {
+            return helpers::gone();
+        };
+        let renamed_tab = controller
+            .tabs()
+            .ids()
+            .into_iter()
+            .zip(&titles)
+            .find(|(_, title)| *title == "renamed.txt");
+        let renamed_tab = renamed_tab.map(|(id, _)| id);
+        controller.tabs().open_file(&renamed);
+        let again = crate::probe::tab_titles(&controller);
+        check(
+            "the renamed file opened again comes forward in the tab it has",
+            again == titles && renamed_tab.is_some() && controller.tabs().selected() == renamed_tab,
+            format!("{titles:?}, then {again:?}"),
+        );
         next(undo_across::run);
     });
 }

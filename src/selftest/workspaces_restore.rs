@@ -5,6 +5,8 @@
 //! closed with the welcome tab, and the untrusted one asking whether to trust its folder only once it shows, and the
 //! first one, off screen, keeping the order of its tabs although the one in front came back before the others.
 
+pub(super) mod alone;
+
 use std::path::{Path, PathBuf};
 
 use objc2::MainThreadMarker;

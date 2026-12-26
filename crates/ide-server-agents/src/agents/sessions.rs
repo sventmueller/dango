@@ -98,6 +98,15 @@ impl Session {
         self.launch.thread.as_ref().map_or("", Thread::title)
     }
 
+    /// The conversation it was started to go on with; none for a rewind, which goes on in a conversation of its own.
+    pub(super) fn conversation(&self) -> Option<&str> {
+        let launch = &self.launch;
+        if matches!(launch.path, PortablePath::Claude { rewind: Some(_), .. }) {
+            return None;
+        }
+        launch.resume.as_deref().or(launch.session_id.as_deref())
+    }
+
     /// Whether the end of a turn is being recorded in its checkpoint.
     pub(super) fn is_finishing(&self) -> bool {
         self.running().is_some_and(|running| !running.finishing.is_empty())

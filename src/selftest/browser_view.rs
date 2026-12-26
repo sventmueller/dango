@@ -506,8 +506,31 @@ fn download_link() {
                 format!("{:?}", sheet_texts()),
             );
             answer_sheet();
-            login_without_form();
+            replacing_refused();
         });
+    });
+}
+
+/// A download that is to replace a file which cannot go to the Trash says so and leaves the file.
+fn replacing_refused() {
+    const KEPT: &str = "kept\n";
+    let folder = ide_core::paths::home().join("Downloads");
+    let file = folder.join("tv-file.txt");
+    let mode = |mode| std::fs::set_permissions(&folder, std::os::unix::fs::PermissionsExt::from_mode(mode));
+    let locked = std::fs::write(&file, KEPT).and_then(|()| mode(0o555));
+    enter(&url("/dl-link"));
+    let unlock = folder.clone();
+    wait(10, sheet_says(t("Download fehlgeschlagen")), move |failed| {
+        let texts = sheet_texts();
+        let unlocked = std::fs::set_permissions(&unlock, std::os::unix::fs::PermissionsExt::from_mode(0o755));
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        check(
+            "a download that cannot replace a file says so in a sheet and leaves the file",
+            failed && locked.is_ok() && unlocked.is_ok() && text == KEPT,
+            format!("{locked:?}, {unlocked:?}, {text:?}, {texts:?}"),
+        );
+        answer_sheet();
+        login_without_form();
     });
 }
 

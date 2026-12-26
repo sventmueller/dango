@@ -5,6 +5,7 @@
 //! in the console (E377), the values at the line ends, the rotor, stepping and stopping, and the VoiceOver audit of the
 //! new views.
 
+mod building;
 mod values;
 
 use std::path::{Path, PathBuf};
@@ -18,7 +19,7 @@ use splat_i18n::t;
 
 use super::a11y::keys::{Went, press};
 use super::helpers::{editor, text_of, type_at, wait_until, window_of};
-use super::{check, finish, give_up, snapshot};
+use super::{check, give_up, snapshot};
 use crate::debug::probe::{self as debug, Command};
 use crate::window::{Panel, WindowController};
 
@@ -736,7 +737,7 @@ fn unverified(root: PathBuf) {
                         ok && seen.unverified.is_empty() && seen.breakpoints.len() == 2,
                         format!("{:?}, {:?}", seen.unverified, seen.breakpoints),
                     );
-                    finish(SCENARIO);
+                    building::run(root);
                 },
             );
         },

@@ -94,6 +94,18 @@ pub fn delete(state: &State, workspace: &(impl AsWorkspace + ?Sized), path: &Pat
     true
 }
 
+/// Moves `path` to the Trash through the context menu of its row in the file list of `workspace`.
+pub fn trash(state: &State, workspace: &(impl AsWorkspace + ?Sized), path: &Path) -> bool {
+    let offered = menu_titles(state, workspace, path);
+    let Some(panel) = crate::of(state, workspace) else {
+        return false;
+    };
+    panel.0.command(ide_project::files_panel::Command::Trash);
+    offered
+        .iter()
+        .any(|title| title == splat_i18n::t("In den Papierkorb legen"))
+}
+
 /// The row of `path` in `outline`, the outline view of a file list or folder tree.
 pub fn row_of(outline: &NSOutlineView, path: &Path) -> Option<isize> {
     (0..outline.numberOfRows()).find(|row| crate::view::path_at(outline, *row).is_some_and(|shown| shown == path))

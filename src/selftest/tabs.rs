@@ -2,6 +2,8 @@
 //! the preview tab, the next one replaces it, a double click, typing or a double click on the tab keeps it, and with
 //! the setting off every file gets a tab of its own.
 
+pub(super) mod unsaved;
+
 use std::path::{Path, PathBuf};
 
 use ide_core::settings::Settings;

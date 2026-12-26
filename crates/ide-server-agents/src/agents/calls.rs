@@ -295,9 +295,14 @@ pub fn key_of_kind(kind: session::Kind) -> &'static str {
 
 pub(super) fn entries(book: &Book) -> Vec<SessionEntry> {
     let title = |title: &str| Some(title.to_owned()).filter(|title| !title.is_empty());
+    // Claude names its conversation only with its first answer.
+    let conversation = |session| {
+        let named = (book.registry.get(session)).and_then(ide_session::Driver::session_id);
+        (named.or_else(|| book.sessions.get(session)?.conversation())).map(str::to_owned)
+    };
     let running = (book.registry.ids().into_iter()).map(|session| SessionEntry {
         id: session.get(),
-        resume: (book.registry.get(session)).and_then(|driver| driver.session_id().map(str::to_string)),
+        resume: conversation(session),
         title: (book.registry.get(session)).and_then(|driver| title(driver.thread().title())),
         parked: false,
     });

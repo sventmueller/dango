@@ -49,3 +49,50 @@ fn a_past_session_opened_again_after_its_tab_closed_runs_in_its_new_tab_under_it
         client.close_tab(&entry.id, WAIT).expect("the tab closes");
     }
 }
+
+#[test]
+fn a_running_conversation_whose_tab_the_server_refuses_is_joined_instead_of_started_again() {
+    let mut world = World::bare("resumed-refused");
+    let folder = world.agent.folder();
+    let workspace = world.workspace(&folder, true);
+    let client = world.net.client().expect("a connection");
+    let start = |workspace: &str, key: &str| {
+        let mut launch = world.agent.launch_in(&folder);
+        launch.resume = Some(CONVERSATION.into());
+        let tab = TabStart::Open {
+            workspace: workspace.into(),
+            agent: ide_session::agents::CLAUDE,
+            title: None,
+        };
+        let keys = (agent_key(key), format!("feed-{key}"));
+        let (tell, heard) = mpsc::channel();
+        through(tabbed::start(
+            Arc::clone(&client),
+            launch,
+            tab,
+            &HashSet::new(),
+            keys,
+            move |found| {
+                let _ = tell.send(found);
+            },
+        ));
+        heard.try_recv().expect("the start settles")
+    };
+    let ((Start::There(running), _), Some(_)) = start(&workspace, "thread-1") else {
+        panic!("the conversation starts as a tab");
+    };
+    let ((joined, opened), entry) = start("no-such-workspace", "thread-2");
+    assert!(
+        matches!(joined, Start::There(there) if there == running),
+        "the refused tab joins the running session"
+    );
+    assert!(matches!(opened, Some(Ok(_))) && entry.is_none());
+    let sessions = client
+        .session_list(WAIT)
+        .expect("the server lists its sessions")
+        .sessions;
+    let resumed = sessions
+        .iter()
+        .filter(|session| session.resume.as_deref() == Some(CONVERSATION));
+    assert_eq!(resumed.count(), 1, "one agent works on the conversation");
+}

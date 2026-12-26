@@ -108,6 +108,15 @@ pub fn seen(controller: &(impl AsWorkspace + ?Sized)) -> Option<Seen> {
 
 /// Starts a session on the scripted adapter `script`, as the start button starts one on a real adapter.
 pub fn start_fake(controller: &(impl AsWorkspace + ?Sized), script: ide_dap::fake::Script) {
+    start_fake_after(controller, script, || {});
+}
+
+/// `start_fake` for a program that `build`, which runs off the main thread, builds first.
+pub fn start_fake_after(
+    controller: &(impl AsWorkspace + ?Sized),
+    script: ide_dap::fake::Script,
+    build: impl FnOnce() + Send + 'static,
+) {
     let Some(panel) = of(controller) else { return };
     let config = script.launch_config();
     let name = script
@@ -119,6 +128,7 @@ pub fn start_fake(controller: &(impl AsWorkspace + ?Sized), script: ide_dap::fak
         name,
         crate::model::session::Origin::Launched,
         move |setup, _, _, events| {
+            build();
             ide_dap::Session::start(
                 ide_process::Supervisor::global(),
                 ide_dap::Adapter::fake(script),

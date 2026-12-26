@@ -152,7 +152,9 @@ fn a_resumed_tab_shows_its_earlier_lines_once_and_the_new_ones_after_them() {
         if replay {
             std::fs::write(world.agent_dir().join("replay"), b"").expect("the CLI sends prompts back");
         }
-        world.send("first before the restart");
+        let first = world.send("first before the restart");
+        // A prompt the agent has not taken yet starts the tab again after the restart.
+        world.line_names(&first);
         world.read_direct();
         assert_eq!(world.phone.lines_with("first before the restart"), 1, "replay {replay}");
         world.crash();

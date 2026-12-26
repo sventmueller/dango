@@ -460,11 +460,26 @@ fn untrusted() {
     let Some(tab) = ide_ui_agent::open_tab(&ide_ui_agent::state(), &controller, None) else {
         return give_up(NAME, "the AI tab opens");
     };
-    let shown = ide_ui_agent::probe::tab(&tab).problem_texts();
-    let blocked =
-        !ide_ui_agent::probe::tab(&tab).is_live() && ide_ui_agent::probe::tab(&tab).problem_name() == Some("untrusted");
-    ide_ui_agent::probe::tab(&tab).press_problem("Ordner vertrauen");
     let key = tab.key;
+    let offers = move || {
+        tab_of(key).is_some_and(|tab| {
+            let texts = ide_ui_agent::probe::tab(&tab).problem_texts();
+            texts.iter().any(|text| text == "Ordner vertrauen")
+        })
+    };
+    soon("the untrusted folder's tab offers the trust", offers, move || {
+        trust(folder, key);
+    });
+}
+
+fn trust(folder: PathBuf, key: AgentKey) {
+    let Some(tab) = tab_of(key) else {
+        return give_up(NAME, "the untrusted folder's AI tab is open");
+    };
+    let probe = ide_ui_agent::probe::tab(&tab);
+    let shown = probe.problem_texts();
+    let blocked = !probe.is_live() && probe.problem_name() == Some("untrusted");
+    let pressed = probe.press_problem("Ordner vertrauen");
     soon(
         "the trusted folder's session starts",
         move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).is_live()),
@@ -472,6 +487,7 @@ fn untrusted() {
             check(
                 "an untrusted folder's tab starts nothing until the user trusts the folder",
                 blocked
+                    && pressed
                     && shown.iter().any(|t| t == "Ordner nicht vertraut")
                     && crate::trust::is_trusted_on_disk(&folder),
                 format!("{shown:?}"),
