@@ -12,3 +12,4 @@
 "OK" = "OK";
 "Löschen" = "Supprimer";
 "Ordner nicht gefunden" = "Dossier introuvable";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "Impossible de placer « {} » dans la corbeille : {}";

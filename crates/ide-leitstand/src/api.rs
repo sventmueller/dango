@@ -90,7 +90,7 @@ impl Leitstand {
         Some((rules.gate_hash().to_string(), rules.gates_confirmed()))
     }
 
-    /// The commands the last step of `root` refused, with why.
+    /// What was refused since the user's last command for `root`, with why.
     pub fn refusals(&self, root: &Path) -> Vec<Refusal> {
         self.folders
             .borrow()
@@ -128,9 +128,7 @@ impl Leitstand {
     /// Carries out the user's `command` for the orders of `root`; a refused one shows in `refusals`. A new order's id,
     /// which its first change names.
     pub fn command(&self, cx: &dyn Host, root: &Path, command: Command) -> Option<OrderId> {
-        if !self.has(root) {
-            return None;
-        }
+        self.folders.borrow_mut().get_mut(root)?.refusals.clear();
         let input = match command {
             Command::New(order) => return Some(self.new_order(root, order)),
             Command::Decide { order, request, allow } => return self.decide_request(cx, root, &order, request, allow),

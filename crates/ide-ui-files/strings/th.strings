@@ -12,3 +12,4 @@
 "OK" = "ตกลง";
 "Löschen" = "ลบ";
 "Ordner nicht gefunden" = "ไม่พบโฟลเดอร์";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "ไม่สามารถย้าย “{}” ไปที่ถังขยะได้: {}";

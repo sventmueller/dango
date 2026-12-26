@@ -1,10 +1,11 @@
 //! The plumbing under checkpoints: snapshots built in a temporary index, trees of their parts, commits and refs that
 //! leave the user's index, HEAD, branches and stash alone.
 
+use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use crate::diff::{FileDiff, diff_args, parse};
+use crate::diff::{FileDiff, diff_args, literal_args, parse};
 use crate::error::{Error, Result};
 use crate::id::CommitId;
 use crate::path::{bytes, from_bytes, nul_fields, relative};
@@ -48,6 +49,20 @@ pub(super) struct Parts {
     pub(super) buffers: Option<String>,
     /// The working tree when the agent's turn ended.
     pub(super) after: Option<String>,
+    /// The blob naming what the working tree held but `worktree` leaves out; `None` in a checkpoint of an earlier
+    /// version.
+    pub(super) left_out: Option<String>,
+}
+
+/// Files and folders a checkpoint left out though they were there: ignored, too large or repositories of their own.
+#[derive(Debug, Default)]
+pub(super) struct LeftOut(HashSet<PathBuf>);
+
+impl LeftOut {
+    /// Whether `path` was left out, itself or with a folder above it.
+    pub(super) fn holds(&self, path: &Path) -> bool {
+        path.ancestors().any(|above| self.0.contains(above))
+    }
 }
 
 impl Space {
@@ -127,6 +142,69 @@ impl Space {
         })
     }
 
+    /// Keeps the names of the ignored files and folders and of `skipped` as a blob, for [`Parts::left_out`].
+    pub(super) fn note_left_out(&self, skipped: &[PathBuf]) -> Result<String> {
+        let output = self.ok(self.call([
+            "--no-optional-locks",
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--ignored=matching",
+            "--untracked-files=all",
+            "--no-renames",
+            "--ignore-submodules=all",
+        ]))?;
+        let ignored = nul_fields(&output.stdout).filter_map(|field| field.strip_prefix(b"!! "));
+        let mut names = Vec::new();
+        for name in ignored.chain(skipped.iter().map(|path| bytes(path))) {
+            names.extend_from_slice(name);
+            names.push(0);
+        }
+        let call = self.call(["hash-object", "-w", "--no-filters", "--stdin"]).input(names);
+        Ok(self.ok(call)?.text())
+    }
+
+    /// What the checkpoint of `parts` left out; `None` when it does not say.
+    pub(super) fn left_out(&self, parts: &Parts) -> Result<Option<LeftOut>> {
+        let Some(blob) = &parts.left_out else {
+            return Ok(None);
+        };
+        let output = self.ok(self.call(["cat-file", "blob", blob.as_str()]))?;
+        Ok(Some(LeftOut(nul_fields(&output.stdout).map(from_bytes).collect())))
+    }
+
+    /// Everything at or below `paths` in the working tree that `tree` lacks, ignored or not; a repository inside is
+    /// one folder.
+    pub(super) fn not_in(&self, tree: &str, paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
+        if paths.is_empty() {
+            return Ok(Vec::new());
+        }
+        let temporary = self.disk().temporary_index(&self.index, false)?;
+        self.ok(self.indexed(&temporary, ["read-tree", tree]))?;
+        let mut found = Vec::new();
+        for some in paths.chunks(200) {
+            let call = self
+                .indexed(&temporary, ["ls-files", "-z", "--others", "--"])
+                .args(literal_args(some));
+            found.extend(nul_fields(&self.ok(call)?.stdout).map(from_bytes));
+        }
+        Ok(found)
+    }
+
+    /// `tree` with `files` added as they are in the working tree, ignored or not and of any size.
+    pub(super) fn with_files(&self, tree: &str, files: &[PathBuf]) -> Result<String> {
+        let temporary = self.disk().temporary_index(&self.index, false)?;
+        self.ok(self.indexed(&temporary, ["read-tree", tree]))?;
+        let mut input = Vec::new();
+        for path in files {
+            input.extend_from_slice(bytes(path));
+            input.push(0);
+        }
+        let call = self.indexed(&temporary, ["update-index", "--add", "--remove", "-z", "--stdin"]);
+        self.ok(call.input(input))?;
+        Ok(self.ok(self.indexed(&temporary, ["write-tree"]))?.text())
+    }
+
     /// The user's index as a tree, from a copy; `None` while it holds conflicts, which no tree can.
     fn index_tree(&self) -> Result<Option<String>> {
         let temporary = self.disk().temporary_index(&self.index, true)?;
@@ -170,6 +248,9 @@ impl Space {
                 input.push_str(&format!("040000 tree {tree}\t{name}\n"));
             }
         }
+        if let Some(blob) = &parts.left_out {
+            input.push_str(&format!("100644 blob {blob}\tleft-out\n"));
+        }
         Ok(self.ok(self.call(["mktree"]).input(input.into_bytes()))?.text())
     }
 
@@ -182,14 +263,15 @@ impl Space {
             let Some((meta, name)) = text.split_once('\t') else {
                 continue;
             };
-            let Some(tree) = meta.split(' ').nth(2).map(String::from) else {
+            let Some(object) = meta.split(' ').nth(2).map(String::from) else {
                 continue;
             };
             match name {
-                "worktree" => parts.worktree = tree,
-                "index" => parts.index = Some(tree),
-                "buffers" => parts.buffers = Some(tree),
-                "after" => parts.after = Some(tree),
+                "worktree" => parts.worktree = object,
+                "index" => parts.index = Some(object),
+                "buffers" => parts.buffers = Some(object),
+                "after" => parts.after = Some(object),
+                "left-out" => parts.left_out = Some(object),
                 _ => {}
             }
         }

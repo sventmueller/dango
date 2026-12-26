@@ -271,3 +271,24 @@ fn grow_reflow_multiline() {
         rows(&[("123456", false), ("      ", false), ("      ", false)])
     );
 }
+
+#[test]
+fn a_reset_and_the_way_back_from_the_alternate_screen_end_the_keyboard_protocol() {
+    let mut reset = terminal(10, 3, 0);
+    reset.advance(b"\x1b[>1u\x1bc");
+    assert_eq!(reset.keyboard_protocol(), 0);
+    let mut left = terminal(10, 3, 0);
+    left.advance(b"\x1b[?1049h\x1b[>1u\x1b[?1049l");
+    assert_eq!(left.keyboard_protocol(), 0);
+}
+
+#[test]
+fn each_screen_keeps_keyboard_flags_of_its_own() {
+    let mut term = terminal(10, 3, 0);
+    term.advance(b"\x1b[>1u\x1b[?1049h");
+    assert_eq!(term.keyboard_protocol(), 0);
+    term.advance(b"\x1b[>5u\x1b[?1049l");
+    assert_eq!(term.keyboard_protocol(), 1);
+    term.advance(b"\x1b[?1049h\x1bc\x1b[?1049h");
+    assert_eq!(term.keyboard_protocol(), 0, "a reset ends those of both");
+}

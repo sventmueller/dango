@@ -4,13 +4,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ide_extensions::ExtensionId;
-use ide_lsp::lsp_types::{Diagnostic, MessageType, Uri, WorkDoneProgress};
-use ide_lsp::{Event, Language, PackagedServer, Refresh, ServerConfig, Status, TSSERVER_REQUEST, uri};
+use ide_lsp::lsp_types::{
+    ApplyWorkspaceEditResponse, Diagnostic, MessageType, NumberOrString, Uri, WorkDoneProgress, WorkspaceEdit,
+};
+use ide_lsp::{Event, Language, PackagedServer, Refresh, Reply, ServerConfig, Status, TSSERVER_REQUEST, uri};
 use splat_i18n::tf;
 
 use crate::editor::Editor;
 use crate::held::packaged::Extra;
-use crate::held::servers::{Absent, Follow};
+use crate::held::servers::{Absent, Follow, Slot, State};
 use crate::refreshing::{refresh_in, refresh_slot, withdraw};
 use crate::running::found_server;
 use crate::servers::{slot, views_of};
@@ -64,14 +66,19 @@ impl Follow for Events {
         host::soon(move |state| {
             for (folder, id) in running::stop_extension(state, extension.as_str()) {
                 for view in views_of(&folder, id) {
-                    decorate::set_diagnostics_from(&*view, id, &[]);
-                    withdraw_from(state, &*view, id);
+                    forget_from(state, &*view, id);
                 }
                 refresh_slot(state, &folder, id);
             }
             host::extensions_changed();
         });
     }
+}
+
+/// The server of slot `id` ended and starts no more on its own: `view` loses all that came from it.
+fn forget_from(state: &LspState, view: &dyn Editor, id: u64) {
+    decorate::set_diagnostics_from(view, id, &[]);
+    withdraw_from(state, view, id);
 }
 
 /// The server of slot `id` ended for now: `view` loses what it computed if that is its main server.
@@ -115,6 +122,7 @@ fn event_arrived(folder: &Path, id: u64, event: Event) {
     let state = host::state();
     let Some(slot) = slot(&state, folder, id) else { return };
     match event {
+        Event::Diagnostics { .. } if gave_up(&slot) => {}
         Event::Diagnostics { uri, diagnostics, .. } => {
             diagnostics_arrived(&state, folder, id, &uri, diagnostics.into())
         }
@@ -133,33 +141,19 @@ fn event_arrived(folder: &Path, id: u64, event: Event) {
                 status::refresh_in(&state, &*view);
             }
         }
+        Event::Status(Status::Starting) => slot.progress.borrow_mut().clear(),
         Event::Status(Status::Running) => {
+            if matches!(&*slot.state.borrow(), State::Running(server) if server.status() == Status::Running) {
+                state.lsp_diagnostics.started(id, &slot.root);
+            }
             for view in views_of(folder, id) {
                 refresh_in(&state, &*view);
             }
         }
         Event::Progress { token, progress } => {
-            let token = match token {
-                ide_lsp::lsp_types::NumberOrString::Number(n) => n.to_string(),
-                ide_lsp::lsp_types::NumberOrString::String(s) => s,
-            };
             #[cfg(feature = "selftest")]
             slot.progress_at.set(Some(std::time::Instant::now()));
-            let mut all = slot.progress.borrow_mut();
-            match progress {
-                WorkDoneProgress::Begin(begin) => {
-                    let text = progress_text(&begin.title, begin.message.as_deref(), begin.percentage);
-                    all.insert(token, (begin.title, text));
-                }
-                WorkDoneProgress::Report(report) => {
-                    let title = all.get(&token).map(|(title, _)| title.clone()).unwrap_or_default();
-                    let text = progress_text(&title, report.message.as_deref(), report.percentage);
-                    all.insert(token, (title, text));
-                }
-                WorkDoneProgress::End(_) => {
-                    all.remove(&token);
-                }
-            }
+            progressed(&slot, token, progress);
         }
         Event::Message { level, message } => {
             if level == MessageType::ERROR || level == MessageType::WARNING {
@@ -168,33 +162,15 @@ fn event_arrived(folder: &Path, id: u64, event: Event) {
             ide_ui_common::diag::report("language server", message);
         }
         Event::Crashed { stderr, restarting, .. } => {
-            let why = last_words(&stderr);
-            if let Some(why) = &why {
-                *slot.message.borrow_mut() = Some(why.clone());
-            }
-            let why = why.unwrap_or_default();
-            ide_ui_common::diag::report("language server crashed", format!("restarting: {restarting}; {why}"));
+            crashed(&state, &slot, &stderr, restarting);
             if !restarting {
                 for view in views_of(folder, id) {
-                    withdraw_from(&state, &*view, id);
+                    forget_from(&state, &*view, id);
                 }
             }
         }
         Event::Refresh(kind) => refreshed(&state, folder, id, kind),
-        Event::ApplyEdit { edit, reply, .. } => edits::apply_workspace_edit(&state, folder, &edit, move |applied| {
-            reply.send(ide_lsp::lsp_types::ApplyWorkspaceEditResponse {
-                applied: applied.is_ok(),
-                failed_change: applied
-                    .as_ref()
-                    .err()
-                    .and_then(|f| f.index)
-                    .and_then(|i| u32::try_from(i).ok()),
-                failure_reason: applied.as_ref().err().map(|f| f.message.clone()),
-            });
-            if let Err(failure) = applied {
-                actions::failed(failure.message);
-            }
-        }),
+        Event::ApplyEdit { edit, reply, .. } => apply_asked(&state, folder, &slot, &edit, reply),
         Event::MessageRequest {
             message,
             actions,
@@ -210,6 +186,77 @@ fn event_arrived(folder: &Path, id: u64, event: Event) {
         Event::Status(_) | Event::Log { .. } | Event::CapabilitiesChanged => {}
     }
     refresh_slot(&state, folder, id);
+}
+
+/// Applies `edit`, which the server of `slot` in the window of `folder` sent on its own, and answers it with `reply`; the
+/// first one while a command runs there only to the text the command was sent for.
+fn apply_asked(
+    state: &LspState,
+    folder: &Path,
+    slot: &Slot,
+    edit: &WorkspaceEdit,
+    reply: Reply<ApplyWorkspaceEditResponse>,
+) {
+    let asked = match &*slot.state.borrow() {
+        State::Running(server) => state.commands.borrow_mut().take(|sent| sent.same(server)),
+        _ => None,
+    };
+    edits::apply_kept(state, folder, edit, true, asked, move |applied, _| {
+        reply.send(ApplyWorkspaceEditResponse {
+            applied: applied.is_ok(),
+            failed_change: applied
+                .as_ref()
+                .err()
+                .and_then(|f| f.index)
+                .and_then(|i| u32::try_from(i).ok()),
+            failure_reason: applied.as_ref().err().map(|f| f.message.clone()),
+        });
+        if let Err(failure) = applied {
+            actions::failed(failure.message);
+        }
+    });
+}
+
+/// Whether the server of `slot` crashed too often to start again on its own.
+fn gave_up(slot: &Slot) -> bool {
+    matches!(&*slot.state.borrow(), State::Running(server) if server.status() == Status::Failed)
+}
+
+/// The server of `slot` crashed: the work it reported is over, and without a restart what it published goes.
+fn crashed(state: &LspState, slot: &Slot, stderr: &str, restarting: bool) {
+    let why = last_words(stderr);
+    if let Some(why) = &why {
+        *slot.message.borrow_mut() = Some(why.clone());
+    }
+    let why = why.unwrap_or_default();
+    ide_ui_common::diag::report("language server crashed", format!("restarting: {restarting}; {why}"));
+    slot.progress.borrow_mut().clear();
+    if !restarting {
+        state.lsp_diagnostics.stopped(slot.id);
+    }
+}
+
+/// The server of `slot` reported `progress` of the work `token`.
+fn progressed(slot: &Slot, token: NumberOrString, progress: WorkDoneProgress) {
+    let token = match token {
+        NumberOrString::Number(n) => n.to_string(),
+        NumberOrString::String(s) => s,
+    };
+    let mut all = slot.progress.borrow_mut();
+    match progress {
+        WorkDoneProgress::Begin(begin) => {
+            let text = progress_text(&begin.title, begin.message.as_deref(), begin.percentage);
+            all.insert(token, (begin.title, text));
+        }
+        WorkDoneProgress::Report(report) => {
+            let title = all.get(&token).map(|(title, _)| title.clone()).unwrap_or_default();
+            let text = progress_text(&title, report.message.as_deref(), report.percentage);
+            all.insert(token, (title, text));
+        }
+        WorkDoneProgress::End(_) => {
+            all.remove(&token);
+        }
+    }
 }
 
 /// The server of slot `id` of the window of `folder` asked to have `kind` asked for again.
@@ -283,7 +330,47 @@ fn last_words(stderr: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{last_words, progress_text};
+    use std::cell::{Cell, RefCell};
+    use std::path::Path;
+
+    use ide_lsp::lsp_types::{Diagnostic, NumberOrString, WorkDoneProgress, WorkDoneProgressBegin};
+    use ide_lsp::{Cancel, Language};
+
+    use super::{crashed, last_words, progress_text, progressed};
+    use crate::LspState;
+    use crate::held::servers::{Slot, State};
+
+    #[test]
+    fn a_crash_ends_the_work_reported_and_the_last_one_takes_the_diagnostics_along() {
+        let state = LspState::default();
+        let slot = Slot {
+            id: 7,
+            language: Language::Go,
+            root: "/nowhere".into(),
+            state: RefCell::new(State::Finding(Cancel::new())),
+            progress: RefCell::default(),
+            #[cfg(feature = "selftest")]
+            progress_at: Cell::new(None),
+            message: RefCell::default(),
+            hold: Cell::default(),
+            timer: Cell::new(false),
+        };
+        let file = Path::new("/nowhere/a.go");
+        state.lsp_diagnostics.started(slot.id, &slot.root);
+        let found = vec![Diagnostic::default()];
+        state.lsp_diagnostics.publish_as(1, file, slot.id, found.into());
+        for restarting in [true, false] {
+            let begin = WorkDoneProgress::Begin(WorkDoneProgressBegin {
+                title: "Loading packages".into(),
+                ..WorkDoneProgressBegin::default()
+            });
+            progressed(&slot, NumberOrString::Number(1), begin);
+            assert_eq!(slot.progress.borrow().len(), 1);
+            crashed(&state, &slot, "panic: gone\n", restarting);
+            assert!(slot.progress.borrow().is_empty());
+            assert_eq!(state.lsp_diagnostics.sent(file).len(), usize::from(restarting));
+        }
+    }
 
     #[test]
     fn a_crash_is_told_by_its_error_and_not_by_the_calls_that_led_there() {

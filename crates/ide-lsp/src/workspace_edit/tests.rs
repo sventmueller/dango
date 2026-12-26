@@ -10,6 +10,8 @@ use lsp_types::{
 
 use super::*;
 
+mod meanwhile;
+
 /// An editor that shows a file: its text, the version the server knows, and the texts before each undo step.
 struct Shown {
     text: String,

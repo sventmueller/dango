@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Accounts, Session, Source, Workspace, lenient, mac_prefix};
 
+/// The server makes workspaces, as [`crate::Action::CreateWorkspace`] asks.
+pub const CAN_CREATE: &str = "workspaces.create";
+
 /// The record type of a Mac's publication; one record per running instance.
 pub const RECORD_TYPE: &str = "Mac";
 /// The field holding the [`Snapshot`] as JSON.
@@ -171,6 +174,8 @@ pub struct Abilities {
     all_seal: bool,
     /// Every active Mac takes `Watch`, and there is one.
     all_watch: bool,
+    /// The prefixes of the Macs whose app leaves out threads nobody watches; a server writes them all.
+    withholding: Vec<String>,
 }
 
 impl Abilities {
@@ -189,6 +194,10 @@ impl Abilities {
                 .collect(),
             all_seal: all(|snapshot| snapshot.sealed),
             all_watch: all(|snapshot| snapshot.watch),
+            withholding: (snapshots.0.iter())
+                .filter(|snapshot| snapshot.watch && !snapshot.can.iter().any(|can| can == CAN_CREATE))
+                .filter_map(prefix)
+                .collect(),
         }
     }
 
@@ -210,6 +219,11 @@ impl Abilities {
     /// Whether every active Mac takes `Watch`, so that the presence record, which all of them read, may carry it.
     pub fn watch(&self) -> bool {
         self.all_watch
+    }
+
+    /// Whether the thread of session `id` may be out of date in iCloud while no iPhone watches it.
+    pub fn withholds(&self, id: &str) -> bool {
+        self.all_watch && self.withholding.iter().any(|prefix| prefix == mac_prefix(id))
     }
 }
 
@@ -352,7 +366,19 @@ mod tests {
             watch: true,
             ..on("mac1", true)
         };
-        assert!(Abilities::of(&Snapshots(vec![watching])).watch());
+        let server = Snapshot {
+            watch: true,
+            can: crate::SERVER_CAN.map(str::to_owned).to_vec(),
+            ..on("mac2", true)
+        };
+        let abilities = Abilities::of(&Snapshots(vec![watching.clone(), server]));
+        assert!(abilities.watch() && abilities.withholds("mac1-1.2-7"));
+        assert!(!abilities.withholds("mac2-1.2-7"), "a server writes every thread");
+        let abilities = Abilities::of(&Snapshots(vec![watching, on("mac2", true)]));
+        assert!(
+            !abilities.watch() && !abilities.withholds("mac1-1.2-7"),
+            "without a watch from the iPhone its Macs write every thread"
+        );
         assert!(
             !Snapshot::default().to_json().contains("sealed"),
             "older Macs write no flag"

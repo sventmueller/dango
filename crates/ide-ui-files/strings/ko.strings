@@ -12,3 +12,4 @@
 "OK" = "확인";
 "Löschen" = "삭제";
 "Ordner nicht gefunden" = "폴더를 찾을 수 없음";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "‘{}’을(를) 휴지통으로 이동할 수 없습니다: {}";

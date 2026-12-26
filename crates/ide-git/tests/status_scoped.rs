@@ -186,3 +186,22 @@ fn a_path_that_turned_into_a_folder_needs_a_full_status() {
         "the rest stays as the last full status had it: {scoped:?}"
     );
 }
+
+#[test]
+fn an_untracked_folder_moved_away_takes_its_files_out_of_the_status() {
+    let scratch = Scratch::new("status-scoped-folder-gone");
+    let repo = scratch.repository("r", &[("a.txt", "a\n")]);
+    write(repo.root(), "new/x.txt", "x\n");
+    write(repo.root(), "newer.txt", "x\n");
+    let options = StatusOptions {
+        untracked: Untracked::All,
+        ignored: false,
+    };
+    let base = repo.status(options).unwrap();
+    std::fs::rename(repo.root().join("new"), scratch.path("elsewhere")).unwrap();
+    let scoped = ide_git::status_of_paths(&repo, &base, options, &[repo.root().join("new")])
+        .unwrap()
+        .unwrap();
+    let paths: Vec<&PathBuf> = scoped.entries.iter().map(|entry| &entry.path).collect();
+    assert_eq!(paths, [&PathBuf::from("newer.txt")]);
+}

@@ -2,6 +2,7 @@
 //! Abandoning it is [`Destructive::abort_operation`](crate::Destructive::abort_operation).
 
 use crate::error::{Error, Result};
+use crate::id::CommitId;
 use crate::repo::Repository;
 
 /// An operation git stopped in the middle of.
@@ -64,8 +65,7 @@ impl Repository {
 
     /// Carries the operation on once every conflict is resolved and staged; a merge commits with the message git
     /// prepared. Hooks run as for a commit. A rebase that stops at the next commit's conflicts gives
-    /// `Error::Conflicts` again. A cherry-pick or revert of one commit that the resolved conflicts left nothing of is
-    /// over without a commit.
+    /// `Error::Conflicts` again. A commit to pick or revert that the resolved conflicts left nothing of is passed over.
     pub fn continue_operation(&self) -> Result<Picked> {
         let Some(operation) = self.operation()? else {
             return Ok(Picked::Committed);
@@ -77,9 +77,14 @@ impl Repository {
                 output: String::new(),
             });
         }
-        if self.is_of_one_commit(operation)? && !self.has_staged_changes()? {
-            self.forget_pick(operation)?;
-            return Ok(Picked::Nothing);
+        if matches!(operation, Operation::CherryPick | Operation::Revert) && !self.has_staged_changes()? {
+            let before = self.head()?;
+            self.past_empty(self.pass_over(operation))?;
+            return Ok(if self.head()? == before {
+                Picked::Nothing
+            } else {
+                Picked::Committed
+            });
         }
         let args = match operation {
             Operation::Merge => vec!["commit", "--no-edit"],
@@ -102,13 +107,45 @@ impl Repository {
                 output: output.said(),
             });
         }
-        Err(crate::run::failure(&output))
+        self.past_empty(Err(crate::run::failure(&output)))?;
+        Ok(Picked::Committed)
     }
 
-    /// Whether `operation` picks or reverts one commit alone: git keeps the `sequencer` folder only for several.
-    fn is_of_one_commit(&self, operation: Operation) -> Result<bool> {
-        let picks = matches!(operation, Operation::CherryPick | Operation::Revert);
-        Ok(picks && !self.git().files().is_dir(&self.git_dir().join("sequencer"))?)
+    /// Goes on from `result`, how picking or reverting several commits went, for as long as it stopped at a commit whose
+    /// change is there already, which git takes for a failure.
+    pub(crate) fn past_empty(&self, mut result: Result<()>) -> Result<()> {
+        let mut last = None;
+        while matches!(result, Err(Error::Failed { .. }))
+            && let Some((operation, commit)) = self.stopped_at_empty()?
+            && last.as_ref() != Some(&commit)
+        {
+            result = self.pass_over(operation);
+            last = Some(commit);
+        }
+        result
+    }
+
+    /// The cherry-pick or revert that stopped with nothing to resolve or commit, and the commit it stopped at.
+    fn stopped_at_empty(&self) -> Result<Option<(Operation, CommitId)>> {
+        let (operation, head) = match self.operation()? {
+            Some(operation @ Operation::CherryPick) => (operation, "CHERRY_PICK_HEAD"),
+            Some(operation @ Operation::Revert) => (operation, "REVERT_HEAD"),
+            _ => return Ok(None),
+        };
+        if !self.unmerged_paths()?.is_empty() || self.has_staged_changes()? {
+            return Ok(None);
+        }
+        Ok(self.resolve(head)?.map(|commit| (operation, commit)))
+    }
+
+    /// Leaves out the commit the cherry-pick or revert `operation` stopped at and goes on with the next. git keeps the
+    /// `sequencer` folder only for several commits.
+    fn pass_over(&self, operation: Operation) -> Result<()> {
+        if self.git().files().is_dir(&self.git_dir().join("sequencer"))? {
+            self.integrate(self.call([operation.command(), "--skip"]))
+        } else {
+            self.forget_pick(operation)
+        }
     }
 
     /// Ends the cherry-pick or revert `operation` that has nothing left to commit; the working tree stays as it is.

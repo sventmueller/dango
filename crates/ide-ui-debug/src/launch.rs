@@ -65,6 +65,7 @@ impl Start {
         panel.model().started(Shown::new(PENDING, name.clone(), origin));
         controller.show_inspector(true);
         let (id, setup) = (panel.id(), panel.setup());
+        let given = setup.clone();
         let started = ide_ui_common::util::spawn("debug-start", move || {
             let mut line = |text: &str| {
                 let text = format!("{text}\n");
@@ -74,12 +75,13 @@ impl Start {
                 main_soon(move || with_panel(id, |p| p.event(session.get(), event)));
             });
             let result = run(setup, &cancel, &mut line, events);
-            main_soon(move || with_panel(id, |p| p.starts().came(p, result)));
+            main_soon(move || with_panel(id, |p| p.starts().came(p, result, &given)));
         });
         if started.is_err() {
             self.came(
                 panel,
                 Err(Explained(t("Der Debugger konnte nicht starten.").to_string())),
+                &ide_dap::Setup::default(),
             );
         }
         panel.refresh();
@@ -135,8 +137,9 @@ impl Start {
         }
     }
 
-    /// The start ended: the session runs, or the console says why it did not.
-    fn came(&self, panel: &DebugPanel, result: Result<Session, Explained>) {
+    /// The start ended: the session, which got the breakpoints `given` before any build, runs, or the console says why
+    /// it did not.
+    fn came(&self, panel: &DebugPanel, result: Result<Session, Explained>, given: &ide_dap::Setup) {
         let Ended {
             session: asked,
             stopped,
@@ -150,6 +153,7 @@ impl Start {
                 let id = session.id().get();
                 let (name, origin) = asked.unwrap_or_else(|| (session.name().to_string(), Origin::Launched));
                 panel.register(session, None, &name, origin);
+                panel.catch_up(id, given);
                 if let Some(console) = panel.ivars().consoles.waiting() {
                     console.session.set(Some(id));
                 }

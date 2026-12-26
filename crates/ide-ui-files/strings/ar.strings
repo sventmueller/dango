@@ -12,3 +12,4 @@
 "OK" = "موافق";
 "Löschen" = "حذف";
 "Ordner nicht gefunden" = "لم يتم العثور على المجلد";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "تعذّر نقل “{}” إلى سلة المهملات: {}";

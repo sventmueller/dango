@@ -236,6 +236,36 @@ fn stopping_while_the_checkpoint_is_taken_also_stops_a_turn_the_agent_began_by_i
     assert!(!harness.signals(watcher).contains(&Signal::TurnStarted(turn)));
 }
 
+#[test]
+fn the_checkpoint_of_a_prompt_stopped_while_it_was_taken_is_finished() {
+    let scratch = folder("stop-finishes");
+    let worktree = scratch.join("wt");
+    let script = Script {
+        turns: Vec::new(),
+        pace: Duration::ZERO,
+    };
+    let mut launch = Launch::new(
+        AgentPath::Scripted(script),
+        &worktree,
+        Vec::new(),
+        UserChoices::default(),
+    );
+    launch.git = Some(repository(&scratch, &worktree));
+    let mut harness = Harness::new();
+    let session = harness.registry.start(launch, Box::new(UserRule)).unwrap();
+    let watcher = harness.follow(session);
+    harness.until(watcher, "the open session", |s| s.contains(&Signal::Ready));
+    let driver = harness.registry.get_mut(session).unwrap();
+    let turn = driver.send(Prompt::new("Never mind")).unwrap();
+    driver.stop_turn();
+    assert_eq!(harness.end_of(watcher, turn).outcome, Outcome::Cancelled);
+    harness.until(watcher, "the end in the stopped prompt's checkpoint", |s| {
+        s.iter().any(
+            |s| matches!(s, Signal::CheckpointFinished { turn: t, finished, .. } if *t == turn && finished.finished),
+        )
+    });
+}
+
 fn message(text: &str) -> UserMessage {
     UserMessage {
         text: text.into(),

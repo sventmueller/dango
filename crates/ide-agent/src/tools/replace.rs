@@ -5,7 +5,8 @@ use std::ops::Range;
 
 use serde_json::Value;
 
-use super::text;
+use super::required;
+use crate::notes::ToolNote;
 
 /// One replacement the model asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,18 +28,32 @@ pub(crate) enum Miss {
     Overlaps(usize),
 }
 
-/// The replacements of an edit's input: the list in `edits`, or the one its top-level fields name.
-pub(crate) fn listed(input: &Value) -> Vec<Replacement> {
-    let one = |item: &Value| -> Option<Replacement> {
-        Some(Replacement {
-            old: text(item, "old_string")?.to_string(),
-            new: text(item, "new_string")?.to_string(),
+/// The replacements of an edit's input: the list in `edits`, or the one its top-level fields name; what is missing
+/// where one of them is incomplete.
+pub(crate) fn listed(input: &Value) -> Result<Vec<Replacement>, ToolNote> {
+    let one = |item: &Value| -> Result<Replacement, ToolNote> {
+        Ok(Replacement {
+            old: required(item, "old_string")?.to_string(),
+            new: required(item, "new_string")?.to_string(),
             all: item.get("replace_all").and_then(Value::as_bool).unwrap_or(false),
         })
     };
-    match input.get("edits").and_then(Value::as_array) {
-        Some(items) => items.iter().filter_map(one).collect(),
-        None => one(input).into_iter().collect(),
+    let missing = || ToolNote::MissingField("edits".to_string());
+    match input.get("edits") {
+        Some(Value::Array(items)) if items.is_empty() => Err(missing()),
+        Some(Value::Array(items)) => (items.iter().enumerate())
+            .map(|(n, item)| {
+                one(item).map_err(|note| match items.len() {
+                    1 => note,
+                    _ => ToolNote::InEdit {
+                        edit: n + 1,
+                        note: Box::new(note),
+                    },
+                })
+            })
+            .collect(),
+        Some(_) => one(input).map(|edit| vec![edit]).map_err(|_| missing()),
+        None => one(input).map(|edit| vec![edit]),
     }
 }
 
@@ -245,6 +260,23 @@ mod tests {
         let list =
             serde_json::json!({"path": "a", "edits": [{"old_string": "x", "new_string": "y", "replace_all": true}]});
         assert_eq!(listed(&single), listed(&list));
-        assert_eq!(listed(&single).len(), 1);
+        assert_eq!(listed(&single).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn an_incomplete_replacement_is_named_with_its_place_and_field() {
+        let field = |name: &str| ToolNote::MissingField(name.into());
+        let list = serde_json::json!({"edits": [{"old_string": "x", "new_string": "y"}, {"old_string": "z"}]});
+        let second = ToolNote::InEdit {
+            edit: 2,
+            note: Box::new(field("new_string")),
+        };
+        assert_eq!(listed(&list), Err(second));
+        assert_eq!(
+            listed(&serde_json::json!({"old_string": "x"})),
+            Err(field("new_string"))
+        );
+        assert_eq!(listed(&serde_json::json!({"edits": []})), Err(field("edits")));
+        assert_eq!(listed(&serde_json::json!({"edits": "x"})), Err(field("edits")));
     }
 }

@@ -9,6 +9,7 @@ use super::{Slot, Turn};
 use crate::budget::{Metering, Spend, UsageReport};
 use crate::event::{Action, TurnOutcome};
 use crate::evidence::{Evidence, GateRecord, Invalidation, ManifestEntry};
+use crate::fault::Fault;
 use crate::ids::{HunkId, OperationId, PromptId};
 use crate::relevance::Classification;
 use crate::routing::{Agent, Vendor};
@@ -28,6 +29,8 @@ pub struct Work {
     pub(super) taken_over: bool,
     pub(super) branch_kept: bool,
     pub(super) checkpoints_removed: bool,
+    pub(super) unfinished_worktree: bool,
+    pub(super) cleanup_fault: Option<Fault>,
     pub(super) publication: Option<crate::publish::Publication>,
 }
 
@@ -43,6 +46,8 @@ impl Default for Work {
             taken_over: false,
             branch_kept: false,
             checkpoints_removed: false,
+            unfinished_worktree: false,
+            cleanup_fault: None,
             publication: None,
         }
     }
@@ -100,6 +105,31 @@ impl Work {
 
     pub fn checkpoints_removed(&self) -> bool {
         self.checkpoints_removed
+    }
+
+    /// Whether a preparation began that gave no worktree, whose folder and branch may lie on the disk all the same.
+    pub fn unfinished_worktree(&self) -> bool {
+        self.unfinished_worktree
+    }
+
+    /// Why the last try to remove its checkpoints or its worktree failed, until the next one.
+    pub fn cleanup_fault(&self) -> Option<&Fault> {
+        self.cleanup_fault.as_ref()
+    }
+
+    /// Whether a cleanup still has something to remove.
+    pub fn left_behind(&self) -> bool {
+        self.worktree.is_some() || self.unfinished_worktree || self.cleanup_fault.is_some()
+    }
+
+    /// Notes that `action` begins.
+    pub(super) fn begun(&mut self, action: &Action) {
+        if matches!(action, Action::PrepareWorktree { .. }) {
+            self.unfinished_worktree = true;
+        }
+        if action.cleans() {
+            self.cleanup_fault = None;
+        }
     }
 }
 

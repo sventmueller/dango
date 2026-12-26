@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 
 use ide_factory::event::{BaseRef, OpResult};
+use ide_factory::fault::{Fault, FaultKind};
 use ide_factory::options::NewOrder;
 use ide_factory::workflow::rules::Rules;
 use ide_factory::{Effect, Factory, Input, InputKind, OrderId, Stage, Stamp};
@@ -70,4 +71,23 @@ fn waiting_with_log() -> (Factory, Vec<ide_factory::log::LogEntry>) {
         }
     }
     (factory, log)
+}
+
+/// The factory of [`waiting`] whose order was aborted, and whose cleanup failed with `words`.
+pub(crate) fn cleanup_failed(words: &str) -> Factory {
+    let mut factory = waiting();
+    let at = |ms: u64| Stamp::new(1_700_000_100_000 + ms, 1_700_000_100_000 + ms);
+    let step = factory.handle(Input::new(at(0), InputKind::Abort(OrderId("o1".into()))));
+    let failed = step.effects.into_iter().find_map(|effect| match effect {
+        Effect::RemoveCheckpoints { order, op, .. } => Some(InputKind::Done {
+            order,
+            op,
+            result: OpResult::Failed {
+                fault: Fault::new(FaultKind::Permanent, "", words),
+            },
+        }),
+        _ => None,
+    });
+    factory.handle(Input::new(at(1), failed.expect("the cleanup begins")));
+    factory
 }

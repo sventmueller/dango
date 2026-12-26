@@ -132,17 +132,28 @@ impl Stashes<'_> {
     }
 
     /// Brings the changes of `stash` back into the working tree, keeping or removing the entry as `how` says.
-    /// Local changes it would overwrite give `Error::LocalChanges` and leave everything as it was; an entry that is no
+    /// Local changes it would overwrite, or files where its untracked ones belong, give `Error::LocalChanges` and leave
+    /// everything as it was; an entry that is no
     /// longer at its place gives `Error::StashMoved`.
     pub fn apply(&self, stash: &Stash, how: Unstash) -> Result<Applied> {
         let name = self.checked_name(stash)?;
+        let brought = self.untracked_of(&stash.hash)?;
+        // git finds a file in the way of an untracked one only after it changed the tracked ones.
+        let taken = self.repo.git().files().taken(self.repo.root(), &brought)?;
+        if !taken.is_empty() {
+            let names: Vec<String> = taken.iter().map(|path| path.display().to_string()).collect();
+            return Err(Error::LocalChanges {
+                paths: taken,
+                output: format!("already exists: {}", names.join(", ")),
+            });
+        }
         let state = StashApply {
             stash: stash.hash.clone(),
             message: stash.message.clone(),
             pop: how == Unstash::Pop,
             head: self.repo.head()?,
             before: self.snapshot()?,
-            brought: self.untracked_of(&stash.hash)?,
+            brought,
         };
         write_apply_state(self.repo.git(), self.repo.git_dir(), &state)?;
         let command = match how {

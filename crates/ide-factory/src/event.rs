@@ -188,6 +188,11 @@ impl Action {
         )
     }
 
+    /// Whether it removes what a finished or aborted order left behind.
+    pub fn cleans(&self) -> bool {
+        matches!(self, Action::RemoveCheckpoints { .. } | Action::RemoveWorktree { .. })
+    }
+
     /// The state a restart checks before it repeats the action, so nothing happens twice (E167).
     pub fn target(&self, op: &OperationId) -> TargetState {
         match self {
@@ -463,6 +468,9 @@ pub enum Event {
         prompt: PromptId,
         role: Role,
         kind: PromptKind,
+        /// Its findings stay open until the answer is taken, so a turn that fails asks with them again.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        open: bool,
     },
     /// A turn ended (E189).
     TurnEnded {
@@ -560,7 +568,11 @@ pub enum Event {
     /// G2 stands after the base moved without changing the diff (C56).
     AcceptanceKept,
     /// The user keeps the order's branch instead of taking it over (E177).
-    BranchKept,
+    BranchKept {
+        /// The choice is void, since the partial acceptance it was made with failed.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        dropped: bool,
+    },
     /// The user asked for the order to go to GitHub or GitLab with these texts, or to try again (E177).
     PublishRequested {
         /// The texts, without the marker.

@@ -434,7 +434,7 @@ fn a_change_is_refused_for_changed_text_and_for_files_outside_the_project() {
     let found = Arc::new(found(&inner, &state, &at(&real, 2, Some("total")), LIB));
     let refusal = |edit: &WorkspaceEdit| {
         let (sender, heard) = std::sync::mpsc::channel();
-        apply(&inner, &found, edit, move |answer| {
+        apply(&inner, &found, edit, found.asked.clone(), move |answer| {
             let _ = sender.send(answer);
         });
         heard.try_recv().ok()

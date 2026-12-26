@@ -196,7 +196,7 @@ fn obstacles(view: &EditorTextView) -> impl Iterator<Item = Obstacle> {
         (document.path().is_none(), Obstacle::Unnamed),
         (document.read_only().is_some(), Obstacle::ReadOnly),
         (file.conflict.borrow().is_some(), Obstacle::Conflict),
-        (file.given_up.get(), Obstacle::GivenUp),
+        (file.given_up.get().is_some(), Obstacle::GivenUp),
         (view.ivars().tab.get().is_none(), Obstacle::Excerpt),
         (view.hasMarkedText(), Obstacle::Composing),
         (asking, Obstacle::Asking),

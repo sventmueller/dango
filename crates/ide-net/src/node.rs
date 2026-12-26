@@ -130,7 +130,7 @@ pub fn folder(tools: &Path) -> PathBuf {
 }
 
 /// The major version of a node, if it printed one, for the modification time it had when asked.
-type Seen = (Option<SystemTime>, Option<u32>);
+type Seen = (Option<SystemTime>, u32);
 
 /// Finds node for local work and installs the pinned release; remembers the version of each node it asked.
 pub struct Resolver {
@@ -232,11 +232,12 @@ impl Resolver {
         if let Some((seen, major)) = self.majors.lock_or_reset("node versions").get(&key)
             && *seen == stamp
         {
-            return *major;
+            return Some(*major);
         }
-        let major = self.version(node, env).as_deref().and_then(major_of);
+        // No answer may only mean a busy Mac, so it is asked for again the next time.
+        let major = self.version(node, env).as_deref().and_then(major_of)?;
         self.majors.lock_or_reset("node versions").insert(key, (stamp, major));
-        major
+        Some(major)
     }
 
     /// What `node --version` prints.

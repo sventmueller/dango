@@ -5,6 +5,7 @@
 "Dateinamen, die dieser Mac nicht unterscheidet" = "这台 Mac 无法区分的文件名";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "远程文件夹有 {} 个文件；副本只接收前 100,000 个。";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "远程文件夹未报告任何文件；副本保持不变。";
+"Die Datei .git/index.lock dort sperrt das Repository. Läuft auf dem Server kein Git mehr, lösche sie dort; bis dahin kann die Kopie veraltet sein." = "远程的 .git/index.lock 文件锁定了仓库。如果服务器上已没有 Git 在运行，请在那里删除该文件；在此之前，副本可能已过时。";
 "Die Kopie von {} hält an" = "{} 的副本已暂停";
 "Diese Dateien unterscheiden sich nur in Groß- und Kleinschreibung oder in der Unicode-Form und fehlen deshalb in der Kopie: {}" = "这些文件仅在大小写或 Unicode 形式上不同，因此不在副本中：{}";
 "Dort fehlen {} Dateien; die Kopie löscht sie erst, wenn du es bestätigst." = "远程缺少 {} 个文件；只有在你确认后副本才会删除它们。";

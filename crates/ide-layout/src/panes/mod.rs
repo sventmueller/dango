@@ -453,8 +453,14 @@ impl<D: Copy + Eq> PaneTree<D> {
     /// Makes `pane` the one commands act on, if the tree holds it.
     pub fn set_active(&mut self, pane: PaneId) {
         if self.pane(pane).is_some() {
-            self.active = pane;
+            self.activate(pane);
         }
+    }
+
+    /// Makes `pane` the active one, showing every pane again when another fills the window tab.
+    fn activate(&mut self, pane: PaneId) {
+        self.active = pane;
+        self.zoomed = self.zoomed.filter(|zoomed| *zoomed == pane);
     }
 
     /// The document commands act on: the one in front in the active pane.
@@ -489,7 +495,7 @@ impl<D: Copy + Eq> PaneTree<D> {
     pub fn insert(&mut self, document: D, place: Place<D>) -> PaneId {
         if let Some(pane) = self.pane_of(document) {
             self.select(document);
-            self.active = pane;
+            self.activate(pane);
             return pane;
         }
         let pane = match place {
@@ -567,7 +573,7 @@ impl<D: Copy + Eq> PaneTree<D> {
             return false;
         };
         self.select(document);
-        self.active = id;
+        self.activate(id);
         true
     }
 
@@ -617,7 +623,7 @@ impl<D: Copy + Eq> PaneTree<D> {
         if self.active == pane {
             let inside = neighbour.map(|node| node.panes()).unwrap_or_default();
             if let Some(next) = inside.last().copied().or_else(|| self.all().first().copied()) {
-                self.active = next;
+                self.activate(next);
             }
         }
         self.close_up(&path);
@@ -640,7 +646,7 @@ impl<D: Copy + Eq> PaneTree<D> {
         if let Some(front) = front {
             self.select(front);
         }
-        self.active = heir;
+        self.activate(heir);
         Some(heir)
     }
 
@@ -770,7 +776,7 @@ impl<D: Copy + Eq> PaneTree<D> {
         if let Some(pane) = self.pane_mut(to) {
             pane.insert(document, index);
         }
-        self.active = to;
+        self.activate(to);
         if from != to && self.pane(from).is_some_and(|pane| pane.count() == 0) {
             self.remove_pane(from);
         }

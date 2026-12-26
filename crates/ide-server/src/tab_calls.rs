@@ -427,14 +427,25 @@ pub(crate) fn close(work: &Work, id: &str, by: &Actor) -> Reply {
     if let Some(session) = tab.session.filter(|_| !tab.stopped) {
         sessions::end(work.agents(), session, &Actor::of(ide_thread::actor::SERVER));
     }
+    close_prompts(work, &tab);
+    Reply::Done
+}
+
+/// Lets go of the prompts that wait for `tab`, which went off the server's list.
+pub(crate) fn close_prompts(work: &Work, tab: &Tab) {
     work.agents().close_prompts(&crate::agents::Place {
         conversation: tab.conversation().map(str::to_owned),
         ..tab_prompts(&tab.id)
     });
-    Reply::Done
 }
 
 fn register(work: &Work, known: KnownTab, by: &Actor) -> Result<TabEntry, Refusal> {
+    let terminal = known.terminal;
+    let gone = || terminal.filter(|id| !work.terminals().holds(*id));
+    // Asked again after a lost answer, the tab of an ended terminal is the stopped one of before.
+    if let Some(entry) = gone().and_then(|id| stopped_on(work, &known.workspace, id)) {
+        return Ok(entry);
+    }
     let start = match known.launch.as_ref() {
         Some(launch) => Some(Start::Agent(
             crate::agents::kept_launch(&parse_launch(launch).map_err(|error| Refusal::Refused(error.0))?)
@@ -446,7 +457,21 @@ fn register(work: &Work, known: KnownTab, by: &Actor) -> Result<TabEntry, Refusa
         let workspace = work.tabs().find(&known.workspace)?;
         (known.kind == ide_wire::TabKind::Terminal).then(|| Start::Terminal(login_shell(&workspace.folder)))
     });
-    work.tabs().register(known, start, by)
+    let entry = work.tabs().register(known, start, by)?;
+    // The client may know it from an earlier run of the server.
+    let Some(gone) = gone() else {
+        return Ok(entry);
+    };
+    work.tabs().terminal_ended(gone);
+    work.tabs().entry_of(&entry.id).ok_or(Refusal::Unknown)
+}
+
+/// The tab of workspace `workspace` that stopped as terminal `terminal` ended.
+fn stopped_on(work: &Work, workspace: &str, terminal: u64) -> Option<TabEntry> {
+    let found = work.tabs().find(workspace)?;
+    let tab =
+        (found.tabs.iter()).find(|tab| tab.kept() && tab.stopped && tab.backing == Backing::Terminal(terminal))?;
+    work.tabs().entry_of(&tab.id)
 }
 
 fn gone() -> NotOpened {

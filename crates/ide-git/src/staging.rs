@@ -29,8 +29,8 @@ impl Repository {
         self.git().ok(self.call(["reset", "--quiet"])).map(drop)
     }
 
-    /// Puts the staged version of `paths` back into the working tree, dropping what is not staged. Untracked files
-    /// are refused with `Error::Untracked` before anything changes: deleting them is final, so the app moves them to
+    /// Puts the staged version of `paths` back into the working tree, dropping what is not staged. Untracked files,
+    /// also those only marked with `git add -N`, are refused with `Error::Untracked` before anything changes: deleting them is final, so the app moves them to
     /// the Trash instead.
     pub fn discard<P: AsRef<Path>>(&self, paths: &[P]) -> Result<()> {
         let paths = all_relative(self.root(), paths)?;
@@ -42,7 +42,14 @@ impl Repository {
             .to_vec();
         args.extend(literal_args(&paths));
         let output = self.git().ok(self.call(args))?;
-        let untracked: Vec<PathBuf> = nul_fields(&output.stdout).map(from_bytes).collect();
+        let mut untracked: Vec<PathBuf> = nul_fields(&output.stdout).map(from_bytes).collect();
+        let mut args: Vec<OsString> = ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", "--"]
+            .map(OsString::from)
+            .to_vec();
+        args.extend(literal_args(&paths));
+        // A file marked with `git add -N` has an empty entry in the index, which would replace its content.
+        let marked = self.git().ok(self.call(args))?;
+        untracked.extend(nul_fields(&marked.stdout).map(from_bytes));
         if !untracked.is_empty() {
             return Err(Error::Untracked { paths: untracked });
         }

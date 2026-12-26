@@ -84,42 +84,50 @@ pub(crate) fn rewind(tab: &AgentTab, id: u64, what: u8) {
         return;
     }
     if what == 2 {
-        return crate::rewind_actions::rewind_code(tab, id);
+        crate::rewind_actions::rewind_code(tab, id, false);
+        return;
     }
     crate::leave::to_end(tab, move |tab| {
         if tab.state.borrow().busy() {
             return;
         }
-        if what == 3 {
-            crate::rewind_actions::rewind_code(tab, id);
+        if what == 3 && crate::rewind_actions::rewind_code(tab, id, true) {
+            return;
         }
         crate::rewind::rewind_conversation(tab, id);
     });
 }
 
 /// Brings the files back to how they were before user message `id`: the app's checkpoint, else the CLI's own
-/// file history.
-pub(crate) fn rewind_code(tab: &AgentTab, id: u64) {
-    let Some(entry) = tab.entry(id) else { return };
+/// file history. With `both` the conversation follows once they are back, and stays as it is when they do not come
+/// back. False where nothing can bring them back.
+pub(crate) fn rewind_code(tab: &AgentTab, id: u64, both: bool) -> bool {
+    let Some(entry) = tab.entry(id) else { return false };
     let EntryKind::UserMessage(message) = &entry.kind else {
-        return;
+        return false;
     };
-    let Some(uuid) = message.message_id.clone() else { return };
+    let Some(uuid) = message.message_id.clone() else {
+        return false;
+    };
+    let conversation = both.then_some(id);
     let checkpoint = tab.state.borrow().checkpoints().get(&uuid).cloned();
     match checkpoint {
         #[cfg(feature = "checkpoints")]
-        Some(checkpoint) => crate::checkpoint::restore(tab, checkpoint, Default::default()),
+        Some(checkpoint) => crate::checkpoint::restore(tab, checkpoint, Default::default(), conversation),
         #[cfg(not(feature = "checkpoints"))]
         Some(never) => match never {},
-        None if matches!(tab.identity.agent(), Agent::Claude) => crate::rewind_actions::rewind_with_cli(tab, &uuid),
-        None => {}
+        None if matches!(tab.identity.agent(), Agent::Claude) => {
+            crate::rewind_actions::rewind_with_cli(tab, &uuid, conversation)
+        }
+        None => false,
     }
 }
 
-/// Without a checkpoint of the app, as for a resumed session: the CLI's own file history (experimental).
-pub(crate) fn rewind_with_cli(tab: &AgentTab, uuid: &str) {
+/// Without a checkpoint of the app, as for a resumed session: the CLI's own file history (experimental). The
+/// conversation before the prompt `conversation` follows; false where no session runs.
+pub(crate) fn rewind_with_cli(tab: &AgentTab, uuid: &str, conversation: Option<u64>) -> bool {
     let Some(session) = tab.state.borrow().source().session() else {
-        return;
+        return false;
     };
     let key = tab.key;
     session.rewind_files(uuid, move |result| {
@@ -127,15 +135,21 @@ pub(crate) fn rewind_with_cli(tab: &AgentTab, uuid: &str) {
             let Some(mtm) = ide_core::main_thread::marker() else {
                 return;
             };
-            if crate::tabs::get(key).is_none() {
+            let Some(tab) = crate::tabs::get(key) else {
                 return;
-            }
+            };
             let alert = match result {
-                Ok(files) => Alert::new(mtm, t("Code zurückgespult"))
-                    .informative(&tf("{} Dateien geändert.", &[&files.len().to_string()])),
+                Ok(files) => {
+                    if let Some(id) = conversation {
+                        crate::rewind::code_is_back(&tab, id);
+                    }
+                    Alert::new(mtm, t("Code zurückgespult"))
+                        .informative(&tf("{} Dateien geändert.", &[&files.len().to_string()]))
+                }
                 Err(why) => Alert::new(mtm, t("Zurückspulen fehlgeschlagen")).informative(&why.0),
             };
             alert.run_modal();
         });
     });
+    true
 }

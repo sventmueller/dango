@@ -500,6 +500,24 @@ fn a_file_just_saved_needs_no_second_look() {
 }
 
 #[test]
+fn a_save_that_ends_after_a_rename_leaves_the_document_at_its_new_path() {
+    let dir = scratch("renamed-save");
+    let (old, new) = (dir.join("old.rs"), dir.join("new.rs"));
+    fs::write(&old, "a\n").unwrap();
+    let mut document = Document::open(&old).unwrap();
+    edit(&mut document, 0..0, "x");
+    let job = document.begin_save(ChangedOnDisk::Refuse, None).unwrap();
+    fs::rename(&old, &new).unwrap();
+    document.set_path(new.clone());
+    assert!(!document.end_save(job.run().unwrap()));
+    assert_eq!(document.path(), Some(new.as_path()));
+    assert!(document.is_dirty(), "the text is not in the document's file yet");
+    document.save().unwrap();
+    assert_eq!(fs::read_to_string(&new).unwrap(), "xa\n");
+    assert!(!document.is_dirty());
+}
+
+#[test]
 fn a_save_that_finishes_after_a_newer_one_changes_nothing() {
     let dir = scratch("stale-save");
     let path = dir.join("a.txt");

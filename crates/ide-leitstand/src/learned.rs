@@ -5,7 +5,7 @@ use ide_factory::event::Event;
 use ide_factory::log::LogEntry;
 use ide_factory::metrics::Metrics;
 use ide_factory::workflow::recurring::{RecurringOrder, Schedule};
-use ide_factory::{Condition, OrderId, Station, WaitReason};
+use ide_factory::{Condition, OrderId, Refusal, Station, WaitReason};
 
 /// When each recurring order of a folder last came.
 #[derive(Debug)]
@@ -51,6 +51,13 @@ impl Learned {
             proposed: None,
         }
     }
+
+    /// Forgets the rule proposal asked for if `refused` names it, so another may come.
+    pub(super) fn forget_refused(&mut self, refused: &[Refusal]) {
+        if refused.iter().any(|r| r.order.is_some() && r.order == self.proposed) {
+            self.proposed = None;
+        }
+    }
 }
 
 /// What the log of one step says ended.
@@ -90,6 +97,7 @@ pub(super) fn ended(log: &[LogEntry]) -> Ended {
 
 #[cfg(test)]
 mod tests {
+    use ide_factory::Refused;
     use ide_factory::workflow::recurring::Interval;
 
     use super::*;
@@ -103,6 +111,20 @@ mod tests {
             &["it builds"],
             Interval::Daily,
         )]
+    }
+
+    #[test]
+    fn only_the_refusal_of_a_proposal_lets_another_come() {
+        let refused = |id: &str| Refusal {
+            order: Some(OrderId(id.into())),
+            why: Refused::NotNow,
+        };
+        let mut learned = Learned::new(Dates::Unknown);
+        learned.proposed = Some(OrderId("o-1".into()));
+        learned.forget_refused(&[refused("o-2")]);
+        assert_eq!(learned.proposed, Some(OrderId("o-1".into())));
+        learned.forget_refused(&[refused("o-1")]);
+        assert_eq!(learned.proposed, None);
     }
 
     #[test]

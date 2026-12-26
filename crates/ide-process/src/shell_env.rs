@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 pub use ide_core::shell_env::{CaptureError, user_shell};
-use ide_core::shell_env::{MOST_PRINTED, command, parse};
+use ide_core::shell_env::{MOST_PRINTED, command, completed, parse};
 
 use crate::pipes::Pipes;
 use crate::supervisor::{Kind, Supervisor};
@@ -39,10 +39,15 @@ pub fn capture(
             stop();
             return Err(CaptureError::Timeout);
         };
+        let before = output.len();
         if pipes
             .step(Some(left), &mut |_, bytes| output.extend_from_slice(bytes))
             .is_err()
         {
+            break;
+        }
+        let arrived = output.len() - before;
+        if arrived > 0 && completed(&output, arrived) {
             break;
         }
         if output.len() > MOST_PRINTED {
@@ -96,6 +101,18 @@ mod tests {
         let result = capture(&supervisor, &shell, &script_dir, Duration::from_secs(60));
         assert!(matches!(result, Err(CaptureError::NoEnvironment)), "{result:?}");
         assert!(started.elapsed() < Duration::from_secs(30));
+    }
+
+    #[test]
+    fn a_background_process_of_a_startup_file_does_not_cost_the_environment() {
+        let supervisor = Supervisor::new();
+        let script_dir = ide_core::testing::scratch("background");
+        let shell = script_dir.join("background.sh");
+        let script = format!("#!/bin/sh\nsleep 30 &\nprintf '%s' '{MARK}'\nprintf 'A=1\\000'\nprintf '%s' '{MARK}'\n");
+        std::fs::write(&shell, script).unwrap();
+        std::fs::set_permissions(&shell, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let env = capture(&supervisor, &shell, &script_dir, Duration::from_secs(10)).unwrap();
+        assert_eq!(env, [("A".to_string(), "1".to_string())]);
     }
 
     #[test]

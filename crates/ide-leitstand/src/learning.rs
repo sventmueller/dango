@@ -76,10 +76,8 @@ impl Leitstand {
             if !factory.rules().rule_proposals() || !factory.regime().errors().is_empty() {
                 return;
             }
-            let in_flight = folder.learned.proposed.as_ref().is_some_and(|id| {
-                factory.order(id).is_none() && !folder.refusals.iter().any(|r| r.order.as_ref() == Some(id))
-            });
-            if in_flight {
+            let proposed = folder.learned.proposed.as_ref();
+            if proposed.is_some_and(|id| factory.order(id).is_none()) {
                 return;
             }
             let Some(found) = factory.order(ended).and_then(|o| proposal_due(factory.orders(), o)) else {

@@ -12,3 +12,4 @@
 "OK" = "好";
 "Löschen" = "删除";
 "Ordner nicht gefunden" = "未找到文件夹";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "无法将“{}”移到废纸篓：{}";

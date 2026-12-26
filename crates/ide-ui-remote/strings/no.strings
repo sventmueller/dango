@@ -5,6 +5,7 @@
 "Dateinamen, die dieser Mac nicht unterscheidet" = "Filnavn som denne Macen ikke skiller fra hverandre";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Mappen der har {} filer; kopien tar bare med de første 100 000.";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Mappen der melder ingen filer; kopien forblir som den er.";
+"Die Datei .git/index.lock dort sperrt das Repository. Läuft auf dem Server kein Git mehr, lösche sie dort; bis dahin kann die Kopie veraltet sein." = "Filen .git/index.lock der låser repositoryet. Hvis Git ikke lenger kjører på tjeneren, sletter du den der; inntil da kan kopien være utdatert.";
 "Die Kopie von {} hält an" = "Kopien av {} har stanset";
 "Diese Dateien unterscheiden sich nur in Groß- und Kleinschreibung oder in der Unicode-Form und fehlen deshalb in der Kopie: {}" = "Disse filene skiller seg bare i store og små bokstaver eller i Unicode-formen og mangler derfor i kopien: {}";
 "Dort fehlen {} Dateien; die Kopie löscht sie erst, wenn du es bestätigst." = "Der mangler {} filer; kopien sletter dem først når du bekrefter det.";

@@ -332,6 +332,30 @@ fn typescript_falls_back_to_vtsls_when_the_projects_compiler_does_not_speak_the_
 }
 
 #[test]
+fn a_projects_compiler_that_did_not_start_once_is_asked_again() {
+    let dir = tools(&["path/node"]);
+    let shell = dir.join("shell");
+    scripts(&dir, &[("project/node_modules/.bin/tsc", "")]);
+    let tsc = dir.join("project/node_modules/.bin/tsc");
+    fs::write(&tsc, format!("#!{}\nexit 1\n", shell.display())).unwrap();
+    let registry = with_home(&dir.join("tools"), &dir.join("path").display().to_string(), &dir);
+    let known = || {
+        registry
+            .probes
+            .lock()
+            .unwrap()
+            .values()
+            .map(|(_, speaks)| *speaks)
+            .collect::<Vec<_>>()
+    };
+    assert!(!registry.speaks_lsp(&tsc, &dir));
+    assert!(known().is_empty(), "a compiler that did not start says nothing");
+    std::os::unix::fs::symlink("/bin/sh", &shell).unwrap();
+    assert!(!registry.speaks_lsp(&tsc, &dir));
+    assert_eq!(known(), [false], "its refusal is remembered");
+}
+
+#[test]
 fn clangd_from_usr_bin_only_counts_through_the_selected_developer_tools() {
     let tools = tools(&[]);
     let registry = with_home(&tools, "/nonexistent", &tools);

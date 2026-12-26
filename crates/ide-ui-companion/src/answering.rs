@@ -2,6 +2,7 @@
 //! detail it asked for. Both records live ten minutes; the Mac removes older ones at launch and after each answer.
 
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ide_cloud::Value;
@@ -9,6 +10,7 @@ use ide_companion::{
     DETAIL_ASSET, DETAIL_AT, DETAIL_FIELD, DETAIL_INLINE_BYTES, DETAIL_LIFETIME_MS, DETAIL_TYPE, Detail, Forwarded,
     Outcome, RECEIPT_FIELD, RECEIPT_TYPE, Receipt, detail_record, receipt_record, to_json,
 };
+use ide_core::LockIgnoringPoison;
 use ide_core::explain::Explained;
 use ide_core::main_thread::{main_after, main_soon};
 use splat_i18n::t;
@@ -191,12 +193,16 @@ impl Answer {
         panicked: fn(Answer, &'static str),
     ) {
         let back = Back;
-        let Answer { command, to, origin } = self;
-        let failed = command.clone();
+        // Work that does not start is dropped with all it holds, but its answer is still owed to who asked.
+        let owed = Arc::new(Mutex::new(Some(self)));
+        let taken = |owed: &Mutex<Option<Answer>>| owed.lock_ignoring_poison().take();
+        let handed = Arc::clone(&owed);
         let deliver = move |result: Option<T>| {
             main_soon(move || {
                 back.with(|cx| {
-                    let answer = Answer { command, to, origin };
+                    let Some(answer) = taken(&handed) else {
+                        return;
+                    };
                     match result {
                         Some(value) => then(cx, value, answer),
                         None => panicked(answer, t("Auf dem Mac ist dabei ein Fehler aufgetreten.")),
@@ -208,9 +214,11 @@ impl Answer {
             Off::Lane(lane) => lane.ask(work, deliver).is_ok(),
             Off::Thread(name) => spawn(name, move || deliver(ide_core::lane::contained(work))).is_ok(),
         };
-        if !started {
-            // The answer went with the work that did not start, and its sink with it.
-            Answer::new(&failed).refuse(t("Der Mac ist gerade beschäftigt. Bitte gleich noch einmal."));
+        if started {
+            return;
+        }
+        if let Some(answer) = taken(&owed) {
+            answer.refuse(t("Der Mac ist gerade beschäftigt. Bitte gleich noch einmal."));
         }
     }
 

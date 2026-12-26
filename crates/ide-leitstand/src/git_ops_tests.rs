@@ -8,7 +8,7 @@ use super::*;
 /// the commit.
 fn committed(repos: &Repos, root: &Path, order: &OrderId, file: &str, text: &str) -> (ThreadTree, String, String) {
     let branch = format!("order/{}", order.0);
-    let tree = make_worktree(repos, root, order, &branch, "main").unwrap();
+    let tree = make_worktree(repos, root, order, &branch, &tip(repos), "main").unwrap();
     std::fs::write(tree.path.join(file), text).unwrap();
     let copy = open_in(repos, &tree.path).unwrap();
     let parent = copy.head().unwrap().unwrap().to_string();
@@ -36,12 +36,12 @@ fn take_over_action(head: &str) -> Action {
 #[test]
 fn a_worktree_is_not_made_from_a_missing_base_nor_on_a_branch_another_has() {
     let (_scratch, root, repos) = repository("refused-tree");
-    let missing = make_worktree(&repos, &root, &OrderId("o-1".into()), "order/o-1", "nope");
+    let missing = make_worktree(&repos, &root, &OrderId("o-1".into()), "order/o-1", &tip(&repos), "nope");
     assert_eq!(
         missing.map(|t| t.branch),
         Err(Box::new(stopped(Stopped::NoBranch("nope".into()))))
     );
-    let taken = make_worktree(&repos, &root, &OrderId("o-2".into()), "custom", "main");
+    let taken = make_worktree(&repos, &root, &OrderId("o-2".into()), "custom", &tip(&repos), "main");
     assert_eq!(
         taken.map(|t| t.branch),
         Err(Box::new(stopped(Stopped::BranchTaken("custom".into()))))
@@ -227,7 +227,7 @@ fn the_reviewer_reads_the_diff_and_the_messages_without_the_operation_trailer() 
 fn a_commit_waits_for_a_lock_another_git_holds() {
     let (_scratch, root, repos) = repository("held-lock");
     let order = OrderId("o-1".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-1", "main").unwrap();
+    let tree = make_worktree(&repos, &root, &order, "order/o-1", &tip(&repos), "main").unwrap();
     let copy = open_in(&repos, &tree.path).unwrap();
     let parent = copy.head().unwrap().unwrap().to_string();
     std::fs::write(tree.path.join("b.txt"), "b\n").unwrap();

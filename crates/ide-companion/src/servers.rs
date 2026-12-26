@@ -1,10 +1,9 @@
 //! What the iPhone does with a server's list of workspaces (docs/phase-25.md, E388): what a server says it can, the
 //! id that names the server itself, and the folders to pick a new workspace from.
 
+use crate::snapshot::CAN_CREATE;
 use crate::{Snapshot, Snapshots, mac_prefix};
 
-/// The server makes workspaces, as [`crate::Action::CreateWorkspace`] asks.
-pub const CAN_CREATE: &str = "workspaces.create";
 /// The server takes workspaces off its list, as [`crate::Action::RemoveWorkspace`] asks.
 pub const CAN_REMOVE: &str = "workspaces.remove";
 /// The server trusts a workspace's folder, as [`crate::Action::TrustWorkspace`] asks.

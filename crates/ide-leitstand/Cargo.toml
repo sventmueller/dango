@@ -57,3 +57,7 @@ harness = false
 [[test]]
 name = "hunks"
 harness = false
+
+[[test]]
+name = "commands"
+harness = false

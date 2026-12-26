@@ -105,6 +105,9 @@ pub(crate) fn start_there(
     let output = Arc::new(Mutex::new(String::new()));
     let paths = there.paths.clone();
     let shown = output.clone();
+    let reader = Arc::new(());
+    let readers = Arc::downgrade(&reader);
+    let results_reader = reader.clone();
     ide_ui_common::util::spawn("test-output", move || {
         let mut report = Report::new(marker);
         each_line(started.stdout, &paths, |line| {
@@ -112,6 +115,7 @@ pub(crate) fn start_there(
                 shown.lock_ignoring_poison().push_str(output);
             }
         });
+        drop(reader);
         if let Some(fetch) = fetch {
             (fetch.arrived)(key, report.text);
         }
@@ -124,12 +128,14 @@ pub(crate) fn start_there(
                 let _ = ide_health::log_file::append(file, line.trim_end_matches('\n'), u64::MAX);
             }
         });
+        drop(results_reader);
     })
     .map_err(|why| std::io::Error::other(why.0))?;
     Ok(Running {
         key,
         id: started.id,
         output,
+        readers,
         results: here.clone(),
         listing,
         progress: Some(Progress::default()),

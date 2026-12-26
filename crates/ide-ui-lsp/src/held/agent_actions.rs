@@ -9,6 +9,8 @@ use ide_lsp::Server;
 use ide_lsp::lsp_types::{CodeActionOrCommand, Range, Uri};
 use ide_ui_common::disk::RealPaths;
 
+use super::commands::Asked;
+
 /// The project's folder by the two names it goes by.
 pub(crate) struct Paths {
     /// As the window names it, which its servers name it by.
@@ -53,6 +55,8 @@ pub(crate) struct Found {
     pub(crate) range: Range,
     /// The text the servers held when asked.
     pub(crate) fingerprint: u64,
+    /// The open editors when asked.
+    pub(crate) asked: Asked,
 }
 
 impl Found {

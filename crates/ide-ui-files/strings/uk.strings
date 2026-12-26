@@ -12,3 +12,4 @@
 "OK" = "OK";
 "Löschen" = "Видалити";
 "Ordner nicht gefunden" = "Папку не знайдено";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "Не вдалося перемістити «{}» у Смітник: {}";

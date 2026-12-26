@@ -128,7 +128,7 @@ impl Search {
 
 impl Find {
     /// The matches name cells that no longer hold what they did, so they go; a search on its way holds none.
-    pub(super) fn forget_matches(&mut self) {
+    pub(crate) fn forget_matches(&mut self) {
         self.known = None;
     }
 

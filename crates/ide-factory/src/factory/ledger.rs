@@ -8,13 +8,13 @@ use crate::effect::{Effect, Notice};
 use crate::event::{Event, Phase};
 use crate::evidence::Manifest;
 use crate::fault::Fault;
-use crate::ids::{OrderId, RunId};
+use crate::ids::{OrderId, RequestId, RunId};
 use crate::input::InputKind;
 use crate::log::LogFailure;
 use crate::order::Order;
 use crate::relevance::Change;
 use crate::routing::Choice;
-use crate::station::{Condition, FailReason, PauseReason, Station, WaitReason};
+use crate::station::{Asked, Condition, FailReason, PauseReason, Station, WaitReason};
 use crate::time::Millis;
 use crate::workflow::GateCommand;
 
@@ -96,6 +96,8 @@ pub(super) struct Scratch {
     pub(super) relay: Relay,
     pub(super) gate: Option<RunningGate>,
     pub(super) pace: Pace,
+    /// What the running turn asked while an earlier request still waited for the user, oldest first.
+    pub(super) requests: Vec<(RequestId, Asked)>,
 }
 
 /// An order and what the factory remembers about it, as they were before a step.
@@ -204,6 +206,42 @@ impl Ledger {
                 notice,
             });
         }
+    }
+
+    /// The turn of order `id` asks the user `request`, at once or after the request that waits already.
+    pub(super) fn asked(&mut self, cx: &mut Cx, id: &OrderId, request: RequestId, asked: Asked) {
+        let other = self.orders.get(id).is_some_and(|o| {
+            matches!(o.condition(), Condition::Waiting(WaitReason::Question { request: open, .. }) if *open != request)
+        });
+        if other {
+            let requests = &mut self.scratch(id).requests;
+            if !requests.iter().any(|(open, _)| *open == request) {
+                requests.push((request, asked));
+            }
+            return;
+        }
+        let event = Event::Asked {
+            request: request.clone(),
+        };
+        self.emit(cx, id, event);
+        self.wait(cx, id, WaitReason::Question { request, asked });
+    }
+
+    /// Asks the user the next open request of the running turn of order `id`, after one was answered; whether there was
+    /// one.
+    pub(super) fn asks_next(&mut self, cx: &mut Cx, id: &OrderId) -> bool {
+        let turns = self.orders.get(id).is_some_and(|o| o.crew().turn().is_some());
+        let requests = &mut self.scratch(id).requests;
+        if !turns || requests.is_empty() {
+            return false;
+        }
+        let (request, asked) = requests.remove(0);
+        let event = Event::Asked {
+            request: request.clone(),
+        };
+        self.emit(cx, id, event);
+        self.wait(cx, id, WaitReason::Question { request, asked });
+        true
     }
 
     pub(super) fn pause(&mut self, cx: &mut Cx, id: &OrderId, reason: PauseReason) {

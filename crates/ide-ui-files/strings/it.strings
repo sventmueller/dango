@@ -12,3 +12,4 @@
 "OK" = "OK";
 "Löschen" = "Elimina";
 "Ordner nicht gefunden" = "Impossibile trovare la cartella";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "Impossibile spostare “{}” nel Cestino: {}";

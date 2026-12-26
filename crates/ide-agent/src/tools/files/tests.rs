@@ -244,6 +244,11 @@ fn several_replacements_are_written_once_and_an_overlap_writes_nothing() {
             note: Box::new(ToolNote::Overlap(1))
         })
     );
+    let incomplete = serde_json::json!({"path": "a.rs", "edits": [
+        {"old_string": "fn x", "new_string": "fn z"},
+        {"old_string": "fn y"}
+    ]});
+    assert!(edited(&incomplete, &workspace, &path).is_err());
     assert_eq!(fs::read_to_string(&file).unwrap(), "fn x() {}\nfn y() {}\n");
     let _ = std::fs::remove_dir_all(dir);
 }

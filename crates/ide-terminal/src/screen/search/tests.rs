@@ -120,8 +120,7 @@ fn a_change_of_size_starts_the_search_anew_with_the_rows_new_numbers() {
     let mut search = begin(&mut own, "needle");
     assert!(matches!(search.read(&mut own), Step::More));
     search.search();
-    own.terminal.resize(Size { columns: 8, lines: 4 });
-    own.resizes += 1;
+    own.resize(Size { columns: 8, lines: 4 });
     let shown = found(run(&mut own, &mut search).0);
     assert_eq!((shown.count, shown.current), (1_000, Some(999)));
     assert_eq!(own.selected_text().as_deref(), Some("needle"));
@@ -150,4 +149,18 @@ fn stepping_goes_around_both_ends() {
     assert_eq!(stepped(1, 7, 3), 2);
     assert_eq!(stepped(1, -7, 3), 0);
     assert_eq!(stepped(0, 5, 1), 0);
+}
+
+#[test]
+fn known_matches_and_the_selection_do_not_outlive_a_change_of_size() {
+    let mut own = screen(1_000);
+    let mut search = begin(&mut own, "needle");
+    let _ = run(&mut own, &mut search);
+    own.resize(Size { columns: 30, lines: 4 });
+    assert_eq!(own.selected_text().as_deref(), Some("needle"), "the size is the same");
+    own.resize(Size { columns: 8, lines: 4 });
+    assert!(own.selection.is_none() && own.search_lines().is_empty());
+    let mut again = begin(&mut own, "needle");
+    assert_eq!(found(run(&mut own, &mut again).0).count, 1_000);
+    assert_eq!(own.selected_text().as_deref(), Some("needle"));
 }

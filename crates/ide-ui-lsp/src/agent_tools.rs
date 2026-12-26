@@ -26,6 +26,7 @@ use objc2::MainThreadMarker;
 use crate::LspState;
 use crate::chosen::choices;
 use crate::held::agent_actions::{Found, Paths, fingerprint};
+use crate::held::commands::Asked;
 use crate::held::servers::State;
 use crate::languages::{beside, language_of};
 use crate::servers::{next_id, serves};
@@ -122,6 +123,7 @@ impl Inner {
             real: at.path.clone(),
             range: Range::new(Position::new(line, start), Position::new(line, end)),
             fingerprint: fingerprint(&text),
+            asked: Asked::now(),
         })
     }
 }
@@ -296,13 +298,14 @@ fn touched(edit: &WorkspaceEdit) -> Vec<(Uri, usize)> {
     files
 }
 
-/// Applies `edit`, which the servers made for the text `found` holds, as one undoable step: only while that text is
-/// unchanged, every file it touches lies in the project, and each file a server holds without an editor or an editor
+/// Applies `edit`, which the servers made for the text `found` holds and the editors as they were `asked`, as one undoable
+/// step: only while that text is unchanged, every file it touches lies in the project, and each file a server holds without an editor or an editor
 /// shows without unsaved changes is still on disk what they hold; `then` hears what it changed, on the main thread.
 fn apply(
     inner: &Arc<Inner>,
     found: &Arc<Found>,
     edit: &WorkspaceEdit,
+    asked: Asked,
     then: impl FnOnce(Result<Changed, LanguageError>) + Send + 'static,
 ) {
     if !found.unchanged() {
@@ -340,7 +343,7 @@ fn apply(
                     Some(None) if !found.unchanged() => then(Err(LanguageError::Stale(found.real.clone()))),
                     Some(None) => {
                         let state = inner.state.get(mtm).clone();
-                        crate::edits::apply_workspace_edit(&state, &found.folder, &edit, move |applied| {
+                        crate::edits::apply_kept(&state, &found.folder, &edit, true, Some(asked), move |applied, _| {
                             then(match applied {
                                 Ok(()) => Ok(Changed {
                                     files,
@@ -501,7 +504,7 @@ fn renamed(
         return;
     }
     match answer {
-        Ok(Some(edit)) => apply(inner, found, &edit, reply),
+        Ok(Some(edit)) => apply(inner, found, &edit, found.asked.clone(), reply),
         Ok(None) => reply(Err(LanguageError::NoSymbol)),
         Err(error) => reply(Err(failed(&error))),
     }

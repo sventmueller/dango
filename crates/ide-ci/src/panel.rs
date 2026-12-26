@@ -303,8 +303,12 @@ impl State {
             }
             Loaded::Failed(error, forge) => {
                 let message = problem(&error);
+                let passes = matches!(
+                    error,
+                    Error::Network(_) | Error::Git(_) | Error::Http { status: 500.., .. }
+                );
                 let limited = match error {
-                    crate::Error::RateLimited { until } => Some(until),
+                    Error::RateLimited { until } => Some(until),
                     _ => None,
                 };
                 if self.phase == Phase::Ready {
@@ -312,6 +316,9 @@ impl State {
                     self.problem_from_read = true;
                 } else {
                     self.keep(Phase::Failed(message), forge);
+                }
+                if passes {
+                    return (self.active() || self.awaited()).then(|| self.longer_wait());
                 }
                 return limited.map(|until| {
                     let seconds = until.map_or(60, |u| (u - crate::now()).max(5));
@@ -366,11 +373,7 @@ impl State {
     /// How long until the runs are read again: never while none runs and no run of a HEAD just pushed is awaited, else
     /// a wait that doubles each time.
     fn next_wait(&mut self) -> Option<Duration> {
-        let active = self
-            .runs
-            .iter()
-            .any(|r| r.run.state.is_active() || r.jobs.iter().any(|j| j.state.is_active()));
-        let awaited = self.pushed_reads > 0 && !self.runs.iter().any(|r| r.run.sha == self.head.sha);
+        let (active, awaited) = (self.active(), self.awaited());
         if active || !awaited {
             self.pushed_reads = 0;
         } else {
@@ -380,9 +383,26 @@ impl State {
             self.wait = FIRST_WAIT;
             return None;
         }
+        Some(self.longer_wait())
+    }
+
+    /// Whether a run or one of its jobs runs.
+    fn active(&self) -> bool {
+        self.runs
+            .iter()
+            .any(|r| r.run.state.is_active() || r.jobs.iter().any(|j| j.state.is_active()))
+    }
+
+    /// Whether the run of a HEAD just pushed is still to come.
+    fn awaited(&self) -> bool {
+        self.pushed_reads > 0 && !self.runs.iter().any(|r| r.run.sha == self.head.sha)
+    }
+
+    /// The wait before the next read; the one after it is twice as long.
+    fn longer_wait(&mut self) -> Duration {
         let wait = self.wait;
         self.wait = (wait * 2).min(MAX_WAIT);
-        Some(wait)
+        wait
     }
 
     /// Plans a read; its number, which an earlier plan does not have.
@@ -592,6 +612,43 @@ mod tests {
             e.to_string()
         });
         assert_ne!(state.problem.as_deref(), Some("mine"));
+    }
+
+    #[test]
+    fn a_lost_connection_does_not_end_the_reading_of_a_running_run() {
+        let run = Run {
+            id: 7,
+            name: "CI".into(),
+            state: crate::State::Running,
+            url: String::new(),
+            branch: None,
+            sha: String::new(),
+            event: None,
+            number: 7,
+            created: None,
+            updated: None,
+        };
+        let mut state = State {
+            phase: Phase::Ready,
+            runs: vec![RunRow {
+                run,
+                jobs: Vec::new(),
+                problem: None,
+            }],
+            ..State::default()
+        };
+        let mut fail = |error: Error| state.apply(Loaded::Failed(error, None), |e| e.to_string());
+        assert_eq!(fail(Error::Network("timed out".into())), Some(FIRST_WAIT));
+        assert_eq!(fail(Error::Git("busy".into())), Some(FIRST_WAIT * 2));
+        let http = |status| Error::Http {
+            status,
+            message: String::new(),
+        };
+        assert_eq!(fail(http(502)), Some(FIRST_WAIT * 4));
+        assert_eq!(fail(http(422)), None, "it would fail again");
+        state.runs[0].run.state = crate::State::Success;
+        let ended = state.apply(Loaded::Failed(http(502), None), |e| e.to_string());
+        assert_eq!(ended, None, "nothing runs");
     }
 
     #[test]

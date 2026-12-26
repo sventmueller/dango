@@ -1,7 +1,9 @@
 //! The encrypted twins of [`Value::Private`] fields: writing to and reading from `CKRecord.encryptedValues`, and
 //! writing plainly for an hour after the container refused a twin, as one does whose production schema lacks it.
 
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use objc2::runtime::{AnyObject, ProtocolObject};
@@ -22,11 +24,25 @@ pub(crate) const REFUSED: [isize; 2] = [12, 15];
 pub(crate) struct Sealing {
     /// Until when writes go plain, in milliseconds since 1970.
     plain_until: AtomicU64,
+    /// The twins the container is known to take, by record type and field.
+    known: Mutex<HashSet<(String, String)>>,
 }
 
 impl Sealing {
     pub(crate) fn allowed(&self) -> bool {
         now_ms() >= self.plain_until.load(Ordering::Relaxed)
+    }
+
+    /// The container took or handed out the twin of `field` of a record of type `kind`, so its schema has it.
+    pub(crate) fn proven(&self, kind: &str, field: &str) {
+        let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        known.insert((kind.to_owned(), field.to_owned()));
+    }
+
+    /// Whether the schema has the twin of `field` of a record of type `kind` for sure.
+    pub(crate) fn is_proven(&self, kind: &str, field: &str) -> bool {
+        let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        known.contains(&(kind.to_owned(), field.to_owned()))
     }
 
     /// The container refused a twin: writes go plain for a while.

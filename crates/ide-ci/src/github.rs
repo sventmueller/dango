@@ -279,13 +279,19 @@ pub(crate) fn pulls(client: &Client) -> Result<Vec<Item>> {
     items(client, &url, "pull requests")
 }
 
-/// The open issues; GitHub lists pull requests among them, which are left out.
+/// How many open issues or pull requests are listed.
+const LISTED: usize = 50;
+
+/// The open issues; GitHub lists pull requests among them, which are left out, so a page of them alone is not the end.
 pub(crate) fn issues(client: &Client) -> Result<Vec<Item>> {
     let url = format!(
         "{}/issues?state=open&sort=updated&direction=desc&per_page=50",
         repo(client)
     );
-    items(client, &url, "issues")
+    client.pages_until(LISTED, &url, "issues", |response| {
+        let raw: Vec<RawItem> = http::json(response)?;
+        Ok(raw.into_iter().filter(|i| i.pull_request.is_none()).map(item).collect())
+    })
 }
 
 pub(crate) fn items(client: &Client, url: &str, what: &str) -> Result<Vec<Item>> {
@@ -294,16 +300,20 @@ pub(crate) fn items(client: &Client, url: &str, what: &str) -> Result<Vec<Item>>
     Ok(raw
         .into_iter()
         .filter(|i| pulls || i.pull_request.is_none())
-        .map(|i| Item {
-            number: i.number,
-            title: i.title,
-            author: i.user.map(|u| u.login),
-            url: i.html_url,
-            updated: i.updated_at.as_deref().and_then(seconds),
-            draft: i.draft,
-            branch: i.head.map(|h| h.reference),
-        })
+        .map(item)
         .collect())
+}
+
+fn item(raw: RawItem) -> Item {
+    Item {
+        number: raw.number,
+        title: raw.title,
+        author: raw.user.map(|u| u.login),
+        url: raw.html_url,
+        updated: raw.updated_at.as_deref().and_then(seconds),
+        draft: raw.draft,
+        branch: raw.head.map(|h| h.reference),
+    }
 }
 
 /// The issue `number`; a pull request under that number is no issue.

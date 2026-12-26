@@ -396,11 +396,16 @@ fn stored_after_all(id: String, why: NotSent, done: impl FnOnce(Result<String, N
 /// Reads the thread of session `session` whole; `done` gets `None` when it is missing or could not be read.
 pub(crate) fn thread(cloud: &Cloud, session: &str, done: impl FnOnce(Option<ThreadView>) + Send + 'static) {
     thread_read(cloud, session, true, move |read| {
-        done(match read.ok().map(|read| ThreadCopy::default().take(&read)) {
-            Some(Taken::Changed(view)) => Some(*view),
-            _ => None,
-        });
+        done(read.ok().and_then(|read| view_in(&read)))
     });
+}
+
+/// The thread a read of its whole found.
+pub(crate) fn view_in(read: &ThreadRead) -> Option<ThreadView> {
+    match ThreadCopy::default().take(read) {
+        Taken::Changed(view) => Some(*view),
+        _ => None,
+    }
 }
 
 /// Reads the tail record of session `session`'s thread, and the thread record too when `whole`, in one request; `done`

@@ -241,7 +241,7 @@ pub fn excerpt_closed(view: &NSView) {
     };
     let kept = {
         let document = editor.document();
-        let unsaved = document.is_dirty() && !editor.ivars().file.given_up.get();
+        let unsaved = document.is_dirty() && !crate::unsaved::is_given_up(&editor);
         unsaved
             .then(|| Some((document.path()?.to_path_buf(), document.text().to_string().into_bytes())))
             .flatten()

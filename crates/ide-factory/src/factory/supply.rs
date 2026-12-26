@@ -96,7 +96,7 @@ impl Supply {
         } else {
             1.0
         };
-        let reached = |service: Option<&str>| self.budget_reached(families, order, service).is_some();
+        let reached = |service: Option<&str>| self.budget_reached(families, order, service);
         let risk = order.risk();
         let first_pass = |entry: &RankEntry| self.metrics.rate(role, &entry.agent, entry.model.as_deref(), risk);
         let cx = RouteContext {

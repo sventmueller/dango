@@ -50,6 +50,20 @@ pub(crate) fn shown(mtm: MainThreadMarker, session: &str, on: bool) {
     }
 }
 
+/// Whether the Macs were told that this iPhone watches session `session`.
+pub(crate) fn watches(mtm: MainThreadMarker, session: &str) -> bool {
+    with_context(mtm, |c| Some(c.watching.borrow().watches(session))).unwrap_or(false)
+}
+
+/// Has the Macs write the thread of session `session` while `on`, for what reads it without its screen.
+pub(crate) fn asked(mtm: MainThreadMarker, session: &str, on: bool) {
+    with_context(mtm, |c| {
+        c.watching.borrow_mut().asked(session, on);
+        Some(())
+    });
+    write_presence(mtm, Watching::changed);
+}
+
 /// Tells the Macs the app is in front, again every minute and every ten seconds while it shows a thread, as long as
 /// round `round` lasts.
 fn present(mtm: MainThreadMarker, round: u64) {

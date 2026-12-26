@@ -9,6 +9,7 @@ use std::fmt;
 use ide_core::json::{As, List, named_fields};
 use serde::{Deserialize, Serialize};
 
+use crate::budget::BudgetScope;
 use crate::quota::{QuotaBook, QuotaState};
 use crate::rate::Rate;
 use crate::station::{Role, Stage};
@@ -347,8 +348,8 @@ pub enum Skip {
     NotReady { readiness: Readiness },
     /// The quota is at or above the start limit, or refused.
     Quota { state: QuotaState },
-    /// A budget of the path's service is reached.
-    Budget,
+    /// The budget of `scope` is reached.
+    Budget { scope: BudgetScope },
     /// The reviewer would be of a builder's vendor.
     SameVendor,
     /// It already failed in this station run.
@@ -410,8 +411,8 @@ pub struct RouteContext<'a> {
     pub now_wall: u64,
     /// The share from 0 to 1 at which no station starts.
     pub start_limit: f64,
-    /// Whether a budget of the given billing service, or of the order or day, is reached.
-    pub budget_reached: &'a dyn Fn(Option<&str>) -> bool,
+    /// The budget that is reached for the given billing service: the order's, the day's or the service's.
+    pub budget_reached: &'a dyn Fn(Option<&str>) -> Option<BudgetScope>,
     /// Entries that already failed in this station run.
     pub excluded: &'a [usize],
     /// The vendors that built in this order, for the reviewer.
@@ -532,8 +533,8 @@ fn judge(
     if !quota.allows_start(cx.start_limit) {
         return Err(Skip::Quota { state: quota });
     }
-    if (cx.budget_reached)(status.service.as_deref()) {
-        return Err(Skip::Budget);
+    if let Some(scope) = (cx.budget_reached)(status.service.as_deref()) {
+        return Err(Skip::Budget { scope });
     }
     Ok(Choice {
         index,

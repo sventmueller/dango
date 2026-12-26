@@ -79,8 +79,7 @@ impl Shared {
 
     pub(crate) fn resize(&self, size: Size, master: &File) {
         let mut own = self.own.lock();
-        own.terminal.resize(size.grid());
-        own.resizes += 1;
+        own.resize(size.grid());
         own.terminal
             .set_cell_pixels(u32::from(size.cell_width), u32::from(size.cell_height));
         *self.size.lock_ignoring_poison() = size;

@@ -521,6 +521,14 @@ impl Order {
         self.station() == Station::Done || self.condition == Condition::Aborted
     }
 
+    /// Whether it was aborted and its cleanup stopped before everything was removed, so the user can have it tried again.
+    pub fn cleanup_due(&self) -> bool {
+        self.condition == Condition::Aborted
+            && self.phase() == Phase::Idle
+            && self.work.ops.is_empty()
+            && self.work.left_behind()
+    }
+
     /// Its planner's questions, its split and its sub-orders (E221, E222).
     pub fn family(&self) -> &Family {
         &self.family

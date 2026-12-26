@@ -2,6 +2,7 @@
 //! shows, each under the folder's name or one the user gave it, and where a folder opens.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -144,6 +145,8 @@ impl Window {
 #[derive(Default)]
 pub struct Windows {
     windows: Vec<Window>,
+    /// The names the user gave the workspaces alone in their windows.
+    names: HashMap<u64, String>,
 }
 
 impl Windows {
@@ -153,7 +156,11 @@ impl Windows {
             .iter()
             .find(|window| window.contains(id))
             .cloned()
-            .unwrap_or_else(|| Window::of(id))
+            .unwrap_or_else(|| {
+                let mut window = Window::default();
+                window.add(id, self.names.get(&id).cloned());
+                window
+            })
     }
 
     /// Every window of more than one workspace.
@@ -167,23 +174,39 @@ impl Windows {
         let index = match self.windows.iter().position(|window| window.contains(id)) {
             Some(index) => index,
             None => {
-                self.windows.push(Window::of(id));
+                self.windows.push(self.of(id));
+                self.names.remove(&id);
                 self.windows.len() - 1
             }
         };
         let answer = change(&mut self.windows[index]);
-        self.windows.retain(|window| window.len() > 1);
+        let windows = std::mem::take(&mut self.windows);
+        self.set(windows);
         answer
     }
 
-    /// Puts the windows back as a launch found them.
+    /// Puts the windows back as a launch found them; a workspace alone in its window keeps only its name.
     pub fn set(&mut self, windows: Vec<Window>) {
-        self.windows = windows.into_iter().filter(|window| window.len() > 1).collect();
+        let (kept, alone): (Vec<Window>, Vec<Window>) = windows.into_iter().partition(|window| window.len() > 1);
+        self.windows = kept;
+        self.keep_names(&alone);
     }
 
-    /// Takes every window of more than one workspace out, as workspaces are turned off.
+    /// Takes every window of more than one workspace out, as workspaces are turned off; each workspace keeps its name.
     pub fn clear(&mut self) -> Vec<Window> {
-        std::mem::take(&mut self.windows)
+        let windows = std::mem::take(&mut self.windows);
+        self.keep_names(&windows);
+        windows
+    }
+
+    /// Keeps the names of the workspaces of `windows`, each of which has a window of its own now.
+    fn keep_names(&mut self, windows: &[Window]) {
+        for member in windows.iter().flat_map(Window::members) {
+            match member.name() {
+                Some(name) => self.names.insert(member.id(), name),
+                None => self.names.remove(&member.id()),
+            };
+        }
     }
 }
 
@@ -324,6 +347,35 @@ mod tests {
         assert_eq!(windows.all().len(), 1);
         assert_eq!(windows.clear().len(), 1);
         assert!(windows.all().is_empty());
+    }
+
+    #[test]
+    fn a_workspace_alone_in_its_window_keeps_the_name_the_user_gave_it() {
+        let mut windows = Windows::default();
+        windows.update(1, |window| window.rename(1, "Client"));
+        assert_eq!(windows.of(1).name(1).as_deref(), Some("Client"));
+        assert!(windows.all().is_empty());
+        windows.update(1, |window| window.add(2, Some("Other".into())));
+        assert_eq!(windows.of(2).name(1).as_deref(), Some("Client"));
+        windows.update(1, |window| window.remove(1));
+        assert_eq!(windows.of(2).name(2).as_deref(), Some("Other"));
+        assert_eq!(windows.of(1).name(1), None, "a closed workspace leaves no name behind");
+        windows.update(2, |window| window.rename(2, ""));
+        assert_eq!(windows.of(2).name(2), None);
+    }
+
+    #[test]
+    fn windows_that_come_apart_leave_their_workspaces_their_names() {
+        let mut windows = Windows::default();
+        windows.update(1, |window| {
+            window.rename(1, "Client");
+            window.add(2, None);
+        });
+        assert_eq!(windows.clear().len(), 1);
+        assert_eq!(windows.of(1).name(1).as_deref(), Some("Client"));
+        assert_eq!(windows.of(2).name(2), None);
+        windows.set(vec![window(&[3], 3), window(&[4, 5], 5)]);
+        assert_eq!(windows.of(1).name(1).as_deref(), Some("Client"));
     }
 
     #[test]

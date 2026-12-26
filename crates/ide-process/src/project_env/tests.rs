@@ -90,6 +90,28 @@ fn mise_layers_over_direnv_and_a_folder_without_files_runs_nothing() {
 }
 
 #[test]
+fn mise_keeps_the_path_direnv_added() {
+    let s = setup("penv-both-paths");
+    let supervisor = Supervisor::new();
+    fake_direnv(
+        &s.bin,
+        &format!(r#"{{"PATH":"/envrc/bin:{}:/usr/bin:/bin"}}"#, s.bin.display()),
+    );
+    script(
+        &s.bin,
+        "mise",
+        "#!/bin/sh\nprintf '{\"PATH\":\"/mise/bin:%s\"}' \"$PATH\"\n",
+    );
+    std::fs::write(s.project.join(ENVRC), "").unwrap();
+    std::fs::write(s.project.join(".mise.toml"), "").unwrap();
+    let (overlay, problems) = resolver(&supervisor, &s.env).resolve(&s.project);
+    assert!(problems.is_empty(), "{problems:?}");
+    let env = overlay.apply(&s.env);
+    let path = tool::var(&env, "PATH").unwrap_or_default();
+    assert!(path.contains("/mise/bin") && path.contains("/envrc/bin"), "{path}");
+}
+
+#[test]
 fn a_blocked_envrc_gives_nothing_and_is_never_allowed() {
     let s = setup("penv-blocked");
     std::fs::write(s.project.join(ENVRC), "").unwrap();

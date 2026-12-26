@@ -79,7 +79,10 @@ pub(crate) fn restore(cx: &Rc<AppContext>, mtm: MainThreadMarker) -> usize {
     let mut waiting = Returning::default();
     for (index, window) in windows.iter().enumerate() {
         let Some(group) = window.group.filter(|_| grouping) else {
-            restore.window(cx, mtm, window, false);
+            let controller = restore.window(cx, mtm, window, false);
+            if let Some(name) = &window.name {
+                crate::window::workspaces::restore_name(&controller, name);
+            }
             continue;
         };
         if !fronts.contains(&index) {

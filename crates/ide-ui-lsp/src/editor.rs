@@ -62,6 +62,11 @@ pub trait Editor: Deref<Target = NSTextView> {
     fn has_parsed_symbols(&self) -> bool;
     /// Saves the document as ⌘S does, once formatting is done.
     fn save_soon(&self);
+    /// Keeps the document from being written until `release_saves` and tells `then` once no write of it runs; saves asked
+    /// for meanwhile wait. Where `then` says that nobody waits for it any more, they are let go at once.
+    fn hold_saves(&self, then: Box<dyn FnOnce() -> bool>);
+    /// Lets the saves begin that `hold_saves` made wait.
+    fn release_saves(&self);
     /// The document's file moved; tab, title and colours follow.
     fn path_changed(&self);
     /// The languages installed packages bring changed; colours from their grammars follow.

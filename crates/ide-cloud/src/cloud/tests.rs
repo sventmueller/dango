@@ -509,3 +509,28 @@ fn every_key_asked_for_brings_its_twin() {
     let keys = desired(&["a".to_owned(), "b".to_owned()]);
     assert_eq!(strings(Some(keys)), ["a", "aSealed", "b", "bSealed"]);
 }
+
+#[test]
+fn a_refusal_after_the_container_took_the_twin_fails_rather_than_leave_a_plain_text_behind_it() {
+    let cloud = cloud();
+    let secret = |text: &str| Value::Private {
+        text: text.to_owned(),
+        sealed: true,
+    };
+    let (done, result) = waiting();
+    cloud.save("Note", "n1", &[("body", secret("old"))], done);
+    let first = sent::<CKModifyRecordsOperation>(&cloud);
+    // SAFETY: the request is only read.
+    answer(&first, unsafe { first.modifyRecordsCompletionBlock() }).call((null_mut(), null_mut(), null_mut()));
+    assert_eq!(result.try_recv(), Ok(Ok(())));
+
+    let (done, result) = waiting();
+    cloud.save("Note", "n1", &[("body", secret("new"))], done);
+    let second = sent::<CKModifyRecordsOperation>(&cloud);
+    let refused = error(15, "rejected");
+    // SAFETY: the request is only read.
+    answer(&second, unsafe { second.modifyRecordsCompletionBlock() }).call((null_mut(), null_mut(), ptr(&*refused)));
+    assert_eq!(result.try_recv(), Ok(Err(failed(15, "rejected"))));
+    assert!(cloud.shared.take_kept().is_empty(), "nothing goes again plainly");
+    assert!(cloud.shared.sealing.allowed(), "the next save is encrypted again");
+}

@@ -367,3 +367,29 @@ fn app_nap_stays_off_while_an_agent_waits_and_comes_back_once_the_hold_ran_out()
     release_awake(&threads);
     assert!(threads.awake_until.get().is_none());
 }
+
+#[test]
+fn a_record_due_when_the_link_went_is_written_once_the_link_is_back() {
+    let (_stage, cx, fake) = linked();
+    let mut waiting = written(1, Vec::new());
+    waiting.saving = true;
+    cx.threads.written.borrow_mut().insert("s".to_owned(), waiting);
+    let write = Write {
+        revision: 1,
+        tail: "{}".to_owned(),
+        thread: None,
+        base: None,
+    };
+    cx.writer.borrow_mut().connected();
+    due(&cx, "s", write, true);
+    assert!(!fake.names("save").contains(&tail_record("s")));
+
+    cx.writer.borrow_mut().settled(false);
+    republish(&cx);
+    let sent = fake.names("save").contains(&tail_record("s"));
+    let saving = cx.threads.written.borrow()["s"].saving;
+    assert!(
+        sent || !saving,
+        "nothing sends the record due, and `saving` keeps it from being built again"
+    );
+}

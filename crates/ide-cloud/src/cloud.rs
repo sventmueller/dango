@@ -276,7 +276,9 @@ impl Cloud {
                     (_, _, Some(error)) if is_missing(error) => {}
                     (_, _, Some(error)) => found.1 = Some(error_of(error)),
                     (Some(record), Some(id), None) => {
-                        found.0.push(map(name_of(id), record, fields_of(record, &keys)));
+                        let fields = fields_of(record, &keys);
+                        cloud.proven(record, &fields);
+                        found.0.push(map(name_of(id), record, fields));
                         cloud.count(|counts| counts.fetched += 1);
                     }
                     _ => {}
@@ -334,6 +336,15 @@ impl Cloud {
         );
     }
 
+    /// Notes the encrypted twins `record` brought among `fields`, which the container's schema thus has.
+    fn proven(&self, record: &CKRecord, fields: &Fields) {
+        for (key, _) in fields.iter().filter(|(_, value)| value.is_sealed()) {
+            // SAFETY: the record is valid for the call, which only reads its type.
+            let kind = unsafe { record.recordType() }.to_string();
+            self.shared.sealing.proven(&kind, key);
+        }
+    }
+
     fn query_records<T: Send + 'static>(
         &self,
         kind: &str,
@@ -379,7 +390,9 @@ fn query_page<T: Send + 'static>(cloud: Cloud, operation: &CKQueryOperation, pag
             // SAFETY: CloudKit passes a valid id and nil or a record that stay valid for the call.
             let (id, record) = unsafe { (id.as_ref(), record.as_ref()) };
             if let Some(record) = record {
-                let found = (pages.map)(name_of(id), record, fields_of(record, &pages.keys));
+                let fields = fields_of(record, &pages.keys);
+                cloud.proven(record, &fields);
+                let found = (pages.map)(name_of(id), record, fields);
                 pages.found.lock().unwrap_or_else(PoisonError::into_inner).push(found);
                 cloud.count(|counts| counts.fetched += 1);
             }
@@ -413,8 +426,18 @@ fn query_page<T: Send + 'static>(cloud: Cloud, operation: &CKQueryOperation, pag
     cloud.add(operation);
 }
 
+/// The type and field of each text of `records` that goes into an encrypted twin.
+fn sealed_fields(records: &[Owned]) -> impl Iterator<Item = (&str, &str)> {
+    records.iter().flat_map(|(kind, _, fields)| {
+        (fields.iter())
+            .filter(|(_, value)| value.is_sealed())
+            .map(|(key, _)| (kind.as_str(), key.as_str()))
+    })
+}
+
 /// Saves `records` in one request on `cloud`, with encrypted twins while its sealing allows them; a request the
-/// container refuses for a twin goes once more plainly.
+/// container refuses for a twin its schema may lack goes once more plainly. Where the schema has them all, the refusal
+/// has another reason, and a plain text would stay unread behind the twin written before.
 fn modify(cloud: Cloud, records: Vec<Owned>, done: Box<dyn FnOnce(Result<(), CloudError>) + Send>) {
     let allowed = cloud.shared.sealing.allowed();
     let private =
@@ -438,7 +461,7 @@ fn modify(cloud: Cloud, records: Vec<Owned>, done: Box<dyn FnOnce(Result<(), Clo
         };
         cloud.finished(error);
         match error {
-            Some(error) if allowed && private && refuses_twins(error) => {
+            Some(error) if allowed && private && refuses_twins(error) && !all_proven(&cloud, &records) => {
                 eprintln!(
                     "ide-cloud: encrypted fields refused, writing plainly: {}",
                     error_of(error)
@@ -448,6 +471,9 @@ fn modify(cloud: Cloud, records: Vec<Owned>, done: Box<dyn FnOnce(Result<(), Clo
             }
             Some(error) => done(Err(error_of(error))),
             None => {
+                if allowed {
+                    sealed_fields(&records).for_each(|(kind, key)| cloud.shared.sealing.proven(kind, key));
+                }
                 let bytes = (records.iter())
                     .map(|(_, _, fields)| saved_bytes(fields))
                     .fold(0, u64::saturating_add);
@@ -462,28 +488,33 @@ fn modify(cloud: Cloud, records: Vec<Owned>, done: Box<dyn FnOnce(Result<(), Clo
     cloud.add(&operation);
 }
 
-/// A request that saves `save` and deletes `delete`.
+/// Whether the container is known to take every encrypted twin of `records`, and there is one.
+fn all_proven(cloud: &Cloud, records: &[Owned]) -> bool {
+    let mut sealed = sealed_fields(records).peekable();
+    sealed.peek().is_some() && sealed.all(|(kind, key)| cloud.shared.sealing.is_proven(kind, key))
+}
+
+/// A request that saves `save` with all their keys and deletes `delete`.
 fn modify_operation(
     save: Option<&NSArray<CKRecord>>,
     delete: Option<&NSArray<CKRecordID>>,
 ) -> Retained<CKModifyRecordsOperation> {
-    // SAFETY: the arrays hold valid records and ids; the operation is freshly allocated.
+    // The convenience saveRecord refuses to replace a record it did not fetch first, AllKeys overwrites it.
+    // SAFETY: the arrays hold valid records and ids; the operation is freshly allocated and not running yet.
     unsafe {
-        CKModifyRecordsOperation::initWithRecordsToSave_recordIDsToDelete(
+        let operation = CKModifyRecordsOperation::initWithRecordsToSave_recordIDsToDelete(
             CKModifyRecordsOperation::alloc(),
             save,
             delete,
-        )
+        );
+        operation.setSavePolicy(CKRecordSavePolicy::AllKeys);
+        operation
     }
 }
 
 /// A request that saves `records` with all their keys.
 fn saving(records: &NSArray<CKRecord>) -> Retained<CKModifyRecordsOperation> {
-    let operation = modify_operation(Some(records), None);
-    // The convenience saveRecord refuses to replace a record it did not fetch first, AllKeys overwrites it.
-    // SAFETY: the operation is not running yet, so nothing else touches it.
-    unsafe { operation.setSavePolicy(CKRecordSavePolicy::AllKeys) };
-    operation
+    modify_operation(Some(records), None)
 }
 
 /// Has `operation` call `done` with its error, if any, when it ends.

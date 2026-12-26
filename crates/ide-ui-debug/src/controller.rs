@@ -137,6 +137,22 @@ impl DebugPanel {
         }
     }
 
+    /// Sends session `id`, which started with `given`, what the user changed meanwhile, as while the program was built.
+    pub(super) fn catch_up(&self, id: u64, given: &ide_dap::Setup) {
+        let Some(session) = self.ivars().running.get(id) else {
+            return;
+        };
+        let now = self.setup();
+        for (path, breakpoints) in now.breakpoints_since(given) {
+            session.set_breakpoints(&path, breakpoints, super::asks::taken(self.id(), id));
+        }
+        if now.exception_filters != given.exception_filters
+            && let Some(filters) = now.exception_filters
+        {
+            session.set_exception_filters(filters, super::asks::taken(self.id(), id));
+        }
+    }
+
     fn run_on(&self, id: u64, command: Command, thread: i64) {
         // An adapter's child sessions belong to the one the user started, which ends them and its adapter with it.
         let id = if command == Command::Stop {

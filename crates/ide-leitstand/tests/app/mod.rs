@@ -34,7 +34,8 @@ pub(crate) struct App {
 
 impl App {
     /// The app with a trusted repository that holds `file` with `contents`, whose gate command is confirmed, `agents`
-    /// ready, and `scripts` by order title and role, an empty title standing for every order.
+    /// ready, and `scripts` by order title and role, an empty title standing for every order. `file` may be the workflow
+    /// file itself.
     pub(crate) fn start(
         (file, contents): (&str, &str),
         agents: &[Agent],
@@ -46,7 +47,7 @@ impl App {
         std::fs::create_dir_all(&home).unwrap();
         ide_core::paths::set_home(home.clone());
         let root = scratch.join("project");
-        repository(&root, &[(file, contents), (WORKFLOW_FILE, WORKFLOW)]);
+        repository(&root, &[(WORKFLOW_FILE, WORKFLOW), (file, contents)]);
 
         let host = Rc::new(Host::default());
         let weak: Weak<dyn ide_leitstand::Host> = Rc::downgrade(&host) as Weak<Host>;

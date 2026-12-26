@@ -306,3 +306,35 @@ fn before_the_users_yes_no_checkpoint_is_taken_there() {
         .raw(&bench.there, &["for-each-ref", "refs/ide-checkpoints"]);
     assert!(refs.is_empty());
 }
+
+#[test]
+fn a_rewind_there_deletes_no_file_that_was_ignored_and_reports_one_that_is_by_now() {
+    let bench = Bench::new("there-ignored", |scratch| {
+        let repository = scratch.repository("server", &[(".gitignore", ".env\n"), ("a.txt", "a\n")]);
+        repository.root().to_path_buf()
+    });
+    let there = &bench.there;
+    write(there, ".env", "the user's secret\n");
+    write(there, "local.toml", "before\n");
+    let checkpoints = Checkpoints::open(&bench.git, &bench.copy).unwrap();
+    let turn = checkpoints
+        .create(&thread("ignored"), "prompt", &[])
+        .unwrap()
+        .checkpoint;
+    write(there, ".gitignore", "local.toml\n");
+    let turn = checkpoints.finish(&turn).unwrap();
+    write(there, "local.toml", "the user's later edit\n");
+    let outcome = checkpoints.restore(&turn, &RestoreOptions::default()).unwrap();
+    assert_eq!(outcome, Restore::UserChanges(vec![PathBuf::from("local.toml")]));
+    let force = RestoreOptions {
+        force: true,
+        ..RestoreOptions::default()
+    };
+    let Restore::Restored(done) = checkpoints.restore(&turn, &force).unwrap() else {
+        panic!("a forced restore reports nothing")
+    };
+    assert_eq!(read(there, ".env"), "the user's secret\n");
+    assert_eq!(read(there, "local.toml"), "before\n");
+    checkpoints.restore(&done.undo, &force).unwrap();
+    assert_eq!(read(there, "local.toml"), "the user's later edit\n");
+}

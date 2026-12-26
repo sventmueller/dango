@@ -8,11 +8,14 @@ use ide_factory::budget::{Budget, BudgetScope, UsageReport};
 use ide_factory::effect::{Effect, Notice};
 use ide_factory::event::{Event, Phase, TurnOutcome};
 use ide_factory::evidence::Deviation;
+use ide_factory::input::RequestKind;
 use ide_factory::limits::Overdue;
 use ide_factory::log::read;
 use ide_factory::quota::{QuotaKey, QuotaObservation, QuotaStatus};
 use ide_factory::routing::{Agent, AgentStatus};
-use ide_factory::{Condition, FailReason, InputKind, Millis, PauseReason, SessionEvent, Stage, Station, WaitReason};
+use ide_factory::{
+    Asked, Condition, FailReason, InputKind, Millis, PauseReason, RequestId, SessionEvent, Stage, Station, WaitReason,
+};
 use support::{App, WORKFLOW, rules};
 
 const SECOND: u64 = 1_000;
@@ -553,4 +556,64 @@ fn a_new_day_lifts_yesterday_s_day_budget_without_any_spending() {
     app.settle();
     assert_eq!(app.station(&id), Station::Acceptance);
     assert!(!app.factory.waits_for_day());
+}
+
+#[test]
+fn the_time_a_question_waits_for_the_user_does_not_count_towards_the_turn() {
+    let (mut app, id) = running();
+    let session = app.turn_session(&id);
+    let request = RequestId("q1".into());
+    app.send(InputKind::Session(
+        id.clone(),
+        session,
+        SessionEvent::Request {
+            request: request.clone(),
+            kind: RequestKind::Question,
+            asked: Asked {
+                text: "Comma or semicolon?".into(),
+                tool: None,
+            },
+        },
+    ));
+    app.pass(61 * MINUTE);
+    tick(&mut app);
+    app.send(InputKind::Answer {
+        order: id.clone(),
+        request,
+        text: "Commas.".into(),
+    });
+    tick(&mut app);
+    assert!(stopped(&app, &id).is_empty(), "{:?}", stopped(&app, &id));
+    app.assert_replays();
+}
+
+#[test]
+fn a_service_budget_reached_before_the_session_starts_waits_for_the_new_day() {
+    let text = format!("{WORKFLOW}[budget.providers.api]\ndollars = 1.0\n");
+    let mut app = App::new(Stage::One, rules(&text));
+    let agents = [Agent::Claude, Agent::Codex, Agent::Own]
+        .into_iter()
+        .map(|agent| {
+            let mut status = AgentStatus::ready(&agent);
+            status.service = Some("api".into());
+            (agent, status)
+        })
+        .collect();
+    app.send(InputKind::Agents(agents));
+    let mut day = ide_factory::budget::DailyAccount::new("2026-11-16");
+    day.add("2026-11-16", Some("api"), &ide_factory::budget::Spend::new(1.0, 0, 0.0));
+    let midnight = app.wall + 10 * SECOND;
+    app.send(InputKind::Day(Ok(day.until(midnight))));
+    let id = app.order("o1");
+    app.settle();
+    assert_eq!(
+        app.condition(&id),
+        Condition::Paused(PauseReason::Budget {
+            scope: BudgetScope::Provider("api".into())
+        })
+    );
+    app.pass(20 * SECOND);
+    tick(&mut app);
+    app.settle();
+    assert_eq!(app.station(&id), Station::Acceptance);
 }

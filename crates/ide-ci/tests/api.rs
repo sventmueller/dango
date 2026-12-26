@@ -624,3 +624,33 @@ fn gitlab_reads_an_issue_with_its_description_and_a_label_s_open_issues() {
     assert_eq!(labelled, [issue]);
     assert!(posted(&recorded).is_empty(), "reading issues writes nothing");
 }
+
+#[test]
+fn github_issues_behind_a_page_of_pull_requests_are_still_listed_up_to_fifty() {
+    let entry = |number: u32, extra: &str| {
+        format!(r#"{{"number":{number},"title":"t","user":null,"html_url":"u","updated_at":null{extra}}}"#)
+    };
+    let pulls: Vec<String> = (1..=50).map(|n| entry(n, r#","pull_request":{}"#)).collect();
+    let issues: Vec<String> = (51..=100).map(|n| entry(n, "")).collect();
+    let url = format!("{GITHUB}/issues?state=open&sort=updated&direction=desc&per_page=50");
+    let (page2, page3) = (format!("{url}&page=2"), format!("{url}&page=3"));
+    let next = |page: &str| format!("<{page}>; rel=\"next\"");
+    let recorded = Recorded::new()
+        .answer(
+            Method::Get,
+            &url,
+            200,
+            &format!("[{}]", pulls.join(",")),
+            &[("Link", &next(&page2))],
+        )
+        .answer(
+            Method::Get,
+            &page2,
+            200,
+            &format!("[{}]", issues.join(",")),
+            &[("Link", &next(&page3))],
+        );
+    let (client, _) = github(recorded, None);
+    let listed = client.issues().unwrap();
+    assert_eq!((listed.len(), listed[0].number), (50, 51), "no third page is asked for");
+}

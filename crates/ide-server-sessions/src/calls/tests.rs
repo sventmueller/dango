@@ -365,3 +365,41 @@ fn a_session_the_server_has_no_room_for_now_is_opened_again_further_and_further_
         "a connection that ended has its own pauses"
     );
 }
+
+#[test]
+fn a_start_asks_a_busy_server_again_for_its_sessions() {
+    use std::io::Write;
+
+    let dir = ide_core::testing::Scratch::new("calls-busy-list");
+    let endpoint = ide_wire::Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
+    let listening = endpoint.listen().unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listening.listener.accept().unwrap();
+        let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
+        let answers = [
+            serde_json::json!({"result": {"instance": "i", "version": "1", "protocol": ide_wire::PROTOCOL,
+                "capabilities": [ide_wire::capability::SESSIONS]}}),
+            serde_json::json!({"error": {"code": -32000, "message": "later", "data": {"code": "busy", "passing": true}}}),
+            serde_json::json!({"result": {"revision": 1, "sessions": [
+                {"session": 40, "conversation": "agent-1", "title": null, "parked": false}]}}),
+        ];
+        for mut answer in answers {
+            let Ok(Some(body)) = ide_process::framing::read(&mut reader) else {
+                return;
+            };
+            let call: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            answer["jsonrpc"] = "2.0".into();
+            answer["id"] = call["id"].clone();
+            let frame = ide_process::framing::frame(answer.to_string().as_bytes());
+            stream.write_all(&frame).unwrap();
+        }
+    });
+    let client = Client::connect(&endpoint, ide_wire::ClientKind::Mac, "1").unwrap();
+    let (tell, heard) = std::sync::mpsc::channel();
+    through(running_then(Arc::new(client), "agent-1".into(), move |running| {
+        let _ = tell.send(running);
+        Step::Done
+    }));
+    assert_eq!(heard.try_recv().ok(), Some(Ok(Some(40))));
+    server.join().unwrap();
+}

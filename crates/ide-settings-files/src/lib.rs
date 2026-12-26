@@ -100,6 +100,22 @@ pub fn confirm(round: &mut Round, changes: &[Change], stored: &Settings) {
     }
 }
 
+/// Those of `changes` whose setting still has the value in `now` that the round `read`; one changed on this Mac since is
+/// the newer one, so it is taken out of `round`, and the next round announces it.
+pub fn still_due(
+    round: &mut Round,
+    changes: Vec<Change>,
+    read: &Map<String, Value>,
+    now: &Map<String, Value>,
+) -> Vec<Change> {
+    let (due, changed): (Vec<Change>, Vec<Change>) =
+        (changes.into_iter()).partition(|(name, _)| read.get(name) == now.get(name));
+    for (name, _) in &changed {
+        round.not_applied(name);
+    }
+    due
+}
+
 /// Waits until the settings changed so far are on the disk or were given up, for `limit` at most; not on the main
 /// thread.
 pub fn written_within(limit: Duration) {

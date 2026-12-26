@@ -12,3 +12,4 @@
 "OK" = "OK";
 "Löschen" = "Poista";
 "Ordner nicht gefunden" = "Kansiota ei löytynyt";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "Kohdetta ”{}” ei voitu siirtää roskakoriin: {}";

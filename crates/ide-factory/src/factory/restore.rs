@@ -128,7 +128,7 @@ impl Factory {
             let Some(order) = self.ledger.orders.get(id).filter(|o| !o.newer()) else {
                 continue;
             };
-            if order.finished() && order.work().open_ops().is_empty() && order.work().worktree().is_none() {
+            if order.finished() && order.work().open_ops().is_empty() && !order.work().left_behind() {
                 continue;
             }
             if *order.condition() == Condition::Running && !order.finished() {
@@ -159,7 +159,7 @@ impl Factory {
                 });
             }
             let aborted_leftover = self.ledger.orders.get(id).is_some_and(|o| {
-                *o.condition() == Condition::Aborted && o.work().open_ops().is_empty() && o.work().worktree().is_some()
+                *o.condition() == Condition::Aborted && o.work().open_ops().is_empty() && o.work().left_behind()
             });
             if aborted_leftover {
                 self.cleanup_next(cx, id, false);

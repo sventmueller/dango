@@ -12,3 +12,4 @@
 "OK" = "OK";
 "Löschen" = "Apagar";
 "Ordner nicht gefunden" = "Pasta não encontrada";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "Não foi possível mover “{}” para o Lixo: {}";

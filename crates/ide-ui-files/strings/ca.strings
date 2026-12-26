@@ -12,3 +12,4 @@
 "OK" = "D’acord";
 "Löschen" = "Elimina";
 "Ordner nicht gefunden" = "No s’ha trobat la carpeta";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "No s’ha pogut traslladar “{}” a la paperera: {}";

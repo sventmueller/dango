@@ -12,3 +12,4 @@
 "OK" = "OK";
 "Löschen" = "Smazat";
 "Ordner nicht gefunden" = "Složka nebyla nalezena";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "„{}“ se nepodařilo přesunout do koše: {}";

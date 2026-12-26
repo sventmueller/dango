@@ -133,7 +133,9 @@ pub(crate) fn records(cx: &AppContext) -> Vec<ide_window_model::record::WindowRe
         }
         let Some(index) = groups.iter().position(|group| group.contains(id)) else {
             placed.push(id);
-            records.push(layout::record(window));
+            let mut record = layout::record(window);
+            record.name = cx.workspaces().of(window.id()).name(id);
+            records.push(record);
             continue;
         };
         let group = &groups[index];

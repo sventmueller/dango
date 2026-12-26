@@ -4,6 +4,7 @@
 pub(crate) mod actions;
 pub(crate) mod agent_actions;
 pub(crate) mod blocks;
+pub(crate) mod commands;
 pub(crate) mod completion;
 pub(crate) mod formatting;
 pub(crate) mod hover;

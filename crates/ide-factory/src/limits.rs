@@ -259,6 +259,9 @@ pub struct TurnWatch {
     tool_since: Option<Millis>,
     subagents: u32,
     background: u32,
+    /// When the user last answered a question of the turn; a tool call counts from then at the earliest.
+    #[serde(default)]
+    answered: Millis,
 }
 
 /// Why a turn is stopped by the factory.
@@ -283,6 +286,7 @@ impl TurnWatch {
             tool_since: None,
             subagents: 0,
             background: 0,
+            answered: Millis::default(),
         }
     }
 
@@ -295,7 +299,7 @@ impl TurnWatch {
     pub fn saw(&mut self, now: Millis, running: bool, tool_since: Option<Millis>, subagents: u32, background: u32) {
         self.last_event = self.last_event.max(now);
         self.running = running;
-        self.tool_since = tool_since;
+        self.tool_since = tool_since.map(|at| at.max(self.answered));
         self.subagents = subagents;
         self.background = background;
     }
@@ -310,6 +314,14 @@ impl TurnWatch {
         self.started = self.started.after(ms);
         self.last_event = self.last_event.after(ms);
         self.tool_since = self.tool_since.map(|at| at.after(ms));
+    }
+
+    /// Takes the time the turn waited for the user, from `since` to `now`, out of every reading.
+    pub fn waited(&mut self, since: Millis, now: Millis) {
+        self.started = self.started.after(now.since(since));
+        self.last_event = now;
+        self.answered = now;
+        self.tool_since = self.tool_since.map(|at| at.max(now));
     }
 
     /// Whether subagents run, which keeps a turn from ending (E189).
@@ -408,6 +420,17 @@ mod tests {
         w.saw(Millis(59 * MINUTE), true, None, 2, 0);
         assert_eq!(w.overdue(Millis(60 * MINUTE), &limits), None);
         assert_eq!(w.overdue(Millis(60 * MINUTE + 1), &limits), Some(Overdue::Turn));
+    }
+
+    #[test]
+    fn a_tool_call_the_user_let_run_counts_from_the_answer() {
+        let limits = Limits::default();
+        let mut w = watch();
+        w.saw(Millis(MINUTE), true, Some(Millis(MINUTE)), 0, 0);
+        w.waited(Millis(MINUTE), Millis(90 * MINUTE));
+        w.saw(Millis(90 * MINUTE), true, Some(Millis(MINUTE)), 0, 0);
+        assert_eq!(w.overdue(Millis(119 * MINUTE), &limits), None);
+        assert_eq!(w.overdue(Millis(120 * MINUTE + 1), &limits), Some(Overdue::ToolCall));
     }
 
     #[test]

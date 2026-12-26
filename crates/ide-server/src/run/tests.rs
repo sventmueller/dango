@@ -31,10 +31,10 @@ fn a_named_terminal_is_opened_once_and_joined_after() {
     assert_eq!(first, again);
     let unnamed = terminal(&server.endpoint, not_started, command, None).unwrap().1;
     assert_ne!(unnamed, first);
-    assert_eq!(find(&server.client, "t1"), Some(first));
+    assert_eq!(said(find(&server.client, "t1")), Ok(Some(first)));
 
     close(&server.endpoint, &words("--name t1")).unwrap();
-    assert_eq!(find(&server.client, "t1"), None);
+    assert_eq!(said(find(&server.client, "t1")), Ok(None));
     close(&server.endpoint, &words("--name t1")).unwrap();
     server.client.call(Call::CloseTerminal { id: unnamed }, WAIT).unwrap();
 }
@@ -97,4 +97,35 @@ fn a_terminal_is_joined_by_its_id_only_while_it_runs_and_none_is_opened_for_it()
         _ => usize::MAX,
     };
     assert_eq!(count, 0, "joining by id opens no terminal");
+}
+
+#[test]
+fn closing_says_so_where_the_server_does_not_list_its_terminals() {
+    use std::io::Write;
+
+    let dir = Scratch::new("cli-close-unlisted");
+    let endpoint = Endpoint::new(&dir.path().join("s"), &dir.path().join("f"));
+    let listening = endpoint.listen().unwrap();
+    std::thread::spawn(move || {
+        let (mut stream, _) = listening.listener.accept().unwrap();
+        let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
+        let mut greeted = false;
+        while let Ok(Some(body)) = ide_process::framing::read(&mut reader) {
+            let call: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            let mut answer = if greeted {
+                serde_json::json!({"error": {"code": -32000, "message": "later", "data": {"code": "busy", "passing": true}}})
+            } else {
+                serde_json::json!({"result": {"instance": "i", "version": "1", "protocol": ide_wire::PROTOCOL,
+                    "capabilities": [ide_wire::capability::TERMINALS]}})
+            };
+            greeted = true;
+            answer["jsonrpc"] = "2.0".into();
+            answer["id"] = call["id"].clone();
+            let frame = ide_process::framing::frame(answer.to_string().as_bytes());
+            if stream.write_all(&frame).is_err() {
+                return;
+            }
+        }
+    });
+    assert!(close(&endpoint, &words("--name t1")).is_err());
 }

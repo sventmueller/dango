@@ -123,9 +123,13 @@ pub fn capture(shell: &Path, dir: &Path, timeout: Duration) -> Result<Vec<(Strin
             let mut output = Vec::new();
             let mut buffer = [0u8; 64 * 1024];
             loop {
-                match stdout.read(&mut buffer) {
+                let arrived = match stdout.read(&mut buffer) {
                     Ok(0) | Err(_) => break,
-                    Ok(n) => output.extend_from_slice(&buffer[..n]),
+                    Ok(n) => n,
+                };
+                output.extend_from_slice(&buffer[..arrived]);
+                if completed(&output, arrived) {
+                    break;
                 }
                 if output.len() > MOST_PRINTED {
                     let _ = tx.send(None);
@@ -142,7 +146,13 @@ pub fn capture(shell: &Path, dir: &Path, timeout: Duration) -> Result<Vec<(Strin
     let received = rx.recv_timeout(deadline.saturating_duration_since(Instant::now()));
     match received {
         Ok(Some(output)) => {
-            let _ = child.wait();
+            while matches!(child.try_wait(), Ok(None)) {
+                if Instant::now() >= deadline {
+                    stop(&mut child);
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
             parse(&output).ok_or(CaptureError::NoEnvironment)
         }
         Ok(None) => {
@@ -159,6 +169,15 @@ pub fn capture(shell: &Path, dir: &Path, timeout: Duration) -> Result<Vec<(Strin
 /// `path` as one word for a POSIX shell.
 fn quoted(path: &Path) -> String {
     crate::shell_quote::quote(&path.to_string_lossy())
+}
+
+/// Whether the last `arrived` bytes of `output`, what [`command`] printed so far, brought the second mark. Waiting for
+/// the output's end instead would wait for every process a startup file left in the background, which holds it open.
+pub fn completed(output: &[u8], arrived: usize) -> bool {
+    let mark = MARK.as_bytes();
+    let marks = |part: &[u8]| part.windows(mark.len()).filter(|at| *at == mark).count();
+    let new = output.len().saturating_sub(arrived + mark.len() - 1);
+    marks(&output[new..]) > 0 && marks(output) > 1
 }
 
 /// The variables between the marks in what [`command`] printed, without those of the shell session itself.
@@ -210,6 +229,16 @@ mod tests {
     }
 
     #[test]
+    fn the_output_is_complete_with_the_piece_that_ends_the_second_mark() {
+        let output = format!("motd{MARK}A=1\0{MARK}bye");
+        let end = output.len() - "bye".len();
+        assert!(!completed(&output.as_bytes()[..end - 1], end - 1));
+        assert!(completed(&output.as_bytes()[..end], 1));
+        assert!(completed(output.as_bytes(), 4));
+        assert!(!completed(MARK.as_bytes(), MARK.len()));
+    }
+
+    #[test]
     fn a_path_is_quoted_for_the_shell() {
         assert_eq!(quoted(Path::new("/a b/it's")), r"'/a b/it'\''s'");
     }
@@ -257,6 +286,17 @@ mod tests {
             env,
             [("A".to_string(), "1".to_string()), ("B".to_string(), "2".to_string())]
         );
+    }
+
+    #[test]
+    fn a_background_process_of_a_startup_file_does_not_cost_the_environment() {
+        let script_dir = crate::testing::scratch("background");
+        let shell = script_dir.join("background.sh");
+        let script = format!("#!/bin/sh\nsleep 30 &\nprintf '%s' '{MARK}'\nprintf 'A=1\\000'\nprintf '%s' '{MARK}'\n");
+        std::fs::write(&shell, script).unwrap();
+        std::fs::set_permissions(&shell, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let env = capture(&shell, &script_dir, Duration::from_secs(10)).unwrap();
+        assert_eq!(env, [("A".to_string(), "1".to_string())]);
     }
 
     #[test]

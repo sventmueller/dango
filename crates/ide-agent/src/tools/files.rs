@@ -257,14 +257,7 @@ fn overwrite(context: &Context<'_>, path: &Path, shown: &str, now: Option<&[u8]>
 /// Edits the file at `path`, the resolved path the policy judged.
 pub(super) fn edit(input: &Value, context: &Context<'_>, path: &Path) -> Result<Outcome, ToolNote> {
     let shown = context.workspace.display(path);
-    let edits = replace::listed(input);
-    if edits.is_empty() {
-        return Err(ToolNote::MissingField(if input.get("edits").is_some() {
-            "edits".to_string()
-        } else {
-            "old_string".to_string()
-        }));
-    }
+    let edits = replace::listed(input)?;
     let (folder, name) = folder_of(path, &shown)?;
     let bytes = bytes_in(&folder, name, &shown)?.ok_or_else(|| io(&shown)(Errno::NOENT.into()))?;
     let before = text_of(bytes, &shown)?;

@@ -138,12 +138,14 @@ fn replace(shared: &Shared, kept: Vec<Message>, took: &TurnUsage, manual: bool, 
     shared.save();
 }
 
-/// Where the kept part begins: the last turns that fit in half the window, else nothing is kept.
+/// Where the kept part begins: the last turns that fit in half the window, else nothing is kept. A message that also
+/// answers calls begins none, as those calls would be summarized away from their results.
 fn cut(messages: &[Message], window: u64) -> usize {
     let starts: Vec<usize> = messages
         .iter()
         .enumerate()
         .filter(|(_, m)| m.role == Role::User && m.content.iter().any(|b| matches!(b, Block::Text { .. })))
+        .filter(|(_, m)| !m.content.iter().any(|b| matches!(b, Block::ToolResult { .. })))
         .map(|(n, _)| n)
         .collect();
     (1..=KEEP_TURNS)
@@ -346,6 +348,25 @@ mod tests {
         assert_eq!(cut(&messages, 300), 12, "only the last turn fits");
         assert_eq!(cut(&messages, 50), 16, "nothing fits, so all is summarized");
         assert_eq!(cut(&turn(0, 10), 1_000), 4, "a single turn is summarized whole");
+    }
+
+    #[test]
+    fn the_kept_part_never_begins_with_the_results_of_a_summarized_call() {
+        let mut cancelled = result("r1", "read_file", "cancelled");
+        cancelled
+            .content
+            .push(Block::text("task 2, sent while the tool was cancelled"));
+        let mut messages = turn(0, 40);
+        messages.extend([Message::user("task 1"), call("r1", "read_file", "f1.rs"), cancelled]);
+        messages.push(Message {
+            role: Role::Assistant,
+            content: vec![Block::text("done")],
+        });
+        messages.extend(turn(3, 40));
+        let at = cut(&messages, 100_000);
+        let orphaned = (messages[at].content.iter()).any(|block| matches!(block, Block::ToolResult { .. }));
+        assert!(!orphaned, "cut at {at} drops the call r1 and keeps its result");
+        assert_eq!(at, 4, "the turn that made the call stays whole");
     }
 
     #[test]

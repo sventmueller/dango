@@ -1,6 +1,7 @@
 //! Renaming a symbol across the files of the folder, and formatting a document, on request or when it is saved.
 
 use crate::EditorSerial;
+use crate::held::commands::Asked;
 use std::time::Duration;
 
 use crate::keys;
@@ -128,6 +129,7 @@ pub fn rename_to(view: &dyn Editor, index: usize, name: &str) {
         return;
     };
     let serial = view.lsp().borrow().serial;
+    let asked = Asked::now();
     let _ = server.rename(&uri, position, name, move |answer| {
         main_soon(move || {
             let Some(view) = editor::find_editor(serial) else {
@@ -138,7 +140,7 @@ pub fn rename_to(view: &dyn Editor, index: usize, name: &str) {
             };
             let problem = match answer {
                 Ok(Some(edit)) => {
-                    return edits::apply_workspace_edit(&state_of(&*view), &folder, &edit, |applied| {
+                    return edits::apply_kept(&state_of(&*view), &folder, &edit, true, Some(asked), |applied, _| {
                         if let (Err(failure), Some(mtm)) = (applied, objc2::MainThreadMarker::new()) {
                             warn(mtm, t("Umbenennen fehlgeschlagen"), &failure.message);
                         }
@@ -300,7 +302,7 @@ fn fixed(serial: EditorSerial, id: u64, answer: Result<Vec<ide_lsp::lsp_types::C
         (Some(edit), Some(folder)) if view.document().revision() == ended.revision => {
             // What waits stays here on the main thread until the edit is applied.
             state.formatting.start(serial, id, ended.revision, ended.then);
-            edits::apply_workspace_edit(&state, &folder, &edit, move |_| {
+            edits::apply_kept(&state, &folder, &edit, true, Some(Asked::now()), move |_, _| {
                 main_soon(move || settle(serial, id, By::Server, Prepared::Nothing));
             });
         }

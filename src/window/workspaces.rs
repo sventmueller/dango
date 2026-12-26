@@ -305,7 +305,7 @@ pub(crate) fn put_back(cx: &AppContext, restored: Vec<Restored>) {
 }
 
 /// Adds `controller`, a workspace a launch put back after the one of its group that shows, off screen at `index` among
-/// the workspaces of `front`'s group; `front_name` is the name of `front`, which a group of one does not keep.
+/// the workspaces of `front`'s group; `front_name` is the name of `front`.
 pub(crate) fn rejoin(
     front: &WindowController,
     front_name: Option<&str>,
@@ -346,6 +346,16 @@ pub(crate) fn rename(controller: &WindowController, name: &str) {
     }
     refresh(controller);
     crate::window::record::changed();
+}
+
+/// Gives `controller`, which a launch put back in a window of its own, the name `name` it had.
+pub(crate) fn restore_name(controller: &WindowController, name: &str) {
+    let id = controller.id();
+    controller
+        .context()
+        .workspaces()
+        .update(id, |group| group.rename(id.get(), name));
+    refresh(controller);
 }
 
 /// Moves `controller`'s workspace to `index` among its group's, and on the server's list beside the same neighbours.

@@ -775,6 +775,7 @@ fn a_tool_step_is_stored_with_its_results_or_before_it_waits_for_the_user() {
         calls(&[("d1", "diagnostics", json!({}))]),
         calls(&[("w1", "write_file", json!({"path": "asked.txt", "content": "x"}))]),
         says("done"),
+        says("going on"),
     ])
     .unwrap();
     let (entered, receive) = std::sync::mpsc::channel();
@@ -791,7 +792,9 @@ fn a_tool_step_is_stored_with_its_results_or_before_it_waits_for_the_user() {
         4,
         "the first step with its results, and the call that waits for the user"
     );
+    let left = stored::left_behind(&store);
     run.session.answer(&request, Choice::Option(0)).unwrap();
     idle(&run);
     assert_eq!(stored_messages(&store), 6);
+    stored::goes_on_with_an_answer_to("w1", &stub, &project, left);
 }

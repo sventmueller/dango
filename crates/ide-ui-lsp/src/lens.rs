@@ -219,10 +219,12 @@ fn run(serial: EditorSerial, slot: u64, command: &Command) {
         return;
     }
     let title = command.title.clone();
+    let running = crate::edits::command_sent(&state_of(&*view), &server);
     let sent = server.execute_command(
         &command.command,
         command.arguments.clone().unwrap_or_default(),
         move |answer| {
+            crate::edits::command_over(running);
             if let Err(error) = answer {
                 ide_ui_common::diag::report("running a code lens", format!("{title}: {error}"));
             }

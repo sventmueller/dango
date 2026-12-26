@@ -174,3 +174,43 @@ fn a_change_the_settings_do_not_show_is_taken_out_of_this_macs_file() {
     assert!(round.own.entries.contains_key("minimap"));
     assert!(!round.own.entries.contains_key("emmet"));
 }
+
+#[test]
+fn a_setting_changed_here_while_the_round_read_stays_and_is_announced_next() {
+    let dir = ide_core::testing::Scratch::new("sync-changed-meanwhile");
+    let folder = dir.path();
+    let local = |size: u64, wrap: bool| {
+        let mut local = Local::default();
+        local.values.insert("fontSize".into(), size.into());
+        local.values.insert("wrap".into(), wrap.into());
+        local
+    };
+    let before = round(folder, &local(12, false)).own;
+    let mut other = DeviceFile::empty("other", Settings::schema_version());
+    let clock = ide_settings_sync::Clock { counter: 5, wall: 1 };
+    for (name, value) in [("fontSize", Value::from(14)), ("wrap", Value::from(true))] {
+        let value = Some(value);
+        other
+            .entries
+            .insert(name.into(), ide_settings_sync::Entry { value, clock });
+    }
+    write_file(folder, &other);
+
+    let read = local(12, false);
+    let mut decided = decide(folder, &read).unwrap();
+    let changes = std::mem::take(&mut decided.round.apply);
+    assert_eq!(changes.len(), 2);
+    let now = local(16, false);
+    let due = still_due(&mut decided.round, changes, &read.values, &now.values);
+    assert_eq!(due, [("wrap".to_owned(), Some(Value::from(true)))]);
+    assert_eq!(
+        decided.round.own.entries["fontSize"], before.entries["fontSize"],
+        "this Mac's file does not name the change it did not take over"
+    );
+    write_file(folder, &decided.round.own);
+
+    let next = round(folder, &local(16, true));
+    assert!(next.apply.is_empty(), "the change made here wins: {:?}", next.apply);
+    assert_eq!(next.own.entries["fontSize"].value, Some(Value::from(16)));
+    assert!(next.own.entries["fontSize"].clock > clock);
+}

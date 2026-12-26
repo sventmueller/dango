@@ -3,7 +3,7 @@
 //! such as `\v` or `\<`, is in the help (R24).
 
 use modalkit::key::TerminalKey;
-use regex::Regex;
+use regex::{Regex, RegexBuilder};
 
 use crate::Note;
 
@@ -97,6 +97,10 @@ impl Search {
                 typed.push(' ');
                 Step::Typing
             }
+            "<lt>" => {
+                typed.push('<');
+                Step::Typing
+            }
             _ => Step::Typing,
         }
     }
@@ -130,8 +134,17 @@ impl Search {
 
 /// The `count`th next match of `pattern` in `text` after `cursor`, or before it backwards, wrapping around the end.
 fn find(pattern: &str, text: &str, cursor: (usize, usize), forward: bool, count: usize) -> Result<Found, Note> {
-    let regex = Regex::new(pattern).map_err(|error| invalid(pattern, &error))?;
-    let matches: Vec<(usize, usize)> = regex.find_iter(text).map(|m| (m.start(), m.end())).collect();
+    let regex = RegexBuilder::new(pattern)
+        .multi_line(true)
+        .build()
+        .map_err(|error| invalid(pattern, &error))?;
+    // The line break at the text's end begins no further line, though `^` matches after it.
+    let beyond = |start: usize| start == text.len() && text.ends_with('\n');
+    let matches: Vec<(usize, usize)> = regex
+        .find_iter(text)
+        .map(|m| (m.start(), m.end()))
+        .filter(|m| !beyond(m.0))
+        .collect();
     let mut at = byte_of(text, cursor);
     let mut found = None;
     for _ in 0..count.max(1) {
@@ -162,34 +175,59 @@ pub(crate) fn substitute(command: &str, text: &str, line: usize) -> Option<Resul
     };
     let rest = rest.strip_prefix('s')?;
     let separator = rest.chars().next().filter(|c| !c.is_alphanumeric())?;
-    let parts: Vec<&str> = rest[separator.len_utf8()..].split(separator).collect();
+    let parts = split_unescaped(&rest[separator.len_utf8()..], separator);
     let (old, new) = (parts.first()?, parts.get(1).copied().unwrap_or_default());
     let global = parts.get(2).is_some_and(|flags| flags.contains('g'));
-    let regex = match Regex::new(old) {
+    let (escaped, separator) = (format!("\\{separator}"), separator.to_string());
+    let old = old.replace(&escaped, &regex::escape(&separator));
+    let regex = match Regex::new(&old) {
         Ok(regex) => regex,
-        Err(error) => return Some(Err(invalid(old, &error))),
+        Err(error) => return Some(Err(invalid(&old, &error))),
     };
-    let replacement = new.replace('&', "$0");
+    let replacement = new.replace(&escaped, &separator).replace('&', "${0}");
+    // Only a pattern that names the line break reaches it, as in Vim, where `\s` and `[^x]` do not.
+    let with_break = old.contains("\\n");
     let mut matched = false;
     let lines: Vec<String> = text
         .split_inclusive('\n')
         .enumerate()
-        .map(|(n, content)| {
+        .map(|(n, line_with_break)| {
+            let (content, line_break) = match line_with_break.strip_suffix('\n') {
+                Some(content) if !with_break => (content, "\n"),
+                _ => (line_with_break, ""),
+            };
             if !(whole || n == line) || !regex.is_match(content) {
-                return content.to_string();
+                return line_with_break.to_string();
             }
             matched = true;
-            if global {
-                regex.replace_all(content, replacement.as_str()).into_owned()
+            let replaced = if global {
+                regex.replace_all(content, replacement.as_str())
             } else {
-                regex.replace(content, replacement.as_str()).into_owned()
-            }
+                regex.replace(content, replacement.as_str())
+            };
+            format!("{replaced}{line_break}")
         })
         .collect();
     if !matched {
-        return Some(Err(Note::PatternNotFound((*old).to_string())));
+        return Some(Err(Note::PatternNotFound(old)));
     }
     Some(Ok(lines.concat()))
+}
+
+/// The parts of `text` between its separators, of which one after a backslash is part of the text.
+fn split_unescaped(text: &str, separator: char) -> Vec<&str> {
+    let (mut parts, mut from) = (Vec::new(), 0);
+    let mut chars = text.char_indices();
+    while let Some((at, c)) = chars.next() {
+        if c == separator {
+            parts.push(&text[from..at]);
+            from = at + c.len_utf8();
+        } else if c == '\\' {
+            chars.next();
+        }
+    }
+    parts.push(&text[from..]);
+    parts
 }
 
 fn invalid(pattern: &str, error: &regex::Error) -> Note {

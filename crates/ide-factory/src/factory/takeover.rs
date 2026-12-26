@@ -113,8 +113,9 @@ impl Factory {
         }
     }
 
-    /// Removes checkpoints, then the worktree (C70), and the branch unless `keep_branch` or the user kept it; after a
-    /// take-over or with the branch kept the order is done, after an abort it stays aborted.
+    /// Removes checkpoints, then the worktree (C70), also one a stopped preparation left behind, and the branch unless
+    /// `keep_branch` or the user kept it; after a take-over or with the branch kept the order is done, after an abort it
+    /// stays aborted.
     pub(super) fn cleanup_next(&mut self, cx: &mut Cx, id: &OrderId, keep_branch: bool) {
         if !self.ledger.moves(id) {
             self.ledger.set_phase(cx, id, Phase::Idle);
@@ -126,6 +127,7 @@ impl Factory {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
+        let preparing = |a: &Action| matches!(a, Action::PrepareWorktree { .. });
         if !order.work().checkpoints_removed() {
             let threads = order.checkpoint_threads();
             let action = Action::RemoveCheckpoints {
@@ -140,7 +142,14 @@ impl Factory {
             }
             return;
         }
-        if let Some(path) = order.work().worktree().map(str::to_string) {
+        // Its worktree goes once the preparation ended, which leads here again.
+        if order.work().open_ops().values().any(preparing) {
+            self.ledger.set_phase(cx, id, Phase::Idle);
+            return;
+        }
+        // Without a path the app finds the worktree by the order.
+        let unfinished = order.work().unfinished_worktree().then(String::new);
+        if let Some(path) = order.work().worktree().map(str::to_string).or(unfinished) {
             let keep_branch = keep_branch || order.work().branch_kept();
             let accepted =
                 order.condition() != &Condition::Aborted && (order.work().taken_over() || order.work().branch_kept());
@@ -200,7 +209,7 @@ impl Factory {
                 result: result.clone(),
             },
         );
-        if !awaited {
+        if self.after_abort(cx, id, awaited, &action, &result) || !awaited {
             return;
         }
         if action.publishes() {
@@ -246,19 +255,30 @@ impl Factory {
                 self.ledger.scratch(id).manifest = None;
                 self.take_over_next(cx, id);
             }
-            (Action::RemoveCheckpoints { .. } | Action::RemoveWorktree { .. }, _) => {
-                let aborted = self
-                    .ledger
-                    .orders
-                    .get(id)
-                    .is_some_and(|o| *o.condition() == Condition::Aborted);
-                self.cleanup_next(cx, id, false);
-                if aborted {
-                    self.ledger.set_phase(cx, id, Phase::Idle);
-                }
-            }
+            (Action::RemoveCheckpoints { .. } | Action::RemoveWorktree { .. }, _) => self.cleanup_next(cx, id, false),
             _ => self.advance(cx, id),
         }
+    }
+
+    /// Takes the end of `action` for order `id` if it was aborted: a cleanup that failed waits for the user to try it
+    /// again, and anything begun before the abort leads only to the cleanup. Whether the order was aborted.
+    fn after_abort(&mut self, cx: &mut Cx, id: &OrderId, awaited: bool, action: &Action, result: &OpResult) -> bool {
+        let Some(order) = self.ledger.orders.get(id) else {
+            return false;
+        };
+        if *order.condition() != Condition::Aborted {
+            return false;
+        }
+        if awaited && action.cleans() && matches!(result, OpResult::Failed { .. }) {
+            self.ledger.set_phase(cx, id, Phase::Idle);
+            cx.effect(Effect::Notify {
+                order: id.clone(),
+                notice: Notice::Failed,
+            });
+        } else if awaited || (order.phase() == Phase::Idle && !action.cleans()) {
+            self.cleanup_next(cx, id, false);
+        }
+        true
     }
 
     /// The target branch was merged in, or not: an unmoved target goes on, a moved one sends the order back to the
@@ -386,7 +406,12 @@ impl Factory {
             || matches!((order.phase(), &action), (Phase::Rejecting, Action::RejectHunks { .. }));
         match reached {
             // An operation the order moved on from, such as a preparation stopped by an abort, only closes.
-            None if !awaited => self.ledger.emit(cx, id, Event::Dropped { op }),
+            None if !awaited => {
+                self.ledger.emit(cx, id, Event::Dropped { op });
+                if self.ledger.orders.get(id).is_some_and(Order::cleanup_due) {
+                    self.cleanup_next(cx, id, false);
+                }
+            }
             Some(result) if running => self.done(cx, id, op, result),
             // Left open, so resuming verifies it again and goes on to commit the reversal.
             Some(_) if matches!(action, Action::RejectHunks { .. }) => {}
@@ -402,7 +427,14 @@ impl Factory {
             None => {
                 self.ledger.emit(cx, id, Event::Dropped { op });
                 self.ledger.set_phase(cx, id, redo_phase(&action));
-                if running {
+                if self
+                    .ledger
+                    .orders
+                    .get(id)
+                    .is_some_and(|o| *o.condition() == Condition::Aborted)
+                {
+                    self.cleanup_next(cx, id, false);
+                } else if running {
                     self.redo(cx, id);
                 }
             }

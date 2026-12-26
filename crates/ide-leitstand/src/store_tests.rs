@@ -56,6 +56,38 @@ fn a_log_that_cannot_be_read_is_named_and_the_others_come_back() {
 }
 
 #[test]
+fn a_log_cut_inside_a_character_is_cut_back_like_any_other() {
+    let project = temp("cut-character");
+    let file = log_file(&project, &OrderId("a".into()));
+    std::fs::create_dir_all(orders(&project)).unwrap();
+    let mut bytes = line("a", 0).into_bytes();
+    bytes.extend_from_slice(b"{\"text\":\"f");
+    bytes.push("ü".as_bytes()[0]);
+    std::fs::write(&file, &bytes).unwrap();
+    let (logs, problems) = read_logs(&project);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(logs.len(), 1);
+    assert_eq!(read(&logs[0]).entries.len(), 1);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), line("a", 0));
+}
+
+#[test]
+fn a_log_damaged_before_its_last_line_is_named_and_left_as_it_is() {
+    let project = temp("damaged-middle");
+    let file = log_file(&project, &OrderId("a".into()));
+    std::fs::create_dir_all(orders(&project)).unwrap();
+    let bytes = [line("a", 0).as_bytes(), b"\xff\n", line("a", 1).as_bytes()].concat();
+    std::fs::write(&file, &bytes).unwrap();
+    let (logs, problems) = read_logs(&project);
+    assert!(logs.is_empty());
+    assert!(
+        problems.iter().all(|p| p.unreadable) && problems.len() == 1,
+        "{problems:?}"
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), bytes);
+}
+
+#[test]
 fn a_log_that_cannot_be_written_is_named() {
     let project = temp("unwritable");
     std::fs::create_dir_all(&project).unwrap();

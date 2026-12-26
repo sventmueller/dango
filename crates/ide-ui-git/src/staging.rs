@@ -84,9 +84,10 @@ fn discard_confirmed(panel: &GitPanel, rows: Vec<FileRow>) {
     let Some(root) = panel.repo().map(|r| r.root().to_path_buf()) else {
         return;
     };
-    let (untracked, tracked): (Vec<FileRow>, Vec<FileRow>) = rows.into_iter().partition(FileRow::untracked);
+    let (new, tracked): (Vec<FileRow>, Vec<FileRow>) = rows.into_iter().partition(FileRow::only_copy);
+    let mut marked: Vec<PathBuf> = Vec::new();
     let manager = NSFileManager::defaultManager();
-    for row in &untracked {
+    for row in &new {
         let url = objc2_foundation::NSURL::fileURLWithPath(&ns(&root.join(row.path()).to_string_lossy()));
         if let Err(error) = manager.trashItemAtURL_resultingItemURL_error(&url, None) {
             panel.set_problem(Some(Problem::plain(tf(
@@ -96,12 +97,17 @@ fn discard_confirmed(panel: &GitPanel, rows: Vec<FileRow>) {
                     &error.localizedDescription().to_string(),
                 ],
             ))));
+        } else if !row.untracked() {
+            marked.push(row.path().to_path_buf());
         }
     }
     let paths: Vec<PathBuf> = tracked.iter().map(|r| r.path().to_path_buf()).collect();
-    if paths.is_empty() {
+    if paths.is_empty() && marked.is_empty() {
         panel.start_refresh();
     } else {
-        panel.run_local(move |repo| repo.discard(&paths));
+        panel.run_local(move |repo| {
+            repo.unstage(&marked)?;
+            repo.discard(&paths)
+        });
     }
 }

@@ -81,6 +81,7 @@ impl Leitstand {
                     &root,
                     &order,
                     &branch,
+                    &info.base_commit,
                     &info.base_branch,
                     &copy,
                     setup,
@@ -161,6 +162,7 @@ fn prepared(
     root: &Path,
     order: &OrderId,
     branch: &str,
+    base: &str,
     base_branch: &str,
     copy: &[String],
     setup: Option<SandboxRun>,
@@ -170,7 +172,7 @@ fn prepared(
     frozen: Option<&Path>,
 ) -> OpResult {
     let made = retry::patiently(
-        |_again| git::make_worktree(main, root, order, branch, base_branch),
+        |_again| git::make_worktree(main, root, order, branch, base, base_branch),
         |made| match made.as_ref().err().map(AsRef::as_ref) {
             Some(OpResult::Failed { fault }) => Some(fault.clone()),
             _ => None,

@@ -465,3 +465,153 @@ fn open_picks_the_repository_when_there_is_one() {
     assert!(checkpoints.in_repository());
     assert_eq!(checkpoints.root(), repository.root());
 }
+
+fn forced() -> RestoreOptions {
+    RestoreOptions {
+        force: true,
+        ..RestoreOptions::default()
+    }
+}
+
+#[test]
+fn a_restore_deletes_no_file_that_was_there_but_left_out_of_the_checkpoint() {
+    let scratch = Scratch::new("unignored");
+    let repository = scratch.repository("r", &[(".gitignore", ".env\nbuild/\n"), ("a.txt", "a\n")]);
+    let root = repository.root();
+    write(root, ".env", "the user's secret\n");
+    write(root, "build/kept.txt", "kept\n");
+    write_bytes(root, "video.mov", &[7u8; 4096]);
+    let checkpoints = Checkpoints::for_repository(&repository).with_max_file_size(1024);
+    let turn = checkpoints.create(&thread("t"), "prompt", &[]).unwrap().checkpoint;
+    write(root, ".gitignore", "target\n");
+    write(root, "video.mov", "cut\n");
+    write(root, "agent.txt", "made by the agent\n");
+    let turn = checkpoints.finish(&turn).unwrap();
+    write(root, ".env", "the user's new secret\n");
+    for options in [RestoreOptions::default(), forced()] {
+        let done = restored(checkpoints.restore(&turn, &options).unwrap());
+        assert_eq!(read(root, ".env"), "the user's new secret\n");
+        assert_eq!(read(root, "build/kept.txt"), "kept\n");
+        assert_eq!(read(root, "video.mov"), "cut\n");
+        assert_eq!(read(root, ".gitignore"), ".env\nbuild/\n");
+        assert_eq!(done.kept, paths(&[".env", "build/kept.txt", "video.mov"]));
+        assert_eq!(done.removed, paths(&["agent.txt"]));
+        write(root, ".gitignore", "target\n");
+        write(root, "agent.txt", "made by the agent\n");
+    }
+}
+
+#[test]
+fn a_restore_reports_the_users_edit_of_a_file_that_is_ignored_or_too_large_by_now() {
+    let scratch = Scratch::new("newly-ignored");
+    let repository = scratch.repository("r", &[(".gitignore", "target\n"), ("a.txt", "a\n")]);
+    let root = repository.root();
+    write(root, "local.toml", "before\n");
+    write(root, "same.toml", "same\n");
+    write(root, "data.csv", "1\n");
+    let checkpoints = Checkpoints::for_repository(&repository).with_max_file_size(1024);
+    let turn = checkpoints.create(&thread("t"), "prompt", &[]).unwrap().checkpoint;
+    write(root, ".gitignore", "target\n*.toml\n");
+    write(root, "a.txt", "agent\n");
+    let turn = checkpoints.finish(&turn).unwrap();
+    let large = "2\n".repeat(4096);
+    write(root, "local.toml", "the user's later edit\n");
+    write(root, "data.csv", &large);
+    let outcome = checkpoints.restore(&turn, &RestoreOptions::default()).unwrap();
+    assert_eq!(outcome, Restore::UserChanges(paths(&["data.csv", "local.toml"])));
+    assert_eq!(read(root, "a.txt"), "agent\n", "a report changes nothing");
+
+    let done = restored(checkpoints.restore(&turn, &forced()).unwrap());
+    assert_eq!(read(root, "local.toml"), "before\n");
+    assert_eq!(read(root, "data.csv"), "1\n");
+    restored(checkpoints.restore(&done.undo, &forced()).unwrap());
+    assert_eq!(read(root, "local.toml"), "the user's later edit\n", "the undo holds it");
+    assert_eq!(read(root, "data.csv"), large);
+
+    let keep = RestoreOptions {
+        keep: paths(&["data.csv", "local.toml"]),
+        ..RestoreOptions::default()
+    };
+    restored(checkpoints.restore(&turn, &keep).unwrap());
+    assert_eq!(read(root, "local.toml"), "the user's later edit\n");
+    assert_eq!(read(root, "data.csv"), large);
+    assert_eq!(read(root, "a.txt"), "a\n");
+}
+
+#[test]
+fn a_restore_replaces_no_folder_that_holds_what_no_checkpoint_can_and_no_kept_file() {
+    let scratch = Scratch::new("folder-in-the-way");
+    let files = [
+        (".gitignore", "*.log\n"),
+        ("tool", "a file\n"),
+        ("docs/a.md", "a\n"),
+        ("b.txt", "b\n"),
+    ];
+    let repository = scratch.repository("r", &files);
+    let root = repository.root();
+    let checkpoints = Checkpoints::for_repository(&repository);
+    let turn = checkpoints.create(&thread("t"), "prompt", &[]).unwrap().checkpoint;
+    std::fs::remove_file(root.join("tool")).unwrap();
+    write(root, "tool/run.sh", "agent\n");
+    write(root, "b.txt", "agent\n");
+    let turn = checkpoints.finish(&turn).unwrap();
+    write(root, "tool/user.log", "ignored\n");
+    std::fs::remove_dir_all(root.join("docs")).unwrap();
+    write(root, "docs", "the user's file now\n");
+
+    let outcome = checkpoints.restore(&turn, &RestoreOptions::default()).unwrap();
+    assert_eq!(outcome, Restore::UserChanges(paths(&["docs", "docs/a.md", "tool"])));
+    let keep = RestoreOptions {
+        keep: paths(&["docs", "tool"]),
+        ..forced()
+    };
+    let done = restored(checkpoints.restore(&turn, &keep).unwrap());
+    assert_eq!(read(root, "tool/user.log"), "ignored\n");
+    assert_eq!(read(root, "docs"), "the user's file now\n");
+    assert_eq!(read(root, "b.txt"), "b\n");
+    assert_eq!(done.kept, paths(&["docs", "docs/a.md", "tool"]));
+
+    let done = restored(checkpoints.restore(&turn, &forced()).unwrap());
+    assert_eq!(read(root, "tool/user.log"), "ignored\n", "not even by force");
+    assert_eq!(read(root, "docs/a.md"), "a\n");
+    assert_eq!(done.kept, paths(&["tool"]));
+}
+
+#[test]
+fn a_file_renamed_only_in_case_comes_back_under_its_old_name() {
+    let scratch = Scratch::new("case-rename");
+    let repository = scratch.repository("r", &[("Readme.md", "text\n")]);
+    let root = repository.root();
+    let checkpoints = Checkpoints::for_repository(&repository);
+    let turn = checkpoints.create(&thread("t"), "prompt", &[]).unwrap().checkpoint;
+    scratch.raw(root, &["mv", "Readme.md", "README.md"]);
+    write(root, "README.md", "agent\n");
+    let turn = checkpoints.finish(&turn).unwrap();
+    restored(checkpoints.restore(&turn, &RestoreOptions::default()).unwrap());
+    let names: Vec<String> = std::fs::read_dir(root)
+        .unwrap()
+        .filter_map(|entry| entry.unwrap().file_name().into_string().ok())
+        .filter(|name| name != ".git")
+        .collect();
+    assert_eq!(names, ["Readme.md"]);
+    assert_eq!(read(root, "Readme.md"), "text\n");
+}
+
+/// A prompt that was stopped while its checkpoint was taken leaves the checkpoint unfinished.
+#[test]
+fn an_edit_after_a_stopped_prompts_checkpoint_is_still_the_users() {
+    let scratch = Scratch::new("stopped-prompt");
+    let repository = scratch.repository("r", &[("a.txt", "a\n"), ("notes.txt", "notes\n")]);
+    let root = repository.root();
+    let checkpoints = Checkpoints::for_repository(&repository);
+    let take = |label: &str| checkpoints.create(&thread("t"), label, &[]).unwrap().checkpoint;
+    let first = take("first");
+    write(root, "a.txt", "agent\n");
+    let first = checkpoints.finish(&first).unwrap();
+    take("stopped before it went out");
+    write(root, "notes.txt", "the user's notes\n");
+    let third = take("third");
+    checkpoints.finish(&third).unwrap();
+    let outcome = checkpoints.restore(&first, &RestoreOptions::default()).unwrap();
+    assert_eq!(outcome, Restore::UserChanges(paths(&["notes.txt"])));
+}

@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use crate::unsaved::{Again, Answer, give_up, save_for};
+use crate::unsaved::{Again, Answer, give_up, is_given_up, save_for};
 use ide_ui_common::alert::{Alert, Role};
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker};
@@ -32,7 +32,7 @@ pub(crate) fn store_copies(cx: &State, workspace: &Workspace) {
 
 /// The text of `view`, an editor of `cx`, stays after all, with its copy, and is saved on its own as before.
 fn keep(cx: &State, view: &EditorTextView) {
-    view.ivars().file.given_up.set(false);
+    view.ivars().file.given_up.set(None);
     recovery::store(cx, view);
     auto_save::edited(view);
 }
@@ -69,7 +69,7 @@ pub(crate) fn may_close(cx: &State, workspace: &Workspace, id: TabId, again: &Ag
     let Some(view) = tab_editor(cx, workspace, id) else {
         return Answer::Yes;
     };
-    if view.ivars().file.given_up.get() {
+    if is_given_up(&view) {
         return Answer::Yes;
     }
     if ide_ui_common::unattended::is() {
@@ -115,12 +115,14 @@ pub fn confirm_quit(mtm: MainThreadMarker, again: &Again) -> Answer {
         cx.editors().live().iter().for_each(|view| give_up(cx, view));
         return Answer::Yes;
     }
+    // A quit that waits may run no main queue, which a server's edit needs to let the saves go.
+    cx.editors().live().iter().for_each(|view| saving::let_go(view));
     if !settled(&cx.editors().live(), again) {
         return Answer::Later;
     }
     let mut answer = Answer::Yes;
     for view in cx.editors().live().iter().filter(|view| conflict::is_gone(view)) {
-        if view.ivars().file.given_up.get() {
+        if is_given_up(view) {
             continue;
         }
         answer = conflict::may_close(cx, view, again);

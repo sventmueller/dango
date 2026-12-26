@@ -12,3 +12,4 @@
 "OK" = "OK";
 "Löschen" = "Slet";
 "Ordner nicht gefunden" = "Mappen blev ikke fundet";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "“{}” kunne ikke flyttes til papirkurven: {}";

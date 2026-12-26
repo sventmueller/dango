@@ -137,7 +137,7 @@ impl Server {
     }
 
     /// Whether `other` is a handle of the same server.
-    pub(crate) fn same(&self, other: &Server) -> bool {
+    pub fn same(&self, other: &Server) -> bool {
         Arc::ptr_eq(&self.handle, &other.handle)
     }
 

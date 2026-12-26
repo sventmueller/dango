@@ -66,7 +66,7 @@ pub(crate) fn toggle(keys: Vec<RowKey>) -> Toggle {
 /// The question before discarding `rows`, `first` among them: its message, its explanation and the button's title.
 pub(crate) fn discard_texts(first: &FileRow, rows: &[FileRow]) -> (String, &'static str, &'static str) {
     let name = first.path().display().to_string();
-    let untracked = rows.iter().filter(|r| r.untracked()).count();
+    let untracked = rows.iter().filter(|r| r.only_copy()).count();
     let folders = rows.iter().any(FileRow::is_folder);
     match (rows.len(), untracked) {
         (1, 1) => (
@@ -157,6 +157,15 @@ mod tests {
         assert_eq!(action, t("Verwerfen"));
         let file = row("new.txt", EntryKind::Untracked, Mark::Untracked);
         let (message, _, action) = discard_texts(&file, std::slice::from_ref(&file));
+        assert_eq!(message, "„new.txt“ in den Papierkorb legen?");
+        assert_eq!(action, t("In den Papierkorb legen"));
+    }
+
+    #[test]
+    fn discarding_a_file_only_marked_to_be_added_says_it_goes_to_the_trash() {
+        let mut marked = row("new.txt", EntryKind::Ordinary, Mark::Added);
+        marked.entry.worktree = FileState::Added;
+        let (message, _, action) = discard_texts(&marked, std::slice::from_ref(&marked));
         assert_eq!(message, "„new.txt“ in den Papierkorb legen?");
         assert_eq!(action, t("In den Papierkorb legen"));
     }

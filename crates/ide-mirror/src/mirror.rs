@@ -55,6 +55,8 @@ pub enum Hold {
     Deletions(usize),
     /// The folder there holds more than the budget; the copy took the first of this many files.
     Beyond(usize),
+    /// Git's `index.lock` lies in the repository there, of a git that runs or of one that ended without removing it.
+    Locked,
 }
 
 /// What a round tells the app, on the round's thread.

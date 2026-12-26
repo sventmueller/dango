@@ -11,6 +11,8 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSButton, NSMenu};
 use objc2_foundation::NSObject;
 
+use super::commands::Asked;
+
 /// The actions found for a place of the document.
 pub(crate) struct Found {
     pub(crate) revision: Revision,
@@ -19,6 +21,8 @@ pub(crate) struct Found {
     pub(crate) actions: Vec<CodeActionOrCommand>,
     /// The slot of the server each action came from.
     pub(crate) origins: Vec<u64>,
+    /// The open editors as the servers were asked.
+    pub(crate) asked: Asked,
 }
 
 /// What the code actions of one editor are doing.
@@ -51,6 +55,8 @@ pub(crate) struct Shown {
     pub(crate) revision: Revision,
     pub(crate) actions: Vec<CodeActionOrCommand>,
     pub(crate) origins: Vec<u64>,
+    /// The open editors as the servers were asked.
+    pub(crate) asked: Asked,
     pub(crate) menu: Retained<NSMenu>,
 }
 

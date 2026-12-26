@@ -33,6 +33,8 @@ pub(super) struct Info {
     title: String,
     branch: String,
     pub(super) base_branch: String,
+    /// The commit the order froze to start from.
+    pub(super) base_commit: String,
     worktree: Option<PathBuf>,
     pub(super) frozen: Option<PathBuf>,
 }
@@ -480,6 +482,7 @@ impl Folders {
             title: order.title().to_string(),
             branch: order.id().branch(),
             base_branch: order.base().branch.clone(),
+            base_commit: order.base().commit.clone(),
             worktree: order.work().worktree().map(PathBuf::from),
             frozen: order.work().frozen().map(PathBuf::from),
         })

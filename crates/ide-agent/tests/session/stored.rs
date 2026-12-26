@@ -73,6 +73,30 @@ fn a_message_the_first_save_missed_is_taken_with_the_next_one_that_succeeds() {
     assert_eq!(run.session.acceptance(&key), Acceptance::Taken);
 }
 
+/// The thread as a process killed now leaves it behind.
+pub(super) fn left_behind(store: &Path) -> PathBuf {
+    let left = store.with_file_name("left.json");
+    std::fs::copy(store, &left).unwrap();
+    left
+}
+
+/// The thread `left` behind while `call` waited for the user goes on, with a result for that call.
+pub(super) fn goes_on_with_an_answer_to(call: &str, stub: &Stub, project: &Project, left: PathBuf) {
+    let resumed = config(stub, project, Approval::Manual, false, Some(left));
+    let run = Run::of(|hear| Session::resume(resumed, hear).unwrap());
+    send(&run, "go on");
+    idle(&run);
+    let body = stub.seen().last().unwrap().json();
+    let answered = (body["messages"].as_array().unwrap().iter())
+        .filter_map(|message| message["content"].as_array())
+        .flatten()
+        .any(|block| block["type"] == "tool_result" && block["tool_use_id"] == call);
+    assert!(
+        answered,
+        "a call without its result is refused by every provider: {body:#}"
+    );
+}
+
 fn says_text(thread: &ide_thread::Thread, text: &str) -> bool {
     entries(thread)
         .iter()

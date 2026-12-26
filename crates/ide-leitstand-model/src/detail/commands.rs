@@ -188,12 +188,12 @@ pub(super) fn commands(order: &Order) -> (BTreeSet<Command>, Option<AcceptBlock>
         (Command::Resume, matches!(condition, Condition::Paused(_))),
         (
             Command::Continue,
-            matches!(condition, Condition::Failed(_)) || waiting(&passes),
+            matches!(condition, Condition::Failed(_)) || waiting(&passes) || order.cleanup_due(),
         ),
         (Command::Abort, open),
         (
             Command::Delete,
-            order.finished() && order.phase() == ide_factory::event::Phase::Idle && order.work().worktree().is_none(),
+            order.finished() && order.phase() == ide_factory::event::Phase::Idle && !order.work().left_behind(),
         ),
     ];
     let enabled = fits

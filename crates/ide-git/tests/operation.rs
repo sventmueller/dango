@@ -77,8 +77,32 @@ fn a_pick_or_revert_of_one_commit_ends_when_the_resolved_conflicts_leave_nothing
     assert!(!scratch.try_raw(root, &["cherry-pick", &format!("{base}..{topic}")]));
     write(root, "a.txt", "two\n");
     repo.stage(&["a.txt"]).unwrap();
-    assert!(matches!(repo.continue_operation(), Err(Error::Failed { .. })));
-    assert_eq!(repo.operation().unwrap(), Some(Operation::CherryPick), "a range waits");
+    assert_eq!(repo.continue_operation().unwrap(), Picked::Nothing, "a range too");
+    assert_eq!(repo.operation().unwrap(), None);
+    assert_eq!(repo.head().unwrap(), before);
+}
+
+#[test]
+fn a_range_goes_on_after_a_commit_the_resolved_conflicts_leave_nothing_of() {
+    let scratch = Scratch::new("pick-range-emptied");
+    let (repo, topic) = diverged(&scratch, "repo");
+    let root = repo.root();
+    let base = repo.log(2).unwrap()[1].hash.to_string();
+    scratch.raw(root, &["switch", "--quiet", "topic"]);
+    commit(&repo, "b.txt", "same\n", "there already");
+    commit(&repo, "c.txt", "new\n", "new");
+    scratch.raw(root, &["switch", "--quiet", "main"]);
+    commit(&repo, "b.txt", "same\n", "same change");
+    assert!(
+        !scratch.try_raw(root, &["cherry-pick", &format!("{base}..topic")]),
+        "{topic}"
+    );
+    write(root, "a.txt", "main\n");
+    repo.stage(&["a.txt"]).unwrap();
+    assert_eq!(repo.continue_operation().unwrap(), Picked::Committed);
+    assert_eq!(repo.operation().unwrap(), None);
+    let log = repo.log(2).unwrap();
+    assert_eq!([&*log[0].subject, &*log[1].subject], ["new", "same change"]);
 }
 
 #[test]

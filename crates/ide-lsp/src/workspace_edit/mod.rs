@@ -86,6 +86,16 @@ pub trait Editors {
     fn version(&self, path: &Path) -> Option<i32>;
     /// Makes `edits` in the editor that shows `path` as one undo step; `None` when none shows it.
     fn edit(&mut self, path: &Path, edits: &[TextEdit]) -> Option<Result<(), StepError>>;
+    /// Whether the text of `path` is still the one the server was asked about, as far as that is known; asked where its
+    /// edit names no version.
+    fn unchanged(&self, path: &Path) -> bool {
+        let _ = path;
+        true
+    }
+    /// The file or folder `from` is about to move: its editors finish the writes that run and begin no other one.
+    fn moving(&mut self, from: &Path) {
+        let _ = from;
+    }
     /// The file at `from` is at `to` now; its editors follow.
     fn moved(&mut self, from: &Path, to: &Path);
     /// Moves `path` to the Trash.
@@ -315,7 +325,8 @@ fn check(folder: &Path, steps: Vec<Step>, editors: &impl Editors) -> Result<Vec<
         let step = match step {
             Step::Edit { path, version, edits } => {
                 let path = inside(&plan, folder, &path, index)?;
-                let open = plan.origin(&path).and_then(|path| editors.version(&path));
+                let origin = plan.origin(&path);
+                let open = origin.as_deref().and_then(|path| editors.version(path));
                 if open.is_none() && !plan.exists(&path) {
                     return Err(missing(&path, index));
                 }
@@ -324,7 +335,7 @@ fn check(folder: &Path, steps: Vec<Step>, editors: &impl Editors) -> Result<Vec<
                     // gopls names version 0 for a file no editor opened, meaning the file as it is on disk.
                     (Some(0), None) => true,
                     (Some(_), None) => plan.made(&path),
-                    (None, _) => true,
+                    (None, _) => origin.is_none_or(|path| editors.unchanged(&path)),
                 };
                 if !fresh {
                     let message = format!("{}\n{}", t("Die Datei hat sich inzwischen geändert"), path.display());
@@ -444,25 +455,25 @@ fn run(step: &Step, editors: &mut impl Editors, changed: &mut Vec<Changed>) -> R
             overwrite,
             ignore,
         } => {
-            match editors.store(path) {
-                Some(store) => create_there(&store, path)?,
+            let made = match editors.store(path) {
+                Some(store) => create_there(&store, path, *overwrite),
                 None => {
                     if let Some(parent) = path.parent() {
                         std::fs::create_dir_all(parent).map_err(|error| io(parent, error))?;
                     }
-                    match create_empty(path, *overwrite) {
-                        Err(StepError::Io { error, .. })
-                            if *ignore && error.kind() == std::io::ErrorKind::AlreadyExists =>
-                        {
-                            return Ok(());
-                        }
-                        made => made?,
-                    }
+                    create_empty(path, *overwrite)
                 }
+            };
+            match made {
+                Err(StepError::Io { error, .. }) if *ignore && error.kind() == std::io::ErrorKind::AlreadyExists => {
+                    return Ok(());
+                }
+                made => made?,
             }
             note(changed, path, false);
         }
         Step::Rename { from, to, .. } => {
+            editors.moving(from);
             match editors.store(from) {
                 Some(store) => {
                     if let Some(parent) = to.parent() {
@@ -523,14 +534,15 @@ fn there(
         .map_err(|error| io(path, error))
 }
 
-/// Makes the empty file `path` on the server, with the folders it is in.
-fn create_there(store: &Arc<dyn Store>, path: &Path) -> Result<(), StepError> {
+/// Makes the empty file `path` on the server, with the folders it is in; one that is there is emptied to `overwrite`
+/// it, and else an error, as the copy may lack a file the server has.
+fn create_there(store: &Arc<dyn Store>, path: &Path, overwrite: bool) -> Result<(), StepError> {
     if let Some(parent) = path.parent() {
         folders_there(store, parent)?;
     }
     let target = path.to_path_buf();
     there(store, path, move |store| match store.create(&target, New::File(b"")) {
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+        Err(error) if overwrite && error.kind() == std::io::ErrorKind::AlreadyExists => {
             store.write(&target, b"", None).map_err(|error| match error {
                 ide_document::StoreError::Changed => std::io::Error::other("changed there"),
                 ide_document::StoreError::Io(error) => error,

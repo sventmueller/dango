@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::{decorate, editor::Editor, navigate};
+use crate::{decorate, editor::Editor, edits::apply_kept, host::state, navigate};
 
 pub use super::project_symbols::held as symbol_servers;
 
@@ -51,5 +51,5 @@ pub fn apply_workspace_edit(
     edit: &ide_lsp::lsp_types::WorkspaceEdit,
     done: impl FnOnce(Result<(), ide_lsp::workspace_edit::Failure>) + Send + 'static,
 ) {
-    super::edits::apply_edit(&crate::host::state(), folder, edit, false, done);
+    apply_kept(&state(), folder, edit, false, None, move |applied, _| done(applied));
 }

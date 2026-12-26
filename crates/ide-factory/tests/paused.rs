@@ -7,7 +7,10 @@ mod support;
 use ide_factory::effect::Effect;
 use ide_factory::event::{Phase, TurnOutcome};
 use ide_factory::gates::CommandOutcome;
-use ide_factory::{Condition, InputKind, PauseReason, SessionEvent, Stage, Station};
+use ide_factory::input::RequestKind;
+use ide_factory::{
+    Asked, Condition, InputKind, OrderId, PauseReason, RequestId, SessionEvent, SessionKey, Stage, Station, WaitReason,
+};
 use support::{App, WORKFLOW, rules};
 
 fn app() -> App {
@@ -157,4 +160,85 @@ fn a_turn_that_ends_while_paused_is_scanned_and_committed_after_waking_without_a
     assert_eq!(app.asked("commit"), 1);
     assert_eq!(app.station(&id), Station::Acceptance);
     app.assert_replays();
+}
+
+/// The running turn asks the user `request`.
+fn ask(app: &mut App, id: &OrderId, session: &SessionKey, request: &str) {
+    app.send(InputKind::Session(
+        id.clone(),
+        session.clone(),
+        SessionEvent::Request {
+            request: RequestId(request.into()),
+            kind: RequestKind::Question,
+            asked: Asked {
+                text: request.into(),
+                tool: None,
+            },
+        },
+    ));
+}
+
+#[test]
+fn a_request_beside_an_answered_one_still_waits_for_the_user() {
+    let mut app = app();
+    app.hold.insert("send_prompt");
+    let id = app.order("o1");
+    app.settle();
+    let session = app.turn_session(&id);
+    for request in ["q1", "q2"] {
+        ask(&mut app, &id, &session, request);
+    }
+    let open = app.get(&id).request().cloned().expect("a request is open");
+    app.send(InputKind::Answer {
+        order: id.clone(),
+        request: open,
+        text: "Yes.".into(),
+    });
+    assert!(
+        matches!(app.condition(&id), Condition::Waiting(WaitReason::Question { .. })),
+        "{:?}",
+        app.condition(&id)
+    );
+    let next = app.get(&id).request().cloned().expect("the other request is open");
+    app.send(InputKind::Answer {
+        order: id.clone(),
+        request: next.clone(),
+        text: "Yes.".into(),
+    });
+    assert!(matches!(app.get(&id).phase(), Phase::Turn { .. }), "the turn goes on");
+    assert_eq!(app.condition(&id), Condition::Running);
+    let answered: Vec<RequestId> = app
+        .effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::AnswerRequest { request, .. } => Some(request.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(answered, [RequestId("q1".into()), RequestId("q2".into())]);
+    app.assert_replays();
+}
+
+#[test]
+fn a_request_taken_back_while_another_waits_is_not_asked() {
+    let mut app = app();
+    app.hold.insert("send_prompt");
+    let id = app.order("o1");
+    app.settle();
+    let session = app.turn_session(&id);
+    for request in ["q1", "q2"] {
+        ask(&mut app, &id, &session, request);
+    }
+    let answered = |request: &str| {
+        InputKind::Session(
+            id.clone(),
+            session.clone(),
+            SessionEvent::Answered {
+                request: RequestId(request.into()),
+            },
+        )
+    };
+    app.send(answered("q2"));
+    app.send(answered("q1"));
+    assert_eq!(app.condition(&id), Condition::Running);
 }

@@ -202,13 +202,14 @@ pub struct Terminal {
     ratty: ratty::Ratty,
 }
 
-/// The screen not in use: the alternate while the main one shows, and the other way round, with the cursor and saved
-/// cursor it keeps for itself.
+/// The screen not in use: the alternate while the main one shows, and the other way round, with the cursor, saved
+/// cursor and keyboard flags it keeps for itself.
 #[derive(Debug)]
 struct Inactive {
     grid: Grid,
     cursor: Cursor,
     saved: Cursor,
+    keyboard: stacks::Keyboard,
 }
 
 /// What the terminal has to tell its owner, oldest first.
@@ -248,6 +249,7 @@ impl Terminal {
                 grid: Grid::new(size.lines, size.columns, 0),
                 cursor: Cursor::default(),
                 saved: Cursor::default(),
+                keyboard: stacks::Keyboard::default(),
             },
             cursor: Cursor::default(),
             saved: Cursor::default(),

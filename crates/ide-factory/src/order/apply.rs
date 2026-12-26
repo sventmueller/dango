@@ -10,7 +10,7 @@ use crate::ids::{OperationId, PromptId, SessionKey};
 use crate::limits::TurnWatch;
 use crate::log::LogEntry;
 use crate::routing::{RankEntry, Vendor};
-use crate::station::{Condition, Role, Station};
+use crate::station::{Condition, Role, Station, WaitReason};
 use crate::time::Stamp;
 
 impl Order {
@@ -30,6 +30,7 @@ impl Order {
             Event::Condition { condition } => self.set_condition(condition.clone(), at),
             Event::Phase { phase } => self.stand = Stand::new(self.station(), phase.clone()),
             Event::Begun { op, action, .. } => {
+                self.work.begun(action);
                 self.work.ops.insert(op.clone(), action.clone());
                 self.bump_op(op);
             }
@@ -66,7 +67,8 @@ impl Order {
             | Event::Accepted { .. }
             | Event::AcceptanceKept
             | Event::ByHand => self.apply_review(&entry.event),
-            Event::BranchKept => self.work.branch_kept = true,
+            Event::BranchKept { dropped: false } => self.work.branch_kept = true,
+            Event::BranchKept { dropped: true } => self.drop_partial(),
             Event::PublishRequested { texts } => {
                 let publication = self.work.publication.get_or_insert_default();
                 publication.texts = texts.clone();
@@ -152,7 +154,12 @@ impl Order {
                     slot.alive = false;
                 }
             }
-            Event::Prompted { prompt, role, kind } => self.prompted(*prompt, *role, *kind, at),
+            Event::Prompted {
+                prompt,
+                role,
+                kind,
+                open,
+            } => self.prompted(*prompt, *role, *kind, *open, at),
             Event::TurnEnded { prompt, outcome } => {
                 self.count_runtime(*prompt, at);
                 self.turn_ended(*prompt, outcome);
@@ -259,6 +266,7 @@ impl Order {
             Event::Specified { markdown, risk } => {
                 self.review.spec = Some(markdown.clone());
                 self.review.spec_risk = *risk;
+                self.review.findings = None;
                 self.family.drop_proposal();
             }
             Event::Approved => self.review.approved = true,
@@ -296,6 +304,7 @@ impl Order {
             self.review.spec_risk = None;
         }
         match event {
+            Event::Clarifying { .. } | Event::SplitProposed { .. } => self.review.findings = None,
             Event::SplitApproved { .. } => self.review.approved = true,
             Event::DependencyDropped { order } => {
                 if let Some(part) = &mut self.options.part {
@@ -353,6 +362,12 @@ impl Order {
     }
 
     fn set_condition(&mut self, condition: Condition, at: Stamp) {
+        if condition == Condition::Running
+            && matches!(self.condition, Condition::Waiting(WaitReason::Question { .. }))
+            && let (Some(since), Some(turn)) = (self.waited.since(), &mut self.crew.turn)
+        {
+            turn.watch.waited(since.mono, at.mono);
+        }
         self.waited.set(condition.waits(), at);
         if condition == Condition::Running {
             self.crew.retry_due = None;
@@ -371,6 +386,7 @@ impl Order {
         match result {
             OpResult::Prepared { path, tree, copied, .. } => {
                 self.work.worktree = Some(path.clone());
+                self.work.unfinished_worktree = false;
                 self.work.copied.clone_from(copied);
                 self.work.head = Some((self.base.commit.clone(), tree.clone()));
             }
@@ -391,10 +407,16 @@ impl Order {
                 self.base.commit.clone_from(base);
             }
             OpResult::Removed => match action {
-                Some(Action::RemoveWorktree { .. }) => self.work.worktree = None,
+                Some(Action::RemoveWorktree { .. }) => {
+                    self.work.worktree = None;
+                    self.work.unfinished_worktree = false;
+                }
                 Some(Action::RemoveCheckpoints { .. }) => self.work.checkpoints_removed = true,
                 _ => {}
             },
+            OpResult::Failed { fault } if action.as_ref().is_some_and(Action::cleans) => {
+                self.work.cleanup_fault = Some(fault.clone());
+            }
             OpResult::TakenOver { .. } => self.work.taken_over = true,
             OpResult::Pushed | OpResult::ChangeOpened { .. } | OpResult::Commented { .. } => {
                 let publication = self.work.publication.get_or_insert_default();
@@ -445,7 +467,7 @@ impl Order {
         }
     }
 
-    fn prompted(&mut self, prompt: PromptId, role: Role, kind: PromptKind, at: Stamp) {
+    fn prompted(&mut self, prompt: PromptId, role: Role, kind: PromptKind, open: bool, at: Stamp) {
         self.crew.turn = Some(Turn {
             prompt,
             role,
@@ -460,8 +482,10 @@ impl Order {
         *self.crew.turns.entry(self.station()).or_default() += 1;
         self.crew.visit_turns += 1;
         if matches!(kind, PromptKind::Rework | PromptKind::Plan | PromptKind::Handoff) {
-            self.review.findings = None;
             self.review.comment = None;
+            if !open {
+                self.review.findings = None;
+            }
         }
     }
 

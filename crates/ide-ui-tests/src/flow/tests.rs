@@ -118,6 +118,7 @@ fn running(start: &Start) -> Running {
         key: start.key,
         id: ProcessId(1000 + start.key),
         output: Arc::new(Mutex::new(String::new())),
+        readers: std::sync::Weak::new(),
         results: None,
         listing: start.listing,
         progress: Some(run::Progress::default()),

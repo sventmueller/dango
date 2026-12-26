@@ -98,6 +98,13 @@ impl Driver {
 
     fn checkpointed(&mut self, turn: TurnId, result: ide_git::Result<ide_git::Checkpoint>, signals: &mut Vec<Signal>) {
         let Some(prompt) = self.running.take_checkpointed(turn) else {
+            // The prompt was stopped or withdrawn meanwhile, so what changes from now on is the user's, unless the next
+            // turn already runs.
+            if let Ok(checkpoint) = &result
+                && self.running.is_idle()
+            {
+                self.checkpoints.finish(turn, Some(checkpoint));
+            }
             return;
         };
         match result {

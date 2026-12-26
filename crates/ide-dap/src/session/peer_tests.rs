@@ -4,7 +4,9 @@
 use std::io::{BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use ide_process::Supervisor;
@@ -15,7 +17,7 @@ use crate::adapter::{Adapter, AdapterKind};
 use crate::error::Error;
 use crate::launch::LaunchConfig;
 use crate::protocol::{self, Message};
-use crate::types::{EndReason, Request, SourceBreakpoint, State, StopReason, ThreadId};
+use crate::types::{EndReason, Request, SessionId, SourceBreakpoint, State, StopReason, ThreadId};
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -474,6 +476,45 @@ fn a_listening_adapter_reports_its_program_and_starts_a_child_that_ends_with_its
     log.until("parent disconnect true");
     let (child_gone, terminate) = (log.position("child disconnect true"), log.position("parent terminate"));
     assert!(child_gone.is_some() && child_gone < terminate, "{:?}", log.lines);
+}
+
+#[test]
+fn breakpoints_changed_while_the_adapter_is_configured_still_reach_it() {
+    let (log_tx, rx_log) = channel();
+    let mut log = Logged {
+        rx: rx_log,
+        lines: Vec::new(),
+    };
+    let (go, wait_for_go) = channel();
+    let port = listen(&log_tx, wait_for_go);
+    let cwd = std::env::temp_dir();
+    let sleep = Path::new("/bin/sleep");
+    let adapter = Adapter::listening(AdapterKind::Lldb, sleep, &["60".into()], Vec::new(), &cwd, port);
+    let started: Arc<OnceLock<Session>> = Arc::default();
+    let (ours, changed) = (started.clone(), AtomicBool::new(false));
+    // The adapter's answers wait for this callback, so the change comes before that of `configurationDone`.
+    let sink = move |id: SessionId, event| {
+        if let (Event::BreakpointsSet { .. }, Some(session)) = (event, ours.get())
+            && session.id() == id
+            && !changed.swap(true, Ordering::SeqCst)
+        {
+            session.set_breakpoints(Path::new("/p/src/late.rs"), vec![breakpoint(8)], Box::new(|_| {}));
+            session.set_breakpoints(Path::new("/p/src/main.rs"), Vec::new(), Box::new(|_| {}));
+            session.set_exception_filters(vec!["panic".into()], Box::new(|_| {}));
+        }
+    };
+    let setup = Setup {
+        breakpoints: [(PathBuf::from("/p/src/main.rs"), vec![breakpoint(3)])].into(),
+        exception_filters: Some(Vec::new()),
+    };
+    let session = Session::start(&Supervisor::new(), adapter, config("app"), setup, sink).unwrap();
+    assert!(started.set(session.clone()).is_ok());
+    go.send(()).unwrap();
+    log.until("parent setBreakpoints late.rs [Number(8)]");
+    log.until("parent setBreakpoints main.rs []");
+    log.until("parent setExceptionBreakpoints [\"panic\"]");
+    session.stop();
+    assert!(session.wait_until_ended(WAIT * 2));
 }
 
 #[test]

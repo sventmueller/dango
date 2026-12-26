@@ -5,6 +5,7 @@
 "Dateinamen, die dieser Mac nicht unterscheidet" = "Fájlnevek, amelyeket ez a Mac nem különböztet meg";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Az ottani mappában {} fájl van; a másolat csak az első 100 000-et veszi át.";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Az ottani mappa nem jelez fájlokat; a másolat változatlan marad.";
+"Die Datei .git/index.lock dort sperrt das Repository. Läuft auf dem Server kein Git mehr, lösche sie dort; bis dahin kann die Kopie veraltet sein." = "Az ottani .git/index.lock fájl zárolja a tárolót. Ha a szerveren már nem fut Git, törölje ott a fájlt; addig a másolat elavult lehet.";
 "Die Kopie von {} hält an" = "{} másolata szünetel";
 "Diese Dateien unterscheiden sich nur in Groß- und Kleinschreibung oder in der Unicode-Form und fehlen deshalb in der Kopie: {}" = "Ezek a fájlok csak kis- és nagybetűkben vagy Unicode-formában különböznek, ezért hiányoznak a másolatból: {}";
 "Dort fehlen {} Dateien; die Kopie löscht sie erst, wenn du es bestätigst." = "Ott {} fájl hiányzik; a másolat csak akkor törli őket, ha megerősíti.";

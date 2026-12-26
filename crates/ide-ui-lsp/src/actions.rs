@@ -20,6 +20,7 @@ use splat_i18n::t;
 use crate::LspState;
 use crate::editor::{Editor, state_of};
 use crate::held::actions::{CodeActions, Found, Shown};
+use crate::held::commands::Asked;
 use crate::host as editor;
 use crate::servers::{server_by_id, server_of, servers_of};
 use ide_ui_common::paint;
@@ -222,6 +223,8 @@ struct Gathered {
     actions: Vec<CodeActionOrCommand>,
     origins: Vec<u64>,
     waiting: usize,
+    /// The open editors as the servers were asked.
+    asked: Asked,
 }
 
 impl Gathered {
@@ -258,6 +261,7 @@ fn request(state: &LspState, view: &dyn Editor, kind: Kind, show: bool) {
         actions: Vec::new(),
         origins: Vec::new(),
         waiting: servers.len(),
+        asked: Asked::now(),
     }));
     for (origin, server, uri) in servers {
         let diagnostics = diagnostics(view, &range, origin);
@@ -335,9 +339,13 @@ fn arrived(
     if !current || view.document().revision() != revision {
         return;
     }
-    let (actions, origins) = {
+    let (actions, origins, known) = {
         let gathered = Gathered::locked(gathered);
-        (gathered.actions.clone(), gathered.origins.clone())
+        (
+            gathered.actions.clone(),
+            gathered.origins.clone(),
+            gathered.asked.clone(),
+        )
     };
     if kind == Kind::Fixes {
         let found = Found {
@@ -346,13 +354,14 @@ fn arrived(
             range,
             actions: actions.clone(),
             origins: origins.clone(),
+            asked: known.clone(),
         };
         view.lsp().borrow_mut().actions.found = Some(found);
         view.redraw_gutter();
     }
     if show {
         view.lsp().borrow_mut().actions.menu = None;
-        present(&state_of(&*view), &*view, kind, actions, origins);
+        present(&state_of(&*view), &*view, kind, actions, origins, known);
     }
 }
 
@@ -367,10 +376,10 @@ pub(crate) fn open(state: &LspState, view: &dyn Editor, kind: Kind) {
             .found
             .as_ref()
             .filter(|found| kind == Kind::Fixes && found.revision == revision && found.range == range)
-            .map(|found| (found.actions.clone(), found.origins.clone()))
+            .map(|found| (found.actions.clone(), found.origins.clone(), found.asked.clone()))
     };
     match known {
-        Some((actions, origins)) => present(state, view, kind, actions, origins),
+        Some((actions, origins, asked)) => present(state, view, kind, actions, origins, asked),
         None => request(state, view, kind, true),
     }
 }
@@ -410,8 +419,15 @@ fn title(action: &CodeActionOrCommand) -> &str {
     }
 }
 
-/// Shows `actions` as a menu at the cursor of `view`; a menu with nothing to choose says so, greyed out.
-fn present(state: &LspState, view: &dyn Editor, kind: Kind, actions: Vec<CodeActionOrCommand>, origins: Vec<u64>) {
+/// Shows `actions`, which the servers were `asked` for, as a menu at the cursor of `view`; a menu with nothing to choose says so, greyed out.
+fn present(
+    state: &LspState,
+    view: &dyn Editor,
+    kind: Kind,
+    actions: Vec<CodeActionOrCommand>,
+    origins: Vec<u64>,
+    asked: Asked,
+) {
     let mtm = view.mtm();
     let (origins, actions): (Vec<u64>, Vec<CodeActionOrCommand>) =
         ordered(kind, origins.into_iter().zip(actions).collect())
@@ -453,6 +469,7 @@ fn present(state: &LspState, view: &dyn Editor, kind: Kind, actions: Vec<CodeAct
         revision: view.document().revision(),
         actions,
         origins,
+        asked,
         menu: menu.clone(),
     };
     let serial = shown.serial;
@@ -483,9 +500,10 @@ fn present(state: &LspState, view: &dyn Editor, kind: Kind, actions: Vec<CodeAct
 fn choose(state: &LspState, index: usize) {
     let chosen = state.code_actions.shown.borrow().as_ref().and_then(|shown| {
         let origin = shown.origins.get(index).copied().unwrap_or(0);
-        Some((shown.serial, shown.revision, shown.actions.get(index)?.clone(), origin))
+        let action = shown.actions.get(index)?.clone();
+        Some((shown.serial, shown.revision, action, origin, shown.asked.clone()))
     });
-    let Some((serial, revision, action, origin)) = chosen else {
+    let Some((serial, revision, action, origin, asked)) = chosen else {
         return;
     };
     let Some(view) = editor::find_editor(serial) else {
@@ -494,39 +512,42 @@ fn choose(state: &LspState, index: usize) {
     match action {
         CodeActionOrCommand::Command(command) => execute(state, &*view, origin, &command),
         CodeActionOrCommand::CodeAction(action) if action.edit.is_none() && action.data.is_some() => {
-            resolve(state, &*view, origin, revision, action);
+            resolve(state, &*view, origin, revision, action, asked);
         }
-        CodeActionOrCommand::CodeAction(action) => perform(state, &*view, origin, revision, &action),
+        CodeActionOrCommand::CodeAction(action) => perform(state, &*view, origin, revision, &action, asked),
     }
 }
 
-/// Asks the server for the edit of `action`, which it computes only once chosen, and performs it.
-fn resolve(state: &LspState, view: &dyn Editor, origin: u64, revision: Revision, action: CodeAction) {
+/// Asks the server for the edit of `action`, which it computes only once chosen, and performs it; one that computes none
+/// then leaves the action as it was `asked` for.
+fn resolve(state: &LspState, view: &dyn Editor, origin: u64, revision: Revision, action: CodeAction, asked: Asked) {
     let Some((server, uri)) = server_by_id(state, view, origin).or_else(|| server_of(state, view)) else {
         return;
     };
     let serial = view.lsp().borrow().serial;
     let unresolved = action.clone();
+    let now = Asked::now();
     let started = server.resolve_code_action(&uri, action, move |answer| {
         main_soon(move || {
             let Some(view) = editor::find_editor(serial) else {
                 return;
             };
             match answer {
-                Ok(action) => perform(&state_of(&*view), &*view, origin, revision, &action),
+                Ok(action) => perform(&state_of(&*view), &*view, origin, revision, &action, now),
                 Err(error) => failed(error.to_string()),
             }
         });
     });
     match started {
         Ok(_) => {}
-        Err(ide_lsp::Error::Unsupported(_)) => perform(state, view, origin, revision, &unresolved),
+        Err(ide_lsp::Error::Unsupported(_)) => perform(state, view, origin, revision, &unresolved, asked),
         Err(error) => failed(error.to_string()),
     }
 }
 
-/// Applies the edit of `action`, made for `revision` of `view`'s text, then runs its command.
-fn perform(state: &LspState, view: &dyn Editor, origin: u64, revision: Revision, action: &CodeAction) {
+/// Applies the edit of `action`, made for `revision` of `view`'s text and the editors as they were `asked`, then runs its
+/// command.
+fn perform(state: &LspState, view: &dyn Editor, origin: u64, revision: Revision, action: &CodeAction, asked: Asked) {
     if view.document().revision() != revision {
         failed(t("Die Datei hat sich inzwischen geändert").to_string());
         return;
@@ -542,14 +563,21 @@ fn perform(state: &LspState, view: &dyn Editor, origin: u64, revision: Revision,
     };
     let serial = view.lsp().borrow().serial;
     let command = action.command.clone();
-    crate::edits::apply_workspace_edit(state, &folder, edit, move |applied| match applied {
-        Err(failure) => failed(failure.message),
-        Ok(()) => {
-            if let (Some(command), Some(view)) = (command, editor::find_editor(serial)) {
-                execute(&state_of(&*view), &*view, origin, &command);
+    crate::edits::apply_kept(
+        state,
+        &folder,
+        edit,
+        true,
+        Some(asked),
+        move |applied, _| match applied {
+            Err(failure) => failed(failure.message),
+            Ok(()) => {
+                if let (Some(command), Some(view)) = (command, editor::find_editor(serial)) {
+                    execute(&state_of(&*view), &*view, origin, &command);
+                }
             }
-        }
-    });
+        },
+    );
 }
 
 /// Runs `command` on the server; edits it makes come back as `workspace/applyEdit`.
@@ -558,7 +586,9 @@ fn execute(state: &LspState, view: &dyn Editor, origin: u64, command: &Command) 
         return;
     };
     let arguments = command.arguments.clone().unwrap_or_default();
-    let started = server.execute_command(&command.command, arguments, |answer| {
+    let running = crate::edits::command_sent(state, &server);
+    let started = server.execute_command(&command.command, arguments, move |answer| {
+        crate::edits::command_over(running);
         if let Err(error) = answer {
             main_soon(move || failed(error.to_string()));
         }
@@ -665,6 +695,7 @@ mod tests {
             actions: Vec::new(),
             origins: Vec::new(),
             waiting: 2,
+            asked: Asked::default(),
         }));
         let held = Arc::clone(&gathered);
         let _ = std::thread::spawn(move || {

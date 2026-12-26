@@ -144,7 +144,9 @@ impl Session {
         if !stored.title.is_empty() {
             updates.push(Update::Title(stored.title.clone()));
         }
-        let messages = crate::conversation::distinct_calls(stored.messages);
+        let mut messages = crate::conversation::distinct_calls(stored.messages);
+        // A process killed while a call ran or waited for the user stored the call without its result.
+        messages.extend(crate::conversation::unanswered(&messages));
         if !behind || messages.is_empty() {
             replay(&session.shared, messages, updates);
             return session;

@@ -12,3 +12,4 @@
 "OK" = "OK";
 "Löschen" = "削除";
 "Ordner nicht gefunden" = "フォルダが見つかりません";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "“{}”をゴミ箱に入れられませんでした: {}";

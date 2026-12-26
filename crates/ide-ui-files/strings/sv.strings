@@ -12,3 +12,4 @@
 "OK" = "OK";
 "Löschen" = "Radera";
 "Ordner nicht gefunden" = "Mappen hittades inte";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "”{}” kunde inte flyttas till papperskorgen: {}";

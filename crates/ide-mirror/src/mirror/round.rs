@@ -77,7 +77,7 @@ impl Inner {
             }
         };
         let pending = self.control().has_yes();
-        let identity = self.manifest.lock_ignoring_poison().identity.clone();
+        let identity = self.manifest().identity.clone();
         if let Some(identity) = identity.filter(|_| pending) {
             let runs = self.runs_there(&identity);
             self.tell(Report::RunsThere(runs));
@@ -92,13 +92,15 @@ impl Inner {
         };
         self.touched().clear();
         let Some(listed) = self.list(&probed, listing)? else {
+            self.tell(Report::Held(Hold::Locked));
             return Ok(());
         };
+        self.control().forget_lock();
         let ignores = match listing {
             Listing::Find => Some(self.ignore_rules(&listed)?),
             Listing::Git => None,
         };
-        let asked = self.manifest.lock_ignoring_poison().asked.clone();
+        let asked = self.manifest().asked.clone();
         let ignored = |path: &str| ignores.as_ref().is_some_and(|rules| rules.ignores(&self.root, path));
         let (taken, reports) = chosen(&listed, &self.budget, ignored, &asked);
         for report in reports {
@@ -399,6 +401,35 @@ impl Inner {
         Ok(())
     }
 
+    fn manifest(&self) -> MutexGuard<'_, Manifest> {
+        self.manifest.lock_ignoring_poison()
+    }
+
+    /// Saves the manifest with the new files of `batch` in it before the copy has them, so that a round after a crash
+    /// knows them; no file is as such an entry says, so that round fetches it again or deletes it.
+    fn save_expecting(&self, batch: &BTreeMap<String, Stat>) {
+        let mut expecting = {
+            let manifest = self.manifest();
+            if batch.keys().all(|path| manifest.files.contains_key(path)) {
+                return;
+            }
+            manifest.clone()
+        };
+        let here = Here {
+            inode: 0,
+            ctime: 0,
+            ctime_ns: 0,
+            size: 0,
+        };
+        for (path, there) in batch {
+            expecting
+                .files
+                .entry(path.clone())
+                .or_insert(Kept { there: *there, here });
+        }
+        self.save(&expecting);
+    }
+
     /// Fetches `batch`, holding `writing` only once it arrived, so that a save never waits for the line.
     fn fetch_batch(&self, batch: &BTreeMap<String, Stat>, changed: &mut Vec<PathBuf>) -> io::Result<()> {
         let bytes: u64 = batch.values().map(|stat| stat.size).sum();
@@ -415,8 +446,9 @@ impl Inner {
         let _writing = self.writing();
         let mut round = Round::new(&self.root, &self.beside.join(STAGING))?;
         let touched = self.touched_among(batch.keys());
+        self.save_expecting(batch);
         let unpacked = unpack(&mut round, &out.stdout, batch, &touched);
-        let mut manifest = self.manifest.lock_ignoring_poison();
+        let mut manifest = self.manifest();
         for (path, stat) in unpacked.outside {
             // What the copy held under the name is gone there.
             if manifest.files.contains_key(&path) {

@@ -136,20 +136,22 @@ fn read_one(git: &Git, repo: &Repository, tree: ThreadTree, tips: Tips) -> TreeS
         .and_then(|m| m.modified())
         .ok();
     let same_tips = prior.as_ref().filter(|p| p.tips == tips);
+    let mut known = true;
     let (ahead, behind, since) = match (same_tips, &tips.0) {
         (Some(p), _) => (p.state.ahead, p.state.behind, p.state.since.clone()),
         (None, Some(branch)) => {
             let (base, branch) = (tips.1.as_str(), branch.as_str());
             let (ahead, behind) = repo.ahead_behind(base, branch).unwrap_or_else(|error| {
                 ide_core::diag::report("comparing a thread worktree", error);
+                known = false;
                 (0, 0)
             });
-            let since = repo
-                .merge_base(base, branch)
-                .ok()
-                .flatten()
-                .unwrap_or_else(|| tree.base.clone());
-            (ahead, behind, since)
+            let since = repo.merge_base(base, branch).unwrap_or_else(|error| {
+                ide_core::diag::report("comparing a thread worktree", error);
+                known = false;
+                None
+            });
+            (ahead, behind, since.unwrap_or_else(|| tree.base.clone()))
         }
         (None, None) => (0, 0, tree.base.clone()),
     };
@@ -160,6 +162,7 @@ fn read_one(git: &Git, repo: &Repository, tree: ThreadTree, tips: Tips) -> TreeS
             count(0, 1);
             copy.changes_since(since.as_str()).unwrap_or_else(|error| {
                 ide_core::diag::report("reading the changes of a thread worktree", error);
+                known = false;
                 Vec::new()
             })
         }
@@ -170,7 +173,11 @@ fn read_one(git: &Git, repo: &Repository, tree: ThreadTree, tips: Tips) -> TreeS
         behind,
         since,
         changed,
+        known,
     };
+    if !known {
+        return state;
+    }
     cache().readings.insert(
         state.tree.path.clone(),
         Reading {
@@ -193,7 +200,11 @@ fn fallback(tree: ThreadTree, prior: Option<Reading>) -> TreeState {
             ahead: 0,
             behind: 0,
             changed: Vec::new(),
+            known: false,
         },
-        |p| p.state,
+        |p| TreeState {
+            known: false,
+            ..p.state
+        },
     )
 }

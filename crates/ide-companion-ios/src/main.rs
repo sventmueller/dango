@@ -94,6 +94,8 @@ mod feed;
 #[cfg(target_os = "ios")]
 mod files;
 #[cfg(target_os = "ios")]
+mod fresh_thread;
+#[cfg(target_os = "ios")]
 mod git;
 #[cfg_attr(
     all(not(target_os = "ios"), not(test)),

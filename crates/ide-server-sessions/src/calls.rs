@@ -95,7 +95,7 @@ fn ask_again<T: Send + 'static>(
 }
 
 /// Asks `client`'s server for the session the agent knows as `resume` until it says, at most [`ASKS`] times, and goes on
-/// with `then`; a list only reads, so one that expired is asked for again.
+/// with `then`; a list only reads, so one that expired or that the server had no time for is asked for again.
 pub(super) fn running_then(
     client: Arc<Client>,
     resume: String,
@@ -107,7 +107,11 @@ pub(super) fn running_then(
             .map(|entry| entry.id))),
         Err(error) => {
             ide_core::diag::report("server", format!("no list of the sessions for a start: {error:?}"));
-            (!matches!(error, AskError::Expired)).then_some(Err(Unreached::Unanswered))
+            match error {
+                AskError::Expired => None,
+                AskError::Refused(why) if why.passing => None,
+                _ => Some(Err(Unreached::Unanswered)),
+            }
         }
     };
     asking_then(ask, then, ASKS)

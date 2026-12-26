@@ -37,6 +37,7 @@ impl Leitstand {
             folder.revision += 1;
             if !step.refusals.is_empty() {
                 folder.refusals.clone_from(&step.refusals);
+                folder.learned.forget_refused(&step.refusals);
             }
             step
         };

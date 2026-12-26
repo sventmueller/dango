@@ -11,7 +11,7 @@ use crate::digest::digest;
 use crate::speech::orders;
 use crate::speech::realtime::Call;
 use crate::speech::tools::{NO_ICLOUD, Outcome, RequestAnswer, Task, configure, listing, plan, receipted, sent};
-use crate::{link, remote};
+use crate::{fresh_thread, link, remote};
 
 /// Carries out `call`; `done` runs on some thread.
 pub(crate) fn run(mtm: MainThreadMarker, call: &Call, done: impl FnOnce(Outcome) + Send + 'static) {
@@ -24,12 +24,14 @@ pub(crate) fn run(mtm: MainThreadMarker, call: &Call, done: impl FnOnce(Outcome)
             link::snapshots(cloud, move |found| done(Outcome::result(orders::overview(found))));
         }),
         Task::Read { session, page } => cloud(mtm, done, move |cloud, done| {
-            link::thread(cloud, &session, move |view| done(Outcome::result(digest(view, page))));
+            fresh_thread::read(mtm, cloud, session, move |view| {
+                done(Outcome::result(digest(view, page)))
+            });
         }),
         Task::Act(action) => act(mtm, action, done),
         Task::Answer(asked) => answer(mtm, asked, done),
         Task::Configure { session, wanted } => cloud(mtm, done, move |cloud, done| {
-            link::thread(cloud, &session.clone(), move |view| {
+            fresh_thread::read(mtm, cloud, session.clone(), move |view| {
                 match configure(view, session, &wanted) {
                     Ok(actions) => on_main(move |mtm| send_all(mtm, actions, done)),
                     Err(refused) => done(refused),

@@ -225,6 +225,22 @@ fn a_compatible_node_on_the_path_wins_over_the_downloaded_one() {
 }
 
 #[test]
+fn a_node_that_gave_no_answer_once_is_asked_again() {
+    let dir = ide_core::testing::scratch("node-asked-again");
+    let resolver = Resolver::new(&Supervisor::new(), dir.join("tools"));
+    let path = path_with_node(&dir.join("busy"), "v22.11.0");
+    let asked = dir.join("asked");
+    let script = format!(
+        "#!/bin/sh\n[ -e '{0}' ] || {{ touch '{0}'; exit 1; }}\necho v22.11.0\n",
+        asked.display()
+    );
+    fs::write(path.join("node"), script).unwrap();
+    assert_eq!(resolver.find(&env_with(&path)), None);
+    let found = resolver.find(&env_with(&path)).unwrap();
+    assert_eq!(found.node, path.join("node"));
+}
+
+#[test]
 fn the_pinned_release_has_a_digest_for_each_mac() {
     for arch in ["arm64", "x64"] {
         let release = Release::pinned(arch).unwrap();

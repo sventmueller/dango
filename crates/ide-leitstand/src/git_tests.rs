@@ -62,9 +62,9 @@ fn repository(name: &str) -> (ide_core::testing::Scratch, PathBuf, Repos) {
 fn an_order_commits_without_hooks_and_a_restart_finds_its_commit_and_worktree() {
     let (_scratch, root, repos) = repository("commit");
     let order = OrderId("o-1".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-1", "main").unwrap();
+    let tree = make_worktree(&repos, &root, &order, "order/o-1", &tip(&repos), "main").unwrap();
     assert_eq!(tree.branch, "order/o-1");
-    let again = make_worktree(&repos, &root, &order, "order/o-1", "main").unwrap();
+    let again = make_worktree(&repos, &root, &order, "order/o-1", &tip(&repos), "main").unwrap();
     assert_eq!(
         again.path, tree.path,
         "a second preparation finds the first one's worktree"
@@ -133,6 +133,92 @@ fn an_order_commits_without_hooks_and_a_restart_finds_its_commit_and_worktree() 
         Some(OpResult::Removed)
     );
     assert_eq!(repos.resolve("refs/heads/order/o-1").unwrap(), None);
+}
+
+/// The commit the user's working copy stands at.
+fn tip(repos: &Repos) -> String {
+    repos.head().unwrap().unwrap().to_string()
+}
+
+#[test]
+fn a_worktree_starts_at_the_commit_its_order_froze_though_the_target_moved_on() {
+    let (_scratch, root, repos) = repository("frozen-base");
+    let base = tip(&repos);
+    std::fs::write(root.join("later.txt"), "taken over meanwhile\n").unwrap();
+    raw(&root, &["add", "."]);
+    raw(&root, &["commit", "--quiet", "-m", "another order"]);
+    let order = OrderId("o-12".into());
+    let make = || make_worktree(&repos, &root, &order, "order/o-12", &base, "main");
+    let tree = make().unwrap();
+    let copy = open_in(&repos, &tree.path).unwrap();
+    assert_eq!(copy.head().unwrap().unwrap().to_string(), base);
+    assert!(!tree.path.join("later.txt").exists());
+    assert_eq!(make().unwrap().path, tree.path, "a second preparation finds it there");
+
+    std::fs::write(tree.path.join("b.txt"), "from the builder\n").unwrap();
+    let op = OperationId("op-1".into());
+    let made = commit(&copy, "order/o-12", &op, "Turn 1", &base);
+    assert!(matches!(made, OpResult::Committed { .. }), "{made:?}");
+    assert_eq!(
+        make().map(|t| t.path),
+        Err(Box::new(stopped(Stopped::OtherCommit))),
+        "a preparation never drops a commit"
+    );
+    assert!(tree.path.join("b.txt").is_file());
+
+    let OpResult::Merged {
+        base: merged, moved, ..
+    } = merge_target(&repos, &tree)
+    else {
+        panic!("the moved target merges in");
+    };
+    assert_eq!((merged, moved), (tip(&repos), true));
+    assert!(tree.path.join("later.txt").is_file() && tree.path.join("b.txt").is_file());
+}
+
+#[test]
+fn the_worktree_of_a_stopped_preparation_is_removed_without_its_path() {
+    let (_scratch, root, repos) = repository("no-path");
+    let order = OrderId("o-13".into());
+    let remove = || remove_worktree(&repos, &root, &order, "", "order/o-13", false);
+    let tree = make_worktree(&repos, &root, &order, "order/o-13", &tip(&repos), "main").unwrap();
+    assert_eq!(remove(), OpResult::Removed);
+    assert!(!tree.path.exists());
+    assert_eq!(repos.resolve("refs/heads/order/o-13").unwrap(), None);
+
+    let bare = root.with_file_name("bare-tree");
+    raw(
+        &root,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "-b",
+            "order/o-13",
+            &bare.to_string_lossy(),
+        ],
+    );
+    assert_eq!(remove(), OpResult::Removed, "one that only its branch names");
+    assert!(!bare.exists());
+    assert_eq!(repos.resolve("refs/heads/order/o-13").unwrap(), None);
+
+    assert_eq!(remove(), OpResult::Removed, "nothing is left to remove");
+    let action = Action::RemoveWorktree {
+        path: String::new(),
+        branch: "order/o-13".into(),
+    };
+    assert_eq!(
+        verify(
+            &repos,
+            &root,
+            &order,
+            &action,
+            &action.target(&OperationId("op-1".into()))
+        )
+        .unwrap(),
+        None,
+        "a restart removes again rather than take the missing path for a removal"
+    );
 }
 
 /// Thirty numbered lines, with the lines of `changed` given instead.
@@ -218,7 +304,7 @@ fn prepared() -> OpResult {
 fn a_worktree_cut_off_before_its_setup_is_removed_so_it_is_prepared_again() {
     let (_scratch, root, repos) = repository("unprepared");
     let order = OrderId("o-3".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-3", "main").unwrap();
+    let tree = make_worktree(&repos, &root, &order, "order/o-3", &tip(&repos), "main").unwrap();
     let action = Action::Commit {
         branch: "order/o-3".into(),
         parent: String::new(),
@@ -229,7 +315,7 @@ fn a_worktree_cut_off_before_its_setup_is_removed_so_it_is_prepared_again() {
     assert_eq!(verify(&repos, &root, &order, &action, &ready).unwrap(), None);
     assert!(!tree.path.exists(), "the worktree without its setup is gone");
     assert_eq!(repos.resolve("refs/heads/order/o-3").unwrap(), None);
-    let again = make_worktree(&repos, &root, &order, "order/o-3", "main").unwrap();
+    let again = make_worktree(&repos, &root, &order, "order/o-3", &tip(&repos), "main").unwrap();
     mark_prepared(&repos, &again.path, &prepared()).unwrap();
     assert!(matches!(
         verify(&repos, &root, &order, &action, &ready).unwrap(),
@@ -248,7 +334,7 @@ fn a_worktree_whose_git_file_was_redirected_is_removed_on_restart_and_on_request
     };
 
     let order = OrderId("o-5".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-5", "main").unwrap();
+    let tree = make_worktree(&repos, &root, &order, "order/o-5", &tip(&repos), "main").unwrap();
     redirect(&tree);
     let action = Action::Commit {
         branch: "order/o-5".into(),
@@ -262,7 +348,7 @@ fn a_worktree_whose_git_file_was_redirected_is_removed_on_restart_and_on_request
     assert_eq!(repos.resolve("refs/heads/order/o-5").unwrap(), None);
 
     let order = OrderId("o-6".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-6", "main").unwrap();
+    let tree = make_worktree(&repos, &root, &order, "order/o-6", &tip(&repos), "main").unwrap();
     redirect(&tree);
     let path = tree.path.to_string_lossy().into_owned();
     assert_eq!(
@@ -289,7 +375,7 @@ fn reversed_hunks_are_found_and_a_reversal_cut_off_part_way_is_undone() {
     raw(&root, &["commit", "--quiet", "-m", "second"]);
     let base = repos.head().unwrap().unwrap().to_string();
     let order = OrderId("o-4".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-4", "main").unwrap();
+    let tree = make_worktree(&repos, &root, &order, "order/o-4", &tip(&repos), "main").unwrap();
     std::fs::write(tree.path.join("a.txt"), "a\nfrom the builder\n").unwrap();
     std::fs::write(tree.path.join("b.txt"), "b\nfrom the builder\n").unwrap();
     let copy = open_in(&repos, &tree.path).unwrap();
@@ -367,7 +453,7 @@ fn the_ref_watch_tells_what_dango_made_from_what_others_did() {
 fn the_secrets_scan_reads_undiffed_and_utf16_files_through_the_worktrees_own_git_folder() {
     let (_scratch, root, repos) = repository("scan-text");
     let order = OrderId("o-9".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-9", "main").unwrap();
+    let tree = make_worktree(&repos, &root, &order, "order/o-9", &tip(&repos), "main").unwrap();
     let base = open_in(&repos, &tree.path)
         .unwrap()
         .head()
@@ -416,7 +502,7 @@ fn printed<'a>(output: &'a str, name: &str) -> Option<&'a str> {
 fn git_inside_a_gate_reads_a_private_copy_of_the_repository_and_none_of_its_configuration() {
     let (scratch, root, repos) = repository("gate-git");
     let order = OrderId("o-10".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-10", "main").unwrap();
+    let tree = make_worktree(&repos, &root, &order, "order/o-10", &tip(&repos), "main").unwrap();
     std::fs::write(tree.path.join(".gitattributes"), "*.txt filter=leak\n").unwrap();
     raw(&tree.path, &["add", ".gitattributes"]);
     raw(&tree.path, &["commit", "--quiet", "-m", "second"]);
@@ -510,7 +596,7 @@ fn git_inside_a_gate_reads_a_repository_without_credentials_itself_and_a_tests_o
     let (scratch, root, repos) = repository("gate-git-shared");
     raw(&root, &["config", "remote.origin.url", "https://example.org/shop.git"]);
     let order = OrderId("o-11".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-11", "main").unwrap();
+    let tree = make_worktree(&repos, &root, &order, "order/o-11", &tip(&repos), "main").unwrap();
     std::fs::write(tree.path.join("a.txt"), "changed\n").unwrap();
     let copy = open_in(&repos, &tree.path).unwrap();
     let head = copy.head().unwrap().unwrap().to_string();

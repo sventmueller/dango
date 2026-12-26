@@ -391,6 +391,7 @@ impl Session {
             let mut own = self.shared.own.lock();
             own.terminal.clear_for_user(above_cursor);
             own.selection = None;
+            own.find.forget_matches();
         }
     }
 

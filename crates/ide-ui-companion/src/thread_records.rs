@@ -96,6 +96,8 @@ pub(super) fn republish(cx: &State) {
         written.forget();
     }
     changed(cx);
+    // What was due when the link went still counts as being saved, and nothing else sends it.
+    flush(cx);
 }
 
 fn publish(cx: &State) {

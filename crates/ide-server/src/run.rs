@@ -35,10 +35,11 @@ pub(crate) fn run(endpoint: &Endpoint, args: &[String]) -> Result<i32, CliError>
             "usage: ide-server run [--name <name>] -- <program> [<arguments>…]",
         ));
     };
+    let mut front = ide_server::attach::Front::default();
     loop {
         let (client, id) = terminal(endpoint, service::start, (program, arguments), name.clone())?;
         let heard = watch(&client, id);
-        let code = ide_server::attach::run(endpoint, id);
+        let code = front.join(endpoint, id);
         if heard.recv_timeout(SETTLE) != Ok(Heard::ServerGone) {
             return Ok(code);
         }
@@ -50,10 +51,11 @@ pub(crate) fn run(endpoint: &Endpoint, args: &[String]) -> Result<i32, CliError>
 /// `run --id <id>`: joins this terminal to the server's terminal of that id while it runs, again in the next server
 /// when the server ends under it; never opens one.
 fn join(endpoint: &Endpoint, id: u64) -> Result<i32, CliError> {
+    let mut front = ide_server::attach::Front::default();
     loop {
         let client = running(endpoint, service::start, id)?;
         let heard = watch(&client, id);
-        let code = ide_server::attach::run(endpoint, id);
+        let code = front.join(endpoint, id);
         if heard.recv_timeout(SETTLE) != Ok(Heard::ServerGone) {
             return Ok(code);
         }
@@ -139,8 +141,15 @@ fn terminal(
     let mut tries = TRIES;
     loop {
         let client = connect_or_start(endpoint, &start)?;
-        if let Some(id) = name.as_deref().and_then(|name| find(&client, name)) {
-            return Ok((client, id));
+        match name.as_deref().map(|name| find(&client, name)).transpose() {
+            Ok(Some(Some(id))) => return Ok((client, id)),
+            Ok(_) => {}
+            Err(_) if tries > 1 => {
+                tries -= 1;
+                std::thread::sleep(AGAIN);
+                continue;
+            }
+            Err(error) => return Err(error),
         }
         // The terminals of a server end with it, so the next one is asked anew.
         let instance = &client.welcome().instance;
@@ -180,7 +189,7 @@ pub(crate) fn close(endpoint: &Endpoint, args: &[String]) -> Result<(), CliError
         Err(error) if error.is_of_another_version() => return Err(error),
         Err(_) => return Ok(()),
     };
-    if let Some(id) = find(&client, &name) {
+    if let Some(id) = find(&client, &name)? {
         client.call(Call::CloseTerminal { id }, ASK)?;
     }
     Ok(())
@@ -203,13 +212,13 @@ fn named(args: &[String]) -> (Option<String>, &[String]) {
     (name, rest)
 }
 
-fn find(client: &Client, name: &str) -> Option<u64> {
-    match client.call(Call::Terminals, ASK) {
-        Ok(Reply::Terminals(list)) => (list.terminals)
-            .into_iter()
+/// The running terminal named `name`, `None` only where the server says it runs none.
+fn find(client: &Client, name: &str) -> Result<Option<u64>, CliError> {
+    match client.call(Call::Terminals, ASK)? {
+        Reply::Terminals(list) => Ok((list.terminals.into_iter())
             .find(|terminal| terminal.running && terminal.name.as_deref() == Some(name))
-            .map(|terminal| terminal.id),
-        _ => None,
+            .map(|terminal| terminal.id)),
+        _ => Err(CliError::Unexpected),
     }
 }
 

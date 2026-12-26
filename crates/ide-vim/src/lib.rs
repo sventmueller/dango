@@ -30,19 +30,23 @@ mod search;
 use std::str::FromStr;
 use std::sync::Arc;
 
-use modalkit::actions::{Action, CommandBarAction, EditAction, Editable, EditorAction, HistoryAction, Jumpable};
+use modalkit::actions::{
+    Action, CommandBarAction, EditAction, Editable, EditorAction, HistoryAction, Jumpable, SelectionAction,
+};
 use modalkit::editing::application::EmptyInfo;
 use modalkit::editing::buffer::{CursorGroupId, EditBuffer};
 use modalkit::editing::context::{EditContext, Resolve};
-use modalkit::editing::cursor::{Cursor, CursorState};
+use modalkit::editing::cursor::{Cursor, CursorGroup, CursorState};
 use modalkit::editing::key::KeyManager;
+use modalkit::editing::objects::host_object;
 use modalkit::editing::rope::EditRope;
 use modalkit::editing::store::Store;
 use modalkit::env::vim::keybindings::default_vim_keys;
 use modalkit::key::TerminalKey;
 use modalkit::keybindings::BindingMachine;
 use modalkit::prelude::{
-    EditTarget, IndentChange, MoveDir1D, MoveDirMod, RepeatType, SearchType, Specifier, ViewportContext,
+    Case, EditTarget, IndentChange, MoveDir1D, MoveDirMod, MoveType, RangeType, RepeatType, SearchType,
+    SelectionResizeStyle, Specifier, TargetShape, ViewportContext,
 };
 
 pub use note::Note;
@@ -82,6 +86,8 @@ pub struct Vim {
     read_only: bool,
     /// The key fed now would have changed a text that takes no changes.
     refused: bool,
+    /// The key fed now ran `~`, typed or repeated.
+    toggled: bool,
 }
 
 impl Vim {
@@ -106,6 +112,7 @@ impl Vim {
             finder: objects::Finder::default(),
             read_only: false,
             refused: false,
+            toggled: false,
         }
     }
 
@@ -241,6 +248,7 @@ impl Vim {
         let unnamed = self.store.registers.unnamed_text();
         let mut effects = Vec::new();
         let mut undo_line = false;
+        self.toggled = false;
         let changes = if self.search.is_open() {
             self.prompt_key(&key, &mut effects)
         } else if idle && matches!(name.as_str(), "/" | "?" | ":") {
@@ -321,19 +329,24 @@ impl Vim {
         Some(replacement)
     }
 
-    /// Puts the cursor where Vim leaves it after `key` in Normal mode, where `modalkit` leaves it elsewhere: one
-    /// further after `~`, on the last character typed after `.` repeated an insertion.
+    /// Puts the cursor where Vim leaves it after `key` in Normal mode, where `modalkit` leaves it elsewhere: on the
+    /// last character typed after `.` repeated an insertion.
     fn settle_cursor(&mut self, key: &str, replacement: Option<&Replacement>) {
+        if let (".", Some(replaced), false) = (key, replacement, self.toggled)
+            && !replaced.text.is_empty()
+            && !replaced.text.contains('\n')
+        {
+            let end = replaced.start.1 + replaced.text.chars().count();
+            self.set_cursor(replaced.start.0, end.saturating_sub(1));
+        }
+    }
+
+    /// Moves the cursor one further after `~`, as Vim does whether or not the character has another case.
+    fn pass_toggled(&mut self) {
+        self.toggled = true;
         let (line, column) = self.cursor();
         let last = self.buffer.get_columns(line).saturating_sub(1);
-        match (key, replacement) {
-            ("~", Some(_)) => self.set_cursor(line, (column + 1).min(last)),
-            (".", Some(replaced)) if !replaced.text.is_empty() && !replaced.text.contains('\n') => {
-                let end = replaced.start.1 + replaced.text.chars().count();
-                self.set_cursor(replaced.start.0, end.saturating_sub(1));
-            }
-            _ => {}
-        }
+        self.set_cursor(line, (column + 1).min(last));
     }
 
     /// Carries out one action of the machine on the copy, or says what the editor does for it.
@@ -365,7 +378,12 @@ impl Vim {
                 self.search_action(action, context)
             }
             Action::Editor(editor) => match self.buffer.editor_command(editor, &ctx, &mut self.store) {
-                Ok(_) => Vec::new(),
+                Ok(_) => {
+                    if is_tilde(editor) {
+                        self.pass_toggled();
+                    }
+                    Vec::new()
+                }
                 Err(error) => vec![Effect::Note(Note::of_edit(&error))],
             },
             Action::Macro(act) => match self.keys.macro_command(act, context, &mut self.store) {
@@ -468,7 +486,9 @@ impl Vim {
         let EditAction::Indent(change) = edit else {
             return Vec::new();
         };
-        let lines = self.indented_lines(target, context);
+        let Some(lines) = self.indented_lines(target, context) else {
+            return Vec::new();
+        };
         match change {
             IndentChange::Increase(count) => vec![Effect::Indent(lines, context.resolve(&count).cast_signed())],
             IndentChange::Decrease(count) => vec![Effect::Indent(lines, -context.resolve(&count).cast_signed())],
@@ -476,17 +496,25 @@ impl Vim {
         }
     }
 
-    /// The lines an indent with `target` reaches: the selection's in Visual mode, the lines a motion passes over, or
-    /// the count of lines from the cursor's.
-    fn indented_lines(&mut self, target: &EditTarget, context: &EditContext) -> std::ops::Range<usize> {
+    /// The lines an indent with `target` reaches: the selection's in Visual mode, the lines a motion passes over, those
+    /// of a text object, or the count of lines from the cursor's; none without such an object around the cursor.
+    fn indented_lines(&mut self, target: &EditTarget, context: &EditContext) -> Option<std::ops::Range<usize>> {
         let line = self.cursor().0;
         if let Some(selection) = self.buffer.get_leader_selection(self.group) {
             let (a, b, _) = selection;
             let (first, last) = (a.y.min(b.y), a.y.max(b.y));
             self.buffer.set_leader(self.group, Cursor::new(first, 0));
-            return first..last + 1;
+            return Some(first..last + 1);
         }
         let reached = match target {
+            EditTarget::Range(range, _, count) if *range != RangeType::Line => {
+                let lines = match range {
+                    RangeType::Paragraph => self.paragraph_lines(line, context.resolve(count)),
+                    _ => self.object_lines(target, context)?,
+                };
+                self.buffer.set_leader(self.group, Cursor::new(lines.start, 0));
+                return Some(lines);
+            }
             EditTarget::Motion(..) => {
                 let cursor = self.buffer.get_leader(self.group);
                 let motion = EditorAction::Edit(Specifier::Exact(EditAction::Motion), target.clone());
@@ -502,7 +530,67 @@ impl Vim {
         let last = reached.max(line).min(self.buffer.get_lines().saturating_sub(1));
         let first = reached.min(line);
         self.buffer.set_leader(self.group, Cursor::new(first, 0));
-        first..last + 1
+        Some(first..last + 1)
+    }
+
+    /// The lines of the paragraph, or of the blank lines, around `line` and as many more in turn as `count` asks for;
+    /// `modalkit` finds no paragraphs and does not tell `ap` from `ip`.
+    fn paragraph_lines(&self, line: usize, count: usize) -> std::ops::Range<usize> {
+        let (text, lines) = (self.buffer.get(), self.buffer.get_lines());
+        let alike = |a: usize, b: usize| text.is_blank_line(a) == text.is_blank_line(b);
+        let first = (0..line).rev().take_while(|&l| alike(l, line)).last().unwrap_or(line);
+        let mut end = line;
+        for _ in 0..count.max(1) {
+            if end >= lines {
+                break;
+            }
+            let begun = end;
+            while end < lines && alike(end, begun) {
+                end += 1;
+            }
+        }
+        first..end.max(line + 1)
+    }
+
+    /// The lines of the text object `target` around the cursor; the inside of brackets leaves out the lines that hold
+    /// nothing but them, as in Vim.
+    fn object_lines(&mut self, target: &EditTarget, context: &EditContext) -> Option<std::ops::Range<usize>> {
+        if let EditTarget::Range(range @ RangeType::Bracketed(..), false, count) = target
+            && host_object(range).is_none()
+        {
+            let around = EditTarget::Range(range.clone(), true, count.clone());
+            let (open, close) = self.object_ends(&around, context)?;
+            let (mut first, mut end) = (open.y, close.y + 1);
+            if open.y < close.y {
+                let text = self.buffer.get().as_rope();
+                if text.line(open.y).chars().skip(open.x + 1).all(char::is_whitespace) {
+                    first += 1;
+                }
+                if text.line(close.y).chars().take(close.x).all(char::is_whitespace) {
+                    end -= 1;
+                }
+            }
+            return (first < end).then_some(first..end);
+        }
+        let (start, end) = self.object_ends(target, context)?;
+        Some(start.y.min(end.y)..start.y.max(end.y) + 1)
+    }
+
+    /// The first and last character of the text object `target` around the cursor, which stays where it is.
+    fn object_ends(&mut self, target: &EditTarget, context: &EditContext) -> Option<(Cursor, Cursor)> {
+        let before = self.buffer.get_leader_state(self.group).clone();
+        let cursor = before.cursor().clone();
+        // `modalkit` leaves the selection as it was where it finds no object, so an anchor no text has tells.
+        let nowhere = Cursor::new(cursor.y, usize::MAX);
+        let unset = CursorState::Selection(cursor, nowhere.clone(), TargetShape::CharWise);
+        self.buffer.set_group(self.group, CursorGroup::new(unset, Vec::new()));
+        let select = EditorAction::Selection(SelectionAction::Resize(SelectionResizeStyle::Object, target.clone()));
+        let ctx = (self.group, &self.viewport, context);
+        let selected = self.buffer.editor_command(&select, &ctx, &mut self.store).is_ok();
+        let found = self.buffer.get_leader_state(self.group).clone();
+        self.buffer.set_group(self.group, CursorGroup::new(before, Vec::new()));
+        let start = found.anchor().clone();
+        (selected && start != nowhere).then(|| (start, found.cursor().clone()))
     }
 
     /// Runs the Ex command `command`, typed after `:`.
@@ -534,6 +622,17 @@ impl Vim {
             },
         }
     }
+}
+
+/// Whether `action` is `~`, which toggles the case of the characters from the cursor on.
+fn is_tilde(action: &EditorAction) -> bool {
+    matches!(
+        action,
+        EditorAction::Edit(
+            Specifier::Exact(EditAction::ChangeCase(Case::Toggle)),
+            EditTarget::Motion(MoveType::Column(MoveDir1D::Next, false), _)
+        )
+    )
 }
 
 /// Whether `action` can change the text, so that only those compare the text before and after.

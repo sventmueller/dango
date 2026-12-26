@@ -335,12 +335,17 @@ impl FileTreeSource {
             Effect::Copy(text) => copy_text(&text),
             Effect::ShowHistory(path) => host.show_file_history(workspace, &path),
             Effect::MoveToTrash(paths) => {
+                let mut failed = Vec::new();
                 for path in paths {
                     let moved =
                         NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&file_url(&path), None);
                     if let Err(error) = moved {
                         ide_core::diag::report("moving to the Trash", error.localizedDescription());
+                        failed.push((path, error.localizedDescription().to_string()));
                     }
+                }
+                if let Some((message, detail)) = trash_warning(&failed) {
+                    warn(self.mtm(), &message, &detail);
                 }
             }
             Effect::Delete(paths) => self.delete_entries(paths),
@@ -405,6 +410,27 @@ pub(crate) fn create(path: &Path, kind: Kind) -> std::io::Result<()> {
     }
 }
 
+/// The most files a warning about the Trash names.
+const MOST_NAMED: usize = 6;
+
+/// What to warn of when the files in `failed` did not go to the Trash, each with the reason: the first as the message,
+/// the others below it; nothing when all went.
+fn trash_warning(failed: &[(PathBuf, String)]) -> Option<(String, String)> {
+    let mut lines = failed.iter().take(MOST_NAMED).map(|(path, reason)| {
+        let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
+        tf(
+            "„{}“ ließ sich nicht in den Papierkorb legen: {}",
+            &[&*name, reason.as_str()],
+        )
+    });
+    let message = lines.next()?;
+    let mut others: Vec<String> = lines.collect();
+    if failed.len() > MOST_NAMED {
+        others.push("…".into());
+    }
+    Some((message, others.join("\n")))
+}
+
 fn file_url(path: &Path) -> Retained<NSURL> {
     NSURL::fileURLWithPath(&ns(&path.to_string_lossy()))
 }
@@ -447,6 +473,22 @@ mod tests {
     fn kind_of(path: &Path) -> Option<Kind> {
         let meta = std::fs::metadata(path).ok()?;
         Some(if meta.is_dir() { Kind::Folder } else { Kind::File })
+    }
+
+    #[test]
+    fn files_that_did_not_go_to_the_trash_are_named_once_together() {
+        let failed: Vec<(PathBuf, String)> = (0..9)
+            .map(|n| (format!("/p/{n}.rs").into(), format!("reason {n}")))
+            .collect();
+        assert_eq!(trash_warning(&[]), None);
+        let (message, detail) = trash_warning(&failed[..1]).unwrap();
+        assert!(message.contains("0.rs") && message.contains("reason 0"), "{message}");
+        assert_eq!(detail, "");
+        let (_, detail) = trash_warning(&failed[..MOST_NAMED]).unwrap();
+        assert_eq!(detail.lines().count(), MOST_NAMED - 1);
+        let (_, detail) = trash_warning(&failed).unwrap();
+        assert_eq!(detail.lines().last(), Some("…"));
+        assert_eq!(detail.lines().count(), MOST_NAMED);
     }
 
     #[test]

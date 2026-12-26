@@ -211,18 +211,7 @@ impl Session {
         if !configured {
             return reply(Ok(()));
         }
-        let capabilities = self.capabilities();
-        let (filters, functions) = crate::filters::split(&filters, &capabilities);
-        if crate::filters::panics_by_function(&capabilities) {
-            set_functions(self.inner(), &functions);
-        }
-        send(
-            self.inner(),
-            "setExceptionBreakpoints",
-            json!({"filters": filters}),
-            |_| (),
-            reply,
-        );
+        set_exception_filters(self.inner(), &filters, reply);
     }
 
     /// Sends a stepping command for a stopped program; on success the session runs again.
@@ -263,6 +252,22 @@ impl Session {
             reply,
         );
     }
+}
+
+/// Sends the exception filters `filters`, those the adapter only knows as functions as such.
+pub(crate) fn set_exception_filters(inner: &Inner, filters: &[String], reply: Reply<()>) {
+    let capabilities = inner.lock().capabilities.clone();
+    let (filters, functions) = crate::filters::split(filters, &capabilities);
+    if crate::filters::panics_by_function(&capabilities) {
+        set_functions(inner, &functions);
+    }
+    send(
+        inner,
+        "setExceptionBreakpoints",
+        json!({"filters": filters}),
+        |_| (),
+        reply,
+    );
 }
 
 /// Sends the breakpoints of `path` and reports what the adapter made of them.

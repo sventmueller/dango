@@ -5,6 +5,7 @@
 "Dateinamen, die dieser Mac nicht unterscheidet" = "Nume de fișiere pe care acest Mac nu le deosebește";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Dosarul de acolo are {} fișiere; copia preia doar primele 100.000.";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Dosarul de acolo nu raportează niciun fișier; copia rămâne așa cum este.";
+"Die Datei .git/index.lock dort sperrt das Repository. Läuft auf dem Server kein Git mehr, lösche sie dort; bis dahin kann die Kopie veraltet sein." = "Fișierul .git/index.lock de acolo blochează depozitul. Dacă Git nu mai rulează pe server, ștergeți-l acolo; până atunci copia poate fi învechită.";
 "Die Kopie von {} hält an" = "Copia lui {} este în pauză";
 "Diese Dateien unterscheiden sich nur in Groß- und Kleinschreibung oder in der Unicode-Form und fehlen deshalb in der Kopie: {}" = "Aceste fișiere diferă doar prin majuscule și minuscule sau prin forma Unicode și de aceea lipsesc din copie: {}";
 "Dort fehlen {} Dateien; die Kopie löscht sie erst, wenn du es bestätigst." = "Acolo lipsesc {} fișiere; copia le șterge doar după ce confirmați.";

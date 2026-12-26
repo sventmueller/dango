@@ -79,7 +79,12 @@ impl Board {
     /// The rows of the tree, sections without anything left out.
     pub fn rows(&self) -> Vec<Row> {
         let mut rows = Vec::new();
-        let mut projects: Vec<String> = self.files.iter().map(|f| crate::project_of(f)).collect();
+        let mut projects: Vec<String> = Vec::new();
+        for project in self.files.iter().map(|f| crate::project_of(f)) {
+            if !projects.contains(&project) {
+                projects.push(project);
+            }
+        }
         for container in &self.containers {
             if let Some(project) = &container.project
                 && !projects.contains(project)

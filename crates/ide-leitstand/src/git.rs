@@ -77,16 +77,19 @@ fn short(branch: &str) -> &str {
     branch.strip_prefix("refs/heads/").unwrap_or(branch)
 }
 
-/// Makes the order's worktree on `branch` from `base_branch`, or finds the one a run before made (E188).
+/// Makes the order's worktree on `branch` from `base_branch` at the commit `base`, or finds the one a run before made
+/// (E188).
 pub(super) fn make_worktree(
-    main: &Repository,
+    main: &Repos,
     root: &Path,
     order: &OrderId,
     branch: &str,
+    base: &str,
     base_branch: &str,
 ) -> Result<ThreadTree, Box<OpResult>> {
     let known = tree_of(root, order).map_err(|error| Box::new(failed(&error)))?;
     if let Some(tree) = known.filter(|t| t.branch == branch && t.path.is_dir()) {
+        start_at(main, &tree, base)?;
         return Ok(tree);
     }
     let made = order::create(main, root, &order.0, "", &order.0, Some(base_branch)).map_err(|error| {
@@ -102,7 +105,31 @@ pub(super) fn make_worktree(
         return Err(Box::new(stopped(Stopped::BranchTaken(branch.into()))));
     }
     exclude_from_backup(&made.path);
+    start_at(main, &made, base)?;
     Ok(made)
+}
+
+/// Puts the untouched worktree `tree` at `base`, where its order starts: a worktree is made at the tip of the target
+/// branch, which can have moved on while the order waited for its turn.
+fn start_at(main: &Repos, tree: &ThreadTree, base: &str) -> Result<(), Box<OpResult>> {
+    let moved = || -> ide_git::Result<bool> {
+        let copy = open_in(main, &tree.path)?;
+        let head = copy.head()?;
+        if head.as_ref().map(CommitId::as_str) == Some(base) {
+            return Ok(true);
+        }
+        // A commit on top of where it was made is work, which a reset would drop.
+        if head.as_ref() != Some(&tree.base) {
+            return Ok(false);
+        }
+        copy.destructive().reset_hard(base)?;
+        Ok(true)
+    };
+    match moved() {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(Box::new(stopped(Stopped::OtherCommit))),
+        Err(error) => Err(Box::new(failed(&error))),
+    }
 }
 
 /// Keeps Time Machine away from a worktree, whose build folder can take gigabytes (E188, R68).
@@ -357,15 +384,31 @@ fn remove_tree(
     branch: &str,
     keep_branch: bool,
 ) -> ide_git::Result<()> {
-    let tree = tree_of(root, order)?.unwrap_or_else(|| ThreadTree {
-        path: PathBuf::from(path),
-        branch: short(branch).to_string(),
-        title: order.0.clone(),
-        base: unreachable_commit(),
-        base_branch: None,
-        agent: String::new(),
-        order: Some(order.0.clone()),
-    });
+    let tree = match tree_of(root, order)? {
+        Some(tree) => tree,
+        None => {
+            // Without a path, a stopped preparation may have left a worktree that nothing but its branch names.
+            let path = if path.is_empty() {
+                let full = format!("refs/heads/{}", short(branch));
+                let left = main.worktrees()?.into_iter().find(|w| w.branch.as_ref() == Some(&full));
+                let Some(left) = left.filter(|w| !w.main) else {
+                    return Ok(());
+                };
+                left.path
+            } else {
+                PathBuf::from(path)
+            };
+            ThreadTree {
+                path,
+                branch: short(branch).to_string(),
+                title: order.0.clone(),
+                base: unreachable_commit(),
+                base_branch: None,
+                agent: String::new(),
+                order: Some(order.0.clone()),
+            }
+        }
+    };
     order::remove(main, &tree, &[], !keep_branch).map(drop)
 }
 
@@ -435,6 +478,8 @@ pub(super) fn verify(
             }
             (left == 0).then_some(OpResult::Removed)
         }
+        // The worktree of a stopped preparation has no known path, so its removal is made again.
+        TargetState::WorktreeGone { path } if path.is_empty() => None,
         TargetState::WorktreeGone { path } => (!Path::new(path).try_exists()?).then_some(OpResult::Removed),
         TargetState::RemoteBranchAt { .. } | TargetState::ChangeFor { .. } | TargetState::IssueComment { .. } => {
             return Err(ide_git::Error::Unexpected {

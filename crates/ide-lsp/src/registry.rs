@@ -530,7 +530,7 @@ impl Registry {
     }
 
     /// Whether the TypeScript compiler `tsc` answers `initialize` when started with `--lsp --stdio`; remembered
-    /// until the file changes.
+    /// until the file changes, unless it gave no answer at all.
     fn speaks_lsp(&self, tsc: &Path, root: &Path) -> bool {
         let key = fs::canonicalize(tsc).unwrap_or_else(|_| tsc.to_path_buf());
         let stamp = fs::metadata(&key).and_then(|m| m.modified()).ok();
@@ -539,7 +539,9 @@ impl Registry {
         {
             return *answer;
         }
-        let answer = probe::probe(&self.supervisor, &self.node.env(&self.env), tsc, root);
+        let Some(answer) = probe::probe(&self.supervisor, &self.node.env(&self.env), tsc, root) else {
+            return false;
+        };
         self.probes.lock_ignoring_poison().insert(key, (stamp, answer));
         answer
     }

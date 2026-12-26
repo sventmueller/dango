@@ -81,6 +81,10 @@ enum Announced {
     Started,
 }
 
+/// The least time the graceful steps get even with a shorter grace, so that a quick one, such as noting that the stop
+/// was asked for, still comes before the signals.
+const LEAST_FOR_STEPS: Duration = Duration::from_millis(250);
+
 /// How many endings `wait` can still report after the process is gone.
 const ENDINGS_KEPT: usize = 256;
 
@@ -252,7 +256,8 @@ impl Supervisor {
         self.remove(id, Ending::Unknown);
     }
 
-    /// What `stop` does first for `id`, such as closing its input or asking a language server to shut down.
+    /// What `stop` does first for `id`, such as closing its input or asking a language server to shut down, on a thread
+    /// of its own; the signals do not wait for it beyond the grace.
     pub fn on_stop(&self, id: ProcessId, graceful: impl FnOnce() + Send + 'static) {
         let (lock, _) = &*self.register;
         if let Some(entry) = lock.locked().entries.get_mut(&id) {
@@ -357,12 +362,13 @@ impl Supervisor {
         for tree in &trees {
             tree.lock_ignoring_poison().refresh();
         }
-        let had_graceful = !graceful.is_empty();
-        for step in graceful {
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(step));
-        }
-        if had_graceful && self.wait_until_gone(ids, &groups, &trees, grace) {
-            return;
+        if !graceful.is_empty() {
+            let deadline = Instant::now() + grace;
+            run_together(graceful, grace.max(LEAST_FOR_STEPS));
+            let left = deadline.saturating_duration_since(Instant::now());
+            if self.wait_until_gone(ids, &groups, &trees, left) {
+                return;
+            }
         }
         signal_owned(&groups, &trees, libc::SIGTERM);
         if self.wait_until_gone(ids, &groups, &trees, grace) {
@@ -548,6 +554,21 @@ impl Supervisor {
     }
 }
 
+/// Runs `steps` at the same time and returns once all are done or `most` has passed; one that takes longer goes on.
+fn run_together(steps: Vec<GracefulStop>, most: Duration) {
+    let (running, done) = std::sync::mpsc::channel::<()>();
+    for step in steps {
+        let running = running.clone();
+        ide_core::thread::detach_or_run("graceful-stop", move || {
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(step));
+            drop(running);
+        });
+    }
+    drop(running);
+    // Nothing is ever sent: the wait ends when the last step drops its sender.
+    let _ = done.recv_timeout(most);
+}
+
 fn signal_owned(groups: &[libc::pid_t], trees: &[Arc<Mutex<AgentTree>>], signal: i32) {
     for tree in trees {
         tree.lock_ignoring_poison().signal(signal, groups);
@@ -730,6 +751,42 @@ mod tests {
             Ending::Code(0),
             "cat ended by itself at the end of its input"
         );
+    }
+
+    #[test]
+    fn slow_graceful_steps_share_one_grace() {
+        let supervisor = Supervisor::new();
+        let mut held = Vec::new();
+        for _ in 0..3 {
+            let spawned = supervisor.spawn(sleeper(30), Kind::LanguageServer, "slow").unwrap();
+            let (hold, until) = channel::<()>();
+            held.push(hold);
+            supervisor.on_stop(spawned.id, move || {
+                let _ = until.recv();
+            });
+        }
+        let started = Instant::now();
+        supervisor.shutdown(Duration::from_millis(300));
+        assert!(supervisor.running().is_empty());
+        assert_eq!(held.len(), 3, "no step was let go");
+        assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_quick_graceful_step_comes_before_the_signals_even_without_a_grace() {
+        let supervisor = Supervisor::new();
+        let spawned = supervisor.spawn(sleeper(30), Kind::Agent, "agent").unwrap();
+        let (tx, rx) = channel();
+        let ended = tx.clone();
+        let _listening = supervisor.subscribe(move |event| {
+            if matches!(event, Event::Ended { .. }) {
+                let _ = ended.send("ended");
+            }
+        });
+        supervisor.on_stop(spawned.id, move || tx.send("asked").unwrap());
+        supervisor.shutdown(Duration::ZERO);
+        assert_eq!(rx.recv_timeout(GRACE), Ok("asked"));
+        assert_eq!(rx.recv_timeout(GRACE), Ok("ended"));
     }
 
     /// Starts a shell that prints the number of a background `sleep` in its group, then waits for its input to end.

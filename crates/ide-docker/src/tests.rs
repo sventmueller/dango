@@ -237,3 +237,23 @@ fn every_image_row_has_its_own_node_even_when_docker_lists_an_untagged_image_twi
     );
     assert_eq!(images[3], ("22bb".into(), Node::Image("22bb".into())));
 }
+
+#[test]
+fn two_compose_files_of_one_folder_are_one_project() {
+    let board = Board {
+        files: ["/p/shop/compose.yaml", "/p/shop/docker-compose.yml"]
+            .map(Into::into)
+            .to_vec(),
+        ..Board::default()
+    };
+    let projects: Vec<Node> = board
+        .rows()
+        .into_iter()
+        .map(|row| row.node)
+        .filter(|node| matches!(node, Node::Project(..)))
+        .collect();
+    assert_eq!(
+        projects,
+        [Node::Project("shop".into(), Some("/p/shop/compose.yaml".into()))]
+    );
+}

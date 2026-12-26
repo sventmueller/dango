@@ -95,7 +95,11 @@ impl World {
     }
 
     fn route(&self, role: Role, list: &[RankEntry]) -> Route {
-        let reached = |service: Option<&str>| service.is_some_and(|s| self.reached.contains(&s));
+        let reached = |service: Option<&str>| {
+            service
+                .filter(|s| self.reached.contains(s))
+                .map(|s| BudgetScope::Provider(s.to_string()))
+        };
         let first_pass = |entry: &RankEntry| {
             self.rates
                 .iter()
@@ -251,7 +255,7 @@ fn a_stale_quota_is_unknown_and_lets_the_station_start() {
     let mut world = World::new();
     world.quota("claude-subscription", 0.95);
     let route = {
-        let reached = |_: Option<&str>| false;
+        let reached = |_: Option<&str>| None;
         let cx = RouteContext {
             agents: &world.agents,
             quotas: &world.quotas,

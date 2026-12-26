@@ -5,6 +5,7 @@
 "Dateinamen, die dieser Mac nicht unterscheidet" = "Imena datotek, ki jih ta Mac ne razlikuje";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Mapa tam ima {} datotek; kopija prevzame samo prvih 100.000.";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Mapa tam ne javlja nobene datoteke; kopija ostane, kakršna je.";
+"Die Datei .git/index.lock dort sperrt das Repository. Läuft auf dem Server kein Git mehr, lösche sie dort; bis dahin kann die Kopie veraltet sein." = "Datoteka .git/index.lock tam zaklepa repozitorij. Če se Git na strežniku ne izvaja več, jo tam izbrišite; do takrat je kopija lahko zastarela.";
 "Die Kopie von {} hält an" = "Kopija {} je zaustavljena";
 "Diese Dateien unterscheiden sich nur in Groß- und Kleinschreibung oder in der Unicode-Form und fehlen deshalb in der Kopie: {}" = "Te datoteke se razlikujejo le po velikih in malih črkah ali po obliki Unicode, zato v kopiji manjkajo: {}";
 "Dort fehlen {} Dateien; die Kopie löscht sie erst, wenn du es bestätigst." = "Tam manjka {} datotek; kopija jih izbriše šele, ko to potrdite.";

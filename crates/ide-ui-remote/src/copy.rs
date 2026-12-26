@@ -53,6 +53,13 @@ fn reported(token: &str, report: Report) {
                 &[&count.to_string()],
             ),
         ),
+        Report::Held(Hold::Locked) => tell(
+            &remote,
+            &tf("Die Kopie von {} hält an", &[&account]),
+            t(
+                "Die Datei .git/index.lock dort sperrt das Repository. Läuft auf dem Server kein Git mehr, lösche sie dort; bis dahin kann die Kopie veraltet sein.",
+            ),
+        ),
         Report::Held(Hold::Deletions(count)) => ask_deletions(&remote, &account, count),
         Report::Collisions(names) => tell(
             &remote,
@@ -197,6 +204,7 @@ mod tests {
             Report::Held(Hold::Empty),
             Report::Held(Hold::Beyond(200_000)),
             Report::Held(Hold::Deletions(3)),
+            Report::Held(Hold::Locked),
             Report::Collisions(vec!["A.txt".to_string(), "a.txt".to_string()]),
             Report::IdentityChanged {
                 was: identity("me@old:22"),

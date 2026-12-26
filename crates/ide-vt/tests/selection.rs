@@ -246,3 +246,16 @@ fn a_selection_starting_on_the_spacer_of_a_wide_character_copies_the_character()
     let selection = select(Kind::Simple, (at(0, 0), Side::Left), (at(0, 2), Side::Right));
     assert_eq!(text(&terminal, &selection).as_deref(), Some("a字"));
 }
+
+// No Alacritty test; wide characters fill two cells, of which the second holds a blank.
+#[test]
+fn a_word_selection_goes_on_over_wide_characters() {
+    let terminal = screen(20, 2, "日本語 x");
+    for column in [2, 3] {
+        let word = select(Kind::Word, (at(0, column), Side::Left), (at(0, column), Side::Left));
+        assert_eq!(text(&terminal, &word).as_deref(), Some("日本語"));
+    }
+    let wrapped = screen(5, 2, "ab日本");
+    let word = select(Kind::Word, (at(0, 0), Side::Left), (at(0, 0), Side::Left));
+    assert_eq!(text(&wrapped, &word).as_deref(), Some("ab日本"));
+}

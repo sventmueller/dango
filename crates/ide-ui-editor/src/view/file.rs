@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 
+use ide_document::Revision;
 use ide_document::recovery::RecoveryId;
 
 use super::EditorTextView;
@@ -16,8 +17,8 @@ pub(crate) struct File {
     pub(crate) shown_dirty: Cell<bool>,
     /// The writes of the document to its file, who hears of them and the saves that wait for them.
     pub(crate) writes: RefCell<Writes<Saved>>,
-    /// The user gave up the unsaved text for a close that still waits for another editor's save.
-    pub(crate) given_up: Cell<bool>,
+    /// The revision whose unsaved text the user gave up for a close that still waits for another editor's save.
+    pub(crate) given_up: Cell<Option<Revision>>,
     /// Counts the looks at the file on disk, so that only the answer to the latest is followed.
     pub(crate) disk_asked: Cell<u64>,
     /// The look at the file that waits for the running write to end.
@@ -42,7 +43,7 @@ impl File {
         File {
             shown_dirty: Cell::new(false),
             writes: RefCell::default(),
-            given_up: Cell::new(false),
+            given_up: Cell::new(None),
             disk_asked: Cell::new(0),
             disk_waits: Cell::new(None),
             recovery,

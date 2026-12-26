@@ -102,9 +102,10 @@ fn renamed_from(entry: &StatusEntry) -> Option<&Path> {
     }
 }
 
-/// Whether `entry` is about one of `paths`, by either of its sides.
+/// Whether `entry` is about one of `paths` or a file below one, by either of its sides.
 fn touched(entry: &StatusEntry, paths: &HashSet<PathBuf>) -> bool {
-    paths.contains(&entry.path) || renamed_from(entry).is_some_and(|from| paths.contains(from))
+    let named = |path: &Path| path.ancestors().any(|above| paths.contains(above));
+    named(&entry.path) || renamed_from(entry).is_some_and(named)
 }
 
 /// Where git lists `entry`: changed and unmerged files, then untracked, then ignored ones, each by the bytes of their

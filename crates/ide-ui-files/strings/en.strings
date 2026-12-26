@@ -12,3 +12,4 @@
 "OK" = "OK";
 "Löschen" = "Delete";
 "Ordner nicht gefunden" = "Folder Not Found";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "“{}” could not be moved to the Trash: {}";

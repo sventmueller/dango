@@ -12,3 +12,4 @@
 "OK" = "OK";
 "Löschen" = "Διαγραφή";
 "Ordner nicht gefunden" = "Ο φάκελος δεν βρέθηκε";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "Δεν ήταν δυνατή η μεταφορά του «{}» στον Κάδο: {}";

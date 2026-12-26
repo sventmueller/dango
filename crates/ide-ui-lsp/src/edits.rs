@@ -8,9 +8,9 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use dispatch2::MainThreadBound;
-use ide_lsp::Reply;
 use ide_lsp::lsp_types::{DocumentChangeOperation, DocumentChanges, MessageActionItem, TextEdit, WorkspaceEdit};
 use ide_lsp::workspace_edit::{self, Failure};
+use ide_lsp::{Reply, Server};
 use ide_ui_common::alert::{Alert, Role};
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::NSAlertFirstButtonReturn;
@@ -18,6 +18,7 @@ use splat_i18n::t;
 
 use crate::LspState;
 use crate::editor::Editor;
+use crate::held::commands::Asked;
 use crate::held::joint::Joint;
 use crate::servers::workspace;
 use ide_ui_common::workspace_host::Workspace;
@@ -41,34 +42,15 @@ pub(crate) fn ranges(view: &dyn Editor, edits: &[TextEdit]) -> Vec<(Range<usize>
 }
 
 /// Applies a server's `edit` to the files under `folder` and to every open editor (Review C1) off the main thread, as
-/// long as servers may run for `folder` (E22), and tells `done` on the main thread; the closed files it wrote stay
-/// open on the servers of `state`.
-pub(crate) fn apply_workspace_edit(
-    state: &LspState,
-    folder: &Path,
-    edit: &WorkspaceEdit,
-    done: impl FnOnce(Result<(), Failure>) + Send + 'static,
-) {
-    apply_edit(state, folder, edit, true, done);
-}
-
-/// Applies `edit` as `apply_workspace_edit` does, whether or not servers may run for `folder` unless `needs_trust`.
-pub(crate) fn apply_edit(
-    state: &LspState,
-    folder: &Path,
-    edit: &WorkspaceEdit,
-    needs_trust: bool,
-    done: impl FnOnce(Result<(), Failure>) + Send + 'static,
-) {
-    apply_kept(state, folder, edit, needs_trust, move |result, _| done(result));
-}
-
-/// Applies `edit` as `apply_edit` does and hands `done` the record its undo goes back by, for taking it back.
+/// long as servers may run for `folder` (E22) where it `needs_trust`, and hands `done` on the main thread the
+/// record its undo goes back by, for taking it back; the closed files it wrote stay open on the servers of `state`.
+/// Where the server was `asked` for it, a file whose text changed since stops an edit that names no version.
 pub(crate) fn apply_kept(
     state: &LspState,
     folder: &Path,
     edit: &WorkspaceEdit,
     needs_trust: bool,
+    asked: Option<Asked>,
     done: impl FnOnce(Result<(), Failure>, Option<Rc<Joint>>) + Send + 'static,
 ) {
     let not_run = || Failure {
@@ -92,7 +74,7 @@ pub(crate) fn apply_kept(
     let answer = done.clone();
     let queued = lane::EDITS.ask(
         move || {
-            let mut editors = lane::FromLane::new(folder.clone(), needs_trust, recorded, lane_wrote);
+            let mut editors = lane::FromLane::new(folder.clone(), needs_trust, recorded, lane_wrote, asked);
             workspace_edit::apply(&folder, &edit, &mut editors)
         },
         move |result| {
@@ -118,6 +100,17 @@ pub(crate) fn apply_kept(
     {
         done(Err(not_run()), None);
     }
+}
+
+/// `server` is about to be sent a command, whose edit comes back as `workspace/applyEdit`; what `command_over`
+/// takes.
+pub(crate) fn command_sent(state: &LspState, server: &Server) -> Arc<()> {
+    state.commands.borrow_mut().sent(server.clone(), Asked::now())
+}
+
+/// The command `running` was answered; from any thread, behind the edits that came before.
+pub(crate) fn command_over(running: Arc<()>) {
+    ide_ui_common::util::main_soon(move || drop(running));
 }
 
 /// Whether `edit` creates, renames or deletes files, which undo does not take back as a whole.

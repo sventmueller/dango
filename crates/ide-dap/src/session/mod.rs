@@ -54,6 +54,19 @@ pub struct Setup {
     pub exception_filters: Option<Vec<String>>,
 }
 
+impl Setup {
+    /// The files whose breakpoints differ from those in `before`, each with its breakpoints now, which are none where
+    /// all were removed.
+    pub fn breakpoints_since(&self, before: &Setup) -> Vec<(PathBuf, Vec<SourceBreakpoint>)> {
+        let gone = (before.breakpoints.keys()).filter(|path| !self.breakpoints.contains_key(*path));
+        let changed = (self.breakpoints.iter()).filter(|(path, now)| before.breakpoints.get(*path) != Some(*now));
+        changed
+            .map(|(path, now)| (path.clone(), now.clone()))
+            .chain(gone.map(|path| (path.clone(), Vec::new())))
+            .collect()
+    }
+}
+
 type Sink = Arc<dyn Fn(SessionId, Event) + Send + Sync>;
 
 /// How a child session reaches the adapter of its parent.

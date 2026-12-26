@@ -231,6 +231,49 @@ fn a_prompt_answered_for_outlives_a_restart_and_waits_in_the_tab_started_again()
 }
 
 #[test]
+fn a_prompt_left_waiting_by_a_restart_goes_with_its_workspace() {
+    let dir = Scratch::new("server-prompts-removed");
+    let folder = dir.path().join("app");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let state = dir.path().join("before");
+    let before = restarted(&state.join("server-state.json"), &folder);
+    let workspace = before.tabs().list_for_test(&folder, true);
+    let opening = Opening::Agent {
+        agent: "claude".into(),
+        launch: Some(Content::of(&claude_stand_in(&folder)).expect("serializes")),
+    };
+    let new = NewTab {
+        once: "k-1".into(),
+        workspace: workspace.clone(),
+        opening,
+        title: None,
+        at: None,
+    };
+    let Reply::Tab(tab) = crate::tab_calls::answer(before.work(), crate::calls::TabCall::Open(new), &local()) else {
+        panic!("no tab");
+    };
+    let session = tab.session.expect("runs");
+    for (text, key) in [("first", "m-1"), ("second", "m-2")] {
+        assert!(sent(&once(&before, session, &Command::Send(Prompt::new(text)), key)));
+    }
+    before.agents().once.flush();
+    let crashed = dir.path().join("after");
+    crash_copy(&state, &crashed);
+    crate::tab_calls::close(before.work(), &tab.id, &local());
+    drop(before);
+
+    let after = restarted(&crashed.join("server-state.json"), &folder);
+    assert!(after.agents().holds_prompt("session:m-2"), "it waits without a session");
+    let remove = crate::calls::WorkspaceCall::Remove {
+        id: workspace,
+        stop: true,
+    };
+    let removed = crate::workspaces::answer(after.work(), after.factory(), remove, &crate::origin::client());
+    assert_eq!(removed, Reply::Done);
+    assert!(!after.agents().holds_prompt("session:m-2"));
+}
+
+#[test]
 fn a_prompt_asked_after_while_the_agents_are_busy_is_put_off_and_stays_unclear() {
     let dir = Scratch::new("server-prompts-asked-busy");
     let hub = Hub::new("9.9.9", |_| {});

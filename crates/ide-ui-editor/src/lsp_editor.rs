@@ -122,6 +122,14 @@ impl Editor for EditorTextView {
         crate::saving::save_soon(self, false);
     }
 
+    fn hold_saves(&self, then: Box<dyn FnOnce() -> bool>) {
+        crate::saving::hold(self, then);
+    }
+
+    fn release_saves(&self) {
+        crate::saving::let_go(self);
+    }
+
     fn path_changed(&self) {
         path_changed(self);
     }
@@ -282,6 +290,14 @@ impl Editor for Held {
         Editor::save_soon(&*self.0);
     }
 
+    fn hold_saves(&self, then: Box<dyn FnOnce() -> bool>) {
+        Editor::hold_saves(&*self.0, then);
+    }
+
+    fn release_saves(&self) {
+        Editor::release_saves(&*self.0);
+    }
+
     fn path_changed(&self) {
         Editor::path_changed(&*self.0);
     }
@@ -328,6 +344,7 @@ pub(crate) fn path_changed(view: &EditorTextView) {
         view.ivars().tab.get(),
     ) {
         workspace.set_tab_title(tab, &crate::editors::tab_title(&path));
+        workspace.rekey_tab(tab, Some(crate::editors::tab_key(&path)));
     }
     crate::lsp::opened(view);
     crate::structure::follow_language(view);

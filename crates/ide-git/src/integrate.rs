@@ -146,10 +146,25 @@ impl Repository {
     }
 
     /// Applies the commits of `branch` since `base` to the current branch one by one, like
-    /// [`Repository::merge_branch`] with its errors; a stop at conflicts waits for the user.
+    /// [`Repository::merge_branch`] with its errors; a stop at conflicts waits for the user. Commits whose change is
+    /// there already, such as those picked before, are passed over.
     pub fn cherry_pick_branch(&self, base: &str, branch: &str) -> Result<()> {
-        let range = format!("{}..{}", word(base)?, word(branch)?);
-        self.integrate(self.call(["cherry-pick", &range]))
+        let (without, both) = (format!("^{}", word(base)?), format!("HEAD...{}", word(branch)?));
+        let output = self.git().ok(self.call([
+            "rev-list",
+            "--reverse",
+            "--cherry-pick",
+            "--right-only",
+            both.as_str(),
+            without.as_str(),
+            "--",
+        ]))?;
+        let text = output.text();
+        let commits: Vec<&str> = text.lines().collect();
+        if commits.is_empty() {
+            return Ok(());
+        }
+        self.past_empty(self.integrate(self.call(["cherry-pick"]).args(commits)))
     }
 
     /// Runs `call`, a git command that brings commits over, unlimited, with the errors of [`Repository::merge_branch`].

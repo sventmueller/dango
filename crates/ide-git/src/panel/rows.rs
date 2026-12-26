@@ -141,6 +141,15 @@ impl FileRow {
         self.mark == Mark::Untracked
     }
 
+    /// Whether git keeps no content of the file: an untracked one, or one only marked with `git add -N`.
+    pub fn only_copy(&self) -> bool {
+        self.untracked()
+            || matches!(
+                self.entry.worktree,
+                FileState::Added | FileState::Renamed | FileState::Copied
+            )
+    }
+
     /// Whether the row is an untracked folder, which git lists as one entry whose path ends in a slash.
     pub fn is_folder(&self) -> bool {
         self.untracked() && self.entry.path.as_os_str().as_encoded_bytes().ends_with(b"/")

@@ -1,6 +1,8 @@
 use super::*;
 use crate::Hub;
 
+mod requests;
+
 fn found(name: &str, fields: Fields) -> Found {
     Found {
         name: name.to_owned(),

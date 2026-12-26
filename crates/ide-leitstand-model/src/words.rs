@@ -150,6 +150,15 @@ pub fn order_condition(order: &Order) -> String {
     if order.newer() {
         return newer().into();
     }
+    if let (Condition::Aborted, Some(fault)) = (order.condition(), order.work().cleanup_fault()) {
+        return tf(
+            "{}: {}",
+            &[
+                &condition(order.station(), &Condition::Aborted),
+                &super::faults::words(fault),
+            ],
+        );
+    }
     condition(order.station(), order.condition())
 }
 

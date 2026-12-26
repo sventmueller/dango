@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use ide_process::{Kind, ProcessId};
 use serde_json::{Value, json};
 
-use super::{Event, Inner, LONG, Reach, SHORT, handler, requests, stop};
+use super::{Event, Inner, LONG, Reach, SHORT, Setup, handler, requests, stop};
 use crate::adapter::{Adapter, Transport};
 use crate::connection::Connection;
 use crate::error::Error;
@@ -231,7 +231,7 @@ pub(super) fn configure(inner: &Arc<Inner>) {
     for (path, breakpoints) in &setup.breakpoints {
         requests::set_breakpoints(inner, path, breakpoints, Box::new(|_| {}));
     }
-    let filters = setup.exception_filters.unwrap_or_else(|| {
+    let filters = setup.exception_filters.clone().unwrap_or_else(|| {
         capabilities
             .exception_filters
             .iter()
@@ -253,7 +253,7 @@ pub(super) fn configure(inner: &Arc<Inner>) {
         requests::set_functions(inner, &functions);
     }
     if !capabilities.configuration_done {
-        configured(inner);
+        configured(inner, &setup);
         return;
     }
     let weak = super::weak(inner);
@@ -267,15 +267,28 @@ pub(super) fn configure(inner: &Arc<Inner>) {
                 return;
             };
             match result {
-                Ok(()) => configured(&inner),
+                Ok(()) => configured(&inner, &setup),
                 Err(error) => stop::fail(&inner, &error),
             }
         }),
     );
 }
 
-fn configured(inner: &Arc<Inner>) {
-    inner.lock().course.configured();
+/// The adapter took the configuration, in which it got `sent`; what changed since then was only kept and goes out now.
+fn configured(inner: &Arc<Inner>, sent: &Setup) {
+    let now = {
+        let mut shared = inner.lock();
+        shared.course.configured();
+        shared.setup.clone()
+    };
+    for (path, breakpoints) in now.breakpoints_since(sent) {
+        requests::set_breakpoints(inner, &path, &breakpoints, Box::new(|_| {}));
+    }
+    if now.exception_filters != sent.exception_filters
+        && let Some(filters) = &now.exception_filters
+    {
+        requests::set_exception_filters(inner, filters, Box::new(|_| {}));
+    }
     running_if_ready(inner);
 }
 

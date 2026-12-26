@@ -13,8 +13,10 @@ use block2::RcBlock;
 use ide_core::explain::Explain;
 use ide_core::settings::{Key, Settings};
 use ide_settings_files::{
-    Decided, Local, SHORTCUT, SyncError, confirm, device_id_in, round_in, take_shortcuts, write_own, written_within,
+    Change, Decided, Local, SHORTCUT, SyncError, confirm, device_id_in, round_in, still_due, take_shortcuts, write_own,
+    written_within,
 };
+use ide_settings_sync::Round;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{AllocAnyThread, DefinedClass, MainThreadMarker, define_class, msg_send};
@@ -22,6 +24,7 @@ use objc2_foundation::{
     NSFileCoordinator, NSFileCoordinatorReadingOptions, NSFileCoordinatorWritingOptions, NSFileManager,
     NSFilePresenter, NSObject, NSObjectProtocol, NSOperationQueue, NSURL,
 };
+use serde_json::{Map, Value};
 
 pub(crate) use crate::state::records::SyncStatus;
 use crate::state::records::{SettingsSync, SyncedFolder};
@@ -185,13 +188,17 @@ fn request_again() {
     }
 }
 
+/// What a round decided, and the values of this Mac it read for that.
+type Read = (Decided, Map<String, Value>);
+
 /// Reads the folder and decides on a worker thread, within `LIMIT`; the main thread applies.
 fn run_round(back: Back, ticket: Ticket<Source>, folder: PathBuf) {
     let read = folder.clone();
     let decide = move || {
         let device = device_id()?;
         let local = Local::read(&Settings::load_user(), &ide_keymap::Keymap::user_path());
-        round_in(&read, &device, &local, registry::is_shared, coordinated_read)
+        let decided = round_in(&read, &device, &local, registry::is_shared, coordinated_read)?;
+        Ok((decided, local.values))
     };
     within_limit("settings-sync", decide, move |outcome| {
         back.with(|cx| finished(cx, ticket, folder, outcome.and_then(|decided| decided)));
@@ -276,38 +283,37 @@ fn coordinated_write(path: &Path, bytes: &[u8]) -> Result<(), SyncError> {
 
 /// Applies what a round decided through the settings' writer, which tells the windows, then has the shortcuts and this
 /// Mac's file in `folder` written. The file comes last, with only what was really applied: a change it names but this
-/// Mac does not have would go back to the other Macs as undone.
-fn finished(cx: &AppContext, ticket: Ticket<Source>, folder: PathBuf, outcome: Result<Decided, SyncError>) {
+/// Mac does not have would go back to the other Macs as undone. A setting that no longer has the value the round read
+/// was changed here meanwhile and stays.
+fn finished(cx: &AppContext, ticket: Ticket<Source>, folder: PathBuf, outcome: Result<Read, SyncError>) {
     let counts = cx.settings_sync().rounds.borrow_mut().decided(&ticket, source());
     if !counts {
         return;
     }
-    let mut decided = match outcome {
-        Ok(decided) => decided,
+    let (mut decided, read) = match outcome {
+        Ok(read) => read,
         Err(why) => return ended(cx, &ticket, status_of(why)),
     };
     crate::menu::shortcuts_readable(cx, decided.shortcuts.as_deref());
     let mut settings = Settings::load_user();
-    let (mut shortcuts, mut changes) = (Vec::new(), Vec::new());
-    for (name, value) in std::mem::take(&mut decided.round.apply) {
-        if let Some(command) = name.strip_prefix(SHORTCUT) {
-            shortcuts.push((command.to_string(), value));
-            continue;
-        }
-        let written = match value.clone() {
+    let (shortcuts, changes): (Vec<_>, Vec<_>) =
+        (std::mem::take(&mut decided.round.apply).into_iter()).partition(|(name, _)| name.starts_with(SHORTCUT));
+    let changes = still_due(&mut decided.round, changes, &read, &settings.user_values());
+    for (name, value) in changes.clone() {
+        let written = match value {
             Some(value) => settings.set_value(&name, value),
             None => settings.remove(&name),
         };
         if let Err(error) = written {
             crate::diag::report("taking over a synced setting", error);
         }
-        changes.push((name, value));
     }
     let write = move || {
         if !changes.is_empty() {
             written_within(LIMIT / 2);
             confirm(&mut decided.round, &changes, &Settings::load_user());
         }
+        let shortcuts = shortcuts_due(&mut decided.round, shortcuts, &read);
         let applied = take_shortcuts(&ide_keymap::Keymap::user_path(), &mut decided.round, &shortcuts);
         let written = write_own(
             &folder,
@@ -334,6 +340,21 @@ fn finished(cx: &AppContext, ticket: Ticket<Source>, folder: PathBuf, outcome: R
             ended(cx, &ticket, outcome.unwrap_or_else(status_of));
         });
     });
+}
+
+/// Those of `changes` to the shortcuts that no change made here since the round `read` them replaces, by command.
+fn shortcuts_due(round: &mut Round, changes: Vec<Change>, read: &Map<String, Value>) -> Vec<Change> {
+    if changes.is_empty() {
+        return changes;
+    }
+    let now = Local::read(&Settings::load_user(), &ide_keymap::Keymap::user_path());
+    // A file that cannot be read now fails as a whole when the changes are made in it, which says why.
+    let due = match now.shortcuts {
+        Some(_) => changes,
+        None => still_due(round, changes, read, &now.values),
+    };
+    let command = |name: String| name.strip_prefix(SHORTCUT).map(str::to_owned).unwrap_or(name);
+    due.into_iter().map(|(name, value)| (command(name), value)).collect()
 }
 
 fn status_of(why: SyncError) -> SyncStatus {

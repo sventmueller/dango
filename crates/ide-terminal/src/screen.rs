@@ -62,6 +62,18 @@ impl Own {
         }
     }
 
+    /// Takes a new size; the selection and the search's matches go with the old one, as the rows wrap anew.
+    pub(crate) fn resize(&mut self, size: ide_vt::Size) {
+        let dimensions = |terminal: &Terminal| (terminal.grid().columns(), terminal.grid().lines());
+        let before = dimensions(&self.terminal);
+        self.terminal.resize(size);
+        self.resizes += 1;
+        if dimensions(&self.terminal) != before {
+            self.selection = None;
+            self.find.forget_matches();
+        }
+    }
+
     fn colour(&self, palette: &Palette, index: usize) -> Rgb {
         if let Some(Some((r, g, b))) = self.terminal.color_changes().get(index) {
             return Rgb::new(*r, *g, *b);

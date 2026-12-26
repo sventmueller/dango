@@ -15,6 +15,7 @@ pub fn snapshot(cx: &State, mac: &str, prefix: &str) -> Snapshot {
         mac: mac.to_owned(),
         app: ide_core::identity::identity().name.clone(),
         sealed: true,
+        watch: true,
         types: true,
         can: vec![ide_companion::CAN_OPEN_WITH_IMAGES.to_owned()],
         ..Snapshot::default()
@@ -152,6 +153,13 @@ mod tests {
     use ide_thread::{EntryKind, Lane, PermissionRequest, RequestState, Thread, ThreadId, Update};
 
     use super::*;
+
+    #[test]
+    fn the_snapshot_says_that_this_mac_takes_watch() {
+        let stage = crate::testing::stage(Vec::new());
+        let (cx, _fake) = stage.linked("mac");
+        assert!(snapshot(&cx, "Mac", "mac").watch);
+    }
 
     #[test]
     fn the_step_of_an_agent_and_a_terminal_command_are_masked() {

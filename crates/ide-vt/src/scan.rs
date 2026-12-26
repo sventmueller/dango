@@ -47,7 +47,8 @@ pub enum Mark {
     Prompt,
     /// The prompt ended and the user's input begins (OSC 133 B).
     Input,
-    /// The shell started a command line (OSC 133 C), with its text where the integration sent it as `cmdline_url`.
+    /// The shell started a command line (OSC 133 C), with its text where the integration sent it as `cmdline_url` and
+    /// it is not too long to be read whole.
     CommandStarted { command: Option<String> },
     /// The command line ended (OSC 133 D), with its exit code when the shell reported one.
     CommandFinished { exit_code: Option<i32> },
@@ -104,6 +105,8 @@ impl WorkingDirectory {
 pub struct Scanner {
     state: State,
     osc: Vec<u8>,
+    /// The OSC string is longer than what is kept of it.
+    osc_cut: bool,
     line: Vec<u8>,
     line_cut: bool,
     /// Line ends to let pass before whole lines are looked for again, and how many it was the last time.
@@ -130,6 +133,7 @@ impl Scanner {
         Scanner {
             state: State::Ground,
             osc: Vec::new(),
+            osc_cut: false,
             line: Vec::new(),
             line_cut: false,
             wait: 0,
@@ -294,6 +298,7 @@ impl Scanner {
             (State::Escape, b'[') => State::Csi,
             (State::Escape, b']') => {
                 self.osc.clear();
+                self.osc_cut = false;
                 State::Osc
             }
             (State::Escape, b'P' | b'X' | b'^' | b'_') => State::Ignore,
@@ -309,6 +314,8 @@ impl Scanner {
             (State::Osc, _) => {
                 if self.osc.len() < OSC_LIMIT {
                     self.osc.push(byte);
+                } else {
+                    self.osc_cut = true;
                 }
                 State::Osc
             }
@@ -397,6 +404,7 @@ impl Scanner {
                 self.command_running = true;
                 let command = mark
                     .get(1..)
+                    .filter(|_| !self.osc_cut)
                     .and_then(|rest| rest.strip_prefix(b";"))
                     .and_then(|rest| {
                         rest.split(|&b| b == b';')
@@ -650,6 +658,27 @@ mod tests {
             [Mark::CommandStarted {
                 command: Some("git log -1".into())
             }]
+        );
+    }
+
+    #[test]
+    fn a_long_command_is_reported_whole_or_not_at_all() {
+        let start = "\x1b]133;C;cmdline_url=";
+        let longest = "a".repeat(OSC_LIMIT - (start.len() - 2));
+        assert_eq!(
+            events(&[format!("{start}{longest}\x07").as_bytes()]),
+            [Mark::CommandStarted {
+                command: Some(longest.clone())
+            }]
+        );
+        assert_eq!(
+            events(&[format!("{start}{longest}a\x07{start}ls\x07").as_bytes()]),
+            [
+                Mark::CommandStarted { command: None },
+                Mark::CommandStarted {
+                    command: Some("ls".into())
+                }
+            ]
         );
     }
 

@@ -20,6 +20,8 @@ pub(crate) enum Presence {
 pub(crate) struct Watching {
     /// The sessions shown, the one shown last first.
     shown: Vec<String>,
+    /// The sessions read without their screen, once per read under way.
+    asked: Vec<String>,
     /// The sessions the last `Watch` named.
     sent: Vec<String>,
     /// When the presence record was last written, in milliseconds since 1970.
@@ -35,9 +37,29 @@ impl Watching {
         }
     }
 
-    /// The sessions to watch: those shown last, at most [`WATCH_MOST`].
+    /// Notes that something reads the thread of session `session` without its screen, or has read it when not `on`.
+    pub(crate) fn asked(&mut self, session: &str, on: bool) {
+        if on {
+            self.asked.push(session.to_owned());
+        } else if let Some(at) = self.asked.iter().position(|asked| asked == session) {
+            self.asked.remove(at);
+        }
+    }
+
+    /// Whether the last `Watch` named session `session`.
+    pub(crate) fn watches(&self, session: &str) -> bool {
+        self.sent.iter().any(|sent| sent == session)
+    }
+
+    /// The sessions to watch: those read now and those shown last, at most [`WATCH_MOST`].
     pub(crate) fn sessions(&self) -> Vec<String> {
-        self.shown.iter().take(WATCH_MOST).cloned().collect()
+        let mut sessions: Vec<String> = Vec::new();
+        for session in self.asked.iter().chain(&self.shown) {
+            if sessions.len() < WATCH_MOST && !sessions.contains(session) {
+                sessions.push(session.clone());
+            }
+        }
+        sessions
     }
 
     /// The app came to the front, where the next tick writes the presence at once.
@@ -92,6 +114,24 @@ mod tests {
         assert_eq!(watching.sessions(), ["a", "c"]);
         watching.shown("a", false);
         assert_eq!(watching.sessions(), ["c", "b"]);
+    }
+
+    #[test]
+    fn a_thread_read_without_its_screen_is_watched_until_the_read_ended() {
+        let mut watching = Watching::default();
+        watching.shown("a", true);
+        watching.shown("b", true);
+        watching.asked("c", true);
+        watching.asked("b", true);
+        assert_eq!(watching.changed(0.0, true), watch(&["c", "b"]));
+        assert!(watching.watches("c") && !watching.watches("a"));
+        watching.asked("c", false);
+        watching.asked("b", false);
+        assert_eq!(
+            watching.changed(1.0, true),
+            watch(&["b", "a"]),
+            "its screen still shows"
+        );
     }
 
     #[test]

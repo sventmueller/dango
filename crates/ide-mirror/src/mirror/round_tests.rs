@@ -337,19 +337,20 @@ fn a_yes_to_running_programs_does_not_reach_the_server_that_took_the_old_ones_pl
 }
 
 #[test]
-fn gits_index_lock_holds_the_round_back() {
+fn gits_index_lock_holds_the_round_back_and_is_told() {
     let bench = Bench::new("mirror-lock");
     bench.write("a.rs", "a\n");
     bench.write(".git/index.lock", "");
     let reports = bench.sync(Trigger::Connected);
-    assert!(
-        reports.iter().all(|report| matches!(report, Report::RunsThere(_))),
-        "{reports:?}"
-    );
+    let locked = Report::Held(Hold::Locked);
+    assert_eq!(reports.last(), Some(&locked), "{reports:?}");
     assert!(bench.copy("a.rs").is_none());
+    assert!(bench.sync(Trigger::Focus).is_empty(), "it is told once");
     std::fs::remove_file(bench.server.join(".git/index.lock")).unwrap();
     bench.sync(Trigger::Git);
     assert!(bench.copy("a.rs").is_some());
+    bench.write(".git/index.lock", "");
+    assert_eq!(bench.sync(Trigger::Focus), [locked], "another lock is news");
 }
 
 #[test]
@@ -651,4 +652,40 @@ fn a_link_that_leads_out_is_fetched_once_until_it_changes_and_takes_the_file_bef
         Some("t\n"),
         "a changed link is looked at again"
     );
+}
+
+#[test]
+fn a_copy_that_broke_off_after_its_first_archive_still_deletes_what_goes_there() {
+    let bench = Bench::new("mirror-broken-off");
+    for n in 0..=super::BATCH_FILES {
+        bench.write(&format!("f/{n:05}.txt"), "x");
+    }
+    let bin = bench._dir.join("bin");
+    let packed = counting_archives(&bench, &bin);
+    let tar = std::fs::read_to_string(bin.join("tar")).unwrap();
+    let manifest = bench.root.with_file_name("copy.json");
+    let kept = bench._dir.join("then.json");
+    let keep = format!(
+        "#!/bin/sh\n[ $(wc -l <'{}') -eq 1 ]&&cp '{}' '{}'",
+        packed.display(),
+        manifest.display(),
+        kept.display()
+    );
+    ide_core::testing::script(&bin, "tar", &tar.replacen("#!/bin/sh", &keep, 1));
+    bench.sync(Trigger::Connected);
+    bench.mirror.close();
+
+    std::fs::copy(&kept, &manifest).unwrap();
+    std::fs::remove_file(bench.server.join("f/00000.txt")).unwrap();
+    assert!(bench.copy("f/00000.txt").is_some());
+    let next = Mirror::new(
+        bench.root.clone(),
+        bench.server.to_string_lossy().into_owned(),
+        bench.local.clone(),
+        |_| {},
+    );
+    next.sync_now(Trigger::Connected);
+    next.close();
+    assert!(bench.copy("f/00000.txt").is_none(), "nothing there has it any more");
+    assert_eq!(next.len(), super::BATCH_FILES);
 }

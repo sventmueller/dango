@@ -225,3 +225,26 @@ fn the_mode_change_goes_back_with_the_last_hunk_and_returns_with_its_undo() {
     checkpoints.undo_rejection(&second).unwrap();
     assert_eq!(checkpoints.diff(&checkpoint).unwrap(), diffs);
 }
+
+#[test]
+fn a_file_that_was_ignored_before_the_turn_is_no_file_the_turn_added() {
+    let scratch = Scratch::new("turn-unignored");
+    let repository = scratch.repository("r", &[(".gitignore", ".env\n")]);
+    let root = repository.root();
+    write(root, ".env", "the user's secret\n");
+    let checkpoints = Checkpoints::for_repository(&repository);
+    let checkpoint = checkpoints.create(&thread(), "prompt", &[]).unwrap().checkpoint;
+    write(root, ".gitignore", "target\n");
+    let checkpoint = checkpoints.finish(&checkpoint).unwrap();
+    let diffs = checkpoints.turn_diff(&checkpoint).unwrap();
+    let env = file(&diffs, ".env");
+    assert_eq!(
+        checkpoints.rejectable(&checkpoint, std::slice::from_ref(env)).unwrap(),
+        [[false]]
+    );
+    assert!(matches!(
+        checkpoints.reject(&checkpoint, env, &[0]),
+        Err(Error::PatchDoesNotApply { .. })
+    ));
+    assert_eq!(read(root, ".env"), "the user's secret\n");
+}

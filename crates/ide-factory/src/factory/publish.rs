@@ -30,7 +30,7 @@ impl Factory {
             }
             let partial = !rejected.is_empty();
             self.ledger.emit(cx, id, Event::Accepted { fingerprint, rejected });
-            self.ledger.emit(cx, id, Event::BranchKept);
+            self.ledger.emit(cx, id, Event::BranchKept { dropped: false });
             self.ledger.emit(cx, id, Event::PublishRequested { texts });
             self.accepted_on(cx, id, partial);
             return;

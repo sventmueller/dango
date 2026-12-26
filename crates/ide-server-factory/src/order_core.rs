@@ -306,14 +306,8 @@ pub fn act(cx: &dyn Host, root: &Path, id: &OrderId, act: &OrderAct) -> Result<(
     let command = leitstand
         .with_order(root, id, |o| command_of(o, act, leitstand.gates(root)))
         .ok_or_else(|| Explained(gone()))??;
-    let before = leitstand.refusals(root);
     leitstand.command(cx, root, command);
-    let after = leitstand.refusals(root);
-    // The Leitstand keeps the last refusals until a command is refused again, so only new ones count.
-    if after == before {
-        return Ok(());
-    }
-    let refused: Vec<String> = after.iter().map(words::refusal).collect();
+    let refused: Vec<String> = leitstand.refusals(root).iter().map(words::refusal).collect();
     if refused.is_empty() {
         Ok(())
     } else {

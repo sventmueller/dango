@@ -192,6 +192,8 @@ impl Factory {
             return;
         }
         let partial = !rejected.is_empty();
+        // Logs of earlier builds keep the choice of an acceptance that failed.
+        self.ledger.drop_kept_branch(cx, id);
         self.ledger.emit(cx, id, Event::Accepted { fingerprint, rejected });
         self.accepted_on(cx, id, partial);
     }
@@ -215,7 +217,7 @@ impl Factory {
         }
         let partial = !rejected.is_empty();
         self.ledger.emit(cx, id, Event::Accepted { fingerprint, rejected });
-        self.ledger.emit(cx, id, Event::BranchKept);
+        self.ledger.emit(cx, id, Event::BranchKept { dropped: false });
         self.accepted_on(cx, id, partial);
     }
 
@@ -438,11 +440,15 @@ impl Factory {
                 super::day::continue_without_day(self, cx, id);
             }
             Condition::Failed(_) => {
+                if station == Station::Acceptance {
+                    self.ledger.drop_kept_branch(cx, id);
+                }
                 self.ledger.run(cx, id);
                 self.ledger.enter(cx, id, station);
                 self.advance(cx, id);
             }
             Condition::Waiting(reason) => self.continue_wait(cx, id, reason),
+            Condition::Aborted if order.cleanup_due() => self.cleanup_next(cx, id, false),
             _ => cx.refuse(Some(id), Refused::NotNow),
         }
     }
@@ -527,6 +533,9 @@ impl Factory {
 
     fn answered_by_user(&mut self, cx: &mut Cx, id: &OrderId, request: crate::ids::RequestId) {
         self.ledger.emit(cx, id, Event::Answered { request });
+        if self.ledger.asks_next(cx, id) {
+            return;
+        }
         self.ledger.run(cx, id);
         let prompt = self
             .ledger
@@ -615,6 +624,13 @@ impl Ledger {
         ok
     }
 
+    /// Voids the choice of keeping or publishing the branch that was made with a partial acceptance that failed.
+    fn drop_kept_branch(&mut self, cx: &mut Cx, id: &OrderId) {
+        if self.orders.get(id).is_some_and(|o| o.work().branch_kept()) {
+            self.emit(cx, id, Event::BranchKept { dropped: true });
+        }
+    }
+
     /// Whether G2 may be given now for the evidence of `fingerprint`; refuses it if not.
     pub(super) fn acceptable(&self, cx: &mut Cx, id: &OrderId, fingerprint: &str) -> bool {
         if !self.fitting(cx, id, |o| *o.condition() == Condition::Waiting(WaitReason::Acceptance)) {
@@ -646,7 +662,7 @@ impl Ledger {
         let deletable = self
             .orders
             .get(id)
-            .is_some_and(|o| o.finished() && o.phase() == Phase::Idle && o.work().worktree().is_none())
+            .is_some_and(|o| o.finished() && o.phase() == Phase::Idle && !o.work().left_behind())
             && !self.unlogged.contains_key(id);
         if !deletable {
             cx.refuse(Some(id), Refused::NotNow);

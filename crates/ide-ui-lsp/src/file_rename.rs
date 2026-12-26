@@ -22,6 +22,7 @@ use ide_ui_common::util::{main_after, main_soon};
 use objc2::MainThreadMarker;
 use splat_i18n::tf;
 
+use crate::held::commands::Asked;
 use crate::held::joint::Joint;
 use crate::held::servers::State;
 use crate::servers::workspace;
@@ -42,6 +43,8 @@ struct Pending {
     renamed: Vec<Renamed>,
     rename: Rename,
     done: Done,
+    /// The open editors as the servers were asked.
+    asked: Asked,
     /// Each asked server's label and its edit, once it answered with one.
     edits: Vec<(String, WorkspaceEdit)>,
     waiting: usize,
@@ -87,6 +90,7 @@ fn rename_with_edits(state: &Rc<LspState>, root: &Path, renamed: Vec<Renamed>, r
         renamed: renamed.clone(),
         rename,
         done,
+        asked: Asked::now(),
         edits: Vec::new(),
         waiting: asked.len(),
         tickets: Vec::new(),
@@ -166,6 +170,7 @@ fn go_on(shared: &Shared) {
         renamed,
         rename,
         done,
+        asked,
         edits,
         ..
     } = pending;
@@ -193,17 +198,17 @@ fn go_on(shared: &Shared) {
     // Taking applied edits back can fail, so the rename must be able to follow them before they run.
     let list = renamed.clone();
     when_movable(&list, done, move |done| {
-        edit_then_rename(&state, &root, renamed, &merged, rename, done)
+        edit_then_rename(&state, &root, renamed, (&merged, asked), rename, done)
     });
 }
 
-/// Applies `merged`, the servers' edits for `renamed`, then renames with `rename`; when the rename fails, the edits go
+/// Applies `merged`, the servers' edits for `renamed` with the editors as they were `asked`, then renames with `rename`; when the rename fails, the edits go
 /// back, and the error names the files they changed only if that did not work.
 fn edit_then_rename(
     state: &Rc<LspState>,
     root: &Path,
     renamed: Vec<Renamed>,
-    merged: &WorkspaceEdit,
+    (merged, asked): (&WorkspaceEdit, Asked),
     rename: Rename,
     done: Done,
 ) {
@@ -212,7 +217,7 @@ fn edit_then_rename(
     };
     let edited = changed_files(merged, root);
     let after = MainThreadBound::new((state.clone(), root.to_path_buf(), renamed, rename, done), mtm);
-    crate::edits::apply_kept(state, root, merged, true, move |applied, joint| {
+    crate::edits::apply_kept(state, root, merged, true, Some(asked), move |applied, joint| {
         let Some(mtm) = ide_core::main_thread::marker() else {
             return;
         };

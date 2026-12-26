@@ -92,12 +92,27 @@ impl Client {
     /// Every page of a list from `url` on, up to `MAX_PAGES`, each read by `read`. A `Link` to a page off the API's
     /// scheme, host and port is not followed, since the token goes along; GitLab's page number takes its place.
     pub(crate) fn pages<T>(&self, url: &str, what: &str, read: impl Fn(&Response) -> Result<Vec<T>>) -> Result<Vec<T>> {
+        self.pages_until(usize::MAX, url, what, read)
+    }
+
+    /// The pages of [`Client::pages`] until there are `enough` items, which are at most as many.
+    pub(crate) fn pages_until<T>(
+        &self,
+        enough: usize,
+        url: &str,
+        what: &str,
+        read: impl Fn(&Response) -> Result<Vec<T>>,
+    ) -> Result<Vec<T>> {
         let mut items = Vec::new();
         let mut next = Some(url.to_string());
         for _ in 0..MAX_PAGES {
             let Some(url) = next.take() else { break };
             let response = self.get(&url, what)?;
             items.extend(read(&response)?);
+            if items.len() >= enough {
+                items.truncate(enough);
+                break;
+            }
             next = http::next_page(&response)
                 .filter(|page| same_origin(page, &self.forge.api))
                 .or_else(|| http::next_numbered_page(&url, &response));

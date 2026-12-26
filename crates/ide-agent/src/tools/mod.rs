@@ -263,6 +263,7 @@ pub(crate) fn card(name: &str, input: &Value, workspace: &Workspace) -> (ToolKin
             ToolView::Edit {
                 path: shown.clone(),
                 edits: replace::listed(input)
+                    .unwrap_or_default()
                     .into_iter()
                     .map(|edit| ide_thread::TextEdit {
                         old: edit.old,

@@ -52,18 +52,15 @@ pub(crate) fn menu(keys: &[RowKey], ordered: bool) -> Vec<(&'static str, Option<
 
 /// What the row of `state` says, in one line.
 fn summary(state: &TreeState) -> String {
+    // Zeros would say there is nothing to take over.
+    let count = |n: usize| if state.known { n.to_string() } else { "?".to_string() };
     let files = match state.changed.len() {
-        1 => t("1 Datei geändert").to_string(),
-        n => tf("{} Dateien geändert", &[&n.to_string()]),
+        1 if state.known => t("1 Datei geändert").to_string(),
+        n => tf("{} Dateien geändert", &[&count(n)]),
     };
     tf(
         "↑{} ↓{} · {} · {}",
-        &[
-            &state.ahead.to_string(),
-            &state.behind.to_string(),
-            &files,
-            &state.tree.branch,
-        ],
+        &[&count(state.ahead), &count(state.behind), &files, &state.tree.branch],
     )
 }
 
@@ -252,7 +249,7 @@ impl GitPanel {
                 self.mtm(),
             )
         };
-        let merged = state.ahead == 0 && state.changed.is_empty();
+        let merged = state.known && state.ahead == 0 && state.changed.is_empty();
         branch.setState(if merged {
             NSControlStateValueOn
         } else {

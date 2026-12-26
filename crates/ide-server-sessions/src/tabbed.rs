@@ -68,10 +68,16 @@ pub(super) fn start(
                             let key = format!("start-{}", ide_thread::ThreadId::new());
                             started(client, launch, Ask::Start(entry.id), (key, feed), done)
                         }
-                        Err(error) => {
-                            done(((Start::from(way::unreached(&error)), None), None));
-                            Step::Done
-                        }
+                        Err(error) => match there {
+                            // The conversation runs there, so the app must not start it a second time (E428).
+                            Some(there) => super::starts::opened_there(client, there, feed, move |started| {
+                                done((started, None));
+                            }),
+                            None => {
+                                done(((Start::from(way::unreached(&error)), None), None));
+                                Step::Done
+                            }
+                        },
                     }
                 });
             }

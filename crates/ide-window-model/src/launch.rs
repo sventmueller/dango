@@ -60,7 +60,7 @@ pub struct Returning<F> {
 /// A group whose workspace that shows is back.
 struct Group<F> {
     front: F,
-    /// The name of `front`, which a group of one does not keep.
+    /// The name of `front`.
     name: Option<String>,
     /// The places among the windows of the workspaces of the group that are back.
     placed: Vec<usize>,

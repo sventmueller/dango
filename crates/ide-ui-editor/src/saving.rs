@@ -71,6 +71,28 @@ pub(crate) fn once_over(view: &EditorTextView, then: Then) {
     view.ivars().file.writes.borrow_mut().listen(then);
 }
 
+/// Has the saves of `view` wait until `let_go`, once no write of it runs, and tells `then`,
+/// unless that says that nobody waits for it any more.
+#[cfg(feature = "lsp")]
+pub(crate) fn hold(view: &EditorTextView, then: Box<dyn FnOnce() -> bool>) {
+    let held = view.ivars().file.writes.borrow_mut().hold();
+    if held {
+        if !then() {
+            let_go(view);
+        }
+    } else {
+        once_over(view, Box::new(move |view, _| hold(view, then)));
+    }
+}
+
+/// The saves of `view` that `hold` made wait begin.
+pub(crate) fn let_go(view: &EditorTextView) {
+    let held = view.ivars().file.writes.borrow_mut().let_go();
+    if held {
+        ended(view, Outcome::Cancelled);
+    }
+}
+
 /// The editor `view` closes: whoever still waits for a save of it hears that it was aborted.
 pub(crate) fn closed(view: &EditorTextView) {
     let thens = view.ivars().file.writes.borrow_mut().close();

@@ -80,6 +80,8 @@ pub(crate) struct Writes<C> {
     pub(crate) after: Vec<C>,
     /// The saves that start once no write runs.
     pub(crate) waiting: Vec<Waiting<C>>,
+    /// The next write waits for `let_go`, as while the document's file moves.
+    pub(crate) held: bool,
 }
 
 impl<C> Default for Writes<C> {
@@ -91,6 +93,7 @@ impl<C> Default for Writes<C> {
             claim: Claim::default(),
             after: Vec::new(),
             waiting: Vec::new(),
+            held: false,
         }
     }
 }
@@ -101,8 +104,20 @@ impl<C> Writes<C> {
         self.writing
     }
 
+    /// Whether a save has to wait: for the write that runs or until the writes are let go.
     pub(crate) fn is_writing(&self) -> bool {
-        self.writing != Writing::Idle
+        self.writing != Writing::Idle || self.held
+    }
+
+    /// Has the next write wait for `let_go`; false, and nothing held, while a write runs or something else holds them.
+    #[cfg(any(test, feature = "lsp"))]
+    pub(crate) fn hold(&mut self) -> bool {
+        !self.is_writing() && !std::mem::replace(&mut self.held, true)
+    }
+
+    /// The writes no longer wait; whether they did.
+    pub(crate) fn let_go(&mut self) -> bool {
+        std::mem::take(&mut self.held)
     }
 
     /// Whether the write `id` is the one that runs.
@@ -179,6 +194,7 @@ impl<C> Writes<C> {
     pub(crate) fn close(&mut self) -> Vec<C> {
         self.withdraw();
         self.writing = Writing::Idle;
+        self.held = false;
         let mut all = std::mem::take(&mut self.after);
         all.extend(
             std::mem::take(&mut self.waiting)
@@ -299,6 +315,28 @@ mod tests {
                 assert!(writes.claim.take(), "the next one is made");
             }
         }
+    }
+
+    #[test]
+    fn a_held_document_keeps_its_saves_until_it_is_let_go() {
+        let heard: Heard = Rc::default();
+        let mut writes = Writes::<Then>::default();
+        let id = writes.start(Manner::Asked);
+        assert!(!writes.hold(), "the write that runs ends first");
+        assert_eq!(writes.finish(id), Some(false));
+        assert!(writes.hold() && !writes.hold());
+        assert!(writes.is_writing() && !writes.again() && !writes.is_unasked());
+        writes.wait(Waiting {
+            target: None,
+            then: caller(&heard, "meanwhile"),
+        });
+        assert!(writes.release().1.is_empty(), "nothing begins while held");
+        assert!(writes.let_go() && !writes.let_go());
+        assert_eq!(writes.release().1.len(), 1);
+        assert!(!writes.is_writing());
+        assert!(writes.hold());
+        writes.close();
+        assert!(!writes.is_writing());
     }
 
     #[test]

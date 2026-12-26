@@ -577,3 +577,27 @@ fn a_tab_of_a_trusted_workspace_starts_nothing_in_an_untrusted_one() {
             .is_some()
     );
 }
+
+#[test]
+fn a_registered_terminal_the_server_no_longer_holds_is_not_kept_as_running() {
+    let dir = ide_core::testing::Scratch::new("serve-register-gone");
+    let hub = Hub::new("9.9.9", |_| {});
+    let workspace = hub.tabs().list_for_test(dir.path(), true);
+    let gone = 7;
+    assert!(!hub.terminals().holds(gone));
+    let known = ide_wire::KnownTab {
+        workspace,
+        kind: ide_wire::TabKind::Terminal,
+        title: "zsh".into(),
+        agent: None,
+        conversation: None,
+        session: None,
+        terminal: Some(gone),
+        launch: None,
+        opened_once: None,
+    };
+    let entry = tab_of(answer(hub.work(), TabCall::Register(known.clone()), &local()));
+    assert!(!entry.runs(), "terminal {gone} belongs to an earlier run of the server");
+    let again = tab_of(answer(hub.work(), TabCall::Register(known), &local()));
+    assert_eq!(again, entry, "asked again after a lost answer it is the same tab");
+}

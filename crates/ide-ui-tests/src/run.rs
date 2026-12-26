@@ -5,8 +5,8 @@
 use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, Weak};
+use std::time::{Duration, Instant};
 
 use ide_core::LockIgnoringPoison;
 use ide_process::{Ending, Kind, ProcessId, Supervisor};
@@ -16,12 +16,17 @@ pub(crate) use there::{Fetch, There, start_there};
 
 mod there;
 
+/// How long an ended run waits for the rest of its output, which a process it left behind can hold open for good.
+const REST_OF_OUTPUT: Duration = Duration::from_secs(2);
+
 /// A started run: its process and what it printed so far.
 pub(crate) struct Running {
     /// The panel's name for the run.
     pub(crate) key: u64,
     pub(crate) id: ProcessId,
     pub(crate) output: Arc<Mutex<String>>,
+    /// Held by the threads that read what the run prints, and gone once they have all of it.
+    pub(crate) readers: Weak<()>,
     pub(crate) results: Option<PathBuf>,
     /// It lists tests rather than running them.
     pub(crate) listing: bool,
@@ -43,6 +48,8 @@ pub(crate) struct Running {
 pub(crate) struct Progress {
     reading: Option<Reading>,
     read: usize,
+    /// How and when the process was first seen to have ended, while the rest of its output is awaited.
+    ended: Option<(Ending, Instant)>,
 }
 
 /// What a poll takes to the worker for one run.
@@ -53,6 +60,7 @@ pub(crate) struct Look {
     root: PathBuf,
     listing: bool,
     output: Arc<Mutex<String>>,
+    readers: Weak<()>,
     results: Option<PathBuf>,
     progress: Progress,
 }
@@ -103,6 +111,8 @@ pub(crate) fn start(
         .stderr(Stdio::piped());
     let mut spawned = Supervisor::global().spawn(process, Kind::Test, label)?;
     let output = Arc::new(Mutex::new(String::new()));
+    let reader = Arc::new(());
+    let readers = Arc::downgrade(&reader);
     for pipe in [
         spawned.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
         spawned.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
@@ -110,14 +120,18 @@ pub(crate) fn start(
     .into_iter()
     .flatten()
     {
-        let output = output.clone();
-        ide_ui_common::util::spawn("test-output", move || gather(pipe, &output))
-            .map_err(|why| std::io::Error::other(why.0))?;
+        let (output, reader) = (output.clone(), reader.clone());
+        ide_ui_common::util::spawn("test-output", move || {
+            gather(pipe, &output);
+            drop(reader);
+        })
+        .map_err(|why| std::io::Error::other(why.0))?;
     }
     Ok(Running {
         key,
         id: spawned.id,
         output,
+        readers,
         results: command.results.clone(),
         listing,
         progress: Some(Progress::default()),
@@ -129,15 +143,29 @@ pub(crate) fn start(
 }
 
 fn gather(mut pipe: Box<dyn Read + Send>, output: &Mutex<String>) {
+    let show = |bytes: &[u8]| output.lock_ignoring_poison().push_str(&String::from_utf8_lossy(bytes));
     let mut buffer = [0u8; 8192];
+    let mut bytes = Vec::new();
     while let Ok(n) = pipe.read(&mut buffer) {
         if n == 0 {
             break;
         }
-        output
-            .lock_ignoring_poison()
-            .push_str(&String::from_utf8_lossy(&buffer[..n]));
+        bytes.extend_from_slice(&buffer[..n]);
+        let rest = bytes.split_off(whole_characters(&bytes));
+        show(&bytes);
+        bytes = rest;
     }
+    show(&bytes);
+}
+
+/// How much of `bytes` comes before a character whose end is still to be read.
+fn whole_characters(bytes: &[u8]) -> usize {
+    let tail = bytes.len().saturating_sub(3);
+    let start = bytes[tail..].iter().rposition(|byte| byte & 0xC0 != 0x80);
+    start
+        .map(|at| tail + at)
+        .filter(|at| std::str::from_utf8(&bytes[*at..]).is_err_and(|error| error.error_len().is_none()))
+        .unwrap_or(bytes.len())
 }
 
 /// `program` as found on the login shell's PATH, or as it is where it is a path or not found.
@@ -158,6 +186,7 @@ impl Running {
             root: root.to_path_buf(),
             listing: self.listing,
             output: self.output.clone(),
+            readers: self.readers.clone(),
             results: self.results.clone(),
             progress: self.progress.take()?,
         })
@@ -173,10 +202,11 @@ pub(crate) fn look(look: Look) -> Polled {
         root,
         listing,
         output,
+        readers,
         results,
         mut progress,
     } = look;
-    let ending = Supervisor::global().wait(id, Duration::ZERO);
+    let ending = ended(id, &readers, &mut progress);
     let done = ending.is_some();
     let mut polled = Polled {
         key,
@@ -228,6 +258,16 @@ pub(crate) fn look(look: Look) -> Polled {
     polled
 }
 
+/// How the run `id` ended, once its `readers` have all it printed too or [`REST_OF_OUTPUT`] is over.
+fn ended(id: ProcessId, readers: &Weak<()>, progress: &mut Progress) -> Option<Ending> {
+    let (ending, since) = match progress.ended {
+        Some(seen) => seen,
+        None => (Supervisor::global().wait(id, Duration::ZERO)?, Instant::now()),
+    };
+    progress.ended = Some((ending, since));
+    (readers.strong_count() == 0 || since.elapsed() >= REST_OF_OUTPUT).then_some(ending)
+}
+
 /// Why the results of a run that ended with `ending` are missing. While it runs its file may still come, and a tool
 /// that failed says itself why it wrote none.
 fn unread(ending: Option<Ending>, error: &std::io::Error) -> Option<String> {
@@ -250,7 +290,10 @@ fn from_file(file: &Path, progress: &mut Progress, done: bool, restarted: &mut b
     let mut opened = std::fs::File::open(file)?;
     let length = opened.metadata().map_or(0, |m| m.len());
     if length < progress.read as u64 {
-        *progress = Progress::default();
+        *progress = Progress {
+            ended: progress.ended,
+            ..Progress::default()
+        };
         *restarted = true;
     }
     let mut bytes = Vec::new();
@@ -278,8 +321,6 @@ pub(crate) fn stop(process: ProcessId) {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
-
     use super::*;
 
     const ENV: [(&str, &str); 1] = [("PATH", "/usr/bin:/bin")];
@@ -403,6 +444,46 @@ sleep 30 & wait"#;
             !last(&outcomes(&endless, after), "tests::slow").contains("Failed"),
             "but that is no outcome of the test"
         );
+    }
+
+    #[test]
+    fn an_ended_run_waits_for_the_rest_of_its_output_within_a_limit() {
+        let reader = Arc::new(());
+        let readers = Arc::downgrade(&reader);
+        let seen = |since| Progress {
+            ended: Some((Ending::Code(0), since)),
+            ..Progress::default()
+        };
+        let now = Instant::now();
+        let id = ProcessId(u64::MAX);
+        assert_eq!(ended(id, &readers, &mut seen(now)), None, "a reader is not done");
+        let long_ago = now.checked_sub(REST_OF_OUTPUT).unwrap();
+        assert_eq!(
+            ended(id, &readers, &mut seen(long_ago)),
+            Some(Ending::Code(0)),
+            "a process left behind may hold the output open for good"
+        );
+        drop(reader);
+        assert_eq!(ended(id, &readers, &mut seen(now)), Some(Ending::Code(0)));
+    }
+
+    #[test]
+    fn a_character_across_two_reads_stays_whole() {
+        for text in [
+            format!("{}ä\n", "a".repeat(8191)),
+            format!("{}🎉", "a".repeat(8189)),
+            "end".into(),
+        ] {
+            let output = Mutex::new(String::new());
+            gather(Box::new(std::io::Cursor::new(text.clone().into_bytes())), &output);
+            assert_eq!(*output.lock().unwrap(), text);
+        }
+        assert_eq!(
+            whole_characters(b"a\xff"),
+            2,
+            "a byte no character has is not waited for"
+        );
+        assert_eq!(whole_characters(b"a\xc3"), 1);
     }
 
     #[test]

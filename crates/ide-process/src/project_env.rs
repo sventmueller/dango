@@ -142,7 +142,8 @@ impl Resolver<'_> {
         let mut overlay = Overlay::default();
         let mut problems = Vec::new();
         for tool in tools_of(folder) {
-            match self.run(tool, folder) {
+            // mise prints a whole PATH made from the one it got, so it has to get direnv's.
+            match self.run(tool, folder, &overlay.apply(self.env)) {
                 Ok(found) => overlay.extend(found),
                 Err(problem) => problems.push(problem),
             }
@@ -150,7 +151,7 @@ impl Resolver<'_> {
         (overlay, problems)
     }
 
-    fn run(&self, tool: Tool, folder: &Path) -> Result<Overlay, Problem> {
+    fn run(&self, tool: Tool, folder: &Path, env: &[(String, String)]) -> Result<Overlay, Problem> {
         // Nothing in the project folder runs as one of the tools (E16).
         let program =
             tool::which_outside(tool.program(), tool::var(self.env, "PATH"), folder).ok_or(Problem::Missing(tool))?;
@@ -159,7 +160,7 @@ impl Resolver<'_> {
             .args(tool.args())
             .current_dir(folder)
             .env_clear()
-            .envs(self.env.iter().map(|(k, v)| (k, v)));
+            .envs(env.iter().map(|(k, v)| (k, v)));
         let run = Run {
             supervisor: self.supervisor,
             limits: Limits {

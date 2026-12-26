@@ -7,6 +7,7 @@ use ide_process::{Kind, Supervisor};
 use serde_json::{Value, json};
 
 use crate::encoding::Encoding;
+use crate::error::Error;
 use crate::rpc::{Connection, Handler, Responder};
 
 /// How long the TypeScript compiler may take to answer `initialize` when probed.
@@ -26,8 +27,9 @@ impl Handler for Quiet {
 }
 
 /// Starts `program --lsp --stdio` and asks `initialize`; true if it answers with capabilities. TypeScript 6 and
-/// older answer `--lsp` with an unknown-option error and end.
-pub(super) fn probe(supervisor: &Supervisor, env: &[(String, String)], program: &Path, root: &Path) -> bool {
+/// older answer `--lsp` with an unknown-option error and end. `None` when it did not start or answer in time, which
+/// says nothing about it.
+pub(super) fn probe(supervisor: &Supervisor, env: &[(String, String)], program: &Path, root: &Path) -> Option<bool> {
     let mut command = std::process::Command::new(program);
     command
         .args(["--lsp", "--stdio"])
@@ -41,17 +43,17 @@ pub(super) fn probe(supervisor: &Supervisor, env: &[(String, String)], program: 
         Ok(spawned) => spawned,
         Err(error) => {
             ide_core::diag::report("asking the project's TypeScript for its server", error);
-            return false;
+            return None;
         }
     };
     let grace = Duration::from_millis(500);
     let (Some(stdin), Some(stdout)) = (spawned.stdin, spawned.stdout) else {
         supervisor.stop(spawned.id, grace);
-        return false;
+        return None;
     };
     let Ok(connection) = Connection::start(stdout, stdin, std::sync::Arc::new(Quiet), "probe") else {
         supervisor.stop(spawned.id, grace);
-        return false;
+        return None;
     };
     let params = json!({
         "processId": std::process::id(),
@@ -59,8 +61,12 @@ pub(super) fn probe(supervisor: &Supervisor, env: &[(String, String)], program: 
         "capabilities": {"general": {"positionEncodings": [Encoding::Utf16.kind()]}},
     });
     let answer = ask(&connection, "initialize", params, PROBE_TIMEOUT);
-    let speaks = answer.is_some_and(|result| result.get("capabilities").is_some_and(Value::is_object));
-    if speaks {
+    let speaks = match answer {
+        Ok(result) => Some(result.get("capabilities").is_some_and(Value::is_object)),
+        Err(Error::Timeout) => None,
+        Err(_) => Some(false),
+    };
+    if speaks == Some(true) {
         let _ = ask(&connection, "shutdown", Value::Null, grace);
         let _ = connection.notify("exit", Value::Null);
     }
@@ -69,17 +75,15 @@ pub(super) fn probe(supervisor: &Supervisor, env: &[(String, String)], program: 
     speaks
 }
 
-fn ask(connection: &Connection, method: &str, params: Value, timeout: Duration) -> Option<Value> {
+fn ask(connection: &Connection, method: &str, params: Value, timeout: Duration) -> Result<Value, Error> {
     let (tx, rx) = std::sync::mpsc::channel();
-    connection
-        .request(
-            method,
-            params,
-            timeout,
-            Box::new(move |answer| {
-                let _ = tx.send(answer);
-            }),
-        )
-        .ok()?;
-    rx.recv().ok()?.ok()
+    connection.request(
+        method,
+        params,
+        timeout,
+        Box::new(move |answer| {
+            let _ = tx.send(answer);
+        }),
+    )?;
+    rx.recv().unwrap_or(Err(Error::ServerGone))
 }

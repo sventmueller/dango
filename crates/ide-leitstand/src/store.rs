@@ -128,7 +128,7 @@ pub(super) fn read_logs(project: &Path) -> (Vec<String>, Vec<RestoreProblem>) {
     files.sort();
     let (mut logs, mut problems) = (Vec::new(), Vec::new());
     for (index, path) in files.iter().enumerate() {
-        let read = std::fs::read_to_string(path).and_then(|text| repair(path, &text).map(|()| text));
+        let read = read_log(path).and_then(|text| repair(path, &text).map(|()| text));
         match read {
             Ok(text) => logs.push(text),
             Err(error) => {
@@ -138,6 +138,21 @@ pub(super) fn read_logs(project: &Path) -> (Vec<String>, Vec<RestoreProblem>) {
         }
     }
     (logs, problems)
+}
+
+/// The text of the log at `path`; an append cut inside a character ends in a replacement character, so its line is cut
+/// like any other half-written one.
+fn read_log(path: &Path) -> io::Result<String> {
+    let bytes = std::fs::read(path)?;
+    String::from_utf8(bytes).or_else(|error| {
+        let (whole, torn) = error.as_bytes().split_at(error.utf8_error().valid_up_to());
+        if !whole.contains(&b'\n') || torn.contains(&b'\n') {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, error));
+        }
+        let mut text = String::from_utf8_lossy(whole).into_owned();
+        text.push(char::REPLACEMENT_CHARACTER);
+        Ok(text)
+    })
 }
 
 /// Cuts a log back to the lines a restart reads, through a file beside it; what no longer counts is kept in a file

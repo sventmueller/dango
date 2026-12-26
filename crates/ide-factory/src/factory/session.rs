@@ -8,7 +8,7 @@ use super::ledger::{Ledger, Origin, Relay, Scratch, Starting};
 use super::parts::Families;
 use super::supply::Counted;
 use super::{Cx, Factory};
-use crate::budget::{BudgetScope, Spend};
+use crate::budget::Spend;
 use crate::effect::{Answer, Effect};
 use crate::event::{Event, Phase, PromptKind, TurnOutcome};
 use crate::ids::{OrderId, SessionKey};
@@ -80,17 +80,15 @@ impl Factory {
 
     fn no_entry(&mut self, cx: &mut Cx, id: &OrderId, role: Role, routed: &Route) {
         let skips = || routed.skipped.iter().map(|(_, skip)| skip);
+        let budget = skips().find_map(|skip| match skip {
+            Skip::Budget { scope } => Some(scope.clone()),
+            _ => None,
+        });
         if skips().any(|s| matches!(s, Skip::Quota { .. })) {
             self.ledger.pause(cx, id, PauseReason::Quota);
-        } else if skips().any(|s| matches!(s, Skip::Budget))
-            && skips().all(|s| matches!(s, Skip::Budget | Skip::SameVendor))
+        } else if let Some(scope) = budget
+            && skips().all(|s| matches!(s, Skip::Budget { .. } | Skip::SameVendor))
         {
-            let scope = self
-                .ledger
-                .orders
-                .get(id)
-                .and_then(|order| self.supply.budget_reached(&Families::of(self), order, None))
-                .unwrap_or(BudgetScope::Order);
             self.ledger.pause(cx, id, PauseReason::Budget { scope });
         } else if role == Role::Reviewer && skips().any(|s| matches!(s, Skip::SameVendor)) {
             self.ledger.wait(cx, id, WaitReason::NoReviewer);
@@ -234,7 +232,18 @@ impl Factory {
         let text = prompt_text(self.regime.rules(), self.ledger.scratch.get(id), order, kind);
         let prompt = order.crew().next_prompt();
         let schema = (kind == PromptKind::Review).then(|| VERDICT_SCHEMA.to_string());
-        self.ledger.emit(cx, id, Event::Prompted { prompt, role, kind });
+        let open = kind == PromptKind::Plan;
+        self.ledger.emit(
+            cx,
+            id,
+            Event::Prompted {
+                prompt,
+                role,
+                kind,
+                open,
+            },
+        );
+        self.ledger.scratch(id).requests.clear();
         self.ledger.set_phase(cx, id, Phase::Turn { prompt });
         let relay = &mut self.ledger.scratch(id).relay;
         if *relay == Relay::Due {
@@ -302,16 +311,7 @@ impl Factory {
                     request,
                     answer: Answer::Refuse("Orders do not take plan requests; carry on within the order.".into()),
                 }),
-                RequestKind::Question | RequestKind::OutsideBounds => {
-                    self.ledger.emit(
-                        cx,
-                        id,
-                        Event::Asked {
-                            request: request.clone(),
-                        },
-                    );
-                    self.ledger.wait(cx, id, WaitReason::Question { request, asked });
-                }
+                RequestKind::Question | RequestKind::OutsideBounds => self.ledger.asked(cx, id, request, asked),
             },
             SessionEvent::Answered { request } => self.answered(cx, id, request),
             SessionEvent::Usage { report } => {
@@ -368,11 +368,12 @@ impl Factory {
             return;
         };
         if order.request() != Some(&request) {
+            self.ledger.scratch(id).requests.retain(|(open, _)| *open != request);
             return;
         }
         let waiting = matches!(order.condition(), Condition::Waiting(WaitReason::Question { .. }));
         self.ledger.emit(cx, id, Event::Answered { request });
-        if waiting {
+        if waiting && !self.ledger.asks_next(cx, id) {
             self.ledger.run(cx, id);
             let prompt = self
                 .ledger

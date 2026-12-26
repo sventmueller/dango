@@ -251,3 +251,26 @@ fn a_command_the_server_handed_on_keeps_the_iphones_id_where_it_named_it() {
     assert_eq!(direct.command(), Some("c8"));
     drop(direct);
 }
+
+#[test]
+fn a_command_the_server_handed_on_is_refused_at_once_while_the_lane_is_full() {
+    static FULL: ide_core::lane::Lane = ide_core::lane::Lane::new("companion-full", 1, 1);
+    let (hold, held) = mpsc::channel::<()>();
+    let (tell, started) = mpsc::channel();
+    FULL.try_run(move || {
+        let _ = tell.send(());
+        let _ = held.recv();
+    })
+    .unwrap();
+    started.recv().unwrap();
+    FULL.try_run(|| ()).unwrap();
+    let (sent, got) = answer();
+    sent.after(Off::Lane(&FULL), || (), |_, (), answer| answer.done(Ok(())));
+    assert_eq!(
+        got.try_recv().ok(),
+        Some(Forwarded::refused(t(
+            "Der Mac ist gerade beschäftigt. Bitte gleich noch einmal."
+        )))
+    );
+    drop(hold);
+}

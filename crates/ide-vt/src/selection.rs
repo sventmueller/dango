@@ -208,9 +208,10 @@ fn block(a: (Anchor, Side), b: (Anchor, Side)) -> Option<(Anchor, Anchor)> {
 }
 
 fn is_word_end(grid: &Grid, at: Anchor) -> bool {
+    let spacer = CellFlags(CellFlags::WIDE_SPACER.0 | CellFlags::LEADING_WIDE_SPACER.0);
     grid.row_global(at.line)
         .and_then(|row| row.cells.get(at.column).copied())
-        .is_none_or(|cell| WORD_ENDS.contains(cell.c))
+        .is_none_or(|cell| !cell.flags.intersects(spacer) && WORD_ENDS.contains(cell.c))
 }
 
 fn word_start(grid: &Grid, mut at: Anchor) -> Anchor {

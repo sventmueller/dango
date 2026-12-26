@@ -67,3 +67,20 @@ fn only_the_last_of_several_searches_answers() {
     assert_eq!(count, ("59999", 1));
     assert!(told.recv().is_err(), "the searches before it hear nothing");
 }
+
+#[test]
+fn a_cleared_screen_has_no_matches_left() {
+    let session = counted(100);
+    let count = || {
+        let (tell, told) = channel();
+        let asked = session
+            .find("7", FindOptions::default(), false, move |found| {
+                tell.send(found).unwrap()
+            })
+            .unwrap();
+        asked.unwrap_or_else(|| told.recv().unwrap()).count
+    };
+    assert_eq!(count(), 19);
+    session.clear(true);
+    assert_eq!(count(), 0);
+}

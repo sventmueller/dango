@@ -107,7 +107,11 @@ fn remove(work: &Work, factory: &Slot, (id, stop): (&str, bool), by: &Actor) -> 
     for terminal in &held.terminals {
         work.terminals().close(terminal.0);
     }
-    done(work.tabs().remove(id).map(|_| ()))
+    done(work.tabs().remove(id).map(|removed| {
+        for tab in &removed.tabs {
+            crate::tab_calls::close_prompts(work, tab);
+        }
+    }))
 }
 
 /// The answer while nobody can tell what runs in a workspace, which then stays with everything in it.

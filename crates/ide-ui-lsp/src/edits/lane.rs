@@ -7,7 +7,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
 
 use dispatch2::MainThreadBound;
 use ide_core::LockIgnoringPoison;
@@ -15,11 +16,12 @@ use ide_lsp::lsp_types::TextEdit;
 use ide_lsp::workspace_edit::{Editors, StepError};
 use ide_project::open_files::{OpenFiles, rebased};
 use ide_ui_common::text_view::EditorSerial;
-use ide_ui_common::util::{guarded, ns};
+use ide_ui_common::util::{guarded, main_in_modal_too, ns};
 use objc2::MainThreadMarker;
 use objc2_foundation::{NSFileManager, NSURL};
 
 use crate::editor::Editor;
+use crate::held::commands::Asked;
 use crate::held::joint::{Delta, Joint};
 use crate::host as editor;
 use crate::servers::{serves, version};
@@ -31,6 +33,8 @@ pub(super) static EDITS: ide_core::lane::Lane =
 
 /// How often the open editors may change under one question before the edit ends as not run.
 const ROUNDS: usize = 8;
+/// How long a rename waits for the running save of a file it moves before the edit ends as not run.
+const LONGEST_WRITE: Duration = Duration::from_secs(30);
 
 /// What the checks saw of a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,10 +69,8 @@ fn verdict(seen: Option<Seen>, now: Option<(i32, bool)>) -> Verdict {
 
 /// The open editors with the paths they show, as the main thread reads them without touching the file system.
 fn shown() -> Vec<(EditorSerial, PathBuf)> {
-    editor::all_editors()
-        .iter()
-        .filter_map(|view| Some((view.serial(), view.document().path()?.to_path_buf())))
-        .collect()
+    let Asked(known) = Asked::now();
+    known.into_iter().map(|(serial, path, _)| (serial, path)).collect()
 }
 
 /// What `f` answers on the main thread, for a worker thread that waits for it. A panic there, which the panic hook
@@ -80,6 +82,44 @@ fn on_main<R: Send>(f: impl FnOnce(MainThreadMarker) -> R + Send) -> R {
         answer = MainThreadMarker::new().and_then(|mtm| guarded(None, || Some(f(mtm))));
     });
     answer.unwrap_or_else(|| std::panic::resume_unwind(Box::new("a workspace edit failed on the main thread")))
+}
+
+impl Asked {
+    /// The editors as they are now, on the main thread, right before the server is asked.
+    pub(crate) fn now() -> Asked {
+        let views = editor::all_editors();
+        let known = views.iter().filter_map(|view| {
+            let path = view.document().path()?.to_path_buf();
+            Some((view.serial(), path, version(&**view)))
+        });
+        Asked(known.collect())
+    }
+}
+
+/// `Asked` with its paths resolved.
+struct Known {
+    open: OpenFiles<EditorSerial>,
+    versions: HashMap<EditorSerial, i32>,
+}
+
+impl Known {
+    /// Resolves the paths of `asked`, so it runs on the lane.
+    fn of(asked: Asked) -> Known {
+        let versions = asked.0.iter().map(|(serial, _, version)| (*serial, *version)).collect();
+        let shown = asked.0.into_iter().map(|(serial, path, _)| (serial, path)).collect();
+        Known {
+            open: OpenFiles::resolve(shown),
+            versions,
+        }
+    }
+
+    /// How `path` was held when the server was asked, by the editor `now` where that one was open then.
+    fn seen(&self, path: &Path, now: Option<EditorSerial>) -> Seen {
+        let version = |serial: EditorSerial| self.versions.get(&serial).copied();
+        now.and_then(version)
+            .or_else(|| self.open.find(path).and_then(version))
+            .map_or(Seen::Closed, Seen::Open)
+    }
 }
 
 /// The app's editors as the workspace edits' lane reaches them.
@@ -95,6 +135,24 @@ pub(super) struct FromLane {
     /// What the checks saw of each file, and the version each editor had when the edit last looked or changed it.
     seen: RefCell<HashMap<PathBuf, Seen>>,
     versions: RefCell<HashMap<EditorSerial, i32>>,
+    /// The editors as the server that was asked for the edit knew them.
+    asked: Option<Known>,
+    /// The editors whose saves wait until the edit is over, as their files move.
+    held: Vec<EditorSerial>,
+}
+
+impl Drop for FromLane {
+    fn drop(&mut self) {
+        let held = std::mem::take(&mut self.held);
+        if held.is_empty() {
+            return;
+        }
+        main_in_modal_too(move || {
+            for view in held.into_iter().filter_map(editor::find_editor) {
+                view.release_saves();
+            }
+        });
+    }
 }
 
 impl FromLane {
@@ -104,6 +162,7 @@ impl FromLane {
         needs_trust: bool,
         joint: Option<MainThreadBound<Rc<Joint>>>,
         wrote: Arc<Mutex<Vec<(PathBuf, String)>>>,
+        asked: Option<Asked>,
     ) -> FromLane {
         let open = OpenFiles::resolve(on_main(|_| shown()));
         FromLane {
@@ -114,6 +173,8 @@ impl FromLane {
             open: RefCell::new(open),
             seen: RefCell::default(),
             versions: RefCell::default(),
+            asked: asked.map(Known::of),
+            held: Vec::new(),
         }
     }
 
@@ -193,6 +254,54 @@ impl Editors for FromLane {
         result
     }
 
+    fn unchanged(&self, path: &Path) -> bool {
+        let Some(asked) = &self.asked else { return true };
+        let now = self.checked(|_, open| {
+            let view = editor::find_editor(open.find(path)?)?;
+            let dirty = view.document().is_dirty();
+            Some((view.serial(), version(&*view), dirty))
+        });
+        let seen = asked.seen(path, now.map(|(serial, ..)| serial));
+        verdict(Some(seen), now.map(|(_, version, dirty)| (version, dirty))) != Verdict::Changed
+    }
+
+    fn moving(&mut self, from: &Path) {
+        loop {
+            let held = &self.held;
+            let (over, wait) = mpsc::channel();
+            let new = self.checked(move |_, open| {
+                let mut new = Vec::new();
+                for serial in open
+                    .moved(from, from)
+                    .into_keys()
+                    .filter(|serial| !held.contains(serial))
+                {
+                    if let Some(view) = editor::find_editor(serial) {
+                        let over = over.clone();
+                        view.hold_saves(Box::new(move || over.send(()).is_ok()));
+                        new.push(serial);
+                    }
+                }
+                new
+            });
+            // An editor may have opened the file while the writes of the others ended.
+            if new.is_empty() {
+                return;
+            }
+            let deadline = Instant::now() + LONGEST_WRITE;
+            for _ in &new {
+                if wait
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .is_err()
+                {
+                    self.held.extend(new);
+                    std::panic::resume_unwind(Box::new("a save of a file a workspace edit moves did not end"));
+                }
+            }
+            self.held.extend(new);
+        }
+    }
+
     fn moved(&mut self, from: &Path, to: &Path) {
         self.checked(|_, open| {
             for (serial, path) in open.moved(from, to) {
@@ -270,7 +379,27 @@ fn edit_open(view: &dyn Editor, path: &Path, edits: &[TextEdit], joint: Option<&
 
 #[cfg(test)]
 mod tests {
-    use super::{Seen, Verdict, verdict};
+    use std::path::{Path, PathBuf};
+
+    use ide_ui_common::text_view::EditorSerial;
+
+    use super::{Asked, Known, Seen, Verdict, verdict};
+
+    #[test]
+    fn a_file_is_compared_with_what_the_server_was_asked_about() {
+        let (shown, other) = (EditorSerial::new(1), EditorSerial::new(2));
+        let path = PathBuf::from("/nowhere/a.rs");
+        let known = Known::of(Asked(vec![(shown, path.clone(), 4)]));
+        assert_eq!(known.seen(&path, Some(shown)), Seen::Open(4));
+        assert_eq!(known.seen(&path, None), Seen::Open(4), "closed since");
+        assert_eq!(known.seen(&path, Some(other)), Seen::Open(4), "closed and opened again");
+        assert_eq!(
+            known.seen(Path::new("/nowhere/b.rs"), Some(shown)),
+            Seen::Open(4),
+            "renamed since"
+        );
+        assert_eq!(known.seen(Path::new("/nowhere/b.rs"), Some(other)), Seen::Closed);
+    }
 
     #[test]
     fn a_change_goes_into_the_editor_only_at_the_version_the_checks_saw() {

@@ -174,3 +174,14 @@ fn an_order_a_newer_build_went_on_with_says_so_and_offers_only_what_shows_it() {
     }
     assert!(publish_fits(order, None).is_empty());
 }
+
+#[test]
+fn an_aborted_order_whose_cleanup_failed_says_why_and_offers_to_try_again() {
+    let factory = crate::testing::cleanup_failed("cannot lock ref");
+    let order = factory.orders().next().expect("it is kept");
+    let words = crate::words::order_condition(order);
+    assert!(words.contains("cannot lock ref"), "{words}");
+    let (enabled, _) = commands(order);
+    assert!(enabled.contains(&Command::Continue), "{enabled:?}");
+    assert!(!enabled.contains(&Command::Delete), "its worktree would stay for good");
+}

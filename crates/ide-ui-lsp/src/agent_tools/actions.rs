@@ -14,6 +14,7 @@ use objc2::MainThreadMarker;
 use super::{Inner, failed};
 use crate::LspState;
 use crate::held::agent_actions::{Entry, Found};
+use crate::held::commands::Asked;
 use crate::servers::next_id;
 
 /// The most code actions kept for all agents together; the oldest go first.
@@ -187,7 +188,10 @@ pub(super) fn apply(
         CodeActionOrCommand::CodeAction(action) if action.edit.is_none() && action.data.is_some() => {
             ask.resolve(action, reply);
         }
-        CodeActionOrCommand::CodeAction(action) => ask.perform(action, reply),
+        CodeActionOrCommand::CodeAction(action) => {
+            let asked = ask.found.asked.clone();
+            ask.perform(action, asked, reply);
+        }
     }
 }
 
@@ -208,6 +212,7 @@ impl Ask {
         let (server, uri, cancel) = (self.server.clone(), self.found.uri.clone(), self.cancel.clone());
         let ask = Arc::new(Mutex::new(Some(self)));
         let later = ask.clone();
+        let now = Asked::now();
         let started = server.resolve_code_action(&uri, action, move |answer| {
             let (Some(reply), Some(ask)) = (super::take(&answered), super::take(&later)) else {
                 return;
@@ -217,7 +222,7 @@ impl Ask {
                     return;
                 }
                 match answer {
-                    Ok(action) => ask.perform(action, reply),
+                    Ok(action) => ask.perform(action, now, reply),
                     Err(error) => reply(Err(failed(&error))),
                 }
             });
@@ -228,7 +233,8 @@ impl Ask {
                 if let (Some(reply), Some(ask)) = (super::take(&reply), super::take(&ask)) {
                     main_soon(move || {
                         if MainThreadMarker::new().is_some() {
-                            ask.perform(unresolved, reply);
+                            let asked = ask.found.asked.clone();
+                            ask.perform(unresolved, asked, reply);
                         }
                     });
                 }
@@ -241,8 +247,8 @@ impl Ask {
         }
     }
 
-    /// Applies the edit of `action`, then runs its command; on the main thread.
-    fn perform(self, action: CodeAction, reply: Reply<Changed>) {
+    /// Applies the edit of `action`, which the server was `asked` for, then runs its command; on the main thread.
+    fn perform(self, action: CodeAction, asked: Asked, reply: Reply<Changed>) {
         if self.cancel.is_cancelled() {
             reply(Err(LanguageError::Cancelled));
             return;
@@ -253,7 +259,7 @@ impl Ask {
         };
         let (inner, found) = (self.inner.clone(), self.found.clone());
         let command = action.command;
-        super::apply(&inner, &found, &edit, move |applied| match applied {
+        super::apply(&inner, &found, &edit, asked, move |applied| match applied {
             Ok(changed) => self.command(command, changed, reply),
             Err(error) => reply(Err(error)),
         });
@@ -281,7 +287,12 @@ impl Ask {
         let answered = reply.clone();
         let name = command.command.clone();
         let arguments = command.arguments.unwrap_or_default();
+        let running =
+            MainThreadMarker::new().map(|mtm| crate::edits::command_sent(self.inner.state.get(mtm), &self.server));
         let started = self.server.execute_command(&command.command, arguments, move |answer| {
+            if let Some(running) = running {
+                crate::edits::command_over(running);
+            }
             if let Some(reply) = super::take(&answered) {
                 reply(
                     answer

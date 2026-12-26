@@ -37,7 +37,7 @@ fn a_reviewer_gets_no_empty_diff_when_git_fails() {
 fn a_scan_that_cannot_read_the_changes_is_neither_clean_nor_without_gitleaks() {
     let (_scratch, root, repos) = repository("failed-scan");
     let rules = ide_git::FrozenRules::default();
-    let tree = make_worktree(&repos, &root, &OrderId("o-1".into()), "order/o-1", "main").unwrap();
+    let tree = make_worktree(&repos, &root, &OrderId("o-1".into()), "order/o-1", &tip(&repos), "main").unwrap();
     assert!(scan(&repos, &tree.path, UNKNOWN, &rules).is_err());
     assert!(scan(&repos, &root.join("gone"), "HEAD", &rules).is_err());
     break_index(&repos, &tree.path);
@@ -75,7 +75,7 @@ fn a_dependency_git_cannot_read_leaves_the_manifest_without_an_answer() {
 #[test]
 fn a_worktree_that_is_gone_fails_the_merge_of_its_base() {
     let (_scratch, root, repos) = repository("failed-merge");
-    let tree = make_worktree(&repos, &root, &OrderId("o-1".into()), "order/o-1", "main").unwrap();
+    let tree = make_worktree(&repos, &root, &OrderId("o-1".into()), "order/o-1", &tip(&repos), "main").unwrap();
     std::fs::remove_dir_all(&tree.path).unwrap();
     assert!(matches!(merge_target(&repos, &tree), OpResult::Failed { .. }));
 }

@@ -4,7 +4,7 @@
 //! A checkpoint is a commit whose tree holds the parts as folders — `worktree`, `index`, `buffers` and, once the
 //! turn has ended, `after` — reachable from `refs/ide-checkpoints/<thread>/<n>`. The refs lie outside `refs/heads`
 //! and `refs/tags`, so a normal push or fetch never carries them; `git push --mirror` would, and `git log --all`
-//! shows them. A folder outside any repository gets a git object store of its own under
+//! shows them. A blob `left-out` beside them names what was there but not taken: ignored or too large files. A folder outside any repository gets a git object store of its own under
 //! `ide_core::paths::data_dir()/checkpoints/`, so the same code and API serve both.
 //!
 //! A git running on the server of a remote workspace (phase 16 stage 7a) takes them there: the refs in the repository
@@ -269,6 +269,7 @@ impl Checkpoints {
             index: snapshot.index,
             buffers: self.space.buffers_tree(buffers)?,
             after: None,
+            left_out: Some(self.space.note_left_out(&snapshot.skipped)?),
         };
         let checkpoint = self.record(thread, label, CheckpointKind::Turn, &parts)?;
         Ok(Created {

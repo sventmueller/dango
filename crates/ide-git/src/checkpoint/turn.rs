@@ -75,6 +75,7 @@ impl Checkpoints {
     /// can while the turn runs.
     pub fn rejectable(&self, checkpoint: &Checkpoint, diffs: &[FileDiff]) -> Result<Vec<Vec<bool>>> {
         let parts = self.space.parts(checkpoint.commit.as_str())?;
+        let left_out = self.space.left_out(&parts)?.unwrap_or_default();
         let Some(after) = parts.after else {
             return Ok(diffs.iter().map(|d| vec![false; parts_of(d)]).collect());
         };
@@ -89,7 +90,8 @@ impl Checkpoints {
             .iter()
             .map(|diff| {
                 if !per_hunk(diff) {
-                    return Ok(vec![file_paths(diff).iter().all(|p| !changed.contains(p))]);
+                    let paths = file_paths(diff);
+                    return Ok(vec![paths.iter().all(|p| !changed.contains(p) && !left_out.holds(p))]);
                 }
                 let all: Vec<usize> = (0..diff.hunks.len()).collect();
                 if self.applies_backwards(diff, &all)? {
@@ -104,7 +106,7 @@ impl Checkpoints {
     /// that each still fits; a part that does not is `Error::PatchDoesNotApply` and nothing changes.
     pub fn reject(&self, checkpoint: &Checkpoint, diff: &FileDiff, parts: &[usize]) -> Result<Rejection> {
         let space = self.space.parts(checkpoint.commit.as_str())?;
-        let after = space.after.ok_or_else(|| Error::Unexpected {
+        let after = space.after.as_ref().ok_or_else(|| Error::Unexpected {
             what: "the turn has not ended".into(),
         })?;
         let kind = if per_hunk(diff) {
@@ -124,7 +126,17 @@ impl Checkpoints {
                 });
             }
             let paths = file_paths(diff);
-            self.put_back(&paths, &after, &space.worktree)?;
+            // Such a file only looks new, because the turn made it count, and the checkpoint has no copy of it.
+            if self
+                .space
+                .left_out(&space)?
+                .is_some_and(|out| paths.iter().any(|p| out.holds(p)))
+            {
+                return Err(Error::PatchDoesNotApply {
+                    output: format!("{} was there before the turn", diff.path().display()),
+                });
+            }
+            self.put_back(&paths, after, &space.worktree)?;
             Kind::Files { paths }
         };
         Ok(Rejection {

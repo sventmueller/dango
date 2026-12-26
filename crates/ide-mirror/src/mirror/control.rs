@@ -232,6 +232,12 @@ impl Control {
             .retain(|report| !matches!(report, Report::IdentityChanged { .. }));
     }
 
+    /// Has the next round that git's lock holds back tell so again.
+    pub(super) fn forget_lock(&mut self) {
+        self.reported
+            .retain(|report| *report != Report::Held(super::Hold::Locked));
+    }
+
     /// Notes `report`; whether it is news, rather than what the last report of its kind said.
     pub(super) fn is_news(&mut self, report: &Report) -> bool {
         let kind = std::mem::discriminant(report);

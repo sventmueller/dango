@@ -12,3 +12,4 @@
 "OK" = "OK";
 "Löschen" = "Usuń";
 "Ordner nicht gefunden" = "Nie znaleziono folderu";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "Nie można przenieść „{}” do Kosza: {}";

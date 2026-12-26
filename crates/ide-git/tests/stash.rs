@@ -254,6 +254,56 @@ fn local_changes_in_the_way_leave_everything_as_it_was() {
 }
 
 #[test]
+fn a_file_where_an_untracked_one_belongs_refuses_the_apply_and_leaves_everything_as_it_was() {
+    let scratch = Scratch::new("stash-own-file");
+    let repository = scratch.repository("r", &[("a.txt", "a\n")]);
+    let root = repository.root();
+    write(root, "a.txt", "changed\n");
+    write(root, "new/file.txt", "stashed\n");
+    let options = StashOptions {
+        message: "both".into(),
+        untracked: true,
+        staged_only: false,
+    };
+    assert!(repository.stashes().push(&options).unwrap());
+    let stash = repository.stashes().list().unwrap().remove(0);
+    let refused = |path: &str| match repository.stashes().apply(&stash, Unstash::Pop) {
+        Err(Error::LocalChanges { paths, .. }) => assert_eq!(paths, [PathBuf::from("new/file.txt")]),
+        other => panic!("{path}: {other:?}"),
+    };
+    for own in ["new/file.txt", "new"] {
+        write(root, own, "the user's own\n");
+        refused(own);
+        assert_eq!(read(root, own), "the user's own\n");
+        assert_eq!(read(root, "a.txt"), "a\n", "a refused apply changes no tracked file");
+        assert_eq!(repository.stashes().waiting().unwrap(), None);
+        std::fs::remove_file(root.join(own)).unwrap();
+        let _ = std::fs::remove_dir(root.join("new"));
+    }
+    assert_eq!(
+        repository.stashes().apply(&stash, Unstash::Pop).unwrap(),
+        Applied::Clean
+    );
+    assert_eq!(read(root, "new/file.txt"), "stashed\n");
+}
+
+#[test]
+fn a_file_the_user_already_had_under_a_stashed_name_survives_an_apply_that_would_conflict() {
+    let scratch = Scratch::new("stash-abandon-own-file");
+    let repository = conflicting(&scratch);
+    write(repository.root(), "brought.txt", "the user's own\n");
+    let stash = repository.stashes().list().unwrap().remove(0);
+    assert!(matches!(
+        repository.stashes().apply(&stash, Unstash::Apply),
+        Err(Error::LocalChanges { .. })
+    ));
+    repository.destructive().abort_stash_apply().unwrap();
+    assert_eq!(read(repository.root(), "brought.txt"), "the user's own\n");
+    assert_eq!(read(repository.root(), "a.txt"), "1\ncommitted\n3\n");
+    assert_eq!(read(repository.root(), "b.txt"), "b local\n");
+}
+
+#[test]
 fn a_waiting_apply_is_forgotten_once_head_moves_on() {
     let scratch = Scratch::new("stash-stale");
     let repository = conflicting(&scratch);

@@ -18,8 +18,8 @@ use crate::held::marks::{Arriving, LineMarks, Mark};
 use crate::held::outline::Crumb;
 use crate::held::tokens::{Painted, Repaint};
 use crate::held::{
-    actions, agent_actions, completion, formatting, hover, inlay, joint, lens, navigation, occurrences, packaged,
-    servers, signature, snippets, status, symbols,
+    actions, agent_actions, commands, completion, formatting, hover, inlay, joint, lens, navigation, occurrences,
+    packaged, servers, signature, snippets, status, symbols,
 };
 use crate::published::AgentDiagnostics;
 
@@ -36,6 +36,7 @@ pub struct State {
     pub(crate) snippets: snippets::Snippets,
     pub(crate) signature_help: signature::ShownSignature,
     pub(crate) code_actions: actions::CodeActions,
+    pub(crate) commands: RefCell<commands::Commands>,
     pub(crate) location_sheet: navigation::LocationSheets,
     pub(crate) joints: joint::Joints,
     /// The installations of tools, one for each whichever window asks.

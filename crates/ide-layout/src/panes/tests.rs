@@ -567,6 +567,30 @@ fn a_zoomed_pane_shows_alone_until_zoomed_again_or_split() {
 }
 
 #[test]
+fn a_document_brought_forward_in_a_hidden_pane_shows() {
+    let zoomed = || {
+        let mut tree = three_side_by_side();
+        tree.set_active(pane(1));
+        tree.toggle_zoom(pane(1));
+        tree
+    };
+    let mut focused = zoomed();
+    assert!(focused.mark_focused("a"));
+    assert!(focused.is_zoomed(), "the pane that fills the tab stays so");
+    assert!(focused.mark_focused("b"));
+    let mut activated = zoomed();
+    activated.set_active(pane(2));
+    let mut opened = zoomed();
+    opened.insert("b", Place::Active);
+    let mut moved = zoomed();
+    assert!(moved.drop_at("c", Landing::Into(pane(2), None)));
+    for tree in [focused, activated, opened, moved] {
+        assert_eq!(tree.active(), pane(2));
+        assert!(tree.is_shown(tree.active()), "the pane commands act on is on screen");
+    }
+}
+
+#[test]
 fn the_next_and_previous_pane_wrap_around_and_show_every_pane() {
     let mut tree = three_side_by_side();
     assert_eq!(tree.step_pane(1), Some(pane(2)));

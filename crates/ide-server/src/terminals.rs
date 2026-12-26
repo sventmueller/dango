@@ -29,6 +29,8 @@ use views::{Account, Chunk, View};
 
 /// The output kept for a view that attaches later, about a screenful of history for a busy program.
 const BACKLOG: usize = 2 * 1024 * 1024;
+/// How long a line may go on after a cut of the output to be left out with it; a longer one is cut.
+const LONG_LINE: usize = 64 * 1024;
 /// How long capturing the login shell's environment may take before the server's own environment is used.
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How often the server looks what runs in front of its terminals.
@@ -143,12 +145,17 @@ impl Relay {
         if cut == 0 {
             return self.backlog.iter().copied().collect();
         }
-        let line = self.backlog.iter().skip(cut).position(|byte| *byte == b'\n');
         self.backlog
             .iter()
-            .skip(line.map_or(cut, |at| cut + at + 1))
+            .skip(self.line_end(cut).map_or(cut, |end| end + 1))
             .copied()
             .collect()
+    }
+
+    /// Where the line that `cut` falls into ends, unless it goes on for more than [`LONG_LINE`].
+    fn line_end(&self, cut: usize) -> Option<usize> {
+        let mut rest = self.backlog.iter().skip(cut).take(LONG_LINE);
+        rest.position(|byte| *byte == b'\n').map(|at| cut + at)
     }
 
     /// Sends the framed views a frame of `kind`.
@@ -167,11 +174,8 @@ impl Relay {
     fn hear(&mut self, bytes: &[u8]) {
         self.backlog.extend(bytes);
         if self.backlog.len() > BACKLOG {
-            let mut cut = self.backlog.len() - BACKLOG;
-            while self.backlog.get(cut).is_some_and(|byte| *byte != b'\n') {
-                cut += 1;
-            }
-            self.backlog.drain(..cut.min(self.backlog.len()));
+            let cut = self.backlog.len() - BACKLOG;
+            self.backlog.drain(..self.line_end(cut).unwrap_or(cut));
         }
         let any = |framed| self.views.iter().any(|(_, view)| view.is_framed() == framed);
         let plain: Option<Chunk> = any(false).then(|| Arc::from(bytes));
@@ -645,6 +649,20 @@ mod tests {
         assert_eq!(plain.next().as_deref(), Some(&b"dir"[..]));
         assert!(plain.next().is_none() && framed.next().is_none());
         assert_eq!(account.bytes(), 0);
+    }
+
+    #[test]
+    fn output_without_a_line_break_keeps_its_latest_part_beyond_the_backlog() {
+        let mut relay = Relay::new(&Arc::new(Account::default()));
+        relay.hear(b"$ dashboard\n");
+        relay.hear(&vec![b'x'; BACKLOG]);
+        assert_eq!(relay.recent(usize::MAX).len(), BACKLOG);
+        relay.hear(b"\ndone");
+        assert_eq!(
+            relay.recent(usize::MAX).len(),
+            BACKLOG,
+            "a line break at the end of a long line does not take the line along"
+        );
     }
 
     #[test]

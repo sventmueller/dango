@@ -600,6 +600,7 @@ impl Terminal {
         std::mem::swap(&mut self.grid, &mut self.inactive.grid);
         std::mem::swap(&mut self.cursor, &mut self.inactive.cursor);
         std::mem::swap(&mut self.saved, &mut self.inactive.saved);
+        std::mem::swap(&mut self.keyboard, &mut self.inactive.keyboard);
         self.table.forget_cursor();
         self.modes.0 ^= Modes::ALT_SCREEN.0;
         if leaving {
@@ -625,6 +626,8 @@ impl Terminal {
         self.region = 0..self.size.lines;
         self.tabs.reset();
         self.titles = super::stacks::Titles::default();
+        self.keyboard = super::stacks::Keyboard::default();
+        self.inactive.keyboard = super::stacks::Keyboard::default();
         self.modes = Modes::default();
         self.table.forget_cursor();
         self.cursor_shape = None;

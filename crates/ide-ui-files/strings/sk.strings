@@ -12,3 +12,4 @@
 "OK" = "Potvrdiť";
 "Löschen" = "Vymazať";
 "Ordner nicht gefunden" = "Priečinok sa nenašiel";
+"„{}“ ließ sich nicht in den Papierkorb legen: {}" = "„{}“ sa nepodarilo presunúť do koša: {}";

@@ -18,8 +18,9 @@ use common::{Scratch, read, write, write_bytes};
 use ide_git::thread_trees::order::{self, BaseMerge, Refusal, TakeOverError};
 use ide_git::thread_trees::{self, TakeOver, TreeError};
 use ide_git::{
-    Change, CheckpointThread, Checkpoints, CommitId, CommitOptions, Operation, Repository, SecretScan, ThreadTree,
+    Change, CheckpointThread, Checkpoints, CommitId, CommitOptions, Git, Operation, Repository, SecretScan, ThreadTree,
 };
+use ide_process::Supervisor;
 
 /// Puts the app's data folder, which holds the worktrees, into one scratch folder for every test of this file.
 fn data_home() {
@@ -421,4 +422,81 @@ fn an_order_whose_git_file_a_builder_redirected_is_removed_all_the_same() {
     assert!(left.is_empty(), "the worktree's record is gone: {left:?}");
     assert_eq!(repository.resolve("refs/heads/order/redirected").unwrap(), None);
     assert!(thread_trees::list(repository.root()).is_empty());
+}
+
+#[test]
+fn a_thread_picked_once_can_be_picked_again_after_it_went_on() {
+    let (scratch, repository) = repository("thread-pick-twice", &[("a.txt", "a\n")]);
+    let root = repository.root().to_path_buf();
+    let tree = thread_trees::create(&repository, &root, "Pick me", "claude").unwrap();
+    write(&root, "main.txt", "main moved\n");
+    repository.stage_all().unwrap();
+    repository.commit("main moved", CommitOptions::default()).unwrap();
+    write(&tree.path, "first.txt", "first\n");
+    commit_in(&scratch, &tree, "first of the thread");
+    let take_over = || thread_trees::take_over(&scratch.git(), &repository, &tree, TakeOver::CherryPick);
+    take_over().unwrap();
+
+    write(&tree.path, "second.txt", "second\n");
+    commit_in(&scratch, &tree, "second of the thread");
+    take_over().unwrap();
+    assert_eq!(read(&root, "second.txt"), "second\n");
+    assert_eq!(repository.operation().unwrap(), None);
+    let head = repository.head().unwrap();
+    take_over().unwrap();
+    assert_eq!(repository.head().unwrap(), head, "nothing is left to pick");
+
+    // The user has the next two changes in one commit of their own, so no commit of the thread equals it.
+    write(&tree.path, "third.txt", "third\n");
+    commit_in(&scratch, &tree, "third of the thread");
+    write(&tree.path, "fourth.txt", "fourth\n");
+    commit_in(&scratch, &tree, "fourth of the thread");
+    write(&root, "third.txt", "third\n");
+    write(&root, "fourth.txt", "fourth\n");
+    repository.stage_all().unwrap();
+    repository.commit("both at once", CommitOptions::default()).unwrap();
+    write(&tree.path, "fifth.txt", "fifth\n");
+    commit_in(&scratch, &tree, "fifth of the thread");
+    take_over().unwrap();
+    assert_eq!(repository.operation().unwrap(), None);
+    let log = repository.log(2).unwrap();
+    assert_eq!(
+        [&*log[0].subject, &*log[1].subject],
+        ["fifth of the thread", "both at once"]
+    );
+}
+
+#[test]
+fn a_comparison_that_failed_is_not_taken_for_nothing_ahead_and_is_read_again() {
+    let (scratch, made) = repository("thread-uncompared", &[("a.txt", "a\n")]);
+    let root = made.root().to_path_buf();
+    let tree = thread_trees::create(&made, &root, "Ahead", "claude").unwrap();
+    write(&tree.path, "b.txt", "b\n");
+    commit_in(&scratch, &tree, "ahead");
+
+    let bin = scratch.path("bin");
+    let fails = scratch.path("fails");
+    let script = format!(
+        "#!/bin/sh\nfor arg; do [ \"$arg\" = rev-list ] && [ -e '{}' ] && exit 128; done\nexec /usr/bin/git \"$@\"\n",
+        fails.display()
+    );
+    write(&bin, "git", &script);
+    let program = bin.join("git");
+    std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let mut environment = scratch.environment();
+    environment[0].1 = format!("{}:{}", bin.display(), environment[0].1);
+    let git = Git::new(&Supervisor::new(), environment);
+    let repository = git.discover(&root, ide_git::Policy::Trusted).unwrap();
+    let branches = repository.branches().unwrap();
+    let read = || {
+        thread_trees::read(&git, &repository, &root, &branches)
+            .unwrap()
+            .remove(0)
+    };
+
+    std::fs::write(&fails, "").unwrap();
+    assert!(!read().known);
+    std::fs::remove_file(&fails).unwrap();
+    let state = read();
+    assert_eq!((state.known, state.ahead), (true, 1));
 }

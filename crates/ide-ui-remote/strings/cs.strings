@@ -5,6 +5,7 @@
 "Dateinamen, die dieser Mac nicht unterscheidet" = "Názvy souborů, které tento Mac nerozlišuje";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Složka tam má {} souborů; kopie převezme jen prvních 100 000.";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Složka tam nehlásí žádné soubory; kopie zůstává, jak je.";
+"Die Datei .git/index.lock dort sperrt das Repository. Läuft auf dem Server kein Git mehr, lösche sie dort; bis dahin kann die Kopie veraltet sein." = "Soubor .git/index.lock tam zamyká repozitář. Pokud už na serveru žádný Git neběží, smažte ho tam; do té doby může být kopie zastaralá.";
 "Die Kopie von {} hält an" = "Kopie {} je pozastavena";
 "Diese Dateien unterscheiden sich nur in Groß- und Kleinschreibung oder in der Unicode-Form und fehlen deshalb in der Kopie: {}" = "Tyto soubory se liší jen velikostí písmen nebo tvarem Unicode, a proto v kopii chybí: {}";
 "Dort fehlen {} Dateien; die Kopie löscht sie erst, wenn du es bestätigst." = "Tam chybí {} souborů; kopie je smaže, až to potvrdíte.";

@@ -84,16 +84,40 @@ pub(super) struct Bridge<S: Store> {
     taken_over: bool,
 }
 
-/// What one write of the threads saves, and what the bridge takes as written once the save succeeded.
+/// What one write of the threads saves.
 #[derive(Default)]
 struct Staged {
-    saves: Vec<Save>,
+    /// The notices of requests that newly wait.
+    waits: Vec<Save>,
+    /// The thread records that changed.
+    threads: Vec<Save>,
     /// The thread records of this round.
     current: HashSet<String>,
-    /// The JSON of each thread record that changed.
-    threads: Vec<(String, String)>,
-    /// The notices of requests that newly wait.
-    waits: Vec<String>,
+}
+
+/// The most records one request saves; CloudKit refuses more than 400.
+const MOST_RECORDS: usize = 400;
+/// The most bytes one request saves, below CloudKit's 2 MB per request.
+const MOST_BYTES: usize = 1_500_000;
+
+/// `saves` in their order as requests within CloudKit's limits (E278).
+fn requests(saves: Vec<Save>) -> Vec<Vec<Save>> {
+    let mut requests: Vec<Vec<Save>> = Vec::new();
+    let mut bytes = 0;
+    for save in saves {
+        let more: usize = save.2.iter().filter_map(|(_, value)| value.text()).map(str::len).sum();
+        match requests.last_mut() {
+            Some(request) if request.len() < MOST_RECORDS && bytes + more <= MOST_BYTES => {
+                bytes += more;
+                request.push(save);
+            }
+            _ => {
+                bytes = more;
+                requests.push(vec![save]);
+            }
+        }
+    }
+    requests
 }
 
 /// The `Wait` record `name` of `request` in session `session`, an `Ask` with its buttons for a permission (E251).
@@ -510,7 +534,7 @@ impl<S: Store> Bridge<S> {
     }
 
     /// Writes the threads that changed, a notice for each request that newly waits, and deletes those of sessions
-    /// that ended; what was written counts as written only once the save succeeded (E405).
+    /// that ended; what a request wrote counts as written only once that request succeeded (E405).
     fn write_threads(&mut self, hub: &dyn Host, agents: &[sessions::Agent]) -> Result<(), Error> {
         let mut staged = Staged::default();
         for agent in agents {
@@ -519,10 +543,9 @@ impl<S: Store> Bridge<S> {
             // A question still streaming in has no answers yet, and its notice would stay without its text.
             for request in shown.requests.iter().filter(|request| !request.choices.is_empty()) {
                 let name = wait_record(&session, &request.token);
-                if !self.waits.contains(&name) && !staged.waits.contains(&name) {
-                    staged.waits.push(name.clone());
+                if !self.waits.contains(&name) && !staged.waits.iter().any(|(_, staged, _)| *staged == name) {
                     let title = format!("{} · {}", self.identity.name, shown.title);
-                    staged.saves.push(wait_save(name, title, &session, request));
+                    staged.waits.push(wait_save(name, title, &session, request));
                 }
             }
             let json = fit(&mut shown, super::revisions::FIT_BYTES);
@@ -531,14 +554,11 @@ impl<S: Store> Bridge<S> {
         for (session, json) in hub.companion().saved().threads(hub, &self.ids, agents) {
             self.stage_thread(&session, super::revisions::stamped(hub, &session, &json), &mut staged);
         }
-        if !staged.saves.is_empty() {
-            self.cloud.save_all(Priority::State, &staged.saves)?;
-        }
-        let now = now_ms();
-        self.written.extend(staged.waits.iter().map(|name| (name.clone(), now)));
-        self.waits.extend(staged.waits);
-        self.threads.extend(staged.threads);
         let current = staged.current;
+        for request in requests(staged.waits.into_iter().chain(staged.threads).collect()) {
+            self.cloud.save_all(Priority::State, &request)?;
+            self.count_as_written(request);
+        }
         let ended: Vec<String> = self
             .threads
             .keys()
@@ -552,17 +572,29 @@ impl<S: Store> Bridge<S> {
         Ok(())
     }
 
+    /// Notes the notices and thread records of `request`, which was saved.
+    fn count_as_written(&mut self, request: Vec<Save>) {
+        let now = now_ms();
+        for (kind, name, fields) in request {
+            if kind != THREAD_TYPE {
+                self.written.push((name.clone(), now));
+                self.waits.insert(name);
+            } else if let Some(Value::Private { text, .. }) = fields.into_iter().next().map(|(_, value)| value) {
+                self.threads.insert(name, text);
+            }
+        }
+    }
+
     /// Counts session `session`'s thread record as current and has it saved when its JSON changed.
     fn stage_thread(&self, session: &str, json: String, staged: &mut Staged) {
         let record = thread_record(session);
         staged.current.insert(record.clone());
         if self.threads.get(&record) != Some(&json) {
-            staged.saves.push((
+            staged.threads.push((
                 THREAD_TYPE.to_owned(),
-                record.clone(),
-                vec![(THREAD_FIELD.to_owned(), sealed(json.clone()))],
+                record,
+                vec![(THREAD_FIELD.to_owned(), sealed(json))],
             ));
-            staged.threads.push((record, json));
         }
     }
 

@@ -40,6 +40,8 @@ pub struct TreeState {
     pub since: CommitId,
     /// What the worktree changed since then, committed or not.
     pub changed: Vec<ChangedFile>,
+    /// Whether git could tell all of that; otherwise nothing ahead or changed does not mean there is nothing.
+    pub known: bool,
 }
 
 #[cfg(test)]

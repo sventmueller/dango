@@ -58,10 +58,9 @@ pub use preview::{FilePreview, MAX_PREVIEW_BYTES, previewable};
 pub use report::{Answered, Backing, Forwarded, Report, ReportedTab, ReportedWorkspace};
 use serde::{Deserialize, Serialize};
 pub use servers::{
-    CAN_BROWSE, CAN_CREATE, CAN_OPEN_WITH_IMAGES, CAN_REMOVE, CAN_TRUST, Host, SERVER_CAN, is_server_target,
-    server_target,
+    CAN_BROWSE, CAN_OPEN_WITH_IMAGES, CAN_REMOVE, CAN_TRUST, Host, SERVER_CAN, is_server_target, server_target,
 };
-pub use snapshot::{Abilities, Device, FIELD, Publication, RECORD_TYPE, Snapshot, Snapshots};
+pub use snapshot::{Abilities, CAN_CREATE, Device, FIELD, Publication, RECORD_TYPE, Snapshot, Snapshots};
 pub use tail::{TAIL_BYTES, Taken, ThreadCopy, ThreadRead, ThreadTail, tail_record, whole_json};
 pub use typing::{MOST_KEYS, Typing, Unfit};
 pub use widget::{WIDGET_ROWS, WidgetRow, WidgetState};

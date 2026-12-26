@@ -330,3 +330,24 @@ fn uncommitted_lines_count_staged_and_unstaged_changes_but_not_untracked_files()
     repository.stage_hunks(&unstaged, &[0]).unwrap();
     assert_eq!(ide_git::uncommitted_lines(&repository).unwrap(), (2, 2));
 }
+
+#[test]
+fn discarding_a_file_only_marked_to_be_added_does_not_empty_it() {
+    let scratch = Scratch::new("discard-intent-to-add");
+    let repository = scratch.repository("r", &[("a.txt", "a\n"), ("old.txt", &numbered(20))]);
+    let root = repository.root();
+    write(root, "new.txt", "only copy\n");
+    scratch.raw(root, &["add", "--intent-to-add", "new.txt"]);
+    write(root, "a.txt", "A\n");
+    std::fs::rename(root.join("old.txt"), root.join("renamed.txt")).unwrap();
+    scratch.raw(root, &["add", "--intent-to-add", "renamed.txt"]);
+    for path in ["new.txt", "renamed.txt"] {
+        match repository.discard(&["a.txt", path]) {
+            Err(Error::Untracked { paths }) => assert_eq!(paths, [PathBuf::from(path)]),
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!(read(root, "new.txt"), "only copy\n");
+    assert_eq!(read(root, "renamed.txt"), numbered(20));
+    assert_eq!(read(root, "a.txt"), "A\n", "nothing changes when a file is refused");
+}

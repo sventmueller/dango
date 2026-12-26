@@ -249,3 +249,109 @@ fn replacing_the_lines_keeps_the_selection_on_the_lines_it_was_on() {
     vim.keys("j");
     assert_eq!(vim.selection(), Some(((1, 0), (3, 0))));
 }
+
+#[test]
+fn a_substitution_works_on_each_line_without_its_break() {
+    let after = |text: &str, keys: &str| {
+        let mut vim = Vim::new(text);
+        vim.keys(keys);
+        vim.text()
+    };
+    assert_eq!(after("a  \nb\nc\n", r":%s/\s+$//<Enter>"), "a\nb\nc\n");
+    assert_eq!(after("a\nb\n", ":%s/$/;/<Enter>"), "a;\nb;\n");
+    assert_eq!(after("foo\nbar\n", ":%s/foo$/x/<Enter>"), "x\nbar\n");
+    assert_eq!(after("ab\nc", ":%s/[^x]*/-/<Enter>"), "-\n-");
+    assert_eq!(
+        after("a,\nb\n", r":%s/,\n/;/<Enter>"),
+        "a;b\n",
+        "a pattern that names the break takes it"
+    );
+}
+
+#[test]
+fn a_search_anchors_at_every_line() {
+    let mut vim = Vim::new("x\nfn a\n");
+    vim.keys("/^fn<Enter>");
+    assert_eq!(vim.cursor(), (1, 0));
+    let mut end = Vim::new("ab c\nab\n");
+    end.keys("/ab$<Enter>");
+    assert_eq!(end.cursor(), (1, 0));
+    let mut none = Vim::new("a\nb\n");
+    let effects = none.keys("/^$<Enter>").effects;
+    assert!(
+        matches!(effects.as_slice(), [Effect::Note(Note::PatternNotFound(_))]),
+        "no empty line follows the last break: {effects:?}"
+    );
+}
+
+#[test]
+fn the_match_stands_for_an_ampersand_before_letters_too() {
+    let mut vim = Vim::new("foo\n");
+    vim.keys(":%s/foo/&bar/<Enter>");
+    assert_eq!(vim.text(), "foobar\n");
+}
+
+#[test]
+fn an_escaped_separator_is_part_of_the_text() {
+    let mut vim = Vim::new("a\n");
+    vim.keys(r":s/a/b\/c/<Enter>");
+    assert_eq!(vim.text(), "b/c\n");
+    vim.keys(r":s/b\/c/d/<Enter>");
+    assert_eq!(vim.text(), "d\n");
+    let mut bar = Vim::new("a|b\n");
+    bar.keys(r":s|a\|b|x\|y|<Enter>");
+    assert_eq!(bar.text(), "x|y\n");
+}
+
+#[test]
+fn a_less_than_sign_reaches_the_prompt() {
+    let mut vim = Vim::new("a<b\n");
+    for c in ":s/</x/".chars() {
+        vim.char(c);
+    }
+    assert_eq!(vim.prompt().as_deref(), Some(":s/</x/"));
+    vim.keys("<Enter>");
+    assert_eq!(vim.text(), "axb\n");
+}
+
+#[test]
+fn an_indent_reaches_every_line_of_a_text_object() {
+    let reached = |text: &str, at: (usize, usize), keys: &str| {
+        let mut vim = Vim::new(text);
+        vim.set_cursor(at.0, at.1);
+        let effects = vim.keys(keys).effects;
+        assert_eq!((vim.mode(), vim.selection()), (Mode::Normal, None), "{keys}");
+        effects
+    };
+    let paragraphs = "a\nb\nc\n\nd\n";
+    assert_eq!(reached(paragraphs, (1, 0), ">ip"), [Effect::Indent(0..3, 1)]);
+    assert_eq!(reached(paragraphs, (1, 0), "=ip"), [Effect::Reindent(0..3)]);
+    assert_eq!(reached(paragraphs, (1, 0), "<3ip"), [Effect::Indent(0..5, -1)]);
+    let block = "f {\n  a\n  b\n}\n";
+    assert_eq!(reached(block, (1, 2), ">i{"), [Effect::Indent(1..3, 1)]);
+    assert_eq!(reached(block, (1, 2), ">a{"), [Effect::Indent(0..4, 1)]);
+    assert_eq!(reached("f(a,\n  b)\n", (1, 2), ">i("), [Effect::Indent(0..2, 1)]);
+    assert_eq!(reached("one two\n", (0, 0), ">iw"), [Effect::Indent(0..1, 1)]);
+    assert_eq!(
+        reached("one\ntwo\n", (0, 0), ">i{"),
+        [],
+        "no brackets around the cursor"
+    );
+}
+
+#[test]
+fn toggling_case_moves_on_over_other_characters_and_when_repeated() {
+    let after = |text: &str, keys: &str| {
+        let mut vim = Vim::new(text);
+        vim.keys(keys);
+        (vim.text(), vim.cursor())
+    };
+    assert_eq!(after("a_b\n", "~~~"), ("A_B\n".into(), (0, 2)));
+    assert_eq!(after("abc\n", "~.."), ("ABC\n".into(), (0, 2)));
+    assert_eq!(after("a_b c\n", "3~"), ("A_B c\n".into(), (0, 3)));
+    assert_eq!(
+        after("a~b\n", "f~"),
+        ("a~b\n".into(), (0, 1)),
+        "only `~` itself moves on"
+    );
+}

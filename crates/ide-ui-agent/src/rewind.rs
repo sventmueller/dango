@@ -13,6 +13,13 @@ use super::tab::AgentTab;
 
 pub(crate) use ide_ui_agent_model::fork::Fork;
 
+/// The code is back as it was before user message `id`: the conversation follows, unless the agent works again.
+pub(crate) fn code_is_back(tab: &AgentTab, id: u64) {
+    if !tab.state.borrow().busy() {
+        rewind_conversation(tab, id);
+    }
+}
+
 /// `thread` up to, not including, the main-lane entry `prompt`, with the agent's ids of each kept entry, so that a
 /// later rewind to an earlier prompt still finds them. Subagents keep their own timelines; those that still ran
 /// stop with the process the rewind ends.

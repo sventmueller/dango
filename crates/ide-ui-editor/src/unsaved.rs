@@ -31,9 +31,15 @@ pub(crate) fn save_for(view: &EditorTextView, again: &Again) -> Answer {
 }
 
 /// The user let the text of `view`, an editor of `cx`, go: a close that asks again once another editor saved lets it
-/// close at once, and a save the editor began on its own does not write it anymore.
+/// close at once unless they typed on, and a save the editor began on its own does not write it anymore.
 pub(crate) fn give_up(cx: &State, view: &EditorTextView) {
     recovery::discard(cx, view);
-    view.ivars().file.given_up.set(true);
+    let revision = view.document().revision();
+    view.ivars().file.given_up.set(Some(revision));
     crate::auto_save::withdraw(view);
+}
+
+/// Whether the user gave up the text of `view` as it is now.
+pub(crate) fn is_given_up(view: &EditorTextView) -> bool {
+    view.ivars().file.given_up.get() == Some(view.document().revision())
 }

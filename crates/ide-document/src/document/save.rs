@@ -104,6 +104,8 @@ pub struct SaveJob {
     known: Option<Known>,
     /// The server the file is written on, for a file of a remote workspace's copy.
     store: Option<Arc<dyn Store>>,
+    /// The file becomes the document's own, as of a "save as".
+    adopts: bool,
 }
 
 impl std::fmt::Debug for SaveJob {
@@ -152,6 +154,7 @@ impl SaveJob {
             stamp,
             fingerprint: Fingerprint::of(&bytes),
             checksum: Checksum::of(&bytes),
+            adopts: self.adopts,
         })
     }
 
@@ -176,6 +179,7 @@ pub struct Saved {
     fingerprint: Fingerprint,
     checksum: Checksum,
     pub(crate) copy: bool,
+    adopts: bool,
 }
 
 /// Puts `bytes` in the place of the file at `path` as a save does, if that still holds exactly `held` and may be
@@ -216,7 +220,7 @@ impl Document {
                 },
                 checksum: (!disk.removed).then_some(disk.checksum),
             });
-        Ok(self.job(path, known, store))
+        Ok(self.job(path, known, store, false))
     }
 
     /// Starts a save to `path`, which becomes the document's file once the save ends; whatever is there is replaced,
@@ -224,11 +228,11 @@ impl Document {
     pub fn begin_save_as(&self, path: PathBuf, store: Option<Arc<dyn Store>>) -> Result<SaveJob, SaveError> {
         match self.read_only {
             Some(why) if why.is_lossy() => Err(SaveError::ReadOnly(why)),
-            _ => Ok(self.job(path, None, store)),
+            _ => Ok(self.job(path, None, store, true)),
         }
     }
 
-    fn job(&self, path: PathBuf, known: Option<Known>, store: Option<Arc<dyn Store>>) -> SaveJob {
+    fn job(&self, path: PathBuf, known: Option<Known>, store: Option<Arc<dyn Store>>, adopts: bool) -> SaveJob {
         SaveJob {
             path,
             text: self.text.clone(),
@@ -237,15 +241,19 @@ impl Document {
             revision: self.revision,
             known,
             store,
+            adopts,
         }
     }
 
     /// Takes note of a save that wrote its file; edits made while it wrote stay unsaved. A save of an older revision
-    /// than the one known to be in the file, which finished after a newer save took note, changes nothing; whether
-    /// the save was taken.
+    /// than the one known to be in the file, which finished after a newer save took note, changes nothing, and
+    /// neither does a save to the document's own file once that has another path; whether the save was taken.
     pub fn end_save(&mut self, saved: Saved) -> bool {
         let newer = self.disk.as_ref().and_then(|disk| disk.revision);
         if self.path.as_ref() == Some(&saved.path) && newer.is_some_and(|newer| newer > saved.revision) {
+            return false;
+        }
+        if !saved.adopts && self.path.as_ref() != Some(&saved.path) {
             return false;
         }
         if saved.charset == self.charset && saved.format == self.format {

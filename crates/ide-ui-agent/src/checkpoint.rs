@@ -105,19 +105,26 @@ mod restoring {
     use super::{RestoreError, store_for};
     use crate::tab::AgentTab;
 
-    /// Brings `checkpoint` back for `tab` with `options`, then tells how it went.
-    pub(crate) fn restore(tab: &AgentTab, checkpoint: ide_git::Checkpoint, options: RestoreOptions) {
-        let Some(state) = tab.agents() else { return };
+    /// Brings `checkpoint` back for `tab` with `options`, then tells how it went; once it is back, the conversation
+    /// goes back to before the prompt `conversation`. False once the tab's agents are gone.
+    pub(crate) fn restore(
+        tab: &AgentTab,
+        checkpoint: ide_git::Checkpoint,
+        options: RestoreOptions,
+        conversation: Option<u64>,
+    ) -> bool {
+        let Some(state) = tab.agents() else { return false };
         let key = tab.key;
         let again = checkpoint.clone();
         store_for(&state, tab.cwd()).restore(checkpoint, options, move |outcome| {
             main_soon(move || {
                 let state = crate::host::state();
                 if let Some(tab) = state.tab(key) {
-                    restored(&tab, &state, again, outcome);
+                    restored(&tab, &state, again, conversation, outcome);
                 }
             });
         });
+        true
     }
 
     /// Tells how restoring `checkpoint` went and asks what to do with files the user changed since; `state` holds the
@@ -126,6 +133,7 @@ mod restoring {
         tab: &AgentTab,
         state: &crate::State,
         checkpoint: ide_git::Checkpoint,
+        conversation: Option<u64>,
         outcome: Result<Restore, RestoreError>,
     ) {
         let alert = match outcome {
@@ -148,19 +156,22 @@ mod restoring {
                         keep: files,
                         ..RestoreOptions::default()
                     };
-                    restore(tab, checkpoint, options);
+                    restore(tab, checkpoint, options, conversation);
                 } else if response == NSAlertSecondButtonReturn {
                     let options = RestoreOptions {
                         force: true,
                         ..RestoreOptions::default()
                     };
-                    restore(tab, checkpoint, options);
+                    restore(tab, checkpoint, options, conversation);
                 }
                 return;
             }
             Ok(Restore::Restored(done)) => {
                 if let Some(controller) = tab.controller() {
                     crate::host::host().take_back_buffers(controller.id(), done.buffers.clone());
+                }
+                if let Some(id) = conversation {
+                    crate::rewind::code_is_back(tab, id);
                 }
                 Alert::new(tab.mtm, t("Code zurückgespult"))
                     .informative(&rewound_text(done.written.len(), done.removed.len()))

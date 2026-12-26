@@ -5,12 +5,13 @@
 
 use std::ffi::OsString;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ide_core::small_file::{self, Links};
 
 use crate::on_server::{Job, Server, there_or_as_is};
+use crate::path::{bytes, from_bytes, nul_fields};
 
 /// The exit code of a script whose file is not there.
 const MISSING: i32 = 44;
@@ -74,6 +75,37 @@ impl Files<'_> {
         }
     }
 
+    /// Those of `paths` below `root` that no file can be made at without replacing something: a file, folder or link is
+    /// there, or a file or link takes the place of one of its folders.
+    pub(crate) fn taken(&self, root: &Path, paths: &[PathBuf]) -> io::Result<Vec<PathBuf>> {
+        if paths.is_empty() {
+            return Ok(Vec::new());
+        }
+        match self {
+            Files::Here => {
+                let mut taken = Vec::new();
+                for path in paths {
+                    if is_taken(root, path)? {
+                        taken.push(path.clone());
+                    }
+                }
+                Ok(taken)
+            }
+            Files::There(server) => {
+                let mut list = Vec::new();
+                for path in paths {
+                    list.extend_from_slice(bytes(path));
+                    list.push(0);
+                }
+                let body = r#"xargs -0 sh -c 'for f do d="./$f";if [ -e "$d" ]||[ -h "$d" ];then printf "%s\0" "$f";continue;fi
+d=${d%/*};while [ "$d" != . ];do if [ -h "$d" ]||{ [ -e "$d" ]&&[ ! -d "$d" ];};then printf "%s\0" "$f";break;fi;d=${d%/*};done;done' sh"#;
+                let ran = sh(server.as_ref(), root, body, Vec::new(), Some(&list))?;
+                checked(ran.code)?;
+                Ok(nul_fields(&ran.stdout).map(from_bytes).collect())
+            }
+        }
+    }
+
     /// Removes the file `path`, a link as a link; `io::ErrorKind::NotFound` where nothing is there.
     pub(crate) fn remove_file(&self, path: &Path) -> io::Result<()> {
         match self {
@@ -86,6 +118,21 @@ impl Files<'_> {
             }
         }
     }
+}
+
+/// Whether something stands at `path` below `root` or in the place of one of its folders.
+fn is_taken(root: &Path, path: &Path) -> io::Result<bool> {
+    let mut at = root.to_path_buf();
+    for part in path {
+        at.push(part);
+        match std::fs::symlink_metadata(&at) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Ok(true),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(true)
 }
 
 /// What the exit `code` of a script that ends with `test` says.
@@ -154,7 +201,6 @@ pub(crate) fn sh(
 #[cfg(test)]
 mod tests {
     use std::io::Write;
-    use std::path::PathBuf;
     use std::process::{Command, Stdio};
 
     use ide_core::testing::scratch;
@@ -166,6 +212,8 @@ mod tests {
     struct Near {
         reaches: usize,
         lost: bool,
+        /// Where its jobs run; this process's folder for none.
+        dir: Option<PathBuf>,
     }
 
     impl Server for Near {
@@ -184,7 +232,11 @@ mod tests {
                     ..Ran::default()
                 });
             }
-            let mut child = Command::new(job.program)
+            let mut command = Command::new(job.program);
+            if let Some(dir) = &self.dir {
+                command.current_dir(dir);
+            }
+            let mut child = command
                 .args(job.args)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
@@ -204,7 +256,11 @@ mod tests {
     }
 
     fn near(reaches: usize, lost: bool) -> Arc<dyn Server> {
-        Arc::new(Near { reaches, lost })
+        Arc::new(Near {
+            reaches,
+            lost,
+            dir: None,
+        })
     }
 
     #[test]
@@ -216,6 +272,34 @@ mod tests {
         assert!(Files::There(&near(3, false)).write(&file, b"another").is_err());
         assert_eq!(std::fs::read(&file).unwrap(), b"whole");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "nothing stays beside it");
+    }
+
+    #[test]
+    fn a_place_is_taken_by_whatever_stands_there_or_in_the_way_of_its_folders() {
+        let dir = scratch("git-files-taken");
+        std::fs::create_dir_all(dir.join("folder/inner")).unwrap();
+        std::fs::write(dir.join("a file"), "").unwrap();
+        std::os::unix::fs::symlink("gone", dir.join("dangling")).unwrap();
+        std::os::unix::fs::symlink("folder", dir.join("link")).unwrap();
+        let paths = [
+            "a file",
+            "a file/below",
+            "dangling",
+            "folder/inner",
+            "link/new",
+            "folder/new",
+            "new/deep/file",
+        ]
+        .map(PathBuf::from);
+        let server: Arc<dyn Server> = Arc::new(Near {
+            reaches: usize::MAX,
+            lost: false,
+            dir: Some(dir.to_path_buf()),
+        });
+        for files in [Files::Here, Files::There(&server)] {
+            assert_eq!(files.taken(&dir, &paths).unwrap(), paths[..5]);
+        }
+        assert!(Files::There(&near(0, true)).taken(&dir, &paths).is_err());
     }
 
     #[test]

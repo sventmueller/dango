@@ -199,9 +199,12 @@ impl Downloads {
                     let file = (response == NSModalResponseOK).then(|| chosen.URL()).flatten()?;
                     if file.checkResourceIsReachableAndReturnError().is_ok() {
                         // The panel asked before replacing; WebKit writes only to a file that does not exist yet.
-                        NSFileManager::defaultManager()
-                            .trashItemAtURL_resultingItemURL_error(&file, None)
-                            .ok()?;
+                        let trashed =
+                            NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&file, None);
+                        if let Err(error) = trashed {
+                            report_failure(&download, &error);
+                            return None;
+                        }
                     }
                     if let Some(this) = this.load() {
                         this.ivars().running.borrow_mut().push((download.clone(), file.clone()));

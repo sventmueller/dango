@@ -360,3 +360,27 @@ fn a_direct_order_without_criteria_is_refused() {
     });
     assert!(app.factory.order(&id).is_none());
 }
+
+#[test]
+fn a_comment_on_the_spec_survives_a_failed_turn_of_the_planner() {
+    let mut app = app();
+    let id = app.order("o1");
+    app.settle();
+    assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::SpecApproval));
+    app.turns
+        .push_back(ide_factory::event::TurnOutcome::Failed("overloaded".into()));
+    app.send(InputKind::CommentSpec(id.clone(), "Also handle quotes.".into()));
+    app.settle();
+    app.pass(11_000);
+    app.send(InputKind::Tick);
+    app.settle();
+    let asked = app
+        .effects
+        .iter()
+        .filter(|e| matches!(e, Effect::SendPrompt { text, .. } if text.contains("Also handle quotes.")))
+        .count();
+    assert_eq!(asked, 2, "the retry asks the planner again");
+    assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::SpecApproval));
+    assert_eq!(app.get(&id).review().findings(), None, "the new spec settles it");
+    app.assert_replays();
+}
