@@ -32,6 +32,8 @@ pub(crate) fn closed(_view: &EditorTextView) {}
 
 pub(crate) fn saved(_view: &EditorTextView) {}
 
+pub(crate) fn saved_unchecked(_view: &EditorTextView) {}
+
 pub(crate) fn changed(_view: &EditorTextView, _change: &Change) {}
 
 pub(crate) fn typed(_view: &EditorTextView, _text: &AnyObject) {}

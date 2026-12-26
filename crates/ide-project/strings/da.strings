@@ -25,6 +25,7 @@
 "Umbenennen …" = "Omdøb…";
 "Ungültiges Dateimuster: {}" = "Ugyldigt arkivmønster: {}";
 "Ungültiges Suchmuster: {}" = "Ugyldigt søgemønster: {}";
+"Verlauf der Datei" = "Arkivets historik";
 "{} Treffer in 1 Datei" = "{} resultater i 1 arkiv";
 "{} Treffer in 1 Datei ersetzen?" = "Erstat {} resultater i 1 arkiv?";
 "{} Treffer in 1 Datei ersetzt" = "{} resultater erstattet i 1 arkiv";

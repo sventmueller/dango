@@ -2,10 +2,11 @@
 
 use std::path::PathBuf;
 
-use ide_git::LineKind;
+use ide_git::{Line, LineKind};
 
 use super::model::{self, ReviewFile, Row, Shown};
 use crate::inline::{Inline, Mark};
+use crate::lines::model::{Columns, Room, Side};
 
 pub(crate) struct State {
     pub(crate) files: Vec<ReviewFile>,
@@ -14,6 +15,7 @@ pub(crate) struct State {
     pub(crate) rows: Vec<Row>,
     pub(crate) shown: Shown,
     pub(crate) enabled: bool,
+    columns: Columns,
 }
 
 impl Default for State {
@@ -24,6 +26,7 @@ impl Default for State {
             rows: vec![],
             shown: Shown::default(),
             enabled: true,
+            columns: Columns::default(),
         }
     }
 }
@@ -35,10 +38,51 @@ impl State {
         let same = model::same_shape(&self.files, &files);
         if !same {
             self.shown = self.shown.carried(&self.files, &files);
-            self.rows = model::rows(&files, &self.shown);
+            self.inline.clear();
+            self.rows = model::rows(&files, &self.shown, self.columns, &self.inline);
         }
         self.files = files;
         same
+    }
+
+    /// Takes the marks inside the lines of each file, by its index. In two columns the rows may change with them, as
+    /// a moved line stands alone, and are built anew.
+    pub(crate) fn mark_lines(&mut self, marks: Vec<Inline>) {
+        self.inline = marks;
+        if self.columns == Columns::Two {
+            self.build_rows();
+        }
+    }
+
+    fn build_rows(&mut self) {
+        self.rows = model::rows(&self.files, &self.shown, self.columns, &self.inline);
+    }
+
+    /// Lays the lines out in `columns`; the row that now shows the first line the row `top` did.
+    pub(crate) fn relined(&mut self, columns: Columns, top: usize) -> Option<usize> {
+        let kept = self.rows.get(top).map(|row| row.first());
+        self.columns = columns;
+        self.build_rows();
+        let kept = kept?;
+        self.rows.iter().position(|row| row.shows(kept))
+    }
+
+    /// The line on `side` of `row` in two columns, with its marks.
+    pub(crate) fn beside(&self, row: usize, side: Side) -> Option<(&Line, Option<&Mark>)> {
+        let Some(Row::Pair(f, h, pair)) = self.rows.get(row) else {
+            return None;
+        };
+        let line = pair.line(side)?;
+        let shown = self.files.get(*f)?.diff.hunks.get(*h)?.lines.get(line)?;
+        Some((shown, self.inline.get(*f).and_then(|marks| marks.get(*h, line))))
+    }
+
+    /// The rows of two columns with the room their texts take.
+    pub(crate) fn rooms(&self) -> impl Iterator<Item = (usize, Room)> {
+        self.rows.iter().enumerate().filter_map(|(index, row)| match row {
+            Row::Pair(_, _, pair) => Some((index, pair.room())),
+            _ => None,
+        })
     }
 
     /// Lets the user change what is kept and looked through, or not; whether that changed.
@@ -80,10 +124,9 @@ impl State {
 
     /// Builds the rows anew; the first row that changed, how many went from there and how many came instead.
     pub(crate) fn relayout(&mut self) -> (usize, usize, usize) {
-        let rows = model::rows(&self.files, &self.shown);
-        let span = model::changed_span(&self.rows, &rows);
-        self.rows = rows;
-        span
+        let before = std::mem::take(&mut self.rows);
+        self.build_rows();
+        model::changed_span(&before, &self.rows)
     }
 
     /// Keeps or drops the hunk numbered `ordinal` across all files; its id, unless the review is disabled or has no
@@ -116,9 +159,12 @@ impl State {
     /// The file and the hunk `row` belongs to, for a row of a hunk.
     pub(crate) fn hunk_at(&self, row: isize) -> Option<(usize, usize)> {
         match self.row(row)? {
-            Row::Hunk(f, h) | Row::Note(f, h, _) | Row::Line(f, h, _) | Row::More(f, h) | Row::Excerpt(f, h) => {
-                Some((f, h))
-            }
+            Row::Hunk(f, h)
+            | Row::Note(f, h, _)
+            | Row::Line(f, h, _)
+            | Row::Pair(f, h, _)
+            | Row::More(f, h)
+            | Row::Excerpt(f, h) => Some((f, h)),
             Row::File(_) | Row::Notice(_) => None,
         }
     }

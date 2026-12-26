@@ -7,6 +7,7 @@ use ide_ui_common::workspace_host::Tabs;
 use objc2::DefinedClass;
 
 use crate::followers::Turn;
+use crate::held::writes::Manner;
 use crate::view::{EditorTextView, Follower, Parts};
 
 /// The parts of every editor.
@@ -56,8 +57,8 @@ impl Parts for Wiring {
         crate::sticky::schedule(view, true);
     }
 
-    fn saved(&self, view: &EditorTextView, new_path: Option<&Path>) {
-        saved(view, new_path);
+    fn saved(&self, view: &EditorTextView, new_path: Option<&Path>, manner: Manner) {
+        saved(view, new_path, manner);
     }
 
     fn changed_on_disk(&self, view: &EditorTextView) {
@@ -90,6 +91,8 @@ const FOLLOWERS: &[Follower] = &[
     SERVERS,
     #[cfg(feature = "prediction")]
     crate::predict::PROPOSAL,
+    #[cfg(feature = "rewrite")]
+    crate::rewrite::PASSAGE,
     TOOLS,
     READERS,
     crate::vim::COPY,
@@ -97,6 +100,7 @@ const FOLLOWERS: &[Follower] = &[
     #[cfg(feature = "syntax")]
     crate::structure::PARSE,
     crate::recovery::CRASH_COPY,
+    crate::auto_save::RESTS,
     crate::conflict::MARKERS,
     crate::changes::MARKS,
     #[cfg(feature = "sticky")]
@@ -139,7 +143,7 @@ const READERS: Follower = Follower::once(ide_core::signpost::name!("edit: reader
 })
 .restarting(crate::host::edited);
 
-fn saved(view: &EditorTextView, new_path: Option<&Path>) {
+fn saved(view: &EditorTextView, new_path: Option<&Path>, manner: Manner) {
     crate::file::update_dirty(view);
     crate::recovery::saved(view.cx(), view);
     crate::conflict::saved(view);
@@ -158,7 +162,11 @@ fn saved(view: &EditorTextView, new_path: Option<&Path>) {
         crate::changes::reload(view, true);
         crate::markdown::refresh_bar(view);
     }
-    crate::lsp::saved(view);
+    if manner == Manner::Pause {
+        crate::lsp::saved_unchecked(view);
+    } else {
+        crate::lsp::saved(view);
+    }
     crate::excerpt_scroll::saved(view);
     if let (Some(path), Some(workspace)) = (view.document().path().map(Path::to_path_buf), view.workspace()) {
         crate::host::events_host().saved(workspace.id(), &path, new_path.is_some());

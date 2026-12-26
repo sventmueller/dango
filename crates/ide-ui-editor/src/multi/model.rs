@@ -71,6 +71,48 @@ pub(super) fn on_other_row(before: f64, after: f64, up: bool) -> bool {
     if up { after < before } else { after > before }
 }
 
+/// The first place `find` names in a text of `length` units behind `own`, else from the text's start on, that overlaps
+/// none of `taken`. `find` gives the first place within a range.
+pub(super) fn next_occurrence(
+    own: &Range<usize>,
+    taken: &[Range<usize>],
+    length: usize,
+    find: impl Fn(Range<usize>) -> Option<Range<usize>>,
+) -> Option<Range<usize>> {
+    [own.end, 0].into_iter().find_map(|mut from| {
+        while let Some(found) = find(from..length).filter(|found| !found.is_empty()) {
+            let overlap = taken
+                .iter()
+                .filter(|other| other.start < found.end && found.start < other.end);
+            match overlap.map(|other| other.end).max() {
+                Some(end) => from = end,
+                None => return Some(found),
+            }
+        }
+        None
+    })
+}
+
+/// `own` and every place adding the next occurrence finds one after the other in a text of `length` units; `None` once
+/// there are `limit` of them.
+pub(super) fn occurrences(
+    own: &Range<usize>,
+    length: usize,
+    limit: usize,
+    find: impl Fn(Range<usize>) -> Option<Range<usize>>,
+) -> Option<Vec<Range<usize>>> {
+    let mut places = vec![own.clone()];
+    let mut last = own.clone();
+    while let Some(found) = next_occurrence(&last, &places, length, &find) {
+        if places.len() + 1 >= limit {
+            return None;
+        }
+        places.push(found.clone());
+        last = found;
+    }
+    Some(places)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -155,5 +197,56 @@ mod tests {
         assert!(on_other_row(40.0, 60.0, false));
         assert!(!on_other_row(40.0, 40.0, false), "the last row stays");
         assert!(!on_other_row(40.0, 60.0, true));
+    }
+
+    /// Where `needle` is first within a range of `text`, both in ASCII.
+    fn finder<'a>(text: &'a str, needle: &'a str) -> impl Fn(Range<usize>) -> Option<Range<usize>> + 'a {
+        move |range| {
+            let start = range.start + text[range].find(needle)?;
+            Some(start..start + needle.len())
+        }
+    }
+
+    #[test]
+    fn every_occurrence_is_found_once_from_the_selection_round_the_text() {
+        let text = "ab ab AB ab";
+        let found = occurrences(&(3..5), text.len(), 1000, finder(text, "ab"));
+        assert_eq!(found, Some(vec![3..5, 9..11, 0..2]));
+        assert_eq!(
+            occurrences(&(0..1), 1, 1000, finder("x", "x")).map(|all| all.len()),
+            Some(1)
+        );
+        let overlapping = occurrences(&(1..3), 5, 1000, finder("aaaaa", "aa"));
+        assert_eq!(overlapping, Some(vec![1..3, 3..5]), "no place overlaps the selection");
+    }
+
+    #[test]
+    fn the_next_occurrence_goes_round_past_what_is_selected() {
+        let alone = |own: Range<usize>, text: &str| {
+            next_occurrence(&own, std::slice::from_ref(&own), text.len(), finder(text, "aa"))
+        };
+        assert_eq!(alone(1..3, "aaa"), None, "it would overlap the selection");
+        assert_eq!(alone(3..5, "aaaaa"), Some(0..2));
+        assert_eq!(alone(3..5, "aaaaaaa"), Some(5..7));
+        let next = |own: Range<usize>, taken: &[Range<usize>], text: &str, needle| {
+            next_occurrence(&own, taken, text.len(), finder(text, needle))
+        };
+        let selected = [0..2, 6..8];
+        assert_eq!(
+            next(6..8, &selected, "ab ab ab", "ab"),
+            Some(3..5),
+            "past the first one"
+        );
+        assert_eq!(next(3..5, &[0..2, 3..5, 6..8], "ab ab ab", "ab"), None);
+    }
+
+    #[test]
+    fn from_the_limit_on_none_is_selected() {
+        let text = "x".repeat(1000);
+        assert_eq!(occurrences(&(0..1), 1000, 1000, finder(&text, "x")), None);
+        assert_eq!(
+            occurrences(&(0..1), 999, 1000, finder(&text[..999], "x")).map(|all| all.len()),
+            Some(999)
+        );
     }
 }

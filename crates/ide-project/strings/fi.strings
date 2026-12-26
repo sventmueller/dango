@@ -25,6 +25,7 @@
 "Umbenennen …" = "Nimeä uudelleen…";
 "Ungültiges Dateimuster: {}" = "Virheellinen tiedostokuvio: {}";
 "Ungültiges Suchmuster: {}" = "Virheellinen hakukuvio: {}";
+"Verlauf der Datei" = "Tiedoston historia";
 "{} Treffer in 1 Datei" = "{} tulosta 1 tiedostossa";
 "{} Treffer in 1 Datei ersetzen?" = "Korvataanko {} tulosta 1 tiedostossa?";
 "{} Treffer in 1 Datei ersetzt" = "{} tulosta korvattu 1 tiedostossa";

@@ -3,6 +3,7 @@
 //! commands act on, the one that fills the tab for now, and the rules of splitting, closing and moving documents. The
 //! app's views mirror it, keyed by the ids it hands out; `D` is the id of a document, such as a terminal's session.
 
+mod beside;
 pub mod layout;
 mod stored;
 #[cfg(test)]
@@ -51,6 +52,25 @@ pub enum Place<D> {
         side: Side,
         /// Whether the new pane holds the preview of `anchor`, which follows it and counts as no split.
         companion: bool,
+    },
+    /// Into a new pane that has the pane of `anchor` at its `side`, so left of it or above it.
+    Ahead {
+        /// The document the new pane goes before.
+        anchor: D,
+        /// Where the pane of `anchor` is from the new pane.
+        side: Side,
+    },
+    /// Into a new pane at `side` of the part of the tree from the pane of `first` to that of `last`, or with `ahead` into
+    /// one that has the part at its `side`.
+    Around {
+        /// A document in the first pane of the part.
+        first: D,
+        /// A document in the last pane of the part.
+        last: D,
+        /// Where the new pane goes, or with `ahead` where the part is from it.
+        side: Side,
+        /// Whether the new pane goes before the part.
+        ahead: bool,
     },
 }
 
@@ -133,6 +153,14 @@ impl Node {
                 Node::Split(split) => split.children.get_mut(*first)?.at_mut(rest),
                 Node::Pane(_) => None,
             },
+        }
+    }
+
+    fn split_at(&self, path: &[usize]) -> Option<&Split> {
+        let Node::Split(split) = self else { return None };
+        match path.split_first() {
+            None => Some(split),
+            Some((first, rest)) => split.children.get(*first)?.split_at(rest),
         }
     }
 
@@ -484,6 +512,17 @@ impl<D: Copy + Eq> PaneTree<D> {
                 }
                 None => self.active_for_documents(),
             },
+            Place::Ahead { anchor, side } => (self.span(anchor, anchor))
+                .and_then(|span| self.add_next_to(&span, side, true))
+                .unwrap_or_else(|| self.active_for_documents()),
+            Place::Around {
+                first,
+                last,
+                side,
+                ahead,
+            } => (self.span(first, last))
+                .and_then(|span| self.add_next_to(&span, side, ahead))
+                .unwrap_or_else(|| self.active_for_documents()),
             Place::Active | Place::Into(..) => self.active_for_documents(),
         };
         if let Some(into) = self.pane_mut(pane) {
@@ -554,46 +593,6 @@ impl<D: Copy + Eq> PaneTree<D> {
 
     fn path_of_pane(&self, pane: PaneId) -> Option<Vec<usize>> {
         self.root.path_to(&|node| matches!(node, Node::Pane(id) if *id == pane))
-    }
-
-    /// A new, empty pane at `side` of `pane`: it joins a split that runs that way and takes half of the room of
-    /// `pane`, else `pane` and the new one split the place of `pane` half and half. Shows every pane again.
-    pub(crate) fn add_beside(&mut self, pane: PaneId, side: Side) -> Option<PaneId> {
-        let mut path = self.path_of_pane(pane)?;
-        let side_by_side = side == Side::Right;
-        let Some(index) = path.pop() else {
-            self.zoomed = None;
-            let new = self.new_pane();
-            let mut split = self.new_split(side_by_side);
-            let old = std::mem::replace(&mut self.root, Node::Pane(new));
-            split.insert(0, old, 1.0);
-            split.insert(1, Node::Pane(new), 0.5);
-            self.root = Node::Split(split);
-            return Some(new);
-        };
-        let same_way = self.root.split_at_mut(&path)?.side_by_side == side_by_side;
-        self.zoomed = None;
-        let new = self.new_pane();
-        let split = (!same_way).then(|| self.new_split(side_by_side));
-        let parent = self.root.split_at_mut(&path)?;
-        match split {
-            None => {
-                let mut shares = parent.shares.clone();
-                let half = shares.get(index).copied().unwrap_or(0.5) / 2.0;
-                parent.insert(index + 1, Node::Pane(new), 0.5);
-                if let Some(own) = shares.get_mut(index) {
-                    *own = half;
-                }
-                shares.insert((index + 1).min(shares.len()), half);
-                parent.set_shares(&shares);
-            }
-            Some(mut split) => {
-                split.insert(0, Node::Pane(pane), 1.0);
-                split.insert(1, Node::Pane(new), 0.5);
-                parent.children[index] = Node::Split(split);
-            }
-        }
-        Some(new)
     }
 
     /// Takes the empty `pane` away and closes up its split; the last pane and one holding documents stay. When it was

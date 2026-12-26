@@ -32,6 +32,8 @@ pub(crate) struct File {
     pub(crate) encoding_asked: Cell<u64>,
     /// The text was converted to UTF-8, which forgets the encoding kept for the file once a save wrote it.
     pub(crate) converted: Cell<bool>,
+    /// Why the last save of its own failed, for when the user comes back to it (E562).
+    pub(crate) unsaved_because: RefCell<Option<String>>,
 }
 
 impl File {
@@ -48,6 +50,7 @@ impl File {
             merge_asked: Cell::new(0),
             encoding_asked: Cell::new(0),
             converted: Cell::new(false),
+            unsaved_because: RefCell::new(None),
         }
     }
 }

@@ -1,25 +1,24 @@
-//! `claude -p` as the writer of commit messages when no model is chosen (E88): a small model, no tools, none of the
-//! user's or a project's customizations, in an empty folder of its own, so that the checked request is all it gets
-//! besides the fixed instruction. It signs in through `claude` itself (E21).
+//! `claude -p` as the writer when no model is chosen (E88): no tools, none of the user's or a project's
+//! customizations, in an empty folder of its own, so that the checked request is all it gets besides the fixed
+//! instruction. It signs in through `claude` itself (E21).
 
-use ide_core::LockIgnoringPoison;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ide_agent::Cancel;
+use ide_core::LockIgnoringPoison;
+use ide_core::explain::Explain;
+use ide_process::private_dir::PrivateDir;
 use ide_process::{Kind, Supervisor};
 use serde_json::Value;
 use splat_i18n::{t, tf};
 
-use super::source::SYSTEM;
-use crate::draft::Failure;
+use crate::purpose::{Answer, Ended, Failure, Purpose};
 
-/// The small model `claude` knows by this alias.
-pub const MODEL: &str = "haiku";
 /// How long a stopped `claude` gets before it is killed.
 const STOP_GRACE: Duration = Duration::from_millis(500);
 /// How often a running request looks at its cancel.
@@ -27,29 +26,31 @@ const CANCEL_POLL: Duration = Duration::from_millis(100);
 
 /// What one line of `claude -p --output-format stream-json` says.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Event {
+enum Event {
     /// A piece of the answer.
     Text(String),
+    /// How the model's message ended; `claude` may go on with another one.
+    Ended(Ended),
     /// The end, with the whole answer.
     Done(String),
     /// The end, with what went wrong.
     Failed(String),
 }
 
-/// The arguments: print mode, a small model, no tools, no customizations, no session left behind, the answer as it
-/// streams.
-fn arguments() -> Vec<&'static str> {
+/// The arguments: print mode, the purpose's model, no tools, no customizations, no session left behind, the answer as
+/// it streams.
+fn arguments(purpose: &Purpose) -> Vec<&'static str> {
     vec![
         "-p",
         "--model",
-        MODEL,
+        purpose.claude_model,
         "--tools",
         "",
         "--safe-mode",
         "--strict-mcp-config",
         "--no-session-persistence",
         "--system-prompt",
-        SYSTEM,
+        purpose.system,
         "--output-format",
         "stream-json",
         "--include-partial-messages",
@@ -58,14 +59,23 @@ fn arguments() -> Vec<&'static str> {
 }
 
 /// What `line` of the output says, if anything this module uses.
-pub(super) fn parse(line: &str) -> Option<Event> {
+fn parse(line: &str) -> Option<Event> {
     let value: Value = serde_json::from_str(line).ok()?;
     match value["type"].as_str()? {
         "stream_event" => {
             let event = &value["event"];
             let delta = &event["delta"];
-            (event["type"] == "content_block_delta" && delta["type"] == "text_delta")
-                .then(|| Event::Text(delta["text"].as_str().unwrap_or("").to_string()))
+            match event["type"].as_str()? {
+                "content_block_delta" if delta["type"] == "text_delta" => {
+                    Some(Event::Text(delta["text"].as_str().unwrap_or("").to_string()))
+                }
+                "message_delta" => Some(Event::Ended(match delta["stop_reason"].as_str()? {
+                    "max_tokens" | "model_context_window_exceeded" => Ended::Cut,
+                    "refusal" => Ended::Refused,
+                    _ => Ended::Done,
+                })),
+                _ => None,
+            }
         }
         "result" => {
             let text = value["result"].as_str().unwrap_or("").to_string();
@@ -76,71 +86,67 @@ pub(super) fn parse(line: &str) -> Option<Event> {
     }
 }
 
-/// Runs `program` on `text` with `environment` and hands each piece of the answer to `on`.
-pub(super) fn run(
+/// Runs `program` on `text` for `purpose` with `environment` and hands each piece of the answer to `on`.
+pub(crate) fn run(
     program: &Path,
     environment: &[(String, String)],
+    purpose: &Purpose,
     text: &str,
     cancel: &Cancel,
     on: &mut dyn FnMut(&str),
-) -> Result<String, Failure> {
-    let folder = empty_folder().map_err(|e| Failure::Failed(ide_core::explain::Explain::explain(&e)))?;
-    let result = run_in(program, environment, &folder, text, cancel, on);
-    let _ = std::fs::remove_dir_all(&folder);
-    result
-}
-
-fn run_in(
-    program: &Path,
-    environment: &[(String, String)],
-    folder: &Path,
-    text: &str,
-    cancel: &Cancel,
-    on: &mut dyn FnMut(&str),
-) -> Result<String, Failure> {
+) -> Result<Answer, Failure> {
+    // An empty folder, where `claude` finds no project of the user's.
+    let folder = PrivateDir::new(&format!("ide-{}", purpose.label.replace(' ', "-")))
+        .map_err(|e| Failure::Failed(e.explain()))?;
     let mut command = Command::new(program);
     command
-        .args(arguments())
-        .current_dir(folder)
+        .args(arguments(purpose))
+        .current_dir(folder.path())
         .env_clear()
         .envs(environment.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    run_command(command, purpose, text, cancel, on)
+}
+
+fn run_command(
+    command: Command,
+    purpose: &Purpose,
+    text: &str,
+    cancel: &Cancel,
+    on: &mut dyn FnMut(&str),
+) -> Result<Answer, Failure> {
     let supervisor = Supervisor::global();
     let spawned = supervisor
-        .spawn(command, Kind::Agent, "claude -p (commit message)")
-        .map_err(|e| {
-            Failure::Failed(tf(
-                "claude ließ sich nicht starten: {}",
-                &[&ide_core::explain::Explain::explain(&e)],
-            ))
-        })?;
+        .spawn(command, Kind::Agent, format!("claude -p ({})", purpose.label))
+        .map_err(|e| Failure::Failed(tf("claude ließ sich nicht starten: {}", &[&e.explain()])))?;
     let id = spawned.id;
+    let beside = |name: &str, work: Box<dyn FnOnce() + Send>| {
+        ide_core::thread::detach(name, work).map_err(|unstarted| {
+            supervisor.stop(id, STOP_GRACE);
+            Failure::Failed(tf("Konnte keinen Thread starten: {}", &[&unstarted.error.explain()]))
+        })
+    };
     if let Some(mut stdin) = spawned.stdin {
         let input = text.as_bytes().to_vec();
-        if let Err(why) = ide_ui_common::util::spawn("claude-message-stdin", move || drop(stdin.write_all(&input))) {
-            supervisor.stop(id, STOP_GRACE);
-            return Err(Failure::Failed(why.0));
-        }
+        beside("claude-writer-stdin", Box::new(move || drop(stdin.write_all(&input))))?;
     }
     let said = Arc::new(Mutex::new(String::new()));
     if let Some(mut stderr) = spawned.stderr {
         let said = said.clone();
-        if let Err(why) = ide_ui_common::util::spawn("claude-message-stderr", move || {
+        let read = move || {
             let mut text = String::new();
             let _ = stderr.read_to_string(&mut text);
             *said.lock_ignoring_poison() = text;
-        }) {
-            supervisor.stop(id, STOP_GRACE);
-            return Err(Failure::Failed(why.0));
-        }
+        };
+        beside("claude-writer-stderr", Box::new(read))?;
     }
     let finished = Arc::new(AtomicBool::new(false));
     let stopped = Arc::new(AtomicBool::new(false));
     {
         let (cancel, finished, stopped) = (cancel.clone(), finished.clone(), stopped.clone());
-        if let Err(why) = ide_ui_common::util::spawn("claude-message-cancel", move || {
+        let watch = move || {
             while !finished.load(Ordering::SeqCst) {
                 if cancel.is_cancelled() {
                     stopped.store(true, Ordering::SeqCst);
@@ -149,13 +155,12 @@ fn run_in(
                 }
                 std::thread::sleep(CANCEL_POLL);
             }
-        }) {
-            supervisor.stop(id, STOP_GRACE);
-            return Err(Failure::Failed(why.0));
-        }
+        };
+        beside("claude-writer-cancel", Box::new(watch))?;
     }
     let mut outcome: Option<Result<String, Failure>> = None;
     let mut received = String::new();
+    let mut ended = Ended::Done;
     if let Some(stdout) = spawned.stdout {
         for line in BufReader::new(stdout).lines() {
             let Ok(line) = line else { break };
@@ -164,6 +169,7 @@ fn run_in(
                     received.push_str(&piece);
                     on(&piece);
                 }
+                Some(Event::Ended(how)) => ended = how,
                 Some(Event::Done(text)) => outcome = Some(Ok(if text.is_empty() { received.clone() } else { text })),
                 Some(Event::Failed(text)) => outcome = Some(Err(Failure::Failed(text))),
                 None => {}
@@ -175,29 +181,23 @@ fn run_in(
     if stopped.load(Ordering::SeqCst) {
         return Err(Failure::Cancelled);
     }
-    outcome.unwrap_or_else(|| {
+    let answered = outcome.unwrap_or_else(|| {
         let said = said.lock_ignoring_poison().trim().to_string();
         Err(Failure::Failed(if said.is_empty() {
             t("claude hat ohne Antwort aufgehört.").to_string()
         } else {
             said
         }))
-    })
-}
-
-/// A new empty folder in the temporary folder, where `claude` finds no project of the user's.
-fn empty_folder() -> std::io::Result<PathBuf> {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    let folder = std::env::temp_dir().join(format!("ide-commit-message-{}-{n}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
-    std::fs::create_dir_all(&folder)?;
-    Ok(folder)
+    });
+    answered.map(|text| Answer { text, ended })
 }
 
 #[cfg(test)]
 mod tests {
+    use ide_core::testing::{Scratch, scratch, script};
+
     use super::*;
+    use crate::testing::PURPOSE;
 
     #[test]
     fn the_stream_gives_pieces_of_text_and_its_end() {
@@ -205,6 +205,8 @@ mod tests {
         assert_eq!(parse(piece), Some(Event::Text("Fix ".into())));
         let start = r#"{"type":"stream_event","event":{"type":"message_start","message":{}}}"#;
         assert_eq!(parse(start), None);
+        let cut = r#"{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"max_tokens"}}}"#;
+        assert_eq!(parse(cut), Some(Event::Ended(Ended::Cut)));
         let done = r#"{"type":"result","subtype":"success","is_error":false,"result":"Fix the parser"}"#;
         assert_eq!(parse(done), Some(Event::Done("Fix the parser".into())));
         let failed =
@@ -219,11 +221,11 @@ mod tests {
 
     #[test]
     fn claude_gets_no_tools_and_none_of_the_user_s_customizations() {
-        let args = arguments();
+        let args = arguments(&PURPOSE);
         let after = |flag: &str| args.iter().position(|a| *a == flag).map(|i| args[i + 1]);
         assert_eq!(after("--tools"), Some(""));
-        assert_eq!(after("--model"), Some(MODEL));
-        assert_eq!(after("--system-prompt"), Some(SYSTEM));
+        assert_eq!(after("--model"), Some(PURPOSE.claude_model));
+        assert_eq!(after("--system-prompt"), Some(PURPOSE.system));
         assert!(args.contains(&"--safe-mode") && args.contains(&"--no-session-persistence"));
     }
 
@@ -242,6 +244,11 @@ pieces)
     piece "parser"
     printf '{"type":"result","subtype":"success","is_error":false,"result":""}\n'
     ;;
+cut)
+    piece "Fix "
+    printf '{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"max_tokens"}}}\n'
+    printf '{"type":"result","subtype":"success","is_error":false,"result":"Fix "}\n'
+    ;;
 refused)
     printf '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in"}\n'
     ;;
@@ -256,34 +263,34 @@ slow)
 esac
 "#;
 
-    /// A stand-in for `claude` that answers as `mode` says.
-    fn fake(mode: &str) -> (PathBuf, Vec<(String, String)>) {
-        use std::os::unix::fs::PermissionsExt;
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("ide-fake-claude-{}-{n}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let program = dir.join("claude");
-        std::fs::write(&program, FAKE).unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    /// A folder with a stand-in for `claude` that answers as `mode` says, and the environment it runs in.
+    fn fake(mode: &str) -> (Scratch, Vec<(String, String)>) {
+        let dir = scratch("fake-claude");
+        script(&dir, "claude", FAKE);
         let environment = vec![
             ("PATH".to_string(), "/usr/bin:/bin".to_string()),
             ("FAKE".to_string(), mode.to_string()),
         ];
-        (program, environment)
+        (dir, environment)
     }
 
-    fn ask(mode: &str, cancel_on_first_piece: bool) -> (Result<String, Failure>, Vec<String>) {
-        let (program, environment) = fake(mode);
+    fn ask(mode: &str, cancel_on_first_piece: bool) -> (Result<Answer, Failure>, Vec<String>) {
+        let (dir, environment) = fake(mode);
         let cancel = Cancel::new();
         let mut pieces = Vec::new();
-        let result = run(&program, &environment, "the diff", &cancel, &mut |piece| {
-            pieces.push(piece.to_string());
-            if cancel_on_first_piece {
-                cancel.cancel();
-            }
-        });
-        let _ = std::fs::remove_dir_all(program.parent().unwrap());
+        let result = run(
+            &dir.join("claude"),
+            &environment,
+            &PURPOSE,
+            "the diff",
+            &cancel,
+            &mut |piece| {
+                pieces.push(piece.to_string());
+                if cancel_on_first_piece {
+                    cancel.cancel();
+                }
+            },
+        );
         (result, pieces)
     }
 
@@ -291,10 +298,10 @@ esac
     fn claude_reads_the_request_in_an_empty_folder_that_is_gone_afterwards() {
         let (result, pieces) = ask("answer", false);
         assert_eq!(pieces, ["Fix ", "parser"]);
-        let answer = result.unwrap();
+        let answer = result.unwrap().text;
         let folder = answer
             .strip_prefix("got the diff in ")
-            .and_then(|rest| rest.strip_suffix(&format!(" with {} arguments", arguments().len())))
+            .and_then(|rest| rest.strip_suffix(&format!(" with {} arguments", arguments(&PURPOSE).len())))
             .unwrap_or_else(|| panic!("{answer}"));
         let folder = Path::new(folder);
         assert!(
@@ -302,7 +309,7 @@ esac
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .starts_with("ide-commit-message-"),
+                .starts_with("ide-test-text-"),
             "{answer}"
         );
         assert!(!folder.exists(), "{answer}");
@@ -310,8 +317,14 @@ esac
 
     #[test]
     fn an_end_without_text_gives_the_pieces_that_streamed() {
-        let (result, _) = ask("pieces", false);
-        assert_eq!(result, Ok("Fix parser".to_string()));
+        let whole = |text: &str, ended| {
+            Ok(Answer {
+                text: text.to_string(),
+                ended,
+            })
+        };
+        assert_eq!(ask("pieces", false).0, whole("Fix parser", Ended::Done));
+        assert_eq!(ask("cut", false).0, whole("Fix ", Ended::Cut));
     }
 
     #[test]
@@ -336,7 +349,7 @@ esac
     #[test]
     fn a_program_that_does_not_start_says_so() {
         let missing = std::env::temp_dir().join("ide-no-such-claude/claude");
-        let result = run(&missing, &[], "", &Cancel::new(), &mut |_| {});
+        let result = run(&missing, &[], &PURPOSE, "", &Cancel::new(), &mut |_| {});
         let prefix = tf("claude ließ sich nicht starten: {}", &[""]);
         assert!(
             matches!(&result, Err(Failure::Failed(why)) if why.starts_with(&prefix) && why.len() > prefix.len()),

@@ -268,13 +268,13 @@ fn regenerated(root: PathBuf, ok: bool) {
         !seen.written && seen.text.ends_with("More words."),
         "",
     );
-    let typed = seen.text;
+    let (typed, before) = (seen.text.clone(), seen.text);
     probe::generate(&controller);
     wait_on(
         root.clone(),
-        |c| {
+        move |c| {
             let seen = probe::message(c);
-            seen.running && !seen.editable && !seen.text.is_empty()
+            seen.running && !seen.text.is_empty() && seen.text != before
         },
         move |root, ok| {
             if let Some(controller) = window_of(&root) {

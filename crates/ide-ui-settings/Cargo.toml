@@ -29,7 +29,7 @@ ide-theme.workspace = true
 ide-ui-agent = { workspace = true, features = ["own-agent"] }
 ide-ui-common.workspace = true
 ide-ui-dictation = { workspace = true, optional = true }
-ide-ui-editor = { workspace = true, features = ["blame", "prediction"] }
+ide-ui-editor = { workspace = true, features = ["blame", "rewrite"] }
 ide-ui-extensions.workspace = true
 ide-ui-factory.workspace = true
 ide-ui-git = { workspace = true, features = ["messages"] }

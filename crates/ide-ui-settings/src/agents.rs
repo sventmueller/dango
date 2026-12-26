@@ -29,6 +29,7 @@ use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
 
 use crate::state::{AGENT_TAB, State};
+use crate::writer::{self, WriterShown};
 use ide_ui_common::util::{activate, fixed_size, guarded, main_soon, ns, set_action};
 
 use super::form::{self, WIDTH};
@@ -83,6 +84,7 @@ pub(crate) struct AgentsIvars {
     /// The switches that say whether new tabs offer an agent, each with the agent's id; their tags count them.
     offers: RefCell<Vec<(String, Retained<NSSwitch>)>>,
     rules: Retained<super::stored_rules::StoredRules>,
+    pub(crate) rewriting: WriterShown,
     state: Weak<State>,
 }
 
@@ -400,13 +402,14 @@ impl AgentsSettings {
             looks: Cell::new(0),
             offers: RefCell::default(),
             rules: super::stored_rules::StoredRules::new(mtm),
+            rewriting: WriterShown::default(),
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         unsafe { msg_send![super(this), init] }
     }
 
-    /// The tab: what it is about, the agents in a group, the registry in another, the accounts and Claude's stored
-    /// rules.
+    /// The tab: what it is about, the agents in a group, the registry in another, the accounts, Claude's stored rules
+    /// and who rewrites in the editor.
     pub(crate) fn view(&self, state: &State) -> Retained<NSView> {
         let mtm = self.mtm();
         let agents = self.ivars().agents.get_or_init(|| group_lines(mtm));
@@ -432,6 +435,7 @@ impl AgentsSettings {
         views.extend(groups.iter().cloned());
         views.extend(accounts::views(self));
         views.extend(self.ivars().rules.views());
+        views.extend(writer::views(&writer::REWRITING, &self.ivars().rewriting, mtm));
         let content = form::stack(mtm, &views);
         ide_ui_common::scale::set_room_after(&content, ide_ui_common::style::space::XL, &groups[0]);
         form::page(mtm, &content)

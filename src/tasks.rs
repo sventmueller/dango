@@ -298,7 +298,8 @@ fn variables(controller: &WindowController, root: &Path) -> Variables {
     }
 }
 
-fn explain(error: &LineError) -> String {
+/// Why a task gives no line to run, in the user's words.
+pub(crate) fn explain(error: &LineError) -> String {
     let LineError::Variable(error) = error else {
         return t("Ein eingesetzter Wert enthält ein Steuerzeichen.").to_string();
     };

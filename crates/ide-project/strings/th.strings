@@ -25,6 +25,7 @@
 "Umbenennen …" = "เปลี่ยนชื่อ…";
 "Ungültiges Dateimuster: {}" = "รูปแบบไฟล์ไม่ถูกต้อง: {}";
 "Ungültiges Suchmuster: {}" = "รูปแบบการค้นหาไม่ถูกต้อง: {}";
+"Verlauf der Datei" = "ประวัติของไฟล์";
 "{} Treffer in 1 Datei" = "ผลการค้นหา {} รายการใน 1 ไฟล์";
 "{} Treffer in 1 Datei ersetzen?" = "แทนที่ผลการค้นหา {} รายการใน 1 ไฟล์หรือไม่";
 "{} Treffer in 1 Datei ersetzt" = "แทนที่ผลการค้นหา {} รายการใน 1 ไฟล์แล้ว";

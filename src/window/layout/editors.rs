@@ -3,6 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
@@ -30,6 +31,8 @@ struct File {
     loading: bool,
     /// Whether its Markdown preview opens with it.
     preview: bool,
+    /// Whether the user opened its closed tab again, which gives way to the one closed before if the file is gone.
+    reopened: bool,
     ready: Vec<Ready>,
     needed: Vec<Needed>,
 }
@@ -59,6 +62,7 @@ impl Editors {
             font_size,
             loading: false,
             preview: false,
+            reopened: false,
             ready: Vec::new(),
             needed: Vec::new(),
         };
@@ -85,6 +89,23 @@ impl Editors {
         if let Some(file) = self.pending.borrow_mut().get_mut(&id) {
             file.preview = true;
         }
+    }
+
+    fn reopened(&self, id: TabId) {
+        if let Some(file) = self.pending.borrow_mut().get_mut(&id) {
+            file.reopened = true;
+        }
+    }
+
+    /// Whether the tab of `id`, whose file was read with `result`, came back for a file that is gone.
+    fn is_skipped<T>(&self, id: TabId, result: &io::Result<T>) -> bool {
+        let gone = |error: &io::Error| {
+            matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory | io::ErrorKind::IsADirectory
+            )
+        };
+        result.as_ref().is_err_and(gone) && self.pending.borrow().get(&id).is_some_and(|file| file.reopened)
     }
 
     /// Runs `ready` once the file of `id` has its editor, or gives it back if the file does not wait.
@@ -199,6 +220,11 @@ impl Restoring<'_> {
         self.state.editors.allow_preview(id);
     }
 
+    /// Lets the tab `id`, which the user opened again, give way to the one closed before if its file turns out to be gone.
+    pub(super) fn skip_when_gone(&self, id: TabId) {
+        self.state.editors.reopened(id);
+    }
+
     /// Runs `ready` once the restored file at `path` has its editor, or gives it back if no such file waits.
     pub(crate) fn when_restored_editor<F>(&self, path: &Path, ready: F) -> Result<(), F>
     where
@@ -239,26 +265,26 @@ impl Restoring<'_> {
             return;
         };
         let window = MainThreadBound::new(Weak::from(self.controller), self.controller.mtm());
-        let queued = ide_core::lane::READS.ask(
-            move || Document::open(&path),
-            move |result| {
-                main_soon(move || {
-                    if let Some(controller) = MainThreadMarker::new().and_then(|mtm| window.get(mtm).load()) {
-                        controller.restoring().finish_restored_editor(id, result);
-                    }
-                });
-            },
-        );
+        let queued = ide_core::lane::READS.ask(crate::editor::read_of(path), move |result| {
+            main_soon(move || {
+                if let Some(controller) = MainThreadMarker::new().and_then(|mtm| window.get(mtm).load()) {
+                    controller.restoring().finish_restored_editor(id, result);
+                }
+            });
+        });
         if queued.is_err() {
             self.finish_restored_editor(id, None);
         }
     }
 
-    fn finish_restored_editor(&self, id: TabId, result: Option<std::io::Result<Document>>) {
+    fn finish_restored_editor(&self, id: TabId, result: Option<io::Result<Document>>) {
         let Some(result) = result else {
             return self.load_refused(id);
         };
         let tabs = self.controller.tabs();
+        if self.state.editors.is_skipped(id, &result) {
+            return tabs.skip_reopened(id);
+        }
         let Some((tab, document)) = tabs.find(id) else {
             return;
         };
@@ -413,6 +439,20 @@ mod tests {
         assert!(file.preview);
         assert_eq!(record, Some((file.path, file.recovery)));
         assert_eq!(editors.record(ID), None);
+    }
+
+    #[test]
+    fn only_a_reopened_tab_gives_way_when_its_file_is_gone() {
+        let editors = one();
+        let read = |kind: io::ErrorKind| Err::<(), _>(io::Error::from(kind));
+        assert!(!editors.is_skipped(ID, &read(io::ErrorKind::NotFound)), "of a layout");
+        editors.reopened(ID);
+        editors.start(ID);
+        assert!(editors.is_skipped(ID, &read(io::ErrorKind::NotFound)));
+        assert!(!editors.is_skipped(ID, &read(io::ErrorKind::PermissionDenied)));
+        assert!(!editors.is_skipped(ID, &Ok(())));
+        editors.forget(ID);
+        assert!(!editors.is_skipped(ID, &read(io::ErrorKind::NotFound)));
     }
 
     #[test]

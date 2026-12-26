@@ -2,12 +2,16 @@
 
 use std::path::Path;
 
-use ide_git::{CommitId, EntryKind, FileDiff, FileState, LineKind, StatusEntry};
+use ide_git::{ChangedFile, CommitId, EntryKind, FileDiff, FileState, Line, LineKind, StatusEntry};
 
+use super::Version;
 use crate::diff_view::{self, Row};
 use crate::inline::{Inline, Mark};
+use crate::lines::cells::marker;
+use crate::lines::model::{Columns, Room, Side};
 use crate::work::Source;
 use ide_ui_common::reading::{Ended, Reading, Ticket};
+use splat_i18n::tf;
 
 /// The diff on view, its rows and where reading and changing it stand.
 #[derive(Default)]
@@ -16,10 +20,15 @@ pub(crate) struct State {
     /// The marks inside the lines of `diff`, made with it on the git lane.
     pub(crate) inline: Inline,
     pub(crate) rows: Vec<Row>,
+    columns: Columns,
     /// The reads of the diff, one at a time and each for the trust and the place of its time.
     reading: Reading<Source>,
     busy: bool,
     loaded: bool,
+    /// The version of a file's history that the diff on view is of, or the word of its failed read.
+    of: Option<Version>,
+    /// The last read failed, which the tab says until one succeeds.
+    failed: bool,
 }
 
 impl State {
@@ -47,16 +56,63 @@ impl State {
         self.reading.is_running()
     }
 
+    /// Whether the last read failed and none runs that could make up for it.
+    pub(crate) fn wants_read(&self) -> bool {
+        self.failed && !self.is_loading()
+    }
+
+    /// Whether the tab says that the last read failed.
+    pub(crate) fn has_failed(&self) -> bool {
+        self.failed
+    }
+
+    /// A read of the version `asked` succeeded; whether the word of a failed one is over.
+    pub(crate) fn arrived(&mut self, asked: Option<Version>) -> bool {
+        self.of = asked;
+        std::mem::take(&mut self.failed)
+    }
+
+    /// A read of the version `asked` failed or never ran; whether that took the diff off view, which was of another.
+    pub(crate) fn missed(&mut self, asked: Option<Version>) -> bool {
+        self.failed = true;
+        if self.of == asked {
+            return false;
+        }
+        self.of = asked;
+        self.loaded = false;
+        self.diff = None;
+        self.inline = Inline::default();
+        self.build_rows();
+        true
+    }
+
     /// Takes `diff` as the one on view; `false` when it is the one already shown, which leaves the table as it is.
     pub(crate) fn show(&mut self, diff: Option<FileDiff>, inline: Inline) -> bool {
         if self.loaded && self.diff == diff {
             return false;
         }
         self.loaded = true;
-        self.rows = diff.as_ref().map(diff_view::rows).unwrap_or_default();
         self.diff = diff;
         self.inline = inline;
+        self.build_rows();
         true
+    }
+
+    fn build_rows(&mut self) {
+        self.rows = self
+            .diff
+            .as_ref()
+            .map(|diff| diff_view::rows(diff, self.columns, &self.inline))
+            .unwrap_or_default();
+    }
+
+    /// Lays the lines out in `columns`; the row that now shows the first line the row `top` did.
+    pub(crate) fn relined(&mut self, columns: Columns, top: usize) -> Option<usize> {
+        let kept = self.rows.get(top).map(|row| row.first());
+        self.columns = columns;
+        self.build_rows();
+        let (hunk, line) = kept?;
+        self.rows.iter().position(|row| row.shows(hunk, line))
     }
 
     /// The marks of the line at `row`.
@@ -65,6 +121,24 @@ impl State {
             return None;
         };
         self.inline.get(hunk, line)
+    }
+
+    /// The line on `side` of `row` in two columns, with its marks.
+    pub(crate) fn beside(&self, row: usize, side: Side) -> Option<(&Line, Option<&Mark>)> {
+        let Some(Row::Pair(hunk, pair)) = self.rows.get(row) else {
+            return None;
+        };
+        let line = pair.line(side)?;
+        let shown = self.diff.as_ref()?.hunks.get(*hunk)?.lines.get(line)?;
+        Some((shown, self.inline.get(*hunk, line)))
+    }
+
+    /// The rows of two columns with the room their texts take.
+    pub(crate) fn rooms(&self) -> impl Iterator<Item = (usize, Room)> {
+        self.rows.iter().enumerate().filter_map(|(index, row)| match row {
+            Row::Pair(_, pair) => Some((index, pair.room())),
+            Row::Hunk(_) | Row::Line(..) => None,
+        })
     }
 
     /// The diff a hunk action works on, unless one runs already or there is no diff.
@@ -94,21 +168,32 @@ impl State {
         Some(self.diff.as_ref()?.hunks.get(hunk)?.lines.get(line)?.kind)
     }
 
-    /// The rows `selected` picks, one per line, lines with their markers and hunks as their headers.
+    /// The rows `selected` picks, one per line, lines with their markers and hunks as their headers; in the order of
+    /// the unified view also in two columns, so what is copied reads the same.
     pub(crate) fn selection_text(&self, selected: impl Fn(usize) -> bool) -> String {
         let Some(diff) = self.diff.as_ref() else {
             return String::new();
         };
-        let mut text = String::new();
+        let mut picked: Vec<(usize, Option<usize>)> = Vec::new();
         for (row, entry) in self.rows.iter().enumerate() {
             if !selected(row) {
                 continue;
             }
             match *entry {
-                Row::Hunk(index) => text.push_str(&diff_view::hunk_title(&diff.hunks[index])),
-                Row::Line(hunk, line) => {
-                    let line = &diff.hunks[hunk].lines[line];
-                    text.push_str(diff_view::marker(line.kind));
+                Row::Hunk(hunk) => picked.push((hunk, None)),
+                Row::Line(hunk, line) => picked.push((hunk, Some(line))),
+                Row::Pair(hunk, pair) => picked.extend(pair.lines().map(|line| (hunk, Some(line)))),
+            }
+        }
+        picked.sort_unstable();
+        let mut text = String::new();
+        for (hunk, line) in picked {
+            let hunk = &diff.hunks[hunk];
+            match line {
+                None => text.push_str(&diff_view::hunk_title(hunk)),
+                Some(line) => {
+                    let line = &hunk.lines[line];
+                    text.push_str(marker(line.kind));
                     text.push_str(&line.text());
                 }
             }
@@ -137,6 +222,17 @@ pub(crate) fn commit_key(hash: &CommitId, path: &Path) -> String {
 /// The key of the tab that shows what the stash entry `hash` changed in `path`.
 pub(crate) fn stash_key(hash: &CommitId, path: &Path) -> String {
     format!("diff:stash:{hash}:{}", path.display())
+}
+
+/// What the header says the diff of `file` in the commit `hash` is of: the commit, with the names the file had there
+/// where they are not `path`, its name now.
+pub(crate) fn version_side(hash: &CommitId, file: &ChangedFile, path: &Path) -> String {
+    let commit = tf("Commit {}", &[&short(hash)]);
+    match &file.from {
+        Some(from) => format!("{commit} · {} → {}", from.display(), file.path.display()),
+        None if file.path != path => format!("{commit} · {}", file.path.display()),
+        None => commit,
+    }
 }
 
 /// The name a tab of `path` carries: its file name, or the whole path when it has none.

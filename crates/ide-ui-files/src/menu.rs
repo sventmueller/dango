@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use ide_project::files_panel::{Command, MenuEntry};
 use ide_ui_common::util::{item, separator, set_target};
 use objc2::runtime::Sel;
-use objc2::{MainThreadOnly, sel};
+use objc2::{DefinedClass, MainThreadOnly, sel};
 use objc2_app_kit::{NSMenu, NSOutlineView};
 
 use crate::host::{open_host, state_host};
@@ -22,7 +22,11 @@ impl FileTreeSource {
         let path = view.itemAtRow(view.clickedRow()).and_then(|item| path_of(&item));
         let entries = self.menu_opens(path.as_deref(), &selected_paths(&view));
         let panes = state_host().style().panes;
-        for entry in entries.into_iter().filter(|entry| panes || !opens_beside(entry)) {
+        let history = path
+            .as_deref()
+            .is_some_and(|path| open_host().offers_file_history(self.ivars().workspace, path));
+        let offered = |entry: &MenuEntry| (panes || !opens_beside(entry)) && (history || !shows_history(entry));
+        for entry in entries.into_iter().filter(offered) {
             let MenuEntry::Item {
                 title,
                 command,
@@ -51,6 +55,17 @@ fn opens_beside(entry: &MenuEntry) -> bool {
         entry,
         MenuEntry::Item {
             command: Command::OpenBeside | Command::OpenBelow,
+            ..
+        }
+    )
+}
+
+/// Whether `entry` shows the history of a file.
+fn shows_history(entry: &MenuEntry) -> bool {
+    matches!(
+        entry,
+        MenuEntry::Item {
+            command: Command::FileHistory,
             ..
         }
     )
@@ -86,6 +101,7 @@ fn action(command: Command) -> Sel {
         Command::Reveal => sel!(ideRevealInFinder:),
         Command::CopyPath => sel!(ideCopyPath:),
         Command::CopyRelativePath => sel!(ideCopyRelativePath:),
+        Command::FileHistory => sel!(ideShowFileHistory:),
         Command::Rename => sel!(ideRename:),
         Command::Trash => sel!(ideMoveToTrash:),
         Command::Delete => sel!(ideDelete:),
@@ -96,7 +112,7 @@ fn action(command: Command) -> Sel {
 mod tests {
     use super::*;
 
-    const COMMANDS: [Command; 12] = [
+    const COMMANDS: [Command; 13] = [
         Command::OpenBeside,
         Command::OpenBelow,
         Command::OpenAsPreview,
@@ -106,6 +122,7 @@ mod tests {
         Command::Reveal,
         Command::CopyPath,
         Command::CopyRelativePath,
+        Command::FileHistory,
         Command::Rename,
         Command::Trash,
         Command::Delete,

@@ -147,6 +147,11 @@ pub fn compared(path: &Path) -> Option<String> {
     compare::shown(path)
 }
 
+/// The text of the tab that compares the files `old` and `new`, if there is one, for the self-test.
+pub fn compared_files(old: &Path, new: &Path) -> Option<String> {
+    compare::shown_files(old, new)
+}
+
 /// What one level of indentation of `view` is, for the self-test.
 pub fn indent_unit(view: &EditorTextView) -> String {
     view.ivars().indent.borrow().clone()

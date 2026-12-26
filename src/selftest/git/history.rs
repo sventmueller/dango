@@ -1,11 +1,12 @@
 //! The history of the `git` scenario past its first page: enough commits that the oldest is beyond it, a row that
 //! reads more, a commit shown from outside the panel that is found page by page (E86), and the commit menu's copying
-//! and new branch.
+//! and new branch; from that branch the graph of all branches (E569), a cherry-pick from another one and a tag (E570).
 
 use ide_core::LockIgnoringPoison;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use objc2::runtime::Sel;
 use objc2::sel;
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSPasteboard};
 
@@ -19,6 +20,9 @@ const ADDED: usize = HISTORY_PAGE + 5;
 const OLDEST: &str = "First state";
 const TAKEN_BACK: &str = "taken-back.txt";
 const BRANCH: &str = "from-the-start";
+/// The newest commit of the branch the new one is made beside.
+const PICK: &str = "A commit to pick";
+const TAG: &str = "picked-here";
 
 /// The hash of the repository's first commit.
 static ROOT_COMMIT: Mutex<String> = Mutex::new(String::new());
@@ -85,6 +89,10 @@ fn add_commits(root: &Path) -> Result<(), String> {
         repo.commit(&format!("History {n}"), ide_git::CommitOptions::default())
             .map_err(|e| e.to_string())?;
     }
+    write(root, "picked.txt", "picked\n")?;
+    repo.stage(&["picked.txt"]).map_err(|e| e.to_string())?;
+    repo.commit(PICK, ide_git::CommitOptions::default())
+        .map_err(|e| e.to_string())?;
     let hash = repo
         .log(ADDED + 100)
         .map_err(|e| e.to_string())?
@@ -174,5 +182,57 @@ fn branched(root: PathBuf, ok: bool) {
         ok && top.as_ref().is_some_and(|(subject, _)| subject == OLDEST),
         format!("{top:?}"),
     );
-    super::open_plain_folder();
+    let Some(controller) = window_of(&root) else {
+        return give_up(SCENARIO, "the folder's window is open");
+    };
+    panel::press(&controller, sel!(ideGitAllBranches:));
+    wait_for(root, |c| panel::commit_named(c, PICK).is_some(), every_branch);
+}
+
+/// Chooses `action` in the menu of the commit [`PICK`]; whether the graph lists it.
+fn act_on_pick(root: &Path, action: Sel) -> bool {
+    let found = window_of(root).and_then(|c| panel::commit_named(&c, PICK).map(|hash| (c, hash)));
+    if let Some((controller, hash)) = &found {
+        panel::commit_action(controller, hash, action);
+    }
+    found.is_some()
+}
+
+fn every_branch(root: PathBuf, ok: bool) {
+    check("the graph of all branches lists what the current one lacks", ok, "");
+    if !act_on_pick(&root, sel!(ideGitCherryPick:)) {
+        return give_up(SCENARIO, "the commit to pick is listed");
+    }
+    let picked = |c: &WindowController| {
+        panel::seen(c).is_some_and(|s| !s.busy && s.top.is_some_and(|(subject, _)| subject == PICK))
+    };
+    wait_for(root, picked, |root, ok| {
+        let seen = window_of(&root).and_then(|c| panel::seen(&c));
+        check(
+            "a cherry-pick puts the commit on top of the current branch",
+            ok && seen.as_ref().is_some_and(|s| s.branch.as_deref() == Some(BRANCH)),
+            format!("{:?}", seen.map(|s| (s.branch, s.top, s.problem))),
+        );
+        if !act_on_pick(&root, sel!(ideGitTagHere:)) {
+            return give_up(SCENARIO, "the commit to tag is listed");
+        }
+        wait_for(root, crate::probe::has_sheet, |root, ok| {
+            check("a tag at a commit asks for its name", ok, "");
+            super::sheet_pictures(root, "git-tag", name_tag);
+        });
+    });
+}
+
+fn name_tag(root: PathBuf) {
+    if !answer_sheet(&root, NSAlertFirstButtonReturn, Some(TAG)) {
+        return give_up(SCENARIO, "the sheet is there to answer");
+    }
+    wait_for(
+        root,
+        |c| panel::shows_tag(c, TAG),
+        |_, ok| {
+            check("the graph shows the new tag", ok, "");
+            super::open_plain_folder();
+        },
+    );
 }

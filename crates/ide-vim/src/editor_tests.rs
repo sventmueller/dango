@@ -220,6 +220,25 @@ fn equals_hands_the_lines_it_reaches_to_the_editor() {
 }
 
 #[test]
+fn a_selection_moves_with_lines_the_editor_moved_and_keeps_its_shape() {
+    let mut vim = Vim::new("a\nbb\ncc\nd");
+    vim.set_cursor(1, 1);
+    vim.keys("Vj");
+    vim.resync("bb\ncc\na\nd");
+    vim.set_selection((0, 1), (1, 1));
+    assert_eq!((vim.mode(), vim.cursor()), (Mode::VisualLine, (1, 1)));
+    assert_eq!(vim.selection(), Some(((0, 1), (1, 1))));
+    vim.keys("d");
+    assert_eq!(vim.text(), "a\nd", "whole lines go, as they were selected");
+    vim.set_selection((0, 0), (1, 9));
+    assert_eq!(
+        (vim.mode(), vim.cursor()),
+        (Mode::Normal, (1, 1)),
+        "Normal mode selects nothing"
+    );
+}
+
+#[test]
 fn replacing_the_lines_keeps_the_selection_on_the_lines_it_was_on() {
     let mut vim = Vim::new("a\nb\nc\nd");
     vim.set_cursor(2, 0);

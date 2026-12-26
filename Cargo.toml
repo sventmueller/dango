@@ -104,6 +104,7 @@ ide-remote-testing = { path = "crates/ide-remote-testing" }
 ide-mirror = { path = "crates/ide-mirror" }
 ide-wire = { path = "crates/ide-wire" }
 ide-wire-types = { path = "crates/ide-wire-types" }
+ide-writer = { path = "crates/ide-writer" }
 ide-server = { path = "crates/ide-server" }
 ide-server-agents = { path = "crates/ide-server-agents" }
 ide-server-client = { path = "crates/ide-server-client" }
@@ -262,7 +263,7 @@ ide-ui-common.workspace = true
 ide-ui-containers.workspace = true
 ide-ui-debug.workspace = true
 ide-ui-dictation = { workspace = true, optional = true }
-ide-ui-editor = { workspace = true, features = ["blame", "export", "lsp", "minimap", "prediction", "sticky", "syntax"] }
+ide-ui-editor = { workspace = true, features = ["blame", "export", "lsp", "minimap", "prediction", "rewrite", "sticky", "syntax"] }
 ide-ui-export.workspace = true
 ide-ui-extensions = { workspace = true, features = ["languages"] }
 ide-ui-factory.workspace = true

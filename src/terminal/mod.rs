@@ -109,6 +109,16 @@ pub(crate) fn folder_of_tab(controller: &WindowController, tab: TabId) -> Option
         .map(|view| view.cwd())
 }
 
+/// The folder the shell of the terminal in tab `tab` of `controller`'s window works in as the user closes it, for a new
+/// shell there; in a remote workspace the one in its copy, also for a terminal its server keeps.
+pub(crate) fn folder_of_closing(controller: &WindowController, tab: TabId) -> Option<PathBuf> {
+    if crate::window::remote_of(controller).is_none() {
+        return folder_of_tab(controller, tab);
+    }
+    let view = of_document(controller, tab)?;
+    controller.context().terminals().folder_of(view.id())
+}
+
 /// The server's terminal that tab `tab` of `controller`'s window shows, for joining it again: by id in this Mac's
 /// server, by name in a remote host's.
 pub(crate) fn server_terminal_of_tab(controller: &WindowController, tab: TabId) -> Option<u64> {
@@ -167,8 +177,18 @@ pub(crate) fn open_tab(controller: &WindowController, cwd: Option<&Path>) {
 }
 
 /// `open_tab` for a terminal the window restores, which joins the server's terminal `server` while that runs.
-pub(crate) fn reopen_tab(controller: &WindowController, cwd: Option<&Path>, server: Option<u64>) {
-    open(controller, cwd, server);
+pub(crate) fn reopen_tab(controller: &WindowController, cwd: Option<&Path>, server: u64) {
+    open(controller, cwd, Some(server));
+}
+
+/// `open_tab` for a terminal that ended, whose new shell starts in `cwd`; for a folder of a remote workspace's copy in
+/// the folder there it stands for.
+pub(crate) fn open_again(controller: &WindowController, cwd: Option<&Path>) {
+    let there = crate::window::remote_of(controller).and_then(|remote| remote.there(cwd?));
+    match there {
+        Some(there) => open_there(controller, &there),
+        None => open_tab(controller, cwd),
+    }
 }
 
 /// Opens a terminal tab of `controller`'s remote workspace whose shell starts in `folder` on the machine there, a
@@ -261,7 +281,11 @@ fn open_in(
     if mirrored_there {
         cx.terminals().set_passing(view.id());
     }
-    if let Some(window) = controller.window() {
+    // A tab opened quietly is in a window behind the one with the keyboard.
+    if let Some(window) = controller
+        .window()
+        .filter(|window| view.window().as_ref() == Some(window))
+    {
         window.makeFirstResponder(Some(&view));
     }
     if !restored {

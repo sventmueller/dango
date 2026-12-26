@@ -1,5 +1,5 @@
 //! More than one caret: ⌥-click adds one, ⌥-drag selects a column, ⌃⇧↑/↓ add one above or below, ⌘D the next
-//! occurrence of the selection. NSTextView keeps one selection and drops empty ranges from several, so the others
+//! occurrence of the selection and ⇧⌘L all of them. NSTextView keeps one selection and drops empty ranges from several, so the others
 //! live here, and every edit or move runs once per caret, from the last to the first, as one undoable step, and what
 //! is typed in a row at them is one together; the document model and the language server see each edit as it is
 //! made. Marked text of an input method sits at the view's caret only and goes in at each once it is typed.
@@ -13,7 +13,8 @@ use objc2_app_kit::{
     NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSPasteboard, NSPasteboardTypeString,
     NSSelectionGranularity, NSTextInputClient, NSTextLayoutManagerSegmentOptions, NSTextLayoutManagerSegmentType,
 };
-use objc2_foundation::{NSNotFound, NSPoint, NSRange, NSRect, NSStringCompareOptions};
+use objc2_foundation::{NSNotFound, NSPoint, NSRange, NSRect, NSString, NSStringCompareOptions};
+use splat_i18n::tf;
 
 use crate::followers::Turn;
 use crate::held::carets::Carets;
@@ -128,19 +129,24 @@ pub(crate) fn end_composing(view: &EditorTextView) {
 
 /// Selects `places`, the first as the view's own.
 #[cfg(feature = "lsp")]
-pub(crate) fn place(view: &EditorTextView, mut places: Vec<Range<usize>>) {
-    if places.is_empty() {
+pub(crate) fn place(view: &EditorTextView, places: Vec<Range<usize>>) {
+    put(view, places, 0);
+}
+
+/// Selects `selections`, the one at `primary` as the view's own; nothing without that one.
+pub(crate) fn put(view: &EditorTextView, mut selections: Vec<Range<usize>>, primary: usize) {
+    if primary >= selections.len() {
         return;
     }
     clear(view);
-    let main = places.remove(0);
+    let main = selections.remove(primary);
     select(view, &main);
-    view.ivars().carets.borrow_mut().extra = places;
+    view.ivars().carets.borrow_mut().extra = selections;
     normalize(view);
 }
 
 /// Every selection, the view's included, sorted and merged where they meet, with the place of the view's own.
-fn all(view: &EditorTextView) -> (Vec<Range<usize>>, usize) {
+pub(crate) fn selections(view: &EditorTextView) -> (Vec<Range<usize>>, usize) {
     carets::merge(range_of(view.selectedRange()), extra(view))
 }
 
@@ -148,7 +154,7 @@ fn all(view: &EditorTextView) -> (Vec<Range<usize>>, usize) {
 /// document order. The carets done move by how much the text grew, because the storage may report an operation's
 /// edits as one change that spans carets.
 fn at_every_caret(view: &EditorTextView, op: impl Fn(&EditorTextView, usize)) {
-    let (ranges, primary) = all(view);
+    let (ranges, primary) = selections(view);
     {
         let mut carets = view.ivars().carets.borrow_mut();
         carets.replaying = true;
@@ -181,7 +187,7 @@ fn at_every_caret(view: &EditorTextView, op: impl Fn(&EditorTextView, usize)) {
 
 /// Merges carets that ran into each other, as deleting between them does.
 fn normalize(view: &EditorTextView) {
-    let (merged, index) = all(view);
+    let (merged, index) = selections(view);
     let (primary, others) = model::split(merged.into_iter().enumerate().collect(), index);
     view.ivars().carets.borrow_mut().extra = others;
     if let Some(primary) = primary {
@@ -265,7 +271,7 @@ pub(crate) fn end_typing(view: &EditorTextView) {
 /// Selects at every caret what `replacement` takes around the view's caret, in whole characters; whether it holds
 /// that caret.
 fn spread(view: &EditorTextView, replacement: &Range<usize>) -> bool {
-    let (ranges, primary) = all(view);
+    let (ranges, primary) = selections(view);
     let Some(main) = ranges.get(primary) else { return false };
     let string = view.string();
     let Some(spread) = carets::spread(main, replacement, &ranges, string.length()) else {
@@ -333,7 +339,7 @@ pub(crate) fn paste(view: &EditorTextView) -> bool {
 )]
 pub fn paste_text(view: &EditorTextView, text: &str) {
     end_typing(view);
-    let pieces = carets::pieces(text, all(view).0.len());
+    let pieces = carets::pieces(text, selections(view).0.len());
     at_every_caret(view, |view, index| {
         insert_text(view, &ns(pieces.get(index).map_or("", String::as_str)));
     });
@@ -359,7 +365,7 @@ pub(crate) fn copy(view: &EditorTextView) -> bool {
 )]
 pub fn copied(view: &EditorTextView) -> Option<String> {
     let string = view.string();
-    let parts: Vec<String> = all(view)
+    let parts: Vec<String> = selections(view)
         .0
         .iter()
         .filter(|r| !r.is_empty())
@@ -402,7 +408,7 @@ fn add_caret(view: &EditorTextView, at: Range<usize>) {
     expect(unreachable_pub, reason = "the self-test re-exports it")
 )]
 pub fn add_vertical(view: &EditorTextView, up: bool) {
-    let (ranges, _) = all(view);
+    let (ranges, _) = selections(view);
     let edge = if up { ranges.first() } else { ranges.last() };
     let Some(edge) = edge.map(|r| r.end) else { return };
     let primary = range_of(view.selectedRange());
@@ -433,6 +439,22 @@ fn row_beside(view: &EditorTextView, at: usize, up: bool) -> Option<usize> {
     model::on_other_row(before.origin.y, after.origin.y, up).then_some(moved)
 }
 
+/// The word at the cursor, or the selection.
+fn word_or_selection(view: &EditorTextView) -> Range<usize> {
+    let primary = range_of(view.selectedRange());
+    if !primary.is_empty() {
+        return primary;
+    }
+    range_of(view.selectionRangeForProposedRange_granularity(ns_range(&primary), NSSelectionGranularity::SelectByWord))
+}
+
+/// Where the text of `own` in `string` occurs first within `range`, in the same case.
+fn occurrence(string: &NSString, own: &Range<usize>, range: Range<usize>) -> Option<Range<usize>> {
+    let needle = string.substringWithRange(ns_range(own));
+    let found = string.rangeOfString_options_range(&needle, NSStringCompareOptions::empty(), ns_range(&range));
+    (found.location != NSNotFound.cast_unsigned()).then(|| range_of(found))
+}
+
 /// Selects the word at the cursor, or adds the next occurrence of the selection as a further selection.
 #[cfg_attr(
     not(feature = "selftest"),
@@ -441,26 +463,38 @@ fn row_beside(view: &EditorTextView, at: usize, up: bool) -> Option<usize> {
 pub fn add_next_occurrence(view: &EditorTextView) {
     let primary = range_of(view.selectedRange());
     if primary.is_empty() {
-        let word =
-            view.selectionRangeForProposedRange_granularity(ns_range(&primary), NSSelectionGranularity::SelectByWord);
-        select(view, &range_of(word));
+        select(view, &word_or_selection(view));
         return;
     }
     let string = view.string();
-    let needle = string.substringWithRange(ns_range(&primary));
-    let (ranges, _) = all(view);
-    let from = ranges.iter().map(|r| r.end).max().unwrap_or(primary.end);
-    let length = string.length();
-    let search = |range: NSRange| string.rangeOfString_options_range(&needle, NSStringCompareOptions::empty(), range);
-    let mut found = search(NSRange::new(from, length - from.min(length)));
-    if found.location == NSNotFound.cast_unsigned() {
-        found = search(NSRange::new(0, length));
+    let find = |range| occurrence(&string, &primary, range);
+    if let Some(found) = model::next_occurrence(&primary, &selections(view).0, string.length(), find) {
+        add_caret(view, found);
     }
-    let found = range_of(found);
-    if found.start == NSNotFound.cast_unsigned() || ranges.contains(&found) {
+}
+
+/// From this many places on "Alle Vorkommen auswählen" selects none, as every key would edit each of them (E561).
+const MOST_OCCURRENCES: usize = 1000;
+
+/// Selects every place "Nächstes Vorkommen hinzufügen" would add one after the other (E561); with too many of them the
+/// selection stays as it is and the status bar says so.
+pub(crate) fn select_all_occurrences(view: &EditorTextView) {
+    let own = word_or_selection(view);
+    if own.is_empty() {
         return;
     }
-    add_caret(view, found);
+    let string = view.string();
+    let find = |range| occurrence(&string, &own, range);
+    match model::occurrences(&own, string.length(), MOST_OCCURRENCES, find) {
+        Some(places) => put(view, places, 0),
+        None => crate::lsp::status::note(
+            view,
+            &tf(
+                "Auswahl unverändert: {} oder mehr Vorkommen",
+                &[&MOST_OCCURRENCES.to_string()],
+            ),
+        ),
+    }
 }
 
 /// Selects the block between `from` and `to`, points of the view: one selection per line, empty where the line is

@@ -16,7 +16,7 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSNotification, NSObjectProtocol, NSUndoManager};
 
-use super::model::{RowKey, State, Task};
+use super::model::{RowKey, Scope, State, Task};
 #[cfg(feature = "messages")]
 use super::parts::Writer;
 use super::parts::{Composer, History, List, Remote, Stashes};
@@ -202,6 +202,11 @@ define_class!(
             });
         }
 
+        #[unsafe(method(ideGitFileHistory:))]
+        fn file_history_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || self.run_row_action(objc2::sel!(ideGitFileHistory:), self.keys_for(sender)));
+        }
+
         #[cfg(feature = "worktrees")]
         #[unsafe(method(ideGitTakeOver:))]
         fn take_over_action(&self, sender: Option<&AnyObject>) {
@@ -252,34 +257,47 @@ define_class!(
 
         #[unsafe(method(ideGitCopyHash:))]
         fn copy_hash_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || {
-                let keys = self.keys_for(sender);
-                self.history().run_action(self, objc2::sel!(ideGitCopyHash:), &keys);
-            });
+            guarded((), || self.run_row_action(objc2::sel!(ideGitCopyHash:), self.keys_for(sender)));
         }
 
         #[unsafe(method(ideGitCopyMessage:))]
         fn copy_message_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || {
-                let keys = self.keys_for(sender);
-                self.history().run_action(self, objc2::sel!(ideGitCopyMessage:), &keys);
-            });
+            guarded((), || self.run_row_action(objc2::sel!(ideGitCopyMessage:), self.keys_for(sender)));
         }
 
         #[unsafe(method(ideGitCopyLink:))]
         fn copy_link_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || {
-                let keys = self.keys_for(sender);
-                self.history().run_action(self, objc2::sel!(ideGitCopyLink:), &keys);
-            });
+            guarded((), || self.run_row_action(objc2::sel!(ideGitCopyLink:), self.keys_for(sender)));
         }
 
         #[unsafe(method(ideGitBranchHere:))]
         fn branch_here_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || {
-                let keys = self.keys_for(sender);
-                self.history().run_action(self, objc2::sel!(ideGitBranchHere:), &keys);
-            });
+            guarded((), || self.run_row_action(objc2::sel!(ideGitBranchHere:), self.keys_for(sender)));
+        }
+
+        #[unsafe(method(ideGitTagHere:))]
+        fn tag_here_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || self.run_row_action(objc2::sel!(ideGitTagHere:), self.keys_for(sender)));
+        }
+
+        #[unsafe(method(ideGitCherryPick:))]
+        fn cherry_pick_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || self.run_row_action(objc2::sel!(ideGitCherryPick:), self.keys_for(sender)));
+        }
+
+        #[unsafe(method(ideGitRevert:))]
+        fn revert_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || self.run_row_action(objc2::sel!(ideGitRevert:), self.keys_for(sender)));
+        }
+
+        #[unsafe(method(ideGitCurrentBranch:))]
+        fn current_branch_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.show_branches(Scope::Current));
+        }
+
+        #[unsafe(method(ideGitAllBranches:))]
+        fn all_branches_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.show_branches(Scope::All));
         }
 
         #[unsafe(method(ideGitCommitPush:))]

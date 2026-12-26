@@ -2,16 +2,16 @@
 //! places in one step, and what came out is looked at before it goes, so that a write of another program between the
 //! last look and the exchange is found and put back.
 
-use std::fs::{self, File, Metadata};
+use std::fs::{self, File};
 use std::io;
-use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
+use ide_core::stamp::Stamp;
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use rustix::io::Errno;
-use splat_file_state::{Fingerprint, Stamp};
+use splat_file_state::Fingerprint;
 
-use super::{stamp, stamp_of};
+use super::read_plain;
 
 /// How often a file that comes, goes or changes under an exchange is met again before the save gives up.
 const TRIES: usize = 4;
@@ -19,18 +19,23 @@ const TRIES: usize = 4;
 /// What a file must still hold for a save to replace it.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Expected {
-    pub(crate) stamp: Stamp,
+    /// `None` where only the content tells.
+    pub(crate) stamp: Option<Stamp>,
     pub(crate) fingerprint: Fingerprint,
+    /// Whether a file that is gone counts as changed, rather than as one to write anew.
+    pub(crate) there: bool,
 }
 
 impl Expected {
-    /// Whether the file at `path` holds it, or there is none; its date and size decide whether to read it.
+    /// Whether the file at `path` holds it, or there is none where it may be gone; its stamp decides whether to read it.
     pub(super) fn holds(&self, path: &Path) -> io::Result<bool> {
-        let now = stamp(path);
-        if !now.is_reached() || now == self.stamp {
+        let Some(now) = Stamp::of(path) else {
+            return Ok(!self.there);
+        };
+        if self.stamp == Some(now) {
             return Ok(true);
         }
-        Ok(Fingerprint::of(&fs::read(path)?) == self.fingerprint)
+        Ok(read_plain(path)?.is_some_and(|bytes| Fingerprint::of(&bytes) == self.fingerprint))
     }
 }
 
@@ -86,30 +91,13 @@ pub(crate) enum Moment {
     Placed,
 }
 
-/// One version of one file, as far as the file system tells versions apart.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Version {
-    device: u64,
-    inode: u64,
-    stamp: Stamp,
+/// The stamp of what is at `path`, which for a link is its own.
+fn stamp_at(path: &Path) -> io::Result<Stamp> {
+    fs::symlink_metadata(path).map(|meta| Stamp::from(&meta))
 }
 
-impl Version {
-    fn of(meta: &Metadata) -> Version {
-        Version {
-            device: meta.dev(),
-            inode: meta.ino(),
-            stamp: stamp_of(meta),
-        }
-    }
-
-    fn at(path: &Path) -> io::Result<Version> {
-        fs::symlink_metadata(path).map(|meta| Version::of(&meta))
-    }
-}
-
-/// Puts the finished file `new`, open as `file`, in the place of `target` if that holds what is `expected` or is
-/// gone. Where the file system cannot exchange two files, `target` is looked at right before it is replaced.
+/// Puts the finished file `new`, open as `file`, in the place of `target` if that holds what is `expected`, or is gone
+/// where it may be. Where the file system cannot exchange two files, `target` is looked at right before it is replaced.
 pub(super) fn place(
     new: &Path,
     file: &File,
@@ -117,9 +105,12 @@ pub(super) fn place(
     expected: &Expected,
     pause: Pause<'_>,
 ) -> Result<(), PlaceError> {
-    let ours = Version::of(&file.metadata()?);
+    let ours = Stamp::from(&file.metadata()?);
     for _ in 0..TRIES {
         if is_missing(target)? {
+            if expected.there {
+                return Err(PlaceError::Failed(WriteError::Changed));
+            }
             match renameat_with(CWD, new, CWD, target, RenameFlags::NOREPLACE) {
                 Err(Errno::EXIST) => continue,
                 Err(error) if is_unsupported(error) => fs::rename(new, target)?,
@@ -165,7 +156,7 @@ fn is_unsupported(error: Errno) -> bool {
 
 /// The exchange put `ours` at `target` and what was there at `old`: removes that if it is what was `expected`, and
 /// else puts it back.
-fn look_at_old(old: &Path, target: &Path, ours: Version, expected: &Expected) -> Result<(), PlaceError> {
+fn look_at_old(old: &Path, target: &Path, ours: Stamp, expected: &Expected) -> Result<(), PlaceError> {
     let known = fs::symlink_metadata(old).and_then(|meta| Ok(meta.is_file() && expected.holds(old)?));
     if let Ok(true) = known {
         if let Err(error) = fs::remove_file(old) {
@@ -185,15 +176,15 @@ fn look_at_old(old: &Path, target: &Path, ours: Version, expected: &Expected) ->
 
 /// Puts the version at `old` back to `target`, where `ours` took its place. A version that replaced `ours` there
 /// meanwhile is newer than the one at `old` and stays instead.
-fn put_back(old: &Path, target: &Path, ours: Version) -> io::Result<()> {
+fn put_back(old: &Path, target: &Path, ours: Stamp) -> io::Result<()> {
     let mut placed = ours;
     for _ in 0..TRIES {
-        let returning = Version::at(old)?;
+        let returning = stamp_at(old)?;
         match swap(old, target) {
             Err(Errno::NOENT) => return Ok(renameat_with(CWD, old, CWD, target, RenameFlags::NOREPLACE)?),
             swapped => swapped?,
         }
-        if Version::at(old)? == placed {
+        if stamp_at(old)?.is_same_write(&placed) {
             return Ok(());
         }
         placed = returning;
@@ -220,8 +211,9 @@ mod tests {
 
     fn expected(path: &Path) -> Expected {
         Expected {
-            stamp: stamp(path),
+            stamp: Stamp::of(path),
             fingerprint: Fingerprint::of(&fs::read(path).unwrap()),
+            there: false,
         }
     }
 
@@ -287,6 +279,19 @@ mod tests {
     }
 
     #[test]
+    fn what_is_no_file_counts_as_changed_and_is_not_opened() {
+        let dir = scratch("exchange-pipe");
+        let (new, file, target) = files(&dir, "base");
+        let known = expected(&target);
+        fs::remove_file(&target).unwrap();
+        ide_core::testing::named_pipe(&target);
+        assert!(!known.holds(&target).unwrap());
+        let refused = place(&new, &file, &target, &known, &|_| Ok(()));
+        assert!(matches!(refused, Err(PlaceError::Failed(WriteError::Changed))));
+        assert!(!fs::symlink_metadata(&target).unwrap().is_file(), "the pipe stays");
+    }
+
+    #[test]
     fn a_target_that_comes_or_goes_meanwhile_is_met_as_it_is() {
         let dir = scratch("exchange-gone");
         let (new, file, target) = files(&dir, "base");
@@ -297,13 +302,22 @@ mod tests {
         let (new, file, target) = files(&dir, "somebody else's");
         let refused = place(&new, &file, &target, &known, &|_| Ok(()));
         assert!(matches!(refused, Err(PlaceError::Failed(WriteError::Changed))));
+
+        let (new, file, target) = files(&dir, "base");
+        let known = Expected {
+            there: true,
+            ..expected(&target)
+        };
+        let refused = place(&new, &file, &target, &known, &|_| fs::remove_file(&target));
+        assert!(matches!(refused, Err(PlaceError::Failed(WriteError::Changed))));
+        assert!(!target.exists(), "nor where the save asks for the file to be there");
     }
 
     #[test]
     fn of_two_versions_written_around_the_exchange_the_newer_one_stays() {
         let dir = scratch("exchange-twice");
         let (old, file, target) = files(&dir, "first");
-        let ours = Version::of(&file.metadata().unwrap());
+        let ours = Stamp::from(&file.metadata().unwrap());
         swap(&old, &target).unwrap();
         fs::write(dir.join("second"), "second").unwrap();
         fs::rename(dir.join("second"), &target).unwrap();
@@ -311,7 +325,7 @@ mod tests {
         assert_eq!(read(&target), "second");
 
         let (old, file, target) = files(&dir, "first");
-        let ours = Version::of(&file.metadata().unwrap());
+        let ours = Stamp::from(&file.metadata().unwrap());
         swap(&old, &target).unwrap();
         fs::remove_file(&target).unwrap();
         put_back(&old, &target, ours).unwrap();

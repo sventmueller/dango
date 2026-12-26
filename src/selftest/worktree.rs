@@ -1,5 +1,6 @@
 //! The `worktree` scenario (I1): "+" ▸ AI-Thread ▸ "In eigenem Worktree" lists Claude, the own agent and the ACP
-//! agents and makes a worktree in the app's data folder with a replayed thread working there; what the thread writes
+//! agents and makes a worktree in the app's data folder with a replayed thread working there, set up by the project's
+//! task in a terminal behind the thread (E573); what the thread writes
 //! stays out of the user's copy and shows in the Git panel, which reads an unchanged worktree from its cache and a
 //! saved one anew, its diff against the base opens read only, its files open in tabs marked as the worktree's, taking
 //! it over merges it and closes its diff tabs, a clash stops at the conflict section and is aborted, an open thread
@@ -31,6 +32,10 @@ const README: &str = "README.md";
 const SECOND: &str = "Zweiter Thread";
 const SECOND_BRANCH: &str = "thread/zweiter-thread";
 const EXTRA: &str = "extra.txt";
+/// The project's task that sets up a worktree, and the file beside the project it writes the worktree's folder into.
+const TASKS: &str = r#"{"tasks": [{"label": "deps", "type": "shell",
+    "command": "pwd >> \"${workspaceFolder}/../worktrees-set-up\"", "runOptions": {"runOn": "worktreeCreate"}}]}"#;
+const SET_UP: &str = "worktrees-set-up";
 /// The place of Codex among the worktree menu's agents: Claude, the ACP agents, the own agent.
 const CODEX: usize = 1;
 
@@ -83,7 +88,9 @@ pub(crate) fn run() {
 
 fn make_repository(folder: &Path) -> Result<(), String> {
     let git = fixture_git()?;
-    std::fs::create_dir_all(folder.join("src")).map_err(|e| e.to_string())?;
+    for name in ["src", ".vscode"] {
+        std::fs::create_dir_all(folder.join(name)).map_err(|e| e.to_string())?;
+    }
     let repo = git.init(folder, ide_git::Policy::Trusted).map_err(|e| e.to_string())?;
     append(
         &repo.git_dir().join("config"),
@@ -91,6 +98,7 @@ fn make_repository(folder: &Path) -> Result<(), String> {
     )?;
     write(folder, README, "# Worktree\n\nOne line.\n")?;
     write(folder, LIBRARY, "pub fn login() {}\n")?;
+    write(folder, ".vscode/tasks.json", TASKS)?;
     repo.stage_all().map_err(|e| e.to_string())?;
     repo.commit("First state", CommitOptions::default())
         .map(drop)
@@ -176,6 +184,35 @@ fn made(root: PathBuf, ok: bool) {
         "the thread's session works in the worktree and carries its title",
         tab.is_some_and(|tab| tab.title() == TITLE),
         "",
+    );
+    wait_for(root, set_up, set_up_behind);
+}
+
+/// Whether the project's task ran in the worktree.
+fn set_up(controller: &WindowController) -> bool {
+    let beside = controller
+        .folder()
+        .project_root()
+        .map(|root| root.with_file_name(SET_UP));
+    beside
+        .and_then(|file| std::fs::read_to_string(file).ok())
+        .is_some_and(|text| text.lines().any(|line| Path::new(line) == tree()))
+}
+
+fn set_up_behind(root: PathBuf, ok: bool) {
+    let Some(controller) = window_of(&root) else {
+        return give_up(SCENARIO, "the folder's window is open");
+    };
+    let path = tree();
+    let setup = splat_i18n::tf("Einrichtung von „{}“", &[TITLE]);
+    let titles = crate::probe::tab_titles(&controller);
+    let front = ide_ui_agent::all()
+        .into_iter()
+        .any(|tab| tab.cwd() == path && controller.tabs().selected() == tab.tab());
+    check(
+        "the project's task sets the worktree up in a terminal behind the thread",
+        ok && titles.contains(&setup) && front,
+        format!("ran {ok}, thread in front {front}, {titles:?}"),
     );
     let written = write(&path, LIBRARY, "pub fn login() {\n    check_password();\n}\n")
         .and_then(|()| write(&path, NOTES, "What the thread found.\n"));

@@ -4,22 +4,42 @@ use std::cell::RefCell;
 
 use ide_ui_common::registry::Registry;
 use ide_ui_common::workspace_host::Workspace;
+use objc2::Message;
 use objc2::rc::{Retained, Weak};
 use objc2_app_kit::{NSPopUpButton, NSToolbarItem};
 use objc2_foundation::NSObject;
 
 use crate::diff_tab::DiffTab;
+use crate::history_tab::HistoryTab;
 use crate::prompts::Prompts;
 
-/// The open diff tabs, the branch items in the toolbars, and git's questions.
+/// The open tabs with diffs and with the histories of files, the branch items in the toolbars, and git's questions.
 #[derive(Default)]
 pub(crate) struct Shared {
     pub(crate) diff_tabs: Registry<Weak<DiffTab>>,
+    pub(crate) history_tabs: Registry<Weak<HistoryTab>>,
     pub(crate) toolbar_items: RefCell<Vec<Shown>>,
     #[cfg(feature = "messages")]
     pub(crate) message_runs: ide_ui_common::registry::Serial,
     /// git's questions during the fetches, pulls and pushes the user started (E362).
     pub(crate) prompts: Prompts,
+}
+
+/// A tab that answers from worker threads find by its id.
+pub(crate) trait Registered: Message + Sized {
+    fn registry(shared: &Shared) -> &Registry<Weak<Self>>;
+}
+
+impl Registered for DiffTab {
+    fn registry(shared: &Shared) -> &Registry<Weak<DiffTab>> {
+        &shared.diff_tabs
+    }
+}
+
+impl Registered for HistoryTab {
+    fn registry(shared: &Shared) -> &Registry<Weak<HistoryTab>> {
+        &shared.history_tabs
+    }
 }
 
 /// The branch item of one toolbar.

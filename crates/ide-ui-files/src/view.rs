@@ -251,6 +251,11 @@ define_class!(
             guarded((), || self.command(Command::CopyRelativePath));
         }
 
+        #[unsafe(method(ideShowFileHistory:))]
+        fn show_file_history(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.command(Command::FileHistory));
+        }
+
         #[unsafe(method(ideMoveToTrash:))]
         fn move_to_trash(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.command(Command::Trash));

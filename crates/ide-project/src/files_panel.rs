@@ -48,6 +48,8 @@ pub enum Command {
     CopyPath,
     /// Copy the path below the folder.
     CopyRelativePath,
+    /// Show the commits that changed the file (E567).
+    FileHistory,
     Rename,
     /// Move the row to the Trash.
     Trash,
@@ -104,6 +106,8 @@ pub enum Effect {
     RevealInFinder(Vec<PathBuf>),
     /// Put the text on the pasteboard.
     Copy(String),
+    /// Show the commits that changed the file.
+    ShowHistory(PathBuf),
     /// Move the paths to the Trash.
     MoveToTrash(Vec<PathBuf>),
     /// Delete the paths on the server once the user confirms, as [`Model::delete_question`] asks.
@@ -240,6 +244,9 @@ impl Model {
                 item(t("In den Papierkorb legen"), Command::Trash, row)
             },
         ];
+        if file && let Some(end) = entries.iter().rposition(|entry| *entry == MenuEntry::Separator) {
+            entries.insert(end, item(t("Verlauf der Datei"), Command::FileHistory, true));
+        }
         if file && path.is_some_and(is_page) {
             entries.insert(1, item(t("Im Browser-Tab öffnen"), Command::OpenInBrowserTab, true));
         }
@@ -274,6 +281,7 @@ impl Model {
             Command::Reveal => Effect::RevealInFinder(targets),
             Command::CopyPath => Effect::Copy(lines(&targets, |p| p)),
             Command::CopyRelativePath => Effect::Copy(lines(&targets, |p| p.strip_prefix(&self.root).unwrap_or(p))),
+            Command::FileHistory => Effect::ShowHistory(path),
             Command::Rename => Effect::AskName {
                 current: file_name(&path),
                 naming: Naming::Rename { path },
@@ -718,6 +726,22 @@ mod tests {
     }
 
     #[test]
+    fn only_a_single_file_offers_its_history() {
+        let mut model = model();
+        let path = Path::new("/p/a.rs");
+        let entries = model.open_menu(Some(path), Some(Kind::File), &[]);
+        assert_eq!(enabled(&entries, Command::FileHistory), Some(true));
+        assert_eq!(
+            model.command(Command::FileHistory, Some(Kind::File)),
+            Some(Effect::ShowHistory(path.into()))
+        );
+        for (path, kind) in [(Some(Path::new("/p/src")), Some(Kind::Folder)), (None, None)] {
+            let entries = model.open_menu(path, kind, &[]);
+            assert_eq!(enabled(&entries, Command::FileHistory), None);
+        }
+    }
+
+    #[test]
     fn a_new_file_goes_into_a_clicked_folder_or_beside_a_clicked_file() {
         let mut model = model();
         model.open_menu(Some(Path::new("/p/src")), Some(Kind::Folder), &[]);
@@ -790,6 +814,7 @@ mod tests {
         let entries = model.open_menu(Some(Path::new("/p/notes.md")), Some(Kind::File), &selected);
         assert_eq!(enabled(&entries, Command::Rename), Some(false));
         assert_eq!(enabled(&entries, Command::OpenBeside), Some(false));
+        assert_eq!(enabled(&entries, Command::FileHistory), None);
         assert_eq!(enabled(&entries, Command::Trash), Some(true));
         assert_eq!(
             model.command(Command::CopyRelativePath, Some(Kind::File)),

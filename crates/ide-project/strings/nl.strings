@@ -25,6 +25,7 @@
 "Umbenennen …" = "Wijzig naam…";
 "Ungültiges Dateimuster: {}" = "Ongeldig bestandspatroon: {}";
 "Ungültiges Suchmuster: {}" = "Ongeldig zoekpatroon: {}";
+"Verlauf der Datei" = "Bestandsgeschiedenis";
 "{} Treffer in 1 Datei" = "{} resultaten in 1 bestand";
 "{} Treffer in 1 Datei ersetzen?" = "{} resultaten in 1 bestand vervangen?";
 "{} Treffer in 1 Datei ersetzt" = "{} resultaten vervangen in 1 bestand";

@@ -1,6 +1,7 @@
 //! What edit prediction holds, for the app and for each editor (E92): the providers with the settings they follow, the
 //! question under way and the proposal on view.
 
+pub(crate) mod links;
 pub mod model;
 pub(crate) mod question;
 
@@ -32,6 +33,8 @@ pub(crate) struct ViewState {
     pub(crate) note: Option<String>,
     /// What the secrets check said once, shown until the next edit.
     pub(crate) warning: Option<String>,
+    /// Why no text of the file goes out, which only a look at the disk told.
+    pub(crate) barred: Option<String>,
     /// The provider outside the Mac requests wait for while gitleaks is missing, as the status bar last said.
     pub(crate) held: Option<&'static str>,
     pub(crate) parts: Parts,

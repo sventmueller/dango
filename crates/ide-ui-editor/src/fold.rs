@@ -120,6 +120,38 @@ fn fold(view: &EditorTextView, blocks: &[(usize, usize)]) {
     relayout(view);
 }
 
+/// The folds of `view` as their first line, which stays on screen, and their last hidden line.
+pub(crate) fn folded_rows(view: &EditorTextView) -> Vec<(usize, usize)> {
+    let hidden = view.ivars().folds.borrow().hidden.clone();
+    hidden
+        .iter()
+        .map(|range| {
+            let after = line_of(view, range.end);
+            let ends_before = view.line_start(after) == Some(range.end);
+            let first = line_of(view, range.start).saturating_sub(1);
+            (first, if ends_before { after - 1 } else { after })
+        })
+        .collect()
+}
+
+/// Folds `folds`, given as [`folded`] gives them, and nothing else, as after a command that moved them.
+pub(crate) fn fold_rows(view: &EditorTextView, folds: &[(usize, usize)]) {
+    let ranges = folds
+        .iter()
+        .map(|&(first, last)| line_offset(view, first + 1)..line_offset(view, last + 1));
+    let mut hidden = Vec::new();
+    hide(&mut hidden, ranges);
+    let changed = {
+        let mut folds = view.ivars().folds.borrow_mut();
+        let changed = folds.hidden != hidden;
+        folds.hidden = hidden;
+        changed
+    };
+    if changed {
+        relayout(view);
+    }
+}
+
 /// Adds `ranges` to the folds `hidden`, which stay sorted by start and longest first; whether any was new.
 fn hide(hidden: &mut Vec<Range<usize>>, ranges: impl IntoIterator<Item = Range<usize>>) -> bool {
     let before = hidden.len();

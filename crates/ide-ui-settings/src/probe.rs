@@ -9,7 +9,9 @@ use objc2_app_kit::{NSModalResponse, NSPanel, NSTableCellView, NSView, NSWindow}
 use objc2_foundation::NSRect;
 
 use crate::selftest_probe as hooks;
-use crate::{agent, agents, ci, commit_message, editor, host, predict, servers, shortcuts, show_tab, terminal};
+use crate::{agent, agents, ci, editor, host, predict, servers, shortcuts, show_tab, terminal, writer};
+
+use crate::writer::selftest::Part;
 
 pub use crate::agent::List as AgentList;
 pub use crate::ci::List as CiList;
@@ -326,18 +328,28 @@ pub fn reveal_sandbox_folders() {
 
 /// The commit message part's line about consent and whether its button can take permissions back.
 pub fn commit_message_allowed() -> Option<(String, bool)> {
-    commit_message::selftest::allowed()
+    writer::selftest::allowed(Part::CommitMessages)
 }
 
 /// How far right the commit message part's controls reach past the left edge of its provider's menu, and the
 /// column's width; scrolls the part into view first.
 pub fn commit_message_reach() -> Option<(f64, f64)> {
-    commit_message::selftest::reach()
+    writer::selftest::reach(Part::CommitMessages)
 }
 
 /// Takes every permission of the commit message part back, as its button does.
 pub fn revoke_commit_message() {
-    commit_message::selftest::revoke();
+    writer::selftest::revoke(Part::CommitMessages);
+}
+
+/// The line about consent of the part about rewriting in the editor and whether its button can take permissions back.
+pub fn rewriting_allowed() -> Option<(String, bool)> {
+    writer::selftest::allowed(Part::Rewriting)
+}
+
+/// `commit_message_reach` of the part about rewriting in the editor.
+pub fn rewriting_reach() -> Option<(f64, f64)> {
+    writer::selftest::reach(Part::Rewriting)
 }
 
 /// What the Agents tab shows, line by line.

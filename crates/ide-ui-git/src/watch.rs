@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use ide_core::LockRepairing;
 use ide_git::{Git, Policy, Repository, Status, StatusOptions};
 
-use super::model::{Loaded, Model, Unread};
+use super::model::{Loaded, Model, Newest, Scope, Unread};
 use super::text::problem;
 use super::work::{self, Source};
 use ide_ui_common::reading::{Reading, Ticket};
@@ -147,8 +147,8 @@ impl Since {
     }
 }
 
-/// Everything the panel shows, with up to `limit` commits, read on the git lane as `at` says, and its rows and graph.
-pub(crate) fn load(root: &Path, at: &work::At, status: StatusOptions, limit: usize, since: &Since) -> Loaded {
+/// Everything the panel shows, with the `newest` commits, read on the git lane as `at` says, and its rows and graph.
+pub(crate) fn load(root: &Path, at: &work::At, status: StatusOptions, newest: Newest, since: &Since) -> Loaded {
     let git = work::git().map(|git| git.at(&at.place));
     let Some(Some(git)) = git else {
         since.forget();
@@ -158,13 +158,13 @@ pub(crate) fn load(root: &Path, at: &work::At, status: StatusOptions, limit: usi
             Loaded::WaitsForServer
         };
     };
-    read(&git, root, at.policy, status, limit, since)
+    read(&git, root, at.policy, status, newest, since)
 }
 
 /// What [`read_repository`] reads; a read that ends before the status forgets the last one, as it took the files that
 /// changed since.
-fn read(git: &Git, root: &Path, policy: Policy, status: StatusOptions, limit: usize, since: &Since) -> Loaded {
-    let loaded = read_repository(git, root, policy, status, limit, since);
+fn read(git: &Git, root: &Path, policy: Policy, status: StatusOptions, newest: Newest, since: &Since) -> Loaded {
+    let loaded = read_repository(git, root, policy, status, newest, since);
     if !matches!(loaded, Loaded::Ready { .. }) {
         since.forget();
     }
@@ -176,7 +176,7 @@ fn read_repository(
     root: &Path,
     policy: Policy,
     status: StatusOptions,
-    limit: usize,
+    newest: Newest,
     since: &Since,
 ) -> Loaded {
     if git.program().is_none() {
@@ -197,7 +197,10 @@ fn read_repository(
     (branches, unread.branches) = unread.take(repo.branches());
     let (lines, _) = unread.take(ide_git::uncommitted_lines(&repo).map(Some));
     let log;
-    (log, unread.history) = unread.take(repo.history(limit, status.branch.upstream.as_deref()));
+    (log, unread.history) = unread.take(match newest.scope {
+        Scope::Current => repo.history(newest.limit, status.branch.upstream.as_deref()),
+        Scope::All => repo.history_of_branches(newest.limit),
+    });
     let operation;
     (operation, unread.operation) = unread.take(repo.operation());
     // A remote workspace has no worktrees of its own yet (phase 16), and a worktree is told by its branches.
@@ -216,7 +219,8 @@ fn read_repository(
     (stashes, unread.stashes) = unread.take(repo.stashes().list());
     let stash_apply;
     (stash_apply, unread.stash_apply) = unread.take(repo.stashes().waiting());
-    let model = Box::new(Model::new(&status, log, worktrees, stashes, limit));
+    let mut model = Box::new(Model::new(&status, log, worktrees, stashes, newest.limit));
+    model.has_branches = !branches.is_empty();
     // The rows hold what the panel shows; the entries, which a large tree has by the thousand, stay off the main thread.
     let status = Status {
         entries: Vec::new(),
@@ -237,8 +241,13 @@ fn read_repository(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Phase;
+    use crate::model::{Phase, Section};
     use ide_ui_common::reading::Ended;
+
+    const TEN: Newest = Newest {
+        limit: 10,
+        scope: Scope::Current,
+    };
 
     #[test]
     fn a_read_is_scheduled_once_until_it_starts() {
@@ -357,7 +366,7 @@ mod tests {
         let environment = vec![("PATH".to_string(), "/usr/bin:/bin".to_string())];
         let git = Git::new(&ide_process::Supervisor::new(), environment);
         let options = StatusOptions::default();
-        let loaded = read(&git, &scratch, Policy::Trusted, options, 10, &since);
+        let loaded = read(&git, &scratch, Policy::Trusted, options, TEN, &since);
         assert!(!matches!(loaded, Loaded::Ready { .. }));
         assert!(base.lock().unwrap().is_none(), "the files the read took are not lost");
     }
@@ -400,12 +409,52 @@ mod tests {
             untracked: ide_git::Untracked::Folders,
             ignored: false,
         };
-        let Loaded::Ready { model, .. } = read(&git, &root, Policy::Untrusted, status, 10, &Since::nothing()) else {
+        let Loaded::Ready { model, .. } = read(&git, &root, Policy::Untrusted, status, TEN, &Since::nothing()) else {
             panic!("the panel did not read the repository");
         };
         let rows: Vec<&Path> = model.changes.iter().map(|row| row.path()).collect();
         assert_eq!(rows, [Path::new("node_modules/"), Path::new("top.txt")]);
         assert!(model.changes[0].is_folder() && !model.changes[1].is_folder());
+    }
+
+    #[test]
+    fn the_graph_of_a_branch_without_commits_stays_while_there_is_another() {
+        let scratch = ide_core::testing::scratch("git-panel-orphan");
+        let root = scratch.join("repo");
+        std::fs::create_dir_all(&root).unwrap();
+        let environment = vec![
+            ("PATH".to_string(), "/usr/bin:/bin".to_string()),
+            ("HOME".to_string(), scratch.to_string_lossy().into_owned()),
+            ("GIT_CONFIG_GLOBAL".to_string(), "/dev/null".to_string()),
+            ("GIT_CONFIG_NOSYSTEM".to_string(), "1".to_string()),
+        ];
+        let identity = ["-c", "user.name=T", "-c", "user.email=t@example.com"];
+        let run = |args: &[&str]| {
+            let made = std::process::Command::new("/usr/bin/git")
+                .args(identity)
+                .args(args)
+                .current_dir(&root)
+                .env_clear()
+                .envs(environment.clone())
+                .status()
+                .unwrap();
+            assert!(made.success(), "{args:?}");
+        };
+        let git = Git::new(&ide_process::Supervisor::new(), environment.clone());
+        let sections = |scope| {
+            let (status, newest) = (StatusOptions::default(), Newest { limit: 10, scope });
+            match read(&git, &root, Policy::Trusted, status, newest, &Since::nothing()) {
+                Loaded::Ready { model, .. } => (model.sections(), model.commits.len()),
+                _ => panic!("the panel did not read the repository"),
+            }
+        };
+        run(&["init", "--quiet"]);
+        assert_eq!(sections(Scope::Current), (vec![Section::Changes], 0));
+        run(&["commit", "--quiet", "--allow-empty", "-m", "first"]);
+        run(&["checkout", "--quiet", "--orphan", "new"]);
+        let both = vec![Section::Changes, Section::Commits];
+        assert_eq!(sections(Scope::Current), (both.clone(), 0));
+        assert_eq!(sections(Scope::All), (both, 1));
     }
 
     #[test]
@@ -434,7 +483,7 @@ mod tests {
             &root,
             Policy::Untrusted,
             StatusOptions::default(),
-            10,
+            TEN,
             &Since::nothing(),
         ));
         assert_eq!(state.phase, Phase::Ready);
@@ -444,7 +493,7 @@ mod tests {
             &root,
             Policy::Trusted,
             StatusOptions::default(),
-            10,
+            TEN,
             &Since::nothing()
         )));
         assert_eq!(

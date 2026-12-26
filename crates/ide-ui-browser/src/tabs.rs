@@ -172,7 +172,7 @@ impl Around for Browser {
     fn close_later(&self, view: &BrowserView) {
         later(view, |view| {
             if let Some(tab) = view.tab() {
-                Workspace::new(view.workspace_id()).close_tab(tab);
+                Workspace::new(view.workspace_id()).tab_closes_itself(tab);
             }
         });
     }

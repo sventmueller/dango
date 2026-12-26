@@ -17,6 +17,15 @@ pub enum Operation {
     Revert,
 }
 
+/// How picking or reverting a commit, or carrying an operation on, ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Picked {
+    /// The current branch has a new commit.
+    Committed,
+    /// The change is already there, or already undone, so there was nothing to commit.
+    Nothing,
+}
+
 impl Operation {
     /// The git command that runs it, such as `rebase`.
     fn command(self) -> &'static str {
@@ -55,10 +64,11 @@ impl Repository {
 
     /// Carries the operation on once every conflict is resolved and staged; a merge commits with the message git
     /// prepared. Hooks run as for a commit. A rebase that stops at the next commit's conflicts gives
-    /// `Error::Conflicts` again.
-    pub fn continue_operation(&self) -> Result<()> {
+    /// `Error::Conflicts` again. A cherry-pick or revert of one commit that the resolved conflicts left nothing of is
+    /// over without a commit.
+    pub fn continue_operation(&self) -> Result<Picked> {
         let Some(operation) = self.operation()? else {
-            return Ok(());
+            return Ok(Picked::Committed);
         };
         let unresolved = self.unmerged_paths()?;
         if !unresolved.is_empty() {
@@ -67,13 +77,17 @@ impl Repository {
                 output: String::new(),
             });
         }
+        if self.is_of_one_commit(operation)? && !self.has_staged_changes()? {
+            self.forget_pick(operation)?;
+            return Ok(Picked::Nothing);
+        }
         let args = match operation {
             Operation::Merge => vec!["commit", "--no-edit"],
             other => vec![other.command(), "--continue"],
         };
         let (output, failed_hook) = crate::hooks::run(self.git(), self.call(args).unlimited())?;
         if output.code == 0 {
-            return Ok(());
+            return Ok(Picked::Committed);
         }
         if let Some(hook) = failed_hook {
             return Err(Error::HookFailed {
@@ -89,6 +103,17 @@ impl Repository {
             });
         }
         Err(crate::run::failure(&output))
+    }
+
+    /// Whether `operation` picks or reverts one commit alone: git keeps the `sequencer` folder only for several.
+    fn is_of_one_commit(&self, operation: Operation) -> Result<bool> {
+        let picks = matches!(operation, Operation::CherryPick | Operation::Revert);
+        Ok(picks && !self.git().files().is_dir(&self.git_dir().join("sequencer"))?)
+    }
+
+    /// Ends the cherry-pick or revert `operation` that has nothing left to commit; the working tree stays as it is.
+    pub(crate) fn forget_pick(&self, operation: Operation) -> Result<()> {
+        self.git().ok(self.call([operation.command(), "--quit"])).map(drop)
     }
 
     /// Abandons the operation and puts back the state before it began.

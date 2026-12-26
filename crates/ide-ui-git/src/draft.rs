@@ -2,19 +2,9 @@
 //! at a time, what a run that is over leaves in the field, and what the panel says about it.
 
 use ide_core::explain::Explained;
-use ide_git::{Place, RequestFinding, RequestScan};
+use ide_git::RequestScan;
+use ide_writer::{Answer, Ended, Failure, secrets};
 use splat_i18n::{t, tf};
-
-/// The installation command the button names when gitleaks is missing.
-pub const INSTALL_GITLEAKS: &str = "brew install gitleaks";
-
-/// Why a request ends without a message.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Failure {
-    Cancelled,
-    /// What went wrong, in the user's words.
-    Failed(String),
-}
 
 #[derive(Default)]
 pub(crate) struct Draft {
@@ -92,14 +82,24 @@ impl Draft {
     }
 
     /// Ends the run `id` with `result`; `None` when it is over already.
-    pub(crate) fn finish(&mut self, id: u64, result: Result<String, Failure>) -> Option<Ending> {
+    pub(crate) fn finish(&mut self, id: u64, result: Result<Answer, Failure>) -> Option<Ending> {
         let Running { before, .. } = self.running.take_if(|r| r.id == id)?;
-        let problem = match result.map(|text| cleaned(&text)) {
-            Ok(text) if !text.is_empty() => return Some(Ending::Written { before, text }),
-            Ok(_) => Some(t("Das Modell hat keine Nachricht geschrieben.").to_string()),
+        let failed = |why: &str| tf("Die Commit-Nachricht ließ sich nicht erzeugen: {}", &[why]);
+        let problem = match result {
+            Ok(Answer { ended: Ended::Cut, .. }) => Some(failed(t("Die Antwort war zu lang und kam nicht ganz an."))),
+            Ok(Answer {
+                ended: Ended::Refused, ..
+            }) => Some(failed(t("Das Modell hat die Anfrage abgelehnt."))),
+            Ok(Answer {
+                text,
+                ended: Ended::Done,
+            }) => match cleaned(&text) {
+                text if !text.is_empty() => return Some(Ending::Written { before, text }),
+                _ => Some(t("Das Modell hat keine Nachricht geschrieben.").to_string()),
+            },
             Err(Failure::Cancelled) => None,
             Err(Failure::Failed(why)) if self.blocked.is_some() => Some(why),
-            Err(Failure::Failed(why)) => Some(tf("Die Commit-Nachricht ließ sich nicht erzeugen: {}", &[&why])),
+            Err(Failure::Failed(why)) => Some(failed(&why)),
         };
         Some(Ending::Back { before, problem })
     }
@@ -134,40 +134,11 @@ pub(crate) fn checked(scan: Option<ide_git::Result<RequestScan>>) -> Result<ide_
         Some(Ok(RequestScan::Clean(_))) => {
             t("Es gibt keine Änderungen, aus denen eine Nachricht entstehen könnte.").to_string()
         }
-        Some(Ok(RequestScan::NotInstalled)) => tf(
-            "Nichts gesendet: Ohne gitleaks lässt sich der Text nicht auf Secrets prüfen. Installiere es mit „{}“.",
-            &[INSTALL_GITLEAKS],
-        ),
-        Some(Ok(RequestScan::Found(findings))) => found(&findings),
-        Some(Err(error)) => tf(
-            "Nichts gesendet: Die Secrets-Prüfung ist fehlgeschlagen ({}). Prüf gitleaks oder installiere es neu mit „{}“.",
-            &[&crate::text::problem(&error).message, INSTALL_GITLEAKS],
-        ),
+        Some(Ok(RequestScan::NotInstalled)) => secrets::missing(),
+        Some(Ok(RequestScan::Found(findings))) => secrets::found(&findings),
+        Some(Err(error)) => secrets::failed(&error),
         None => t("Git ist unerwartet abgebrochen.").to_string(),
     }))
-}
-
-/// What the message says about possible secrets in the request: file and line of each, up to three.
-fn found(findings: &[RequestFinding]) -> String {
-    let places: Vec<String> = findings
-        .iter()
-        .take(3)
-        .map(|f| match &f.place {
-            Place::File { path, line } => format!("{}:{line}", path.display()),
-            Place::Request { line } => tf("Zeile {} der Anfrage", &[&line.to_string()]),
-        })
-        .collect();
-    let mut list = places.join(", ");
-    if findings.len() > 3 {
-        list.push_str(", …");
-    }
-    match findings.len() {
-        1 => tf(
-            "Nichts gesendet: Möglicherweise ein Secret in {} ({}).",
-            &[&list, &findings[0].rule],
-        ),
-        _ => tf("Nichts gesendet: Möglicherweise Secrets in {}.", &[&list]),
-    }
 }
 
 /// The message without the fences or quotes a model may wrap it in.
@@ -192,6 +163,13 @@ fn cleaned(text: &str) -> String {
 mod tests {
     use super::*;
 
+    fn answer(text: &str, ended: Ended) -> Result<Answer, Failure> {
+        Ok(Answer {
+            text: text.into(),
+            ended,
+        })
+    }
+
     #[test]
     fn fences_and_quotes_around_a_message_go() {
         assert_eq!(cleaned("  Fix the parser\n\nBody.\n"), "Fix the parser\n\nBody.");
@@ -202,46 +180,21 @@ mod tests {
     }
 
     #[test]
-    fn findings_name_file_and_line() {
-        let finding = |place: Place| RequestFinding {
-            rule: "aws-access-token".into(),
-            description: String::new(),
-            place,
-        };
-        let one = found(&[finding(Place::File {
-            path: "config.env".into(),
-            line: 3,
-        })]);
-        assert!(
-            one.contains("config.env:3") && one.contains("aws-access-token"),
-            "{one}"
-        );
-        let many = found(&[
-            finding(Place::File {
-                path: "a".into(),
-                line: 1,
-            }),
-            finding(Place::Request { line: 7 }),
-        ]);
-        assert!(many.contains("a:1") && many.contains('7'), "{many}");
-    }
-
-    #[test]
     fn a_run_shows_what_came_and_only_the_run_that_runs_counts() {
         let mut draft = Draft::default();
         draft.begin(1, "mine".into());
         assert_eq!(draft.piece(1, "Fix "), Some("Fix ".into()));
         assert_eq!(draft.piece(1, "it"), Some("Fix it".into()));
         assert_eq!(draft.piece(2, "late"), None);
-        assert!(draft.finish(2, Ok("late".into())).is_none() && draft.is_running());
+        assert!(draft.finish(2, answer("late", Ended::Done)).is_none() && draft.is_running());
         assert_eq!(
-            draft.finish(1, Ok("Fix it\n".into())),
+            draft.finish(1, answer("Fix it\n", Ended::Done)),
             Some(Ending::Written {
                 before: "mine".into(),
                 text: "Fix it".into()
             })
         );
-        assert!(!draft.is_running() && draft.finish(1, Ok("again".into())).is_none());
+        assert!(!draft.is_running() && draft.finish(1, answer("again", Ended::Done)).is_none());
     }
 
     #[test]
@@ -259,8 +212,18 @@ mod tests {
         };
         assert_eq!(ending(None, Err(Failure::Cancelled)), None);
         assert_eq!(
-            ending(None, Ok(" ".into())),
+            ending(None, answer(" ", Ended::Done)),
             Some(t("Das Modell hat keine Nachricht geschrieben.").into())
+        );
+        let refused = ending(None, answer("I can't help with that.", Ended::Refused)).unwrap();
+        assert!(
+            refused.contains(t("Das Modell hat die Anfrage abgelehnt.")),
+            "{refused}"
+        );
+        let cut = ending(None, answer("Fix the", Ended::Cut)).unwrap();
+        assert!(
+            cut.contains(t("Die Antwort war zu lang und kam nicht ganz an.")),
+            "{cut}"
         );
         assert_eq!(
             ending(Some("a secret"), Err(Failure::Failed("a secret".into()))),

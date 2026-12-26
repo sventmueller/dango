@@ -490,7 +490,7 @@ impl QuickOpenPanel {
 }
 
 /// The file of the editor in front of `controller`'s window, if one is.
-fn active_file(controller: &WindowController) -> Option<PathBuf> {
+pub(crate) fn active_file(controller: &WindowController) -> Option<PathBuf> {
     let document = controller.tabs().current()?.focused()?;
     matches!(document.kind, super::TabKind::Editor)
         .then(|| document.key().map(PathBuf::from))

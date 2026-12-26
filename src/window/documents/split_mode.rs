@@ -9,16 +9,23 @@ use objc2_app_kit::NSWindowOrderingMode;
 use super::Tabs;
 use super::order::{Order, TakingIn};
 use crate::window::TabId;
-use crate::window::panes::{Place, Side};
+use crate::window::panes::{PaneId, Place, Side};
 use crate::window::tabs::TabWindow;
 
 impl Tabs<'_> {
     /// Brings the window in line with the panes of the tab in front: a split takes in the documents of the other tabs
     /// and hides the window's tab bar; a tab no longer split gives each of its documents a tab again and shows it.
     pub(in crate::window) fn settle_split(&self) {
+        if let Some(tab) = self.current() {
+            self.settle_split_around(tab.panes.main());
+        }
+    }
+
+    /// `settle_split`, the documents of the other tabs going into the pane `into` of the tab in front.
+    pub(super) fn settle_split_around(&self, into: PaneId) {
         let Some(tab) = self.current() else { return };
         if tab.panes.is_split() {
-            self.take_in_tabs(&tab);
+            self.take_in_tabs(&tab, into);
         } else {
             self.spread_out(&tab);
         }
@@ -70,17 +77,16 @@ impl Tabs<'_> {
         }
     }
 
-    /// Moves the documents of every other tab into the first pane of `tab`, in the order of the tab bar around its
+    /// Moves the documents of every other tab into the pane `into` of `tab`, in the order of the tab bar around its
     /// own, and closes those tabs; a preview stays behind and closes with its tab.
-    fn take_in_tabs(&self, tab: &Rc<TabWindow>) {
+    fn take_in_tabs(&self, tab: &Rc<TabWindow>, into: PaneId) {
         let ordered = self.ordered();
         if ordered.len() < 2 {
             return;
         }
         let own = ordered.iter().position(|other| Rc::ptr_eq(other, tab)).unwrap_or(0);
         self.controller.workspace().loosen();
-        let main = tab.panes.main();
-        let front = tab.panes.front(main).map(|doc| doc.id);
+        let front = tab.panes.front(into).map(|doc| doc.id);
         let mut taking = TakingIn::new(own);
         for (index, other) in ordered.iter().enumerate() {
             if Rc::ptr_eq(other, tab) {
@@ -97,8 +103,8 @@ impl Tabs<'_> {
                 let Some(document) = other.remove(document.id) else {
                     continue;
                 };
-                let at = taking.place(index, tab.panes.count(main));
-                tab.panes.insert(document, Place::Into(main, Some(at)));
+                let at = taking.place(index, tab.panes.count(into));
+                tab.panes.insert(document, Place::Into(into, Some(at)));
             }
             other.window().close();
         }

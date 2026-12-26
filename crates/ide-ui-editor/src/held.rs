@@ -19,6 +19,8 @@ pub(crate) mod order;
 pub(crate) mod outcome;
 pub(crate) mod paint;
 pub(crate) mod recovery;
+#[cfg(feature = "rewrite")]
+pub(crate) mod rewrite;
 pub(crate) mod shared;
 #[cfg(feature = "syntax")]
 pub(crate) mod structure;

@@ -1,266 +1,84 @@
-//! Which model writes commit messages and how the checked request reaches it (E88): the model chosen in the settings
-//! from the own agent's providers (E6), else `claude -p` with a small model and no tools (E21), else none. A provider
-//! outside the Mac needs the user's consent once (E101), which the settings can take back.
+//! How a model is asked for a commit message (E88): the settings that choose it and keep the consents, and what the
+//! app knows of its providers.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
-use ide_agent::{ApiKey, Cancel, Delta, Endpoint, Http, Message, Provider, Request, Stop};
-use ide_core::settings::{Key, Settings};
+use ide_agent::{ApiKey, Endpoint, ModelChoice, ProviderError};
+use ide_core::settings::{Key, Sharing};
+use ide_writer::{Purpose, Surroundings, Words};
 use splat_i18n::t;
 
-use crate::draft::Failure;
-use ide_agent::ModelChoice;
-
 /// The model the user chose for commit messages; `claude -p` when none is chosen.
-pub const MODEL: Key<Option<ModelChoice>> =
-    Key::user("commitMessageModel", ide_core::settings::Sharing::Shared, || None);
-/// The providers the user allowed to get the request, by endpoint id or [`CLAUDE`].
-pub const CONSENT: Key<Vec<String>> = Key::user("commitMessageConsent", ide_core::settings::Sharing::PerMac, Vec::new);
-/// The consent's name for `claude -p`.
-pub const CLAUDE: &str = "claude";
+pub const MODEL: Key<Option<ModelChoice>> = Key::user("commitMessageModel", Sharing::Shared, || None);
+pub use ide_writer::CLAUDE;
+pub use ide_writer::consent::COMMIT_MESSAGES as CONSENT;
 
-/// The instruction every request goes with; the request's own text carries everything else.
-pub(crate) const SYSTEM: &str = "You write git commit messages.";
-/// The longest message a model may write, in tokens.
-const MAX_TOKENS: u64 = 1024;
+pub(crate) const PURPOSE: Purpose = Purpose {
+    model: MODEL,
+    consent: CONSENT,
+    system: "You write git commit messages.",
+    max_tokens: 1024,
+    claude_model: super::CLAUDE_MODEL,
+    label: "commit message",
+    words,
+};
 
-/// What writes the message.
-#[derive(Clone)]
-pub(crate) enum Source {
-    /// A model of one of the own agent's endpoints.
-    Provider {
-        endpoint: Endpoint,
-        model: String,
-        key: Option<ApiKey>,
-    },
-    /// `claude -p` at this path.
-    Claude(PathBuf),
-}
-
-impl Source {
-    /// The model the settings name, or `claude` at `claude` when they name none; `Err` says why there is none.
-    pub(crate) fn resolve(
-        choice: Option<ModelChoice>,
-        endpoint: impl Fn(&str) -> Option<Endpoint>,
-        key: impl Fn(&Endpoint) -> Option<ApiKey>,
-        claude: Option<PathBuf>,
-    ) -> Result<Source, &'static str> {
-        if let Some(choice) = choice {
-            let Some(endpoint) = endpoint(&choice.endpoint) else {
-                return Err(t(
-                    "Den Anbieter für Commit-Nachrichten gibt es nicht mehr. Wähle einen in den Einstellungen unter „Agent“.",
-                ));
-            };
-            let key = key(&endpoint);
-            if key.is_none() && endpoint.kind.takes_key() && endpoint.is_first_party() {
-                return Err(t(
-                    "Der Anbieter für Commit-Nachrichten braucht einen Schlüssel; trag ihn in den Einstellungen unter „Agent“ ein.",
-                ));
-            }
-            return Ok(Source::Provider {
-                endpoint,
-                model: choice.model,
-                key,
-            });
-        }
-        claude.map(Source::Claude).ok_or(t(
+fn words() -> Words {
+    Words {
+        provider_gone: t(
+            "Den Anbieter für Commit-Nachrichten gibt es nicht mehr. Wähle einen in den Einstellungen unter „Agent“.",
+        ),
+        key_missing: t(
+            "Der Anbieter für Commit-Nachrichten braucht einen Schlüssel; trag ihn in den Einstellungen unter „Agent“ ein.",
+        ),
+        no_model: t(
             "Kein Modell für Commit-Nachrichten: Wähle eines in den Einstellungen unter „Agent“ oder installiere claude.",
-        ))
-    }
-
-    /// The source the settings and this Mac give now.
-    pub(crate) fn current() -> Result<Source, &'static str> {
-        Source::resolve(
-            Settings::load_user().get(&MODEL),
-            |id| crate::host::host().endpoint(id),
-            |endpoint| crate::host::host().key(endpoint),
-            claude(),
-        )
-    }
-
-    /// The name the consent is kept under; `None` for a model on this Mac, which needs none.
-    pub(crate) fn consent_id(&self) -> Option<String> {
-        match self {
-            Source::Provider { endpoint, .. } if on_this_mac(endpoint) => None,
-            Source::Provider { endpoint, .. } => Some(endpoint.id.clone()),
-            Source::Claude(_) => Some(CLAUDE.to_string()),
-        }
-    }
-
-    /// The provider's name for the user.
-    pub(crate) fn name(&self) -> String {
-        match self {
-            Source::Provider { endpoint, .. } => endpoint.name.clone(),
-            Source::Claude(_) => "Claude (claude -p)".to_string(),
-        }
-    }
-
-    /// Sends `text` and hands each piece of the answer to `on` as it arrives; the whole message at the end.
-    pub(crate) fn send(&self, text: &str, cancel: &Cancel, on: &mut dyn FnMut(&str)) -> Result<String, Failure> {
-        match self {
-            Source::Provider { endpoint, model, key } => {
-                let provider = Provider::new(endpoint.clone(), key.clone(), Http::new());
-                let messages = [Message::user(text)];
-                let request = Request {
-                    model,
-                    system: SYSTEM,
-                    messages: &messages,
-                    tools: &[],
-                    max_tokens: Some(MAX_TOKENS),
-                    effort: None,
-                };
-                let mut forward = |delta: Delta| {
-                    if let Delta::Text(piece) = delta {
-                        on(&piece);
-                    }
-                };
-                match provider.stream(&request, cancel, &mut forward) {
-                    Ok(reply) if reply.stop == Stop::Cancelled => Err(Failure::Cancelled),
-                    Ok(reply) => Ok(reply.message.text()),
-                    Err(error) => Err(Failure::Failed(crate::host::host().provider_error(&error))),
-                }
-            }
-            Source::Claude(program) => {
-                let environment = ide_ui_common::workspace_host::environment(std::time::Duration::ZERO);
-                super::claude::run(program, &environment, text, cancel, on)
-            }
-        }
+        ),
     }
 }
 
-/// Why no model can write commit messages now, if none can; reads no key.
-pub(crate) fn unavailable() -> Option<&'static str> {
-    match Settings::load_user().get(&MODEL) {
-        Some(choice) => crate::host::host().endpoint(&choice.endpoint).is_none().then(|| {
-            t("Den Anbieter für Commit-Nachrichten gibt es nicht mehr. Wähle einen in den Einstellungen unter „Agent“.")
-        }),
-        None => claude().is_none().then(|| {
-            t("Kein Modell für Commit-Nachrichten: Wähle eines in den Einstellungen unter „Agent“ oder installiere claude.")
-        }),
+/// The app's providers and this Mac, for any text a model writes.
+pub struct Providers;
+
+impl Surroundings for Providers {
+    fn endpoint(&self, id: &str) -> Option<Endpoint> {
+        crate::host::host().endpoint(id)
+    }
+
+    fn key(&self, endpoint: &Endpoint) -> Option<ApiKey> {
+        crate::host::host().key(endpoint)
+    }
+
+    fn provider_error(&self, error: &ProviderError) -> String {
+        crate::host::host().provider_error(error)
+    }
+
+    fn environment(&self) -> Vec<(String, String)> {
+        ide_ui_common::workspace_host::environment(Duration::ZERO)
+    }
+
+    fn claude_program(&self, environment: &[(String, String)]) -> Option<PathBuf> {
+        crate::host::host().claude_program(environment)
     }
 }
 
-/// `claude` on the login shell's PATH, once that is known.
-fn claude() -> Option<PathBuf> {
-    let environment = ide_ui_common::workspace_host::environment(std::time::Duration::ZERO);
-    if environment.is_empty() {
-        return None;
-    }
-    crate::host::host().claude_program(&environment)
-}
-
-/// Whether the model of `endpoint` runs on this Mac: Ollama or LM Studio at a loopback address. A server of another
-/// kind on this Mac may pass the request on to a service outside it, as proxies do.
-pub(crate) fn on_this_mac(endpoint: &Endpoint) -> bool {
-    endpoint.kind.is_local() && loopback(&endpoint.base_url)
-}
-
-fn loopback(url: &str) -> bool {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let authority = rest.split('/').next().unwrap_or("");
-    let authority = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
-    let host = if let Some(bracketed) = authority.strip_prefix('[') {
-        bracketed.split(']').next().unwrap_or("")
-    } else {
-        authority.split(':').next().unwrap_or("")
-    };
-    host.eq_ignore_ascii_case("localhost")
-        || host == "::1"
-        || host.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| ip.is_loopback())
-}
-
-/// Whether the user allowed `id` to get the request.
-pub(crate) fn consented(id: &str) -> bool {
-    Settings::load_user().get(&CONSENT).iter().any(|c| c == id)
-}
-
-/// Keeps the user's consent for `id`.
-pub(crate) fn consent(id: &str) {
-    let mut settings = Settings::load_user();
-    let mut all = settings.get(&CONSENT);
-    if !all.iter().any(|c| c == id) {
-        all.push(id.to_string());
-        ide_ui_common::unsaved::kept("saving the consent for commit messages", settings.set(&CONSENT, &all));
-    }
-}
-
+/// Takes back the consent of every provider.
 pub fn revoke_all() {
-    let mut settings = Settings::load_user();
-    ide_ui_common::unsaved::kept(
-        "taking back the consent for commit messages",
-        settings.set(&CONSENT, &Vec::new()),
-    );
+    ide_ui_common::unsaved::kept("taking back the consent for commit messages", PURPOSE.revoke_all());
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
-    use ide_agent::ProviderKind;
     use ide_agent::stub::{Answer, Stub};
+    use ide_agent::{Cancel, ProviderKind};
     use ide_git::{Git, RequestScan};
     use ide_process::Supervisor;
+    use ide_writer::Source;
 
     use super::*;
-
-    fn choice(endpoint: &str) -> Option<ModelChoice> {
-        Some(ModelChoice {
-            endpoint: endpoint.into(),
-            model: "m".into(),
-        })
-    }
-
-    #[test]
-    fn the_chosen_model_comes_first_then_claude_and_without_both_there_is_none() {
-        let anthropic = Endpoint::preset(ProviderKind::Anthropic).unwrap();
-        let found = |id: &str| (id == "anthropic").then(|| anthropic.clone());
-        let claude = Some(PathBuf::from("/usr/local/bin/claude"));
-        let key = |_: &Endpoint| ApiKey::new("sk-test");
-        let no_key = |_: &Endpoint| None;
-        assert!(matches!(
-            Source::resolve(choice("anthropic"), found, key, claude.clone()),
-            Ok(Source::Provider { .. })
-        ));
-        assert!(Source::resolve(choice("anthropic"), found, no_key, claude.clone()).is_err());
-        assert!(Source::resolve(choice("gone"), found, key, claude.clone()).is_err());
-        assert!(matches!(
-            Source::resolve(None, found, key, claude),
-            Ok(Source::Claude(_))
-        ));
-        let none = Source::resolve(None, found, key, None).err().unwrap();
-        assert!(none.contains("claude"), "{none}");
-    }
-
-    #[test]
-    fn only_ollama_and_lm_studio_on_this_mac_go_without_consent() {
-        let consent = |kind: ProviderKind, url: &str| {
-            Source::Provider {
-                endpoint: Endpoint::new("e", kind, "E", url),
-                model: "m".into(),
-                key: None,
-            }
-            .consent_id()
-        };
-        assert_eq!(consent(ProviderKind::Ollama, "http://localhost:11434/v1"), None);
-        assert_eq!(consent(ProviderKind::LmStudio, "http://127.0.0.1:1234/v1"), None);
-        assert_eq!(consent(ProviderKind::Ollama, "http://[::1]:11434/v1"), None);
-        assert_eq!(
-            consent(ProviderKind::Ollama, "http://studio.local:11434/v1"),
-            Some("e".into())
-        );
-        assert_eq!(
-            consent(ProviderKind::OpenAiCompatible, "http://127.0.0.1:4000/v1"),
-            Some("e".into())
-        );
-        assert_eq!(
-            consent(ProviderKind::Anthropic, "https://api.anthropic.com"),
-            Some("e".into())
-        );
-        assert_eq!(
-            Source::Claude(PathBuf::from("claude")).consent_id(),
-            Some(CLAUDE.into())
-        );
-    }
 
     /// The request is checked, then the file changes on disk, then the request goes out: the stub gets the checked
     /// text and nothing of the later change.
@@ -306,16 +124,17 @@ mod tests {
         };
         let mut pieces = Vec::new();
         let message = source
-            .send(checked.text(), &Cancel::new(), &mut |piece| {
-                pieces.push(piece.to_string())
+            .send(&PURPOSE, &Providers, checked.text(), &Cancel::new(), &mut |piece| {
+                pieces.push(piece.to_string());
             })
             .unwrap();
-        assert_eq!((message.as_str(), pieces.len()), ("Add a.txt", 2));
+        assert_eq!((message.text.as_str(), pieces.len()), ("Add a.txt", 2));
         let seen = stub.seen();
         assert_eq!(seen.len(), 1);
         let messages = seen[0].json()["messages"].clone();
-        assert_eq!(messages[0]["content"], SYSTEM);
+        assert_eq!(messages[0]["content"], PURPOSE.system);
         assert_eq!(messages[1]["content"], checked.text());
+        assert!(seen[0].body.contains(&PURPOSE.max_tokens.to_string()));
         assert!(seen[0].body.contains("checked line") && !seen[0].body.contains("changed after"));
     }
 }

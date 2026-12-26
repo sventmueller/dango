@@ -255,7 +255,7 @@ pub fn diff_counts(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged
 }
 
 /// The hash of the commit titled `subject` in the graph.
-fn commit_hash(controller: &Workspace, subject: &str) -> Option<ide_git::CommitId> {
+pub(super) fn commit_hash(controller: &Workspace, subject: &str) -> Option<ide_git::CommitId> {
     let panel = host::of(controller)?;
     let state = panel.read();
     state
@@ -278,7 +278,7 @@ pub fn staged_file_action(controller: &(impl AsWorkspace + ?Sized), path: &Path,
     menu_action(controller, RowKey::File(Section::Staged, path.to_path_buf()), action);
 }
 
-fn menu_action(controller: &Workspace, key: RowKey, action: objc2::runtime::Sel) {
+pub(super) fn menu_action(controller: &Workspace, key: RowKey, action: objc2::runtime::Sel) {
     let (Some(panel), Some(mtm)) = (host::of(controller), objc2::MainThreadMarker::new()) else {
         return;
     };
@@ -415,4 +415,26 @@ pub struct DiffLine {
 pub fn diff_lines(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged: bool) -> Option<Vec<DiffLine>> {
     let controller = &controller.as_workspace();
     crate::diff::find(controller, &crate::diff::key(path, staged)).map(|tab| tab.shown_lines())
+}
+
+/// The rows of the diff tab of `path` in two columns, the old side first (E568); none in the unified layout.
+pub fn diff_sides(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged: bool) -> Vec<[Option<DiffLine>; 2]> {
+    let controller = &controller.as_workspace();
+    crate::diff::find(controller, &crate::diff::key(path, staged)).map_or_else(Vec::new, |tab| tab.shown_sides())
+}
+
+/// Whether no text of the diff tab of `path` in two columns is taller than its row.
+pub fn diff_sides_fit(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged: bool) -> bool {
+    let controller = &controller.as_workspace();
+    crate::diff::find(controller, &crate::diff::key(path, staged)).is_some_and(|tab| tab.sides_fit())
+}
+
+/// Clicks the switch between one and two columns in the diff tab of `path`; whether there is one.
+pub fn click_diff_columns(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged: bool, two: bool) -> bool {
+    let controller = &controller.as_workspace();
+    let Some(tab) = crate::diff::find(controller, &crate::diff::key(path, staged)) else {
+        return false;
+    };
+    tab.click_columns(two);
+    true
 }

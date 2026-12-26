@@ -12,5 +12,5 @@ pub fn set(view: &EditorTextView, mut at: Vec<Range<usize>>) {
 
 /// Every caret, sorted, for the self-test.
 pub fn carets(view: &EditorTextView) -> Vec<Range<usize>> {
-    all(view).0
+    selections(view).0
 }

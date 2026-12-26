@@ -4,16 +4,17 @@
 use std::cell::{OnceCell, RefCell};
 use std::path::PathBuf;
 
-use ide_git::{CommitId, LineKind};
+use ide_git::{ChangedFile, CommitId, LineKind};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadOnly, define_class};
-use objc2_app_kit::{
-    NSControl, NSPasteboard, NSPasteboardTypeString, NSTableColumn, NSTableRowView, NSTableView, NSView,
-};
+use objc2_app_kit::{NSControl, NSPasteboard, NSPasteboardTypeString, NSTableColumn, NSTableRowView, NSView};
 use objc2_foundation::NSObjectProtocol;
 
 use super::diff_view::{self, Row, Ui};
+use super::lines::cells::background;
+use super::lines::model::{Columns, Room};
+use super::lines::{LineTable, Lined, choice};
 use ide_ui_common::constant;
 use ide_ui_common::source::TableRows;
 use ide_ui_common::ui_size::scaled;
@@ -31,6 +32,14 @@ pub(crate) enum HunkAction {
     Discard,
 }
 
+/// What one commit of a file's history did to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Version {
+    pub(crate) commit: CommitId,
+    /// The file with the names it had there.
+    pub(crate) file: ChangedFile,
+}
+
 /// A change that is done and only shows, never staged or discarded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Fixed {
@@ -42,6 +51,8 @@ pub(crate) enum Fixed {
     /// title.
     #[cfg(feature = "worktrees")]
     Since(RefCell<CommitId>, String),
+    /// The version chosen beside it in the file's history, once one is (E567).
+    Version(RefCell<Option<Version>>),
 }
 
 pub(crate) struct DiffIvars {
@@ -57,7 +68,8 @@ pub(crate) struct DiffIvars {
     pub(crate) commit: Option<Fixed>,
     pub(crate) ui: OnceCell<Ui>,
     pub(crate) state: RefCell<State>,
-    pub(crate) font_watch: OnceCell<Observation>,
+    /// Follow the size of the text, the width and the choice of a layout.
+    pub(crate) watches: OnceCell<Vec<Observation>>,
 }
 
 define_class!(
@@ -96,6 +108,11 @@ define_class!(
             guarded((), || self.resolve_conflicts());
         }
 
+        #[unsafe(method(ideDiffColumns:))]
+        fn columns_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || choice::switched(sender));
+        }
+
         #[unsafe(method(copy:))]
         fn copy(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.copy_selection());
@@ -117,7 +134,7 @@ impl DiffTab {
     }
 
     /// The cell of `row` in `column`: a hunk's header across the table, or a line's number or text.
-    fn line_cell(&self, table: &NSTableView, column: Option<&NSTableColumn>, row: usize) -> Option<Retained<NSView>> {
+    fn line_cell(&self, column: Option<&NSTableColumn>, row: usize) -> Option<Retained<NSView>> {
         let state = self.ivars().state.borrow();
         let entry = *state.rows.get(row)?;
         let diff = state.diff.as_ref()?;
@@ -132,10 +149,10 @@ impl DiffTab {
             )),
             (Row::Line(h, l), Some(column)) => {
                 let line = diff.hunks.get(h)?.lines.get(l)?;
-                let mark = state.inline.get(h, l);
-                Some(ui.line_cell(table, &column.identifier().to_string(), line, mark))
+                ui.lines.line_cell(column, line, state.inline.get(h, l))
             }
-            (Row::Line(..), None) => None,
+            (Row::Pair(..), Some(column)) => ui.lines.side_cell(column, |side| state.beside(row, side)),
+            (Row::Line(..) | Row::Pair(..), None) => None,
         }
     }
 
@@ -148,15 +165,18 @@ impl DiffTab {
             .mark(row)
             .is_some_and(|mark| mark.moved.is_some());
         let kind = self.line_kind(row);
-        if let Some(color) = kind.and_then(|kind| diff_view::background(kind, moved)) {
+        if let Some(color) = kind.and_then(|kind| background(kind, moved)) {
             view.setBackgroundColor(&color);
         }
     }
 
-    /// Shows the lines in `cells`, made for the new size of a diff's text.
-    pub(crate) fn take_cells(&self, cells: diff_view::LineCells) {
-        self.ui().take_cells(cells, self.ivars().state.borrow().diff.as_ref());
-        diff_view::rebuild(&self.ui().table);
+    /// The view of `row` in two columns; a row of the unified view and a hunk's header take the table's own.
+    fn row_view(&self, row: usize) -> Option<Retained<NSTableRowView>> {
+        let state = self.ivars().state.borrow();
+        let Some(Row::Pair(..)) = state.rows.get(row) else {
+            return None;
+        };
+        Some(self.ui().lines.side_row(|side| state.beside(row, side)))
     }
 
     fn line_kind(&self, row: isize) -> Option<LineKind> {
@@ -165,7 +185,7 @@ impl DiffTab {
 
     /// Copies the selected lines with their markers.
     fn copy_selection(&self) {
-        let table = &self.ui().table;
+        let table = &self.ui().lines.table;
         let text = self
             .ivars()
             .state
@@ -180,6 +200,26 @@ impl DiffTab {
     }
 }
 
+impl Lined for DiffTab {
+    fn lines(&self) -> Option<&LineTable> {
+        self.ivars().ui.get().map(|ui| &ui.lines)
+    }
+
+    fn relined(&self, columns: Columns, top: usize) -> Option<usize> {
+        self.ivars().state.borrow_mut().relined(columns, top)
+    }
+
+    fn fit(&self) {
+        self.ui().fit_text_column(self.ivars().state.borrow().diff.as_ref());
+    }
+
+    fn rooms(&self, each: &mut dyn FnMut(usize, Room)) {
+        for (row, room) in self.ivars().state.borrow().rooms() {
+            each(row, room);
+        }
+    }
+}
+
 /// The hunk a button stands for, from its tag.
 fn tag(sender: Option<&AnyObject>) -> Option<usize> {
     sender
@@ -191,15 +231,17 @@ fn tag(sender: Option<&AnyObject>) -> Option<usize> {
 pub(crate) fn line_rows() -> TableRows<DiffTab> {
     TableRows::new(
         |tab: &DiffTab, _| tab.ivars().state.borrow().rows.len(),
-        DiffTab::line_cell,
+        |tab, _, column, row| tab.line_cell(column, row),
     )
     .group_rows(|tab, _, row| matches!(tab.row(row.cast_signed()), Some(Row::Hunk(_))))
     .heights(|tab, _, row| {
-        let line = tab.ivars().ui.get().map_or(18.0, Ui::line_height);
+        let Some(lines) = tab.lines() else { return 18.0 };
         match tab.row(row.cast_signed()) {
             Some(Row::Hunk(_)) => scaled(diff_view::HUNK_HEIGHT),
-            _ => line,
+            Some(Row::Pair(_, pair)) => lines.pair_height(pair.room()),
+            _ => lines.line_height(),
         }
     })
+    .row_views(|tab, _, row| tab.row_view(row))
     .on_row_added(|tab, view, row| tab.tint_row(view, row.cast_signed()))
 }

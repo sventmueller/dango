@@ -25,6 +25,7 @@
 "Umbenennen …" = "Renomear…";
 "Ungültiges Dateimuster: {}" = "Padrão de arquivo inválido: {}";
 "Ungültiges Suchmuster: {}" = "Padrão de busca inválido: {}";
+"Verlauf der Datei" = "Histórico do Arquivo";
 "{} Treffer in 1 Datei" = "{} resultados em 1 arquivo";
 "{} Treffer in 1 Datei ersetzen?" = "Substituir {} resultados em 1 arquivo?";
 "{} Treffer in 1 Datei ersetzt" = "{} resultados substituídos em 1 arquivo";

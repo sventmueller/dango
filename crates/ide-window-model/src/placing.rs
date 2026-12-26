@@ -26,6 +26,8 @@ pub struct Placing<T, I> {
     beside: Cell<Option<(I, Order)>>,
     /// Whether a tab that is selected leaves the window where it is among the others, without the focus.
     stays_behind: Cell<bool>,
+    /// Whether a document opens in a window tab of its own without coming to the front.
+    quiet: Cell<bool>,
 }
 
 impl<T, I> Default for Placing<T, I> {
@@ -35,6 +37,7 @@ impl<T, I> Default for Placing<T, I> {
             at_end: Cell::default(),
             beside: Cell::default(),
             stays_behind: Cell::default(),
+            quiet: Cell::default(),
         }
     }
 }
@@ -85,6 +88,15 @@ impl<T: Clone, I: Copy> Placing<T, I> {
     pub fn stays_behind(&self) -> bool {
         self.stays_behind.get()
     }
+
+    pub fn quietly<R>(&self, open: impl FnOnce() -> R) -> R {
+        let _quiet = Raised::raise(&self.quiet);
+        open()
+    }
+
+    pub fn is_quiet(&self) -> bool {
+        self.quiet.get()
+    }
 }
 
 #[cfg(test)]
@@ -127,5 +139,12 @@ mod tests {
         let placing = Placing::<u8, u64>::default();
         placing.behind(|| assert!(placing.stays_behind()));
         assert!(!placing.stays_behind());
+    }
+
+    #[test]
+    fn documents_open_quietly_only_while_asked() {
+        let placing = Placing::<u8, u64>::default();
+        assert!(placing.quietly(|| placing.is_quiet()));
+        assert!(!placing.is_quiet());
     }
 }

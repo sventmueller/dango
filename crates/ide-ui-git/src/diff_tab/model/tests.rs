@@ -89,6 +89,46 @@ fn a_read_that_could_not_be_queued_lets_the_next_start() {
     assert!(state.begin_load(Source::default()).is_some());
 }
 
+fn version(commit: &str) -> Option<Version> {
+    Some(Version {
+        commit: CommitId::parse(&commit.repeat(40)).unwrap(),
+        file: ChangedFile {
+            path: "a.rs".into(),
+            change: Change::Modified,
+            from: None,
+        },
+    })
+}
+
+#[test]
+fn a_version_that_could_not_be_read_takes_the_diff_of_the_one_before_off_view() {
+    let shown = diff(&[(LineKind::Added, "x")]);
+    let mut state = State::default();
+    assert!(!state.arrived(version("a")), "nothing failed before");
+    show(&mut state, Some(shown.clone()));
+    assert!(state.missed(version("b")));
+    assert!(state.diff.is_none() && state.rows.is_empty());
+    assert_eq!(state.selection_text(|_| true), "", "nothing to copy as the other's");
+    assert!(state.arrived(version("b")), "its failure is over");
+    assert!(show(&mut state, Some(shown)), "the same lines show anew");
+    assert!(!state.has_failed());
+}
+
+#[test]
+fn a_failed_read_can_be_tried_again_and_keeps_the_diff_it_was_to_renew() {
+    let mut state = State::default();
+    state.arrived(version("a"));
+    show(&mut state, Some(diff(&[(LineKind::Added, "x")])));
+    assert!(!state.wants_read());
+    assert!(state.begin_load(Source::default()).is_some());
+    state.load_not_queued();
+    assert!(!state.missed(version("a")));
+    assert_eq!(state.rows.len(), 2);
+    assert!(state.wants_read());
+    assert!(state.begin_load(Source::default()).is_some());
+    assert!(!state.wants_read(), "it is tried already");
+}
+
 #[test]
 fn the_same_diff_twice_leaves_the_table_alone() {
     let mut state = State::default();
@@ -152,6 +192,66 @@ fn copying_keeps_markers_and_hunk_headers_of_the_selected_rows_only() {
 }
 
 #[test]
+fn copying_from_two_columns_reads_as_from_the_unified_view() {
+    let lines = [
+        (LineKind::Context, "a"),
+        (LineKind::Removed, "b"),
+        (LineKind::Removed, "c"),
+        (LineKind::Added, "B"),
+        (LineKind::Added, "C"),
+    ];
+    let mut state = State::default();
+    show(&mut state, Some(diff(&lines)));
+    let whole = state.selection_text(|_| true);
+    state.relined(Columns::Two, 0);
+    assert_eq!(state.rows.len(), 4, "the header, a, b beside B and c beside C");
+    assert_eq!(state.selection_text(|_| true), whole);
+    assert_eq!(state.selection_text(|row| row == 2), "−b\n+B\n");
+    assert_eq!(
+        state.selection_text(|row| row == 1),
+        " a\n",
+        "once, though both sides show it"
+    );
+}
+
+#[test]
+fn another_layout_keeps_the_line_at_the_top() {
+    let lines = [
+        (LineKind::Removed, "a"),
+        (LineKind::Removed, "b"),
+        (LineKind::Added, "A"),
+        (LineKind::Added, "B"),
+        (LineKind::Context, "c"),
+    ];
+    let mut state = State::default();
+    show(&mut state, Some(diff(&lines)));
+    assert_eq!(state.relined(Columns::Two, 4), Some(2), "B stands beside b");
+    assert_eq!(
+        state.relined(Columns::One, 2),
+        Some(2),
+        "b is the first line of its row"
+    );
+    assert_eq!(state.relined(Columns::Two, 0), Some(0));
+    assert_eq!(state.relined(Columns::One, 9), None);
+}
+
+#[test]
+fn each_side_of_a_row_shows_its_line_and_an_empty_one_none() {
+    let mut state = State::default();
+    let lines = [(LineKind::Removed, "a"), (LineKind::Context, "b")];
+    show(&mut state, Some(diff(&lines)));
+    assert_eq!(state.rooms().count(), 0);
+    assert!(state.beside(1, Side::Old).is_none(), "the unified view has no sides");
+    state.relined(Columns::Two, 0);
+    let text = |row, side| state.beside(row, side).map(|(line, _)| line.text().into_owned());
+    assert_eq!(text(1, Side::Old).as_deref(), Some("a"));
+    assert_eq!(text(1, Side::New), None);
+    assert_eq!(text(2, Side::Old), text(2, Side::New));
+    assert_eq!(text(0, Side::Old), None);
+    assert_eq!(state.rooms().map(|(row, _)| row).collect::<Vec<_>>(), [1, 2]);
+}
+
+#[test]
 fn copying_without_a_diff_gives_nothing() {
     assert_eq!(State::default().selection_text(|_| true), "");
 }
@@ -176,6 +276,27 @@ fn a_tab_is_named_after_the_file_and_a_hash_after_its_first_seven_digits() {
     assert_eq!(file_name(Path::new("src/deep/a.rs")), "a.rs");
     assert_eq!(file_name(Path::new("/")), "/");
     assert_eq!(short(&hash()), "abcdef0");
+}
+
+#[test]
+fn a_version_names_the_file_only_where_it_had_another_name() {
+    let now = Path::new("src/new.rs");
+    let side = |path: &str, from: Option<&str>| {
+        let file = ide_git::ChangedFile {
+            path: path.into(),
+            change: Change::Modified,
+            from: from.map(PathBuf::from),
+        };
+        version_side(&hash(), &file, now)
+    };
+    let commit = tf("Commit {}", &["abcdef0"]);
+    assert_eq!(side("src/new.rs", None), commit);
+    assert_eq!(side("src/old.rs", None), format!("{commit} · src/old.rs"));
+    assert_eq!(
+        side("src/new.rs", Some("src/old.rs")),
+        format!("{commit} · src/old.rs → src/new.rs"),
+        "the commit that renamed it"
+    );
 }
 
 #[test]

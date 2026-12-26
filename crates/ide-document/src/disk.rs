@@ -9,7 +9,8 @@ use std::os::unix::fs::MetadataExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use splat_file_state::{Encoding, FileFormat, Fingerprint, Stamp};
+use ide_core::stamp::Stamp;
+use splat_file_state::{Encoding, FileFormat, Fingerprint};
 
 use crate::charset::{Charset, Unmappable};
 use crate::store::Checksum;
@@ -79,8 +80,8 @@ pub struct FileContent {
     pub(crate) format: FileFormat,
     /// Why the document of this file may not be edited, if it may not.
     pub(crate) read_only: Option<ReadOnly>,
-    /// Modification time and size when read.
-    pub(crate) stamp: Stamp,
+    /// The file's stamp when read; `None` for bytes that are no file's.
+    pub(crate) stamp: Option<Stamp>,
     /// The fingerprint of the bytes read.
     pub(crate) fingerprint: Fingerprint,
     /// The SHA-256 of the bytes read, which a server compares with its file before a save replaces it (E211).
@@ -124,13 +125,13 @@ impl FileContent {
             }
             let after = file.metadata()?;
             tries += 1;
-            let settled =
-                stamp_of(&before) == stamp_of(&after) && u64::try_from(bytes.len()).is_ok_and(|len| len == after.len());
+            let settled = Stamp::from(&before) == Stamp::from(&after)
+                && u64::try_from(bytes.len()).is_ok_and(|len| len == after.len());
             if settled || tries == 3 {
                 let (protected, copy) = protection(path, &after);
                 let mut content = match charset {
-                    Some(charset) => FileContent::decode_as(bytes, stamp_of(&after), protected, charset),
-                    None => FileContent::decode(bytes, stamp_of(&after), protected),
+                    Some(charset) => FileContent::decode_as(bytes, Some(Stamp::from(&after)), protected, charset),
+                    None => FileContent::decode(bytes, Some(Stamp::from(&after)), protected),
                 };
                 content.copy = copy;
                 return Ok(content);
@@ -141,7 +142,7 @@ impl FileContent {
     /// The content of a file that holds `bytes` in `charset`, or as `decode` reads it if they are no text in it.
     pub(crate) fn decode_as(
         bytes: Vec<u8>,
-        stamp: Stamp,
+        stamp: Option<Stamp>,
         protected: Option<ReadOnly>,
         charset: Charset,
     ) -> FileContent {
@@ -166,7 +167,7 @@ impl FileContent {
     }
 
     /// The content of a file that holds `bytes`.
-    pub(crate) fn decode(bytes: Vec<u8>, stamp: Stamp, protected: Option<ReadOnly>) -> FileContent {
+    pub(crate) fn decode(bytes: Vec<u8>, stamp: Option<Stamp>, protected: Option<ReadOnly>) -> FileContent {
         let fingerprint = Fingerprint::of(&bytes);
         let checksum = Checksum::of(&bytes);
         let wide = bytes.starts_with(b"\xFF\xFE") || bytes.starts_with(b"\xFE\xFF");
@@ -220,14 +221,13 @@ pub(crate) fn encode_as(format: FileFormat, charset: Option<Charset>, text: &str
     }
 }
 
-/// The stamp of the file at `path` now, following symbolic links; unreachable if there is none.
-pub(crate) fn stamp(path: &Path) -> Stamp {
-    fs::metadata(path).map_or(Stamp::UNREACHABLE, |meta| stamp_of(&meta))
-}
-
-fn stamp_of(meta: &Metadata) -> Stamp {
-    meta.modified()
-        .map_or(Stamp::UNREACHABLE, |modified| Stamp::new(modified, meta.len()))
+/// The bytes of the file at `path`; `None` for anything else, such as a named pipe, whose opening waits for a writer.
+fn read_plain(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    if fs::metadata(path)?.is_file() {
+        fs::read(path).map(Some)
+    } else {
+        Ok(None)
+    }
 }
 
 /// Why the permissions of the file at `path`, read as `meta`, keep it from being written, if they do, and whether it
@@ -308,7 +308,7 @@ pub(crate) mod tests {
     pub(crate) use ide_core::testing::scratch;
 
     fn content(bytes: &[u8]) -> FileContent {
-        FileContent::decode(bytes.to_vec(), Stamp::UNREACHABLE, None)
+        FileContent::decode(bytes.to_vec(), None, None)
     }
 
     #[test]
@@ -352,15 +352,15 @@ pub(crate) mod tests {
 
     #[test]
     fn a_chosen_encoding_opens_an_undecodable_or_seemingly_binary_file_as_text() {
-        let latin1 = FileContent::decode_as(b"Gr\xFC\xDFe".to_vec(), Stamp::UNREACHABLE, None, Charset::Latin1);
+        let latin1 = FileContent::decode_as(b"Gr\xFC\xDFe".to_vec(), None, None, Charset::Latin1);
         assert_eq!((latin1.text.as_str(), latin1.read_only), ("Grüße", None));
         assert_eq!(latin1.charset(), Some(Charset::Latin1));
-        let wide = FileContent::decode_as(b"h\0i\0".to_vec(), Stamp::UNREACHABLE, None, Charset::Utf16Le);
+        let wide = FileContent::decode_as(b"h\0i\0".to_vec(), None, None, Charset::Utf16Le);
         assert_eq!((wide.text.as_str(), wide.read_only), ("hi", None));
         let protected = Some(ReadOnly::Protected);
-        let locked = FileContent::decode_as(b"\xFC".to_vec(), Stamp::UNREACHABLE, protected, Charset::Latin1);
+        let locked = FileContent::decode_as(b"\xFC".to_vec(), None, protected, Charset::Latin1);
         assert_eq!(locked.read_only, protected, "the encoding lifts no other reason");
-        let broken = FileContent::decode_as(b"\x82".to_vec(), Stamp::UNREACHABLE, None, Charset::ShiftJis);
+        let broken = FileContent::decode_as(b"\x82".to_vec(), None, None, Charset::ShiftJis);
         assert_eq!(
             (broken.read_only, broken.charset()),
             (Some(ReadOnly::Undecodable), None)
@@ -379,10 +379,9 @@ pub(crate) mod tests {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
         let read = FileContent::read(&path).unwrap();
         assert_eq!(read.read_only, Some(ReadOnly::Protected));
-        assert_eq!(read.stamp, stamp(&path));
+        assert_eq!(read.stamp, Stamp::of(&path));
         assert_eq!(read.fingerprint, Fingerprint::of(b"text"));
         assert_eq!(FileContent::read(&dir).unwrap_err().kind(), io::ErrorKind::IsADirectory);
-        assert_eq!(stamp(&dir.join("missing")), Stamp::UNREACHABLE);
     }
 
     #[test]

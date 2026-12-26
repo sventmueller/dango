@@ -56,6 +56,9 @@ pub(crate) struct Around {
     /// The minimap beside it (E107).
     #[cfg(feature = "minimap")]
     pub(crate) minimap: Slot,
+    /// The rewriting of its selection with a model, whose panel lies over the text (E571).
+    #[cfg(feature = "rewrite")]
+    pub(crate) rewrite: RefCell<crate::held::rewrite::State>,
     /// The header lines held at its top (E108).
     #[cfg(feature = "sticky")]
     pub(crate) sticky: Slot,

@@ -95,7 +95,7 @@ impl Inline {
         self.0.get(&(hunk, line))
     }
 
-    #[cfg(test)]
+    /// Whether the line belongs to a moved block.
     pub(crate) fn moved(&self, hunk: usize, line: usize) -> bool {
         self.get(hunk, line).is_some_and(|mark| mark.moved.is_some())
     }

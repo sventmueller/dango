@@ -206,12 +206,18 @@ pub fn rescanned(folder: &Path) {
     }
 }
 
+/// `view` was saved: its servers hear of it, and the checker its project configures runs (E547).
 pub fn saved(view: &dyn Editor) {
+    saved_unchecked(view);
+    checks::saved(&state_of(view), view);
+}
+
+/// `view` was saved while the user goes on typing: its servers hear of it, and no checker runs.
+pub fn saved_unchecked(view: &dyn Editor) {
     let state = state_of(view);
     for (_, server, uri) in servers_of(&state, view) {
         server.save(&uri);
     }
-    checks::saved(&state, view);
 }
 
 pub fn closed(view: &dyn Editor) {

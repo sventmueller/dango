@@ -21,6 +21,12 @@ pub(crate) trait DocumentsHost {
     /// How the document `id` of `kind` opens again, if it can.
     fn kept(&self, controller: &WindowController, id: TabId, kind: TabKind, key: Option<&str>) -> Option<Tab>;
 
+    /// [`DocumentsHost::kept`] for a document the user closes, whose terminal ends with it and comes back as a new shell.
+    fn kept_closed(&self, controller: &WindowController, id: TabId, kind: TabKind, key: Option<&str>) -> Option<Tab>;
+
+    /// Whether `tab` is of a kind the user opens by hand also in a folder not trusted: a shell.
+    fn needs_no_trust(&self, tab: &Tab) -> bool;
+
     /// Opens `tab` of the folder at `root` again, whether it opened; none for a kind the window opens itself. What runs
     /// something the folder configures opens only when `trusted`.
     fn reopen(&self, controller: &WindowController, tab: &Tab, root: &Path, trusted: bool) -> Option<bool>;

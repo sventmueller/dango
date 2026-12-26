@@ -25,6 +25,7 @@
 "Umbenennen …" = "Adını Değiştir…";
 "Ungültiges Dateimuster: {}" = "Geçersiz dosya örüntüsü: {}";
 "Ungültiges Suchmuster: {}" = "Geçersiz arama örüntüsü: {}";
+"Verlauf der Datei" = "Dosya Geçmişi";
 "{} Treffer in 1 Datei" = "1 dosyada {} sonuç";
 "{} Treffer in 1 Datei ersetzen?" = "1 dosyadaki {} sonuç değiştirilsin mi?";
 "{} Treffer in 1 Datei ersetzt" = "1 dosyada {} sonuç değiştirildi";

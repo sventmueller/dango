@@ -16,12 +16,15 @@ use objc2_app_kit::{
 use objc2_foundation::{NSAttributedString, NSMutableAttributedString, NSRange, NSString};
 use splat_i18n::{t, tf};
 
+use crate::diff_marks as marks;
 use crate::util::{constant, ns};
 use ide_ui_common::paint;
 use ide_ui_common::util::{main_soon, spawn};
-use ide_ui_common::workspace_host::{Tabs, Workspace};
+use ide_ui_common::workspace_host::{TabId, Tabs, Workspace};
 
-mod marks;
+mod files;
+
+pub use files::Comparison;
 
 /// Unchanged lines shown around each change.
 const CONTEXT: usize = 3;
@@ -31,12 +34,11 @@ const MARK_AT_ONCE_TIME: Duration = Duration::from_millis(20);
 /// How long marking a longer comparison may take on its own thread.
 const MARK_BUDGET: Duration = Duration::from_millis(200);
 
-/// One comparison of a tab: the names of its two sides and their texts.
+/// One comparison of a tab: the names of its two sides and where their texts differ.
 struct Part<'a> {
     old_label: &'a str,
     new_label: &'a str,
-    old: &'a str,
-    new: &'a str,
+    hunks: Vec<Vec<ComparedLine>>,
 }
 
 /// Shows the differences between `disk`, the file's version, and `buffer`, the editor's text, in a tab of
@@ -46,8 +48,7 @@ pub(crate) fn show(cx: &crate::view::State, workspace: &Workspace, path: &Path, 
     let part = Part {
         old_label: t("auf der Platte"),
         new_label: t("in diesem Editor"),
-        old: disk,
-        new: buffer,
+        hunks: merge::compare(disk, buffer, CONTEXT),
     };
     show_parts(
         cx,
@@ -55,7 +56,7 @@ pub(crate) fn show(cx: &crate::view::State, workspace: &Workspace, path: &Path, 
         format!("compare:{}", path.display()),
         &tf("{} (Platte ↔ Editor)", &[&name]),
         &tf("Unterschiede zwischen der Platte und dem Editor: {}", &[&name]),
-        &[part],
+        vec![part],
     );
 }
 
@@ -70,18 +71,16 @@ pub(crate) fn show_base(
     theirs: &str,
 ) {
     let name = crate::display_name(path);
-    let parts = [
+    let parts = vec![
         Part {
             old_label: t("Basis"),
             new_label: t("Unsere"),
-            old: base,
-            new: ours,
+            hunks: merge::compare(base, ours, CONTEXT),
         },
         Part {
             old_label: t("Basis"),
             new_label: t("Ihre"),
-            old: base,
-            new: theirs,
+            hunks: merge::compare(base, theirs, CONTEXT),
         },
     ];
     show_parts(
@@ -90,31 +89,26 @@ pub(crate) fn show_base(
         format!("compare-base:{}", path.display()),
         &tf("{} (Basis ↔ Unsere, Ihre)", &[&name]),
         &tf("Unterschiede zur Basis des Konflikts: {}", &[&name]),
-        &parts,
+        parts,
     );
 }
 
 /// Shows `parts` one below the other in a read-only tab titled `title` under `key`, replacing the one it showed
-/// before.
+/// before; gives back the tab.
 fn show_parts(
     cx: &crate::view::State,
     workspace: &Workspace,
     key: String,
     title: &str,
     label: &str,
-    parts: &[Part<'_>],
-) {
+    parts: Vec<Part<'_>>,
+) -> Option<TabId> {
     let mtm = workspace.mtm();
     if let Some(id) = workspace.tab_with_key(&key) {
         workspace.close_tab(id);
     }
     let scroll = NSTextView::scrollableTextView(mtm);
-    let Some(text_view) = scroll
-        .documentView()
-        .and_then(|view| view.downcast::<NSTextView>().ok())
-    else {
-        return;
-    };
+    let text_view = scroll.documentView()?.downcast::<NSTextView>().ok()?;
     text_view.setEditable(false);
     text_view.setSelectable(true);
     text_view.setTextContainerInset(objc2_foundation::NSSize::new(12.0, 10.0));
@@ -128,8 +122,7 @@ fn show_parts(
             text.appendAttributedString(&NSAttributedString::from_nsstring(&ns("\n")));
         }
         let at = text.length();
-        let hunks = merge::compare(part.old, part.new, CONTEXT);
-        let (styled, placed) = styled_between(&hunks, part.old_label, part.new_label);
+        let (styled, placed) = styled_between(&part.hunks, part.old_label, part.new_label);
         text.appendAttributedString(&styled);
         let placed = placed
             .into_iter()
@@ -138,7 +131,7 @@ fn show_parts(
                 text: place.text + at,
             })
             .collect();
-        marked.push((hunks, placed));
+        marked.push((part.hunks, placed));
     }
     // SAFETY: The text view made by `scrollableTextView` owns its text system; asking for the storage keeps TextKit 2.
     if let Some(storage) = unsafe { text_view.textStorage() } {
@@ -152,7 +145,7 @@ fn show_parts(
         shown.retain(|(k, view)| *k != key && view.load().is_some());
         shown.push((key.clone(), Weak::from(&*text_view)));
     }
-    workspace.add_tab(crate::host::style().comparison, Some(key), title, scroll.into_super());
+    workspace.add_tab(crate::host::style().comparison, Some(key), title, scroll.into_super())
 }
 
 /// Marks the words and moved blocks of `hunks` in the comparison `storage` holds: at once for a short one, on a thread

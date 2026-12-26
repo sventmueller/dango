@@ -196,6 +196,12 @@ impl workspace_host::TabsHost for AppHost {
         }
     }
 
+    fn tab_closes_itself(&self, window: WorkspaceId, tab: TabId) {
+        if let Some(c) = self.window(window) {
+            c.tabs().close_unasked(tab);
+        }
+    }
+
     fn selected_tab(&self, window: WorkspaceId) -> Option<TabId> {
         self.window(window)?.tabs().selected()
     }
@@ -425,6 +431,10 @@ impl ide_ui_git::Host for AppHost {
         }
     }
 
+    fn front_file(&self, window: WorkspaceId) -> Option<PathBuf> {
+        crate::window::active_file(&*self.window(window)?)
+    }
+
     fn askpass_program(&self) -> Option<PathBuf> {
         std::env::current_exe().ok()
     }
@@ -479,6 +489,12 @@ impl ide_ui_git::Host for AppHost {
     fn open_thread(&self, window: WorkspaceId, tree: &ide_git::ThreadTree) {
         if let Some(c) = self.window(window) {
             crate::worktrees::open_thread(&c, tree);
+        }
+    }
+
+    fn set_up_tree(&self, window: WorkspaceId, root: &Path, tree: &ide_git::ThreadTree) {
+        if let Some(c) = self.window(window) {
+            crate::worktrees::setup::begin(&c, root, tree);
         }
     }
 

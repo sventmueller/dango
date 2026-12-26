@@ -23,7 +23,7 @@ use crate::view::Saved as Then;
 
 use crate::held::outcome::Refusals;
 pub(crate) use crate::held::outcome::{Failure, Outcome};
-pub(crate) use crate::held::writes::{SaveId, Waiting};
+pub(crate) use crate::held::writes::{Manner, SaveId, Waiting};
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -34,7 +34,7 @@ pub use selftest_probe::*;
 /// the save is over; `save_as` always asks for a file, at once.
 pub(crate) fn save_then(view: &EditorTextView, save_as: bool, then: Then) {
     match pick(view, save_as) {
-        Some(target) => write_then(view, target, then),
+        Some(target) => write_then(view, target, Manner::Asked, then),
         None => answer(view, then, Outcome::Cancelled),
     }
 }
@@ -53,6 +53,22 @@ pub(crate) fn save_formatted(view: &EditorTextView) {
     crate::lsp::save(view, Box::new(|view| view.save_soon()));
     #[cfg(not(feature = "lsp"))]
     save_soon(view, false);
+}
+
+/// Writes `view` to its own file on its own, in `manner`, while no other write of it runs (E562): nothing opens a
+/// dialog, a file changed or deleted elsewhere stays as it is, and the status bar says why a save failed.
+pub(crate) fn save_automatically(view: &EditorTextView, manner: Manner) {
+    write_then(view, None, manner, Box::new(|_, _| {}));
+}
+
+/// Reports the write of `view` its owner took back before its lane began it.
+pub(crate) fn withdrawn(view: &EditorTextView) {
+    ended(view, Outcome::Cancelled);
+}
+
+/// Calls `then` once the running write of `view` is over.
+pub(crate) fn once_over(view: &EditorTextView, then: Then) {
+    view.ivars().file.writes.borrow_mut().listen(then);
 }
 
 /// The editor `view` closes: whoever still waits for a save of it hears that it was aborted.
@@ -75,17 +91,24 @@ fn pick(view: &EditorTextView, save_as: bool) -> Option<Option<PathBuf>> {
 }
 
 /// Writes `view` to `target`, or to its own file for `None`, once no other write of it runs.
-fn write_then(view: &EditorTextView, target: Option<PathBuf>, then: Then) {
+fn write_then(view: &EditorTextView, target: Option<PathBuf>, manner: Manner, then: Then) {
     let file = &view.ivars().file;
     if file.writes.borrow().is_writing() {
         file.writes.borrow_mut().wait(Waiting { target, then });
         return;
     }
-    indent::before_save(view, target.as_deref());
-    match begin(view, target.as_deref(), ChangedOnDisk::Refuse) {
+    if manner != Manner::Pause {
+        indent::before_save(view, target.as_deref());
+    }
+    let changed = if manner.is_automatic() {
+        ChangedOnDisk::RefuseGone
+    } else {
+        ChangedOnDisk::Refuse
+    };
+    match begin(view, target.as_deref(), changed, manner) {
         Ok(job) => {
             file.writes.borrow_mut().listen(then);
-            write_soon(view, job, target);
+            write_soon(view, job, target, manner);
         }
         Err(outcome) => answer(view, then, outcome),
     }
@@ -100,7 +123,12 @@ fn answer(view: &EditorTextView, then: Then, outcome: Outcome) {
 }
 
 /// The job that writes `view` to `target`; how the save ended, which the user was told, if there is none.
-fn begin(view: &EditorTextView, target: Option<&Path>, changed: ChangedOnDisk) -> Result<SaveJob, Outcome> {
+fn begin(
+    view: &EditorTextView,
+    target: Option<&Path>,
+    changed: ChangedOnDisk,
+    manner: Manner,
+) -> Result<SaveJob, Outcome> {
     let host = crate::host::disk_host();
     let job = match target {
         Some(path) => view.document().begin_save_as(path.to_path_buf(), host.store(path)),
@@ -110,25 +138,23 @@ fn begin(view: &EditorTextView, target: Option<&Path>, changed: ChangedOnDisk) -
         }
     };
     job.map_err(|error| {
-        failed(view, &error);
+        failed(view, manner, &error.explain());
         Outcome::Failed(Failure::of(&error))
     })
 }
 
 /// Starts the write `job` of `view` to `target`. A lane that refuses it is asked again from a timer for a bounded
 /// time, never waited for on the main thread; meanwhile the document stays writing, so later saves keep their order.
-fn write_soon(view: &EditorTextView, job: SaveJob, target: Option<PathBuf>) {
-    let id = view.ivars().file.writes.borrow_mut().start();
-    let serial = view.ivars().serial;
-    if let Err((job, why)) = queue_write(serial, id, job, target.clone()) {
+fn write_soon(view: &EditorTextView, job: SaveJob, target: Option<PathBuf>, manner: Manner) {
+    let id = view.ivars().file.writes.borrow_mut().start(manner);
+    if let Err((job, why)) = queue_write(view, id, job, target.clone()) {
         retry(view, id, job, target, Refusals::first(Instant::now(), why));
     }
 }
 
-/// Queues the write `id` of the editor `serial` to `target` on its lane; the job back with the reason if the lane
-/// refused it.
+/// Queues the write `id` of `view` to `target` on its lane; the job back with the reason if the lane refused it.
 fn queue_write(
-    serial: EditorSerial,
+    view: &EditorTextView,
     id: SaveId,
     job: SaveJob,
     target: Option<PathBuf>,
@@ -137,11 +163,18 @@ fn queue_write(
     let remote = store.is_some();
     let lane = store.as_deref().map_or(&ide_core::lane::DISK, |store| store.lane());
     let pending = job.clone();
+    let serial = view.ivars().serial;
+    let claim = view.ivars().file.writes.borrow().claim.clone();
     lane.ask(
-        move || job.run(),
-        // The run loop, not the main queue: a wait that turns the run loop inside a block of that queue hears it too,
-        // as does a quit that waits for this save.
-        move |written| main_in_modal_too(move || step(serial, id, target, Step::Written(written, remote))),
+        move || claim.take().then(|| job.run()),
+        move |written| {
+            if matches!(written, Some(None)) {
+                return;
+            }
+            // The run loop, not the main queue: a wait that turns the run loop inside a block of that queue hears it
+            // too, as does a quit that waits for this save.
+            main_in_modal_too(move || step(serial, id, target, Step::Written(written.flatten(), remote)));
+        },
     )
     .map_err(|why| (Box::new(pending), why))
 }
@@ -180,7 +213,7 @@ fn step(serial: EditorSerial, id: SaveId, target: Option<PathBuf>, happened: Ste
     match happened {
         Step::Written(written, remote) => written_now(&view, id, target, written, remote),
         Step::Retry(job, refusals) => {
-            if let Err((job, why)) = queue_write(serial, id, *job, target.clone()) {
+            if let Err((job, why)) = queue_write(&view, id, *job, target.clone()) {
                 retry(&view, id, job, target, refusals.again(why));
             }
         }
@@ -190,17 +223,33 @@ fn step(serial: EditorSerial, id: SaveId, target: Option<PathBuf>, happened: Ste
 /// The lane refused the write `id` of `view` for longer than a save waits: the text stays unsaved, the user hears why
 /// and so does everyone who waits for the save.
 fn gave_up(view: &EditorTextView, id: SaveId, failure: Failure) {
-    if view.ivars().file.writes.borrow_mut().finish(id).is_none() {
+    let Some(again) = view.ivars().file.writes.borrow_mut().finish(id) else {
         return;
-    }
+    };
+    let manner = told_as(view, again, failure);
     ended(view, Outcome::Failed(failure));
     let detail = failure.refusal_text();
+    if manner.is_automatic() {
+        failed(view, manner, detail);
+        return;
+    }
     // A modal alert inside a block of the main queue would hold up every other block until it closes.
     main_on_run_loop(move || {
         if let Some(mtm) = objc2::MainThreadMarker::new() {
             warn(mtm, t("Sichern fehlgeschlagen"), detail);
         }
     });
+}
+
+/// How the user hears that the last write of `view` failed: as of a save they asked for where ⌘S came `again` while it
+/// ran, or where one that waits for it meets the same `failure`.
+fn told_as(view: &EditorTextView, again: bool, failure: Failure) -> Manner {
+    let writes = view.ivars().file.writes.borrow();
+    if again || failure.is_shared() && !writes.waiting.is_empty() {
+        Manner::Asked
+    } else {
+        writes.manner
+    }
 }
 
 /// The write `id` of `view` is done.
@@ -214,15 +263,17 @@ fn written_now(
     let Some(again) = view.ivars().file.writes.borrow_mut().finish(id) else {
         return;
     };
-    let Some(outcome) = finish(view, target, written, remote) else {
+    let as_it_is = view.ivars().file.writes.borrow().manner == Manner::Pause;
+    let Some(outcome) = finish(view, target, written, remote, again) else {
         if again {
             view.ivars().file.writes.borrow_mut().again();
         }
         return;
     };
     ended(view, outcome);
-    // A ⌘S while a write that failed ran was answered by its failure, which the user was told.
-    if again && outcome.written() && view.document().is_dirty() {
+    // A ⌘S while a write that failed ran was answered by its failure, which the user was told; one after a pause left out
+    // what ⌘S does beside writing.
+    if again && outcome.written() && (as_it_is || view.document().is_dirty()) {
         save_soon(view, false);
     }
 }
@@ -231,14 +282,14 @@ fn written_now(
 /// that waited for it begin, or share a lane or server out of reach, which they would only meet again.
 fn ended(view: &EditorTextView, outcome: Outcome) {
     let (thens, waiting) = view.ivars().file.writes.borrow_mut().release();
-    let refused = matches!(outcome, Outcome::Failed(Failure::Overloaded | Failure::Unavailable));
+    let refused = matches!(outcome, Outcome::Failed(failure) if failure.is_shared());
     for save in waiting {
         if refused {
             answer(view, save.then, outcome);
         } else if save.target.is_none() && !view.document().is_dirty() {
             answer(view, save.then, Outcome::Written);
         } else {
-            write_then(view, save.target, save.then);
+            write_then(view, save.target, Manner::Asked, save.then);
         }
     }
     for then in thens {
@@ -247,23 +298,32 @@ fn ended(view: &EditorTextView, outcome: Outcome) {
     view.parts().writes_ended(view);
 }
 
-/// Takes what the write of `view` to `target` brought, on the server where `remote`: how the save
-/// ended, or `None` when it goes on with a write that overwrites a file changed on disk.
+/// Takes what the write of `view` to `target` brought, on the server where `remote`, with ⌘S pressed `again` while it
+/// ran: how the save ended, or `None` when it goes on with a write that overwrites a file changed on disk.
 fn finish(
     view: &EditorTextView,
     target: Option<PathBuf>,
     written: Option<Result<Saved, SaveError>>,
     remote: bool,
+    again: bool,
 ) -> Option<Outcome> {
+    let manner = view.ivars().file.writes.borrow().manner;
     match written {
         Some(Ok(done)) => {
             let version = done.version();
             let taken = view.document_mut().end_save(done);
             if taken {
-                crate::local_history::record(version);
+                let automatic = manner.is_automatic() && !again;
+                crate::local_history::record(if automatic { version.automatic() } else { version });
             }
-            view.parts().saved(view, target.as_deref());
+            view.ivars().file.unsaved_because.take();
+            view.parts().saved(view, target.as_deref(), manner);
             Some(Outcome::Written)
+        }
+        Some(Err(SaveError::ChangedOnDisk)) if manner.is_automatic() && !again => {
+            failed(view, manner, t("Die Datei wurde außerhalb geändert oder gelöscht."));
+            view.parts().changed_on_disk(view);
+            Some(Outcome::Failed(Failure::Stale))
         }
         Some(Err(SaveError::ChangedOnDisk)) if remote => {
             // The copy holds the file there by now, which the conflict bar offers as it does a change on disk (E211).
@@ -281,31 +341,37 @@ fn finish(
             if !agreed {
                 return Some(Outcome::Cancelled);
             }
-            match begin(view, None, ChangedOnDisk::Overwrite) {
+            match begin(view, None, ChangedOnDisk::Overwrite, Manner::Asked) {
                 Ok(job) => {
-                    write_soon(view, job, None);
+                    write_soon(view, job, None, Manner::Asked);
                     None
                 }
                 Err(outcome) => Some(outcome),
             }
         }
         Some(Err(error)) => {
-            failed(view, &error);
-            Some(Outcome::Failed(Failure::of(&error)))
+            let failure = Failure::of(&error);
+            failed(view, told_as(view, again, failure), &error.explain());
+            Some(Outcome::Failed(failure))
         }
         None => {
-            warn(
-                view.mtm(),
-                t("Sichern fehlgeschlagen"),
-                t("Das Schreiben der Datei ist abgebrochen."),
-            );
+            let manner = told_as(view, again, Failure::Aborted);
+            failed(view, manner, t("Das Schreiben der Datei ist abgebrochen."));
             Some(Outcome::Failed(Failure::Aborted))
         }
     }
 }
 
-fn failed(view: &EditorTextView, error: &SaveError) {
-    warn(view.mtm(), t("Sichern fehlgeschlagen"), &error.explain());
+/// The user hears `why` the text of `view` stays unsaved, in a dialog where they asked for the save and else in the
+/// status bar, which says it again when they come back to the editor.
+fn failed(view: &EditorTextView, manner: Manner, why: &str) {
+    if !manner.is_automatic() {
+        warn(view.mtm(), t("Sichern fehlgeschlagen"), why);
+        return;
+    }
+    let text = tf("Nicht automatisch gesichert: {}", &[why]);
+    crate::lsp::status::note(view, &text);
+    view.ivars().file.unsaved_because.replace(Some(text));
 }
 
 /// Asks for the file to save to, offering the document's own name and folder, else the project's folder.

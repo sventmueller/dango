@@ -16,6 +16,7 @@ ide-core.workspace = true
 ide-process.workspace = true
 ide-thread.workspace = true
 ide-ui-common.workspace = true
+ide-writer.workspace = true
 splat-i18n.workspace = true
 objc2 = { workspace = true, features = ["catch-all"] }
 ide-workspace-hack.workspace = true

@@ -11,7 +11,7 @@ use crate::editors::{document_path, editor_of_tab};
 use crate::host::{self, state};
 use crate::recovery::QuitCopies;
 use crate::unsaved::{Again, Answer};
-use crate::view::{EditorTextView, tab_editor};
+use crate::view::{EditorTextView, State, tab_editor};
 use crate::{
     changes, conflict, container, lsp, markdown, memory, multi, on_disk, opening, reading, recovery, saving, structure,
 };
@@ -144,9 +144,18 @@ pub fn tab_document(workspace: &(impl AsWorkspace + ?Sized), id: TabId) -> Optio
 }
 
 /// Whether the editor in tab `id` of `workspace` may close: saved, or the user said so; `Later` when the user asked
-/// to save, and `again` hears once the write is over. `Yes` for a tab that is no editor.
+/// to save or the editor saves on its own, and `again` hears once the write is over. `Yes` for a tab that is no editor.
 pub fn may_close(workspace: &(impl AsWorkspace + ?Sized), id: TabId, again: &Again) -> Answer {
     crate::closing::may_close(&state(), &workspace.as_workspace(), id, again)
+}
+
+/// Whether no editor of `workspaces` writes its text on its own (E562), to be known before the user is asked about giving
+/// unsaved text up, which must not reach the disk afterwards; else `again` hears once those writes are over.
+pub fn settled(cx: &State, workspaces: &[impl AsWorkspace], again: &Again) -> bool {
+    let views: Vec<_> = (workspaces.iter())
+        .flat_map(|workspace| crate::view::editors_in(cx, &workspace.as_workspace()))
+        .collect();
+    crate::closing::settled(&views, again)
 }
 
 /// The names of the documents in `workspace` whose text closing would lose: unsaved changes, and files gone from disk

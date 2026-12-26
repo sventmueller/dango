@@ -1,5 +1,5 @@
-//! The history as a graph: commits of HEAD and its upstream with their full messages, and what a single commit
-//! changed.
+//! The history as a graph: commits of HEAD and its upstream, or of every branch, with their full messages, and what a
+//! single commit changed.
 #![deny(clippy::indexing_slicing)]
 
 use std::ffi::OsString;
@@ -32,6 +32,24 @@ impl Repository {
         if self.head()?.is_none() {
             return Ok(Vec::new());
         }
+        let mut tips = vec![OsString::from("HEAD")];
+        if let Some(other) = also
+            && let Some(commit) = self.resolve(word(other)?)?
+        {
+            tips.push(commit.as_str().into());
+        }
+        self.history_of(limit, tips)
+    }
+
+    /// The last `limit` commits of HEAD and of every local and remote-tracking branch, like [`Repository::history`]
+    /// (E569).
+    pub fn history_of_branches(&self, limit: usize) -> Result<Vec<Commit>> {
+        let head = self.head()?.map(|_| "HEAD");
+        let tips = head.into_iter().chain(["--branches", "--remotes"]);
+        self.history_of(limit, tips.map(OsString::from).collect())
+    }
+
+    fn history_of(&self, limit: usize, tips: Vec<OsString>) -> Result<Vec<Commit>> {
         let count = format!("--max-count={limit}");
         let mut args: Vec<OsString> = [
             "-c",
@@ -43,15 +61,10 @@ impl Repository {
             "--decorate=short",
             &count,
             "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1f%b",
-            "HEAD",
         ]
         .map(OsString::from)
         .to_vec();
-        if let Some(other) = also
-            && let Some(commit) = self.resolve(word(other)?)?
-        {
-            args.push(commit.as_str().into());
-        }
+        args.extend(tips);
         args.push("--".into());
         let output = self.git().ok(self.call(args))?;
         Ok(nul_fields(&output.stdout).filter_map(parse_commit).collect())
@@ -107,7 +120,7 @@ impl Repository {
     }
 
     /// The first parent of `commit`, or the empty tree for a root commit.
-    fn base_of(&self, commit: &CommitId) -> Result<String> {
+    pub(crate) fn base_of(&self, commit: &CommitId) -> Result<String> {
         let output = self
             .git()
             .ok(self.call(["rev-list", "--parents", "--max-count=1", commit.as_str(), "--"]))?;

@@ -32,6 +32,9 @@ pub const LARGEST_FILE: usize = 1 << 20;
 const VERSIONS_PER_FILE: usize = 50;
 /// How long a version is kept.
 const KEPT_FOR: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+/// How long automatically saved versions give way to the next one, counted from the first of them, so that pauses in the
+/// typing do not use up the versions of a file and long typing still leaves one behind now and then (E562).
+const AUTOMATIC_FOR: Duration = Duration::from_secs(5 * 60);
 /// The most all versions of all files take together; beyond it the oldest go until a tenth of it is free again.
 const TOTAL_BYTES: u64 = 200 << 20;
 /// The file in the history's folder that grows by a byte before and after each change of a version, which tells one
@@ -63,9 +66,20 @@ pub struct Version {
     /// The file is in the copy of a remote workspace, which keeps no history (E207).
     pub(crate) copy: bool,
     pub(crate) reason: Reason,
+    /// The editor saved it on its own, not the user (E562).
+    pub(crate) automatic: bool,
 }
 
 impl Version {
+    /// The version as one the editor saved on its own, which the next such one replaces for a while.
+    #[must_use]
+    pub fn automatic(self) -> Version {
+        Version {
+            automatic: true,
+            ..self
+        }
+    }
+
     /// Whether the file gets a history: not a remote workspace's copy, and at most `LARGEST_FILE` long.
     pub fn is_kept(&self) -> bool {
         !self.copy && self.text.len_bytes() <= LARGEST_FILE
@@ -83,6 +97,7 @@ impl Saved {
             revision: self.revision,
             copy: self.copy,
             reason: Reason::Saved,
+            automatic: false,
         }
     }
 }
@@ -98,6 +113,7 @@ impl Snapshot {
             revision: self.revision,
             copy: self.copy,
             reason: Reason::Replaced,
+            automatic: false,
         })
     }
 }
@@ -136,6 +152,10 @@ struct Description {
     bom: bool,
     line_ending: String,
     checksum: String,
+    /// When the first of the automatic versions was handed in that this one stands for, in nanoseconds since 1970;
+    /// `None` for one the user saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    automatic_since: Option<u64>,
 }
 
 /// The place in the order versions were handed in.
@@ -362,7 +382,8 @@ impl History {
     }
 
     /// Writes `version` as the one handed in at `order`, unless a later one of its file is already written or it
-    /// holds what the newest one does; whether it was written. Older versions beyond the limits go.
+    /// holds what the newest one does; whether it was written. It takes the place of an automatic one that gives way
+    /// to it, and older versions beyond the limits go.
     fn write(&self, order: Order, version: &Version) -> io::Result<bool> {
         ide_core::main_guard::blocking("keeping a version of a file");
         {
@@ -378,7 +399,7 @@ impl History {
         let folder = self.folder(&version.path);
         fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder)?;
         let text = version.text.to_string();
-        let description = Description {
+        let mut description = Description {
             version: FORMAT_VERSION,
             revision: version.revision.get(),
             reason: version.reason,
@@ -389,11 +410,26 @@ impl History {
             bom: version.format.bom && version.charset.is_none(),
             line_ending: ending_name(LineEndings::of(&version.text).dominant).to_string(),
             checksum: Checksum::of(text.as_bytes()).hex(),
+            automatic_since: version.automatic.then_some(order.nanos),
         };
         let mut orders = names(&folder)?;
-        let newest = orders.iter().rev().find_map(|order| self.description(&folder, *order));
-        if newest.is_some_and(|newest| newest.holds_the_same(&description)) {
-            return Ok(false);
+        let newest = orders
+            .iter()
+            .rev()
+            .find_map(|order| Some((*order, self.description(&folder, *order)?)));
+        let mut replaced = None;
+        if let Some((kept, newest)) = newest {
+            let same = newest.holds_the_same(&description);
+            if same && (newest.automatic_since.is_none() || version.automatic) {
+                return Ok(false);
+            }
+            if let Some(since) = newest.automatic_since {
+                let recent = Duration::from_nanos(order.nanos.saturating_sub(since)) < AUTOMATIC_FOR;
+                if version.automatic && recent {
+                    description.automatic_since = Some(since);
+                }
+                replaced = (same || (version.automatic && recent)).then_some(kept);
+            }
         }
         let json = serde_json::to_vec(&description).map_err(io::Error::other)?;
         self.change(|total| {
@@ -401,6 +437,10 @@ impl History {
             let took = self.seal(&folder.join(format!("{name}.{TEXT}")), text.as_bytes())?
                 + self.seal(&folder.join(format!("{name}.{DESCRIPTION}")), &json)?;
             total.bytes = total.bytes.map(|bytes| bytes.saturating_add(took));
+            if let Some(replaced) = replaced {
+                remove_counted(total, &folder, replaced)?;
+                orders.retain(|order| *order != replaced);
+            }
             orders.push(order);
             orders.sort();
             self.prune_file(total, &folder, &orders, SystemTime::now())?;
@@ -424,9 +464,7 @@ impl History {
         let surplus = orders.len().saturating_sub(VERSIONS_PER_FILE);
         for (at, order) in orders.iter().enumerate() {
             if at < surplus || expired(*order, now) {
-                let size = size(folder, *order);
-                remove(folder, *order)?;
-                total.bytes = total.bytes.map(|bytes| bytes.saturating_sub(size));
+                remove_counted(total, folder, *order)?;
             }
         }
         Ok(())
@@ -555,6 +593,14 @@ fn read_dir_or_empty(folder: &Path) -> io::Result<Box<dyn Iterator<Item = io::Re
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Box::new(std::iter::empty())),
         Err(error) => Err(error),
     }
+}
+
+/// Removes the version kept at `order` in `folder` and takes its bytes off `total`.
+fn remove_counted(total: &mut Total, folder: &Path, order: Order) -> io::Result<()> {
+    let size = size(folder, order);
+    remove(folder, order)?;
+    total.bytes = total.bytes.map(|bytes| bytes.saturating_sub(size));
+    Ok(())
 }
 
 fn remove(folder: &Path, order: Order) -> io::Result<()> {

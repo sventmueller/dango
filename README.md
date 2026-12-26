@@ -63,7 +63,7 @@ Dango puts the code, the agents that change it and everything around them into o
 - **The iPhone app.** Your workspaces, agent threads, work orders, git, CI, terminals and files on the phone, through your own iCloud: answer an agent's question, send a prompt, look at what it changed, or talk to the app in the car. It is not in the App Store yet; see [Putting the app on your iPhone](#putting-the-app-on-your-iphone).
 - **A real code editor.** Syntax colours, several carets, folding, `.editorconfig`, language servers for 21 languages with completion, go to definition, references, rename, quick fixes and hierarchies, checkers and formatters that set themselves up, and edit predictions from GitHub Copilot or a local model.
 - **Themes and extensions.** Colour themes, file icons, snippets and further languages from Zed's gallery, and windows as see-through as you like, one percent at a time.
-- **Debugger, git and CI built in.** Breakpoints and stepping for Rust, C, C++, Swift, Go, JavaScript, TypeScript and Python; staging single hunks, branches, stashes, conflicts and a commit graph; runs, jobs and logs from GitHub Actions and GitLab CI.
+- **Debugger, git and CI built in.** Breakpoints and stepping for Rust, C, C++, Swift, Go, JavaScript, TypeScript and Python; staging single hunks, branches, tags, stashes, conflicts, a commit graph and the history of a file; runs, jobs and logs from GitHub Actions and GitLab CI.
 - **Tapa's terminal.** Command blocks whose output you copy, save or hand to an agent, an input field with suggestions from your history and the project, search through the whole history, pictures from Kitty, Sixel and iTerm2, and notifications and progress from the programs in it.
 - **Careful with your folders.** A folder you have not trusted starts nothing: no git processes, language servers, hooks or agents. Destructive git commands are never allowed for good, and commits are checked for secrets.
 - **Dictation.** Speak into the editor and the message field, online through OpenAI or Groq or locally with Whisper and Parakeet.
@@ -87,7 +87,7 @@ Dango puts the code, the agents that change it and everything around them into o
 
 **From source.** See [Building from source](#building-from-source), then move `target/release/Dango.app` into `/Applications`.
 
-**The terminal command.** **Dango › Install “dango” Command…** writes a small script to `~/.local/bin/dango`, without administrator rights; `~/.local/bin` must be on your `PATH`. Then `dango .` opens the current folder and `dango file.rs` a file. Dango never replaces a file there that it did not write itself.
+**The terminal command.** **Dango › Install “dango” Command…** writes a small script to `~/.local/bin/dango`, without administrator rights; `~/.local/bin` must be on your `PATH`. Then `dango .` opens the current folder and `dango file.rs` a file. `dango --wait file.rs` returns once the file's tab is closed, so `git config --global core.editor "dango --wait"` writes commit messages in Dango, and `dango --diff old.rs new.rs` compares two files in a read-only tab. An update of Dango brings the installed command up to date; Dango never replaces a file there that it did not write itself.
 
 ## Getting started
 
@@ -137,6 +137,16 @@ New threads start in the mode “Manual”: the agent asks before it changes fil
 
 Before each prompt Dango keeps a checkpoint, as a commit under `refs/ide-checkpoints/` in the project's repository, or in its own folder for a project without git; a normal push or fetch never carries them. What an agent changed can be reviewed and rewound per message. A thread can work in a git worktree of its own: the Git panel shows what it changed and takes the work over by merge or cherry-pick.
 
+A new worktree holds only what git keeps. What else it needs, a task of the project's `.dango/tasks.json` or `.vscode/tasks.json` with `"runOn": "worktreeCreate"` sets up, in a terminal behind the thread; `${worktreeRoot}` is the new folder and `${workspaceFolder}` the project's:
+
+```json
+{"tasks": [{"label": "Set up", "type": "shell",
+  "command": "cp \"${workspaceFolder}/.env\" . && bun install",
+  "runOptions": {"runOn": "worktreeCreate"}}]}
+```
+
+Several such tasks run one after the other. Without one, `copy` and `setup` under `[worktree]` in `.dango/factory.toml` apply, as they do for work orders. Both need a folder you trust.
+
 ### Accounts
 
 **Settings › Agents › Use Several Accounts** adds an account menu to the toolbar. It switches between your own `claude` or `codex` sign-in, further subscriptions, each signed in with `claude auth login` or `codex login` in a configuration folder of its own, and API keys, which stay in the keychain. The menu shows each subscription's five-hour and weekly limits, and new sessions and work orders use the account you chose.
@@ -178,7 +188,10 @@ Without the team's certificate the app still runs in the iPhone Simulator: `carg
 
 - **Syntax colours, line numbers and change marks** against the last commit, find and replace, Open Quickly (⌘P) and project search (⇧⌘F).
 - **Indentation** follows the file and `.editorconfig`: tabs or spaces, automatic indentation, bracket pairs.
-- **Several carets:** ⌥-click, ⌥-drag for a column, ⌃⇧↑ and ⌃⇧↓, ⌘D for the next occurrence. **Expand Selection** (⌃⇧⌘→) and **Shrink Selection** (⌃⇧⌘←) grow and shrink the selection along the code's structure.
+- **Several carets:** ⌥-click, ⌥-drag for a column, ⌃⇧↑ and ⌃⇧↓, ⌘D for the next occurrence, ⇧⌘L for all of them. **Expand Selection** (⌃⇧⌘→) and **Shrink Selection** (⌃⇧⌘←) grow and shrink the selection along the code's structure.
+- **Whole lines** (Editor › Lines): move them up and down (⌥↑ and ⌥↓), duplicate (⇧⌥↓), delete (⌃⇧K) and join them (⌃J), sort them and remove duplicates. Each command works at every caret.
+- **Rewrite with AI** (⌥⌘↩): say what to change about the selection, or what to write at the caret, and the answer appears below as a diff. ⌘↩ accepts it as one undo step, Esc discards it, and a further instruction refines it; until then the file stays as it is. **Settings › Agents** chooses the model.
+- **Saving automatically** is off until you choose it in **Settings › Editor**: after a short pause, or when you leave the editor. ⇧⌘T reopens the tab you closed last, where it stood.
 - **Command Palette** (⇧⌘P) finds every command of the menus by name.
 - **Folding** (⌥⌘← and ⌥⌘→, with ⇧ for everything), toggling comments (⌘/), go to line (⌃G), visible whitespace and line wrapping (⌥Z). For the built-in languages, folding, the outline, the breadcrumbs and Sticky Scroll work without a language server.
 - **Files keep their encoding**, byte order mark and line endings. A file changed on disk reloads when the editor holds no unsaved text; otherwise a bar offers the differences and a merge. A file of 20 MB or more, or with a line over 10,000 characters, opens read-only with a notice.
@@ -243,7 +256,7 @@ A browser tab with address field (⌘L), back and forward (⌘[ and ⌘]), reloa
 
 ## Git
 
-The Git panel stages and discards files or single hunks, commits, commits and pushes or syncs, switches and creates branches, keeps stashes, resolves merge conflicts and draws a graph of the recent commits. Blame shows who last changed the line under the cursor, or a column for the whole file. A button writes the commit message with AI; the diff goes out only after gitleaks found no secret in it, and every commit is checked for secrets as well.
+The Git panel stages and discards files or single hunks, commits, commits and pushes or syncs, switches and creates branches, keeps stashes, resolves merge conflicts and draws a graph of the recent commits, of the current branch or of all of them. A commit's context menu starts a branch or creates a tag there, cherry-picks the commit onto the current branch or reverts it. **File History**, in the Git menu and the context menus of files and editors, lists the commits that changed a file, across renames, with its diff in each. Every diff shows one column or old and new side by side. Blame shows who last changed the line under the cursor, or a column for the whole file. A button writes the commit message with AI; the diff goes out only after gitleaks found no secret in it, and every commit is checked for secrets as well.
 
 ## CI
 
@@ -321,7 +334,7 @@ Dango follows the language order in **System Settings › General › Language &
 |---|---|
 | Open folder, new window, close window | ⌘O, ⇧⌘N, ⇧⌘W |
 | New file, save, save as | ⌘N, ⌘S, ⇧⌘S |
-| New tab, close tab, next and previous tab | ⌘T, ⌘W, ⇧⌘] and ⇧⌘[ |
+| New tab, close tab, reopen closed tab, next and previous tab | ⌘T, ⌘W, ⇧⌘T, ⇧⌘] and ⇧⌘[ |
 | Open Quickly, command palette, search in the project | ⌘P, ⇧⌘P, ⇧⌘F |
 | Files, Search, Agents, Git, Tests, Debug, CI, Containers, Software Factory | ⌘1 to ⌘9 |
 | Next and previous workspace | ⌃⌘] and ⌃⌘[ |
@@ -329,7 +342,9 @@ Dango follows the language order in **System Settings › General › Language &
 | Show or hide the sidebar, next panel | ⌃⌘S, ⌥⌘\` |
 | Back and forward through edited places | ⌃- and ⌃⇧- |
 | Toggle comment, go to line | ⌘/, ⌃G |
-| Next occurrence, caret above and below | ⌘D, ⌃⇧↑ and ⌃⇧↓ |
+| Next occurrence, all occurrences, caret above and below | ⌘D, ⇧⌘L, ⌃⇧↑ and ⌃⇧↓ |
+| Move lines up and down, duplicate, delete, join | ⌥↑ and ⌥↓, ⇧⌥↓, ⌃⇧K, ⌃J |
+| Rewrite with AI | ⌥⌘↩ |
 | Expand and shrink the selection | ⌃⇧⌘→ and ⌃⇧⌘← |
 | Fold, unfold, fold all, unfold all | ⌥⌘←, ⌥⌘→, ⇧⌥⌘←, ⇧⌥⌘→ |
 | Line wrapping, inspector | ⌥Z, ⌥⌘I |
@@ -361,7 +376,7 @@ Settings ▸ Shortcuts changes any of them; the changes are kept in `keybindings
 - **No telemetry,** no analytics, no crash reports sent anywhere. Errors go to the system log (Console.app, under the app's name) and to `app.log` in the log folder (see [Where data lives](#where-data-lives)), which you can attach to a bug report yourself.
 - **Recording an agent's traffic** for a bug report is off. `defaults write local.agentide RecordAgentTraffic -bool true` turns it on for every Claude session started from then on, `defaults delete local.agentide RecordAgentTraffic` turns it off again. Each session's exchange with the CLI goes to a file of its own, up to 50 MB, deleted after 7 days. It holds your prompts, code and file contents and never leaves the Mac unless you send it.
 - **The network only for what you start:** the agents you use, each talking to its own service, and the limits of the subscriptions you added; the SSH connections of remote workspaces; the private iCloud database of your Apple Account once you connected a Mac to the iPhone app; the hosts of the Software Factory's pushes, pull or merge requests and issue comments; the ACP registry and the downloads of agents, debug adapters and dictation models when you ask for them; the language tools of the files you open in trusted folders, unless you switch that off; Zed's extension gallery when you open its page, and what an extension loads once you allowed it; the CI hosts you sign in to; edit predictions from Copilot if you chose it; the providers of the own agent; online transcription if you chose it; the pages you open in the browser tab; and the update check once you allowed it.
-- **Code that leaves the Mac** does so only where you chose a service for it: an agent, Copilot's predictions, an AI-written commit message. The diff for a commit message goes out only after gitleaks found no secret in it.
+- **Code that leaves the Mac** does so only where you chose a service for it: an agent, Copilot's predictions, an AI-written commit message, a passage you have rewritten. The diff for a commit message, and the passage with up to 200 lines around it, go out only after gitleaks found no secret in them.
 - **Keys and tokens** stay in the macOS keychain, never in a settings file. Keys of other apps, such as Lowspeak's, are read only when you agree, and only once.
 - **Pinned downloads.** Agents, language servers and debug adapters Dango installs are pinned to tested versions and checked against their checksums. What an extension downloads is not; Dango names the source and asks first.
 - **Code signing** with the Hardened Runtime; updates install only with the app's own signature.
@@ -372,7 +387,7 @@ Settings ▸ Shortcuts changes any of them; the changes are kept in `keybindings
 
 | Place | What |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (the terminals' command history); `threads/` (the AI panel's list), `agent-threads/` (own agent conversations), `layouts/` (tabs per project), `recovery/` (unsaved editors after a crash), `checkpoints/` (for folders without git), `worktrees/`, `agents/` and `tools/` (installed agents, language servers and debug adapters), `task-output/`, `leitstand/` (the Software Factory's work orders, drafts and logs), `claude-accounts/` and `codex-accounts/` (further subscriptions), `companion/` (the iPhone connection) |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (the terminals' command history); `threads/` (the AI panel's list), `agent-threads/` (own agent conversations), `layouts/` (tabs per project), `recovery/` (unsaved editors after a crash), `checkpoints/` (for folders without git), `worktrees/`, `agents/` and `tools/` (installed agents, language servers and debug adapters), `task-output/`, `commands/` (what the terminal command hands over), `leitstand/` (the Software Factory's work orders, drafts and logs), `claude-accounts/` and `codex-accounts/` (further subscriptions), `companion/` (the iPhone connection) |
 | `~/Library/Application Support/Editor Extensions/` | installed extensions, shared with Tapa |
 | `~/Library/Caches/<id>/` | pasted images, shell integration scripts, the ACP registry; can be deleted. `remote/` holds the copies of remote workspaces, which Dango fetches again |
 | `~/Library/Logs/<id>/` | `app.log` (errors with their time, started anew at 1 MB, the previous one kept as `app.log.1`), `agent-traffic/` (recorded agent sessions, only while recording is on) and `dictation/` (dictation's log files) |

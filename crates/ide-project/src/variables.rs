@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 pub struct Variables {
     /// `${workspaceFolder}`: the project root.
     pub workspace_folder: PathBuf,
+    /// `${worktreeRoot}`: the worktree the task sets up, and runs in unless it names a folder; else the project root.
+    pub worktree_root: Option<PathBuf>,
     /// `${file}`: the file in the editor, if one is open.
     pub file: Option<PathBuf>,
     /// `${lineNumber}`: the caret's line in it, from 1.
@@ -27,6 +29,13 @@ pub struct Variables {
     pub git_branch: Option<String>,
     /// `${env:NAME}`: the login shell's environment.
     pub env: Vec<(String, String)>,
+}
+
+impl Variables {
+    /// The folder a task runs in unless it names one.
+    pub fn folder(&self) -> &Path {
+        self.worktree_root.as_deref().unwrap_or(&self.workspace_folder)
+    }
 }
 
 /// Why a text's variables cannot be filled in.
@@ -53,11 +62,12 @@ impl fmt::Display for VariableError {
 impl std::error::Error for VariableError {}
 
 /// Each variable with the environment variable a shell task reads it from; the names name no product.
-const NAMES: [(&str, &str); 19] = [
+const NAMES: [(&str, &str); 20] = [
     ("workspaceFolder", "TASK_WORKSPACE_FOLDER"),
     ("workspaceRoot", "TASK_WORKSPACE_FOLDER"),
     ("cwd", "TASK_WORKSPACE_FOLDER"),
     ("workspaceFolderBasename", "TASK_WORKSPACE_FOLDER_BASENAME"),
+    ("worktreeRoot", "TASK_WORKTREE_ROOT"),
     ("file", "TASK_FILE"),
     ("fileBasename", "TASK_FILE_BASENAME"),
     ("fileBasenameNoExtension", "TASK_FILE_STEM"),
@@ -172,6 +182,7 @@ fn value_of(name: &str, variables: &Variables) -> Result<String, VariableError> 
     Ok(match name {
         "workspaceFolder" | "workspaceRoot" | "cwd" => text(root),
         "workspaceFolderBasename" => base(root),
+        "worktreeRoot" => text(variables.folder()),
         "file" => text(file()?),
         "fileBasename" => base(file()?),
         "fileBasenameNoExtension" => file()?
@@ -222,6 +233,7 @@ mod tests {
     fn variables() -> Variables {
         Variables {
             workspace_folder: PathBuf::from("/work/app"),
+            worktree_root: None,
             file: Some(PathBuf::from("/work/app/src/bin/tool.rs")),
             line: Some(12),
             column: Some(5),

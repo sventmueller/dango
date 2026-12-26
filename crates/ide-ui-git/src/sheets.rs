@@ -188,6 +188,56 @@ pub(crate) fn branch_name(window: &NSWindow, title: &str, info: &str, then: impl
     });
 }
 
+/// Asks for the name of a new tag at the commit `short` and for its message; `then` gets them unless the user cancels or
+/// leaves the name empty, without a message for a tag that is only a name (E570).
+pub(crate) fn tag(window: &NSWindow, short: &str, then: impl FnOnce(String, Option<String>) + 'static) {
+    let mtm = window.mtm();
+    let field = |placeholder: &str| {
+        let field = NSTextField::textFieldWithString(&ns(""), mtm);
+        field.setPlaceholderString(Some(&ns(placeholder)));
+        field
+    };
+    let (name, message) = (field("v1.0"), field(t("freiwillig")));
+    let titles = [t("Name:"), t("Nachricht:")].map(|title| ide_ui_common::util::label(mtm, title));
+    let gap = ide_ui_common::style::space::M;
+    let widest = titles.iter().map(|title| title.fittingSize().width).fold(0.0, f64::max);
+    let grid = objc2_app_kit::NSGridView::gridViewWithNumberOfColumns_rows(2, 0, mtm);
+    grid.setRowSpacing(gap);
+    grid.setColumnSpacing(gap);
+    grid.setRowAlignment(objc2_app_kit::NSGridRowAlignment::FirstBaseline);
+    grid.columnAtIndex(0)
+        .setXPlacement(objc2_app_kit::NSGridCellPlacement::Trailing);
+    for (title, field) in titles.iter().zip([&name, &message]) {
+        // Titles and fields together are as wide as the single field of the other sheets.
+        let width = (260.0 - gap - widest).max(140.0);
+        field.widthAnchor().constraintEqualToConstant(width).setActive(true);
+        ide_ui_common::util::set_title_element(field, title);
+        grid.addRowWithViews(&objc2_foundation::NSArray::from_slice(&[
+            &**title as &objc2_app_kit::NSView,
+            field,
+        ]));
+    }
+    scale::follow(&grid);
+    grid.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), grid.fittingSize()));
+    let info = tf(
+        "Er zeigt auf Commit {} und wird mit einer Nachricht zum annotierten Tag. Er bleibt lokal, auf dem Remote entsteht er nicht.",
+        &[short],
+    );
+    Alert::new(mtm, t("Neuer Tag"))
+        .informative(&info)
+        .button(t("Anlegen"), Role::Plain)
+        .button(t("Abbrechen"), Role::Plain)
+        .accessory(&grid)
+        .focus(&name)
+        .sheet(window, move |response| {
+            let typed = |field: &NSTextField| field.stringValue().to_string().trim().to_string();
+            let (name, message) = (typed(&name), typed(&message));
+            if first(response) && !name.is_empty() {
+                then(name, Some(message).filter(|message| !message.is_empty()));
+            }
+        });
+}
+
 /// The completion of a sheet that runs `then` when its first button ended it.
 fn agreed(then: impl FnOnce() + 'static) -> impl FnOnce(objc2_app_kit::NSModalResponse) + 'static {
     move |response| {

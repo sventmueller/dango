@@ -12,6 +12,7 @@ use crate::id::CommitId;
 use crate::path::{all_relative, from_bytes, nul_fields};
 use crate::remote::word;
 use crate::repo::Repository;
+use crate::run::Call;
 
 impl Repository {
     /// How many commits `right` has that `left` lacks, and how many `left` has that `right` lacks.
@@ -141,18 +142,19 @@ impl Repository {
     /// everything as it was; conflicts give `Error::Conflicts` with the merge waiting for the user.
     pub fn merge_branch(&self, branch: &str, message: &str) -> Result<()> {
         let branch = word(branch)?;
-        self.integrate(["merge", "--no-ff", "-m", message, branch].map(OsString::from).to_vec())
+        self.integrate(self.call(["merge", "--no-ff"]).text("-m", message).args([branch]))
     }
 
     /// Applies the commits of `branch` since `base` to the current branch one by one, like
     /// [`Repository::merge_branch`] with its errors; a stop at conflicts waits for the user.
     pub fn cherry_pick_branch(&self, base: &str, branch: &str) -> Result<()> {
         let range = format!("{}..{}", word(base)?, word(branch)?);
-        self.integrate(vec!["cherry-pick".into(), range.into()])
+        self.integrate(self.call(["cherry-pick", &range]))
     }
 
-    fn integrate(&self, args: Vec<OsString>) -> Result<()> {
-        let (output, failed_hook) = crate::hooks::run(self.git(), self.call(args).unlimited())?;
+    /// Runs `call`, a git command that brings commits over, unlimited, with the errors of [`Repository::merge_branch`].
+    pub(crate) fn integrate(&self, call: Call<'_>) -> Result<()> {
+        let (output, failed_hook) = crate::hooks::run(self.git(), call.unlimited())?;
         if output.code == 0 {
             return Ok(());
         }

@@ -4,7 +4,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use ide_ui_common::workbench::window_of;
-use ide_ui_common::workspace_host::WorkspaceId;
+use ide_ui_common::workspace_host::{Workspace, WorkspaceId};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::NSMenuItem;
@@ -74,6 +74,17 @@ impl ide_ui_files::OpenHost for FilesHost {
 
     fn open_in_browser_tab(&self, workspace: WorkspaceId, path: &Path) {
         self.with(workspace, |controller| crate::site_preview::open(controller, path));
+    }
+
+    fn offers_file_history(&self, workspace: WorkspaceId, path: &Path) -> bool {
+        let git = self.0.with(|cx| cx.git().clone());
+        git.is_some_and(|git| ide_ui_git::offers_file_history(&git, &Workspace::new(workspace), path))
+    }
+
+    fn show_file_history(&self, workspace: WorkspaceId, path: &Path) {
+        if let Some(git) = self.0.with(|cx| cx.git().clone()) {
+            ide_ui_git::show_file_history(&git, &Workspace::new(workspace), path);
+        }
     }
 
     fn menu_item(&self, mtm: MainThreadMarker, path: &Path) -> Option<Retained<NSMenuItem>> {

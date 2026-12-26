@@ -120,8 +120,8 @@ const ALLOWED: &[Allowed] = &[
     ),
     (
         "crates/ide-leitstand/src/freeze.rs",
-        "copy_below",
-        "into a folder made anew for each freeze",
+        "copy",
+        "into a folder made anew for each freeze, or to a path of a new worktree where nothing is yet",
     ),
     (
         "crates/ide-lsp/src/install/archive.rs",

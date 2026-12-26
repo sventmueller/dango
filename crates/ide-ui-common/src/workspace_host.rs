@@ -114,6 +114,10 @@ pub trait TabsHost {
     fn set_tab_title(&self, workspace: WorkspaceId, tab: TabId, title: &str);
     fn select_tab(&self, workspace: WorkspaceId, tab: TabId);
     fn close_tab(&self, workspace: WorkspaceId, tab: TabId);
+    /// Closes `tab` as what it shows asks for it, not the user, such as a page that closes itself.
+    fn tab_closes_itself(&self, workspace: WorkspaceId, tab: TabId) {
+        self.close_tab(workspace, tab);
+    }
     fn selected_tab(&self, workspace: WorkspaceId) -> Option<TabId>;
     fn tab_with_key(&self, workspace: WorkspaceId, key: &str) -> Option<TabId>;
     /// Knows `tab` by `key` from now on, as after its file was saved under another name.
@@ -350,6 +354,11 @@ pub trait Tabs: AsWorkspace {
 
     fn close_tab(&self, tab: TabId) {
         host().close_tab(self.as_workspace().0, tab);
+    }
+
+    /// Closes `tab` as what it shows asks for it, not the user.
+    fn tab_closes_itself(&self, tab: TabId) {
+        host().tab_closes_itself(self.as_workspace().0, tab);
     }
 
     fn selected_tab(&self) -> Option<TabId> {

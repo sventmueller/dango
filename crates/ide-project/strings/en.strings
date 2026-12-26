@@ -25,6 +25,7 @@
 "Umbenennen …" = "Rename…";
 "Ungültiges Dateimuster: {}" = "Invalid file pattern: {}";
 "Ungültiges Suchmuster: {}" = "Invalid search pattern: {}";
+"Verlauf der Datei" = "File History";
 "{} Treffer in 1 Datei" = "{} matches in 1 file";
 "{} Treffer in 1 Datei ersetzen?" = "Replace {} matches in 1 file?";
 "{} Treffer in 1 Datei ersetzt" = "Replaced {} matches in 1 file";

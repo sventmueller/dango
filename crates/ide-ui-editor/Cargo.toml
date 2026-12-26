@@ -30,6 +30,7 @@ ide-ui-git.workspace = true
 ide-ui-lsp = { workspace = true, optional = true }
 ide-syntax = { workspace = true, optional = true }
 ide-vim.workspace = true
+ide-writer = { workspace = true, optional = true }
 splat-editor-state.workspace = true
 splat-git.workspace = true
 splat-i18n.workspace = true
@@ -58,6 +59,8 @@ lsp = ["dep:ide-lsp", "dep:ide-ui-lsp", "dep:objc2-core-graphics"]
 syntax = ["lsp", "dep:ide-syntax"]
 # Edit prediction (E92).
 prediction = ["lsp", "dep:ide-net", "dep:ide-predict", "dep:ide-process", "dep:serde", "ide-ui-git/messages"]
+# Rewriting the selection with a model (E571).
+rewrite = ["prediction", "dep:ide-writer"]
 # Who changed which line last, at the line's end and in a column of its own (E86).
 blame = ["lsp"]
 # The overview of the text at the editor's edge, with the servers' colours and diagnostics (E107).

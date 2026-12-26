@@ -3,23 +3,24 @@
 //! appears as it streams, stays editable, is one step to undo, and says that AI wrote it until the user changes it.
 //! What went out can be read again; nothing goes out when the check finds something, fails or cannot run.
 
-mod claude;
-
-pub use claude::MODEL as CLAUDE_MODEL;
 pub mod source;
 
-pub use crate::draft::INSTALL_GITLEAKS;
+pub use ide_writer::secrets::INSTALL_GITLEAKS;
+
+/// The small model `claude` knows by this alias.
+pub const CLAUDE_MODEL: &str = "haiku";
 
 use ide_core::explain::Explained;
 use ide_git::{CheckedRequest, RequestScan};
+use ide_writer::{Answer, Failure, Source};
 use objc2::runtime::Sel;
 use objc2::sel;
 use objc2_app_kit::NSAccessibility;
 use objc2_foundation::NSRange;
 use splat_i18n::{t, tf};
 
-use self::source::Source;
-use super::draft::{self, Ending, Failure};
+use self::source::{PURPOSE, Providers};
+use super::draft::{self, Ending};
 use super::host::with_panel;
 use super::model::{Phase, Task};
 use super::panel::GitPanel;
@@ -38,7 +39,7 @@ fn unavailable(panel: &GitPanel) -> Option<String> {
         return Some(t("Es gibt keine Änderungen, aus denen eine Nachricht entstehen könnte.").to_string());
     }
     drop(state);
-    source::unavailable().map(String::from)
+    PURPOSE.unavailable(&Providers).map(String::from)
 }
 
 /// Says `note` in the progress row while the model writes.
@@ -56,20 +57,22 @@ impl Writer {
             panel.set_problem(Some(Problem::plain(why)));
             return;
         }
-        let source = match Source::current() {
+        let source = match PURPOSE.source(&Providers) {
             Ok(source) => source,
             Err(why) => return panel.set_problem(Some(Problem::plain(why))),
         };
         match source.consent_id() {
-            Some(consent) if !source::consented(&consent) => {
+            Some(consent) if !PURPOSE.consented(&consent) => {
                 let Some(window) = panel.controller().and_then(|c| c.window()) else {
                     return;
                 };
                 let id = panel.id();
                 let name = source.name();
                 sheets::consent(&window, &name, move || {
-                    source::consent(&consent);
-                    with_panel(id, |panel| panel.writer().start(panel, source));
+                    if ide_ui_common::unsaved::kept("saving the consent for commit messages", PURPOSE.consent(&consent))
+                    {
+                        with_panel(id, |panel| panel.writer().start(panel, source));
+                    }
                 });
             }
             _ => self.start(panel, source),
@@ -96,6 +99,7 @@ impl Writer {
             return panel.end();
         };
         self.draft.borrow_mut().begin(run, ui.message_text());
+        lock(panel, true);
         show_step(
             panel,
             match files {
@@ -120,7 +124,11 @@ impl Writer {
         if cancel.is_cancelled() {
             return self.done(panel, run, Err(Failure::Cancelled));
         }
-        match draft::checked(scan) {
+        let checked = draft::checked(scan).and_then(|checked| match PURPOSE.withdrawn(&source) {
+            Some(why) => Err(Explained(why)),
+            None => Ok(checked),
+        });
+        match checked {
             Ok(checked) => self.send(panel, run, source, checked, cancel),
             Err(Explained(why)) => {
                 self.draft.borrow_mut().block(why.clone());
@@ -138,7 +146,6 @@ impl Writer {
                 n => tf("Fasst {} geänderte Dateien zusammen …", &[&n.to_string()]),
             },
         );
-        set_streaming(panel, true);
         self.show_text(panel, "");
         let id = panel.id();
         let spawned = ide_ui_common::util::spawn("commit-message", move || {
@@ -146,7 +153,7 @@ impl Writer {
                 let piece = piece.to_string();
                 main_soon(move || with_panel(id, |panel| panel.writer().piece(panel, run, &piece)));
             };
-            let result = source.send(checked.text(), &cancel, &mut forward);
+            let result = source.send(&PURPOSE, &Providers, checked.text(), &cancel, &mut forward);
             main_soon(move || with_panel(id, |panel| panel.writer().done(panel, run, result)));
         });
         if let Err(error) = spawned {
@@ -161,10 +168,10 @@ impl Writer {
         }
     }
 
-    fn done(&self, panel: &GitPanel, run: u64, result: Result<String, Failure>) {
+    fn done(&self, panel: &GitPanel, run: u64, result: Result<Answer, Failure>) {
         let ending = self.draft.borrow_mut().finish(run, result);
         let Some(ending) = ending else { return };
-        set_streaming(panel, false);
+        lock(panel, false);
         panel.end();
         match ending {
             Ending::Written { before, text } => {
@@ -311,8 +318,9 @@ impl Writer {
     }
 }
 
-/// Whether the message waits for a model, during which the user cannot type into it.
-fn set_streaming(panel: &GitPanel, on: bool) {
+/// Keeps the user from typing into the message while it waits for a model, as what the field held before comes back
+/// after a failure.
+fn lock(panel: &GitPanel, on: bool) {
     let Some(ui) = panel.ui() else { return };
     let view = &ui.message;
     let ours: &objc2_app_kit::NSResponder = view;

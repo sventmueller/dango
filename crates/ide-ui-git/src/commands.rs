@@ -1,5 +1,6 @@
-//! The Git menu of the menu bar: every command of the stash also has a menu item, greyed out where it cannot run. The
-//! items act on the Git panel of the workspace in front, a stash entry's on the one selected in its list.
+//! The Git menu of the menu bar: every command of the stash and the history of a file also have a menu item, greyed
+//! out where they cannot run. The items act on the Git panel of the workspace in front, a stash entry's on the one
+//! selected in its list.
 
 use std::cell::OnceCell;
 
@@ -10,7 +11,8 @@ use objc2_app_kit::NSMenuItem;
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
-use super::model::{Phase, RowKey, State};
+use super::file_history;
+use super::model::{RowKey, State};
 use super::panel::GitPanel;
 use ide_ui_common::util::{guarded, item, separator, set_target, submenu};
 use ide_ui_common::workspace_host::Workspace;
@@ -77,6 +79,17 @@ define_class!(
             guarded((), || self.front(|panel| panel.stashes().abort_conflict(panel)));
         }
 
+        #[unsafe(method(ideGitFileHistory:))]
+        fn file_history(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(panel) = self.front_panel()
+                    && let Some(asked) = file_history::in_front(&panel)
+                {
+                    file_history::show(&panel, asked);
+                }
+            });
+        }
+
         #[cfg(feature = "messages")]
         #[unsafe(method(ideGitMessage:))]
         fn message(&self, _sender: Option<&AnyObject>) {
@@ -93,7 +106,13 @@ define_class!(
         fn validate_menu_item(&self, item: &NSMenuItem) -> bool {
             guarded(false, || {
                 let Some(action) = item.action() else { return false };
-                self.front_panel().is_some_and(|panel| panel.can(action, &panel.selected_keys()))
+                self.front_panel().is_some_and(|panel| {
+                    if action == sel!(ideGitFileHistory:) {
+                        file_history::in_front(&panel).is_some()
+                    } else {
+                        panel.can(action, &panel.selected_keys())
+                    }
+                })
             })
         }
     }
@@ -119,6 +138,8 @@ pub fn menu(mtm: MainThreadMarker) -> Retained<NSMenuItem> {
         ("", None),
         (t("Stash-Konflikt abschließen"), Some(sel!(ideGitFinishStash:))),
         (t("Anwenden des Stashs abbrechen …"), Some(sel!(ideGitAbortStash:))),
+        ("", None),
+        (t("Verlauf der Datei"), Some(sel!(ideGitFileHistory:))),
     ];
     #[cfg(feature = "messages")]
     let entries = [
@@ -169,14 +190,26 @@ impl GitCommands {
 impl GitPanel {
     /// Whether the command `action` can run now, a stash entry's on `keys`.
     pub(crate) fn can(&self, action: Sel, keys: &[RowKey]) -> bool {
+        if action == sel!(ideGitFileHistory:) {
+            return file_history::offered(self);
+        }
         let entry = self.stashes().has_entry(self, keys);
         let stash = stash_can(&self.read(), action, entry);
         if let Some(can) = stash {
             return can;
         }
+        if let [RowKey::Commit(hash)] = keys
+            && crate::commit_actions::is_one(action)
+        {
+            let state = self.read();
+            return state
+                .model
+                .commit(hash)
+                .is_some_and(|commit| crate::commit_actions::can(&state, action, commit, state.model.in_head(hash)));
+        }
         #[cfg(feature = "messages")]
         {
-            let ready = is_free(&self.read());
+            let ready = self.read().is_free();
             if let Some(can) = self.writer().can(self, action, ready) {
                 return can;
             }
@@ -185,15 +218,10 @@ impl GitPanel {
     }
 }
 
-/// Whether git is read and nothing runs.
-fn is_free(state: &State) -> bool {
-    state.phase == Phase::Ready && state.busy.is_none()
-}
-
 /// Whether the stash command `action` can run now, with an `entry` of the stash selected or not; `None` for another
 /// command.
 fn stash_can(state: &State, action: Sel, entry: bool) -> Option<bool> {
-    let ready = is_free(state);
+    let ready = state.is_free();
     let staged = !state.model.staged.is_empty();
     let changed = staged || !state.model.changes.is_empty();
     if action == sel!(ideGitStash:) {
@@ -214,7 +242,7 @@ mod tests {
     use ide_git::{EntryKind, FileState, StatusEntry};
 
     use super::*;
-    use crate::model::{FileRow, Mark, Task};
+    use crate::model::{FileRow, Mark, Phase, Task};
 
     fn row() -> FileRow {
         FileRow {

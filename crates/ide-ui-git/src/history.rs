@@ -19,11 +19,11 @@ use super::graph::{GraphRow, GraphView};
 use super::host::with_panel;
 use super::hover::HoverCell;
 use super::model::RowKey;
-use super::model::{HISTORY_PAGE, State, Task};
+use super::model::{HISTORY_PAGE, State};
 use super::panel::GitPanel;
 use super::parts::History;
 use super::row_actions::custom_actions;
-use super::{sheets, work};
+use super::{commit_actions, work};
 use ide_ui_common::paint;
 use ide_ui_common::ui_size::{font_like, scaled, system};
 use ide_ui_common::util::{activate, center_y, label, ns};
@@ -38,13 +38,7 @@ const MAX_BADGES: usize = 3;
 /// The menu of a commit or of a file below one.
 pub(crate) fn menu(keys: &[RowKey]) -> Vec<(&'static str, Option<Sel>)> {
     match keys {
-        [RowKey::Commit(_)] => vec![
-            (t("Commit-ID kopieren"), Some(sel!(ideGitCopyHash:))),
-            (t("Commit-Nachricht kopieren"), Some(sel!(ideGitCopyMessage:))),
-            (t("Link zum Commit kopieren"), Some(sel!(ideGitCopyLink:))),
-            ("", None),
-            (t("Branch hier anlegen …"), Some(sel!(ideGitBranchHere:))),
-        ],
+        [RowKey::Commit(_)] => commit_actions::entries(),
         [RowKey::CommitFile(..)] => vec![
             (t("Diff zeigen"), Some(sel!(ideGitDiff:))),
             (t("Im Editor öffnen"), Some(sel!(ideGitOpen:))),
@@ -110,6 +104,11 @@ fn badge_view(mtm: MainThreadMarker, badge: Badge, name: &str, place: u8) -> Ret
         view.setAccessibilityLabel(Some(&ns(name)));
     }
     view
+}
+
+/// What hovering over `commit` tells where nothing is known of the remotes and of what else it changed.
+pub(crate) fn told(commit: &Commit, dates: &objc2_foundation::NSDateFormatter) -> String {
+    details(commit, &badges(&commit.refs, &[]), None, dates)
 }
 
 /// What hovering over a commit tells: author and time, the whole message, the branches, what it changed once read,
@@ -194,6 +193,7 @@ pub(crate) fn commit_cell(panel: &GitPanel, mtm: MainThreadMarker, hash: &Commit
     let names = badges(&commit.refs, &remotes_at(&state, commit));
     let (words, by) = (commit.subject.clone(), commit.author_name.clone());
     let age = super::text::ago(now() - commit.author_time);
+    let fitting = commit_actions::fitting(commit, state.model.in_head(hash));
     drop(state);
     let cell = HoverCell::new(mtm);
     let head = graph.head;
@@ -237,7 +237,7 @@ pub(crate) fn commit_cell(panel: &GitPanel, mtm: MainThreadMarker, hash: &Commit
     let short = hash.short();
     cell.setAccessibilityLabel(Some(&ns(&tf("Commit {}: {}, von {}, {}", &[short, &words, &by, &age]))));
     let key = RowKey::Commit(hash.clone());
-    let custom = custom_actions(panel.id(), &key, &menu(std::slice::from_ref(&key)));
+    let custom = custom_actions(panel.id(), &key, &fitting);
     cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
     let (weak, theirs) = (Weak::from(panel), hash.clone());
     cell.set_tip(move || commit_details(&*weak.load()?, &theirs));
@@ -387,65 +387,17 @@ impl History {
 
     /// Runs a menu action of the graph on `keys`.
     pub(crate) fn run_action(&self, panel: &GitPanel, action: Sel, keys: &[RowKey]) {
-        let Some(hash) = keys.iter().find_map(|key| match key {
-            RowKey::Commit(hash) => Some(hash.clone()),
+        let commit = match keys {
+            [RowKey::Commit(hash)] => panel.read().model.commit(hash).cloned(),
             _ => None,
-        }) else {
+        };
+        let (Some(commit), Some(repo)) = (commit, panel.repo()) else {
             return;
         };
-        if action == sel!(ideGitCopyHash:) {
-            crate::link::put_on_clipboard(hash.as_str());
-        } else if action == sel!(ideGitCopyMessage:) {
-            let message = panel.read().model.commit(&hash).map(|c| {
-                if c.body.is_empty() {
-                    c.subject.clone()
-                } else {
-                    format!("{}\n\n{}", c.subject, c.body)
-                }
-            });
-            if let Some(message) = message {
-                crate::link::put_on_clipboard(&message);
-            }
-        } else if action == sel!(ideGitCopyLink:) {
-            if let (Some(workspace), Some(repo)) = (panel.controller(), panel.repo()) {
-                crate::link::copy_commit_link(workspace, repo.root(), hash);
-            }
-        } else if action == sel!(ideGitBranchHere:) {
-            branch_at(panel, hash);
+        if panel.can(action, keys) && !commit_actions::copy(panel.controller(), repo.root(), action, &commit) {
+            commit_actions::run(panel, action, &commit);
         }
     }
-}
-
-/// Asks for a name and makes a branch at the commit `hash`, then switches to it.
-fn branch_at(panel: &GitPanel, hash: CommitId) {
-    let Some(window) = panel.controller().and_then(|c| c.window()) else {
-        return;
-    };
-    let info = tf(
-        "Er beginnt bei Commit {}, und Git wechselt gleich zu ihm.",
-        &[hash.short()],
-    );
-    let id = panel.id();
-    sheets::branch_name(&window, t("Neuer Branch"), &info, move |name| {
-        with_panel(id, |panel| {
-            let Some(repo) = panel.repo() else { return };
-            if !panel.begin(Task::Switch, None) {
-                return;
-            }
-            work::long(
-                move || repo.switch_to_new_branch(&name, Some(hash.as_str())),
-                move |result| with_panel(id, |panel| branch_made(panel, result)),
-            );
-        });
-    });
-}
-
-fn branch_made(panel: &GitPanel, result: Option<ide_git::Result<()>>) {
-    panel.end();
-    if let Some(Err(error)) = result {
-        panel.report(&error);
-    }
-    panel.start_refresh();
 }
 
 #[cfg(test)]
@@ -516,7 +468,7 @@ mod tests {
     }
 
     #[test]
-    fn a_commit_offers_its_copies_and_a_branch_and_a_file_below_it_its_diff() {
+    fn a_commit_offers_its_copies_a_branch_a_tag_a_pick_and_a_revert_and_a_file_below_it_its_diff() {
         let hash = CommitId::parse(&"c".repeat(40)).unwrap();
         let commit = menu(&[RowKey::Commit(hash.clone())]);
         let actions: Vec<Option<Sel>> = commit.iter().map(|(_, action)| *action).collect();
@@ -528,6 +480,10 @@ mod tests {
                 Some(sel!(ideGitCopyLink:)),
                 None,
                 Some(sel!(ideGitBranchHere:)),
+                Some(sel!(ideGitTagHere:)),
+                None,
+                Some(sel!(ideGitCherryPick:)),
+                Some(sel!(ideGitRevert:)),
             ]
         );
         assert_eq!(commit[3].0, "");

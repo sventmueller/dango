@@ -23,15 +23,21 @@ use objc2_app_kit::{
 use objc2_foundation::{NSIndexSet, NSMutableIndexSet, NSObjectProtocol, NSPoint, NSRange, NSRect, NSSize};
 use splat_i18n::t;
 
-use crate::diff_view::{self, LineCells};
+use crate::diff_view;
 use crate::inline::{self, Inline};
+use crate::lines::cells::background;
+use crate::lines::model::{Columns, Room};
+use crate::lines::{self, LineTable, Lined, choice};
 use ide_ui_common::source::{TableRows, TableSource};
-use ide_ui_common::ui_size::scaled;
-use ide_ui_common::util::{Observation, guarded, main_soon, ns, pin_edges, spawn};
+use ide_ui_common::style::space;
+use ide_ui_common::ui_size::{follow_length, scaled};
+use ide_ui_common::util::{Observation, activate, guarded, main_soon, ns, pin_sides, spawn};
 use model::{HUNK_CAP, Row};
 pub use model::{ReviewFile, ReviewHunk};
 use state::State;
 
+/// The height of the bar with the switch between the layouts.
+const BAR_HEIGHT: f64 = 32.0;
 const FILE_HEIGHT: f64 = 34.0;
 const NOTICE_HEIGHT: f64 = 28.0;
 const MORE_HEIGHT: f64 = 30.0;
@@ -74,10 +80,9 @@ pub struct ReviewExcerpt {
 
 pub struct ReviewIvars {
     owner: Box<dyn ReviewOwner>,
-    table: OnceCell<Retained<NSTableView>>,
-    text_column: OnceCell<Retained<NSTableColumn>>,
-    cells: RefCell<LineCells>,
-    font_watch: OnceCell<Observation>,
+    lines: OnceCell<LineTable>,
+    /// Follow the size of the text, the width and the choice of a layout.
+    watches: OnceCell<Vec<Observation>>,
     /// Counts the diffs shown, so that marks made for an older one are dropped.
     generation: Cell<u64>,
     /// The label that measures a finding's height.
@@ -152,6 +157,11 @@ define_class!(
             });
         }
 
+        #[unsafe(method(ideDiffColumns:))]
+        fn columns_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || choice::switched(sender));
+        }
+
         #[unsafe(method(setFrameSize:))]
         fn set_frame_size(&self, size: NSSize) {
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
@@ -175,10 +185,8 @@ impl ReviewDiff {
     pub fn new(mtm: MainThreadMarker, owner: Box<dyn ReviewOwner>) -> Retained<ReviewDiff> {
         let ivars = ReviewIvars {
             owner,
-            table: OnceCell::new(),
-            text_column: OnceCell::new(),
-            cells: RefCell::new(LineCells::new(crate::host::diff_font_size())),
-            font_watch: OnceCell::new(),
+            lines: OnceCell::new(),
+            watches: OnceCell::new(),
             generation: Cell::new(0),
             measure: OnceCell::new(),
             wrap: Cell::new(0.0),
@@ -189,18 +197,15 @@ impl ReviewDiff {
         // SAFETY: NSView's designated initializer, called once on the newly allocated object.
         let review: Retained<ReviewDiff> =
             unsafe { msg_send![super(ReviewDiff::alloc(mtm).set_ivars(ivars)), initWithFrame: frame] };
-        let (scroll, table, text_column) = diff_view::line_table(mtm, t("Zu prüfende Änderungen"));
-        table.setFloatsGroupRows(false);
-        TableSource::attach(&table, &*review, review_rows());
-        ide_ui_common::util::set_double_action(&table, &review, objc2::sel!(ideReviewOpenExcerpt:));
-        review.addSubview(&scroll);
-        pin_edges(&scroll, &review);
-        review.ivars().cells.borrow().size_columns(&table);
-        ide_ui_common::ui_size::follow_row_heights(&table);
-        let _ = review.ivars().table.set(table);
-        let _ = review.ivars().text_column.set(text_column);
-        let watch = diff_view::follow_font(mtm, &review, crate::host::diff_font_size, ReviewDiff::take_cells);
-        let _ = review.ivars().font_watch.set(watch);
+        let size = crate::host::diff_font_size;
+        let lines = LineTable::new(mtm, &review, t("Zu prüfende Änderungen"), size());
+        lines.table.setFloatsGroupRows(false);
+        TableSource::attach(&lines.table, &*review, review_rows());
+        ide_ui_common::util::set_double_action(&lines.table, &review, objc2::sel!(ideReviewOpenExcerpt:));
+        place(&review, &lines);
+        ide_ui_common::ui_size::follow_row_heights(&lines.table);
+        let _ = review.ivars().lines.set(lines);
+        let _ = review.ivars().watches.set(lines::watch(mtm, &review, size));
         review
     }
 
@@ -224,30 +229,9 @@ impl ReviewDiff {
         for view in gone {
             self.ivars().owner.excerpt_closed(&view);
         }
-        self.fit_text_column();
+        self.fit();
         self.mark_lines();
-        self.table().reloadData();
-    }
-
-    fn fit_text_column(&self) {
-        if let (Some(column), state) = (self.ivars().text_column.get(), self.ivars().state.borrow()) {
-            let lines = state.files.iter().flat_map(|f| &f.diff.hunks).flat_map(|h| &h.lines);
-            self.ivars().cells.borrow().fit(column, lines);
-        }
-    }
-
-    /// Shows the lines in `cells`, made for the new size of a diff's text.
-    fn take_cells(&self, cells: LineCells) {
-        cells.size_columns(self.table());
-        self.ivars().cells.replace(cells);
-        self.fit_text_column();
-        for excerpt in self.ivars().excerpts.borrow_mut().values_mut() {
-            let height = excerpt.view.intrinsicContentSize().height;
-            if height > 0.0 {
-                excerpt.height = height;
-            }
-        }
-        diff_view::rebuild(self.table());
+        self.line_table().reload();
     }
 
     /// Makes the marks inside the lines: at once for a small diff, on a thread of its own for a large one, whose
@@ -266,7 +250,7 @@ impl ReviewDiff {
         if lines <= MARK_AT_ONCE {
             let deadline = Instant::now() + MARK_AT_ONCE_TIME;
             let marks = state.files.iter().map(|f| Inline::of(&f.diff, deadline)).collect();
-            state.inline = marks;
+            state.mark_lines(marks);
             return;
         }
         let diffs: Vec<FileDiff> = state.files.iter().map(|f| f.diff.clone()).collect();
@@ -293,8 +277,8 @@ impl ReviewDiff {
         if generation != self.ivars().generation.get() {
             return;
         }
-        self.ivars().state.borrow_mut().inline = marks;
-        self.table().reloadData();
+        self.ivars().state.borrow_mut().mark_lines(marks);
+        self.line_table().reload();
     }
 
     /// Lets the user change what is kept and looked through, or keeps the checkboxes as they are, as while the
@@ -315,8 +299,12 @@ impl ReviewDiff {
         clippy::expect_used,
         reason = "the review builds its table when it is made, before anything calls this"
     )]
+    fn line_table(&self) -> &LineTable {
+        self.ivars().lines.get().expect("`new` builds the table")
+    }
+
     fn table(&self) -> &NSTableView {
-        self.ivars().table.get().expect("`new` builds the table")
+        &self.line_table().table
     }
 
     fn row(&self, row: isize) -> Option<Row> {
@@ -336,14 +324,24 @@ impl ReviewDiff {
                 .borrow()
                 .mark(row)
                 .is_some_and(|mark| mark.moved.is_some());
-            let color = diff_view::background(kind, moved).unwrap_or_else(NSColor::clearColor);
+            let color = background(kind, moved).unwrap_or_else(NSColor::clearColor);
             view.setBackgroundColor(&color);
         }
     }
 
-    fn cell(&self, table: &NSTableView, column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
+    /// The view of `row` in two columns; any other row takes the table's own.
+    fn row_view(&self, row: usize) -> Option<Retained<NSTableRowView>> {
         let state = self.ivars().state.borrow();
-        let entry = *state.rows.get(usize::try_from(row).ok()?)?;
+        let Some(Row::Pair(..)) = state.rows.get(row) else {
+            return None;
+        };
+        Some(self.line_table().side_row(|side| state.beside(row, side)))
+    }
+
+    fn cell(&self, column: Option<&NSTableColumn>, row: isize) -> Option<Retained<NSView>> {
+        let state = self.ivars().state.borrow();
+        let index = usize::try_from(row).ok()?;
+        let entry = *state.rows.get(index)?;
         let files = &state.files;
         let mtm = self.mtm();
         Some(match entry {
@@ -373,11 +371,9 @@ impl ReviewDiff {
             Row::Line(f, h, l) => {
                 let line = files.get(f)?.diff.hunks.get(h)?.lines.get(l)?;
                 let mark = state.inline.get(f).and_then(|marks| marks.get(h, l));
-                self.ivars()
-                    .cells
-                    .borrow()
-                    .cell(table, &column?.identifier().to_string(), line, mark)
+                self.line_table().line_cell(column?, line, mark)?
             }
+            Row::Pair(..) => self.line_table().side_cell(column?, |side| state.beside(index, side))?,
             Row::More(f, h) => {
                 let hidden = files.get(f)?.diff.hunks.get(h)?.lines.len().saturating_sub(HUNK_CAP);
                 cells::more(self, model::ordinal(files, f, h), hidden)
@@ -404,7 +400,8 @@ impl ReviewDiff {
                     .note(f, h, n)
                     .map_or(scaled(NOTICE_HEIGHT), |text| self.note_height(text))
             }
-            Some(Row::Line(..)) | None => self.ivars().cells.borrow().line_height(),
+            Some(Row::Pair(_, _, pair)) => self.line_table().pair_height(pair.room()),
+            Some(Row::Line(..)) | None => self.line_table().line_height(),
         }
     }
 
@@ -425,7 +422,7 @@ impl ReviewDiff {
     /// The findings wrap anew at the new width.
     fn width_changed(&self) {
         let width = self.note_width();
-        if (width - self.ivars().wrap.replace(width)).abs() < 0.5 || self.ivars().table.get().is_none() {
+        if (width - self.ivars().wrap.replace(width)).abs() < 0.5 || self.ivars().lines.get().is_none() {
             return;
         }
         let notes = self.indexes(|row| matches!(row, Row::Note(..)));
@@ -603,7 +600,7 @@ impl ReviewDiff {
         for view in views {
             self.ivars().owner.excerpt_closed(&view);
         }
-        if self.ivars().table.get().is_some() {
+        if self.ivars().lines.get().is_some() {
             self.relayout();
         }
     }
@@ -626,6 +623,69 @@ impl ReviewDiff {
     }
 }
 
+impl Lined for ReviewDiff {
+    fn lines(&self) -> Option<&LineTable> {
+        self.ivars().lines.get()
+    }
+
+    fn relined(&self, columns: Columns, top: usize) -> Option<usize> {
+        self.ivars().state.borrow_mut().relined(columns, top)
+    }
+
+    fn fit(&self) {
+        let state = self.ivars().state.borrow();
+        let lines = state.files.iter().flat_map(|f| &f.diff.hunks).flat_map(|h| &h.lines);
+        self.line_table().fit(lines);
+    }
+
+    fn rooms(&self, each: &mut dyn FnMut(usize, Room)) {
+        for (row, room) in self.ivars().state.borrow().rooms() {
+            each(row, room);
+        }
+    }
+
+    fn resized(&self) {
+        for excerpt in self.ivars().excerpts.borrow_mut().values_mut() {
+            let height = excerpt.view.intrinsicContentSize().height;
+            if height > 0.0 {
+                excerpt.height = height;
+            }
+        }
+    }
+}
+
+/// Puts the table into `review`, below a bar with the switch between its layouts.
+fn place(review: &ReviewDiff, lines: &LineTable) {
+    let bar = NSView::initWithFrame(NSView::alloc(review.mtm()), ide_ui_common::style::START_FRAME);
+    review.addSubview(&lines.scroll);
+    review.addSubview(&bar);
+    bar.addSubview(&lines.switch);
+    lines.switch.setTranslatesAutoresizingMaskIntoConstraints(false);
+    let _ = pin_sides(&bar, review, 0.0);
+    let _ = pin_sides(&lines.scroll, review, 0.0);
+    let trailing = lines
+        .switch
+        .trailingAnchor()
+        .constraintEqualToAnchor(&bar.trailingAnchor());
+    follow_length(&trailing, -space::M);
+    let height = bar.heightAnchor().constraintEqualToConstant(BAR_HEIGHT);
+    follow_length(&height, BAR_HEIGHT);
+    activate([
+        bar.topAnchor().constraintEqualToAnchor(&review.topAnchor()),
+        height,
+        trailing,
+        lines
+            .switch
+            .centerYAnchor()
+            .constraintEqualToAnchor(&bar.centerYAnchor()),
+        lines.scroll.topAnchor().constraintEqualToAnchor(&bar.bottomAnchor()),
+        lines
+            .scroll
+            .bottomAnchor()
+            .constraintEqualToAnchor(&review.bottomAnchor()),
+    ]);
+}
+
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
@@ -635,10 +695,11 @@ pub use selftest_probe::*;
 fn review_rows() -> TableRows<ReviewDiff> {
     TableRows::new(
         |review: &ReviewDiff, _| review.ivars().state.borrow().rows.len(),
-        |review, table, column, row| review.cell(table, column, row.cast_signed()),
+        |review, _, column, row| review.cell(column, row.cast_signed()),
     )
     .group_rows(|review, _, row| review.row(row.cast_signed()).is_some_and(Row::spans))
     .heights(|review, _, row| review.height(row.cast_signed()))
     .selectable(|_, _, _| false)
+    .row_views(|review, _, row| review.row_view(row))
     .on_row_added(|review, view, row| review.tint_row(view, row.cast_signed()))
 }

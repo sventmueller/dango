@@ -182,6 +182,11 @@ fn file_menu(
             entry(t("Neues Fenster"), sel!(ideNewWindow:), "window.new"),
             entry(t("Neuer Tab …"), sel!(ideNewTab:), "tab.new"),
             entry(t("Neues Terminal"), sel!(ideNewTerminal:), "terminal.new"),
+            entry(
+                t("Geschlossenen Tab wieder öffnen"),
+                sel!(ideReopenClosedTab:),
+                "tab.reopen",
+            ),
             entry(t("Ordner öffnen …"), sel!(ideOpenFolder:), "project.open"),
             item(
                 mtm,
@@ -453,6 +458,7 @@ fn code_menu(mtm: MainThreadMarker, keys: &Keys) -> Retained<NSMenuItem> {
             separator(mtm),
             entry(t("Umbenennen …"), sel!(ideRename:), "code.rename"),
             entry(t("Dokument formatieren"), sel!(ideFormat:), "code.format"),
+            entry(t("Mit AI umschreiben …"), sel!(ideRewrite:), "edit.rewrite"),
             separator(mtm),
             entry(t("Bereich einklappen"), sel!(ideFold:), "edit.fold"),
             entry(t("Bereich ausklappen"), sel!(ideUnfold:), "edit.unfold"),
@@ -477,24 +483,79 @@ fn code_menu(mtm: MainThreadMarker, keys: &Keys) -> Retained<NSMenuItem> {
             item(mtm, t("Sticky Scroll"), Some(sel!(ideToggleStickyScroll:)), ""),
             item(mtm, t("Vim-Modus"), Some(sel!(ideToggleVimMode:)), ""),
             separator(mtm),
+            lines_menu(mtm, keys),
+            separator(mtm),
+        ]
+        .into_iter()
+        .chain(caret_items(mtm, keys))
+        .collect(),
+    )
+    .0
+}
+
+/// The commands on whole lines of the editor in front (E560).
+fn lines_menu(mtm: MainThreadMarker, keys: &Keys) -> Retained<NSMenuItem> {
+    let entry = |title: &str, action: Sel, command: &str| item(mtm, title, Some(action), &keys.get(command));
+    submenu(
+        mtm,
+        t("Zeilen"),
+        vec![
             entry(
-                t("Cursor darüber hinzufügen"),
-                sel!(ideAddCaretAbove:),
-                "edit.addCaretAbove",
+                t("Zeilen nach oben verschieben"),
+                sel!(ideMoveLinesUp:),
+                "edit.moveLinesUp",
             ),
             entry(
-                t("Cursor darunter hinzufügen"),
-                sel!(ideAddCaretBelow:),
-                "edit.addCaretBelow",
+                t("Zeilen nach unten verschieben"),
+                sel!(ideMoveLinesDown:),
+                "edit.moveLinesDown",
+            ),
+            separator(mtm),
+            entry(t("Zeilen duplizieren"), sel!(ideDuplicateLines:), "edit.duplicateLines"),
+            entry(t("Zeilen löschen"), sel!(ideDeleteLines:), "edit.deleteLines"),
+            entry(t("Zeilen verbinden"), sel!(ideJoinLines:), "edit.joinLines"),
+            separator(mtm),
+            entry(t("Zeilen aufsteigend sortieren"), sel!(ideSortLines:), "edit.sortLines"),
+            entry(
+                t("Zeilen absteigend sortieren"),
+                sel!(ideSortLinesDescending:),
+                "edit.sortLinesDescending",
             ),
             entry(
-                t("Nächstes Vorkommen hinzufügen"),
-                sel!(ideAddNextOccurrence:),
-                "edit.addNextOccurrence",
+                t("Doppelte Zeilen entfernen"),
+                sel!(ideRemoveRepeatedLines:),
+                "edit.removeRepeatedLines",
             ),
         ],
     )
     .0
+}
+
+/// The commands that give the editor in front further carets.
+fn caret_items(mtm: MainThreadMarker, keys: &Keys) -> [Retained<NSMenuItem>; 4] {
+    [
+        (
+            t("Cursor darüber hinzufügen"),
+            sel!(ideAddCaretAbove:),
+            "edit.addCaretAbove",
+        ),
+        (
+            t("Cursor darunter hinzufügen"),
+            sel!(ideAddCaretBelow:),
+            "edit.addCaretBelow",
+        ),
+        (
+            t("Nächstes Vorkommen hinzufügen"),
+            sel!(ideAddNextOccurrence:),
+            "edit.addNextOccurrence",
+        ),
+        (
+            t("Alle Vorkommen auswählen"),
+            sel!(ideSelectAllOccurrences:),
+            "edit.selectAllOccurrences",
+        ),
+    ]
+    .map(|(title, action, command)| item(mtm, title, Some(action), &keys.get(command)))
 }
 
 /// The commands on the panes of a window tab (E145).

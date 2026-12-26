@@ -25,6 +25,7 @@
 "Umbenennen …" = "إعادة تسمية…";
 "Ungültiges Dateimuster: {}" = "نمط ملفات غير صالح: {}";
 "Ungültiges Suchmuster: {}" = "نمط بحث غير صالح: {}";
+"Verlauf der Datei" = "سجل الملف";
 "{} Treffer in 1 Datei" = "{} نتيجة في ملف واحد";
 "{} Treffer in 1 Datei ersetzen?" = "هل تريد استبدال {} نتيجة في ملف واحد؟";
 "{} Treffer in 1 Datei ersetzt" = "تم استبدال {} نتيجة في ملف واحد";

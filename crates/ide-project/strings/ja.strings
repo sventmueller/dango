@@ -25,6 +25,7 @@
 "Umbenennen …" = "名称変更…";
 "Ungültiges Dateimuster: {}" = "無効なファイルパターン: {}";
 "Ungültiges Suchmuster: {}" = "無効な検索パターン: {}";
+"Verlauf der Datei" = "ファイルの履歴";
 "{} Treffer in 1 Datei" = "1個のファイルに{}件の結果";
 "{} Treffer in 1 Datei ersetzen?" = "1個のファイルの{}件の結果を置換しますか?";
 "{} Treffer in 1 Datei ersetzt" = "1個のファイルで{}件の結果を置換しました";

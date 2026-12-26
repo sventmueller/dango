@@ -25,6 +25,7 @@
 "Umbenennen …" = "Переименовать…";
 "Ungültiges Dateimuster: {}" = "Недопустимый шаблон файлов: {}";
 "Ungültiges Suchmuster: {}" = "Недопустимый шаблон поиска: {}";
+"Verlauf der Datei" = "История файла";
 "{} Treffer in 1 Datei" = "Результатов: {} в 1 файле";
 "{} Treffer in 1 Datei ersetzen?" = "Заменить результаты ({}) в 1 файле?";
 "{} Treffer in 1 Datei ersetzt" = "Заменено результатов: {} (в 1 файле)";

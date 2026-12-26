@@ -442,6 +442,7 @@ fn created(panel: &GitPanel, made: Option<Result<ThreadTree, crate::worktrees::T
             panel.start_refresh();
             if let Some(controller) = panel.controller() {
                 crate::host::host().open_thread(controller.id(), &tree);
+                crate::host::host().set_up_tree(controller.id(), panel.root(), &tree);
             }
         }
         Some(Err(TreeError::NoCommit | TreeError::NoBranch(_))) => {

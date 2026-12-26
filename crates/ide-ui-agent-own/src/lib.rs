@@ -62,7 +62,11 @@ pub use ide_agent::ModelChoice;
 
 /// The services with the addresses the user gave them, then the endpoints the user added.
 pub fn endpoints() -> Vec<Endpoint> {
-    let stored = Settings::load_user().get(&ENDPOINTS);
+    listed(Settings::load_user().get(&ENDPOINTS))
+}
+
+/// The endpoints there are when `stored` is what the settings keep.
+fn listed(stored: Vec<Endpoint>) -> Vec<Endpoint> {
     let mut out: Vec<Endpoint> = ProviderKind::ALL
         .iter()
         .filter_map(|kind| Endpoint::preset(*kind))
@@ -82,11 +86,31 @@ pub fn endpoint(id: &str) -> Option<Endpoint> {
 
 /// Keeps `endpoint`: an added one, or a service at another address.
 pub fn save_endpoint(endpoint: Endpoint) {
+    let id = endpoint.id.clone();
+    change_endpoint(&id, Some(endpoint));
+}
+
+/// Stores `endpoint` as the one called `id`, or none. A consent the user gave under that id was for the place it led
+/// to, so it goes first where the id leads elsewhere from now on or leads nowhere yet.
+fn change_endpoint(id: &str, endpoint: Option<Endpoint>) {
     let mut settings = Settings::load_user();
     let mut stored = settings.get(&ENDPOINTS);
-    stored.retain(|e| e.id != endpoint.id);
-    stored.push(endpoint);
-    ide_ui_common::unsaved::kept("saving the agent's endpoints", settings.set(&ENDPOINTS, &stored));
+    let place = |stored: &[Endpoint]| {
+        let found = listed(stored.to_vec()).into_iter().find(|e| e.id == id);
+        found.map(|e| (e.kind, e.base_url))
+    };
+    let before = place(&stored);
+    stored.retain(|e| e.id != id);
+    stored.extend(endpoint);
+    let same = before.is_some() && before == place(&stored);
+    let forgotten = same
+        || ide_ui_common::unsaved::kept(
+            "taking back the consents for an endpoint",
+            ide_writer::consent::forget(&mut settings, id),
+        );
+    if forgotten {
+        ide_ui_common::unsaved::kept("saving the agent's endpoints", settings.set(&ENDPOINTS, &stored));
+    }
 }
 
 /// Forgets the endpoint `id` the user added with its key, or the address the user gave a service, which keeps its key.
@@ -104,10 +128,7 @@ pub fn remove_endpoint(id: &str) {
             }
         });
     }
-    let mut settings = Settings::load_user();
-    let mut stored = settings.get(&ENDPOINTS);
-    stored.retain(|e| e.id != id);
-    ide_ui_common::unsaved::kept("saving the agent's endpoints", settings.set(&ENDPOINTS, &stored));
+    change_endpoint(id, None);
 }
 
 /// A new id for an endpoint the user adds.
@@ -407,6 +428,61 @@ mod tests {
         assert_eq!(endpoints(), listed);
         assert!(has_key(&service), "a service put back at its address keeps its key");
         set_key(&service, "").unwrap();
+    }
+
+    #[test]
+    fn a_consent_goes_when_its_endpoint_goes_or_leads_elsewhere_and_only_then() {
+        use ide_writer::consent::{COMMIT_MESSAGES, REWRITING};
+
+        let _home = test_home();
+        let allow = |id: &str| {
+            let mut settings = Settings::load_user();
+            settings.set(&COMMIT_MESSAGES, &vec![id.to_string()]).unwrap();
+            settings.set(&REWRITING, &vec![id.to_string()]).unwrap();
+        };
+        let allowed = || {
+            let settings = Settings::load_user();
+            settings.get(&COMMIT_MESSAGES).len() + settings.get(&REWRITING).len()
+        };
+        let at = |id: &str, kind, address: &str| Endpoint::new(id, kind, "Proxy", address);
+        let id = new_endpoint_id();
+        let first = at(&id, ProviderKind::OpenAiCompatible, "https://one.example/v1");
+
+        allow(&id);
+        save_endpoint(first.clone());
+        assert_eq!(
+            allowed(),
+            0,
+            "a consent left over under a free id is none for a new endpoint"
+        );
+        allow(&id);
+        save_endpoint(Endpoint {
+            name: "Renamed".into(),
+            ..first
+        });
+        assert_eq!(allowed(), 2, "a name leads nowhere else");
+        save_endpoint(at(&id, ProviderKind::OpenAiCompatible, "https://two.example/v1"));
+        assert_eq!(allowed(), 0, "another address");
+        allow(&id);
+        save_endpoint(at(&id, ProviderKind::AnthropicCompatible, "https://two.example/v1"));
+        assert_eq!(allowed(), 0, "another kind");
+        allow(&id);
+        remove_endpoint(&id);
+        assert_eq!(allowed(), 0, "removed");
+
+        let service = Endpoint::preset(ProviderKind::OpenAi).unwrap();
+        allow(&service.id);
+        remove_endpoint(&service.id);
+        assert_eq!(allowed(), 2, "a service at its usual address stays where it is");
+        save_endpoint(at(&service.id, service.kind, "https://one.example/v1"));
+        assert_eq!(allowed(), 0);
+        allow(&service.id);
+        remove_endpoint(&service.id);
+        assert_eq!(
+            allowed(),
+            0,
+            "a service put back at its usual address leads elsewhere too"
+        );
     }
 
     #[test]

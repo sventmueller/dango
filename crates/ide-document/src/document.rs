@@ -6,7 +6,8 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use splat_file_state::{FileFormat, Fingerprint, Stamp};
+use ide_core::stamp::Stamp;
+use splat_file_state::{FileFormat, Fingerprint};
 
 use crate::anchor::{EditLog, Identity};
 use crate::charset::Charset;
@@ -95,7 +96,8 @@ struct OnDisk {
     base: Text,
     /// The revision whose text is `base`, if one is known.
     revision: Option<Revision>,
-    stamp: Stamp,
+    /// The file's stamp then; `None` where the next look has to read it.
+    stamp: Option<Stamp>,
     fingerprint: Fingerprint,
     /// The SHA-256 of the bytes, which a server compares with its file before a save replaces it (E211).
     checksum: Checksum,
@@ -240,7 +242,7 @@ impl Document {
             OnDisk {
                 base: base.map_or_else(|| shared.clone(), Text::new),
                 revision: None,
-                stamp: Stamp::UNREACHABLE,
+                stamp: None,
                 fingerprint: Fingerprint::of(&bytes),
                 checksum: Checksum::of(&bytes),
                 removed: false,

@@ -64,12 +64,12 @@ impl WindowController {
         let close: documents::Close = Rc::new(move |controller: &WindowController| {
             close_together(controller, &weak, &others);
         });
-        if !self.context().beyond().orders.may_close(self, self.mtm())
-            || !self.tabs().may_close(&documents::ids_of(&documents), Rc::clone(&close))
-        {
-            return;
+        if !self.context().beyond().orders.may_close(self, self.mtm()) {
+            return self.workspace().keep_texts();
         }
-        close(self);
+        if self.tabs().may_close(&documents::ids_of(&documents), Rc::clone(&close)) {
+            close(self);
+        }
     }
 
     /// Closes `windows`, the tabs of a window whose documents agreed; the layout is the one before the first closed.
@@ -131,8 +131,8 @@ pub(super) fn tab_may_close(controller: &WindowController, window: &NSWindow, ta
 fn native_tab_close_ready(controller: &WindowController, window: &NSWindow, tab: &TabWindow) -> bool {
     let weak = Weak::from(window);
     let ids = documents::ids_of(&tab.documents());
-    let documents: Vec<_> = ids.into_iter().map(|id| (controller, id)).collect();
-    controller.context().beyond().server_tabs.may_go(
+    let documents: Vec<_> = ids.iter().map(|&id| (controller, id)).collect();
+    let ready = controller.context().beyond().server_tabs.may_go(
         controller,
         &documents,
         Box::new(move |controller| {
@@ -143,7 +143,12 @@ fn native_tab_close_ready(controller: &WindowController, window: &NSWindow, tab:
                 window.close();
             }
         }),
-    )
+    );
+    if ready {
+        // A closing window has left its tab group, and with it its place, by the time AppKit tells its delegate.
+        controller.tabs().keep_closed(&ids);
+    }
+    ready
 }
 
 fn close_together(controller: &WindowController, windows: &[Weak<NSWindow>], others: &[Retained<WindowController>]) {
@@ -164,6 +169,13 @@ fn close_together(controller: &WindowController, windows: &[Weak<NSWindow>], oth
         Box::new(move |controller| close_together(controller, &again_windows, &again_others)),
     );
     if kept {
+        // Tabs in other windows keep the workspace open.
+        if controller.tabs().all().len() > windows.len() {
+            let here = documents.iter().filter(|(owner, _)| std::ptr::eq(*owner, controller));
+            controller
+                .tabs()
+                .keep_closed(&here.map(|(_, id)| *id).collect::<Vec<_>>());
+        }
         for other in others {
             other.workspace().close_quietly();
         }

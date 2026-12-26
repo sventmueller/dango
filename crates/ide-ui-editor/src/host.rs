@@ -13,6 +13,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSMenu, NSMenuItem, NSView, NSWindow};
 use objc2_foundation::NSRect;
 
+use crate::keys::AutoSave;
 use crate::util::display_name;
 use crate::view::{EditorTextView, State, Then};
 
@@ -97,6 +98,10 @@ pub trait SettingsHost {
     fn bracket_colors(&self) -> bool {
         true
     }
+    /// When editors save without being asked to (E562).
+    fn auto_save(&self) -> AutoSave {
+        AutoSave::Off
+    }
 }
 
 /// What the app keeps of texts beside their files: the copies of unsaved ones and the local history.
@@ -147,6 +152,13 @@ pub trait EventsHost {
     /// the bar checked, whatever the file holds by now, or for `None` the file as its own "resolved" does; nothing in
     /// an app without one.
     fn stage_resolved(&self, _workspace: WorkspaceId, _path: &Path, _content: Option<Vec<u8>>) {}
+    /// Whether "Verlauf der Datei" can show the commits that changed `path`, as the editor's menu then offers it
+    /// (E567).
+    fn offers_file_history(&self, _workspace: WorkspaceId, _path: &Path) -> bool {
+        false
+    }
+    /// "Verlauf der Datei": shows the commits that changed `path` in a tab of `workspace`.
+    fn show_file_history(&self, _workspace: WorkspaceId, _path: &Path) {}
     fn tab_title(&self, path: &Path) -> String {
         display_name(path)
     }
@@ -358,6 +370,11 @@ pub(crate) fn settings() -> Settings {
 /// Whether brackets take colours by their depth; so while no app installed a host.
 pub(crate) fn bracket_colors() -> bool {
     HOST.get().is_none_or(|host| host.bracket_colors())
+}
+
+/// When editors save without being asked to; never while no app installed a host.
+pub(crate) fn auto_save() -> AutoSave {
+    HOST.get().map(|host| host.auto_save()).unwrap_or_default()
 }
 
 pub(crate) fn edited(view: &EditorTextView) {

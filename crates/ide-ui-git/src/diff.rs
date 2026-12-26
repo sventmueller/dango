@@ -6,7 +6,7 @@ use std::cell::{OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use ide_git::{Change, CommitId, DiffSource, FileDiff};
+use ide_git::{Change, CommitId, DiffSource, FileCommit, FileDiff};
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, msg_send};
 use splat_i18n::{t, tf};
@@ -15,9 +15,10 @@ use splat_i18n::{t, tf};
 pub(crate) use super::diff_tab::model::since_key;
 use super::diff_tab::model::{self, State};
 pub(crate) use super::diff_tab::model::{commit_key, key, stash_key};
-use super::diff_tab::{DiffIvars, DiffTab, Fixed, HunkAction, line_rows};
+use super::diff_tab::{DiffIvars, DiffTab, Fixed, HunkAction, Version, line_rows};
 use super::diff_view::{self, Ui};
 use super::inline::{self, Inline};
+use super::lines;
 use super::shared::Shared;
 use super::sheets;
 use super::text::{Problem, problem};
@@ -35,7 +36,7 @@ fn window_root(workspace: &Workspace) -> Option<PathBuf> {
 }
 
 fn with_tab(id: u64, f: impl FnOnce(&DiffTab)) {
-    crate::host::state().shared.diff_tabs.with(id, f);
+    crate::host::with_tab(id, f);
 }
 
 /// Keeps the worktree diff tabs of `controller`'s window in step with `trees` as the Git panel read them: a tab whose
@@ -215,6 +216,26 @@ pub(crate) fn show_stash(
     place(controller, tab, key, &tf("{} ({})", &[&file, name]), preview);
 }
 
+/// The diff of the version of `path`, relative to `repo_root`, that [`DiffTab::show_version`] names, for the tab with
+/// the file's history (E567).
+pub(crate) fn of_versions(
+    shared: &Shared,
+    controller: &Workspace,
+    window_root: &Path,
+    repo_root: &Path,
+    path: &Path,
+) -> Retained<DiffTab> {
+    DiffTab::new(
+        shared,
+        controller,
+        window_root.to_path_buf(),
+        repo_root.to_path_buf(),
+        path.to_path_buf(),
+        false,
+        Some(Fixed::Version(RefCell::new(None))),
+    )
+}
+
 fn place(controller: &Workspace, tab: Retained<DiffTab>, key: String, title: &str, preview: bool) {
     tab.reload();
     let kind = crate::host::style().diff_tab;
@@ -258,7 +279,7 @@ impl DiffTab {
             commit,
             ui: OnceCell::new(),
             state: RefCell::new(State::default()),
-            font_watch: OnceCell::new(),
+            watches: OnceCell::new(),
         };
         let frame = ide_ui_common::style::START_FRAME;
         // SAFETY: NSView's designated initializer, called once on the newly allocated object.
@@ -270,18 +291,14 @@ impl DiffTab {
             Some(Fixed::Stash(_, name)) => tf("Stash {}", &[name]),
             #[cfg(feature = "worktrees")]
             Some(Fixed::Since(_, title)) => tf("Was der Thread „{}“ geändert hat", &[title]),
+            Some(Fixed::Version(_)) => String::new(),
             None if ivars.staged => t("Vorgemerkte Änderungen").to_string(),
             None => t("Nicht vorgemerkte Änderungen").to_string(),
         };
         let ui = Ui::new(mtm, &tab, &ivars.path, &side, crate::host::diff_font_size());
-        TableSource::attach(&ui.table, &*tab, line_rows());
+        TableSource::attach(&ui.lines.table, &*tab, line_rows());
         let _ = ivars.ui.set(ui);
-        let _ = ivars.font_watch.set(diff_view::follow_font(
-            mtm,
-            &tab,
-            crate::host::diff_font_size,
-            DiffTab::take_cells,
-        ));
+        let _ = ivars.watches.set(lines::watch(mtm, &tab, crate::host::diff_font_size));
         shared.diff_tabs.insert(ivars.id, Weak::from(&*tab));
         tab
     }
@@ -313,9 +330,58 @@ impl DiffTab {
         );
     }
 
-    /// Reads the diff again, or once more after the read that runs.
+    /// Shows what `version`, a commit of the file's history, did to the file; until its diff is read, the header and the
+    /// lines stay those of the one before.
+    pub(crate) fn show_version(&self, version: &FileCommit) {
+        let Some(Fixed::Version(shown)) = &self.ivars().commit else {
+            return;
+        };
+        let hash = &version.commit.hash;
+        let next = Version {
+            commit: hash.clone(),
+            file: version.file.clone(),
+        };
+        let (failed, wants_read) = {
+            let state = self.ivars().state.borrow();
+            (state.has_failed(), state.wants_read())
+        };
+        if !failed {
+            self.ui().show_message(None);
+        }
+        if shown.borrow().as_ref() == Some(&next) && !wants_read {
+            return;
+        }
+        shown.replace(Some(next));
+        self.reload();
+    }
+
+    /// The version chosen in the file's history.
+    fn version(&self) -> Option<Version> {
+        match &self.ivars().commit {
+            Some(Fixed::Version(shown)) => shown.borrow().clone(),
+            _ => None,
+        }
+    }
+
+    /// Has the header name the chosen version, whose diff or failure shows from now on.
+    fn show_version_side(&self) {
+        if let Some(Version { commit, file }) = self.version() {
+            let side = model::version_side(&commit, &file, &self.ivars().path);
+            self.ui().show_side(&side);
+        }
+    }
+
+    /// Whether the diff is of the version chosen in the file's history.
+    fn is_version(&self) -> bool {
+        matches!(self.ivars().commit, Some(Fixed::Version(_)))
+    }
+
+    /// Reads the diff again, or once more after the read that runs; nothing before a version is chosen.
     pub(crate) fn reload(&self) {
         let ivars = self.ivars();
+        if matches!(&ivars.commit, Some(Fixed::Version(shown)) if shown.borrow().is_none()) {
+            return;
+        }
         let at = self.at();
         let source = at.source(&ivars.repo_root);
         let Some(ticket) = ivars.state.borrow_mut().begin_load(source) else {
@@ -330,6 +396,7 @@ impl DiffTab {
                     Some(Fixed::Stash(hash, _)) => load_stash(&root, &at, &path, &hash),
                     #[cfg(feature = "worktrees")]
                     Some(Fixed::Since(base, _)) => load_since(&root, &at, &path, &base.into_inner()),
+                    Some(Fixed::Version(shown)) => load_version(&root, &at, shown.into_inner()),
                     None => load(&root, &at, &path, staged),
                 }?;
                 let deadline = Instant::now() + inline::BUDGET;
@@ -340,7 +407,20 @@ impl DiffTab {
         );
         if !queued {
             self.ivars().state.borrow_mut().load_not_queued();
+            self.show_failure(t("Git ist gerade ausgelastet. Versuch es gleich noch einmal."));
         }
+    }
+
+    /// Says why git gave no diff; the lines of another version go.
+    fn show_failure(&self, message: &str) {
+        let emptied = self.ivars().state.borrow_mut().missed(self.version());
+        let ui = self.ui();
+        self.show_version_side();
+        if emptied {
+            ui.show_notice(None);
+            ui.lines.reload();
+        }
+        ui.show_message(Some(message));
     }
 
     fn loaded(&self, ticket: &Ticket<Source>, result: Option<Result<(Option<FileDiff>, Inline), Problem>>) {
@@ -354,9 +434,18 @@ impl DiffTab {
             return;
         };
         match result {
-            Some(Ok((diff, marks))) => self.show_diff(diff, marks),
-            Some(Err(problem)) => self.ui().show_message(Some(&problem.message)),
-            None => self.ui().show_message(Some(t("Git ist unerwartet abgebrochen."))),
+            // Another version may be chosen by now, whose read follows.
+            _ if again && self.is_version() => {}
+            Some(Ok((diff, marks))) => {
+                let recovered = self.ivars().state.borrow_mut().arrived(self.version());
+                if recovered {
+                    self.ui().show_message(None);
+                }
+                self.show_version_side();
+                self.show_diff(diff, marks);
+            }
+            Some(Err(problem)) => self.show_failure(&problem.message),
+            None => self.show_failure(t("Git ist unerwartet abgebrochen.")),
         }
         if again {
             self.reload();
@@ -372,13 +461,18 @@ impl DiffTab {
         let resolvable = self.resolvable(state.diff.as_ref());
         ui.show_notice(if resolvable {
             Some(t("Die Datei hat Konflikte."))
+        } else if self.is_version() && state.diff.is_none() {
+            Some(t("Dieser Commit hat die Datei nicht geändert."))
         } else {
             diff_view::notice(state.diff.as_ref(), self.ivars().staged)
         });
         ui.show_resolve(resolvable);
         ui.fit_text_column(state.diff.as_ref());
         drop(state);
-        ui.table.reloadData();
+        ui.lines.reload();
+        if self.is_version() {
+            ui.lines.table.scrollRowToVisible(0);
+        }
     }
 
     /// Whether the conflicts of `diff` can be resolved in the editor: a file of the working tree with conflicts, in a
@@ -489,6 +583,14 @@ fn load_commit(root: &Path, at: &At, path: &Path, hash: &CommitId) -> Result<Opt
     read().map_err(|error| problem(&error))
 }
 
+fn load_version(root: &Path, at: &At, version: Option<Version>) -> Result<Option<FileDiff>, Problem> {
+    let Some(Version { commit, file }) = version else {
+        return Ok(None);
+    };
+    let read = || at.discover(root)?.one_commit(&commit).diff_of(&file);
+    read().map_err(|error| problem(&error))
+}
+
 fn load_stash(root: &Path, at: &At, path: &Path, hash: &CommitId) -> Result<Option<FileDiff>, Problem> {
     let read = || -> ide_git::Result<Option<FileDiff>> {
         let repo = at.discover(root)?;
@@ -507,7 +609,7 @@ impl DiffTab {
 
     /// Selects every row, as ⌘A in the table does.
     pub(crate) fn select_all(&self) {
-        let table = &self.ui().table;
+        let table = &self.ui().lines.table;
         let rows = objc2_foundation::NSRange::new(0, usize::try_from(table.numberOfRows()).unwrap_or(0));
         table.selectRowIndexes_byExtendingSelection(
             &objc2_foundation::NSIndexSet::indexSetWithIndexesInRange(rows),

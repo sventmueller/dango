@@ -21,13 +21,13 @@ ide-process.workspace = true
 ide-remote = { path = "../ide-remote" }
 ide-ui-common.workspace = true
 ide-ui-icons.workspace = true
+ide-writer = { workspace = true, optional = true }
 splat-i18n.workspace = true
 block2.workspace = true
 dispatch2.workspace = true
 objc2 = { workspace = true, features = ["catch-all"] }
 objc2-app-kit.workspace = true
 objc2-foundation.workspace = true
-serde_json = { workspace = true, optional = true }
 ide-workspace-hack.workspace = true
 
 [dev-dependencies]
@@ -38,7 +38,7 @@ ide-core = { workspace = true, features = ["testing"] }
 # The check for secrets before a commit or a push (phase 15 G5).
 secrets = ["ide-git/secrets"]
 # The commit message a model writes (E88; phase 15 G5).
-messages = ["secrets", "dep:ide-agent", "dep:serde_json"]
+messages = ["secrets", "dep:ide-agent", "dep:ide-writer"]
 # The section of the threads' worktrees (I1; phase 15 G5).
 worktrees = ["secrets", "ide-git/orders"]
 # What the self-test reads of the panel and the diff tab and does with them.

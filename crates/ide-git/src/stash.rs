@@ -115,20 +115,19 @@ impl Stashes<'_> {
     /// Parks the changes `options` names in a new entry and takes them out of the working tree; false when there was
     /// nothing to park.
     pub fn push(&self, options: &StashOptions) -> Result<bool> {
-        let mut args: Vec<OsString> = ["stash", "push", "--quiet"].map(OsString::from).to_vec();
+        let mut call = self.repo.call(["stash", "push", "--quiet"]);
         if options.untracked {
-            args.push("--include-untracked".into());
+            call = call.args(["--include-untracked"]);
         }
         if options.staged_only {
-            args.push("--staged".into());
+            call = call.args(["--staged"]);
         }
         let message = options.message.trim();
         if !message.is_empty() {
-            args.push("--message".into());
-            args.push(message.into());
+            call = call.text("--message", message);
         }
         let before = self.repo.resolve("refs/stash")?;
-        self.repo.git().ok(self.repo.call(args))?;
+        self.repo.git().ok(call)?;
         Ok(self.repo.resolve("refs/stash")? != before)
     }
 

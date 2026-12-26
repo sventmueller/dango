@@ -4,6 +4,7 @@ use std::path::Path;
 
 use super::EditorTextView;
 use crate::followers;
+use crate::held::writes::Manner;
 
 /// One thing that follows the text of an editor.
 pub(crate) type Follower = followers::Follower<EditorTextView>;
@@ -29,8 +30,8 @@ pub(crate) trait Parts {
     /// The symbols of `view` moved while its folds stayed.
     #[cfg(feature = "syntax")]
     fn outline_moved(&self, view: &EditorTextView);
-    /// The document of `view` was written, to `new_path` where the user picked another file.
-    fn saved(&self, view: &EditorTextView, new_path: Option<&Path>);
+    /// The document of `view` was written by a save of this `manner`, to `new_path` where the user picked another file.
+    fn saved(&self, view: &EditorTextView, new_path: Option<&Path>, manner: Manner);
     /// A write of `view` met a file changed on disk.
     fn changed_on_disk(&self, view: &EditorTextView);
     /// The write of `view` that ran is over, and another may run already.

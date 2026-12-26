@@ -210,6 +210,11 @@ impl Terminals {
         }
     }
 
+    /// The folder the shell of `view` works in, in a remote workspace the one in its copy.
+    pub(super) fn folder_of(&self, view: u64) -> Option<PathBuf> {
+        self.shells.borrow().get(&view).map(|shell| shell.folder.clone())
+    }
+
     /// The shell of `view` prompts again, perhaps on another branch.
     pub(super) fn prompted(&self, view: u64, back: Back) {
         if let Some(shell) = self.shells.borrow().get(&view) {

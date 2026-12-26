@@ -1,13 +1,13 @@
-//! What the part about commit messages says of the providers allowed to get changes.
+//! What the parts about texts a model writes say of the providers allowed to get what it needs.
 
 use ide_agent::Endpoint;
 use ide_ui_git::message::source::CLAUDE;
-use splat_i18n::{t, tf};
+use splat_i18n::tf;
 
-/// What the line about consent says: the providers allowed so far, or that there are none.
-pub fn allowed_text(ids: &[String], endpoints: &[Endpoint]) -> String {
+/// What the line about consent says: the providers allowed so far, or `nobody` while there are none.
+pub fn allowed_text(ids: &[String], endpoints: &[Endpoint], nobody: &str) -> String {
     if ids.is_empty() {
-        return t("Noch kein Anbieter hat die Erlaubnis, Änderungen zu bekommen.").to_string();
+        return nobody.to_string();
     }
     let names: Vec<String> = ids
         .iter()
@@ -33,20 +33,30 @@ mod tests {
     #[test]
     fn the_consent_line_names_the_providers_by_their_names() {
         let endpoints = vec![Endpoint::preset(ProviderKind::Anthropic).unwrap()];
-        assert!(allowed_text(&[], &endpoints).starts_with("Noch kein"));
-        let text = allowed_text(&["anthropic".into(), CLAUDE.into(), "gone".into()], &endpoints);
+        assert_eq!(allowed_text(&[], &endpoints, "nobody"), "nobody");
+        let text = allowed_text(
+            &["anthropic".into(), CLAUDE.into(), "gone".into()],
+            &endpoints,
+            "nobody",
+        );
         assert_eq!(text, "Erlaubt: Anthropic, Claude (claude -p), gone");
     }
 
     #[test]
     fn claude_is_named_without_any_endpoint() {
-        assert_eq!(allowed_text(&[CLAUDE.into()], &[]), "Erlaubt: Claude (claude -p)");
+        assert_eq!(
+            allowed_text(&[CLAUDE.into()], &[], "nobody"),
+            "Erlaubt: Claude (claude -p)"
+        );
     }
 
     #[test]
     fn a_renamed_endpoint_shows_its_new_name() {
         let mut endpoint = Endpoint::preset(ProviderKind::Anthropic).unwrap();
         endpoint.name = "Firma".into();
-        assert_eq!(allowed_text(&[endpoint.id.clone()], &[endpoint]), "Erlaubt: Firma");
+        assert_eq!(
+            allowed_text(&[endpoint.id.clone()], &[endpoint], "nobody"),
+            "Erlaubt: Firma"
+        );
     }
 }

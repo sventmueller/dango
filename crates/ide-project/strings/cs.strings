@@ -25,6 +25,7 @@
 "Umbenennen …" = "Přejmenovat…";
 "Ungültiges Dateimuster: {}" = "Neplatný vzor souborů: {}";
 "Ungültiges Suchmuster: {}" = "Neplatný vzor hledání: {}";
+"Verlauf der Datei" = "Historie souboru";
 "{} Treffer in 1 Datei" = "Výsledky: {} v 1 souboru";
 "{} Treffer in 1 Datei ersetzen?" = "Nahradit výsledky ({}) v 1 souboru?";
 "{} Treffer in 1 Datei ersetzt" = "Nahrazené výsledky: {} (v 1 souboru)";

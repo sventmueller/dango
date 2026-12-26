@@ -441,6 +441,65 @@ fn a_save_writes_the_format_it_read_and_typing_during_it_stays_unsaved() {
 }
 
 #[test]
+fn a_save_that_wants_its_file_there_does_not_bring_back_a_deleted_one() {
+    let dir = scratch("save-gone");
+    let path = dir.join("a.txt");
+    fs::write(&path, "base\n").unwrap();
+    let mut document = Document::open(&path).unwrap();
+    edit(&mut document, 0..0, "1");
+    let saved = document.begin_save(ChangedOnDisk::RefuseGone, None).unwrap().run();
+    document.end_save(saved.unwrap());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "1base\n");
+    edit(&mut document, 0..0, "2");
+    fs::remove_file(&path).unwrap();
+    let refused = document.begin_save(ChangedOnDisk::RefuseGone, None).unwrap().run();
+    assert!(matches!(refused, Err(SaveError::ChangedOnDisk)), "{refused:?}");
+    assert!(!path.exists());
+    let written = document.begin_save(ChangedOnDisk::Refuse, None).unwrap().run();
+    assert!(written.is_ok(), "{written:?}");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "21base\n");
+}
+
+#[test]
+fn a_change_that_keeps_the_files_size_and_date_is_found_and_not_saved_over() {
+    let dir = scratch("same-date");
+    let path = dir.join("a.txt");
+    for in_place in [true, false] {
+        for changed in [ChangedOnDisk::Refuse, ChangedOnDisk::RefuseGone] {
+            fs::write(&path, "abc").unwrap();
+            let mut document = Document::open(&path).unwrap();
+            edit(&mut document, 0..3, "xyz");
+            let date = fs::metadata(&path).unwrap().modified().unwrap();
+            let written = if in_place { path.clone() } else { dir.join("other") };
+            fs::write(&written, "def").unwrap();
+            let file = fs::File::options().write(true).open(&written).unwrap();
+            file.set_modified(date).unwrap();
+            if !in_place {
+                fs::rename(&written, &path).unwrap();
+            }
+            assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), date);
+            let refused = document.begin_save(changed, None).unwrap().run();
+            assert!(matches!(refused, Err(SaveError::ChangedOnDisk)), "{refused:?}");
+            assert_eq!(fs::read_to_string(&path).unwrap(), "def");
+            let found = document.disk_probe().unwrap().check().unwrap();
+            assert!(matches!(found, DiskCheck::Changed(_)), "{found:?}");
+        }
+    }
+}
+
+#[test]
+fn a_file_just_saved_needs_no_second_look() {
+    let dir = scratch("own-save");
+    let path = dir.join("a.txt");
+    fs::write(&path, "abc").unwrap();
+    let mut document = Document::open(&path).unwrap();
+    edit(&mut document, 0..3, "xyz");
+    document.save().unwrap();
+    let found = document.disk_probe().unwrap().check().unwrap();
+    assert!(matches!(found, DiskCheck::Unchanged), "{found:?}");
+}
+
+#[test]
 fn a_save_that_finishes_after_a_newer_one_changes_nothing() {
     let dir = scratch("stale-save");
     let path = dir.join("a.txt");

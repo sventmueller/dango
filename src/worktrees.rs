@@ -7,6 +7,8 @@ pub(crate) use ide_ui_git::worktrees::*;
 
 use crate::window::WindowController;
 
+pub(crate) mod setup;
+
 /// Opens an AI tab whose session runs the thread's agent in the worktree of `tree`.
 pub(crate) fn open_thread(controller: &WindowController, tree: &ThreadTree) {
     let agent = Agent::of_thread(&tree.agent);

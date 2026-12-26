@@ -134,6 +134,22 @@ pub const SHIPPED: &[(u32, &[&str])] = &[
         4,
         &["view.commandPalette", "edit.expandSelection", "edit.shrinkSelection"],
     ),
+    (
+        5,
+        &[
+            "edit.moveLinesUp",
+            "edit.moveLinesDown",
+            "edit.duplicateLines",
+            "edit.deleteLines",
+            "edit.joinLines",
+            "edit.sortLines",
+            "edit.sortLinesDescending",
+            "edit.removeRepeatedLines",
+            "edit.selectAllOccurrences",
+            "tab.reopen",
+            "edit.rewrite",
+        ],
+    ),
 ];
 
 /// Former command ids and the ids they became.

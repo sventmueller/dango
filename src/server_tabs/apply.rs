@@ -201,7 +201,7 @@ fn carry(
             }
             Step::Close(local) => {
                 if let Some(id) = document(&local) {
-                    controller.tabs().close_now(id);
+                    controller.tabs().close_elsewhere(id);
                 }
             }
             Step::Retitle(Local::Agent(thread), title) => {

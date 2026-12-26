@@ -26,7 +26,7 @@ pub enum Section {
     Stashes,
     /// Threads that work in worktrees of their own (I1).
     Worktrees,
-    /// The history of HEAD and its upstream as a graph.
+    /// The history as a graph: of HEAD and its upstream, or of every branch.
     Commits,
 }
 
@@ -165,6 +165,8 @@ pub struct Model {
     pub graph: Vec<GraphRow>,
     /// Whether the history goes on past the commits read.
     pub more: bool,
+    /// Whether the repository has a branch, whose commits the graph can show while the current one has none.
+    pub has_branches: bool,
     /// How many files of the conflicts, the staged files and the changes, in that order, the list leaves out.
     pub rest: [usize; 3],
     /// How many files differ from HEAD in the index or the working tree, those left out included.
@@ -237,7 +239,7 @@ impl Model {
     }
 
     /// The sections that show: conflicts, staged files and stashes only when there are some, commits only after the
-    /// first.
+    /// first one of any branch, as the section also chooses the branches.
     pub fn sections(&self) -> Vec<Section> {
         Section::ALL
             .into_iter()
@@ -247,7 +249,7 @@ impl Model {
                 Section::Changes => true,
                 Section::Stashes => !self.stashes.is_empty(),
                 Section::Worktrees => !self.worktrees.is_empty(),
-                Section::Commits => !self.commits.is_empty(),
+                Section::Commits => self.has_branches || !self.commits.is_empty(),
             })
             .collect()
     }
@@ -319,6 +321,11 @@ impl Model {
     /// The commit `hash`, when it was read.
     pub fn commit(&self, hash: &CommitId) -> Option<&Commit> {
         self.commits.iter().find(|c| c.hash == *hash)
+    }
+
+    /// Whether the current branch contains the commit `hash`, one of those read.
+    pub fn in_head(&self, hash: &CommitId) -> bool {
+        graph::in_head(&self.commits).contains(hash)
     }
 
     /// The commit `hash` with its row of the graph.
@@ -440,6 +447,15 @@ mod tests {
             model.sections(),
             [Section::Conflicts, Section::Staged, Section::Changes]
         );
+    }
+
+    #[test]
+    fn the_graph_stays_on_a_branch_without_commits_while_there_are_others() {
+        let mut model = Model::new(&status(vec![]), vec![], vec![], vec![], 50);
+        assert_eq!(model.sections(), [Section::Changes]);
+        model.has_branches = true;
+        assert_eq!(model.sections(), [Section::Changes, Section::Commits]);
+        assert!(model.keys(Section::Commits).is_empty());
     }
 
     #[test]

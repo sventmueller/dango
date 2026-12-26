@@ -128,6 +128,7 @@ define_class!(
             self.guarded((), || {
                 crate::vim::focus_lost(self);
                 crate::multi::end_typing(self);
+                crate::auto_save::left(self);
             });
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             unsafe { msg_send![super(self), resignFirstResponder] }
@@ -138,7 +139,10 @@ define_class!(
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let took: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
             if took {
-                self.guarded((), || crate::host::tools().moved(self, true));
+                self.guarded((), || {
+                    crate::host::tools().moved(self, true);
+                    crate::auto_save::came_back(self);
+                });
             }
             took
         }
@@ -177,6 +181,7 @@ define_class!(
             }
             if self.guarded(false, || {
                 crate::lsp::command(self.editor(), command)
+                    || crate::rewrite::command(self, command)
                     || crate::predict::command(self, command)
                     || crate::multi::command(self, command)
                     || crate::vim::command(self, command)
@@ -208,6 +213,7 @@ define_class!(
                 crate::overlay::laid_out(self);
                 crate::highlight::laid_out(self);
                 crate::structure::laid_out(self);
+                crate::rewrite::follow_soon(self);
             });
         }
 
@@ -303,9 +309,11 @@ define_class!(
                     .or_else(|| crate::line_diagnostics::validate(cx, item))
                     .or_else(|| crate::vim::validate(cx, item))
                     .or_else(|| crate::saving::validate(item))
+                    .or_else(|| crate::lines::validate(self, item))
                     .or_else(|| crate::local_history::validate(self, item))
                     .or_else(|| crate::host::tools().validate(self, item))
                     .or_else(|| crate::predict::validate(cx, self, item))
+                    .or_else(|| crate::rewrite::validate(self, item))
                     .or_else(|| crate::lsp::inlay::validate(self.editor(), item))
                     .or_else(|| crate::blame::validate(self, item))
                     .or_else(|| crate::markdown::validate(self, item))

@@ -16,6 +16,7 @@ use ide_ui_common::alert::{Alert, Role, first};
 use ide_workspaces::closing::{self as rules, LastTabClosed};
 
 use super::{POLICY, Workspace, members};
+use crate::editor::Again;
 use crate::window::AppContext;
 use crate::window::WindowController;
 use crate::window::folder::replace::losses_of;
@@ -122,13 +123,25 @@ impl Workspace<'_> {
         if others.is_empty() {
             return false;
         }
+        let Some(window) = self.controller.window() else {
+            return true;
+        };
+        let this = objc2::rc::Weak::from(self.controller);
+        let again: Again = Rc::new(move |_| {
+            if let Some(this) = this.load()
+                && !this.workspace().is_away()
+                && this.window().is_some_and(|window| window.attachedSheet().is_none())
+            {
+                this.close_window();
+            }
+        });
+        if !crate::editor::settled(self.controller.context().editor(), &others, &again) {
+            return true;
+        }
         let mut losses = Losses::default();
         for other in &others {
             losses.add(losses_of(other));
         }
-        let Some(window) = self.controller.window() else {
-            return true;
-        };
         if losses.is_empty() {
             self.controller.close_window_with(others);
             return true;
@@ -149,10 +162,20 @@ impl Workspace<'_> {
             if first(response)
                 && let Some(this) = this.load()
             {
+                // Closing may wait for a save of this workspace, during which nothing saves what the user gave up.
+                others.iter().for_each(|other| crate::editor::discard_changes(&**other));
                 this.close_window_with(others);
             }
         });
         true
+    }
+
+    /// A close was refused: every editor of the group keeps its text after all, those of workspaces that were to close
+    /// with this one included.
+    pub(in crate::window) fn keep_texts(&self) {
+        for member in members(self.controller) {
+            crate::editor::store_copies(&*member);
+        }
     }
 
     /// Whether closing the window's last tab leaves the workspace open with the welcome tab instead of closing it: while

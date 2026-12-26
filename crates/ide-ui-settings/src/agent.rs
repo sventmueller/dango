@@ -25,8 +25,8 @@ use splat_i18n::{t, tf};
 use super::form::{self, Row};
 use dispatch2::MainThreadBound;
 
-use super::commit_message::{self, CommitMessageShown};
 use crate::model::{own_agent as agent_model, with_each, without};
+use crate::writer::{self, WriterShown};
 use ide_ui_agent::own_agent::{self, ModelChoice};
 use ide_ui_common::list_bar;
 use ide_ui_common::util::{guarded, ns, set_action};
@@ -56,7 +56,7 @@ pub(crate) struct AgentIvars {
     prices: RefCell<Vec<(String, Price)>>,
     rules: RefCell<Vec<(String, Rule)>>,
     folders: RefCell<Vec<PathBuf>>,
-    pub(crate) commit_message: CommitMessageShown,
+    pub(crate) commit_message: WriterShown,
     views: OnceCell<Views>,
 }
 
@@ -158,7 +158,7 @@ impl AgentSettings {
             prices: RefCell::new(Vec::new()),
             rules: RefCell::new(Vec::new()),
             folders: RefCell::new(Vec::new()),
-            commit_message: CommitMessageShown::default(),
+            commit_message: WriterShown::default(),
             views: OnceCell::new(),
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
@@ -737,7 +737,11 @@ impl AgentSettings {
             t("Mit eingeschalteter Sandbox erreichen die Datei- und Webwerkzeuge des eigenen Agenten nur das Projekt, den temporären Ordner und diese Ordner; Befehle schreiben nirgends sonst hin, und es gibt kein Netzwerk. Gilt für Threads, die danach starten."),
         ));
         views.extend([folders_scroll, list_bar::bar(mtm, &[&add_folder, &remove_folder], &[])]);
-        views.extend(commit_message::views(&self.ivars().commit_message, mtm));
+        views.extend(writer::views(
+            &writer::COMMIT_MESSAGES,
+            &self.ivars().commit_message,
+            mtm,
+        ));
         let _ = self.ivars().views.set(Views {
             endpoints,
             prices,

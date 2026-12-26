@@ -70,6 +70,7 @@ pub(crate) use editors::EditorWindow;
 pub(crate) use ide_ui_common::workspace_host::TabId;
 use ide_ui_common::workspace_host::WindowId;
 pub(crate) use new_tab_button::NewTabMenu;
+pub(crate) use quick_open::active_file;
 pub(crate) use registry::{
     by_id, deliver, for_project, frontmost, frontmost_in, open_projects, records, save_layouts, show_ignored_files,
     toggle_activity_symbol, tree_listed,
@@ -427,6 +428,11 @@ define_class!(
                     _ => self.close_window(),
                 }
             });
+        }
+
+        #[unsafe(method(ideReopenClosedTab:))]
+        fn reopen_closed_tab_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.tabs().reopen_closed());
         }
 
         #[unsafe(method(ideNextTab:))]

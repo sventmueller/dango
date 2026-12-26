@@ -25,6 +25,7 @@
 "Umbenennen …" = "नाम बदलें…";
 "Ungültiges Dateimuster: {}" = "अमान्य फ़ाइल पैटर्न : {}";
 "Ungültiges Suchmuster: {}" = "अमान्य खोज पैटर्न : {}";
+"Verlauf der Datei" = "फ़ाइल का इतिहास";
 "{} Treffer in 1 Datei" = "1 फ़ाइल में {} परिणाम";
 "{} Treffer in 1 Datei ersetzen?" = "1 फ़ाइल में {} परिणाम बदलें?";
 "{} Treffer in 1 Datei ersetzt" = "1 फ़ाइल में {} परिणाम बदले गए";

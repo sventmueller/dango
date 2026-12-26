@@ -23,6 +23,7 @@ use super::tabs::TabWindow;
 use super::{TabId, TabKind, WindowController};
 use ide_window_model::launch::at_once;
 
+mod again;
 mod editors;
 mod later;
 mod meanwhile;
@@ -129,10 +130,9 @@ pub(crate) fn restore(controller: &WindowController, editor: &mut Opener, now: &
         .into_iter()
         .find(|document| document.kind == TabKind::Welcome)
         .map(|document| document.id);
-    // A remote workspace's terminals and agents run on its machine, so they come back without trust here (E209).
     let opener = Documents {
         root: &root,
-        trusted: controller.folder().is_trusted() || crate::window::remote_of(controller).is_some(),
+        trusted: controller.restoring().trusts_folder(),
         editor: RefCell::new(editor),
     };
     controller.restoring().keep_place();

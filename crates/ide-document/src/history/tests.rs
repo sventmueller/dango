@@ -10,6 +10,7 @@ fn version(path: &Path, text: &str, revision: u64) -> Version {
         revision: Revision::new(revision),
         copy: false,
         reason: Reason::Saved,
+        automatic: false,
     }
 }
 
@@ -80,6 +81,66 @@ fn the_same_text_twice_is_kept_once() {
     assert!(history.write(recent(&history, 1), &version(&path, "same", 1)).unwrap());
     assert!(!history.write(recent(&history, 2), &version(&path, "same", 2)).unwrap());
     assert_eq!(history.versions(&path).unwrap().len(), 1);
+}
+
+/// The texts kept for `path`, newest first.
+fn texts(history: &History, path: &Path) -> Vec<String> {
+    let entries = history.versions(path).unwrap();
+    entries
+        .iter()
+        .map(|entry| history.read(path, &entry.id).unwrap().text)
+        .collect()
+}
+
+#[test]
+fn automatic_versions_leave_one_behind_every_five_minutes() {
+    let dir = scratch("history-automatic");
+    let history = History::new(dir.join("history"));
+    let path = dir.join("a.txt");
+    let start = recent(&history, 0).nanos;
+    let minute = 60 * 1_000_000_000;
+    let write = |nanos: u64, text: &str, automatic: bool| {
+        let version = version(&path, text, 1);
+        let version = if automatic { version.automatic() } else { version };
+        history.write(order(&history, nanos), &version).unwrap()
+    };
+    assert!(write(start, "by hand", false));
+    assert!(write(start + 1, "auto 1", true));
+    assert!(write(start + minute, "auto 2", true));
+    assert_eq!(
+        texts(&history, &path),
+        ["auto 2", "by hand"],
+        "only the automatic one goes"
+    );
+    assert!(write(start + 4 * minute, "auto 3", true));
+    assert!(write(start + 6 * minute, "auto 4", true));
+    assert_eq!(
+        texts(&history, &path),
+        ["auto 4", "auto 3", "by hand"],
+        "a row without a break leaves one behind too"
+    );
+    assert!(write(start + 7 * minute, "by hand 2", false));
+    assert!(write(start + 8 * minute, "auto 5", true));
+    assert_eq!(
+        texts(&history, &path),
+        ["auto 5", "by hand 2", "auto 4", "auto 3", "by hand"],
+        "a save by hand ends the row"
+    );
+}
+
+#[test]
+fn a_save_by_hand_keeps_the_text_an_automatic_one_wrote() {
+    let dir = scratch("history-automatic-same");
+    let history = History::new(dir.join("history"));
+    let path = dir.join("a.txt");
+    let automatic = |text: &str| version(&path, text, 1).automatic();
+    assert!(history.write(recent(&history, 1), &automatic("text")).unwrap());
+    assert!(!history.write(recent(&history, 2), &automatic("text")).unwrap());
+    assert!(history.write(recent(&history, 3), &version(&path, "text", 1)).unwrap());
+    assert_eq!(texts(&history, &path), ["text"], "kept once");
+    assert!(!history.write(recent(&history, 4), &automatic("text")).unwrap());
+    assert!(history.write(recent(&history, 5), &automatic("more")).unwrap());
+    assert_eq!(texts(&history, &path), ["more", "text"]);
 }
 
 #[test]

@@ -72,6 +72,8 @@ pub(crate) struct EditorState {
     pub(crate) wrap: UserChoice<bool>,
     /// Whether editors show their whitespace.
     pub(crate) whitespace: UserChoice<bool>,
+    /// When editors save without being asked to.
+    pub(crate) auto_save: UserChoice<ide_document::auto_save::AutoSave>,
     pub(crate) comparisons: Comparisons,
     pub(crate) recovery_copies: RecoveryCopies,
     pub(crate) local_history: Shared,
@@ -150,11 +152,23 @@ impl Reads {
     }
 
     /// Ends the read of `path` in `window`, with what waited for it and whether its tab is to be kept.
-    pub(crate) fn finish(&self, window: WorkspaceId, path: &Path) -> (Vec<Then>, bool) {
+    fn finish(&self, window: WorkspaceId, path: &Path) -> (Vec<Then>, bool) {
         let mut running = self.running.borrow_mut();
         let at = running.iter().position(|r| r.window == window && r.path == path);
         at.map(|at| running.remove(at))
             .map_or((Vec::new(), false), |read| (read.waiting, read.kept))
+    }
+
+    /// Ends the read of `path` as [`Reads::finish`] does, for the workspace `open` finds; where `window` closed
+    /// meanwhile, what waited is let go of, so that it hears that no editor comes.
+    pub(crate) fn finish_in<W>(
+        &self,
+        window: WorkspaceId,
+        path: &Path,
+        open: impl FnOnce(WorkspaceId) -> Option<W>,
+    ) -> Option<(W, Vec<Then>, bool)> {
+        let (waiting, kept) = self.finish(window, path);
+        Some((open(window)?, waiting, kept))
     }
 }
 
@@ -186,6 +200,8 @@ pub(crate) fn keep_if_preview(cx: &State, workspace: WorkspaceId, tab: TabId) {
 
 #[cfg(test)]
 mod tests {
+    use std::rc::Rc;
+
     use super::*;
 
     fn then() -> Then {
@@ -212,6 +228,25 @@ mod tests {
         assert_eq!((waiting.len(), kept), (2, false));
         assert!(!reads.join(one, path, true));
         assert!(reads.finish(one, path).0.is_empty());
+    }
+
+    #[test]
+    fn a_window_that_closed_during_the_read_lets_go_of_what_waited() {
+        let reads = Reads::default();
+        let (closed, open) = (WorkspaceId::new(1), WorkspaceId::new(2));
+        let path = Path::new("/tmp/slow.txt");
+        let held = Rc::new(());
+        for window in [closed, open] {
+            reads.start(window, path.to_path_buf(), false);
+            let held = Rc::clone(&held);
+            assert!(reads.wait(window, path, Box::new(move |_| drop(held))).is_ok());
+        }
+        let is_open = |window| (window == open).then_some(window);
+        assert!(reads.finish_in(closed, path, is_open).is_none());
+        assert_eq!(Rc::strong_count(&held), 2, "only the open window's still waits");
+        assert!(!reads.join(closed, path, true));
+        let ended = reads.finish_in(open, path, is_open);
+        assert!(ended.is_some_and(|(window, waiting, kept)| window == open && waiting.len() == 1 && kept));
     }
 
     #[test]

@@ -11,6 +11,8 @@
 //!
 //! A `process` task is a program and its arguments, its variables filled in. A `shell` task is a line `/bin/sh` runs,
 //! whose variables reach it only as environment variables ([`crate::variables::for_shell`]).
+//!
+//! A task whose `runOptions` say `"runOn": "worktreeCreate"` sets up each worktree the app makes for a thread (E573).
 
 mod line;
 mod vscode;
@@ -19,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-pub use line::{LineError, command_line, git_head, quote};
+pub use line::{LineError, command_line, git_head, in_turn, quote};
 
 /// The name of the file in the data folder and in a project's settings folder.
 pub const FILE: &str = "tasks.json";
@@ -56,6 +58,8 @@ pub struct Task {
     pub cwd: Option<String>,
     /// Variables it sets besides the login shell's.
     pub env: Vec<(String, String)>,
+    /// Whether it runs in each worktree the app makes for a thread (E573).
+    pub sets_up_worktrees: bool,
     pub origin: Origin,
 }
 
@@ -180,6 +184,7 @@ fn task(object: &Map<String, Value>, origin: Origin, kind: Kind) -> Option<Task>
             .collect(),
         _ => Vec::new(),
     };
+    let run_on = object.get("runOptions").and_then(|options| options.get("runOn"));
     Some(Task {
         label,
         kind,
@@ -187,6 +192,7 @@ fn task(object: &Map<String, Value>, origin: Origin, kind: Kind) -> Option<Task>
         args,
         cwd,
         env,
+        sets_up_worktrees: run_on.and_then(Value::as_str) == Some("worktreeCreate"),
         origin,
     })
 }

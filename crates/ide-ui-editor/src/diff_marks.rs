@@ -1,4 +1,5 @@
-//! The marks inside the comparison's lines (E344): the changed words of a line and the other place of a moved block.
+//! The marks inside the lines of a comparison (E344): the changed words of a line and the other place of a moved
+//! block.
 
 use std::ops::Range;
 use std::time::Instant;
@@ -17,21 +18,21 @@ use ide_ui_common::paint;
 /// Where a compared line stands in the tab's text, in UTF-16 units: where its row starts and where its text does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Placed {
-    pub(super) row: usize,
-    pub(super) text: usize,
+    pub(crate) row: usize,
+    pub(crate) text: usize,
 }
 
 /// The marks of a comparison, as UTF-16 ranges of the tab's text.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub(super) struct Marked {
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Marked {
     /// Changed words, and whether their line was added.
-    pub(super) words: Vec<(Range<usize>, bool)>,
+    pub(crate) words: Vec<(Range<usize>, bool)>,
     /// Rows of moved lines with what they say about their other place.
-    pub(super) moved: Vec<(Range<usize>, String)>,
+    pub(crate) moved: Vec<(Range<usize>, String)>,
 }
 
 /// The marks of `hunks`, whose lines `placed` places in order, as far as they come before `deadline`.
-pub(super) fn find(hunks: &[Vec<ComparedLine>], placed: &[Placed], deadline: Instant) -> Marked {
+pub(crate) fn find(hunks: &[Vec<ComparedLine>], placed: &[Placed], deadline: Instant) -> Marked {
     let mut lines: Vec<(Kind, &str)> = Vec::new();
     let mut compared: Vec<Option<(&ComparedLine, Placed)>> = Vec::new();
     let mut next = placed.iter();
@@ -75,7 +76,7 @@ pub(super) fn find(hunks: &[Vec<ComparedLine>], placed: &[Placed], deadline: Ins
 
 /// Puts `marked` on `text`: moved rows on a blue ground with a tooltip, changed words on a stronger ground of their
 /// line's colour.
-pub(super) fn apply(text: &NSMutableAttributedString, marked: &Marked) {
+pub(crate) fn apply(text: &NSMutableAttributedString, marked: &Marked) {
     let set = |key: &NSString, value: &AnyObject, range: &Range<usize>| {
         // SAFETY: Each key is AppKit's attribute key for a value of the type passed with it.
         unsafe { text.addAttribute_value_range(key, value, NSRange::new(range.start, range.len())) };

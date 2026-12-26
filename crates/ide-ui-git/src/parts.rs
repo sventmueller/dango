@@ -59,12 +59,7 @@ impl List {
 
     /// The formatter of the day and time in the user's format.
     pub(crate) fn dates(&self) -> &NSDateFormatter {
-        self.dates.get_or_init(|| {
-            let formatter = NSDateFormatter::new();
-            formatter.setDateStyle(objc2_foundation::NSDateFormatterStyle::LongStyle);
-            formatter.setTimeStyle(objc2_foundation::NSDateFormatterStyle::ShortStyle);
-            formatter
-        })
+        self.dates.get_or_init(dates)
     }
 
     /// Lets go of the rows' objects and cells along with the views.
@@ -81,6 +76,14 @@ impl List {
     pub(crate) fn set_menu_keys(&self, keys: Vec<RowKey>) {
         *self.menu_keys.borrow_mut() = keys;
     }
+}
+
+/// A formatter of the day and time in the user's format.
+pub(crate) fn dates() -> Retained<NSDateFormatter> {
+    let formatter = NSDateFormatter::new();
+    formatter.setDateStyle(objc2_foundation::NSDateFormatterStyle::LongStyle);
+    formatter.setTimeStyle(objc2_foundation::NSDateFormatterStyle::ShortStyle);
+    formatter
 }
 
 /// The commit message and what follows committing it.

@@ -25,6 +25,7 @@
 "Umbenennen …" = "Renommer…";
 "Ungültiges Dateimuster: {}" = "Motif de fichier non valide : {}";
 "Ungültiges Suchmuster: {}" = "Motif de recherche non valide : {}";
+"Verlauf der Datei" = "Historique du fichier";
 "{} Treffer in 1 Datei" = "{} résultats dans 1 fichier";
 "{} Treffer in 1 Datei ersetzen?" = "Remplacer {} résultats dans 1 fichier ?";
 "{} Treffer in 1 Datei ersetzt" = "{} résultats remplacés dans 1 fichier";

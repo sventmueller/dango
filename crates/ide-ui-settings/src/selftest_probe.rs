@@ -15,7 +15,7 @@ pub(crate) fn shown() -> Option<Rc<dyn Shown>> {
 }
 
 /// The Agents tab of the settings window, once it was built.
-fn agents_tab() -> Option<Retained<agents::AgentsSettings>> {
+pub(crate) fn agents_tab() -> Option<Retained<agents::AgentsSettings>> {
     shown().map(|shown| shown.built().controller.ivars().agents.clone())
 }
 

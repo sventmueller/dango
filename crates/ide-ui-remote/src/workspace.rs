@@ -124,6 +124,11 @@ impl Remote {
         ide_remote::registry::path_map(&self.base)?.to_here(path)
     }
 
+    /// The folder or file there that `path` in the copy stands for.
+    pub fn there(&self, path: &Path) -> Option<PathBuf> {
+        ide_remote::registry::path_map(&self.base)?.to_there(path)
+    }
+
     /// Where its connection is.
     pub fn state(&self) -> State {
         self.state.borrow().clone()

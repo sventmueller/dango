@@ -21,6 +21,12 @@ pub(crate) fn read_file(path: &Path, charset: Option<Charset>) -> std::io::Resul
     Document::open_as(path, charset)
 }
 
+/// The read of the file at `path` as opening it does, for a thread that may wait.
+pub fn read_of(path: PathBuf) -> impl FnOnce() -> std::io::Result<Document> + Send + 'static {
+    let charset = crate::host::disk_host().charset(&path);
+    move || read_file(&path, charset)
+}
+
 /// The document a read brought; one that never answered counts as interrupted.
 pub(crate) fn finished(document: Option<std::io::Result<Document>>) -> std::io::Result<Document> {
     document.unwrap_or_else(|| Err(std::io::ErrorKind::Interrupted.into()))

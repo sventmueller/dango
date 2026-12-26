@@ -93,14 +93,8 @@ pub(super) fn menu_item(controller: &WindowController, item: &NSMenuItem) -> boo
             .get(index)
             .is_some_and(|(_, usable)| *usable);
     }
-    if action == Some(sel!(ideMergeAllWindows:)) {
-        return !controller.tabs().apart().is_empty();
-    }
-    if action == Some(sel!(ideNextTab:)) || action == Some(sel!(idePreviousTab:)) {
-        return controller
-            .window()
-            .and_then(|window| window.tabbedWindows())
-            .is_some_and(|tabbed| tabbed.count() > 1);
+    if let Some(answer) = action.and_then(|action| tab_command(controller, action)) {
+        return answer;
     }
     if let Some(answer) = action.and_then(|action| controller.panes().room().allows(action)) {
         return answer;
@@ -109,6 +103,20 @@ pub(super) fn menu_item(controller: &WindowController, item: &NSMenuItem) -> boo
         return answer;
     }
     true
+}
+
+/// Whether the command `action` for the tabs of `controller`'s window can run; none for another command.
+fn tab_command(controller: &WindowController, action: Sel) -> Option<bool> {
+    let answer = match action {
+        a if a == sel!(ideMergeAllWindows:) => !controller.tabs().apart().is_empty(),
+        a if a == sel!(ideReopenClosedTab:) => controller.tabs().has_closed(),
+        a if a == sel!(ideNextTab:) || a == sel!(idePreviousTab:) => controller
+            .window()
+            .and_then(|window| window.tabbedWindows())
+            .is_some_and(|tabbed| tabbed.count() > 1),
+        _ => return None,
+    };
+    Some(answer)
 }
 
 /// Whether language servers may answer for the folder of `controller`'s window. A remote workspace's copy is never

@@ -37,3 +37,9 @@ pub mod predict {
     pub use crate::predict::provider::{chosen, settings_changed};
     pub use crate::predict::selftest_probe::*;
 }
+
+/// Rewriting the selection with a model.
+#[cfg(feature = "rewrite")]
+pub mod rewrite {
+    pub use crate::rewrite::selftest_probe::*;
+}

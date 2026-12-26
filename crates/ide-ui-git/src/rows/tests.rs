@@ -44,7 +44,7 @@ fn menu(keys: &[RowKey]) -> Vec<String> {
 }
 
 #[test]
-fn a_section_offers_its_all_action_and_the_others_offer_none() {
+fn a_section_offers_its_all_action_the_graph_its_branches_and_the_others_offer_none() {
     assert_eq!(
         menu(&[RowKey::Section(Section::Staged)]),
         [format!("{} ideGitUnstageAll:", t("Alle zurücknehmen"))]
@@ -53,12 +53,14 @@ fn a_section_offers_its_all_action_and_the_others_offer_none() {
         menu(&[RowKey::Section(Section::Changes)]),
         [format!("{} ideGitStageAll:", t("Alle vormerken"))]
     );
-    for section in [
-        Section::Conflicts,
-        Section::Stashes,
-        Section::Worktrees,
-        Section::Commits,
-    ] {
+    assert_eq!(
+        menu(&[RowKey::Section(Section::Commits)]),
+        [
+            format!("{} ideGitCurrentBranch:", t("Aktueller Branch")),
+            format!("{} ideGitAllBranches:", t("Alle Branches")),
+        ]
+    );
+    for section in [Section::Conflicts, Section::Stashes, Section::Worktrees] {
         assert!(menu(&[RowKey::Section(section)]).is_empty(), "{section:?}");
     }
 }
@@ -70,6 +72,7 @@ fn one_changed_file_can_be_diffed_staged_and_discarded() {
         [
             format!("{} ideGitDiff:", t("Diff zeigen")),
             format!("{} ideGitOpen:", t("Im Editor öffnen")),
+            format!("{} ideGitFileHistory:", t("Verlauf der Datei")),
             "-".to_string(),
             format!("{} ideGitStage:", t("Vormerken")),
             "-".to_string(),
@@ -85,6 +88,7 @@ fn a_staged_file_is_only_taken_back_and_never_discarded() {
         [
             format!("{} ideGitDiff:", t("Diff zeigen")),
             format!("{} ideGitOpen:", t("Im Editor öffnen")),
+            format!("{} ideGitFileHistory:", t("Verlauf der Datei")),
             "-".to_string(),
             format!("{} ideGitUnstage:", t("Zurücknehmen")),
         ]
@@ -117,6 +121,7 @@ fn conflicts_are_opened_and_marked_resolved() {
         menu(&[file(Section::Conflicts, "clash.rs")]),
         [
             format!("{} ideGitOpen:", t("Im Editor öffnen")),
+            format!("{} ideGitFileHistory:", t("Verlauf der Datei")),
             format!("{} ideGitResolve:", t("Als gelöst markieren")),
         ]
     );
@@ -129,10 +134,29 @@ fn commits_get_the_history_menu_and_rows_that_are_gone_get_none() {
         commit.first(),
         Some(&format!("{} ideGitCopyHash:", t("Commit-ID kopieren")))
     );
-    assert_eq!(
-        commit.last(),
-        Some(&format!("{} ideGitBranchHere:", t("Branch hier anlegen …")))
-    );
+    assert_eq!(commit.last(), Some(&format!("{} ideGitRevert:", t("Revert"))));
     assert!(menu(&[file(Section::Changes, "gone.rs")]).is_empty());
     assert!(menu(&[RowKey::More]).is_empty());
+}
+
+#[test]
+fn a_file_below_a_commit_a_stash_entry_or_a_worktree_offers_its_history_and_an_untracked_one_none() {
+    let hash = ide_git::CommitId::parse(&"a".repeat(40)).unwrap();
+    let history = format!("{} ideGitFileHistory:", t("Verlauf der Datei"));
+    let mut keys = vec![
+        RowKey::CommitFile(hash.clone(), "a.rs".into()),
+        RowKey::StashFile(hash, "a.rs".into()),
+    ];
+    if cfg!(feature = "worktrees") {
+        keys.push(RowKey::WorktreeFile("/tree".into(), "a.rs".into()));
+    }
+    for key in keys {
+        let entries = menu(std::slice::from_ref(&key));
+        assert_eq!(entries.last(), Some(&history), "{key:?}");
+        assert_eq!(entries.iter().filter(|entry| **entry == history).count(), 1);
+    }
+    let mut model = model();
+    model.changes[0].mark = Mark::Untracked;
+    let untracked = menu_entries(&[file(Section::Changes, "draft.rs")], &model);
+    assert!(untracked.iter().all(|(title, _)| *title != t("Verlauf der Datei")));
 }

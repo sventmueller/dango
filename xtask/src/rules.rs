@@ -101,7 +101,7 @@ const STATE_LOOKUPS: usize = 254;
 
 /// How many calls into `std::fs` the app's production code may make, which wait on the disk wherever they run, a
 /// ratchet like `APP_LOOKUPS` (E197).
-const FS_CALLS: usize = 37;
+const FS_CALLS: usize = 34;
 
 /// How many calls of the app's production code may ask the disk about a path on the main thread, such as whether it
 /// exists, a ratchet like `APP_LOOKUPS` (E513). What is left looks into the app's bundle, its data and cache folder and

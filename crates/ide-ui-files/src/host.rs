@@ -82,6 +82,15 @@ pub trait OpenHost {
     fn open_as_preview(&self, workspace: WorkspaceId, path: &Path);
     /// "Im Browser-Tab öffnen": shows the page `path` in a browser tab of `workspace`.
     fn open_in_browser_tab(&self, workspace: WorkspaceId, path: &Path);
+    /// Whether "Verlauf der Datei" can show the commits that changed `path`, as the menu then offers it (E567).
+    fn offers_file_history(&self, workspace: WorkspaceId, path: &Path) -> bool {
+        let _ = (workspace, path);
+        false
+    }
+    /// "Verlauf der Datei": shows the commits that changed `path` in a tab of `workspace`.
+    fn show_file_history(&self, workspace: WorkspaceId, path: &Path) {
+        let _ = (workspace, path);
+    }
     /// A further item of the context menu of `path`, such as "In Splat öffnen".
     fn menu_item(&self, mtm: MainThreadMarker, path: &Path) -> Option<Retained<NSMenuItem>> {
         let _ = (mtm, path);

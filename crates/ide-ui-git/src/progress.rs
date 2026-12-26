@@ -93,6 +93,9 @@ impl Ui {
             Task::Switch => t("Branch wird gewechselt …"),
             Task::Continue => t("Wird fortgesetzt …"),
             Task::Abort => t("Wird abgebrochen …"),
+            Task::Tag => t("Tag wird angelegt …"),
+            Task::CherryPick => t("Cherry-Pick läuft …"),
+            Task::Revert => t("Revert läuft …"),
             Task::Stash => t("Stash läuft …"),
             Task::Worktree => t("Worktree wird angelegt …"),
             #[cfg(feature = "worktrees")]

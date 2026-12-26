@@ -39,4 +39,5 @@ fn scrolled(view: &EditorTextView) {
     crate::minimap::redraw(view);
     crate::sticky::scrolled(view);
     crate::lsp::scrolled(view);
+    crate::rewrite::scrolled(view);
 }

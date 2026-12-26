@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use ide_factory::workflow::rules::copies_along;
+use splat_i18n::tf;
 
 /// Folders a walk for the group does not enter: what they hold is no configuration of the project and can be huge.
 const SKIPPED: &[&str] = &[
@@ -99,16 +100,40 @@ pub(super) fn clone(from: &Path, to: &Path) -> io::Result<()> {
 
 /// Clones the path `listed` of the worktree list `copy` from the working copy `root` into the worktree `into`, what is
 /// there already kept. A folder that holds files with credentials goes file by file without them, unless `copy` names
-/// them on their own, which needs their own confirmation (C50).
+/// them on their own, which needs their own confirmation (C50). A link that leads out of `root` or `into` is refused.
 pub(super) fn copy_listed(root: &Path, into: &Path, listed: &str, copy: &[String]) -> io::Result<()> {
-    let (from, target) = (root.join(listed), into.join(listed));
-    if from.is_dir() && (target.exists() || leaves_out(root, Path::new(listed), listed, copy)?) {
-        return copy_folder(root, into, Path::new(listed), listed, copy);
-    }
-    if target.exists() {
+    let relative = Path::new(listed);
+    let (from, target) = (root.join(relative), into.join(relative));
+    let (folder, there) = (from.is_dir(), is_there(&target));
+    if there && !folder {
         return Ok(());
     }
+    stays_within(root, relative)?;
+    if folder && (there || leaves_out(root, relative, listed, copy)?) {
+        return copy_folder(root, into, relative, listed, copy);
+    }
+    stays_within(into, relative)?;
     clone(&from, &target)
+}
+
+/// Whether something is at `path`, be it a link that leads nowhere.
+fn is_there(path: &Path) -> bool {
+    path.symlink_metadata().is_ok()
+}
+
+/// Refuses the path `relative` where links lead it out of `root`; as long as it is not there, its nearest folder counts.
+fn stays_within(root: &Path, relative: &Path) -> io::Result<()> {
+    let bounds = root.canonicalize()?;
+    let path = root.join(relative);
+    let nearest = path.ancestors().find(|part| is_there(part)).unwrap_or(root);
+    match nearest.canonicalize() {
+        Ok(real) if real.starts_with(&bounds) => Ok(()),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Err(io::Error::other(tf(
+            "„{}“ liegt außerhalb des Repositorys",
+            &[&relative.display().to_string()],
+        ))),
+    }
 }
 
 /// Whether the folder `relative` of `root` holds a file that may not go along with `listed`.
@@ -129,42 +154,38 @@ fn leaves_out(root: &Path, relative: &Path, listed: &str, copy: &[String]) -> io
 }
 
 fn copy_folder(root: &Path, into: &Path, relative: &Path, listed: &str, copy: &[String]) -> io::Result<()> {
+    stays_within(into, relative)?;
     std::fs::create_dir_all(into.join(relative))?;
     for entry in std::fs::read_dir(root.join(relative))? {
         let entry = entry?;
         let path = relative.join(entry.file_name());
         if entry.file_type()?.is_dir() {
             copy_folder(root, into, &path, listed, copy)?;
-        } else if copies_along(copy, listed, &path.to_string_lossy()) && !into.join(&path).exists() {
+        } else if copies_along(copy, listed, &path.to_string_lossy()) && !is_there(&into.join(&path)) {
+            stays_within(root, &path)?;
             clone(&root.join(&path), &into.join(&path))?;
         }
     }
     Ok(())
 }
 
-/// Copies `from` to `to` byte for byte, for a volume that cannot clone.
+/// Copies `from` to `to` byte for byte, for a volume that cannot clone; a link inside a folder stays a link, as in a
+/// clone.
 fn copy(from: &Path, to: &Path) -> io::Result<()> {
-    copy_below(from, to, &mut Vec::new())
-}
-
-/// [`copy`] below the resolved folders `open`; a link back into one of them fails with the system's error for link
-/// loops at once, which the system itself gives only after 32 nested copies.
-fn copy_below(from: &Path, to: &Path, open: &mut Vec<PathBuf>) -> io::Result<()> {
-    if from.is_dir() {
-        let real = from.canonicalize()?;
-        if open.contains(&real) {
-            return Err(io::Error::from_raw_os_error(libc::ELOOP));
-        }
-        open.push(real);
-        std::fs::create_dir_all(to)?;
-        for entry in std::fs::read_dir(from)? {
-            let entry = entry?;
-            copy_below(&entry.path(), &to.join(entry.file_name()), open)?;
-        }
-        open.pop();
-        return Ok(());
+    if !from.is_dir() {
+        return std::fs::copy(from, to).map(|_| ());
     }
-    std::fs::copy(from, to).map(|_| ())
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_symlink() {
+            std::os::unix::fs::symlink(std::fs::read_link(entry.path())?, target)?;
+        } else {
+            copy(&entry.path(), &target)?;
+        }
+    }
+    Ok(())
 }
 
 /// Freezes the files of `patterns` below `root` into `into`, which is made anew; the folder.
@@ -199,6 +220,10 @@ pub(super) fn frozen_rules(frozen: &Path) -> io::Result<ide_git::FrozenRules> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::symlink;
+
+    use ide_core::testing::{Scratch, scratch};
+
     use super::*;
 
     #[test]
@@ -272,6 +297,7 @@ mod tests {
         let copy = |list: &[&str], into: &str| {
             let list: Vec<String> = list.iter().map(|p| p.to_string()).collect();
             let into = base.join(into);
+            std::fs::create_dir(&into).unwrap();
             for listed in &list {
                 copy_listed(&root, &into, listed, &list).unwrap();
             }
@@ -293,19 +319,82 @@ mod tests {
     }
 
     #[test]
-    fn a_byte_for_byte_copy_follows_links_but_stops_at_one_back_into_itself() {
-        let base = std::env::temp_dir().join(format!("leitstand-loop-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+    fn a_byte_for_byte_copy_keeps_links_as_a_clone_does() {
+        let base = scratch("freeze-links");
         let from = base.join("repo/assets");
         std::fs::create_dir_all(from.join("icons")).unwrap();
         std::fs::write(from.join("icons/a.svg"), "a").unwrap();
-        std::os::unix::fs::symlink("icons", from.join("same")).unwrap();
-        copy(&from, &base.join("plain")).unwrap();
-        assert_eq!(files(&base.join("plain")), ["icons/a.svg", "same/a.svg"]);
-        std::os::unix::fs::symlink("..", from.join("icons/up")).unwrap();
-        let looped = copy(&from, &base.join("looped")).unwrap_err();
-        assert_eq!(looped.raw_os_error(), Some(libc::ELOOP));
-        assert!(!base.join("looped/icons/up/icons").exists(), "no copy inside the copy");
-        let _ = std::fs::remove_dir_all(&base);
+        std::fs::write(base.join("outside"), "secret").unwrap();
+        let links = [("icons", "same"), ("..", "icons/up"), ("../../outside", "out")];
+        for (to, link) in links {
+            symlink(to, from.join(link)).unwrap();
+        }
+        let into = base.join("plain");
+        copy(&from, &into).unwrap();
+        assert_eq!(std::fs::read_to_string(into.join("icons/a.svg")).unwrap(), "a");
+        for (to, link) in links {
+            assert_eq!(std::fs::read_link(into.join(link)).unwrap(), Path::new(to));
+        }
+    }
+
+    /// A project, its worktree and a folder outside both, with a file in the last.
+    fn places(name: &str) -> (Scratch, PathBuf, PathBuf, PathBuf) {
+        let base = scratch(name);
+        let (root, tree, outside) = (base.join("repo"), base.join("tree"), base.join("outside"));
+        for folder in [&root, &tree, &outside] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        std::fs::write(outside.join("theirs"), "theirs").unwrap();
+        (base, root, tree, outside)
+    }
+
+    #[test]
+    fn nothing_is_copied_through_a_link_out_of_the_worktree() {
+        let (_base, root, tree, outside) = places("freeze-worktree-link");
+        std::fs::create_dir_all(root.join("config/deep")).unwrap();
+        std::fs::write(root.join("config/local.json"), "{}").unwrap();
+        std::fs::write(root.join("config/deep/more.json"), "{}").unwrap();
+        let copy = |listed: &str| copy_listed(&root, &tree, listed, &[listed.to_string()]);
+        symlink(&outside, tree.join("config")).unwrap();
+        for listed in ["config", "config/local.json", "config/deep"] {
+            assert!(copy(listed).is_err(), "{listed}");
+        }
+        std::fs::remove_file(tree.join("config")).unwrap();
+        std::fs::create_dir(tree.join("config")).unwrap();
+        symlink(&outside, tree.join("config/deep")).unwrap();
+        assert!(copy("config").is_err(), "a folder further down");
+        assert_eq!(files(&outside), ["theirs"]);
+
+        std::fs::remove_file(tree.join("config/deep")).unwrap();
+        std::fs::create_dir(tree.join("real")).unwrap();
+        symlink("../real", tree.join("config/deep")).unwrap();
+        copy("config").unwrap();
+        assert!(
+            tree.join("real/more.json").exists(),
+            "a link within the worktree is followed"
+        );
+    }
+
+    #[test]
+    fn nothing_is_copied_through_a_link_out_of_the_project() {
+        let (_base, root, tree, outside) = places("freeze-project-link");
+        std::fs::create_dir(root.join("config")).unwrap();
+        symlink(&outside, root.join("shared")).unwrap();
+        symlink(outside.join("theirs"), root.join("config/theirs")).unwrap();
+        std::fs::write(root.join("config/.env"), "KEY=1").unwrap();
+        for listed in ["shared", "shared/theirs", "config/theirs", "config"] {
+            let refused = copy_listed(&root, &tree, listed, &[listed.to_string()]);
+            assert!(refused.is_err(), "{listed}");
+        }
+        assert!(files(&tree).is_empty());
+    }
+
+    #[test]
+    fn a_link_the_worktree_already_has_in_place_of_a_listed_file_stays() {
+        let (_base, root, tree, outside) = places("freeze-kept-link");
+        std::fs::write(root.join("local.json"), "{}").unwrap();
+        symlink(outside.join("gone"), tree.join("local.json")).unwrap();
+        copy_listed(&root, &tree, "local.json", &["local.json".to_string()]).unwrap();
+        assert!(!outside.join("gone").exists());
     }
 }

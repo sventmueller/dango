@@ -560,6 +560,8 @@ struct Served {
 /// One git command: its arguments, folder, extra environment, input, limits and listeners.
 pub(crate) struct Call<'a> {
     pub(crate) args: Vec<OsString>,
+    /// Those of `args` that are text of the user, which stays as it is on a server even where it reads like a path.
+    pub(crate) texts: Vec<OsString>,
     pub(crate) dir: &'a Path,
     pub(crate) env: Vec<(OsString, OsString)>,
     pub(crate) input: Option<Vec<u8>>,
@@ -582,6 +584,7 @@ impl<'a> Call<'a> {
     {
         Call {
             args: args.into_iter().map(|a| a.as_ref().to_os_string()).collect(),
+            texts: Vec::new(),
             dir,
             env: Vec::new(),
             input: None,
@@ -607,6 +610,13 @@ impl<'a> Call<'a> {
         S: AsRef<OsStr>,
     {
         self.args.extend(args.into_iter().map(|a| a.as_ref().to_os_string()));
+        self
+    }
+
+    /// Adds the option `name` with `text` of the user.
+    pub(crate) fn text(mut self, name: &str, text: &str) -> Call<'a> {
+        self.args.extend([name.into(), text.into()]);
+        self.texts.push(text.into());
         self
     }
 

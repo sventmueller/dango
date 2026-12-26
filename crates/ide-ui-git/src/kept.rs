@@ -1,12 +1,13 @@
 //! Which rows of the Git list show the same as when their cells were built, so the list hands those cells back
 //! instead of building them again.
 
-use super::model::{RowKey, State};
+use super::model::{RowKey, Section, State};
 
 /// What the row of `key` shows, at the interface size; tooltips that are written when they come up are left out.
 pub(crate) fn look(state: &State, key: &RowKey) -> Option<(u64, String)> {
     let model = &state.model;
     let shown = match key {
+        RowKey::Section(Section::Commits) => format!("{} {:?}", model.len(Section::Commits), state.scope),
         RowKey::Section(section) => model.len(*section).to_string(),
         RowKey::File(section, path) => format!("{:?}", model.file(*section, path)?),
         RowKey::Commit(hash) => {
@@ -14,8 +15,11 @@ pub(crate) fn look(state: &State, key: &RowKey) -> Option<(u64, String)> {
             let age = super::text::ago(super::history::now() - commit.author_time);
             let remotes = super::history::remotes_at(state, commit);
             format!(
-                "{:?} {:?} {:?} {remotes:?} {graph:?} {age}",
-                commit.subject, commit.author_name, commit.refs
+                "{:?} {:?} {:?} {remotes:?} {graph:?} {age} {}",
+                commit.subject,
+                commit.author_name,
+                commit.refs,
+                model.in_head(hash)
             )
         }
         RowKey::CommitFile(hash, path) => {

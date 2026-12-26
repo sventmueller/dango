@@ -1,9 +1,8 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use ide_core::lane::READS;
 use ide_core::settings::{State, remembered};
 use ide_process::Supervisor;
 use objc2::rc::Retained;
@@ -21,11 +20,10 @@ use crate::editor::Answer;
 use crate::feedback::Page;
 use crate::util::{guarded, item, main_soon, ns, set_target};
 use crate::window::{self, AppContext, ContextHolder, WindowController};
-use ide_ui_common::disk;
 use objc2::DefinedClass;
 use splat_i18n::t;
 
-pub(crate) use crate::window::{open_project, open_project_from};
+pub(crate) use crate::window::open_project;
 #[cfg(feature = "selftest")]
 pub(crate) use ide_ui_common::panel::display_path;
 
@@ -90,7 +88,8 @@ define_class!(
                 open_initial_windows(&cx, mtm);
                 cx.early_opens().launched.set(true);
                 let early = std::mem::take(&mut *cx.early_opens().paths.borrow_mut());
-                open_paths(&cx, mtm, early);
+                crate::handed::open_paths(&cx, mtm, early);
+                crate::command_line::launched();
                 crate::companion::launched(mtm);
                 crate::server_link::launched(&cx);
                 crate::servers::launched(&cx);
@@ -150,6 +149,7 @@ define_class!(
                 // A Dock click or `open` right after ⌘Q reaches the instance that still writes, which would show a
                 // window only to take it away with it.
                 if cx.session().is_quitting() {
+                    ide_window_model::calls::request::refuse(paths, crate::command_line::calls_folder());
                     return;
                 }
                 // macOS hands over what a launch opens before the launch is done; the session comes back first.
@@ -157,7 +157,7 @@ define_class!(
                     cx.early_opens().paths.borrow_mut().extend(paths);
                     return;
                 }
-                open_paths(&cx, self.mtm(), paths);
+                crate::handed::open_paths(&cx, self.mtm(), paths);
             });
         }
 
@@ -491,6 +491,7 @@ impl Quit {
     /// Writes down what the next launch puts back and asks everything that runs to end.
     fn begin(cx: &Rc<AppContext>) -> Quit {
         remember_open_projects(cx);
+        cx.calls().quit();
         let copies = crate::editor::quit();
         // Running orders pause with "app ended" before the supervisor ends their builders and gates (E167).
         let orders = cx.leitstand().quit(&**cx);
@@ -571,13 +572,6 @@ impl Slow {
     }
 }
 
-/// Puts `folder` first in the recent folders.
-fn note_recent(folder: &Path) {
-    if let Err(error) = State::load_user().note_recent(folder) {
-        ide_core::diag::report("noting a recent folder", error);
-    }
-}
-
 fn remember_open_projects(cx: &AppContext) {
     let open: Vec<PathBuf> = window::open_projects(cx);
     if let Err(error) = State::load_user().set(&remembered::OPEN_PROJECTS, &open) {
@@ -587,92 +581,6 @@ fn remember_open_projects(cx: &AppContext) {
     crate::session::quitting(cx);
     // Hands the changes the agent panel holds back to the disk lane, which the quit's thread waits for.
     ide_ui_agent::agent_panel::wait_for_writes(Duration::ZERO);
-}
-
-/// What the app was handed to open, as the disk knows it.
-enum Handed {
-    /// A file, and the folder its window opens unless one shows it: its repository's or, outside one, its own.
-    File { file: PathBuf, folder: PathBuf },
-    /// A folder, or nothing that is there.
-    Folder(PathBuf),
-}
-
-impl Handed {
-    fn of(path: PathBuf) -> Handed {
-        ide_core::main_guard::blocking("looking at what the app was handed");
-        if !path.is_file() {
-            return Handed::Folder(path);
-        }
-        let file = path.canonicalize().unwrap_or(path);
-        let home = ide_core::paths::home();
-        let folder = splat_git::find(&file)
-            .map(|repository| repository.work_tree().to_path_buf())
-            .filter(|root| *root != home)
-            .or_else(|| file.parent().map(std::path::Path::to_path_buf))
-            .unwrap_or(home);
-        Handed::File { file, folder }
-    }
-}
-
-/// Opens `paths` handed to the app: a file where its folder shows or in a window of its own, the first folder in place
-/// of the one in front and the others in windows of their own.
-fn open_paths(cx: &Rc<AppContext>, mtm: MainThreadMarker, paths: Vec<PathBuf>) {
-    if paths.is_empty() {
-        return;
-    }
-    let (back, front) = (cx.back(), window::frontmost(mtm).map(|front| front.id().get()));
-    let look = move || paths.into_iter().map(Handed::of).collect();
-    disk::asked(
-        &READS,
-        "opening what the app was handed",
-        look,
-        move |handed: Vec<Handed>| {
-            back.with(|cx| {
-                let Some(mtm) = MainThreadMarker::new() else { return };
-                let mut target = front.and_then(|id| cx.windows().get(id));
-                for handed in handed {
-                    match handed {
-                        Handed::File { file, folder } => open_file_from(cx, mtm, file, folder),
-                        Handed::Folder(path) => open_project_from(cx, path, target.take()),
-                    }
-                }
-            });
-        },
-    );
-}
-
-/// Opens the file `file` handed to the app, as by Finder or `open`: in the window whose folder holds it, else in a new
-/// window of `folder`.
-fn open_file_from(cx: &Rc<AppContext>, mtm: MainThreadMarker, file: PathBuf, folder: PathBuf) {
-    let shown = cx.windows().find(|w| {
-        let shown = w.folder().project_root().or_else(|| w.folder().project());
-        shown.is_some_and(|root| file.starts_with(root))
-    });
-    if let Some(controller) = shown {
-        controller
-            .folder()
-            .when_ready(move |controller| show_file(controller, &file));
-        return;
-    }
-    note_recent(&folder);
-    let listed = folder.clone();
-    crate::server_workspaces::ensure(cx, &listed, move |cx| {
-        WindowController::open(cx, mtm, Some(folder))
-            .folder()
-            .when_ready(move |controller| show_file(controller, &file));
-    });
-}
-
-/// Opens `file` in `controller` and gives it the keyboard.
-fn show_file(controller: &WindowController, file: &std::path::Path) {
-    controller.tabs().open_file(file);
-    controller.bring_to_front();
-    // A file opened at launch may be a restored tab whose editor comes later; typing goes to it once it is there.
-    crate::editor::with_opened(controller, file, |view| {
-        if let Some(window) = view.window() {
-            window.makeFirstResponder(Some(view));
-        }
-    });
 }
 
 /// Lets the user pick a folder in an open panel and opens it.

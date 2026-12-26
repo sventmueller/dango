@@ -333,6 +333,7 @@ impl FileTreeSource {
                 NSWorkspace::sharedWorkspace().activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&urls));
             }
             Effect::Copy(text) => copy_text(&text),
+            Effect::ShowHistory(path) => host.show_file_history(workspace, &path),
             Effect::MoveToTrash(paths) => {
                 for path in paths {
                     let moved =

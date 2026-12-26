@@ -25,6 +25,7 @@
 "Umbenennen …" = "Μετονομασία…";
 "Ungültiges Dateimuster: {}" = "Μη έγκυρο μοτίβο αρχείων: {}";
 "Ungültiges Suchmuster: {}" = "Μη έγκυρο μοτίβο αναζήτησης: {}";
+"Verlauf der Datei" = "Ιστορικό αρχείου";
 "{} Treffer in 1 Datei" = "{} αποτελέσματα σε 1 αρχείο";
 "{} Treffer in 1 Datei ersetzen?" = "Αντικατάσταση {} αποτελεσμάτων σε 1 αρχείο;";
 "{} Treffer in 1 Datei ersetzt" = "Αντικαταστάθηκαν {} αποτελέσματα σε 1 αρχείο";

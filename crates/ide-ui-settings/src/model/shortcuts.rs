@@ -78,12 +78,13 @@ fn without_dots(title: &'static str) -> &'static str {
     title.trim_end_matches(['…', '.']).trim_end()
 }
 
-fn file() -> [Entry; 10] {
+fn file() -> [Entry; 11] {
     [
         ("file.new", t("Neue Datei")),
         ("window.new", t("Neues Fenster")),
         ("tab.new", t("Neuer Tab …")),
         ("terminal.new", t("Neues Terminal")),
+        ("tab.reopen", t("Geschlossenen Tab wieder öffnen")),
         ("project.open", t("Ordner öffnen …")),
         ("project.quickOpen", t("Schnell öffnen …")),
         ("file.save", t("Sichern")),
@@ -164,13 +165,14 @@ fn go() -> [Entry; 9] {
     ]
 }
 
-fn code() -> [Entry; 14] {
+fn code() -> [Entry; 24] {
     [
         ("code.complete", t("Vervollständigen")),
         ("code.hover", t("Info zum Symbol")),
         ("code.quickFix", t("Schnellkorrektur …")),
         ("code.rename", t("Umbenennen …")),
         ("code.format", t("Dokument formatieren")),
+        ("edit.rewrite", t("Mit AI umschreiben …")),
         ("edit.fold", t("Bereich einklappen")),
         ("edit.unfold", t("Bereich ausklappen")),
         ("edit.foldAll", t("Alle einklappen")),
@@ -180,6 +182,15 @@ fn code() -> [Entry; 14] {
         ("edit.addCaretAbove", t("Cursor darüber hinzufügen")),
         ("edit.addCaretBelow", t("Cursor darunter hinzufügen")),
         ("edit.addNextOccurrence", t("Nächstes Vorkommen hinzufügen")),
+        ("edit.selectAllOccurrences", t("Alle Vorkommen auswählen")),
+        ("edit.moveLinesUp", t("Zeilen nach oben verschieben")),
+        ("edit.moveLinesDown", t("Zeilen nach unten verschieben")),
+        ("edit.duplicateLines", t("Zeilen duplizieren")),
+        ("edit.deleteLines", t("Zeilen löschen")),
+        ("edit.joinLines", t("Zeilen verbinden")),
+        ("edit.sortLines", t("Zeilen aufsteigend sortieren")),
+        ("edit.sortLinesDescending", t("Zeilen absteigend sortieren")),
+        ("edit.removeRepeatedLines", t("Doppelte Zeilen entfernen")),
     ]
 }
 

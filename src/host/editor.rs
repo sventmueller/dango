@@ -10,7 +10,7 @@ use ide_document::Change;
 use ide_document::recovery::Recovery;
 use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::workbench::window_of;
-use ide_ui_common::workspace_host::WorkspaceId;
+use ide_ui_common::workspace_host::{Workspace, WorkspaceId};
 use ide_ui_debug::model::breakpoints::Look;
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
@@ -19,6 +19,7 @@ use objc2_app_kit::{NSMenu, NSMenuItem, NSView, NSWindow};
 use objc2_foundation::NSRect;
 use splat_i18n::tf;
 
+use ide_ui_editor::keys::AutoSave;
 use ide_ui_editor::{
     EditorTextView, LineMarks, NoCopies, Settings, State, Style, TestMark, Then, Tools, display_name, find_editor_in,
     with_opened,
@@ -41,6 +42,7 @@ pub(crate) fn settings_changed(cx: &AppContext, names: &[String]) {
         crate::preview::font_size_changed(cx, Stored::load_user().get(&keys::FONT_SIZE));
         ide_ui_git::diff_font_size_changed();
     }
+    ide_ui_git::settings_changed(names);
 }
 
 /// The encoding the user chose for each file by its path (E346); a file without an entry opens as UTF-8 or UTF-16.
@@ -123,6 +125,10 @@ impl ide_ui_editor::SettingsHost for EditorHost {
 
     fn bracket_colors(&self) -> bool {
         Stored::load_user().get(&ide_ui_editor::keys::BRACKET_COLORS)
+    }
+
+    fn auto_save(&self) -> AutoSave {
+        Stored::load_user().get(&ide_ui_editor::keys::AUTO_SAVE)
     }
 }
 
@@ -210,6 +216,17 @@ impl ide_ui_editor::EventsHost for EditorHost {
         if let Some(controller) = self.window(workspace) {
             self.0
                 .with(|cx| ide_ui_git::stage_resolved(cx.git(), &*controller, path, content));
+        }
+    }
+
+    fn offers_file_history(&self, workspace: WorkspaceId, path: &Path) -> bool {
+        let git = self.0.with(|cx| cx.git().clone());
+        git.is_some_and(|git| ide_ui_git::offers_file_history(&git, &Workspace::new(workspace), path))
+    }
+
+    fn show_file_history(&self, workspace: WorkspaceId, path: &Path) {
+        if let Some(git) = self.0.with(|cx| cx.git().clone()) {
+            ide_ui_git::show_file_history(&git, &Workspace::new(workspace), path);
         }
     }
 

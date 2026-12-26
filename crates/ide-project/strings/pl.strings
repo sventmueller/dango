@@ -25,6 +25,7 @@
 "Umbenennen …" = "Zmień nazwę…";
 "Ungültiges Dateimuster: {}" = "Nieprawidłowy wzorzec plików: {}";
 "Ungültiges Suchmuster: {}" = "Nieprawidłowy wzorzec wyszukiwania: {}";
+"Verlauf der Datei" = "Historia pliku";
 "{} Treffer in 1 Datei" = "Wyniki w 1 pliku: {}";
 "{} Treffer in 1 Datei ersetzen?" = "Zastąpić wyniki ({}) w 1 pliku?";
 "{} Treffer in 1 Datei ersetzt" = "Zastąpione wyniki: {} (w 1 pliku)";

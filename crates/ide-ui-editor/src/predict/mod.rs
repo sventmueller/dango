@@ -15,6 +15,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ide_core::explain::Explained;
 use ide_predict::{Error, Indent, Provider, Request};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
@@ -25,6 +26,7 @@ use splat_i18n::{t, tf};
 
 use super::EditorTextView;
 use crate::followers::Turn;
+use crate::prediction::links::{Barred, may_go};
 use crate::prediction::model::{Kind, Proposal};
 use crate::prediction::{Blocked, question};
 use crate::util::{OnDrop, main_soon, ns};
@@ -47,7 +49,8 @@ const STATUS: isize = 5;
 
 /// Where edit prediction stands for an editor.
 enum Gate {
-    Ready(Arc<dyn Provider>),
+    /// The provider, and the project's folder.
+    Ready(Arc<dyn Provider>, PathBuf),
     Blocked(Blocked, PathBuf),
     /// The file never takes part, for the reason given.
     NotHere(&'static str),
@@ -56,7 +59,7 @@ enum Gate {
 }
 
 /// The language id of `view`'s file, as language servers know it, and its name for the user.
-fn language(view: &EditorTextView) -> (String, String) {
+pub(crate) fn language(view: &EditorTextView) -> (String, String) {
     let document = view.document();
     if let Some((language, id)) = document.path().and_then(|path| ide_lsp::Language::detect(path, &[])) {
         return (id, language.name().to_string());
@@ -81,15 +84,20 @@ fn gate(cx: &State, view: &EditorTextView) -> Gate {
     };
     let chosen = cx.predictions().chosen();
     if model::excluded(&path, &chosen.exclude) {
-        return Gate::NotHere(t("Vorschläge aus: Datei auf der Ausschlussliste"));
+        return Gate::NotHere(on_the_list());
     }
     if chosen.off_for.contains(&language(view).0) {
         return Gate::LanguageOff;
     }
     match provider::provider(cx, &root) {
-        Ok(provider) => Gate::Ready(provider),
+        Ok(provider) => Gate::Ready(provider, root),
         Err(blocked) => Gate::Blocked(blocked, root),
     }
+}
+
+/// Why a file on the exclusion list gets no proposals.
+fn on_the_list() -> &'static str {
+    t("Vorschläge aus: Datei auf der Ausschlussliste")
 }
 
 /// Whether a provider is chosen at all, cheap enough for every keystroke.
@@ -222,8 +230,8 @@ fn request_in(cx: &State, view: &EditorTextView) {
     if !super::multi::extra(view).is_empty() || view.ivars().predict.borrow().shown.is_some() {
         return;
     }
-    let provider = match gate(cx, view) {
-        Gate::Ready(provider) => provider,
+    let (provider, root) = match gate(cx, view) {
+        Gate::Ready(provider, root) => (provider, root),
         Gate::Blocked(Blocked::Consent, _) => {
             ask_from_editor(cx, view);
             return refresh_status(cx, view);
@@ -251,6 +259,7 @@ fn request_in(cx: &State, view: &EditorTextView) {
         (request, document.text().clone())
     };
     let predictions = cx.predictions();
+    let exclude = predictions.chosen().exclude.clone();
     let id = predictions.next_question();
     let asked = question::Asked {
         path: request.path.clone(),
@@ -273,6 +282,10 @@ fn request_in(cx: &State, view: &EditorTextView) {
         order: id,
     };
     let checking = crate::util::spawn("prediction-request", move || {
+        if let Err(why) = may_go(&request.path, &root, &exclude) {
+            drop(reply);
+            return main_soon(move || held_back(serial, HeldBack::Barred(why)));
+        }
         let request = Request {
             text: snapshot.to_string(),
             ..request
@@ -282,7 +295,7 @@ fn request_in(cx: &State, view: &EditorTextView) {
             return provider.predict(request, cancel, reply);
         };
         if let Some(verdict) = guard::send(request, &check, &*provider, cancel, reply) {
-            main_soon(move || checked(serial, revision, &verdict, unchecked));
+            main_soon(move || held_back(serial, HeldBack::Checked(revision, verdict, unchecked)));
         }
     });
     if let Err(error) = checking {
@@ -290,16 +303,42 @@ fn request_in(cx: &State, view: &EditorTextView) {
     }
 }
 
-/// The secrets check of a request of the editor `serial` said `verdict`: a missing gitleaks holds requests back or, once
-/// the user chose to send `unchecked`, shows in the status bar, as a failed check does; a finding pauses the file there.
-/// A check of an earlier `revision` than the document's adds no warning.
-fn checked(serial: ide_ui_common::text_view::EditorSerial, revision: u64, verdict: &guard::Verdict, unchecked: bool) {
+/// What a look at a request said before it went out.
+enum HeldBack {
+    /// Its file stays on the Mac.
+    Barred(Barred),
+    /// The secrets check of the request at this revision gave a verdict; whether the user chose to send unchecked.
+    Checked(u64, guard::Verdict, bool),
+}
+
+/// The status bar of the editor `serial` says what held its request back.
+fn held_back(serial: ide_ui_common::text_view::EditorSerial, why: HeldBack) {
     let cx = crate::host::state();
     let Some(view) = super::find_editor_in(&cx, serial) else {
         return;
     };
+    match why {
+        HeldBack::Barred(why) => view.ivars().predict.borrow_mut().barred = Some(barred(why)),
+        HeldBack::Checked(revision, verdict, unchecked) => checked(&cx, &view, revision, &verdict, unchecked),
+    }
+    refresh_status(&cx, &view);
+}
+
+/// Why no text of a file goes to a provider, for the status bar.
+fn barred(why: Barred) -> String {
+    match why {
+        Barred::Outside => t("Der Pfad liegt außerhalb des Projekts.").to_string(),
+        Barred::Excluded => on_the_list().to_string(),
+        Barred::Unknown(Explained(why)) => why,
+    }
+}
+
+/// The secrets check of a request of `view` said `verdict`: a missing gitleaks holds requests back or, once
+/// the user chose to send `unchecked`, shows in the status bar, as a failed check does; a finding pauses the file there.
+/// A check of an earlier `revision` than the document's adds no warning.
+fn checked(cx: &State, view: &EditorTextView, revision: u64, verdict: &guard::Verdict, unchecked: bool) {
     if view.document().revision().get() != revision {
-        return refresh_status(&cx, &view);
+        return;
     }
     let warning = match verdict {
         guard::Verdict::NotInstalled if unchecked && !cx.predictions().told_missing.replace(true) => Some(tf(
@@ -312,7 +351,6 @@ fn checked(serial: ide_ui_common::text_view::EditorSerial, revision: u64, verdic
     if warning.is_some() {
         view.ivars().predict.borrow_mut().warning = warning;
     }
-    refresh_status(&cx, &view);
 }
 
 /// The answer to question `id` of the editor `serial` came, prepared on the text it was asked about: it shows only while
@@ -333,6 +371,7 @@ fn arrived(
             return;
         };
         state.note = None;
+        state.barred = None;
         asked
     };
     match prepared {
@@ -625,15 +664,16 @@ fn status(cx: &State, view: &EditorTextView) -> (String, String, bool) {
     } else {
         provider::name(predictions.chosen().choice)
     };
-    let (note, warning) = {
+    let (note, warning, barred) = {
         let state = view.ivars().predict.borrow();
-        (state.note.clone(), state.warning.clone())
+        (state.note.clone(), state.warning.clone(), state.barred.clone())
     };
     let (reach, scans) = (predictions.reach(), predictions.scans());
     let paused = reach != guard::Reach::Here && view.document().path().is_some_and(|p| scans.paused(p));
     let held = reach == (guard::Reach::Outside { unchecked: false }) && scans.missing();
     view.ivars().predict.borrow_mut().held = held.then_some(provider);
     match gate(cx, view) {
+        Gate::Ready(..) if let Some(why) = barred => (why.clone(), why, false),
         Gate::Ready(..) if paused => {
             let why = t("Vorschläge pausiert: Die Datei enthält ein Secret");
             (why.to_string(), why.to_string(), false)

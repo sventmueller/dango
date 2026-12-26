@@ -94,11 +94,10 @@ fn read_later(window: WorkspaceId, path: PathBuf, font_size: f64, tries: u32) {
 }
 
 fn open_late(window: WorkspaceId, path: &Path, document: std::io::Result<Document>, font_size: f64) {
-    let Some(workspace) = Workspace::open(window) else {
+    let cx = crate::host::state();
+    let Some((workspace, waiting, kept)) = cx.editor().reads.finish_in(window, path, Workspace::open) else {
         return;
     };
-    let cx = crate::host::state();
-    let (waiting, kept) = cx.editor().reads.finish(window, path);
     if !workspace.select_tab(&path.to_string_lossy()) {
         opened(&workspace, path, document, font_size, !kept);
     }
@@ -299,6 +298,7 @@ pub(super) fn new_view(
 
 pub(super) fn finish_editor(view: &EditorTextView, id: TabId) {
     view.ivars().tab.set(Some(id));
+    crate::auto_save::watch(view);
     register(view);
 }
 
@@ -444,6 +444,7 @@ pub(crate) fn set_font_size(view: &EditorTextView, font_size: f64) {
     crate::blame_column::fit(view);
     crate::ruler::fit(view, false);
     crate::columns::redraw_gutter(view);
+    crate::rewrite::font_changed(view);
 }
 
 /// Has `view` show text that is not in its file.

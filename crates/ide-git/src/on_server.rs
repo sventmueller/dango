@@ -95,7 +95,7 @@ impl Where {
 }
 
 /// git subcommands that change nothing in the working tree, after which the copy has nothing to follow.
-const READING: [&str; 27] = [
+const READING: [&str; 28] = [
     "help",
     "status",
     "log",
@@ -117,6 +117,7 @@ const READING: [&str; 27] = [
     "describe",
     "name-rev",
     "check-ignore",
+    "check-ref-format",
     "show-ref",
     "count-objects",
     "var",
@@ -226,5 +227,19 @@ mod tests {
         assert!(may_change(&args(&["stash", "push"])));
         assert!(may_change(&args(&["-c", "x=y", "checkout", "main"])));
         assert!(may_change(&args(&["apply", "--cached"])), "a hook may run with it");
+        assert!(!may_change(&args(&[
+            "-c",
+            "log.showSignature=false",
+            "log",
+            "--follow",
+            "-c",
+            "HEAD",
+            "--",
+            ":(literal)a.rs"
+        ])));
+        assert!(!may_change(&args(&["tag", "--annotate", "--file=-", "v1", "abc"])));
+        assert!(!may_change(&args(&["check-ref-format", "refs/tags/v1"])));
+        assert!(may_change(&args(&["cherry-pick", "abc"])));
+        assert!(may_change(&args(&["revert", "--no-edit", "abc"])));
     }
 }

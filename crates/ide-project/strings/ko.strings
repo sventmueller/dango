@@ -25,6 +25,7 @@
 "Umbenennen …" = "이름 변경…";
 "Ungültiges Dateimuster: {}" = "유효하지 않은 파일 패턴: {}";
 "Ungültiges Suchmuster: {}" = "유효하지 않은 검색 패턴: {}";
+"Verlauf der Datei" = "파일 기록";
 "{} Treffer in 1 Datei" = "파일 1개에서 결과 {}개";
 "{} Treffer in 1 Datei ersetzen?" = "파일 1개에서 결과 {}개를 대치하겠습니까?";
 "{} Treffer in 1 Datei ersetzt" = "파일 1개에서 결과 {}개를 대치함";

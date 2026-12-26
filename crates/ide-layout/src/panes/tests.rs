@@ -402,6 +402,148 @@ fn a_document_beside_one_the_tree_does_not_hold_goes_into_the_active_pane() {
 }
 
 #[test]
+fn a_document_taken_out_goes_back_where_it_was() {
+    let mut tree = with(&["a", "b", "c"]);
+    let place = tree.place_of("b").unwrap();
+    tree.take("b");
+    tree.insert("b", place);
+    assert_eq!(shape(&tree), "[a, b*, c]!");
+    assert_eq!(tree.place_of("d"), None);
+    for (closing, whole) in [("a", "H([a]! [b] V([c] [d]))"), ("b", "H([a]! [b] V([c] [d]))")] {
+        let mut tree = with(&["a"]);
+        tree.insert("b", beside("a", Side::Right));
+        tree.insert("c", beside("b", Side::Right));
+        tree.insert("d", beside("c", Side::Below));
+        assert_eq!(shape(&tree), whole);
+        let place = tree.place_of(closing).unwrap();
+        tree.take(closing);
+        tree.insert(closing, place);
+        tree.mark_focused("a");
+        assert_eq!(shape(&tree), whole, "{closing} closed");
+    }
+}
+
+#[test]
+fn a_document_alone_in_the_first_pane_comes_back_before_the_next() {
+    for (side, whole) in [(Side::Right, "H([a]! [b])"), (Side::Below, "V([a]! [b])")] {
+        let mut tree = with(&["a"]);
+        tree.insert("b", beside("a", side));
+        let place = tree.place_of("a").unwrap();
+        assert_eq!(place, Place::Ahead { anchor: "b", side });
+        tree.take("a");
+        tree.insert("a", place);
+        tree.mark_focused("a");
+        assert_eq!(shape(&tree), whole);
+        assert_eq!(root_shares(&tree), [0.5, 0.5]);
+    }
+}
+
+#[test]
+fn a_preview_has_no_place_to_go_back_to_and_names_none() {
+    let mut tree = with(&["a"]);
+    tree.insert(
+        "p",
+        Place::Beside {
+            anchor: "a",
+            side: Side::Right,
+            companion: true,
+        },
+    );
+    assert_eq!(tree.place_of("p"), None);
+    assert_eq!(tree.place_of("a"), Some(Place::Into(pane(1), Some(0))));
+}
+
+/// A tree of these panes with `a` active, made by splitting: each document beside another at a side.
+fn split_as(first: &'static str, rest: &[(&'static str, &'static str, Side)]) -> Tree {
+    let mut tree = with(&[first]);
+    for (document, anchor, side) in rest {
+        tree.insert(document, beside(anchor, *side));
+    }
+    tree
+}
+
+/// Takes `document` out of `tree`, lets `meanwhile` change the tree and brings the document back.
+fn there_and_back(tree: &mut Tree, document: &'static str, meanwhile: impl FnOnce(&mut Tree)) -> String {
+    let (place, neighbours) = (tree.place_of(document).unwrap(), tree.neighbours_of(document));
+    tree.take(document);
+    meanwhile(tree);
+    let place = tree.widened(place, &neighbours);
+    tree.insert(document, place);
+    tree.mark_focused("a");
+    shape(tree)
+}
+
+#[test]
+fn a_document_beside_a_split_comes_back_beside_all_of_it() {
+    use Side::{Below, Right};
+    let cases = [
+        (
+            split_as("a", &[("b", "a", Right), ("c", "b", Below)]),
+            "H([a]! V([b] [c]))",
+        ),
+        (
+            split_as("a", &[("b", "a", Below), ("c", "b", Right)]),
+            "V([a]! H([b] [c]))",
+        ),
+        (
+            split_as("x", &[("a", "x", Right), ("b", "a", Below), ("c", "b", Right)]),
+            "H([x] V([a]! H([b] [c])))",
+        ),
+        (
+            split_as("b", &[("d", "b", Right), ("c", "b", Below), ("a", "d", Right)]),
+            "H(V([b] [c]) [d] [a]!)",
+        ),
+    ];
+    for (mut tree, whole) in cases {
+        for document in ["a", "b", "c", "d", "x"] {
+            if tree.pane_of(document).is_some() {
+                assert_eq!(there_and_back(&mut tree, document, |_| {}), whole, "{document} closed");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_document_beside_a_split_that_changed_since_comes_back_beside_the_nearest_pane() {
+    let split = || split_as("a", &[("b", "a", Side::Right), ("c", "b", Side::Below)]);
+    let changed = |meanwhile: fn(&mut Tree)| there_and_back(&mut split(), "a", meanwhile);
+    let between = changed(|tree| {
+        tree.insert("d", beside("b", Side::Below));
+    });
+    assert_eq!(between, "V(H([a]! [b]) [d] [c])");
+    let below = changed(|tree| {
+        tree.insert("d", beside("c", Side::Below));
+    });
+    assert_eq!(below, "V(H([a]! V([b] [c])) [d])", "the part is still whole");
+    let fewer = changed(|tree| {
+        tree.take("c");
+    });
+    assert_eq!(fewer, "H([a]! [b])");
+}
+
+#[test]
+fn a_document_beside_one_with_its_preview_comes_back_beside_both() {
+    let mut tree = split_as("a", &[("b", "a", Side::Below)]);
+    tree.insert(
+        "p",
+        Place::Beside {
+            anchor: "b",
+            side: Side::Right,
+            companion: true,
+        },
+    );
+    assert_eq!(there_and_back(&mut tree, "a", |_| {}), "V([a]! H([b] [p]))");
+}
+
+fn beside(anchor: &'static str, side: Side) -> Place<&'static str> {
+    Place::Beside {
+        anchor,
+        side,
+        companion: false,
+    }
+}
+
+#[test]
 fn a_zoomed_pane_shows_alone_until_zoomed_again_or_split() {
     let mut tree = three_side_by_side();
     tree.toggle_zoom(pane(2));

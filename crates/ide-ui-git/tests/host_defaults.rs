@@ -242,6 +242,11 @@ fn defaults_do_nothing(root: &Path) {
     assert!(matches!(STUB.place(root), Where::Here), "git runs here by default");
     assert_eq!(STUB.askpass_program(), None, "git asks nothing without a helper");
     assert_eq!(
+        STUB.front_file(WORKSPACE),
+        None,
+        "the Git menu knows no document in front"
+    );
+    assert_eq!(
         STUB.web_link("git@github.com:a/b.git", "c", None),
         None,
         "no pages without the app's"

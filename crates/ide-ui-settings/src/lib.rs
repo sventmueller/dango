@@ -7,7 +7,7 @@
 //! The modules build on each other in this order, a later one only on earlier ones:
 //! - what knows neither the app nor a page: `form`, [`keys`], [`model`];
 //! - `state`: what the app keeps, which knows the window only through a trait, and `host`: the app;
-//! - the pages and their parts: `sync`, `commit_message`, `stored_rules` and `server_network` before the
+//! - the pages and their parts: `sync`, `writer`, `stored_rules` and `server_network` before the
 //!   pages that show them, `look`, `server`, `languages` before `servers`, `editor`, `terminal`, `shortcuts`, `ci`, `orders`, `dictation`, `agents`, `agent`, `predict`;
 //! - `general`: the General tab with the controller that holds the pages, and `window`, which builds them all;
 //! - this file: what the app calls.
@@ -15,7 +15,6 @@
 mod agent;
 mod agents;
 mod ci;
-mod commit_message;
 #[cfg(feature = "dictation")]
 mod dictation;
 mod editor;
@@ -39,6 +38,7 @@ mod stored_rules;
 mod sync;
 mod terminal;
 mod window;
+mod writer;
 
 use std::rc::Rc;
 

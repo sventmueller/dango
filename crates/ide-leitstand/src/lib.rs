@@ -68,6 +68,7 @@ mod threads;
 mod trial;
 mod wake_lock;
 pub mod wire;
+mod worktree_setup;
 
 pub use api::Command;
 pub use diff_reads::review_files;
@@ -81,3 +82,4 @@ pub use rules::DEFAULTS;
 pub use sessions::{Found, SessionAccess};
 pub use state::{Back, Host, Leitstand};
 pub use trial::{choose_setup, confirm_setup, setup, try_setup};
+pub use worktree_setup::WorktreeSetup;

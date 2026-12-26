@@ -37,6 +37,7 @@ mod dictation;
 mod editor;
 mod environment;
 mod feedback;
+mod handed;
 mod health;
 mod host;
 mod identity;

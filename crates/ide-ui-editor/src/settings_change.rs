@@ -8,7 +8,7 @@ use objc2_app_kit::NSView;
 
 use crate::opening::set_font_size;
 use crate::view::{EditorTextView, State};
-use crate::{blame, highlight, line_diagnostics, long_lines, minimap, sticky, vim, whitespace};
+use crate::{auto_save, blame, highlight, line_diagnostics, long_lines, minimap, sticky, vim, whitespace};
 
 /// The smallest size the settings offer for the code.
 pub const FONT_MIN: f64 = 8.0;
@@ -26,10 +26,11 @@ enum Change {
     VimClipboard,
     BracketColors,
     Wrap,
+    AutoSave,
 }
 
 impl Change {
-    const ALL: [Change; 9] = [
+    const ALL: [Change; 10] = [
         Self::Minimap,
         Self::StickyLines,
         Self::LineDiagnostics,
@@ -39,6 +40,7 @@ impl Change {
         Self::VimClipboard,
         Self::BracketColors,
         Self::Wrap,
+        Self::AutoSave,
     ];
 
     fn named(name: &str) -> Option<Self> {
@@ -55,6 +57,7 @@ impl Change {
             (crate::keys::VIM_CLIPBOARD.declared().name, Self::VimClipboard),
             (crate::keys::BRACKET_COLORS.declared().name, Self::BracketColors),
             (crate::keys::WRAP_LINES.declared().name, Self::Wrap),
+            (crate::keys::AUTO_SAVE.declared().name, Self::AutoSave),
         ]
         .into_iter()
         .find_map(|(key, change)| (key == name).then_some(change))
@@ -109,6 +112,7 @@ fn follow(cx: &State, change: Change) {
             }
         }
         Change::Wrap => long_lines::follow_setting(cx),
+        Change::AutoSave => auto_save::follow_setting(cx),
         Change::BracketColors => {
             for view in cx.editors().live() {
                 highlight::recolor_all(&view);
@@ -125,15 +129,16 @@ fn settle(cx: &State) {
     }
 }
 
-/// The open editor that `responder`, the view with the keyboard, belongs to: its text or a field of its find bar.
+/// The open editor that `responder`, the view with the keyboard, belongs to: its text, a field of its find bar or the
+/// panel that rewrites its selection.
 fn around(cx: &State, responder: &NSView) -> Option<Retained<EditorTextView>> {
-    cx.editors()
-        .live()
-        .into_iter()
-        .find(|editor| match editor.enclosingScrollView() {
+    cx.editors().live().into_iter().find(|editor| {
+        let text = match editor.enclosingScrollView() {
             Some(scroll) => responder.isDescendantOf(&scroll),
             None => responder.isDescendantOf(editor),
-        })
+        };
+        text || crate::rewrite::holds(editor, responder)
+    })
 }
 
 /// Whether `responder` is in an editor.
@@ -172,6 +177,7 @@ mod tests {
             ("vimClipboard", Change::VimClipboard),
             ("bracketColors", Change::BracketColors),
             ("wrapLines", Change::Wrap),
+            ("autoSave", Change::AutoSave),
         ] {
             assert_eq!(Change::named(name), Some(expected));
         }

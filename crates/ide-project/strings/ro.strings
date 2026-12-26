@@ -25,6 +25,7 @@
 "Umbenennen …" = "Redenumiți…";
 "Ungültiges Dateimuster: {}" = "Model de fișiere nevalid: {}";
 "Ungültiges Suchmuster: {}" = "Model de căutare nevalid: {}";
+"Verlauf der Datei" = "Istoricul fișierului";
 "{} Treffer in 1 Datei" = "Rezultate: {} în 1 fișier";
 "{} Treffer in 1 Datei ersetzen?" = "Înlocuiți rezultatele ({}) dintr-un fișier?";
 "{} Treffer in 1 Datei ersetzt" = "Rezultate înlocuite: {} (într-un fișier)";

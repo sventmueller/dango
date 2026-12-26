@@ -4,26 +4,27 @@
 use std::io;
 use std::path::PathBuf;
 
-use splat_file_state::{Fingerprint, Stamp};
+use ide_core::stamp::Stamp;
+use splat_file_state::Fingerprint;
 
 use super::merging::Basis;
 use super::{Document, MergeError, Outcome, Settled};
-use crate::disk::{self, FileContent};
+use crate::disk::FileContent;
 
 /// What the document knows of its file, to look at the file from another thread.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DiskProbe {
     pub(super) path: PathBuf,
-    pub(super) stamp: Stamp,
+    pub(super) stamp: Option<Stamp>,
     pub(super) fingerprint: Fingerprint,
     /// The encoding the user chose for the file, which a changed file is read in again.
     pub(super) charset: Option<crate::charset::Charset>,
 }
 
 impl DiskProbe {
-    /// Looks at the file: the date and size decide whether to read it, the content whether it changed.
+    /// Looks at the file: its stamp decides whether to read it, the content whether it changed.
     pub fn check(&self) -> io::Result<DiskCheck> {
-        let now = disk::stamp(&self.path);
+        let now = Stamp::of(&self.path);
         if now == self.stamp {
             return Ok(DiskCheck::Unchanged);
         }
@@ -43,10 +44,10 @@ impl DiskProbe {
 /// What a look at the file found.
 #[derive(Debug, Clone)]
 pub enum DiskCheck {
-    /// The file has the date and size it had.
+    /// The file was not written since.
     Unchanged,
-    /// The file holds what it held, under a new date.
-    Touched(Stamp),
+    /// The file holds what it held, under a new stamp.
+    Touched(Option<Stamp>),
     /// The file holds something else.
     Changed(FileContent),
     /// There is no file at the path.
@@ -72,7 +73,7 @@ pub struct DiskFound {
 #[derive(Debug, Clone)]
 enum Found {
     Unchanged,
-    Touched(Stamp),
+    Touched(Option<Stamp>),
     Missing,
     /// The file changed and the document did not, or both hold the same.
     Settled(Box<Settled>),
@@ -113,9 +114,7 @@ impl Document {
             .disk
             .as_ref()
             .filter(|disk| !disk.removed)
-            .map_or((Stamp::UNREACHABLE, Fingerprint::default()), |disk| {
-                (disk.stamp, disk.fingerprint)
-            });
+            .map_or((None, Fingerprint::default()), |disk| (disk.stamp, disk.fingerprint));
         Some(DiskProbe {
             path,
             stamp,
@@ -150,7 +149,7 @@ impl Document {
             Found::Missing => {
                 if let Some(disk) = &mut self.disk {
                     disk.removed = true;
-                    disk.stamp = Stamp::UNREACHABLE;
+                    disk.stamp = None;
                 }
                 self.refresh_dirty();
                 Outcome::Removed

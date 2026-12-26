@@ -125,7 +125,9 @@ pub use hover::{dismiss as dismiss_hover, hover_at_cursor, hover_rest, mouse_mov
 pub use ide_ui_common::text_view::{EditorSerial, new_serial, text_range};
 pub use joint::held as undo_held;
 pub use languages::LANGUAGE_SERVERS;
-pub use lifecycle::{changed, closed, files_changed, opened, rescanned, saved, trust_changed, window_closed};
+pub use lifecycle::{
+    changed, closed, files_changed, opened, rescanned, saved, saved_unchecked, trust_changed, window_closed,
+};
 pub use navigate::{Goto, definition, go_to, jump_to, next_problem, open_at, references, symbols};
 pub use outline::{
     parsed_differ as parsed_symbols_differ, scopes as symbol_scopes, take_parsed as take_parsed_symbols,

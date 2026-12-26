@@ -3,7 +3,11 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use ide_git::{Change, FileDiff, LineKind};
+use ide_git::{Change, FileDiff, Hunk, LineKind};
+
+use crate::inline::Inline;
+use crate::lines::model::{Columns, Pair, pairs};
+use crate::lines::room;
 
 /// How many lines of a hunk show before the rest waits behind a button.
 pub(crate) const HUNK_CAP: usize = 300;
@@ -90,6 +94,8 @@ pub(crate) enum Row {
     Hunk(usize, usize),
     Note(usize, usize, usize),
     Line(usize, usize, usize),
+    /// Lines of a hunk side by side, in two columns.
+    Pair(usize, usize, Pair),
     /// The lines of a long hunk past [`HUNK_CAP`].
     More(usize, usize),
     /// The hunk opened as an editable excerpt of its file in place of its lines.
@@ -99,7 +105,23 @@ pub(crate) enum Row {
 impl Row {
     /// Whether the row spans the table instead of filling its columns.
     pub(crate) fn spans(self) -> bool {
-        !matches!(self, Row::Line(..))
+        !matches!(self, Row::Line(..) | Row::Pair(..))
+    }
+
+    /// The row as the unified view shows it: of lines side by side the first.
+    pub(crate) fn first(self) -> Row {
+        match self {
+            Row::Pair(f, h, pair) => pair.lines().next().map_or(self, |line| Row::Line(f, h, line)),
+            _ => self,
+        }
+    }
+
+    /// Whether the row shows what `row` does, one of the unified view.
+    pub(crate) fn shows(self, row: Row) -> bool {
+        match (self, row) {
+            (Row::Pair(f, h, pair), Row::Line(of, oh, line)) => (f, h) == (of, oh) && pair.lines().any(|l| l == line),
+            _ => self == row,
+        }
     }
 }
 
@@ -154,8 +176,8 @@ impl Shown {
 }
 
 /// The rows of `files`: each file's header, then, unless it is collapsed, its notice or its hunks, each with its
-/// header, its notes and its lines.
-pub(crate) fn rows(files: &[ReviewFile], shown: &Shown) -> Vec<Row> {
+/// header, its notes and its lines in `columns`; `marks` names the moved ones, as far as they are made.
+pub(crate) fn rows(files: &[ReviewFile], shown: &Shown, columns: Columns, marks: &[Inline]) -> Vec<Row> {
     let mut rows = vec![];
     for (f, file) in files.iter().enumerate() {
         rows.push(Row::File(f));
@@ -175,18 +197,26 @@ pub(crate) fn rows(files: &[ReviewFile], shown: &Shown) -> Vec<Row> {
                 continue;
             }
             let full = shown.full.contains(&(file.path().to_path_buf(), h));
-            let lines = if full {
-                hunk.lines.len()
-            } else {
-                hunk.lines.len().min(HUNK_CAP)
-            };
-            rows.extend((0..lines).map(|l| Row::Line(f, h, l)));
+            let lines = if full { hunk.lines.len() } else { capped(hunk) };
+            match columns {
+                Columns::One => rows.extend((0..lines).map(|l| Row::Line(f, h, l))),
+                Columns::Two => {
+                    let moved = |l| marks.get(f).is_some_and(|marks| marks.moved(h, l));
+                    let pairs = pairs(&hunk.lines[..lines], moved, room);
+                    rows.extend(pairs.into_iter().map(|pair| Row::Pair(f, h, pair)));
+                }
+            }
             if lines < hunk.lines.len() {
                 rows.push(Row::More(f, h));
             }
         }
     }
     rows
+}
+
+/// How many lines of `hunk` show before the rest waits.
+fn capped(hunk: &Hunk) -> usize {
+    hunk.lines.len().min(HUNK_CAP)
 }
 
 /// How many lines `diff` adds and removes.
@@ -266,7 +296,8 @@ pub(crate) fn changed_span(old: &[Row], new: &[Row]) -> (usize, usize, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ide_git::{Hunk, Line};
+    use crate::lines::model::Side;
+    use ide_git::Line;
 
     fn hunk(lines: usize) -> Hunk {
         Hunk {
@@ -322,7 +353,7 @@ mod tests {
             file("b", vec![hunk(1)], &[]),
         ];
         assert_eq!(
-            rows(&files, &Shown::default()),
+            rows(&files, &Shown::default(), Columns::One, &[]),
             [
                 Row::File(0),
                 Row::Hunk(0, 0),
@@ -348,13 +379,16 @@ mod tests {
             full: BTreeSet::new(),
             excerpts: BTreeSet::new(),
         };
-        assert_eq!(rows(&files, &shown), [Row::File(0), Row::File(1), Row::Notice(1)]);
+        assert_eq!(
+            rows(&files, &shown, Columns::One, &[]),
+            [Row::File(0), Row::File(1), Row::Notice(1)]
+        );
     }
 
     #[test]
     fn a_long_hunk_waits_behind_a_button_until_shown_in_full() {
         let files = [file("a", vec![hunk(HUNK_CAP + 5)], &[])];
-        let capped = rows(&files, &Shown::default());
+        let capped = rows(&files, &Shown::default(), Columns::One, &[]);
         assert_eq!(capped.len(), 2 + HUNK_CAP + 1);
         assert_eq!(capped.last(), Some(&Row::More(0, 0)));
         let shown = Shown {
@@ -362,9 +396,39 @@ mod tests {
             full: [(PathBuf::from("a"), 0)].into(),
             excerpts: BTreeSet::new(),
         };
-        let full = rows(&files, &shown);
+        let full = rows(&files, &shown, Columns::One, &[]);
         assert_eq!(full.len(), 2 + HUNK_CAP + 5);
         assert_eq!(full.last(), Some(&Row::Line(0, 0, HUNK_CAP + 4)));
+    }
+
+    #[test]
+    fn two_columns_show_the_same_lines_with_changes_side_by_side() {
+        let files = [file("a", vec![hunk(6), hunk(HUNK_CAP + 5)], &[1, 0])];
+        let one = rows(&files, &Shown::default(), Columns::One, &[]);
+        let two = rows(&files, &Shown::default(), Columns::Two, &[]);
+        let lines = |rows: &[Row]| {
+            let mut lines: Vec<(usize, usize)> = rows
+                .iter()
+                .flat_map(|row| match *row {
+                    Row::Line(_, h, l) => vec![(h, l)],
+                    Row::Pair(_, h, pair) => pair.lines().map(|l| (h, l)).collect(),
+                    _ => vec![],
+                })
+                .collect();
+            lines.sort_unstable();
+            lines
+        };
+        assert_eq!(lines(&one), lines(&two));
+        assert_eq!(two[..3], one[..3], "the headers and the finding stay");
+        assert_eq!(two.last(), Some(&Row::More(0, 1)));
+        assert!(two[3..].iter().any(|row| matches!(row, Row::Pair(..))));
+        assert!(!two.iter().any(|row| matches!(row, Row::Line(..))));
+        let Row::Pair(_, _, context) = two[3] else {
+            panic!("a line follows the finding: {:?}", two[3]);
+        };
+        assert_eq!((context.line(Side::Old), context.line(Side::New)), (Some(0), Some(0)));
+        assert!(!two[3].spans() && two[3].first() == one[3] && two[3].shows(one[3]));
+        assert!(!two[3].shows(one[4]) && one[4].shows(one[4]));
     }
 
     #[test]
@@ -375,7 +439,7 @@ mod tests {
             ..Shown::default()
         };
         assert_eq!(
-            rows(&files, &shown),
+            rows(&files, &shown, Columns::One, &[]),
             [
                 Row::File(0),
                 Row::Hunk(0, 0),

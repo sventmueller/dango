@@ -3,6 +3,7 @@
 //! instead, closing everything, or cancelling.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use ide_ui_common::alert::{Alert, Role};
 use objc2::MainThreadOnly;
@@ -10,6 +11,7 @@ use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn};
 use splat_i18n::{t, tf};
 
 use super::{Folder, folder_name};
+use crate::editor::Again;
 use crate::window::{WindowController, layout};
 use ide_window_model::closing::{Losses, Replaces, replaces};
 
@@ -30,6 +32,20 @@ impl Folder<'_> {
     /// its own, since replacing would answer that sheet for the user.
     pub(crate) fn open_in_place(&self, folder: PathBuf) {
         let Some(window) = self.controller.window() else { return };
+        let this = objc2::rc::Weak::from(self.controller);
+        let wanted = folder.clone();
+        let again: Again = Rc::new(move |_| {
+            if let Some(this) = this.load() {
+                this.folder().open_in_place(wanted.clone());
+            }
+        });
+        if !crate::editor::settled(
+            self.controller.context().editor(),
+            std::slice::from_ref(self.controller),
+            &again,
+        ) {
+            return;
+        }
         let mut losses = Losses::default();
         match replaces(window.attachedSheet().is_some(), || {
             losses = losses_of(self.controller);
@@ -55,6 +71,8 @@ impl Folder<'_> {
             if response == NSAlertFirstButtonReturn {
                 open_beside(&this, folder);
             } else if response == NSAlertSecondButtonReturn {
+                // Replacing may wait for the disk, during which nothing saves what the user gave up.
+                crate::editor::discard_changes(&*this);
                 this.folder().replace_project(folder);
             }
         });

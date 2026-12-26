@@ -14,7 +14,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 
 use crate::panel::GitPanel;
-use crate::shared::Shared;
+use crate::shared::{Registered, Shared};
 
 /// The Git panels, diff tabs and branch toolbar items of every workspace.
 #[derive(Default)]
@@ -95,6 +95,11 @@ pub trait Host {
             ide_ui_common::workspace_host::Files::open_file(&workspace, path);
         }
     }
+    /// The file of the document in front of the workspace, whose history the Git menu shows (E567).
+    fn front_file(&self, workspace: WorkspaceId) -> Option<PathBuf> {
+        let _ = workspace;
+        None
+    }
     /// The program git and ssh start to ask for a password or passphrase during a fetch, pull or push the user
     /// started: the app's own executable, which asks the running app (E362); `None` leaves them without questions.
     fn askpass_program(&self) -> Option<PathBuf> {
@@ -159,6 +164,11 @@ pub trait Host {
     /// Opens a thread of the worktree's agent in `tree` in `window` (I1).
     #[cfg(feature = "worktrees")]
     fn open_thread(&self, window: WorkspaceId, tree: &ide_git::ThreadTree);
+    /// Sets up `tree`, which was just made from the working copy `root` of `window`, as the project asks (E573).
+    #[cfg(feature = "worktrees")]
+    fn set_up_tree(&self, window: WorkspaceId, root: &Path, tree: &ide_git::ThreadTree) {
+        let _ = (window, root, tree);
+    }
     /// Shows the work order `order` in the Leitstand of `window` (F50); nothing until the app has a Leitstand.
     #[cfg(feature = "worktrees")]
     fn show_order(&self, window: WorkspaceId, order: &str) {
@@ -211,6 +221,11 @@ pub(crate) fn diff_font_size() -> f64 {
 /// Runs `f` with the panel `id`, if its workspace is still open.
 pub(crate) fn with_panel(id: u64, f: impl FnOnce(&GitPanel)) {
     state().panels.with(id, f);
+}
+
+/// Runs `f` with the tab `id`, if it is still open.
+pub(crate) fn with_tab<T: Registered>(id: u64, f: impl FnOnce(&T)) {
+    T::registry(&state().shared).with(id, f);
 }
 
 /// The panels of workspaces whose base path is `root`.

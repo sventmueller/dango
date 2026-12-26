@@ -7,6 +7,7 @@ use crate::variables::Variables;
 fn variables(root: &Path) -> Variables {
     Variables {
         workspace_folder: root.to_path_buf(),
+        worktree_root: None,
         file: Some(root.join("src/a b.rs")),
         line: Some(7),
         column: Some(3),
@@ -26,6 +27,7 @@ fn shell(command: &str, args: &[&str]) -> Task {
         args: args.iter().map(|a| (*a).to_string()).collect(),
         cwd: None,
         env: Vec::new(),
+        sets_up_worktrees: false,
         origin: Origin::Project,
     }
 }
@@ -218,6 +220,55 @@ fn a_task_runs_in_its_folder_and_says_which_variable_it_lacks() {
         )))
     );
     assert_eq!(command_line(&shell("make", &[]), &without).unwrap(), "/bin/sh -c make");
+}
+
+#[test]
+fn a_task_that_sets_up_worktrees_runs_in_the_new_one_and_knows_both_folders() {
+    let root = scratch("tasks-worktree");
+    let tree = root.join("new tree");
+    std::fs::create_dir_all(&tree).unwrap();
+    let text = r#"{"tasks": [
+        {"label": "a", "command": "printf '%s|%s' ${workspaceFolder} \"${worktreeRoot}\"; pwd > here",
+         "runOptions": {"runOn": "worktreeCreate"}},
+        {"label": "b", "command": "false", "cwd": "${workspaceFolder}"},
+        {"label": "c", "command": "true", "runOptions": {"runOn": "folderOpen"}}]}"#;
+    let tasks = parse(text, Origin::Project).unwrap();
+    let sets_up: Vec<bool> = tasks.iter().map(|task| task.sets_up_worktrees).collect();
+    assert_eq!(sets_up, [true, false, false]);
+    let vars = Variables {
+        worktree_root: Some(tree.clone()),
+        ..variables(&root)
+    };
+    let printed = run(&tree, &command_line(&tasks[0], &vars).unwrap());
+    assert_eq!(printed, format!("{}|{}", root.display(), tree.display()));
+    let here = std::fs::read_to_string(tree.join("here")).unwrap();
+    assert_eq!(PathBuf::from(here.trim()), tree);
+    assert_eq!(
+        crate::variables::expand("${worktreeRoot}", &variables(&root)).unwrap(),
+        root.display().to_string()
+    );
+}
+
+#[test]
+fn lines_run_in_turn_each_from_the_same_folder_until_one_fails() {
+    let root = scratch("tasks-turn");
+    std::fs::create_dir_all(root.join("sub")).unwrap();
+    assert_eq!(in_turn(&[]), None);
+    assert_eq!(in_turn(&["make 'a b'".into()]).unwrap(), "make 'a b'");
+    let lines = [
+        "cd sub && printf 'it'\\''s '",
+        "test -d sub && printf ok",
+        "false",
+        "printf late",
+    ];
+    let line = in_turn(&lines.map(String::from)).unwrap();
+    let out = std::process::Command::new("/bin/sh")
+        .args(["-c", &line])
+        .current_dir(root.path())
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "it's ok");
+    assert!(!out.status.success());
 }
 
 #[test]

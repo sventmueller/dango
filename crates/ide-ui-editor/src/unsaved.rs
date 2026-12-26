@@ -7,12 +7,12 @@ use objc2::DefinedClass;
 use crate::view::{EditorTextView, State};
 use crate::{recovery, saving};
 
-/// Whether something may close: now, not at all, or once the saves the user asked for are over.
+/// Whether something may close: now, not at all, or once saves are over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Answer {
     Yes,
     No,
-    /// It may close once the saves the user asked for are over.
+    /// It may close once the saves the user asked for, or those an editor began on its own, are over.
     Later,
 }
 
@@ -31,8 +31,9 @@ pub(crate) fn save_for(view: &EditorTextView, again: &Again) -> Answer {
 }
 
 /// The user let the text of `view`, an editor of `cx`, go: a close that asks again once another editor saved lets it
-/// close at once.
+/// close at once, and a save the editor began on its own does not write it anymore.
 pub(crate) fn give_up(cx: &State, view: &EditorTextView) {
     recovery::discard(cx, view);
     view.ivars().file.given_up.set(true);
+    crate::auto_save::withdraw(view);
 }

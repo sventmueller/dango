@@ -25,6 +25,7 @@
 "Umbenennen …" = "Preimenuj…";
 "Ungültiges Dateimuster: {}" = "Nevaljani uzorak datoteka: {}";
 "Ungültiges Suchmuster: {}" = "Nevaljani uzorak pretrage: {}";
+"Verlauf der Datei" = "Povijest datoteke";
 "{} Treffer in 1 Datei" = "Rezultati: {} u 1 datoteci";
 "{} Treffer in 1 Datei ersetzen?" = "Zamijeniti rezultate ({}) u 1 datoteci?";
 "{} Treffer in 1 Datei ersetzt" = "Zamijenjeni rezultati: {} (u 1 datoteci)";

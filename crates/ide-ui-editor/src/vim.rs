@@ -22,11 +22,13 @@ use ide_ui_common::paint;
 mod closing;
 mod keyboard;
 mod mark;
+mod visual;
 mod words;
 
 use words::{mode_name, say};
 
 pub(crate) use closing::due as close_due;
+pub(crate) use visual::{Visual, leave, select, take_caret, visual};
 
 /// Whether editors use Vim's keys.
 fn enabled(cx: &crate::view::State) -> bool {
@@ -289,6 +291,16 @@ pub(crate) fn before_model_change(view: &EditorTextView) {
     close_group(view);
 }
 
+/// Another part of the editor replaced text and put the caret where it is now: Vim goes there and leaves Visual mode.
+#[cfg(feature = "rewrite")]
+pub(crate) fn caret_placed(view: &EditorTextView) {
+    let Some(mode) = mode(view) else { return };
+    sync_copy(view);
+    if matches!(mode, Mode::Visual | Mode::VisualLine | Mode::VisualBlock) {
+        run(view, |vim| vim.keys("<Esc>"));
+    }
+}
+
 fn follow_typing(view: &EditorTextView, f: impl FnOnce(&mut Vim)) {
     if let Some(vim) = view.ivars().vim.borrow_mut().vim.as_mut() {
         f(vim);
@@ -483,9 +495,8 @@ fn show(view: &EditorTextView) {
     if mode.is_some() {
         let range = match (selection, cursor) {
             (Some((first, last)), _) => {
-                let start = utf16_of(view, first);
-                let end = utf16_of(view, (last.0, last.1 + 1));
-                NSRange::new(start, end.saturating_sub(start))
+                let shown = visual::shown(view.document().text(), first, last);
+                NSRange::new(shown.start, shown.len())
             }
             (None, Some(at)) => NSRange::new(utf16_of(view, at), 0),
             (None, None) => view.selectedRange(),
@@ -588,9 +599,12 @@ fn line_column(view: &EditorTextView, at: usize) -> (usize, usize) {
 }
 
 /// The UTF-16 offset of `(line, column)` in characters of `view`'s text, kept within the line.
-fn utf16_of(view: &EditorTextView, (line, column): (usize, usize)) -> usize {
-    let document = view.document();
-    let text = document.text();
+fn utf16_of(view: &EditorTextView, at: (usize, usize)) -> usize {
+    utf16_in(view.document().text(), at)
+}
+
+/// `utf16_of` in `text`.
+fn utf16_in(text: &ide_document::Text, (line, column): (usize, usize)) -> usize {
     let line = line.min(text.line_count().saturating_sub(1));
     let byte = text
         .offset(line, column, Unit::Utf32)

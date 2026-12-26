@@ -8,12 +8,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
-use splat_file_state::{Fingerprint, Stamp};
+use ide_core::stamp::Stamp;
+use splat_file_state::Fingerprint;
 
 use super::exchange::{self, Expected, Moment, Pause, PlaceError, WriteError};
-use super::{save_target, stamp_of};
+use super::{read_plain, save_target};
 
-/// Writes `bytes` as the file at `path`, whatever it holds, and returns the stamp of what was written. The bytes go to
+/// Writes `bytes` as the file at `path`, whatever it holds, and returns the stamp of what was written, `None` where
+/// another program wrote into the file since. The bytes go to
 /// a new file beside it that then takes its place, with what the old file carries (see
 /// [`ide_core::file_attributes`]) and its permissions, after which the folder is flushed, so a crash or a power loss
 /// leaves the old file or the new one.
@@ -23,13 +25,13 @@ use super::{save_target, stamp_of};
 /// before the first byte changes, and a write that fails puts it back. A crash or a power loss in the middle leaves
 /// the file with part of the new content, and the old content whole in `.<name>.<process>-<n>.old` beside it, or in
 /// the user's temporary folder where the file's own takes no new file.
-pub(crate) fn write(path: &Path, bytes: &[u8]) -> io::Result<Stamp> {
+pub(crate) fn write(path: &Path, bytes: &[u8]) -> io::Result<Option<Stamp>> {
     Ok(write_with(path, bytes, None, &|_| Ok(()))?)
 }
 
 /// [`write`], but only while the file still holds what is `expected` or is gone, which is looked at once more right
 /// before the new one takes its place.
-pub(crate) fn write_over(path: &Path, bytes: &[u8], expected: &Expected) -> Result<Stamp, WriteError> {
+pub(crate) fn write_over(path: &Path, bytes: &[u8], expected: &Expected) -> Result<Option<Stamp>, WriteError> {
     write_with(path, bytes, Some(expected), &|_| Ok(()))
 }
 
@@ -39,7 +41,7 @@ pub(crate) fn write_with(
     bytes: &[u8],
     expected: Option<&Expected>,
     pause: Pause<'_>,
-) -> Result<Stamp, WriteError> {
+) -> Result<Option<Stamp>, WriteError> {
     let target = save_target(path)?;
     if let Some(expected) = expected
         && !expected.holds(&target)?
@@ -47,6 +49,9 @@ pub(crate) fn write_with(
         return Err(WriteError::Changed);
     }
     let existing = fs::metadata(&target).ok();
+    if existing.as_ref().is_some_and(|meta| !meta.is_file() && !meta.is_dir()) {
+        return Err(io::Error::from(io::ErrorKind::Unsupported).into());
+    }
     if existing.as_ref().is_some_and(|meta| meta.nlink() > 1) {
         return overwrite(&target, bytes, expected, pause);
     }
@@ -59,8 +64,8 @@ pub(crate) fn write_with(
         }
         Err(error) => return Err(error.into()),
     };
-    let stamp = match fill(&mut file, &target, existing.as_ref(), bytes, pause) {
-        Ok(Some(stamp)) => stamp,
+    let written = match fill(&mut file, &target, existing.as_ref(), bytes, pause) {
+        Ok(Some(written)) => written,
         Ok(None) => {
             discard(&temporary, &file, folder);
             return overwrite(&target, bytes, expected, pause);
@@ -76,6 +81,7 @@ pub(crate) fn write_with(
     };
     match placed {
         Ok(()) => {
+            let stamp = stamp_in_place(&file, &written);
             flush(folder);
             pause(Moment::Placed)?;
             Ok(stamp)
@@ -89,7 +95,7 @@ pub(crate) fn write_with(
 }
 
 /// Writes `bytes` into the new `file`, which is to take the place of `target`, known as `existing` if there is one,
-/// and hands it to the disk; its stamp, which no rename changes, or `None` where it cannot have the same owner and
+/// and hands it to the disk; its stamp, or `None` where it cannot have the same owner and
 /// group.
 fn fill(
     file: &mut File,
@@ -109,7 +115,15 @@ fn fill(
         file.set_modified(SystemTime::now())?;
     }
     file.sync_all()?;
-    Ok(Some(stamp_of(&file.metadata()?)))
+    Ok(Some(Stamp::from(&file.metadata()?)))
+}
+
+/// The stamp of `file` now that it has its name, which a rename changes; `None`, so that the next look reads it, where
+/// another program wrote into it since it was `written`.
+fn stamp_in_place(file: &File, written: &Stamp) -> Option<Stamp> {
+    let meta = (file.metadata()).inspect_err(|error| ide_core::diag::report("looking at a saved file", error));
+    let now = Stamp::from(&meta.ok()?);
+    now.is_same_write(written).then_some(now)
 }
 
 /// Gives the new `file` the group, the permissions and what else the file `target`, known as `meta`, carries; false
@@ -156,7 +170,12 @@ fn flush(folder: &Path) {
     let _ = File::open(folder).and_then(|folder| folder.sync_all());
 }
 
-fn overwrite(target: &Path, bytes: &[u8], expected: Option<&Expected>, pause: Pause<'_>) -> Result<Stamp, WriteError> {
+fn overwrite(
+    target: &Path,
+    bytes: &[u8],
+    expected: Option<&Expected>,
+    pause: Pause<'_>,
+) -> Result<Option<Stamp>, WriteError> {
     overwrite_with(target, bytes, expected, |file| put(file, bytes, pause))
 }
 
@@ -173,9 +192,9 @@ fn overwrite_with(
     bytes: &[u8],
     expected: Option<&Expected>,
     put: impl FnOnce(&mut File) -> io::Result<()>,
-) -> Result<Stamp, WriteError> {
+) -> Result<Option<Stamp>, WriteError> {
     let mut file = OpenOptions::new().write(true).open(target)?;
-    let before = stamp_of(&file.metadata()?);
+    let before = Stamp::from(&file.metadata()?);
     let kept = keep_aside(target)?;
     let unchanged = expected.map_or(Ok(true), |expected| is_kept(&file, target, before, &kept, expected));
     if !matches!(unchanged, Ok(true)) {
@@ -219,16 +238,16 @@ fn is_kept(file: &File, target: &Path, before: Stamp, kept: &Path, expected: &Ex
     if (own.dev(), own.ino()) != (there.dev(), there.ino()) {
         return Ok(false);
     }
-    let now = stamp_of(&own);
-    Ok(now == expected.stamp || now == before && Fingerprint::of(&fs::read(kept)?) == expected.fingerprint)
+    let now = Stamp::from(&own);
+    Ok(expected.stamp == Some(now) || now == before && Fingerprint::of(&fs::read(kept)?) == expected.fingerprint)
 }
 
-/// The stamp of the overwritten file `target`, `meta` once it was written, if it holds `bytes`; else unreachable, so
+/// The stamp of the overwritten file `target`, `meta` once it was written, if it holds `bytes`; else `None`, so
 /// that the next look reads what another program wrote into it meanwhile.
-fn stamp_if_held(target: &Path, meta: &Metadata, bytes: &[u8]) -> Stamp {
-    match fs::read(target) {
-        Ok(held) if held != bytes => Stamp::UNREACHABLE,
-        _ => stamp_of(meta),
+fn stamp_if_held(target: &Path, meta: &Metadata, bytes: &[u8]) -> Option<Stamp> {
+    match read_plain(target) {
+        Ok(held) if held.as_deref() != Some(bytes) => None,
+        _ => Some(Stamp::from(meta)),
     }
 }
 
@@ -297,8 +316,8 @@ fn create(folder: &Path, name: &str, extension: &str, mode: u32) -> io::Result<(
 mod tests {
     use std::os::unix::fs::symlink;
 
+    use super::super::FileKey;
     use super::super::tests::scratch;
-    use super::super::{FileKey, stamp};
     use super::*;
 
     fn names(folder: &Path) -> Vec<String> {
@@ -323,7 +342,7 @@ mod tests {
             before,
             "a new file took the old one's place"
         );
-        assert_eq!(stamped, stamp(&path));
+        assert_eq!(stamped, Stamp::of(&path));
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "no temporary file stays behind");
     }
 
@@ -442,15 +461,16 @@ mod tests {
             assert_eq!(fs::metadata(&aside).unwrap().permissions().mode() & 0o777, 0o600);
             file.write_all(b"new")
         });
-        assert_eq!(stamped.unwrap(), stamp(&path));
+        assert_eq!(stamped.unwrap(), Stamp::of(&path));
         assert_eq!(fs::read(&path).unwrap(), b"new");
         assert_eq!(names(&dir), ["a.txt"]);
     }
 
     fn expected(path: &Path) -> Expected {
         Expected {
-            stamp: stamp(path),
+            stamp: Stamp::of(path),
             fingerprint: Fingerprint::of(&fs::read(path).unwrap()),
+            there: false,
         }
     }
 
@@ -472,6 +492,17 @@ mod tests {
     }
 
     #[test]
+    fn a_save_over_a_named_pipe_fails_without_waiting_for_its_reader() {
+        let dir = scratch("pipe");
+        let path = dir.join("a.txt");
+        ide_core::testing::named_pipe(&path);
+        let refused = write(&path, b"ours");
+        assert_eq!(refused.unwrap_err().kind(), io::ErrorKind::Unsupported);
+        assert!(!fs::symlink_metadata(&path).unwrap().is_file());
+        assert_eq!(names(&dir), ["a.txt"]);
+    }
+
+    #[test]
     fn a_write_of_another_program_after_the_exchange_does_not_get_the_saves_stamp() {
         let dir = scratch("race-after");
         let path = dir.join("a.txt");
@@ -486,8 +517,9 @@ mod tests {
             let ours = Expected {
                 stamp: stamped.unwrap(),
                 fingerprint: Fingerprint::of(b"ours"),
+                there: false,
             };
-            assert_ne!(ours.stamp, stamp(&path));
+            assert_ne!(ours.stamp, Stamp::of(&path));
             assert!(matches!(write_over(&path, b"later", &ours), Err(WriteError::Changed)));
             assert_eq!(fs::read(&path).unwrap(), b"from another program");
         }
@@ -509,7 +541,7 @@ mod tests {
             .set_modified(later)
             .unwrap();
         let stamped = write_over(&link, b"ours", &known).unwrap();
-        assert_eq!(stamped, stamp(&path));
+        assert_eq!(stamped, Stamp::of(&path));
         assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
         assert_eq!(fs::read(&path).unwrap(), b"ours");
         assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o7777, 0o640);
@@ -537,6 +569,7 @@ mod tests {
         let ours = Expected {
             stamp: stamped.unwrap(),
             fingerprint: Fingerprint::of(b"ours"),
+            there: false,
         };
         assert!(
             !ours.holds(&path).unwrap(),
@@ -584,7 +617,7 @@ mod tests {
                 .unwrap()
                 .set_modified(old)
                 .unwrap();
-            let before = stamp(&path);
+            let before = Stamp::of(&path);
             let stamped = write(&path, bytes).unwrap();
             assert_eq!(fs::read(&path).unwrap(), bytes);
             assert_ne!(stamped, before);

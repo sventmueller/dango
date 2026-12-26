@@ -3,7 +3,6 @@
 
 pub mod agents;
 pub mod ci;
-pub mod commit_message;
 pub mod extension_languages;
 pub mod general;
 pub mod language_choices;
@@ -17,6 +16,7 @@ pub mod shortcuts;
 pub mod stored_rules;
 pub mod sync;
 pub mod terminal;
+pub mod writer;
 
 /// `entries` without those equal to `gone`.
 pub fn without<T: PartialEq>(mut entries: Vec<T>, gone: &T) -> Vec<T> {

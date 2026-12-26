@@ -1,6 +1,7 @@
 //! The settings of the editors in the user's settings file.
 
 use ide_core::settings::{Declared, Key, Sharing};
+pub use ide_document::auto_save::AutoSave;
 
 /// The settings this module declares, for the app's registry of every setting.
 pub const SETTINGS: &[Declared] = &[
@@ -13,6 +14,7 @@ pub const SETTINGS: &[Declared] = &[
     STICKY_SCROLL_LINES.declared(),
     BLAME_AT_LINE_END.declared(),
     WRAP_LINES.declared(),
+    AUTO_SAVE.declared(),
 ];
 
 /// Shows spaces, tabs and whitespace at the end of lines in editors.
@@ -41,3 +43,6 @@ pub const BLAME_AT_LINE_END: Key<bool> = Key::user("blameAtLineEnd", Sharing::Sh
 
 /// Whether long lines wrap at the editor's width; Markdown wraps always.
 pub const WRAP_LINES: Key<bool> = Key::user("wrapLines", Sharing::Shared, || false);
+
+/// When editors save without being asked to (E562).
+pub const AUTO_SAVE: Key<AutoSave> = Key::user("autoSave", Sharing::Shared, AutoSave::default);

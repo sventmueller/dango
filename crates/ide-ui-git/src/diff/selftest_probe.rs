@@ -12,6 +12,7 @@ pub(crate) fn find(controller: &(impl AsWorkspace + ?Sized), key: &str) -> Optio
             Some(Fixed::Stash(hash, _)) => stash_key(hash, &ivars.path),
             #[cfg(feature = "worktrees")]
             Some(Fixed::Since(..)) => since_key(&ivars.repo_root, &ivars.path),
+            Some(Fixed::Version(_)) => return false,
             None => self::key(&ivars.path, ivars.staged),
         };
         own == key && ivars.controller == *controller
@@ -19,33 +20,74 @@ pub(crate) fn find(controller: &(impl AsWorkspace + ?Sized), key: &str) -> Optio
 }
 
 impl DiffTab {
-    /// The lines on view as their cells show them, for the self-test.
+    /// The lines on view in the unified layout as their cells show them, for the self-test.
     pub(crate) fn shown_lines(&self) -> Vec<crate::probe::DiffLine> {
-        let table = &self.ui().table;
-        let column = |id: &str| {
-            let index = table.columnWithIdentifier(&ide_ui_common::util::ns(id));
-            (index >= 0).then_some(index)
-        };
-        let (Some(mark), Some(text)) = (column("mark"), column("text")) else {
-            return Vec::new();
-        };
-        let field = |column: isize, row: isize| {
-            table
-                .viewAtColumn_row_makeIfNecessary(column, row, true)
-                .and_then(|view| view.downcast::<objc2_app_kit::NSTextField>().ok())
-        };
-        (0..table.numberOfRows())
-            .filter(|row| matches!(self.row(*row), Some(crate::diff_view::Row::Line(..))))
-            .filter_map(|row| {
-                let (marker, shown) = (field(mark, row)?, field(text, row)?);
-                Some(crate::probe::DiffLine {
-                    marker: marker.stringValue().to_string(),
-                    text: shown.stringValue().to_string(),
-                    marked: marked_words(&shown.attributedStringValue()),
-                    tooltip: marker.toolTip().map(|tip| tip.to_string()),
-                })
+        (0..self.ui().lines.table.numberOfRows())
+            .filter(|row| matches!(self.row(*row), Some(diff_view::Row::Line(..))))
+            .filter_map(|row| self.line_at(row, "mark", "text"))
+            .collect()
+    }
+
+    /// The rows on view in two columns as their cells show them, the old side first, for the self-test.
+    pub(crate) fn shown_sides(&self) -> Vec<[Option<crate::probe::DiffLine>; 2]> {
+        (0..self.ui().lines.table.numberOfRows())
+            .filter(|row| matches!(self.row(*row), Some(diff_view::Row::Pair(..))))
+            .map(|row| {
+                [
+                    self.line_at(row, "old.mark", "old.text"),
+                    self.line_at(row, "new.mark", "new.text"),
+                ]
             })
             .collect()
+    }
+
+    /// The line of `row` in the columns `mark` and `text`, if it has one there.
+    fn line_at(&self, row: isize, mark: &str, text: &str) -> Option<crate::probe::DiffLine> {
+        let table = &self.ui().lines.table;
+        let field = |id: &str| {
+            let column = table.columnWithIdentifier(&ide_ui_common::util::ns(id));
+            (column >= 0)
+                .then(|| table.viewAtColumn_row_makeIfNecessary(column, row, true))
+                .flatten()
+                .and_then(|view| view.downcast::<objc2_app_kit::NSTextField>().ok())
+        };
+        let (marker, shown) = (field(mark)?, field(text)?);
+        Some(crate::probe::DiffLine {
+            marker: marker.stringValue().to_string(),
+            text: shown.stringValue().to_string(),
+            marked: marked_words(&shown.attributedStringValue()),
+            tooltip: marker.toolTip().map(|tip| tip.to_string()),
+        })
+    }
+
+    /// Whether each row is as tall as the text of either side needs, so nothing is cut off.
+    pub(crate) fn sides_fit(&self) -> bool {
+        let table = &self.ui().lines.table;
+        (0..table.numberOfRows()).all(|row| {
+            ["old.text", "new.text"].iter().all(|id| {
+                let column = table.columnWithIdentifier(&ide_ui_common::util::ns(id));
+                let field = (column >= 0)
+                    .then(|| table.viewAtColumn_row_makeIfNecessary(column, row, true))
+                    .flatten()
+                    .and_then(|view| view.downcast::<objc2_app_kit::NSTextField>().ok());
+                field.is_none_or(|field| {
+                    let mut room = field.bounds();
+                    let height = room.size.height;
+                    room.size.height = 100_000.0;
+                    field
+                        .cell()
+                        .is_none_or(|cell| cell.cellSizeForBounds(room).height <= height + 0.5)
+                })
+            })
+        })
+    }
+
+    /// Clicks the switch between the layouts, on the one with two columns or not.
+    pub(crate) fn click_columns(&self, two: bool) {
+        let switch = &self.ui().lines.switch;
+        switch.setSelectedSegment(isize::from(two));
+        // SAFETY: The control sends its own action to its own target, as a click does.
+        unsafe { switch.sendAction_to(switch.action(), switch.target().as_deref()) };
     }
 
     /// Whether the tab offers "Konflikte lösen".

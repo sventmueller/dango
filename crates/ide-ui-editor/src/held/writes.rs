@@ -3,10 +3,43 @@
 //! nothing.
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Names one write of an editor's document among all its writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SaveId(pub(crate) u64);
+
+/// How a save came about, which decides on what it does beside writing and how the user hears that it failed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Manner {
+    /// Somebody asked for it, and a failure is told in a dialog.
+    #[default]
+    Asked,
+    /// The user left the editor (E562); it does what ⌘S does, without a dialog.
+    Leaving,
+    /// Typing rested for a moment (E562); it writes the text as it is, without a dialog.
+    Pause,
+}
+
+impl Manner {
+    /// Whether the editor saved on its own, which never opens a dialog.
+    pub(crate) fn is_automatic(self) -> bool {
+        self != Manner::Asked
+    }
+}
+
+/// Settles whether a write its lane holds is made: the first to claim it decides, the lane as it begins the write or the
+/// editor that takes it back.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Claim(Arc<AtomicBool>);
+
+impl Claim {
+    /// Whether the caller is the first.
+    pub(crate) fn take(&self) -> bool {
+        !self.0.swap(true, Ordering::AcqRel)
+    }
+}
 
 /// Whether a write of the editor's document runs, on its lane or waiting for room there, and whether ⌘S asked for
 /// another meanwhile.
@@ -39,6 +72,10 @@ pub(crate) struct Waiting<C> {
 pub(crate) struct Writes<C> {
     pub(crate) writing: Writing,
     pub(crate) issued: u64,
+    /// How the running write came about, or the last one.
+    pub(crate) manner: Manner,
+    /// Of the running write or the last one.
+    pub(crate) claim: Claim,
     /// What hears of the running write once it is over.
     pub(crate) after: Vec<C>,
     /// The saves that start once no write runs.
@@ -50,6 +87,8 @@ impl<C> Default for Writes<C> {
         Writes {
             writing: Writing::Idle,
             issued: 0,
+            manner: Manner::default(),
+            claim: Claim::default(),
             after: Vec::new(),
             waiting: Vec::new(),
         }
@@ -71,9 +110,11 @@ impl<C> Writes<C> {
         self.writing.id() == Some(id)
     }
 
-    /// Starts a write, which runs until `finish` hears of it.
-    pub(crate) fn start(&mut self) -> SaveId {
+    /// Starts a write that came about in this `manner`, which runs until `finish` hears of it.
+    pub(crate) fn start(&mut self, manner: Manner) -> SaveId {
         self.issued += 1;
+        self.manner = manner;
+        self.claim = Claim::default();
         let id = SaveId(self.issued);
         self.writing = Writing::Running(id);
         id
@@ -119,8 +160,24 @@ impl<C> Writes<C> {
         (std::mem::take(&mut self.after), std::mem::take(&mut self.waiting))
     }
 
-    /// The editor closes: no write runs for it anymore, and every caller still waiting hears of that.
+    /// Whether the running write is one the editor began on its own and that nobody asked for since.
+    pub(crate) fn is_unasked(&self) -> bool {
+        matches!(self.writing, Writing::Running(_)) && self.manner.is_automatic() && self.waiting.is_empty()
+    }
+
+    /// Takes back a running write nobody asked for, unless its lane has begun it; whether it did.
+    pub(crate) fn withdraw(&mut self) -> bool {
+        let withdrawn = self.is_unasked() && self.claim.take();
+        if withdrawn {
+            self.writing = Writing::Idle;
+        }
+        withdrawn
+    }
+
+    /// The editor closes: no write runs for it anymore, one nobody asked for is not made unless its lane has begun it,
+    /// and every caller still waiting hears of that.
     pub(crate) fn close(&mut self) -> Vec<C> {
+        self.withdraw();
         self.writing = Writing::Idle;
         let mut all = std::mem::take(&mut self.after);
         all.extend(
@@ -168,7 +225,7 @@ mod tests {
     fn a_write_the_lane_keeps_refusing_ends_once_for_every_caller() {
         let heard: Heard = Rc::default();
         let mut writes = Writes::<Then>::default();
-        let id = writes.start();
+        let id = writes.start(Manner::Asked);
         writes.listen(caller(&heard, "close"));
         let start = Instant::now();
         let refusals = Refusals::first(start, Refused::Stopped);
@@ -210,10 +267,10 @@ mod tests {
     fn a_follow_up_write_keeps_the_callers() {
         let heard: Heard = Rc::default();
         let mut writes = Writes::<Then>::default();
-        let first = writes.start();
+        let first = writes.start(Manner::Asked);
         writes.listen(caller(&heard, "save"));
         assert_eq!(writes.finish(first), Some(false));
-        let second = writes.start();
+        let second = writes.start(Manner::Asked);
         assert!(writes.release().0.is_empty(), "nobody hears while the overwrite runs");
         assert_eq!(writes.finish(first), None);
         assert!(writes.is_running(second));
@@ -222,12 +279,71 @@ mod tests {
         assert_eq!(*heard.borrow(), [("save", Outcome::Written)]);
     }
 
+    /// A write the editor began on its own is not made once it was taken back, as before the question whether to save, or
+    /// once the editor closed.
+    #[test]
+    fn a_write_nobody_asked_for_is_taken_back_until_its_lane_begins_it() {
+        for manner in [Manner::Pause, Manner::Leaving] {
+            for close in [false, true] {
+                let mut writes = Writes::<Then>::default();
+                let id = writes.start(manner);
+                let lane = writes.claim.clone();
+                if close {
+                    assert!(writes.close().is_empty());
+                } else {
+                    assert!(writes.withdraw());
+                }
+                assert!(!lane.take(), "{manner:?}: the lane leaves it out");
+                assert!(!writes.is_writing() && writes.finish(id).is_none());
+                writes.start(manner);
+                assert!(writes.claim.take(), "the next one is made");
+            }
+        }
+    }
+
+    #[test]
+    fn a_write_its_lane_has_begun_is_waited_for() {
+        let mut writes = Writes::<Then>::default();
+        let id = writes.start(Manner::Pause);
+        assert!(writes.claim.take());
+        assert!(!writes.withdraw());
+        assert!(writes.is_unasked() && writes.is_running(id));
+        assert_eq!(writes.finish(id), Some(false));
+        assert!(!writes.is_unasked());
+    }
+
+    #[test]
+    fn a_write_somebody_asked_for_is_made_whatever_becomes_of_the_editor() {
+        let asked = |prepare: fn(&mut Writes<Then>)| {
+            let mut writes = Writes::<Then>::default();
+            prepare(&mut writes);
+            let lane = writes.claim.clone();
+            assert!(!writes.is_unasked() && !writes.withdraw());
+            writes.close();
+            assert!(lane.take());
+        };
+        asked(|writes| {
+            writes.start(Manner::Asked);
+        });
+        asked(|writes| {
+            writes.start(Manner::Pause);
+            writes.again();
+        });
+        asked(|writes| {
+            writes.start(Manner::Leaving);
+            writes.wait(Waiting {
+                target: None,
+                then: Box::new(|_| {}),
+            });
+        });
+    }
+
     /// An editor that closes while it writes lets every caller hear once, the running one and the waiting ones alike.
     #[test]
     fn closing_answers_every_caller() {
         let heard: Heard = Rc::default();
         let mut writes = Writes::<Then>::default();
-        let id = writes.start();
+        let id = writes.start(Manner::Asked);
         writes.listen(caller(&heard, "first"));
         writes.wait(Waiting {
             target: Some(PathBuf::from("/elsewhere")),

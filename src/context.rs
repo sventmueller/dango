@@ -11,7 +11,9 @@ use ide_agent::{Keychain, Memory, Remembered, SecretStore};
 use ide_leitstand::Leitstand;
 use ide_secrets::Once;
 use ide_ui_common::registry::Registry;
+use ide_ui_common::workspace_host::{TabId, WindowId};
 use ide_ui_editor::EditorTextView;
+use ide_window_model::calls::Calls;
 use objc2::MainThreadMarker;
 
 use crate::state::house::{self, Deferred, EarlyOpens, Health};
@@ -52,11 +54,13 @@ struct Access<W: 'static> {
     trust: ide_window_model::trust::Questions,
 }
 
-/// What the app keeps beside its windows: the files asked to open before launch ended, the watch on its memory, the
-/// updates that wait for input to go first and the main thread's heartbeat with the verbose log (E355).
+/// What the app keeps beside its windows: the files asked to open before launch ended, the terminal command's calls,
+/// the watch on its memory, the updates that wait for input to go first and the main thread's heartbeat with the
+/// verbose log (E355).
 #[derive(Default)]
 struct Housekeeping {
     early_opens: EarlyOpens,
+    calls: Calls<(WindowId, TabId)>,
     memory: house::Memory,
     deferred: Deferred,
     health: Health,
@@ -321,6 +325,11 @@ impl<W: 'static> AppContext<W> {
 
     pub(crate) fn early_opens(&self) -> &EarlyOpens {
         &self.housekeeping.early_opens
+    }
+
+    /// The terminal command's calls that wait for the app (E564).
+    pub(crate) fn calls(&self) -> &Calls<(WindowId, TabId)> {
+        &self.housekeeping.calls
     }
 
     pub(crate) fn memory(&self) -> &house::Memory {

@@ -5,7 +5,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use splat_file_state::{FileFormat, Fingerprint, Stamp};
+use ide_core::stamp::Stamp;
+use splat_file_state::{FileFormat, Fingerprint};
 
 use super::{Document, OnDisk, Revision, agreeing, fresh_generation};
 use crate::charset::{Charset, Unmappable};
@@ -18,6 +19,8 @@ use crate::text::Text;
 pub enum ChangedOnDisk {
     /// Refuses to save.
     Refuse,
+    /// Refuses to save, also a file that is gone, which `Refuse` writes anew.
+    RefuseGone,
     /// Saves over the other program's change.
     Overwrite,
 }
@@ -132,7 +135,7 @@ impl SaveJob {
         let stamp = match &self.store {
             Some(store) => {
                 store.write(&self.path, &bytes, self.known.and_then(|known| known.checksum))?;
-                disk::stamp(&self.path)
+                Stamp::of(&self.path)
             }
             None => {
                 let known = self.known.as_ref().map(|known| &known.file);
@@ -169,7 +172,7 @@ pub struct Saved {
     pub(crate) format: FileFormat,
     pub(crate) charset: Option<Charset>,
     pub(crate) revision: Revision,
-    stamp: Stamp,
+    stamp: Option<Stamp>,
     fingerprint: Fingerprint,
     checksum: Checksum,
     pub(crate) copy: bool,
@@ -182,8 +185,9 @@ pub fn replace_bytes(path: &Path, held: &[u8], bytes: &[u8]) -> Result<(), SaveE
         return Err(SaveError::ReadOnly(why));
     }
     let known = Expected {
-        stamp: Stamp::UNREACHABLE,
+        stamp: None,
         fingerprint: Fingerprint::of(held),
+        there: false,
     };
     disk::write_over(path, bytes, &known)?;
     Ok(())
@@ -203,11 +207,12 @@ impl Document {
         let known = self
             .disk
             .as_ref()
-            .filter(|_| changed == ChangedOnDisk::Refuse)
+            .filter(|_| changed != ChangedOnDisk::Overwrite)
             .map(|disk| Known {
                 file: Expected {
                     stamp: disk.stamp,
                     fingerprint: disk.fingerprint,
+                    there: changed == ChangedOnDisk::RefuseGone,
                 },
                 checksum: (!disk.removed).then_some(disk.checksum),
             });

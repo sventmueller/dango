@@ -1,7 +1,7 @@
 //! What the Git panel does with a row, a merge or rebase that waits, and a folder without a repository; and what every
 //! git command of the panel shares: one runs at a time, and a problem it meets shows above the list.
 
-use ide_git::Repository;
+use ide_git::{Picked, Repository};
 use objc2::runtime::Sel;
 use objc2::sel;
 use splat_i18n::t;
@@ -10,7 +10,7 @@ use super::host::with_panel;
 use super::model::{FileRow, Phase, RowKey, Section, Task};
 use super::panel::GitPanel;
 use super::text::Problem;
-use super::{access, files, sheets, work};
+use super::{access, commit_actions, files, sheets, work};
 
 impl GitPanel {
     /// Runs `operation` on the git lane, then reads the repository again.
@@ -103,7 +103,11 @@ impl GitPanel {
         let id = self.id();
         work::long(
             move || repo.continue_operation(),
-            move |result| with_panel(id, |panel| panel.remote().done(panel, result)),
+            move |result| {
+                let over = t("Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet.");
+                let nothing = matches!(result, Some(Ok(Picked::Nothing))).then(|| over.to_string());
+                with_panel(id, |panel| commit_actions::finish(panel, result, nothing));
+            },
         );
     }
 
@@ -183,6 +187,10 @@ impl GitPanel {
             && let Some(key) = keys.first()
         {
             self.show_diff(key, false);
+        } else if action == sel!(ideGitFileHistory:)
+            && let Some(key) = keys.first()
+        {
+            super::file_history::show_of(self, key);
         } else if action == sel!(ideGitApplyStash:) {
             self.stashes().apply(self, &keys, ide_git::Unstash::Apply);
         } else if action == sel!(ideGitPopStash:) {

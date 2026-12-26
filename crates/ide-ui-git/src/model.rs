@@ -38,6 +38,22 @@ pub(crate) enum Phase {
     Failed(String),
 }
 
+/// Which branches the graph shows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Scope {
+    /// The one HEAD is on, with its upstream.
+    #[default]
+    Current,
+    All,
+}
+
+/// The commits a refresh reads: the newest `limit` of the branches of `scope`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Newest {
+    pub(crate) limit: usize,
+    pub(crate) scope: Scope,
+}
+
 /// Something running that keeps other operations from starting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Task {
@@ -51,6 +67,10 @@ pub(crate) enum Task {
     Switch,
     Continue,
     Abort,
+    /// A tag is made at a commit (E570).
+    Tag,
+    CherryPick,
+    Revert,
     /// Changes go into the stash, or an entry comes back or goes.
     Stash,
     /// A new worktree is made for a branch.
@@ -89,6 +109,8 @@ pub(crate) struct State {
     pub(crate) open: OpenRows,
     /// What commits changed, by hash, as far as read.
     pub(crate) commit_changes: HashMap<CommitId, ide_git::CommitChanges>,
+    /// Which branches the graph shows.
+    pub(crate) scope: Scope,
     /// How many more pages of history the user asked for.
     pub(crate) more_pages: usize,
     pub(crate) busy: Option<Busy>,
@@ -155,6 +177,25 @@ impl Unread {
 impl State {
     pub(crate) fn history_limit(&self) -> usize {
         HISTORY_PAGE * (self.more_pages + 1)
+    }
+
+    /// Whether git is read and nothing runs.
+    pub(crate) fn is_free(&self) -> bool {
+        self.phase == Phase::Ready && self.busy.is_none()
+    }
+
+    /// The commits the next refresh reads.
+    pub(crate) fn newest(&self) -> Newest {
+        Newest {
+            limit: self.history_limit(),
+            scope: self.scope,
+        }
+    }
+
+    /// Has the graph show `scope`, from its first page on.
+    pub(crate) fn choose_scope(&mut self, scope: Scope) {
+        self.scope = scope;
+        self.more_pages = 0;
     }
 
     /// Marks `task` as running and takes the shown problem away, or refuses when something else runs or git is not
@@ -251,6 +292,9 @@ impl State {
             model.commits.clone_from(&self.model.commits);
             model.graph.clone_from(&self.model.graph);
             model.more = self.model.more;
+        }
+        if unread.branches {
+            model.has_branches = self.model.has_branches;
         }
         if unread.worktrees {
             model.worktrees.clone_from(&self.model.worktrees);
@@ -398,6 +442,20 @@ mod tests {
             ..State::default()
         };
         assert_eq!(state.history_limit(), 3 * HISTORY_PAGE);
+    }
+
+    #[test]
+    fn other_branches_start_at_the_first_page_again() {
+        let mut state = State {
+            more_pages: 2,
+            ..State::default()
+        };
+        state.choose_scope(Scope::All);
+        let newest = Newest {
+            limit: HISTORY_PAGE,
+            scope: Scope::All,
+        };
+        assert_eq!(state.newest(), newest);
     }
 
     #[test]

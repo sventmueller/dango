@@ -65,6 +65,11 @@ impl Failure {
         }
     }
 
+    /// Whether every other save meanwhile would meet it too: a lane or a server out of reach.
+    pub(crate) fn is_shared(self) -> bool {
+        matches!(self, Failure::Overloaded | Failure::Unavailable)
+    }
+
     /// What the user reads about a write the lane refused until the save gave up.
     pub(crate) fn refusal_text(self) -> &'static str {
         match self {

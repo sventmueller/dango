@@ -1,6 +1,8 @@
 //! The commit graph beside the history, as VS Code draws it: every commit a dot in its lane, lines from each commit
 //! down to its parents, a lane's colour kept for as long as the lane runs.
 
+use std::collections::HashSet;
+
 use crate::{Commit, CommitId};
 
 /// A line in one half of a row: from a lane at one edge to a lane at the other, in the colour of `color`.
@@ -140,10 +142,30 @@ pub(crate) fn layout(commits: &[Commit]) -> Vec<GraphRow> {
             top,
             bottom,
             merge: commit.parents.len() > 1,
-            head: commit.refs.iter().any(|r| r == "HEAD" || r.starts_with("HEAD -> ")),
+            head: at_head(commit),
         });
     }
     rows
+}
+
+/// Whether `commit` is the one HEAD points at.
+fn at_head(commit: &Commit) -> bool {
+    commit.refs.iter().any(|r| r == "HEAD" || r.starts_with("HEAD -> "))
+}
+
+/// The commits among `commits`, which come children before parents, that HEAD contains; none is missed, as every
+/// commit between HEAD and one of them comes before it.
+pub(crate) fn in_head(commits: &[Commit]) -> HashSet<&CommitId> {
+    let mut reached = HashSet::new();
+    for commit in commits {
+        if at_head(commit) {
+            reached.insert(&commit.hash);
+        }
+        if reached.contains(&commit.hash) {
+            reached.extend(&commit.parents);
+        }
+    }
+    reached
 }
 
 /// The first empty lane other than `except`, or a new one at the end.
@@ -244,5 +266,21 @@ mod tests {
         assert_eq!(through.top, through.bottom);
         assert_eq!(through.top.iter().map(|s| s.to).collect::<Vec<_>>(), [0, 1]);
         assert_eq!(rows[2].top.len(), 2);
+    }
+
+    #[test]
+    fn head_contains_its_ancestors_on_every_line_and_nothing_beside_them() {
+        let commits = [
+            commit("t", &["a"]),
+            commit("m", &["b", "x"]),
+            commit("x", &["a"]),
+            commit("b", &["a"]),
+            commit("a", &[]),
+        ];
+        let reached = in_head(&commits);
+        let contains = |hash: &str| reached.contains(&CommitId::from_git(hash));
+        assert!(["m", "x", "b", "a"].into_iter().all(contains));
+        assert!(!contains("t"));
+        assert!(in_head(&commits[..1]).is_empty(), "HEAD lies further down");
     }
 }

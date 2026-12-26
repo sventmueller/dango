@@ -16,7 +16,7 @@ use super::cells::{file_text, letter_label, pill};
 use super::hover::HoverCell;
 use super::model::{FileRow, Mark, RowKey, Section};
 use super::panel::GitPanel;
-use super::row_actions::custom_actions;
+use super::row_actions::{custom_actions, has_history, history_entry};
 use ide_ui_common::paint;
 use ide_ui_common::panel::KeyedTree;
 use ide_ui_common::ui_size::{font_like, scaled};
@@ -242,7 +242,15 @@ pub(crate) fn cell(panel: &GitPanel, key: &RowKey) -> Option<Retained<NSView>> {
     let state = panel.read();
     let mtm = panel.mtm();
     match key {
-        RowKey::Section(section) => Some(section_cell(mtm, panel, *section, state.model.len(*section))),
+        RowKey::Section(section) => {
+            let (count, scope) = (state.model.len(*section), state.scope);
+            drop(state);
+            let cell = section_cell(mtm, panel, *section, count);
+            if *section == Section::Commits {
+                add_scope(&cell, &super::graph_scope::popup(panel, mtm, scope));
+            }
+            Some(cell)
+        }
         RowKey::File(section, path) => {
             let row = state.model.file(*section, path)?.clone();
             drop(state);
@@ -338,10 +346,13 @@ fn file_custom_actions(id: u64, section: Section, row: &FileRow) -> Vec<Retained
             .map(|(_, title, action)| (title, action)),
     );
     let key = RowKey::File(section, row.path().to_path_buf());
-    let entries: Vec<(&str, Option<Sel>)> = actions
+    let mut entries: Vec<(&str, Option<Sel>)> = actions
         .into_iter()
         .map(|(title, action)| (title, Some(action)))
         .collect();
+    if row.mark != Mark::Untracked && !row.is_folder() {
+        entries.push(history_entry());
+    }
     custom_actions(id, &key, &entries)
 }
 
@@ -441,8 +452,39 @@ fn section_cell(mtm: MainThreadMarker, panel: &GitPanel, section: Section, count
     cell.into_super()
 }
 
-/// The menu for `keys`: file actions that fit every one of them, or a section's "all" action.
+/// Puts `popup`, which chooses the branches of the graph, at the end of its section's header row `cell`.
+fn add_scope(cell: &NSView, popup: &NSView) {
+    cell.addSubview(popup);
+    center_y(popup, cell);
+    let mut constraints = vec![popup.trailingAnchor().constraintEqualToAnchor(&cell.trailingAnchor())];
+    if let Some(title) = cell.subviews().firstObject() {
+        let gap = scaled(ide_ui_common::style::space::M);
+        constraints.push(
+            title
+                .trailingAnchor()
+                .constraintLessThanOrEqualToAnchor_constant(&popup.leadingAnchor(), -gap),
+        );
+    }
+    activate(constraints);
+}
+
+/// The menu for `keys`: file actions that fit every one of them, or a section's "all" action; for a single file its
+/// history follows the entries that show it.
 pub(crate) fn menu_entries(keys: &[RowKey], model: &super::model::Model) -> Vec<(&'static str, Option<Sel>)> {
+    let mut entries = own_entries(keys, model);
+    if let [key] = keys
+        && has_history(model, key)
+    {
+        let shows = [sel!(ideGitDiff:), sel!(ideGitOpen:)];
+        let after = entries
+            .iter()
+            .rposition(|(_, action)| action.is_some_and(|action| shows.contains(&action)));
+        entries.insert(after.map_or(0, |at| at + 1), history_entry());
+    }
+    entries
+}
+
+fn own_entries(keys: &[RowKey], model: &super::model::Model) -> Vec<(&'static str, Option<Sel>)> {
     let files: Vec<(Section, &FileRow)> = keys
         .iter()
         .filter_map(|k| match k {
@@ -454,7 +496,10 @@ pub(crate) fn menu_entries(keys: &[RowKey], model: &super::model::Model) -> Vec<
         return match section {
             Section::Staged => vec![(t("Alle zurücknehmen"), Some(sel!(ideGitUnstageAll:)))],
             Section::Changes => vec![(t("Alle vormerken"), Some(sel!(ideGitStageAll:)))],
-            Section::Conflicts | Section::Stashes | Section::Worktrees | Section::Commits => vec![],
+            Section::Commits => super::graph_scope::entries()
+                .map(|(title, action, _)| (title, Some(action)))
+                .to_vec(),
+            Section::Conflicts | Section::Stashes | Section::Worktrees => vec![],
         };
     }
     #[cfg(feature = "worktrees")]

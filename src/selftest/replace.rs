@@ -369,7 +369,7 @@ fn tabs_of_one_window(f: Folders) {
                 .is_some_and(|tabbed| tabbed.count() == tabs.len()),
         format!("{:?}", crate::probe::window_tabs(&controller)),
     );
-    crate::app::open_project_from(&crate::window::app(), f.c.clone(), Some(controller));
+    crate::window::open_project_from(&crate::window::app(), f.c.clone(), Some(controller));
     let b = f.b.clone();
     wait_until(move || sheet_buttons(&b).len() == 3, move |ok| close_all(f, ok));
 }

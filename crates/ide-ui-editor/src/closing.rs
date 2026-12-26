@@ -1,5 +1,6 @@
 //! Closing editors and quitting: the questions about unsaved text, and saving or giving it up. A save the user asks
-//! for writes on the disk lane, so the close answers `Later` and goes on once the file is written.
+//! for writes on the disk lane, so the close answers `Later` and goes on once the file is written. So does one an editor
+//! began on its own, before the user is asked, since text they give up must not reach the disk afterwards (E562).
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -9,12 +10,12 @@ use crate::unsaved::{Again, Answer, give_up, save_for};
 use ide_ui_common::alert::{Alert, Role};
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker};
-use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn};
+use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSApplication};
 use splat_i18n::{t, tf};
 
 use crate::util::display_name;
 use crate::view::{EditorTextView, State, editors_in, tab_editor};
-use crate::{conflict, recovery, saving};
+use crate::{auto_save, conflict, recovery, saving};
 use ide_ui_common::workspace_host::{TabId, Workspace};
 
 #[cfg(feature = "selftest")]
@@ -25,13 +26,45 @@ pub use selftest_probe::*;
 /// Writes the copy of every editor of `workspace` that holds unsaved text, as after a close the user cancelled.
 pub(crate) fn store_copies(cx: &State, workspace: &Workspace) {
     for view in editors_in(cx, workspace) {
-        view.ivars().file.given_up.set(false);
-        recovery::store(cx, &view);
+        keep(cx, &view);
     }
 }
 
+/// The text of `view`, an editor of `cx`, stays after all, with its copy, and is saved on its own as before.
+fn keep(cx: &State, view: &EditorTextView) {
+    view.ivars().file.given_up.set(false);
+    recovery::store(cx, view);
+    auto_save::edited(view);
+}
+
+/// Whether none of `views` writes its text on its own: such writes that have not begun are taken back, and `again`
+/// hears once those that have are over.
+pub(crate) fn settled(views: &[Retained<EditorTextView>], again: &Again) -> bool {
+    let running: Vec<_> = views.iter().filter(|view| auto_save::withdraw(view)).collect();
+    let left = Rc::new(Cell::new(running.len()));
+    for view in &running {
+        let (left, again) = (Rc::clone(&left), Rc::clone(again));
+        saving::once_over(
+            view,
+            Box::new(move |_, _| {
+                left.set(left.get() - 1);
+                if left.get() == 0 {
+                    again(true);
+                }
+            }),
+        );
+    }
+    running.is_empty()
+}
+
+/// `again` for a close that waits, given up if a question is open by then, such as that of another close that waited.
+fn unless_asked(mtm: MainThreadMarker, again: &Again) -> Again {
+    let again = Rc::clone(again);
+    Rc::new(move |over| again(over && NSApplication::sharedApplication(mtm).modalWindow().is_none()))
+}
+
 /// Whether the editor in tab `id` of `workspace` may close: saved, or the user said so; `Later` when the user asked
-/// to save, and `again` hears once the write is over.
+/// to save or the editor saves on its own, and `again` hears once the write is over.
 pub(crate) fn may_close(cx: &State, workspace: &Workspace, id: TabId, again: &Again) -> Answer {
     let Some(view) = tab_editor(cx, workspace, id) else {
         return Answer::Yes;
@@ -42,6 +75,9 @@ pub(crate) fn may_close(cx: &State, workspace: &Workspace, id: TabId, again: &Ag
     if ide_ui_common::unattended::is() {
         give_up(cx, &view);
         return Answer::Yes;
+    }
+    if !settled(std::slice::from_ref(&view), &unless_asked(workspace.mtm(), again)) {
+        return Answer::Later;
     }
     if conflict::is_gone(&view) {
         return conflict::may_close(cx, &view, again);
@@ -79,6 +115,9 @@ pub fn confirm_quit(mtm: MainThreadMarker, again: &Again) -> Answer {
         cx.editors().live().iter().for_each(|view| give_up(cx, view));
         return Answer::Yes;
     }
+    if !settled(&cx.editors().live(), again) {
+        return Answer::Later;
+    }
     let mut answer = Answer::Yes;
     for view in cx.editors().live().iter().filter(|view| conflict::is_gone(view)) {
         if view.ivars().file.given_up.get() {
@@ -101,8 +140,7 @@ pub fn confirm_quit(mtm: MainThreadMarker, again: &Again) -> Answer {
 /// Every editor of `cx` keeps its copy and is asked again next time, as after a quit the user cancelled.
 pub(crate) fn keep_copies(cx: &State) {
     for view in cx.editors().live() {
-        view.ivars().file.given_up.set(false);
-        recovery::store(cx, &view);
+        keep(cx, &view);
     }
 }
 
@@ -125,7 +163,7 @@ fn unsaved_may_go(cx: &State, mtm: MainThreadMarker, again: &Again) -> Answer {
         save_each(unsaved(cx), Rc::clone(again))
     } else if response == NSAlertSecondButtonReturn {
         for view in cx.editors().live() {
-            recovery::discard(cx, &view);
+            give_up(cx, &view);
         }
         Answer::Yes
     } else {
@@ -152,7 +190,7 @@ fn name_of(view: &EditorTextView) -> String {
 /// Gives up the changes in the editors of `workspace`'s window and their crash copies, as "Nicht sichern" does.
 pub(crate) fn discard_changes(cx: &State, workspace: &Workspace) {
     for view in editors_in(cx, workspace) {
-        recovery::discard(cx, &view);
+        give_up(cx, &view);
     }
 }
 

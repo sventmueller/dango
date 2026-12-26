@@ -33,6 +33,18 @@ impl DocumentsHost for Documents {
         }
     }
 
+    fn kept_closed(&self, controller: &WindowController, id: TabId, kind: TabKind, key: Option<&str>) -> Option<Tab> {
+        if kind != TabKind::Terminal {
+            return self.kept(controller, id, kind, key);
+        }
+        let folder = crate::terminal::folder_of_closing(controller, id)?;
+        Tab::new(&crate::terminal::KeptTerminal { folder, server: None })
+    }
+
+    fn needs_no_trust(&self, tab: &Tab) -> bool {
+        tab.is::<crate::terminal::KeptTerminal>()
+    }
+
     fn reopen(&self, controller: &WindowController, tab: &Tab, root: &Path, trusted: bool) -> Option<bool> {
         if let Some(crate::browser::KeptPage { url }) = tab.read() {
             crate::browser::open_tab(controller, Some(&url));
@@ -105,11 +117,11 @@ fn reopen_console(controller: &WindowController, tab: &Tab) -> Option<bool> {
 /// Opens `tab` of a kind that runs what the folder configures; whether it opened.
 fn reopen_trusted(controller: &WindowController, root: &Path, tab: &Tab) -> bool {
     if let Some(crate::terminal::KeptTerminal { folder, server }) = tab.read() {
-        crate::terminal::reopen_tab(
-            controller,
-            Some(folder.as_path()).filter(|f| !disk::folder_gone(f)),
-            server,
-        );
+        let folder = Some(folder.as_path()).filter(|f| !disk::folder_gone(f));
+        match server {
+            Some(server) => crate::terminal::reopen_tab(controller, folder, server),
+            None => crate::terminal::open_again(controller, folder),
+        }
         return true;
     }
     if let Some(crate::site_preview::KeptSite { path }) = tab.read()

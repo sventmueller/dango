@@ -6,7 +6,7 @@
 //! as discarding or deleting a stash entry, ask first.
 //!
 //! The modules in layers, each naming only those before it: the model, the texts and the pieces of a view (`model`,
-//! `graph`, `cells`, `ui`, `diff_view`); what a panel and its parts keep (`parts`, `watch`, `diff_tab`, `shared`); the
+//! `graph`, `cells`, `ui`, `lines`, `diff_view`); what a panel and its parts keep (`parts`, `watch`, `diff_tab`, `shared`); the
 //! panel as AppKit sees it (`panel`); the app (`host`, `access`); what each part does, as methods the panel's actions
 //! call (`history`, `stashes`, `trees`, `ops`, `refresh` and the like); the views that hold it all (`rows`, `views`).
 
@@ -17,6 +17,7 @@ mod askpass;
 mod branches;
 mod cells;
 mod commands;
+mod commit_actions;
 mod commit_field;
 mod composer;
 mod diff;
@@ -24,13 +25,17 @@ mod diff_tab;
 mod diff_view;
 #[cfg(feature = "messages")]
 mod draft;
+mod file_history;
 mod files;
 mod graph;
+mod graph_scope;
 mod history;
+mod history_tab;
 mod host;
 mod hover;
 mod inline;
 mod kept;
+mod lines;
 mod link;
 mod list;
 #[cfg(feature = "messages")]
@@ -66,9 +71,13 @@ mod work;
 pub mod worktrees;
 
 /// The settings this crate declares, for the app's registry of every setting.
-#[cfg(feature = "messages")]
-pub const SETTINGS: &[ide_core::settings::Declared] =
-    &[message::source::MODEL.declared(), message::source::CONSENT.declared()];
+pub const SETTINGS: &[ide_core::settings::Declared] = &[
+    lines::choice::TWO_COLUMNS.declared(),
+    #[cfg(feature = "messages")]
+    message::source::MODEL.declared(),
+    #[cfg(feature = "messages")]
+    message::source::CONSENT.declared(),
+];
 
 use std::path::Path;
 use std::rc::Rc;
@@ -79,9 +88,11 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 
 pub use commands::menu;
-pub use diff_view::font_size_changed as diff_font_size_changed;
+
 pub use host::{Host, State, Style, install};
 pub use ide_ui_common::alert::confirm_delete;
+pub use lines::choice::settings_changed;
+pub use lines::font_size_changed as diff_font_size_changed;
 pub use link::{Lines, copy_commit_link, copy_line_link};
 pub use reveal::{reveal_commit, show_commit_diff};
 pub use text::ago;
@@ -221,6 +232,23 @@ pub fn stage_resolved(state: &State, workspace: &(impl AsWorkspace + ?Sized), pa
             panel.run_local(move |repo| ide_git::stage_content(repo, &path, content));
         }
         None => staging::stage_paths(&panel, vec![path.to_path_buf()]),
+    }
+}
+
+/// Whether [`show_file_history`] can show the commits that changed `file`: where the user trusts the workspace, its
+/// panel reads a repository, and the file lies in the workspace's folder, that repository or a worktree of it (E567).
+pub fn offers_file_history(state: &State, workspace: &(impl AsWorkspace + ?Sized), file: &Path) -> bool {
+    let panel = state.panels.of(workspace.as_workspace());
+    panel.is_some_and(|panel| file_history::of_file(&panel, file).is_some())
+}
+
+/// Opens a tab of the workspace with the commits that changed `file`, across renames, and the diff of the chosen one
+/// for that file alone; nothing where [`offers_file_history`] says no.
+pub fn show_file_history(state: &State, workspace: &(impl AsWorkspace + ?Sized), file: &Path) {
+    if let Some(panel) = state.panels.of(workspace.as_workspace())
+        && let Some(asked) = file_history::of_file(&panel, file)
+    {
+        file_history::show(&panel, asked);
     }
 }
 

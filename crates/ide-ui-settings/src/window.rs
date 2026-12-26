@@ -16,11 +16,11 @@ use objc2_app_kit::{
 use objc2_foundation::{NSDictionary, NSEdgeInsets, NSIndexSet, NSObjectProtocol, NSPoint, NSSize, NSString};
 use splat_i18n::t;
 
-use crate::commit_message;
 use crate::form::{self, MARGIN, WIDTH};
 use crate::general::{self, SettingsController};
 use crate::predict::{self, PredictionShown};
 use crate::state::{Changed, Shown, State};
+use crate::writer;
 use ide_ui_common::ground::{self, Part};
 use ide_ui_common::panel::{PanelRow, tint_symbols};
 use ide_ui_common::source::{TableRows, TableSource};
@@ -76,7 +76,8 @@ impl Shown for SettingsWindow {
         match changed {
             Changed::Everything => {
                 self.reload_pages(state);
-                commit_message::reload(&controller.ivars().agent.ivars().commit_message);
+                writer::reload(&controller.ivars().agent.ivars().commit_message);
+                writer::reload(&controller.ivars().agents.ivars().rewriting);
                 predict::reload(&self.prediction);
             }
             Changed::General => {

@@ -13,39 +13,67 @@ use crate::window::{TabId, WindowController};
 /// What closes once the documents of a close agreed after a save they asked for.
 pub(in crate::window) type Close = Rc<dyn Fn(&WindowController)>;
 
+/// Who closes a document; only what the user closes is kept to open again.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum By {
+    User,
+    Other,
+}
+
 pub(super) fn no_again() -> Again {
     Rc::new(|_| {})
 }
 
 impl Tabs<'_> {
-    /// Closes the document `id` once it agrees, such as an editor with unsaved changes or a pop-up whose page closed
-    /// itself; a window tab left without documents closes with it.
+    /// Closes the document `id` for the user once it agrees, such as an editor with unsaved changes; a window tab left
+    /// without documents closes with it.
     pub(crate) fn close(&self, id: TabId) {
+        self.close_by(id, By::User);
+    }
+
+    /// `close` for a document that closes by itself, such as a pop-up whose page did.
+    pub(crate) fn close_unasked(&self, id: TabId) {
+        self.close_by(id, By::Other);
+    }
+
+    fn close_by(&self, id: TabId, by: By) {
         let (cx, window) = (Rc::clone(self.controller.context()), self.controller.id());
         let again: Again = Rc::new(move |written| {
             if let Some(controller) = cx.windows().get(window.get())
                 && written
             {
-                controller.tabs().close(id);
+                controller.tabs().close_by(id, by);
             }
         });
         match crate::editor::may_close(self.controller, id, &again) {
-            Answer::Yes => self.close_now(id),
+            Answer::Yes => self.close_now_by(id, by),
             Answer::No => crate::diag::report("closing a tab", format!("the close of document {id:?} was refused")),
             Answer::Later => {}
         }
     }
 
-    /// Closes the document `id` without asking; its window tab goes with it when it was the tab's only one, and the
-    /// window with its last tab.
+    /// Closes the document `id` for the user without asking; its window tab goes with it when it was the tab's only
+    /// one, and the window with its last tab.
     pub(crate) fn close_now(&self, id: TabId) {
+        self.close_now_by(id, By::User);
+    }
+
+    /// `close_now` for a document the server's list no longer has, as it closed on another device.
+    pub(crate) fn close_elsewhere(&self, id: TabId) {
+        self.close_now_by(id, By::Other);
+    }
+
+    fn close_now_by(&self, id: TabId, by: By) {
         let Some(tab) = self.holding(id) else { return };
         if !self.controller.context().beyond().server_tabs.may_go(
             self.controller,
             &[(self.controller, id)],
-            Box::new(move |controller| controller.tabs().close_now(id)),
+            Box::new(move |controller| controller.tabs().close_now_by(id, by)),
         ) {
             return;
+        }
+        if by == By::User {
+            self.keep_closed(&[id]);
         }
         let split = tab.panes.is_split();
         self.forget(&tab, id);
@@ -86,12 +114,14 @@ impl Tabs<'_> {
         ide_ui_preview::tab_closing(controller.context().previews(), controller.handle().id(), id);
         controller.context().beyond().documents.closing(controller, id);
         tab.remove(id);
+        controller.context().calls().closed(&(controller.id(), id));
     }
 
     /// Closes every document without asking, for a window that is about to get the documents of the last run or of
     /// another folder; the window keeps the tab in front, empty, and closes the others.
     pub(crate) fn clear(&self) {
         self.controller.restoring().cancel();
+        self.forget_closed();
         let tabs = self.all();
         let keep = self.current().or_else(|| tabs.first().cloned());
         for tab in &tabs {
@@ -114,7 +144,7 @@ impl Tabs<'_> {
         let again = self.close_again(ids.to_vec(), close);
         let answer = all_agree(ids.iter(), |id| crate::editor::may_close(self.controller, *id, &again));
         if answer == Answer::No {
-            crate::editor::store_copies(self.controller);
+            self.controller.workspace().keep_texts();
         }
         answer == Answer::Yes
     }
@@ -135,7 +165,7 @@ impl Tabs<'_> {
                 return;
             };
             if !written {
-                crate::editor::store_copies(&controller);
+                controller.workspace().keep_texts();
                 return;
             }
             let tabs = controller.tabs();

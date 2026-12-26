@@ -1,6 +1,6 @@
 //! git for the app, through the `git` program: repositories, status, diffs, staging down to single hunks, commits,
-//! remotes, branches, the history as a graph with what each commit changed, the stash, worktrees and bringing a
-//! branch's work over by merge or cherry-pick.
+//! remotes, branches and tags, the history as a graph or of a single file with what each commit changed, the stash,
+//! worktrees and bringing work over by merge, cherry-pick or revert.
 //!
 //! [`forge`] reads which CI service and host a remote URL names, and [`permalink`] links lines of a file or a commit
 //! on the remote's web pages (E364), both without running git.
@@ -51,6 +51,7 @@ mod conflict;
 mod destructive;
 mod diff;
 mod error;
+mod file_history;
 mod files;
 pub mod forge;
 #[cfg(feature = "fuzzing")]
@@ -66,6 +67,7 @@ mod integrate;
 #[cfg(feature = "secrets")]
 mod message;
 mod on_server;
+mod one_commit;
 mod operation;
 pub mod panel;
 mod path;
@@ -101,6 +103,7 @@ pub use conflict::{ConflictStages, conflict_stages, stage_content};
 pub use destructive::Destructive;
 pub use diff::{Change, DiffSource, FileDiff, Hunk, Line, LineKind};
 pub use error::{Error, Result};
+pub use file_history::{FileCommit, FileHistory};
 #[cfg(feature = "orders")]
 pub use gate_dir::GateGitDir;
 pub use history::{CommitChanges, uncommitted_lines};
@@ -108,7 +111,8 @@ pub use id::CommitId;
 #[cfg(feature = "secrets")]
 pub use message::{CheckedRequest, MessageRequest, Place, RequestFinding, RequestScan, SUBJECTS};
 pub use on_server::{Job, Ran, Server, Where};
-pub use operation::Operation;
+pub use one_commit::{OneCommit, Tagged};
+pub use operation::{Operation, Picked};
 pub use published::{Published, on_upstream, published};
 pub use pushed::{PushFlag, PushedRef};
 #[cfg(feature = "orders")]

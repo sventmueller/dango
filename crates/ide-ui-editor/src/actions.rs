@@ -1,5 +1,6 @@
 //! What the menus, the status bar and the editor's own later calls ask of it: each action goes to the part that does it.
 
+use ide_document::lines::LineCommand;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadOnly, define_class};
 use objc2_foundation::NSObjectProtocol;
@@ -67,6 +68,51 @@ define_class!(
             self.guarded((), || crate::multi::add_next_occurrence(self));
         }
 
+        #[unsafe(method(ideSelectAllOccurrences:))]
+        fn select_all_occurrences(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::multi::select_all_occurrences(self));
+        }
+
+        #[unsafe(method(ideMoveLinesUp:))]
+        fn move_lines_up(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::lines::run(self, LineCommand::MoveUp));
+        }
+
+        #[unsafe(method(ideMoveLinesDown:))]
+        fn move_lines_down(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::lines::run(self, LineCommand::MoveDown));
+        }
+
+        #[unsafe(method(ideDuplicateLines:))]
+        fn duplicate_lines(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::lines::run(self, LineCommand::Duplicate));
+        }
+
+        #[unsafe(method(ideDeleteLines:))]
+        fn delete_lines(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::lines::run(self, LineCommand::Delete));
+        }
+
+        #[unsafe(method(ideJoinLines:))]
+        fn join_lines(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::lines::run(self, LineCommand::Join));
+        }
+
+        #[unsafe(method(ideSortLines:))]
+        fn sort_lines(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::lines::run(self, LineCommand::SortAscending));
+        }
+
+        #[unsafe(method(ideSortLinesDescending:))]
+        fn sort_lines_descending(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::lines::run(self, LineCommand::SortDescending));
+        }
+
+        #[unsafe(method(ideRemoveRepeatedLines:))]
+        fn remove_repeated_lines(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::lines::run(self, LineCommand::RemoveRepeated));
+        }
+
         #[unsafe(method(ideSave:))]
         fn save_action(&self, _sender: Option<&AnyObject>) {
             self.guarded((), || crate::saving::save_formatted(self));
@@ -75,6 +121,16 @@ define_class!(
         #[unsafe(method(ideSaveAs:))]
         fn save_as_action(&self, _sender: Option<&AnyObject>) {
             self.guarded((), || crate::saving::save_soon(self, true));
+        }
+
+        #[unsafe(method(ideAutoSaveRested))]
+        fn auto_save_rested(&self) {
+            self.guarded((), || crate::auto_save::rested(self));
+        }
+
+        #[unsafe(method(ideAutoSaveLeft))]
+        fn auto_save_left(&self) {
+            self.guarded((), || crate::auto_save::left_for_good(self));
         }
 
         #[unsafe(method(ideToggleComment:))]
@@ -392,6 +448,24 @@ define_class!(
             self.guarded((), || crate::predict::request(self));
         }
 
+        #[cfg(feature = "rewrite")]
+        #[unsafe(method(ideRewrite:))]
+        fn rewrite(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::rewrite::open(self));
+        }
+
+        #[cfg(feature = "rewrite")]
+        #[unsafe(method(ideRewriteControl:))]
+        fn rewrite_control(&self, sender: Option<&AnyObject>) {
+            self.guarded((), || crate::rewrite::perform(self, sender));
+        }
+
+        #[cfg(feature = "rewrite")]
+        #[unsafe(method(ideRewriteFollow))]
+        fn rewrite_follow(&self) {
+            self.guarded((), || crate::rewrite::follow(self));
+        }
+
         #[cfg(feature = "prediction")]
         #[unsafe(method(idePrediction:))]
         fn prediction(&self, sender: Option<&AnyObject>) {
@@ -495,6 +569,11 @@ define_class!(
         #[unsafe(method(ideCopyLineLink:))]
         fn copy_line_link(&self, _sender: Option<&AnyObject>) {
             self.guarded((), || crate::permalink::copy(self));
+        }
+
+        #[unsafe(method(ideShowFileHistory:))]
+        fn show_file_history(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::file_history::show(self));
         }
 
         #[cfg(feature = "blame")]

@@ -106,7 +106,7 @@ impl List {
         let Some(ui) = panel.ui() else { return };
         let keys = super::rows::keys_around(&ui.outline, ui.outline.clickedRow());
         let entries = super::rows::menu_entries(&keys, &panel.read().model);
-        self.set_menu_keys(keys);
+        self.set_menu_keys(keys.clone());
         let mtm = panel.mtm();
         for (title, action) in entries {
             let Some(action) = action else {
@@ -115,6 +115,10 @@ impl List {
             };
             let entry = ide_ui_common::util::item(mtm, title, Some(action), "");
             ide_ui_common::util::set_target(&entry, panel);
+            entry.setEnabled(panel.can(action, &keys));
+            if super::graph_scope::is_chosen(action, panel.read().scope) == Some(true) {
+                entry.setState(objc2_app_kit::NSControlStateValueOn);
+            }
             menu.addItem(&entry);
         }
     }

@@ -23,7 +23,11 @@ impl Git {
         let dir = server.there(call.dir).ok_or_else(|| Error::NotARepository {
             path: call.dir.to_path_buf(),
         })?;
-        let args: Vec<OsString> = call.args.iter().map(|arg| mapped(server.as_ref(), arg)).collect();
+        let there = |arg: &OsString| match call.texts.contains(arg) {
+            true => arg.clone(),
+            false => mapped(server.as_ref(), arg),
+        };
+        let args: Vec<OsString> = call.args.iter().map(there).collect();
         let mut env = prepared(Vec::new());
         env.extend(
             call.env

@@ -3298,6 +3298,7 @@ dependencies = [
  "ide-thread",
  "ide-ui-common",
  "ide-workspace-hack",
+ "ide-writer",
  "objc2",
  "splat-i18n",
 ]
@@ -3471,6 +3472,7 @@ dependencies = [
  "ide-ui-lsp",
  "ide-vim",
  "ide-workspace-hack",
+ "ide-writer",
  "objc2",
  "objc2-app-kit",
  "objc2-core-foundation",
@@ -3582,10 +3584,10 @@ dependencies = [
  "ide-ui-common",
  "ide-ui-icons",
  "ide-workspace-hack",
+ "ide-writer",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
- "serde_json",
  "splat-i18n",
 ]
 
@@ -3974,6 +3976,19 @@ name = "ide-workspaces"
 version = "1.0.0"
 dependencies = [
  "ide-workspace-hack",
+]
+
+[[package]]
+name = "ide-writer"
+version = "1.0.57"
+dependencies = [
+ "ide-agent",
+ "ide-core",
+ "ide-git",
+ "ide-process",
+ "ide-workspace-hack",
+ "serde_json",
+ "splat-i18n",
 ]
 
 [[package]]

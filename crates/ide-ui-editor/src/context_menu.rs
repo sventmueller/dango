@@ -22,8 +22,10 @@ pub(crate) fn extend(view: &EditorTextView, menu: &NSMenu) {
     let items: Vec<Retained<NSMenuItem>> = format
         .into_iter()
         .chain(action_items(view))
+        .chain(rewrite_item(view))
         .chain(crate::blame::context_items(view))
         .chain(crate::permalink::context_items(view))
+        .chain(crate::file_history::context_items(view))
         .chain(crate::local_history::context_items(view))
         .chain(crate::encoding::context_items(view))
         .collect();
@@ -109,6 +111,13 @@ fn format_item(view: &EditorTextView) -> Option<Retained<NSMenuItem>> {
         return None;
     }
     find(&main, sel!(ideFormat:)).map(|item| item.copy())
+}
+
+/// A copy of the menu bar's item that has a model rewrite the selection, where this file's text is rewritten.
+fn rewrite_item(view: &EditorTextView) -> Option<Retained<NSMenuItem>> {
+    let main = NSApplication::sharedApplication(view.mtm()).mainMenu()?;
+    let item = find(&main, sel!(ideRewrite:))?;
+    (crate::rewrite::validate(view, &item) == Some(true)).then(|| item.copy())
 }
 
 fn find(menu: &NSMenu, action: Sel) -> Option<Retained<NSMenuItem>> {

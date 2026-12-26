@@ -1,9 +1,11 @@
 //! The documents of a window and the native tabs they stand in, all behind [`Tabs`]: here adding a
 //! document and placing it beside another, in a pane or in a tab of its own. What a document's tab says is in `marks`,
-//! opening files in `files`, closing in `close`, which tab is in front in `front`, a split window in `split_mode`,
+//! opening files in `files`, closing in `close`, what the user closed and may open again in `closed`, which tab is in
+//! front in `front`, a split window in `split_mode`,
 //! what the user does with the panes in `pane_commands`. What is decided without AppKit is in `ide_window_model`.
 
 mod close;
+mod closed;
 mod files;
 mod front;
 mod marks;
@@ -44,6 +46,7 @@ pub(super) fn ids_of(documents: &[Rc<Document>]) -> Vec<TabId> {
 pub(super) struct State {
     open: OpenTabs<TabWindow>,
     placing: Placing<Target, TabId>,
+    closed: closed::Stack,
     /// The number of the document that opened last.
     last_id: Cell<u64>,
 }
@@ -59,6 +62,8 @@ pub(crate) struct Tabs<'a> {
 enum Target {
     /// Into a pane of a window tab, after its document in front.
     Into(Rc<TabWindow>, PaneId),
+    /// To this place of a window tab, where a document that closed stood.
+    At(Rc<TabWindow>, Place),
     /// Into a new pane at `side` of the pane that holds `anchor`; `companion` for a preview that follows it.
     Beside { anchor: TabId, side: Side, companion: bool },
 }
@@ -198,6 +203,12 @@ impl Tabs<'_> {
         self.state.placing.beside(id, order, open);
     }
 
+    /// Runs `open`, which opens a document, so that the document gets a window tab of its own after the one in front,
+    /// which keeps its place and the keyboard.
+    pub(crate) fn open_quietly<R>(&self, open: impl FnOnce() -> R) -> R {
+        self.state.placing.quietly(open)
+    }
+
     /// Runs `open`, which opens documents, and leaves the window behind the one in front of it, as AppKit orders a
     /// window in as another joins its tab group.
     pub(crate) fn open_in_place(&self, open: impl FnOnce()) {
@@ -241,6 +252,13 @@ impl Tabs<'_> {
 
     /// Shows `document` where `add` says.
     fn place(&self, document: Rc<Document>) {
+        if self.state.placing.is_quiet() && self.current().is_some_and(|front| !front.is_empty()) {
+            let tab = self.new_after_front();
+            tab.insert(document, Place::Active);
+            tab.refresh();
+            crate::window::record::changed();
+            return;
+        }
         if let Some((tab, place, anchor)) = self.targeted() {
             tab.insert(document, place);
             if let Some(anchor) = anchor {
@@ -286,6 +304,7 @@ impl Tabs<'_> {
                 let open = self.state.open.holds(&tab) && tab.panes.has(pane);
                 open.then_some((tab, Place::Into(pane, None), None))
             }
+            Target::At(tab, place) => self.state.open.holds(&tab).then_some((tab, place, None)),
         }
     }
 

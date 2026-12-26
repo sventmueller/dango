@@ -68,7 +68,7 @@ impl Watch {
         let Some(ticket) = self.begin_read(at.source(&root)) else {
             return;
         };
-        let limit = panel.read().history_limit();
+        let newest = panel.read().newest();
         let status = access::status_options();
         let id = panel.id();
         let since = Since {
@@ -76,7 +76,7 @@ impl Watch {
             base: self.base.clone(),
         };
         let queued = work::local(
-            move || load(&root, &at, status, limit, &since),
+            move || load(&root, &at, status, newest, &since),
             move |loaded| with_panel(id, |panel| panel.watch().loaded(panel, &ticket, loaded)),
         );
         if !queued {
@@ -127,6 +127,7 @@ impl Watch {
             super::diff::follow_trees(&state, &controller, &trees);
         }
         super::diff::refresh_for(&state, panel.root());
+        super::file_history::refresh_for(&state, panel.root());
     }
 
     /// The page came into view: git is read where it changed meanwhile, and the commits' ages are said again from now
@@ -183,7 +184,9 @@ impl GitPanel {
         }
         let root = workspace.project_root()?;
         let root = ide_ui_common::disk::real_path(&root);
+        let scope = super::graph_scope::kept(&root);
         let panel = GitPanel::new(workspace.mtm(), state.panels.next_id(), &state.shared, workspace, root);
+        panel.state().choose_scope(scope);
         state.panels.insert(panel.id(), panel.clone());
         panel.start_refresh();
         Some(panel)

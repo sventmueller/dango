@@ -217,7 +217,19 @@ fn gitleaks(
             output: output.said(),
         });
     }
-    parse(&output.stdout).map(Some)
+    findings(output.code, &output.stdout).map(Some)
+}
+
+/// The findings in the `report` of a gitleaks that ended with `code`; an error when the two contradict each other, so
+/// that a finding whose report is lost never counts as none.
+fn findings(code: i32, report: &[u8]) -> Result<Vec<Finding>> {
+    let findings = parse(report)?;
+    if code == LEAKS_FOUND && findings.is_empty() {
+        return Err(Error::Unexpected {
+            what: "gitleaks found something and reported nothing".to_string(),
+        });
+    }
+    Ok(findings)
 }
 
 /// A place in a patch: the file, the line in its new version, and the commit for a patch of `git log -p`.
@@ -315,5 +327,15 @@ diff --git a/b c.env b/b c.env\nnew file mode 100644\n--- /dev/null\n+++ b/b c.e
         assert!(parse(b"[]\n").unwrap().is_empty());
         assert!(parse(b"").unwrap().is_empty());
         assert!(parse(b"{not json").is_err());
+    }
+
+    #[test]
+    fn a_finding_without_a_report_is_a_failed_check() {
+        assert_eq!(findings(0, b"[]\n").unwrap(), []);
+        for lost in [&b""[..], b"\n", b"[]\n", b"{not json"] {
+            assert!(findings(LEAKS_FOUND, lost).is_err(), "{lost:?}");
+        }
+        let report = br#"[{"RuleID":"github-pat","File":"a"}]"#;
+        assert_eq!(findings(LEAKS_FOUND, report).unwrap().len(), 1);
     }
 }

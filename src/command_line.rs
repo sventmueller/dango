@@ -1,4 +1,5 @@
-//! The terminal command that opens folders and files in the app, like `code .` for VS Code.
+//! The terminal command that opens folders and files in the app, waits for their tabs to close and compares two files,
+//! like `code` for VS Code (E564).
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -9,21 +10,37 @@ use objc2::MainThreadMarker;
 use objc2_foundation::NSBundle;
 use splat_i18n::tf;
 
-/// Marks a command file as written by the app, so it never replaces one the user wrote.
-const MARK: &str = "# Installed by";
+/// The line below `#!/bin/sh` that marks a command as written by the app, so it never replaces one the user wrote; the
+/// same since the first version, whose commands are still installed.
+fn header() -> String {
+    format!("# Installed by {}; opens folders and files in it.", ide_product::NAME)
+}
+
+/// Whether the app wrote `program`.
+fn is_ours(program: &str) -> bool {
+    let mut lines = program.lines();
+    lines.next() == Some("#!/bin/sh") && lines.next() == Some(&*header())
+}
 
 /// Where the command goes: a folder in the user's PATH that needs no administrator.
 fn target() -> PathBuf {
     ide_core::paths::home().join(".local/bin").join(ide_product::COMMAND)
 }
 
-/// The script behind the command; relative paths are resolved against the shell's folder before `open` sees them.
+/// Where the command puts the calls that wait or compare.
+pub(crate) fn calls_folder() -> PathBuf {
+    ide_core::paths::data_dir().join(ide_window_model::calls::request::FOLDER)
+}
+
+/// The script behind the command, which hands a call that waits or compares over as a file (E565).
 fn script(bundle_id: &str) -> String {
-    format!(
-        "#!/bin/sh\n{MARK} {name}; opens folders and files in it.\n[ \"$#\" -eq 0 ] && set -- .\nfor target in \"$@\"; do\n  \
-         case \"$target\" in /*) ;; *) target=\"$PWD/$target\" ;; esac\n  open -b {bundle_id} \"$target\" || exit $?\ndone\n",
-        name = ide_product::NAME
-    )
+    let requests = ide_core::shell_quote::quote(&calls_folder().to_string_lossy());
+    include_str!("command_line/command.sh")
+        .replace("@HEADER@", &header())
+        .replace("@REQUESTS@", &requests)
+        .replace("@NAME@", ide_product::NAME)
+        .replace("@COMMAND@", ide_product::COMMAND)
+        .replace("@BUNDLE@", bundle_id)
 }
 
 /// Why the command was not installed.
@@ -33,14 +50,19 @@ enum Refusal {
     Io(std::io::Error),
 }
 
-fn write_command(path: &Path, bundle_id: &str) -> Result<(), Refusal> {
+/// The program at `path`, none when nothing is there.
+fn installed(path: &Path) -> std::io::Result<Option<String>> {
     match std::fs::read(path) {
-        Ok(existing) if !String::from_utf8_lossy(&existing).contains(MARK) => {
-            return Err(Refusal::Foreign(path.to_path_buf()));
-        }
-        Ok(_) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(Refusal::Io(error)),
+        Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn write_command(path: &Path, bundle_id: &str) -> Result<(), Refusal> {
+    match installed(path).map_err(Refusal::Io)? {
+        Some(program) if !is_ours(&program) => return Err(Refusal::Foreign(path.to_path_buf())),
+        _ => {}
     }
     replace(path, script(bundle_id).as_bytes()).map_err(Refusal::Io)
 }
@@ -52,6 +74,35 @@ fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mode = permissions.mode();
     permissions.set_mode(mode | ((mode & 0o444) >> 2));
     std::fs::set_permissions(path, permissions)
+}
+
+/// Replaces the command at `path` by today's script when this app wrote it and it differs (E566); one of the user's or
+/// of another build stays.
+fn renew(path: &Path, bundle_id: &str) -> std::io::Result<bool> {
+    let Some(installed) = installed(path)? else {
+        return Ok(false);
+    };
+    let today = script(bundle_id);
+    let ours = is_ours(&installed) && installed.contains(&format!("open -b {bundle_id} "));
+    if !ours || installed == today {
+        return Ok(false);
+    }
+    replace(path, today.as_bytes()).map(|()| true)
+}
+
+/// Brings the installed command up to date after a launch and clears away calls nobody waits for anymore.
+pub(crate) fn launched() {
+    let started = ide_core::lane::UPKEEP.try_run(|| {
+        if let Err(error) = renew(&target(), &ide_core::identity::identity().bundle_id) {
+            ide_core::diag::report("renewing the terminal command", error);
+        }
+        if let Err(error) = ide_window_model::calls::request::clear_old(&calls_folder()) {
+            ide_core::diag::report("clearing away old calls of the terminal command", error);
+        }
+    });
+    if let Err(refused) = started {
+        ide_core::diag::report("renewing the terminal command", format!("{refused:?}"));
+    }
 }
 
 /// Whether `dir` is on the login shell's PATH.
@@ -109,92 +160,4 @@ fn tell(mtm: MainThreadMarker, outcome: Result<(), Refusal>) {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::fs::Permissions;
-
-    use ide_core::testing::scratch;
-
-    use super::*;
-
-    #[test]
-    fn the_script_is_valid_shell_and_names_the_bundle() {
-        let dir = scratch("syntax");
-        let path = dir.join("cmd");
-        std::fs::write(&path, script("local.example")).unwrap();
-        let status = std::process::Command::new("/bin/sh")
-            .arg("-n")
-            .arg(&path)
-            .status()
-            .unwrap();
-        assert!(status.success());
-        assert!(script("local.example").contains("open -b local.example"));
-    }
-
-    #[test]
-    fn a_command_the_user_wrote_is_never_replaced() {
-        let dir = scratch("foreign");
-        let path = dir.join("bin/cmd");
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, "#!/bin/sh\necho mine\n").unwrap();
-        assert!(matches!(
-            write_command(&path, "local.example"),
-            Err(Refusal::Foreign(_))
-        ));
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "#!/bin/sh\necho mine\n");
-    }
-
-    #[test]
-    fn a_program_that_is_no_text_or_cannot_be_read_is_never_replaced() {
-        let dir = scratch("binary");
-        let path = dir.join("cmd");
-        std::fs::write(&path, [0xCF, 0xFA, 0xED, 0xFE]).unwrap();
-        assert!(matches!(
-            write_command(&path, "local.example"),
-            Err(Refusal::Foreign(_))
-        ));
-        assert_eq!(std::fs::read(&path).unwrap(), [0xCF, 0xFA, 0xED, 0xFE]);
-        assert!(matches!(write_command(&dir, "local.example"), Err(Refusal::Io(_))));
-    }
-
-    #[test]
-    fn our_own_command_is_written_executable_and_replaced_on_reinstall() {
-        let dir = scratch("own");
-        let path = dir.join("bin/cmd");
-        write_command(&path, "local.one").unwrap();
-        write_command(&path, "local.two").unwrap();
-        let text = std::fs::read_to_string(&path).unwrap();
-        assert!(text.contains("local.two") && !text.contains("local.one"));
-        let mode = std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&path).unwrap().permissions());
-        assert_eq!(mode & 0o777, 0o755);
-    }
-
-    #[test]
-    fn a_link_stays_a_link_and_the_program_behind_it_keeps_who_may_use_it() {
-        let dir = scratch("linked");
-        let (link, program) = (dir.join("cmd"), dir.join("dotfiles-cmd"));
-        std::fs::write(&program, script("local.one")).unwrap();
-        std::fs::set_permissions(&program, Permissions::from_mode(0o700)).unwrap();
-        std::os::unix::fs::symlink("dotfiles-cmd", &link).unwrap();
-        write_command(&link, "local.two").unwrap();
-        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
-        assert!(std::fs::read_to_string(&program).unwrap().contains("local.two"));
-        let mode = || std::fs::metadata(&program).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode(), 0o700);
-        std::fs::remove_file(&program).unwrap();
-        assert!(matches!(write_command(&link, "local.three"), Err(Refusal::Io(_))));
-        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
-        assert!(!program.exists());
-    }
-
-    #[test]
-    fn a_failed_write_leaves_the_command_as_it_was() {
-        let dir = scratch("whole");
-        let path = dir.join("cmd");
-        write_command(&path, "local.one").unwrap();
-        std::fs::set_permissions(dir.path(), Permissions::from_mode(0o500)).unwrap();
-        let outcome = write_command(&path, "local.two");
-        std::fs::set_permissions(dir.path(), Permissions::from_mode(0o700)).unwrap();
-        assert!(matches!(outcome, Err(Refusal::Io(_))));
-        assert!(std::fs::read_to_string(&path).unwrap().contains("local.one"));
-    }
-}
+mod tests;

@@ -172,6 +172,21 @@ impl Panes {
         self.read(|tree| tree.pane_of(id))
     }
 
+    /// The place that brings the document `id` back to where it is once it closed.
+    pub(crate) fn place_of(&self, id: TabId) -> Option<Place> {
+        self.read(|tree| tree.place_of(id))
+    }
+
+    /// The documents of the part of the split the pane of `id` stands beside, of which `place_of` names one.
+    pub(crate) fn neighbours_of(&self, id: TabId) -> Vec<TabId> {
+        self.read(|tree| tree.neighbours_of(id))
+    }
+
+    /// `place` beside all of the part that holds `neighbours`, if that is as it was when `neighbours_of` gave them.
+    pub(crate) fn widened(&self, place: Place, neighbours: &[TabId]) -> Place {
+        self.read(|tree| tree.widened(place, neighbours))
+    }
+
     /// The pane commands act on: the one the keyboard focus was in last.
     pub(crate) fn active(&self) -> PaneId {
         self.read(PaneTree::active)

@@ -25,6 +25,7 @@
 "Umbenennen …" = "Đổi tên…";
 "Ungültiges Dateimuster: {}" = "Mẫu tệp không hợp lệ: {}";
 "Ungültiges Suchmuster: {}" = "Mẫu tìm kiếm không hợp lệ: {}";
+"Verlauf der Datei" = "Lịch sử tệp";
 "{} Treffer in 1 Datei" = "{} kết quả trong 1 tệp";
 "{} Treffer in 1 Datei ersetzen?" = "Thay thế {} kết quả trong 1 tệp?";
 "{} Treffer in 1 Datei ersetzt" = "Đã thay thế {} kết quả trong 1 tệp";

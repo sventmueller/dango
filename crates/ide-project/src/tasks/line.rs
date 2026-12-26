@@ -24,12 +24,12 @@ impl From<VariableError> for LineError {
     }
 }
 
-/// The line that runs `task` with `variables` from the workspace's folder, which the terminal starts in.
+/// The line that runs `task` with `variables` from [`Variables::folder`], which the terminal starts in.
 pub fn command_line(task: &Task, variables: &Variables) -> Result<String, LineError> {
-    let folder = &variables.workspace_folder;
+    let folder = variables.folder();
     let cwd = match &task.cwd {
         Some(cwd) => folder.join(typed(cwd, variables)?),
-        None => folder.clone(),
+        None => folder.to_path_buf(),
     };
     let mut env = Vec::with_capacity(task.env.len());
     for (name, value) in &task.env {
@@ -62,7 +62,7 @@ pub fn command_line(task: &Task, variables: &Variables) -> Result<String, LineEr
         }
     };
     let mut line = String::new();
-    if cwd != *folder {
+    if cwd != folder {
         line.push_str(&format!("cd {} && ", quote(&cwd.display().to_string())));
     }
     if !env.is_empty() {
@@ -74,6 +74,19 @@ pub fn command_line(task: &Task, variables: &Variables) -> Result<String, LineEr
     }
     line.push_str(&words.join(" "));
     Ok(line)
+}
+
+/// One line that runs `lines` one after the other, each from the folder the terminal starts in, up to the first that
+/// fails; `None` without any.
+pub fn in_turn(lines: &[String]) -> Option<String> {
+    match lines {
+        [] => None,
+        [line] => Some(line.clone()),
+        lines => {
+            let each: Vec<String> = lines.iter().map(|line| format!("({line})")).collect();
+            Some(format!("/bin/sh -c {}", quote(&each.join(" && "))))
+        }
+    }
 }
 
 /// `text` with its variables filled in, refused when a filled-in value brought a control character along.

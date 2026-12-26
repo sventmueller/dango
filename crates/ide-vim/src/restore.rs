@@ -47,6 +47,18 @@ impl Vim {
         self.buffer.set_group(self.group, CursorGroup::new(state, Vec::new()));
     }
 
+    /// Moves the cursor to `cursor` and the other end of Visual mode's selection to `anchor`, each a line and a column in
+    /// characters, as after a change of the text that Vim did not make; outside Visual mode only the cursor moves.
+    pub fn set_selection(&mut self, anchor: (usize, usize), cursor: (usize, usize)) {
+        let place = |(line, column): (usize, usize)| self.clamped(&Cursor::new(line, column));
+        let (anchor, cursor) = (place(anchor), place(cursor));
+        let state = match self.buffer.get_leader_state(self.group) {
+            CursorState::Selection(_, _, shape) => CursorState::Selection(cursor, anchor, *shape),
+            CursorState::Location(_) => CursorState::Location(cursor),
+        };
+        self.buffer.set_group(self.group, CursorGroup::new(state, Vec::new()));
+    }
+
     /// Takes `text` as the text, the first `gone` lines of the old one no longer in it, keeping the mode and moving
     /// the cursor and the selection with the lines they were on, as for a terminal whose history drops its oldest.
     pub fn replace_lines(&mut self, text: &str, gone: usize) {

@@ -148,7 +148,7 @@ A thread-local may stay only for one of these reasons:
 | `crates/ide-ui-settings/src/agents.rs` | `PROGRESS` | how far running installations got, by agent | until the installation ends | AppContext: `settings.agent_registry` |
 | `crates/ide-ui-settings/src/agents.rs` | `SHOWN` | the registry's ids in the order of its buttons | until it is filled again | AppContext: `settings.agent_registry` |
 | `crates/ide-ui-settings/src/agents.rs` | `WINDOW` | the agent registry window | from the first opening on | AppContext: `settings.agent_registry` |
-| `crates/ide-ui-settings/src/commit_message.rs` | `SHOWN` | the "commit messages" part of the settings on view | while it shows | AppContext: `settings.shown`, in the controller of the Agent page |
+| `crates/ide-ui-settings/src/writer.rs` | `SHOWN` | the "commit messages" part of the settings on view | while it shows | AppContext: `settings.shown`, in the controller of the Agent page |
 | `crates/ide-ui-settings/src/editor.rs` | `TAB` | the "editor" part of the settings on view | while it shows | AppContext: `settings.shown`, in the controller of the General page |
 | `src/updates.rs` | `CONTROLLER` | the Sparkle updater | app | stays: once per process |
 | `src/window/mod.rs` | `WINDOWS` | the open window controllers | from opening to just after closing | AppContext: `windows` (a `Registry` with an id per window) |
@@ -234,7 +234,6 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-ui-factory/src/host.rs` | `HOST` | the Leitstand's `Host` | install-once hook |
 | `crates/ide-ui-files/src/host.rs` | `HOST` | the file list's `Host` | install-once hook |
 | `crates/ide-ui-git/src/host.rs` | `HOST` | the Git panel's `Host` | install-once hook |
-| `crates/ide-ui-git/src/message/claude.rs` | `NEXT` | the number of the next empty folder `claude` runs in | serial |
 | `crates/ide-ui-git/src/work.rs` | `GIT` | the git program and its environment | once per process |
 | `crates/ide-ui-git/src/work.rs` | `LOCAL` | the thread of local git work | worker threads |
 | `crates/ide-ui-ci/src/login.rs` | `CALLBACK_PORT` | the login's local callback port while one listens on it | worker threads |

@@ -25,6 +25,7 @@
 "Umbenennen …" = "Átnevezés…";
 "Ungültiges Dateimuster: {}" = "Érvénytelen fájlminta: {}";
 "Ungültiges Suchmuster: {}" = "Érvénytelen keresési minta: {}";
+"Verlauf der Datei" = "Fájl előzményei";
 "{} Treffer in 1 Datei" = "{} találat 1 fájlban";
 "{} Treffer in 1 Datei ersetzen?" = "Lecserél {} találatot 1 fájlban?";
 "{} Treffer in 1 Datei ersetzt" = "{} találat lecserélve 1 fájlban";

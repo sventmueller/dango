@@ -25,6 +25,7 @@
 "Umbenennen …" = "重新命名…";
 "Ungültiges Dateimuster: {}" = "無效的檔案模式：{}";
 "Ungültiges Suchmuster: {}" = "無效的搜尋模式：{}";
+"Verlauf der Datei" = "檔案歷史記錄";
 "{} Treffer in 1 Datei" = "1 個檔案中有 {} 個結果";
 "{} Treffer in 1 Datei ersetzen?" = "要取代 1 個檔案中的 {} 個結果嗎？";
 "{} Treffer in 1 Datei ersetzt" = "已在 1 個檔案中取代 {} 個結果";
