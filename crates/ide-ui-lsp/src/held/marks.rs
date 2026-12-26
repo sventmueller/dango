@@ -30,7 +30,7 @@ impl Severity {
         }
     }
 
-    /// The symbol that tells the severity apart without its colour (E101).
+    /// The symbol that tells the severity apart without its colour.
     pub fn symbol(self) -> &'static str {
         match self {
             Severity::Error => "✕",
@@ -69,7 +69,7 @@ pub(crate) struct Mark {
     pub(crate) message: String,
     /// As the server sent it, for the code actions of its place.
     pub(crate) diagnostic: Diagnostic,
-    /// The slot of the server that sent it, which replaces only its own (E140).
+    /// The slot of the server that sent it, which replaces only its own.
     pub(crate) source: u64,
 }
 

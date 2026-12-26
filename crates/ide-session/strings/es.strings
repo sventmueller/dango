@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "No se ha encontrado Claude Code";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "Claude Code envía a Anthropic: tu descripción, toda la conversación de esta sesión con las rutas que contiene y su log de errores sin datos sensibles. Sin una cuenta de Anthropic, en su lugar guarda el informe como ZIP en este Mac.";
 "Codex hat keine Ausgabestile mehr." = "Codex ya no tiene estilos de salida.";
-"Codex hat keine Verbindung zu OpenAI" = "Codex no tiene conexión con OpenAI";
 "Codex installiert Plugins nur für alle deine Projekte." = "Codex solo instala plugins para todos tus proyectos.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "Codex usa perfiles de permisos en lugar de reglas individuales; el perfil está en /config.";
 "Codex kennt das Plugin „{}“ nicht." = "Codex no conoce el plugin «{}».";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "El informe está en este Mac en {}; no se ha enviado nada.";
 "Der Bericht ließ sich nicht senden." = "No se ha podido enviar el informe.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "La app está ocupada ahora mismo. Vuelve a intentarlo en un momento.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "la app ChatGPT u otro cliente de Codex ya usa Remote Control en este Mac";
 "Die Frage wurde abgebrochen." = "Se ha cancelado la pregunta.";
 "Die Sitzung läuft nicht." = "La sesión no está en marcha.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "Esta respuesta la ha dado Claude Code, no el modelo.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "El agente no lo indica";
 "{},{} Mio." = "{},{} M";
 "{},{} Mrd." = "{},{} mil M";
+"„{}“ ließ sich nicht lesen: {}" = "No se ha podido leer «{}»: {}";

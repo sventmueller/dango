@@ -22,7 +22,6 @@ pub(crate) fn front(mtm: MainThreadMarker) -> u64 {
     round
 }
 
-/// Whether round `round` of presence still lasts.
 pub(crate) fn is_current(mtm: MainThreadMarker, round: u64) -> bool {
     with_context(mtm, |c| Some(c.rounds.get() == round)).unwrap_or(false)
 }

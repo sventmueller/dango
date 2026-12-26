@@ -7,26 +7,31 @@ use std::time::Duration;
 
 use dispatch2::DispatchQueue;
 use objc2::MainThreadMarker;
+use objc2_ui_kit::{UIApplication, UIApplicationState};
 
 use crate::context::with_outbox;
-use crate::outbox::{Added, Entry, Landing, Note, Outbox, Store, Unkept, images_folder, path};
+use crate::outbox::damaged::Untold;
+use crate::outbox::going::{self, Unkept};
+use crate::outbox::{Added, Entry, Landing, Note, Outbox, Store, images_folder, path};
+use crate::ui_helpers;
 
 /// How old an image no prompt needs must be before the launch removes it, so one just attached stays.
 const ORPHAN_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// The time the outbox counts in, in milliseconds since 1970: iCloud's, which commands are sent at (E422).
+/// The time the outbox counts in, in milliseconds since 1970: iCloud's, which commands are sent at.
 pub(crate) fn now() -> f64 {
     crate::clock::now()
 }
 
 /// Hands the outbox's content to the queue, the first time with the prompt `added`.
 fn persist(store: &Store, added: Option<Added>) {
-    let Some(bytes) = store.outbox.borrow().as_ref().map(Outbox::encode) else {
+    let content = (store.outbox.borrow().as_ref()).map(|outbox| (outbox.encode(), outbox.is_empty()));
+    let Some((bytes, empty)) = content else {
         return;
     };
     let write = store.writes.borrow_mut().begin(added);
     store.queue().exec_async(move || {
-        let landed = write_file(&bytes);
+        let landed = write_file(&bytes, empty);
         DispatchQueue::main().exec_async(move || {
             if let Some(mtm) = MainThreadMarker::new() {
                 written(mtm, write, landed);
@@ -35,18 +40,22 @@ fn persist(store: &Store, added: Option<Added>) {
     });
 }
 
-/// Writes `bytes` as the outbox's file; whether it landed.
-fn write_file(bytes: &[u8]) -> bool {
-    let Some(path) = path() else { return false };
-    match ide_companion::outbox::write_atomic(&path, bytes) {
-        Ok(()) => {
+/// Writes `bytes` as the outbox's file, which goes only when the outbox is `empty`; whether it landed.
+fn write_file(bytes: &[u8], empty: bool) -> bool {
+    let written = match path() {
+        Some(_) if bytes.is_empty() != empty => Err(std::io::Error::other("the prompts do not encode")),
+        Some(path) => ide_companion::outbox::write_atomic(&path, bytes).map(|()| path),
+        None => Err(std::io::Error::other("no folder for the app's data")),
+    };
+    match written {
+        Ok(path) => {
             if !bytes.is_empty() {
                 crate::protected::protect(&path);
             }
             true
         }
         Err(why) => {
-            eprintln!("companion: the outbox was not written: {why}");
+            crate::diag::failed("writing the outbox", &why);
             false
         }
     }
@@ -98,7 +107,17 @@ pub(crate) fn then(mtm: MainThreadMarker, then: impl FnOnce(MainThreadMarker, bo
         if !store.loading.replace(true) {
             let at = now();
             store.queue().exec_async(move || {
-                let read = path().map(|path| Outbox::load(&path, at));
+                let read = path().map(|path| {
+                    let read = Outbox::load(&path, at);
+                    if ide_companion::outbox::aside(&path, at).exists() {
+                        crate::diag::failed("parsing the outbox", &"it was put aside");
+                    }
+                    let untold = Untold::of(&path).unwrap_or_else(|why| {
+                        crate::diag::failed("looking for damaged outboxes", &why);
+                        Untold::default()
+                    });
+                    (read, untold)
+                });
                 DispatchQueue::main().exec_async(move || {
                     if let Some(mtm) = MainThreadMarker::new() {
                         loaded(mtm, read);
@@ -113,13 +132,15 @@ pub(crate) fn then(mtm: MainThreadMarker, then: impl FnOnce(MainThreadMarker, bo
     }
 }
 
-fn loaded(mtm: MainThreadMarker, read: Option<std::io::Result<Outbox>>) {
+fn loaded(mtm: MainThreadMarker, read: Option<(std::io::Result<Outbox>, Untold)>) {
     let Some(waiting) = with_outbox(mtm, |store| {
         store.loading.set(false);
-        match read {
-            Some(Ok(outbox)) => *store.outbox.borrow_mut() = Some(outbox),
-            Some(Err(why)) => eprintln!("companion: the outbox cannot be read: {why}"),
-            None => {}
+        if let Some((read, untold)) = read {
+            match read {
+                Ok(outbox) => *store.outbox.borrow_mut() = Some(outbox),
+                Err(why) => crate::diag::failed("reading the outbox", &why),
+            }
+            *store.untold.borrow_mut() = untold;
         }
         let ready = store.outbox.borrow().is_some();
         (std::mem::take(&mut *store.waiting.borrow_mut()), ready)
@@ -130,6 +151,30 @@ fn loaded(mtm: MainThreadMarker, read: Option<std::io::Result<Outbox>>) {
     for then in waiting {
         then(mtm, ready);
     }
+    if UIApplication::sharedApplication(mtm).applicationState() == UIApplicationState::Active {
+        tell_damaged(mtm);
+    }
+}
+
+/// Tells the user once, over whatever the app shows, that prompts were lost with a damaged file.
+pub(crate) fn tell_damaged(mtm: MainThreadMarker) {
+    let notice = with_outbox(mtm, |store| store.untold.borrow().notice()).flatten();
+    let (Some((title, why)), Some(front)) = (notice, ui_helpers::front(mtm)) else {
+        return;
+    };
+    ui_helpers::alert(&front, title, why);
+    // UIKit shows nothing over a screen that is just leaving; the next time the app comes to the front tells then.
+    if front.presentedViewController().is_none() {
+        return;
+    }
+    with_outbox(mtm, |store| {
+        let untold = store.untold.take();
+        store.queue().exec_async(move || {
+            if let Err(why) = untold.told() {
+                crate::diag::failed("noting that lost prompts were told of", &why);
+            }
+        });
+    });
 }
 
 /// Changes the outbox with `change`, which says whether it changed anything, and writes it then; `None` while the
@@ -150,8 +195,8 @@ fn read<T>(mtm: MainThreadMarker, f: impl FnOnce(&Outbox) -> T) -> Option<T> {
 }
 
 /// Keeps `entry` until its receipt, in place of the prompt of command `old`, if any, in one write, so a crash leaves one
-/// of them (C19); `done` hears once the write landed, from when the prompt is on its way (E413). Where it does not land,
-/// `old` waits again as before.
+/// of them; `done` hears once the write landed, from when the prompt is on its way. Where it does not land, `old` waits
+/// again as before.
 pub(crate) fn keep_instead(
     mtm: MainThreadMarker,
     old: Option<String>,
@@ -205,7 +250,7 @@ pub(crate) fn rebind(mtm: MainThreadMarker, old: &str, new: &str) {
     change(mtm, |outbox| outbox.rebind(old, new));
 }
 
-/// Notes that rows showed the prompts `ids` as no longer going, from when they may be dropped after a while (C18).
+/// Notes that rows showed the prompts `ids` as no longer going, from when they may be dropped after a while.
 pub(crate) fn seen(mtm: MainThreadMarker, ids: &[String]) {
     if !ids.is_empty() {
         change(mtm, |outbox| outbox.seen(ids));
@@ -228,7 +273,6 @@ pub(crate) fn settle(ids: &[String]) {
     });
 }
 
-/// Notes what the Mac said of command `id`.
 pub(crate) fn note(mtm: MainThreadMarker, id: &str, note: Note) {
     let id = id.to_owned();
     then(mtm, move |mtm, _| {
@@ -236,7 +280,7 @@ pub(crate) fn note(mtm: MainThreadMarker, id: &str, note: Note) {
     });
 }
 
-/// The user asked to send prompt `id` again under its id: it is due again, also after its unclear answers (E412).
+/// The user asked to send prompt `id` again under its id: it is due again, also after its unclear answers.
 pub(crate) fn again(mtm: MainThreadMarker, id: &str) {
     let id = id.to_owned();
     then(mtm, move |mtm, _| {
@@ -267,14 +311,7 @@ pub(crate) fn queues(mtm: MainThreadMarker) -> Vec<Vec<Entry>> {
         let unconfirmed = store.unconfirmed.borrow();
         let listed = store.deliveries.was_listed();
         let queues = store.outbox.borrow().as_ref().map(|outbox| outbox.queues(now()));
-        (queues.unwrap_or_default().into_iter())
-            .map(|queue| {
-                (queue.into_iter())
-                    .take_while(|entry| !unconfirmed.contains(&entry.command.id) && (listed || entry.tab.is_none()))
-                    .collect::<Vec<_>>()
-            })
-            .filter(|queue| !queue.is_empty())
-            .collect()
+        going::ready(queues.unwrap_or_default(), &unconfirmed, listed)
     })
     .unwrap_or_default()
 }
@@ -293,9 +330,12 @@ pub(crate) fn sweep_images(mtm: MainThreadMarker) {
     });
 }
 
-/// A new file for an image of a prompt, with the app's data (E413).
+/// A new file for an image of a prompt, with the app's data.
 pub(crate) fn image_file(name: &str) -> Option<PathBuf> {
     let folder = images_folder()?;
-    std::fs::create_dir_all(&folder).ok()?;
+    if let Err(why) = std::fs::create_dir_all(&folder) {
+        crate::diag::failed("making the folder of the images", &why);
+        return None;
+    }
     Some(folder.join(name))
 }

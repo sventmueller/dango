@@ -24,7 +24,7 @@ use crate::appearance::{guarded, install_texts};
 use crate::context::{Context, Keeper, launched_with, with_cloud};
 use crate::push_wait::PushWait;
 use crate::workspaces::WorkspacesController;
-use crate::{later, link, notify, presence, signals};
+use crate::{arrivals, diag, later, link, notify, presence, signals};
 
 #[derive(Default)]
 struct Delegate {
@@ -34,11 +34,6 @@ struct Delegate {
 
 /// How long a background push may wait for its reads; iOS ends the app after about 30 seconds.
 const PUSH_PATIENCE: Duration = Duration::from_secs(25);
-/// How old a temporary file left by an earlier run must be before the launch removes it.
-const STALE: Duration = Duration::from_secs(24 * 60 * 60);
-/// The temporary files the app writes: CloudKit's asset copies, a prompt's pictures and previews.
-const TEMPORARY: [&str; 3] = ["ckasset-", "prompt-", "preview-"];
-
 define_class!(
     // SAFETY: `Keeper` has no subclassing requirements and `AppDelegate` does not implement Drop.
     #[unsafe(super(Keeper, UIResponder, NSObject))]
@@ -85,7 +80,7 @@ define_class!(
 
         #[unsafe(method(application:didFailToRegisterForRemoteNotificationsWithError:))]
         fn not_registered(&self, _application: &UIApplication, error: &NSError) {
-            eprintln!("companion: no push token: {}", error.localizedDescription());
+            diag::failed("registering for pushes", &error.localizedDescription());
         }
 
         #[unsafe(method(application:didReceiveRemoteNotification:fetchCompletionHandler:))]
@@ -209,6 +204,7 @@ define_class!(
                     let round = presence::front(self.mtm());
                     crate::mac_reach::start(self.mtm(), round, presence::is_current);
                     crate::deliver::foreground(self.mtm());
+                    crate::prompts::tell_damaged(self.mtm());
                     crate::sent_images::sweep_soon();
                 }
             });
@@ -286,7 +282,7 @@ impl SceneDelegate {
         window.setRootViewController(Some(&navigation));
         window.makeKeyAndVisible();
         let _ = self.ivars().window.set(window);
-        if let Some(path) = opened() {
+        if let Some(path) = arrivals::asked(std::env::args()) {
             list.open(&path);
         }
         if let Some(notice) = take_opening(mtm) {
@@ -320,11 +316,12 @@ impl SceneDelegate {
 
 /// The `<workspace>[/<session>]` a widget's link opens.
 fn widget_path(url: &NSURL) -> Option<String> {
-    if url.scheme()?.to_string() != ide_product::COMPANION_BUNDLE_ID || url.host()?.to_string() != "open" {
-        return None;
-    }
-    let path = url.path()?.to_string();
-    Some(path.trim_start_matches('/').to_owned()).filter(|path| !path.is_empty())
+    arrivals::linked(
+        ide_product::COMPANION_BUNDLE_ID,
+        &url.scheme()?.to_string(),
+        &url.host()?.to_string(),
+        &url.path()?.to_string(),
+    )
 }
 
 fn with_delegate<T>(mtm: MainThreadMarker, f: impl FnOnce(&AppDelegate) -> Option<T>) -> Option<T> {
@@ -334,41 +331,32 @@ fn with_delegate<T>(mtm: MainThreadMarker, f: impl FnOnce(&AppDelegate) -> Optio
     f(delegate.downcast_ref::<AppDelegate>()?)
 }
 
-/// Removes the temporary files of earlier runs that are older than [`STALE`], off the main thread.
+/// Removes the temporary files of earlier runs, off the main thread.
 fn sweep_temporary() {
-    let started = std::thread::Builder::new()
-        .name("companion-sweep".to_owned())
-        .spawn(|| {
-            let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
-                return;
-            };
-            let now = SystemTime::now();
-            // A copy keeps its source's time, so this run's own files are told apart by the process id in their name.
-            let this_run = format!("-{}", std::process::id());
-            for entry in entries.flatten() {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                let mine = name.contains(&format!("{this_run}-")) || name.ends_with(&this_run);
-                let ours = !mine && TEMPORARY.iter().any(|prefix| name.starts_with(prefix));
-                let Ok(meta) = entry.metadata() else { continue };
-                let old = meta
-                    .modified()
-                    .ok()
-                    .and_then(|at| now.duration_since(at).ok())
-                    .is_some_and(|age| age >= STALE);
-                if !(ours && old) {
-                    continue;
-                }
-                let path = entry.path();
-                let _ = if meta.is_dir() {
-                    std::fs::remove_dir_all(path)
-                } else {
-                    std::fs::remove_file(path)
-                };
+    crate::worker::run("companion-sweep", || {
+        let entries = match std::fs::read_dir(std::env::temp_dir()) {
+            Ok(entries) => entries,
+            Err(why) => return diag::failed("sweeping the temporary files", &why),
+        };
+        let now = SystemTime::now();
+        for entry in entries.flatten() {
+            // Another run may have removed it since, and one whose age is not known stays.
+            let Ok(meta) = entry.metadata() else { continue };
+            let age = meta.modified().ok().and_then(|at| now.duration_since(at).ok());
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !age.is_some_and(|age| arrivals::is_left_over(&name, age, std::process::id())) {
+                continue;
             }
-        });
-    if let Err(why) = started {
-        eprintln!("companion: temporary files not swept: {why}");
-    }
+            let removed = if meta.is_dir() {
+                std::fs::remove_dir_all(entry.path())
+            } else {
+                std::fs::remove_file(entry.path())
+            };
+            if let Err(why) = removed {
+                diag::failed("removing a temporary file", &why);
+            }
+        }
+    });
 }
 
 /// What a tapped notification is about, still waiting for the window.
@@ -397,13 +385,6 @@ fn navigation(mtm: MainThreadMarker) -> Option<Retained<UINavigationController>>
         .flat_map(|scene| scene.windows().to_vec())
         .filter_map(|window| window.rootViewController())
         .find_map(|root| root.downcast::<UINavigationController>().ok())
-}
-
-/// The screen `-open <workspace>[/<session>]` asks to start on, as `cargo xtask companion --open` passes it.
-fn opened() -> Option<String> {
-    let arguments: Vec<String> = std::env::args().collect();
-    let at = arguments.iter().position(|a| a == "-open")?;
-    arguments.get(at + 1).cloned()
 }
 
 /// Hands the process to UIKit, which never gives it back.

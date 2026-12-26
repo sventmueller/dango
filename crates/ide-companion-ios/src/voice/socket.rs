@@ -11,7 +11,6 @@ use objc2_foundation::{
     NSURLSessionWebSocketMessage, NSURLSessionWebSocketTask,
 };
 
-/// The Realtime model the conversation talks to.
 pub(crate) const MODEL: &str = "gpt-realtime-2.1-mini";
 
 type OnMessage = Box<dyn Fn(String) + Send + Sync>;
@@ -63,7 +62,6 @@ impl Socket {
         Some(Socket { task, handlers })
     }
 
-    /// Sends `text` as one text message.
     pub(crate) fn send(&self, text: &str) {
         let message = NSURLSessionWebSocketMessage::initWithString(
             NSURLSessionWebSocketMessage::alloc(),

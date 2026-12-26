@@ -9,7 +9,7 @@ use ide_wire::{KnownTab, TabEntry, TabKind, TabList};
 use serde::{Deserialize, Serialize};
 
 /// A tab the Mac closed whose close the server has not taken yet, kept on disk until its list lacks the tab, so a
-/// close sent while the server was away or that got no answer is sent again (C11).
+/// close sent while the server was away or that got no answer is sent again.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Closing {
     /// The stand-ins folder of the remote machine whose server keeps the tab, `None` for the app's own server.
@@ -77,7 +77,7 @@ impl Shown {
 }
 
 /// The key an agent tab of thread `thread` opens its server tab under, which the restored tab makes again after the
-/// app started anew, so an open whose answer was lost binds instead of opening a second tab (F4).
+/// app started anew, so an open whose answer was lost binds instead of opening a second tab.
 pub fn agent_key(thread: &str) -> String {
     format!("open-{thread}")
 }
@@ -99,18 +99,16 @@ pub struct Kept {
     pub unplaced: HashSet<String>,
     /// The tabs the Mac closed, which it does not open again while their server still lists them.
     pub closing: HashSet<Closing>,
-    /// The Mac's tabs being registered.
     pub registering: HashSet<Local>,
     /// The key each Mac tab opens its server tab under, made before the first try and kept until the tab is bound, so
-    /// a try whose answer did not come is made again under it and the list's tab opened under it binds (F4).
+    /// a try whose answer did not come is made again under it and the list's tab opened under it binds.
     pub keys: HashMap<Local, String>,
     /// The generation of each server's kept state as its lists said last, by the server as [`Closing::server`] names
-    /// it (C16).
+    /// it.
     pub epochs: HashMap<Option<PathBuf>, String>,
 }
 
 impl Kept {
-    /// The server's tab `local` shows.
     pub fn tab_of(&self, local: &Local) -> Option<String> {
         (self.bound.iter())
             .find(|(_, bound)| *bound == local)
@@ -134,7 +132,7 @@ impl Kept {
     }
 
     /// The closes of `server` to send again as `lists` of it read now: those whose tab a list still shows, and those
-    /// whose workspace the Mac did not know (C11).
+    /// whose workspace the Mac did not know.
     pub fn due_closes(&self, server: Option<&Path>, lists: &[TabList]) -> Vec<Closing> {
         let shows = |closing: &Closing| {
             (lists.iter())
@@ -198,7 +196,7 @@ impl Kept {
     }
 
     /// Takes in that `server` keeps its state under `epoch` now; whether that is a new generation after one known
-    /// before, when the server lost what it kept and its tabs are to be registered anew rather than closed (C16).
+    /// before, when the server lost what it kept and its tabs are to be registered anew rather than closed.
     pub fn new_epoch(&mut self, server: Option<&Path>, epoch: &str) -> bool {
         if epoch.is_empty() {
             return false;
@@ -295,10 +293,9 @@ fn runs_there(list: &TabList, tab: &Shown) -> bool {
         .is_some_and(|terminal| (list.tabs.iter()).any(|entry| entry.terminal == Some(terminal)))
 }
 
-/// Binds the Mac's tabs the server has by the key the Mac opened them under (F4), the same conversation or terminal,
-/// and pairs restored terminals that did not start yet with the server's stopped ones, in order, so neither side
-/// doubles them (R162). A tab bound here takes the server's title, which may have changed while the Mac was away
-/// (C21); the ids bound.
+/// Binds the Mac's tabs the server has by the key the Mac opened them under, the same conversation or terminal, and
+/// pairs restored terminals that did not start yet with the server's stopped ones, in order, so neither side doubles
+/// them. A tab bound here takes the server's title, which may have changed while the Mac was away; the ids bound.
 fn bind(list: &TabList, shown: &[Shown], kept: &mut Kept, steps: &mut Vec<Step>) -> HashSet<String> {
     let mut fresh = HashSet::new();
     for entry in &list.tabs {

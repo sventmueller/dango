@@ -33,7 +33,7 @@ pub(crate) fn session_floor() -> u64 {
 }
 
 /// Reads the server's file: a damaged one is put aside and the backup taken, one that cannot be read is left alone;
-/// one of an older version is migrated, keeping a copy (E388).
+/// one of an older version is migrated, keeping a copy.
 pub(crate) fn read(file: &Path) -> Loaded {
     let (mut kept, renewed, writable) = match std::fs::read(file) {
         Ok(bytes) if ide_core::atomic_write::is_torn(&bytes) => (from_backup(file), true, true),
@@ -75,7 +75,7 @@ pub(crate) fn read(file: &Path) -> Loaded {
 }
 
 /// The state in `bytes`; a workspace or tab this version cannot read is set aside alone and tried again at every start,
-/// so the rest stays usable and a version that knows it finds it (E482).
+/// so the rest stays usable and a version that knows it finds it.
 fn parse(bytes: &[u8]) -> serde_json::Result<Kept> {
     let mut state: Value = serde_json::from_slice(bytes)?;
     set_aside(&mut state, "workspaces", |workspace| {

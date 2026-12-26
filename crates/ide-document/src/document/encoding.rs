@@ -13,7 +13,6 @@ use crate::edit::{Change, EditError};
 use crate::syntax::Syntax;
 
 impl Document {
-    /// The document of the file at `path`, read in `charset` where the user chose one for it (E346).
     pub fn open_as(path: impl AsRef<Path>, charset: Option<Charset>) -> io::Result<Document> {
         let path = path.as_ref();
         Ok(Document::from_file(
@@ -22,7 +21,7 @@ impl Document {
         ))
     }
 
-    /// The encoding the user chose for the file, which a save writes in place of `format`'s (E346).
+    /// The encoding the user chose for the file, which a save writes in place of `format`'s.
     pub fn charset(&self) -> Option<Charset> {
         self.charset
     }

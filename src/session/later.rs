@@ -100,7 +100,7 @@ fn finish(later: Later) {
     drop(remotes);
     cx.workspaces().arrived(None);
     cx.session().set_restoring(false);
-    restore.all_opened();
+    restore.all_opened(&cx);
     crate::window::record::changed();
     crate::server_tabs::follow_all(&cx);
 }

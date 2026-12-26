@@ -59,7 +59,6 @@ impl Closing {
         self.closed.get()
     }
 
-    /// The window closed.
     pub fn close(&self) {
         self.closed.set(true);
     }
@@ -83,7 +82,6 @@ impl Closing {
 /// What replacing a window's folder would lose.
 #[derive(Default)]
 pub struct Losses {
-    /// The documents with unsaved changes.
     pub unsaved: Vec<String>,
     /// The agents and programs that run.
     pub running: Vec<String>,
@@ -94,7 +92,6 @@ impl Losses {
         self.unsaved.is_empty() && self.running.is_empty()
     }
 
-    /// Adds what closing `other` too would lose.
     pub fn add(&mut self, other: Losses) {
         self.unsaved.extend(other.unsaved);
         self.running.extend(other.running);

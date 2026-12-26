@@ -30,29 +30,26 @@ pub enum OptionProblem {
         /// globset's words.
         message: String,
     },
-    /// A fixed entry may not take its role (E173).
     CannotTakeRole {
         role: Role,
     },
-    /// A fixed casting leaves no reviewer of another vendor, and the rule requires one (E162).
+    /// A fixed casting leaves no reviewer of another vendor, and the rule requires one.
     SameVendor,
     /// Skipping G1 needs the risk class low.
     SkipNeedsLowRisk,
-    /// The project does not allow skipping G1, or the user has not confirmed it (E190).
+    /// The project does not allow skipping G1, or the user has not confirmed it.
     SkipNotAllowed,
-    /// An order from an issue always waits for G1, since its text is foreign (E176).
+    /// An order from an issue always waits for G1, since its text is foreign.
     SkipNotForIssues,
-    /// The workflow file is invalid (E190).
     InvalidWorkflow,
-    /// An attachment holds what looks like a secret (E219, E163).
     SecretInAttachment {
         path: String,
     },
-    /// An attachment is gone or cannot be read (E219).
+    /// An attachment is gone or cannot be read.
     MissingAttachment {
         path: String,
     },
-    /// A text attachment could not be checked for secrets, since gitleaks is missing or failed (E219, R98).
+    /// A text attachment could not be checked for secrets, since gitleaks is missing or failed.
     UncheckedAttachment {
         path: String,
     },
@@ -62,7 +59,7 @@ pub enum OptionProblem {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SheetNote {
-    /// The working copy has uncommitted changes, and the order starts at HEAD without them (F51).
+    /// The working copy has uncommitted changes, and the order starts at HEAD without them.
     StartsAtHead,
     /// The reviewer will be of a builder's vendor, allowed by the rule "preferred".
     WithoutVendorChange,
@@ -175,7 +172,6 @@ pub enum ChangeRefusal {
     StationBegun {
         station: Station,
     },
-    /// The budget would lie below what is spent.
     BelowSpent {
         unit: Unit,
     },

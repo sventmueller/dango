@@ -6,15 +6,14 @@
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use ide_ui_common::text_view::{EditorSerial, new_serial};
+use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::workspace_host::{
     AgentStatus, AppEnvHost, FilesHost, IdentityHost, NoticesHost, TabDecorHost, TabId, TabKind, TabsHost, TrustHost,
     WorkspaceId,
 };
-use ide_ui_preview::{Host, Pictures, State, Style};
+use ide_ui_preview::{Host, Pictures, Style};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSAccessibility, NSApplication, NSColor, NSImageView, NSTextField, NSTextView, NSView, NSWindow};
@@ -32,7 +31,6 @@ struct Added {
 }
 
 thread_local! {
-    static STATE: Rc<State> = Rc::new(State::default());
     static TABS: RefCell<Vec<Added>> = const { RefCell::new(Vec::new()) };
     static SELECTED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
@@ -88,6 +86,19 @@ impl TabsHost for Stub {
         })
     }
 
+    fn add_preview_tab(
+        &self,
+        workspace: WorkspaceId,
+        kind: TabKind,
+        key: Option<String>,
+        title: &str,
+        view: Retained<NSView>,
+    ) -> Option<TabId> {
+        self.add_tab(workspace, kind, key, title, view)
+    }
+
+    fn keep_tab(&self, _workspace: WorkspaceId, _tab: TabId) {}
+
     fn select_tab_with_key(&self, _workspace: WorkspaceId, key: &str) -> bool {
         let known = TABS.with_borrow(|tabs| tabs.iter().any(|tab| tab.key.as_deref() == Some(key)));
         if known {
@@ -142,10 +153,6 @@ impl AppEnvHost for Stub {
 }
 
 impl Host for Stub {
-    fn state(&self) -> Rc<State> {
-        STATE.with(Rc::clone)
-    }
-
     fn style(&self) -> Style {
         Style {
             pictures: Pictures::Decoder,
@@ -187,6 +194,8 @@ impl Host for Stub {
     ) -> Option<TabId> {
         None
     }
+
+    fn hide_beside(&self, _editor: EditorSerial) {}
 
     fn document_key(&self, path: &Path) -> String {
         format!("document:{}", path.display())
@@ -285,12 +294,6 @@ fn main() {
     let folder = std::env::temp_dir().join(format!("preview-pictures-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("the temporary folder takes a folder");
 
-    STUB.hide_beside(new_serial());
-    assert_eq!(
-        TABS.with_borrow(Vec::len),
-        0,
-        "hiding a preview beside an editor adds no tab"
-    );
     a_missing_picture(&folder);
     a_drawing_no_service_decodes(&folder);
     println!("pictures: a tab of their own, selected when asked again, and a note where nothing decodes");

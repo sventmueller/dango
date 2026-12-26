@@ -23,7 +23,6 @@ use crate::held::inlay::InlayRequests;
 use crate::host as editor;
 use crate::languages::language_in;
 use crate::servers::{CONTENT_MODIFIED, server_offering};
-use ide_ui_common::util::main_soon;
 
 /// How long scrolling pauses before the hints of the lines that came into view are asked for.
 const SCROLL_DELAY: f64 = 0.15;
@@ -164,8 +163,9 @@ pub(crate) fn request_in(state: &LspState, view: &dyn Editor) {
     let asked = state.inlay_requests.next.get() + 1;
     state.inlay_requests.next.set(asked);
     state.inlay_requests.asked.borrow_mut().insert(serial, asked);
+    let way = state.way();
     let sent = server.inlay_hints(&uri, range, move |answer| {
-        main_soon(move || arrived(serial, asked_in, asked, visible, answer));
+        way.soon(move |state| arrived(state, serial, asked_in, asked, visible, answer));
     });
     if let Err(ide_lsp::Error::Unsupported(_)) = sent {
         view.clear_inlay_hints();
@@ -201,6 +201,7 @@ struct AskedIn {
 }
 
 fn arrived(
+    state: &LspState,
     serial: EditorSerial,
     asked_in: AskedIn,
     asked: u64,
@@ -208,7 +209,6 @@ fn arrived(
     answer: Result<Vec<InlayHint>, ide_lsp::Error>,
 ) {
     let revision = asked_in.revision;
-    let state = crate::host::state();
     if state.inlay_requests.asked.borrow().get(&serial).copied() != Some(asked) {
         return;
     }
@@ -249,7 +249,7 @@ fn arrived(
     }
 }
 
-/// The hints of an answer about the text of `asked_in`, which edits changed since, where those edits moved them (E366);
+/// The hints of an answer about the text of `asked_in`, which edits changed since, where those edits moved them;
 /// a hint whose place an edit touched is left out until the question asked again answers.
 fn carried(document: &ide_document::Document, asked_in: &AskedIn, hints: Vec<InlayHint>) -> Vec<Hint> {
     hints

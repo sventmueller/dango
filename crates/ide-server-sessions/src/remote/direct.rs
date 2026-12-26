@@ -181,13 +181,22 @@ fn keep_addresses(store: &dyn SecretStore, server: &str, addresses: Vec<String>)
 }
 
 fn kept_addresses(store: &dyn SecretStore, server: &str) -> Vec<String> {
-    store
-        .get(&format!("{ADDRESSES}{server}"))
-        .ok()
-        .flatten()
-        .and_then(|text| serde_json::from_str::<Addresses>(&text).ok())
-        .map(|kept| kept.proven)
-        .unwrap_or_default()
+    let lost = |why: String| ide_core::diag::report("remote server", format!("{server}: kept addresses: {why}"));
+    let text = match store.get(&format!("{ADDRESSES}{server}")) {
+        Ok(Some(text)) => text,
+        Ok(None) => return Vec::new(),
+        Err(error) => {
+            lost(format!("{error:?}"));
+            return Vec::new();
+        }
+    };
+    match serde_json::from_str::<Addresses>(&text) {
+        Ok(kept) => kept.proven,
+        Err(error) => {
+            lost(error.to_string());
+            Vec::new()
+        }
+    }
 }
 
 /// The server's own addresses that another machine can reach, its tailnet's before the ssh host's name, which

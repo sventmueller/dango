@@ -16,7 +16,7 @@ static OPEN: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 static MAPS: Mutex<Vec<(PathBuf, PathMap)>> = Mutex::new(Vec::new());
 
 /// Makes `base` a remote workspace's folder whose stand-ins are in `bin`, or, with `None`, a folder of this Mac again.
-/// The app's supervisor starts nothing in it meanwhile but ssh and the stand-ins (E215).
+/// The app's supervisor starts nothing in it meanwhile but ssh and the stand-ins.
 pub fn set(base: &Path, bin: Option<&Path>) {
     let supervisor = ide_process::Supervisor::global();
     match bin {
@@ -79,7 +79,6 @@ pub fn waits_for_connection(folder: &Path) -> bool {
     !open.iter().any(|base| folder.starts_with(base))
 }
 
-/// Whether `program` is one of the stand-ins of a remote workspace.
 pub fn is_stand_in(program: &Path) -> bool {
     let bins = BINS.lock_ignoring_poison();
     program
@@ -141,7 +140,6 @@ mod tests {
         );
     }
 
-    /// How starting a program of this Mac in `folder` fails, if it does.
     fn start_in(folder: &Path) -> Option<std::io::ErrorKind> {
         let mut command = std::process::Command::new("/usr/bin/true");
         command.current_dir(folder);

@@ -22,7 +22,6 @@ const LINE_ROWS: usize = 7;
 /// And at least this many cells wide, wider than a cursor.
 const LINE_COLS: usize = 3;
 
-/// The changes of `frame` that `mask` does not cover, if any.
 fn visible(frame: &Frame, mask: Option<&Changes>) -> Option<Changes> {
     let changes = frame.changes.as_ref()?;
     let left = mask.map_or_else(|| changes.clone(), |mask| changes.without(mask));

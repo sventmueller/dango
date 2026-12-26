@@ -17,7 +17,7 @@ pub const MODE: &str = "--remote-stand-in";
 pub const TERMINAL_MODE: &str = "--remote-terminal";
 
 /// Whether a variable of the agent's environment may travel to the other machine: the agents' own settings, never
-/// what looks like a secret (R24), as the command line there is visible to every user in `ps`.
+/// what looks like a secret, as the command line there is visible to every user in `ps`.
 pub fn travels(name: &str) -> bool {
     const OWN: [&str; 4] = ["CLAUDE_CODE_", "CLAUDE_AGENT_", "CODEX_", "MCP_"];
     const SECRET: [&str; 5] = ["KEY", "TOKEN", "SECRET", "PASSWORD", "AUTH"];

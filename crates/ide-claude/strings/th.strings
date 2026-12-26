@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "การตอบกลับที่ไม่คาดคิด: {}";
 "{} wurde nicht gefunden." = "ไม่พบ {}";
 "Der Agent arbeitet noch." = "เอเจนต์ยังทำงานอยู่";
+"Claude Code hat keinen Grund genannt." = "Claude Code ไม่ได้ระบุเหตุผล";

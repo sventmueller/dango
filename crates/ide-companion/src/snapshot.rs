@@ -24,16 +24,15 @@ pub struct Snapshot {
     /// The workspaces in the order the Mac's sidebar lists them.
     #[serde(deserialize_with = "lenient::entries")]
     pub workspaces: Vec<Workspace>,
-    /// The sessions of all of them.
     #[serde(deserialize_with = "lenient::entries")]
     pub sessions: Vec<Session>,
-    /// The Mac reads commands from their encrypted twins and writes its threads and answers there (E272).
+    /// The Mac reads commands from their encrypted twins and writes its threads and answers there.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sealed: bool,
-    /// The Mac takes `Watch` and writes agent threads only for the sessions an iPhone watches (E277).
+    /// The Mac takes `Watch` and writes agent threads only for the sessions an iPhone watches.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub watch: bool,
-    /// The server takes [`crate::Action::TypeKeys`] and [`crate::Action::TypeText`] (E501).
+    /// The server takes [`crate::Action::TypeKeys`] and [`crate::Action::TypeText`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub types: bool,
     /// What kind of machine wrote it; older snapshots are all from Macs.
@@ -43,17 +42,17 @@ pub struct Snapshot {
         deserialize_with = "lenient::or_default"
     )]
     pub device: Device,
-    /// The agent accounts the iPhone switches, while the user turned them on on this Mac (E238).
+    /// The agent accounts the iPhone switches, while the user turned them on on this Mac.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         deserialize_with = "lenient::or_default"
     )]
     pub accounts: Option<Accounts>,
-    /// The prefix of its ids, which names a server without workspaces too (R146); empty in older snapshots.
+    /// The prefix of its ids, which names a server without workspaces too; empty in older snapshots.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub prefix: String,
-    /// What the server does with its list of workspaces, of [`crate::SERVER_CAN`]; an older one says nothing (R140).
+    /// What the server does with its list of workspaces, of [`crate::SERVER_CAN`]; an older one says nothing.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub can: Vec<String>,
 }
@@ -66,7 +65,7 @@ pub enum Device {
     #[default]
     #[serde(alias = "Mac")]
     Mac,
-    /// A Linux server with `ide-server`, which the iPhone reads directly (E304).
+    /// A Linux server with `ide-server`, which the iPhone reads directly.
     #[serde(alias = "Linux")]
     Linux,
 }
@@ -130,7 +129,12 @@ impl Publication {
 
     /// Whether this instance has reported to CloudKit in the last three minutes.
     pub fn is_fresh(&self, now: f64) -> bool {
-        now - self.modified < 180.0
+        Publication::fresh_at(self.modified, now)
+    }
+
+    /// Whether an instance that reported last at `modified` has done so in the last three minutes.
+    pub fn fresh_at(modified: f64, now: f64) -> bool {
+        now - modified < 180.0
     }
 
     /// Whether the app lists this instance, which it does while it is fresh.
@@ -162,13 +166,13 @@ impl Publication {
     }
 }
 
-/// What the active Macs can, as their snapshots announce it: read commands from encrypted twins (E272) and write threads
-/// only for the sessions an iPhone watches (E277).
+/// What the active Macs can, as their snapshots announce it: read commands from encrypted twins and write threads only
+/// for the sessions an iPhone watches.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Abilities {
     /// The prefixes of the Macs that read encrypted twins.
     sealing: Vec<String>,
-    /// The prefixes of those that take single keys and texts for a terminal (E501).
+    /// The prefixes of those that take single keys and texts for a terminal.
     typing: Vec<String>,
     /// Every active Mac reads encrypted twins, and there is one.
     all_seal: bool,
@@ -179,7 +183,6 @@ pub struct Abilities {
 }
 
 impl Abilities {
-    /// The abilities of the Macs of `snapshots`.
     pub fn of(snapshots: &Snapshots) -> Abilities {
         let prefix = Snapshot::prefix;
         let all = |has: fn(&Snapshot) -> bool| !snapshots.0.is_empty() && snapshots.0.iter().all(has);

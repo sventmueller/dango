@@ -21,13 +21,11 @@ pub struct Syntax {
     pub(crate) grammar: Option<Grammar>,
     /// Raised whenever the grammar or the text start anew, so that an answer to an earlier parse is dropped.
     pub(crate) generation: u64,
-    /// The latest tree and the revision it parsed.
     pub(crate) tree: Option<(Revision, Tree)>,
     /// The edits after the tree's revision, in order.
     pub(crate) pending: Vec<Change>,
     /// The revision a worker parses now.
     asked: Option<Revision>,
-    /// The structure and the revision it belongs to.
     structure: Option<(Revision, Arc<Structure>)>,
     growth: Growth,
     /// A grammar whose parse failed, which this document no longer tries.
@@ -67,7 +65,6 @@ impl std::fmt::Debug for Discarded {
 }
 
 impl Syntax {
-    /// The grammar it parses in, if the language has one.
     pub fn grammar(&self) -> Option<Grammar> {
         self.grammar
     }
@@ -207,7 +204,6 @@ impl Syntax {
         self.asked = None;
     }
 
-    /// Whether the structure belongs to `revision`.
     pub fn is_current(&self, revision: Revision) -> bool {
         self.structure.as_ref().is_some_and(|(seen, _)| *seen == revision)
     }

@@ -85,12 +85,10 @@ impl Run {
     }
 }
 
-/// One job of a run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Job {
     /// The service's number for it.
     pub id: u64,
-    /// The run it belongs to.
     pub run: u64,
     pub name: String,
     /// GitLab's stage; `None` on GitHub.
@@ -167,7 +165,7 @@ pub struct Item {
     pub branch: Option<String>,
 }
 
-/// An issue with its text and labels, for taking it in as a work order (E176). Comments are never read.
+/// An issue with its text and labels, for taking it in as a work order. Comments are never read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issue {
     pub(crate) number: u64,
@@ -194,7 +192,6 @@ impl Issue {
         &self.body
     }
 
-    /// Its labels' names.
     pub fn labels(&self) -> &[String] {
         &self.labels
     }
@@ -234,29 +231,37 @@ fn workflow_folders(kind: Kind) -> &'static [&'static str] {
     }
 }
 
-/// The workflows of the checkout at `root` that may be started by hand on `kind`, by name.
-pub fn manual_workflows(root: &std::path::Path, kind: Kind) -> Vec<Workflow> {
-    let mut folders = workflow_folders(kind).iter().map(|folder| root.join(folder));
-    let Some(entries) = folders.find_map(|folder| std::fs::read_dir(folder).ok()) else {
-        return Vec::new();
-    };
-    let mut workflows: Vec<Workflow> = entries
-        .flatten()
-        .filter_map(|entry| {
-            let file = entry.file_name().to_string_lossy().into_owned();
-            if !(file.ends_with(".yml") || file.ends_with(".yaml")) {
-                return None;
+/// The workflows of the checkout at `root` that may be started by hand on `kind`, by name; none where it has no folder
+/// for them. A file that cannot be read is reported and left out.
+pub fn manual_workflows(root: &std::path::Path, kind: Kind) -> std::io::Result<Vec<Workflow>> {
+    let mut entries = None;
+    for folder in workflow_folders(kind) {
+        match std::fs::read_dir(root.join(folder)) {
+            Ok(found) => {
+                entries = Some(found);
+                break;
             }
-            // A link to a pipe or a device such as `/dev/zero` would block the CI lane or fill the memory.
-            if !std::fs::metadata(entry.path()).is_ok_and(|meta| meta.is_file()) {
-                return None;
-            }
-            let text = std::fs::read_to_string(entry.path()).ok()?;
-            workflow(&file, &text)
-        })
-        .collect();
-    workflows.sort_by_key(|w| w.name.to_lowercase());
-    workflows
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let mut workflows = Vec::new();
+    for entry in entries.into_iter().flatten() {
+        let entry = entry?;
+        let file = entry.file_name().to_string_lossy().into_owned();
+        if !(file.ends_with(".yml") || file.ends_with(".yaml")) {
+            continue;
+        }
+        let path = entry.path();
+        // A link to a pipe or a device such as `/dev/zero` would block the CI lane or fill the memory.
+        if !std::fs::metadata(&path).is_ok_and(|meta| meta.is_file()) {
+            continue;
+        }
+        let text = ide_core::diag::unless_missing("reading a workflow file", &path, std::fs::read_to_string(&path));
+        workflows.extend(text.and_then(|text| workflow(&file, &text)));
+    }
+    workflows.sort_by_key(|w: &Workflow| w.name.to_lowercase());
+    Ok(workflows)
 }
 
 fn workflow(file: &str, text: &str) -> Option<Workflow> {
@@ -277,7 +282,6 @@ fn workflow(file: &str, text: &str) -> Option<Workflow> {
     })
 }
 
-/// One step of a job.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Step {
     /// Its position, from 1.
@@ -398,7 +402,11 @@ mod tests {
             std::fs::create_dir_all(root.join(folder)).unwrap();
             std::fs::write(root.join(folder).join(file), "on: workflow_dispatch\n").unwrap();
         };
-        let files = |kind| -> Vec<String> { manual_workflows(&root, kind).into_iter().map(|w| w.file).collect() };
+        let files = |kind| -> Vec<String> {
+            let found = manual_workflows(&root, kind).unwrap();
+            found.into_iter().map(|w| w.file).collect()
+        };
+        assert!(files(Kind::Forgejo).is_empty(), "no folder is no failure");
         add(".github/workflows", "hub.yml");
         assert_eq!(files(Kind::Forgejo), ["hub.yml"]);
         add(".gitea/workflows", "tea.yml");
@@ -407,6 +415,22 @@ mod tests {
         assert_eq!(files(Kind::Gitea), ["tea.yml"]);
         assert_eq!(files(Kind::Forgejo), ["jo.yml"]);
         assert!(files(Kind::GitLab).is_empty());
+    }
+
+    #[test]
+    fn an_unreadable_workflow_folder_is_a_failure_and_an_unreadable_file_leaves_the_others() {
+        let root = ide_core::testing::scratch("ci-workflows-unreadable");
+        let folder = root.join(".github/workflows");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("good.yml"), "on: workflow_dispatch\n").unwrap();
+        std::fs::write(folder.join("latin.yml"), b"name: Gr\xfc\xdfe\non: workflow_dispatch\n").unwrap();
+        let found = manual_workflows(&root, Kind::GitHub).unwrap();
+        assert_eq!(found.iter().map(|w| w.file.as_str()).collect::<Vec<_>>(), ["good.yml"]);
+
+        let other = ide_core::testing::scratch("ci-workflows-no-folder");
+        std::fs::create_dir_all(other.join(".github")).unwrap();
+        std::fs::write(other.join(".github/workflows"), "a file").unwrap();
+        assert!(manual_workflows(&other, Kind::GitHub).is_err());
     }
 
     #[test]

@@ -102,7 +102,6 @@ fn session_listed(script: &Script, id: u64) -> Step {
     Err(Failed::Other(format!("session {id} is not among {sessions:?}")))
 }
 
-/// Runs `command` on the session under `once`.
 fn command(script: &Script, id: u64, once: &str, command: &Command) -> Step<SessionReply> {
     settled(script.client.command_once(id, once, command, WAIT))
 }
@@ -157,7 +156,6 @@ fn answers(script: &Script, id: u64, thread: &Thread) -> Step {
     }
 }
 
-/// The session as the phone shows it, with its id there.
 fn phone_thread(script: &Script, id: u64) -> Step<(String, ThreadView)> {
     let said = script.client.addon(PHONE, &PhoneCall::Snapshot, WAIT)?;
     let snapshot: Snapshot = (said.ok_or("no snapshot")?.read()).map_err(|error| format!("the snapshot: {error}"))?;

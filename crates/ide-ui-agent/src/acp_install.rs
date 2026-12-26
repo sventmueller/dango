@@ -18,7 +18,7 @@ use splat_i18n::{t, tf};
 
 use super::source::Problem;
 use super::tab::AgentTab;
-use ide_ui_common::util::main_soon;
+use ide_ui_common::util::{main_on_run_loop, main_soon};
 
 /// The least time between two reports of the same stage; a download reports every read, thousands for one archive.
 const PROGRESS_EVERY: Duration = Duration::from_millis(200);
@@ -96,10 +96,20 @@ pub fn install_plan(
     progress: impl Fn(String) + 'static,
     done: impl FnOnce(Result<Installed, Explained>) + 'static,
 ) {
+    let finish = |done: MainThreadBound<_>, result| {
+        // The result may show a modal alert.
+        main_on_run_loop(move || {
+            if let Some(mtm) = MainThreadMarker::new() {
+                let done: Box<dyn FnOnce(Result<Installed, Explained>)> = done.into_inner(mtm);
+                done(result);
+            }
+        });
+    };
+    let done: Box<dyn FnOnce(Result<Installed, Explained>)> = Box::new(done);
     let done = MainThreadBound::new(done, mtm);
     let progress: Arc<MainThreadBound<Heard>> = Arc::new(MainThreadBound::new(Box::new(progress), mtm));
     let name = name.to_string();
-    let work = move || {
+    let work = move |done| {
         let result = install_reporting(plan, &name, |text| {
             let heard = Arc::clone(&progress);
             main_soon(move || {
@@ -108,14 +118,11 @@ pub fn install_plan(
                 }
             });
         });
-        main_soon(move || {
-            if let Some(mtm) = MainThreadMarker::new() {
-                (done.into_inner(mtm))(result);
-            }
-        });
+        finish(done, result);
     };
-    if let Err(why) = ide_ui_common::util::spawn("acp-install", work) {
+    if let Err((done, why)) = ide_ui_common::util::spawn_with("acp-install", done, work) {
         ide_core::diag::report("installing an agent", &why);
+        finish(done, Err(why));
     }
 }
 

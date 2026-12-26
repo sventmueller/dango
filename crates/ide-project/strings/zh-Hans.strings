@@ -1,4 +1,5 @@
 /* Simplified Chinese interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "1 个项目无法读取";
 "1 Treffer ersetzt" = "已替换 1 个结果";
 "1 Treffer in 1 Datei" = "1 个结果，位于 1 个文件中";
 "1 Treffer in 1 Datei ersetzen?" = "要替换 1 个文件中的 1 个结果吗？";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "无效的文件模式：{}";
 "Ungültiges Suchmuster: {}" = "无效的搜索模式：{}";
 "Verlauf der Datei" = "文件历史记录";
+"{} Einträge waren nicht lesbar" = "{} 个项目无法读取";
 "{} Treffer in 1 Datei" = "{} 个结果，位于 1 个文件中";
 "{} Treffer in 1 Datei ersetzen?" = "要替换 1 个文件中的 {} 个结果吗？";
 "{} Treffer in 1 Datei ersetzt" = "已在 1 个文件中替换 {} 个结果";

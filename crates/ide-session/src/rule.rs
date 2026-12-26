@@ -9,7 +9,6 @@ use serde::{Deserialize, Serialize};
 pub enum Request<'a> {
     /// It asks to use a tool.
     Permission(&'a PermissionRequest),
-    /// It asks the user questions.
     Question(&'a Question),
     Plan(&'a PlanApproval),
 }

@@ -4,7 +4,7 @@
 
 mod support;
 
-use ide_factory::effect::Effect;
+use ide_factory::effect::{CheckEffect, Effect, SessionEffect};
 use ide_factory::event::{Phase, TurnOutcome};
 use ide_factory::gates::CommandOutcome;
 use ide_factory::input::RequestKind;
@@ -67,9 +67,9 @@ fn a_gate_that_passes_while_paused_starts_nothing_and_does_not_run_again() {
 #[test]
 fn a_gate_that_fails_while_paused_goes_back_to_the_builder_once_resumed() {
     let (mut app, id, gate) = gate_while_asleep();
-    let Effect::RunGate {
+    let Effect::Check(CheckEffect::RunGate {
         order, run_id, index, ..
-    } = gate
+    }) = gate
     else {
         panic!("a gate")
     };
@@ -120,7 +120,7 @@ fn a_commit_that_ends_while_paused_is_recorded_and_its_ref_watch_follows_the_res
     app.send(done);
     assert_eq!(asked_since(&app, before), Vec::<String>::new());
     assert_eq!(app.get(&id).work().open_operations(), 0, "the commit is recorded");
-    assert!(app.get(&id).work().head().is_some_and(|(c, _)| c != "base0"));
+    assert!(app.get(&id).work().head().is_some_and(|(c, _)| c.as_str() != "base0"));
     assert_eq!(app.get(&id).phase(), Phase::Refs);
     app.hold.clear();
     app.send(InputKind::Windows(true));
@@ -211,7 +211,7 @@ fn a_request_beside_an_answered_one_still_waits_for_the_user() {
         .effects
         .iter()
         .filter_map(|e| match e {
-            Effect::AnswerRequest { request, .. } => Some(request.clone()),
+            Effect::Session(SessionEffect::AnswerRequest { request, .. }) => Some(request.clone()),
             _ => None,
         })
         .collect();

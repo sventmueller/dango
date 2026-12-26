@@ -22,11 +22,9 @@ const SESSION_ONLY: [&str; 4] = ["SHLVL", "PWD", "OLDPWD", "_"];
 /// Why the environment could not be read.
 #[derive(Debug)]
 pub enum CaptureError {
-    /// The shell did not start.
     Start(std::io::Error),
     /// The shell did not finish in time, for example because a startup file waits for input.
     Timeout,
-    /// The output held no environment.
     NoEnvironment,
 }
 

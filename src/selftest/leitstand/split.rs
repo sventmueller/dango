@@ -189,7 +189,7 @@ fn answer(root: PathBuf, id: OrderId) {
     );
 }
 
-/// Renames the third part and comments the second at the specification's approval (G1), then approves the split.
+/// Renames the third part and comments the second at the specification's approval, then approves the split.
 fn approve(root: PathBuf, id: OrderId) {
     let shown = plan(&root, &id).map(|p| p.parts).unwrap_or_default();
     let titles: Vec<&str> = shown.iter().map(PartChoice::title).collect();
@@ -304,7 +304,7 @@ fn accept_waiting(root: &Path, parent: &OrderId) {
             .leitstand()
             .with_order(root, &child, |o| {
                 (*o.condition() == Condition::Waiting(WaitReason::Acceptance))
-                    .then(|| o.review().evidence().map(|e| e.fingerprint().to_string()))
+                    .then(|| o.review().evidence().map(|e| e.fingerprint().clone()))
                     .flatten()
             })
             .flatten();

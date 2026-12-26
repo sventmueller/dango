@@ -13,6 +13,9 @@ pub(crate) fn protect(file: &Path) {
     // SAFETY: the dictionary maps a file attribute key to a value of the type that key takes.
     if let Err(error) = unsafe { NSFileManager::defaultManager().setAttributes_ofItemAtPath_error(&attributes, &path) }
     {
-        eprintln!("companion: file not protected: {}", error.localizedDescription());
+        crate::diag::failed(
+            "encrypting a file while the iPhone is locked",
+            &error.localizedDescription(),
+        );
     }
 }

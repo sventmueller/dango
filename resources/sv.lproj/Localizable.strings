@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, {} av raderna körda av tester";
 "{} misst keine Abdeckung." = "{} mäter inte täckning.";
 "{} schrieb keinen Abdeckungsbericht." = "{} skrev ingen täckningsrapport.";
+"„{}“ ließ sich nicht lesen: {}" = "”{}” kunde inte läsas: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "Täckningsrapporten från {} kunde inte läsas: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "Utdata innehåller ingen lista med tester.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} skrev ingen täckningsrapport; det kräver {}.";
 "ACP-Register" = "ACP-register";
 "Adapter installieren …" = "Installera adapter…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (disk ↔ redigerare)";
 "{} Dateien haben ungesicherte Änderungen." = "{} filer har osparade ändringar.";
 "{} Dokumente wiederhergestellt" = "{} dokument återställda";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "En återställningskopia kunde inte läsas";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "{} återställningskopior kunde inte läsas";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "Osparade ändringar i dem saknas i de öppna dokumenten. Filerna behålls.";
 "Änderungen an „{}“ sichern?" = "Vill du spara ändringarna i ”{}”?";
 "Überschreiben" = "Skriv över";
 "„{}“ lässt sich nicht öffnen." = "”{}” kan inte öppnas.";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "Söker…";
 "Keine Treffer" = "Inga träffar";
 "1 Treffer in 1 Datei" = "1 träff i 1 fil";
+"1 Eintrag war nicht lesbar" = "1 objekt kunde inte läsas";
+"{} Einträge waren nicht lesbar" = "{} objekt kunde inte läsas";
 "{} Treffer in 1 Datei" = "{} träffar i 1 fil";
 "{} Treffer in {} Dateien" = "{} träffar i {} filer";
 "Mehr als {} Treffer — Suche eingrenzen" = "Över {} träffar — begränsa sökningen";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issues";
 "Job neu starten" = "Kör om jobb";
 "Job starten" = "Starta jobb";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "Workflowerna i den här versionen kunde inte läsas: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "Inget arbetsflöde i det här läget kan startas manuellt (workflow_dispatch).";
 "Keine offenen Issues." = "Inga öppna issues.";
 "Keine offenen Merge Requests." = "Inga öppna merge requests.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "Visa/göm inspektören";
 "Keine Debug-Sitzung" = "Ingen felsökningssession";
 "Keine Prozesse gefunden" = "Inga processer hittades";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "Processerna som körs kunde inte läsas: {}";
 "Keine überwachten Ausdrücke" = "Inga bevakade uttryck";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Klicka bredvid ett radnummer för att lägga till en brytpunkt.";
 "Logmeldung" = "Loggmeddelande";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "Väntar på att macOS ger åtkomst …";
 "Beenden, während Agenten noch arbeiten?" = "Avsluta medan agenter fortfarande arbetar?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "Om du avslutar stoppas deras omgångar och bakgrundsprocesser.";
+"Trotzdem beenden?" = "Avsluta ändå?";
+"Trotzdem beenden" = "Avsluta ändå";
+"Fenster trotzdem schließen?" = "Stänga fönstret ändå?";
+"Trotzdem schließen" = "Stäng ändå";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "Kontrollen av osparade ändringar misslyckades. Allt som inte är sparat går förlorat.";
 "Beenden" = "Avsluta";
 "Gespeicherte Regeln von Claude" = "Claudes sparade regler";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "Det du har tillåtit Claude med ”Tillåt alltid” för ett projekt. Destruktiva Git-kommandon frågar ändå varje gång.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "Projektet har ingen .dango/factory.toml än; ”Spara” skapar den.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git ignorerar .dango/factory.toml, så teamet får inte filen.";
 "„{}“ ist in der Datei keine Tabelle." = "”{}” är ingen tabell i filen.";
-"Bereit zur Abnahme" = "Redo för acceptans";
 "Automatisch" = "Automatiskt";
 "Das Budget ist kein Betrag in Dollar." = "Budgeten är inget belopp i dollar.";
 "Agent hinzufügen" = "Lägg till agent";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "Bekräfta";
 "Ersten Auftrag anlegen …" = "Skapa den första arbetsordern…";
 "Workflow-Datei: {}" = "Workflowfil: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "Workflowfilen kan inte läsas: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "Arbetsordern har ingen gren med en commit att utgå från.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "Arbetsorderns frysta agentkonfiguration saknas.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "Steget rapporterade ett resultat som inte hör till det.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "”{}” kunde inte kopieras till utkastet. Ta bort filen eller lägg till den igen efteråt.";
+"Arbeitskopie auf keinem Branch" = "Arbetskopia på ingen gren";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "Loggen för arbetsorder {} är oläslig från rad {}.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "Loggen för arbetsorder {} kunde inte läsas.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "skrivskyddad: fortsatt av en nyare version";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git svarade inte i tid.";
 "Im Terminal läuft inzwischen etwas anderes." = "Något annat körs nu i terminalen.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Ingen Mac-klient har skickat inställningarna för den egna agenten.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "Ingen Mac-klient har skickat agentens valda konto.";
 "Koppeln" = "Parkoppla";
 "Kopplungscode" = "Parkopplingskod";
 "Netzwerk" = "Nätverk";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "Inga poster än.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Agenten har inte bekräftat ändringen än";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "Kön är full; meddelandet skickades inte";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Meddelandet skickades inte och finns åter i inmatningsfältet.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "Anslutningen till servern är avbruten; appen återställer den.";
 "Sitzung fehlt auf dem Server" = "Sessionen saknas på servern";
 "Der Server führt diese Sitzung nicht mehr." = "Servern kör inte längre den här sessionen.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "När konflikterna är lösta finns inget kvar att committa. Åtgärden är avslutad.";
 "Die Datei ist neu und leer." = "Filen är ny och tom.";
 "Die gelöschte Datei war leer." = "Den raderade filen var tom.";
+"Claude Code hat keinen Grund genannt." = "Claude Code angav ingen orsak.";
+"Nicht auf dem neuesten Stand: {}" = "Inte uppdaterat: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "Filen har ändrats sedan din redigering. När du sparar ersätts den med din text.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "De parkopplade servrarna kan inte läsas just nu: {}";
+"„{}“ nicht vergessen" = "”{}” har inte glömts";
+"Verbrauch nicht gelesen" = "Förbrukningen lästes inte";
+"Bild nicht angehängt" = "Bilden bifogades inte";
+"{} Bilder nicht angehängt" = "{} bilder bifogades inte";
+"Eine Nachricht nimmt höchstens {} Bilder." = "Ett meddelande kan ha högst {} bilder.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "iPhone kunde inte läsa eller spara den. Bifoga den igen.";
+"Arbeitsbereiche nicht lesbar" = "Arbetsytor kan inte läsas";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "En dator använder en nyare version som den här appen inte kan läsa. Uppdatera appen på denna iPhone.";
+"Wartende Prompts nicht lesbar" = "Väntande prompter kan inte läsas";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Prompter som fortfarande väntade på att skickas på denna iPhone kunde inte längre läsas. Kontrollera dina trådar och skicka dem igen vid behov.";
+"Kopplungen nicht lesbar" = "Parkopplingar kan inte läsas";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "De sparade parkopplingarna var skadade och kunde inte läsas. En server som saknas här måste parkopplas igen.";

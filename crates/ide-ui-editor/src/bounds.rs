@@ -68,7 +68,6 @@ pub(crate) fn copies(view: &EditorTextView) -> Vec<Retained<EditorTextView>> {
 /// The lines an excerpt is bound to move with the text.
 pub(crate) const BOUNDS: Follower = Follower::each(ide_core::signpost::name!("edit: excerpt"), Turn::Track, shift);
 
-/// The lines of the excerpt `view` follow `change`.
 pub(crate) fn shift(view: &EditorTextView, change: &Change) {
     let held = &view.ivars().excerpt.bounds;
     if let Some(bounds) = held.get() {

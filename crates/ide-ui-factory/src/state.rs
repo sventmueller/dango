@@ -1,4 +1,4 @@
-//! What the crate keeps for every window: its panels, tabs and dialogs, and what it last told the user.
+//! What the crate keeps for every window: its panels, tabs and dialogs.
 
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
@@ -11,12 +11,11 @@ use objc2::runtime::NSObject;
 
 use crate::board::BoardTab;
 use crate::draft::DraftTab;
-use crate::model::notices::Notices;
 use crate::order::OrderTab;
 use crate::panel::FactoryPanel;
 use crate::project::ProjectSheet;
 
-/// The Leitstand's panels, tabs and menu target of every window, and what it last told the user per folder.
+/// The Leitstand's panels, tabs and menu target of every window.
 #[derive(Default)]
 pub struct State {
     pub(crate) panels: Registry<Retained<FactoryPanel>>,
@@ -25,9 +24,7 @@ pub struct State {
     pub(crate) drafts: Registry<Weak<DraftTab>>,
     pub(crate) projects: Registry<Weak<ProjectSheet>>,
     pub(crate) commands: OnceCell<Retained<NSObject>>,
-    pub(crate) notices: RefCell<HashMap<PathBuf, Notices>>,
-    /// The drafts, by folder, whose tabs came back with a window's layout before the folder's drafts were read (E64,
-    /// E219).
+    /// The drafts, by folder, whose tabs came back with a window's layout before the folder's drafts were read.
     pub(crate) waiting_drafts: RefCell<Vec<(PathBuf, String)>>,
     /// How many of the user's commands to the factory of each folder have no outcome yet, which the views show.
     pub(crate) under_way: RefCell<HashMap<PathBuf, usize>>,
@@ -45,7 +42,6 @@ impl State {
         }
     }
 
-    /// The order tabs of the folder `root`.
     pub(crate) fn orders_of(&self, root: &Path) -> Vec<Retained<OrderTab>> {
         self.orders
             .live()

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use ide_agent::{SecretError, SecretStore};
 use ide_core::explain::Explained;
 use ide_core::lane::Lane;
+use ide_remote::Target;
 use ide_ui_common::alert::{Alert, Role};
 use ide_ui_remote::{EventsHost, Passwords, Read, Remote, RemotesHost, SecretsHost, SshHost, WindowsHost};
 use objc2::rc::Retained;
@@ -17,8 +18,7 @@ use splat_i18n::t;
 use crate::remote::runs_there_changed;
 use crate::window::{AppContext, Back};
 
-/// The app as the host of its remote workspaces: it holds the way back to the app context, so it looks nothing up
-/// (E143).
+/// The app as the host of its remote workspaces: it holds the way back to the app context, so it looks nothing up.
 pub(crate) struct RemoteHost {
     back: Back,
     passwords: &'static Kept,
@@ -37,6 +37,10 @@ impl RemoteHost {
 impl RemotesHost for RemoteHost {
     fn by_token(&self, token: &str) -> Option<Rc<Remote>> {
         self.back.with(|cx| cx.remotes().by_token(token)).flatten()
+    }
+
+    fn take_server(&self, token: &str) -> Option<Target> {
+        self.back.with(|cx| cx.remotes().take_server(token)).flatten()
     }
 
     fn of_folder(&self, folder: &Path) -> Option<Rc<Remote>> {
@@ -107,9 +111,11 @@ impl EventsHost for RemoteHost {
                 }
             }
         });
-        ide_ui_agent::resume_in(&remote.base);
-        self.back.with(|cx| crate::companion::served::connected(cx, remote));
-        self.back.with(|cx| orders_changed(cx, &remote.base));
+        self.back.with(|cx| {
+            ide_ui_agent::resume_in(cx.agent(), &remote.base);
+            crate::companion::served::connected(cx, remote);
+            orders_changed(cx, &remote.base);
+        });
     }
 
     fn copy_changed(&self, remote: &Rc<Remote>, _files: &[std::path::PathBuf], rescan: bool) {
@@ -126,15 +132,18 @@ impl EventsHost for RemoteHost {
     }
 
     fn runs_there_changed(&self, remote: &Rc<Remote>) {
-        ide_ui_git::trust_changed_in(&remote.base);
-        crate::editor::git_changed(&remote.base);
+        self.back
+            .with(|cx| ide_ui_git::trust_changed_in(cx.git(), &remote.base));
         self.back.with(|cx| {
+            crate::editor::git_changed(cx.editor(), &remote.base);
             runs_there_changed(cx, &remote.base);
             crate::debug::trust_changed(cx, &remote.base);
         });
-        ide_ui_agent::resume_in(&remote.base);
-        self.back.with(|cx| crate::companion::served::connected(cx, remote));
-        self.back.with(|cx| orders_changed(cx, &remote.base));
+        self.back.with(|cx| {
+            ide_ui_agent::resume_in(cx.agent(), &remote.base);
+            crate::companion::served::connected(cx, remote);
+            orders_changed(cx, &remote.base);
+        });
     }
 
     fn running_allowed(&self, remote: &Rc<Remote>) {
@@ -182,7 +191,7 @@ impl Passwords for Kept {
 }
 
 /// Whether the orders of the remote workspace with copy `base` may run on its machine may have changed: its windows
-/// attach the folder there and their Software Factory looks again (E305).
+/// attach the folder there and their Software Factory looks again.
 fn orders_changed(cx: &Rc<AppContext>, base: &Path) {
     for window in cx.windows().all().iter().filter(|w| !w.is_closed()) {
         if window.folder().project_root().as_deref() == Some(base) {
@@ -199,7 +208,7 @@ fn explained(error: SecretError) -> Explained {
 /// A remote workspace's connection or its agents changed: the agents are looked for again, and every window names
 /// its workspaces anew.
 fn changed(cx: &AppContext) {
-    ide_ui_agent::agents_changed();
+    ide_ui_agent::agents_changed(cx.agent());
     for window in cx.windows().all().iter().filter(|w| !w.is_closed()) {
         window.folder().update_title();
         window.workspace().refresh_panel();

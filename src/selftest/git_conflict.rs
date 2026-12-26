@@ -14,6 +14,7 @@ use splat_i18n::{t, tf};
 use super::git::{append, fixture_git, open_repository, pictures, wait_for, window_of, write};
 use super::{check, finish, give_up, give_up_saying, helpers};
 use crate::editor::EditorTextView;
+use crate::selftest::helpers::editor_in;
 use crate::util::main_soon;
 
 const SCENARIO: &str = "git-conflict";
@@ -104,7 +105,7 @@ fn offered(root: PathBuf, ok: bool) {
 }
 
 fn editor(controller: &crate::window::WindowController, file: &Path) -> Option<Retained<EditorTextView>> {
-    crate::editor::editor_for(controller, file)
+    editor_in(controller, file)
 }
 
 /// The file as the Git panel opens it: under the repository's resolved root, which for a temporary folder is

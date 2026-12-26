@@ -90,7 +90,6 @@ impl Twin {
     }
 }
 
-/// Writes `text` into `record` as the field `key`, where `twin` says.
 pub(crate) fn set_private(record: &CKRecord, key: &str, text: &str, twin: Twin) {
     let (plain, twin_key) = (NSString::from_str(key), NSString::from_str(&self::twin(key)));
     let text = NSString::from_str(text);

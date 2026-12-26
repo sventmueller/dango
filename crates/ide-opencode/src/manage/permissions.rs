@@ -16,7 +16,6 @@ pub struct SavedPermission {
     pub action: String,
     /// The pattern of what it allows, such as `git status *`.
     pub resource: String,
-    /// The project it holds for.
     pub project: String,
     pub created: Option<SystemTime>,
 }

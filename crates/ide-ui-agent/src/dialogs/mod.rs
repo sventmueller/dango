@@ -236,7 +236,7 @@ pub(crate) fn needs_session(tab: &AgentTab, open: &Open, backend: &dyn manage::M
         }
         tab.overlays.refill(tab);
     });
-    open.frame.set_buttons(&[crate::ui::view(&start)]);
+    open.frame.set_buttons(&[&start]);
     false
 }
 

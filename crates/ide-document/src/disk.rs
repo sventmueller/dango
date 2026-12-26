@@ -26,11 +26,11 @@ pub(crate) use write::{write, write_over, write_with};
 /// The largest file a document opens.
 pub(crate) const MAX_FILE_BYTES: u64 = 512 << 20;
 
-/// The size from which a file opens read-only, without colours, folds and language server (E235).
+/// The size from which a file opens read-only, without colours, folds and language server.
 pub const LARGE_FILE_BYTES: u64 = 20 << 20;
 
-/// The characters of a line from which its file opens as a large one (E235): TextKit lays out a paragraph whole on
-/// every keystroke, about 300 ms for a minified line of 1 MB.
+/// The characters of a line from which its file opens as a large one: TextKit lays out a paragraph whole on every
+/// keystroke, about 300 ms for a minified line of 1 MB.
 pub const LONG_LINE_CHARS: usize = 10_000;
 
 /// How much of a file is looked at for a NUL byte, as Git does to tell binary files from text.
@@ -46,15 +46,15 @@ pub enum ReadOnly {
     Undecodable,
     /// The file allows no one to write it.
     Protected,
-    /// The file is in the copy of a remote workspace (E207), and no way to its server is open.
+    /// The file is in the copy of a remote workspace, and no way to its server is open.
     Copy,
     /// The file is in the copy of a remote workspace and allows no one to write it there.
     ProtectedThere,
     /// The user asked for it.
     Requested,
-    /// The file is at least `LARGE_FILE_BYTES` long (E235).
+    /// The file is at least `LARGE_FILE_BYTES` long.
     Large,
-    /// A line of the file is longer than `LONG_LINE_CHARS` (E235).
+    /// A line of the file is longer than `LONG_LINE_CHARS`.
     LongLines,
 }
 
@@ -82,13 +82,12 @@ pub struct FileContent {
     pub(crate) read_only: Option<ReadOnly>,
     /// The file's stamp when read; `None` for bytes that are no file's.
     pub(crate) stamp: Option<Stamp>,
-    /// The fingerprint of the bytes read.
     pub(crate) fingerprint: Fingerprint,
-    /// The SHA-256 of the bytes read, which a server compares with its file before a save replaces it (E211).
+    /// The SHA-256 of the bytes read, which a server compares with its file before a save replaces it.
     pub(crate) checksum: Checksum,
-    /// The file is in the copy of a remote workspace, written on its server (E207).
+    /// The file is in the copy of a remote workspace, written on its server.
     pub(crate) copy: bool,
-    /// The encoding the user chose for the file and its text was read in (E346).
+    /// The encoding the user chose for the file and its text was read in.
     pub(crate) charset: Option<Charset>,
 }
 
@@ -166,7 +165,6 @@ impl FileContent {
         self.charset
     }
 
-    /// The content of a file that holds `bytes`.
     pub(crate) fn decode(bytes: Vec<u8>, stamp: Option<Stamp>, protected: Option<ReadOnly>) -> FileContent {
         let fingerprint = Fingerprint::of(&bytes);
         let checksum = Checksum::of(&bytes);

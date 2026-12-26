@@ -12,12 +12,9 @@ use crate::sync::LockIgnoringPoison;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ProcessId(pub u64);
 
-/// How a process ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ending {
-    /// It exited with this code.
     Code(i32),
-    /// A signal ended it.
     Signal(i32),
     /// Its owner reported it gone, or waiting for it failed.
     Unknown,

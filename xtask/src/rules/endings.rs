@@ -147,17 +147,17 @@ fn ending_functions(syntax: &syn::File, shared: &[String]) -> Vec<String> {
 enum Position {
     /// Part of a larger expression, such as an argument or an initializer.
     Inside,
-    /// What a `return` returns.
     Returned,
     /// A statement of a block; `last` if nothing follows it there.
-    Statement { last: bool, body: Body },
-    /// The body of a `match` arm.
+    Statement {
+        last: bool,
+        body: Body,
+    },
     Arm,
     /// The whole body of a closure written without braces.
     ClosureBody,
 }
 
-/// What a block is the body of.
 #[derive(Clone, Copy, PartialEq)]
 enum Body {
     Function,

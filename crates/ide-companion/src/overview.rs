@@ -68,9 +68,7 @@ pub fn working(source: &dyn Source) -> Vec<Attention> {
 /// How many agent threads and orders of a workspace are at work and how many wait for the user.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Activity {
-    /// Those at work.
     pub working: usize,
-    /// Those waiting for the user.
     pub waiting: usize,
 }
 

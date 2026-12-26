@@ -60,7 +60,6 @@ impl ide_ui_ci::Host for AppHost {
     }
 }
 
-/// Puts the CI panel of the window's folder in place.
 pub(crate) fn attach(controller: &WindowController) {
     let Some(root) = controller.folder().project_root() else {
         return;

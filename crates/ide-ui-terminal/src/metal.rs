@@ -11,7 +11,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSWindowOcclusionState;
 
 use crate::held::metal::{Metal, Surface, warm};
-use crate::view::TerminalView;
+use crate::view::{TerminalView, ViewHandle};
 
 impl Metal {
     /// Whether the terminal shows: in the selected tab of a window that is on screen and not covered entirely.
@@ -31,25 +31,26 @@ impl Metal {
         if !self.supported {
             return;
         }
-        let state = crate::host::state();
+        let views = &view.ivars().views;
         if in_front {
             if self.hidden_since.take().is_some() {
-                state.hidden.borrow_mut().forget(view.id());
+                views.hidden.borrow_mut().forget(view.id());
                 self.with_renderer(|renderer| renderer.set_visible(true));
                 self.take_missed(view);
             } else if !self.has_renderer() {
                 self.start_surface(view);
             }
         } else if self.has_renderer() && self.hidden_since.get().is_none() {
-            let id = view.id();
             let since = Instant::now();
             self.hidden_since.set(Some(since));
             self.with_renderer(|renderer| renderer.set_visible(false));
-            let cooled = state.hidden.borrow_mut().hide(id, place(view), since);
-            ide_core::main_after(warm::PARK_AFTER, move || check_parking(id, since));
-            for view in cooled {
-                if let Some(since) = crate::find(view).and_then(|view| view.ivars().metal.hidden_since.get()) {
-                    ide_core::main_soon(move || check_parking(view, since));
+            let cooled = views.hidden.borrow_mut().hide(view.id(), place(view), since);
+            let handle = view.handle();
+            ide_core::main_after(warm::PARK_AFTER, move || check_parking(&handle, since));
+            for view in cooled.into_iter().filter_map(|id| views.open.load(id)) {
+                if let Some(since) = view.ivars().metal.hidden_since.get() {
+                    let handle = view.handle();
+                    ide_core::main_soon(move || check_parking(&handle, since));
                 }
             }
         }
@@ -119,31 +120,30 @@ fn place(view: &TerminalView) -> Option<warm::Place> {
     Some(warm::Place { group, window: address })
 }
 
-/// Parks the surface of terminal `id`, out of view since `since`, once its time came, or looks again then.
-fn check_parking(id: u64, since: Instant) {
-    let state = crate::host::state();
-    let Some(view) = crate::find(id) else {
-        state.hidden.borrow_mut().forget(id);
-        return;
-    };
+/// Parks the surface of the terminal, out of view since `since`, once its time came, or looks again then.
+fn check_parking(terminal: &ViewHandle, since: Instant) {
+    let Some(view) = terminal.get() else { return };
+    let id = view.id();
+    let hidden = &view.ivars().views.hidden;
     let metal = &view.ivars().metal;
     if metal.hidden_since.get() != Some(since) {
         return;
     }
     if Metal::in_front(&view) {
         metal.hidden_since.set(None);
-        state.hidden.borrow_mut().forget(id);
+        hidden.borrow_mut().forget(id);
         metal.with_renderer(|renderer| renderer.set_visible(true));
         metal.take_missed(&view);
         return;
     }
-    let park_at = state.hidden.borrow().park_at(id).unwrap_or(since + warm::PARK_AFTER);
+    let park_at = hidden.borrow().park_at(id).unwrap_or(since + warm::PARK_AFTER);
     let now = Instant::now();
     if now < park_at {
-        ide_core::main_after(park_at - now, move || check_parking(id, since));
+        let terminal = terminal.clone();
+        ide_core::main_after(park_at - now, move || check_parking(&terminal, since));
         return;
     }
     metal.hidden_since.set(None);
-    state.hidden.borrow_mut().forget(id);
+    hidden.borrow_mut().forget(id);
     metal.park_surface(&view);
 }

@@ -11,7 +11,7 @@ use ide_git::{Repository, StatusOptions, Untracked};
 const ASK_TOKEN: Duration = Duration::from_secs(10);
 
 /// The tokens of this machine for a service, with `login`, the login shell's environment: the app's own, `gh` and
-/// `glab`, and the environment's variables (E302); `unsaved` are this process's renewed tokens the keychain did not take.
+/// `glab`, and the environment's variables; `unsaved` are this process's renewed tokens the keychain did not take.
 pub fn auth(login: Vec<(String, String)>, unsaved: Unsaved) -> Auth {
     let commands = Supervised::new(ide_process::Supervisor::global(), login.clone(), ASK_TOKEN);
     let store = ide_secrets::debug_store().unwrap_or_else(|| Arc::new(ide_secrets::Keychain::of_app()));

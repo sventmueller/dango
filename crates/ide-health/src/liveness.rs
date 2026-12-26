@@ -100,7 +100,6 @@ pub fn install(heartbeat: Arc<Heartbeat>) {
     }
 }
 
-/// The installed heartbeat, if the app installed one.
 pub fn installed() -> Option<&'static Heartbeat> {
     INSTALLED.get().map(|heartbeat| &**heartbeat)
 }

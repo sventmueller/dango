@@ -26,7 +26,7 @@ pub(super) struct Routed {
 }
 
 impl Routed {
-    /// Starts `launch` in the app's registry since no server took it, which the tab shows (E434).
+    /// Starts `launch` in the app's registry since no server took it, which the tab shows.
     fn start_here(&self, launch: Launch, done: Then<Result<SessionId, LaunchError>>) {
         let started = self.local.start(launch);
         if let Ok(session) = started {
@@ -201,7 +201,7 @@ impl ide_agent_host::reach::Sessions for Routed {
         let tab = (self.served.back)
             .with(|cx| cx.tab_start(thread.as_deref(), agent_of(&portable), &launch.folder))
             .flatten();
-        // An open asked again after its answer did not come goes under the same key, so the server opens one tab (F4).
+        // An open asked again after its answer did not come goes under the same key, so the server opens one tab.
         let local = thread.clone().map(crate::tabs::Local::Agent);
         let opening = matches!(tab, Some(crate::tabs::TabStart::Open { .. }));
         let key = (local.as_ref().filter(|_| opening))
@@ -241,7 +241,7 @@ impl ide_agent_host::reach::Sessions for Routed {
         let agents = &self.served.agents;
         agents.known.borrow_mut().insert(session);
         let quitting = (self.served.back).with(|cx| cx.is_quitting()).unwrap_or(true);
-        // A session the server no longer runs is not ended there: its number may name another session now (C16).
+        // A session the server no longer runs is not ended there: its number may name another session now.
         let missing = agents.link_of(session) == Link::Missing;
         let last = (!quitting && !missing)
             .then(|| self.served.back.with(|cx| agents.link(cx, session).ok()).flatten())

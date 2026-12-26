@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The highest share of the ground, in percent, that the user can let through (E542).
+/// The highest share of the ground, in percent, that the user can let through.
 pub const MOST_TRANSPARENT: u8 = 80;
 
 /// Which theme the app shows in; without one it has the system's colours.
@@ -17,7 +17,7 @@ pub struct Choice {
     pub follow_system: bool,
     pub light: String,
     pub dark: String,
-    /// Whether faint text of a theme is raised to a readable contrast (E541).
+    /// Whether faint text of a theme is raised to a readable contrast.
     pub raise: bool,
     /// The set of file icons; empty for the app's own.
     pub icons: String,

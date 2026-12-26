@@ -7,6 +7,7 @@
 use std::path::Path;
 
 use crate::changes::Changes;
+use crate::js;
 use crate::{Command, Location, Report, Scope, State, Test, TestId, command, escaped};
 
 /// How the project runs its tests.
@@ -26,8 +27,12 @@ const ENDINGS: [&str; 4] = [".test.", "_test.", ".spec.", "_spec."];
 const EXTENSIONS: [&str; 8] = ["js", "jsx", "ts", "tsx", "mjs", "cjs", "mts", "cts"];
 
 fn mode(root: &Path) -> Option<Mode> {
-    let text = std::fs::read_to_string(root.join("package.json")).ok()?;
-    let package: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let package: serde_json::Value = serde_json::from_str(&js::package_json(root)?)
+        .inspect_err(|error| {
+            let root = root.display();
+            ide_core::diag::report(js::PACKAGE, format!("{root}: {error}"));
+        })
+        .ok()?;
     let script = package.get("scripts")?.get("test")?.as_str()?.trim();
     let mut words = script.split_whitespace();
     match (words.next(), words.next()) {

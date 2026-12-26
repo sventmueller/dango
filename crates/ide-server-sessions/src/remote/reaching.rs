@@ -145,7 +145,7 @@ fn later(cx: &dyn Host, bin: &Path) {
 }
 
 /// Whether tabs follow a session on the machine whose stand-ins are in `bin`, or rest on one asleep there, which would
-/// miss what wakes it (R165).
+/// miss what wakes it.
 fn is_needed(agents: &Agents, bin: &Path) -> bool {
     !agents.hosts.of(bin).is_empty() || agents.asleep.rests_in(&Some(bin.to_path_buf()), None)
 }

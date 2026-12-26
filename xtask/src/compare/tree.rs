@@ -12,7 +12,6 @@ fn text(element: &AXUIElement, name: &str) -> Option<String> {
     Some(ax_attribute(element, name)?.downcast::<CFString>().ok()?.to_string())
 }
 
-/// The elements in the array attribute `name` of `element`.
 fn elements(element: &AXUIElement, name: &str) -> Vec<CFRetained<AXUIElement>> {
     let Some(list) = ax_attribute(element, name).and_then(|v| v.downcast::<CFArray>().ok()) else {
         return Vec::new();

@@ -4,15 +4,13 @@
 
 use std::cell::RefCell;
 
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::panel::{EmptyButton, EmptyState, empty_state};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{
-    NSBox, NSBoxType, NSControlSize, NSLayoutAttribute, NSProgressIndicator, NSProgressIndicatorStyle, NSStackView,
-    NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
-};
+use objc2_app_kit::{NSBox, NSBoxType, NSControlSize, NSTitlePosition, NSView};
 use objc2_foundation::{NSRect, NSSize};
 use splat_i18n::t;
 
@@ -78,22 +76,13 @@ impl HeldCover {
         this
     }
 
-    /// Shows that the shell starts.
     pub(crate) fn starting(&self) {
         let mtm = self.mtm();
-        let spinner = NSProgressIndicator::new(mtm);
-        spinner.setStyle(NSProgressIndicatorStyle::Spinning);
-        spinner.setControlSize(NSControlSize::Small);
-        // SAFETY: The spinner is a fresh NSProgressIndicator on the main thread, without a sender.
-        unsafe { spinner.startAnimation(None) };
+        let spinner = build::spinner(mtm, NSControlSize::Small);
+        build::spin(&spinner, true);
         let text = label(mtm, t("Startet …"));
         text.setTextColor(Some(&paint::text_muted()));
-        let row = NSStackView::new(mtm);
-        row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        row.setAlignment(NSLayoutAttribute::CenterY);
-        row.setSpacing(ide_ui_common::style::space::M);
-        row.addArrangedSubview(&spinner);
-        row.addArrangedSubview(&text);
+        let row = build::row(mtm, ide_ui_common::style::space::M, &[&spinner, &text]);
         self.show(row.into_super());
     }
 

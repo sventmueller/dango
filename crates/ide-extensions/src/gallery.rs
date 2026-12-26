@@ -24,13 +24,13 @@ use cache::Cache;
 pub use entry::Entry;
 
 const API: &str = "https://api.zed.dev/extensions";
-/// The gallery's operator, as the user reads of it (R202).
+/// The gallery's operator, as the user reads of it.
 pub const OPERATOR: &str = "zed.dev";
 
 /// The name requests go by, which tells the service neither the app nor its version.
 const CLIENT: &str = "extensions-client";
 
-/// The most entries the service puts into an answer; whoever needs more has to search (E533).
+/// The most entries the service puts into an answer; whoever needs more has to search.
 pub const LONGEST_LIST: usize = 1000;
 
 /// The most bytes of an answer that are read; the full list has about half a megabyte.
@@ -50,13 +50,11 @@ pub fn client() -> Http {
     Http::called(CLIENT)
 }
 
-/// The gallery as an app asks it.
 pub struct Gallery {
     net: Arc<dyn Net>,
     cache: Cache,
 }
 
-/// What the gallery answered.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Listing {
     /// Most downloaded first, without those the app could use nothing of.
@@ -76,7 +74,7 @@ pub struct Update {
     pub installed: Version,
     /// The newest version the app can use, if it is newer than the installed one.
     pub entry: Option<Entry>,
-    /// A still newer version that needs a newer app (R200).
+    /// A still newer version that needs a newer app.
     pub needs_app: Option<Version>,
 }
 
@@ -219,7 +217,6 @@ fn trimmed(words: &str) -> String {
     words.trim().chars().take(LONGEST_SEARCH).collect()
 }
 
-/// `text` as a part of an address.
 fn encoded(text: &str) -> String {
     let plain = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~');
     text.bytes()

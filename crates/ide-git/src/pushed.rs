@@ -12,7 +12,6 @@ pub struct PushedRef {
     pub(crate) summary: String,
 }
 
-/// What a push did with a ref.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PushFlag {
     FastForward,

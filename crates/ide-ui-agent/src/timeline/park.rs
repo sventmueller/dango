@@ -81,7 +81,7 @@ impl Timeline {
     }
 
     /// The tab closes: lets go of the cards and what they hold, which nothing shows again, even while something still
-    /// holds the tab (E327).
+    /// holds the tab.
     pub(crate) fn closed(&self) {
         self.stock.close();
         self.close_pinned();

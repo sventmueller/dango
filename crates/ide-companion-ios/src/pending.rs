@@ -31,14 +31,23 @@ struct Pending {
 enum Stage {
     /// The command has not gone out.
     Asked,
-    /// The command went out.
-    Sent { command: String },
+    Sent {
+        command: String,
+    },
     /// The command was carried out, and its thread is not listed yet.
-    Answered { command: String },
+    Answered {
+        command: String,
+    },
     /// The server lists the thread's tab, for which the row stands until the command is answered.
-    Bound { command: String, session: String },
+    Bound {
+        command: String,
+        session: String,
+    },
     /// The thread is there and shows as itself.
-    Opened { command: String, session: String },
+    Opened {
+        command: String,
+        session: String,
+    },
 }
 
 impl Stage {
@@ -151,7 +160,6 @@ impl Placeholders {
         id
     }
 
-    /// The row whose thread command `command` opens.
     pub(crate) fn of_command(&self, command: &str) -> Option<String> {
         let row = self.rows.iter().find(|row| row.stage.command() == Some(command))?;
         Some(row.id.clone())
@@ -169,7 +177,6 @@ impl Placeholders {
         Some((row.stage.command()?.to_owned(), row.failure.clone()?))
     }
 
-    /// Row `id`'s thread was not opened, for reason `failure`.
     pub(crate) fn fail(&mut self, id: &str, failure: Option<String>) {
         if let Some(row) = self.rows.iter_mut().find(|row| row.id == id) {
             row.failure = failure;

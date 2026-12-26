@@ -14,7 +14,6 @@ pub(crate) struct Bell {
     flash_until: Cell<Option<Instant>>,
 }
 
-/// What a bell does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Ring {
     /// It came too soon after the last one.
@@ -26,7 +25,6 @@ pub(crate) enum Ring {
 }
 
 impl Bell {
-    /// What a bell at `now` does in a view that is `visible` or not.
     pub(crate) fn ring(&self, now: Instant, visible: bool, reduce_motion: bool) -> Ring {
         if self.last.get().is_some_and(|last| now - last < GAP) {
             return Ring::Ignore;

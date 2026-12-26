@@ -18,7 +18,6 @@ impl CommitId {
         full.then(|| CommitId(hash.to_ascii_lowercase()))
     }
 
-    /// The hash git printed for a commit.
     pub(crate) fn from_git(hash: impl Into<String>) -> CommitId {
         CommitId(hash.into())
     }

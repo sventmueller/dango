@@ -49,7 +49,6 @@ fn plain(name: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Step {
     Nothing,
-    /// A dialog with these rights opens.
     Open(Vec<Right>),
     /// The open one lists these; whether there are new ones among them.
     Change(Vec<Right>, bool),

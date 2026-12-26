@@ -143,7 +143,6 @@ impl Endpoint {
         })
     }
 
-    /// An endpoint at `base_url`.
     pub fn new(id: &str, kind: ProviderKind, name: &str, base_url: &str) -> Endpoint {
         Endpoint {
             id: id.to_string(),
@@ -153,7 +152,6 @@ impl Endpoint {
         }
     }
 
-    /// The URL of `path` under the base URL.
     pub(crate) fn url(&self, path: &str) -> String {
         format!(
             "{}/{}",

@@ -2,7 +2,6 @@
 
 use crate::graphics::Screen;
 
-/// A set of modes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Modes(pub u32);
 
@@ -93,7 +92,6 @@ impl Modes {
         }
     }
 
-    /// The screen in use.
     pub(crate) fn screen(self) -> Screen {
         if self.contains(Modes::ALT_SCREEN) {
             Screen::Alternate

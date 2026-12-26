@@ -1,4 +1,5 @@
 /* Turkish interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "1 öğe okunamadı";
 "1 Treffer ersetzt" = "1 sonuç değiştirildi";
 "1 Treffer in 1 Datei" = "1 dosyada 1 sonuç";
 "1 Treffer in 1 Datei ersetzen?" = "1 dosyadaki 1 sonuç değiştirilsin mi?";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "Geçersiz dosya örüntüsü: {}";
 "Ungültiges Suchmuster: {}" = "Geçersiz arama örüntüsü: {}";
 "Verlauf der Datei" = "Dosya Geçmişi";
+"{} Einträge waren nicht lesbar" = "{} öğe okunamadı";
 "{} Treffer in 1 Datei" = "1 dosyada {} sonuç";
 "{} Treffer in 1 Datei ersetzen?" = "1 dosyadaki {} sonuç değiştirilsin mi?";
 "{} Treffer in 1 Datei ersetzt" = "1 dosyada {} sonuç değiştirildi";

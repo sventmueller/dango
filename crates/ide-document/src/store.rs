@@ -11,12 +11,11 @@ use std::sync::mpsc::channel;
 use ide_core::lane::Lane;
 use sha2::{Digest, Sha256};
 
-/// The SHA-256 of a file's bytes; splat's `Fingerprint` is too weak to stand for the content on a server (E211).
+/// The SHA-256 of a file's bytes; splat's `Fingerprint` is too weak to stand for the content on a server.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Checksum([u8; 32]);
 
 impl Checksum {
-    /// The checksum of `bytes`.
     pub fn of(bytes: &[u8]) -> Checksum {
         Checksum(Sha256::digest(bytes).into())
     }
@@ -33,12 +32,9 @@ impl fmt::Debug for Checksum {
     }
 }
 
-/// What a store makes new.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum New<'a> {
-    /// An empty folder.
     Folder,
-    /// A file holding these bytes.
     File(&'a [u8]),
 }
 

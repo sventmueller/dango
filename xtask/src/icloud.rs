@@ -18,7 +18,7 @@ fn release_profile() -> PathBuf {
     root().join("assets/provisioning/release.provisionprofile")
 }
 
-/// The development profile of the debug build's server app (E288), an App ID of its own under `app.dango`.
+/// The development profile of the debug build's server app, an App ID of its own under `app.dango`.
 fn server_profile() -> PathBuf {
     root().join("assets/provisioning/server-debug.provisionprofile")
 }

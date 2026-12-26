@@ -12,20 +12,19 @@ use model::{Reads, Shown};
 use dispatch2::MainThreadBound;
 use ide_session::Handle;
 use ide_thread::Thread;
+use ide_ui_common::build;
 use ide_ui_common::constant;
 use ide_ui_common::disk;
 use ide_ui_common::paint;
-use ide_ui_common::util::{
-    Observation, guarded, label, main_after, main_soon, ns, pin_edges, pin_sides, set_action, with_editing,
-};
+use ide_ui_common::util::{Observation, guarded, label, main_after, main_soon, ns, pin_edges, pin_sides, with_editing};
 use ide_ui_common::workspace_host::{Files, TabKind, Tabs, Workspace};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBezelStyle, NSBox, NSBoxType, NSButton, NSControlSize, NSFont, NSLayoutAttribute,
-    NSLineBreakMode, NSScrollView, NSStackView, NSStackViewGravity, NSStandardKeyBindingResponding, NSTextField,
-    NSTextView, NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView, NSWritingDirection,
+    NSAccessibility, NSButton, NSControlSize, NSFont, NSLineBreakMode, NSScrollView, NSStackViewGravity,
+    NSStandardKeyBindingResponding, NSTextField, NSTextView, NSUserInterfaceLayoutDirection, NSView,
+    NSWritingDirection,
 };
 use objc2_foundation::{NSObjectProtocol, NSSize};
 use splat_i18n::{t, tf};
@@ -236,7 +235,7 @@ impl OutputTab {
         let me = MainThreadBound::new(Weak::from(self), MainThreadMarker::from(self));
         let file = self.ivars().shown.borrow().file.clone();
         look.session = if has_file { None } else { agent.session() };
-        // A background task's output is read on the preview lane, so that its polling never holds up a save (E331).
+        // A background task's output is read on the preview lane, so that its polling never holds up a save.
         let found = move |text: String, look: Look| {
             let _ = ide_core::lane::PREVIEW.try_run(move || {
                 let at = file.as_ref().map(|(path, read)| (path.as_path(), *read));
@@ -352,27 +351,19 @@ impl OutputUi {
         );
         let state = label(mtm, "");
         state.setTextColor(Some(&paint::text_muted()));
-        // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-        let open = unsafe { NSButton::buttonWithTitle_target_action(&ns(t("Im Editor öffnen")), None, None, mtm) };
-        set_action(&open, tab, sel!(ideAgentOutputOpen:));
-        open.setBezelStyle(NSBezelStyle::Push);
+        let open = build::push_button(mtm, t("Im Editor öffnen"), tab, sel!(ideAgentOutputOpen:));
         open.setHidden(true);
-        let header = NSStackView::new(mtm);
-        header.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+        let header = ui::row(mtm, ide_ui_common::style::space::M, &[]);
         ui::keep_spacing(&header, ide_ui_common::style::space::M);
         ui::keep_insets(&header, ui::insets(8.0, 12.0, 8.0, 12.0));
         header.addView_inGravity(&name, NSStackViewGravity::Leading);
         header.addView_inGravity(&state, NSStackViewGravity::Leading);
         header.addView_inGravity(&open, NSStackViewGravity::Trailing);
         let (scroll, text) = text_view(mtm, title);
-        let line = NSBox::new(mtm);
-        line.setBoxType(NSBoxType::Separator);
-        let stack = NSStackView::new(mtm);
-        stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        stack.setAlignment(NSLayoutAttribute::Leading);
-        stack.setSpacing(ide_ui_common::style::space::NONE);
-        for view in [&*header as &NSView, &line, &scroll] {
-            stack.addArrangedSubview(view);
+        let line = build::line(mtm);
+        let parts: [&NSView; 3] = [&header, &line, &scroll];
+        let stack = build::column(mtm, ide_ui_common::style::space::NONE, &parts);
+        for view in parts {
             pin_sides(view, &stack, 0.0);
         }
         scroll.setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Vertical);

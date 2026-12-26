@@ -12,6 +12,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The builder of test archives.
+testing = []
+
 [dependencies]
 base64.workspace = true
 serde.workspace = true

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 #[cfg(any(test, feature = "testing"))]
 use crate::fake;
 
-/// A debug adapter the app knows (E93).
+/// A debug adapter the app knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AdapterKind {
     /// `lldb-dap` from Apple's developer tools: Rust, C, C++, Swift, Objective-C.
@@ -88,8 +88,8 @@ pub(crate) enum Transport {
     },
     /// Streams the caller connected.
     Streams(Box<dyn Read + Send>, Box<dyn Write + Send>),
-    /// A client of a remote workspace's connection that runs the adapter there (E216): it speaks on the client's
-    /// standard streams, or `listens` on a Unix socket there whose path the client prints first.
+    /// A client of a remote workspace's connection that runs the adapter there: it speaks on the client's standard
+    /// streams, or `listens` on a Unix socket there whose path the client prints first.
     There {
         command: std::process::Command,
         listens: bool,
@@ -181,7 +181,7 @@ impl Adapter {
 
     /// A recorded session played back, as `replay` describes; `recording` is the text `record_to` wrote.
     pub fn replay(kind: AdapterKind, recording: &str) -> std::io::Result<Adapter> {
-        let (from_adapter, to_adapter) = crate::replay::start(crate::replay::parse(recording))?;
+        let (from_adapter, to_adapter) = crate::replay::start(crate::replay::parse(recording)?)?;
         Ok(Adapter::streams(kind, "replay", from_adapter, to_adapter))
     }
 

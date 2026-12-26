@@ -5,21 +5,18 @@ use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSBoxType, NSButton, NSButtonType, NSControlSize, NSControlStateValueOff,
-    NSControlStateValueOn, NSFont, NSImageView, NSStackView, NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
-    NSWorkspace,
+    NSAccessibility, NSButton, NSButtonType, NSControlSize, NSControlStateValueOff, NSControlStateValueOn, NSFont,
+    NSImageView, NSStackView, NSView, NSWorkspace,
 };
-use objc2_foundation::{NSEdgeInsets, NSSize};
 use splat_i18n::{t, tf};
 
 use super::ReviewDiff;
 use super::model::{ReviewFile, counts, shown_path};
 use crate::cells::{change_mark, letter_label};
-use ide_ui_common::paint;
-use ide_ui_common::scale;
 use ide_ui_common::style::space;
 use ide_ui_common::ui_size::{DEFAULT, font_like, scaled};
 use ide_ui_common::util::{label, ns, set_action, set_label, symbol_at};
+use ide_ui_common::{build, paint, scale};
 
 /// Where a finding begins, under its hunk's checkbox.
 pub(crate) const NOTE_LEADING: f64 = 36.0;
@@ -30,22 +27,16 @@ pub(crate) const NOTE_CHROME: f64 = 28.0;
 /// The space above and below a finding's text.
 pub(crate) const NOTE_PAD: f64 = 4.0;
 
+/// The cell of a row, whose frame the table sets.
 fn row(mtm: MainThreadMarker, leading: f64) -> Retained<NSStackView> {
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    row.setSpacing(space::S);
-    row.setEdgeInsets(NSEdgeInsets {
-        top: 0.0,
-        left: leading,
-        bottom: 0.0,
-        right: 8.0,
-    });
+    let row = build::row(mtm, space::S, &[]);
+    row.setEdgeInsets(build::insets(0.0, leading, 0.0, 8.0));
+    row.setTranslatesAutoresizingMaskIntoConstraints(true);
     row
 }
 
 fn checkbox(review: &ReviewDiff, title: &str, action: Sel, tag: usize, on: bool, enabled: bool) -> Retained<NSButton> {
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let button = unsafe { NSButton::checkboxWithTitle_target_action(&ns(title), None, None, review.mtm()) };
+    let button = build::checkbox(review.mtm(), title);
     set_action(&button, review, action);
     button.setTag(isize::try_from(tag).unwrap_or(-1));
     button.setState(if on {
@@ -68,9 +59,7 @@ pub(crate) fn file_header(
     let mtm = review.mtm();
     let row = row(mtm, 6.0);
     let path = file.path().display().to_string();
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let disclosure = unsafe { NSButton::buttonWithTitle_target_action(&ns(""), None, None, mtm) };
-    set_action(&disclosure, review, sel!(ideReviewDisclose:));
+    let disclosure = build::button(mtm, "", review, sel!(ideReviewDisclose:));
     disclosure.setBezelStyle(objc2_app_kit::NSBezelStyle::Disclosure);
     disclosure.setButtonType(NSButtonType::PushOnPushOff);
     disclosure.setTitle(&ns(""));
@@ -166,9 +155,7 @@ pub(crate) fn hunk_header(
 }
 
 fn small_button(review: &ReviewDiff, title: &str, action: Sel, tag: usize) -> Retained<NSButton> {
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, review.mtm()) };
-    set_action(&button, review, action);
+    let button = build::button(review.mtm(), title, review, action);
     button.setControlSize(NSControlSize::Small);
     button.setFont(Some(&ide_ui_common::style::small_system()));
     button.setTag(isize::try_from(tag).unwrap_or(-1));
@@ -213,7 +200,7 @@ pub(crate) fn note_font() -> Retained<NSFont> {
 
 /// A wrapping label in the style of a finding.
 pub(crate) fn note_label(mtm: MainThreadMarker, text: &str) -> Retained<objc2_app_kit::NSTextField> {
-    let field = objc2_app_kit::NSTextField::wrappingLabelWithString(&ns(text), mtm);
+    let field = build::wrapping(mtm, text);
     field.setFont(Some(&note_font()));
     field.setTextColor(Some(&paint::text()));
     field.setSelectable(true);
@@ -224,12 +211,10 @@ pub(crate) fn note_label(mtm: MainThreadMarker, text: &str) -> Retained<objc2_ap
 pub(crate) fn note(mtm: MainThreadMarker, text: &str, width: f64) -> Retained<NSView> {
     let strong = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
     let tint = paint::orange().colorWithAlphaComponent(if strong { 0.28 } else { 0.12 });
-    let plate = NSBox::new(mtm);
-    plate.setBoxType(NSBoxType::Custom);
-    plate.setTitlePosition(NSTitlePosition::NoTitle);
+    let plate = build::bare_box(mtm);
+    plate.setTranslatesAutoresizingMaskIntoConstraints(true);
     plate.setBorderWidth(0.0);
     plate.setFillColor(&tint);
-    plate.setContentViewMargins(NSSize::new(0.0, 0.0));
     let Some(content) = plate.contentView() else {
         return plate.into_super();
     };

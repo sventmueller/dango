@@ -32,7 +32,8 @@ pub(crate) fn attach(controller: &WindowController) {
         return;
     };
     let remote = crate::window::remote_of(controller);
-    ide_ui_tests::attach(controller.context().tests(), controller.handle(), root, remote);
+    let cx = controller.context();
+    ide_ui_tests::attach(cx.tests(), cx.debug(), cx.editor(), controller.handle(), root, remote);
 }
 
 /// The user trusts `root` now: its panels list their tests, if they were needed already.
@@ -69,7 +70,7 @@ pub(crate) fn gutter_mark(editor: &EditorTextView, line: usize) -> Option<State>
     ide_ui_tests::gutter_mark(controller.context().tests(), editor, line)
 }
 
-/// The lines of `editor` the last test run with coverage ran (E350).
+/// The lines of `editor` the last test run with coverage ran.
 pub(crate) fn coverage(editor: &EditorTextView) -> Option<Box<dyn ide_ui_editor::LineCoverage>> {
     let controller = editor.controller()?;
     ide_ui_tests::coverage_marks(controller.context().tests(), editor)
@@ -98,12 +99,11 @@ pub(crate) fn gutter_items(editor: &EditorTextView, line: usize) -> Vec<Retained
         .unwrap_or_default()
 }
 
-/// The symbol and its description for `state`.
 pub(crate) fn state_symbol(state: State) -> (&'static str, &'static str, Retained<NSColor>) {
     ide_ui_tests::state_symbol(state)
 }
 
-/// The Debug menu with its Tests section (E111).
+/// The Debug menu with its Tests section.
 pub(crate) fn with_menu_items(
     mtm: MainThreadMarker,
     debug_menu: Retained<NSMenuItem>,

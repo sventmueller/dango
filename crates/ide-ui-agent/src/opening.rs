@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 use std::path::PathBuf;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use ide_thread::Thread;
@@ -16,30 +16,26 @@ use crate::tab::identity::Identity;
 use crate::tab::place::Place;
 use crate::tab::views::{self, Views};
 use crate::timeline::TimelineOwner;
-use crate::{Agent, AgentTab, State, agent_panel, agent_search, host, model};
+use crate::{Agent, AgentTab, State, agent_panel, agent_search, model};
 
 /// Opens an agent tab with a new Claude session in the workspace's base path, or with the past session `resume`.
-pub fn open_tab(controller: &(impl AsWorkspace + ?Sized), resume: Option<Resume>) -> Option<Rc<AgentTab>> {
-    open_agent(controller, Agent::Claude, resume)
+pub fn open_tab(
+    state: &Rc<State>,
+    controller: &(impl AsWorkspace + ?Sized),
+    resume: Option<Resume>,
+) -> Option<Rc<AgentTab>> {
+    open_agent(state, controller, Agent::Claude, resume)
 }
 
 /// Opens an agent tab with a new session of `agent` in the workspace's base path, or with its past session `resume`;
 /// a tab that shows `resume` already comes to the front instead.
 pub fn open_agent(
+    state: &Rc<State>,
     controller: &(impl AsWorkspace + ?Sized),
     agent: Agent,
     resume: Option<Resume>,
 ) -> Option<Rc<AgentTab>> {
-    open_agent_with(&host::state(), &controller.as_workspace(), agent, resume)
-}
-
-/// `open_agent` among the agent tabs `state` holds.
-pub(crate) fn open_agent_with(
-    state: &Rc<State>,
-    controller: &Workspace,
-    agent: Agent,
-    resume: Option<Resume>,
-) -> Option<Rc<AgentTab>> {
+    let controller = &controller.as_workspace();
     if let Some(resume) = &resume
         && let Some(open) = find_session_in(state, controller, &resume.session)
     {
@@ -51,9 +47,13 @@ pub(crate) fn open_agent_with(
 
 /// Opens the agent tab of `agent`'s past session `resume` again as the workspace comes back: a Claude session shows
 /// its conversation parked, its CLI starting once the tab comes to the front or gets a prompt.
-pub fn restore_agent(controller: &(impl AsWorkspace + ?Sized), agent: Agent, resume: Resume) -> Option<Rc<AgentTab>> {
-    let state = host::state();
-    open_new(&controller.as_workspace(), &state, agent, Some(resume), |tab| {
+pub fn restore_agent(
+    state: &Rc<State>,
+    controller: &(impl AsWorkspace + ?Sized),
+    agent: Agent,
+    resume: Resume,
+) -> Option<Rc<AgentTab>> {
+    open_new(&controller.as_workspace(), state, agent, Some(resume), |tab| {
         tab.parking.start_parked(tab)
     })
 }
@@ -71,48 +71,47 @@ fn open_new(
 }
 
 /// Keeps `tab` among the agent tabs `state` holds, starts it with `start` and tells the workspace.
-fn started(controller: &Workspace, state: &State, tab: &Rc<AgentTab>, start: fn(&AgentTab)) {
+fn started(controller: &Workspace, state: &Rc<State>, tab: &Rc<AgentTab>, start: fn(&AgentTab)) {
     state.agent_tabs.tabs.borrow_mut().push(tab.clone());
     start(tab);
     agent_panel::changed(state, controller);
 }
 
-/// Opens an agent tab with the app's own agent (E6), talking to `choice` or else to the model new threads start with.
+/// Opens an agent tab with the app's own agent, talking to `choice` or else to the model new threads start with.
 #[cfg(feature = "own-agent")]
 pub fn open_own(
+    state: &Rc<State>,
     controller: &(impl AsWorkspace + ?Sized),
     choice: Option<crate::own_agent::ModelChoice>,
 ) -> Option<Rc<AgentTab>> {
     let controller = &controller.as_workspace();
-    let state = host::state();
-    let tab = open(controller, &state, Agent::Own, None)?;
+    let tab = open(controller, state, Agent::Own, None)?;
     tab.state.borrow_mut().pick_own(choice);
-    started(controller, &state, &tab, |tab| tab.launcher.start(tab));
+    started(controller, state, &tab, |tab| tab.launcher.start(tab));
     Some(tab)
 }
 
-/// Opens an agent tab with a new session of `agent` that works in `cwd`, such as a thread's worktree (I1), titled
-/// `title`.
+/// Opens an agent tab with a new session of `agent` that works in `cwd`, such as a thread's worktree, titled `title`.
 pub fn open_agent_in(
+    state: &Rc<State>,
     controller: &(impl AsWorkspace + ?Sized),
     agent: Agent,
     cwd: std::path::PathBuf,
     title: Option<&str>,
 ) -> Option<Rc<AgentTab>> {
     let controller = &controller.as_workspace();
-    let state = host::state();
-    let tab = open_in(controller, &state, agent, cwd, None)?;
+    let tab = open_in(controller, state, agent, cwd, None)?;
     if let Some(title) = title {
-        tab.set_custom_title(&state, title);
+        tab.set_custom_title(state, title);
     }
-    started(controller, &state, &tab, |tab| tab.launcher.start(tab));
+    started(controller, state, &tab, |tab| tab.launcher.start(tab));
     Some(tab)
 }
 
 /// Opens an agent tab with the agent of the "+" menu's presets at `index`.
-pub fn open_preset(controller: &(impl AsWorkspace + ?Sized), index: usize) -> Option<Rc<AgentTab>> {
+pub fn open_preset(state: &Rc<State>, controller: &(impl AsWorkspace + ?Sized), index: usize) -> Option<Rc<AgentTab>> {
     let (agent, _) = agent_search::preset_agents().into_iter().nth(index)?;
-    open_agent(controller, agent, None)
+    open_agent(state, controller, agent, None)
 }
 
 /// The open tab of `controller`'s workspace that shows the agent session `session`.
@@ -161,13 +160,15 @@ pub(crate) fn build(
     source: Source,
 ) -> AgentTab {
     let mtm = controller.mtm();
+    let timelines: Weak<dyn ide_ui_agent_kit::Timelines> = Rc::downgrade(agents) as _;
+    agents.kit.figures().show_in(timelines);
     // ACP agents take the user's last picks once their session runs.
     let choice = if matches!(agent, Agent::Claude) {
         crate::choices::of(agent.id())
     } else {
         crate::AgentChoice::default()
     };
-    let (key, sessions) = agents.admit(crate::feed::wake);
+    let (key, sessions) = agents.admit(crate::feed::wake(agents.back(mtm)));
     let identity = Identity::new(agents, agent, cwd, thread.id().clone());
     let thread = Arc::new(thread);
     let follows = matches!(source, Source::Driven(_));
@@ -187,7 +188,7 @@ pub(crate) fn build(
     AgentTab {
         key,
         mtm,
-        opener: &Opener,
+        opener: Rc::new(Opener(Rc::downgrade(agents))),
         place: Place::new(*controller),
         views,
         #[cfg(feature = "checkpoints")]
@@ -207,11 +208,11 @@ pub(crate) fn build(
 }
 
 /// How a tab opens others beside it.
-struct Opener;
+struct Opener(Weak<State>);
 
 impl OpensTabs for Opener {
     fn open(&self, workspace: &Workspace, agent: Agent, resume: Option<Resume>) -> Option<Rc<AgentTab>> {
-        open_agent(workspace, agent, resume)
+        open_agent(&self.0.upgrade()?, workspace, agent, resume)
     }
 }
 
@@ -219,13 +220,13 @@ impl OpensTabs for Opener {
 pub(crate) fn shared(tab: AgentTab) -> Rc<AgentTab> {
     let tab = Rc::new(tab);
     tab.identity.is_of(&tab);
-    let hooks: std::rc::Weak<AgentTab> = Rc::downgrade(&tab);
+    let hooks: Weak<AgentTab> = Rc::downgrade(&tab);
     tab.views.composer().field.set_hooks(hooks);
-    let owner: std::rc::Weak<dyn TimelineOwner> = tab.identity.weak();
+    let owner: Weak<dyn TimelineOwner> = tab.identity.weak();
     tab.views.timeline().table.set_owner(owner.clone());
     #[cfg(feature = "checkpoints")]
     {
-        let reviewed: std::rc::Weak<dyn crate::turn_bar::TurnReviewed> = tab.identity.weak();
+        let reviewed: Weak<dyn crate::turn_bar::TurnReviewed> = tab.identity.weak();
         tab.turn_bar.attach(reviewed);
     }
     let resized = Rc::downgrade(&tab);
@@ -240,7 +241,7 @@ pub(crate) fn shared(tab: AgentTab) -> Rc<AgentTab> {
 }
 
 /// Adds the tab to the window's tab bar and shows it as `state` has the app's part of it.
-pub(crate) fn add_to_window(tab: &AgentTab, state: &State, controller: &Workspace) {
+pub(crate) fn add_to_window(tab: &AgentTab, state: &Rc<State>, controller: &Workspace) {
     let agent = tab.identity.agent();
     tab.place.enter(controller, tab.tab_key(), agent, tab.root());
     tab.views.composer().set_agent(agent.name());

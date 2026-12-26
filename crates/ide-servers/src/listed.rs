@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use ide_core::settings::{State, StateKey};
 use ide_wire::{WorkspaceEntry, WorkspaceList};
 
-/// The list the server gave last, kept in the app's state.
 const KEPT: StateKey<WorkspaceList> = StateKey::new("serverWorkspaces", WorkspaceList::default);
 
 /// Row ids of listed workspaces without a window start here, far from the windows' ids, which count up from one, and
@@ -26,7 +25,6 @@ pub trait Resolve: Default {
 pub struct Taken {
     /// It is the first since the server answers.
     pub first: bool,
-    /// The workspaces it no longer holds.
     pub gone: Vec<WorkspaceEntry>,
     /// The server came back with an empty list, so it lost its state rather than had every workspace removed.
     pub lost: bool,
@@ -38,11 +36,10 @@ pub struct Lists<R> {
     known: RefCell<WorkspaceList>,
     /// Whether the server answers now; the list is the one it gave last otherwise.
     live: Cell<bool>,
-    /// Whether the windows of the record before the server owned the list are on it (E388).
+    /// Whether the windows of the record before the server owned the list are on it.
     migrated: Cell<bool>,
     /// Whether they are being put on it now.
     migrating: Cell<bool>,
-    /// Whether the next list is the first since the server answered.
     first_read: Cell<bool>,
     /// The row ids of listed workspaces without a window, by their server id.
     rows: RefCell<HashMap<String, u64>>,
@@ -76,7 +73,6 @@ impl<R: Resolve> Lists<R> {
         self.real.resolve(folder)
     }
 
-    /// The listed workspace of `folder`.
     pub fn entry_of(&self, folder: &Path) -> Option<WorkspaceEntry> {
         let folder = self.resolved(folder);
         (self.known.borrow().workspaces.iter())
@@ -107,7 +103,6 @@ impl<R: Resolve> Lists<R> {
         row
     }
 
-    /// The listed workspace of row id `row`.
     pub fn of_row(&self, row: u64) -> Option<WorkspaceEntry> {
         self.entry(&self.row_key(row)?)
     }
@@ -198,7 +193,6 @@ impl<R: Resolve> Lists<R> {
         self.is_migrated() && self.revision() > 0 && self.entry_of(folder).is_none()
     }
 
-    /// The listed workspaces whose folder is none of `shown`.
     pub fn others(&self, shown: impl IntoIterator<Item = PathBuf>) -> Vec<WorkspaceEntry> {
         let shown: HashSet<PathBuf> = shown.into_iter().map(|folder| self.resolved(&folder)).collect();
         (self.entries().into_iter())

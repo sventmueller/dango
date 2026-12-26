@@ -66,7 +66,6 @@ pub(super) fn place(files: &mut [Source], manifests: &[(String, String)]) {
     }
 }
 
-/// The `mod` declarations of one file.
 struct Declared<'a> {
     at: &'a HashMap<String, usize>,
     reached: &'a Reached,
@@ -142,7 +141,6 @@ fn path_attribute(attrs: &[syn::Attribute]) -> Option<String> {
 /// How the name of a crate ends that only other crates' tests build, such as `ide-remote-testing`.
 const SUPPORT: &str = "-testing";
 
-/// The crate roots among `files` with what they are built into.
 fn roots(files: &[Source], manifests: &[(String, String)]) -> Vec<(String, Build)> {
     let mut packages: BTreeSet<String> = manifests.iter().map(|(path, _)| parent(path)).collect();
     for file in files {

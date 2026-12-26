@@ -2,22 +2,23 @@
 //! they work on, and take the keyboard focus.
 
 use std::path::Path;
+use std::rc::Rc;
 
 use ide_ui_common::workspace_host::{AsWorkspace, Workspace};
 
-use crate::opening::open_agent_with;
-use crate::tabs::{all, get, of_workspace};
-use crate::{Agent, AgentKey, State, host, tab_trust, work};
+use crate::opening::open_agent;
+use crate::tab_ref::TabRef;
+use crate::{Agent, State, tab_trust, work};
 
 /// Has the agent tabs working in `base` whose session ended start it again, continuing their conversation, once they
 /// are in front or get a prompt, as when a remote workspace's connection came back; parked tabs stay parked. Tabs that
 /// waited for the user to let the workspace run programs on its server start at once once that is allowed.
-pub fn resume_in(base: &Path) {
-    for tab in all().into_iter().filter(|tab| tab.cwd().starts_with(base)) {
+pub fn resume_in(state: &State, base: &Path) {
+    for tab in state.tabs().into_iter().filter(|tab| tab.cwd().starts_with(base)) {
         let (ended, waits) = {
-            let state = tab.state.borrow();
-            let waits = matches!(state.problem(), Some(crate::source::Problem::NotRunThere));
-            (matches!(state.source(), crate::source::Source::Idle), waits)
+            let model = tab.state.borrow();
+            let waits = matches!(model.problem(), Some(crate::source::Problem::NotRunThere));
+            (matches!(model.source(), crate::source::Source::Idle), waits)
         };
         if waits {
             if crate::host::host().runs_there(tab.cwd()) == Some(true) {
@@ -30,15 +31,15 @@ pub fn resume_in(base: &Path) {
     }
 }
 
-/// The trust of `workspace` changed: its agent tabs open now show it and start their sessions again with the
+/// The trust of `workspace` changed: its agent tabs `state` holds now show it and start their sessions again with the
 /// configuration it now allows; tabs that open later, as a restored workspace's do, start with it anyway.
-pub fn trust_changed(workspace: &Workspace) {
-    let keys: Vec<AgentKey> = of_workspace(workspace).iter().map(|tab| tab.key).collect();
-    if keys.is_empty() {
+pub fn trust_changed(state: &State, workspace: &Workspace) {
+    let tabs: Vec<TabRef> = state.tabs_of(workspace).iter().map(|tab| TabRef::of(tab)).collect();
+    if tabs.is_empty() {
         return;
     }
     ide_ui_common::util::main_soon(move || {
-        for tab in keys.into_iter().filter_map(get) {
+        for tab in tabs.iter().filter_map(TabRef::get) {
             tab_trust::moved(&tab);
         }
     });
@@ -55,8 +56,12 @@ pub fn came_to_front(state: &State, controller: &(impl AsWorkspace + ?Sized)) {
 }
 
 /// Catches up the tab in front after the app switched workspaces or tabs.
-pub fn show_pending(controller: &(impl AsWorkspace + ?Sized)) {
-    for tab in of_workspace(controller).iter().filter(|tab| tab.is_shown()) {
+pub fn show_pending(state: &State, controller: &(impl AsWorkspace + ?Sized)) {
+    for tab in state
+        .tabs_of(&controller.as_workspace())
+        .iter()
+        .filter(|tab| tab.is_shown())
+    {
         tab.show_pending();
     }
 }
@@ -82,9 +87,8 @@ pub fn can_show_work(state: &State, controller: &(impl AsWorkspace + ?Sized), pa
 
 /// Moves the keyboard focus into the composer of the agent tab in front, or back out of it (⌘Esc); opens a Claude
 /// tab when the workspace has none.
-pub fn toggle_focus(controller: &(impl AsWorkspace + ?Sized)) {
+pub fn toggle_focus(state: &Rc<State>, controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
-    let state = host::state();
     let tabs = state.tabs_of(controller);
     // Every window tab keeps a focus of its own, also one behind the tab in front.
     if let Some(focused) = tabs.iter().find(|t| t.is_shown() && t.composer_has_focus()) {
@@ -98,7 +102,7 @@ pub fn toggle_focus(controller: &(impl AsWorkspace + ?Sized)) {
             tab.focus_composer();
         }
         None => {
-            if let Some(tab) = open_agent_with(&state, controller, Agent::Claude, None) {
+            if let Some(tab) = open_agent(state, controller, Agent::Claude, None) {
                 tab.focus_composer();
             }
         }

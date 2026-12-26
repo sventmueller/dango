@@ -1,7 +1,7 @@
 //! The app as the agent tabs reach it beside the workspace: its terminals, editors and files, trust, notifications,
-//! what the user picked last for each agent, and what only one app has, each with a default that does without it:
-//! Dango's Agents panel, settings panes and MCP list, the windows of a workspace's tabs for the browser's page, the Git
-//! panel for `/diff`, dictation, and behind its features the own agent and the checkpoints.
+//! what the user picked last for each agent, and what only one app has. A method has a default only where doing without
+//! is a whole and safe answer: Dango's Agents panel, its list of learned models and MCP servers, accounts, excerpts,
+//! the windows of a workspace's tabs for the browser's page, dictation, and behind its feature the own agent.
 
 use std::path::Path;
 #[cfg(feature = "checkpoints")]
@@ -25,7 +25,7 @@ pub trait StateHost {
     /// Whether the app is quitting, when a closing tab keeps its unsent prompts for the next start.
     fn is_quitting(&self) -> bool;
     /// Runs `job`, an update that may wait while the user gives input, in place of one of `key` that has not run yet,
-    /// so input goes first under load (E331); at once where the app has no such queue.
+    /// so input goes first under load; at once where the app has no such queue.
     fn defer(&self, key: ide_ui_common::defer::Key, job: Box<dyn FnOnce()>) {
         let _ = key;
         job();
@@ -36,26 +36,16 @@ pub trait StateHost {
 pub trait TrustPolicyHost {
     /// The user trusts `workspace`, whose agent tab works in `folder`.
     fn trust(&self, workspace: WorkspaceId, folder: &Path);
-    /// Whether an agent starts in a workspace the user does not trust, without the project's configuration (phase
-    /// 15 G4); otherwise the tab offers the trust and starts nothing.
-    fn starts_untrusted(&self) -> bool {
-        true
-    }
+    /// Whether an agent starts in a workspace the user does not trust, without the project's configuration; otherwise
+    /// the tab offers the trust and starts nothing.
+    fn starts_untrusted(&self) -> bool;
     /// Whether the app refuses to trust `folder` at all, as one too broad to be a project.
-    fn refuses_trust(&self, folder: &Path) -> bool {
-        let _ = folder;
-        false
-    }
+    fn refuses_trust(&self, folder: &Path) -> bool;
     /// Whether the user let the remote workspace whose copy holds `folder` run programs on its server, which stands
-    /// in for the trust there, as no copy is ever trusted on this Mac (E209); `None` for a folder of this Mac.
-    fn runs_there(&self, folder: &Path) -> Option<bool> {
-        let _ = folder;
-        None
-    }
-    /// Asks whether the remote workspace whose copy holds `folder` may run programs on its server (E209).
-    fn ask_run_there(&self, folder: &Path) {
-        let _ = folder;
-    }
+    /// in for the trust there, as no copy is ever trusted on this Mac; `None` for a folder of this Mac.
+    fn runs_there(&self, folder: &Path) -> Option<bool>;
+    /// Asks whether the remote workspace whose copy holds `folder` may run programs on its server.
+    fn ask_run_there(&self, folder: &Path);
 }
 
 /// What the app keeps of the agents: the user's picks, their models, MCP servers and permission rules.
@@ -72,13 +62,13 @@ pub trait ChoicesHost {
     fn mcp_store(&self) -> Arc<dyn McpStore> {
         Arc::new(ide_session::manage::AppFile)
     }
-    /// The account of `harness` a session that starts now runs with (E238); none where the app leaves it to the agent.
+    /// The account of `harness` a session that starts now runs with; none where the app leaves it to the agent.
     fn agent_account(&self, harness: ide_session::accounts::Harness) -> Option<ide_session::accounts::Chosen> {
         let _ = harness;
         None
     }
     /// An account's usage report came, which the app may show outside the tabs.
-    fn account_usage_changed(&self) {}
+    fn account_usage_changed(&self);
     /// Keeps the permission rules Claude's settings in `cwd` gained, so the settings can show them.
     fn remember_claude_rules(&self, cwd: &Path);
 }
@@ -88,37 +78,25 @@ pub trait SessionEventsHost {
     /// A session finished a turn in `cwd`, which may be a worktree whose changes the Git state reads then.
     fn turn_ended(&self, workspace: WorkspaceId, cwd: &Path);
     /// A tool of a session in `cwd` that may change files ended, such as an edit or a command.
-    fn tool_ended(&self, workspace: WorkspaceId, cwd: &Path) {
-        let _ = (workspace, cwd);
-    }
+    fn tool_ended(&self, workspace: WorkspaceId, cwd: &Path);
     /// Tells the user who looks elsewhere that the tab `key` of `workspace` finished or waits, as a notification.
     fn post_notice(&self, workspace: WorkspaceId, key: &str, title: &str, body: &str);
     /// The open editor of `path` takes what changed on disk.
-    fn reread_file(&self, path: &Path) {
-        let _ = path;
-    }
+    fn reread_file(&self, path: &Path);
     /// The thread of `tab` changed, or the tab closed, which the app may show elsewhere, such as on the iPhone.
-    fn thread_changed(&self, tab: &crate::AgentTab) {
-        let _ = tab;
-    }
+    fn thread_changed(&self, tab: &crate::AgentTab);
 }
 
 /// The app's other views an agent tab opens or fills: a terminal, the Git and Agents panels, the settings.
 pub trait ViewsHost {
-    /// Opens a terminal tab of `workspace` in `cwd`.
     fn open_terminal(&self, workspace: WorkspaceId, cwd: &Path);
     /// Shows the changes of `workspace` in its Git panel, for `/diff`.
-    fn show_changes(&self, workspace: WorkspaceId) {
-        let _ = workspace;
-    }
+    fn show_changes(&self, workspace: WorkspaceId);
     /// Shows `page` as the Agents panel of `workspace`, with `accessory` beside the panel's title.
     fn show_agents_panel(&self, workspace: WorkspaceId, page: &NSView, accessory: &NSView) {
         let _ = (workspace, page, accessory);
     }
-    /// Shows the settings' pane of the ACP agents.
-    fn show_agents_settings(&self, mtm: MainThreadMarker) {
-        let _ = mtm;
-    }
+    fn show_agents_settings(&self, mtm: MainThreadMarker);
 }
 
 #[cfg(feature = "own-agent")]
@@ -131,23 +109,20 @@ pub trait OwnAgentHost {}
 #[cfg(not(feature = "own-agent"))]
 impl<T: ?Sized> OwnAgentHost for T {}
 
-/// What the checkpoints (I6) need of the app: its git and the editors' unsaved texts.
+/// What the checkpoints need of the app: its git and the editors' unsaved texts.
 #[cfg(feature = "checkpoints")]
 pub trait CheckpointsHost {
     /// The app's one git, once the login shell's environment is known; waits for it, so worker threads only.
     fn git(&self) -> Option<ide_git::Git>;
     /// The server git runs on for `folder` when it is in a remote workspace's copy, so that its checkpoints are taken
     /// there (phase 16 stage 7a); `None` for a folder of this Mac. Main thread only.
-    fn git_server(&self, folder: &Path) -> Option<Arc<dyn ide_git::Server>> {
-        let _ = folder;
-        None
-    }
+    fn git_server(&self, folder: &Path) -> Option<Arc<dyn ide_git::Server>>;
     /// The texts of the editors with unsaved changes to files below `root`, for a checkpoint.
     fn unsaved_buffers(&self, root: &Path) -> Vec<(PathBuf, Vec<u8>)>;
     /// Gives the editors of `workspace` back the unsaved texts a restored checkpoint held, opening the files not open.
     fn take_back_buffers(&self, workspace: WorkspaceId, buffers: Vec<(PathBuf, Vec<u8>)>);
-    /// Lines `lines` of `path`, counted from 1, as an editable excerpt of the file for the review of a turn (E368),
-    /// with how tall it stands; `None` where the app makes none, as for a file open with unsaved changes.
+    /// Lines `lines` of `path`, counted from 1, as an editable excerpt of the file for the review of a turn, with how
+    /// tall it stands; `None` where the app makes none, as for a file open with unsaved changes.
     fn excerpt(
         &self,
         workspace: WorkspaceId,
@@ -159,14 +134,9 @@ pub trait CheckpointsHost {
     }
     /// Whether the excerpt `view` may close, told to `then` once the user was asked about its unsaved changes and a
     /// save the user chose ended.
-    fn excerpt_closing(&self, view: &NSView, then: Box<dyn FnOnce(bool)>) {
-        let _ = view;
-        then(true);
-    }
+    fn excerpt_closing(&self, view: &NSView, then: Box<dyn FnOnce(bool)>);
     /// The review let go of the excerpt `view`; unsaved changes the user did not give up are kept in the file's tab.
-    fn excerpt_closed(&self, view: &NSView) {
-        let _ = view;
-    }
+    fn excerpt_closed(&self, view: &NSView);
 }
 
 /// What the checkpoints need of an app built without them: nothing.
@@ -255,6 +225,18 @@ pub(crate) mod tests {
         fn trust(&self, _: WorkspaceId, folder: &Path) {
             self.tell(format!("trust {}", folder.display()));
         }
+        fn starts_untrusted(&self) -> bool {
+            false
+        }
+        fn refuses_trust(&self, _: &Path) -> bool {
+            false
+        }
+        fn runs_there(&self, _: &Path) -> Option<bool> {
+            None
+        }
+        fn ask_run_there(&self, folder: &Path) {
+            self.tell(format!("ask there {}", folder.display()));
+        }
     }
 
     impl ChoicesHost for Bare {
@@ -270,6 +252,9 @@ pub(crate) mod tests {
         fn remember_claude_rules(&self, cwd: &Path) {
             self.tell(format!("rules {}", cwd.display()));
         }
+        fn account_usage_changed(&self) {
+            self.tell("usage".to_string());
+        }
     }
 
     impl SessionEventsHost for Bare {
@@ -279,11 +264,26 @@ pub(crate) mod tests {
         fn post_notice(&self, _: WorkspaceId, key: &str, title: &str, body: &str) {
             self.tell(format!("notice {key} {title} {body}"));
         }
+        fn tool_ended(&self, _: WorkspaceId, cwd: &Path) {
+            self.tell(format!("tool {}", cwd.display()));
+        }
+        fn reread_file(&self, path: &Path) {
+            self.tell(format!("reread {}", path.display()));
+        }
+        fn thread_changed(&self, tab: &crate::AgentTab) {
+            self.tell(format!("thread {}", tab.thread_id()));
+        }
     }
 
     impl ViewsHost for Bare {
         fn open_terminal(&self, _: WorkspaceId, cwd: &Path) {
             self.tell(format!("terminal {}", cwd.display()));
+        }
+        fn show_changes(&self, _: WorkspaceId) {
+            self.tell("changes".to_string());
+        }
+        fn show_agents_settings(&self, _: MainThreadMarker) {
+            self.tell("agents settings".to_string());
         }
     }
 
@@ -295,6 +295,9 @@ pub(crate) mod tests {
             panic!("no own agent in these tests")
         }
         fn show_agent_settings(&self, _: MainThreadMarker) {}
+        fn unsaved_documents(&self) -> Vec<std::path::PathBuf> {
+            Vec::new()
+        }
     }
 
     #[cfg(feature = "checkpoints")]
@@ -305,7 +308,16 @@ pub(crate) mod tests {
         fn unsaved_buffers(&self, _: &Path) -> Vec<(PathBuf, Vec<u8>)> {
             Vec::new()
         }
+        fn git_server(&self, _: &Path) -> Option<Arc<dyn ide_git::Server>> {
+            None
+        }
         fn take_back_buffers(&self, _: WorkspaceId, _: Vec<(PathBuf, Vec<u8>)>) {}
+        fn excerpt_closing(&self, _: &NSView, _: Box<dyn FnOnce(bool)>) {
+            self.tell("excerpt closing".to_string());
+        }
+        fn excerpt_closed(&self, _: &NSView) {
+            self.tell("excerpt closed".to_string());
+        }
     }
 
     /// The app of the tests, installed once for the whole process.
@@ -319,26 +331,10 @@ pub(crate) mod tests {
     fn an_app_without_the_extras_of_one_app_does_without_them() {
         let app = Bare::default();
         let workspace = WorkspaceId::new(1);
-        let folder = Path::new("/p");
         assert_eq!(app.editor_selection(workspace), None);
-        assert!(
-            app.starts_untrusted(),
-            "an untrusted folder starts without its configuration"
-        );
-        assert!(!app.refuses_trust(folder));
-        assert_eq!(
-            app.runs_there(folder),
-            None,
-            "a folder of this Mac is no remote workspace's"
-        );
         assert!(app.tab_windows(workspace).is_empty());
         app.learned_models("codex", &[]);
-        app.show_changes(workspace);
-        app.reread_file(folder);
         let _ = app.mcp_store();
-        app.ask_run_there(folder);
-        app.account_usage_changed();
-        app.tool_ended(workspace, folder);
         assert!(app.agent_account(ide_session::accounts::Harness::Claude).is_none());
         let ran = Rc::new(std::cell::Cell::new(false));
         let job = Rc::clone(&ran);

@@ -9,7 +9,7 @@ use std::process::Command;
 
 use crate::{Shell, System};
 
-/// The nightly that builds the targets; changing the date is the only way a newer one is taken (R18).
+/// The nightly that builds the targets; changing the date is the only way a newer one is taken.
 const NIGHTLY: &str = "nightly-2026-11-04";
 
 /// How long each target runs unless `FUZZ_SECONDS` says otherwise.
@@ -48,6 +48,7 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
     ("ide-process", "framing", &["fuzz/ide-process/seeds/framing"]),
     ("ide-mirror", "archive", &["fuzz/ide-mirror/seeds/archive"]),
     ("ide-mirror", "listing", &["fuzz/ide-mirror/seeds/listing"]),
+    ("ide-net", "unpack", &["fuzz/ide-net/seeds/unpack"]),
     ("ide-project", "editorconfig", &["fuzz/ide-project/seeds/editorconfig"]),
     ("ide-project", "ignore_rules", &["fuzz/ide-project/seeds/ignore_rules"]),
     ("ide-restore", "restore", &["fuzz/ide-restore/seeds/restore"]),

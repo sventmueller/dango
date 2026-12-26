@@ -4,6 +4,7 @@
 
 use std::cell::{OnceCell, RefCell};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Instant;
 
 use ide_git::{Change, CommitId, DiffSource, FileCommit, FileDiff};
@@ -11,20 +12,21 @@ use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, msg_send};
 use splat_i18n::{t, tf};
 
+use super::diff_tab::model;
 #[cfg(feature = "worktrees")]
 pub(crate) use super::diff_tab::model::since_key;
-use super::diff_tab::model::{self, State};
 pub(crate) use super::diff_tab::model::{commit_key, key, stash_key};
 use super::diff_tab::{DiffIvars, DiffTab, Fixed, HunkAction, Version, line_rows};
 use super::diff_view::{self, Ui};
 use super::inline::{self, Inline};
 use super::lines;
-use super::shared::Shared;
 use super::sheets;
 use super::text::{Problem, problem};
 use super::work::{self, At, Source};
 use super::{access, files};
+use crate::State;
 use ide_ui_common::reading::Ticket;
+use ide_ui_common::registry::Handle;
 use ide_ui_common::source::TableSource;
 use ide_ui_common::workspace_host::{AsWorkspace, Tabs, Workspace};
 
@@ -35,22 +37,18 @@ fn window_root(workspace: &Workspace) -> Option<PathBuf> {
         .map(|root| ide_ui_common::disk::real_path(&root))
 }
 
-fn with_tab(id: u64, f: impl FnOnce(&DiffTab)) {
-    crate::host::with_tab(id, f);
-}
-
 /// Keeps the worktree diff tabs of `controller`'s window in step with `trees` as the Git panel read them: a tab whose
 /// worktree is gone or whose file it no longer changes, as after taking its work over, closes; the others compare
 /// against where the branch and the base meet now.
 #[cfg(feature = "worktrees")]
 pub(crate) fn follow_trees(
-    state: &Shared,
+    state: &State,
     controller: &(impl AsWorkspace + ?Sized),
     trees: &[crate::worktrees::TreeState],
 ) {
     let controller = &controller.as_workspace();
     let mut gone = Vec::new();
-    for tab in state.diff_tabs.live() {
+    for tab in state.shared.diff_tabs.live() {
         let ivars = tab.ivars();
         let Some(Fixed::Since(base, _)) = &ivars.commit else {
             continue;
@@ -72,8 +70,8 @@ pub(crate) fn follow_trees(
 }
 
 /// Reads the diffs of the tabs of the workspace whose base path is `window_root` again.
-pub(crate) fn refresh_for(state: &Shared, window_root: &Path) {
-    for tab in state.diff_tabs.live() {
+pub(crate) fn refresh_for(state: &State, window_root: &Path) {
+    for tab in state.shared.diff_tabs.live() {
         if tab.ivars().window_root == window_root {
             tab.reload();
         }
@@ -83,7 +81,7 @@ pub(crate) fn refresh_for(state: &Shared, window_root: &Path) {
 /// Shows the diff of `path`, relative to `repo_root`, in its tab, opening one if there is none; `preview` opens it
 /// in the workspace's preview tab and leaves an open tab as it is, else an open preview tab is kept.
 pub(crate) fn show(
-    shared: &Shared,
+    state: &State,
     controller: &(impl AsWorkspace + ?Sized),
     repo_root: &Path,
     path: &Path,
@@ -99,7 +97,7 @@ pub(crate) fn show(
         return;
     };
     let tab = DiffTab::new(
-        shared,
+        state,
         controller,
         window_root,
         repo_root.to_path_buf(),
@@ -119,7 +117,7 @@ pub(crate) fn show(
 /// Shows what the thread `title` changed in `path` of its worktree at `tree` since `base`, like [`show`].
 #[cfg(feature = "worktrees")]
 pub(crate) fn show_since(
-    shared: &Shared,
+    state: &State,
     controller: &(impl AsWorkspace + ?Sized),
     tree: &Path,
     path: &Path,
@@ -137,7 +135,7 @@ pub(crate) fn show_since(
     };
     let since = Fixed::Since(RefCell::new(base.clone()), title.to_string());
     let tab = DiffTab::new(
-        shared,
+        state,
         controller,
         window_root,
         tree.to_path_buf(),
@@ -151,7 +149,7 @@ pub(crate) fn show_since(
 
 /// Shows what the commit `hash` changed in `path`, relative to `repo_root`, like [`show`].
 pub(crate) fn show_commit(
-    shared: &Shared,
+    state: &State,
     controller: &(impl AsWorkspace + ?Sized),
     repo_root: &Path,
     hash: &CommitId,
@@ -167,7 +165,7 @@ pub(crate) fn show_commit(
         return;
     };
     let tab = DiffTab::new(
-        shared,
+        state,
         controller,
         window_root,
         repo_root.to_path_buf(),
@@ -187,7 +185,7 @@ pub(crate) fn show_commit(
 
 /// Shows what the stash entry `hash`, called `name`, changed in `path`, relative to `repo_root`, like [`show`].
 pub(crate) fn show_stash(
-    shared: &Shared,
+    state: &State,
     controller: &(impl AsWorkspace + ?Sized),
     repo_root: &Path,
     hash: &CommitId,
@@ -204,7 +202,7 @@ pub(crate) fn show_stash(
         return;
     };
     let tab = DiffTab::new(
-        shared,
+        state,
         controller,
         window_root,
         repo_root.to_path_buf(),
@@ -217,16 +215,16 @@ pub(crate) fn show_stash(
 }
 
 /// The diff of the version of `path`, relative to `repo_root`, that [`DiffTab::show_version`] names, for the tab with
-/// the file's history (E567).
+/// the file's history.
 pub(crate) fn of_versions(
-    shared: &Shared,
+    state: &State,
     controller: &Workspace,
     window_root: &Path,
     repo_root: &Path,
     path: &Path,
 ) -> Retained<DiffTab> {
     DiffTab::new(
-        shared,
+        state,
         controller,
         window_root.to_path_buf(),
         repo_root.to_path_buf(),
@@ -240,7 +238,7 @@ fn place(controller: &Workspace, tab: Retained<DiffTab>, key: String, title: &st
     tab.reload();
     let kind = crate::host::style().diff_tab;
     if preview {
-        crate::host::host().add_preview_tab(controller.id(), kind, &key, title, tab.into_super());
+        let _ = controller.add_preview_tab(kind, Some(key), title, tab.into_super());
     } else {
         let _ = controller.add_tab(kind, Some(key), title, tab.into_super());
     }
@@ -252,7 +250,7 @@ fn select_open(controller: &Workspace, key: &str, preview: bool) -> bool {
         return false;
     };
     if !preview {
-        crate::host::host().keep_tab(controller.id(), tab);
+        controller.keep_tab(tab);
     }
     controller.select_tab(key);
     true
@@ -260,7 +258,7 @@ fn select_open(controller: &Workspace, key: &str, preview: bool) -> bool {
 
 impl DiffTab {
     fn new(
-        shared: &Shared,
+        state: &State,
         controller: &Workspace,
         window_root: PathBuf,
         repo_root: PathBuf,
@@ -269,16 +267,24 @@ impl DiffTab {
         commit: Option<Fixed>,
     ) -> Retained<DiffTab> {
         let mtm: MainThreadMarker = controller.mtm();
+        let tabs = &state.shared.diff_tabs;
+        let (panels, root) = (Rc::downgrade(&state.panels), window_root.clone());
+        let refresh_panels = move || {
+            for panel in panels.upgrade().iter().flat_map(|panels| panels.for_root(&root)) {
+                panel.start_refresh();
+            }
+        };
         let ivars = DiffIvars {
-            id: shared.diff_tabs.next_id(),
+            handle: Handle::new(tabs, tabs.next_id(), mtm),
             controller: *controller,
+            refresh_panels: Box::new(refresh_panels),
             window_root,
             repo_root,
             path,
             staged,
             commit,
             ui: OnceCell::new(),
-            state: RefCell::new(State::default()),
+            state: RefCell::default(),
             watches: OnceCell::new(),
         };
         let frame = ide_ui_common::style::START_FRAME;
@@ -299,7 +305,7 @@ impl DiffTab {
         TableSource::attach(&ui.lines.table, &*tab, line_rows());
         let _ = ivars.ui.set(ui);
         let _ = ivars.watches.set(lines::watch(mtm, &tab, crate::host::diff_font_size));
-        shared.diff_tabs.insert(ivars.id, Weak::from(&*tab));
+        tabs.insert(ivars.handle.id(), Weak::from(&*tab));
         tab
     }
 
@@ -387,7 +393,8 @@ impl DiffTab {
         let Some(ticket) = ivars.state.borrow_mut().begin_load(source) else {
             return;
         };
-        let (root, path, staged, id) = (ivars.repo_root.clone(), ivars.path.clone(), ivars.staged, ivars.id);
+        let (root, path, staged) = (ivars.repo_root.clone(), ivars.path.clone(), ivars.staged);
+        let handle = ivars.handle.clone();
         let commit = ivars.commit.clone();
         let queued = work::local(
             move || {
@@ -403,7 +410,7 @@ impl DiffTab {
                 let marks = diff.as_ref().map(|diff| Inline::of(diff, deadline)).unwrap_or_default();
                 Ok((diff, marks))
             },
-            move |result| with_tab(id, |tab| tab.loaded(&ticket, result)),
+            move |result| handle.with(|tab| tab.loaded(&ticket, result)),
         );
         if !queued {
             self.ivars().state.borrow_mut().load_not_queued();
@@ -476,7 +483,7 @@ impl DiffTab {
     }
 
     /// Whether the conflicts of `diff` can be resolved in the editor: a file of the working tree with conflicts, in a
-    /// trusted workspace on this Mac (E345); a remote workspace keeps the hint to open the file.
+    /// trusted workspace on this Mac; a remote workspace keeps the hint to open the file.
     fn resolvable(&self, diff: Option<&FileDiff>) -> bool {
         let at = self.at();
         diff.is_some_and(|diff| diff.change == Change::Unmerged)
@@ -492,13 +499,13 @@ impl DiffTab {
             return;
         }
         let Some(window) = self.window() else { return };
-        let id = self.ivars().id;
+        let handle = self.ivars().handle.clone();
         sheets::confirm(
             &window,
             t("Abschnitt verwerfen?"),
             t("Die Änderungen dieses Abschnitts gehen verloren. Das lässt sich nicht widerrufen."),
             t("Verwerfen"),
-            move || with_tab(id, |tab| tab.run_hunk(HunkAction::Discard, index)),
+            move || handle.with(|tab| tab.run_hunk(HunkAction::Discard, index)),
         );
     }
 
@@ -508,7 +515,7 @@ impl DiffTab {
             return;
         };
         let root = self.ivars().repo_root.clone();
-        let id = self.ivars().id;
+        let handle = self.ivars().handle.clone();
         let at = self.at();
         let queued = work::local(
             move || {
@@ -519,17 +526,14 @@ impl DiffTab {
                     HunkAction::Discard => repo.discard_hunks(&diff, &[index]),
                 }
             },
-            move |result| {
-                let state = crate::host::state();
-                state.shared.diff_tabs.with(id, |tab| tab.hunk_done(&state, result));
-            },
+            move |result| handle.with(|tab| tab.hunk_done(result)),
         );
         if !queued {
             self.ivars().state.borrow_mut().end_hunk();
         }
     }
 
-    fn hunk_done(&self, state: &crate::State, result: Option<ide_git::Result<()>>) {
+    fn hunk_done(&self, result: Option<ide_git::Result<()>>) {
         self.ivars().state.borrow_mut().end_hunk();
         match result {
             Some(Ok(())) => self.ui().show_message(None),
@@ -537,9 +541,7 @@ impl DiffTab {
             None => self.ui().show_message(Some(t("Git ist unerwartet abgebrochen."))),
         }
         self.reload();
-        for panel in state.panels.for_root(&self.ivars().window_root) {
-            panel.start_refresh();
-        }
+        (self.ivars().refresh_panels)();
     }
 }
 

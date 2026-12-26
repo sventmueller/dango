@@ -26,7 +26,6 @@ pub fn decode(text: &str) -> Option<Arc<[u8]>> {
     STANDARD.decode(text).ok().map(Arc::from)
 }
 
-/// `data` as base64 text.
 pub fn encode(data: &[u8]) -> String {
     STANDARD.encode(data)
 }

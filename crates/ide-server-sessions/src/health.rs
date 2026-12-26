@@ -59,7 +59,7 @@ pub fn check(cx: &dyn Host) {
 }
 
 /// Looks for the app's server again where tabs wait for it, and asks after the prompts and the handles' changes whose
-/// outcome stayed unclear (E424).
+/// outcome stayed unclear.
 fn tend(cx: &dyn Host) {
     if cx.client().is_none() && waits_for_server(cx) {
         cx.look_for_server_after_pause();

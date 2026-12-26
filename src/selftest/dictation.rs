@@ -19,7 +19,7 @@ use objc2_app_kit::{
 use objc2_foundation::NSRange;
 use splat_i18n::t;
 
-use super::helpers::{next_turn, stays, wait_drawn, wait_until};
+use super::helpers::{dictations, editor_in, next_turn, stays, wait_drawn, wait_until};
 use super::{check, give_up, helpers, snapshot};
 use crate::util::{constant, main_on_run_loop};
 use crate::window::{self, WindowController};
@@ -46,15 +46,14 @@ fn controller() -> Option<Retained<WindowController>> {
 }
 
 fn editor() -> Option<Retained<crate::editor::EditorTextView>> {
-    crate::editor::editor_for(&*controller()?, &root().join(NOTES))
+    editor_in(&*controller()?, &root().join(NOTES))
 }
 
 fn editor_target() -> Option<Target> {
     let view = editor()?;
-    dictation::target_of(&view)
+    dictation::target_of(&dictations(), &view)
 }
 
-/// The text view that has the keyboard focus in the project's window.
 fn focused_text() -> Option<Retained<NSTextView>> {
     let responder = controller()?.window()?.firstResponder()?;
     responder.downcast::<NSTextView>().ok()
@@ -113,7 +112,7 @@ fn first_dictation() {
     let (Some(view), Some(target)) = (editor(), editor_target()) else {
         return give_up(SCENARIO, "the editor is open and dictates into it");
     };
-    let seen = dictation::seen(target);
+    let seen = dictation::seen(&dictations(), target);
     check(
         "the microphone starts a dictation",
         !seen.recording && seen.label == t("Diktat starten"),
@@ -125,9 +124,9 @@ fn first_dictation() {
         result: Ok("mit Diktat".into()),
     }]);
     answer_key_question("dictation-key-question", NSAlertFirstButtonReturn);
-    main_on_run_loop(move || dictation::click(target));
+    main_on_run_loop(move || dictation::click(&dictations(), target));
     wait_until(
-        move || dictation::seen(target).listening,
+        move || dictation::seen(&dictations(), target).listening,
         move |ok| editor_listening(ok, target),
     );
 }
@@ -135,10 +134,10 @@ fn first_dictation() {
 fn editor_listening(ok: bool, target: Target) {
     check(
         "the key Lowspeak keeps is taken over once and kept as the app's own",
-        ide_ui_dictation::has_key(ApiProvider::OpenAi),
+        ide_ui_dictation::has_key(&dictations(), ApiProvider::OpenAi),
         "",
     );
-    let seen = dictation::seen(target);
+    let seen = dictation::seen(&dictations(), target);
     check(
         "a listening editor says so, with a button that ends the dictation and tells VoiceOver",
         ok && seen.line == t("Höre zu …") && seen.label == t("Diktat beenden") && seen.value == seen.line,
@@ -152,16 +151,16 @@ fn editor_listening(ok: bool, target: Target) {
         if let Some(window) = controller().and_then(|c| c.window()) {
             window.makeFirstResponder(None);
         }
-        dictation::click(target);
+        dictation::click(&dictations(), target);
         wait_until(
-            move || dictation::seen(target).spinning,
+            move || dictation::seen(&dictations(), target).spinning,
             move |ok| editor_transcribing(ok, target),
         );
     });
 }
 
 fn editor_transcribing(ok: bool, target: Target) {
-    let seen = dictation::seen(target);
+    let seen = dictation::seen(&dictations(), target);
     check(
         "while it transcribes, the editor shows a spinner and says so",
         ok && seen.transcribing && seen.line == t("Transkribiere …"),
@@ -206,10 +205,13 @@ fn composer() {
     };
     tab.focus_composer();
     ide_ui_agent::probe::tab(&tab).type_in_composer("Bitte ");
-    let Some(target) = focused_text().as_deref().and_then(dictation::target_of) else {
+    let Some(target) = focused_text()
+        .as_deref()
+        .and_then(|text| dictation::target_of(&dictations(), text))
+    else {
         return give_up(SCENARIO, "the composer has a microphone");
     };
-    let (title, enabled) = dictation::menu_item(mtm);
+    let (title, enabled) = dictation::menu_item(&dictations(), mtm);
     check(
         "the menu offers to start a dictation in the field with the focus",
         enabled && title == t("Diktat starten"),
@@ -219,20 +221,20 @@ fn composer() {
         after: QUICK,
         result: Ok("prüfe das".into()),
     }]);
-    dictation::menu(mtm);
+    dictation::menu(&dictations(), mtm);
     let key = tab.key;
     wait_until(
-        move || dictation::seen(target).listening,
+        move || dictation::seen(&dictations(), target).listening,
         move |ok| {
             let Some(mtm) = MainThreadMarker::new() else { return };
-            let (title, _) = dictation::menu_item(mtm);
+            let (title, _) = dictation::menu_item(&dictations(), mtm);
             check(
                 "while it records, the menu item ends it",
                 ok && title == t("Diktat beenden"),
                 title,
             );
             helpers::picture_of(&root(), "dictation-composer-listening");
-            dictation::menu(mtm);
+            dictation::menu(&dictations(), mtm);
             wait_until(
                 move || {
                     super::agent::tab_of(key)
@@ -256,13 +258,13 @@ fn escape_recording(target: Target, key: AgentKey) {
     if let Some(controller) = controller() {
         super::agent::appearance(&controller, constant!(NSAppearanceNameDarkAqua));
     }
-    dictation::menu(mtm);
+    dictation::menu(&dictations(), mtm);
     wait_until(
-        move || dictation::seen(target).listening,
+        move || dictation::seen(&dictations(), target).listening,
         move |ok| {
             helpers::picture_of(&root(), "dictation-composer-listening-dark");
             escape();
-            let seen = dictation::seen(target);
+            let seen = dictation::seen(&dictations(), target);
             check(
                 "Esc ends a recording",
                 ok && !seen.recording && seen.line.is_empty(),
@@ -281,14 +283,14 @@ fn escape_transcription(target: Target, key: AgentKey) {
         after: SLOW,
         result: Ok("verworfen".into()),
     }]);
-    dictation::menu(mtm);
+    dictation::menu(&dictations(), mtm);
     wait_until(
-        move || dictation::seen(target).listening,
+        move || dictation::seen(&dictations(), target).listening,
         move |_| {
             let Some(mtm) = MainThreadMarker::new() else { return };
-            dictation::menu(mtm);
+            dictation::menu(&dictations(), mtm);
             wait_until(
-                move || dictation::seen(target).transcribing,
+                move || dictation::seen(&dictations(), target).transcribing,
                 move |_| {
                     escape();
                     let composer = move || {
@@ -301,7 +303,7 @@ fn escape_transcription(target: Target, key: AgentKey) {
                         move || composer() == "Bitte prüfe das",
                         move |_| {
                             let text = composer();
-                            let seen = dictation::seen(target);
+                            let seen = dictation::seen(&dictations(), target);
                             check(
                                 "Esc while it transcribes drops the text",
                                 text == "Bitte prüfe das" && !seen.transcribing,
@@ -328,11 +330,13 @@ fn send_recording(target: Target, key: AgentKey) {
         after: QUICK,
         result: Ok("gleich abschicken".into()),
     }]);
-    dictation::menu(mtm);
+    dictation::menu(&dictations(), mtm);
     wait_until(
-        move || dictation::seen(target).listening,
+        move || dictation::seen(&dictations(), target).listening,
         move |ok| {
-            let Some(tab) = super::agent::tab_of(key) else { return };
+            let Some(tab) = super::agent::tab_of(key) else {
+                return helpers::gone();
+            };
             check(
                 "the send button takes a click while it records into an empty composer",
                 ok && !before && ide_ui_agent::probe::tab(&tab).send_enabled(),
@@ -373,11 +377,11 @@ fn failure() {
         after: QUICK,
         result: Err(TranscriptionError::InvalidResponse),
     }]);
-    dictation::click(target);
+    dictation::click(&dictations(), target);
     wait_until(
-        move || dictation::seen(target).listening,
+        move || dictation::seen(&dictations(), target).listening,
         move |_| {
-            dictation::click(target);
+            dictation::click(&dictations(), target);
             let expected = dictation::failure_text(&Failure::Transcription(TranscriptionError::InvalidResponse));
             let language = objc2_foundation::NSBundle::mainBundle()
                 .preferredLocalizations()
@@ -385,9 +389,12 @@ fn failure() {
                 .map_or_else(|| "en".to_string(), |l| l.to_string());
             let lowspeak = lowspeak::dictation::texts_for_locale(&language).invalid_response;
             wait_until(
-                move || !dictation::seen(target).line.is_empty() && !dictation::seen(target).transcribing,
+                move || {
+                    !dictation::seen(&dictations(), target).line.is_empty()
+                        && !dictation::seen(&dictations(), target).transcribing
+                },
                 move |ok| {
-                    let seen = dictation::seen(target);
+                    let seen = dictation::seen(&dictations(), target);
                     check(
                         "a failure shows under the field in the interface language",
                         ok && seen.line == expected && expected == lowspeak,

@@ -16,10 +16,9 @@ pub struct State {
     pub(super) downloads: downloads::Downloading,
     pub(super) certificates: trust::Certificates,
     #[cfg(feature = "selftest")]
-    pub(crate) dialogs: crate::dialogs::Dialogs,
+    pub(crate) dialogs: std::rc::Rc<crate::dialogs::Dialogs>,
 }
 
-/// The browser tabs of every workspace.
 #[derive(Default)]
 pub(crate) struct BrowserTabs {
     pub(crate) tabs: RefCell<Vec<Weak<BrowserView>>>,
@@ -35,7 +34,6 @@ impl downloads::Tabs for State {
     }
 }
 
-/// The tab of `tabs` whose page is `web`.
 fn tab_of(tabs: &BrowserTabs, web: &WKWebView) -> Option<Retained<BrowserView>> {
     tabs.tabs
         .borrow()

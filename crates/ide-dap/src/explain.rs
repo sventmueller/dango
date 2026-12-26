@@ -16,6 +16,10 @@ impl Explain for CurrentError {
                 &[language_name(language)],
             ),
             CurrentError::Missing(program) => tf("{} ist nicht installiert.", &[program]),
+            CurrentError::Unread(file, why) => tf(
+                "„{}“ ließ sich nicht lesen: {}",
+                &[&file.file_name().unwrap_or(file.as_os_str()).to_string_lossy(), why],
+            ),
             CurrentError::NoPackage => t("Die Datei gehört zu keinem Cargo-Paket.").into(),
             CurrentError::WhichBinary(names) => tf(
                 "Das Paket hat mehrere Programme ({}); lege in .vscode/launch.json fest, welches.",
@@ -32,7 +36,6 @@ impl Explain for CurrentError {
     }
 }
 
-/// The name people know the language of the document language id `id` by.
 fn language_name(id: &str) -> &str {
     match id {
         "c" => "C",
@@ -103,6 +106,10 @@ mod tests {
                 "Für C++-Dateien gibt es keinen Debugger ohne Startkonfiguration.",
             ),
             (CurrentError::Missing("cargo"), "cargo ist nicht installiert."),
+            (
+                CurrentError::Unread("/p/src/main.rs".into(), "kein Zugriff".into()),
+                "„main.rs“ ließ sich nicht lesen: kein Zugriff",
+            ),
             (CurrentError::NoPackage, "Die Datei gehört zu keinem Cargo-Paket."),
             (
                 CurrentError::WhichBinary(vec!["a".into(), "b".into()]),

@@ -46,11 +46,11 @@ pub enum AgentPath {
         /// Whether the session connects to Remote Control as it starts; `None` follows the user's Claude settings.
         remote_control: Option<bool>,
         /// Where the session `Launch::resume` names branches off: it continues as a new session that ends just
-        /// before a prompt, guarded so that the CLI refuses rather than drops more than that prompt's turn (I6).
+        /// before a prompt, guarded so that the CLI refuses rather than drops more than that prompt's turn.
         rewind: Option<ide_thread::Rewind>,
     },
-    /// Codex over its app server (`ide-codex`): a server of its own, or Codex's shared one that Remote Control reaches
-    /// (E148); an order's session always has its own (E193).
+    /// Codex over its app server (`ide-codex`): a server of its own, or Codex's shared one that Remote Control reaches;
+    /// an order's session always has its own.
     Codex {
         /// The `codex` executable.
         program: PathBuf,
@@ -74,7 +74,7 @@ pub enum AgentPath {
     /// The own agent continuing the conversation its store kept, which the caller read off the main thread.
     #[cfg(feature = "own-agent")]
     OwnStored(Box<ide_agent::Config>, Box<ide_agent::store::Stored>),
-    /// A session that plays a script, for the self-test and the tests (F61).
+    /// A session that plays a script, for the self-test and the tests.
     #[cfg(any(test, feature = "selftest"))]
     Scripted(crate::script::Script),
     /// A recording of Claude Code played into its thread by the caller, with no process behind it, for the
@@ -124,31 +124,31 @@ pub struct Launch {
     pub path: AgentPath,
     /// The folder the agent works in, the workspace's base path; for an order, its worktree.
     pub folder: PathBuf,
-    /// The environment the agent gets: the login shell's, which the app filters for an order (E186).
+    /// The environment the agent gets: the login shell's, which the app filters for an order.
     pub env: Vec<(String, String)>,
     /// The model; the path's default when `None`.
     pub model: Option<String>,
     /// The reasoning effort; the path's default when `None`.
     pub effort: Option<String>,
-    /// The agent's id of a session to resume (A15); for the own agent, any value resumes the thread its store keeps.
+    /// The agent's id of a session to resume; for the own agent, any value resumes the thread its store keeps.
     pub resume: Option<String>,
     /// The id a new session takes, where the path lets the caller choose it at the start (Claude: a UUID), so it can
     /// be resumed before its first turn named it.
     pub session_id: Option<String>,
     /// The thread to fill, such as one rebuilt from a transcript; a new one when `None`.
     pub thread: Option<Thread>,
-    /// Whether the workspace is trusted (E22); an untrusted one starts the agent without the project's
-    /// configuration, hooks and MCP servers, or not at all where the agent cannot skip them.
+    /// Whether the workspace is trusted; an untrusted one starts the agent without the project's configuration, hooks
+    /// and MCP servers, or not at all where the agent cannot skip them.
     pub trusted: bool,
     /// The user's choices; an order's session takes its order's bounds instead.
     pub choices: UserChoices,
-    /// How the client names the paths of a remote workspace whose session runs on that machine itself, in its server
-    /// (E291, E214); `None` takes the map of `ide_remote::registry`, which a stand-in's session follows.
+    /// How the client names the paths of a remote workspace whose session runs on that machine itself, in its server;
+    /// `None` takes the map of `ide_remote::registry`, which a stand-in's session follows.
     pub there: Option<ide_remote::path_map::PathMap>,
-    /// Whether the session's traffic with the agent is recorded in the log folder of the machine it runs on (E300);
-    /// only Claude's is so far.
+    /// Whether the session's traffic with the agent is recorded in the log folder of the machine it runs on; only
+    /// Claude's is so far.
     pub record_traffic: bool,
-    /// git for the checkpoint before each prompt (I6, E34); none are taken without it.
+    /// git for the checkpoint before each prompt; none are taken without it.
     #[cfg(feature = "checkpoints")]
     pub git: Option<ide_git::Git>,
     /// The work order the session works on, in its bounds; the user's session when `None`.
@@ -251,12 +251,12 @@ pub enum LaunchError {
     NotFound(#[serde(with = "of_program")] PathBuf),
     /// The session did not start; the path's own words.
     Start(#[serde(with = "of_reason")] String),
-    /// The path takes no role in work orders: nothing bounds it technically (C48, C72).
+    /// The path takes no role in work orders: nothing bounds it technically.
     #[cfg(feature = "orders")]
     NoRole {
         path: PathKind,
     },
-    /// The path lacks what the order's contract needs in the release this build was tested with (C59).
+    /// The path lacks what the order's contract needs in the release this build was tested with.
     #[cfg(feature = "orders")]
     Unsupported {
         path: PathKind,
@@ -266,9 +266,7 @@ pub enum LaunchError {
     /// An order's session works in its worktree, and the launch named another folder.
     #[cfg(feature = "orders")]
     Folder {
-        /// The folder the launch named.
         folder: PathBuf,
-        /// The order's worktree.
         worktree: PathBuf,
     },
 }
@@ -322,7 +320,6 @@ impl Launch {
     }
 }
 
-/// What every path takes from the launch.
 pub(crate) struct Common {
     pub(crate) folder: PathBuf,
     pub(crate) env: Vec<(String, String)>,

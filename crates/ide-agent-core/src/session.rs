@@ -1,6 +1,8 @@
 //! The calls every session takes, which the driver makes without asking which path it drives. What a path cannot
 //! do is said as an error in plain words, never guessed at.
 
+mod extras;
+
 use std::any::Any;
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,6 +13,8 @@ use serde_json::Value;
 use crate::acceptance::Acceptance;
 use crate::answer::{Choice, PermissionAnswer, PlanAnswer};
 use crate::error::AgentError;
+
+pub use extras::{DoneWith, Pairing, RemoteControl, SessionExtras, SharedExtras, UsageWindow};
 
 /// Hears how a call that goes on in the background ended, on another thread.
 pub type Done = Box<dyn FnOnce(Result<(), AgentError>) + Send>;
@@ -87,7 +91,6 @@ macro_rules! core_facade {
             ::ide_thread::Thread::clone(&self.$($core).+.state().thread)
         }
 
-        /// Reads the thread without copying it.
         pub fn with_thread<R>(&self, read: impl FnOnce(&::ide_thread::Thread) -> R) -> R {
             self.$($core).+.with_thread(read)
         }
@@ -110,7 +113,6 @@ pub trait AgentSession: Any {
     /// Whether the session is open and takes prompts.
     fn is_ready(&self) -> bool;
 
-    /// Whether the agent's process has ended.
     fn is_ended(&self) -> bool;
 
     /// Whether a turn runs that the thread's status does not show yet, as on a path that sets the status from its
@@ -179,6 +181,11 @@ pub trait AgentSession: Any {
     fn resyncing(&self) -> Option<&dyn Resyncing> {
         None
     }
+
+    /// What the session offers beside driving it, shared for a handle that outlives this borrow.
+    fn extras(&self) -> Option<SharedExtras> {
+        None
+    }
 }
 
 fn options_of(answers: Option<&dyn OptionAnswers>) -> Result<&dyn OptionAnswers, AgentError> {
@@ -195,7 +202,7 @@ pub trait Joining {
     fn holds(&self, key: &str) -> bool;
 }
 
-/// What the agent showed of the prompts it was handed (E474).
+/// What the agent showed of the prompts it was handed.
 pub trait PromptSigns {
     /// The key of the prompt the last of the sending calls handed to the agent, by which
     /// [`PromptSigns::acceptance`] tells of it.
@@ -211,13 +218,12 @@ pub trait PromptSigns {
     }
 }
 
-/// Prompts that carry a schema for their answer, as the factory's reviews need for their verdicts (C63).
+/// Prompts that carry a schema for their answer, as the factory's reviews need for their verdicts.
 pub trait SchemaPrompts {
     /// Starts a turn with `message` whose final answer follows the JSON schema `schema`.
     fn submit_with_schema(&self, message: UserMessage, schema: Value) -> Result<(), AgentError>;
 }
 
-/// Answers by the options a request offers.
 pub trait OptionAnswers {
     /// Answers the request `request` with one of its options, or dismisses it.
     fn answer_option(&self, request: &str, choice: Choice) -> Result<(), AgentError>;
@@ -248,13 +254,10 @@ pub trait ModelSwitch {
 pub trait SessionSettings {
     fn settings(&self) -> Capabilities;
 
-    /// Switches the session to the mode `mode` of its settings.
     fn set_mode(&self, mode: &str) -> Result<(), AgentError>;
 
-    /// Sets the setting `option` of its settings to `value`.
     fn set_option(&self, option: &str, value: &str) -> Result<(), AgentError>;
 
-    /// Turns the switch `option` of its settings on or off.
     fn set_flag(&self, option: &str, on: bool) -> Result<(), AgentError> {
         self.set_option(option, if on { "true" } else { "false" })
     }

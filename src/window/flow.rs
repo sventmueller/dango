@@ -6,7 +6,6 @@ use ide_workspaces::windows::Front;
 
 /// The window a folder opens from.
 pub(super) struct Target {
-    /// It shows a folder.
     pub(super) folder: bool,
     /// A sheet on it waits for its answer.
     pub(super) asks: bool,

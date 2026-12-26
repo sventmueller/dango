@@ -30,7 +30,9 @@ pub(super) fn enabled(item: &NSMenuItem) -> bool {
 
 /// Chooses `item` as a click on it does.
 pub(super) fn choose(item: &NSMenuItem) {
-    let Some(action) = item.action() else { return };
+    let Some(action) = item.action() else {
+        return helpers::gone();
+    };
     let Some(mtm) = MainThreadMarker::new() else { return };
     let app = NSApplication::sharedApplication(mtm);
     // SAFETY: The item's own action and target, with the item as the sender, as AppKit sends them.

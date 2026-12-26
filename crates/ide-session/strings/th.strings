@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "ไม่พบ Claude Code";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "Claude Code จะส่งสิ่งต่อไปนี้ให้ Anthropic: คำอธิบายของคุณ บทสนทนาทั้งหมดของเซสชันนี้พร้อมพาธในนั้น และล็อกข้อผิดพลาดที่ล้างข้อมูลแล้ว หากไม่มีบัญชี Anthropic จะบันทึกรายงานเป็น ZIP ไว้บน Mac เครื่องนี้แทน";
 "Codex hat keine Ausgabestile mehr." = "Codex ไม่มีรูปแบบเอาต์พุตอีกต่อไป";
-"Codex hat keine Verbindung zu OpenAI" = "Codex ไม่ได้เชื่อมต่อกับ OpenAI";
 "Codex installiert Plugins nur für alle deine Projekte." = "Codex ติดตั้งปลั๊กอินสำหรับทุกโปรเจกต์ของคุณเท่านั้น";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "Codex ใช้โปรไฟล์สิทธิ์แทนกฎแต่ละข้อ โปรไฟล์อยู่ภายใต้ /config";
 "Codex kennt das Plugin „{}“ nicht." = "Codex ไม่รู้จักปลั๊กอิน “{}”";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "รายงานอยู่บน Mac เครื่องนี้ที่ {} ยังไม่ได้ส่งสิ่งใด";
 "Der Bericht ließ sich nicht senden." = "ไม่สามารถส่งรายงานได้";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "แอปไม่ว่างในขณะนี้ ลองอีกครั้งในอีกสักครู่";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "แอป ChatGPT หรือไคลเอนต์ Codex อื่นใช้ Remote Control บน Mac เครื่องนี้อยู่แล้ว";
 "Die Frage wurde abgebrochen." = "ยกเลิกคำถามแล้ว";
 "Die Sitzung läuft nicht." = "เซสชันไม่ได้ทำงานอยู่";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "คำตอบนี้มาจาก Claude Code ไม่ใช่จากโมเดล";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "เอเจนต์ไม่ได้รายงาน";
 "{},{} Mio." = "{}.{} ล้าน";
 "{},{} Mrd." = "{}.{} พันล้าน";
+"„{}“ ließ sich nicht lesen: {}" = "ไม่สามารถอ่าน “{}” ได้: {}";

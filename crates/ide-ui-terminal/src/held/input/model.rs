@@ -27,7 +27,6 @@ impl Composition {
         self.selection.set(selection);
     }
 
-    /// Ends the composition; whether there was one.
     pub(crate) fn end(&self) -> bool {
         !std::mem::take(&mut *self.text.borrow_mut()).is_empty()
     }

@@ -18,17 +18,15 @@ use std::sync::Arc;
 
 /// The most bytes of pixels a terminal keeps, as kitty's default quota; images without placements go first.
 const QUOTA: usize = 320 << 20;
-/// The most placements kept; past it the oldest go (R30).
+/// The most placements kept; past it the oldest go.
 const MOST_PLACEMENTS: usize = 10_000;
 
-/// Which screen a placement is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Screen {
     Main,
     Alternate,
 }
 
-/// An image a program sent.
 #[derive(Debug, Clone)]
 pub(crate) struct Image {
     /// The terminal's own number for it, unique for the terminal's life.
@@ -58,7 +56,6 @@ pub(crate) struct Animation {
     pub(crate) due: Option<std::time::Instant>,
 }
 
-/// Whether an animation runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Run {
     Stopped,
@@ -82,7 +79,6 @@ pub(crate) enum Anchor {
 /// One showing of an image.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Placement {
-    /// The image's key.
     pub(crate) image: u64,
     /// The program's id for the placement (`p`), 0 for none.
     pub(crate) id: u32,
@@ -126,7 +122,6 @@ pub(crate) struct CellImage {
     pub(crate) size: [f64; 2],
 }
 
-/// The images and placements of a terminal.
 #[derive(Debug, Default)]
 pub(crate) struct Graphics {
     pub(crate) images: Vec<Image>,

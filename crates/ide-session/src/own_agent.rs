@@ -16,8 +16,8 @@ ide_core::json::named_field!(switched, on);
 ide_core::json::named_field!(of_profile, profile);
 ide_core::json::named_field!(of_approval, approval);
 
-/// What a view changes of the own agent's policy, as data, so the session may run in the server (E291); every command
-/// is answered with the policy as it is then.
+/// What a view changes of the own agent's policy, as data, so the session may run in the server; every command is
+/// answered with the policy as it is then.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OwnCommand {
@@ -45,12 +45,11 @@ impl OwnCommand {
     }
 }
 
-/// The own agent's session as the driver drives it.
 pub(crate) struct Own(pub(crate) ide_agent::Session);
 
 impl AgentSession for Own {
     fn thread(&self) -> Arc<Thread> {
-        Arc::new(self.0.snapshot())
+        self.0.snapshot()
     }
 
     fn is_ready(&self) -> bool {
@@ -110,7 +109,6 @@ impl OptionAnswers for Own {
     }
 }
 
-/// The own agent's `error` as the driver takes it.
 fn own_error(error: &ide_agent::SessionError) -> AgentError {
     let kind = match error {
         ide_agent::SessionError::Busy => ErrorKind::Busy,
@@ -120,7 +118,6 @@ fn own_error(error: &ide_agent::SessionError) -> AgentError {
     AgentError::new(kind, error.explain())
 }
 
-/// What the own agent tells `inbox`.
 fn sink(inbox: &Arc<Inbox>) -> impl Fn(ide_agent::Event) + Send + Sync + 'static {
     let inbox = inbox.clone();
     move |event| match event {

@@ -25,15 +25,17 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 pub use acp_mcp::{AppFile, McpStore};
-pub use actions::{ActionPlace, ActionTab, Actions, actions};
+pub use actions::{ActionPlace, ActionTab, Actions, Forget, Reach, actions};
 pub use claude::remove_allow_rule;
 use ide_core::explain::Explained;
 use ide_thread::{Capabilities, Thread};
 pub(crate) use remote::serve;
 
 use crate::agents::Agent;
-use crate::handle::{Handle, Inner, Offer};
+use crate::handle::Handle;
+use crate::offer::Offer;
 pub use crate::overlay::{ActCall, Acted, Facts, ManageCall, ManageReply, PlaceSpec, model};
+pub use crate::words::unavailable;
 use model::{
     Account, App, Aside, AutoMemory, Behavior, Blocked, Exported, Feature, Features, FeedbackKind, Goal, GoalStatus,
     Hook, HookDraft, Hooks, MarketChange, McpCaps, McpDraft, McpServer, Memory, PermissionCaps, PermissionRule,
@@ -68,7 +70,6 @@ pub trait Manage {
         done(Err(unavailable()));
     }
 
-    /// Changes the plugin `id` installed in `scope`.
     fn plugin_change(&self, _id: &str, _scope: Scope, _change: PluginChange, done: Done<()>) {
         done(Err(unavailable()));
     }
@@ -107,7 +108,6 @@ pub trait Manage {
         done(Err(unavailable()));
     }
 
-    /// What `/mcp` can do.
     fn mcp_caps(&self) -> McpCaps {
         let no = cannot();
         McpCaps {
@@ -145,12 +145,10 @@ pub trait Manage {
         done(Err(unavailable()));
     }
 
-    /// Forgets the sign-in to the server `name`.
     fn mcp_sign_out(&self, _name: &str, done: Done<()>) {
         done(Err(unavailable()));
     }
 
-    /// Adds the server `draft` describes.
     fn mcp_add(&self, _draft: McpDraft, done: Done<()>) {
         done(Err(unavailable()));
     }
@@ -159,7 +157,6 @@ pub trait Manage {
         done(Err(unavailable()));
     }
 
-    /// What `/permissions` can do.
     fn permission_caps(&self) -> PermissionCaps {
         PermissionCaps {
             add: cannot(),
@@ -190,12 +187,10 @@ pub trait Manage {
         done(Err(unavailable()));
     }
 
-    /// Adds the hook `draft` describes.
     fn hook_add(&self, _draft: HookDraft, done: Done<()>) {
         done(Err(unavailable()));
     }
 
-    /// Puts the hook `draft` describes in the place of `old`.
     fn hook_replace(&self, _old: &Hook, _draft: HookDraft, done: Done<()>) {
         done(Err(unavailable()));
     }
@@ -246,7 +241,6 @@ pub trait Manage {
         done(Err(unavailable()));
     }
 
-    /// What `/plugins` can do.
     fn plugin_caps(&self) -> PluginCaps {
         let no = cannot();
         PluginCaps {
@@ -283,7 +277,6 @@ pub trait Manage {
         done(Err(unavailable()));
     }
 
-    /// The features that can be switched.
     fn features(&self, done: Done<Features>) {
         done(Err(unavailable()));
     }
@@ -304,7 +297,7 @@ pub struct Place {
     pub cwd: PathBuf,
     /// The conversation as the tab shows it.
     pub thread: Arc<Thread>,
-    /// Whether the workspace is trusted, so the project's servers go over (E22).
+    /// Whether the workspace is trusted, so the project's servers go over.
     pub trusted: bool,
     /// What an agent beside Claude and its session offer, as the tab last learned it.
     pub caps: Option<Capabilities>,
@@ -318,36 +311,32 @@ pub struct Place {
 
 /// The management of the agent `place` names, through its running session `handle` where there is one.
 pub fn open(handle: Option<&Handle>, place: Place) -> Box<dyn Manage> {
-    let claude = matches!(place.agent, Agent::Claude);
-    let session = match handle.map(Handle::inner) {
-        Some(Inner::Remote(remote)) => {
-            let there = remote::open(remote.clone(), &place);
-            if !remote.kind.traits().keeps_servers_here {
-                return there;
-            }
-            let here = acp::Acp::new(None, place);
-            return Box::new(acp_proxy::AcpThere { here, there });
+    if let Some(remote) = handle.and_then(Handle::elsewhere) {
+        let there = remote::open(remote.clone(), &place);
+        if !remote.kind.traits().keeps_servers_here {
+            return there;
         }
-        Some(Inner::Claude(session)) => handle.is_some_and(|handle| !handle.is_ended()).then(|| session.clone()),
-        Some(Inner::Codex(session)) if !claude => {
-            return Box::new(codex::Codex::new(session.clone(), place.thread, place.cwd));
-        }
-        Some(Inner::OpenCode(session)) if !claude => {
-            return Box::new(opencode::OpenCode::new(session.clone(), place.thread, place.cwd));
-        }
-        Some(Inner::Acp(session)) if !claude => return Box::new(acp::Acp::new(Some(session.clone()), place)),
-        Some(Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_)) | None => None,
-    };
-    if claude {
+        let here = acp::Acp::new(None, place);
+        return Box::new(acp_proxy::AcpThere { here, there });
+    }
+    if matches!(place.agent, Agent::Claude) {
+        let session = handle.filter(|handle| !handle.is_ended()).and_then(Handle::local);
         let styles = place.offer.as_ref().and_then(Offer::styles);
         return Box::new(claude::Claude::new(
-            session,
+            session.cloned(),
             place.cwd,
             styles,
             Arc::new(place.environment),
         ));
     }
-    Box::new(acp::Acp::new(None, place))
+    if let Some(session) = handle.and_then(Handle::local::<ide_codex::Session>) {
+        return Box::new(codex::Codex::new(session.clone(), place.thread, place.cwd));
+    }
+    if let Some(session) = handle.and_then(Handle::local::<ide_opencode::Session>) {
+        return Box::new(opencode::OpenCode::new(session.clone(), place.thread, place.cwd));
+    }
+    let session = handle.and_then(Handle::local::<ide_acp::Session>);
+    Box::new(acp::Acp::new(session.cloned(), place))
 }
 
 /// The management of an agent whose overlays are not built, such as the own agent's: its commands are not offered,
@@ -362,11 +351,6 @@ impl Manage for Unavailable {
     fn live(&self) -> bool {
         false
     }
-}
-
-/// What a question the agent cannot answer gets.
-pub fn unavailable() -> Explained {
-    Explained(splat_i18n::t("Dieser Agent kann das hier nicht.").to_string())
 }
 
 /// Runs `work` on the work lane and answers through `done`, also when the lane is full or `work` panics.

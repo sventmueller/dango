@@ -69,9 +69,12 @@ impl Kept {
             if let Some(mtm) = MainThread::new() {
                 factory.get(mtm).quit();
             }
+            // Nobody listens any more once the wait below ran out.
             let _ = done.send(());
         });
-        let _ = stopped.recv_timeout(QUIT);
+        if stopped.recv_timeout(QUIT).is_err() {
+            ide_core::diag::report("stopping the orders as the server ends", "they did not stop in time");
+        }
     }
 }
 
@@ -84,7 +87,11 @@ fn sandbox(env: &[(String, String)]) -> Result<(), &'static str> {
         ));
     };
     let refused = t("Die Sandbox (bwrap) läuft auf diesem Server nicht, daher bleibt die Software Factory aus.");
-    let mut probe = ide_process::sandbox::probe(&launcher).map_err(|_| refused)?;
+    let failed = |why: String| {
+        ide_core::diag::report("trying the sandbox", why);
+        refused
+    };
+    let mut probe = ide_process::sandbox::probe(&launcher).map_err(|error| failed(error.to_string()))?;
     probe
         .env_clear()
         .envs(env.iter().map(|(k, v)| (k, v)))
@@ -94,10 +101,10 @@ fn sandbox(env: &[(String, String)]) -> Result<(), &'static str> {
     let supervisor = Supervisor::global();
     let spawned = supervisor
         .spawn_awaited(probe, Kind::Tool, "bwrap")
-        .map_err(|_| refused)?;
+        .map_err(|error| failed(error.to_string()))?;
     match supervisor.wait(spawned.id, PROBE) {
         Some(Ending::Code(0)) => Ok(()),
-        _ => Err(refused),
+        ending => Err(failed(format!("the trial command ended with {ending:?}"))),
     }
 }
 

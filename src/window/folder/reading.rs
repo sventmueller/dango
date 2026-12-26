@@ -31,7 +31,6 @@ enum Stage<F> {
     Loading(Vec<F>),
 }
 
-/// What waits for the folder of a window.
 pub(super) type Waiting = Box<dyn FnOnce(&WindowController)>;
 
 impl<F> Default for Reading<F> {
@@ -109,7 +108,8 @@ impl Folder<'_> {
     fn read_as(&self, round: u64, root: PathBuf) {
         let copy = crate::window::remote_of(self.controller).map(|remote| remote.watcher_hook());
         let (back, id) = (self.controller.context().back(), self.controller.id().get());
-        match crate::project::open_soon(root.clone(), copy, self.controller.context().beyond().folders) {
+        let follows = (self.controller.context().beyond().folders)(back.clone());
+        match crate::project::open_soon(root.clone(), copy, follows) {
             Ok(Answer::Now(opened)) => self.arrived(round, opened, false),
             Ok(Answer::Later(pending)) => pending.then(move |opened| {
                 crate::util::main_soon(move || {

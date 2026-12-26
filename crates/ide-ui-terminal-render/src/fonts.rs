@@ -23,12 +23,10 @@ use crate::{constant, ns};
 /// The four faces come first in the font list, fallback fonts after them.
 pub(crate) const FACES: usize = 4;
 
-/// A glyph in one of the fonts.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Glyph {
     /// The index of its font in `Fonts`.
     pub font: usize,
-    /// The glyph in its font.
     pub glyph: CGGlyph,
     /// How far it moves the pen.
     pub advance: f64,
@@ -59,7 +57,7 @@ impl Fonts {
         Fonts::styled(family, size, scale, &Typography::default())
     }
 
-    /// The faces of `family` at `size` points, set with the features and axes of `typography` (F13).
+    /// The faces of `family` at `size` points, set with the features and axes of `typography`.
     pub fn styled(family: &str, size: f64, scale: f64, typography: &Typography) -> Fonts {
         let named = (!family.is_empty() && family != "SF Mono")
             .then(|| NSFont::fontWithName_size(&ns(family), size))
@@ -92,7 +90,6 @@ impl Fonts {
         }
     }
 
-    /// Text is shaped before it is drawn.
     pub fn shapes(&self) -> bool {
         self.typography.shapes()
     }

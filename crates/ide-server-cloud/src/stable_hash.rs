@@ -5,12 +5,12 @@
 use std::path::Path;
 
 /// The hash of `folder` as `Path::hash` fed it to `DefaultHasher` (SipHash-1-3 under the key 0) in Rust 1.100.
-pub fn of_path(folder: &Path) -> u64 {
+pub(crate) fn of_path(folder: &Path) -> u64 {
     siphash13(&path_bytes(folder.as_os_str().as_encoded_bytes()))
 }
 
 /// The hash of `text` as `str::hash` fed it to `DefaultHasher` in Rust 1.100.
-pub fn of_str(text: &str) -> u64 {
+pub(crate) fn of_str(text: &str) -> u64 {
     let mut bytes = text.as_bytes().to_vec();
     bytes.push(0xff);
     siphash13(&bytes)

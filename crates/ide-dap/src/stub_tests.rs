@@ -7,9 +7,7 @@ pub(crate) use ide_core::testing::scratch as folder;
 
 /// Writes `body` as the executable shell script `path`.
 pub(crate) fn script(path: &Path, body: &str) {
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, format!("#!/bin/sh\n{body}")).unwrap();
-    std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    ide_core::testing::executable(path, format!("#!/bin/sh\n{body}"));
 }
 
 /// The text `text` prints when a script runs it, without the shell reading anything in it.

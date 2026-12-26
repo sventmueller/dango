@@ -13,7 +13,7 @@ pub enum Program {
     LoginShell(PathBuf),
     /// A program with its arguments, run as it is.
     Command { program: PathBuf, args: Vec<String> },
-    /// `ssh` with its arguments, taking the shell integration to the other host where both integrations are on (F89).
+    /// `ssh` with its arguments, taking the shell integration to the other host where both integrations are on.
     Ssh(Vec<String>),
 }
 
@@ -77,7 +77,7 @@ pub struct Options {
     pub scrollback: usize,
     /// Where the shell integration scripts are written; `None` turns shell integration off.
     pub shell_integration: Option<PathBuf>,
-    /// The shell integration's `ssh` takes it to the shell on the other host (F89).
+    /// The shell integration's `ssh` takes it to the shell on the other host.
     pub ssh_integration: bool,
     pub palette: Palette,
     /// Programs may read the pasteboard (OSC 52); off by default because any program, also one on a remote host, could
@@ -87,7 +87,7 @@ pub struct Options {
     pub kitty_keyboard: bool,
     /// How long closing waits at each step before it escalates: hang-up, SIGTERM, SIGKILL.
     pub close_grace: Duration,
-    /// The text of an earlier session in this place, shown above the program's first output (F71).
+    /// The text of an earlier session in this place, shown above the program's first output.
     pub restored: Vec<String>,
     /// Hears the program's raw output.
     pub tap: Option<crate::tap::Tap>,

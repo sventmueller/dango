@@ -66,12 +66,12 @@ fn a_refusal_lasts_until_the_next_command(app: &App, id: &OrderId) {
 }
 
 fn an_abort_removes_the_worktree_being_set_up(app: &App, id: &OrderId) {
-    assert!(has_branch(&app.root, &id.branch()));
+    assert!(has_branch(&app.root, id.branch().as_str()));
     app.command(Command::Abort(id.clone()));
     app.until("the aborted order is cleaned up", || {
         app.order(id, |o| o.phase() == Phase::Idle && !o.work().left_behind()) == Some(true)
     });
     assert_eq!(app.order(id, |o| o.condition().clone()), Some(Condition::Aborted));
     assert!(!worktree_of(app, id));
-    assert!(!has_branch(&app.root, &id.branch()));
+    assert!(!has_branch(&app.root, id.branch().as_str()));
 }

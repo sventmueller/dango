@@ -37,7 +37,6 @@ fn repository(name: &str, files: &[(&str, &str)]) -> (Scratch, Repository) {
     (scratch, repository)
 }
 
-/// Commits everything in `tree`'s worktree with `message` and returns the commit.
 fn commit_in(scratch: &Scratch, tree: &ThreadTree, message: &str) -> CommitId {
     let copy = scratch.git().discover(&tree.path, ide_git::Policy::Trusted).unwrap();
     copy.stage_all().unwrap();

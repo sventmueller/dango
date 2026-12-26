@@ -2,10 +2,12 @@
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
+use std::rc::Rc;
 
-use objc2::Message;
 use objc2::rc::{Retained, Weak};
+use objc2::{MainThreadMarker, Message};
 
+use crate::back::Back;
 use crate::workspace_host::Workspace;
 
 /// Numbers that are never handed out twice, from 1 on.
@@ -150,10 +152,69 @@ impl<T: Message> Registry<Weak<T>> {
     }
 }
 
+/// The way back to the object `id` of a registry from another thread or a later answer; it finds nothing once the object
+/// closed.
+pub struct Handle<T: 'static> {
+    registry: Back<Registry<T>>,
+    id: u64,
+}
+
+impl<T: 'static> Clone for Handle<T> {
+    fn clone(&self) -> Handle<T> {
+        Handle {
+            registry: self.registry.clone(),
+            id: self.id,
+        }
+    }
+}
+
+impl<T: 'static> Handle<T> {
+    pub fn new(registry: &Rc<Registry<T>>, id: u64, mtm: MainThreadMarker) -> Handle<T> {
+        Handle {
+            registry: Back::new(registry, mtm),
+            id,
+        }
+    }
+
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+}
+
+impl<T: Message> Handle<Retained<T>> {
+    /// The object while it is open, on the main thread.
+    #[track_caller]
+    pub fn get(&self) -> Option<Retained<T>> {
+        self.registry.with(|open| open.get(self.id))?
+    }
+
+    /// Runs `f` with the object, if it is still open.
+    #[track_caller]
+    pub fn with(&self, f: impl FnOnce(&T)) {
+        if let Some(object) = self.get() {
+            f(&object);
+        }
+    }
+}
+
+impl<T: Message> Handle<Weak<T>> {
+    /// The object while it is open, on the main thread.
+    #[track_caller]
+    pub fn get(&self) -> Option<Retained<T>> {
+        self.registry.with(|open| open.load(self.id))?
+    }
+
+    /// Runs `f` with the object, if it is still open.
+    #[track_caller]
+    pub fn with(&self, f: impl FnOnce(&T)) {
+        if let Some(object) = self.get() {
+            f(&object);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use std::rc::Rc;
-
     use super::*;
 
     #[test]
@@ -185,5 +246,19 @@ mod tests {
         open.insert(first, 1);
         open.remove(first);
         assert_ne!(open.next_id(), first);
+    }
+
+    #[test]
+    fn a_handle_keeps_no_registry_alive_and_finds_nothing_once_the_object_is_gone() {
+        // SAFETY: Nothing here touches AppKit, and the leaked handle is never dropped on this thread.
+        let mtm = unsafe { MainThreadMarker::new_unchecked() };
+        let open: Rc<Registry<Retained<objc2_foundation::NSObject>>> = Rc::default();
+        let id = open.next_id();
+        open.insert(id, objc2_foundation::NSObject::new());
+        let handle: &Handle<_> = Box::leak(Box::new(Handle::new(&open, id, mtm)));
+        assert_eq!(handle.id(), id);
+        assert_eq!(Rc::strong_count(&open), 1);
+        open.remove(id);
+        assert!(handle.get().is_none());
     }
 }

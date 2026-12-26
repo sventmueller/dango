@@ -7,7 +7,7 @@ use objc2::MainThreadMarker;
 use objc2::runtime::Sel;
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSTextField, NSView};
 
-use super::helpers::{answer_alert, wait_until, when_alert_shows};
+use super::helpers::{answer_alert, editor_in, wait_until, when_alert_shows};
 use super::{check, snapshot};
 use crate::util::{main_on_run_loop, ns};
 use crate::window::{self, WindowController};
@@ -173,7 +173,7 @@ fn controller_window(root: &Path) -> Option<objc2::rc::Retained<objc2_app_kit::N
 }
 
 fn opened(root: &Path, relative: &str) -> bool {
-    controller(root).is_some_and(|c| ide_ui_editor::probe::editor_of(&c, &root.join(relative)).is_some())
+    controller(root).is_some_and(|c| editor_in(&c, &root.join(relative)).is_some())
 }
 
 /// Without a selection, a new folder goes into the root.

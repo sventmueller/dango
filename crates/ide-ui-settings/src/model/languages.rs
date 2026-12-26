@@ -35,7 +35,6 @@ pub enum Act {
     Copy(&'static str),
 }
 
-/// A tool of the chosen language.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolLine {
     title: String,
@@ -185,7 +184,6 @@ fn size_words(bytes: u64) -> String {
     tf("{} MB", &[&megabytes.to_string()])
 }
 
-/// The title of the button that does `act`.
 pub fn button(act: &Act) -> Option<&'static str> {
     Some(match act {
         Act::None => return None,

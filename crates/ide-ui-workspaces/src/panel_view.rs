@@ -1,14 +1,13 @@
 //! The sidebar's place for one panel of a workspace, laid out as a folder window's panels: the way back to the workspaces at the
 //! top, the panel's title with its buttons at the end of that row, and the panel below it down to the sidebar's foot.
 
-use ide_ui_common::paint;
-use ide_ui_common::{ui_size, util::ns};
+use ide_ui_common::{build, paint, ui_size, util::ns};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2_app_kit::{
     NSCellImagePosition, NSFont, NSFontWeightSemibold, NSImageSymbolConfiguration, NSLineBreakMode, NSStackView,
-    NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSTextField, NSView,
 };
 use splat_i18n::t;
 
@@ -56,8 +55,7 @@ impl Chrome {
         ide_ui_common::util::set_label(&button, Some(t("Zurück zu den Arbeitsbereichen")));
         let heading = ide_ui_common::panel::heading(mtm, "");
         heading.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
-        let accessory = NSStackView::new(mtm);
-        accessory.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+        let accessory = build::row(mtm, 8.0, &[]);
         let page = NSView::new(mtm);
         for part in [&*button as &NSView, &heading, &accessory, &page] {
             part.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -160,7 +158,6 @@ impl Chrome {
         }
     }
 
-    /// The title it shows, for the self-test.
     pub(crate) fn title(&self) -> String {
         self.heading.stringValue().to_string()
     }

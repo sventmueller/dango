@@ -21,7 +21,6 @@ pub(crate) enum Phase {
 /// How the command line of a prompt comes to the shell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum Typing {
-    /// From the field.
     #[default]
     Field,
     /// Return was sent as the `Return`-th and the shell has not started the command yet.
@@ -39,7 +38,6 @@ pub(crate) const CONTINUATION_WAIT: Duration = Duration::from_millis(400);
 /// The most entries the field's own history keeps.
 const MOST_HISTORY: usize = 10_000;
 
-/// The field of one session.
 #[derive(Debug, Default)]
 pub(crate) struct Field {
     /// The user wants the field in this session.
@@ -53,7 +51,7 @@ pub(crate) struct Field {
     cursor: Option<usize>,
     /// What the user typed before stepping into the history.
     draft: String,
-    /// Vim's mode and copy while the setting asks for Vim keys (F95).
+    /// Vim's mode and copy while the setting asks for Vim keys.
     pub(crate) vim: super::vim::FieldVim,
 }
 
@@ -66,7 +64,6 @@ impl Field {
         }
     }
 
-    /// Whether the field shows now.
     pub(crate) fn visible(&self) -> bool {
         self.enabled && !self.full_screen && matches!(self.phase, Phase::Input(Typing::Field | Typing::Sent(_)))
     }

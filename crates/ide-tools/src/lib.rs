@@ -23,7 +23,7 @@ pub enum Tool {
     Copilot,
     CsharpLs,
     Emmet,
-    /// The ESLint server of VS Code (E132).
+    /// The ESLint server of VS Code.
     Eslint,
     Gopls,
     Intelephense,
@@ -52,7 +52,6 @@ pub enum Tool {
 pub struct Pin {
     /// Its folder in the tools folder.
     pub id: &'static str,
-    /// Its name as users read it.
     pub name: &'static str,
     pub version: &'static str,
     /// The program in the installed folder that is run.
@@ -65,7 +64,7 @@ pub struct Pin {
     pub needs: Option<Tool>,
     /// What the user has to have for it, as the app does not install it.
     pub toolchain: Option<Toolchain>,
-    /// The license the user has to accept before it is installed (E556).
+    /// The license the user has to accept before it is installed.
     pub license: Option<License>,
 }
 
@@ -99,7 +98,6 @@ pub enum Origin {
     },
 }
 
-/// A file of a release.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct File {
     /// The processor it is for, as Rust names it; `None` when it runs on both.
@@ -174,7 +172,6 @@ pub struct License {
 }
 
 impl Tool {
-    /// Every tool.
     pub const ALL: [Tool; 24] = [
         Tool::Basedpyright,
         Tool::BashLanguageServer,
@@ -207,7 +204,6 @@ impl Tool {
         Tool::ALL.into_iter().find(|tool| tool.pin().id == id)
     }
 
-    /// Whether node runs it.
     pub fn runs_on_node(self) -> bool {
         matches!(self.pin().origin, Origin::Npm { .. } | Origin::Source(_))
     }

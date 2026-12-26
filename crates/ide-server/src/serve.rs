@@ -22,7 +22,7 @@ const FIRST_CALL: Duration = Duration::from_secs(10);
 const LOCAL_CONNECTIONS: usize = 256;
 
 /// Answers every client that connects to `listening`, on a thread of its own, as long as `listening` lives; a peer of
-/// another user is turned away before it can say anything (E293). The network listener is separate, see
+/// another user is turned away before it can say anything. The network listener is separate, see
 /// [`crate::net::Network::start`].
 pub fn serve(listening: ide_wire::Listening, hub: Arc<Hub>) -> io::Result<()> {
     serve_seated(listening, hub, Seats::new(LOCAL_CONNECTIONS))
@@ -39,8 +39,13 @@ fn serve_seated(listening: ide_wire::Listening, hub: Arc<Hub>, seats: Seats) -> 
                 || listening.listener.accept().map(|(stream, _)| stream),
             );
             for stream in streams {
-                if !ide_wire::same_user(&stream).unwrap_or(false) {
-                    continue;
+                match ide_wire::same_user(&stream) {
+                    Ok(true) => {}
+                    Ok(false) => continue,
+                    Err(why) => {
+                        ide_core::diag::report("server", format!("refused a client whose user it cannot tell: {why}"));
+                        continue;
+                    }
                 }
                 let Some(seat) = seats.take() else {
                     drop(stream);
@@ -69,6 +74,10 @@ impl ide_server_net::Host for Hub {
 
     fn broadcast(&self, event: &ide_wire::Event) {
         self.connected().broadcast(event);
+    }
+
+    fn revoked(&self, device: &str) {
+        self.terminals().close_of(device);
     }
 
     fn accept(self: Arc<Self>, plain: UnixStream, origin: Origin, seat: Seat) -> io::Result<()> {
@@ -103,7 +112,7 @@ pub(crate) fn accept(hub: &Arc<Hub>, stream: UnixStream, origin: Origin, seat: S
     } = Incoming::read(&body)
     {
         if !may_attach(hub, &origin, terminal) {
-            let why = crate::trust::not_trusted();
+            let why = crate::tabs::place::not_trusted();
             return terminals::refuse(id, &stream, Reply::refused_as(refusal::UNTRUSTED, why));
         }
         let asked = terminals::Asked {
@@ -140,11 +149,11 @@ pub(crate) fn converse(
     Ok(connection)
 }
 
-/// Whether a client from `origin` may type into `terminal` (E498): a device that is not the user's Mac only where it
-/// may start something as well.
+/// Whether a client from `origin` may type into `terminal`: a device that is not the user's Mac only where it may start
+/// something as well.
 fn may_attach(hub: &Hub, origin: &Origin, terminal: u64) -> bool {
     origin.is_the_users()
-        || (hub.terminals().folder(terminal)).is_none_or(|folder| crate::trust::may_run_in(hub.tabs(), &folder))
+        || (hub.terminals().folder(terminal)).is_none_or(|folder| crate::tabs::place::may_run_in(hub.tabs(), &folder))
 }
 
 /// A seat of its own, for tests that hand the hub a connection.
@@ -163,7 +172,6 @@ mod tests {
     use super::*;
     use crate::Client;
 
-    /// A server of this build is not taken for one of 1.0.48.
     #[test]
     fn a_server_of_this_build_refuses_the_hello_of_1_0_48() {
         let hub = crate::Hub::new("9.9.9", |_| {});
@@ -174,7 +182,6 @@ mod tests {
         assert!(matches!(refused, Err(CallError::Refused(_))), "{refused:?}");
     }
 
-    /// What the server answers a device of `kind` that attaches to `terminal`.
     fn attaching(hub: &Arc<Hub>, terminal: u64, kind: ide_wire::DeviceKind) -> Result<Call, ide_wire::Refusal> {
         let call = Call::Attach {
             id: terminal,
@@ -225,7 +232,10 @@ mod tests {
                 scrollback: 100,
                 name: None,
             };
-            hub.terminals().open(spec).unwrap().id
+            hub.terminals()
+                .open(spec, &ide_thread::actor::Actor::of(ide_thread::actor::LOCAL))
+                .unwrap()
+                .id
         };
         // Each one listed starts the trust over, so the trusted one is last.
         let other = opened("other", false);

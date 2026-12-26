@@ -1,6 +1,7 @@
 //! The file behind an editor as the editor follows it: whether its tab shows it unsaved, the save that writes it, the
 //! looks at the disk, the copy against a crash, and what the bar above says about the file.
 
+use ide_ui_common::workspace_host::Tabs;
 use objc2::DefinedClass;
 
 use crate::followers::Turn;
@@ -36,7 +37,7 @@ fn show_dirty(view: &EditorTextView, dirty: bool) {
     if let (Some(workspace), Some(tab)) = (view.workspace(), view.ivars().tab.get()) {
         crate::host::events_host().set_tab_dirty(workspace.id(), tab, dirty);
         if dirty {
-            crate::view::keep_if_preview(view.cx(), workspace.id(), tab);
+            workspace.keep_tab(tab);
         }
     }
 }

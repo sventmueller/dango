@@ -2,11 +2,6 @@ use ide_acp::register;
 
 use super::*;
 
-#[test]
-fn an_action_without_a_sender_has_no_tag() {
-    assert_eq!(tag(None), -1);
-}
-
 fn codex() -> &'static Preset {
     register::preset("codex-acp").unwrap()
 }

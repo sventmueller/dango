@@ -5,18 +5,20 @@
 use std::path::Path;
 use std::rc::Rc;
 
+use ide_core::main_thread::main_soon;
 use ide_core::shell_quote::quote as quoted;
 use ide_session::accounts::{Account, Harness, Kind};
 use ide_ui_agent::Agent;
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::build;
 use ide_ui_common::scale;
 use ide_ui_common::ui_size::scaled;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSControlStateValueOff, NSControlStateValueOn, NSMenu, NSMenuDelegate, NSMenuItem,
-    NSMenuToolbarItem, NSSecureTextField, NSStackView, NSTextField, NSToolbarItem, NSUserInterfaceLayoutOrientation,
+    NSApplication, NSControlStateValueOff, NSControlStateValueOn, NSLayoutAttribute, NSMenu, NSMenuDelegate,
+    NSMenuItem, NSMenuToolbarItem, NSSecureTextField, NSTextField, NSToolbarItem,
 };
 use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 use splat_i18n::{t, tf};
@@ -85,7 +87,6 @@ define_class!(
     }
 );
 
-/// What a click on an account's entry does.
 #[derive(Clone, Copy)]
 enum Pick {
     Use,
@@ -218,12 +219,14 @@ pub(crate) fn read_usage(cx: &AppContext, account: &Account) {
         return;
     }
     let (harness, asked) = (account.harness, usage.clone());
-    let (secrets, account) = (cx.secrets().store(), account.clone());
+    let (secrets, account, back) = (cx.secrets().store(), account.clone(), cx.back());
     let spawned = ide_ui_common::util::spawn("account-usage", move || {
         let chosen = agent_accounts::chosen_for(&*secrets, &account);
         let mut env = ide_ui_common::workspace_host::environment(std::time::Duration::from_secs(15));
-        if let Some(chosen) = &chosen {
-            let _ = chosen.prepare(&mut env);
+        if let Some(chosen) = &chosen
+            && let Err(why) = chosen.prepare(&mut env)
+        {
+            crate::diag::report("preparing the folder of an agent's account", why);
         }
         let home = ide_core::home();
         let report = match harness {
@@ -231,7 +234,9 @@ pub(crate) fn read_usage(cx: &AppContext, account: &Account) {
                 .and_then(|exe| ide_session::accounts::usage_of(&exe, env, &home)),
             Harness::Codex => ide_session::accounts::codex_usage_of(env, &home),
         };
-        ide_ui_agent::learn_usage_soon(usage, report);
+        main_soon(move || {
+            back.with(|cx| ide_ui_agent::learn_usage(cx.agent(), &usage, report));
+        });
     });
     if spawned.is_err() {
         ide_ui_agent::learn_usage(cx.agent(), &asked, None);
@@ -267,7 +272,6 @@ fn listed(installed: bool, codex_accounts: impl FnOnce() -> usize) -> Vec<Harnes
     shown
 }
 
-/// An account's entry in the menu.
 struct Row {
     title: String,
     subtitle: String,
@@ -292,7 +296,6 @@ fn removable(all: &[Account]) -> Vec<&Account> {
     all.iter().filter(|a| !a.is_own()).collect()
 }
 
-/// What adds a subscription of `harness`.
 fn add_login_title(harness: Harness) -> &'static str {
     match harness {
         Harness::Claude => t("Claude-Abo anmelden …"),
@@ -389,7 +392,7 @@ fn summary(agents: &ide_ui_agent::State, active: &[Account]) -> String {
 /// Redraws the account item in the toolbar of every window and renews what the iPhone shows, after a switch or a new
 /// usage report.
 pub(crate) fn refresh_items(cx: &AppContext) {
-    ide_ui_companion::changed();
+    ide_ui_companion::changed(cx.companion());
     let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
@@ -445,7 +448,6 @@ fn change(on: bool, ids: &[String]) -> Option<Change> {
     }
 }
 
-/// Asks for a name in an alert with `title`, showing `current`.
 fn ask_text(mtm: MainThreadMarker, title: &str, current: &str) -> Option<String> {
     let field = NSTextField::textFieldWithString(&ns(current), mtm);
     scale::follow(&field);
@@ -469,7 +471,7 @@ fn entered(confirmed: bool, text: &str) -> Option<String> {
 }
 
 /// Adds a subscription of `harness`: asks for a name, then has the agent sign in in a terminal tab of the window in
-/// front, with the new account's configuration folder; the app never sees the login (E21).
+/// front, with the new account's configuration folder; the app never sees the login.
 fn add_login(cx: &Rc<AppContext>, harness: Harness) {
     let Some(mtm) = ide_core::main_thread::marker() else {
         return;
@@ -490,7 +492,7 @@ fn add_login(cx: &Rc<AppContext>, harness: Harness) {
     let back = cx.back();
     let waited = crate::util::spawn("account-login-env", move || {
         let env = crate::environment::wait(std::time::Duration::from_secs(15)).unwrap_or_default();
-        crate::util::main_soon(move || {
+        crate::util::main_on_run_loop(move || {
             back.with(|cx| {
                 if let Some(mtm) = MainThreadMarker::new() {
                     sign_in(cx, mtm, &account, &folder, env);
@@ -503,7 +505,6 @@ fn add_login(cx: &Rc<AppContext>, harness: Harness) {
     }
 }
 
-/// What asks for the name of a new subscription of `harness`.
 fn login_name_title(harness: Harness) -> &'static str {
     match harness {
         Harness::Claude => t("Name des Claude-Abos"),
@@ -550,11 +551,10 @@ fn add_key(cx: &Rc<AppContext>, harness: Harness) {
     name.setPlaceholderString(Some(&ns(t("Name"))));
     let key = NSSecureTextField::new(mtm);
     key.setPlaceholderString(Some(&ns(t("API-Schlüssel"))));
-    let fields = NSStackView::new(mtm);
-    fields.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    fields.setSpacing(ide_ui_common::style::space::M);
-    fields.addArrangedSubview(&name);
-    fields.addArrangedSubview(&key);
+    let fields = build::column(mtm, ide_ui_common::style::space::M, &[&name, &key]);
+    fields.setAlignment(NSLayoutAttribute::CenterX);
+    // The alert places its accessory by the frame set below.
+    fields.setTranslatesAutoresizingMaskIntoConstraints(true);
     scale::follow(&fields);
     fields.setFrame(NSRect::new(
         NSPoint::new(0.0, 0.0),
@@ -580,7 +580,6 @@ fn add_key(cx: &Rc<AppContext>, harness: Harness) {
     refresh_items(cx);
 }
 
-/// Where the key of an API key account of `harness` goes.
 fn key_note(harness: Harness) -> &'static str {
     match harness {
         Harness::Claude => t("Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs."),

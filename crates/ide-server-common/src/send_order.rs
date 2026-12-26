@@ -34,12 +34,10 @@ pub fn of_call(call: &Call) -> Place {
     }
 }
 
-/// Where the server sends the answer to `call`.
 pub fn of_answer(call: &Call) -> Place {
     within(Place::control(), call)
 }
 
-/// Where the server sends `event`.
 pub fn of_event(event: &Event) -> Place {
     match event {
         Event::SessionFed { id } => Place::ordinary().in_line(*id),

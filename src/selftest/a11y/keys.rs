@@ -226,7 +226,6 @@ pub(crate) fn unreached(window: &NSWindow, elements: &[Element]) -> (Vec<Finding
     (found, left_out)
 }
 
-/// A key press with `characters`, the key `code` and `modifiers` for `window`.
 pub(crate) fn key_event(
     window: &NSWindow,
     characters: &str,
@@ -253,7 +252,6 @@ pub(crate) fn key_event(
     .expect("AppKit makes a key event from valid characters")
 }
 
-/// Where a key press went.
 pub(crate) enum Went {
     /// A view of the window took it as a key equivalent.
     Equivalent,
@@ -261,7 +259,6 @@ pub(crate) enum Went {
     Menu(String),
     /// The menu bar has an item with that shortcut, but nothing enabled it.
     Disabled(String),
-    /// The view with the focus got it.
     Focus,
 }
 

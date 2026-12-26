@@ -46,7 +46,7 @@ impl VariablesRef {
     }
 }
 
-/// Whether the session started the program or joined one that already ran (Review C7).
+/// Whether the session started the program or joined one that already ran.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Request {
@@ -61,13 +61,11 @@ pub enum Request {
 pub struct Capabilities {
     /// It waits for `configurationDone` after the breakpoints are set.
     pub configuration_done: bool,
-    /// Breakpoints with a condition.
     pub conditional_breakpoints: bool,
     /// Breakpoints that stop only at a certain hit count.
     pub hit_conditional_breakpoints: bool,
     /// Log points: breakpoints that print a message instead of stopping.
     pub log_points: bool,
-    /// Breakpoints on a function by its name.
     pub function_breakpoints: bool,
     /// `evaluate` with the `hover` context, without side effects.
     pub evaluate_for_hovers: bool,
@@ -77,7 +75,6 @@ pub struct Capabilities {
     pub terminate: bool,
     /// `terminateDebuggee` in `disconnect`.
     pub terminate_debuggee: bool,
-    /// Stepping backwards.
     pub step_back: bool,
     /// Changing a variable's value by its name below its parent (`setVariable`).
     pub set_variable: bool,
@@ -153,7 +150,6 @@ pub struct ExceptionFilter {
     /// Whether it is on unless the user turns it off.
     #[serde(default)]
     pub default: bool,
-    /// Whether it takes a condition.
     #[serde(default)]
     pub supports_condition: bool,
 }
@@ -195,7 +191,6 @@ pub struct Breakpoint {
     pub(crate) column: Option<u32>,
 }
 
-/// A thread of the program.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Thread {
     /// The adapter's number.
@@ -224,7 +219,6 @@ pub struct StackFrame {
     pub id: FrameId,
     /// The function, as the user reads it.
     pub name: String,
-    /// Where it is, if there is a source.
     pub source: Option<Source>,
     /// Its line, from 1; 0 without a source.
     pub line: u32,
@@ -239,7 +233,6 @@ pub struct StackFrame {
 pub struct Scope {
     /// What the user reads.
     pub name: String,
-    /// Where its variables are fetched from.
     pub variables: VariablesRef,
     /// Whether fetching them is slow, so the inspector leaves it closed.
     pub expensive: bool,
@@ -288,7 +281,6 @@ pub struct Completion {
 }
 
 impl Completion {
-    /// What is inserted.
     pub fn insert(&self) -> &str {
         self.text.as_deref().unwrap_or(&self.label)
     }
@@ -297,13 +289,11 @@ impl Completion {
 /// Where an expression is evaluated, which decides what the adapter allows and how it formats the result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EvaluateContext {
-    /// A watched expression in the inspector.
     Watch,
     /// A line typed into the debug console.
     Repl,
     /// The value under the pointer in the editor; without side effects.
     Hover,
-    /// A value copied to the clipboard.
     Clipboard,
 }
 
@@ -318,22 +308,16 @@ impl EvaluateContext {
     }
 }
 
-/// Why the program stopped.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StopReason {
-    /// A step ended.
     Step,
-    /// A breakpoint was hit.
     Breakpoint,
     /// An exception or panic, as an exception filter asked.
     Exception,
-    /// The user paused it.
     Pause,
     /// It stopped at its entry, as the launch configuration asked.
     Entry,
-    /// A function breakpoint was hit.
     FunctionBreakpoint,
-    /// A data breakpoint was hit.
     DataBreakpoint,
     /// Something else the adapter names.
     Other(String),
@@ -354,7 +338,6 @@ impl StopReason {
     }
 }
 
-/// The program stopped.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stop {
     pub reason: StopReason,
@@ -377,7 +360,6 @@ pub enum OutputCategory {
     Console,
     /// A message the user should notice.
     Important,
-    /// The program's standard output.
     Stdout,
     /// The program's standard error.
     Stderr,
@@ -385,7 +367,6 @@ pub enum OutputCategory {
     Other(String),
 }
 
-/// Output for the debug console.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Output {
     pub category: OutputCategory,
@@ -400,9 +381,7 @@ pub struct Output {
 /// How the program being debugged came to be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StartMethod {
-    /// The adapter started it.
     Launch,
-    /// The adapter attached to it.
     Attach,
     /// The adapter attached to a program it had started suspended, such as in a terminal tab.
     AttachForSuspendedLaunch,
@@ -419,7 +398,6 @@ pub struct Program {
     pub(crate) start: Option<StartMethod>,
 }
 
-/// Why a session ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EndReason {
     /// The program ended or the adapter finished the session.
@@ -437,7 +415,6 @@ pub enum EndReason {
     },
 }
 
-/// The end of a session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct End {
     pub reason: EndReason,
@@ -450,9 +427,7 @@ pub struct End {
 pub enum State {
     /// The adapter is starting, launching or attaching.
     Starting,
-    /// The program runs.
     Running,
-    /// The program is stopped.
     Stopped(Stop),
     /// Stopping was asked for and is under way.
     Stopping,
@@ -463,7 +438,6 @@ pub enum State {
 /// Where the adapter wants the program run in a terminal (`runInTerminal`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerminalRequest {
-    /// A title for the tab.
     pub(crate) title: Option<String>,
     /// The folder to run it in.
     pub cwd: PathBuf,

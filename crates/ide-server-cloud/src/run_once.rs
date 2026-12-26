@@ -72,7 +72,7 @@ struct Entry {
     sent: f64,
     taken: Taken,
     /// For a prompt, what its session's user lines were like when it went, which tells after a restart whether one
-    /// more arrived (E416).
+    /// more arrived.
     noted: Noted,
     /// How many bytes it takes in the file.
     weight: usize,
@@ -98,7 +98,7 @@ impl Entry {
 }
 
 /// What a prompt's session's user lines were like when it went: how many showed its text as the iPhone sees it, and
-/// how many had its print, its text and its images' bytes (C20).
+/// how many had its print, its text and its images' bytes.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Noted {
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "matching")]
@@ -107,7 +107,7 @@ pub struct Noted {
     pub print: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub printed: Option<usize>,
-    /// Whether its prompt is noted on the disk before it goes, so an entry without a note proves none went (F8).
+    /// Whether its prompt is noted on the disk before it goes, so an entry without a note proves none went.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub promised: bool,
 }
@@ -249,7 +249,7 @@ fn lasting(action: &Action) -> bool {
     !matches!(action, Action::Fetch(_) | Action::Watch { .. })
 }
 
-/// Why a lasting command was not taken while the file of the commands could not be read or written (E477).
+/// Why a lasting command was not taken while the file of the commands could not be read or written.
 pub fn unkept() -> String {
     ide_server_agents::run_once::unkept().reason
 }
@@ -290,7 +290,7 @@ impl Once {
             return Begun::Refused(unkept());
         }
         if !urgent && may_have_run(&table, sent, now) {
-            // Kept as unclear, so a reconcile can claim it like any other (C25).
+            // Kept as unclear, so a reconcile can claim it like any other.
             let unknown = Taken::Ended {
                 handled: Box::new(carry::unknown()),
                 written: false,
@@ -363,8 +363,8 @@ impl Once {
             .unwrap_or_default()
     }
 
-    /// Takes command `id`, whose outcome stayed unclear, to be reconciled, so only one way does it at a time (C3):
-    /// false when it is not unclear now, as another way took it.
+    /// Takes command `id`, whose outcome stayed unclear, to be reconciled, so only one way does it at a time: false
+    /// when it is not unclear now, as another way took it.
     pub fn claim(&self, id: &str) -> bool {
         let mut table = self.lock();
         let Some(entry) = table.taken.get_mut(id) else {
@@ -389,7 +389,6 @@ impl Once {
         }
     }
 
-    /// Whether command `id` was taken.
     pub fn taken(&self, id: &str) -> bool {
         self.lock().taken.contains_key(id)
     }

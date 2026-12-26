@@ -77,7 +77,7 @@ fn empty_panel(controller: &Retained<WindowController>) {
     );
 }
 
-/// The tab without orders: the four steps instead of strip and table (E228), and nothing the audit finds.
+/// The tab without orders: the four steps instead of strip and table, and nothing the audit finds.
 fn empty_tab(controller: &Retained<WindowController>) {
     let seen = ide_ui_factory::probe::board(controller.handle(), controller.context().factory_ui());
     check(

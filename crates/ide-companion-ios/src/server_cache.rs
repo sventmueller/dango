@@ -45,11 +45,21 @@ pub(crate) struct Provisional {
 }
 
 impl Kept {
-    /// What `path` holds; nothing when it is missing or unreadable.
+    /// What `path` holds; nothing when it is missing or unreadable, as the servers' next answers fill it again.
     pub(crate) fn read(path: &Path) -> Kept {
-        (std::fs::read(path).ok())
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
+        match std::fs::read(path).map(|bytes| serde_json::from_slice(&bytes)) {
+            Ok(Ok(kept)) => kept,
+            Ok(Err(why)) => {
+                crate::diag::failed("reading the kept servers", &why);
+                Kept::default()
+            }
+            Err(why) => {
+                if why.kind() != std::io::ErrorKind::NotFound {
+                    crate::diag::failed("opening the kept servers", &why);
+                }
+                Kept::default()
+            }
+        }
     }
 
     pub(crate) fn write(&self, path: &Path) {
@@ -57,7 +67,7 @@ impl Kept {
             .map_err(std::io::Error::other)
             .and_then(|bytes| ide_companion::outbox::write_atomic(path, &bytes));
         if let Err(why) = written {
-            eprintln!("companion: cannot keep the servers' snapshots: {why}");
+            crate::diag::failed("keeping the servers", &why);
         }
     }
 
@@ -160,7 +170,7 @@ pub(crate) fn unheard(records: &[Publication], kept: &[Unheard]) -> HashSet<Stri
 }
 
 /// Where the app keeps it; not among its caches, which iOS empties when it needs room, and with them would go which
-/// servers are Linux servers, that iCloud does not lead to (E490).
+/// servers are Linux servers, that iCloud does not lead to.
 pub(crate) fn path() -> Option<PathBuf> {
     let home = PathBuf::from(std::env::var_os("HOME")?);
     Some(placed(&home))
@@ -176,7 +186,7 @@ fn placed(home: &Path) -> PathBuf {
             .map_or(Ok(()), std::fs::create_dir_all)
             .and_then(|()| std::fs::rename(&before, &path));
         if let Err(why) = moved {
-            eprintln!("companion: cannot take over the servers' snapshots: {why}");
+            crate::diag::failed("taking over the kept servers", &why);
         }
     }
     path

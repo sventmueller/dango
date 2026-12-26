@@ -10,9 +10,11 @@ mod controller;
 mod fold;
 mod frames;
 mod keys;
+mod lines;
 mod reaching;
 mod screen;
 mod stream;
+mod view;
 
 #[cfg(target_os = "ios")]
 pub(crate) use controller::{LiveController, Place};

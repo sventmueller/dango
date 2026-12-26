@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 
 use ide_core::Cancel;
+use ide_core::explain::Explained;
 use ide_process::{Ending, ProcessId};
 use ide_test::board::Board;
 use ide_test::coverage::Coverage;
@@ -64,11 +65,12 @@ pub(crate) enum Event {
     CoverageShown(bool),
     /// The coverage report of the run with this key came back from the server.
     CoverageArrived(u64, String),
-    /// A report of the runs with coverage counted `generation` was read, with when its files were last written.
+    /// A report of the runs with coverage counted `generation` was read, with when its files were last written, or
+    /// could not be.
     CoverageRead {
         generation: u64,
         tool: Tool,
-        coverage: Coverage,
+        coverage: Result<Coverage, Explained>,
         written: BTreeMap<PathBuf, SystemTime>,
     },
     /// The panel goes.
@@ -84,7 +86,6 @@ pub(crate) struct Start {
     pub(crate) listing: bool,
     /// The coverage report on the server that comes back with the run.
     pub(crate) fetch: Option<PathBuf>,
-    /// What gives up the start.
     pub(crate) cancel: Cancel,
 }
 
@@ -144,7 +145,6 @@ pub(crate) struct Flow {
     /// The panel's folder.
     root: PathBuf,
     pub(crate) board: Board,
-    /// The last run with coverage (E350).
     pub(crate) coverage: Shown,
     /// The tools found, each with the folder it runs in.
     tools: Vec<(Tool, PathBuf)>,
@@ -615,7 +615,7 @@ impl Flow {
         &mut self,
         generation: u64,
         tool: Tool,
-        coverage: &Coverage,
+        coverage: &Result<Coverage, Explained>,
         written: BTreeMap<PathBuf, SystemTime>,
         out: &mut Vec<Step>,
     ) {
@@ -624,16 +624,19 @@ impl Flow {
         }
         self.coverage.read();
         self.coverage.wrote(written);
-        if coverage.is_empty() {
-            self.coverage.note(match tool.coverage_needs() {
+        match coverage {
+            Ok(coverage) if coverage.is_empty() => self.coverage.note(match tool.coverage_needs() {
                 Some(needs) => tf(
                     "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}.",
                     &[tool.name(), needs],
                 ),
                 None => tf("{} schrieb keinen Abdeckungsbericht.", &[tool.name()]),
-            });
-        } else {
-            self.coverage.took(coverage);
+            }),
+            Ok(coverage) => self.coverage.took(coverage),
+            Err(why) => self.coverage.note(tf(
+                "Der Abdeckungsbericht von {} ließ sich nicht lesen: {}",
+                &[tool.name(), &why.0],
+            )),
         }
         out.push(Step::CoverageChanged);
         self.say_coverage_notes(out);

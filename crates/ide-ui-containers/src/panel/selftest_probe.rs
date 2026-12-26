@@ -71,7 +71,6 @@ impl ContainersPanel {
         (rows, note)
     }
 
-    /// Selects the row labelled `label`, for the self-test.
     pub(crate) fn select(&self, label: &str) -> bool {
         let key = self.ivars().listing.borrow().labelled(label);
         match (key, self.ivars().table.borrow().as_ref()) {

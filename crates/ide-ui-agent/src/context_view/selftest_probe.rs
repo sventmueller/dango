@@ -26,7 +26,6 @@ pub fn click(key: AgentKey) -> bool {
 
 /// What the self-test reads of the breakdown popover of the tab with `key`.
 pub struct Seen {
-    /// Whether the gauge offers a breakdown.
     pub offered: bool,
     /// The rows' names and token counts, while the popover is shown.
     pub rows: Vec<String>,
@@ -49,7 +48,8 @@ pub fn seen(key: AgentKey) -> Seen {
             .filter(|s| s.key == key && s.popover.isShown())
             .map(|s| s.controller.view())
     });
-    let rows = crate::tabs::get(key)
+    let rows = crate::host::state()
+        .tab(key)
         .and_then(|tab| tab.snapshot().usage().breakdown.clone())
         .filter(|_| view.is_some())
         .map(|b| {

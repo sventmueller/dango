@@ -38,7 +38,10 @@ impl Restoring<'_> {
             restoring.allow_restored_preview(id);
             restoring.skip_when_gone(id);
             if let Some(place) = place.cloned() {
-                crate::editor::with_opened(controller, path, move |view| crate::editor::return_to(view, &place));
+                let editors = controller.context().editor();
+                crate::editor::with_opened(editors, controller, path, move |view| {
+                    crate::editor::return_to(view, &place);
+                });
             }
             true
         };
@@ -51,7 +54,7 @@ impl Restoring<'_> {
     }
 
     /// Whether what the folder configures may run. A remote workspace's terminals and agents run on its machine, so
-    /// they come back without trust here (E209).
+    /// they come back without trust here.
     pub(super) fn trusts_folder(&self) -> bool {
         self.controller.folder().is_trusted() || crate::window::remote_of(self.controller).is_some()
     }

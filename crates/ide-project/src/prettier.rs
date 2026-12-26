@@ -7,11 +7,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use splat_i18n::t;
 
-/// Who formats a language, as the setting `formatter` names it (E133).
+/// Who formats a language, as the setting `formatter` names it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FormatterChoice {
-    /// The language server.
     Server,
     Prettier,
     Oxfmt,
@@ -34,10 +33,8 @@ impl FormatterChoice {
     }
 }
 
-/// Who formats a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Formatter {
-    /// The language server.
     Server,
     Prettier,
     Oxfmt,
@@ -73,9 +70,9 @@ fn configures(dir: &Path) -> bool {
     if CONFIG_FILES.iter().any(|name| dir.join(name).is_file()) {
         return true;
     }
-    std::fs::read_to_string(dir.join("package.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+    let file = dir.join("package.json");
+    let package = std::fs::read(&file).and_then(|bytes| Ok(serde_json::from_slice::<serde_json::Value>(&bytes)?));
+    ide_core::diag::unless_missing("looking for Prettier's configuration", &file, package)
         .is_some_and(|package| package.get("prettier").is_some())
 }
 
@@ -99,7 +96,6 @@ fn extension(file: &Path) -> Option<String> {
     file.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase)
 }
 
-/// Whether Oxfmt formats files like `file`.
 fn oxfmt_knows(file: &Path) -> bool {
     knows(file) || extension(file).as_deref() == Some("toml")
 }
@@ -182,8 +178,8 @@ pub fn program(file: &Path, root: &Path, path: Option<&str>) -> Option<(PathBuf,
 }
 
 /// A `/bin/sh` script that formats its standard input as `prettier --stdin-filepath "$2"` does, for the file `$2` of
-/// the project at `$1` on a server where the project's files are (E216): with the nearest `node_modules/.bin/prettier`
-/// as [`program`] picks it, else `prettier` on the `PATH` there, which exits 127 when there is none.
+/// the project at `$1` on a server where the project's files are: with the nearest `node_modules/.bin/prettier` as
+/// [`program`] picks it, else `prettier` on the `PATH` there, which exits 127 when there is none.
 pub const THERE: &str = r#"r=${1%/};f=$2;d=$(dirname "$f")
 while :;do
 if [ -x "$d/node_modules/.bin/prettier" ];then cd "$d"&&exec ./node_modules/.bin/prettier --stdin-filepath "$f";fi
@@ -226,9 +222,7 @@ mod tests {
     fn project(files: &[(&str, &str)]) -> ide_core::testing::Scratch {
         let root = ide_core::testing::scratch("prettier");
         for (path, text) in files {
-            let file = root.join(path);
-            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::fs::write(file, text).unwrap();
+            ide_core::testing::write(root.join(path), text);
         }
         root
     }
@@ -335,10 +329,10 @@ mod tests {
     fn the_script_for_a_server_takes_the_nearest_local_program_else_the_one_on_the_path() {
         let root = project(&[("apps/web/src/a.ts", ""), ("bin/prettier", "")]);
         let fake = |dir: &str, said: &str| {
-            let file = root.join(dir).join("prettier");
-            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::fs::write(&file, format!("#!/bin/sh\necho {said} \"$PWD\" \"$@\"\n")).unwrap();
-            std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+            ide_core::testing::executable(
+                root.join(dir).join("prettier"),
+                format!("#!/bin/sh\necho {said} \"$PWD\" \"$@\"\n"),
+            );
         };
         fake("bin", "path");
         let run = |path: &str| {

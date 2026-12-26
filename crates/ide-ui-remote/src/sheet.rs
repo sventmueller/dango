@@ -27,7 +27,6 @@ const FIELD_WIDTH: f64 = 320.0;
 const FIELD_HEIGHT: f64 = 24.0;
 const GAP: f64 = 8.0;
 
-/// A sheet that asks and its fields.
 #[cfg(feature = "selftest")]
 pub(crate) type Asking = (Retained<objc2_app_kit::NSAlert>, Vec<Retained<NSTextField>>);
 

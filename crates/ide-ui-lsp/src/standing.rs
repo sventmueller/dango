@@ -18,13 +18,13 @@ use crate::state::State as LspState;
 
 /// What the status bar of an editor shows, the first of these that there is.
 pub(crate) enum Shown {
-    /// The app loads tools by itself for the first time (E545).
+    /// The app loads tools by itself for the first time.
     FirstTools,
     /// A server that is missing, installing or failed, or a second one with a notice.
     Slot(Rc<Slot>),
     /// The installation of a tool without a server of its own.
     Tool(Install),
-    /// The checker without a server of its own that ran for the file (E547).
+    /// The checker without a server of its own that ran for the file.
     Check(Linter, Stand),
     Nothing,
 }
@@ -55,7 +55,6 @@ pub(crate) fn shown(state: &LspState, view: &dyn Editor, root: &Path) -> Shown {
     main_slot(state, view, root).map_or(Shown::Nothing, Shown::Slot)
 }
 
-/// The tool beside the server of `path` whose installation runs or failed.
 fn installing_beside(state: &LspState, path: &Path) -> Option<Install> {
     let (language, _) = language_of(state, path)?;
     let place = (path.parent()?.to_path_buf(), language.name().to_string());
@@ -123,14 +122,13 @@ fn check_text(linter: Linter, stand: &Stand) -> String {
 pub(crate) const DECLINED: ide_core::settings::Key<Vec<String>> =
     ide_core::settings::Key::user("companionsDeclined", ide_core::settings::Sharing::PerMac, Vec::new);
 
-/// The main slot of `view`.
 fn main_slot(state: &LspState, view: &dyn Editor, root: &Path) -> Option<Rc<Slot>> {
     let main = view.lsp().borrow().slot;
     main.and_then(|id| slot(state, root, id))
 }
 
 /// The slot of `view` that wants attention: the main one while it is missing, installing or failed, else a second server
-/// that is missing, installing, failed or has a notice (E140).
+/// that is missing, installing, failed or has a notice.
 fn wanting_slot(state: &LspState, view: &dyn Editor, root: &Path) -> Option<Rc<Slot>> {
     let main = main_slot(state, view, root).filter(|main| {
         matches!(
@@ -242,7 +240,7 @@ fn progress_text(progress: &Progress) -> String {
     }
 }
 
-/// Whether the user has yet to accept the license of `what` (E556).
+/// Whether the user has yet to accept the license of `what`.
 pub(crate) fn unlicensed(what: Install) -> bool {
     let Install::Tool(tool) = what else { return false };
     tool.consent().is_some_and(|consent| {

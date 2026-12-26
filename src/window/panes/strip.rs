@@ -6,12 +6,12 @@ use std::cell::{Cell, RefCell};
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSAccessibility, NSLayoutConstraint, NSScrollElasticity, NSScrollView, NSStackView, NSStackViewDistribution,
-    NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSLayoutConstraint, NSScrollElasticity, NSScrollView, NSStackView, NSStackViewDistribution, NSView,
 };
 use objc2_foundation::{NSObjectProtocol, NSSize};
 
 use crate::util::{activate, guarded};
+use ide_ui_common::build::{self, Follow};
 use ide_ui_common::ui_size;
 
 pub(super) struct Ivars {
@@ -66,11 +66,8 @@ define_class!(
 impl Strip {
     /// A strip for tabs at least `least` wide at the standard interface size.
     pub(super) fn new(mtm: MainThreadMarker, least: f64) -> Retained<Strip> {
-        let tabs = NSStackView::new(mtm);
-        tabs.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+        let tabs = build::row(mtm, Follow(ide_ui_common::style::space::XXS), &[]);
         tabs.setDistribution(NSStackViewDistribution::FillEqually);
-        tabs.setTranslatesAutoresizingMaskIntoConstraints(false);
-        ui_size::follow_spacing(&tabs, ide_ui_common::style::space::XXS);
         let this = Self::alloc(mtm).set_ivars(Ivars {
             tabs: tabs.clone(),
             width: RefCell::new(None),

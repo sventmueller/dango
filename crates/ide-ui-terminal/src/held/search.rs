@@ -49,7 +49,6 @@ impl Switches {
     }
 }
 
-/// The bar and its controls.
 pub(crate) struct FindBar {
     pub(crate) root: Retained<NSView>,
     pub(crate) field: Retained<NSSearchField>,
@@ -103,7 +102,6 @@ impl FindBar {
         self.count.setStringValue(&ns(t("Suche läuft …")));
     }
 
-    /// Shows what the search found, or why it could not run.
     pub(crate) fn show(&self, result: &Result<Found, ide_core::explain::Explained>) {
         let text = match result {
             Ok(Found { count: 0, .. }) if self.pattern().is_empty() => String::new(),

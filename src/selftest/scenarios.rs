@@ -17,7 +17,6 @@ pub(crate) enum Launches {
     Crash,
 }
 
-/// One scenario and how to run it.
 pub(crate) struct Scenario {
     pub(crate) name: &'static str,
     pub(crate) run: fn(),
@@ -37,7 +36,7 @@ pub(crate) struct Scenario {
     pub(crate) system_pasteboard: bool,
 }
 
-/// The scenarios that run with workspaces on, as a new user has them; every other one runs with them off (E202).
+/// The scenarios that run with workspaces on, as a new user has them; every other one runs with them off.
 pub(crate) const WITH_WORKSPACES: [&str; 14] = [
     "memory",
     "memory-rounds",
@@ -171,6 +170,7 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
         ..limited("agent", agent::run, GIT)
     },
     plain("agent-actions", agent_actions::run),
+    plain("agent-cards", agent_cards::run),
     plain("agent-dialogs", agent_dialogs::run),
     timed("agent-perf", agent_perf::run),
     plain("agent-background", agent_background::run),
@@ -202,8 +202,8 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
         SHORT,
         &["-AppleLanguages", "(ar)", "-AppleTextDirection", "YES"],
     ),
-    // Only against a machine `IDE_REMOTE_TARGET` names, which the runner never has by itself (E218); the second launch
-    // may install vtsls with npm.
+    // Only against a machine `IDE_REMOTE_TARGET` names, which the runner never has by itself; the second launch may
+    // install vtsls with npm.
     Scenario {
         offline: false,
         limit: Duration::from_secs(720),
@@ -393,7 +393,6 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     outside("show", show),
 ];
 
-/// The scenario named `name`.
 pub(crate) fn named(name: &str) -> Option<&'static Scenario> {
     SCENARIOS.iter().find(|scenario| scenario.name == name)
 }

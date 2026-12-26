@@ -9,6 +9,7 @@ use splat_i18n::{t, tf};
 use super::helpers::wait_until;
 use super::{check, snapshot};
 use crate::probe::search;
+use crate::selftest::helpers::{editor_in, editors};
 use crate::window;
 
 fn panel(root: &Path) -> Option<objc2::rc::Retained<window::SearchPanel>> {
@@ -25,7 +26,7 @@ fn listed(root: &Path, relative: &str) -> bool {
 
 fn main_text(root: &Path) -> String {
     window::for_project(root)
-        .and_then(|c| ide_ui_editor::probe::editor_of(&c, &root.join("src/main.rs")))
+        .and_then(|c| editor_in(&c, &root.join("src/main.rs")))
         .map(|e| e.document().text().to_string())
         .unwrap_or_default()
 }
@@ -66,7 +67,7 @@ fn line(root: PathBuf, then: fn(PathBuf)) {
 }
 
 /// The replace button of a file replaces in its open editor, unsaved, as one step that one undo takes back; the
-/// editor's file is found off the main thread first (E328), so the replacement arrives a moment later.
+/// editor's file is found off the main thread first, so the replacement arrives a moment later.
 fn file(root: PathBuf, then: fn(PathBuf)) {
     let before = main_text(&root);
     let on_disk = std::fs::read_to_string(root.join("src/main.rs")).unwrap_or_default();
@@ -83,8 +84,7 @@ fn file(root: PathBuf, then: fn(PathBuf)) {
 fn file_undone(root: PathBuf, then: fn(PathBuf), (before, on_disk): (String, String), replaced: bool) {
     let after = main_text(&root);
     let unsaved = std::fs::read_to_string(root.join("src/main.rs")).unwrap_or_default() == on_disk;
-    let editor =
-        window::for_project(&root).and_then(|c| ide_ui_editor::probe::editor_of(&c, &root.join("src/main.rs")));
+    let editor = window::for_project(&root).and_then(|c| editor_in(&c, &root.join("src/main.rs")));
     if let Some(undo) = editor.as_ref().and_then(|e| e.undoManager()) {
         undo.undo();
     }
@@ -149,7 +149,7 @@ fn everything(root: PathBuf, then: fn(PathBuf)) {
             if let Some(window) = window::for_project(&root).and_then(|c| c.window()) {
                 snapshot(&window, "search-replaced");
             }
-            ide_ui_editor::probe::save_all();
+            ide_ui_editor::probe::save_all(&editors());
             then(root);
         },
     );

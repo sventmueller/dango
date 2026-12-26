@@ -4,9 +4,6 @@
 //! workspaces on this Mac; each choice is one undo step, and an undo opens its place again.
 
 use std::path::Path;
-use std::rc::Rc;
-
-use dispatch2::MainThreadBound;
 
 use ide_document::git_conflict::{Choice, GitConflict, PlaceState, Stages};
 use ide_document::merge;
@@ -24,7 +21,7 @@ use super::{EditorTextView, State, refresh, set};
 use crate::file::update_dirty;
 use crate::held::conflict::Resolving;
 use crate::held::outcome::Outcome;
-use crate::util::{main_soon, ns};
+use crate::util::ns;
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -40,18 +37,10 @@ pub(crate) fn start(view: &EditorTextView) {
     if !workspace.is_trusted() || ide_ui_git::place(&path).is_remote() {
         return;
     }
-    let serial = view.ivars().serial;
-    let cx = MainThreadBound::new(Rc::downgrade(view.cx()), view.mtm());
+    let (serial, way) = (view.ivars().serial, view.cx().way());
     let job = move || {
         let stages = read(&path);
-        main_soon(move || {
-            let Some(mtm) = ide_core::main_thread::marker() else {
-                return;
-            };
-            if let Some(cx) = cx.into_inner(mtm).upgrade() {
-                arrived(&cx, serial, &path, stages);
-            }
-        });
+        way.soon(move |cx| arrived(cx, serial, &path, stages));
     };
     if let Err(error) = crate::util::spawn("ide-git-conflict", job) {
         ide_core::diag::report("reading a file's conflicts", error);
@@ -73,7 +62,7 @@ fn read(path: &Path) -> Option<ConflictStages> {
 }
 
 fn arrived(cx: &crate::view::State, serial: EditorSerial, path: &Path, stages: Option<ConflictStages>) {
-    let Some(view) = crate::view::find_editor_in(cx, serial) else {
+    let Some(view) = crate::view::find_editor(cx, serial) else {
         return;
     };
     let Some(stages) = stages.filter(|_| view.document().path() == Some(path)) else {

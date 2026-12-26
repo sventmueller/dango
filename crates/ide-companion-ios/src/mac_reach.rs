@@ -6,12 +6,13 @@ use std::time::Duration;
 
 use dispatch2::{DispatchQueue, DispatchTime};
 use ide_cloud::{Cloud, Value};
-use ide_companion::{ALIVE_FRESH_MS, ALIVE_PREFIX, COMMAND_TYPE, SEEN_FIELD};
+use ide_companion::{ALIVE_PREFIX, COMMAND_TYPE, SEEN_FIELD};
 use objc2::MainThreadMarker;
 use objc2_foundation::{NSNotificationCenter, NSString};
 
 use crate::clock::local;
 use crate::context::{with_cloud, with_reach};
+use crate::reach::{Reach, rereads_list};
 use crate::signals;
 
 /// The notification that the reachability of a Mac may have changed.
@@ -21,17 +22,9 @@ pub(crate) const REACH: &str = "IDECompanionReach";
 const FIRST: Duration = Duration::from_secs(4);
 /// How often the app reads while it is in front.
 const EVERY: Duration = Duration::from_secs(10);
-/// Every how many reads the shown list of workspaces is read again in full, about every 30 s; at every read while a
-/// server only the direct way leads to does not answer, as nothing else tells that it is back.
-const LIST_EVERY: u32 = 3;
-
 /// Forgets what was known, as the app comes to the front, and reads again shortly, as long as round `round` lasts.
 pub(crate) fn start(mtm: MainThreadMarker, round: u64, current: fn(MainThreadMarker, u64) -> bool) {
-    with_reach(mtm, |reach| {
-        reach.known.set(false);
-        reach.reading.set(false);
-        reach.fresh.replace(None);
-    });
+    with_reach(mtm, Reach::front);
     later(FIRST, round, 0, current);
 }
 
@@ -40,17 +33,17 @@ fn later(delay: Duration, round: u64, tick: u32, current: fn(MainThreadMarker, u
     let _ = DispatchQueue::main().after(when, move || {
         let Some(mtm) = MainThreadMarker::new() else { return };
         if current(mtm, round) {
-            if tick.is_multiple_of(LIST_EVERY) || crate::direct::lost_one() {
+            if rereads_list(tick, crate::direct::lost_one()) {
                 signals::refresh_macs();
             }
-            if with_reach(mtm, |reach| !reach.reading.replace(true)) == Some(true) {
+            if with_reach(mtm, Reach::begin) == Some(true) {
                 let mut asked = false;
                 with_cloud(mtm, |cloud| {
                     asked = true;
                     read(cloud);
                 });
                 if !asked {
-                    with_reach(mtm, |reach| reach.reading.set(false));
+                    with_reach(mtm, Reach::failed);
                 }
             }
             later(EVERY, round, tick.wrapping_add(1), current);
@@ -60,13 +53,17 @@ fn later(delay: Duration, round: u64, tick: u32, current: fn(MainThreadMarker, u
 
 fn read(cloud: &Cloud) {
     cloud.query(COMMAND_TYPE, &[SEEN_FIELD], |found| {
-        let Ok(records) = found else {
-            DispatchQueue::main().exec_async(|| {
-                if let Some(mtm) = MainThreadMarker::new() {
-                    with_reach(mtm, |reach| reach.reading.set(false));
-                }
-            });
-            return;
+        let records = match found {
+            Ok(records) => records,
+            Err(why) => {
+                eprintln!("companion: the times the Macs last answered were not read: {why}");
+                DispatchQueue::main().exec_async(|| {
+                    if let Some(mtm) = MainThreadMarker::new() {
+                        with_reach(mtm, Reach::failed);
+                    }
+                });
+                return;
+            }
         };
         let seen: HashMap<String, f64> = records
             .into_iter()
@@ -80,17 +77,7 @@ fn read(cloud: &Cloud) {
             .collect();
         DispatchQueue::main().exec_async(move || {
             let Some(mtm) = MainThreadMarker::new() else { return };
-            let flipped = with_reach(mtm, |reach| {
-                reach.reading.set(false);
-                let fresh = freshness(&seen, local());
-                *reach.seen.borrow_mut() = seen;
-                reach.known.set(true);
-                let changed = reach.fresh.borrow().as_ref() != Some(&fresh);
-                if changed {
-                    reach.fresh.replace(Some(fresh));
-                }
-                changed
-            });
+            let flipped = with_reach(mtm, |reach| reach.read(seen, local()));
             if flipped == Some(true) {
                 crate::deliver::kick(mtm);
                 // SAFETY: posting a named notification without object or user info has no further requirements.
@@ -100,11 +87,4 @@ fn read(cloud: &Cloud) {
             }
         });
     });
-}
-
-/// Whether Dango answered on each Mac of `seen` recently enough at `now`.
-fn freshness(seen: &HashMap<String, f64>, now: f64) -> HashMap<String, bool> {
-    seen.iter()
-        .map(|(prefix, at)| (prefix.clone(), now - at < ALIVE_FRESH_MS))
-        .collect()
 }

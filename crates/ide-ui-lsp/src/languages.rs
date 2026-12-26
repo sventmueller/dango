@@ -43,7 +43,7 @@ pub(crate) fn custom_servers() -> Vec<Arc<CustomServer>> {
 }
 
 /// The language of `path` and the document's language id: the user's servers first, then the built-in languages, then
-/// those of installed packages (E549).
+/// those of installed packages.
 pub(crate) fn language_of(state: &LspState, path: &Path) -> Option<(Language, String)> {
     by_name(state, path, None)
 }

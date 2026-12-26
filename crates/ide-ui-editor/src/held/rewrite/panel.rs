@@ -8,12 +8,11 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSAccessibilityGroupRole, NSApplication, NSBackgroundColorAttributeName, NSBezelStyle, NSBox,
-    NSBoxType, NSButton, NSColor, NSControl, NSControlTextEditingDelegate, NSCursor, NSEvent, NSEventModifierFlags,
-    NSFont, NSFontAttributeName, NSForegroundColorAttributeName, NSLayoutAttribute, NSLayoutConstraint,
-    NSLayoutConstraintOrientation, NSLineBreakMode, NSMutableParagraphStyle, NSParagraphStyleAttributeName,
-    NSScrollView, NSScroller, NSScrollerStyle, NSStackView, NSTextField, NSTextFieldDelegate, NSTextView,
-    NSTitlePosition, NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSAccessibilityGroupRole, NSApplication, NSBackgroundColorAttributeName, NSBox, NSBoxType,
+    NSButton, NSColor, NSControl, NSControlTextEditingDelegate, NSCursor, NSEvent, NSEventModifierFlags, NSFont,
+    NSFontAttributeName, NSForegroundColorAttributeName, NSLayoutConstraint, NSLayoutConstraintOrientation,
+    NSLineBreakMode, NSMutableParagraphStyle, NSParagraphStyleAttributeName, NSScrollView, NSScroller, NSScrollerStyle,
+    NSStackView, NSTextField, NSTextFieldDelegate, NSTextView, NSTitlePosition, NSUserInterfaceLayoutDirection, NSView,
     NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWorkspace,
 };
 use objc2_foundation::{
@@ -27,9 +26,9 @@ use super::diff::Sheet;
 use super::flow::{Note, Offers};
 use super::place;
 use crate::style::code_font;
-use crate::util::{activate, auto_layout, constant, framed_field, guarded, label, ns, pin_sides, set_action};
+use crate::util::{activate, auto_layout, constant, framed_field, guarded, label, ns, pin_sides};
 use ide_ui_common::style::{SMALL, space, symbol};
-use ide_ui_common::{paint, scale, ui_size};
+use ide_ui_common::{build, paint, scale, ui_size};
 
 /// Room between the panel's edge and what is in it.
 const PADDING: f64 = space::M;
@@ -189,7 +188,6 @@ impl Panel {
         );
     }
 
-    /// Runs `f` with its views.
     pub(crate) fn with<R>(&self, f: impl FnOnce(&Views) -> R) -> Option<R> {
         self.ivars().views.borrow().as_ref().map(f)
     }
@@ -220,7 +218,6 @@ impl Panel {
         });
     }
 
-    /// Offers and says what `offers` and `note` hold.
     pub(crate) fn update(&self, offers: Offers, note: Option<&Note>) {
         self.ivars().sends.set(offers.send);
         self.with(|views| {
@@ -383,7 +380,7 @@ fn views(mtm: MainThreadMarker, editor: &NSView) -> Views {
     };
     let send = symbol("arrow.up.circle.fill", t("Anweisung senden"), Command::Send);
     let stop = symbol("stop.circle.fill", t("Stoppen"), Command::Stop);
-    let note = NSTextField::wrappingLabelWithString(&ns(""), mtm);
+    let note = build::wrapping(mtm, "");
     note.setSelectable(true);
     note.setFont(Some(&NSFont::systemFontOfSize(SMALL)));
     let model = label(mtm, "");
@@ -410,15 +407,9 @@ fn views(mtm: MainThreadMarker, editor: &NSView) -> Views {
     accept.setKeyEquivalent(&ns("\r"));
     accept.setKeyEquivalentModifierMask(NSEventModifierFlags::Command);
 
-    let asking = row(mtm, &[&send, &stop], space::S);
-    let ending = row(mtm, &[&model, &discard, &accept], space::M);
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    stack.setAlignment(NSLayoutAttribute::Leading);
-    stack.setSpacing(space::S);
-    for part in [&**asking, &**note, &**ending] {
-        stack.addArrangedSubview(part);
-    }
+    let asking = build::row(mtm, space::S, &[&send, &stop]);
+    let ending = build::row(mtm, space::M, &[&model, &discard, &accept]);
+    let stack = build::column(mtm, space::S, &[&asking, &note, &ending]);
     scale::follow(&stack);
     // After the rest follows the interface size, as the instruction and the code have the editor's.
     asking.insertArrangedSubview_atIndex(&framed_field(&field, 6.0), 0);
@@ -453,23 +444,10 @@ fn chain(views: &[&NSView]) {
     }
 }
 
-fn row(mtm: MainThreadMarker, views: &[&NSView], spacing: f64) -> Retained<NSStackView> {
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    row.setSpacing(spacing);
-    for view in views {
-        row.addArrangedSubview(view);
-    }
-    row
-}
-
 fn push_button(mtm: MainThreadMarker, editor: &NSView, title: &str, tip: &str, command: Command) -> Retained<NSButton> {
-    // SAFETY: A nil target until `set_action` below, which checks that the editor answers the action.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-    button.setBezelStyle(NSBezelStyle::Push);
+    let button = build::push_button(mtm, title, editor, sel!(ideRewriteControl:));
     button.setToolTip(Some(&ns(tip)));
     button.setTag(command as isize);
-    set_action(&button, editor, sel!(ideRewriteControl:));
     button
 }
 
@@ -490,9 +468,9 @@ fn proposal_view(mtm: MainThreadMarker) -> Retained<NSScrollView> {
 }
 
 fn mark(mtm: MainThreadMarker) -> Retained<NSBox> {
-    let mark = NSBox::new(mtm);
-    mark.setBoxType(NSBoxType::Custom);
-    mark.setTitlePosition(NSTitlePosition::NoTitle);
+    let mark = build::bare_box(mtm);
+    // It is placed by its frame.
+    mark.setTranslatesAutoresizingMaskIntoConstraints(true);
     mark.setFillColor(&paint::accent());
     mark.setBorderWidth(0.0);
     mark.setCornerRadius(MARK / 2.0);

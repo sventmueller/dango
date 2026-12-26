@@ -1,7 +1,8 @@
 use std::path::Path;
 
+use ide_server_agents::testing::claude_stand_in;
+
 use super::*;
-use crate::cloud::snapshot::tests::claude_stand_in;
 use crate::{Hub, sessions};
 
 #[test]

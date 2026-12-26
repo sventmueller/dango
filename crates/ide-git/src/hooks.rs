@@ -6,8 +6,12 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
+use ide_core::diag::unless_missing;
+
 use crate::error::Result;
 use crate::run::{Call, Git, Output};
+
+const TRACE: &str = "reading which of git's hooks failed";
 
 /// Runs `call` with a trace of its hooks; the second value names the first hook that failed.
 pub(crate) fn run(git: &Git, call: Call<'_>) -> Result<(Output, Option<String>)> {
@@ -23,7 +27,8 @@ pub(crate) fn run(git: &Git, call: Call<'_>) -> Result<(Output, Option<String>)>
     let dir = ide_process::private_dir::PrivateDir::new("ide-git-trace")?;
     let trace = dir.path().join("trace.json");
     let output = git.run(call.env("GIT_TRACE2_EVENT", &trace))?;
-    let failed = std::fs::read_to_string(&trace).ok().and_then(|text| failed_hook(&text));
+    let text = unless_missing(TRACE, &trace, std::fs::read(&trace));
+    let failed = text.and_then(|text| failed_hook(&String::from_utf8_lossy(&text)));
     Ok((output, failed))
 }
 
@@ -31,8 +36,12 @@ pub(crate) fn run(git: &Git, call: Call<'_>) -> Result<(Output, Option<String>)>
 fn failed_hook(trace: &str) -> Option<String> {
     let mut started: HashMap<i64, String> = HashMap::new();
     for line in trace.lines() {
-        let Ok(event) = serde_json::from_str::<Value>(line) else {
-            continue;
+        let event = match serde_json::from_str::<Value>(line) {
+            Ok(event) => event,
+            Err(error) => {
+                ide_core::diag::report(TRACE, error);
+                continue;
+            }
         };
         // git processes started by hooks write to the same file; their session ids continue the parent's after a slash.
         let field = |name: &str| event.get(name);
@@ -69,9 +78,9 @@ mod tests {
 {"event":"child_start","sid":"A/B","child_id":0,"child_class":"hook","hook_name":"nested"}
 {"event":"child_exit","sid":"A/B","child_id":0,"code":1}
 {"event":"child_exit","sid":"A","child_id":0,"code":0}
+not json
 {"event":"child_start","sid":"A","child_id":1,"child_class":"hook","hook_name":"commit-msg"}
-{"event":"child_exit","sid":"A","child_id":1,"code":3}
-not json"#;
+{"event":"child_exit","sid":"A","child_id":1,"code":3}"#;
         assert_eq!(failed_hook(trace).as_deref(), Some("commit-msg"));
     }
 

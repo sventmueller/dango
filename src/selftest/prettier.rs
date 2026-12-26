@@ -13,9 +13,9 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSApplication;
 use objc2_foundation::NSRange;
 
-use super::helpers::{self, wait_until, wait_within};
+use super::helpers::{self, editor_in, wait_until, wait_within};
 use super::{check, finish, give_up_saying};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
 use crate::window::{self, WindowController};
 
 const SCENARIO: &str = "prettier-save";
@@ -37,7 +37,7 @@ fn root() -> PathBuf {
 }
 
 fn view(controller: &WindowController, file: &str) -> Option<Retained<EditorTextView>> {
-    editor::editor_for(controller, &root().join(file))
+    editor_in(controller, &root().join(file))
 }
 
 fn disk(file: &str) -> String {

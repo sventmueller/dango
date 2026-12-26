@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "Claude Code ni najden";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "Claude Code pošlje podjetju Anthropic: vaš opis, celoten pogovor te seje s potmi v njem in svoj očiščeni dnevnik napak. Brez računa Anthropic namesto tega shrani poročilo kot ZIP v ta Mac.";
 "Codex hat keine Ausgabestile mehr." = "Codex nima več slogov izhoda.";
-"Codex hat keine Verbindung zu OpenAI" = "Codex nima povezave z OpenAI";
 "Codex installiert Plugins nur für alle deine Projekte." = "Codex namešča vtičnike samo za vse vaše projekte.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "Codex namesto posameznih pravil uporablja profile dovoljenj; profil je pod /config.";
 "Codex kennt das Plugin „{}“ nicht." = "Codex ne pozna vtičnika »{}«.";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "Poročilo je v tem Macu v {}; nič ni bilo poslano.";
 "Der Bericht ließ sich nicht senden." = "Poročila ni bilo mogoče poslati.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "Aplikacija je trenutno zasedena. Poskusite znova čez trenutek.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "aplikacija ChatGPT ali drug odjemalec Codexa na tem Macu že uporablja Remote Control";
 "Die Frage wurde abgebrochen." = "Vprašanje je bilo preklicano.";
 "Die Sitzung läuft nicht." = "Seja ne teče.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "Ta odgovor je prišel od Claude Code, ne od modela.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "Agent ne sporoča";
 "{},{} Mio." = "{},{} mio.";
 "{},{} Mrd." = "{},{} mrd.";
+"„{}“ ließ sich nicht lesen: {}" = "»{}« ni bilo mogoče prebrati: {}";

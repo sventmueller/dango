@@ -61,7 +61,6 @@ pub enum Action {
     Broken,
 }
 
-/// A line of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
     pub id: ExtensionId,

@@ -2,6 +2,7 @@
 //! approval (G1) with a title, a merge, a strike and a comment each, and a parent's sub-orders with their condition, what they
 //! build on, the family's spending and the next one to accept, as each sub-order is accepted on its own, one after another (O9).
 
+use ide_ui_common::build;
 use ide_ui_common::style::space;
 use ide_ui_common::util::ns;
 use objc2::rc::Retained;
@@ -130,7 +131,7 @@ impl OrderTab {
     ) -> PartFields {
         let mtm = self.mtm();
         if index > 0 {
-            let line = ui::rule(mtm);
+            let line = build::line(mtm);
             ide_ui_common::util::activate([ui::sized(line.widthAnchor().constraintEqualToConstant(CONTENT))]);
             form.wide(&line);
             form.group();
@@ -170,9 +171,7 @@ impl OrderTab {
         }
         let merge_title = form.row(t("Zusammenlegen:"), &merge);
         ide_ui_common::util::set_title_element(&merge, &merge_title);
-        // SAFETY: A checkbox without target or action, which the approval reads.
-        let strike = unsafe { NSButton::checkboxWithTitle_target_action(&ns(t("Streichen")), None, None, mtm) };
-        let strike = ui::following(strike);
+        let strike = ui::following(build::checkbox(mtm, t("Streichen")));
         strike.setState(ui::state(choice.is_some_and(PartChoice::struck)));
         form.row("", &strike);
         let comment = crate::actions::line_field(
@@ -246,7 +245,7 @@ impl OrderTab {
         }
     }
 
-    /// Approves the proposed split with the user's choices; whether one waits for approval (G1).
+    /// Approves the proposed split with the user's choices; whether one waits for approval.
     pub(crate) fn approve_split(&self) -> bool {
         let choices = choices(&self.ivars().plan.borrow().parts);
         let Some(input) = self.detail().and_then(|d| d.approve_split(&choices)) else {

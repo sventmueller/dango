@@ -54,19 +54,18 @@ fn edit(this: &CodeController, file: &FileText) {
     let demo = this.ivars().demo;
     let weak = objc2::rc::Weak::from(this);
     let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
-    crate::write_sheet::present_code(
-        this,
-        (&name, t("Sichern ersetzt die Datei im Projekt."), t("Sichern")),
-        &file.text,
-        move |text| {
-            let Some(this) = weak.load() else { return };
-            let action = Action::SaveFile {
-                workspace,
-                path,
-                text,
-                revision,
-            };
-            screen::perform(&*this, action, demo, |this: &CodeController, _| this.load(false));
-        },
-    );
+    let (writing, hint) = this.ivars().unsaved.borrow().edit(file);
+    crate::write_sheet::present_code(this, (&name, hint, t("Sichern")), writing, move |text| {
+        let Some(this) = weak.load() else { return };
+        let action = Action::SaveFile {
+            workspace,
+            path,
+            text: text.clone(),
+            revision: revision.clone(),
+        };
+        screen::perform(&*this, action, demo, move |this: &CodeController, saved| {
+            this.ivars().unsaved.borrow_mut().answered(text, revision, saved);
+            this.load(false);
+        });
+    });
 }

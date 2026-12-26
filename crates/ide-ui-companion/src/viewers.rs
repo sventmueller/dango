@@ -80,7 +80,6 @@ impl Viewers {
         self.phones.retain(|record, _| records.contains(record));
     }
 
-    /// What to write at `now`.
     pub(crate) fn want(&self, now: f64) -> Want {
         let mut sessions = HashSet::new();
         for phone in self.phones.values() {

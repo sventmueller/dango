@@ -77,6 +77,7 @@ pub(super) fn watch(mtm: MainThreadMarker) {
         // SAFETY: The block returns the event it was given, or none for the key it posted itself.
         let monitor = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &block) };
         // The monitor stays for the run, which ends with the scenario.
+        #[expect(clippy::disallowed_methods, reason = "the monitor stays for the whole run")]
         std::mem::forget(monitor);
         let app = NSApplication::sharedApplication(mtm);
         let window = app.keyWindow().map_or(0, |window| window.windowNumber());

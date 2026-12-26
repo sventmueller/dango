@@ -21,14 +21,15 @@ pub(crate) fn open_palette(
     chosen: fn(usize),
 ) {
     if let Some(tab) = controller.tabs().current() {
-        ide_ui_terminal::palette::open_over_with(tab.content(), placeholder, entries, chosen);
+        let terminals = controller.context().terminals().views();
+        ide_ui_terminal::palette::open_over_with(terminals, tab.content(), placeholder, entries, chosen);
     }
 }
 
 /// Another document may have come to the front of its pane or its window: an AI conversation shows what it held back
 /// while out of view, and the rest catches up as [`Tabs::came_forward`] does.
 pub(in crate::window) fn documents_came_forward(controller: &WindowController) {
-    ide_ui_agent::show_pending(controller);
+    ide_ui_agent::show_pending(controller.context().agent(), controller);
     controller.tabs().came_forward();
 }
 
@@ -79,7 +80,6 @@ impl Tabs<'_> {
         found.is_some()
     }
 
-    /// Brings the next or the previous tab of the window in front to the front.
     pub(in crate::window) fn select_relative(&self, next: bool) {
         self.controller.restoring().finish();
         let Some(front) = self.current() else { return };
@@ -129,7 +129,6 @@ impl Tabs<'_> {
         self.of_window(window)
     }
 
-    /// The window tab that holds the document `id`.
     pub(in crate::window) fn holding(&self, id: TabId) -> Option<Rc<TabWindow>> {
         self.state.open.find(|tab| tab.holds(id))
     }
@@ -140,7 +139,6 @@ impl Tabs<'_> {
         Some((tab, document))
     }
 
-    /// Whether `window` shows one of the tabs.
     pub(crate) fn owns(&self, window: &NSWindow) -> bool {
         self.of_window(window).is_some()
     }

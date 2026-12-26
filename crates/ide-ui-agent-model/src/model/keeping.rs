@@ -14,7 +14,6 @@ enum Stand {
     /// The file was not read back yet, so that no write takes the place of what it held.
     #[default]
     Reading,
-    /// What was written last.
     Written(Saved),
     /// The file holds what could be neither read nor put aside, so nothing takes its place.
     Refused,
@@ -26,7 +25,6 @@ pub struct Keeping {
     stand: Stand,
     /// The file may hold something else than `written`.
     stale: bool,
-    /// The number of the last write.
     writes: u64,
     /// Who waits, with the write that has to be through.
     waiting: VecDeque<(u64, Kept)>,
@@ -50,7 +48,6 @@ impl Keeping {
         matches!(self.stand, Stand::Refused)
     }
 
-    /// Whether what the file held is still being read.
     pub fn is_reading(&self) -> bool {
         matches!(self.stand, Stand::Reading)
     }

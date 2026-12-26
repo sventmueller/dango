@@ -3,13 +3,14 @@
 //! cannot do it. What they need of the tab, such as sending a prompt, goes through [`ActionTab`].
 
 use std::path::PathBuf;
-use std::rc::Weak;
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
 
 use ide_thread::{ThreadId, UserMessage};
 
 use super::{Done, unavailable};
 use crate::agents::Agent;
-use crate::handle::{Handle, Inner};
+use crate::handle::Handle;
 use crate::history::Resume;
 
 pub trait Actions {
@@ -47,7 +48,6 @@ pub trait Actions {
     }
 }
 
-/// An agent without action commands of its own.
 pub(super) struct NoActions;
 
 impl Actions for NoActions {}
@@ -61,33 +61,43 @@ pub trait ActionTab {
     fn notice(&self, text: &str);
 }
 
-/// Where the action commands act.
+/// Forgets a conversation in the app's list once its stored thread is archived (`true`) or deleted; on the main thread.
+pub type Forget = Arc<dyn Fn(&ThreadId, bool) + Send + Sync>;
+
+/// Finds the open tab of a conversation; on the main thread.
+pub type Reach = Arc<dyn Fn(&ThreadId) -> Option<Rc<dyn ActionTab>> + Send + Sync>;
+
 pub struct ActionPlace {
     pub agent: Agent,
-    /// The tab, while it is open.
     pub tab: Weak<dyn ActionTab>,
     /// The app's id of the tab's conversation.
     pub thread_id: ThreadId,
     pub cwd: PathBuf,
-    /// Forgets the conversation `id` in the app's list once its stored thread is archived (`true`) or deleted; on
-    /// the main thread.
-    pub forget: fn(&ThreadId, bool),
-    /// The open tab of the conversation `id`, for what an action that answered later tells and sends in it; on the
-    /// main thread.
-    pub reach: fn(&ThreadId) -> Option<std::rc::Rc<dyn ActionTab>>,
+    pub forget: Forget,
+    /// For what an action that answered later tells and sends in the tab.
+    pub reach: Reach,
 }
 
 /// The action commands of the agent `place` names, through its running session `handle` where there is one: Codex's
 /// also before its session started, so they can say why they wait.
 pub fn actions(handle: Option<&Handle>, place: ActionPlace) -> Box<dyn Actions> {
-    match handle.map(Handle::inner) {
-        Some(Inner::OpenCode(session)) => Box::new(super::opencode_actions::OpenCodeActions::new(session.clone())),
-        Some(Inner::Codex(session)) => Box::new(super::codex_actions::CodexActions::new(Some(session.clone()), place)),
-        Some(Inner::Remote(remote)) if remote.kind.traits().actions.is_some() => {
+    let Some(handle) = handle else {
+        return match place.agent {
+            Agent::Codex => Box::new(super::codex_actions::CodexActions::new(None, place)),
+            _ => Box::new(NoActions),
+        };
+    };
+    if let Some(session) = handle.local::<ide_opencode::Session>() {
+        return Box::new(super::opencode_actions::OpenCodeActions::new(session.clone()));
+    }
+    if let Some(session) = handle.local::<ide_codex::Session>() {
+        return Box::new(super::codex_actions::CodexActions::new(Some(session.clone()), place));
+    }
+    match handle.elsewhere() {
+        Some(remote) if remote.kind.traits().actions.is_some() => {
             Box::new(super::remote_actions::RemoteActions::new(remote.clone(), place))
         }
-        None if place.agent == Agent::Codex => Box::new(super::codex_actions::CodexActions::new(None, place)),
-        Some(Inner::Claude(_) | Inner::Acp(_) | Inner::Remote(_)) | None => Box::new(NoActions),
+        _ => Box::new(NoActions),
     }
 }
 

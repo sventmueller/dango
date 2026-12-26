@@ -95,7 +95,7 @@ fn tell(remote: &Rc<Remote>, message: &str, detail: &str) {
         .sheet(&window, |_| {});
 }
 
-/// Asks whether the `count` files gone there go from the copy too (E210).
+/// Asks whether the `count` files gone there go from the copy too.
 fn ask_deletions(remote: &Rc<Remote>, account: &str, count: usize) {
     let Some(window) = windows_host().window_of(&remote.base) else {
         return;
@@ -116,8 +116,8 @@ fn ask_deletions(remote: &Rc<Remote>, account: &str, count: usize) {
         });
 }
 
-/// Asks whether the workspace of `remote` may run programs on its server, Git first (E209); a yes holds for the
-/// server and folder the connection reaches now.
+/// Asks whether the workspace of `remote` may run programs on its server, Git first; a yes holds for the server and
+/// folder the connection reaches now.
 pub(crate) fn ask_run_there(remote: &Rc<Remote>) {
     let Some(window) = windows_host().window_of(&remote.base) else {
         return;
@@ -139,7 +139,7 @@ pub(crate) fn ask_run_there(remote: &Rc<Remote>) {
         });
 }
 
-/// Asks whether the copy follows the server or folder the connection reaches now (E209).
+/// Asks whether the copy follows the server or folder the connection reaches now.
 fn ask_identity(remote: &Rc<Remote>, account: &str, was: &Identity, now: Identity) {
     let Some(window) = windows_host().window_of(&remote.base) else {
         return;

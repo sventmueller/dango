@@ -2,9 +2,7 @@ use super::*;
 
 fn write(root: &Path, files: &[(&str, &str)]) {
     for (path, text) in files {
-        let path = root.join(path);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
+        ide_core::testing::write(root.join(path), text);
     }
 }
 

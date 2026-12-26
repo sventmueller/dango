@@ -110,7 +110,6 @@ pub fn press_command_return(view: &EditorTextView) -> bool {
     event.is_some_and(|event| window.performKeyEquivalent(&event))
 }
 
-/// Presses the panel's button that stops the request.
 pub fn press_stop(view: &EditorTextView) {
     if let Some(panel) = panel(view) {
         panel.press(|views| &views.stop);

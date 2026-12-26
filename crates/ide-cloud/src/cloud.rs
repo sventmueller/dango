@@ -32,7 +32,6 @@ type Done<T> = Box<dyn FnOnce(Result<Vec<T>, CloudError>) + Send>;
 /// `CKErrorNotAuthenticated`: no iCloud account is signed in.
 const NOT_AUTHENTICATED: isize = 9;
 
-/// What a query collects over its pages.
 struct Pages<T> {
     keys: Vec<String>,
     map: Map<T>,
@@ -44,7 +43,6 @@ struct Pages<T> {
 pub struct DatedRecord {
     /// The record name in the default zone.
     pub name: String,
-    /// When the record was last written.
     pub modified: Option<f64>,
     pub fields: Fields,
 }
@@ -70,7 +68,6 @@ impl Cloud {
         }
     }
 
-    /// The same database, with requests of `priority`.
     pub fn at(&self, priority: Priority) -> Cloud {
         Cloud {
             shared: Arc::clone(&self.shared),
@@ -101,7 +98,6 @@ impl Cloud {
         self.shared.count(self.priority, count);
     }
 
-    /// The state of the iCloud account on this device.
     pub fn account(&self, done: impl FnOnce(Result<Account, CloudError>) + Send + 'static) {
         let done = Once::new(done);
         let block = completion(move |status: CKAccountStatus, error| {
@@ -494,7 +490,6 @@ fn all_proven(cloud: &Cloud, records: &[Owned]) -> bool {
     sealed.peek().is_some() && sealed.all(|(kind, key)| cloud.shared.sealing.is_proven(kind, key))
 }
 
-/// A request that saves `save` with all their keys and deletes `delete`.
 fn modify_operation(
     save: Option<&NSArray<CKRecord>>,
     delete: Option<&NSArray<CKRecordID>>,
@@ -517,7 +512,6 @@ fn saving(records: &NSArray<CKRecord>) -> Retained<CKModifyRecordsOperation> {
     modify_operation(Some(records), None)
 }
 
-/// Has `operation` call `done` with its error, if any, when it ends.
 fn when_modified(operation: &CKModifyRecordsOperation, done: impl Fn(Option<&NSError>) + Send + 'static) {
     let block = SendBlock::new(
         move |_: *mut NSArray<CKRecord>, _: *mut NSArray<CKRecordID>, error: *mut NSError| {

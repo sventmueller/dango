@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use ide_agent::{Config, Diagnostics, Endpoint, ModelChoice};
 use ide_core::explain::Explained;
+use ide_factory::ids::BranchName;
 use ide_thread::ThreadId;
 use ide_ui_agent::own_agent;
 use ide_ui_factory::model::detail::ForgeAccess;
@@ -32,8 +33,11 @@ impl ide_leitstand::LoginHost for LeitstandServices {
         ide_ui_git::git()
     }
 
-    fn agent_account(&self, harness: ide_session::accounts::Harness) -> Option<ide_session::accounts::Chosen> {
-        crate::agent_accounts::chosen(&*self.secrets, harness)
+    fn agent_account(
+        &self,
+        harness: ide_session::accounts::Harness,
+    ) -> Result<Option<ide_session::accounts::Chosen>, Explained> {
+        Ok(crate::agent_accounts::chosen(&*self.secrets, harness))
     }
 }
 
@@ -60,8 +64,8 @@ impl ide_leitstand::ForgeHost for LeitstandServices {
         crate::ci_panel::access(root)
     }
 
-    fn default_branch(&self, root: &Path) -> Option<String> {
-        crate::ci_panel::default_branch(root)
+    fn default_branch(&self, root: &Path) -> Option<BranchName> {
+        crate::ci_panel::default_branch(root).map(BranchName::new)
     }
 }
 

@@ -104,6 +104,10 @@ enum Repr {
 /// The bytes kept in place, which makes the type as large as a `String`.
 const INLINE: usize = 22;
 
+/// The most bytes a cell keeps; no script stacks as many, and a program that prints marks forever would otherwise grow
+/// one cell without end.
+const MOST: usize = 256;
+
 impl Default for ZeroWidth {
     fn default() -> ZeroWidth {
         ZeroWidth(Repr::Inline {
@@ -114,7 +118,11 @@ impl Default for ZeroWidth {
 }
 
 impl ZeroWidth {
+    /// Adds `c`, which is dropped where the cell holds as many as it may.
     pub fn push(&mut self, c: char) {
+        if self.len() + c.len_utf8() > MOST {
+            return;
+        }
         let mut buffer = [0u8; 4];
         let encoded = c.encode_utf8(&mut buffer).as_bytes();
         match &mut self.0 {
@@ -167,15 +175,14 @@ pub struct Link {
     pub uri: String,
 }
 
-/// A row of cells and the extras of some of them.
 #[derive(Debug, Clone)]
 pub struct Row {
     /// The cells, as many as the grid has columns.
     pub cells: Vec<Cell>,
     /// The extras, by column; kept short, so a search through it is cheap.
     pub extras: Vec<(u16, Extra)>,
-    /// The row's number for anchors such as prompt marks (E4): new for each line that is written anew, kept when
-    /// the row scrolls or a wrapped line is rewrapped, so a mark stays with its line; 0 until the grid numbers it.
+    /// The row's number for anchors such as prompt marks: new for each line that is written anew, kept when the row
+    /// scrolls or a wrapped line is rewrapped, so a mark stays with its line; 0 until the grid numbers it.
     pub serial: u64,
     /// The cells from here on are blank in `tail`, so blanking the row again in that style writes only those before
     /// (scrolling a mostly empty line in costs what it holds, not its width). Writers outside this type call `touch`.
@@ -236,7 +243,6 @@ impl Row {
         }
     }
 
-    /// How many numbers the row's palette has, if it has one.
     pub(crate) fn palette_len(&self) -> Option<usize> {
         self.palette.as_ref().map(|palette| palette.len())
     }
@@ -453,7 +459,6 @@ impl Row {
         }
     }
 
-    /// Whether the row continues on the next one.
     pub fn wrapped(&self) -> bool {
         self.cells
             .last()
@@ -475,5 +480,18 @@ impl Row {
             }
         }
         text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cell_keeps_only_so_many_marks() {
+        let marks = "\u{301}".repeat(100_000);
+        let kept = ZeroWidth::from(marks.as_str());
+        assert_eq!(kept.len(), MOST);
+        assert!(marks.starts_with(&*kept));
     }
 }

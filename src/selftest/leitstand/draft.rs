@@ -22,10 +22,10 @@ const SCENARIO: &str = "leitstand-draft";
 const PROJECT: &str = "leitstand-draft-project";
 const TITLE: &str = "Notizen aus der Vorlage";
 const BRIEF: &str = "brief.md";
-/// A check command, confirmed as the dialog does, so the draft needs no setup (E227).
+/// A check command, confirmed as the dialog does, so the draft needs no setup.
 const WORKFLOW: &str = "[[gates.command]]\nname = \"check\"\nrun = \"true\"\n";
 const SECRET: &str = "keys.txt";
-/// The titles of the scripted builder's first tool calls, which the order's "Jetzt" lists (E223).
+/// The titles of the scripted builder's first tool calls, which the order's "Jetzt" lists.
 const LOOKED: &str = "Read the brief";
 const SEARCHED: &str = "Search the notes";
 const STATIONS: Duration = Duration::from_secs(120);
@@ -325,7 +325,7 @@ fn started(root: &Path, prompted: bool) {
     );
 }
 
-/// The order's "Jetzt" follows the builder's last steps and its head line names the builder at work (E223).
+/// The order's "Jetzt" follows the builder's last steps and its head line names the builder at work.
 fn now(root: &Path, id: &ide_factory::OrderId) {
     let detail = crate::window::app().leitstand().detail(root, id);
     let steps: Vec<String> = detail

@@ -22,9 +22,7 @@ pub const LIMIT: usize = 5_000;
 /// Which option a toggle button stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Toggle {
-    /// Match case.
     Case,
-    /// Match whole words only.
     Word,
     /// Read the pattern as a regular expression.
     Regex,
@@ -66,7 +64,6 @@ pub struct Group {
 /// Where a row of the list points.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Spot {
-    /// A file's row.
     File(PathBuf),
     /// A line of a file's matches, by its position among them.
     Line(PathBuf, usize),
@@ -92,9 +89,7 @@ pub enum Only {
 /// What the search field, its toggles and the file patterns hold.
 pub struct Query<'a> {
     pub text: &'a str,
-    /// Whether case matters.
     pub case: bool,
-    /// Whether only whole words match.
     pub word: bool,
     /// Whether the pattern is a regular expression.
     pub regex: bool,
@@ -144,18 +139,13 @@ pub enum Started {
     /// The field is empty: the list goes, the tree shows.
     Cleared,
     /// Search `generation` runs; its matches come as they are found.
-    Search {
-        /// The number of the search that started.
-        generation: u64,
-    },
+    Search { generation: u64 },
 }
 
-/// A command of a row's context menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuCommand {
     /// Open the row's place in an editor.
     Open,
-    /// Replace the row's matches.
     Replace,
 }
 
@@ -176,7 +166,6 @@ pub struct Model {
     collapsed: HashSet<PathBuf>,
     /// Counts requests to search again after a change; a timer set for an older one does nothing.
     refresh: u64,
-    /// The row the context menu was opened on.
     pub menu_row: isize,
 }
 
@@ -366,7 +355,6 @@ impl Model {
         &self.groups
     }
 
-    /// The matches of the file at `path`.
     pub fn group(&self, path: &Path) -> Option<&Group> {
         let relative = self.relative(path);
         let start = self.groups.partition_point(|g| g.relative.as_str() < relative.as_ref());
@@ -474,6 +462,20 @@ impl Model {
 
     /// What the status line says about the matches so far, and whether it reports a problem.
     pub fn status(&self) -> (String, bool) {
+        let (text, problem) = self.found();
+        let unread = match self.outcome() {
+            Some(Outcome::Done(summary)) => summary.unread,
+            _ => 0,
+        };
+        let unread = match unread {
+            0 => return (text, problem),
+            1 => t("1 Eintrag war nicht lesbar").to_string(),
+            _ => tf("{} Einträge waren nicht lesbar", &[&unread.to_string()]),
+        };
+        (format!("{text} · {unread}"), problem)
+    }
+
+    fn found(&self) -> (String, bool) {
         match self.outcome() {
             Some(Outcome::Failed(error)) => return (error.explain(), true),
             Some(Outcome::Done(summary)) if summary.limit_reached => {

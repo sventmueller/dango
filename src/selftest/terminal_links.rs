@@ -10,9 +10,9 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSEventModifierFlags, NSEventType};
 use splat_i18n::t;
 
-use super::helpers::{self, wait_within};
+use super::helpers::{self, editor_in, wait_within};
 use super::{check, finish, give_up, snapshot};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
 use crate::terminal::TerminalView;
 use crate::window::WindowController;
 use ide_ui_terminal::probe::TerminalProbe;
@@ -40,7 +40,7 @@ fn target() -> PathBuf {
 }
 
 fn editor_view() -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*controller()?, &target())
+    editor_in(&*controller()?, &target())
 }
 
 /// The marks the editor of the target shows from the terminal, each as its range.
@@ -102,7 +102,6 @@ fn opened(controller: Retained<WindowController>) {
     );
 }
 
-/// The screen line that shows the printed error.
 fn printed_line(view: &TerminalView) -> Option<usize> {
     view.visible_lines().iter().position(|line| line.trim_end() == PRINTED)
 }

@@ -348,7 +348,6 @@ fn of_two_connections_that_move_a_macs_key_at_once_one_gets_its_way() {
     }
 }
 
-/// The kind of the error that kept a client from reaching the server.
 fn unreachable(error: ide_server::ConnectError) -> ErrorKind {
     match error {
         ide_server::ConnectError::Unreachable(error) => error.kind(),

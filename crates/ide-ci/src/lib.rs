@@ -8,8 +8,8 @@
 //!   environment; [`Auth::save`] keeps one the user typed, [`Auth::save_grant`] one from signing in through the
 //!   browser ([`oauth`]: GitHub's device flow, GitLab's authorization code with PKCE), per host and account, and
 //!   [`Auth::fresh`] renews it before it expires.
-//! - [`FolderCi`] is one folder's CI without a window, for a server that answers the iPhone: the runs of HEAD, where
-//!   they stand, a job's log and re-running; without a token it says how the host signs in ([`SignIn`]).
+//! - [`FolderCi`] is one folder's CI without a window, for whoever answers the iPhone: the runs of HEAD, where they
+//!   stand, a job's log and re-running; a server without a token hears how the host signs in ([`SignIn`]).
 //! - [`panel`] is what the app's CI panel decides without a window (E98): its phase, the rows, and when to read again.
 //! - [`permalink`] links lines of a file or a commit on the remote's web pages, also beyond these services (E364).
 //! - [`Client`] reads runs of a commit or branch, their jobs, steps and logs, re-runs failed jobs, single jobs or whole

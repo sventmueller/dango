@@ -4,7 +4,11 @@ use std::path::Path;
 
 use ide_lsp::Status;
 
-use crate::{editor::Editor, held::servers::State, languages::language_of, servers::slot};
+use crate::LspState;
+use crate::editor::{Editor, state_of};
+use crate::held::servers::State;
+use crate::languages::language_of;
+use crate::servers::slot;
 
 /// The diagnostics `view` shows, each as its range and message, for the self-test.
 pub fn marks_of(view: &dyn Editor) -> Vec<(std::ops::Range<usize>, String)> {
@@ -26,9 +30,8 @@ pub fn sourced_marks_of(view: &dyn Editor) -> Vec<(std::ops::Range<usize>, Optio
         .collect()
 }
 
-/// The name of the language whose server takes `path`, for the self-test.
-pub fn language_name(path: &Path) -> Option<String> {
-    language_of(&crate::host::state(), path).map(|(language, _)| language.name().to_string())
+pub fn language_name(state: &LspState, path: &Path) -> Option<String> {
+    language_of(state, path).map(|(language, _)| language.name().to_string())
 }
 
 /// How many semantic tokens `view` paints, for the self-test.
@@ -44,7 +47,7 @@ pub fn server_running(view: &dyn Editor) -> Result<bool, String> {
     let Some(id) = view.lsp().borrow().slot else {
         return Err("no server for the document".into());
     };
-    let Some(slot) = slot(&crate::host::state(), &root, id) else {
+    let Some(slot) = slot(&state_of(view), &root, id) else {
         return Err("no slot".into());
     };
     match &*slot.state.borrow() {
@@ -59,18 +62,17 @@ pub fn server_running(view: &dyn Editor) -> Result<bool, String> {
 pub fn server_settings(view: &dyn Editor) -> Option<serde_json::Value> {
     let root = view.project_root()?;
     let id = view.lsp().borrow().slot?;
-    let slot = slot(&crate::host::state(), &root, id)?;
+    let slot = slot(&state_of(view), &root, id)?;
     match &*slot.state.borrow() {
         State::Running(server) => Some(server.settings()),
         _ => None,
     }
 }
 
-/// The label and program of the server of `view` once it runs, for the self-test.
 pub fn server_program(view: &dyn Editor) -> Option<(String, std::path::PathBuf)> {
     let root = view.project_root()?;
     let id = view.lsp().borrow().slot?;
-    let slot = slot(&crate::host::state(), &root, id)?;
+    let slot = slot(&state_of(view), &root, id)?;
     let state = slot.state.borrow();
     match &*state {
         State::Running(server) => Some((server.label().to_string(), server.program().to_path_buf())),
@@ -86,10 +88,10 @@ pub fn install_main(view: &dyn Editor) {
     let Some(id) = view.lsp().borrow().slot else {
         return;
     };
-    if let Some(slot) = slot(&crate::host::state(), &root, id)
+    if let Some(slot) = slot(&state_of(view), &root, id)
         && matches!(&*slot.state.borrow(), State::Missing(_))
     {
-        crate::asked::install_now(&slot);
+        crate::asked::install_now(&state_of(view), &slot);
     }
 }
 
@@ -98,7 +100,7 @@ pub fn install_main(view: &dyn Editor) {
 pub fn quiet_for(view: &dyn Editor) -> Option<std::time::Duration> {
     let root = view.project_root()?;
     let id = view.lsp().borrow().slot?;
-    let slot = slot(&crate::host::state(), &root, id)?;
+    let slot = slot(&state_of(view), &root, id)?;
     if !matches!(&*slot.state.borrow(), State::Running(server) if server.status() == Status::Running)
         || !slot.progress.borrow().is_empty()
     {
@@ -111,7 +113,7 @@ pub fn quiet_for(view: &dyn Editor) -> Option<std::time::Duration> {
 pub fn companion_running(view: &dyn Editor, name: &str) -> Result<bool, String> {
     let root = view.project_root().ok_or("no folder")?;
     let ids: Vec<u64> = view.lsp().borrow().companions.iter().map(|(id, _)| *id).collect();
-    let lsp = crate::host::state();
+    let lsp = state_of(view);
     let slot = ids
         .into_iter()
         .filter_map(|id| slot(&lsp, &root, id))
@@ -132,12 +134,12 @@ pub fn install_companions(view: &dyn Editor) {
         return;
     };
     let ids: Vec<u64> = view.lsp().borrow().companions.iter().map(|(id, _)| *id).collect();
-    let state = crate::host::state();
+    let state = state_of(view);
     for id in ids {
         if let Some(slot) = slot(&state, &root, id)
             && matches!(&*slot.state.borrow(), State::Missing(_))
         {
-            crate::asked::install_now(&slot);
+            crate::asked::install_now(&state, &slot);
         }
     }
 }

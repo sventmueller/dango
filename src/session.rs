@@ -25,6 +25,7 @@ use ide_window_model::launch::{Comes, Returning, comes};
 
 pub(crate) use ide_window_model::record::{TabRecord, WindowRecord};
 
+mod damaged;
 mod later;
 
 /// The app quits: what it wrote down last stays, as the terminals and agents that end now change their tabs.
@@ -36,7 +37,7 @@ pub(crate) fn quitting(cx: &AppContext) {
 /// crash left unsaved, each window with a note of how many came back; how many windows opened.
 pub(crate) fn restore(cx: &Rc<AppContext>, mtm: MainThreadMarker) -> usize {
     let recovery = Recovery::in_data_dir();
-    set_aside_damaged(&recovery);
+    let damaged = set_aside_damaged(&recovery);
     let pending = recovery.pending().unwrap_or_else(|error| {
         crate::diag::report("reading the recovery copies", error);
         Vec::new()
@@ -71,8 +72,9 @@ pub(crate) fn restore(cx: &Rc<AppContext>, mtm: MainThreadMarker) -> usize {
         font_size: settings.get(&keys::FONT_SIZE),
         files: RefCell::default(),
         opened: Cell::new(false),
+        damaged: Cell::new(damaged),
     });
-    // Workspaces that did not show come back off screen, in their groups, while workspaces are on (E202).
+    // Workspaces that did not show come back off screen, in their groups, while workspaces are on.
     let grouping = crate::window::workspaces::enabled();
     let fronts = if grouping { fronts(&windows) } else { HashSet::new() };
     let mut members = Vec::new();
@@ -140,17 +142,19 @@ fn reconnect(cx: &AppContext, records: &mut [WindowRecord], reopen: bool) -> Vec
     remotes
 }
 
-fn set_aside_damaged(recovery: &Recovery) {
+/// Puts the copies that cannot be read out of the way; how many there were.
+fn set_aside_damaged(recovery: &Recovery) -> usize {
     let damaged = recovery.damaged().unwrap_or_else(|error| {
         crate::diag::report("looking for damaged recovery copies", error);
         Vec::new()
     });
-    for id in damaged {
+    for id in &damaged {
         crate::diag::report("a damaged recovery copy was set aside", id.as_str());
-        if let Err(error) = recovery.set_aside(&id) {
+        if let Err(error) = recovery.set_aside(id) {
             crate::diag::report("setting aside a recovery copy", error);
         }
     }
+    damaged.len()
 }
 
 /// What a launch puts back while it opens the windows.
@@ -165,6 +169,8 @@ struct Restore {
     files: RefCell<Vec<RecoveryId>>,
     /// Whether every window is open, after which only tabs whose folder is read late still come back.
     opened: Cell<bool>,
+    /// How many copies could not be read since the user was last told.
+    damaged: Cell<usize>,
 }
 
 impl Restore {
@@ -204,22 +210,27 @@ impl Restore {
             controller.restoring().expect(None);
             meanwhile.put_back(controller, |opened| restore.tabs(controller, &record, layout, opened));
             if restore.opened.get() {
-                restore.check_files();
+                restore.follow_up(controller.context());
             }
         });
         controller
     }
 
-    /// Every window is open: the files of the documents that came back from copies are looked at.
-    fn all_opened(&self) {
+    /// Every window is open.
+    fn all_opened(&self, cx: &AppContext) {
         self.opened.set(true);
-        self.check_files();
+        self.follow_up(cx);
     }
 
-    fn check_files(&self) {
+    /// Looks at the files of the documents that came back from copies, and tells of the copies that did not.
+    fn follow_up(&self, cx: &AppContext) {
+        damaged::tell(cx, &self.recovery, self.damaged.take());
         let files = self.files.take();
         if !files.is_empty() {
-            main_on_run_loop(move || crate::editor::check_recovered(&files));
+            let editors = cx.editor().way();
+            main_on_run_loop(move || {
+                editors.with(|cx| crate::editor::check_recovered(cx, &files));
+            });
         }
     }
 
@@ -313,11 +324,12 @@ impl Restore {
                 if recovered.pending.path.is_some() {
                     self.files.borrow_mut().push(copy.id.clone());
                 }
-                crate::editor::open_recovered(controller, recovered, self.font_size);
+                crate::editor::open_recovered(controller.context().editor(), controller, recovered, self.font_size);
                 true
             }
             Err(error) => {
                 crate::diag::report("reading a recovery copy", error);
+                self.damaged.set(self.damaged.get() + 1);
                 if let Err(error) = self.recovery.set_aside(&copy.id) {
                     crate::diag::report("setting aside a recovery copy", error);
                 }

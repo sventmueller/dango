@@ -77,6 +77,7 @@ impl Timeline {
         let thread = self.entries.borrow().thread().clone();
         let expanded = self.expanded.borrow();
         let ctx = Ctx {
+            kit: &self.kit,
             mtm: self.mtm,
             width: width - leading(entry) - chat(TRAILING),
             thread: &thread,
@@ -243,7 +244,6 @@ fn in_cell(mtm: MainThreadMarker, card: &NSView, leading: f64) -> Retained<NSTab
     cell
 }
 
-/// The height `cell` needs at `width`.
 fn measure(cell: &NSTableCellView, width: f64) -> f64 {
     cell.setFrameSize(NSSize::new(width, 100.0));
     let constraint = cell.widthAnchor().constraintEqualToConstant(width);

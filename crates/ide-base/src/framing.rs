@@ -13,7 +13,6 @@ const FIRST_SPACE: usize = 1024 * 1024;
 /// The longest header line kept; a longer line is no header but output the server printed by mistake.
 const MAX_HEADER_LINE: usize = 64 * 1024;
 
-/// What [`read_line`] found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Line {
     /// A line, in the buffer with its newline; the last one of a stream may lack it.
@@ -63,7 +62,6 @@ pub fn read_line(reader: &mut impl BufRead, line: &mut Vec<u8>, limit: usize) ->
 /// The header of a frame that holds one part of a message.
 const PART: &str = "Message-Part";
 
-/// What a frame's header says of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Head {
     /// The bytes of the body behind it.

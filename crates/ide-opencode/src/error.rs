@@ -31,7 +31,6 @@ pub enum OpenCodeError {
     UnknownOption(String),
 }
 
-/// An answer of the server with an error status.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerError {
     pub status: u16,

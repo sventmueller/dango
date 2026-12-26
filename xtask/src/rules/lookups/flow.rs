@@ -101,7 +101,6 @@ impl<'b> Visit<'b> for Gather<'b> {
     }
 }
 
-/// The names `pat` binds.
 pub(super) fn bound(pat: &syn::Pat, names: &mut BTreeSet<String>) {
     match pat {
         syn::Pat::Ident(ident) => {
@@ -184,7 +183,7 @@ impl Flow<'_, '_, '_> {
         let resolved = self.cx.resolve(&path.path);
         let krate = self.cx.krate().unwrap_or_default();
         if is_app_primitive(krate, &resolved) {
-            reaches.extend(resolved.last().map(|name| Reach::App(name.clone())));
+            reaches.push(Reach::App);
         } else if resolved.first().is_some_and(|first| first == "crate") {
             reaches.push(Reach::Call(resolved));
         } else {
@@ -203,7 +202,7 @@ impl Flow<'_, '_, '_> {
         }
         let resolved = self.cx.resolve(path);
         if is_app_primitive(self.cx.krate().unwrap_or_default(), &resolved) {
-            reaches.extend(resolved.last().map(|name| Reach::App(name.clone())));
+            reaches.push(Reach::App);
         }
     }
 

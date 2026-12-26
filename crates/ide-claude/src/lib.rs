@@ -13,6 +13,7 @@ pub mod control;
 pub mod history;
 pub mod hooks;
 pub mod input;
+mod iso;
 pub mod launch;
 pub mod mapping;
 pub mod modes;
@@ -27,7 +28,9 @@ mod tools;
 
 pub use capabilities::{Capabilities, Feature, Tier};
 pub use control::{ControlError, PermissionAnswer, PlanAnswer};
-pub use ide_agent_core::{AgentSession, ModelSwitch, PlanAnswers, PromptSigns, QuestionAnswers, TaskStops};
+pub use ide_agent_core::{
+    AgentSession, ModelSwitch, PlanAnswers, PromptSigns, QuestionAnswers, RemoteControl, TaskStops,
+};
 pub use launch::{Launch, Thinking};
 pub use mapping::Mapper;
 pub use modes::{Effort, PermissionMode};
@@ -37,7 +40,7 @@ pub use protocol::Message;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
 pub use replay::fuzzing;
-pub use session::{ClaudeError, Event, RemoteControl, Reply, Session, SessionError};
+pub use session::{ClaudeError, Event, Reply, Session, SessionError};
 
 /// The id of the Claude connection in the agent register and on its threads.
 pub const AGENT: &str = "claude";

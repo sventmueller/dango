@@ -14,7 +14,7 @@ use crate::policy::{ApprovalPolicy, SandboxMode, toml_string};
 const OUTPUT_LIMIT: u64 = 4 << 20;
 
 /// The features of Codex 0.167 (`codex features list`) that bring tools with sign-ins of their own or reach past the
-/// sandbox's network block, or subagents that show only as tool cards (E189, E191); off in an order session.
+/// sandbox's network block, or subagents that show only as tool cards; off in an order session.
 const ORDER_FEATURES_OFF: [&str; 9] = [
     "apps",
     "plugins",
@@ -27,9 +27,9 @@ const ORDER_FEATURES_OFF: [&str; 9] = [
     "multi_agent",
 ];
 
-/// The bounds of a work order's session (docs/phase-13.md, E173, E193): a server of its own, never the shared one;
-/// no approvals, so what the sandbox refuses fails; writes only in the project folder and the write roots; no
-/// network; web search, apps, plugins, MCP servers and subagents off.
+/// The bounds of a work order's session: a server of its own, never the shared one; no approvals, so what the sandbox
+/// refuses fails; writes only in the project folder and the write roots; no network; web search, apps, plugins, MCP
+/// servers and subagents off.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Confinement {
     /// Whether commands and edits may write: in the project folder and `write_roots` (`workspace-write`); a reader
@@ -37,11 +37,11 @@ pub struct Confinement {
     pub writes: bool,
     /// Folders writable besides the project folder, such as the build folder.
     pub write_roots: Vec<PathBuf>,
-    /// The project's `AGENTS.md` as frozen from the user's working copy (E172), given as the thread's developer
-    /// instructions; the worktree's own copies are not read.
+    /// The project's `AGENTS.md` as frozen from the user's working copy, given as the thread's developer instructions;
+    /// the worktree's own copies are not read.
     pub instructions: Option<String>,
     /// Folders marked untrusted for this server, so no `.codex/` configuration or hooks load from them: the worktree,
-    /// and the working copy whose trust a linked worktree would share (C57).
+    /// and the working copy whose trust a linked worktree would share.
     pub untrusted: Vec<PathBuf>,
     /// The MCP servers of the user's configuration, each switched off by name: an empty `mcp_servers` table leaves
     /// them running, since Codex merges overrides into its configuration.
@@ -124,7 +124,7 @@ impl Confinement {
 }
 
 /// The names of every MCP server Codex's configuration starts, from `codex mcp list --json`, so an order can switch
-/// each off by name (E191); this waits for the process, so it runs off the main thread.
+/// each off by name; this waits for the process, so it runs off the main thread.
 pub fn mcp_servers(
     supervisor: &Supervisor,
     program: &Path,
@@ -139,7 +139,8 @@ pub fn mcp_servers(
         .ok_or_else(|| SessionError::NotStarted("codex mcp list: no list".into()))?;
     // Only servers of the configuration file take `enabled = false`; for one a plugin brings, Codex then refuses its
     // whole configuration ("invalid transport"). Plugins are off in an order anyway.
-    let configured = configured_servers(env);
+    let configured = configured_servers(env)
+        .map_err(|error| SessionError::NotStarted(format!("Codex's config.toml: {error}").into()))?;
     Ok(servers
         .iter()
         .filter_map(|server| server["name"].as_str())
@@ -148,16 +149,19 @@ pub fn mcp_servers(
         .collect())
 }
 
-/// The names of the MCP servers Codex's configuration file under `CODEX_HOME` or `~/.codex` defines.
-fn configured_servers(env: &[(String, String)]) -> Vec<String> {
+/// The names of the MCP servers Codex's configuration file under `CODEX_HOME` or `~/.codex` defines; none where there
+/// is no file.
+fn configured_servers(env: &[(String, String)]) -> std::io::Result<Vec<String>> {
     let var = |name: &str| env.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
     let home = var("CODEX_HOME")
         .map(std::path::PathBuf::from)
         .or_else(|| var("HOME").map(|home| Path::new(&home).join(".codex")));
-    let Some(text) = home.and_then(|home| std::fs::read_to_string(home.join("config.toml")).ok()) else {
-        return Vec::new();
-    };
-    server_names(&text)
+    let Some(home) = home else { return Ok(Vec::new()) };
+    match std::fs::read_to_string(home.join("config.toml")) {
+        Ok(text) => Ok(server_names(&text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error),
+    }
 }
 
 /// The servers a `config.toml` defines in its `mcp_servers` table, however TOML spells that: `[mcp_servers.<name>]`
@@ -318,6 +322,15 @@ mod tests {
                 .is_none()
         );
         assert!(!launch.args().iter().any(|a| a.starts_with("project_doc")));
+    }
+
+    #[test]
+    fn an_order_does_not_start_past_a_configuration_that_cannot_be_read() {
+        let home = ide_core::testing::scratch("codex-order-config");
+        let env = [("CODEX_HOME".to_string(), home.display().to_string())];
+        assert_eq!(configured_servers(&env).unwrap(), Vec::<String>::new(), "no file yet");
+        std::fs::create_dir(home.join("config.toml")).unwrap();
+        assert!(configured_servers(&env).is_err(), "its servers would run in the order");
     }
 
     #[test]

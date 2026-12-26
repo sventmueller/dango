@@ -17,14 +17,13 @@ pub(crate) const ATTACH_MODE: &str = "--server-attach";
 /// How long the server may take to close a terminal.
 const CLOSE: Duration = Duration::from_secs(3);
 
-/// The way of view `view` into the server's terminal that was asked for off the main thread before its shell starts
-/// (docs/phase-30.md, E437); `None` where its shell runs in the app.
+/// The way of view `view` into the server's terminal that was asked for off the main thread before its shell starts;
+/// `None` where its shell runs in the app.
 pub(crate) fn relay_view(cx: &AppContext, view: u64, options: &Options) -> Option<ide_ui_terminal::Relay> {
     let terminal = cx.server_tabs().starts.take_prepared(view)?;
     joined(cx, options, terminal)
 }
 
-/// The view's way into the server's terminal `terminal`.
 fn joined(cx: &AppContext, options: &Options, terminal: u64) -> Option<ide_ui_terminal::Relay> {
     let client = cx.server().client()?;
     cx.server().fronts().started(terminal, 0);

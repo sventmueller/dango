@@ -14,9 +14,9 @@ pub struct Config {
     pub theme: ThemeChoice,
     pub cursor: Cursor,
     pub terminal: Terminal,
-    /// The input field and suggestions (E7, E8).
+    /// The input field and suggestions.
     pub input: Input,
-    /// Named sets of font, colours, shell, environment and folder (F161).
+    /// Named sets of font, colours, shell, environment and folder.
     #[serde(default, skip_serializing_if = "Vec::is_empty", rename = "profile")]
     pub profiles: Vec<Profile>,
 }

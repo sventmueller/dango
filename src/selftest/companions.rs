@@ -9,9 +9,9 @@ use std::time::Duration;
 use objc2::rc::Retained;
 use objc2_foundation::NSRange;
 
-use super::helpers::{self, wait_within};
+use super::helpers::{self, editor_in, editors, servers, wait_within};
 use super::{check, finish, give_up};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
 use crate::window::{self, WindowController};
 
 /// The name of the scenario that runs, which its report carries.
@@ -34,13 +34,13 @@ fn root() -> PathBuf {
 }
 
 fn view(file: &str) -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*window::for_project(&root())?, &root().join(file))
+    editor_in(&*window::for_project(&root())?, &root().join(file))
 }
 
-/// Whether the scenario runs against ESLint's current major version in place of 9 (A11), without Emmet.
+/// Whether the scenario runs against ESLint's current major version in place of 9, without Emmet.
 static LATEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// The `companions-eslint-latest` scenario: ESLint's part of `companions` against its current major version (A11).
+/// The `companions-eslint-latest` scenario: ESLint's part of `companions` against its current major version.
 pub(crate) fn run_latest() {
     LATEST.store(true, std::sync::atomic::Ordering::Relaxed);
     run();
@@ -170,7 +170,7 @@ fn eslint_error() {
             if let Some(view) = view(SCRIPT) {
                 let at = view.line_start(1).unwrap_or(0) + 3;
                 view.setSelectedRange(NSRange::new(at, 0));
-                ide_ui_lsp::probe::code_action_menu::forget();
+                ide_ui_lsp::probe::code_action_menu::forget(&servers());
                 ide_ui_lsp::code_actions(&*view, ide_ui_lsp::ActionKind::Fixes);
             }
             wait_within(
@@ -196,7 +196,7 @@ fn quick_fix() {
         .cloned();
     let chosen = wanted
         .as_deref()
-        .is_some_and(ide_ui_lsp::probe::code_action_menu::choose);
+        .is_some_and(|title| ide_ui_lsp::probe::code_action_menu::choose(&servers(), title));
     wait_within(
         ANSWER,
         || view(SCRIPT).is_some_and(|v| v.document().text().to_string().contains("eslint-disable")),
@@ -209,7 +209,7 @@ fn quick_fix() {
             if !LATEST.load(std::sync::atomic::Ordering::Relaxed) {
                 return to_emmet();
             }
-            let _ = ide_ui_editor::probe::save_all();
+            let _ = ide_ui_editor::probe::save_all(&editors());
             finish(scenario());
         },
     );
@@ -243,7 +243,7 @@ fn emmet() {
                 text,
             );
             if let Some(view) = view_page() {
-                let _ = ide_ui_editor::probe::save_all();
+                let _ = ide_ui_editor::probe::save_all(&editors());
                 drop(view);
             }
             finish(scenario());

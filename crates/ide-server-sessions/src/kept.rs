@@ -15,7 +15,7 @@ pub(super) const FRESH: Duration = Duration::from_secs(1);
 pub(super) struct Kept {
     replies: HashMap<String, (HandleReply, Instant)>,
     asking: HashSet<String>,
-    /// The changes whose outcome stayed unclear, by the id they went out under, for the next heartbeat (E424).
+    /// The changes whose outcome stayed unclear, by the id they went out under, for the next heartbeat.
     pub(super) unclear: Vec<(String, HandleCall, Instant)>,
 }
 
@@ -38,7 +38,7 @@ impl Kept {
     }
 
     /// Takes the changes to ask after again by `now`, letting go of those asked after for as long as `within`, while the
-    /// server remembers their ids (F12).
+    /// server remembers their ids.
     pub(super) fn take_unclear(&mut self, now: Instant, within: Duration) -> Vec<(String, HandleCall, Instant)> {
         let mut unclear = std::mem::take(&mut self.unclear);
         unclear.retain(|(_, _, since)| now.duration_since(*since) < within);
@@ -56,7 +56,7 @@ impl Kept {
         }
     }
 
-    /// Whether a change waits for the next heartbeat to ask after it (E424).
+    /// Whether a change waits for the next heartbeat to ask after it.
     pub(super) fn holds_unclear(kept: &Mutex<Kept>) -> bool {
         !Kept::lock(kept).unclear.is_empty()
     }

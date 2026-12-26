@@ -49,7 +49,6 @@ impl Choices {
         atomic_write::write_json(file, self)
     }
 
-    /// The app they are of.
     pub(super) fn app(&self) -> App {
         App {
             id: self.app.clone(),

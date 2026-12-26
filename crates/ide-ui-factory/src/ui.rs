@@ -5,9 +5,9 @@ use std::cell::Cell;
 
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Sel};
-use objc2::{MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
+use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSBoxType, NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSImageView,
+    NSAccessibility, NSBox, NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSImageView,
     NSLayoutAttribute, NSLayoutConstraint, NSLayoutConstraintOrientation, NSLayoutRelation, NSLineBreakMode,
     NSScrollView, NSStackView, NSTableView, NSTextField, NSUserInterfaceLayoutDirection,
     NSUserInterfaceLayoutOrientation, NSView, NSWritingDirection,
@@ -15,55 +15,21 @@ use objc2_app_kit::{
 use objc2_foundation::{NSObjectProtocol, NSSize};
 
 use crate::model::words::Tone;
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::scale;
 use ide_ui_common::style;
 use ide_ui_common::ui_size::{self, Aspect};
-use ide_ui_common::util::{ns, set_action, symbol};
+use ide_ui_common::util::{flipped, ns, symbol};
 
-define_class!(
-    // SAFETY: NSView has no subclassing requirements and `TopDown` does not implement Drop.
-    /// A view whose origin is at its top, so a stack in a scroll view starts at the top.
-    #[unsafe(super(NSView))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "IDEFactoryTopDown"]
-    pub(crate) struct TopDown;
-
-    unsafe impl NSObjectProtocol for TopDown {}
-
-    impl TopDown {
-        #[unsafe(method(isFlipped))]
-        fn is_flipped(&self) -> bool {
-            true
-        }
-    }
-);
-
-impl TopDown {
-    fn new(mtm: MainThreadMarker) -> Retained<TopDown> {
-        // SAFETY: NSView's initializer, called once on the newly allocated object.
-        unsafe { msg_send![TopDown::alloc(mtm), init] }
-    }
-}
-
-/// A vertical stack of `spacing` that lines its views up at the leading edge.
+/// An empty column of `spacing` that keeps itself and all it is ever given at the interface size.
 pub(crate) fn column(mtm: MainThreadMarker, spacing: f64) -> Retained<NSStackView> {
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    stack.setAlignment(NSLayoutAttribute::Leading);
-    stack.setSpacing(spacing);
-    scale::follow(&stack);
-    stack
+    following(build::column(mtm, spacing, &[]))
 }
 
-/// A horizontal stack of `spacing`, centred on its views' middle.
+/// An empty row of `spacing` that keeps itself and all it is ever given at the interface size.
 pub(crate) fn row(mtm: MainThreadMarker, spacing: f64) -> Retained<NSStackView> {
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    stack.setAlignment(NSLayoutAttribute::CenterY);
-    stack.setSpacing(spacing);
-    scale::follow(&stack);
-    stack
+    following(build::row(mtm, spacing, &[]))
 }
 
 /// `constraint` with its length, drawn for the default interface size, at the user's.
@@ -141,7 +107,7 @@ pub(crate) fn scrolling(mtm: MainThreadMarker, content: &NSView) -> Retained<NSS
     scroll.setHasVerticalScroller(true);
     scroll.setAutohidesScrollers(true);
     scroll.setDrawsBackground(false);
-    let page = TopDown::new(mtm);
+    let page = flipped(mtm);
     page.addSubview(content);
     content.setTranslatesAutoresizingMaskIntoConstraints(false);
     page.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -231,7 +197,7 @@ const MIN_WRAP: f64 = 120.0;
 
 /// A label of `text` that wraps at `width`, which the user can select and copy.
 pub(crate) fn text(mtm: MainThreadMarker, text: &str, width: f64) -> Retained<NSTextField> {
-    let field = NSTextField::wrappingLabelWithString(&ns(text), mtm);
+    let field = build::wrapping(mtm, text);
     field.setSelectable(true);
     field.setPreferredMaxLayoutWidth(width);
     following(field)
@@ -245,7 +211,7 @@ pub(crate) fn note(mtm: MainThreadMarker, words: &str, width: f64) -> Retained<N
     field
 }
 
-/// Code or a log, monospaced and left to right even where the layout runs right to left (E3).
+/// Code or a log, monospaced and left to right even where the layout runs right to left.
 pub(crate) fn code(mtm: MainThreadMarker, words: &str, width: f64) -> Retained<NSTextField> {
     let field = text(mtm, words, width);
     ui_size::set_font(&field, &style::mono(style::CODE));
@@ -255,7 +221,6 @@ pub(crate) fn code(mtm: MainThreadMarker, words: &str, width: f64) -> Retained<N
     field
 }
 
-/// A section's heading in a tab.
 pub(crate) fn heading(mtm: MainThreadMarker, words: &str) -> Retained<NSTextField> {
     let field = label(mtm, words);
     ui_size::set_font(&field, &style::bold(style::HEADING));
@@ -276,14 +241,6 @@ pub(crate) fn subheading(mtm: MainThreadMarker, words: &str) -> Retained<NSTextF
     field
 }
 
-/// A thin line between two sections of a tab.
-pub(crate) fn rule(mtm: MainThreadMarker) -> Retained<NSBox> {
-    let line = NSBox::new(mtm);
-    line.setBoxType(NSBoxType::Separator);
-    line
-}
-
-/// A tab's title.
 pub(crate) fn title(mtm: MainThreadMarker, words: &str) -> Retained<NSTextField> {
     let field = label(mtm, words);
     ui_size::set_font(&field, &style::bold(style::PAGE_HEADING));
@@ -298,14 +255,12 @@ pub(crate) fn button(
     action: Sel,
     tag: isize,
 ) -> Retained<NSButton> {
-    // SAFETY: A nil target sends nothing until `set_action` sets the target that answers the action.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-    set_action(&button, target, action);
+    let button = build::button(mtm, title, target, action);
     button.setTag(tag);
     following(button)
 }
 
-/// The symbol of `tone`, red for a wait and named by its word for VoiceOver (E101).
+/// The symbol of `tone`, red for a wait and named by its word for VoiceOver.
 pub(crate) fn tone_image(mtm: MainThreadMarker, tone: Tone) -> Retained<NSImageView> {
     let image = NSImageView::new(mtm);
     set_tone(&image, tone);
@@ -329,8 +284,8 @@ pub(crate) fn tone_color(tone: Tone) -> Retained<NSColor> {
     }
 }
 
-/// The small red dot of an order in the panel's list that waits for the user (E71), at the interface size, which
-/// VoiceOver skips as the row says "wartet".
+/// The small red dot of an order in the panel's list that waits for the user, at the interface size, which VoiceOver
+/// skips as the row says "wartet".
 pub(crate) fn dot(mtm: MainThreadMarker) -> Retained<NSImageView> {
     let image = NSImageView::new(mtm);
     image.setImage(symbol("circle.fill", "").as_deref());
@@ -343,13 +298,6 @@ pub(crate) fn dot(mtm: MainThreadMarker) -> Retained<NSImageView> {
 /// Whether `view` shows: in the tab in front of its window and not hidden.
 pub(crate) fn on_screen(view: &NSView) -> bool {
     !view.isHiddenOrHasHiddenAncestor() && view.window().is_some_and(|w| ide_ui_common::panel::in_front(&w))
-}
-
-pub(crate) fn clear(stack: &NSStackView) {
-    for view in stack.arrangedSubviews().iter() {
-        stack.removeArrangedSubview(&view);
-        view.removeFromSuperview();
-    }
 }
 
 /// Draws `button` as the view's main action or as an ordinary one: tinted glass from macOS 26 on, which ignores a
@@ -390,8 +338,8 @@ pub(crate) fn disclosure(
     line
 }
 
-/// The section "Entwürfe" of the panel and the Software Factory tab (E219): a button per draft that sends `action`
-/// to `target` with the draft's id as its identifier; hidden while there is none.
+/// The section "Entwürfe" of the panel and the Software Factory tab: a button per draft that sends `action` to `target`
+/// with the draft's id as its identifier; hidden while there is none.
 pub(crate) fn drafts(mtm: MainThreadMarker) -> Retained<NSStackView> {
     let stack = column(mtm, style::space::XS);
     stack.setHidden(true);
@@ -401,7 +349,7 @@ pub(crate) fn drafts(mtm: MainThreadMarker) -> Retained<NSStackView> {
 /// Shows `drafts` in a section [`drafts`] made, each a button that sends `action` to `target`.
 pub(crate) fn show_drafts(stack: &NSStackView, drafts: &[crate::model::draft::Draft], target: &AnyObject, action: Sel) {
     let mtm = stack.mtm();
-    clear(stack);
+    build::clear(stack);
     stack.setHidden(drafts.is_empty());
     if drafts.is_empty() {
         return;
@@ -425,13 +373,12 @@ pub(crate) fn draft_of(sender: Option<&AnyObject>) -> Option<String> {
 
 /// A box of `views` under `title` across the whole width, for what waits for the user.
 pub(crate) fn card(mtm: MainThreadMarker, body: &NSStackView, title: &str, views: &[&NSView]) {
-    let card = titled_box(mtm);
-    card.setTitle(&ns(title));
     let column = column(mtm, style::space::S);
     for view in views {
         column.addArrangedSubview(view);
     }
-    card.setContentView(Some(&column));
+    let card = titled_box(mtm, &column);
+    card.setTitle(&ns(title));
     body.addArrangedSubview(&card);
     card.widthAnchor()
         .constraintEqualToAnchor(&body.widthAnchor())
@@ -439,9 +386,12 @@ pub(crate) fn card(mtm: MainThreadMarker, body: &NSStackView, title: &str, views
     scale::set_room_after(body, style::space::SECTION, &card);
 }
 
-/// An empty box whose title follows the interface size.
-pub(crate) fn titled_box(mtm: MainThreadMarker) -> Retained<NSBox> {
+/// A box around `content` whose title follows the interface size.
+pub(crate) fn titled_box(mtm: MainThreadMarker, content: &NSStackView) -> Retained<NSBox> {
     let card = NSBox::new(mtm);
+    // A box sizes its content view by autoresizing.
+    content.setTranslatesAutoresizingMaskIntoConstraints(true);
+    card.setContentView(Some(content));
     let font = card.titleFont();
     ui_size::keep(&*card, Aspect::Font, move |card| {
         card.setTitleFont(&ui_size::font_like(&font))
@@ -449,7 +399,6 @@ pub(crate) fn titled_box(mtm: MainThreadMarker) -> Retained<NSBox> {
     card
 }
 
-/// The state of a radio button.
 pub(crate) fn state(on: bool) -> isize {
     if on {
         NSControlStateValueOn

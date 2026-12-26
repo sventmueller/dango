@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "अनपेक्षित जवाब : {}";
 "{} wurde nicht gefunden." = "{} नहीं मिला।";
 "Der Agent arbeitet noch." = "एजेंट अभी काम कर रहा है।";
+"Claude Code hat keinen Grund genannt." = "Claude Code ने कोई कारण नहीं बताया।";

@@ -25,9 +25,7 @@ const PATIENCE: Duration = Duration::from_secs(120);
 fn project(name: &str, files: &[(&str, &str)]) -> ide_core::testing::Scratch {
     let dir = ide_core::testing::scratch(&format!("lsp-real-{name}"));
     for (file, text) in files {
-        let path = dir.join(file);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
+        ide_core::testing::write(dir.join(file), text);
     }
     dir
 }
@@ -36,7 +34,6 @@ fn shell_env(supervisor: &Supervisor, dir: &Path) -> Vec<(String, String)> {
     capture(supervisor, &user_shell(), dir, Duration::from_secs(30)).expect("the login shell's environment")
 }
 
-/// The diagnostics the server publishes, by document.
 type Published = Arc<Mutex<Vec<(Uri, Vec<Diagnostic>)>>>;
 
 fn start(registry: &Registry, supervisor: &Supervisor, language: Language, root: &Path) -> (Server, Published) {

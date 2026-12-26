@@ -9,8 +9,10 @@ mod app_build;
 mod baseline;
 mod bundle;
 mod cask;
+mod ceilings;
 mod ci;
 mod claude_latest;
+mod committed;
 mod companion;
 mod compare;
 mod compat;
@@ -213,11 +215,12 @@ fn task(args: &[String]) -> Result<(), String> {
     }
 }
 
-/// The checks of the sources, and what two of them print instead when asked.
+/// The checks of the sources, and what two of them do instead when asked.
 fn source_check(task: &str, rest: &[String]) -> Result<(), String> {
     match task {
         "structure" if rest == ["--cycles"] => return cycles::print(),
-        "rules" if rest == ["--swallowed"] => return rules::print_swallowed(),
+        "rules" if rest == ["--places"] => return rules::print_places(),
+        "rules" if rest == ["--lower"] => return rules::lower(),
         _ => drop(flags(rest, [])?),
     }
     match task {

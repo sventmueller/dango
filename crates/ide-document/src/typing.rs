@@ -19,7 +19,6 @@ pub enum Step {
     Type {
         /// What goes in.
         text: String,
-        /// What is selected after it.
         select: Option<Range<usize>>,
     },
     /// `range` becomes `text` as typed, with the caret after it.
@@ -180,7 +179,6 @@ impl Blocks {
         }
     }
 
-    /// Whether `line` opens a block by one of its words.
     fn opens(&self, line: &str) -> bool {
         let line = line.trim();
         if line.is_empty() || (!self.comment.is_empty() && line.starts_with(self.comment)) {
@@ -272,7 +270,6 @@ pub struct Outdent {
     pub range: Range<usize>,
     /// What goes in.
     pub text: String,
-    /// What is selected after it.
     pub select: Range<usize>,
 }
 

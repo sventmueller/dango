@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "Le fichier n’existe pas encore.";
 "Die Eingabe des Modells war kein gültiges JSON." = "L’entrée du modèle n’était pas du JSON valide.";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "La longueur maximale de la réponse a tronqué l’entrée ; rien n’a été exécuté.";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Le message n’a pas été envoyé et se trouve de nouveau dans le champ de saisie.";
 "Die Regel ist leer." = "La règle est vide.";
 "Die Seite ließ sich nicht abrufen ({})." = "Impossible de récupérer la page ({}).";
 "Die Seite ließ sich nicht abrufen: {}" = "Impossible de récupérer la page : {}";

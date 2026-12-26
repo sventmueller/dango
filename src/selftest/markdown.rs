@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use objc2::MainThreadMarker;
+use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSApplication, NSPasteboard, NSPasteboardTypeHTML, NSPasteboardTypeString};
 use objc2_foundation::{NSData, NSRange};
 use splat_i18n::{t, tf};
@@ -16,6 +16,7 @@ use super::helpers::{self, editor, text_of, utf16_len, wait_until, window_of};
 use super::{check, finish, give_up, give_up_saying, snapshot};
 use crate::editor::EditorTextView;
 use crate::util::{constant, ns};
+use crate::window::app;
 use ide_ui_editor::probe::markdown::{Command, Kind, Outcome, Source, export_to, paste_from, source_of};
 use ide_ui_export::probe as export_seen;
 
@@ -175,8 +176,8 @@ fn menus(root: &Path) {
     let installed = objc2_app_kit::NSWorkspace::sharedWorkspace()
         .URLForApplicationWithBundleIdentifier(&ns("local.splat"))
         .is_some();
-    let offered = crate::markdown::open_in_splat_item(mtm, &root.join("notiz.md")).is_some();
-    let not_for_code = crate::markdown::open_in_splat_item(mtm, &root.join("main.rs")).is_none();
+    let offered = crate::markdown::open_in_splat_item(&helpers::editors(), mtm, &root.join("notiz.md")).is_some();
+    let not_for_code = crate::markdown::open_in_splat_item(&helpers::editors(), mtm, &root.join("main.rs")).is_none();
     check(
         "In Splat öffnen is offered for Markdown files exactly when Splat is installed",
         offered == installed && not_for_code,
@@ -198,9 +199,17 @@ fn exports(root: PathBuf) {
     ] {
         let Some(source) = source_of(&view) else { continue };
         let done = Rc::clone(&exports);
-        export_to(source, kind, out.join(name), None, move |outcome| {
-            done.all.borrow_mut().push((kind, outcome));
-        });
+        export_to(
+            &helpers::exports(),
+            view.mtm(),
+            source,
+            kind,
+            out.join(name),
+            None,
+            move |outcome| {
+                done.all.borrow_mut().push((kind, outcome));
+            },
+        );
     }
     // Saved, so quitting asks nothing.
     ide_ui_editor::probe::save_view(&view);
@@ -219,7 +228,6 @@ fn exports(root: PathBuf) {
 struct Exports {
     /// Each of the three exports of the document.
     all: RefCell<Vec<(Kind, Outcome)>>,
-    /// The last single export.
     last: RefCell<Option<Outcome>>,
     /// Turns of the main thread while an export ran.
     ticks: Cell<usize>,
@@ -275,7 +283,7 @@ fn long_source(root: &Path) -> Source {
 
 /// Counts turns of the main thread while the export `number` runs.
 fn tick(number: u64, exports: Rc<Exports>) {
-    if export_seen::running(number) {
+    if export_seen::running(&helpers::exports(), number) {
         exports.ticks.set(exports.ticks.get() + 1);
         // A sampling rhythm, not a wait: each timer that fires in time is a turn the main thread took meanwhile.
         helpers::after(TICK, move || tick(number, exports));
@@ -289,15 +297,20 @@ fn has_sheet(root: &Path) -> bool {
 }
 
 fn long_export(root: PathBuf, out: PathBuf, exports: Rc<Exports>) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return helpers::gone();
+    };
     let window = window_of(&root).and_then(|c| c.window());
     let number = export_to(
+        &helpers::exports(),
+        mtm,
         long_source(&root),
         Kind::Pdf,
         out.join("lang.pdf"),
         window.as_deref(),
         exports.next(),
     );
-    let returned_at_once = export_seen::running(number) && has_sheet(&root);
+    let returned_at_once = export_seen::running(&helpers::exports(), number) && has_sheet(&root);
     tick(number, Rc::clone(&exports));
     let done = Rc::clone(&exports);
     wait_until(
@@ -328,9 +341,14 @@ fn long_export(root: PathBuf, out: PathBuf, exports: Rc<Exports>) {
 }
 
 fn cancelling(root: PathBuf, out: PathBuf, exports: Rc<Exports>) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return helpers::gone();
+    };
     let window = window_of(&root).and_then(|c| c.window());
     let target = out.join("lang.docx");
     let number = export_to(
+        &helpers::exports(),
+        mtm,
         long_source(&root),
         Kind::Word,
         target.clone(),
@@ -338,15 +356,15 @@ fn cancelling(root: PathBuf, out: PathBuf, exports: Rc<Exports>) {
         exports.next(),
     );
     let had_sheet = has_sheet(&root);
-    export_seen::press_sheet_button(number);
+    export_seen::press_sheet_button(&helpers::exports(), number);
     let done = Rc::clone(&exports);
-    let ended = move || done.finished().is_some() && !export_seen::running(number);
+    let ended = move || done.finished().is_some() && !export_seen::running(&helpers::exports(), number);
     wait_until(ended, move |_| {
         check(
             "Abbrechen in the sheet stops an export, which writes no file",
             had_sheet
                 && exports.finished() == Some(Outcome::Cancelled)
-                && !export_seen::running(number)
+                && !export_seen::running(&helpers::exports(), number)
                 && !has_sheet(&root)
                 && !target.exists(),
             format!("{:?}, file {}", exports.finished(), target.exists()),
@@ -364,18 +382,26 @@ fn failing(root: PathBuf, out: PathBuf, exports: Rc<Exports>) {
     };
     let window = window_of(&root).and_then(|c| c.window());
     let target = out.join("fehlt").join("notiz.html");
-    let number = export_to(source, Kind::Html, target, window.as_deref(), exports.next());
+    let number = export_to(
+        &helpers::exports(),
+        view.mtm(),
+        source,
+        Kind::Html,
+        target,
+        window.as_deref(),
+        exports.next(),
+    );
     let done = Rc::clone(&exports);
     wait_until(
         move || done.finished().is_some(),
         move |ok| {
-            let said = export_seen::sheet_text(number).unwrap_or_default();
+            let said = export_seen::sheet_text(&helpers::exports(), number).unwrap_or_default();
             let reason = match exports.finished() {
                 Some(Outcome::Failed(reason)) => reason,
                 _ => String::new(),
             };
             let shown = has_sheet(&root);
-            export_seen::press_sheet_button(number);
+            export_seen::press_sheet_button(&helpers::exports(), number);
             check(
                 "a failed export says why in its sheet, which OK closes",
                 ok && !reason.is_empty() && said == reason && shown && !has_sheet(&root),
@@ -390,12 +416,15 @@ fn followed(root: PathBuf) {
     let note = root.join("notiz.md");
     let shown = note.clone();
     wait_until(
-        move || ide_ui_preview::probe::text(&shown).is_some_and(|(text, _)| text.contains("fett und kursiv")),
+        move || {
+            ide_ui_preview::probe::text(app().previews(), &shown)
+                .is_some_and(|(text, _)| text.contains("fett und kursiv"))
+        },
         move |ok| {
             check(
                 "the preview follows the format commands and the paste",
                 ok,
-                ide_ui_preview::probe::text(&note)
+                ide_ui_preview::probe::text(app().previews(), &note)
                     .map(|(text, _)| text)
                     .unwrap_or_default(),
             );

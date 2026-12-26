@@ -174,7 +174,6 @@ impl Routes {
         !self.settled && !self.known.iter().any(|route| route.prefix == prefix)
     }
 
-    /// Notes that `server` answers under `prefix`.
     pub(super) fn answered(&mut self, prefix: String, server: &Server) {
         let at = self.tick();
         self.known
@@ -187,7 +186,6 @@ impl Routes {
         });
     }
 
-    /// The server that answered last under `prefix`.
     pub(super) fn known_as(&self, prefix: &str) -> impl Iterator<Item = &Server> {
         let prefix = prefix.to_owned();
         (self.known.iter())
@@ -240,7 +238,6 @@ impl Routes {
         addresses
     }
 
-    /// Notes that `server` answered at `address`.
     pub(super) fn reached(&mut self, server: &Server, address: &str) {
         let fingerprint = server.credentials.fingerprint;
         self.reached.retain(|(known, _)| *known != fingerprint);

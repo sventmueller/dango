@@ -7,9 +7,9 @@ use ide_core::settings::Settings;
 use ide_ui_editor::keys;
 use objc2::rc::Retained;
 
-use super::helpers::{self, wait_until};
+use super::helpers::{self, editor_in, wait_until};
 use super::{check, finish, give_up, give_up_saying, snapshot};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
 use ide_ui_editor::probe::BracketSeen;
 
 const SCENARIO: &str = "bracket-colors";
@@ -25,7 +25,7 @@ fn root() -> PathBuf {
 }
 
 fn editor_view() -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*helpers::window_of(&root())?, &root().join(FILE))
+    editor_in(&*helpers::window_of(&root())?, &root().join(FILE))
 }
 
 fn brackets(line: usize) -> Vec<BracketSeen> {

@@ -15,9 +15,11 @@ use objc2_foundation::{NSObjectProtocol, NSPoint, NSRange};
 pub(crate) use file::Saved;
 pub(crate) use ivars::Making;
 use ivars::ViewIvars;
-pub(crate) use parts::{Follower, Parts};
-pub use state::{State, Then, find_editor_in};
-pub(crate) use state::{editors_in, keep_if_preview, keep_preview_of, tab_editor, take_preview};
+pub(crate) use parts::{Extra, Follower, LineDots, Parts};
+#[cfg(test)]
+pub(crate) use state::EditorState;
+pub use state::{Kept, Neighbours, State, Then, editor_of_tab, find_editor};
+pub(crate) use state::{Way, editors_in};
 
 define_class!(
     // SAFETY: NSTextView has no subclassing requirements and `EditorTextView` does not implement Drop.

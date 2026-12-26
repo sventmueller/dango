@@ -1,18 +1,12 @@
 //! The app as the browser sees it beside the workspaces its tabs belong to, which it reaches through
-//! `ide_ui_common::workspace_host`: the state of every tab, download and accepted certificate, which the app holds, and
-//! the settings and limits the tabs follow.
-
-use std::rc::Rc;
+//! `ide_ui_common::workspace_host`: the settings and limits the tabs follow.
 
 use ide_browser::SearchEngine;
 
 use crate::rules::{Keys, Limits};
-use crate::view::State;
 
 /// What the browser asks of the app beside its workspaces.
 pub trait Host {
-    /// The browser's state in the running app.
-    fn state(&self) -> Rc<State>;
     /// The engine that gets words typed into the address field.
     fn search_engine(&self) -> SearchEngine;
     /// The shortcuts a tab answers while it shows; Safari's by default.
@@ -39,10 +33,6 @@ ide_ui_common::host_slot! {
     pub(super) fn host() expects "the app installs its host before the first browser tab";
 }
 
-pub(super) fn state() -> Rc<State> {
-    host().state()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -52,10 +42,6 @@ mod tests {
     struct Plain;
 
     impl Host for Plain {
-        fn state(&self) -> Rc<State> {
-            Rc::new(State::default())
-        }
-
         fn search_engine(&self) -> SearchEngine {
             SearchEngine::Google
         }
@@ -88,10 +74,5 @@ mod tests {
         assert_eq!(host.leading_inset(), 0.0);
         assert!(!host.is_selftest());
         assert_eq!(host.search_engine(), SearchEngine::Google);
-        assert_eq!(
-            Rc::strong_count(&state()),
-            1,
-            "the state is the host's, which keeps no other hold on it"
-        );
     }
 }

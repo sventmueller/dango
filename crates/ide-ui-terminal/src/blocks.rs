@@ -20,15 +20,15 @@ use splat_i18n::tf;
 pub(crate) use self::clicks::{click_folded_hint, click_offer, offer_shown};
 use crate::held::blocks::overlay::Look;
 use crate::held::blocks::{Blocks, model};
-use crate::view::TerminalView;
+use crate::view::{TerminalView, ViewHandle};
 use ide_ui_common::util::{main_after, ns};
 
 /// The overlay follows the screen at most this often while output streams, as each look takes the session's lock.
 const GAP: Duration = Duration::from_millis(40);
 
 /// Tells in the terminal `view`, where it is still open, that the output of a command was not saved.
-fn not_saved(view: u64, error: &std::io::Error) {
-    if let Some(view) = crate::find(view) {
+fn not_saved(view: &ViewHandle, error: &std::io::Error) {
+    if let Some(view) = view.get() {
         view.notify(&tf(
             "Die Ausgabe ließ sich nicht sichern: {}",
             &[&ide_core::explain::Explain::explain(error)],
@@ -45,9 +45,9 @@ impl Blocks {
         match self.last.get().map(|last| last.elapsed()) {
             Some(since) if since < GAP => {
                 self.pending.set(true);
-                let id = view.id();
+                let handle = view.handle();
                 main_after(GAP - since, move || {
-                    if let Some(view) = crate::find(id) {
+                    if let Some(view) = handle.get() {
                         let blocks = &view.ivars().blocks;
                         blocks.pending.set(false);
                         blocks.update(&view);
@@ -75,7 +75,7 @@ impl Blocks {
             Some(overlay) => overlay,
             None if shown.blocks.is_empty() && shown.bookmarks.is_empty() => return,
             None => {
-                let overlay = clicks::overlay(view.mtm(), view.id(), view.bounds());
+                let overlay = clicks::overlay(view.mtm(), view.handle(), view.bounds());
                 view.addSubview(&overlay);
                 *self.overlay.borrow_mut() = Some(Weak::from(&*overlay));
                 overlay
@@ -111,8 +111,7 @@ impl Blocks {
         .filter(|(output, _)| !output.is_empty())
     }
 
-    /// A plain click at `point`: moves the shell's cursor there while it waits at a prompt for input (F83); whether
-    /// it did.
+    /// A plain click at `point`: moves the shell's cursor there while it waits at a prompt for input; whether it did.
     pub(crate) fn click_in_prompt(view: &TerminalView, point: Point) -> bool {
         view.with_session(|session| {
             let modes = session.input_modes();
@@ -125,7 +124,7 @@ impl Blocks {
 }
 
 impl TerminalView {
-    /// Selects block `id`, else the current one, from its prompt to the end of its output (F78); whether there was one.
+    /// Selects block `id`, else the current one, from its prompt to the end of its output; whether there was one.
     pub fn select_block(&self, id: Option<u64>) -> bool {
         let selected = Blocks::block_or_current(self, id)
             .and_then(|id| self.with_session(|session| session.select_block(id)))
@@ -139,7 +138,7 @@ impl TerminalView {
         selected
     }
 
-    /// Copies the output of block `id`, else of the current one (F81); whether there was any.
+    /// Copies the output of block `id`, else of the current one; whether there was any.
     pub fn copy_block_output(&self, id: Option<u64>) -> bool {
         match Blocks::output_of(self, id) {
             Some((output, _)) => {
@@ -153,8 +152,8 @@ impl TerminalView {
         }
     }
 
-    /// Asks where to save the output of block `id`, else of the current one, and writes it there (F81); whether
-    /// there was any.
+    /// Asks where to save the output of block `id`, else of the current one, and writes it there; whether there was
+    /// any.
     pub fn save_block_output(&self, id: Option<u64>) -> bool {
         let (Some((output, command)), Some(window)) = (Blocks::output_of(self, id), self.window()) else {
             NSBeep();
@@ -163,7 +162,7 @@ impl TerminalView {
         let panel = NSSavePanel::savePanel(self.mtm());
         panel.setNameFieldStringValue(&ns(&model::file_name(command.as_deref())));
         let chosen = panel.clone();
-        let view = self.id();
+        let view = self.handle();
         let handler = RcBlock::new(move |response| {
             ide_ui_common::util::guarded((), || {
                 if response != NSModalResponseOK {
@@ -173,17 +172,18 @@ impl TerminalView {
                     return;
                 };
                 let (path, text) = (std::path::PathBuf::from(path.to_string()), output.clone());
+                let asked = view.clone();
                 let queued = ide_core::lane::DISK.ask(
                     move || ide_core::atomic_write::write_chosen(&path, text.as_bytes()),
                     move |written| {
                         let written = written.unwrap_or_else(|| Err(std::io::Error::other("the writer panicked")));
                         if let Err(error) = written {
-                            ide_ui_common::util::main_soon(move || not_saved(view, &error));
+                            ide_ui_common::util::main_soon(move || not_saved(&asked, &error));
                         }
                     },
                 );
                 if queued.is_err() {
-                    not_saved(view, &std::io::ErrorKind::ResourceBusy.into());
+                    not_saved(&view, &std::io::ErrorKind::ResourceBusy.into());
                 }
             });
         });
@@ -191,7 +191,7 @@ impl TerminalView {
         true
     }
 
-    /// Collapses the output of block `id`, else of the current one, or shows it again (F78); whether it is collapsed.
+    /// Collapses the output of block `id`, else of the current one, or shows it again; whether it is collapsed.
     pub fn toggle_block(&self, id: Option<u64>) -> bool {
         let shown = crate::host::settings_host().config().terminal.blocks;
         let Some(id) = Blocks::block_or_current(self, id).filter(|_| shown) else {
@@ -205,7 +205,7 @@ impl TerminalView {
     }
 
     /// Sets a bookmark on the selection's first line, the top line of a view scrolled back or the cursor's line, or
-    /// removes the one there (F87); whether there is one now.
+    /// removes the one there; whether there is one now.
     pub fn toggle_bookmark(&self) -> bool {
         let set = self.with_session(ide_terminal::Session::toggle_bookmark);
         match set {
@@ -221,7 +221,7 @@ impl TerminalView {
         }
     }
 
-    /// Scrolls to the bookmark `step` bookmarks away (F87); whether the view moved.
+    /// Scrolls to the bookmark `step` bookmarks away; whether the view moved.
     pub fn jump_to_bookmark(&self, step: isize) -> bool {
         let moved = self
             .with_session(|session| session.jump_to_bookmark(step))

@@ -146,7 +146,6 @@ impl Highlighter {
         });
     }
 
-    /// The bytes that are visible now.
     pub fn visible(&self, document: DocumentNumber, visible: Range<usize>) {
         self.queue(|queue| {
             if let Some(document) = queue.documents.get_mut(&document.0) {

@@ -60,7 +60,6 @@ type Heard = Arc<Mutex<Vec<(String, Option<u64>)>>>;
 pub(crate) struct Script {
     pub(crate) client: Client,
     pub(crate) endpoint: Endpoint,
-    /// The folder of the workspace.
     pub(crate) folder: PathBuf,
     lacks: Lacks,
     /// Whether the server may know less than this client.
@@ -431,5 +430,4 @@ impl Script {
     }
 }
 
-/// What the script calls the workspace.
 const NAME: &str = "Renamed";

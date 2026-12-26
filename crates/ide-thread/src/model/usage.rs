@@ -15,9 +15,7 @@ pub struct Usage {
     pub input_tokens: u64,
     /// Output tokens so far.
     pub output_tokens: u64,
-    /// Input tokens read from the prompt cache.
     pub cache_read_tokens: u64,
-    /// Input tokens written to the prompt cache.
     pub(crate) cache_write_tokens: u64,
     /// The agent's estimate of what the thread has cost, in US dollars.
     pub cost_usd: Option<f64>,
@@ -34,12 +32,12 @@ pub struct Usage {
     pub turns: Vec<TurnUsage>,
     /// The session's totals by model, the most expensive first.
     pub models: Vec<ModelCost>,
-    /// What fills the context window, as the agent last broke it down; experimental with Claude (E21), so the UI
-    /// hides what is `None`.
+    /// What fills the context window, as the agent last broke it down; experimental with Claude, so the UI hides what
+    /// is `None`.
     #[serde(default, deserialize_with = "readable_value")]
     pub breakdown: Option<ContextBreakdown>,
     /// Whether the agent runs on a subscription rather than an API key: its use counts against the plan's limits,
-    /// and the cost it reports is what the tokens would cost through the API, not what the user pays (E57).
+    /// and the cost it reports is what the tokens would cost through the API, not what the user pays.
     pub subscription: bool,
 }
 
@@ -48,7 +46,7 @@ impl Usage {
         self.turns.last()
     }
 
-    /// What the thread costs the user so far: nothing to show on a subscription (E57).
+    /// What the thread costs the user so far: nothing to show on a subscription.
     pub fn billed_cost(&self) -> Option<f64> {
         self.cost_usd.filter(|_| !self.subscription)
     }
@@ -80,7 +78,6 @@ pub struct TokenReport {
     pub thought: Option<u64>,
 }
 
-/// What one finished turn took.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TurnUsage {
     /// The entry of the user's message that started it.
@@ -94,14 +91,11 @@ pub struct TurnUsage {
     pub duration: Option<Duration>,
 }
 
-/// Token counts of a turn or a model.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tokens {
     pub input: u64,
     pub output: u64,
-    /// Input tokens read from the prompt cache.
     pub cache_read: u64,
-    /// Input tokens written to the prompt cache.
     pub cache_write: u64,
 }
 
@@ -111,11 +105,9 @@ impl Tokens {
     }
 }
 
-/// One model's share of a session.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ModelCost {
     pub model: String,
-    /// What it cost, in US dollars.
     pub cost_usd: f64,
     pub tokens: Tokens,
     pub context_window: Option<u64>,
@@ -130,7 +122,6 @@ pub struct ContextBreakdown {
     pub size: u64,
     /// The use at which the conversation is compacted by itself, when that is on.
     pub auto_compact_at: Option<u64>,
-    /// The model the window belongs to.
     pub model: String,
     /// Whether every row was counted rather than estimated from the last response.
     pub exact: bool,
@@ -151,7 +142,6 @@ pub struct ContextRow {
     pub kind: ContextKind,
 }
 
-/// What a row of the context breakdown is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ContextKind {
@@ -179,11 +169,9 @@ pub enum ContextGroup {
     /// A memory file such as `CLAUDE.md`.
     MemoryFile,
     McpTool,
-    /// A custom agent.
     Agent,
     Skill,
     SystemTool,
-    /// A kind of message in the conversation.
     Message,
 }
 

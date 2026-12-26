@@ -3,6 +3,7 @@
 //! (E418).
 
 use std::io;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use ide_cloud::Value;
@@ -36,14 +37,14 @@ pub(super) fn lost() -> Explained {
 
 /// Reads the images of prompt `command` from its record, then carries it out and deletes the record; a failed read
 /// leaves the command for the next look, one with an image missing for good is refused.
-pub(super) fn with_images(cx: &State, record: String, command: Command) {
+pub(super) fn with_images(cx: &Rc<State>, record: String, command: Command) {
     let Some(link) = cx.link() else {
         return;
     };
     let images = command.action.images().to_vec();
     let fields: Vec<String> = images.iter().map(|image| image.field.clone()).collect();
     let keys: Vec<&str> = fields.iter().map(String::as_str).collect();
-    let back = crate::back::Back;
+    let back = cx.back();
     let prefix = link.prefix.clone();
     let name = record.clone();
     link.cloud.fetch(&name, &keys, move |found| {
@@ -62,11 +63,11 @@ pub(super) fn with_images(cx: &State, record: String, command: Command) {
 }
 
 /// Carries out prompt `command` of record `record` with the images as `read`, or leaves it for the next look.
-fn took(cx: &State, prefix: &str, record: &str, command: &Command, read: Read) {
+fn took(cx: &Rc<State>, prefix: &str, record: &str, command: &Command, read: Read) {
     match read {
         Read::All(attachments) => {
             cx.commands.backoff.borrow_mut().forget(&command.id);
-            execute(cx, prefix, &command.action, attachments, Answer::new(&command.id));
+            execute(cx, prefix, &command.action, attachments, Answer::new(cx, &command.id));
             delete(cx, record);
         }
         Read::Again => {
@@ -76,7 +77,7 @@ fn took(cx: &State, prefix: &str, record: &str, command: &Command, read: Read) {
         }
         Read::Lost => {
             cx.commands.backoff.borrow_mut().forget(&command.id);
-            Answer::new(&command.id).done(Err(lost()));
+            Answer::new(cx, &command.id).done(Err(lost()));
             delete(cx, record);
         }
     }

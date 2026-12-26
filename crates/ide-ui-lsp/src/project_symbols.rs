@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Instant;
 
+use ide_core::diag;
 use ide_lsp::symbol_search::Planned;
 use ide_lsp::{Language, ProjectSymbol, Server, Status, uri};
 
@@ -36,11 +37,12 @@ const CONTENT_MODIFIED: i64 = -32801;
 /// equal matches; `answer` hears what was found each time a server answers, on the main thread, until the next search
 /// of the folder, and `follower` of the servers it starts.
 pub(crate) fn search(
+    state: &LspState,
     folder: &Path,
     query: &str,
     active: Option<&Path>,
     answer: impl Fn(SymbolAnswer) + 'static,
-    follower: Follower,
+    follower: &Follower,
 ) {
     if !serves(folder) {
         answer(SymbolAnswer {
@@ -51,13 +53,12 @@ pub(crate) fn search(
         return;
     }
     let now = Instant::now();
-    let state = crate::host::state();
     let survey = {
         let mut leases = state.server_leases.leases.borrow_mut();
         let fresh = leases.get(folder).is_some_and(|lease| now < lease.last + IDLE_STOP);
         let lease = leases.entry(folder.to_path_buf()).or_insert_with(|| Lease {
             plan: Plan::Surveying,
-            follower,
+            follower: follower.clone(),
             queue: VecDeque::new(),
             starting: vec![],
             slots: vec![],
@@ -81,7 +82,7 @@ pub(crate) fn search(
         lease.found.clear();
         lease.query = query.trim().to_string();
         lease.prefer = active
-            .and_then(|path| language_of(&state, path))
+            .and_then(|path| language_of(state, path))
             .map(|(language, _)| language);
         lease.answer = Some(Rc::new(answer));
         if fresh {
@@ -92,26 +93,27 @@ pub(crate) fn search(
         }
     };
     if survey {
-        start_survey(&state, folder);
+        start_survey(state, folder);
     }
-    renew(&state, folder, now);
-    pump(&state, folder);
-    ask(&state, folder);
+    renew(state, folder, now);
+    pump(state, folder);
+    ask(state, folder);
 }
 
 /// Surveys `folder` off the main thread and queues the servers it needs; in a remote workspace's copy only those that
-/// run there (E213).
+/// run there.
 fn start_survey(state: &LspState, folder: &Path) {
     let custom = custom_servers();
     let copy = crate::host::copy_of(folder).is_some();
     let folder = folder.to_path_buf();
     let failed = folder.clone();
+    let way = state.way();
     if let Err(why) = ide_ui_common::util::spawn("lsp-symbol-survey", move || {
         let mut plan = ide_lsp::symbol_search::survey(&folder, &custom);
         if copy {
             plan.retain(|planned| ide_lsp::runs_in_copy(&planned.language));
         }
-        main_soon(move || surveyed(&crate::host::state(), &folder, plan));
+        way.soon(move |state| surveyed(state, &folder, plan));
     }) {
         ide_ui_common::diag::report("surveying a folder for symbol search", why);
         surveyed(state, &failed, Vec::new());
@@ -169,7 +171,7 @@ fn renew(state: &LspState, folder: &Path, now: Instant) {
             let mut hold = slot.hold.get();
             hold.lease(now);
             slot.hold.set(hold);
-            end_later(folder, &slot);
+            end_later(state, folder, &slot);
         }
     }
 }
@@ -207,7 +209,7 @@ pub(super) fn pump(state: &LspState, folder: &Path) {
             let mut hold = slot.hold.get();
             hold.end_lease();
             slot.hold.set(hold);
-            end_later(folder, &slot);
+            end_later(state, folder, &slot);
         }
         !useless
     });
@@ -215,11 +217,11 @@ pub(super) fn pump(state: &LspState, folder: &Path) {
         && let Some((language, root)) = lease.queue.pop_front()
     {
         let workspace = workspace_or_new(state, folder);
-        let (slot, new) = slot_at(state, &workspace, &language, root, lease.follower);
+        let (slot, new) = slot_at(state, &workspace, &language, root, &lease.follower);
         let mut hold = slot.hold.get();
         hold.lease(lease.last);
         slot.hold.set(hold);
-        end_later(folder, &slot);
+        end_later(state, folder, &slot);
         if !lease.slots.contains(&slot.id) {
             lease.slots.push(slot.id);
         }
@@ -319,9 +321,9 @@ fn ask_after(state: &LspState, folder: &Path, opened: Option<Opened>) {
     }
     let mut tickets = vec![];
     for server in servers {
-        let (folder, asking) = (folder.to_path_buf(), server.clone());
+        let (way, folder, asking) = (state.way(), folder.to_path_buf(), server.clone());
         let asked = server.project_symbols(&query, move |answer| {
-            main_soon(move || arrived(&folder, generation, &asking, answer));
+            way.soon(move |state| arrived(state, &folder, generation, &asking, answer));
         });
         if let Ok(ticket) = asked {
             tickets.push(ticket);
@@ -349,21 +351,23 @@ fn planned_seeds(plan: &Plan, language: &Language, root: &Path) -> Seeds {
 fn seed(state: &LspState, folder: &Path, slot: u64, server: Server, seeds: Seeds) {
     let folder = folder.to_path_buf();
     let failed = (folder.clone(), server.clone());
+    let way = state.way();
     if let Err(why) = ide_ui_common::util::spawn("lsp-symbol-seed", move || {
         let read: Vec<(PathBuf, String, String)> = seeds
             .into_iter()
             .filter_map(|(path, language_id)| {
-                let text = std::fs::read_to_string(&path).ok()?;
+                let read = std::fs::read_to_string(&path);
+                let text = diag::unless_missing("reading a file for the symbol search", &path, read)?;
                 Some((path, language_id, text))
             })
             .collect();
-        main_soon(move || {
+        way.soon(move |state| {
             let paths = read
                 .into_iter()
                 .filter(|(path, language_id, text)| server.open_borrowed(&uri::from_path(path), language_id, text))
                 .map(|(path, ..)| path)
                 .collect();
-            ask_after(&crate::host::state(), &folder, Some(Opened { slot, server, paths }));
+            ask_after(state, &folder, Some(Opened { slot, server, paths }));
         });
     }) {
         ide_ui_common::diag::report("reading files for the symbol search", why);
@@ -387,8 +391,13 @@ fn close_opened(opened: Opened) {
 }
 
 /// The answer of `server` to the query of generation `generation` of the search of `folder` joins what it found.
-fn arrived(folder: &Path, generation: u64, server: &Server, answer: Result<Vec<ProjectSymbol>, ide_lsp::Error>) {
-    let state = crate::host::state();
+fn arrived(
+    state: &LspState,
+    folder: &Path,
+    generation: u64,
+    server: &Server,
+    answer: Result<Vec<ProjectSymbol>, ide_lsp::Error>,
+) {
     let current = 'current: {
         let mut leases = state.server_leases.leases.borrow_mut();
         let Some(lease) = leases.get_mut(folder).filter(|l| l.generation == generation) else {
@@ -412,7 +421,7 @@ fn arrived(folder: &Path, generation: u64, server: &Server, answer: Result<Vec<P
         true
     };
     if current {
-        deliver(&state, folder);
+        deliver(state, folder);
     }
 }
 
@@ -473,8 +482,8 @@ pub fn open_symbol(folder: &Path, found: &FoundSymbol) {
 }
 
 /// The search of `folder` is over for now: it closes the files it opened that no editor took over.
-pub fn end_symbol_search(folder: &Path) {
-    let_go(&crate::host::state().server_leases, folder, false);
+pub fn end_symbol_search(state: &LspState, folder: &Path) {
+    let_go(&state.server_leases, folder, false);
 }
 
 /// The window of `folder` closed: its search lets go of everything in `leases`.

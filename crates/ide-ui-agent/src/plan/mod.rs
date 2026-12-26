@@ -204,7 +204,6 @@ pub(crate) fn edit_plan_note(tab: &AgentTab, state: &crate::State, note: u64, co
     crate::plan::plan_changed(tab, state, id);
 }
 
-/// Deletes the comment `note` from its plan.
 pub(crate) fn plan_remove_note(tab: &AgentTab, note: u64) {
     if let Some(state) = tab.agents() {
         crate::plan::plan_remove_note_in(tab, &state, note);

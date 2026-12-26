@@ -125,12 +125,10 @@ impl Fixture {
             .unwrap_or_else(|| panic!("row {row} has a cell"))
     }
 
-    /// The field that shows the name of row `row`.
     pub(crate) fn name_field(&self, row: usize) -> Retained<NSTextField> {
         find::<NSTextField>(&self.cell(row)).unwrap_or_else(|| panic!("row {row} shows a name"))
     }
 
-    /// Whether `field` is being edited in its window.
     pub(crate) fn editing(&self, field: &NSTextField) -> bool {
         field.currentEditor().is_some()
     }
@@ -166,7 +164,6 @@ pub(crate) fn terminal(id: u64) -> Workspace {
     }
 }
 
-/// An agent's tab in `status`.
 pub(crate) fn agent(status: Status) -> Entry {
     Entry {
         id: 1,

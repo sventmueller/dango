@@ -39,7 +39,7 @@ pub(super) fn start(_mtm: MainThreadMarker) {
     unsafe {
         let monitor = nw_path_monitor_create();
         if monitor.is_null() {
-            return;
+            return crate::diag::failed("watch the network", &"no path monitor");
         }
         nw_path_monitor_set_queue(monitor, DispatchQueue::main());
         nw_path_monitor_set_update_handler(monitor, &handler);

@@ -329,7 +329,7 @@ impl TimelineProbe<'_> {
         self.0.show_unseen()
     }
 
-    /// How many cards hold a version of their entry the thread replaced since, which counts twice (E327).
+    /// How many cards hold a version of their entry the thread replaced since, which counts twice.
     pub fn stale_cards(&self) -> usize {
         self.0.stale_cards()
     }
@@ -357,7 +357,6 @@ impl TimelineProbe<'_> {
             .scrollToPoint(objc2_foundation::NSPoint::new(0.0, y));
     }
 
-    /// Scrolls row `row` into view.
     pub fn show_row(&self, row: isize) {
         self.0.table.scrollRowToVisible(row);
     }
@@ -382,12 +381,10 @@ impl TimelineProbe<'_> {
         self.0.table.selectedRow()
     }
 
-    /// Whether the row selected in the table shows a plan's card.
     pub fn selected_row_has_plan(&self) -> bool {
         self.0.plan_text_of_row(self.0.table.selectedRow()).is_some()
     }
 
-    /// Whether the text of the plan in the selected row has the keyboard focus in its window.
     pub fn selected_plan_has_focus(&self) -> bool {
         (self.0.plan_text_of_row(self.0.table.selectedRow())).is_some_and(|text| is_focused(&text))
     }

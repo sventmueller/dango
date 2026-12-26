@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "예상치 못한 응답: {}";
 "{} wurde nicht gefunden." = "{}을(를) 찾을 수 없습니다.";
 "Der Agent arbeitet noch." = "에이전트가 아직 작업 중입니다.";
+"Claude Code hat keinen Grund genannt." = "Claude Code가 이유를 알려 주지 않았습니다.";

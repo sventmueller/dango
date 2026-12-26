@@ -3,6 +3,7 @@
 
 use ide_factory::OrderId;
 use ide_factory::budget::Spend;
+use ide_factory::ids::ConfirmationHash;
 use ide_factory::panel::{Board, Column, Fleet, Row};
 use ide_factory::station::Station;
 use ide_factory::workflow::rules::Loosening;
@@ -198,7 +199,6 @@ impl BoardView {
         self.apply();
     }
 
-    /// The column and direction sorted by.
     pub fn sorting(&self) -> (Column, bool) {
         (self.sort, self.ascending)
     }
@@ -230,7 +230,7 @@ impl BoardView {
         &self.rows
     }
 
-    /// Whether any order of the folder waits for the user, whatever the filter shows: the tab's red dot (E71).
+    /// Whether any order of the folder waits for the user, whatever the filter shows: the tab's red dot.
     pub fn waits(&self) -> bool {
         self.board.as_ref().is_some_and(|board| {
             let mut all = board.clone();
@@ -248,7 +248,7 @@ impl BoardView {
             .is_none_or(|board| board.strip().iter().all(|(_, n)| *n == 0))
     }
 
-    /// What the table says when the filter leaves no row; a folder without orders shows the steps instead (E228).
+    /// What the table says when the filter leaves no row; a folder without orders shows the steps instead.
     pub fn empty_words(&self) -> String {
         t("Kein Auftrag an dieser Station.").to_string()
     }
@@ -293,7 +293,6 @@ impl BoardLook {
     }
 }
 
-/// The fleet line's parts (E175).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FleetWords {
     orders: String,
@@ -374,7 +373,7 @@ impl FleetWords {
         &self.orders
     }
 
-    /// Use per account and service against its window, with when it was seen (C65).
+    /// Use per account and service against its window, with when it was seen.
     pub fn quotas(&self) -> &[String] {
         &self.quotas
     }
@@ -384,7 +383,7 @@ impl FleetWords {
         &self.day
     }
 
-    /// The space the worktrees take (R68).
+    /// The space the worktrees take.
     pub fn disk(&self) -> &str {
         &self.disk
     }
@@ -392,8 +391,8 @@ impl FleetWords {
 
 /// The loosening among `loosenings` whose hash is `hash`, so a button confirms the loosening it stood beside even
 /// when the list changed since it was shown.
-pub fn loosening_of<'a>(loosenings: &'a [Loosening], hash: &str) -> Option<&'a Loosening> {
-    loosenings.iter().find(|loosening| loosening.hash() == hash)
+pub fn loosening_of<'a>(loosenings: &'a [Loosening], hash: &ConfirmationHash) -> Option<&'a Loosening> {
+    loosenings.iter().find(|loosening| loosening.hash() == *hash)
 }
 
 /// What VoiceOver reads for the button that confirms `loosening`.

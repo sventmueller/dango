@@ -181,7 +181,9 @@ fn open_tls_page(listening: bool, server: TlsServer) {
         listening,
         format!("port {}", TLS_PORT.load(Ordering::SeqCst)),
     );
-    let Some(controller) = first_window() else { return };
+    let Some(controller) = first_window() else {
+        return crate::selftest::helpers::gone();
+    };
     crate::browser::open_tab(&controller, Some(&tls_url()));
     wait_within(
         Duration::from_secs(20),
@@ -191,7 +193,9 @@ fn open_tls_page(listening: bool, server: TlsServer) {
 }
 
 fn tls_refused(offered: bool, server: TlsServer) {
-    let Some(controller) = first_window() else { return };
+    let Some(controller) = first_window() else {
+        return crate::selftest::helpers::gone();
+    };
     let failure = crate::browser::inspect(&controller)
         .iter()
         .find_map(|seen| seen.failure.clone())
@@ -214,7 +218,9 @@ fn tls_refused(offered: bool, server: TlsServer) {
 }
 
 fn tls_accepted(loaded: bool, (id, _input): TlsServer) {
-    let Some(controller) = first_window() else { return };
+    let Some(controller) = first_window() else {
+        return crate::selftest::helpers::gone();
+    };
     check(
         "the accepted certificate opens the page",
         loaded,
@@ -230,7 +236,9 @@ fn tls_accepted(loaded: bool, (id, _input): TlsServer) {
 }
 
 fn login_asked(asked: bool) {
-    let Some(controller) = first_window() else { return };
+    let Some(controller) = first_window() else {
+        return crate::selftest::helpers::gone();
+    };
     check("a page behind an HTTP login asks for it in a sheet", asked, "");
     if let Some(window) = controller.window() {
         snapshot(&window, "browser-login");
@@ -245,7 +253,9 @@ fn login_asked(asked: bool) {
 }
 
 fn logged_in(ok: bool) {
-    let Some(controller) = first_window() else { return };
+    let Some(controller) = first_window() else {
+        return crate::selftest::helpers::gone();
+    };
     check(
         "the login opens the page",
         ok,
@@ -260,7 +270,9 @@ fn logged_in(ok: bool) {
 }
 
 fn prompt_asked(asked: bool) {
-    let Some(controller) = first_window() else { return };
+    let Some(controller) = first_window() else {
+        return crate::selftest::helpers::gone();
+    };
     check("a JavaScript prompt shows as a sheet", asked, "");
     if let Some(window) = controller.window() {
         snapshot(&window, "browser-prompt");
@@ -274,7 +286,9 @@ fn prompt_asked(asked: bool) {
 }
 
 fn prompt_answered(ok: bool) {
-    let Some(controller) = first_window() else { return };
+    let Some(controller) = first_window() else {
+        return crate::selftest::helpers::gone();
+    };
     check(
         "the page gets the typed answer",
         ok,
@@ -289,7 +303,9 @@ fn prompt_answered(ok: bool) {
 }
 
 fn downloaded(noticed: bool) {
-    let Some(controller) = first_window() else { return };
+    let Some(controller) = first_window() else {
+        return crate::selftest::helpers::gone();
+    };
     let notice = crate::browser::inspect(&controller)
         .iter()
         .find_map(|seen| seen.notice.clone())

@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "Unexpected answer: {}";
 "{} wurde nicht gefunden." = "{} was not found.";
 "Der Agent arbeitet noch." = "The agent is still working.";
+"Claude Code hat keinen Grund genannt." = "Claude Code gave no reason.";

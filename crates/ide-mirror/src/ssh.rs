@@ -17,7 +17,6 @@ pub struct Ssh {
 }
 
 impl Ssh {
-    /// The transport through `forward`.
     pub fn new(forward: Forward) -> Ssh {
         Ssh { forward, agent: None }
     }

@@ -37,7 +37,6 @@ fn gitea(recorded: Recorded) -> (Client, Arc<Recorded>) {
     client("https://git.example.com/acme/widget.git", recorded)
 }
 
-/// The addresses posted to so far.
 fn posted(recorded: &Recorded) -> Vec<String> {
     let asked = recorded.asked().into_iter();
     asked.filter(|r| r.method == Method::Post).map(|r| r.url).collect()

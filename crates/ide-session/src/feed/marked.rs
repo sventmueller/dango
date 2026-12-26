@@ -30,7 +30,7 @@ pub struct Marked {
 
 impl Marked {
     /// Whether the agent's offer or settings may have changed with this batch: it says so, or a control event that may
-    /// have said so was lost (C23).
+    /// have said so was lost.
     pub fn tells_offer(&self) -> bool {
         self.delta.tells_offer() || self.mark.lost_signals > 0
     }
@@ -46,7 +46,7 @@ impl Delta {
         (signals.iter()).any(|signal| matches!(signal, Signal::Ready | Signal::Capabilities))
     }
 
-    /// `batch` for a copy that holds `held`, with only what came after in the texts that grew (E462).
+    /// `batch` for a copy that holds `held`, with only what came after in the texts that grew.
     pub(crate) fn onto(batch: Batch, held: &mut Held) -> Delta {
         let patch = batch.thread.patch_onto(held, &batch.changes);
         Delta::with(batch, patch)

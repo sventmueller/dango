@@ -34,7 +34,6 @@ impl std::fmt::Debug for ApiKey {
     }
 }
 
-/// The key `store` keeps for `endpoint`.
 pub fn key_for(store: &dyn SecretStore, endpoint: &Endpoint) -> Result<Option<ApiKey>, SecretError> {
     let kept = store.get(&account(endpoint))?.map(Zeroizing::new);
     Ok(kept.as_deref().and_then(|text| ApiKey::new(text)))

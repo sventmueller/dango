@@ -1,4 +1,5 @@
 /* Thai interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "ไม่สามารถอ่าน 1 รายการได้";
 "1 Treffer ersetzt" = "แทนที่ผลการค้นหา 1 รายการแล้ว";
 "1 Treffer in 1 Datei" = "ผลการค้นหา 1 รายการใน 1 ไฟล์";
 "1 Treffer in 1 Datei ersetzen?" = "แทนที่ผลการค้นหา 1 รายการใน 1 ไฟล์หรือไม่";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "รูปแบบไฟล์ไม่ถูกต้อง: {}";
 "Ungültiges Suchmuster: {}" = "รูปแบบการค้นหาไม่ถูกต้อง: {}";
 "Verlauf der Datei" = "ประวัติของไฟล์";
+"{} Einträge waren nicht lesbar" = "ไม่สามารถอ่าน {} รายการได้";
 "{} Treffer in 1 Datei" = "ผลการค้นหา {} รายการใน 1 ไฟล์";
 "{} Treffer in 1 Datei ersetzen?" = "แทนที่ผลการค้นหา {} รายการใน 1 ไฟล์หรือไม่";
 "{} Treffer in 1 Datei ersetzt" = "แทนที่ผลการค้นหา {} รายการใน 1 ไฟล์แล้ว";

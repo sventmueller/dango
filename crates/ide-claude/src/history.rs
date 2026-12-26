@@ -1,14 +1,15 @@
 //! Past sessions from the CLI's own transcripts in `~/.claude/projects`; experimental, because the format is the
-//! CLI's internal one. Every function tolerates files it cannot read and leaves them out.
+//! CLI's internal one. A listing leaves out the files it cannot read and reports them.
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ide_core::LockIgnoringPoison;
+use ide_core::diag::{report, unless_missing};
 use serde_json::Value;
 
 use ide_thread::Thread;
@@ -22,7 +23,6 @@ const HEAD_LINES: usize = 400;
 /// How many bytes from the end of a transcript are searched for titles, which the CLI appends.
 const TAIL_BYTES: u64 = 256 * 1024;
 
-/// A session the CLI saved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PastSession {
     /// Its id, which resuming names.
@@ -71,38 +71,36 @@ type Summaries = HashMap<PathBuf, (u64, SystemTime, Option<PastSession>)>;
 /// lock is held while its transcripts are read, so listings at the same time read each of them once.
 static SUMMARIES: LazyLock<Mutex<HashMap<PathBuf, Arc<Mutex<Summaries>>>>> = LazyLock::new(Mutex::default);
 
+/// What a report of a failed listing names.
+const LISTING: &str = "listing Claude Code's earlier sessions";
+/// What a report of an unreadable transcript names.
+const READING: &str = "reading one of Claude Code's transcripts";
+
 /// The sessions saved for `cwd`, most recent first.
 pub fn list(config_dir: &Path, cwd: &Path) -> Vec<PastSession> {
     let folder = config_dir.join("projects").join(project_folder(cwd));
     let summaries = Arc::clone(SUMMARIES.lock_ignoring_poison().entry(folder.clone()).or_default());
     let mut known = summaries.lock_ignoring_poison();
-    let entries = match std::fs::read_dir(&folder) {
-        Ok(entries) => entries,
-        Err(error) => {
-            if error.kind() != std::io::ErrorKind::NotFound {
-                let folder = folder.display();
-                ide_core::diag::report("listing Claude Code's earlier sessions", format!("{folder}: {error}"));
-            }
-            return Vec::new();
-        }
+    let Some(entries) = unless_missing(LISTING, &folder, std::fs::read_dir(&folder)) else {
+        return Vec::new();
     };
     let mut read = Summaries::new();
     for path in entries
-        .filter_map(Result::ok)
+        .filter_map(|entry| unless_missing(LISTING, &folder, entry))
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
     {
-        let Some((length, modified)) = std::fs::metadata(&path)
-            .ok()
-            .and_then(|m| Some((m.len(), m.modified().ok()?)))
-        else {
+        let found = std::fs::metadata(&path).and_then(|m| Ok((m.len(), m.modified()?)));
+        let Some((length, modified)) = unless_missing(READING, &path, found) else {
             continue;
         };
         let summary = match known.remove(&path) {
-            Some((was, at, summary)) if was == length && at == modified => summary,
-            _ => read_summary(&path),
+            Some((was, at, summary)) if was == length && at == modified => Some(summary),
+            _ => unless_missing(READING, &path, read_summary(&path)),
         };
-        read.insert(path, (length, modified, summary));
+        if let Some(summary) = summary {
+            read.insert(path, (length, modified, summary));
+        }
     }
     let mut sessions: Vec<PastSession> = read.values().filter_map(|(_, _, s)| s.clone()).collect();
     *known = read;
@@ -119,15 +117,25 @@ pub fn find(config_dir: &Path, cwd: &Path, id: &str) -> Option<PastSession> {
         .join("projects")
         .join(project_folder(cwd))
         .join(format!("{id}.jsonl"));
-    path.is_file().then(|| read_summary(&path)).flatten()
+    unless_missing(READING, &path, read_summary(&path)).flatten()
 }
 
-fn read_summary(path: &Path) -> Option<PastSession> {
-    let id = path.file_stem()?.to_string_lossy().into_owned();
-    let mut file = File::open(path).ok()?;
-    let modified = file.metadata().ok()?.modified().ok()?;
+/// The next line of a transcript; text that is no UTF-8 is replaced instead of ending it.
+fn next_line(reader: &mut impl BufRead) -> io::Result<Option<String>> {
+    let mut line = Vec::new();
+    if reader.read_until(b'\n', &mut line)? == 0 {
+        return Ok(None);
+    }
+    let text = String::from_utf8(line).unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
+    Ok(Some(text))
+}
+
+/// The summary of the transcript at `path`; `None` when it holds neither a prompt nor a title.
+fn read_summary(path: &Path) -> io::Result<Option<PastSession>> {
+    let mut file = File::open(path)?;
+    let modified = file.metadata()?.modified()?;
     let mut session = PastSession {
-        id,
+        id: path.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
         title: None,
         first_prompt: None,
         last_prompt: None,
@@ -135,7 +143,11 @@ fn read_summary(path: &Path) -> Option<PastSession> {
         modified,
         path: path.to_path_buf(),
     };
-    for line in BufReader::new(&file).lines().take(HEAD_LINES).map_while(Result::ok) {
+    let mut head = BufReader::new(&file);
+    for _ in 0..HEAD_LINES {
+        let Some(line) = next_line(&mut head)? else {
+            break;
+        };
         // Answers and tool results, which can run to megabytes, add nothing here and are not parsed.
         let wanted = (session.git_branch.is_none() && line.contains("\"gitBranch\""))
             || (session.first_prompt.is_none() && line.contains("\"user\""))
@@ -143,6 +155,7 @@ fn read_summary(path: &Path) -> Option<PastSession> {
         if !wanted {
             continue;
         }
+        // The CLI may still be writing the last line, and one that is no record names no title.
         let Ok(record) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
@@ -154,20 +167,20 @@ fn read_summary(path: &Path) -> Option<PastSession> {
         }
         learn_titles(&record, &mut session);
     }
-    let length = file.metadata().ok()?.len();
-    if length > 0 && file.seek(SeekFrom::Start(length.saturating_sub(TAIL_BYTES))).is_ok() {
-        let mut tail = Vec::new();
-        let _ = file.read_to_end(&mut tail);
-        for line in String::from_utf8_lossy(&tail)
-            .lines()
-            .filter(|line| names_a_title(line))
-        {
-            if let Ok(record) = serde_json::from_str::<Value>(line) {
-                learn_titles(&record, &mut session);
-            }
+    let length = file.metadata()?.len();
+    file.seek(SeekFrom::Start(length.saturating_sub(TAIL_BYTES)))?;
+    let mut tail = Vec::new();
+    file.read_to_end(&mut tail)?;
+    for line in String::from_utf8_lossy(&tail)
+        .lines()
+        .filter(|line| names_a_title(line))
+    {
+        // The seek cuts the first line of the tail.
+        if let Ok(record) = serde_json::from_str::<Value>(line) {
+            learn_titles(&record, &mut session);
         }
     }
-    (session.first_prompt.is_some() || session.title.is_some()).then_some(session)
+    Ok((session.first_prompt.is_some() || session.title.is_some()).then_some(session))
 }
 
 /// Whether a transcript line may be one of the records `learn_titles` reads, judged by its text alone.
@@ -219,23 +232,33 @@ fn prompt_text(record: &Value) -> Option<String> {
     (!text.is_empty() && !text.starts_with('<')).then(|| text.to_string())
 }
 
-/// The main conversation of a transcript as frames, read one at a time, for `Mapper::for_history`; records it cannot
-/// read are skipped.
-pub(crate) fn frames(path: &Path) -> std::io::Result<impl Iterator<Item = (Option<SystemTime>, Message)>> {
-    let file = File::open(path)?;
-    Ok(BufReader::new(file)
-        .lines()
-        .map_while(Result::ok)
-        .filter_map(|line| serde_json::from_str::<Value>(&line).ok())
-        .filter(|record| {
-            record.get("isSidechain").and_then(Value::as_bool) != Some(true)
-                && record.get("isMeta").and_then(Value::as_bool) != Some(true)
-        })
-        .filter_map(|record| {
-            let at = record.get("timestamp").and_then(Value::as_str).and_then(utc_time);
-            frame(record).map(|message| (at, message))
-        })
-        .filter(|(_, message)| !matches!(message, Message::Unknown(_) | Message::Malformed(_))))
+/// Hands the main conversation of a transcript as frames to `each`, one at a time, for `Mapper::for_history`; how
+/// many records it skipped because it cannot read them.
+fn frames(path: &Path, mut each: impl FnMut(Option<SystemTime>, &Message)) -> io::Result<usize> {
+    let mut reader = BufReader::new(File::open(path)?);
+    let mut unreadable = 0;
+    while let Some(line) = next_line(&mut reader)? {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let Ok(record) = serde_json::from_str::<Value>(&line) else {
+            unreadable += 1;
+            continue;
+        };
+        if ["isSidechain", "isMeta"]
+            .iter()
+            .any(|aside| record.get(aside).and_then(Value::as_bool) == Some(true))
+        {
+            continue;
+        }
+        let at = record.get("timestamp").and_then(Value::as_str).and_then(utc_time);
+        match frame(record) {
+            None | Some(Message::Unknown(_)) => {}
+            Some(Message::Malformed(_)) => unreadable += 1,
+            Some(message) => each(at, &message),
+        }
+    }
+    Ok(unreadable)
 }
 
 /// The time `text` names in the form the CLI writes into its transcripts, such as `2026-11-09T22:00:00.123Z`.
@@ -317,14 +340,17 @@ fn between<'a>(text: &'a str, open: &str, close: &str) -> Option<&'a str> {
 }
 
 /// `thread` with the main conversation of the transcript at `path`, to show before resuming the session; a record
-/// without its time gets the one before it, the first the transcript's.
-pub fn rebuild(mut thread: Thread, path: &Path) -> std::io::Result<Thread> {
+/// without its time gets the one before it, the first the transcript's. Records that cannot be read are left out and
+/// reported.
+pub fn rebuild(mut thread: Thread, path: &Path) -> io::Result<Thread> {
     let mut at = std::fs::metadata(path)?.modified()?;
     let mut mapper = Mapper::for_history();
-    for (written, message) in frames(path)? {
+    let unreadable = frames(path, |written, message| {
         at = written.unwrap_or(at);
-        let updates = mapper.map(&message, at);
-        thread.apply_all(updates);
+        thread.apply_all(mapper.map(message, at));
+    })?;
+    if unreadable > 0 {
+        report(READING, format!("{}: {unreadable} records left out", path.display()));
     }
     thread.apply(ide_thread::Update::WithdrawPreviews { lane: None });
     Ok(thread)
@@ -369,11 +395,9 @@ mod tests {
         assert_eq!(s.title.as_deref(), Some("Parser fix"));
         assert_eq!(s.last_prompt.as_deref(), Some("Thanks"));
         assert_eq!(s.git_branch.as_deref(), Some("main"));
-        assert_eq!(
-            frames(&s.path).unwrap().count(),
-            2,
-            "the meta record and the unreadable line are left out"
-        );
+        let mut shown = 0;
+        let unreadable = frames(&s.path, |_, _| shown += 1).unwrap();
+        assert_eq!((shown, unreadable), (2, 1), "the meta record is left out unsaid");
         let thread = rebuild(Thread::new(ide_thread::ThreadId::from("t"), "claude", cwd), &s.path).unwrap();
         let texts: Vec<String> = thread
             .entries(&ide_thread::Lane::Main)
@@ -391,6 +415,28 @@ mod tests {
             .map(|e| (e.uuid.as_deref(), e.follows.as_deref()))
             .collect();
         assert_eq!(frames, [(Some("u1"), None), (Some("a1"), Some("u1"))]);
+    }
+
+    #[test]
+    fn text_that_is_no_utf_8_does_not_end_the_conversation() {
+        let folder = scratch("no-utf8");
+        let path = folder.join("s6.jsonl");
+        let mut transcript = br#"{"type":"user","uuid":"u1","message":{"role":"user","content":"caf"#.to_vec();
+        transcript.push(0xe9);
+        transcript.extend_from_slice(b"\"}}\n");
+        transcript.extend_from_slice(br#"{"type":"user","uuid":"u2","message":{"role":"user","content":"next"}}"#);
+        std::fs::write(&path, transcript).unwrap();
+        let thread = rebuild(Thread::new(ide_thread::ThreadId::from("t"), "claude", &folder), &path).unwrap();
+        assert_eq!(thread.entries(&ide_thread::Lane::Main).len(), 2);
+    }
+
+    #[test]
+    fn a_transcript_that_cannot_be_read_is_an_error_and_no_empty_conversation() {
+        let folder = scratch("unreadable");
+        let path = folder.join("s7.jsonl");
+        std::fs::create_dir(&path).unwrap();
+        assert!(rebuild(Thread::new(ide_thread::ThreadId::from("t"), "claude", &folder), &path).is_err());
+        assert!(read_summary(&path).is_err());
     }
 
     #[test]
@@ -625,7 +671,7 @@ mod tests {
             r#"{"type":"last-prompt","lastPrompt":"Last"}"#,
         ];
         std::fs::write(&path, transcript.join("\n")).unwrap();
-        let session = read_summary(&path).unwrap();
+        let session = read_summary(&path).unwrap().expect("it has a prompt");
         assert_eq!(session.git_branch.as_deref(), Some("dev"));
         assert_eq!(session.first_prompt.as_deref(), Some("First prompt"));
         assert_eq!(session.title.as_deref(), Some("A summary"));

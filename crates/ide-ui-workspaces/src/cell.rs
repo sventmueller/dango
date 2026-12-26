@@ -4,6 +4,7 @@
 use std::cell::{OnceCell, RefCell};
 use std::path::Path;
 
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::{
     ui_size,
@@ -17,9 +18,9 @@ use objc2_app_kit::{
     NSAccessibility, NSBackgroundStyle, NSButton, NSCellImagePosition, NSColor, NSFont, NSFontTextStyle,
     NSFontTextStyleBody, NSFontTextStyleSubheadline, NSImageView, NSLayoutAttribute, NSLayoutConstraint,
     NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSStackViewGravity, NSTableCellView, NSTextAlignment,
-    NSTextField, NSUserInterfaceItemIdentification, NSUserInterfaceLayoutOrientation, NSView,
+    NSTextField, NSUserInterfaceItemIdentification, NSView,
 };
-use objc2_foundation::{NSArray, NSDictionary, NSObjectProtocol, NSRect, NSString};
+use objc2_foundation::{NSDictionary, NSObjectProtocol, NSRect, NSString};
 use splat_i18n::{t, tf};
 
 use crate::model::{Connection, Mark, Panel, Workspace};
@@ -207,11 +208,8 @@ impl Cell {
             pencil
         });
         let second = line(mtm, &detail);
-        let lines = NSStackView::stackViewWithViews(&NSArray::from_slice(&[&*first as &NSView, &*second]), mtm);
-        lines.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+        let lines = build::column(mtm, ui_size::scaled(LINE_GAP), &[&first, &second]);
         lines.setAlignment(NSLayoutAttribute::Width);
-        lines.setSpacing(ui_size::scaled(LINE_GAP));
-        lines.setTranslatesAutoresizingMaskIntoConstraints(false);
         self.addSubview(&lines);
         let switches = toggles.map(|target| switches(mtm, size, target));
         match &switches {
@@ -356,9 +354,7 @@ fn pencil(mtm: MainThreadMarker, size: &Size, target: &AnyObject) -> Retained<NS
 
 /// The switches of a row: the Git panel's and the file list's, both hidden until a row shows.
 fn switches(mtm: MainThreadMarker, size: &Size, target: &AnyObject) -> Switches {
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    row.setTranslatesAutoresizingMaskIntoConstraints(false);
+    let row = build::row(mtm, 8.0, &[]);
     let side = size.switch + ui_size::scaled(SWITCH_PADDING);
     let button = |symbol: &str, label: &str, action| {
         let button = ide_ui_common::util::symbol_button(mtm, symbol, label, size.switch, Some(target), action);
@@ -403,8 +399,8 @@ fn show_switches(
     } else {
         ide_ui_common::style::space::NONE
     });
-    // The file list reads a remote workspace's copy (E217); Git runs on the server, whose repository no look at this
-    // Mac finds, so its switch always shows and the panel says what is there (E212).
+    // The file list reads a remote workspace's copy; Git runs on the server, whose repository no look at this Mac
+    // finds, so its switch always shows and the panel says what is there.
     set_hidden(&switches.git, workspace.remote.is_none() && workspace.branch.is_none());
     set_hidden(&switches.files, false);
     show_count(switches, workspace.changes, size);
@@ -510,9 +506,7 @@ fn text(mtm: MainThreadMarker, value: &str, font: &NSFont) -> Retained<NSTextFie
 
 /// A line of the row: `text` at its leading edge, taking the room the views at its trailing edge leave.
 fn line(mtm: MainThreadMarker, text: &NSTextField) -> Retained<NSStackView> {
-    let line = NSStackView::new(mtm);
-    line.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    line.setSpacing(ide_ui_common::style::space::S);
+    let line = build::row(mtm, ide_ui_common::style::space::S, &[]);
     // The stack must not hug its views, so that its trailing views keep to the row's trailing edge.
     line.setHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
     text.setContentCompressionResistancePriority_forOrientation(250.0, NSLayoutConstraintOrientation::Horizontal);

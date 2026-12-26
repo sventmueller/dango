@@ -113,6 +113,8 @@ impl<S: SessionState, E: 'static> Core<S, E> {
         let tail = Arc::new(Mutex::new(Tail::new(STDERR_LIMIT)));
         let sink: Sink<E> = Arc::new(sink);
         let hears = sink.clone();
+        let reader = tail::collect(stderr, tail.clone())
+            .inspect_err(|error| ide_core::diag::report(&format!("{label}: reading the agent's error output"), error));
         Core {
             label,
             supervisor: supervisor.clone(),
@@ -121,7 +123,7 @@ impl<S: SessionState, E: 'static> Core<S, E> {
                 tell(label, &hears, Event::Changed(changes));
             }),
             sink,
-            stderr_reader: Mutex::new(tail::collect(stderr, tail.clone()).ok()),
+            stderr_reader: Mutex::new(reader.ok()),
             stderr: tail,
             ended: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
@@ -167,7 +169,6 @@ impl<S: SessionState, E: 'static> Core<S, E> {
         self.held.change(change)
     }
 
-    /// [`Core::change`] for a change that gives nothing back.
     pub fn update(&self, change: impl FnOnce(&mut S) -> Vec<Update>) {
         self.held.update(change);
     }
@@ -187,7 +188,6 @@ impl<S: SessionState, E: 'static> Core<S, E> {
         self.held.snapshot()
     }
 
-    /// Reads the thread without copying it.
     pub fn with_thread<R>(&self, read: impl FnOnce(&Thread) -> R) -> R {
         self.held.with_thread(read)
     }

@@ -1,4 +1,5 @@
 /* Hebrew interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "לא ניתן היה לקרוא פריט אחד";
 "1 Treffer ersetzt" = "תוצאה אחת הוחלפה";
 "1 Treffer in 1 Datei" = "תוצאה אחת בקובץ אחד";
 "1 Treffer in 1 Datei ersetzen?" = "להחליף תוצאה אחת בקובץ אחד?";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "תבנית קבצים לא חוקית: {}";
 "Ungültiges Suchmuster: {}" = "תבנית חיפוש לא חוקית: {}";
 "Verlauf der Datei" = "היסטוריית הקובץ";
+"{} Einträge waren nicht lesbar" = "לא ניתן היה לקרוא {} פריטים";
 "{} Treffer in 1 Datei" = "{} תוצאות בקובץ אחד";
 "{} Treffer in 1 Datei ersetzen?" = "להחליף {} תוצאות בקובץ אחד?";
 "{} Treffer in 1 Datei ersetzt" = "‏{} תוצאות הוחלפו בקובץ אחד";

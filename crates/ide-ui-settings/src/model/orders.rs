@@ -6,14 +6,11 @@ pub const ORDER_BUDGET: isize = 100;
 /// The tag of the first provider's budget field; the others follow in the order of the providers.
 pub const PROVIDER_BUDGET: isize = 200;
 
-/// A number field of the tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Field {
-    /// The limit at this index of the limits.
     Limit(usize),
     OrderBudget,
     DayBudget,
-    /// The budget of the provider at this index of the providers.
     ProviderBudget(usize),
 }
 

@@ -10,7 +10,6 @@ use ide_lsp::Language;
 use ide_lsp::checks::{self, Findings, Job, Linter, Place, Ran};
 use ide_process::Supervisor;
 use ide_project::FileChange;
-use ide_ui_common::util::main_soon;
 
 use crate::chosen::choices;
 use crate::editor::Editor;
@@ -21,8 +20,8 @@ use crate::{LspState, decorate, host, status};
 /// How long a check waits for the login shell's environment.
 const ENVIRONMENT: Duration = Duration::from_secs(10);
 
-/// Whether `linter` may run in the window of `folder`: once the user trusts it, never for a remote workspace's copy
-/// (E553), and unless it is switched off.
+/// Whether `linter` may run in the window of `folder`: once the user trusts it, never for a remote workspace's copy,
+/// and unless it is switched off.
 fn may_run(linter: Linter, folder: &Path) -> bool {
     host::is_trusted(folder) && host::copy_of(folder).is_none() && !choices(folder).unchecked(&linter.language())
 }
@@ -42,6 +41,7 @@ pub(crate) fn saved(state: &LspState, view: &dyn Editor) {
         let gone = state.checks.borrow_mut().forget_file(&file);
         return publish(state, &root, gone);
     }
+    let way = state.way();
     let asked = {
         let (file, root) = (file.clone(), root.clone());
         ide_core::lane::DISK.ask(
@@ -50,9 +50,9 @@ pub(crate) fn saved(state: &LspState, view: &dyn Editor) {
                 (file, root, found)
             },
             move |looked| {
-                main_soon(move || {
+                way.soon(move |state| {
                     if let Some((file, root, found)) = looked {
-                        placed(&host::state(), &file, &root, found);
+                        placed(state, &file, &root, found);
                     }
                 });
             },
@@ -82,7 +82,7 @@ fn placed(state: &LspState, file: &Path, root: &Path, found: Option<(Place, Path
 
 /// Runs `job` on a thread of its own.
 fn start(state: &LspState, job: Job) {
-    let theirs = job.clone();
+    let (way, theirs) = (state.way(), job.clone());
     let started = ide_ui_common::util::spawn("lsp-check", move || {
         let mut env = ide_ui_common::workspace_host::environment_in(&theirs.root, ENVIRONMENT, Some(&theirs.cancel));
         if env.is_empty() {
@@ -92,7 +92,7 @@ fn start(state: &LspState, job: Job) {
             env = registry().with_node(&env);
         }
         let ran = checks::run(Supervisor::global(), &env, &theirs);
-        main_soon(move || ended(&host::state(), &theirs, ran));
+        way.soon(move |state| ended(state, &theirs, ran));
     });
     if let Err(why) = started {
         ended(state, &job, Ran::Failed(why.0));

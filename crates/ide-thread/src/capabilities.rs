@@ -16,12 +16,10 @@ pub struct TerminalSignIn {
     pub env: Vec<(String, String)>,
 }
 
-/// A way to sign in to the agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthMethod {
     /// The agent's id for it.
     pub id: String,
-    /// The name shown.
     pub name: String,
     pub description: Option<String>,
     /// For a sign-in in a terminal, how to run it; `None` when the agent signs in by itself, such as through the
@@ -34,7 +32,6 @@ pub struct AuthMethod {
 pub struct Mode {
     /// The agent's id for it.
     pub id: String,
-    /// The name shown.
     pub name: String,
     pub description: Option<String>,
 }
@@ -65,7 +62,6 @@ keeps_unknown!(Category);
 pub struct OptionChoice {
     /// The agent's id for it.
     pub value: String,
-    /// The name shown.
     pub name: String,
     pub description: Option<String>,
     /// The group it is listed under, when the agent groups the choices.
@@ -93,7 +89,6 @@ keeps_unknown!(OptionValue);
 pub struct ConfigOption {
     /// The agent's id for it.
     pub id: String,
-    /// The name shown.
     pub name: String,
     pub description: Option<String>,
     pub category: Category,
@@ -110,7 +105,6 @@ impl ConfigOption {
         }
     }
 
-    /// The name of the value in use.
     pub fn current_name(&self) -> String {
         match &self.value {
             OptionValue::Select { current, choices } => choices
@@ -141,7 +135,6 @@ named_fields! {
 /// What the agent and its session offer.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Capabilities {
-    /// The protocol version agreed on.
     pub protocol_version: Option<u16>,
     /// The agent's name, title and version, as it reports them.
     #[serde(default, with = "As::<Maybe<Program>>")]

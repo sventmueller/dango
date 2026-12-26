@@ -49,8 +49,8 @@ fn body(order: &Order) -> String {
             })
             .collect();
         parts.push(section(t("Kosten und Laufzeit"), &costs));
-        let commit = &evidence.commit()[..evidence.commit().len().min(12)];
-        let fingerprint = &evidence.fingerprint()[..evidence.fingerprint().len().min(16)];
+        let commit = evidence.commit().short(12);
+        let fingerprint = evidence.fingerprint().short(16);
         parts.push(tf(
             "{} · {}",
             &[&tf("Commit {}", &[commit]), &tf("Fingerabdruck {}", &[fingerprint])],
@@ -170,6 +170,7 @@ pub fn failure(failure: &PublishFailure) -> String {
 #[cfg(test)]
 mod tests {
     use ide_factory::event::BaseRef;
+    use ide_factory::ids::{BranchName, CommitHash};
     use ide_factory::options::NewOrder;
     use ide_factory::workflow::rules::Rules;
     use ide_factory::{Factory, Input, InputKind, OrderId, Stage, Stamp};
@@ -185,8 +186,8 @@ mod tests {
             ..NewOrder::default()
         };
         let base = BaseRef {
-            branch: "main".into(),
-            commit: "c0".into(),
+            branch: Some(BranchName::new("main")),
+            commit: Some(CommitHash::new("c0")),
         };
         let id = OrderId("o1".into());
         factory.handle(Input::new(

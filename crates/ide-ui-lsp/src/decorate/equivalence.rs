@@ -1,11 +1,12 @@
 //! The blockwise shifting of tokens and diagnostics (E329) against the per-item shifting it replaced, kept here as the
 //! reference, over generated edit sequences (E333).
 
+use ide_core::testing::Dice;
 use ide_document::{Document, Edit};
 
 use super::*;
 use crate::held::blocks::BLOCK;
-use crate::held::blocks::generated::{Dice, any, apart, document, edit, painted};
+use crate::held::blocks::generated::{any, apart, dice, document, edit, painted};
 
 /// The tokens, marks and edited stretch as the per-item shifting kept them.
 #[derive(Default)]
@@ -15,7 +16,7 @@ struct Reference {
     edited: Option<Range<usize>>,
 }
 
-/// The per-item shifting of tokens and marks that the blockwise one (E329) replaced.
+/// The per-item shifting of tokens and marks that the blockwise one replaced.
 fn reference_shift(reference: &mut Reference, change: &Change) {
     let old = &change.utf16;
     let (removed, added) = (old.end - old.start, change.text_utf16);
@@ -80,7 +81,7 @@ fn assert_same(state: &ViewState, reference: &Reference, at: &str) {
 #[test]
 fn tokens_and_diagnostics_move_through_generated_edits_as_one_by_one() {
     for seed in 0..60 {
-        let mut dice = Dice::new(seed);
+        let mut dice = dice(seed);
         let mut document = document(&mut dice, 150);
         let length = document.text().len_utf16();
         let tokens: Vec<Painted> = apart(&mut dice, length).into_iter().map(painted).collect();
@@ -107,7 +108,7 @@ fn tokens_and_diagnostics_move_through_generated_edits_as_one_by_one() {
 #[test]
 fn diagnostics_converted_meanwhile_follow_the_edits_as_one_by_one() {
     for seed in 0..40 {
-        let mut dice = Dice::new(seed);
+        let mut dice = dice(seed);
         let mut document = document(&mut dice, 100);
         let marks = marks(&mut dice, document.text().len_utf16(), 300);
         let mut reference = Reference {

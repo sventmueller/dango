@@ -17,7 +17,13 @@ pub(crate) fn open_thread(controller: &WindowController, tree: &ThreadTree) {
         ide_ui_agent::probe::open_replay_in(controller, tree.path.clone(), &tree.title);
         return;
     }
-    if let Some(tab) = ide_ui_agent::open_agent_in(controller, agent, tree.path.clone(), Some(&tree.title)) {
+    if let Some(tab) = ide_ui_agent::open_agent_in(
+        controller.context().agent(),
+        controller,
+        agent,
+        tree.path.clone(),
+        Some(&tree.title),
+    ) {
         tab.focus_composer();
     }
 }

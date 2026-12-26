@@ -13,7 +13,6 @@ use ide_ui_common::util::ns;
 /// Where a clicked link goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Target {
-    /// A web address, for the browser.
     Web(String),
     /// A `mailto:` address, for the mail app.
     Mail(String),
@@ -44,7 +43,6 @@ pub(crate) fn open(view: &TerminalView, url: &str) {
     }
 }
 
-/// Where clicking `url` goes.
 pub(crate) fn target(url: &str) -> Target {
     let scheme = url
         .split_once(':')

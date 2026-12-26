@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, {} των γραμμών εκτελέστηκαν από δοκιμές";
 "{} misst keine Abdeckung." = "Το {} δεν μετρά κάλυψη.";
 "{} schrieb keinen Abdeckungsbericht." = "Το {} δεν έγραψε αναφορά κάλυψης.";
+"„{}“ ließ sich nicht lesen: {}" = "Δεν ήταν δυνατή η ανάγνωση του «{}»: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "Δεν ήταν δυνατή η ανάγνωση της αναφοράς κάλυψης από {}: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "Η έξοδος δεν περιέχει λίστα με τεστ.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "Το {} δεν έγραψε αναφορά κάλυψης· χρειάζεται γι’ αυτό το {}.";
 "ACP-Register" = "Μητρώο ACP";
 "Adapter installieren …" = "Εγκατάσταση προσαρμογέα…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (Δίσκος ↔ Επεξεργαστής)";
 "{} Dateien haben ungesicherte Änderungen." = "{} αρχεία έχουν μη αποθηκευμένες αλλαγές.";
 "{} Dokumente wiederhergestellt" = "Ανακτήθηκαν {} έγγραφα";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "Δεν ήταν δυνατή η ανάγνωση ενός αντιγράφου ανάκτησης";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "Δεν ήταν δυνατή η ανάγνωση {} αντιγράφων ανάκτησης";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "Οι μη αποθηκευμένες αλλαγές τους λείπουν από τα ανοιχτά έγγραφα. Τα αρχεία διατηρούνται.";
 "Änderungen an „{}“ sichern?" = "Αποθήκευση των αλλαγών στο «{}»;";
 "Überschreiben" = "Αντικατάσταση";
 "„{}“ lässt sich nicht öffnen." = "Δεν είναι δυνατό το άνοιγμα του «{}».";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "Αναζήτηση…";
 "Keine Treffer" = "Κανένα αποτέλεσμα";
 "1 Treffer in 1 Datei" = "1 αποτέλεσμα σε 1 αρχείο";
+"1 Eintrag war nicht lesbar" = "Δεν ήταν δυνατή η ανάγνωση 1 στοιχείου";
+"{} Einträge waren nicht lesbar" = "Δεν ήταν δυνατή η ανάγνωση {} στοιχείων";
 "{} Treffer in 1 Datei" = "{} αποτελέσματα σε 1 αρχείο";
 "{} Treffer in {} Dateien" = "{} αποτελέσματα σε {} αρχεία";
 "Mehr als {} Treffer — Suche eingrenzen" = "Περισσότερα από {} αποτελέσματα — περιορίστε την αναζήτηση";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issues";
 "Job neu starten" = "Επανεκτέλεση job";
 "Job starten" = "Εκκίνηση job";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "Δεν ήταν δυνατή η ανάγνωση των workflow αυτής της έκδοσης: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "Κανένα workflow αυτής της κατάστασης δεν μπορεί να ξεκινήσει χειροκίνητα (workflow_dispatch).";
 "Keine offenen Issues." = "Δεν υπάρχουν ανοιχτά issue.";
 "Keine offenen Merge Requests." = "Δεν υπάρχουν ανοιχτά merge request.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "Εμφάνιση/απόκρυψη επιθεωρητή";
 "Keine Debug-Sitzung" = "Καμία συνεδρία αποσφαλμάτωσης";
 "Keine Prozesse gefunden" = "Δεν βρέθηκαν διεργασίες";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "Δεν ήταν δυνατή η ανάγνωση των διεργασιών που εκτελούνται: {}";
 "Keine überwachten Ausdrücke" = "Καμία παρακολουθούμενη έκφραση";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Κάντε κλικ δίπλα σε έναν αριθμό γραμμής για να προσθέσετε σημείο διακοπής.";
 "Logmeldung" = "Μήνυμα καταγραφής";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "Αναμονή για άδεια πρόσβασης από το macOS…";
 "Beenden, während Agenten noch arbeiten?" = "Τερματισμός ενώ οι πράκτορες εργάζονται ακόμα;";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "Ο τερματισμός σταματά τους γύρους τους και τις διεργασίες παρασκηνίου τους.";
+"Trotzdem beenden?" = "Τερματισμός παρ’ όλα αυτά;";
+"Trotzdem beenden" = "Τερματισμός παρ’ όλα αυτά";
+"Fenster trotzdem schließen?" = "Κλείσιμο του παραθύρου παρ’ όλα αυτά;";
+"Trotzdem schließen" = "Κλείσιμο παρ’ όλα αυτά";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "Ο έλεγχος για μη αποθηκευμένες αλλαγές απέτυχε. Ό,τι δεν έχει αποθηκευτεί θα χαθεί.";
 "Beenden" = "Τερματισμός";
 "Gespeicherte Regeln von Claude" = "Αποθηκευμένοι κανόνες του Claude";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "Ό,τι επιτρέψατε στο Claude με το «Να επιτρέπεται πάντα» για ένα έργο. Οι καταστροφικές εντολές Git ρωτούν παρ’ όλα αυτά κάθε φορά.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "Το έργο δεν έχει ακόμα .dango/factory.toml· η «Αποθήκευση» το δημιουργεί.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Το Git αγνοεί το .dango/factory.toml, οπότε η ομάδα δεν λαμβάνει το αρχείο.";
 "„{}“ ist in der Datei keine Tabelle." = "Το «{}» δεν είναι πίνακας στο αρχείο.";
-"Bereit zur Abnahme" = "Έτοιμο για αποδοχή";
 "Automatisch" = "Αυτόματα";
 "Das Budget ist kein Betrag in Dollar." = "Ο προϋπολογισμός δεν είναι ποσό σε δολάρια.";
 "Agent hinzufügen" = "Προσθήκη πράκτορα";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "Επιβεβαίωση";
 "Ersten Auftrag anlegen …" = "Δημιουργία πρώτου δελτίου εργασίας…";
 "Workflow-Datei: {}" = "Αρχείο workflow: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "Δεν είναι δυνατή η ανάγνωση του αρχείου workflow: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "Το δελτίο εργασίας δεν έχει branch με commit από το οποίο να μπορεί να ξεκινήσει.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "Λείπει η παγωμένη διαμόρφωση πράκτορα του δελτίου εργασίας.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "Το βήμα ανέφερε ένα αποτέλεσμα που δεν του αντιστοιχεί.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "Δεν ήταν δυνατή η αντιγραφή του «{}» στο πρόχειρο. Αφαιρέστε το αρχείο ή προσθέστε το ξανά μετά.";
+"Arbeitskopie auf keinem Branch" = "Αντίγραφο εργασίας σε κανένα branch";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "Το αρχείο καταγραφής του δελτίου εργασίας {} δεν είναι αναγνώσιμο από τη γραμμή {} και μετά.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "Δεν ήταν δυνατή η ανάγνωση του αρχείου καταγραφής του δελτίου εργασίας {}.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "μόνο για ανάγνωση: συνεχίστηκε από νεότερη έκδοση";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Το Git δεν απάντησε εγκαίρως.";
 "Im Terminal läuft inzwischen etwas anderes." = "Στο τερματικό εκτελείται πλέον κάτι άλλο.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Κανένα πρόγραμμα-πελάτης Mac δεν έστειλε τις ρυθμίσεις του ενσωματωμένου πράκτορα.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "Κανένα πρόγραμμα-πελάτης Mac δεν έστειλε τον επιλεγμένο λογαριασμό του πράκτορα.";
 "Koppeln" = "Σύζευξη";
 "Kopplungscode" = "Κωδικός σύζευξης";
 "Netzwerk" = "Δίκτυο";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "Καμία καταχώριση ακόμη.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Ο πράκτορας δεν έχει επιβεβαιώσει ακόμη την αλλαγή";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "Η ουρά είναι πλήρης· το μήνυμα δεν στάλθηκε";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Το μήνυμα δεν στάλθηκε και βρίσκεται ξανά στο πεδίο εισαγωγής.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "Η σύνδεση με τον διακομιστή διακόπηκε· η εφαρμογή την αποκαθιστά.";
 "Sitzung fehlt auf dem Server" = "Η συνεδρία λείπει από τον διακομιστή";
 "Der Server führt diese Sitzung nicht mehr." = "Ο διακομιστής δεν εκτελεί πλέον αυτήν τη συνεδρία.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "Μετά την επίλυση των διενέξεων δεν μένει τίποτα για commit. Η λειτουργία ολοκληρώθηκε.";
 "Die Datei ist neu und leer." = "Το αρχείο είναι νέο και κενό.";
 "Die gelöschte Datei war leer." = "Το διαγραμμένο αρχείο ήταν κενό.";
+"Claude Code hat keinen Grund genannt." = "Το Claude Code δεν ανέφερε λόγο.";
+"Nicht auf dem neuesten Stand: {}" = "Μη ενημερωμένο: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "Το αρχείο άλλαξε μετά την επεξεργασία σας. Η αποθήκευση το αντικαθιστά με το κείμενό σας.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "Δεν είναι δυνατή αυτή τη στιγμή η ανάγνωση των διακομιστών σε σύζευξη: {}";
+"„{}“ nicht vergessen" = "Δεν έγινε διαγραφή του «{}»";
+"Verbrauch nicht gelesen" = "Η κατανάλωση δεν διαβάστηκε";
+"Bild nicht angehängt" = "Η εικόνα δεν επισυνάφθηκε";
+"{} Bilder nicht angehängt" = "{} εικόνες δεν επισυνάφθηκαν";
+"Eine Nachricht nimmt höchstens {} Bilder." = "Ένα μήνυμα δέχεται έως {} εικόνες.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "Το iPhone δεν μπόρεσε να τη διαβάσει ή να την αποθηκεύσει. Επισυνάψτε την ξανά.";
+"Arbeitsbereiche nicht lesbar" = "Δεν είναι δυνατή η ανάγνωση των χώρων εργασίας";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "Ένας υπολογιστής χρησιμοποιεί νεότερη έκδοση που αυτή η εφαρμογή δεν μπορεί να διαβάσει. Ενημερώστε την εφαρμογή σε αυτό το iPhone.";
+"Wartende Prompts nicht lesbar" = "Δεν είναι δυνατή η ανάγνωση των prompt σε αναμονή";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Δεν ήταν πλέον δυνατή η ανάγνωση των prompt που περίμεναν να σταλούν σε αυτό το iPhone. Ελέγξτε τα νήματά σας και στείλτε τα ξανά αν χρειάζεται.";
+"Kopplungen nicht lesbar" = "Δεν είναι δυνατή η ανάγνωση των συζεύξεων";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Οι αποθηκευμένες συζεύξεις ήταν κατεστραμμένες και δεν ήταν δυνατή η ανάγνωσή τους. Για έναν διακομιστή που λείπει εδώ πρέπει να γίνει ξανά σύζευξη.";

@@ -23,7 +23,6 @@ pub fn inspect(agent: AgentKey, id: u64) -> Option<DocSeen> {
     })
 }
 
-/// The text view of plan `id`'s document, for the self-test.
 pub fn text_of(agent: AgentKey, id: u64) -> Option<Retained<NSTextView>> {
     text_in(&crate::host::state().plan.docs, agent, id)
 }

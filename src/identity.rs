@@ -23,7 +23,7 @@ mod tests {
     use super::*;
     use std::path::Path;
 
-    /// The values users' data hangs on (R82); a change here strands settings, secrets and project settings.
+    /// The values users' data hangs on; a change here strands settings, secrets and project settings.
     #[test]
     fn the_release_keeps_its_data_folders_keychain_and_project_folder() {
         let release = of_app(None);

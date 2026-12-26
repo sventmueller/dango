@@ -10,9 +10,7 @@ use serde_json::Value;
 
 /// Fills `Capabilities` from what the agent sends.
 pub(crate) trait Learn {
-    /// What `initialize` answered.
     fn learn_initialize(&mut self, response: &acp::InitializeResponse);
-    /// The session's modes, when it has any.
     fn learn_modes(&mut self, modes: Option<&acp::SessionModeState>);
     fn learn_options(&mut self, options: &[acp::SessionConfigOption]);
     fn learn_commands(&mut self, commands: &[acp::AvailableCommand]);

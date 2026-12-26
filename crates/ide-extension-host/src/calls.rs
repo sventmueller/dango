@@ -45,7 +45,6 @@ pub(crate) struct Tools {
 }
 
 impl Tools {
-    /// The folder `extension` keeps its files in.
     pub(crate) fn work_folder(&self, extension: &ExtensionId) -> PathBuf {
         self.root.join("work").join(extension.as_str())
     }

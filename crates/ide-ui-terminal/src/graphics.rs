@@ -2,7 +2,7 @@
 //! only where the session runs on this Mac (R31), and decoding image files in the sandboxed decoder (E16, E22). Every
 //! refusal and failure looks the same to the program, which learns nothing about files it could not read itself.
 
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Error, ErrorKind, Read, Result, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use ide_terminal::graphics::{Loader, Medium, Pixels};
@@ -35,7 +35,6 @@ impl Process {
     }
 }
 
-/// The loader of a view's session.
 pub(crate) struct ViewLoader {
     /// The session runs on this Mac, so a program may name its files.
     pub(crate) local: bool,
@@ -50,20 +49,13 @@ impl Loader for ViewLoader {
         }
         let read = match medium {
             Medium::File => regular_file(name).and_then(|(_, file)| read_file(file, offset, size)),
-            Medium::TemporaryFile => {
-                let (path, file) = regular_file(name).filter(|(path, _)| temporary(path))?;
-                let bytes = read_file(file, offset, size);
-                let _ = std::fs::remove_file(&path);
-                bytes
-            }
+            Medium::TemporaryFile => temporary_file(name, offset, size),
             Medium::SharedMemory => shared_memory(name, offset, size),
             // The session turns an asset into a file of the program's directory before it gets here.
-            Medium::Asset => None,
+            Medium::Asset => return None,
         };
-        if read.is_none() {
-            ide_core::diag::report("a program's image file", "could not or may not be read");
-        }
-        read
+        read.inspect_err(|error| ide_core::diag::report("a program's image file", error))
+            .ok()
     }
 
     /// PNG, JPEG, GIF, WebP and BMP in the decoder's own code, else whatever macOS reads (TIFF, PDF, HEIC …), as
@@ -87,24 +79,43 @@ impl Loader for ViewLoader {
 /// `name` opened as a regular file to read, with its real path: an absolute path outside the system's device and
 /// process folders, opened without waiting and without following a link swapped in since, and judged by what was
 /// opened, as opening a special file may already do something.
-fn regular_file(name: &str) -> Option<(PathBuf, std::fs::File)> {
+fn regular_file(name: &str) -> Result<(PathBuf, std::fs::File)> {
     ide_core::main_guard::blocking("opening a program's image file");
     use std::os::unix::fs::OpenOptionsExt;
     let path = Path::new(name);
     if !path.is_absolute() {
-        return None;
+        return Err(refused("the path is not absolute"));
     }
-    let real = std::fs::canonicalize(path).ok()?;
+    let real = std::fs::canonicalize(path)?;
     let sensitive = ["/dev", "/proc", "/sys", "/private/var/run"];
     if sensitive.iter().any(|folder| real.starts_with(folder)) {
-        return None;
+        return Err(refused("the file lies in a folder of the system"));
     }
     let file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
-        .open(&real)
-        .ok()?;
-    file.metadata().ok()?.is_file().then_some((real, file))
+        .open(&real)?;
+    if !file.metadata()?.is_file() {
+        return Err(refused("not a regular file"));
+    }
+    Ok((real, file))
+}
+
+fn refused(why: &str) -> Error {
+    Error::new(ErrorKind::PermissionDenied, why)
+}
+
+/// What [`read_file`] reads of the temporary file `name`, which goes once it was read, as kitty's protocol asks.
+fn temporary_file(name: &str, offset: u64, size: u64) -> Result<Vec<u8>> {
+    let (path, file) = regular_file(name)?;
+    if !temporary(&path) {
+        return Err(refused("not a temporary file of the graphics protocol"));
+    }
+    let bytes = read_file(file, offset, size);
+    if let Err(error) = std::fs::remove_file(&path) {
+        ide_core::diag::report("removing a program's temporary image file", error);
+    }
+    bytes
 }
 
 /// Whether `path` lies in a temporary folder and says it was written for the graphics protocol.
@@ -151,34 +162,36 @@ unsafe fn copy_volatile(base: *const u8, start: usize, end: usize) -> Vec<u8> {
 
 /// At most `size` bytes of `path` from `offset`, all to its end for 0; a size past the end reads to the end, as
 /// kitty does, whose `kitten icat` sends the length of the path as the size when it probes.
-fn read_file(mut file: std::fs::File, offset: u64, size: u64) -> Option<Vec<u8>> {
-    file.seek(SeekFrom::Start(offset)).ok()?;
+fn read_file(mut file: std::fs::File, offset: u64, size: u64) -> Result<Vec<u8>> {
+    file.seek(SeekFrom::Start(offset))?;
     let wanted = if size == 0 { MOST_BYTES } else { size.min(MOST_BYTES) };
     let mut bytes = Vec::new();
-    file.take(wanted).read_to_end(&mut bytes).ok()?;
-    Some(bytes)
+    file.take(wanted).read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 /// The bytes of the POSIX shared memory object `name`, which is unlinked once read, as the protocol asks.
-fn shared_memory(name: &str, offset: u64, size: u64) -> Option<Vec<u8>> {
+fn shared_memory(name: &str, offset: u64, size: u64) -> Result<Vec<u8>> {
     ide_core::main_guard::blocking("reading a program's shared memory");
-    let name = std::ffi::CString::new(name).ok()?;
+    let name = std::ffi::CString::new(name)?;
     // SAFETY: `name` is a valid C string; the descriptor is closed below on every path.
     let descriptor = unsafe { libc::shm_open(name.as_ptr(), libc::O_RDONLY) };
     if descriptor < 0 {
-        return None;
+        return Err(Error::last_os_error());
     }
     // SAFETY: The descriptor was just opened and is owned by nothing else, so the file closes it when dropped.
     let file = unsafe { <std::fs::File as std::os::fd::FromRawFd>::from_raw_fd(descriptor) };
     // SAFETY: `name` is a valid C string; the object is gone for others once read, as the protocol says.
     unsafe { libc::shm_unlink(name.as_ptr()) };
-    let length = file.metadata().ok()?.len();
-    let rest = length.checked_sub(offset)?;
+    let length = file.metadata()?.len();
+    let past_the_end = || Error::new(ErrorKind::InvalidInput, "the offset lies past the end");
+    let rest = length.checked_sub(offset).ok_or_else(past_the_end)?;
     let wanted = if size == 0 { rest } else { size.min(rest) };
     if wanted > MOST_BYTES {
-        return None;
+        return Err(ErrorKind::FileTooLarge.into());
     }
-    let length = usize::try_from(length).ok()?;
+    let too_large = |_| Error::from(ErrorKind::FileTooLarge);
+    let length = usize::try_from(length).map_err(too_large)?;
     // SAFETY: A read-only mapping of the whole object, shared as macOS maps shared memory no other way, unmapped
     // before returning; its length is the file's.
     let mapped = unsafe {
@@ -192,14 +205,15 @@ fn shared_memory(name: &str, offset: u64, size: u64) -> Option<Vec<u8>> {
         )
     };
     if mapped == libc::MAP_FAILED {
-        return None;
+        return Err(Error::last_os_error());
     }
-    let (start, end) = (usize::try_from(offset).ok()?, usize::try_from(offset + wanted).ok()?);
+    let start = usize::try_from(offset).map_err(too_large)?;
+    let end = usize::try_from(offset + wanted).map_err(too_large)?;
     // SAFETY: The mapping holds `length` readable bytes and `start..end` lies within them, as checked above.
     let bytes = unsafe { copy_volatile(mapped.cast::<u8>().cast_const(), start, end) };
     // SAFETY: The mapping made above, of that length, which nothing else uses.
     unsafe { libc::munmap(mapped, length) };
-    Some(bytes)
+    Ok(bytes)
 }
 
 #[cfg(test)]

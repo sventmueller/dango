@@ -17,7 +17,6 @@ pub(crate) struct Report {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Ending {
-    /// It ran to its end.
     Ran,
     /// It ended before its end on purpose, for the reason given.
     Skipped(String),
@@ -25,7 +24,6 @@ pub(crate) enum Ending {
     GaveUp(String),
 }
 
-/// One thing a scenario checked.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Check {
     pub(crate) name: String,

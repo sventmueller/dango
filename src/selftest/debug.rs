@@ -527,7 +527,6 @@ fn inspected(root: PathBuf, ok: bool) {
     values::changed(root);
 }
 
-/// Step Over from the paused line.
 fn step_over(root: PathBuf) {
     let Some(controller) = front(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
@@ -547,7 +546,7 @@ fn step_over(root: PathBuf) {
     );
 }
 
-/// The VoiceOver audit of the panel, the inspector and the console (E101).
+/// The VoiceOver audit of the panel, the inspector and the console.
 fn audit(window: &objc2_app_kit::NSWindow) {
     use super::a11y::audit;
     let ours = [
@@ -635,7 +634,7 @@ fn stopped(root: PathBuf, ok: bool) {
 }
 
 /// A start that goes unanswered, as while macOS asks for the password of Developer Tools Access, says so after two
-/// seconds and can be stopped (R23).
+/// seconds and can be stopped.
 fn waiting(root: PathBuf) {
     let Some(controller) = front(&root) else {
         return give_up(SCENARIO, "the folder's window is open");

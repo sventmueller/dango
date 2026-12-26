@@ -16,6 +16,7 @@ use splat_i18n::t;
 use super::snappy::{budget, measure, record};
 use super::{check, finish, give_up, helpers};
 use crate::editor::EditorTextView;
+use crate::selftest::helpers::editors;
 use crate::util::ns;
 
 const SCENARIO: &str = "snappy-typing";
@@ -73,7 +74,7 @@ fn ten_megabytes() -> String {
     text
 }
 
-/// The file of one minified line, which opens read-only (E235).
+/// The file of one minified line, which opens read-only.
 const MINIFIED: &str = "minified.js";
 
 fn minified_line() -> String {
@@ -117,7 +118,7 @@ fn open(carets: Rc<Vec<usize>>, n: usize) {
     long_line();
 }
 
-/// The minified line opens read-only, uncoloured and with its notice, so that no key waits on its layout (E235).
+/// The minified line opens read-only, uncoloured and with its notice, so that no key waits on its layout.
 fn long_line() {
     helpers::wait_for_editor(&root(), &root().join(MINIFIED), move |view| {
         let Some(view) = view else {
@@ -140,7 +141,7 @@ fn long_line() {
             ),
         );
         // The typed files would otherwise ask whether to save them when the app quits.
-        let _ = ide_ui_editor::probe::save_all();
+        let _ = ide_ui_editor::probe::save_all(&editors());
         finish(SCENARIO);
     });
 }
@@ -287,7 +288,7 @@ fn report(view: &EditorTextView, carets: Rc<Vec<usize>>, n: usize, typed: &Typed
     super::snappy::measured(fixture.held, fixture.file);
     let path = view.document().path().map(Path::to_path_buf);
     if let Some(path) = path {
-        ide_ui_editor::probe::give_up_on(&path);
+        ide_ui_editor::probe::give_up_on(&editors(), &path);
     }
     open(carets, n + 1);
 }

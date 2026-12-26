@@ -20,10 +20,10 @@ pub const MAX_ROUNDS: u32 = 2;
 /// The fewest sub-orders a planner may propose.
 pub const MIN_PARTS: usize = 2;
 
-/// The most sub-orders an order splits into (E222).
+/// The most sub-orders an order splits into.
 pub const MAX_PARTS: usize = 8;
 
-/// One round of the planner's questions and the user's answers (E221).
+/// One round of the planner's questions and the user's answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Clarification {
     pub questions: Vec<String>,
@@ -32,7 +32,7 @@ pub struct Clarification {
     pub answers: Option<Vec<String>>,
 }
 
-/// One sub-order of a split (E222).
+/// One sub-order of a split.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Part {
     pub title: String,
@@ -58,7 +58,6 @@ pub struct Part {
 /// What makes an order a sub-order: its parent and the sub-orders it waits for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PartOf {
-    /// The order it is part of.
     pub parent: OrderId,
     /// Its place in the approved split, from zero.
     pub index: usize,
@@ -67,7 +66,7 @@ pub struct PartOf {
     pub after: Vec<OrderId>,
     /// The parent's goal, which its builder reads as context.
     pub parent_goal: String,
-    /// Whether the parent's goal is foreign text, as an issue's (E176).
+    /// Whether the parent's goal is foreign text, as an issue's.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub foreign: bool,
     /// The user's comment at G1.
@@ -81,7 +80,6 @@ pub struct PartOf {
 pub enum SplitProblem {
     /// The answer names questions or a split but does not follow their shape.
     Unreadable,
-    /// Fewer parts than allowed.
     TooFew {
         count: usize,
     },
@@ -123,7 +121,6 @@ pub enum SplitProblem {
     UnknownPart {
         part: usize,
     },
-    /// An edit merges a part into itself.
     MergeWithItself {
         part: usize,
     },
@@ -170,7 +167,6 @@ pub enum PlanAnswer {
     Spec,
     /// Questions for the user, at most [`MAX_QUESTIONS`].
     Questions(Vec<String>),
-    /// A valid split.
     Split(Vec<Part>),
     /// Questions or a split that cannot stand.
     Refused(SplitProblem),
@@ -194,6 +190,7 @@ struct RawPart {
 
 /// Reads the planner's `answer`: JSON with `questions` or `split` alone, else the specification.
 pub fn read_plan_answer(answer: &str) -> PlanAnswer {
+    // A specification is free text, so an answer that is no JSON is one and no failure.
     let Some(value) =
         crate::verdict::json_in(answer).and_then(|json| serde_json::from_str::<serde_json::Value>(json).ok())
     else {

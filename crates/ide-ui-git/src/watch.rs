@@ -27,7 +27,7 @@ pub(crate) struct Watch {
     pub(crate) ages: Cell<bool>,
     /// What changed since the last read began, which the next one reads.
     pub(crate) pending: RefCell<Pending>,
-    /// The last status read, which a read of only the files that changed merges into (E363); used on the git lane.
+    /// The last status read, which a read of only the files that changed merges into; used on the git lane.
     pub(crate) base: Arc<Mutex<Option<Base>>>,
 }
 
@@ -127,9 +127,11 @@ impl Since {
         let scoped = match (&self.pending, base.as_ref().filter(fits)) {
             (Pending::Files(files), Some(last)) => {
                 let files: Vec<PathBuf> = files.iter().cloned().collect();
-                ide_git::status_of_paths(repo, &last.status, options, &files)
-                    .ok()
-                    .flatten()
+                // The whole read below takes its place and tells the user what git still refuses then.
+                ide_git::status_of_paths(repo, &last.status, options, &files).unwrap_or_else(|error| {
+                    ide_core::diag::report("git status of the changed files", &error);
+                    None
+                })
             }
             _ => None,
         };

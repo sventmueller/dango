@@ -114,6 +114,7 @@ impl Stream {
                 }
                 std::thread::Builder::new().name("terminal-up".into()).spawn(move || {
                     while let Some(said) = next(&said) {
+                        // The shutdown below ends the reader too, which says that the terminal is gone.
                         if frames::write(&mut writer, &said).is_err() {
                             break;
                         }

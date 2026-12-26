@@ -6,15 +6,12 @@
 use std::time::{Duration, SystemTime};
 
 use ide_agent_core::json::{read, since_epoch};
-use ide_thread::{EntryKind, LimitStatus, Notice, RateLimit, TokenReport, Tokens, TurnUsage, Update, UsagePatch};
+use ide_agent_core::mapping::{limit_status, rate_limit};
+use ide_thread::{RateLimit, TokenReport, Tokens, TurnUsage, Update, UsagePatch};
 use serde_json::Value;
 
-use super::put;
 use crate::capabilities::Capabilities;
 use crate::protocol::{RateLimitSnapshot, TokenUsageBreakdown, TokenUsageNotification};
-
-/// From how much of a window used on a limit counts as close.
-const WARNING_SHARE: f64 = 0.8;
 
 /// The session's totals as the thread model counts them.
 fn totals(breakdown: &TokenUsageBreakdown) -> Tokens {
@@ -128,23 +125,13 @@ pub(crate) fn snapshot(snapshot: &RateLimitSnapshot, at: SystemTime) -> Vec<Upda
             continue;
         };
         let used = window.used_percent.map(|p| p as f64 / 100.0);
-        let status = match used {
-            Some(share) if share >= 1.0 => LimitStatus::Rejected,
-            _ if reached && slot == "primary" => LimitStatus::Rejected,
-            Some(share) if share >= WARNING_SHARE => LimitStatus::Warning,
-            _ => LimitStatus::Allowed,
-        };
         let limit = RateLimit {
             window: window_name(window.window_duration_mins, slot),
-            status,
+            status: limit_status(reached && slot == "primary", used),
             utilization: used,
             resets_at: window.resets_at.and_then(|s| since_epoch(Duration::from_secs(s))),
         };
-        out.push(Update::RateLimit(limit.clone()));
-        if limit.status != LimitStatus::Allowed {
-            let key = format!("limit:{}:{:?}", limit.window, limit.status);
-            out.push(put(key, at, EntryKind::Notice(Notice::RateLimit(limit))));
-        }
+        out.extend(rate_limit(limit, at));
     }
     out
 }
@@ -153,6 +140,7 @@ pub(crate) fn snapshot(snapshot: &RateLimitSnapshot, at: SystemTime) -> Vec<Upda
 mod tests {
     use std::time::UNIX_EPOCH;
 
+    use ide_thread::{EntryKind, LimitStatus, Notice};
     use serde_json::json;
 
     use super::*;

@@ -2,6 +2,8 @@
 //! where it sits in the menus, run through its menu item so the palette never does what the menu would not. The
 //! palette hands back only an entry's tag, so the tag holds the window's number and the item's place in the menus.
 
+use std::rc::Rc;
+
 use ide_terminal_config::Chord;
 use ide_ui_terminal::palette::{self, Entry};
 use objc2::rc::Retained;
@@ -17,14 +19,13 @@ const LEVELS: usize = 4;
 const INDEX_BITS: usize = 8;
 const WINDOW_BITS: usize = 32;
 
-/// The menu bar's item that opens the palette.
 pub(crate) fn menu_item(mtm: MainThreadMarker, key: &str) -> Retained<NSMenuItem> {
     item(mtm, t("Befehlspalette …"), Some(sel!(ideCommandPalette:)), key)
 }
 
 /// Opens the palette over `over`, the content of `window`'s tab, with the commands that work in the window, or closes
-/// the one open there.
-pub(crate) fn open(window: &NSWindow, over: &objc2_app_kit::NSView) {
+/// the one open there; `terminals` keeps the open palette.
+pub(crate) fn open(terminals: &Rc<ide_ui_terminal::State>, window: &NSWindow, over: &objc2_app_kit::NSView) {
     let Ok(number) = u32::try_from(window.windowNumber()) else {
         return;
     };
@@ -37,7 +38,7 @@ pub(crate) fn open(window: &NSWindow, over: &objc2_app_kit::NSView) {
         entries: Vec::new(),
     };
     walk.menu(&bar, &[], &[]);
-    palette::open_over(over, walk.entries, run);
+    palette::open_over(terminals, over, walk.entries, run);
 }
 
 /// The menu bar's walk, which collects the entries.

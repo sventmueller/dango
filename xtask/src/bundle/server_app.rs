@@ -12,7 +12,6 @@ use crate::icloud::Grant;
 /// The program of the app's package that the server app runs.
 pub(crate) const PROGRAM: &str = "ide-server-app";
 
-/// The server app's file name in the build's variant.
 pub(crate) fn name(build: Build) -> String {
     match build.variant() {
         Some(variant) => format!("{NAME} Server {variant}"),
@@ -20,7 +19,6 @@ pub(crate) fn name(build: Build) -> String {
     }
 }
 
-/// Where the server app lies in `app`.
 pub(crate) fn bundle(app: &Path, build: Build) -> PathBuf {
     app.join("Contents/Library/LoginItems")
         .join(format!("{}.app", name(build)))
@@ -39,8 +37,8 @@ pub(crate) fn bundle_id(build: Build) -> String {
 }
 
 /// The entitlements the server app at `server` is signed with: the app's, since the terminal programs it starts ask
-/// macOS for the microphone in its name (F8), and with `cloud` its own profile's iCloud and push; a build without a
-/// grant, such as the selftest, signs it without them as it signs the app.
+/// macOS for the microphone in its name, and with `cloud` its own profile's iCloud and push; a build without a grant,
+/// such as the selftest, signs it without them as it signs the app.
 pub(crate) fn entitlements(server: &Path, build: Build, cloud: Option<&Grant>) -> Result<String, String> {
     let keys = super::entitlements(build);
     match cloud {

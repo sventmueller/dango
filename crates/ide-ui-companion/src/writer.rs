@@ -15,11 +15,14 @@ enum Side {
     #[default]
     App,
     /// A server connected and did not say yet whether its bridge writes, so this app holds still.
-    Unknown { bridged: bool },
-    /// The bridge of the connected server.
+    Unknown {
+        bridged: bool,
+    },
     Server,
-    /// The server went away, whose record outlives a restart, so this app holds still for a while (F13).
-    Grace { bridged: bool },
+    /// The server went away, whose record outlives a restart, so this app holds still for a while.
+    Grace {
+        bridged: bool,
+    },
 }
 
 /// What this app does as the writer is known.

@@ -179,7 +179,6 @@ impl State {
         Ok(self.table.get(place)?.clone())
     }
 
-    /// The path `path` seen from the open folder `from`.
     fn seen_from(&self, from: &Resource<Place>, path: &str) -> Outcome<String> {
         let from = self.place(from)?;
         if !from.folder {

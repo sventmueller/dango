@@ -3,6 +3,7 @@
 //! E225), and the sections of the diff with a checkbox each for acceptance (G2, C55). Logs and the diff's places stay left to right
 //! (E3).
 
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::scale;
 use ide_ui_common::style::space;
@@ -85,7 +86,7 @@ impl OrderTab {
 }
 
 /// The stations as a strip, each with the symbol of where it stands and its time as a tooltip, then the current
-/// station's line (E223); gives the label of that line.
+/// station's line; gives the label of that line.
 fn timeline(mtm: MainThreadMarker, body: &NSStackView, detail: &Detail) -> Vec<Retained<NSTextField>> {
     section(mtm, body, t("Stationen"));
     let strip = ui::row(mtm, space::M);
@@ -120,7 +121,7 @@ fn timeline(mtm: MainThreadMarker, body: &NSStackView, detail: &Detail) -> Vec<R
         .collect()
 }
 
-/// What the running session did last, a short line each (E223); nothing while no session works.
+/// What the running session did last, a short line each; nothing while no session works.
 fn now(mtm: MainThreadMarker, body: &NSStackView, detail: &Detail) {
     if detail.now().is_empty() {
         return;
@@ -157,15 +158,12 @@ fn divide(mtm: MainThreadMarker, body: &NSStackView) {
     if let Some(last) = body.arrangedSubviews().lastObject() {
         scale::set_room_after(body, space::SECTION, &last);
     }
-    let line = ui::rule(mtm);
-    body.addArrangedSubview(&line);
-    line.widthAnchor()
-        .constraintEqualToAnchor(&body.widthAnchor())
-        .setActive(true);
+    let line = build::line(mtm);
+    build::add_full_width(body, &line);
     scale::set_room_after(body, space::SECTION, &line);
 }
 
-/// The issue's change since the order came in, with "Änderung übernehmen" (E176).
+/// The issue's change since the order came in, with "Änderung übernehmen".
 fn issue_change(tab: &OrderTab, body: &NSStackView, detail: &Detail, change: &[String]) {
     let mtm = tab.mtm();
     let explained = ui::note(
@@ -248,7 +246,7 @@ fn criteria(mtm: MainThreadMarker, body: &NSStackView, detail: &Detail) {
     }
 }
 
-/// The test report (E225): validity, checks and costs on top, then what deviates, then the folded details.
+/// The test report: validity, checks and costs on top, then what deviates, then the folded details.
 fn report(tab: &OrderTab, body: &NSStackView, detail: &Detail) {
     let mtm = tab.mtm();
     let report = detail.report();

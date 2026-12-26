@@ -130,10 +130,10 @@ pub(crate) fn nested(thread: &str, updates: Vec<Update>) -> Vec<Update> {
 impl Tasks {
     fn buffer(&mut self, thread: &str, method: &str, params: &Value, at: SystemTime) {
         let bytes = params.to_string().len();
-        if bytes > super::OUTPUT_LIMIT {
+        if bytes > ide_thread::STREAMED_OUTPUT {
             return;
         }
-        while self.early.len() >= 256 || self.early_bytes + bytes > super::OUTPUT_LIMIT {
+        while self.early.len() >= 256 || self.early_bytes + bytes > ide_thread::STREAMED_OUTPUT {
             let Some(old) = self.early.pop_front() else { break };
             self.early_bytes = self.early_bytes.saturating_sub(old.bytes);
         }
@@ -256,7 +256,6 @@ impl Mapper {
             .collect()
     }
 
-    /// The mapper of the subagent whose thread is `thread`.
     pub(crate) fn child(&mut self, thread: &str) -> Option<&mut Mapper> {
         self.tasks.agents.get_mut(thread).map(|agent| &mut *agent.mapper)
     }

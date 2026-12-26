@@ -15,7 +15,6 @@ pub(crate) struct Machine {
     pub(crate) model: String,
     pub(crate) keyboard_layout: String,
     pub(crate) refresh_hz: f64,
-    /// Where `refresh_hz` came from.
     pub(crate) refresh_source: String,
     /// x, y, width and height of both apps' window, in points from the top left of the main display.
     pub(crate) window: [f64; 4],
@@ -36,7 +35,6 @@ pub(crate) struct Raw {
     pub(crate) cold_key_ms: Vec<f64>,
 }
 
-/// What one app measured.
 #[derive(Debug, Clone, Default, Serialize)]
 pub(crate) struct AppResult {
     pub(crate) app: String,
@@ -179,7 +177,6 @@ fn caveats(out: &mut String, apps: &[AppResult]) {
     }
 }
 
-/// The report as Markdown.
 pub(crate) fn markdown(report: &Report) -> String {
     let mut out = String::from("# Reaktionszeiten im Vergleich\n\n");
     machine(&mut out, report);

@@ -55,6 +55,7 @@ fn bring_back_moved_windows() {
         // SAFETY: AppKit posts these notifications on the main thread, which the window they name belongs to, and the
         // block keeps no reference to it.
         let observer = unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), None, None, &block) };
+        #[expect(clippy::disallowed_methods, reason = "the observer stays for the whole run")]
         std::mem::forget(observer);
     }
 }

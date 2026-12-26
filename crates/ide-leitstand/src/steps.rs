@@ -4,16 +4,17 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use ide_factory::effect::{AppEffect, CheckEffect, SessionEffect};
 use ide_factory::{Effect, Input, InputKind, Step};
 
 use super::delivery::{AppNews, Delivery, LogNews};
 use super::{Leitstand, learned, rules, store, wake_lock};
 use crate::Host;
 
-/// How often running orders are looked at for their limits (E168).
+/// How often running orders are looked at for their limits.
 const TICK: Duration = Duration::from_secs(1);
 
-/// How many ticks pass between two readings of the workflow file, which a `git pull` may change (E190).
+/// How many ticks pass between two readings of the workflow file, which a `git pull` may change.
 const RULES_EVERY: u64 = 10;
 
 impl Leitstand {
@@ -51,7 +52,7 @@ impl Leitstand {
     }
 
     /// Writes the step's log entries, then runs its effects; effects of orders whose log could not be written do not
-    /// run, and their orders hear of it (E167).
+    /// run, and their orders hear of it.
     pub(super) fn after(&self, cx: &dyn Host, root: &Path, step: Step) {
         let Step { log, effects, .. } = step;
         if log.is_empty() && effects.is_empty() {
@@ -84,7 +85,7 @@ impl Leitstand {
     }
 
     /// Runs a step's effects; once the app quits, only those that stop work or keep the books, and the others stay
-    /// begun in the log for the restart to check (E167).
+    /// begun in the log for the restart to check.
     pub(super) fn run_effects(&self, cx: &dyn Host, root: &Path, effects: Vec<Effect>, appended: &store::Appended) {
         let quitting = self.shared.borrow().quitting;
         for effect in effects {
@@ -100,13 +101,11 @@ impl Leitstand {
         }
     }
 
-    /// Tells the views of `root` that it changed.
     pub(super) fn changed(&self, root: &Path) {
         self.listeners.tell(root);
     }
 
-    /// Starts the ticks while an order runs or waits for a new day's budget (E168); they stop by themselves once none
-    /// does.
+    /// Starts the ticks while an order runs or waits for a new day's budget; they stop by themselves once none does.
     pub(super) fn keep_ticking(&self) {
         if self.shared.borrow().ticking || !(self.folders.any_running() || self.folders.any_waits_for_day()) {
             return;
@@ -148,19 +147,32 @@ impl Leitstand {
 /// Whether `effect` still runs once the app quits: it stops work, lets the wake lock go or adds to the daily account,
 /// and starts nothing the supervisor's shutdown would cut short.
 fn runs_while_quitting(effect: &Effect) -> bool {
-    matches!(
-        effect,
-        Effect::StopTurn { .. }
-            | Effect::StopBackground { .. }
-            | Effect::EndSession { .. }
-            | Effect::StopGate { .. }
-            | Effect::AddToDay { .. }
-            | Effect::WakeLock { hold: false, .. }
-    )
+    match effect {
+        Effect::Session(effect) => match effect {
+            SessionEffect::StopTurn { .. }
+            | SessionEffect::StopBackground { .. }
+            | SessionEffect::EndSession { .. } => true,
+            SessionEffect::StartSession { .. }
+            | SessionEffect::SendPrompt { .. }
+            | SessionEffect::AnswerRequest { .. } => false,
+        },
+        Effect::Check(effect) => matches!(effect, CheckEffect::StopGate { .. }),
+        Effect::Operation(_) | Effect::Publish(_) => false,
+        Effect::App(effect) => match effect {
+            AppEffect::AddToDay { .. } => true,
+            AppEffect::WakeLock { hold, .. } => !hold,
+            AppEffect::Notify { .. }
+            | AppEffect::ReadDay { .. }
+            | AppEffect::Confirm { .. }
+            | AppEffect::WriteSpec { .. }
+            | AppEffect::DeleteOrder { .. } => false,
+        },
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use ide_factory::ids::CommitHash;
     use ide_factory::{OrderId, SessionKey};
 
     use super::*;
@@ -170,34 +182,34 @@ mod tests {
         let order = OrderId("o-1".into());
         let session = SessionKey("k".into());
         let stops = [
-            Effect::StopTurn {
+            Effect::Session(SessionEffect::StopTurn {
                 order: order.clone(),
                 session: session.clone(),
-            },
-            Effect::EndSession {
+            }),
+            Effect::Session(SessionEffect::EndSession {
                 order: order.clone(),
                 session,
-            },
-            Effect::StopGate { order: order.clone() },
-            Effect::WakeLock {
+            }),
+            Effect::Check(CheckEffect::StopGate { order: order.clone() }),
+            Effect::App(AppEffect::WakeLock {
                 hold: false,
                 running: 0,
-            },
+            }),
         ];
         assert!(stops.iter().all(runs_while_quitting));
         let starts = [
-            Effect::WakeLock { hold: true, running: 1 },
-            Effect::SnapshotRefs { order: order.clone() },
-            Effect::DiffNames {
+            Effect::App(AppEffect::WakeLock { hold: true, running: 1 }),
+            Effect::Check(CheckEffect::SnapshotRefs { order: order.clone() }),
+            Effect::Check(CheckEffect::DiffNames {
                 order: order.clone(),
                 run_id: ide_factory::RunId(1),
-                base: "a".into(),
-                head: "b".into(),
-            },
-            Effect::WriteSpec {
+                base: CommitHash::new("a"),
+                head: CommitHash::new("b"),
+            }),
+            Effect::App(AppEffect::WriteSpec {
                 order,
                 markdown: String::new(),
-            },
+            }),
         ];
         assert!(!starts.iter().any(runs_while_quitting));
     }

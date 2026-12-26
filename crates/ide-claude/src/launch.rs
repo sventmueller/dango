@@ -41,7 +41,6 @@ pub struct Launch {
     pub thinking: Thinking,
     /// How thinking is shown: `summarized` or `omitted`.
     pub(crate) thinking_display: Option<String>,
-    /// The session to resume, by id.
     pub resume: Option<String>,
     /// The id a new session takes, a UUID, so it can be resumed before its first turn named it; only without
     /// `resume`.
@@ -79,11 +78,10 @@ pub struct Launch {
     /// Keeps the turn free: a subagent the model starts in the foreground moves to the background at once, a shell
     /// command of the main thread once it has run this long; `None` leaves it to the model.
     pub background_after: Option<Duration>,
-    /// Whether the workspace is trusted (E22); an untrusted one loads only the user's settings and no MCP server, so
-    /// nothing from the project folder configures or runs.
+    /// Whether the workspace is trusted; an untrusted one loads only the user's settings and no MCP server, so nothing
+    /// from the project folder configures or runs.
     pub trusted: bool,
-    /// The folder where the session's traffic with the CLI is recorded, one file per session (E300); none records
-    /// nothing.
+    /// The folder where the session's traffic with the CLI is recorded, one file per session; none records nothing.
     pub record_traffic: Option<PathBuf>,
     /// The bounds of a work order's session; they take the place of the permission mode, the sandbox switch and
     /// `allow_bypass`, and leave out MCP servers and Claude in Chrome.
@@ -92,7 +90,7 @@ pub struct Launch {
 }
 
 /// The variable that makes the CLI load the `CLAUDE.md` files of the folders `--add-dir` names, such as an order's
-/// frozen configuration (E172).
+/// frozen configuration.
 pub(crate) const ADDED_DIRECTORIES_CLAUDE_MD: &str = "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD";
 /// The variable that lets `--print` continue a session another account or API key started.
 const ACCOUNT_SWITCH: &str = "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG";
@@ -245,7 +243,7 @@ impl Launch {
             args.push(format!("--add-dir={}", dir.to_string_lossy()));
         }
         if !self.trusted || bounds.is_some() {
-            // Without --mcp-config this loads no MCP server at all, the project's `.mcp.json` included (E191).
+            // Without --mcp-config this loads no MCP server at all, the project's `.mcp.json` included.
             args.push("--strict-mcp-config".into());
         }
         if let Some(bounds) = bounds {
@@ -277,8 +275,8 @@ impl Launch {
             env.push((ADDED_DIRECTORIES_CLAUDE_MD.into(), "1".into()));
         }
         if self.resume.is_some() {
-            // Since 2.1.341 `--print` refuses to continue another account's session without it (E238); older releases
-            // ignore the variable, where the flag `--allow-account-switch` would stop them.
+            // Since 2.1.341 `--print` refuses to continue another account's session without it; older releases ignore
+            // the variable, where the flag `--allow-account-switch` would stop them.
             env.push((ACCOUNT_SWITCH.into(), "1".into()));
         }
         env

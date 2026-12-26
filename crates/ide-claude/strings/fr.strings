@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "Réponse inattendue : {}";
 "{} wurde nicht gefunden." = "{} est introuvable.";
 "Der Agent arbeitet noch." = "L’agent travaille encore.";
+"Claude Code hat keinen Grund genannt." = "Claude Code n’a donné aucune raison.";

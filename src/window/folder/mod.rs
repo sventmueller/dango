@@ -33,7 +33,7 @@ use ide_ui_files::Listing;
 pub(super) struct State {
     /// The folder the window shows, as it was asked to.
     project: RefCell<Option<PathBuf>>,
-    /// The machine of a remote workspace, whose folder on this Mac `project` is (E25).
+    /// The machine of a remote workspace, whose folder on this Mac `project` is.
     remote: RefCell<Option<Rc<ide_ui_remote::Remote>>>,
     /// The folder once it is read.
     workspace: RefCell<Option<Rc<Project>>>,
@@ -138,9 +138,9 @@ impl Folder<'_> {
         }
     }
 
-    /// Asks whether the folder at `root`, unless the user trusts it by now, may run what it configures itself (E22).
+    /// Asks whether the folder at `root`, unless the user trusts it by now, may run what it configures itself.
     fn ask_trust(&self, root: PathBuf) {
-        // What a remote workspace starts runs on its machine; nothing of it may run on this Mac (E209).
+        // What a remote workspace starts runs on its machine; nothing of it may run on this Mac.
         if crate::window::remote_of(self.controller).is_some() {
             return;
         }
@@ -299,13 +299,11 @@ impl Folder<'_> {
         }
     }
 
-    /// Open Quickly of the window, once it opened.
     pub(super) fn quick_open_panel(&self) -> Option<Retained<QuickOpenPanel>> {
         self.state.quick_open.borrow().clone()
     }
 }
 
-/// What the title bar of a window says.
 #[derive(Debug, PartialEq, Eq)]
 struct TitleBar {
     title: String,
@@ -359,7 +357,7 @@ pub(crate) fn trust_folder(controller: &WindowController, folder: &Path) {
 }
 
 /// Reads the folder of `controller`'s window again as a whole, as a remote workspace's copy changed more at once than
-/// its watcher reports (E210).
+/// its watcher reports.
 pub(crate) fn rescan_folder(controller: &WindowController) {
     if let Some(project) = controller.folder().state.workspace.borrow().as_ref() {
         project.rescan();
@@ -384,7 +382,6 @@ pub(in crate::window) fn ask_waiting_trust(controller: &WindowController) {
     }
 }
 
-/// The machine of the remote workspace `controller`'s window shows, if it shows one (E25).
 pub(crate) fn remote_of(controller: &WindowController) -> Option<Rc<ide_ui_remote::Remote>> {
     controller.folder().state.remote.borrow().clone()
 }

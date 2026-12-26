@@ -10,7 +10,6 @@ use objc2_ui_kit::{
     NSObjectUIAccessibility, UIBarButtonItem, UIButton, UIButtonConfiguration, UIButtonConfigurationSize, UIColor,
     UIControl, UIControlEvents, UIImage, UIImageSymbolConfiguration, UIImageSymbolWeight, UIResponder, UIView,
 };
-use splat_i18n::t;
 
 use super::hub;
 use crate::appearance::{guarded, ns};
@@ -36,7 +35,6 @@ define_class!(
 /// The bar button that starts and ends the app-wide conversation, or asks for the key when none is stored.
 pub(crate) fn button(mtm: MainThreadMarker) -> Retained<UIBarButtonItem> {
     // SAFETY: `initWithFrame:` is UIView's designated initializer; the class has no ivars to set.
-    // SAFETY: `initWithFrame:` is UIView's designated initializer; the class has no ivars to set.
     let button: Retained<BarButton> = unsafe { msg_send![BarButton::alloc(mtm), initWithFrame: CGRect::ZERO] };
     // SAFETY: the button is its own target and lives as long as it can be tapped.
     unsafe { button.addTarget_action_forControlEvents(Some(&button), sel!(tapped:), UIControlEvents::TouchUpInside) };
@@ -48,36 +46,25 @@ impl BarButton {
     /// Shows `phase`: the symbol, a short word while a conversation runs, red only for a failure.
     pub(crate) fn show(&self, phase: Phase) {
         let mtm = self.mtm();
-        let (symbol, title, colour) = match phase {
-            Phase::Idle => ("waveform", None, UIColor::tintColor()),
-            Phase::Connecting => ("waveform", Some(t("Verbinde …")), UIColor::secondaryLabelColor()),
-            Phase::Listening => ("waveform", Some(t("Hört zu")), UIColor::tintColor()),
-            Phase::Thinking => ("ellipsis", Some(t("Denkt nach")), UIColor::tintColor()),
-            Phase::Speaking => ("speaker.wave.2.fill", Some(t("Spricht")), UIColor::tintColor()),
-            Phase::Ended => ("waveform", Some(t("Beendet")), UIColor::secondaryLabelColor()),
-            Phase::Failed => (
-                "exclamationmark.triangle.fill",
-                Some(t("Fehler")),
-                UIColor::systemRedColor(),
-            ),
+        let (symbol, colour) = match phase {
+            Phase::Idle | Phase::Listening => ("waveform", UIColor::tintColor()),
+            Phase::Connecting | Phase::Ended => ("waveform", UIColor::secondaryLabelColor()),
+            Phase::Thinking => ("ellipsis", UIColor::tintColor()),
+            Phase::Speaking => ("speaker.wave.2.fill", UIColor::tintColor()),
+            Phase::Failed => ("exclamationmark.triangle.fill", UIColor::systemRedColor()),
         };
         let configuration = UIButtonConfiguration::plainButtonConfiguration(mtm);
         configuration.setImage(UIImage::systemImageNamed(&ns(symbol)).as_deref());
         configuration.setPreferredSymbolConfigurationForImage(Some(
             &UIImageSymbolConfiguration::configurationWithPointSize_weight(17.0, UIImageSymbolWeight::Medium),
         ));
-        configuration.setTitle(title.map(ns).as_deref());
+        configuration.setTitle(phase.word().map(ns).as_deref());
         configuration.setImagePadding(6.0);
         configuration.setButtonSize(UIButtonConfigurationSize::Small);
         configuration.setBaseForegroundColor(Some(&colour));
         configuration.setShowsActivityIndicator(phase == Phase::Connecting);
         self.setConfiguration(Some(&configuration));
-        let label = match phase {
-            Phase::Idle | Phase::Ended => t("Gespräch beginnen"),
-            Phase::Failed => t("Warum das Gespräch fehlschlug"),
-            _ => t("Gespräch beenden"),
-        };
-        self.setAccessibilityLabel(Some(&ns(label)), mtm);
+        self.setAccessibilityLabel(Some(&ns(phase.offer())), mtm);
         self.sizeToFit();
     }
 }

@@ -68,7 +68,6 @@ pub struct ExceptionFilter {
 /// What a project keeps of debugging.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Debugging {
-    /// The breakpoints of every file of the project.
     #[serde(default)]
     pub(crate) breakpoints: Vec<Breakpoint>,
     /// Whether breakpoints are on at all, which ⌘Y switches without losing them.
@@ -101,7 +100,6 @@ impl Default for Debugging {
     }
 }
 
-/// What kind of line a debug console shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ConsoleKind {
@@ -117,7 +115,6 @@ pub enum ConsoleKind {
     Note,
 }
 
-/// A line of a debug console.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConsoleLine {
     pub kind: ConsoleKind,

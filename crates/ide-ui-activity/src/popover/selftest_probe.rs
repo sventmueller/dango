@@ -4,14 +4,18 @@ use std::sync::atomic::AtomicUsize;
 
 use super::*;
 
+fn of(state: &State) -> Option<Retained<Activity>> {
+    state.activity.borrow().clone()
+}
+
 /// The lines of the open popover, each with its buttons; none while it is closed.
-pub(crate) fn lines() -> Option<Vec<String>> {
-    of().filter(|a| a.is_shown()).map(|activity| activity.listed())
+pub(crate) fn lines(state: &State) -> Option<Vec<String>> {
+    of(state).filter(|a| a.is_shown()).map(|activity| activity.listed())
 }
 
 /// Opens the popover with what runs in `workspace`, as its toolbar item does: its lines and the item's tooltip.
-pub(crate) fn inspect(workspace: WorkspaceId) -> (Vec<String>, String) {
-    let Some(activity) = of() else {
+pub(crate) fn inspect(state: &State, workspace: WorkspaceId) -> (Vec<String>, String) {
+    let Some(activity) = of(state) else {
         return (Vec::new(), String::new());
     };
     activity.show(workspace);
@@ -25,15 +29,15 @@ pub(crate) fn inspect(workspace: WorkspaceId) -> (Vec<String>, String) {
 }
 
 /// Closes the popover, for the self-test's later pictures.
-pub(crate) fn close() {
-    if let Some(activity) = of() {
+pub(crate) fn close(state: &State) {
+    if let Some(activity) = of(state) {
         activity.close();
     }
 }
 
 /// Clicks the first button of the open popover titled `title`; whether there was one.
-pub(crate) fn press(title: &str) -> bool {
-    let Some(activity) = of().filter(|a| a.is_shown()) else {
+pub(crate) fn press(state: &State, title: &str) -> bool {
+    let Some(activity) = of(state).filter(|a| a.is_shown()) else {
         return false;
     };
     let button = activity.ivars().shown.borrow().as_ref().and_then(|shown| {
@@ -51,14 +55,14 @@ pub(crate) fn press(title: &str) -> bool {
 }
 
 /// The content of the open popover, for a picture.
-pub(crate) fn view() -> Option<Retained<NSView>> {
-    of().filter(|a| a.is_shown())?;
-    content()
+pub(crate) fn view(state: &State) -> Option<Retained<NSView>> {
+    of(state).filter(|a| a.is_shown())?;
+    content(state)
 }
 
 /// The content the popover has or had when it last showed.
-pub(crate) fn content() -> Option<Retained<NSView>> {
-    let popover = of()?.ivars().popover.borrow().clone()?;
+pub(crate) fn content(state: &State) -> Option<Retained<NSView>> {
+    let popover = of(state)?.ivars().popover.borrow().clone()?;
     Some(popover.contentViewController()?.view())
 }
 

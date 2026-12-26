@@ -55,7 +55,6 @@ pub(crate) type LineSpans = Option<Box<[Span]>>;
 pub struct Painted {
     pub(crate) generation: u64,
     pub(crate) revision: Revision,
-    /// The first of the lines.
     pub(crate) first: usize,
     pub(crate) lines: Vec<LineSpans>,
     /// Lines whose colours an edit elsewhere may have changed.

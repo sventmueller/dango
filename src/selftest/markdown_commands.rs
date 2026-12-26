@@ -113,7 +113,7 @@ fn validate(view: &EditorTextView) {
     let splat = view
         .document()
         .path()
-        .is_some_and(|path| crate::markdown::open_in_splat_item(mtm, path).is_some());
+        .is_some_and(|path| crate::markdown::open_in_splat_item(&helpers::editors(), mtm, path).is_some());
     let answers = [
         enabled(Command::PastePlain as isize),
         enabled(Command::ExportPdf as isize),
@@ -200,7 +200,7 @@ fn splat(root: PathBuf) {
     };
     let path = view.document().path().map(Path::to_path_buf).unwrap_or_default();
     set(&view, "saved for Splat\n", "");
-    let saved = saved_for_splat(&path);
+    let saved = saved_for_splat(&helpers::editors(), &path);
     check(
         "before Splat opens a document, an editor with unsaved changes of it saves them",
         saved && !view.document().is_dirty() && std::fs::read_to_string(&path).is_ok_and(|t| t == "saved for Splat\n"),
@@ -215,11 +215,12 @@ fn splat(root: PathBuf) {
     locked(0o555);
     let failed = splat_i18n::t("Sichern fehlgeschlagen").to_string();
     let asked = helpers::answer_alert_saying(failed.clone(), NSAlertFirstButtonReturn);
-    let refused = !saved_for_splat(&path);
+    let refused = !saved_for_splat(&helpers::editors(), &path);
     let splats = running_splats();
     let mut opened_here = false;
     if refused && asked.get() {
-        let item = MainThreadMarker::new().and_then(|mtm| crate::markdown::open_in_splat_item(mtm, &path));
+        let item = MainThreadMarker::new()
+            .and_then(|mtm| crate::markdown::open_in_splat_item(&helpers::editors(), mtm, &path));
         if let Some(item) = item {
             let again = helpers::answer_alert_saying(failed, NSAlertFirstButtonReturn);
             let app = NSApplication::sharedApplication(controller.mtm());

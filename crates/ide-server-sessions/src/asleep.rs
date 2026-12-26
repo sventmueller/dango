@@ -38,12 +38,11 @@ pub(super) struct Asleep {
 pub(super) struct Look {
     pub(super) entries: Vec<SessionEntry>,
     pub(super) threads: Vec<(String, Arc<Thread>)>,
-    /// Whether the server did not tell every conversation now, such as one it had no room for (E473).
+    /// Whether the server did not tell every conversation now, such as one it had no room for.
     pub(super) missed: bool,
 }
 
 impl Asleep {
-    /// Takes in which of `entries`, the sessions of `server`, sleep.
     pub(super) fn listed(&self, server: &Server, entries: &[SessionEntry]) {
         let asleep = (entries.iter().filter(|entry| entry.parked))
             .filter_map(|entry| Some((entry.resume.clone()?, entry.id)))
@@ -56,7 +55,6 @@ impl Asleep {
         self.listed.borrow_mut().remove(server);
     }
 
-    /// Whether `server` listed its session `there` as asleep.
     pub(super) fn sleeps(&self, server: &Server, there: u64) -> bool {
         (self.listed.borrow().get(server)).is_some_and(|asleep| asleep.values().any(|id| *id == there))
     }

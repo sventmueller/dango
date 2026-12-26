@@ -97,7 +97,7 @@ impl Hosts {
 
 /// Starts `launch`, whose folder is a remote workspace's with its stand-ins in `bin`, in the server there, or joins
 /// the session there its `resume` names; `here` starts it through the stand-ins where that machine has no server.
-/// Connecting and starting run off the main thread (E430); `done` hears the session on it.
+/// Connecting and starting run off the main thread; `done` hears the session on it.
 pub(super) fn start_then(
     back: &Back,
     launch: Launch,
@@ -139,7 +139,8 @@ struct Start {
 }
 
 /// Runs `then` with the connection to the server of the machine whose stand-ins are in `bin`, made where none is open,
-/// or why there is none where the server is of another version, as the Mac follows the tabs of a remote workspace there (docs/phase-30.md, E440).
+/// or why there is none where the server is of another version, as the Mac follows the tabs of a remote workspace
+/// there.
 pub fn with_host(
     cx: &dyn Host,
     bin: &Path,
@@ -298,7 +299,6 @@ fn bridge(forward: &ide_remote::Forward) -> std::io::Result<UnixStream> {
     Ok(ours)
 }
 
-/// Has `cx` know `client` as the open connection to the machine whose stand-ins are in `bin`.
 #[cfg(any(test, feature = "testing"))]
 pub fn connected_in_test(cx: &dyn Host, bin: &Path, client: Arc<Client>) {
     let connected = Machine::Connected {

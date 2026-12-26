@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 use super::{Account, Copilot, Core, Job, answer, error_of, position};
 use crate::{Cancel, Error, Indent, Prediction, Provider, Reply, Request, on_own_thread, texts};
 
+const ACCEPTED: &str = "telling Copilot that its proposal was taken";
+
 /// The two answers of one prediction, gathered until both are in.
 struct Join {
     cancel: Cancel,
@@ -167,7 +169,14 @@ impl Core {
         };
         let arguments = command.get("arguments").cloned().unwrap_or_else(|| json!([]));
         let params = json!({"command": name, "arguments": arguments});
-        let _ = self.server.request_value("workspace/executeCommand", params, |_| {});
+        let sent = self.server.request_value("workspace/executeCommand", params, |answer| {
+            if let Err(error) = answer {
+                ide_core::diag::report(ACCEPTED, error);
+            }
+        });
+        if let Err(error) = sent {
+            ide_core::diag::report(ACCEPTED, error);
+        }
     }
 }
 

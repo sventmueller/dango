@@ -16,11 +16,11 @@ pub enum Sending {
     Pending,
     /// Not stored, or not answered in time, for the reason given; the Mac may still carry it out.
     Failed(String),
-    /// The Mac or server refused it, for the reason given (E408).
+    /// The Mac or server refused it, for the reason given.
     Refused(String),
-    /// The Mac cannot say whether it took effect, so it goes again only under its id (E412).
+    /// The Mac cannot say whether it took effect, so it goes again only under its id.
     Unclear,
-    /// It can no longer go under its id, for the reason given; its text goes back into the input field (E413).
+    /// It can no longer go under its id, for the reason given; its text goes back into the input field.
     Unsent(Unsent),
     /// Taken by the Mac, which sends it once the request that waits is answered.
     Queued,
@@ -31,7 +31,6 @@ pub enum Sending {
 pub enum Unsent {
     /// The Mac would no longer take the command.
     Expired,
-    /// A file of its images is gone.
     ImageGone,
     /// The Mac could not say whether it took effect before the command ran out.
     Unclear,
@@ -61,12 +60,12 @@ impl Sending {
 
 #[derive(Debug)]
 struct Prompt {
-    /// The id of the command that sends it, which its line carries once the Mac has it (E409).
+    /// The id of the command that sends it, which its line carries once the Mac has it.
     id: String,
     text: String,
     images: Vec<PathBuf>,
     /// The user lines the thread had when it was sent, so an earlier message with the same text does not count;
-    /// `None` where they were not known, so only the command's id counts (E415).
+    /// `None` where they were not known, so only the command's id counts.
     known: Option<HashSet<u64>>,
     sent: f64,
     /// Why it did not get through: [`Sending::Failed`], [`Sending::Refused`], [`Sending::Unclear`] or
@@ -119,7 +118,6 @@ pub struct Sent {
     pub refused: bool,
 }
 
-/// What [`Prompts::arrive`] found arrived of the prompts sent from here.
 #[derive(Debug, Default, PartialEq)]
 pub struct Arrived {
     /// The image files of the prompts that arrived, by their commands' ids, which their lines show from now on.
@@ -137,7 +135,7 @@ pub struct Shown {
     pub state: Sending,
 }
 
-/// What a tap on a prompt that did not get through does (E412, E413).
+/// What a tap on a prompt that did not get through does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Retry {
     /// Nothing yet: the outbox's file was not read, and it may still hold the prompt under its id.
@@ -239,7 +237,7 @@ impl Prompts {
             .collect()
     }
 
-    /// The user lines prompt `id` was sent against, sorted for the outbox; `None` where they were not known (E415).
+    /// The user lines prompt `id` was sent against, sorted for the outbox; `None` where they were not known.
     pub fn known(&self, id: &str) -> Option<Vec<u64>> {
         let prompt = self.0.iter().find(|p| p.id == id)?;
         let mut known: Vec<u64> = prompt.known.as_ref()?.iter().copied().collect();

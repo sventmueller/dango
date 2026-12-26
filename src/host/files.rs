@@ -1,7 +1,6 @@
 //! The app as the file lists' host (E99): where a file of the tree opens.
 
 use std::path::Path;
-use std::rc::Rc;
 
 use ide_ui_common::workbench::window_of;
 use ide_ui_common::workspace_host::{Workspace, WorkspaceId};
@@ -12,7 +11,7 @@ use objc2_app_kit::NSMenuItem;
 use crate::window::panes::Side;
 use crate::window::{Back, WindowController};
 
-/// The file lists' host, which holds the way back to the app context, so the lists look nothing up (E143).
+/// The file lists' host, which holds the way back to the app context, so the lists look nothing up.
 pub(crate) struct FilesHost(Back);
 
 impl FilesHost {
@@ -27,11 +26,7 @@ impl FilesHost {
     }
 }
 
-impl ide_ui_files::StateHost for FilesHost {
-    fn state(&self) -> Rc<ide_ui_files::State> {
-        self.0.with(|cx| cx.files().clone()).unwrap_or_default()
-    }
-
+impl ide_ui_files::StyleHost for FilesHost {
     fn style(&self) -> ide_ui_files::Style {
         ide_ui_files::Style {
             panes: true,
@@ -88,11 +83,11 @@ impl ide_ui_files::OpenHost for FilesHost {
     }
 
     fn menu_item(&self, mtm: MainThreadMarker, path: &Path) -> Option<Retained<NSMenuItem>> {
-        crate::markdown::open_in_splat_item(mtm, path)
+        self.0
+            .with(|cx| crate::markdown::open_in_splat_item(cx.editor(), mtm, path))
+            .flatten()
     }
 }
-
-impl ide_ui_files::EventsHost for FilesHost {}
 
 impl ide_ui_files::DiskHost for FilesHost {
     fn store(&self, root: &Path) -> Option<std::sync::Arc<dyn ide_document::Store>> {

@@ -9,8 +9,8 @@ use objc2::rc::Retained;
 use splat_i18n::t;
 
 use super::{LIB, LIB_TEXT, SCENARIO};
-use crate::editor::{self, EditorTextView};
-use crate::selftest::helpers::{self, wait_until};
+use crate::editor::EditorTextView;
+use crate::selftest::helpers::{self, editor_in, wait_until};
 use crate::selftest::{check, finish, give_up, give_up_saying, snapshot};
 use crate::util::main_soon;
 use ide_ui_editor::probe::ChangeMark as Mark;
@@ -26,7 +26,7 @@ fn root() -> PathBuf {
 }
 
 fn view() -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*helpers::window_of(&root())?, &root().join(LIB))
+    editor_in(&*helpers::window_of(&root())?, &root().join(LIB))
 }
 
 fn marks() -> Option<ide_ui_editor::probe::ChangesSeen> {

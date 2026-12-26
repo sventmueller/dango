@@ -5,14 +5,15 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSControlSize, NSFont, NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute,
-    NSStackView, NSTextAlignment, NSTextField, NSUserInterfaceLayoutOrientation,
+    NSButton, NSControlSize, NSFont, NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute, NSStackView,
+    NSTextAlignment, NSUserInterfaceLayoutOrientation,
 };
 
+use crate::build;
 use crate::paint;
 use crate::style;
 use crate::ui_size::{self, Aspect};
-use crate::util::{borderless_button, is_own_symbol, label, ns, set_action, symbol, symbol_at};
+use crate::util::{borderless_button, is_own_symbol, label, symbol, symbol_at};
 
 /// The button of a place without content and where it sends its action.
 pub enum EmptyButton<'a> {
@@ -46,8 +47,7 @@ pub struct EmptyState<'a> {
 
 /// A stack of `state`'s symbol, title, explanation and button, centred.
 pub fn empty_state(mtm: MainThreadMarker, state: EmptyState<'_>) -> Retained<NSStackView> {
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+    let stack = build::plain_stack(mtm, NSUserInterfaceLayoutOrientation::Vertical);
     stack.setAlignment(NSLayoutAttribute::CenterX);
     ui_size::follow_spacing(&stack, style::space::M);
     if let Some(view) = symbol_view(mtm, state.symbol, state.title) {
@@ -62,7 +62,7 @@ pub fn empty_state(mtm: MainThreadMarker, state: EmptyState<'_>) -> Retained<NSS
     ui_size::set_font(&heading, &font);
     heading.setAlignment(NSTextAlignment::Center);
     stack.addArrangedSubview(&heading);
-    let explanation = NSTextField::wrappingLabelWithString(&ns(state.detail), mtm);
+    let explanation = build::wrapping(mtm, state.detail);
     ui_size::set_system_font(&explanation, style::BODY);
     explanation.setTextColor(Some(&paint::text_muted()));
     explanation.setAlignment(NSTextAlignment::Center);
@@ -107,10 +107,7 @@ fn empty_button(mtm: MainThreadMarker, button: EmptyButton<'_>) -> Retained<NSBu
             button
         }
         EmptyButton::Push { title, target, action } => {
-            // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-            let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-            set_action(&button, target, action);
-            button.setBezelStyle(NSBezelStyle::Push);
+            let button = build::push_button(mtm, title, target, action);
             ui_size::follow_control_size(&button, NSControlSize::Regular);
             ui_size::set_system_font(&button, NSFont::systemFontSize());
             button

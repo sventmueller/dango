@@ -43,7 +43,6 @@ pub(super) fn answer<B: ?Sized>(_operation: &CKOperation, block: *mut B) -> &B {
     unsafe { block.as_ref() }.expect("the request set its block")
 }
 
-/// A `done` closure and what it receives.
 pub(super) fn waiting<T: Send + 'static>() -> (impl FnOnce(T) + Send + 'static, Receiver<T>) {
     let (sender, receiver) = channel();
     (
@@ -66,12 +65,10 @@ pub(super) fn ptr<T>(object: &T) -> *mut T {
     std::ptr::from_ref(object).cast_mut()
 }
 
-/// A CloudKit error described as `text`.
 pub(super) fn error(code: isize, text: &str) -> Retained<NSError> {
     error_with(code, text, &[], &[])
 }
 
-/// A CloudKit error described as `text`, with the further user info `keys` and `objects`.
 pub(super) fn error_with(code: isize, text: &str, keys: &[&NSString], objects: &[&AnyObject]) -> Retained<NSError> {
     let text = NSString::from_str(text);
     // SAFETY: both are immutable constants the frameworks export.
@@ -131,7 +128,6 @@ fn strings(array: Option<Retained<NSArray<NSString>>>) -> Vec<String> {
         .collect()
 }
 
-/// The records a save request carries.
 fn saved(operation: &CKModifyRecordsOperation) -> Vec<Retained<CKRecord>> {
     // SAFETY: the request is only read.
     unsafe { operation.recordsToSave() }

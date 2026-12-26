@@ -5,16 +5,17 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSFont, NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute, NSStackView,
-    NSStackViewGravity, NSTextAlignment, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSButton, NSFont, NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute, NSStackViewGravity, NSTextAlignment,
+    NSTextField, NSView,
 };
 use objc2_foundation::NSError;
 use splat_i18n::{t, tf};
 
 use ide_browser::address;
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::ui_size;
-use ide_ui_common::util::{activate, label, ns, set_action, symbol};
+use ide_ui_common::util::{activate, label, ns, symbol};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
@@ -25,7 +26,6 @@ pub(crate) enum Failure {
     Start,
     /// No server answers at the address.
     Unreachable,
-    /// The host name does not resolve.
     UnknownHost,
     Offline,
     TimedOut,
@@ -41,7 +41,6 @@ pub(crate) enum Failure {
     Other(String),
 }
 
-/// The width at which the explanation of a failure wraps.
 const DETAIL_WIDTH: f64 = 380.0;
 /// The domain of the URL loading system's errors, with the codes of `NSURLError.h`.
 const URL_DOMAIN: &str = "NSURLErrorDomain";
@@ -166,37 +165,23 @@ impl FailurePage {
         let heading = label(mtm, "");
         heading.setFont(Some(&NSFont::boldSystemFontOfSize(ide_ui_common::style::PAGE_HEADING)));
         heading.setAlignment(NSTextAlignment::Center);
-        let detail = NSTextField::wrappingLabelWithString(&ns(""), mtm);
+        let detail = build::wrapping(mtm, "");
         detail.setTextColor(Some(&paint::text_muted()));
         detail.setAlignment(NSTextAlignment::Center);
         detail.setPreferredMaxLayoutWidth(DETAIL_WIDTH);
         detail.setSelectable(true);
-        let button = |title: &str, action| {
-            // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-            let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-            button.setBezelStyle(NSBezelStyle::Push);
-            set_action(&button, target, action);
-            button
-        };
-        let retry = button(t("Erneut versuchen"), sel!(ideBrowserRetry:));
-        let proceed = button(t("Trotzdem öffnen"), sel!(ideBrowserProceed:));
-        let buttons = NSStackView::new(mtm);
-        buttons.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        buttons.setSpacing(ide_ui_common::style::space::L);
+        let retry = build::push_button(mtm, t("Erneut versuchen"), target, sel!(ideBrowserRetry:));
+        let proceed = build::push_button(mtm, t("Trotzdem öffnen"), target, sel!(ideBrowserProceed:));
+        let buttons = build::row(mtm, ide_ui_common::style::space::L, &[]);
         // Arranged views stand at the leading end of the row, which is as wide as the text.
         buttons.addView_inGravity(&retry, NSStackViewGravity::Center);
         buttons.addView_inGravity(&proceed, NSStackViewGravity::Center);
-        let stack = NSStackView::new(mtm);
-        stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+        let parts: [&NSView; 4] = [&image, &heading, &detail, &buttons];
+        let stack = build::column(mtm, ide_ui_common::style::space::L, &parts);
         stack.setAlignment(NSLayoutAttribute::CenterX);
-        stack.setSpacing(ide_ui_common::style::space::L);
-        for view in [&*image as &NSView, &heading, &detail, &buttons] {
-            stack.addArrangedSubview(view);
-        }
         ide_ui_common::scale::set_room_after(&stack, ide_ui_common::style::space::SECTION, &detail);
         let view = NSView::new(mtm);
         view.addSubview(&stack);
-        stack.setTranslatesAutoresizingMaskIntoConstraints(false);
         activate([
             stack.centerXAnchor().constraintEqualToAnchor(&view.centerXAnchor()),
             stack

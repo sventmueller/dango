@@ -19,12 +19,10 @@ const CALLBACK: Callback = Callback::Thread("opencode-reply");
 /// How much longer than its request a reply waits, should the request's thread hang.
 const SLACK: Duration = Duration::from_secs(5);
 
-/// A result that carries nothing.
 pub(crate) fn unit(_: Value) -> Result<(), SessionError> {
     Ok(())
 }
 
-/// The result as it came.
 pub(crate) fn raw(value: Value) -> Result<Value, SessionError> {
     Ok(value)
 }
@@ -36,7 +34,6 @@ pub(super) fn pair<T>(read: Read<T>, timeout: Duration) -> (Answering<SessionErr
     (answering, reply)
 }
 
-/// A reply that already failed with `error`.
 pub(super) fn failed<T: 'static>(error: SessionError, read: Read<T>) -> Reply<T> {
     Reply::failed(error, read, CALLBACK)
 }

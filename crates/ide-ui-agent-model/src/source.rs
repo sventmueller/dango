@@ -14,15 +14,14 @@ pub(crate) mod selftest_probe;
 /// What keeps a tab from running a session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Problem {
-    /// The agent cannot skip the project's configuration and the workspace is not trusted (E16); the words for the
-    /// user.
+    /// The agent cannot skip the project's configuration and the workspace is not trusted; the words for the user.
     Untrusted(String),
     /// The app starts no agent in a folder the user does not trust (`TrustPolicyHost::starts_untrusted`), which the
     /// overlay offers to trust.
     NotTrusted,
     /// The app refuses to trust the folder, as it is too broad, such as the home folder.
     TooBroad,
-    /// The user has not yet let the remote workspace run programs on its server (E209), which the overlay asks.
+    /// The user has not yet let the remote workspace run programs on its server, which the overlay asks.
     NotRunThere,
     /// No `claude` on the login shell's PATH.
     NotFound,
@@ -61,12 +60,12 @@ pub enum Source {
     /// Nothing runs yet, or any more.
     Idle,
     /// Looking for `claude` and the login shell's environment; the cancel stops the folder's direnv or mise this runs
-    /// once the start is no longer wanted (E376).
+    /// once the start is no longer wanted.
     Starting(ide_core::Cancel),
     /// The tab's own session, which the app's registry runs: Claude, Codex or OpenCode over their own protocols, an
     /// agent over ACP; in the self-test, a played recording.
     Session(Driven),
-    /// A session of the registry the tab did not start, such as a work order's (E184).
+    /// A session of the registry the tab did not start, such as a work order's.
     Driven(Driven),
 }
 
@@ -143,7 +142,7 @@ impl Source {
     }
 
     /// Signs in with the agent's method `method`; `done` hears how it went, from another thread where a server runs
-    /// the session (E430).
+    /// the session.
     pub fn authenticate_then(&self, method: &str, done: impl FnOnce(Result<(), Explained>) + Send + 'static) {
         let Some(handle) = self.handle() else {
             return done(Err(Explained::of(&ide_session::no_session_to_sign_in())));
@@ -160,8 +159,8 @@ impl Source {
     }
 
     /// Runs the agent's own command `name` with `text`, `done` hearing how it went, from another thread where a server
-    /// runs the session (E430); false, without running it, where the source has no way to run commands, so the
-    /// command goes to the agent as typed text.
+    /// runs the session; false, without running it, where the source has no way to run commands, so the command goes to
+    /// the agent as typed text.
     pub fn send_command_then(
         &self,
         name: &str,
@@ -200,7 +199,7 @@ impl Source {
     }
 
     /// Answers the permission request `request`, with an edited input and rules to keep where Claude takes them; an
-    /// order's session takes neither, as its bounds decide what it may do (E173).
+    /// order's session takes neither, as its bounds decide what it may do.
     pub fn answer(&self, request: &str, answer: PermissionAnswer) -> Result<(), Explained> {
         if let Some(driven) = self.driven() {
             let answer = match answer {
@@ -302,7 +301,7 @@ pub enum Sender {
 }
 
 impl Sender {
-    /// Whether the registry runs a message sent again under the same id at most once (E424).
+    /// Whether the registry runs a message sent again under the same id at most once.
     pub fn runs_once(&self) -> bool {
         match self {
             Sender::Steer(driven) | Sender::Send(driven) => driven.runs_once(),
@@ -314,8 +313,8 @@ impl Sender {
         matches!(self, Sender::Steer(_))
     }
 
-    /// Sends `message`; `done` hears the agent's id for it, which an ACP agent does not give, on the main thread
-    /// (E430). `once` names it for a server that runs it at most once (E424).
+    /// Sends `message`; `done` hears the agent's id for it, which an ACP agent does not give, on the main thread.
+    /// `once` names it for a server that runs it at most once.
     pub fn send_then(
         self,
         message: UserMessage,

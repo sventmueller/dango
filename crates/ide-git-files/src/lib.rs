@@ -61,8 +61,12 @@ pub fn relative_to(dir: &Path, path: &str) -> PathBuf {
 /// The repository whose `.git` is directly in `root`; `None` when there is none or its `.git` file names no folder.
 pub fn at(root: &Path) -> io::Result<Option<Found>> {
     let dot_git = root.join(".git");
-    let Ok(meta) = std::fs::symlink_metadata(&dot_git) else {
-        return Ok(None);
+    let meta = match std::fs::symlink_metadata(&dot_git) {
+        Ok(meta) => meta,
+        Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
+            return Ok(None);
+        }
+        Err(error) => return Err(error),
     };
     let git_dir = if meta.is_file() {
         let text = pointer(&dot_git)?.unwrap_or_default();
@@ -107,7 +111,6 @@ pub fn file(path: &Path) -> io::Result<Option<String>> {
     }
 }
 
-/// What a `HEAD` file names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Head<'a> {
     /// A reference such as `refs/heads/main`, as written after `ref: `.
@@ -122,9 +125,19 @@ pub fn head(text: &str) -> Head<'_> {
     text.strip_prefix("ref: ").map_or(Head::Detached(text), Head::Reference)
 }
 
-/// The text of the `HEAD` file in the git folder `git_dir`; `None` when there is none or it cannot be read.
+/// The text of the `HEAD` file in the git folder `git_dir`; `None` when there is none or it cannot be read, which is
+/// reported.
 pub fn read_head(git_dir: &Path) -> Option<String> {
-    pointer(&git_dir.join("HEAD")).ok().flatten()
+    let head = git_dir.join("HEAD");
+    unless_unread(&head, pointer(&head))
+}
+
+/// What reading git's file `path` gave, `None` also when it failed, which is reported.
+pub fn unless_unread(path: &Path, read: io::Result<Option<String>>) -> Option<String> {
+    read.unwrap_or_else(|error| {
+        ide_core::diag::report("reading a file of git's", format!("{}: {error}", path.display()));
+        None
+    })
 }
 
 /// The branch `reference` names: without `refs/heads/`, or as it is when it names no local branch.
@@ -141,12 +154,7 @@ pub fn packed_refs(text: &str) -> impl Iterator<Item = (&str, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ide_core::testing::scratch;
-
-    fn write(path: &Path, text: &str) {
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
-    }
+    use ide_core::testing::{scratch, write};
 
     #[test]
     fn a_git_folder_is_found_from_a_folder_below_it() {
@@ -162,8 +170,8 @@ mod tests {
     #[test]
     fn a_worktree_points_to_its_git_folder_and_that_to_the_shared_one() {
         let dir = scratch("git-files-worktree");
-        write(&dir.join("wt/.git"), "gitdir: ../main/.git/worktrees/wt\n");
-        write(&dir.join("main/.git/worktrees/wt/commondir"), "../..\n");
+        write(dir.join("wt/.git"), "gitdir: ../main/.git/worktrees/wt\n");
+        write(dir.join("main/.git/worktrees/wt/commondir"), "../..\n");
         let found = at(&dir.join("wt")).unwrap().unwrap();
         assert_eq!(found.git_dir, dir.join("wt/../main/.git/worktrees/wt"));
         assert_eq!(found.common, dir.join("wt/../main/.git/worktrees/wt/../.."));
@@ -174,7 +182,7 @@ mod tests {
     fn an_absolute_gitdir_is_taken_as_it_is() {
         let dir = scratch("git-files-absolute");
         let target = dir.join("elsewhere");
-        write(&dir.join("sub/.git"), &format!("gitdir: {}\r\n", target.display()));
+        write(dir.join("sub/.git"), format!("gitdir: {}\r\n", target.display()));
         assert_eq!(at(&dir.join("sub")).unwrap().unwrap().git_dir, target);
     }
 
@@ -201,7 +209,7 @@ mod tests {
         assert_eq!(branch_name("refs/remotes/origin/x"), "refs/remotes/origin/x");
         let dir = scratch("git-files-head");
         assert_eq!(read_head(&dir), None);
-        write(&dir.join("HEAD"), "ref: refs/heads/main\n");
+        write(dir.join("HEAD"), "ref: refs/heads/main\n");
         assert_eq!(read_head(&dir).as_deref(), Some("ref: refs/heads/main\n"));
     }
 
@@ -222,14 +230,14 @@ mod tests {
     #[test]
     fn a_git_file_naming_no_folder_is_no_repository() {
         let dir = scratch("git-files-no-gitdir");
-        write(&dir.join(".git"), "nothing here\n");
+        write(dir.join(".git"), "nothing here\n");
         assert_eq!(at(&dir).unwrap(), None);
     }
 
     #[test]
     fn a_pointer_that_is_a_link_or_a_folder_cannot_be_read() {
         let dir = scratch("git-files-link");
-        write(&dir.join("real"), "gitdir: x\n");
+        write(dir.join("real"), "gitdir: x\n");
         std::os::unix::fs::symlink(dir.join("real"), dir.join("link")).unwrap();
         assert!(pointer(&dir.join("link")).is_err());
         std::fs::create_dir_all(dir.join("folder")).unwrap();
@@ -240,7 +248,7 @@ mod tests {
     #[test]
     fn a_link_to_a_git_file_cannot_be_read_and_a_link_to_a_folder_is_the_git_folder() {
         let dir = scratch("git-files-dot-git-link");
-        write(&dir.join("real"), "gitdir: x\n");
+        write(dir.join("real"), "gitdir: x\n");
         std::fs::create_dir_all(dir.join("w")).unwrap();
         std::os::unix::fs::symlink(dir.join("real"), dir.join("w/.git")).unwrap();
         assert!(at(&dir.join("w")).is_err());

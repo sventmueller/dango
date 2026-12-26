@@ -1,37 +1,58 @@
-//! The view of the files panel: the outline view's data source and delegate, which draws the rows and passes clicks,
-//! folds and menu commands on to the controller.
+//! The view of the files panel: the owner of the outline view's rows, which draws them and passes clicks, folds and
+//! menu commands on to the controller.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use ide_project::Entry;
-use ide_project::files_panel::{Command, Kind, Model, Row};
-use ide_ui_common::paint;
-use ide_ui_common::panel::{RowItem, RowItems};
-use ide_ui_common::registry::WorkspacePart;
-use ide_ui_common::ui_size;
-use ide_ui_common::util::{Observation, activate, after_tracking, auto_layout, guarded, ns};
+use ide_project::files_panel::{Command, Kind, Live, Model, Row};
+use ide_ui_common::back::{Back, Home};
+use ide_ui_common::panel::{Fold, KeyedTree, Toggled, TreeOwner};
+use ide_ui_common::registry::{Registry, WorkspacePart};
+use ide_ui_common::util::{Observation, activate, after_tracking, auto_layout, guarded, label, ns};
 use ide_ui_common::workspace_host::{Workspace, WorkspaceId};
+use ide_ui_common::{build, paint, ui_size};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
-    NSApplication, NSControlTextEditingDelegate, NSImageAlignment, NSImageView, NSLayoutAttribute, NSLineBreakMode,
-    NSMenu, NSMenuDelegate, NSOutlineView, NSOutlineViewDataSource, NSOutlineViewDelegate, NSProgressIndicator,
-    NSProgressIndicatorStyle, NSTableCellView, NSTableColumn, NSTextField, NSUserInterfaceItemIdentification,
-    NSUserInterfaceLayoutDirection, NSView,
+    NSApplication, NSControlSize, NSImageAlignment, NSImageView, NSLayoutAttribute, NSLineBreakMode, NSMenu,
+    NSMenuDelegate, NSOutlineView, NSTableCellView, NSUserInterfaceItemIdentification, NSUserInterfaceLayoutDirection,
+    NSView,
 };
-use objc2_foundation::{NSIndexSet, NSNotification, NSObjectProtocol, NSRange};
+use objc2_foundation::{NSIndexSet, NSObjectProtocol, NSRange};
 
 use crate::folder::Folder;
 use crate::hover::TreeHover;
+use crate::line::Line;
+
+/// The file lists of the open workspaces.
+#[derive(Default)]
+pub struct State {
+    pub(crate) home: Home<State>,
+    pub(crate) panels: Registry<Retained<FileTreeSource>>,
+    /// The workspaces whose folder a worker still opens, each with the id its list gets.
+    pub(crate) opening: RefCell<HashMap<WorkspaceId, u64>>,
+    pub(crate) patience: Option<Duration>,
+}
+
+impl State {
+    /// A state whose lists wait `patience` for the disk to open their folder before their place shows without them.
+    pub fn with_patience(patience: Duration) -> State {
+        State {
+            patience: Some(patience),
+            ..State::default()
+        }
+    }
+}
 
 pub(crate) struct TreeIvars {
-    /// The list's number, which readings from other threads carry.
-    pub(crate) id: u64,
+    /// The way back to the list, which readings from other threads carry.
+    pub(crate) way: Way,
     /// The workspace whose folder the list shows.
     pub(crate) workspace: WorkspaceId,
     pub(crate) folder: Rc<Folder>,
@@ -46,15 +67,11 @@ pub(crate) struct TreeIvars {
     /// The pointer's reads ahead over the tree.
     _hover: Retained<TreeHover>,
     pub(crate) model: RefCell<Model>,
-    /// The objects that stand for rows in the outline view, one per path while the view may hold its row, since the
-    /// view keeps no reference of its own.
-    pub(crate) items: RowItems<PathBuf>,
+    pub(crate) tree: KeyedTree<Line>,
     /// The entries of each open folder as the outline view was last told them.
-    pub(crate) shown: RefCell<HashMap<PathBuf, Arc<[Entry]>>>,
+    shown: RefCell<HashMap<PathBuf, Listed>>,
     /// The folders opened whose entries are still being read.
     pub(crate) pending: RefCell<HashMap<PathBuf, Pending>>,
-    /// Set while the tree opens the folders inside one the user opened with all its folders.
-    pub(crate) cascade: Cell<bool>,
     /// Folders that closed whose rows the outline view still holds until it reads them anew.
     pub(crate) closing: RefCell<Vec<PathBuf>>,
     /// The folders rows inside of which may have left the outline view since the items of rows it no longer holds
@@ -62,19 +79,32 @@ pub(crate) struct TreeIvars {
     pub(crate) stale: RefCell<Vec<PathBuf>>,
 }
 
-/// A folder that opened before its entries were read.
-pub(crate) struct Pending {
-    /// The row that shows a spinner in the folder once reading takes long enough to be seen.
-    pub(crate) spinner: Option<Retained<NSObject>>,
-    /// The folders inside open as well, as Option asks.
-    pub(crate) deep: bool,
+/// The way back to the list `id`, while it is open.
+#[derive(Clone)]
+pub(crate) struct Way {
+    pub(crate) lists: Back<State>,
+    pub(crate) id: u64,
 }
 
-/// What a folder's rows are as the outline view asks for them.
-enum Listed {
-    Entries(Arc<[Entry]>),
-    Loading(Retained<NSObject>),
-    Nothing,
+impl Way {
+    pub(crate) fn with(&self, f: impl FnOnce(&FileTreeSource)) {
+        self.lists.with(|lists| lists.panels.with(self.id, f));
+    }
+}
+
+/// The entries of an open folder, with the rows that stand for them.
+struct Listed {
+    entries: Arc<[Entry]>,
+    lines: Vec<Line>,
+}
+
+/// A folder that opened before its entries were read.
+#[derive(Default)]
+pub(crate) struct Pending {
+    /// Reading takes long enough for the folder to show a spinner.
+    pub(crate) spinning: bool,
+    /// The folders inside open as well, as Option asks.
+    pub(crate) deep: bool,
 }
 
 /// The identifier of the rows the outline view keeps for reuse.
@@ -89,93 +119,6 @@ define_class!(
     pub(crate) struct FileTreeSource;
 
     unsafe impl NSObjectProtocol for FileTreeSource {}
-
-    unsafe impl NSOutlineViewDataSource for FileTreeSource {
-        #[unsafe(method(outlineView:numberOfChildrenOfItem:))]
-        fn children_count(&self, _view: &NSOutlineView, item: Option<&AnyObject>) -> isize {
-            guarded(0, || match self.children_of(item) {
-                Listed::Entries(entries) => isize::try_from(entries.len()).unwrap_or(0),
-                Listed::Loading(_) => 1,
-                Listed::Nothing => 0,
-            })
-        }
-
-        #[unsafe(method_id(outlineView:child:ofItem:))]
-        fn child(&self, _view: &NSOutlineView, index: isize, item: Option<&AnyObject>) -> Retained<AnyObject> {
-            let found: Option<Retained<AnyObject>> = guarded(None, || match self.children_of(item) {
-                Listed::Entries(entries) => Some(self.item_for(entries.get(usize::try_from(index).ok()?)?).into()),
-                Listed::Loading(spinner) => Some(spinner.into()),
-                Listed::Nothing => None,
-            });
-            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
-        }
-
-        #[unsafe(method(outlineView:isItemExpandable:))]
-        fn expandable(&self, _view: &NSOutlineView, item: &AnyObject) -> bool {
-            guarded(None, || {
-                let path = path_of(item)?;
-                self.ivars().model.borrow().row(&path).map(|row| row.expandable)
-            })
-            .unwrap_or(false)
-        }
-    }
-
-    unsafe impl NSControlTextEditingDelegate for FileTreeSource {}
-
-    unsafe impl NSOutlineViewDelegate for FileTreeSource {
-        #[unsafe(method_id(outlineView:rowViewForItem:))]
-        fn row_view_for(&self, view: &NSOutlineView, _item: &AnyObject) -> Option<Retained<objc2_app_kit::NSTableRowView>> {
-            guarded(None, || Some(ide_ui_common::panel::PanelRow::kept(view)))
-        }
-
-        #[unsafe(method_id(outlineView:viewForTableColumn:item:))]
-        fn view_for(
-            &self,
-            view: &NSOutlineView,
-            _column: Option<&NSTableColumn>,
-            item: &AnyObject,
-        ) -> Option<Retained<NSView>> {
-            guarded(None, || {
-                let Some(path) = path_of(item) else {
-                    return Some(spinner_view(self.mtm()));
-                };
-                let row = self.ivars().model.borrow().row(&path).unwrap_or_default();
-                // SAFETY: The item came from this outline view, which knows it.
-                let open = row.expandable.then(|| unsafe { view.isItemExpanded(Some(item)) });
-                // SAFETY: The identifier names cells `row_view` made; no owner is involved.
-                let reused = unsafe { view.makeViewWithIdentifier_owner(&ns(ROW), None) };
-                let cell = reused.and_then(|cell| cell.downcast::<NSTableCellView>().ok());
-                let cell = cell.unwrap_or_else(|| row_view(self.mtm()));
-                fill_row(&cell, &path, row.ignored, open);
-                Some(cell.into_super())
-            })
-        }
-
-        #[unsafe(method(outlineViewItemWillExpand:))]
-        fn will_expand(&self, notification: &NSNotification) {
-            guarded((), || {
-                if let Some(path) = expanded_path(notification) {
-                    let deep = self.ivars().cascade.get() || option_held(self.mtm());
-                    self.folder_opens(&path, deep);
-                }
-            });
-        }
-
-        #[unsafe(method(outlineViewItemDidExpand:))]
-        fn did_expand(&self, notification: &NSNotification) {
-            guarded((), || turn_chevron(notification, true));
-        }
-
-        #[unsafe(method(outlineViewItemDidCollapse:))]
-        fn did_collapse(&self, notification: &NSNotification) {
-            guarded((), || {
-                if let Some(path) = expanded_path(notification) {
-                    self.folder_closed(&path);
-                }
-                turn_chevron(notification, false);
-            });
-        }
-    }
 
     unsafe impl NSMenuDelegate for FileTreeSource {
         #[unsafe(method(menuNeedsUpdate:))]
@@ -219,10 +162,7 @@ define_class!(
         #[unsafe(method(ideOpenInPaneChosen:))]
         fn open_in_pane_chosen(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let tag = sender
-                    .and_then(|sender| sender.downcast_ref::<objc2_app_kit::NSMenuItem>())
-                    .map_or(0, |item| item.tag());
-                self.open_in_chosen_pane(tag);
+                self.open_in_chosen_pane(build::tag_of(sender));
             });
         }
 
@@ -306,7 +246,7 @@ define_class!(
 impl FileTreeSource {
     pub(crate) fn new(
         mtm: MainThreadMarker,
-        id: u64,
+        way: Way,
         workspace: WorkspaceId,
         folder: Rc<Folder>,
         page: Retained<NSView>,
@@ -324,7 +264,7 @@ impl FileTreeSource {
             }
         });
         let ivars = TreeIvars {
-            id,
+            way,
             workspace,
             model: RefCell::new(Model::new(folder.root().to_path_buf())),
             folder,
@@ -333,10 +273,9 @@ impl FileTreeSource {
             buttons: RefCell::new(None),
             _icons: icons,
             _hover: hover,
-            items: RowItems::default(),
+            tree: KeyedTree::default(),
             shown: RefCell::new(HashMap::new()),
             pending: RefCell::new(HashMap::new()),
-            cascade: Cell::new(false),
             closing: RefCell::new(Vec::new()),
             stale: RefCell::new(Vec::new()),
         };
@@ -349,31 +288,139 @@ impl FileTreeSource {
         self.ivars().outline.load()
     }
 
-    /// The object that stands for `path` in the outline view, if the view was handed one.
-    pub(crate) fn item_of(&self, path: &Path) -> Option<Retained<RowItem>> {
-        self.ivars().items.get(&path.to_path_buf())
+    /// The entries of the open folder `dir` as the outline view was last told them.
+    pub(crate) fn entries_of(&self, dir: &Path) -> Option<Arc<[Entry]>> {
+        self.ivars()
+            .shown
+            .borrow()
+            .get(dir)
+            .map(|listed| listed.entries.clone())
     }
 
-    fn children_of(&self, item: Option<&AnyObject>) -> Listed {
-        let dir = match item {
-            Some(item) => match path_of(item) {
-                Some(path) => path,
-                None => return Listed::Nothing,
-            },
-            None => self.ivars().folder.root().to_path_buf(),
+    /// Has the rows of the open folder `dir` be `entries` from now on.
+    pub(crate) fn show_entries(&self, dir: &Path, entries: Arc<[Entry]>) {
+        let ivars = self.ivars();
+        {
+            let mut model = ivars.model.borrow_mut();
+            for entry in entries.iter() {
+                model.note(&entry.path, Row::of(entry));
+            }
+        }
+        let lines = entries.iter().map(|entry| Line::Entry(entry.path.clone())).collect();
+        ivars
+            .shown
+            .borrow_mut()
+            .insert(dir.to_path_buf(), Listed { entries, lines });
+    }
+
+    /// Forgets the entries of the folders for which `gone` holds.
+    pub(crate) fn hide_entries(&self, gone: impl Fn(&Path) -> bool) {
+        self.ivars().shown.borrow_mut().retain(|dir, _| !gone(dir));
+    }
+
+    /// Lets go of the items and rows inside `dir` of paths the outline view no longer holds.
+    pub(crate) fn forget_inside(&self, dir: &Path) {
+        let ivars = self.ivars();
+        let (shown, pending, closing) = (ivars.shown.borrow(), ivars.pending.borrow(), ivars.closing.borrow());
+        let unsettled = pending.keys().chain(closing.iter()).map(PathBuf::as_path);
+        let folders = shown
+            .iter()
+            .map(|(folder, listed)| (folder.as_path(), &listed.entries[..]));
+        let live = Live::within(dir, folders, unsettled);
+        ivars.tree.keep(|line| match line {
+            Line::Entry(path) => live.contains(path),
+            Line::Reading(folder) => pending.get(folder).is_some_and(|waiting| waiting.spinning),
+        });
+        ivars.model.borrow_mut().keep_rows(&live);
+    }
+
+    /// Follows the row of the folder `path` as it opened, with the folders inside when `deep`, or closed.
+    fn folder_toggled(&self, line: &Line, open: bool, deep: bool) {
+        let Line::Entry(path) = line else { return };
+        if open {
+            self.folder_opens(path, deep);
+        } else {
+            self.folder_closed(path);
+        }
+        self.turn_chevron(path, open);
+    }
+
+    /// Points the chevron of the folder `path` that opened or closed down or the way the interface reads.
+    fn turn_chevron(&self, path: &Path, open: bool) {
+        let Some(view) = self.outline() else { return };
+        let row = self.ivars().tree.row_of(&view, &Line::Entry(path.to_path_buf()));
+        let cell = row
+            .and_then(|row| view.viewAtColumn_row_makeIfNecessary(0, row.cast_signed(), false))
+            .and_then(|cell| cell.downcast::<NSTableCellView>().ok());
+        let Some(cell) = cell else { return };
+        // SAFETY: The cell is one this tree made, whose image view is the icon it set.
+        if let Some(image) = unsafe { cell.imageView() } {
+            image.setImage(ide_ui_common::file_outline::chevron(open).as_deref());
+        }
+        fill_set_icon(&cell, path, Some(open));
+    }
+}
+
+impl TreeOwner for FileTreeSource {
+    type Key = Line;
+
+    fn tree(&self) -> &KeyedTree<Line> {
+        &self.ivars().tree
+    }
+
+    fn with_children<R>(&self, parent: Option<&Line>, read: impl FnOnce(&[Line]) -> R) -> R {
+        let ivars = self.ivars();
+        let dir = match parent {
+            None => ivars.folder.root(),
+            Some(Line::Entry(path)) => path,
+            Some(Line::Reading(_)) => return read(&[]),
         };
-        if let Some(entries) = self.ivars().shown.borrow().get(&dir) {
-            return Listed::Entries(entries.clone());
+        if let Some(listed) = ivars.shown.borrow().get(dir) {
+            return read(&listed.lines);
         }
-        match self.ivars().pending.borrow().get(&dir).and_then(|p| p.spinner.clone()) {
-            Some(spinner) => Listed::Loading(spinner),
-            None => Listed::Nothing,
+        if ivars.pending.borrow().get(dir).is_some_and(|waiting| waiting.spinning) {
+            return read(&[Line::Reading(dir.to_path_buf())]);
         }
+        read(&[])
     }
 
-    pub(crate) fn item_for(&self, entry: &Entry) -> Retained<RowItem> {
-        self.ivars().model.borrow_mut().note(&entry.path, Row::of(entry));
-        self.ivars().items.item(self.mtm(), &entry.path)
+    /// A folder opens before its entries are read.
+    fn expandable(&self, line: &Line) -> bool {
+        let Line::Entry(path) = line else { return false };
+        self.ivars().model.borrow().row(path).is_some_and(|row| row.expandable)
+    }
+
+    fn cell(&self, line: &Line) -> Option<Retained<NSView>> {
+        let mtm = self.mtm();
+        let Line::Entry(path) = line else {
+            return Some(spinner_view(mtm));
+        };
+        let view = self.outline()?;
+        let row = self.ivars().model.borrow().row(path).unwrap_or_default();
+        let open = row.expandable.then(|| self.ivars().tree.is_open(&view, line));
+        // SAFETY: The identifier names cells `row_view` made; no owner is involved.
+        let reused = unsafe { view.makeViewWithIdentifier_owner(&ns(ROW), None) };
+        let cell = reused.and_then(|cell| cell.downcast::<NSTableCellView>().ok());
+        let cell = cell.unwrap_or_else(|| row_view(mtm));
+        fill_row(&cell, path, row.ignored, open);
+        Some(cell.into_super())
+    }
+
+    fn fold(&self, _line: &Line, _place: usize) -> Fold {
+        Fold::Kept
+    }
+
+    fn user_toggled(&self, line: Line, open: bool) {
+        self.folder_toggled(&line, open, option_held(self.mtm()));
+    }
+
+    /// The tree itself opens the folders inside one that opened with all its folders.
+    fn toggled(&self, toggled: Toggled<Line>) {
+        if toggled.by_user {
+            self.user_toggled(toggled.key, toggled.open);
+        } else {
+            self.folder_toggled(&toggled.key, toggled.open, true);
+        }
     }
 }
 
@@ -388,43 +435,9 @@ fn adds_to_selection(flags: objc2_app_kit::NSEventModifierFlags) -> bool {
     flags.intersects(objc2_app_kit::NSEventModifierFlags::Shift | objc2_app_kit::NSEventModifierFlags::Command)
 }
 
-pub(crate) fn path_of(item: &AnyObject) -> Option<PathBuf> {
-    RowItems::<PathBuf>::key_of(item)
-}
-
-/// Points the chevron of the folder that opened or closed down or the way the interface reads.
-fn turn_chevron(notification: &NSNotification, open: bool) {
-    let Some(view) = notification
-        .object()
-        .and_then(|object| object.downcast::<NSOutlineView>().ok())
-    else {
-        return;
-    };
-    let Some(item) = notification
-        .userInfo()
-        .and_then(|info| info.objectForKey(&ns("NSObject")))
-    else {
-        return;
-    };
-    // SAFETY: The item came from this outline view's notification, so the view knows it.
-    let row = unsafe { view.rowForItem(Some(&item)) };
-    let cell = (row >= 0)
-        .then(|| view.viewAtColumn_row_makeIfNecessary(0, row, false))
-        .flatten()
-        .and_then(|cell| cell.downcast::<NSTableCellView>().ok());
-    // SAFETY: The cell is one this tree made, whose image view is the icon it set.
-    if let Some(image) = cell.as_ref().and_then(|cell| unsafe { cell.imageView() }) {
-        image.setImage(ide_ui_common::file_outline::chevron(open).as_deref());
-    }
-    if let (Some(cell), Some(path)) = (cell, path_of(&item)) {
-        fill_set_icon(&cell, &path, Some(open));
-    }
-}
-
-fn expanded_path(notification: &NSNotification) -> Option<PathBuf> {
-    let info = notification.userInfo()?;
-    let item = info.objectForKey(&ns("NSObject"))?;
-    path_of(&item)
+/// The path of the entry at `row` of `view`; none for a spinner or no row.
+pub(crate) fn path_at(view: &NSOutlineView, row: isize) -> Option<PathBuf> {
+    KeyedTree::<Line>::key_at(view, row)?.entry()
 }
 
 /// Whether the event being handled holds Option, which opens a folder with all the folders inside.
@@ -440,17 +453,13 @@ fn option_held(mtm: MainThreadMarker) -> bool {
 /// The row of a folder whose entries take a while to read.
 fn spinner_view(mtm: MainThreadMarker) -> Retained<NSView> {
     let cell = NSTableCellView::new(mtm);
-    let spinner = NSProgressIndicator::new(mtm);
-    spinner.setStyle(NSProgressIndicatorStyle::Spinning);
-    spinner.setControlSize(objc2_app_kit::NSControlSize::Small);
+    let spinner = build::spinner(mtm, NSControlSize::Small);
     cell.addSubview(&spinner);
-    spinner.setTranslatesAutoresizingMaskIntoConstraints(false);
     activate([
         spinner.leadingAnchor().constraintEqualToAnchor(&cell.leadingAnchor()),
         spinner.centerYAnchor().constraintEqualToAnchor(&cell.centerYAnchor()),
     ]);
-    // SAFETY: A nil sender is what AppKit's own callers pass.
-    unsafe { spinner.startAnimation(None) };
+    build::spin(&spinner, true);
     cell.into_super()
 }
 
@@ -531,7 +540,7 @@ fn row_view(mtm: MainThreadMarker) -> Retained<NSTableCellView> {
     let set_icon = NSImageView::new(mtm);
     set_icon.setTag(SET_ICON);
     ide_ui_common::util::hide_from_voiceover(&set_icon);
-    let label = NSTextField::labelWithString(&ns(""), mtm);
+    let label = label(mtm, "");
     ui_size::set_system_font(&label, ide_ui_common::style::BODY);
     label.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
     cell.addSubview(&image);

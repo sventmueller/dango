@@ -16,7 +16,6 @@ const MOST: usize = 200;
 pub enum Kind {
     /// A command with a spec.
     Command,
-    /// A subcommand of the command.
     Subcommand,
     Option,
     /// A value the spec lists for an argument.

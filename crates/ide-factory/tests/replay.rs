@@ -8,7 +8,9 @@ mod support;
 
 use ide_factory::budget::UsageReport;
 use ide_factory::effect::Effect;
+use ide_factory::effect::{AppEffect, SessionEffect};
 use ide_factory::event::{OpResult, Phase};
+use ide_factory::ids::{CommitHash, TreeHash};
 use ide_factory::input::RequestKind;
 use ide_factory::{
     Condition, InputKind, OrderId, PauseReason, RequestId, Role, SessionEvent, SessionKey, Stage, Station,
@@ -68,9 +70,9 @@ fn a_moved_base() -> App {
     let id = app.order("o1");
     settle(&mut app);
     app.merges.push_back(OpResult::Merged {
-        head: "m1".into(),
-        tree: "tm1".into(),
-        base: "base1".into(),
+        head: CommitHash::new("m1"),
+        tree: TreeHash::new("tm1"),
+        base: CommitHash::new("base1"),
         moved: true,
     });
     app.identical = false;
@@ -244,7 +246,11 @@ fn spending_whose_entry_could_not_be_written_is_counted_with_the_next_report() {
         0.0,
         "what the log does not hold is not spent"
     );
-    assert!(!app.effects.iter().any(|e| matches!(e, Effect::AddToDay { .. })));
+    assert!(
+        !app.effects
+            .iter()
+            .any(|e| matches!(e, Effect::App(AppEffect::AddToDay { .. })))
+    );
     assert_replays_but_the_pause(&app, &id);
     app.unwritable.clear();
     app.send(usage(&id, &session, 3.0));
@@ -320,7 +326,7 @@ fn a_resumed_thread_that_reports_its_whole_usage_is_not_counted_twice() {
     assert!(
         next.effects
             .iter()
-            .any(|e| matches!(e, Effect::StartSession { resume: Some(_), .. })),
+            .any(|e| matches!(e, Effect::Session(SessionEffect::StartSession { resume: Some(_), .. }))),
         "the builder's thread goes on"
     );
     let resumed = next.turn_session(&id);

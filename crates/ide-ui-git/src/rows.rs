@@ -3,11 +3,11 @@
 //! rows are in `history`.
 
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, Sel};
+use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSAccessibilityCustomAction, NSButton, NSEvent, NSEventModifierFlags, NSOutlineView, NSStackView,
-    NSTableCellView, NSUserInterfaceLayoutOrientation, NSView,
+    NSTableCellView, NSView,
 };
 use objc2_foundation::{NSArray, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
@@ -15,10 +15,12 @@ use splat_i18n::{t, tf};
 use super::cells::{file_text, letter_label, pill};
 use super::hover::HoverCell;
 use super::model::{FileRow, Mark, RowKey, Section};
-use super::panel::GitPanel;
+use super::panel::{GitPanel, PanelHandle};
 use super::row_actions::{custom_actions, has_history, history_entry};
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::panel::KeyedTree;
+use ide_ui_common::source::OutlineSource;
 use ide_ui_common::ui_size::{font_like, scaled};
 use ide_ui_common::util::{activate, center_y, label, ns, symbol_button};
 
@@ -222,10 +224,7 @@ impl GitOutlineView {
     }
 
     fn panel(&self) -> Option<Retained<GitPanel>> {
-        // SAFETY: Only `ui::outline` makes this view, and it sets the panel as the data source.
-        let source = unsafe { self.dataSource() }?;
-        let object: Retained<AnyObject> = source.into();
-        object.downcast::<GitPanel>().ok()
+        OutlineSource::owner(self)
     }
 }
 
@@ -316,16 +315,14 @@ fn file_cell(panel: &GitPanel, mtm: MainThreadMarker, section: Section, row: &Fi
     let described = describe(section, row);
     cell.setToolTip(Some(&ns(&described)));
     cell.setAccessibilityLabel(Some(&ns(&described)));
-    let custom = file_custom_actions(panel.id(), section, row);
+    let custom = file_custom_actions(&panel.handle(), section, row);
     cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
     cell.into_super().into_super()
 }
 
 /// The buttons a file row shows on hover.
 fn file_buttons(panel: &GitPanel, mtm: MainThreadMarker, section: Section) -> Retained<NSStackView> {
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    stack.setSpacing(scaled(ide_ui_common::style::space::XXS));
+    let stack = build::row(mtm, scaled(ide_ui_common::style::space::XXS), &[]);
     for (name, title, action) in file_actions(section) {
         let button: Retained<NSButton> = symbol_button(mtm, name, title, scaled(ACTION_POINTS), Some(panel), action);
         button.setContentTintColor(Some(&paint::text_muted()));
@@ -334,8 +331,12 @@ fn file_buttons(panel: &GitPanel, mtm: MainThreadMarker, section: Section) -> Re
     stack
 }
 
-/// The file row's actions for VoiceOver, which reaches no hover buttons, on the panel `id`.
-fn file_custom_actions(id: u64, section: Section, row: &FileRow) -> Vec<Retained<NSAccessibilityCustomAction>> {
+/// The file row's actions for VoiceOver, which reaches no hover buttons.
+fn file_custom_actions(
+    panel: &PanelHandle,
+    section: Section,
+    row: &FileRow,
+) -> Vec<Retained<NSAccessibilityCustomAction>> {
     let mut actions: Vec<(&str, Sel)> = vec![];
     if section != Section::Conflicts {
         actions.push((t("Diff zeigen"), sel!(ideGitDiff:)));
@@ -353,7 +354,7 @@ fn file_custom_actions(id: u64, section: Section, row: &FileRow) -> Vec<Retained
     if row.mark != Mark::Untracked && !row.is_folder() {
         entries.push(history_entry());
     }
-    custom_actions(id, &key, &entries)
+    custom_actions(panel, &key, &entries)
 }
 
 /// The symbol, title and action of each button of a file row.

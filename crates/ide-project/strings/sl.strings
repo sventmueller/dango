@@ -1,4 +1,5 @@
 /* Slovenian interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "1 elementa ni bilo mogoče prebrati";
 "1 Treffer ersetzt" = "Zamenjan 1 rezultat";
 "1 Treffer in 1 Datei" = "1 rezultat v 1 datoteki";
 "1 Treffer in 1 Datei ersetzen?" = "Želite zamenjati 1 rezultat v 1 datoteki?";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "Neveljaven vzorec datotek: {}";
 "Ungültiges Suchmuster: {}" = "Neveljaven iskalni vzorec: {}";
 "Verlauf der Datei" = "Zgodovina datoteke";
+"{} Einträge waren nicht lesbar" = "Elementi, ki jih ni bilo mogoče prebrati: {}";
 "{} Treffer in 1 Datei" = "Rezultati: {} v 1 datoteki";
 "{} Treffer in 1 Datei ersetzen?" = "Želite zamenjati rezultate ({}) v 1 datoteki?";
 "{} Treffer in 1 Datei ersetzt" = "Zamenjani rezultati: {} (v 1 datoteki)";

@@ -1,42 +1,10 @@
-use std::path::Path;
+use std::path::PathBuf;
 
 use super::*;
 use crate::Hub;
 
 fn ask(hub: &Hub, call: WorkspaceCall) -> Reply {
     answer(hub.work(), hub.factory(), call, &crate::origin::client())
-}
-
-#[test]
-fn browsing_lists_the_visible_folders_and_stays_in_home() {
-    let scratch = ide_core::testing::Scratch::new("server-browse");
-    let home = scratch.path().join("home");
-    for folder in ["code/app", "code/Lib", "code/.hidden", "Documents"] {
-        std::fs::create_dir_all(home.join(folder)).unwrap();
-    }
-    std::fs::write(home.join("code/file.txt"), "x").unwrap();
-    std::fs::create_dir_all(scratch.path().join("outside")).unwrap();
-
-    let Reply::Folders(top) = browse(&home, None) else {
-        panic!("no folders");
-    };
-    assert_eq!(top.folders, ["code", "Documents"]);
-    assert_eq!(top.parent, None, "nothing above home");
-
-    let Reply::Folders(code) = browse(&home, Some(Path::new("code"))) else {
-        panic!("no folders");
-    };
-    assert_eq!(code.folders, ["app", "Lib"], "hidden folders and files left out");
-    assert_eq!(code.parent, Some(std::fs::canonicalize(&home).unwrap()));
-
-    for outside in [scratch.path().join("outside"), home.join("code/../..")] {
-        assert!(
-            matches!(browse(&home, Some(&outside)), Reply::Refused(_)),
-            "{}",
-            outside.display()
-        );
-    }
-    assert!(matches!(browse(&home, Some(Path::new("missing"))), Reply::Refused(_)));
 }
 
 #[test]
@@ -59,7 +27,9 @@ fn removing_a_workspace_with_running_work_asks_first() {
         scrollback: 0,
         name: Some("busy".into()),
     };
-    hub.terminals().open(spec).expect("a terminal");
+    hub.terminals()
+        .open(spec, &ide_thread::actor::Actor::of(ide_thread::actor::LOCAL))
+        .expect("a terminal");
     let ask = |stop| self::ask(&hub, WorkspaceCall::Remove { id: id.clone(), stop });
     assert!(matches!(ask(false), Reply::Refused(why)
         if why.detail::<Vec<String>>(refusal::WORK).is_some_and(|names| names.len() == 1)));
@@ -103,7 +73,9 @@ fn a_workspace_whose_work_nobody_can_tell_stays_with_everything_in_it() {
         program: "/bin/cat".into(),
         args: Vec::new(),
     };
-    hub.terminals().open(spec).expect("a terminal");
+    hub.terminals()
+        .open(spec, &ide_thread::actor::Actor::of(ide_thread::actor::LOCAL))
+        .expect("a terminal");
     let ask = || {
         self::ask(
             &hub,
@@ -135,7 +107,6 @@ fn a_workspace_whose_work_nobody_can_tell_stays_with_everything_in_it() {
     assert!(hub.tabs().list().workspaces.is_empty());
 }
 
-/// A factory that runs nothing.
 struct Idle;
 
 impl crate::factory::Factory for Idle {

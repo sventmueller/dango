@@ -9,6 +9,7 @@ use objc2_app_kit::{NSAlertFirstButtonReturn, NSApplication};
 use objc2_foundation::{NSArray, NSURL};
 
 use super::{check, finish, give_up, helpers};
+use crate::selftest::helpers::editors;
 use crate::util::ns;
 use crate::window::WindowController;
 
@@ -142,7 +143,7 @@ fn compares() {
         let Some(controller) = helpers::window_of(&helpers::root(PROJECT)) else {
             return give_up(NAME, "the project's window is open");
         };
-        let text = ide_ui_editor::probe::compared_files(&files()[0], &files()[1]).unwrap_or_default();
+        let text = ide_ui_editor::probe::compared_files(&editors(), &files()[0], &files()[1]).unwrap_or_default();
         check(
             "a call that compares shows where the two files differ and waits",
             shows

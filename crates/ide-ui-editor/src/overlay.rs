@@ -48,7 +48,8 @@ define_class!(
         ) -> Retained<NSString> {
             let text = guarded(None, || {
                 let editor = self.ivars().editor.load()?;
-                crate::insets::tooltip(&editor, self.convertPoint_toView(point, Some(&editor)))
+                let point = self.convertPoint_toView(point, Some(&editor));
+                editor.parts().extras().iter().find_map(|extra| extra.tooltip(&editor, point))
             });
             NSString::from_str(&text.unwrap_or_default())
         }
@@ -66,7 +67,7 @@ define_class!(
                 self.ivars()
                     .editor
                     .load()
-                    .is_some_and(|editor| crate::insets::hits(&editor, point))
+                    .is_some_and(|editor| editor.parts().extras().iter().any(|extra| extra.hits(&editor, point)))
             });
             hit.then(|| self.retain().into_super())
         }
@@ -76,7 +77,9 @@ define_class!(
             guarded((), || {
                 if let Some(editor) = self.ivars().editor.load() {
                     let point = editor.convertPoint_fromView(event.locationInWindow(), None);
-                    crate::insets::click(&editor, point);
+                    for extra in editor.parts().extras().iter().filter(|extra| extra.hits(&editor, point)) {
+                        extra.click(&editor, point);
+                    }
                 }
             });
         }
@@ -155,6 +158,7 @@ pub(crate) fn laid_out(editor: &EditorTextView) {
 
 /// Moves the overlay of `editor` and that of its diagnostics over the part on screen and draws it there.
 pub fn follow(editor: &EditorTextView) {
+    #[cfg(feature = "lsp")]
     crate::lsp::follow_squiggles(editor);
     if let Some(overlay) = editor.ivars().around.overlay.find::<Overlay>() {
         let seen = editor.visibleRect();
@@ -165,6 +169,12 @@ pub fn follow(editor: &EditorTextView) {
         }
         overlay.setNeedsDisplay(true);
     }
+}
+
+/// Where a part shows something in `editor` that has a tooltip or takes a click, with which of both it is.
+fn offers(editor: &EditorTextView) -> Vec<(NSRect, bool, bool)> {
+    let extras = editor.parts().extras().iter();
+    extras.flat_map(|extra| extra.offers(editor)).collect()
 }
 
 /// How long a scroll stops before the pointer areas follow it, in seconds.
@@ -181,7 +191,10 @@ impl Overlay {
         }
         crate::host::tools().draw_paused_line(&editor);
         self.draw_placeholders(&editor);
-        crate::insets::draw(&editor, self.convertRect_toView(dirty, Some(&editor)));
+        let dirty = self.convertRect_toView(dirty, Some(&editor));
+        for extra in editor.parts().extras() {
+            extra.draw(&editor, dirty);
+        }
         self.draw_carets(&editor);
         crate::vim::draw_block(&editor);
         self.offer_tooltips(&editor);
@@ -237,7 +250,7 @@ impl Overlay {
     /// Gives every inset with a tooltip a tooltip area, which the overlay answers from the inset under the mouse; only
     /// when the insets or their places in the text changed since the last drawing, not when it merely scrolled.
     fn offer_tooltips(&self, editor: &EditorTextView) {
-        let offers = crate::insets::offers(editor);
+        let offers = offers(editor);
         if *self.ivars().offered.borrow() == offers {
             return;
         }
@@ -257,10 +270,7 @@ impl Overlay {
         let Some(editor) = self.ivars().editor.load() else {
             return;
         };
-        for (rect, _, _) in super::insets::offers(&editor)
-            .into_iter()
-            .filter(|(_, _, action)| *action)
-        {
+        for (rect, _, _) in offers(&editor).into_iter().filter(|(_, _, action)| *action) {
             self.addCursorRect_cursor(rect, &NSCursor::pointingHandCursor());
         }
     }

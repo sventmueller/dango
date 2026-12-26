@@ -30,7 +30,6 @@ pub(crate) struct Job {
     pub(crate) operation: Operation,
 }
 
-/// What an extension starts from.
 pub(crate) struct Start {
     pub(crate) id: u64,
     pub(crate) code: Vec<u8>,

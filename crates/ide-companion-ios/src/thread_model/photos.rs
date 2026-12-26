@@ -51,7 +51,6 @@ impl<T: Clone> Photos<T> {
         }
     }
 
-    /// The thumbnails of user line `line`, whose photos lie in `folder`.
     pub(crate) fn of(&self, folder: &Path, line: &Line) -> Vec<T> {
         let Some(command) = &line.command else {
             return Vec::new();

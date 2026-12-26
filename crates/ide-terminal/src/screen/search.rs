@@ -7,7 +7,6 @@ use ide_vt::search::{self, Match, Options, Regex, Scan};
 use super::Own;
 use crate::shown::Found;
 
-/// The most matches a search counts.
 const MOST_MATCHES: usize = 10_000;
 
 /// How many rows a step reads while it holds the screen, some hundred microseconds of a wide window.
@@ -53,7 +52,6 @@ impl std::fmt::Debug for Running {
     }
 }
 
-/// What asking for a match came to.
 #[derive(Debug)]
 pub(crate) enum Asked {
     /// The matches are known, and this one shows.

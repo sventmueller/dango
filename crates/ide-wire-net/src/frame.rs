@@ -5,7 +5,6 @@ use ide_base::framing;
 /// The largest frame of the opening; the conversation after it has the limits of `ide-wire`.
 const MAX_OPENING: usize = 64 * 1024;
 
-/// Writes `body` in a frame of its own.
 pub fn write_frame(writer: &mut impl Write, body: &[u8]) -> io::Result<()> {
     writer.write_all(&framing::frame(body))?;
     writer.flush()

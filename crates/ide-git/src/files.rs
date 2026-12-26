@@ -18,7 +18,6 @@ const MISSING: i32 = 44;
 /// The exit code of a script whose file is a link it refuses or larger than it reads.
 const REFUSED: i32 = 45;
 
-/// Where the files are.
 pub(crate) enum Files<'a> {
     Here,
     There(&'a Arc<dyn Server>),

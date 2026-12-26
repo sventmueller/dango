@@ -41,7 +41,7 @@ fn a_file_changed_since_the_dialog_opened_is_kept_until_the_user_overwrites_it()
 fn a_file_that_came_or_went_meanwhile_counts_as_changed() {
     let (dir, path) = project("wf-came", None);
     let opened = Opened::read(dir.path());
-    assert_eq!(opened.text(), None);
+    assert_eq!((opened.text(), opened.unread()), (None, None));
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, THEIRS).unwrap();
     assert_eq!(
@@ -80,6 +80,10 @@ fn a_file_that_is_no_text_is_not_replaced_unasked() {
     let (dir, path) = project("wf-binary", Some(b"\xff\xfe"));
     let opened = Opened::read(dir.path());
     assert_eq!(opened.text(), None);
+    assert!(
+        opened.unread().is_some(),
+        "a missing file and one it cannot read differ"
+    );
     assert_eq!(
         write_here(&path, MINE, &opened, OnChange::Refuse),
         Err(Unsaved::Changed)
@@ -159,6 +163,7 @@ fn a_machines_file_is_written_only_over_what_the_dialog_read() {
     let stale = Opened {
         text: None,
         held: Some(Checksum::of(OLD)),
+        unread: None,
     };
     for opened in [stale, Opened::default()] {
         assert_eq!(

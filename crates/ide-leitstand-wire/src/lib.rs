@@ -5,15 +5,17 @@
 
 #![forbid(unsafe_code)]
 
+use std::fmt::{self, Write as _};
 use std::path::PathBuf;
 
 use ide_core::json::{As, Keep, Outcome, named_field};
 use ide_factory::options::NewOrder;
 use ide_factory::workflow::{GateSandbox, UserDefaults};
-use ide_factory::{OrderId, Refusal, SessionKey};
+use ide_factory::{OrderId, Refusal, RequestId, SessionKey};
 use serde::{Deserialize, Serialize};
 
 use ide_leitstand_model::draft::{Draft, KeptFile};
+use ide_session::SessionId;
 
 mod answers;
 mod cached;
@@ -37,10 +39,10 @@ pub enum Call {
     /// A window of the client shows the folder; its factory starts once the user trusts it, and keeps running when
     /// the window closes. Answers nothing.
     Attach(#[serde(with = "of_folder")] PathBuf),
-    /// The user trusts the folder now (E22). Answers nothing.
+    /// The user trusts the folder now. Answers nothing.
     TrustChanged(#[serde(with = "of_folder")] PathBuf),
-    /// The user's defaults of orders at the client's revision; an older revision than the last is ignored (E294).
-    /// Answers the revision the server holds.
+    /// The user's defaults of orders at the client's revision; an older revision than the last is ignored. Answers the
+    /// revision the server holds.
     Settings {
         /// Rises with every change the client sends.
         revision: u64,
@@ -170,7 +172,7 @@ pub enum Call {
     #[serde(rename = "session_tab")]
     Tab {
         #[serde(rename = "session")]
-        id: u64,
+        id: SessionId,
         event: TabEvent,
     },
     /// Starts the user's session in the factory's registry from an `ide_session::PortableLaunch`; answers
@@ -183,6 +185,23 @@ pub enum Call {
 }
 
 impl Call {
+    /// The call's name, for a report of one that failed.
+    pub fn name(&self) -> String {
+        struct Word(String);
+        impl fmt::Write for Word {
+            fn write_str(&mut self, text: &str) -> fmt::Result {
+                let end = text.find(|c: char| !c.is_alphanumeric());
+                self.0
+                    .push_str(text.get(..end.unwrap_or(text.len())).unwrap_or_default());
+                end.map_or(Ok(()), |_| Err(fmt::Error))
+            }
+        }
+        let mut name = Word(String::new());
+        // The error ends the writing after the name, before a draft's pictures are written out.
+        let _ = write!(name, "{self:?}");
+        name.0
+    }
+
     /// The client's id of the call, under which the server runs it at most once; `None` for one that may come twice.
     pub fn once(&self) -> Option<&str> {
         match self {
@@ -191,7 +210,36 @@ impl Call {
             | Call::StartDraft { once, .. }
             | Call::StopTurn { once, .. }
             | Call::StartUserSession { once, .. } => Some(once),
-            _ => None,
+            Call::Attach(_)
+            | Call::TrustChanged(_)
+            | Call::Settings { .. }
+            | Call::Panel(_)
+            | Call::Board(_)
+            | Call::Fleet(_)
+            | Call::Metrics(_)
+            | Call::Detail { .. }
+            | Call::ReviewFiles { .. }
+            | Call::Has(_)
+            | Call::Notices(_)
+            | Call::CheckIssue { .. }
+            | Call::Spec { .. }
+            | Call::Worktree { .. }
+            | Call::OrderSession { .. }
+            | Call::DraftContext(_)
+            | Call::Drafts(_)
+            | Call::DraftId(_)
+            | Call::SaveDraft { .. }
+            | Call::KeepFile { .. }
+            | Call::DiscardDraft { .. }
+            | Call::Setup(_)
+            | Call::ChooseSetup { .. }
+            | Call::TrySetup(_)
+            | Call::ConfirmSetup(_)
+            | Call::ReloadRules(_)
+            | Call::Activity(_)
+            | Call::WorkingIn(_)
+            | Call::Running
+            | Call::Tab { .. } => None,
         }
     }
 }
@@ -202,7 +250,7 @@ impl Call {
 pub enum TabEvent {
     Intervened,
     ModelSwitched(#[serde(with = "of_model")] String),
-    Answered(#[serde(with = "of_request")] String),
+    Answered(#[serde(with = "of_request")] RequestId),
 }
 
 /// What the server tells its clients of the factory.
@@ -218,11 +266,10 @@ pub enum Event {
         #[serde(rename = "folder")]
         root: PathBuf,
         draft: String,
-        /// The order, or why not.
         #[serde(with = "As::<Outcome<Keep<OrderId>, Keep<Vec<String>>>>")]
         outcome: Result<OrderId, Vec<String>>,
     },
-    /// A notification about an order (E175), which a Mac client posts unless the user looks at the order's tab.
+    /// A notification about an order, which a Mac client posts unless the user looks at the order's tab.
     Notify {
         #[serde(rename = "folder")]
         root: PathBuf,
@@ -232,7 +279,7 @@ pub enum Event {
     },
 }
 
-/// What the server asks a Mac client back: secrets it never reads itself (R126) and what needs them.
+/// What the server asks a Mac client back: secrets it never reads itself and what needs them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params", rename_all = "snake_case")]
 pub enum Ask {
@@ -260,8 +307,7 @@ pub enum Ask {
 pub struct FoundSession {
     /// The session in the factory's registry.
     #[serde(rename = "session")]
-    pub id: u64,
-    /// What the tab's badge says.
+    pub id: SessionId,
     pub badge: String,
     pub title: String,
 }
@@ -284,7 +330,6 @@ pub struct Account {
     pub account: serde_json::Value,
     /// Where login accounts keep their configuration folders.
     pub accounts: PathBuf,
-    /// The key of an API key account.
     pub key: Option<String>,
 }
 
@@ -345,7 +390,6 @@ pub struct Forge {
 }
 
 impl Forge {
-    /// The remote `remote` on `forge` with `token`.
     pub fn of(remote: String, forge: &ide_ci::Forge, token: Option<String>) -> Forge {
         Forge {
             remote,

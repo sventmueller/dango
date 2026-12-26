@@ -56,13 +56,12 @@ pub enum Condition {
 }
 
 impl Condition {
-    /// Whether the order waits for the user.
     pub fn waits(&self) -> bool {
         matches!(self, Condition::Waiting(_))
     }
 }
 
-/// What a request asks, as the user reads it (E221).
+/// What a request asks, as the user reads it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Asked {
     /// The questions, or the input of the tool the agent wants to use.
@@ -80,64 +79,67 @@ pub enum WaitReason {
     SpecApproval,
     /// G2: the evidence waits for acceptance.
     Acceptance,
-    /// The agent asked a question in free text, or a request outside the order's bounds (E189, C72).
+    /// The agent asked a question in free text, or a request outside the order's bounds.
     Question {
         request: RequestId,
         /// What it asks; empty in logs written before the factory kept it.
         #[serde(default)]
         asked: Asked,
     },
-    /// The user cancelled the turn (E189).
     CancelledTurn,
-    /// The builder objected to the criteria before it built (E178).
+    /// The builder objected to the criteria before it built.
     CriteriaObjection {
         /// Its reasons, in its words.
         text: String,
     },
-    /// The diff changes agent or scanner configuration (E172).
-    AgentConfigChanged { paths: Vec<String> },
-    /// The measured risk class exceeds the class G1 was skipped for, or the diff leaves the path scope (E163).
+    /// The diff changes agent or scanner configuration.
+    AgentConfigChanged {
+        paths: Vec<String>,
+    },
+    /// The measured risk class exceeds the class G1 was skipped for, or the diff leaves the path scope.
     LateSpecApproval,
-    /// Refs of the main repository changed in a way Dango cannot account for (E173).
-    RefsChanged { refs: Vec<String> },
-    /// The gate command set changed outside the Leitstand and needs the user's confirmation (E190).
+    /// Refs of the main repository changed in a way Dango cannot account for.
+    RefsChanged {
+        refs: Vec<String>,
+    },
+    /// The gate command set changed outside the Leitstand and needs the user's confirmation.
     GateCommandsChanged,
-    /// No tool was found and the workflow file names no gate command (E163).
+    /// No tool was found and the workflow file names no gate command.
     NoGatePlan,
-    /// The reviewer rule requires another vendor and none is ready (E162).
+    /// The reviewer rule requires another vendor and none is ready.
     NoReviewer,
-    /// No entry of the role's list is ready (E170).
+    /// No entry of the role's list is ready.
     NoAgent,
-    /// The reviewer could not decide a criterion (E179).
+    /// The reviewer could not decide a criterion.
     Unclear,
-    /// Three review rounds did not pass (E168, E179).
+    /// Three review rounds did not pass.
     ReviewRoundsSpent,
-    /// The user works on the station by hand (E184).
+    /// The user works on the station by hand.
     ByHand,
-    /// The take-over waits: the working copy is on another branch or not clean (F49).
-    TakeOverBlocked { blocker: TakeOverBlocker },
-    /// The planner asks before it writes the specification (E221); answered by [`crate::InputKind::AnswerQuestions`].
+    /// The take-over waits: the working copy is on another branch or not clean.
+    TakeOverBlocked {
+        blocker: TakeOverBlocker,
+    },
+    /// The planner asks before it writes the specification; answered by [`crate::InputKind::AnswerQuestions`].
     Clarification {
         /// The questions, at most [`crate::split::MAX_QUESTIONS`].
         questions: Vec<String>,
     },
-    /// G1: the planner's split waits for approval (E222); the parts are [`crate::Order::proposed_split`].
+    /// G1: the planner's split waits for approval; the parts are [`crate::Order::proposed_split`].
     SplitApproval,
-    /// A sub-order this one builds on stopped (E222); it goes on once that one does, or without it on the user's word.
+    /// A sub-order this one builds on stopped; it goes on once that one does, or without it on the user's word.
     PredecessorStopped {
         order: crate::ids::OrderId,
         stop: PredecessorStop,
     },
 }
 
-/// How a sub-order's predecessor stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PredecessorStop {
-    /// A station of it failed.
     Failed,
     Aborted,
-    /// The user kept its branch instead of taking it over (E177), so the base never gets it.
+    /// The user kept its branch instead of taking it over, so the base never gets it.
     BranchKept,
 }
 
@@ -145,8 +147,8 @@ pub enum PredecessorStop {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TakeOverBlocker {
-    /// The working copy is on this branch, not the order's base branch.
-    OtherBranch(String),
+    /// The working copy is on this branch, not the order's base branch; `None` where it is on none.
+    OtherBranch(#[serde(with = "crate::ids::empty_as_none")] Option<crate::ids::BranchName>),
     /// The working copy has uncommitted changes.
     Dirty,
 }
@@ -154,32 +156,29 @@ pub enum TakeOverBlocker {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "reason")]
 pub enum PauseReason {
-    /// A budget is spent (E168).
-    Budget { scope: crate::budget::BudgetScope },
-    /// No entry of the role has quota left (E170).
+    Budget {
+        scope: crate::budget::BudgetScope,
+    },
+    /// No entry of the role has quota left.
     Quota,
-    /// The Mac sleeps (E169).
     Sleep,
-    /// The app quit or crashed; only the user resumes it, unless the setting says otherwise (E167).
+    /// The app quit or crashed; only the user resumes it, unless the setting says otherwise.
     AppEnded,
-    /// The order's log could not be written, so no side effect started (E167).
+    /// The order's log could not be written, so no side effect started.
     LogUnwritable,
-    /// The workflow file is invalid, so no new station starts (E190).
+    /// The workflow file is invalid, so no new station starts.
     InvalidWorkflow,
-    /// The folder has no window open; orders belong to the folder and pause without one (E166).
+    /// The folder has no window open; orders belong to the folder and pause without one.
     NoWindow,
-    /// A session's event stream had a gap that could not be reconciled (C62).
+    /// A session's event stream had a gap that could not be reconciled.
     StreamGap,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "reason")]
 pub enum FailReason {
-    /// Every attempt failed (E168).
     AttemptsSpent,
-    /// The station used up its turns (E168).
     TurnsSpent,
-    /// A side effect failed.
     Effect {
         effect: String,
         #[serde(flatten)]
@@ -187,7 +186,6 @@ pub enum FailReason {
     },
 }
 
-/// A risk class (E163).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RiskClass {

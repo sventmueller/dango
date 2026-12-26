@@ -4,13 +4,16 @@
 //! is on or off for every Codex session of the Mac, not for one thread.
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 
+pub use ide_agent_core::Pairing;
 use ide_agent_core::json::{lenient, read};
+use ide_core::explain::Explain;
 use ide_process::Supervisor;
 use ide_process::tool::Helper;
 use serde::Deserialize;
 use serde_json::Value;
+use splat_i18n::t;
 
 use crate::CodexError;
 use crate::error::SessionError;
@@ -51,6 +54,31 @@ pub enum Failure {
     Taken,
 }
 
+impl Explain for Failure {
+    fn explain(&self) -> String {
+        match self {
+            Failure::Taken => {
+                t("Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon")
+            }
+            Failure::Unknown => t("Codex hat keine Verbindung zu OpenAI"),
+        }
+        .to_string()
+    }
+}
+
+impl From<RemoteControl> for ide_agent_core::RemoteControl {
+    fn from(remote: RemoteControl) -> ide_agent_core::RemoteControl {
+        use ide_agent_core::RemoteControl as Neutral;
+        match remote {
+            RemoteControl::Off => Neutral::Off,
+            RemoteControl::Connecting => Neutral::Connecting,
+            RemoteControl::Connected(name) => Neutral::Connected(name),
+            RemoteControl::Failed(failure @ Failure::Taken) => Neutral::Taken(failure.explain()),
+            RemoteControl::Failed(failure @ Failure::Unknown) => Neutral::Failed(failure.explain()),
+        }
+    }
+}
+
 impl RemoteControl {
     /// The state a `remoteControl/status/changed` notification or a `remoteControl/*` answer names.
     pub(crate) fn read(status: &Value) -> RemoteControl {
@@ -61,15 +89,6 @@ impl RemoteControl {
             _ => RemoteControl::Off,
         }
     }
-}
-
-/// A short-lived code that pairs a phone with the shared server.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Pairing {
-    /// What the user types into Codex on the phone.
-    pub code: String,
-    /// When the code stops working.
-    pub expires: SystemTime,
 }
 
 /// The folder of Codex's own files: `CODEX_HOME` of `env`, else `.codex` in the home folder.
@@ -86,10 +105,19 @@ pub fn codex_home(env: &[(String, String)]) -> Option<PathBuf> {
 /// Whether the user turned Remote Control on: the daemon's saved choice, which `codex remote-control start` and the
 /// Codex app write to `app-server-daemon/settings.json` and the daemon reads at each start.
 pub fn wanted(env: &[(String, String)]) -> bool {
-    codex_home(env)
-        .and_then(|home| std::fs::read(home.join("app-server-daemon/settings.json")).ok())
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .is_some_and(|settings| read::<DaemonSettings>(&settings).remote_control_enabled)
+    let what = "reading whether Codex's Remote Control is on";
+    let Some(home) = codex_home(env) else { return false };
+    let path = home.join("app-server-daemon/settings.json");
+    let Some(bytes) = ide_core::diag::unless_missing(what, &path, std::fs::read(&path)) else {
+        return false;
+    };
+    match serde_json::from_slice::<Value>(&bytes) {
+        Ok(settings) => read::<DaemonSettings>(&settings).remote_control_enabled,
+        Err(error) => {
+            ide_core::diag::report(what, error);
+            false
+        }
+    }
 }
 
 /// Starts the shared server unless it runs, with its saved choice: `codex app-server daemon start`. This waits for
@@ -131,7 +159,6 @@ pub fn pair(supervisor: &Supervisor, program: &Path, env: &[(String, String)]) -
     read_pairing(&last_json(&out)?)
 }
 
-/// The daemon's saved settings.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct DaemonSettings {
@@ -141,12 +168,13 @@ struct DaemonSettings {
 
 fn read_pairing(answer: &Value) -> Result<Pairing, SessionError> {
     let answer: PairingAnswer = read(answer);
+    let malformed = |what: &str| SessionError::Own(CodexError::Malformed(what.into()));
     let code = (answer.manual_pairing_code)
         .or(answer.pairing_code)
-        .ok_or_else(|| SessionError::Own(CodexError::Malformed("the pairing named no code".into())))?;
+        .ok_or_else(|| malformed("the pairing named no code"))?;
     let expires = (answer.expires_at)
         .and_then(|at| UNIX_EPOCH.checked_add(Duration::from_secs(at)))
-        .unwrap_or(UNIX_EPOCH);
+        .ok_or_else(|| malformed("the pairing named no end"))?;
     Ok(Pairing { code, expires })
 }
 
@@ -182,6 +210,7 @@ fn run(
 
 /// The last line of `out` that is a JSON object, as the CLI prints its answer after any progress.
 fn last_json(out: &str) -> Result<Value, SessionError> {
+    // The other lines are progress, which is no JSON.
     out.lines()
         .rev()
         .find_map(|line| serde_json::from_str::<Value>(line.trim()).ok().filter(Value::is_object))
@@ -224,6 +253,21 @@ mod tests {
     }
 
     #[test]
+    fn a_remote_control_another_app_holds_names_that_app() {
+        use ide_agent_core::RemoteControl as Neutral;
+        let taken = Neutral::from(RemoteControl::Failed(Failure::Taken));
+        assert!(
+            matches!(&taken, Neutral::Taken(why) if why.contains("ChatGPT-App")),
+            "{taken:?}"
+        );
+        assert_eq!(
+            Neutral::from(RemoteControl::Failed(Failure::Unknown)),
+            Neutral::Failed("Codex hat keine Verbindung zu OpenAI".into())
+        );
+        assert_eq!(Neutral::from(RemoteControl::default()), Neutral::Off);
+    }
+
+    #[test]
     fn the_answers_of_the_cli_and_the_server_read() {
         let started = "Starting app-server daemon with remote control enabled...\n\
             {\"mode\":\"daemon\",\"status\":\"connected\",\"serverName\":\"studio\",\"environmentId\":\"env_1\",\
@@ -248,5 +292,9 @@ mod tests {
         assert_eq!(pairing.code, "ABCD-1234");
         assert_eq!(pairing.expires, UNIX_EPOCH + Duration::from_secs(2_000_000_000));
         assert!(read_pairing(&json!({"environmentId": "env_1"})).is_err());
+        assert!(
+            read_pairing(&json!({"pairingCode": "long"})).is_err(),
+            "a code without an end would show as expired"
+        );
     }
 }

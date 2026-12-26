@@ -24,7 +24,6 @@ pub fn instructions() -> String {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "reply", content = "text")]
 pub enum CriteriaReply {
-    /// It confirmed them.
     Confirmed,
     /// It objected, with its reasons.
     Objection(String),

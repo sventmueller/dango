@@ -24,7 +24,6 @@ pub(crate) fn next_id(state: &LspState) -> u64 {
     id
 }
 
-/// The servers of the window folder `root` in `state`, if it has any.
 pub(crate) fn workspace(state: &LspState, root: &Path) -> Option<Rc<Workspace>> {
     state
         .lsp_workspaces
@@ -49,7 +48,6 @@ pub(crate) fn workspace_or_new(state: &LspState, root: &Path) -> Rc<Workspace> {
     created
 }
 
-/// The slot `id` of the window folder `root` in `state`, while it is there.
 pub(crate) fn slot(state: &LspState, root: &Path, id: u64) -> Option<Rc<Slot>> {
     workspace(state, root)?
         .slots
@@ -60,7 +58,7 @@ pub(crate) fn slot(state: &LspState, root: &Path, id: u64) -> Option<Rc<Slot>> {
 }
 
 /// The window folder of `view`, if servers may start for it: the user trusts it, or it is a remote workspace's copy,
-/// whose servers run restricted (E213).
+/// whose servers run restricted.
 pub(crate) fn serving_root(view: &dyn Editor) -> Option<PathBuf> {
     let root = view.project_root()?;
     serves(&root).then_some(root)
@@ -125,7 +123,7 @@ pub(crate) fn server_offering(
     servers_in_turn(state, view, capability, method).pop_front()
 }
 
-/// The running servers of `view`, the main one first, each with its slot's id (E140).
+/// The running servers of `view`, the main one first, each with its slot's id.
 pub(crate) fn servers_of(state: &LspState, view: &dyn Editor) -> Vec<(u64, Server, Uri)> {
     let Some(root) = view.project_root() else {
         return Vec::new();
@@ -150,6 +148,14 @@ pub(crate) fn servers_of(state: &LspState, view: &dyn Editor) -> Vec<(u64, Serve
             }
         })
         .collect()
+}
+
+/// Reports why `what` failed to go to a server, unless the server just does not run.
+pub(crate) fn was_sent<T>(what: &str, sent: Result<T, ide_lsp::Error>) {
+    match sent {
+        Ok(_) | Err(ide_lsp::Error::NotRunning | ide_lsp::Error::ServerGone) => {}
+        Err(error) => ide_core::diag::report(what, error),
+    }
 }
 
 /// The running server of slot `id` for `view`, main or second.

@@ -79,7 +79,6 @@ impl Breakpoints {
         self.list.is_empty()
     }
 
-    /// The breakpoint at `line` of `path`.
     pub fn at(&self, path: &Path, line: usize) -> Option<&Breakpoint> {
         self.list.iter().find(|b| b.path == path && b.line == line)
     }
@@ -89,7 +88,6 @@ impl Breakpoints {
         self.list.iter().filter(move |b| b.path == path)
     }
 
-    /// The files that have breakpoints.
     pub fn files(&self) -> Vec<PathBuf> {
         let mut files: Vec<PathBuf> = self.list.iter().map(|b| b.path.clone()).collect();
         files.dedup();
@@ -130,7 +128,6 @@ impl Breakpoints {
         self.list.retain(|b| path.is_some_and(|path| b.path != path));
     }
 
-    /// How the breakpoint at `line` of `path` shows, if there is one.
     pub fn look(&self, path: &Path, line: usize) -> Option<Look> {
         let breakpoint = self.at(path, line)?;
         Some(if !breakpoint.enabled || !self.active {
@@ -277,7 +274,6 @@ mod tests {
         PathBuf::from(FILE)
     }
 
-    /// The change `edit` makes to `text`.
     fn change(text: &str, at: usize, remove: usize, insert: &str) -> Change {
         let mut document = Document::untitled(text);
         document

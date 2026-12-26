@@ -7,14 +7,12 @@ fn tools(files: &[&str]) -> ide_core::testing::Scratch {
     let dir = ide_core::testing::scratch("lsp-registry");
     for file in files {
         let path = dir.join(file);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
         let body = if path.ends_with("node") {
             "#!/bin/sh\necho v22.0.0\n"
         } else {
             ""
         };
-        fs::write(&path, body).unwrap();
-        fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        ide_core::testing::executable(&path, body);
     }
     dir
 }
@@ -205,10 +203,7 @@ fn the_users_server_runs_as_its_command_line_says() {
 /// Writes executable shell scripts under `dir`, by path relative to it.
 fn scripts(dir: &Path, scripts: &[(&str, &str)]) {
     for (name, body) in scripts {
-        let path = dir.join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        ide_core::testing::executable(dir.join(name), format!("#!/bin/sh\n{body}\n"));
     }
 }
 

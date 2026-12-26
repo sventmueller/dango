@@ -61,7 +61,6 @@ struct Before {
     cursor: (usize, usize),
 }
 
-/// Vim's state for one editor.
 pub struct Vim {
     keys: KeyManager<TerminalKey, Action<EmptyInfo>, RepeatType>,
     buffer: EditBuffer<EmptyInfo>,
@@ -72,7 +71,7 @@ pub struct Vim {
     /// Whether the unnamed register is the system clipboard too (`vimClipboard`).
     shared_clipboard: bool,
     /// The copy ends with a line break that the editor's text lacks: `modalkit` needs one there and reads it as the
-    /// end of the last line, as Vim does (E104).
+    /// end of the last line, as Vim does.
     added_break: bool,
     /// The keys the machine took since it last acted, such as `d` or `"a` while their command waits for more.
     pending: Vec<String>,
@@ -80,7 +79,7 @@ pub struct Vim {
     last_selection: Option<(CursorState, Mode)>,
     /// The line the latest changes went to and its text before the first of them, for `U`.
     line_undo: Option<(usize, String)>,
-    /// The objects of the syntax for `af`, `ac` and `a/` (E373).
+    /// The objects of the syntax for `af`, `ac` and `a/`.
     finder: objects::Finder,
     /// The text takes no changes.
     read_only: bool,
@@ -117,7 +116,7 @@ impl Vim {
     }
 
     /// Takes the objects of the syntax that the editor found in its text as it is now, for `af`, `ac`, `a/` and their
-    /// inner forms (E373); they move along with the text's changes until the next ones come.
+    /// inner forms; they move along with the text's changes until the next ones come.
     pub fn set_objects(&mut self, objects: Vec<Object>) {
         self.finder = objects::Finder::new(objects);
         self.buffer.set_host_objects(Some(Arc::new(self.finder.clone())));
@@ -129,7 +128,7 @@ impl Vim {
         self.buffer.set_host_objects(Some(Arc::new(self.finder.clone())));
     }
 
-    /// Makes the unnamed register the system clipboard too, or Vim's own again (E106).
+    /// Makes the unnamed register the system clipboard too, or Vim's own again.
     pub fn share_clipboard(&mut self, shared: bool) {
         self.shared_clipboard = shared;
     }
@@ -234,7 +233,6 @@ impl Vim {
         outcome
     }
 
-    /// Feeds one key.
     pub(crate) fn key(&mut self, key: TerminalKey) -> Outcome {
         let name = key.to_string();
         let normal = self.mode() == Mode::Normal;
@@ -363,8 +361,8 @@ impl Vim {
             Action::Editor(EditorAction::History(HistoryAction::Redo(count))) => {
                 vec![Effect::Redo(context.resolve(count))]
             }
-            // Undo is the editor's (E106); `modalkit`'s own history keeps a copy of the text per checkpoint, which
-            // costs half a second in a 10 MB file.
+            // Undo is the editor's; `modalkit`'s own history keeps a copy of the text per checkpoint, which costs half
+            // a second in a 10 MB file.
             Action::Editor(EditorAction::History(HistoryAction::Checkpoint)) => Vec::new(),
             Action::Editor(EditorAction::Edit(edit, target))
                 if matches!(context.resolve(edit), EditAction::Indent(_)) =>
@@ -647,8 +645,8 @@ fn may_change_text(action: &Action<EmptyInfo>, context: &EditContext) -> bool {
     }
 }
 
-/// `text` with LF line ends only, which the copy keeps so that `$` and `x` never reach a CR (E104), and with a line
-/// break at its end, which `modalkit` needs; whether that break was added.
+/// `text` with LF line ends only, which the copy keeps so that `$` and `x` never reach a CR, and with a line break at
+/// its end, which `modalkit` needs; whether that break was added.
 fn shadow(text: &str) -> (String, bool) {
     let mut copy = text.replace("\r\n", "\n");
     let added = !copy.ends_with('\n');

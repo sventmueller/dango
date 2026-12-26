@@ -7,7 +7,7 @@ use crate::model::Task;
 /// What follows a fetch, pull or push that is over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Next {
-    /// The server lacks credentials: ask whether to try again with this Mac's ssh agent (E212).
+    /// The server lacks credentials: ask whether to try again with this Mac's ssh agent.
     AskAgent,
     /// A pull could not fast-forward: ask how to join the branches.
     AskMode,

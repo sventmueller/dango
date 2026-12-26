@@ -71,7 +71,6 @@ impl History {
         self.rows.borrow().waits()
     }
 
-    /// Whether `rows` are those that show.
     pub(super) fn shows(&self, rows: &[Row]) -> bool {
         self.rows.borrow().all() == rows
     }
@@ -87,7 +86,6 @@ impl History {
         Some((NSInteger::try_from(at).ok()?, found))
     }
 
-    /// What a tap on the row at `path` does.
     pub(super) fn tap(&self, path: &NSIndexPath) -> Option<Tap> {
         self.rows.borrow().tap(usize::try_from(path.row()).ok()?)
     }

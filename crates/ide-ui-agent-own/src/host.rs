@@ -6,7 +6,6 @@ use std::sync::Arc;
 
 use objc2::MainThreadMarker;
 
-/// What the own agent (E6) needs of the app.
 pub trait OwnAgentHost {
     /// The diagnostics the language servers published below `root`, for the own agent.
     fn agent_diagnostics(&self, root: &Path) -> Arc<dyn ide_agent::Diagnostics>;
@@ -16,12 +15,9 @@ pub trait OwnAgentHost {
         let _ = (root, mtm);
         None
     }
-    /// Shows the settings' pane of the own agent.
     fn show_agent_settings(&self, mtm: MainThreadMarker);
     /// The files the editors show with unsaved changes, which the own agent never writes over; main thread only.
-    fn unsaved_documents(&self) -> Vec<PathBuf> {
-        Vec::new()
-    }
+    fn unsaved_documents(&self) -> Vec<PathBuf>;
 }
 
 ide_ui_common::host_slot! {

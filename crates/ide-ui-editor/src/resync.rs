@@ -9,7 +9,6 @@ use ide_core::lane::contained;
 /// A step of putting an editor back in step, with `F` what follows its text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Step<F> {
-    /// The view shows the document's text again.
     ShowDocument,
     /// This follower takes the text from the start.
     Restart(F),

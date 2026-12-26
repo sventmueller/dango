@@ -2,7 +2,7 @@
 
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
-use objc2_foundation::NSString;
+use objc2_foundation::{NSError, NSString};
 use objc2_metal::{
     MTLCompareFunction, MTLDepthStencilDescriptor, MTLDepthStencilState, MTLDevice, MTLLibrary, MTLPixelFormat,
     MTLRenderPipelineDescriptor, MTLRenderPipelineState,
@@ -17,13 +17,46 @@ pub(crate) type DepthPipeline = (
     Retained<ProtocolObject<dyn MTLDepthStencilState>>,
 );
 
-/// The pipeline of the objects' pass on `device`; none where Metal refused it.
+/// Why terminals draw without Metal, or without a part of it; for the system log.
+#[derive(Debug)]
+pub(crate) enum GpuError {
+    NoDevice,
+    NoQueue,
+    /// Metal refused the shader or the pipeline, in its words.
+    Refused(String),
+    NoDepthTest,
+    MissingFunction(&'static str),
+}
+
+impl std::fmt::Display for GpuError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            GpuError::NoDevice => f.write_str("no Metal device"),
+            GpuError::NoQueue => f.write_str("no command queue"),
+            GpuError::Refused(why) => f.write_str(why),
+            GpuError::NoDepthTest => f.write_str("no depth test"),
+            GpuError::MissingFunction(name) => write!(f, "the shader lacks {name}"),
+        }
+    }
+}
+
+impl From<Retained<NSError>> for GpuError {
+    fn from(error: Retained<NSError>) -> GpuError {
+        GpuError::Refused(error.localizedDescription().to_string())
+    }
+}
+
+/// The pipeline of the objects' pass on `device`.
 pub(crate) fn objects(
     device: &ProtocolObject<dyn MTLDevice>,
     archive: Option<&crate::archive::Archive>,
-) -> Option<DepthPipeline> {
-    let library = crate::archive::library(device, archive, SHADER, &["object_vertex", "object_fragment"]).ok()?;
-    let function = |name: &str| library.newFunctionWithName(&NSString::from_str(name));
+) -> Result<DepthPipeline, GpuError> {
+    let library = crate::archive::library(device, archive, SHADER, &["object_vertex", "object_fragment"])?;
+    let function = |name: &'static str| {
+        library
+            .newFunctionWithName(&NSString::from_str(name))
+            .ok_or(GpuError::MissingFunction(name))
+    };
     let descriptor = MTLRenderPipelineDescriptor::new();
     descriptor.setVertexFunction(Some(&*function("object_vertex")?));
     descriptor.setFragmentFunction(Some(&*function("object_fragment")?));
@@ -36,22 +69,28 @@ pub(crate) fn objects(
     attachment.setDestinationRGBBlendFactor(objc2_metal::MTLBlendFactor::OneMinusSourceAlpha);
     attachment.setSourceAlphaBlendFactor(objc2_metal::MTLBlendFactor::One);
     attachment.setDestinationAlphaBlendFactor(objc2_metal::MTLBlendFactor::OneMinusSourceAlpha);
-    let pipeline = crate::archive::pipeline(device, archive, &descriptor).ok()?;
+    let pipeline = crate::archive::pipeline(device, archive, &descriptor)?;
     let depth = MTLDepthStencilDescriptor::new();
     depth.setDepthCompareFunction(MTLCompareFunction::Less);
     depth.setDepthWriteEnabled(true);
-    let state = device.newDepthStencilStateWithDescriptor(&depth)?;
-    Some((pipeline, state))
+    let state = device
+        .newDepthStencilStateWithDescriptor(&depth)
+        .ok_or(GpuError::NoDepthTest)?;
+    Ok((pipeline, state))
 }
 
-/// The pipeline that lays a frame's picture on the surface, on `device`; none where Metal refused it.
+/// The pipeline that lays a frame's picture on the surface, on `device`.
 pub(crate) fn surface(
     device: &ProtocolObject<dyn MTLDevice>,
     archive: Option<&crate::archive::Archive>,
-) -> Option<DepthPipeline> {
+) -> Result<DepthPipeline, GpuError> {
     let names = ["surface_vertex", "surface_fragment"];
-    let library = crate::archive::library(device, archive, SHADER, &names).ok()?;
-    let function = |name: &str| library.newFunctionWithName(&NSString::from_str(name));
+    let library = crate::archive::library(device, archive, SHADER, &names)?;
+    let function = |name: &'static str| {
+        library
+            .newFunctionWithName(&NSString::from_str(name))
+            .ok_or(GpuError::MissingFunction(name))
+    };
     let descriptor = MTLRenderPipelineDescriptor::new();
     descriptor.setVertexFunction(Some(&*function("surface_vertex")?));
     descriptor.setFragmentFunction(Some(&*function("surface_fragment")?));
@@ -59,10 +98,12 @@ pub(crate) fn surface(
     // SAFETY: Every pipeline descriptor has colour attachment 0.
     let attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
     attachment.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
-    let pipeline = crate::archive::pipeline(device, archive, &descriptor).ok()?;
+    let pipeline = crate::archive::pipeline(device, archive, &descriptor)?;
     let depth = MTLDepthStencilDescriptor::new();
     depth.setDepthCompareFunction(MTLCompareFunction::Less);
     depth.setDepthWriteEnabled(true);
-    let state = device.newDepthStencilStateWithDescriptor(&depth)?;
-    Some((pipeline, state))
+    let state = device
+        .newDepthStencilStateWithDescriptor(&depth)
+        .ok_or(GpuError::NoDepthTest)?;
+    Ok((pipeline, state))
 }

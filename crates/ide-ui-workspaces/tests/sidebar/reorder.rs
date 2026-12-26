@@ -11,7 +11,6 @@ use objc2_foundation::{NSObject, NSObjectProtocol, NSString};
 
 use crate::fixture::{Fixture, Heard, terminal, texts, workspace};
 
-/// The pasteboard type of a dragged row.
 const ROW_TYPE: &str = "term.sidebar.workspace";
 
 define_class!(
@@ -161,7 +160,6 @@ fn points(fixture: &Fixture) {
     assert!((first.x - second.x).abs() < 0.5, "both in the middle of the column");
 }
 
-/// What a drag of table row `row` would carry.
 fn writer(fixture: &Fixture, row: isize) -> Option<Retained<NSPasteboardItem>> {
     // SAFETY: The table data source's method, with the sidebar's own table and a row number; it hands back a
     // pasteboard item or nil.

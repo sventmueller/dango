@@ -7,13 +7,13 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::changes::Changes;
-use crate::{Command, DebugTarget, Location, Report, Scope, State, Test, TestId, command};
+use crate::{Command, DebugTarget, Location, NoList, Report, Scope, State, Test, TestId, command};
 
 /// Dango's pytest plugin, which reports collection, starts and results as JSON lines.
 const PYTEST_PLUGIN: &str = include_str!("dango_pytest.py");
 
 #[derive(Deserialize)]
-struct Line {
+pub(crate) struct Line {
     event: String,
     id: String,
     #[serde(default)]
@@ -64,22 +64,17 @@ pub(crate) fn run(root: &Path, scope: &Scope, scratch: &Path) -> Command {
     run
 }
 
-fn lines(output: &str) -> impl Iterator<Item = Line> + '_ {
-    output
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Line>(line).ok())
-}
-
 /// The file of a node id such as `tests/test_a.py::test_b[1]`.
 fn file_of(root: &Path, id: &str) -> PathBuf {
     root.join(id.split("::").next().unwrap_or(id))
 }
 
-pub(crate) fn tests(root: &Path, output: &str) -> Vec<Test> {
-    lines(output)
+pub(crate) fn tests(root: &Path, output: &str) -> Result<Vec<Test>, NoList> {
+    let lines = crate::events::<Line>(output)?.into_iter();
+    Ok(lines
         .filter(|l| l.event == "collected")
         .map(|l| collected(root, l))
-        .collect()
+        .collect())
 }
 
 fn collected(root: &Path, l: Line) -> Test {
@@ -109,10 +104,7 @@ pub(crate) struct Lines {
 }
 
 impl Lines {
-    pub(crate) fn line(&mut self, root: &Path, line: &str, out: &mut Vec<Report>, changes: &mut Changes) {
-        let Ok(line) = serde_json::from_str::<Line>(line) else {
-            return;
-        };
+    pub(crate) fn event(&mut self, root: &Path, line: Line, out: &mut Vec<Report>, changes: &mut Changes) {
         if line.event == "collected" {
             if self.collected.contains_key(&line.id) {
                 return;

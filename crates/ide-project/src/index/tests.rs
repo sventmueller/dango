@@ -300,3 +300,23 @@ fn a_project_that_cannot_be_walked_still_answers() {
     quick.query("file", 1, move |hits| sender.send(hits).unwrap());
     assert!(answers.recv_timeout(Duration::from_secs(10)).unwrap().is_empty());
 }
+
+#[test]
+fn a_changed_folder_that_cannot_be_read_just_now_keeps_its_files() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = generate("index-unreadable", 2, 2);
+    let mut index = FileIndex::build(&root, &Cancel::new()).unwrap();
+    let folder = root.join("src/module0");
+    let changed = WatchEvent::Changed(Changes {
+        dirs: [folder.clone()].into(),
+        ..Changes::default()
+    });
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
+    let applied = index.apply(&changed, &Cancel::new());
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    applied.unwrap();
+    assert!(index.contains("src/module0/file0.rs"));
+    fs::remove_dir_all(&folder).unwrap();
+    index.apply(&changed, &Cancel::new()).unwrap();
+    assert!(!index.contains("src/module0/file0.rs"));
+}

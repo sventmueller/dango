@@ -11,7 +11,7 @@ pub(crate) struct Attention {
     /// A turn ended while the user looked elsewhere.
     pub(crate) wanted: Cell<bool>,
     pub(crate) cycle: Cell<Cycle>,
-    /// How often the session finished, the decision the iPhone's notice follows (E285).
+    /// How often the session finished, the decision the iPhone's notice follows.
     pub(crate) finished: Cell<u64>,
     pub(crate) ticking: Cell<bool>,
 }

@@ -23,9 +23,10 @@ use objc2_foundation::NSRange;
 
 use super::helpers::text_of as text;
 use super::{check, give_up, helpers, snapshot};
+use crate::editor::EditorTextView;
 use crate::editor::insets::{self, Layer};
 use crate::editor::predict::{self, model::Kind};
-use crate::editor::{self, EditorTextView};
+use crate::selftest::helpers::{editor_in, editors};
 use crate::window;
 use ide_ui_editor::probe::predict as predict_probe;
 
@@ -35,7 +36,6 @@ const PROJECT: &str = "predict-project";
 /// How long the late answer is watched for, longer than the stub's delay of 300 ms so that it would have shown.
 const LATE_ANSWER: Duration = Duration::from_millis(600);
 
-/// The stub answering now.
 static STUB: Mutex<Option<Arc<Stub>>> = Mutex::new(None);
 
 fn root() -> PathBuf {
@@ -46,7 +46,7 @@ fn open(file: &str) -> Option<Retained<EditorTextView>> {
     let controller = window::for_project(&root())?;
     let path = root().join(file);
     controller.tabs().open_file(&path);
-    editor::editor_for(&controller, &path)
+    editor_in(&controller, &path)
 }
 
 fn main_view() -> Option<Retained<EditorTextView>> {
@@ -87,7 +87,7 @@ fn answer(range: std::ops::Range<usize>, new: &str, delay: Duration) {
     if let Ok(mut current) = STUB.lock() {
         *current = Some(stub.clone());
     }
-    predict_probe::force(Some(stub));
+    predict_probe::force(&editors(), Some(stub));
 }
 
 /// Byte offset of the end of the first `needle` in the view's text.
@@ -513,11 +513,11 @@ fn line_start() {
         format!("{hint:?}, {:?}", predict_probe::boxed_text(&view)),
     );
     press(&view, sel!(cancelOperation:));
-    predict_probe::toggle_language("rust");
+    predict_probe::toggle_language(&editors(), "rust");
     let off = predict_probe::status_shown(&view);
     let asked = counts().0;
     ask(&view);
-    predict_probe::toggle_language("rust");
+    predict_probe::toggle_language(&editors(), "rust");
     check(
         "a language switched off in the status bar asks nothing",
         counts().0 == asked && off.as_ref().is_some_and(|(title, _)| title.contains("Rust")),
@@ -560,25 +560,27 @@ fn link_refused(asked: usize) {
 
 /// A local server outside the Mac waits for consent, which the settings take back.
 fn consent() {
-    let Some(view) = main_view() else { return };
+    let Some(view) = main_view() else {
+        return helpers::gone();
+    };
     let mut settings = ide_core::settings::Settings::load_user();
     let remote = predict::model::Local::new("http://192.0.2.1:11434", "qwen2.5-coder:1.5b");
     let stored = settings
         .set(&predict::model::PROVIDER, &predict::model::Choice::Ollama)
         .and_then(|()| settings.set(&predict::model::OLLAMA, &remote));
-    predict_probe::force(None);
-    predict_probe::settings_changed();
+    predict_probe::force(&editors(), None);
+    predict_probe::settings_changed(&editors());
     let waiting = predict_probe::status_shown(&view);
-    predict::provider::consent();
-    let allowed = predict_probe::chosen().consented();
+    predict::provider::consent(&editors());
+    let allowed = editors().predictions().chosen().consented();
     if let Some(mtm) = MainThreadMarker::new() {
         ide_ui_settings::probe::show_prediction(mtm);
     }
     let tab = ide_ui_settings::probe::prediction_shown();
-    predict::provider::revoke_all();
-    let revoked = !predict_probe::chosen().consented();
+    predict::provider::revoke_all(&editors());
+    let revoked = !editors().predictions().chosen().consented();
     let restored = settings.set(&predict::model::PROVIDER, &predict::model::Choice::Off);
-    predict_probe::settings_changed();
+    predict_probe::settings_changed(&editors());
     check(
         "a provider outside the Mac waits for consent, which the settings show and take back",
         stored.is_ok()
@@ -602,9 +604,9 @@ fn picture_window(window: &NSWindow, name: &str) {
     snapshot(window, name);
 }
 
-/// The keystroke budget (E25) with predictions on: a proposal on view, which the next keystroke drops, adds under 3 ms
-/// to a keystroke's median in 10 000 lines, in the middle of a line, where it opens a gap, and at its end. Keystrokes
-/// with and without a proposal alternate, so that the load of this Mac weighs on both alike.
+/// The keystroke budget with predictions on: a proposal on view, which the next keystroke drops, adds under 3 ms to a
+/// keystroke's median in 10 000 lines, in the middle of a line, where it opens a gap, and at its end. Keystrokes with
+/// and without a proposal alternate, so that the load of this Mac weighs on both alike.
 fn budget() {
     let Some(big) = open("big.rs") else {
         return give_up(SCENARIO, "the big file opens");
@@ -645,7 +647,7 @@ fn keystrokes(view: &EditorTextView, stub: &Arc<dyn Provider>) -> ((Duration, Du
     let (mut with, mut without) = (Vec::new(), Vec::new());
     for n in 0..60 {
         let proposal = n % 2 == 0;
-        predict_probe::force(proposal.then(|| stub.clone()));
+        predict_probe::force(&editors(), proposal.then(|| stub.clone()));
         if proposal {
             let caret = view.selectedRange().location;
             let byte = view.document().text().utf16_to_byte(caret).unwrap_or(0);

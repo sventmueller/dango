@@ -3,14 +3,24 @@
 
 use std::io;
 use std::path::Path;
-use std::process::Stdio;
+use std::time::Duration;
+
+use ide_process::Ending;
+use ide_process::complete::{Failure, Limits};
 
 use crate::forward::{FORWARD, Forward};
 use crate::registry::bin_for;
 use crate::script::quote;
+use crate::timed_scripts::to_end;
 
 /// The exit code of the script when the machine has no transcript of the session.
 const NOT_THERE: i32 = 3;
+
+/// How long reading a transcript may take; a long conversation is hundreds of megabytes over a slow link.
+const READING: Duration = Duration::from_secs(300);
+
+/// The largest transcript read; more would not fit into the server's memory beside the thread made of it.
+const LARGEST: usize = 1 << 30;
 
 /// The transcript of Claude's session `session` on the machine of the remote workspace `folder` belongs to: `None`
 /// where `folder` is no remote workspace's or the machine has no such transcript, an error while its connection is
@@ -23,18 +33,23 @@ pub fn claude_transcript(folder: &Path, session: &str) -> io::Result<Option<Vec<
     claude_transcript_through(&forward, session)
 }
 
-/// `claude_transcript` through `forward`.
 pub fn claude_transcript_through(forward: &Forward, session: &str) -> io::Result<Option<Vec<u8>>> {
     if !is_session_id(session) {
         return Ok(None);
     }
-    let output = forward.command(&script(session)).stdin(Stdio::null()).output()?;
-    match output.status.code() {
-        Some(0) => Ok(Some(output.stdout)),
-        Some(NOT_THERE) => Ok(None),
-        _ => Err(io::Error::other(
-            String::from_utf8_lossy(&output.stderr).trim().to_string(),
-        )),
+    let limits = Limits {
+        stdout: LARGEST,
+        ..Limits::new(READING)
+    };
+    let command = forward.command(&script(session));
+    let (output, _) = to_end(command, "reading a transcript", Vec::new(), limits).map_err(|failure| match failure {
+        Failure::Start(error) => error,
+        failure => io::Error::other(failure.to_string()),
+    })?;
+    match output.ending {
+        Ending::Code(0) => Ok(Some(output.stdout)),
+        Ending::Code(NOT_THERE) => Ok(None),
+        _ => Err(io::Error::other(output.stderr.text.trim().to_owned())),
     }
 }
 

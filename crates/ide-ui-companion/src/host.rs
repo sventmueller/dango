@@ -2,18 +2,16 @@
 //! has, such as orders and CI (phase 15 G4).
 
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 use ide_companion::{Action, CiSummary, GitSummary, Session, Status, Want};
-use ide_ui_common::workspace_host::{TabId, Trust, Workspace};
+use ide_ui_common::workspace_host::{TabId, Workspace};
 use ide_ui_terminal::TerminalView;
 use objc2::rc::Retained;
 use splat_i18n::t;
 
 use crate::answer::Answer;
-use crate::state::State;
 
-/// Where a remote workspace's folder lies (E25).
+/// Where a remote workspace's folder lies.
 pub struct Remote {
     /// The folder of its copy on this Mac, where its agents are looked up.
     pub base: PathBuf,
@@ -32,7 +30,7 @@ pub struct Terminal {
     pub detail: String,
 }
 
-/// The accounts of one agent as the app keeps them (E238).
+/// The accounts of one agent as the app keeps them.
 pub struct KeptAccounts {
     pub harness: ide_session::accounts::Harness,
     /// The agent's name as the app's menu heads its accounts.
@@ -44,8 +42,7 @@ pub struct KeptAccounts {
 }
 
 /// What the companion keeps in the app, and where the iPhone app reads it.
-pub trait StateHost {
-    fn state(&self) -> Rc<State>;
+pub trait LinkHost {
     /// The CloudKit container the iPhone app reads.
     fn container(&self) -> &str;
 }
@@ -78,7 +75,7 @@ pub trait PlacesHost {
         let _ = workspace;
         None
     }
-    /// The id of a local workspace on the list of this Mac's server (docs/phase-25.md, E389).
+    /// The id of a local workspace on the list of this Mac's server.
     fn listed(&self, workspace: Workspace) -> Option<String> {
         let _ = workspace;
         None
@@ -88,14 +85,13 @@ pub trait PlacesHost {
         let _ = (workspace, tab);
         None
     }
-    /// The server's id of the agent or terminal tab `tab`, where the server keeps it (docs/phase-30.md, E436).
+    /// The server's id of the agent or terminal tab `tab`, where the server keeps it.
     fn server_tab(&self, workspace: Workspace, tab: TabId) -> Option<String> {
         let _ = (workspace, tab);
         None
     }
 }
 
-/// The terminal tabs of a workspace.
 pub trait TerminalsHost {
     fn terminals(&self, workspace: Workspace) -> Vec<Terminal>;
     /// The view of terminal `tab`, its shell started if the workspace trusts it and it never showed.
@@ -110,7 +106,8 @@ pub trait TerminalsHost {
 pub trait SummariesHost {
     /// The branch and changes the Git panel read last.
     fn git(&self, workspace: Workspace) -> Option<GitSummary>;
-    /// The state of the workspace's CI.
+    /// Has the Git panel of the workspace read again, after a commit or a push from the iPhone.
+    fn refresh_git(&self, workspace: Workspace);
     fn ci(&self, workspace: Workspace) -> Option<CiSummary> {
         let _ = workspace;
         None
@@ -122,31 +119,21 @@ pub trait SummariesHost {
 /// What may start where the user trusts a folder or does not.
 pub trait TrustPolicyHost {
     /// Whether the user trusts `folder`, where an agent tab of the workspace works.
-    fn folder_trusted(&self, workspace: Workspace, folder: &Path) -> bool {
-        let _ = folder;
-        workspace.is_trusted()
-    }
+    fn folder_trusted(&self, workspace: Workspace, folder: &Path) -> bool;
     /// Whether threads and terminals start in a workspace the user does not trust, as in an app whose trust only
     /// decides whether the project's own hooks and settings load.
-    fn runs_untrusted(&self) -> bool {
-        false
-    }
+    fn runs_untrusted(&self) -> bool;
 }
 
-/// The accounts of the agents (E238).
 pub trait AccountsHost {
-    /// The accounts of each agent the app's menu lists, none while the user did not turn accounts on (E238).
+    /// The accounts of each agent the app's menu lists, none while the user did not turn accounts on.
     fn accounts(&self) -> Vec<KeptAccounts> {
         Vec::new()
     }
     /// Makes account `id` of `harness` the one the agent's new sessions run with.
-    fn use_account(&self, harness: ide_session::accounts::Harness, id: &str) {
-        let _ = (harness, id);
-    }
+    fn use_account(&self, harness: ide_session::accounts::Harness, id: &str);
     /// Reads `account`'s usage when its report is old; the answer goes to the agent tabs' state.
-    fn read_usage(&self, account: &ide_session::accounts::Account) {
-        let _ = account;
-    }
+    fn read_usage(&self, account: &ide_session::accounts::Account);
 }
 
 /// What only one app has, such as orders.
@@ -174,12 +161,12 @@ pub trait ExtrasHost {
 
 /// What the companion needs of the app.
 pub trait Host:
-    StateHost + SidebarHost + PlacesHost + TerminalsHost + SummariesHost + TrustPolicyHost + AccountsHost + ExtrasHost
+    LinkHost + SidebarHost + PlacesHost + TerminalsHost + SummariesHost + TrustPolicyHost + AccountsHost + ExtrasHost
 {
 }
 
 impl<
-    T: StateHost + SidebarHost + PlacesHost + TerminalsHost + SummariesHost + TrustPolicyHost + AccountsHost + ExtrasHost,
+    T: LinkHost + SidebarHost + PlacesHost + TerminalsHost + SummariesHost + TrustPolicyHost + AccountsHost + ExtrasHost,
 > Host for T
 {
 }
@@ -195,7 +182,7 @@ ide_ui_common::host_slot! {
     fn host() expects "the app installs its host before the companion starts";
 }
 
-pub(crate) fn state_host() -> &'static dyn StateHost {
+pub(crate) fn link_host() -> &'static dyn LinkHost {
     host()
 }
 
@@ -227,12 +214,6 @@ pub(crate) fn extras_host() -> &'static dyn ExtrasHost {
     host()
 }
 
-/// The app the companion belongs to, `None` before it installed itself.
-pub(crate) fn installed() -> Option<&'static dyn StateHost> {
-    let host: &'static dyn StateHost = *HOST.get()?;
-    Some(host)
-}
-
 #[cfg(test)]
 mod tests {
     use ide_companion::{Forwarded, Want};
@@ -243,12 +224,10 @@ mod tests {
 
     #[test]
     fn an_app_without_the_extras_of_one_app_does_without_them() {
-        let _stage = stage(vec![Room::new(1, None), Room::new(2, None).untrusted()]);
+        let _stage = stage(vec![Room::new(1, None)]);
         let app = host();
-        let (trusted, untrusted) = (Room::new(1, None).workspace(), Room::new(2, None).workspace());
+        let trusted = Room::new(1, None).workspace();
         assert_eq!(app.server_terminal(trusted, TabId::new(3)), None);
-        assert!(app.folder_trusted(trusted, Path::new("/elsewhere")));
-        assert!(!app.folder_trusted(untrusted, Path::new("/elsewhere")));
         assert!(!app.orders());
         assert!(app.ci(trusted).is_none());
         assert!(app.more_sessions(trusted, "mac-1").is_empty());
@@ -271,6 +250,6 @@ mod tests {
             sent,
         );
         assert_eq!(got.try_recv().ok(), Some(Forwarded::refused(unsupported())));
-        assert_eq!(installed().map(StateHost::container), Some(app.container()));
+        assert_eq!(link_host().container(), app.container());
     }
 }

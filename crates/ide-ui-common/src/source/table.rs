@@ -58,21 +58,18 @@ impl<T: 'static> TableRows<T> {
         }
     }
 
-    /// Runs `changed` when the table's selection changed.
     #[must_use]
     pub fn on_selection(mut self, changed: impl Fn(&T) + 'static) -> Self {
         self.selection = Some(Box::new(changed));
         self
     }
 
-    /// Runs `sorted` when the user changed the table's sort descriptors.
     #[must_use]
     pub fn on_sort(mut self, sorted: impl Fn(&T, &NSTableView) + 'static) -> Self {
         self.sorted = Some(Box::new(sorted));
         self
     }
 
-    /// Makes the rows for which `group` holds group rows.
     #[must_use]
     pub fn group_rows(mut self, group: impl Fn(&T, &NSTableView, usize) -> bool + 'static) -> Self {
         self.group = Some(Box::new(group));
@@ -86,7 +83,6 @@ impl<T: 'static> TableRows<T> {
         self
     }
 
-    /// Lets the user select only the rows for which `selectable` holds.
     #[must_use]
     pub fn selectable(mut self, selectable: impl Fn(&T, &NSTableView, usize) -> bool + 'static) -> Self {
         self.selectable = Some(Box::new(selectable));
@@ -103,7 +99,6 @@ impl<T: 'static> TableRows<T> {
         self
     }
 
-    /// Runs `added` on each row view the table adds, with its row.
     #[must_use]
     pub fn on_row_added(mut self, added: impl Fn(&T, &NSTableRowView, usize) + 'static) -> Self {
         self.added = Some(Box::new(added));

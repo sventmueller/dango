@@ -29,7 +29,7 @@ pub(crate) const BEYOND: Beyond = Beyond {
     tools: &Tools,
     orders: &Orders,
     workspaces: &Workspaces,
-    folders: &Folders,
+    folders: Folders::of,
     parts: PARTS,
 };
 

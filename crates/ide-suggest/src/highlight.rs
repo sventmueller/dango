@@ -337,7 +337,7 @@ pub const MOST_NAMES: usize = 65_536;
 pub const MOST_NAME_BYTES: usize = 1 << 20;
 
 /// What a shell runs by name, as its integration reported: aliases, functions, builtins and reserved words, and the
-/// programs in its `PATH`. A program is only looked for, never started (E16).
+/// programs in its `PATH`. A program is only looked for, never started.
 #[derive(Debug, Default)]
 pub struct Runnable {
     names: HashSet<String>,

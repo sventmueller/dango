@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "Risposta inattesa: {}";
 "{} wurde nicht gefunden." = "Impossibile trovare {}.";
 "Der Agent arbeitet noch." = "L’agente sta ancora lavorando.";
+"Claude Code hat keinen Grund genannt." = "Claude Code non ha indicato alcun motivo.";

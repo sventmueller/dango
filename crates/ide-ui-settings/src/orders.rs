@@ -10,6 +10,7 @@ use ide_factory::models::Catalog;
 use ide_factory::routing::Agent;
 use ide_factory::station::Role;
 use ide_factory::workflow::GateSandbox;
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::source::TableRows;
 use ide_ui_factory::model::ranks::{self, agent_name, takes};
@@ -120,7 +121,7 @@ define_class!(
         #[unsafe(method(ideOrdersShift:))]
         fn shift(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let up = sender.and_then(|s| s.downcast_ref::<NSButton>()).is_some_and(|b| b.tag() == 0);
+                let up = build::tag_of(sender) == 0;
                 if let Some(index) = self.selected() {
                     let (role, mut to) = (self.role(), index);
                     self.change_entries(|form| to = form.shift(role, index, up));
@@ -281,8 +282,10 @@ impl OrdersSettings {
         set_action(&add, me, sel!(ideOrdersAdd:));
         ide_ui_common::util::set_label(&add, Some(t("Agent hinzufügen")));
         let remove = ide_ui_common::list_bar::button(mtm, false, t("Eintrag entfernen"), me, sel!(ideOrdersRemove:));
-        let up = button(mtm, t("Nach oben"), me, sel!(ideOrdersShift:), 0);
-        let down = button(mtm, t("Nach unten"), me, sel!(ideOrdersShift:), 1);
+        let up = build::button(mtm, t("Nach oben"), me, sel!(ideOrdersShift:));
+        up.setTag(0);
+        let down = build::button(mtm, t("Nach unten"), me, sel!(ideOrdersShift:));
+        down.setTag(1);
         let bar = ide_ui_common::list_bar::bar(mtm, &[&remove], &[&add, &up, &down]);
         let model = combo(mtm, me, sel!(ideOrdersModel:));
         let effort = combo(mtm, me, sel!(ideOrdersEffort:));
@@ -598,20 +601,6 @@ fn combo(mtm: MainThreadMarker, target: &AnyObject, action: objc2::runtime::Sel)
         .setActive(true);
     set_action(&combo, target, action);
     combo
-}
-
-fn button(
-    mtm: MainThreadMarker,
-    title: &str,
-    target: &AnyObject,
-    action: objc2::runtime::Sel,
-    tag: isize,
-) -> Retained<NSButton> {
-    // SAFETY: Without a target the button sends nothing until `set_action` gives it the tab.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-    set_action(&button, target, action);
-    button.setTag(tag);
-    button
 }
 
 #[cfg(test)]

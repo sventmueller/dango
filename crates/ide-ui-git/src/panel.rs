@@ -1,6 +1,6 @@
-//! The Git panel of one workspace as AppKit sees it: the data source and delegate of its list, and the actions of its
-//! buttons and menus, which go on to the panel's parts: its list, the commit message and the model that writes one, the
-//! reading of git, the history, the stash and the remote.
+//! The Git panels of the app, and one of them as AppKit sees it: the rows of its list, and the actions of its buttons
+//! and menus, which go on to the panel's parts: its list, the commit message and the model that writes one, the reading
+//! of git, the history, the stash and the remote.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -10,32 +10,40 @@ use ide_git::Repository;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{
-    NSControlTextEditingDelegate, NSMenu, NSMenuDelegate, NSOutlineView, NSOutlineViewDataSource,
-    NSOutlineViewDelegate, NSTableColumn, NSTableRowView, NSTextDelegate, NSTextView, NSTextViewDelegate, NSView,
-};
+use objc2_app_kit::{NSMenu, NSMenuDelegate, NSTextDelegate, NSTextView, NSTextViewDelegate, NSView};
 use objc2_foundation::{NSNotification, NSObjectProtocol, NSUndoManager};
 
-use super::model::{RowKey, Scope, State, Task};
+use super::model::{self, Read, RowKey, Scope, Task};
 #[cfg(feature = "messages")]
 use super::parts::Writer;
 use super::parts::{Composer, History, List, Remote, Stashes};
 use super::shared::Shared;
 use super::ui::Ui;
 use super::watch::Watch;
-use ide_ui_common::panel::{KeyedTree, RowItem};
-use ide_ui_common::registry::WorkspacePart;
+use ide_ui_common::panel::{Fold, KeyedTree, Toggled, TreeOwner, tree_rows};
+use ide_ui_common::registry::{Handle, Registry, WorkspacePart};
+use ide_ui_common::source::OutlineRows;
 use ide_ui_common::util::guarded;
 use ide_ui_common::workspace_host::{Trust, Workspace};
 
+/// The Git panels, diff tabs and branch toolbar items of every workspace.
+#[derive(Default)]
+pub struct State {
+    pub(crate) panels: Rc<Registry<Retained<GitPanel>>>,
+    pub(crate) shared: Shared,
+}
+
+/// The way back to a Git panel from work on another thread and from answers the user gives later.
+pub(crate) type PanelHandle = Handle<Retained<GitPanel>>;
+
 pub(crate) struct PanelIvars {
-    id: u64,
+    handle: PanelHandle,
     pub(crate) controller: Workspace,
     /// The workspace's base path, which may lie below the repository's root.
     root: PathBuf,
     /// The views, from the first time the panel shows until it stayed out of view for as long as the app's style says.
     pub(crate) ui: RefCell<Option<Rc<Ui>>>,
-    state: RefCell<State>,
+    state: RefCell<model::State>,
     list: List,
     composer: Composer,
     watch: Watch,
@@ -44,8 +52,8 @@ pub(crate) struct PanelIvars {
     remote: Remote,
     #[cfg(feature = "messages")]
     writer: Writer,
-    /// What the panels of the app share.
-    shared: std::rc::Weak<Shared>,
+    /// The Git panels of the app, among them this one.
+    app: std::rc::Weak<State>,
 }
 
 define_class!(
@@ -57,65 +65,6 @@ define_class!(
     pub(crate) struct GitPanel;
 
     unsafe impl NSObjectProtocol for GitPanel {}
-
-    unsafe impl NSOutlineViewDataSource for GitPanel {
-        #[unsafe(method(outlineView:numberOfChildrenOfItem:))]
-        fn children_count(&self, _view: &NSOutlineView, item: Option<&AnyObject>) -> isize {
-            guarded(0, || isize::try_from(self.children_of(item).len()).unwrap_or(0))
-        }
-
-        #[unsafe(method_id(outlineView:child:ofItem:))]
-        fn child(&self, _view: &NSOutlineView, index: isize, item: Option<&AnyObject>) -> Retained<AnyObject> {
-            let found = guarded(None, || {
-                let children = self.children_of(item);
-                let key = children.get(usize::try_from(index).ok()?)?;
-                Some(self.item_for(key))
-            });
-            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
-        }
-
-        #[unsafe(method(outlineView:isItemExpandable:))]
-        fn expandable(&self, _view: &NSOutlineView, item: &AnyObject) -> bool {
-            guarded(false, || key_of(item).is_some_and(|key| self.read().expandable(&key)))
-        }
-    }
-
-    unsafe impl NSControlTextEditingDelegate for GitPanel {}
-
-    unsafe impl NSOutlineViewDelegate for GitPanel {
-        #[unsafe(method_id(outlineView:viewForTableColumn:item:))]
-        fn view_for(
-            &self,
-            _view: &NSOutlineView,
-            _column: Option<&NSTableColumn>,
-            item: &AnyObject,
-        ) -> Option<Retained<NSView>> {
-            guarded(None, || self.list().cell(self, &key_of(item)?))
-        }
-
-        #[unsafe(method_id(outlineView:rowViewForItem:))]
-        fn row_view_for(&self, view: &NSOutlineView, item: &AnyObject) -> Option<Retained<NSTableRowView>> {
-            guarded(None, || match key_of(item)? {
-                RowKey::Section(_) => None,
-                _ => Some(super::graph::GraphRowView::kept(view)),
-            })
-        }
-
-        #[unsafe(method(outlineView:heightOfRowByItem:))]
-        fn row_height(&self, _view: &NSOutlineView, item: &AnyObject) -> f64 {
-            guarded(24.0, || super::cells::height(key_of(item).as_ref()))
-        }
-
-        #[unsafe(method(outlineViewItemDidCollapse:))]
-        fn did_collapse(&self, notification: &NSNotification) {
-            guarded((), || self.list().note_expansion(self, notification, false));
-        }
-
-        #[unsafe(method(outlineViewItemDidExpand:))]
-        fn did_expand(&self, notification: &NSNotification) {
-            guarded((), || self.list().note_expansion(self, notification, true));
-        }
-    }
 
     unsafe impl NSMenuDelegate for GitPanel {
         #[unsafe(method(menuNeedsUpdate:))]
@@ -477,19 +426,20 @@ impl WorkspacePart for GitPanel {
 }
 
 impl GitPanel {
+    /// The panel of `controller`'s workspace at `root`, which `app` finds from now on.
     pub(super) fn new(
         mtm: MainThreadMarker,
-        id: u64,
-        shared: &Rc<Shared>,
+        app: &Rc<State>,
         controller: &Workspace,
         root: PathBuf,
     ) -> Retained<GitPanel> {
+        let id = app.panels.next_id();
         let ivars = PanelIvars {
-            id,
+            handle: Handle::new(&app.panels, id, mtm),
             controller: *controller,
             root,
             ui: RefCell::new(None),
-            state: RefCell::new(State::default()),
+            state: RefCell::default(),
             list: List::default(),
             composer: Composer::new(mtm),
             watch: Watch::default(),
@@ -498,19 +448,21 @@ impl GitPanel {
             remote: Remote::default(),
             #[cfg(feature = "messages")]
             writer: Writer::default(),
-            shared: Rc::downgrade(shared),
+            app: Rc::downgrade(app),
         };
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
-        unsafe { msg_send![super(GitPanel::alloc(mtm).set_ivars(ivars)), init] }
+        let panel: Retained<GitPanel> = unsafe { msg_send![super(GitPanel::alloc(mtm).set_ivars(ivars)), init] };
+        app.panels.insert(id, panel.clone());
+        panel
     }
 
-    pub(crate) fn id(&self) -> u64 {
-        self.ivars().id
+    pub(crate) fn handle(&self) -> PanelHandle {
+        self.ivars().handle.clone()
     }
 
-    /// What the panels of the app share, while it runs.
-    pub(crate) fn shared(&self) -> Option<Rc<Shared>> {
-        self.ivars().shared.upgrade()
+    /// The Git panels of the app, while it runs.
+    pub(crate) fn app(&self) -> Option<Rc<State>> {
+        self.ivars().app.upgrade()
     }
 
     pub(crate) fn root(&self) -> &Path {
@@ -551,13 +503,13 @@ impl GitPanel {
         self.ivars().ui.borrow().clone()
     }
 
-    pub(crate) fn state(&self) -> std::cell::RefMut<'_, State> {
+    pub(crate) fn state(&self) -> std::cell::RefMut<'_, model::State> {
         let state = self.ivars().state.borrow_mut();
         self.list().invalidate();
         state
     }
 
-    pub(crate) fn read(&self) -> std::cell::Ref<'_, State> {
+    pub(crate) fn read(&self) -> std::cell::Ref<'_, model::State> {
         self.ivars().state.borrow()
     }
 
@@ -574,20 +526,6 @@ impl GitPanel {
         self.list().children(parent, |parent| self.read().children(parent))
     }
 
-    /// The rows below `item`, for the outline view; none below an object that is no row.
-    fn children_of(&self, item: Option<&AnyObject>) -> Rc<[RowKey]> {
-        match item.map(key_of) {
-            None => self.children(None),
-            Some(Some(key)) => self.children(Some(&key)),
-            Some(None) => Rc::from([]),
-        }
-    }
-
-    /// The object that stands for `key`, the same one for as long as its row exists.
-    pub(crate) fn item_for(&self, key: &RowKey) -> Retained<RowItem> {
-        self.list().tree().item(self.mtm(), key)
-    }
-
     pub(crate) fn selected_keys(&self) -> Vec<RowKey> {
         self.ui().map_or_else(Vec::new, |ui| KeyedTree::selected(&ui.outline))
     }
@@ -600,4 +538,53 @@ impl GitPanel {
 
 pub(crate) fn key_of(item: &AnyObject) -> Option<RowKey> {
     KeyedTree::key_of(item)
+}
+
+impl TreeOwner for GitPanel {
+    type Key = RowKey;
+
+    fn tree(&self) -> &KeyedTree<RowKey> {
+        self.list().tree()
+    }
+
+    fn with_children<R>(&self, parent: Option<&RowKey>, read: impl FnOnce(&[RowKey]) -> R) -> R {
+        read(&self.children(parent))
+    }
+
+    fn cell(&self, key: &RowKey) -> Option<Retained<NSView>> {
+        self.list().cell(self, key)
+    }
+
+    fn expandable(&self, key: &RowKey) -> bool {
+        self.read().expandable(key)
+    }
+
+    fn fold(&self, key: &RowKey, _place: usize) -> Fold {
+        self.read().open.fold(key)
+    }
+
+    /// The files of a commit or a stash entry are read once its row opens.
+    fn user_toggled(&self, key: RowKey, open: bool) {
+        let read = self.state().open.note(key, open);
+        match read {
+            Some(Read::CommitChanges(hash)) => self.history().read_changes(self, &hash),
+            Some(Read::StashChanges(hash)) => self.stashes().read_changes(self, &hash),
+            None => {}
+        }
+    }
+
+    /// A row the list opens itself after a reload also has its files read.
+    fn toggled(&self, toggled: Toggled<RowKey>) {
+        self.user_toggled(toggled.key, toggled.open);
+    }
+}
+
+/// The rows of the panel's list: the graph draws its lines in row views of its own, and a section keeps AppKit's.
+pub(crate) fn rows() -> OutlineRows<GitPanel> {
+    tree_rows::<GitPanel>()
+        .heights(|_, _, item| super::cells::height(key_of(item).as_ref()))
+        .row_views(|_, view, item| match key_of(item)? {
+            RowKey::Section(_) => None,
+            _ => Some(super::graph::GraphRowView::kept(view)),
+        })
 }

@@ -16,7 +16,6 @@ pub(crate) struct Asked {
     pub(crate) selection: Range<usize>,
 }
 
-/// The question under way in one editor.
 #[derive(Debug)]
 struct Question {
     id: u64,
@@ -61,7 +60,6 @@ impl Questions {
         self.current.take().map(|question| question.asked)
     }
 
-    /// Whether a question is under way.
     #[cfg(test)]
     pub(crate) fn asking(&self) -> bool {
         self.current.is_some()

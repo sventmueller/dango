@@ -49,7 +49,6 @@ fn run(sh: &mut dyn Shell, passed: &Path) -> Result<(), String> {
     ci_in(sh, &Git::at(Path::new("/repo")), &here)
 }
 
-/// The stages that ran.
 fn stages(commands: &[String]) -> Vec<&str> {
     commands
         .iter()

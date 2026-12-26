@@ -9,6 +9,7 @@ use objc2_app_kit::NSAlertSecondButtonReturn;
 use objc2_foundation::NSRange;
 
 use super::{check, finish, give_up, helpers, snappy_input};
+use crate::selftest::helpers::editor_in;
 use crate::window::WindowController;
 
 const NAME: &str = "snappy-restore";
@@ -43,8 +44,7 @@ fn restore(controller: &WindowController, paths: &[PathBuf]) {
         show(window);
         check(
             "the selected file takes the first edit while background files still have placeholders",
-            crate::window::by_id(window)
-                .is_some_and(|controller| crate::editor::editor_for(&controller, &other).is_none()),
+            crate::window::by_id(window).is_some_and(|controller| editor_in(&controller, &other).is_none()),
             format!(
                 "{} ms from restore to first displayed edit, before {before}, after {}",
                 started.elapsed().as_millis(),
@@ -84,7 +84,7 @@ fn sample_input(window: ide_ui_common::workspace_host::WindowId, path: PathBuf) 
     snappy_input::steps(
         30,
         move |_| {
-            if let Some(view) = crate::window::by_id(window).and_then(|c| crate::editor::editor_for(&c, &path)) {
+            if let Some(view) = crate::window::by_id(window).and_then(|c| editor_in(&c, &path)) {
                 helpers::type_at(&view, NSRange::new(0, 0), "x");
             }
         },

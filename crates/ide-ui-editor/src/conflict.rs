@@ -8,24 +8,24 @@ use std::ops::Range;
 
 use ide_document::{Change, DiskFound, FileContent, MergeError, Outcome, ReadOnly};
 use ide_ui_common::alert::{Alert, Role};
+use ide_ui_common::style::space;
 use ide_ui_common::ui_size::{self, scaled};
 use ide_ui_common::workspace_host::Tabs;
-use ide_ui_common::{paint, scale};
+use ide_ui_common::{build, paint, scale};
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSBezelStyle, NSBox, NSBoxType, NSButton, NSControlSize,
-    NSImageView, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSStackViewGravity, NSTitlePosition,
-    NSUserInterfaceLayoutOrientation, NSView,
+    NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSButton, NSControlSize, NSImageView,
+    NSLayoutConstraintOrientation, NSLineBreakMode, NSStackViewGravity, NSView,
 };
-use objc2_foundation::{NSEdgeInsets, NSPoint, NSRange, NSSize};
+use objc2_foundation::{NSPoint, NSRange, NSSize};
 use splat_i18n::{t, tf};
 
 use crate::file::update_dirty;
 use crate::followers::Turn;
 use crate::held::conflict::{Bar, State};
-use crate::util::{display_name, label, ns, set_action, symbol};
+use crate::util::{display_name, label, ns, symbol};
 use crate::view::{EditorTextView, Follower};
 use model::Notice;
 
@@ -42,9 +42,7 @@ pub(crate) use merging::merge;
 
 impl Bar {
     pub(crate) fn new(mtm: MainThreadMarker) -> Bar {
-        let view = NSBox::new(mtm);
-        view.setBoxType(NSBoxType::Custom);
-        view.setTitlePosition(NSTitlePosition::NoTitle);
+        let view = build::bare_box(mtm);
         view.setBorderWidth(0.0);
         view.setCornerRadius(0.0);
         view.setFillColor(&paint::yellow().colorWithAlphaComponent(0.18));
@@ -55,20 +53,10 @@ impl Bar {
         message.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
         message
             .setContentCompressionResistancePriority_forOrientation(200.0, NSLayoutConstraintOrientation::Horizontal);
-        let buttons = NSStackView::new(mtm);
-        buttons.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        buttons.setSpacing(ide_ui_common::style::space::S);
-        let row = NSStackView::new(mtm);
-        row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        row.setSpacing(ide_ui_common::style::space::M);
+        let buttons = build::row(mtm, space::S, &[]);
+        let row = build::row(mtm, space::M, &[]);
         // The gap before the buttons gives way before their stack grows, which would leave them beside the message.
         row.setHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
-        row.setEdgeInsets(NSEdgeInsets {
-            top: 0.0,
-            left: 0.0,
-            bottom: 0.0,
-            right: 0.0,
-        });
         if let Some(image) = symbol("exclamationmark.triangle.fill", "") {
             let icon = NSImageView::imageViewWithImage(&image, mtm);
             ui_size::follow_symbol_image(&icon, "exclamationmark.triangle.fill", "");
@@ -100,10 +88,7 @@ impl Bar {
     fn show(&self, target: &EditorTextView, message: &str, buttons: &[(&str, Sel)]) {
         let changed = self.view.isHidden() || self.message.stringValue().to_string() != message;
         self.message.setStringValue(&ns(message));
-        for old in self.buttons.arrangedSubviews().iter() {
-            self.buttons.removeArrangedSubview(&old);
-            old.removeFromSuperview();
-        }
+        build::clear(&self.buttons);
         for (title, action) in buttons {
             self.buttons.addArrangedSubview(&button(target, title, *action));
         }
@@ -121,10 +106,7 @@ impl Bar {
 }
 
 fn button(target: &EditorTextView, title: &str, action: Sel) -> Retained<NSButton> {
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, target.mtm()) };
-    set_action(&button, target, action);
-    button.setBezelStyle(NSBezelStyle::Push);
+    let button = build::push_button(target.mtm(), title, target, action);
     ui_size::follow_control_size(&button, NSControlSize::Small);
     ui_size::set_font(&button, &ide_ui_common::style::small_system());
     button
@@ -187,7 +169,7 @@ pub(crate) fn follow(view: &EditorTextView, found: DiskFound) -> Result<(), Stal
 }
 
 /// The selection of an editor and the first line on screen, which stay on their text when the file's version replaces
-/// the text around them (E236).
+/// the text around them.
 struct Held {
     selection: Range<usize>,
     /// The UTF-16 offset of the first line on screen, its top and the top of what the editor shows.
@@ -244,7 +226,7 @@ fn set(view: &EditorTextView, state: Option<State>) {
     refresh(view);
 }
 
-/// Shows the bar for the view's state, or hides it; while nothing else shows, it says why a large file (E235), one
+/// Shows the bar for the view's state, or hides it; while nothing else shows, it says why a large file, one
 /// whose text could not be read as it is, or one the file system protects takes no typing.
 pub(crate) fn refresh(view: &EditorTextView) {
     let name = view.document().path().map(display_name).unwrap_or_default();

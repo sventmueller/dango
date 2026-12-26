@@ -6,13 +6,12 @@ use ide_session::accounts::{Account, Kind};
 use crate::host::{KeptAccounts, accounts_host};
 
 /// The accounts as the snapshot carries them, their commands named by `prefix`; none while the app offers none.
-pub(crate) fn shown(prefix: &str) -> Option<Accounts> {
+pub(crate) fn shown(agents: &ide_ui_agent::State, prefix: &str) -> Option<Accounts> {
     let kept = accounts_host().accounts();
     if kept.is_empty() {
         return None;
     }
-    let agents = ide_ui_agent::state();
-    let usage = |account: &Account| usage_of(account, |key| ide_ui_agent::account_usage(&agents, key));
+    let usage = |account: &Account| usage_of(account, |key| ide_ui_agent::account_usage(agents, key));
     Some(view(prefix, &kept, usage))
 }
 

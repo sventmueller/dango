@@ -280,7 +280,7 @@ fn click_activity_item(controller: &WindowController) {
 }
 
 fn popover_shown() -> bool {
-    ide_ui_activity::probe::content()
+    ide_ui_activity::probe::content(crate::window::app().activity())
         .and_then(|view| view.window())
         .is_some_and(|window| window.isVisible())
 }
@@ -288,7 +288,7 @@ fn popover_shown() -> bool {
 /// The popover's buttons with their VoiceOver labels.
 fn buttons() -> Vec<(String, Retained<NSButton>)> {
     let mut found = Vec::new();
-    if let Some(view) = ide_ui_activity::probe::content() {
+    if let Some(view) = ide_ui_activity::probe::content(crate::window::app().activity()) {
         collect(&view, &mut found);
     }
     found

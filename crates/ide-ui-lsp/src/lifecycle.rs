@@ -7,19 +7,18 @@ use std::rc::Rc;
 use ide_document::Change;
 use ide_lsp::lsp_types::TextDocumentContentChangeEvent;
 use ide_lsp::{Language, offsets as text, uri};
-use ide_ui_common::util::main_soon;
 use objc2::sel;
 
 use crate::LspState;
 use crate::chosen::choices;
 use crate::editor::{Editor, state_of};
-use crate::events::Events;
+use crate::events::follower;
 use crate::held::servers::{Slot, State, Workspace};
 use crate::host;
 use crate::languages::{beside, first_line, language_in};
 use crate::refreshing::{REFRESH_DELAY, withdraw};
 use crate::running::{end, end_later, open_beside, slot_at};
-use crate::servers::{servers_of, serving_root, slot, version, workspace, workspace_or_new};
+use crate::servers::{servers_of, serving_root, slot, version, was_sent, workspace, workspace_or_new};
 use crate::{
     actions, build_tags, checks, complete, decorate, hover, kept, navigate, occurrences, outline, project_symbols,
     signature, status,
@@ -32,7 +31,7 @@ pub fn opened(view: &dyn Editor) {
 
 /// Opens `view` on its server, as `opened` does, with the crate's `state` at hand.
 pub(crate) fn opened_in(state: &LspState, view: &dyn Editor) {
-    // A large file goes to no server (E235): its text would be sent and held there whole.
+    // A large file goes to no server: its text would be sent and held there whole.
     let path = view
         .document()
         .path()
@@ -91,19 +90,20 @@ fn serve(state: &LspState, view: &dyn Editor, path: Option<PathBuf>) {
         server.open(&uri::from_path(&path), &language_id, version(view), text);
     }
     open_companions(state, view, &workspace, &path, &language_id);
-    crate::install::opened(state, view, &root, &path, &language, &Events);
+    crate::install::opened(state, view, &root, &path, &language, &follower(state));
     checks::opened(state, view, &root, &path);
     status::refresh_in(state, view);
     view.later(sel!(ideLspRefresh), REFRESH_DELAY);
 }
 
-/// Opens `view` on the second servers its file has beside the main one (E140), started if new.
+/// Opens `view` on the second servers its file has beside the main one, started if new.
 fn open_companions(state: &LspState, view: &dyn Editor, workspace: &Rc<Workspace>, path: &Path, language_id: &str) {
     if !path.starts_with(&workspace.root) {
         return;
     }
+    let follower = follower(state);
     for (language, language_id) in beside(state, &workspace.root, path, first_line(view).as_deref(), language_id) {
-        open_beside(state, view, workspace, path, (&language, &language_id), &Events);
+        open_beside(state, view, workspace, path, (&language, &language_id), &follower);
     }
     let copy = host::copy_of(&workspace.root).is_some();
     let companions = ide_lsp::companions(path, &workspace.root, &choices(&workspace.root));
@@ -111,7 +111,7 @@ fn open_companions(state: &LspState, view: &dyn Editor, workspace: &Rc<Workspace
         .into_iter()
         .filter(|companion| !copy || ide_lsp::runs_in_copy(companion))
     {
-        open_beside(state, view, workspace, path, (&companion, language_id), &Events);
+        open_beside(state, view, workspace, path, (&companion, language_id), &follower);
     }
 }
 
@@ -127,7 +127,7 @@ fn slot_for(state: &LspState, workspace: &Rc<Workspace>, language: &Language, pa
             .cloned();
     }
     let root = ide_lsp::root(language, path, &workspace.root);
-    Some(slot_at(state, workspace, language, root, &Events).0)
+    Some(slot_at(state, workspace, language, root, &follower(state)).0)
 }
 
 /// An edit of `view`'s document: passed on to its server at once, as the protocol's incremental change.
@@ -165,31 +165,31 @@ pub fn changed(view: &dyn Editor, change: &Change) {
 /// The watcher of the window of `folder` saw `files` change: each running server hears of those it watches, which
 /// are picked off the main thread.
 pub fn files_changed(
+    state: &LspState,
     folder: &Path,
     files: &std::sync::Arc<std::collections::BTreeMap<PathBuf, ide_project::FileChange>>,
 ) {
-    let state = host::state();
-    let Some(workspace) = workspace(&state, folder) else {
+    let Some(workspace) = workspace(state, folder) else {
         return;
     };
     build_tags::files_changed(&workspace, folder, files);
-    kept::refresh(&state, &workspace, files);
-    checks::files_changed(&state, folder, files);
+    kept::refresh(state, &workspace, files);
+    checks::files_changed(state, folder, files);
     for slot in workspace.slots.borrow().iter() {
         if let State::Running(server) = &*slot.state.borrow() {
-            match server.files_changed(files.clone()) {
-                Ok(()) | Err(ide_lsp::Error::NotRunning | ide_lsp::Error::ServerGone) => {}
-                Err(error) => ide_ui_common::diag::report("telling the language server about changed files", error),
-            }
+            was_sent(
+                "telling the language server about changed files",
+                server.files_changed(files.clone()),
+            );
         }
     }
 }
 
 /// The watcher of the window of `folder` missed what changed (`WatchEvent::Rescan`): its servers hear of every file
-/// below it as changed, as they hear of single changes (F3 in docs/phase-16.md); the files are listed off the main
+/// below it as changed, as they hear of single changes; the files are listed off the main
 /// thread.
-pub fn rescanned(folder: &Path) {
-    let root = folder.to_path_buf();
+pub fn rescanned(state: &LspState, folder: &Path) {
+    let (way, root) = (state.way(), folder.to_path_buf());
     let listed = ide_core::thread::detach("listing files for the language servers", move || {
         let Some(files) = ide_project::file_list::files(&root, &ide_core::Cancel::new()) else {
             return;
@@ -199,14 +199,14 @@ pub fn rescanned(folder: &Path) {
             .map(|file| (root.join(file), ide_project::FileChange::Changed))
             .collect();
         let changes = std::sync::Arc::new(changes);
-        main_soon(move || files_changed(&root, &changes));
+        way.soon(move |state| files_changed(state, &root, &changes));
     });
     if let Err(unstarted) = listed {
         ide_ui_common::diag::report("listing files for the language servers", unstarted.error);
     }
 }
 
-/// `view` was saved: its servers hear of it, and the checker its project configures runs (E547).
+/// `view` was saved: its servers hear of it, and the checker its project configures runs.
 pub fn saved(view: &dyn Editor) {
     saved_unchecked(view);
     checks::saved(&state_of(view), view);
@@ -244,14 +244,13 @@ pub fn trust_changed(root: &Path) {
 }
 
 /// The window of `root` closed: its servers stop and installations into it end.
-pub fn window_closed(root: &Path) {
-    let state = host::state();
-    checks::give_up(&state, |_, folder| folder == root);
-    let Some(workspace) = workspace(&state, root) else {
+pub fn window_closed(state: &LspState, root: &Path) {
+    checks::give_up(state, |_, folder| folder == root);
+    let Some(workspace) = workspace(state, root) else {
         return;
     };
     for slot in workspace.slots.borrow().iter() {
-        end(&state, slot);
+        end(state, slot);
     }
     state.lsp_workspaces.workspaces.borrow_mut().retain(|w| w.root != root);
     state.packaged.extras.borrow_mut().remove(root);
@@ -268,6 +267,6 @@ fn release(state: &LspState, view: &dyn Editor) {
         let mut hold = slot.hold.get();
         hold.release(std::time::Instant::now());
         slot.hold.set(hold);
-        end_later(&root, &slot);
+        end_later(state, &root, &slot);
     }
 }

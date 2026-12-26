@@ -5,9 +5,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
-use dispatch2::MainThreadBound;
 use ide_ui_common::util::main_soon;
-use objc2::MainThreadMarker;
 
 use crate::{AcpAgent, Agent, State};
 
@@ -83,11 +81,10 @@ pub fn claude_program(env: &[(String, String)]) -> Option<std::path::PathBuf> {
 /// agents found there, then those the app installed from the registry; each only while the settings offer it. Found
 /// once per base path until [`agents_changed`]; what is found before the login shell's environment is known stands in
 /// until a search on a thread of its own replaces it once it is.
-pub fn agents(base: &Path) -> Vec<Agent> {
-    let state = crate::host::state();
+pub fn agents(state: &Rc<State>, base: &Path) -> Vec<Agent> {
     if let (Some(found), search) = state.offered.lookup(base) {
         if search {
-            look_for(&state, base);
+            look_for(state, base);
         }
         return found;
     }
@@ -95,7 +92,7 @@ pub fn agents(base: &Path) -> Vec<Agent> {
     let known = ide_ui_common::workspace_host::try_environment(Duration::ZERO).is_some();
     state.offered.keep(base, found.clone(), known);
     if !known {
-        look_for(&state, base);
+        look_for(state, base);
     }
     found
 }
@@ -112,8 +109,8 @@ pub fn agents_found(state: &Rc<State>, base: &Path) -> Option<Vec<Agent>> {
 
 /// Has [`agents`] look for the programs again: the login shell's PATH became known, the settings or a remote
 /// workspace's connection changed, or an agent was installed, updated or rolled back, or the registry fetched.
-pub fn agents_changed() {
-    crate::host::state().offered.clear();
+pub fn agents_changed(state: &State) {
+    state.offered.clear();
 }
 
 /// How often [`agents`] looked for the programs, for the self-test.
@@ -156,18 +153,15 @@ fn look_for(state: &Rc<State>, base: &Path) {
     let Some(ticket) = offered.begin(base) else { return };
     let searched = ticket.clone();
     let at = base.to_path_buf();
-    let back = MainThreadBound::new(state.clone(), mtm);
-    let started = ide_ui_common::util::spawn_with("agent-search", back, move |back| {
+    let back = state.back(mtm);
+    let started = ide_ui_common::util::spawn("agent-search", move || {
         let known = ide_ui_common::workspace_host::try_environment(ENVIRONMENT).is_some();
         let agents = find_agents(&at);
         main_soon(move || {
-            if let Some(mtm) = MainThreadMarker::new() {
-                let found = Some((agents, known));
-                back.into_inner(mtm).offered.end(&at, &searched, found);
-            }
+            back.with(|state| state.offered.end(&at, &searched, Some((agents, known))));
         });
     });
-    if let Err((_, why)) = started {
+    if let Err(why) = started {
         offered.end(base, &ticket, None);
         ide_core::diag::report("looking for the agents", &why);
     }

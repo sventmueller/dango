@@ -11,13 +11,12 @@ pub trait RowsHost {
     /// The rows of the window's workspaces, in their order.
     fn rows(&self) -> Vec<Row>;
     /// The workspaces of the servers on other machines the app was added to, each under its heading after this Mac's
-    /// own; none while there are none (docs/phase-25.md, E385).
+    /// own; none while there are none.
     fn sections(&self) -> Vec<Section> {
         Vec::new()
     }
 }
 
-/// What the panel does with a workspace of its window.
 pub trait WorkspacesHost {
     /// Shows `workspace` in place of the one that shows.
     fn show(&self, workspace: WorkspaceId);
@@ -39,7 +38,6 @@ pub trait WorkspacesHost {
     }
 }
 
-/// What opens a further workspace.
 pub trait OpenHost {
     fn open(&self, folder: PathBuf);
     /// The folders opened last, newest first.
@@ -48,7 +46,6 @@ pub trait OpenHost {
     fn open_remote(&self);
 }
 
-/// What the panel does with the servers on other machines.
 pub trait ServersHost {
     /// Asks for a machine and adds its server, without a workspace.
     fn add_server(&self) {}
@@ -62,7 +59,6 @@ pub trait ServersHost {
     }
 }
 
-/// What a workspaces panel needs of the window whose sidebar holds it.
 pub trait Host: RowsHost + WorkspacesHost + OpenHost + ServersHost {}
 
 impl<T: RowsHost + WorkspacesHost + OpenHost + ServersHost> Host for T {}

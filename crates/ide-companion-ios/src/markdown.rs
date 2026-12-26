@@ -10,7 +10,6 @@ pub(crate) enum Style {
     Code,
 }
 
-/// A run of text in one style.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Span {
     pub(crate) text: String,

@@ -39,7 +39,6 @@ pub struct Sources {
     pub codex_models: Option<String>,
 }
 
-/// A model an entry can name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelOption {
     /// What the entry stores and the CLI takes.
@@ -72,7 +71,6 @@ impl Catalog {
     }
 }
 
-/// What `agent` offers, from `sources`.
 pub fn catalog(agent: &Agent, sources: &Sources) -> Catalog {
     match agent {
         Agent::Claude => claude(sources),
@@ -86,7 +84,7 @@ fn claude(sources: &Sources) -> Catalog {
     let settings: Vec<Value> = sources
         .claude_settings
         .iter()
-        .filter_map(|text| serde_json::from_str(text).ok())
+        .filter_map(|text| read_json("Reading Claude's settings", text))
         .collect();
     let named = |value: Option<&Value>| Some(value?.as_str()?.trim().to_string()).filter(|s| !s.is_empty());
     // The CLI takes ANTHROPIC_MODEL before the setting "model", and the settings' "env" sets it too.
@@ -132,12 +130,21 @@ fn claude(sources: &Sources) -> Catalog {
     }
 }
 
+fn read_json(what: &str, text: &str) -> Option<Value> {
+    reported(what, serde_json::from_str(text))
+}
+
+/// What `result` gave; the catalog does without a file that cannot be read, which is reported as `what`.
+fn reported<T, E: std::fmt::Display>(what: &str, result: Result<T, E>) -> Option<T> {
+    result.map_err(|error| ide_core::diag::report(what, error)).ok()
+}
+
 fn codex(sources: &Sources) -> Catalog {
     let mut catalog = Catalog::default();
     let cache: Option<Value> = sources
         .codex_models
         .as_deref()
-        .and_then(|t| serde_json::from_str(t).ok());
+        .and_then(|text| read_json("Reading Codex's list of models", text));
     let listed = cache
         .as_ref()
         .and_then(|c| c.get("models")?.as_array().cloned())
@@ -172,7 +179,7 @@ fn codex(sources: &Sources) -> Catalog {
     let config = sources
         .codex_config
         .as_deref()
-        .and_then(|t| t.parse::<toml_edit::DocumentMut>().ok());
+        .and_then(|text| reported("Reading Codex's settings", text.parse::<toml_edit::DocumentMut>()));
     let read = |key: &str| {
         config
             .as_ref()

@@ -93,8 +93,8 @@ fn pressed(event: &NSEvent) -> bool {
     true
 }
 
-/// Opens the menu of what a tab can show below the "+" of the active pane of a split window (E145), else below the
-/// "+" of `controller`'s window in front, or at the top of its documents when the tab bar has no "+".
+/// Opens the menu of what a tab can show below the "+" of the active pane of a split window, else below the "+" of
+/// `controller`'s window in front, or at the top of its documents when the tab bar has no "+".
 pub(super) fn open(controller: &WindowController) {
     let Some(window) = controller.window() else { return };
     let pane_plus = controller.tabs().current().and_then(|tab| tab.panes.active_plus());
@@ -107,7 +107,7 @@ pub(super) fn open(controller: &WindowController) {
     }
 }
 
-/// Opens the menu below `button`, a pane's "+" (E145), whose entries open in the active pane.
+/// Opens the menu below `button`, a pane's "+", whose entries open in the active pane.
 pub(super) fn open_below(controller: &WindowController, button: &NSView) {
     show_menu(controller, button, true);
 }
@@ -154,7 +154,6 @@ pub(super) fn aim(menu: &NSMenu, controller: &WindowController) {
     }
 }
 
-/// The controller of the open window that has `window` among its tabs.
 fn controller_of(cx: &crate::window::AppContext, window: &NSWindow) -> Option<Retained<WindowController>> {
     cx.windows()
         .find(|controller| controller.tabs().of_window(window).is_some())

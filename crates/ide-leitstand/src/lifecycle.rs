@@ -16,10 +16,12 @@ use ide_factory::workflow::rules::{Confirmations, Rules};
 use ide_factory::{Factory, InputKind, OrderId, Restored, Stamp};
 
 use super::delivery::{BookNews, Delivery, Kept, LogNews};
+use super::environment::{ENVIRONMENT_WAIT, unknown};
 use super::learned::Learned;
 use super::shared::Shared;
 use super::state::{Folder, Work};
 use super::{Back, Leitstand, day_keeping, store, threads, wake_lock};
+use crate::model::faults::{self, Stopped};
 use crate::{Host, MainBound, MainThread, Services};
 
 /// How long quitting waits for the last log entries to reach the disk.
@@ -31,8 +33,10 @@ pub struct QuitWrite(Option<mpsc::Receiver<()>>);
 impl QuitWrite {
     /// Waits until the entries are on disk, or a little while.
     pub fn wait(self) {
-        if let Some(written) = self.0 {
-            let _ = written.recv_timeout(QUIT_WRITE);
+        if let Some(written) = self.0
+            && let Err(error) = written.recv_timeout(QUIT_WRITE)
+        {
+            ide_core::diag::report("writing the last entries of the order logs before quitting", error);
         }
     }
 }
@@ -42,8 +46,10 @@ impl Leitstand {
     /// are numbered after `last`, so a host that runs other sessions too tells them apart.
     pub fn bind(&self, host: Weak<dyn Host>, services: Arc<dyn Services>, last: u64, mtm: MainThread) {
         self.sessions.borrow_mut().numbered = last;
-        let _ = self.bridge.back.set(Back(Arc::new(MainBound::new(host, mtm))));
-        let _ = self.bridge.services.set(services);
+        let bound = self.bridge.back.set(Back(Arc::new(MainBound::new(host, mtm)))).is_ok();
+        if !(bound && self.bridge.services.set(services).is_ok()) {
+            ide_core::diag::report("binding the Leitstand to its app", "it is bound already");
+        }
         self.intake.borrow_mut().start_intake(&self.back());
     }
 
@@ -52,7 +58,7 @@ impl Leitstand {
         self.open_folder(cx, root);
     }
 
-    /// The user trusts `root` now (E22): its factory starts if a window shows it.
+    /// The user trusts `root` now: its factory starts if a window shows it.
     pub fn trust_changed(&self, cx: &dyn Host, root: &Path) {
         if cx.shows(root) && self.bridge.services().is_trusted(root) {
             self.open_folder(cx, root);
@@ -60,7 +66,7 @@ impl Leitstand {
     }
 
     /// A window lets its folder `root` go, closing or showing another; unless `shown_elsewhere`, another window shows
-    /// the folder, its orders pause (E166).
+    /// the folder, its orders pause.
     pub fn folder_closed(&self, cx: &dyn Host, root: &Path, shown_elsewhere: bool) {
         if !self.folders.borrow().contains_key(root) || shown_elsewhere {
             return;
@@ -121,7 +127,7 @@ impl Leitstand {
         }
     }
 
-    /// What was kept of `root` was read: its factory comes back as the logs say, running orders paused (E167).
+    /// What was kept of `root` was read: its factory comes back as the logs say, running orders paused.
     pub(super) fn loaded(&self, cx: &dyn Host, root: PathBuf, kept: Kept) {
         self.loading.borrow_mut().retain(|r| *r != root);
         if self.folders.borrow().contains_key(&root) || self.shared.borrow().quitting {
@@ -176,7 +182,7 @@ impl Leitstand {
         self.changed(&root);
     }
 
-    /// Looks for the paths an order can take and hands what it found to the factory of `root` (E58, E170).
+    /// Looks for the paths an order can take and hands what it found to the factory of `root`.
     fn read_agents(&self, root: &Path) {
         let root = root.to_path_buf();
         let back = self.back();
@@ -186,12 +192,18 @@ impl Leitstand {
         }
         let services = self.bridge.services();
         let started = threads::spawn("order-agents", move || {
-            let login = services.wait_login(Duration::from_secs(15)).unwrap_or_default();
+            let login = services.wait_login(ENVIRONMENT_WAIT);
+            // Without the shell's PATH nobody can tell whether an agent is installed.
+            let missing = match login {
+                Some(_) => Readiness::NotInstalled,
+                None => Readiness::StartFailed(faults::words(&Stopped::NoLogin.fault())),
+            };
+            let login = login.unwrap_or_else(unknown);
             let path = ide_process::tool::var(login, "PATH");
             let status = |agent: &Agent, found: bool| {
                 let mut status = AgentStatus::ready(agent);
                 if !found {
-                    status.readiness = Readiness::NotInstalled;
+                    status.readiness.clone_from(&missing);
                 }
                 status
             };
@@ -214,7 +226,7 @@ impl Leitstand {
     }
 
     /// The app quits: every running order pauses with "app ended", which is on its way to disk before the
-    /// supervisor ends the processes (E167); then every session stops. What to wait for before the supervisor ends.
+    /// supervisor ends the processes; then every session stops. What to wait for before the supervisor ends.
     pub fn quit(&self, cx: &dyn Host) -> QuitWrite {
         self.shared.borrow_mut().quitting = true;
         self.broadcast(cx, &InputKind::Quit);
@@ -226,17 +238,18 @@ impl Leitstand {
         }
         let (sent, written) = mpsc::sync_channel(1);
         let queued = ide_core::lane::DISK.try_run(move || {
+            // Nobody takes it once quitting waited long enough.
             let _ = sent.send(());
         });
         QuitWrite(queued.is_ok().then_some(written))
     }
 
-    /// The Mac goes to sleep or woke up (E168).
+    /// The Mac goes to sleep or woke up.
     pub(super) fn sleep(&self, cx: &dyn Host, asleep: bool) {
         self.broadcast(cx, if asleep { &InputKind::Sleep } else { &InputKind::Wake });
     }
 
-    /// Keeps a quota observation across projects and hands it to every folder (C65).
+    /// Keeps a quota observation across projects and hands it to every folder.
     pub(super) fn observe_quota(&self, cx: &dyn Host, observation: QuotaObservation) {
         let book = {
             let mut shared = self.shared.borrow_mut();
@@ -311,12 +324,12 @@ fn restored(defaults: &UserDefaults, confirmations: &Confirmations, logs: &[Stri
 
 /// The orders whose log is in `folder`, readable or not.
 fn logged_orders(folder: &Path) -> BTreeSet<OrderId> {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return BTreeSet::new();
-    };
-    entries
+    let what = "listing the order logs";
+    ide_core::diag::unless_missing(what, folder, std::fs::read_dir(folder))
+        .into_iter()
         .flatten()
         .filter_map(|entry| {
+            let entry = ide_core::diag::unless_missing(what, folder, entry)?;
             let name = entry.file_name().to_string_lossy().into_owned();
             name.strip_suffix(".jsonl").map(|id| OrderId(id.to_string()))
         })

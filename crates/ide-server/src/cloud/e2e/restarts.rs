@@ -12,7 +12,6 @@ use super::World;
 use super::tabbed::photo;
 use crate::hub::Hub;
 
-/// Where the crash cuts the prompt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Cut {
     /// It never reached the server.
@@ -21,13 +20,12 @@ enum Cut {
     AfterBegin,
     /// The agent had it, the server stopped before it noted how it ended.
     AfterHandoff,
-    /// The server answered done while the prompt waited behind a running turn (C1).
+    /// The server answered done while the prompt waited behind a running turn.
     Queued,
     /// The server carried it out and noted so, its answer never reached the iPhone.
     BeforeReceipt,
 }
 
-/// The way the iPhone sends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Way {
     Direct,
@@ -85,12 +83,10 @@ impl World {
         self.run_for(Duration::from_secs(70));
     }
 
-    /// [`Self::settle`] the direct way.
     pub(super) fn settle_direct(&mut self) {
         self.settle(Way::Direct);
     }
 
-    /// [`Self::settle`] through iCloud.
     pub(super) fn settle_icloud(&mut self) {
         self.settle(Way::Icloud);
     }
@@ -162,7 +158,7 @@ fn holds(cut: Cut, way: Way) {
         photos,
         "{cut:?} {way:?}: it reached the agent once with both photos"
     );
-    // The iPhone takes its row away by the line that names its command, also from a session the prompt woke (E490).
+    // The iPhone takes its row away by the line that names its command, also from a session the prompt woke.
     world.line_names(&id);
     let verdict = world.verdict();
     let (_, ran, _) = (verdict.iter()).find(|(s, _, _)| s.text == line).expect("submitted");

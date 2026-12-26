@@ -89,7 +89,7 @@ fn arrange(a: PathBuf, b: PathBuf) {
     first.tabs().open_file(&a.join("notes.md"));
     crate::terminal::open_tab(&first, Some(&a));
     let replayed = crate::selftest::replay_agent(&first, SESSION);
-    if let Some(tab) = ide_ui_agent::of_workspace(&first).first() {
+    if let Some(tab) = ide_ui_agent::of_workspace(&ide_ui_agent::state(), &first).first() {
         ide_ui_agent::probe::tab(tab).pick_all(PICKS.0, PICKS.1, PICKS.2);
     }
     first.sidebar().activate_panel(Panel::Git);
@@ -279,7 +279,7 @@ fn whole(a: PathBuf, b: PathBuf, c: PathBuf, saved: Option<[f64; 4]>, before: &B
 
 /// The AI thread that came back: its session, the panel's one row for it, the picks and the composer.
 fn ai_sessions(first: &crate::window::WindowController, a: &Path) {
-    let sessions = ide_ui_agent::of_workspace(first)
+    let sessions = ide_ui_agent::of_workspace(&ide_ui_agent::state(), first)
         .iter()
         .filter_map(|tab| tab.session_id())
         .collect::<Vec<_>>();
@@ -301,7 +301,7 @@ fn ai_sessions(first: &crate::window::WindowController, a: &Path) {
         Some(PICKS.1.to_string()),
         PICKS.2.to_string(),
     );
-    let restored = ide_ui_agent::of_workspace(first)
+    let restored = ide_ui_agent::of_workspace(&ide_ui_agent::state(), first)
         .iter()
         .find(|tab| tab.session_id().as_deref() == Some(SESSION))
         .map(|tab| ide_ui_agent::probe::tab(tab).picks());
@@ -311,7 +311,7 @@ fn ai_sessions(first: &crate::window::WindowController, a: &Path) {
         restored.as_ref() == Some(&wanted) && fresh.as_ref() == Some(&wanted),
         format!("{restored:?} / {fresh:?}"),
     );
-    let hits = ide_ui_agent::of_workspace(first)
+    let hits = ide_ui_agent::of_workspace(&ide_ui_agent::state(), first)
         .iter()
         .find(|tab| tab.session_id().as_deref() == Some(SESSION))
         .map(|tab| {
@@ -341,7 +341,7 @@ fn continued_once(
     )
     .ok()?;
     // As a tab whose session the index does not know yet: only the tab itself then tells the two apart.
-    ide_ui_agent::of_workspace(controller)
+    ide_ui_agent::of_workspace(&ide_ui_agent::state(), controller)
         .into_iter()
         .find(|tab| tab.session_id().as_deref() == Some(SESSION))?;
     let mut index = ide_thread::ThreadIndex::open(&ide_thread::ThreadIndex::default_dir());

@@ -12,7 +12,6 @@ pub struct Notice {
 }
 
 impl Notice {
-    /// That `agent` finished, titled `title`.
     pub fn finished(key: &str, title: &str, agent: &str) -> Notice {
         Notice {
             key: key.to_string(),

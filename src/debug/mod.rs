@@ -53,8 +53,12 @@ pub(crate) fn window_closed(controller: &WindowController) {
 }
 
 /// The Debug menu of the menu bar; `key` gives each command's shortcut.
-pub(crate) fn menu(mtm: MainThreadMarker, key: &dyn Fn(&str) -> String) -> Retained<NSMenuItem> {
-    ide_ui_debug::menu(mtm, key)
+pub(crate) fn menu(
+    cx: &crate::window::AppContext,
+    mtm: MainThreadMarker,
+    key: &dyn Fn(&str) -> String,
+) -> Retained<NSMenuItem> {
+    ide_ui_debug::menu(cx.debug(), mtm, key)
 }
 
 /// An edit of `editor`'s text moves the breakpoints of its file along.
@@ -82,12 +86,12 @@ impl ide_layout::Kind for KeptConsole {
     const NAME: &'static str = "debug";
 }
 
-/// The name and history of the console in tab `id`, for the layout (Review C18).
+/// The name and history of the console in tab `id`, for the layout.
 pub(crate) fn console_of_tab(controller: &WindowController, id: TabId) -> Option<(String, Vec<ConsoleLine>)> {
     ide_ui_debug::console_of_tab(controller.context().debug(), controller.handle(), id)
 }
 
-/// Opens a console that came back with the layout, finished and only to read; no session starts (Review C18).
+/// Opens a console that came back with the layout, finished and only to read; no session starts.
 pub(crate) fn reopen_console(controller: &WindowController, title: &str, history: Vec<ConsoleLine>) -> bool {
     ide_ui_debug::reopen_console(controller.context().debug(), controller.handle(), title, history)
 }

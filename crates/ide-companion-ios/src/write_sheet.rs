@@ -18,6 +18,7 @@ use objc2_ui_kit::{
 };
 
 use crate::appearance::{guarded, ns};
+use crate::fetched::Writing;
 use crate::ui_helpers::action;
 use crate::view_kit::{Text, activate, label, round, stack};
 
@@ -26,9 +27,7 @@ type Keep = Box<dyn Fn(&str)>;
 
 pub(crate) struct Ivars {
     hint: String,
-    /// The text the field starts with, a file's when it is changed as code.
-    initial: String,
-    code: bool,
+    writing: Writing,
     text: OnceCell<Retained<UITextView>>,
     confirm: OnceCell<Retained<UIBarButtonItem>>,
     done: RefCell<Option<Done>>,
@@ -74,26 +73,15 @@ define_class!(
     }
 );
 
-/// Shows the sheet titled `title` over `from`, `hint` above the field; `confirm` names the button that hands the
-/// trimmed text to `done`, which is enabled once there is text.
-pub(crate) fn present(
-    from: &UIViewController,
-    title: &str,
-    hint: &str,
-    confirm: &str,
-    done: impl FnOnce(String) + 'static,
-) {
-    show(from, (title, hint, confirm), ("", false), None, Box::new(done));
-}
-
-/// Presents the sheet as [`present`] does, its text starting as `draft`.
+/// Shows the sheet titled `title` over `from`, `hint` above the field, which starts with `draft`; `confirm` names the
+/// button that hands the trimmed text to `done`, which is enabled once there is text.
 pub(crate) fn present_draft(
     from: &UIViewController,
     (title, hint, confirm): (&str, &str, &str),
     draft: &str,
     done: impl FnOnce(String) + 'static,
 ) {
-    show(from, (title, hint, confirm), (draft, false), None, Box::new(done));
+    show(from, (title, hint, confirm), plain(draft), None, Box::new(done));
 }
 
 /// Presents the sheet as [`present_draft`] does and hands `keep` the text with every change, so it outlives the sheet.
@@ -104,32 +92,37 @@ pub(crate) fn present_kept(
     keep: impl Fn(&str) + 'static,
     done: impl FnOnce(String) + 'static,
 ) {
-    show(from, texts, (draft, false), Some(Box::new(keep)), Box::new(done));
+    show(from, texts, plain(draft), Some(Box::new(keep)), Box::new(done));
 }
 
-/// Shows the sheet that changes `text` as code; `confirm` hands the changed text, as typed, to `done`.
+fn plain(draft: &str) -> Writing {
+    Writing {
+        start: draft.to_owned(),
+        file: None,
+    }
+}
+
+/// Shows the sheet that changes a file as `writing` says; `confirm` hands the changed text, as typed, to `done`.
 pub(crate) fn present_code(
     from: &UIViewController,
     (title, hint, confirm): (&str, &str, &str),
-    text: &str,
+    writing: Writing,
     done: impl FnOnce(String) + 'static,
 ) {
-    show(from, (title, hint, confirm), (text, true), None, Box::new(done));
+    show(from, (title, hint, confirm), writing, None, Box::new(done));
 }
 
-/// The sheet with `text` in it, as code when `code` is set.
 fn show(
     from: &UIViewController,
     (title, hint, confirm): (&str, &str, &str),
-    (text, code): (&str, bool),
+    writing: Writing,
     keep: Option<Keep>,
     done: Done,
 ) {
     let mtm = from.mtm();
     let this = WritingController::alloc(mtm).set_ivars(Ivars {
         hint: hint.to_owned(),
-        initial: text.to_owned(),
-        code,
+        writing,
         text: OnceCell::new(),
         confirm: OnceCell::new(),
         done: RefCell::new(Some(done)),
@@ -173,9 +166,9 @@ impl WritingController {
         let Some(view) = self.view() else { return };
         view.setBackgroundColor(Some(&UIColor::systemGroupedBackgroundColor()));
         let text = UITextView::new(mtm);
-        if self.ivars().code {
+        if self.ivars().writing.code() {
             text.setFont(Some(&Text::Body.mono()));
-            text.setText(Some(&ns(&self.ivars().initial)));
+            text.setText(Some(&ns(&self.ivars().writing.start)));
             crate::ui_helpers::set_traits(
                 &*text,
                 &[
@@ -189,7 +182,7 @@ impl WritingController {
             );
         } else {
             text.setFont(Some(&Text::Body.font()));
-            text.setText(Some(&ns(&self.ivars().initial)));
+            text.setText(Some(&ns(&self.ivars().writing.start)));
         }
         text.setAdjustsFontForContentSizeCategory(true);
         text.setBackgroundColor(Some(&UIColor::secondarySystemGroupedBackgroundColor()));
@@ -238,47 +231,23 @@ impl WritingController {
         self.update();
     }
 
-    /// The text as it goes out: a file's as typed, other texts trimmed.
-    fn typed(&self) -> String {
-        let text = self
-            .ivars()
-            .text
-            .get()
-            .map(|t| t.text().to_string())
-            .unwrap_or_default();
-        if self.ivars().code {
-            text
-        } else {
-            text.trim().to_owned()
-        }
-    }
-
-    /// Whether there is something to send: a changed file, or any other text.
-    fn ready(&self) -> bool {
-        let text = self.typed();
-        if self.ivars().code {
-            text != self.ivars().initial
-        } else {
-            !text.is_empty()
-        }
+    /// The text as it goes out, once there is one to send.
+    fn out(&self) -> Option<String> {
+        let text = self.ivars().text.get()?.text().to_string();
+        self.ivars().writing.out(&text)
     }
 
     fn update(&self) {
         if let Some(confirm) = self.ivars().confirm.get() {
-            confirm.setEnabled(self.ready());
+            confirm.setEnabled(self.out().is_some());
         }
     }
 
     fn close(&self, send: bool) {
-        let ready = self.ready();
-        let text = self.typed();
-        let done = if send && ready {
-            self.ivars().done.borrow_mut().take()
-        } else {
-            None
-        };
+        let text = self.out().filter(|_| send);
+        let done = self.ivars().done.borrow_mut().take();
         self.dismissViewControllerAnimated_completion(true, None);
-        if let Some(done) = done {
+        if let (Some(done), Some(text)) = (done, text) {
             done(text);
         }
     }

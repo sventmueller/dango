@@ -44,7 +44,6 @@ pub struct Facts {
     pub plugin_caps: PluginCaps,
 }
 
-/// A call of [`crate::manage::Manage`] as data, with its arguments.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ManageCall {
@@ -67,7 +66,6 @@ pub enum ManageCall {
         id: String,
         scope: Scope,
     },
-    /// Adds the marketplace at this source.
     MarketAdd(#[serde(with = "of_source")] String),
     /// Fetches the marketplace of that name again.
     MarketUpdate(#[serde(with = "of_name")] String),
@@ -146,7 +144,6 @@ pub enum ManageCall {
 }
 
 impl ManageCall {
-    /// Whether it only reads.
     pub fn reads(&self) -> bool {
         matches!(
             self,
@@ -169,7 +166,6 @@ impl ManageCall {
     }
 }
 
-/// An answer a [`ManageReply`] carries.
 pub(crate) trait Carried: Sized + Send + 'static {
     fn wrap(answer: Result<Self, Explained>) -> ManageReply;
     fn unwrap(reply: ManageReply) -> Option<Result<Self, Explained>>;
@@ -244,7 +240,6 @@ pub enum ActCall {
 pub struct Acted {
     /// The agent's id of the conversation a fork goes on in.
     pub conversation: Option<String>,
-    /// The fork's title.
     pub title: Option<String>,
     /// What it would have told the tab.
     pub notices: Vec<String>,

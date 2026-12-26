@@ -19,15 +19,15 @@ pub(super) struct Job {
     /// The repository's shared git folder, which git in a linked worktree reads.
     pub(super) common_dir: Option<PathBuf>,
     /// The folders of path dependencies beside the repository, which the build reads through the links beside the
-    /// worktree (E188).
+    /// worktree.
     pub(super) dependencies: Vec<PathBuf>,
     /// The links beside the worktree that lead to them.
     pub(super) links: Vec<PathBuf>,
-    /// The login shell's environment without credentials (E186).
+    /// The login shell's environment without credentials.
     pub(super) env: Vec<(String, String)>,
-    /// The environment of the docker command that runs its test services (E492).
+    /// The environment of the docker command that runs its test services.
     pub(super) docker: Vec<(String, String)>,
-    /// The order's gitleaks rules, frozen from the main checkout (C52), which its output is cleaned with.
+    /// The order's gitleaks rules, frozen from the main checkout, which its output is cleaned with.
     pub(super) rules: ide_git::FrozenRules,
     /// The activity view's name for it.
     pub(super) label: String,
@@ -41,7 +41,6 @@ pub(super) struct Place {
     pub(super) root: PathBuf,
     pub(super) worktree: PathBuf,
     pub(super) frozen: Option<PathBuf>,
-    /// The run's own folder.
     pub(super) folder: PathBuf,
 }
 

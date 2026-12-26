@@ -2,16 +2,18 @@
 //! card can be measured before it is shown.
 
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool};
-use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
     NSLayoutManager, NSTextContainer, NSTextStorage, NSTextView, NSUserInterfaceLayoutDirection, NSView,
     NSViewNoIntrinsicMetric,
 };
 use objc2_foundation::{NSAttributedString, NSObjectProtocol, NSPoint, NSRange, NSRect, NSSize, NSString, NSURL};
 
+use ide_ui_agent_kit::figures::Figures;
 use ide_ui_common::util::{guarded, ns, with_editing};
 
 /// The class of the timeline a card is in, which the agent tab defines.
@@ -119,6 +121,12 @@ fn constant_no_metric() -> f64 {
 }
 
 impl CardText {
+    /// The text as one of the views of a card.
+    pub fn as_view(&self) -> Retained<NSView> {
+        let view: &NSView = self;
+        view.retain()
+    }
+
     /// `text`, laid out `width` points wide; selectable unless `selectable` is off.
     pub fn new(mtm: MainThreadMarker, text: &NSAttributedString, width: f64, selectable: bool) -> Retained<CardText> {
         let width = width.max(40.0);
@@ -161,11 +169,12 @@ impl CardText {
     /// between updates.
     pub fn streaming(
         mtm: MainThreadMarker,
+        asked: &Rc<Figures>,
         markdown: &str,
         width: f64,
         tone: super::markdown::Tone,
     ) -> Retained<CardText> {
-        let (streaming, text) = super::markdown::Streaming::start(mtm, markdown, width, tone);
+        let (streaming, text) = super::markdown::Streaming::start(mtm, asked, markdown, width, tone);
         let view = Self::new(mtm, &text, width, true);
         *view.ivars().streaming.borrow_mut() = Some(streaming);
         view
@@ -224,7 +233,7 @@ impl CardText {
         }
         self.update_markdown(markdown);
         if let Some(streaming) = self.ivars().streaming.borrow_mut().take() {
-            streaming.want_figures();
+            streaming.want_figures(self.mtm());
         }
         true
     }
@@ -258,7 +267,6 @@ impl CardText {
         None
     }
 
-    /// Keeps the text left to right in an interface that reads right to left, as code and output do.
     pub fn left_to_right(&self) {
         self.setUserInterfaceLayoutDirection(NSUserInterfaceLayoutDirection::LeftToRight);
     }

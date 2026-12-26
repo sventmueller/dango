@@ -2,18 +2,14 @@
 
 use serde::{Deserialize, Serialize};
 
-/// A search engine the browser can send words to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SearchEngine {
     /// duckduckgo.com.
     #[default]
     DuckDuckGo,
-    /// google.com.
     Google,
-    /// bing.com.
     Bing,
-    /// startpage.com.
     Startpage,
 }
 

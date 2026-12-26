@@ -12,11 +12,8 @@ use ide_ui_common::workspace_host::{AsWorkspace, Workspace};
 pub struct Seen {
     /// The panel's phase, by its name in the code.
     pub phase: String,
-    /// The paths of the conflicts section.
     pub conflicts: Vec<PathBuf>,
-    /// The paths of the staged section.
     pub staged: Vec<PathBuf>,
-    /// The paths of the changes section.
     pub changes: Vec<PathBuf>,
     /// How many commits the history lists.
     pub commits: usize,
@@ -132,10 +129,9 @@ pub enum Control {
 pub fn open_panel(controller: &(impl AsWorkspace + ?Sized)) -> bool {
     let controller = &controller.as_workspace();
     crate::host::host().show_panel(controller.id());
-    crate::panel::GitPanel::attach(&crate::host::state(), controller).is_some()
+    crate::panel::GitPanel::attach(&crate::host::host().state(), controller).is_some()
 }
 
-/// Whether the note that the workspace is not trusted shows.
 pub fn untrusted_note(controller: &(impl AsWorkspace + ?Sized)) -> bool {
     host::of(controller).is_some_and(|panel| !panel.built_ui().untrusted.isHidden())
 }
@@ -200,7 +196,7 @@ pub fn show_conflict_diff(controller: &(impl AsWorkspace + ?Sized), path: &Path)
     }
 }
 
-/// Whether the diff tab of `path` offers "Konflikte lösen" (E345).
+/// Whether the diff tab of `path` offers "Konflikte lösen".
 pub fn offers_resolve(controller: &(impl AsWorkspace + ?Sized), path: &Path) -> bool {
     crate::diff::find(controller, &crate::diff::key(path, false)).is_some_and(|tab| tab.offers_resolve())
 }
@@ -254,7 +250,6 @@ pub fn diff_counts(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged
     crate::diff::find(controller, &crate::diff::key(path, staged)).map(|tab| tab.counts())
 }
 
-/// The hash of the commit titled `subject` in the graph.
 pub(super) fn commit_hash(controller: &Workspace, subject: &str) -> Option<ide_git::CommitId> {
     let panel = host::of(controller)?;
     let state = panel.read();
@@ -310,10 +305,11 @@ pub fn open_commit(controller: &(impl AsWorkspace + ?Sized), subject: &str) {
     let (Some(panel), Some(hash)) = (host::of(controller), commit_hash(controller, subject)) else {
         return;
     };
-    let item = panel.item_for(&RowKey::Commit(hash));
-    // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-    let row = unsafe { panel.built_ui().outline.rowForItem(Some(&item)) };
-    panel.list().preview(&panel, row);
+    let row = panel
+        .list()
+        .tree()
+        .row_of(&panel.built_ui().outline, &RowKey::Commit(hash));
+    panel.list().preview(&panel, row.map_or(-1, usize::cast_signed));
 }
 
 /// Selects the row of the commit titled `subject`, and only it.
@@ -323,9 +319,7 @@ pub fn select_commit(controller: &(impl AsWorkspace + ?Sized), subject: &str) {
         return;
     };
     let outline = &panel.built_ui().outline;
-    // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-    let row = unsafe { outline.rowForItem(Some(&panel.item_for(&RowKey::Commit(hash)))) };
-    if let Ok(row) = usize::try_from(row) {
+    if let Some(row) = panel.list().tree().row_of(outline, &RowKey::Commit(hash)) {
         outline.selectRowIndexes_byExtendingSelection(&objc2_foundation::NSIndexSet::indexSetWithIndex(row), false);
     }
 }
@@ -395,11 +389,11 @@ pub fn stage_hunk(controller: &(impl AsWorkspace + ?Sized), path: &Path, index: 
 
 /// How many workspaces have a Git panel, and how many of those panels have their views built.
 pub fn views_built() -> (usize, usize) {
-    let panels = crate::host::state().panels.all();
+    let panels = crate::host::host().state().panels.all();
     (panels.len(), panels.iter().filter(|panel| panel.ui().is_some()).count())
 }
 
-/// A line of a diff tab as its cells show it (E344).
+/// A line of a diff tab as its cells show it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiffLine {
     /// `+`, `−`, a space, or the sign of a moved line.
@@ -417,7 +411,7 @@ pub fn diff_lines(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged:
     crate::diff::find(controller, &crate::diff::key(path, staged)).map(|tab| tab.shown_lines())
 }
 
-/// The rows of the diff tab of `path` in two columns, the old side first (E568); none in the unified layout.
+/// The rows of the diff tab of `path` in two columns, the old side first; none in the unified layout.
 pub fn diff_sides(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged: bool) -> Vec<[Option<DiffLine>; 2]> {
     let controller = &controller.as_workspace();
     crate::diff::find(controller, &crate::diff::key(path, staged)).map_or_else(Vec::new, |tab| tab.shown_sides())

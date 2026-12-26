@@ -3,7 +3,7 @@
 //! overlay shows the goal anew whenever the agent tells it changed (`goal_changed`).
 
 use objc2::rc::Retained;
-use objc2_app_kit::NSView;
+use objc2_app_kit::{NSButton, NSView};
 use splat_i18n::{t, tf};
 
 use super::manage::Manage;
@@ -58,13 +58,15 @@ fn show(tab: &AgentTab, open: &Open, goal: Option<&Goal>) {
         }
         super::change(tab, move |backend, done| backend.set_goal(Some(&objective), None, done));
     });
-    views.push(ui::view(&ui::row(mtm, 8.0, &[&field, &set])));
+    views.push(ui::row(mtm, 8.0, &[&field, &set]).into_super());
     open.frame.set_rows(&views);
-    open.frame.set_buttons(&buttons(tab, open, goal));
+    let buttons = buttons(tab, open, goal);
+    let buttons: Vec<&NSButton> = buttons.iter().map(|button| &**button).collect();
+    open.frame.set_buttons(&buttons);
 }
 
 /// Pause or resume as the goal stands, and Drop.
-fn buttons(tab: &AgentTab, open: &Open, goal: Option<&Goal>) -> Vec<Retained<NSView>> {
+fn buttons(tab: &AgentTab, open: &Open, goal: Option<&Goal>) -> Vec<Retained<NSButton>> {
     let Some(goal) = goal else {
         return Vec::new();
     };
@@ -74,14 +76,14 @@ fn buttons(tab: &AgentTab, open: &Open, goal: Option<&Goal>) -> Vec<Retained<NSV
         let button = rows::button(mtm, open, title, move |tab| {
             super::change(tab, move |backend, done| backend.set_goal(None, Some(next), done));
         });
-        buttons.push(ui::view(&button));
+        buttons.push(button);
     }
     let clear = rows::button(mtm, open, t("Ziel löschen"), |tab| {
         crate::confirm::confirm(tab, t("Ziel löschen?"), t("Löschen"), |tab| {
             super::change(tab, |backend, done| backend.clear_goal(done));
         });
     });
-    buttons.push(ui::view(&clear));
+    buttons.push(clear);
     buttons
 }
 

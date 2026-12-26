@@ -290,7 +290,6 @@ fn blocks(text: &str) -> Vec<Block> {
     found
 }
 
-/// `line` without its line break.
 fn bare(line: &str) -> &str {
     line.trim_end_matches('\n').trim_end_matches('\r')
 }

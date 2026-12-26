@@ -5,40 +5,39 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
-use super::{Again, Answer, save_each, unsaved};
+use super::{Again, Answer, State, save_each, unsaved};
 
 /// How long a self-test waits for its saves.
 const SAVE_WAIT: Duration = Duration::from_secs(10);
 
 /// How many open editors have unsaved changes, those of gone files aside, which get a question of their own.
-pub fn dirty_count() -> usize {
-    unsaved(&crate::host::state()).len()
+pub fn dirty_count(cx: &State) -> usize {
+    unsaved(cx).len()
 }
 
 /// Saves every editor with unsaved changes, those of gone files aside, and waits for the writes; whether all of them
 /// were saved.
-pub fn save_all() -> bool {
+pub fn save_all(cx: &State) -> bool {
     let over = Rc::new(Cell::new(false));
     let heard = Rc::clone(&over);
     let then: Again = Rc::new(move |_| heard.set(true));
-    if save_each(unsaved(&crate::host::state()), then) == Answer::Later {
+    if save_each(unsaved(cx), then) == Answer::Later {
         crate::saving::run_until(|| over.get(), SAVE_WAIT);
     }
-    dirty_count() == 0
+    dirty_count(cx) == 0
 }
 
 /// `save_below` for the self-test, waiting for the writes; whether none is left unsaved below `root`.
-pub fn save_below_now(root: &Path) -> bool {
+pub fn save_below_now(cx: &State, root: &Path) -> bool {
     let saved = Rc::new(Cell::new(None));
     let heard = Rc::clone(&saved);
-    super::save_below(root, Box::new(move |all| heard.set(Some(all))));
+    super::save_below(cx, root, Box::new(move |all| heard.set(Some(all))));
     crate::saving::run_until(|| saved.get().is_some(), SAVE_WAIT);
     saved.get() == Some(true)
 }
 
 /// Lets the editors of `path` go without a question, as when the user discards the text of a file that is gone.
-pub fn give_up_on(path: &Path) {
-    let cx = &crate::host::state();
+pub fn give_up_on(cx: &State, path: &Path) {
     for view in cx
         .editors()
         .live()

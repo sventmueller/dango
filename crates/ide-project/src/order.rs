@@ -14,7 +14,6 @@ pub(crate) struct NameKey {
 }
 
 impl NameKey {
-    /// The key of `name`.
     pub(crate) fn new(name: &str) -> NameKey {
         let accented: Vec<char> = name.nfc().flat_map(char::to_lowercase).collect();
         let base = name

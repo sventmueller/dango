@@ -93,7 +93,7 @@ pub(crate) fn goodbye(inner: &Arc<Inner>) {
         let _ = ask(&connection, "terminate", json!({"restart": false}));
         wait_terminated(inner, GRACE);
     }
-    // An attached program never gets a signal from the app: the adapter only detaches (Review C7).
+    // An attached program never gets a signal from the app: the adapter only detaches.
     let _ = ask(
         &connection,
         "disconnect",
@@ -311,7 +311,7 @@ fn close(inner: &Inner, shared: &mut Shared, reason: EndReason) -> Closing {
     };
     shared.state = State::Ended(end.clone());
     // A program on a server has a number of that machine, which no signal of this Mac may reach; the guard there
-    // ends it with the adapter (E216).
+    // ends it with the adapter.
     let owned = inner.config.request == Request::Launch
         && inner.there.is_none()
         && !shared.in_terminal

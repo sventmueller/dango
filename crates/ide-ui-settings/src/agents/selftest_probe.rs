@@ -6,7 +6,7 @@ use super::*;
 
 /// The texts and button titles in `view`, in order, for the self-test.
 pub(super) fn texts(view: &NSView) -> Vec<String> {
-    if let Some(label) = view.downcast_ref::<NSTextField>() {
+    if let Some(label) = view.downcast_ref::<objc2_app_kit::NSTextField>() {
         return vec![label.stringValue().to_string()];
     }
     if let Some(button) = view.downcast_ref::<NSButton>() {
@@ -34,7 +34,6 @@ pub(crate) fn open_register(target: &AgentsSettings) {
 }
 
 impl AgentsSettings {
-    /// The list of Claude's stored rules, for the self-test.
     pub(crate) fn stored_rules(&self) -> Retained<super::super::stored_rules::StoredRules> {
         self.ivars().rules.clone()
     }
@@ -48,7 +47,6 @@ impl AgentsSettings {
             .collect()
     }
 
-    /// What the tab shows, line by line, for the self-test.
     pub(crate) fn lines(&self) -> Vec<String> {
         let groups = [self.ivars().agents.get(), self.ivars().register.get()];
         groups

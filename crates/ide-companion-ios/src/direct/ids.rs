@@ -114,7 +114,7 @@ impl Ids {
         self.macs.iter().flatten().any(|mac| mac == prefix)
     }
 
-    /// The `sessions` of Macs that read iCloud, whose ids may stand there (E304).
+    /// The `sessions` of Macs that read iCloud, whose ids may stand there.
     pub(super) fn of_macs(&self, mut sessions: Vec<String>) -> Vec<String> {
         sessions.retain(|session| self.has_mac(mac_prefix(session)));
         sessions

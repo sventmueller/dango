@@ -151,7 +151,6 @@ fn keep(settings: &mut Settings, harness: Harness, accounts: &[Account]) -> std:
     settings.set(self::kept(harness), &kept)
 }
 
-/// Why an account was not added.
 #[derive(Debug)]
 pub struct NotAdded {
     pub why: Explained,

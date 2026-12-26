@@ -102,7 +102,6 @@ impl Folder {
         Ok(bytes)
     }
 
-    /// Lets the user run the file at `path`.
     pub(crate) fn make_executable(&self, path: &str) -> Result<(), FileError> {
         let file = self.open(path, OpenOptions::new().read(true))?;
         let mode = file.metadata().map_err(error)?.permissions().mode();
@@ -296,7 +295,6 @@ fn error(error: io::Error) -> FileError {
     }
 }
 
-/// `error` in words for an extension.
 pub(crate) fn words(error: FileError) -> &'static str {
     match error {
         FileError::Missing => "there is no such file",

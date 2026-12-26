@@ -35,11 +35,11 @@ pub enum Reach {
     Missing,
     /// The daemon does not answer; the reason.
     NotRunning(String),
-    /// The server is older than 24.0.6, whose events are no JSON (A10).
+    /// The server is older than 24.0.6, whose events are no JSON.
     TooOld(String),
     /// It answers.
     Ready,
-    /// A remote workspace's Docker, which waits until the user lets the workspace run programs on its server (E209).
+    /// A remote workspace's Docker, which waits until the user lets the workspace run programs on its server.
     WaitsForServer,
 }
 

@@ -29,7 +29,7 @@ use crate::choices::PhpServer;
 use crate::install::{Install, Installer, VTSLS};
 use crate::installed;
 use crate::language::{Common, CustomServer, Language};
-use crate::toolchain;
+use crate::toolchain::{self, asked};
 
 pub use copy::{InCopy, runs_in_copy};
 pub use overview::{Part, Row};
@@ -73,20 +73,18 @@ pub struct Launch {
     pub(crate) update: Option<Install>,
 }
 
-/// No server was found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NotFound {
     pub language: Language,
     /// The server's program, as the status bar names it.
     pub program: String,
-    /// What the app can install, if anything.
     pub install: Option<Install>,
     /// A program that installing or running it needs and the login shell's PATH lacks, such as `go` or `node`; the app
-    /// downloads a missing `node` along with the server it installs (E375).
+    /// downloads a missing `node` along with the server it installs.
     pub missing: Option<&'static str>,
     /// The command the user installs what is missing with, when the app cannot.
     pub hint: Option<&'static str>,
-    /// Its server does not run on a remote workspace's copy (E213).
+    /// Its server does not run on a remote workspace's copy.
     pub in_copy: bool,
 }
 
@@ -138,7 +136,7 @@ pub struct Registry {
     tools: PathBuf,
     /// Whether a TypeScript compiler speaks the protocol, by its path, for its modification time.
     probes: Mutex<HashMap<PathBuf, (Option<SystemTime>, bool)>>,
-    /// The node the npm servers run with: the login shell's, or the one the app downloaded (E375).
+    /// The node the npm servers run with: the login shell's, or the one the app downloaded.
     node: Arc<ide_net::node::Resolver>,
 }
 
@@ -367,18 +365,8 @@ impl Registry {
     /// Where `xcrun` finds `name` in the selected developer tools; `None` without them, never asking to install them.
     fn xcrun(&self, name: &str) -> Option<PathBuf> {
         let home = self.home();
-        let selected = self
-            .job()
-            .run(Path::new("/usr/bin/xcode-select"), &["-p"], &home, &mut |_| {})
-            .ok()?;
-        if !selected.succeeded() {
-            return None;
-        }
-        let found = self
-            .job()
-            .run(Path::new("/usr/bin/xcrun"), &["--find", name], &home, &mut |_| {})
-            .ok()
-            .filter(tool::Output::succeeded)?;
+        asked(&self.job(), Path::new("/usr/bin/xcode-select"), &["-p"], &home)?;
+        let found = asked(&self.job(), Path::new("/usr/bin/xcrun"), &["--find", name], &home)?;
         let program = PathBuf::from(found.stdout.trim());
         tool::is_executable(&program).then_some(program)
     }
@@ -430,11 +418,7 @@ impl Registry {
         }
         let go = tool::which("go", self.path());
         let gopath = match &go {
-            Some(go) => self
-                .job()
-                .run(go, &["env", "GOPATH"], &self.home(), &mut |_| {})
-                .ok()
-                .filter(tool::Output::succeeded)
+            Some(go) => asked(&self.job(), go, &["env", "GOPATH"], &self.home())
                 .map(|output| output.stdout.trim().to_string())
                 .unwrap_or_default(),
             None => self.home().join("go").display().to_string(),
@@ -464,8 +448,7 @@ impl Registry {
             tool::is_executable(&candidate).then_some(candidate)
         });
         if let Some(rustup) = rustup
-            && let Ok(output) = self.job().run(&rustup, &["which", "rust-analyzer"], root, &mut |_| {})
-            && output.succeeded()
+            && let Some(output) = asked(&self.job(), &rustup, &["which", "rust-analyzer"], root)
         {
             let program = PathBuf::from(output.stdout.trim());
             if tool::is_executable(&program) {
@@ -483,9 +466,7 @@ impl Registry {
 
     /// Whether `program --version` succeeds.
     fn runs(&self, program: &Path, dir: &Path) -> bool {
-        self.job()
-            .run(program, &["--version"], dir, &mut |_| {})
-            .is_ok_and(|output| output.succeeded())
+        asked(&self.job(), program, &["--version"], dir).is_some()
     }
 
     fn typescript(&self, root: &Path, trusted: &Path) -> Result<Launch, NotFound> {

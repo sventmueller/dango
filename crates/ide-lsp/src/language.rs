@@ -6,12 +6,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ide_core::diag::unless_missing;
 use ide_tools::Tool;
 use serde::{Deserialize, Serialize};
 
 use crate::packaged::PackagedServer;
 
-/// A language with a server.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Language {
     /// Go, served by gopls.
@@ -52,17 +52,17 @@ pub enum Language {
     Java,
     /// A server the user set up in the settings.
     Custom(Arc<CustomServer>),
-    /// A server that comes with an installed package (E549).
+    /// A server that comes with an installed package.
     Packaged(Arc<PackagedServer>),
-    /// ESLint, a second server beside the language's for JavaScript and TypeScript (E132).
+    /// ESLint, a second server beside the language's for JavaScript and TypeScript.
     Eslint,
-    /// Emmet's abbreviations, a second server beside the language's for HTML, CSS and JSX (E109).
+    /// Emmet's abbreviations, a second server beside the language's for HTML, CSS and JSX.
     Emmet,
-    /// Ruff, which checks and formats Python beside its server (E547).
+    /// Ruff, which checks and formats Python beside its server.
     Ruff,
-    /// Oxlint, which checks JavaScript and TypeScript beside their server (E547).
+    /// Oxlint, which checks JavaScript and TypeScript beside their server.
     Oxlint,
-    /// Oxfmt, which formats scripts, styles and data beside their servers (E547).
+    /// Oxfmt, which formats scripts, styles and data beside their servers.
     Oxfmt,
 }
 
@@ -147,9 +147,7 @@ pub(crate) fn flat_config(root: &Path) -> bool {
     if ESLINT_CONFIGS.iter().skip(6).any(|name| root.join(name).is_file()) {
         return false;
     }
-    fs::read_to_string(root.join("node_modules/eslint/package.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+    package_json(&root.join("node_modules/eslint"))
         .and_then(|package| package.get("version")?.as_str()?.split('.').next()?.parse::<u32>().ok())
         .is_some_and(|major| major >= 9)
 }
@@ -164,16 +162,20 @@ pub(crate) fn uses_eslint(path: &Path, root: &Path) -> bool {
             if ESLINT_CONFIGS.iter().any(|name| dir.join(name).is_file()) {
                 return true;
             }
-            fs::read_to_string(dir.join("package.json"))
-                .ok()
-                .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-                .is_some_and(|package| {
-                    ["dependencies", "devDependencies"]
-                        .iter()
-                        .any(|field| package.get(field).and_then(|d| d.get("eslint")).is_some())
-                        || package.get("eslintConfig").is_some()
-                })
+            package_json(dir).is_some_and(|package| {
+                ["dependencies", "devDependencies"]
+                    .iter()
+                    .any(|field| package.get(field).and_then(|d| d.get("eslint")).is_some())
+                    || package.get("eslintConfig").is_some()
+            })
         })
+}
+
+/// The `package.json` in `dir`; `None` without one, and for one that cannot be read, which is reported.
+fn package_json(dir: &Path) -> Option<serde_json::Value> {
+    let path = dir.join("package.json");
+    let read = fs::read(&path).and_then(|text| serde_json::from_slice(&text).map_err(Into::into));
+    unless_missing("looking for ESLint in a package.json", &path, read)
 }
 
 /// The files that configure Oxlint in a folder.
@@ -267,7 +269,6 @@ impl Language {
         Language::of_path(path).map(|(language, id)| (language, id.to_string()))
     }
 
-    /// The name users read.
     pub fn name(&self) -> &str {
         match self {
             Language::Go => "Go",
@@ -298,7 +299,7 @@ impl Language {
         }
     }
 
-    /// Whether it is a second server beside a document's own (E140).
+    /// Whether it is a second server beside a document's own.
     pub fn is_companion(&self) -> bool {
         matches!(
             self,
@@ -421,7 +422,6 @@ pub struct CustomServer {
 }
 
 impl CustomServer {
-    /// Whether it serves files with `extension`.
     pub(crate) fn serves(&self, extension: &str) -> bool {
         self.extensions
             .iter()
@@ -519,9 +519,8 @@ fn oxc_root<'a, 'b>(dirs: &'a [&'b Path], configs: &[&str], program: &str) -> Op
         .or_else(|| dirs.iter().find(|dir| dir.join("package.json").is_file()))
 }
 
-/// Whether the manifest at `path` declares a workspace.
 fn is_workspace(path: &Path) -> bool {
-    fs::read_to_string(path).is_ok_and(|text| {
+    unless_missing("looking for a Cargo workspace", path, fs::read_to_string(path)).is_some_and(|text| {
         text.lines().map(str::trim).any(|line| {
             line.strip_prefix("[workspace")
                 .is_some_and(|rest| rest.starts_with(']') || rest.starts_with('.'))
@@ -748,9 +747,7 @@ mod companion_tests {
     fn project(files: &[(&str, &str)]) -> ide_core::testing::Scratch {
         let root = ide_core::testing::scratch("companions");
         for (path, text) in files {
-            let file = root.join(path);
-            fs::create_dir_all(file.parent().unwrap()).unwrap();
-            fs::write(file, text).unwrap();
+            ide_core::testing::write(root.join(path), text);
         }
         root
     }

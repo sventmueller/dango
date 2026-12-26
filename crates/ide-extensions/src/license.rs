@@ -33,7 +33,6 @@ pub enum License {
 }
 
 impl License {
-    /// The licence of the package in `root`.
     pub(crate) fn of(root: &Path) -> Result<License, Error> {
         let mut names: Vec<PathBuf> = Vec::new();
         for entry in std::fs::read_dir(root)? {

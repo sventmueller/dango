@@ -4,16 +4,16 @@
 use super::ledger::{Ledger, RunningGate};
 use super::{Cx, Factory};
 use crate::checks;
-use crate::effect::{Effect, ScanRange};
+use crate::effect::{CheckEffect, ScanRange};
 use crate::event::{Event, Phase, PromptKind};
 use crate::evidence::{Bound, Deviation, Evidence, GateRecord, Manifest, ManifestEntry};
 use crate::fault::{Fault, FaultKind};
 use crate::gates::{
     CommandOutcome, GateFailure, GateStep, PathScope, SecretScan, judge_command, judge_scope, judge_secrets,
 };
-use crate::ids::OrderId;
+use crate::ids::{FrozenDir, OrderId, WorktreePath};
 use crate::input::ReviewInput;
-use crate::order::Order;
+use crate::order::{Ground, Missing, Order};
 use crate::prompt::untrusted;
 use crate::relevance::Change;
 use crate::station::{Role, Stage, Station, WaitReason};
@@ -21,15 +21,11 @@ use crate::verdict::{RoundOutcome, read_verdict};
 use crate::workflow::rules::{Rules, holds_credentials};
 
 impl Factory {
-    /// The next step of the review.
     pub(super) fn review_next(&mut self, cx: &mut Cx, id: &OrderId) {
         if !self.ledger.moves(id) {
             self.ledger.set_phase(cx, id, Phase::Idle);
             return;
         }
-        let Some(order) = self.ledger.orders.get(id) else {
-            return;
-        };
         if !self.regime.rules().has_gates() {
             self.ledger.wait(cx, id, WaitReason::NoGatePlan);
             return;
@@ -38,8 +34,16 @@ impl Factory {
             self.ledger.wait(cx, id, WaitReason::GateCommandsChanged);
             return;
         }
-        let (head, _) = head(order);
-        let base = order.base().commit.clone();
+        let Some(Ground {
+            worktree,
+            frozen,
+            base,
+            head,
+            ..
+        }) = self.ledger.ground(cx, id)
+        else {
+            return;
+        };
         let diffed = self
             .ledger
             .scratch
@@ -49,7 +53,7 @@ impl Factory {
         if !diffed {
             self.ledger.set_phase(cx, id, Phase::Diffing);
             let run_id = self.ledger.start_run(id);
-            cx.effect(Effect::DiffNames {
+            cx.effect(CheckEffect::DiffNames {
                 order: id.clone(),
                 run_id,
                 base,
@@ -57,6 +61,9 @@ impl Factory {
             });
             return;
         }
+        let Some(order) = self.ledger.orders.get(id) else {
+            return;
+        };
         let done = done_steps(self.regime.rules(), order);
         let next = steps(self.regime.rules(), order)
             .into_iter()
@@ -67,19 +74,24 @@ impl Factory {
             Some(GateStep::Secrets) => {
                 self.ledger.set_phase(cx, id, Phase::Scanning);
                 let run_id = self.ledger.start_run(id);
-                cx.effect(Effect::ScanSecrets {
+                cx.effect(CheckEffect::ScanSecrets {
                     order: id.clone(),
                     run_id,
                     range: ScanRange::Diff { base, head },
+                    worktree,
+                    frozen,
                 });
             }
-            Some(GateStep::Command(index)) => self.ledger.run_gate(cx, self.regime.rules(), id, index),
+            Some(GateStep::Command(index)) => {
+                self.ledger
+                    .run_gate(cx, self.regime.rules(), id, index, worktree, frozen);
+            }
             Some(GateStep::Reviewer) => self.reviewer(cx, id),
         }
     }
 
-    /// The diff's paths arrived: classify them (E172) and wait for the user where they change an agent's configuration
-    /// or the checks themselves (E163).
+    /// The diff's paths arrived: classify them and wait for the user where they change an agent's configuration or the
+    /// checks themselves.
     pub(super) fn diffed(&mut self, cx: &mut Cx, id: &OrderId, changes: Result<Vec<Change>, checks::Cause>) {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
@@ -87,7 +99,10 @@ impl Factory {
         if order.phase() != Phase::Diffing {
             return;
         }
-        let (head, _) = head(order);
+        let Some((head, _)) = order.work().head() else {
+            return self.ledger.fail(cx, id, Missing::Worktree.reason());
+        };
+        let head = head.clone();
         let changes = match changes {
             Ok(changes) => changes,
             Err(why) => return self.ledger.not_run(cx, id, checks::CHANGED_FILES, why.fault()),
@@ -291,9 +306,6 @@ impl Factory {
             self.review_next(cx, id);
             return;
         }
-        let Some(order) = self.ledger.orders.get(id) else {
-            return;
-        };
         if self
             .ledger
             .scratch
@@ -301,13 +313,15 @@ impl Factory {
             .and_then(|s| s.review_input.as_ref())
             .is_none()
         {
-            let (head, _) = head(order);
-            let base = order.base().commit.clone();
+            let Some(ground) = self.ledger.ground(cx, id) else {
+                return;
+            };
             self.ledger.set_phase(cx, id, Phase::ReviewInput);
-            cx.effect(Effect::CollectReviewInput {
+            cx.effect(CheckEffect::CollectReviewInput {
                 order: id.clone(),
-                base,
-                head,
+                base: ground.base,
+                head: ground.head,
+                worktree: ground.worktree,
             });
             return;
         }
@@ -329,8 +343,7 @@ impl Factory {
         self.review_next(cx, id);
     }
 
-    /// The reviewer answered (E179): passed goes on, not met or a high finding goes back to the builder, unclear to
-    /// the user.
+    /// The reviewer answered: passed goes on, not met or a high finding goes back to the builder, unclear to the user.
     pub(super) fn reviewed(&mut self, cx: &mut Cx, id: &OrderId, answer: &str) {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
@@ -382,7 +395,7 @@ impl Factory {
         self.review_next(cx, id);
     }
 
-    /// The row failed: back to the builder with `text`, or to the user after the last review round (E168).
+    /// The row failed: back to the builder with `text`, or to the user after the last review round.
     pub(super) fn rework(&mut self, cx: &mut Cx, id: &OrderId, text: &str) {
         self.ledger.emit(
             cx,
@@ -434,15 +447,17 @@ impl Factory {
     }
 
     fn seal(&mut self, cx: &mut Cx, id: &OrderId, manifest: Manifest) {
+        let Some(ground) = self.ledger.ground(cx, id) else {
+            return;
+        };
         let Some(order) = self.ledger.orders.get(id) else {
             return;
         };
-        let (commit, tree) = head(order);
         let credentials = manifest.entries().iter().any(|e| match e {
             ManifestEntry::Copied { path, .. } => holds_credentials(path),
             ManifestEntry::Dependency { .. } => false,
         });
-        let bound = bound(self.regime.rules(), order, manifest);
+        let bound = bound(self.regime.rules(), &ground, manifest);
         let mut deviations = order.deviations().to_vec();
         if order
             .review()
@@ -466,15 +481,15 @@ impl Factory {
         if credentials {
             deviations.push(Deviation::CredentialsCopied);
         }
-        let evidence = Evidence::new(bound, &commit, deviations).with_details(
+        let evidence = Evidence::new(bound, ground.head, deviations).with_details(
             current_records(self.regime.rules(), order),
             order.review().log().to_vec(),
             order.costs(),
             order.provenance().to_vec(),
             order.accounts().metering(),
         );
-        let fingerprint = evidence.fingerprint().to_string();
-        let closes = (order.acceptance().partial() && order.acceptance().partial_tree() == Some(tree.as_str()))
+        let fingerprint = evidence.fingerprint().clone();
+        let closes = (order.acceptance().partial() && order.acceptance().partial_tree() == Some(&ground.tree))
             || order.acceptance().kept();
         self.ledger.emit(
             cx,
@@ -525,7 +540,15 @@ impl Ledger {
         self.emit(cx, id, Event::Gate { record });
     }
 
-    pub(super) fn run_gate(&mut self, cx: &mut Cx, rules: &Rules, id: &OrderId, index: usize) {
+    pub(super) fn run_gate(
+        &mut self,
+        cx: &mut Cx,
+        rules: &Rules,
+        id: &OrderId,
+        index: usize,
+        worktree: WorktreePath,
+        frozen: FrozenDir,
+    ) {
         let Some(order) = self.orders.get(id) else { return };
         let gates = rules.gates_for(order.risk());
         let Some(gate) = gates.get(index) else { return };
@@ -533,13 +556,15 @@ impl Ledger {
         let name = gate.name.clone();
         let run = rules.gate_run(&gate.run);
         self.set_phase(cx, id, Phase::Gate { index });
-        let effect = Effect::RunGate {
+        let effect = CheckEffect::RunGate {
             order: id.clone(),
             run_id: self.start_run(id),
             index,
             name,
             run,
             images,
+            worktree,
+            frozen,
         };
         self.scratch(id).gate = Some(RunningGate {
             command: gate.clone(),
@@ -552,7 +577,7 @@ impl Ledger {
     /// Asks for the manifest of inputs outside the tree.
     pub(super) fn read_manifest(&mut self, cx: &mut Cx, rules: &Rules, id: &OrderId) {
         self.set_phase(cx, id, Phase::Manifest);
-        cx.effect(Effect::ReadManifest {
+        cx.effect(CheckEffect::ReadManifest {
             order: id.clone(),
             copied: rules.copy().to_vec(),
         });
@@ -572,7 +597,7 @@ fn ran(record: &GateRecord, gate: &crate::workflow::GateCommand) -> bool {
         && record.run.as_deref().is_none_or(|run| run == gate.run)
 }
 
-/// The message of the commit after a turn; role, agent and model stand in the log (E163).
+/// The message of the commit after a turn; role, agent and model stand in the log.
 fn turn_message(order: &Order) -> String {
     let turns = order.crew().turns_in(Station::Build);
     format!("{} (turn {turns})", order.title())
@@ -588,7 +613,7 @@ fn steps(rules: &Rules, order: &Order) -> Vec<GateStep> {
 }
 
 /// The steps of the review row for `order` that are done; a gate command's only while a record of it is of the
-/// command the current rules give it, so a changed gate set runs again what changed (E163).
+/// command the current rules give it, so a changed gate set runs again what changed.
 fn done_steps(rules: &Rules, order: &Order) -> Vec<GateStep> {
     let gates = rules.gates_for(order.risk());
     let mut done: Vec<GateStep> = order
@@ -620,21 +645,12 @@ fn current_records(rules: &Rules, order: &Order) -> Vec<GateRecord> {
         .collect()
 }
 
-/// The head commit and tree of `order`, its base commit before it has one.
-fn head(order: &Order) -> (String, String) {
-    order.work().head().map_or_else(
-        || (order.base().commit.clone(), String::new()),
-        |(c, t)| (c.to_string(), t.to_string()),
-    )
-}
-
-/// The evidence's binding for `order` with `manifest` (E163, C69).
-pub(super) fn bound(rules: &Rules, order: &Order, manifest: Manifest) -> Bound {
-    let (_, tree) = head(order);
+/// The evidence's binding for work on `ground` with `manifest`.
+pub(super) fn bound(rules: &Rules, ground: &Ground, manifest: Manifest) -> Bound {
     Bound {
-        tree,
+        tree: ground.tree.clone(),
         rules: rules.hash(),
-        base: order.base().commit.clone(),
+        base: ground.base.clone(),
         manifest,
     }
 }

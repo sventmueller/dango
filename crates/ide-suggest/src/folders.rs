@@ -35,14 +35,12 @@ impl Listing {
             .map(|at| self.names[at].1)
     }
 
-    /// The names starting with `start`.
     pub(crate) fn starting(&self, start: &str) -> &[(String, bool)] {
         let from = self.names.partition_point(|(name, _)| name.as_str() < start);
         let to = from + self.names[from..].partition_point(|(name, _)| name.starts_with(start));
         &self.names[from..to]
     }
 
-    /// Whether this listing still holds for a folder last changed at `modified`.
     fn holds(&self, modified: Option<SystemTime>) -> bool {
         let settled = |listed: SystemTime, changed: SystemTime| {
             listed.duration_since(changed).is_ok_and(|after| after >= COARSEST_TIME)

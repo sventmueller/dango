@@ -23,14 +23,14 @@ use crate::launch::{AgentPath, Launch, LaunchError, UserChoices};
 use crate::path::PathKind;
 
 /// The names of the MCP servers the configuration of the Codex at `program` starts, which a work order switches off
-/// by name (E191), or why they could not be listed; this waits for Codex, so it runs off the main thread.
+/// by name, or why they could not be listed; this waits for Codex, so it runs off the main thread.
 #[cfg(feature = "orders")]
 pub fn codex_mcp_servers(program: &Path, env: &[(String, String)]) -> Result<Vec<String>, ide_codex::SessionError> {
     ide_codex::order::mcp_servers(ide_process::Supervisor::global(), program, env)
 }
 
 /// How the Codex choice starts in `cwd` with the login shell's `env`: the app-server when an installed Codex outside
-/// `cwd` speaks its protocol (E22); none to take the ACP adapter. This runs Codex, so it runs off the main thread.
+/// `cwd` speaks its protocol; none to take the ACP adapter. This runs Codex, so it runs off the main thread.
 pub(crate) fn codex_launch(env: &[(String, String)], cwd: &Path) -> Option<ide_codex::Launch> {
     #[cfg(feature = "selftest")]
     {
@@ -40,7 +40,11 @@ pub(crate) fn codex_launch(env: &[(String, String)], cwd: &Path) -> Option<ide_c
     #[cfg(not(feature = "selftest"))]
     {
         let program = tool::which_outside("codex", tool::var(env, "PATH"), cwd)?;
-        let version = ide_codex::version::probe(Supervisor::global(), &program, env).ok()?;
+        let version = ide_codex::version::probe(Supervisor::global(), &program, env)
+            .inspect_err(|error| {
+                ide_core::diag::report("asking Codex for its version; its ACP adapter runs instead", error)
+            })
+            .ok()?;
         let mut launch = ide_codex::Launch::new(program, env.to_vec(), cwd);
         launch.version = Some(version);
         Some(launch)
@@ -48,9 +52,9 @@ pub(crate) fn codex_launch(env: &[(String, String)], cwd: &Path) -> Option<ide_c
 }
 
 /// How the OpenCode choice starts: its server when the program the preset finds on the PATH outside `cwd` speaks the
-/// v2 API (E22); none to take `opencode acp`. This runs `opencode --version`, so it runs off the main thread.
+/// v2 API; none to take `opencode acp`. This runs `opencode --version`, so it runs off the main thread.
 fn opencode_launch(env: &[(String, String)], cwd: &Path) -> Option<ide_opencode::Launch> {
-    // On another machine OpenCode's server would need a port forwarded and its password there; ACP needs neither (phase 15 G4).
+    // On another machine OpenCode's server would need a port forwarded and its password there; ACP needs neither.
     if ide_remote::registry::bin_for(cwd).is_some() {
         return None;
     }
@@ -63,7 +67,11 @@ fn opencode_launch(env: &[(String, String)], cwd: &Path) -> Option<ide_opencode:
     {
         let installs = crate::install::installs();
         let program = register::preset(crate::agents::OPENCODE_PRESET)?.program(env, cwd, &installs)?;
-        let version = ide_opencode::version::probe(Supervisor::global(), &program, env).ok()?;
+        let version = ide_opencode::version::probe(Supervisor::global(), &program, env)
+            .inspect_err(|error| {
+                ide_core::diag::report("asking OpenCode for its version; it runs over ACP instead", error)
+            })
+            .ok()?;
         let mut launch = ide_opencode::Launch::new(program, env.to_vec(), cwd);
         launch.version = Some(version);
         Some(launch)
@@ -99,10 +107,10 @@ enum Way {
 }
 
 /// Finds how `agent`, one beside Claude, starts with the login shell's environment `env` in the workspace `cwd`,
-/// which the user trusts or not (E22): Codex and OpenCode over their own protocols where the installed release speaks
-/// them, else over ACP, with the project's MCP servers in a trusted workspace. Codex joins Remote Control unless the
-/// user's last choice `remote` was off. Where it cannot start, what it would take, if anything is known. This runs the
-/// agents' programs, so it runs off the main thread.
+/// which the user trusts or not: Codex and OpenCode over their own protocols where the installed release speaks them,
+/// else over ACP, with the project's MCP servers in a trusted workspace. Codex joins Remote Control unless the user's
+/// last choice `remote` was off. Where it cannot start, what it would take, if anything is known. This runs the agents'
+/// programs, so it runs off the main thread.
 pub fn prepare(
     agent: &Agent,
     env: &[(String, String)],

@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use ide_factory::criteria::Criterion;
 use ide_factory::event::{BaseRef, Event, OrderOptions};
+use ide_factory::ids::{BranchName, CommitHash};
 use ide_factory::log::{LOG_VERSION, LogEntry};
 use ide_factory::options::NewOrder;
 use ide_factory::routing::{Agent, AgentStatus, RankEntry, Vendor};
@@ -99,8 +100,8 @@ fn seeded(id: &str, model: &str, index: usize, rework: bool, at: u64) -> (OrderI
             criteria: vec![Criterion::new("K1", "done")],
             options: OrderOptions::default(),
             base: BaseRef {
-                branch: "main".into(),
-                commit: "0".repeat(40),
+                branch: Some(BranchName::new("main")),
+                commit: Some(CommitHash::new("0".repeat(40))),
             },
             stage: Stage::One,
         },

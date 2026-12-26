@@ -7,14 +7,14 @@ use objc2::{ClassType, Message, ProtocolType};
 use objc2_app_kit::{NSResponder, NSTextInputClient, NSView};
 use objc2_foundation::NSObjectProtocol;
 
-use super::WindowController;
 use super::tabs::TabWindow;
+use super::{WindowController, commands};
 use crate::editor::EditorTextView;
 
 /// The editor that takes `action` for the window whose tab `front` is in front: the one in front of the active pane,
 /// unless the window answers `action` itself or the keyboard focus is in another view that takes typing.
 pub(super) fn editor_for(front: Option<&TabWindow>, action: Sel) -> Option<Retained<EditorTextView>> {
-    if !is_own_command(action) || WindowController::class().responds_to(action) {
+    if !is_own_command(action) || WindowController::class().responds_to(action) || commands::answers(action) {
         return None;
     }
     let tab = front?;
@@ -29,7 +29,6 @@ pub(super) fn editor_for(front: Option<&TabWindow>, action: Sel) -> Option<Retai
     editor_in(&document.view).filter(|editor| editor.respondsToSelector(action))
 }
 
-/// The editor somewhere in `view`, the container of an editor tab.
 fn editor_in(view: &NSView) -> Option<Retained<EditorTextView>> {
     if let Ok(editor) = Retained::downcast::<EditorTextView>(view.retain()) {
         return Some(editor);

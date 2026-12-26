@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 pub struct QuotaKey {
     /// The account, such as an e-mail address or an organisation id.
     pub account: String,
-    /// The billing service, such as `claude-subscription`; the vendor of the model is a separate thing (E171).
+    /// The billing service, such as `claude-subscription`; the vendor of the model is a separate thing.
     pub service: String,
     /// The window's name, such as `five_hour`.
     pub window: String,
@@ -48,7 +48,7 @@ pub struct QuotaObservation {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "state")]
 pub enum QuotaState {
-    /// Nothing current is known; the evidence says so (E170).
+    /// Nothing current is known; the evidence says so.
     Unknown,
     /// The fullest current window.
     Known {
@@ -60,8 +60,8 @@ pub enum QuotaState {
 }
 
 impl QuotaState {
-    /// Whether a station may start under `limit`, the used share from 0 to 1 past which none starts (E168, R11);
-    /// unknown allows it, as nothing says otherwise.
+    /// Whether a station may start under `limit`, the used share from 0 to 1 past which none starts; unknown allows it,
+    /// as nothing says otherwise.
     pub fn allows_start(&self, limit: f64) -> bool {
         match *self {
             QuotaState::Unknown => true,
@@ -69,7 +69,7 @@ impl QuotaState {
         }
     }
 
-    /// Whether the quota is spent, which hands a running station to the next entry (E170).
+    /// Whether the quota is spent, which hands a running station to the next entry.
     pub fn spent(&self) -> bool {
         matches!(*self, QuotaState::Known { rejected: true, .. })
             || matches!(*self, QuotaState::Known { utilization, .. } if utilization >= 1.0)
@@ -100,7 +100,6 @@ impl QuotaBook {
         self.entries.values()
     }
 
-    /// Whether `observation` is still current at wall-clock `now`.
     pub fn current(observation: &QuotaObservation, now: u64) -> bool {
         let age = now.saturating_sub(observation.observed_at);
         let reset = observation.resets_at.is_some_and(|at| at <= now);

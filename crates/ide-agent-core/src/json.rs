@@ -1,5 +1,5 @@
-//! Reading the JSON an agent writes: typed and lenient, so a field of another type than expected reads as missing
-//! and an unknown one is skipped, the way a lookup by name tolerates both; and the fields every path reads alike.
+//! Reading the JSON an agent writes: typed and lenient, so a field of another type than expected reads as missing,
+//! which is reported, and an unknown one is skipped; and the fields every path reads alike.
 //!
 //! A typed payload derives `Deserialize` and marks each field `#[serde(default, deserialize_with = "lenient")]`, or
 //! `"object"` for a nested object, and is read with [`read`].
@@ -24,17 +24,48 @@ pub fn text(value: &Value, name: &str) -> Option<String> {
 /// The payload `value` holds; the default when it is no object.
 pub fn read<T: DeserializeOwned + Default>(value: &Value) -> T {
     if value.is_object() {
-        T::deserialize(value).unwrap_or_default()
+        T::deserialize(value).unwrap_or_else(|error| {
+            ide_core::diag::report(&format!("reading an agent's {}", std::any::type_name::<T>()), error);
+            T::default()
+        })
     } else {
         T::default()
+    }
+}
+
+/// What `value` holds as `T`; `None` when it has another type, which is reported unless it is `null`, as agents write
+/// that for a field without a value.
+fn typed<T: DeserializeOwned>(value: &Value) -> Option<T> {
+    match T::deserialize(value) {
+        Ok(read) => Some(read),
+        Err(_) if value.is_null() => None,
+        // The error itself quotes the value, which may be the user's text.
+        Err(_) => {
+            ide_core::diag::report(
+                &format!("reading an agent's field as {}", std::any::type_name::<T>()),
+                format_args!("it is {}", kind(value)),
+            );
+            None
+        }
+    }
+}
+
+/// What JSON calls the type of `value`.
+fn kind(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "a boolean",
+        Value::Number(_) => "a number",
+        Value::String(_) => "a string",
+        Value::Array(_) => "an array",
+        Value::Object(_) => "an object",
     }
 }
 
 /// A field read as `T`, or `T`'s default when it has another type, as `#[serde(default, deserialize_with =
 /// "lenient")]`.
 pub fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(deserializer: D) -> Result<T, D::Error> {
-    let value = Value::deserialize(deserializer)?;
-    Ok(T::deserialize(&value).unwrap_or_default())
+    Ok(typed(&Value::deserialize(deserializer)?).unwrap_or_default())
 }
 
 /// A field holding an object read as `T`, or `T`'s default when it holds anything else, as `#[serde(default,
@@ -65,8 +96,7 @@ pub fn non_null<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
 /// A field that counts once it is there, even as `null`: `Some` of what it holds read as `T`, or of `T`'s default
 /// when it has another type, as `#[serde(default, deserialize_with = "there")]`; for a field that is no object.
 pub fn there<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(deserializer: D) -> Result<Option<T>, D::Error> {
-    let value = Value::deserialize(deserializer)?;
-    Ok(Some(T::deserialize(&value).unwrap_or_default()))
+    Ok(Some(typed(&Value::deserialize(deserializer)?).unwrap_or_default()))
 }
 
 /// A field kept as it came, `null` included, so `Some` tells that it is there, as `#[serde(default, deserialize_with =
@@ -127,7 +157,7 @@ impl<T> Default for Each<T> {
 impl<'de, T: DeserializeOwned> Deserialize<'de> for Each<T> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let values = Vec::<Value>::deserialize(deserializer)?;
-        Ok(Each(values.iter().map(|v| T::deserialize(v).ok()).collect()))
+        Ok(Each(values.iter().map(typed).collect()))
     }
 }
 
@@ -157,7 +187,6 @@ impl<'de, T: DeserializeOwned + Default> Deserialize<'de> for Entries<T> {
 }
 
 impl<T> Entries<T> {
-    /// The value of the field `key`.
     pub fn get(&self, key: &str) -> Option<&T> {
         self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v)
     }

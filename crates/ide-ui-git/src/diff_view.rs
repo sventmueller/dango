@@ -7,18 +7,16 @@ use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSBezelStyle, NSBox, NSBoxType, NSButton, NSControlSize, NSFont, NSLayoutAttribute, NSLineBreakMode, NSStackView,
-    NSStackViewGravity, NSTextAlignment, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSButton, NSFont, NSLineBreakMode, NSStackView, NSStackViewGravity, NSTextAlignment, NSTextField, NSView,
 };
-use objc2_foundation::NSEdgeInsets;
 use splat_i18n::{t, tf};
 
 use crate::inline::Inline;
 use crate::lines::model::{Columns, Pair, pairs};
 use crate::lines::{LineTable, room};
-use ide_ui_common::paint;
-use ide_ui_common::util::{center_in, label, ns, pin_sides, set_action};
-use ide_ui_common::{scale, ui_size};
+use ide_ui_common::style::space;
+use ide_ui_common::util::{center_in, label, ns, pin_sides};
+use ide_ui_common::{build, paint, scale, ui_size};
 
 pub(crate) const HUNK_HEIGHT: f64 = 30.0;
 /// The width at which the notice in place of a diff wraps.
@@ -109,7 +107,7 @@ pub(crate) struct Ui {
     /// What the diff is of, such as a commit.
     side: Retained<NSTextField>,
     notice: Retained<NSTextField>,
-    /// "Konflikte lösen" below the notice of a file with conflicts (E345).
+    /// "Konflikte lösen" below the notice of a file with conflicts.
     pub(crate) resolve: Retained<NSButton>,
     message: Retained<NSTextField>,
 }
@@ -122,26 +120,16 @@ impl Ui {
         lines.table.setFloatsGroupRows(true);
         lines.table.setAllowsMultipleSelection(true);
         let (header, side) = header(mtm, tab, path, side, &lines);
-        let message = NSTextField::wrappingLabelWithString(&ns(""), mtm);
+        let message = build::wrapping(mtm, "");
         message.setTextColor(Some(&paint::red()));
         message.setHidden(true);
-        let line = NSBox::new(mtm);
-        line.setBoxType(NSBoxType::Separator);
-        let notice = NSTextField::wrappingLabelWithString(&ns(""), mtm);
+        let line = build::line(mtm);
+        let notice = build::wrapping(mtm, "");
         notice.setTextColor(Some(&paint::text_muted()));
         notice.setAlignment(NSTextAlignment::Center);
         notice.setPreferredMaxLayoutWidth(NOTICE_WIDTH);
         notice.setHidden(true);
-        let stack = NSStackView::new(mtm);
-        stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        stack.setAlignment(NSLayoutAttribute::Leading);
-        stack.setSpacing(ide_ui_common::style::space::NONE);
-        stack.setEdgeInsets(NSEdgeInsets {
-            top: 0.0,
-            left: 0.0,
-            bottom: 0.0,
-            right: 0.0,
-        });
+        let stack = build::column(mtm, space::NONE, &[]);
         for (view, inset) in [
             (&*header as &NSView, 12.0),
             (&message, 12.0),
@@ -227,16 +215,9 @@ fn header(
         150.0,
         objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
     );
-    let open = button(mtm, tab, t("Im Editor öffnen"), sel!(ideDiffOpenFile:), -1);
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    row.setSpacing(ide_ui_common::style::space::M);
-    row.setEdgeInsets(NSEdgeInsets {
-        top: 8.0,
-        left: 0.0,
-        bottom: 8.0,
-        right: 0.0,
-    });
+    let open = build::small_button(mtm, t("Im Editor öffnen"), tab, sel!(ideDiffOpenFile:));
+    let row = build::row(mtm, space::M, &[]);
+    row.setEdgeInsets(build::insets(8.0, 0.0, 8.0, 0.0));
     row.addView_inGravity(&title, NSStackViewGravity::Leading);
     row.addView_inGravity(&side, NSStackViewGravity::Leading);
     row.addView_inGravity(&lines.switch, NSStackViewGravity::Trailing);
@@ -258,41 +239,21 @@ pub(crate) fn hunk_header(
     read_only: bool,
 ) -> Retained<NSView> {
     let mtm = tab.mtm();
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    row.setSpacing(ide_ui_common::style::space::S);
-    row.setEdgeInsets(NSEdgeInsets {
-        top: 0.0,
-        left: 8.0,
-        bottom: 0.0,
-        right: 8.0,
-    });
-    let tag = isize::try_from(index).unwrap_or(-1);
+    let row = build::row(mtm, space::S, &[]);
+    row.setEdgeInsets(build::insets(0.0, 8.0, 0.0, 8.0));
+    row.setTranslatesAutoresizingMaskIntoConstraints(true);
+    let button = |title: &str, action: Sel| {
+        let button = build::small_button(mtm, title, tab, action);
+        button.setTag(isize::try_from(index).unwrap_or(-1));
+        button
+    };
     if !diff.binary && !read_only {
         if staged {
-            row.addArrangedSubview(&button(
-                mtm,
-                tab,
-                t("Abschnitt zurücknehmen"),
-                sel!(ideDiffUnstageHunk:),
-                tag,
-            ));
+            row.addArrangedSubview(&button(t("Abschnitt zurücknehmen"), sel!(ideDiffUnstageHunk:)));
         } else {
-            row.addArrangedSubview(&button(
-                mtm,
-                tab,
-                t("Abschnitt vormerken"),
-                sel!(ideDiffStageHunk:),
-                tag,
-            ));
+            row.addArrangedSubview(&button(t("Abschnitt vormerken"), sel!(ideDiffStageHunk:)));
             if can_discard(diff) {
-                row.addArrangedSubview(&button(
-                    mtm,
-                    tab,
-                    t("Abschnitt verwerfen"),
-                    sel!(ideDiffDiscardHunk:),
-                    tag,
-                ));
+                row.addArrangedSubview(&button(t("Abschnitt verwerfen"), sel!(ideDiffDiscardHunk:)));
             }
         }
     }
@@ -327,10 +288,7 @@ pub(crate) fn hunk_title_label(mtm: MainThreadMarker, diff: &FileDiff, index: us
 
 /// The button that opens a file with conflicts in the editor to resolve them, centred below `notice`, hidden at first.
 fn resolve_button(mtm: MainThreadMarker, tab: &NSView, notice: &NSTextField) -> Retained<NSButton> {
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(t("Konflikte lösen")), None, None, mtm) };
-    set_action(&button, tab, sel!(ideDiffResolveConflicts:));
-    button.setBezelStyle(NSBezelStyle::Push);
+    let button = build::push_button(mtm, t("Konflikte lösen"), tab, sel!(ideDiffResolveConflicts:));
     button.setHidden(true);
     button.setTranslatesAutoresizingMaskIntoConstraints(false);
     tab.addSubview(&button);
@@ -339,19 +297,8 @@ fn resolve_button(mtm: MainThreadMarker, tab: &NSView, notice: &NSTextField) -> 
         .constraintEqualToAnchor(&notice.centerXAnchor())
         .setActive(true);
     let gap = button.topAnchor().constraintEqualToAnchor(&notice.bottomAnchor());
-    ui_size::follow_length(&gap, ide_ui_common::style::space::M);
+    ui_size::follow_length(&gap, space::M);
     gap.setActive(true);
-    button
-}
-
-fn button(mtm: MainThreadMarker, tab: &NSView, title: &str, action: Sel, tag: isize) -> Retained<NSButton> {
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-    set_action(&button, tab, action);
-    button.setBezelStyle(NSBezelStyle::Push);
-    button.setControlSize(NSControlSize::Small);
-    button.setFont(Some(&ide_ui_common::style::small_system()));
-    button.setTag(tag);
     button
 }
 

@@ -30,13 +30,12 @@ pub(crate) struct Signals {
     pub(crate) ring: Option<Ring>,
 }
 
-/// What the tab of the terminal view `id` shows of its program's signals.
 pub(crate) fn signals_of_view(id: u64) -> Option<Signals> {
     let cx = crate::window::app();
     let terminals = cx.terminals();
     let (waits, progress) = terminals.signals_of(id)?;
     let tab = terminals.tab_of(id)?;
-    let controller = cx.windows().get(find(id)?.window_id().get())?;
+    let controller = cx.windows().get(terminals.views().find(id)?.window_id().get())?;
     let red_dot = crate::probe::tab_status(&controller, tab) == Some(AgentStatus::Waiting);
     Some(Signals {
         waits,
@@ -56,12 +55,11 @@ pub(crate) fn notification_answers(cx: &crate::window::AppContext, id: u64) -> V
     cx.terminals().answers().of(id)
 }
 
-/// How many notifications the app posted since it started, or would have where posting is not allowed (R12).
+/// How many notifications the app posted since it started, or would have where posting is not allowed.
 pub(crate) fn notifications_posted() -> usize {
     ide_ui_common::notify::posted()
 }
 
-/// The progress bar the Dock icon shows.
 pub(crate) fn dock_progress() -> Option<Ring> {
     let mtm = objc2::MainThreadMarker::new()?;
     crate::window::app().terminals().dock_ring(mtm)

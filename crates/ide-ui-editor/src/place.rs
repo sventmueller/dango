@@ -55,7 +55,7 @@ fn lay_out_whole(
     let size = view.frame().size;
     match view.ivars().laid_out.get() {
         Some((seen, laid)) if seen == revision && laid == size => return,
-        // While a size is dragged every frame has another one, and the estimates do until the drag ends (SN-S3).
+        // While a size is dragged every frame has another one, and the estimates do until the drag ends.
         Some((seen, _)) if seen == revision && ide_ui_common::util::live::dragging(view) => return,
         _ => {}
     }
@@ -87,7 +87,7 @@ pub fn laid_out_line_rect(editor: &EditorTextView, line: usize) -> Option<NSRect
     let start = objc2_app_kit::NSTextElementProvider::documentRange(&*content).location();
     let location = content.locationFromLocation_withOffset(&start, isize::try_from(at).ok()?)?;
     let fragment = layout.textLayoutFragmentForLocation(&location)?;
-    if crate::gaps::line_fragments(&fragment).is_none() {
+    if crate::viewport::line_fragments(&fragment).is_none() {
         ensure_paragraph(&layout, &location);
     }
     line_rect(editor, line)
@@ -115,7 +115,7 @@ fn laid_out_at(
     layout.textLayoutFragmentForLocation(&location)
 }
 
-/// Scrolls `view` so UTF-16 offset `at` shows in a large file (E235). AppKit's `scrollRangeToVisible` and
+/// Scrolls `view` so UTF-16 offset `at` shows in a large file. AppKit's `scrollRangeToVisible` and
 /// `relocateViewportToTextLocation` lay out and keep every paragraph up to it, while TextKit 2 places a paragraph it
 /// lays out alone where its estimate of the text above puts it.
 pub(crate) fn reveal_far(view: &EditorTextView, at: usize) {

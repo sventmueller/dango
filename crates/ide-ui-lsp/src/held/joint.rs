@@ -138,7 +138,7 @@ pub(crate) fn unshared(text: &Text, others: &[&Text]) -> usize {
 }
 
 /// The workspace edits whose undo may still go back as a whole, for letting go of what an edit keeps once an editor
-/// it changed closes, and for the app's account of its memory (E315).
+/// it changed closes, and for the app's account of its memory.
 #[derive(Default)]
 pub(crate) struct Joints(pub(crate) RefCell<Vec<Weak<Joint>>>);
 

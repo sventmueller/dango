@@ -14,7 +14,7 @@ pub use list_reads::{Came, ListReads};
 use plan::{Closing, Kept};
 pub use plan::{Local, SERVED};
 
-/// How an agent tab of a workspace the server keeps starts its session (E437).
+/// How an agent tab of a workspace the server keeps starts its session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TabStart {
     /// As the server's tab of this id.
@@ -33,7 +33,7 @@ pub struct Bindings {
     kept: RefCell<Kept>,
     /// Counts what bound a tab apart from a read, so a list read before it is read again.
     epoch: Cell<u64>,
-    /// The machine of each tab a remote workspace's server keeps, by the stand-ins folder (E440).
+    /// The machine of each tab a remote workspace's server keeps, by the stand-ins folder.
     hosted: RefCell<HashMap<String, PathBuf>>,
 }
 
@@ -43,7 +43,6 @@ impl Bindings {
         self.kept.borrow()
     }
 
-    /// [`Bindings::kept`] to change it.
     pub fn kept_mut(&self) -> RefMut<'_, Kept> {
         self.kept.borrow_mut()
     }
@@ -58,7 +57,6 @@ impl Bindings {
         self.epoch.set(self.epoch.get() + 1);
     }
 
-    /// The server's tab `local` shows.
     pub fn tab_of(&self, local: &Local) -> Option<String> {
         self.kept.borrow().tab_of(local)
     }
@@ -90,7 +88,7 @@ impl Bindings {
     }
 
     /// The key the Mac's tab `local` opens its server tab under: the one an earlier try made, else, for an agent tab,
-    /// one of its thread, which a restored tab makes again, else a new one (F4).
+    /// one of its thread, which a restored tab makes again, else a new one.
     pub fn open_key(&self, local: &Local) -> String {
         let mut kept = self.kept.borrow_mut();
         if let Some(key) = kept.key_of(local) {
@@ -129,7 +127,7 @@ impl Bindings {
         }
     }
 
-    /// Lets go of what `server`, which lost the tabs it kept, bound and had to close (C16).
+    /// Lets go of what `server`, which lost the tabs it kept, bound and had to close.
     pub fn renew(&self, server: Option<&Path>) -> Vec<Closing> {
         let of_server: Vec<String> = {
             let hosted = self.hosted.borrow();

@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "Nieoczekiwana odpowiedź: {}";
 "{} wurde nicht gefunden." = "Nie znaleziono: {}.";
 "Der Agent arbeitet noch." = "Agent nadal pracuje.";
+"Claude Code hat keinen Grund genannt." = "Claude Code nie podał powodu.";

@@ -12,7 +12,7 @@ use crate::quota::QuotaBook;
 use crate::station::{Condition, Station};
 use crate::time::Stamp;
 
-/// Why an order that runs makes no progress for now, which the views show beside its condition (E168, E174, R68).
+/// Why an order that runs makes no progress for now, which the views show beside its condition.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case", tag = "hold")]
 pub enum Hold {
@@ -21,24 +21,20 @@ pub enum Hold {
         /// How many may.
         limit: u32,
     },
-    /// An order whose path scope may touch the same files builds, is reviewed or is taken over (E174).
+    /// An order whose path scope may touch the same files builds, is reviewed or is taken over.
     Overlap {
         /// That order's title.
         title: String,
     },
-    /// Another order is taken over into the same branch first (E174).
-    Queue { branch: String },
-    /// The sub-orders it builds on are not taken over yet (E222).
+    /// Another order is taken over into the same branch first.
+    Queue { branch: crate::ids::BranchName },
+    /// The sub-orders it builds on are not taken over yet.
     Predecessors {
         /// Their titles.
         titles: Vec<String>,
     },
-    /// Its sub-orders do the work (E222).
-    Parts {
-        /// How many are finished.
-        finished: usize,
-        total: usize,
-    },
+    /// Its sub-orders do the work.
+    Parts { finished: usize, total: usize },
 }
 
 impl Hold {
@@ -48,9 +44,10 @@ impl Hold {
             return None;
         }
         match order.phase() {
-            Phase::Queue => Some(Hold::Queue {
-                branch: order.base().branch.clone(),
-            }),
+            Phase::Queue => {
+                let branch = order.base().branch.clone()?;
+                Some(Hold::Queue { branch })
+            }
             Phase::Predecessors => Some(Hold::Predecessors {
                 titles: crate::Families::of(factory)
                     .predecessors(order.id())
@@ -140,7 +137,7 @@ impl Row {
         self.station
     }
 
-    /// Its condition, shown as shape and text, not only colour (E101).
+    /// Its condition, shown as shape and text, not only colour.
     pub fn condition(&self) -> &Condition {
         &self.condition
     }
@@ -186,7 +183,7 @@ impl Row {
         self.held.as_ref()
     }
 
-    /// Whether a newer build wrote in its log, so this one only shows it (E519).
+    /// Whether a newer build wrote in its log, so this one only shows it.
     pub fn newer(&self) -> bool {
         self.newer
     }
@@ -209,7 +206,7 @@ named_fields! {
     Group { station: Station, orders: Vec<Row> }
 }
 
-/// The panel's list: orders grouped by station (E175).
+/// The panel's list: orders grouped by station.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
 pub struct Panel {
     #[serde(with = "As::<List<Group>>")]
@@ -262,7 +259,6 @@ impl Panel {
     }
 }
 
-/// A column of the Leitstand table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Column {
@@ -277,7 +273,7 @@ pub enum Column {
     WaitingSince,
 }
 
-/// The Leitstand tab's station strip and table (E175).
+/// The Leitstand tab's station strip and table.
 #[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct Board {
     rows: Vec<Row>,
@@ -334,7 +330,6 @@ impl Board {
         self.sort_rows();
     }
 
-    /// The column and direction sorted by.
     pub fn sorting(&self) -> (Column, bool) {
         (self.sort, self.ascending)
     }
@@ -375,7 +370,6 @@ impl Board {
     }
 }
 
-/// One quota in the fleet line.
 #[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct QuotaLine {
     account: String,
@@ -404,7 +398,7 @@ impl QuotaLine {
         self.utilization
     }
 
-    /// When it was observed, wall clock (C65).
+    /// When it was observed, wall clock.
     pub fn observed_at(&self) -> u64 {
         self.observed_at
     }
@@ -425,7 +419,7 @@ enum Wait {
     From(u64),
 }
 
-/// The fleet line above the table (E175).
+/// The fleet line above the table.
 #[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct Fleet {
     running: usize,
@@ -448,7 +442,7 @@ pub struct Fleet {
 
 impl Fleet {
     /// The fleet line of `factory` at `now`; `day_start` is the wall clock of the day's start, `quotas` the app's
-    /// book (it lives in the app's state, C65), and `worktree_bytes` the space the order worktrees take (R68).
+    /// book (it lives in the app's state, C65), and `worktree_bytes` the space the order worktrees take.
     pub fn new(factory: &Factory, quotas: &QuotaBook, now: Stamp, day_start: u64, worktree_bytes: u64) -> Fleet {
         let orders: Vec<&Order> = factory.orders().collect();
         let count = |f: &dyn Fn(&Order) -> bool| orders.iter().filter(|o| f(o)).count();
@@ -508,12 +502,10 @@ impl Fleet {
         }
     }
 
-    /// Orders that run.
     pub fn running(&self) -> usize {
         self.running
     }
 
-    /// Orders that wait for the user.
     pub fn waiting(&self) -> usize {
         self.waiting
     }
@@ -551,12 +543,10 @@ impl Fleet {
         self.done_today
     }
 
-    /// The median of the orders' waits for the user.
     pub fn median_wait_ms(&self) -> Option<u64> {
         self.median_wait_ms.map(|median| median.0)
     }
 
-    /// The space the worktrees take.
     pub fn worktree_bytes(&self) -> u64 {
         self.worktree_bytes
     }

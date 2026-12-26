@@ -11,15 +11,13 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::list::Stat;
 
-/// The budgets of a copy, from Stufe 0 and phase-12 (F26): a file of 1 MB opens within a second over a slow line, so
-/// larger ones stay out and open one by one; a project beyond the file count is cut there.
+/// The budgets of a copy, from Stufe 0 and phase-12: a file of 1 MB opens within a second over a slow line, so larger
+/// ones stay out and open one by one; a project beyond the file count is cut there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budget {
     /// The largest file the copy takes unasked.
     pub file: u64,
-    /// The most files.
     pub files: usize,
-    /// The most bytes in all.
     pub bytes: u64,
 }
 
@@ -38,7 +36,6 @@ impl Default for Budget {
 pub enum Left {
     /// A `.env*` file, one below `.cargo` or a `rust-analyzer.toml`.
     Secret,
-    /// Git ignores it.
     Ignored,
     /// It is larger than the budget's file.
     Large,
@@ -96,7 +93,6 @@ impl Ignores {
         Ignores(rules)
     }
 
-    /// Whether Git would ignore `path` in the copy at `root`.
     pub(crate) fn ignores(&self, root: &Path, path: &str) -> bool {
         let full = root.join(path);
         for (dir, rules) in &self.0 {
@@ -152,7 +148,7 @@ fn folded(name: &str) -> String {
 }
 
 /// The paths of `paths` that collide with another on a file system that ignores case and Unicode forms, a folder's
-/// name included: all of each such group, none written (E210).
+/// name included: all of each such group, none written.
 pub(crate) fn collisions<'a>(paths: impl Iterator<Item = &'a String>) -> BTreeSet<String> {
     let paths: Vec<&String> = paths.collect();
     let mut seen: HashMap<String, String> = HashMap::new();

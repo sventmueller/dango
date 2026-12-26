@@ -30,37 +30,37 @@ fn every_user_command_of_the_views_becomes_the_runtimes() {
         (
             InputKind::Accept {
                 order: id(),
-                fingerprint: "f".into(),
+                fingerprint: Fingerprint::new("f"),
                 rejected: hunks(),
             },
             Command::Accept {
                 order: id(),
-                fingerprint: "f".into(),
+                fingerprint: Fingerprint::new("f"),
                 rejected: hunks(),
             },
         ),
         (
             InputKind::KeepBranch {
                 order: id(),
-                fingerprint: "f".into(),
+                fingerprint: Fingerprint::new("f"),
                 rejected: hunks(),
             },
             Command::KeepBranch {
                 order: id(),
-                fingerprint: "f".into(),
+                fingerprint: Fingerprint::new("f"),
                 rejected: hunks(),
             },
         ),
         (
             InputKind::Publish {
                 order: id(),
-                fingerprint: Some("f".into()),
+                fingerprint: Some(Fingerprint::new("f")),
                 rejected: hunks(),
                 texts: texts.clone(),
             },
             Command::Publish {
                 order: id(),
-                fingerprint: Some("f".into()),
+                fingerprint: Some(Fingerprint::new("f")),
                 rejected: hunks(),
                 texts,
             },
@@ -105,7 +105,10 @@ fn every_user_command_of_the_views_becomes_the_runtimes() {
                 text: "yes".into(),
             },
         ),
-        (InputKind::ConfirmGates("h".into()), Command::ConfirmGates("h".into())),
+        (
+            InputKind::ConfirmGates(ConfirmationHash::new("h")),
+            Command::ConfirmGates(ConfirmationHash::new("h")),
+        ),
         (InputKind::TakeIssueChange(id()), Command::TakeIssueChange(id())),
     ];
     for (kind, expected) in pairs {

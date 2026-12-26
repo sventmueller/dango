@@ -4,7 +4,7 @@
 //! they are open: AppKit lets a disabled item take its shortcut and stops looking for another item with it, so an item
 //! that kept ⌘↑ or ⌘I would take it from the editor.
 
-use ide_ui_terminal::{TerminalView, all_views};
+use ide_ui_terminal::TerminalView;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{MainThreadMarker, msg_send, sel};
@@ -180,7 +180,7 @@ pub(crate) fn toggle_input_field(controller: &WindowController, view: &TerminalV
     toggle_field(controller.context(), view);
 }
 
-/// Turns the input field of `view` on or off; new terminals follow that choice, as in Tapa (F209).
+/// Turns the input field of `view` on or off; new terminals follow that choice, as in Tapa.
 fn toggle_field(cx: &AppContext, view: &TerminalView) {
     view.toggle_field();
     let on = view.field_enabled();
@@ -194,10 +194,10 @@ fn toggle_field(cx: &AppContext, view: &TerminalView) {
 }
 
 /// The terminal whose pane holds the keyboard focus of `window`: its view, its input field or its find bar.
-pub(crate) fn focused_in(window: &NSWindow) -> Option<Retained<TerminalView>> {
+pub(crate) fn focused_in(cx: &AppContext, window: &NSWindow) -> Option<Retained<TerminalView>> {
     let responder = window.firstResponder()?;
     let focus = responder.downcast_ref::<NSView>()?;
-    all_views().into_iter().find(|view| {
+    cx.terminals().views().all().into_iter().find(|view| {
         // SAFETY: Asking a view for its superview on the main thread, where views live; it is the stack of the
         // view's pane, which holds it.
         let pane = unsafe { view.superview() };
@@ -207,7 +207,7 @@ pub(crate) fn focused_in(window: &NSWindow) -> Option<Retained<TerminalView>> {
 
 fn focused(controller: &WindowController) -> Option<Retained<TerminalView>> {
     let window = controller.window()?;
-    focused_in(&window)
+    focused_in(controller.context(), &window)
 }
 
 /// Runs the command of the menu item tagged `tag` on the terminal with the focus in `controller`'s window.
@@ -225,10 +225,16 @@ pub(crate) fn context_items() -> Vec<ide_ui_terminal::ContextItem> {
     }]
 }
 
+/// The terminal whose id a context menu's item carries as its `tag`, while it is open.
+fn tagged_view(controller: &WindowController, tag: isize) -> Option<Retained<TerminalView>> {
+    let id = u64::try_from(tag).ok()?;
+    controller.context().terminals().views().find(id)
+}
+
 /// Hands the block of the terminal whose context menu's item is tagged with its id `tag` to an agent, if that terminal
 /// is in `controller`'s window.
 pub(crate) fn perform_on_view(controller: &WindowController, tag: isize) {
-    let Some(view) = u64::try_from(tag).ok().and_then(ide_ui_terminal::find) else {
+    let Some(view) = tagged_view(controller, tag) else {
         return;
     };
     if view.window_id().get() == controller.id().get() {
@@ -264,7 +270,7 @@ pub(crate) fn validate(controller: &WindowController, item: &NSMenuItem) -> Opti
     } else if action == sel!(termClear:) {
         true
     } else if action == sel!(ideTerminalContextCommand:) {
-        return Some(u64::try_from(item.tag()).ok().and_then(ide_ui_terminal::find).is_some());
+        return Some(tagged_view(controller, item.tag()).is_some());
     } else {
         return None;
     };
@@ -283,8 +289,8 @@ pub(crate) fn tick_secure_entry(item: &NSMenuItem) {
 }
 
 /// Turns Secure Keyboard Entry on or off, which keeps other apps from reading the keys typed into a terminal.
-pub(crate) fn toggle_secure_entry() {
-    ide_ui_terminal::secure::set_manual(!ide_ui_terminal::secure::manual());
+pub(crate) fn toggle_secure_entry(cx: &AppContext) {
+    ide_ui_terminal::secure::set_manual(cx.terminals().views(), !ide_ui_terminal::secure::manual());
 }
 
 fn item(mtm: MainThreadMarker, command: Command) -> Retained<NSMenuItem> {

@@ -18,7 +18,7 @@ impl FieldPart {
         if self.input.get().is_some() {
             return;
         }
-        let field = super::input(view.mtm(), view.id());
+        let field = super::input(view.mtm(), view.handle());
         view.ivars().pane.add(view, field.view(), crate::pane::Place::Bottom);
         let _ = self.input.set(field);
         self.style(view);
@@ -30,9 +30,9 @@ impl FieldPart {
         if self.queued.replace(true) {
             return;
         }
-        let id = view.id();
+        let handle = view.handle();
         ide_ui_common::util::main_soon(move || {
-            if let Some(view) = crate::find(id) {
+            if let Some(view) = handle.get() {
                 let field = &view.ivars().field;
                 field.queued.set(false);
                 field.update(&view);
@@ -58,8 +58,10 @@ impl FieldPart {
         });
         if self.toggle.show(look) {
             // The app hears of it once the field's state is no longer borrowed.
-            let id = view.id();
-            ide_ui_common::util::main_soon(move || crate::host::events_host().changed(id, crate::Change::Field));
+            let handle = view.handle();
+            ide_ui_common::util::main_soon(move || {
+                crate::host::events_host().changed(handle.id(), crate::Change::Field)
+            });
         }
         if visible {
             self.build(view);
@@ -95,9 +97,9 @@ impl FieldPart {
     pub(crate) fn hide_prompt(&self, view: &TerminalView) {
         let hide = self.with_state(|state| state.enabled && !state.is_raw()) && !view.in_copy_mode();
         if view.with_session(|session| session.hide_live_prompt(hide)) == Some(true) {
-            let id = view.id();
+            let handle = view.handle();
             ide_ui_common::util::main_soon(move || {
-                if let Some(view) = crate::find(id) {
+                if let Some(view) = handle.get() {
                     view.refresh_now();
                 }
             });
@@ -121,13 +123,14 @@ impl FieldPart {
         if self.asking.replace(true) {
             return;
         }
-        let id = view.id();
+        let handle = view.handle();
         let asked = cwd.clone();
-        crate::git::branch_soon(&cwd, move |branch| {
-            if let Some(view) = crate::find(id) {
+        let reading = crate::git::branch_soon(&cwd, move |branch| {
+            if let Some(view) = handle.get() {
                 view.ivars().field.branch_read(&view, asked, branch);
             }
         });
+        self.asking.set(reading);
     }
 
     /// The branch of `folder` came: the chips show it if it changed while the shell is still there.
@@ -157,8 +160,8 @@ impl FieldPart {
         }
     }
 
-    /// The field's text changed. The history's suggestion for it shows in grey (E8): the rest of a command that starts
-    /// with what was typed, or with nothing typed the command most likely next.
+    /// The field's text changed. The history's suggestion for it shows in grey: the rest of a command that starts with
+    /// what was typed, or with nothing typed the command most likely next.
     pub(crate) fn text_changed(&self, view: &TerminalView) {
         let Some(field) = self.input() else { return };
         field.fit();
@@ -219,9 +222,9 @@ impl FieldPart {
         let (bytes, sent) = self.with_state(|state| (state.submit(&text, bracketed), state.last_return()));
         field.set_text("");
         view.with_session(|session| session.type_bytes(bytes));
-        let id = view.id();
+        let handle = view.handle();
         ide_ui_common::util::main_after(CONTINUATION_WAIT, move || {
-            if let Some(view) = crate::find(id) {
+            if let Some(view) = handle.get() {
                 let field = &view.ivars().field;
                 field.with_state(|state| state.continuation_timed_out(sent));
                 field.update(&view);
@@ -259,9 +262,12 @@ impl FieldPart {
         if !self.shown() || view.in_copy_mode() {
             return;
         }
-        let id = view.id();
+        let handle = view.handle();
         ide_ui_common::util::main_soon(move || {
-            let Some(view) = crate::find(id).filter(|view| !view.in_copy_mode() && !view.ivars().mouse.held()) else {
+            let Some(view) = handle
+                .get()
+                .filter(|view| !view.in_copy_mode() && !view.ivars().mouse.held())
+            else {
                 return;
             };
             let part = &view.ivars().field;
@@ -273,7 +279,7 @@ impl FieldPart {
         });
     }
 
-    /// Escape: the keyboard goes to the terminal for raw typing until the next prompt (F99).
+    /// Escape: the keyboard goes to the terminal for raw typing until the next prompt.
     pub(crate) fn leave(&self, view: &TerminalView) {
         self.with_state(Field::type_raw);
         self.update(view);
@@ -296,7 +302,6 @@ impl FieldPart {
         Self::face(view.font_size())
     }
 
-    /// The terminal's face at `size`.
     pub(super) fn face(size: f64) -> Retained<NSFont> {
         let family = crate::host::settings_host().config().face().family;
         (!family.is_empty() && family != "SF Mono")
@@ -312,7 +317,6 @@ impl TerminalView {
         self.ivars().field.input().map(InputField::context).unwrap_or_default()
     }
 
-    /// Turns the field of this session on or off (F209).
     pub fn toggle_field(&self) {
         let field = &self.ivars().field;
         field.with_state(|state| state.enabled = !state.enabled);
@@ -342,7 +346,6 @@ impl TerminalView {
             .unwrap_or_default()
     }
 
-    /// Puts `text` into the field without sending it, as typing it would.
     pub fn type_into_field(&self, text: &str) {
         if let Some(field) = self.ivars().field.input() {
             field.set_text(text);

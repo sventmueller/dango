@@ -100,7 +100,7 @@ pub(crate) fn launched(cx: &AppContext) {
 }
 
 /// What the quitting app does about its server: a self-test's server ends with its app, so no run leaves one behind;
-/// otherwise nothing, the server going on (E287).
+/// otherwise nothing, the server going on.
 pub(crate) fn ending_with_app(cx: &AppContext) -> Box<dyn FnOnce() + Send> {
     cx.server().fronts().leave();
     let selftest = std::env::var_os(ide_server::HOME_VAR).is_some() && !cx.server().keep.get();
@@ -201,7 +201,7 @@ fn look(back: Back, start: bool, older: Older) {
 }
 
 /// Serves in this process when the build has no server app to start, as `cargo run`, so the workspaces still have
-/// their server (E384); the endpoint's lock keeps it the only one of this data folder, the state file the same.
+/// their server; the endpoint's lock keeps it the only one of this data folder, the state file the same.
 fn serve_here() -> bool {
     let Ok(listening) = ide_server::endpoint().listen() else {
         return false;
@@ -369,8 +369,8 @@ fn connected(cx: &AppContext, client: Client, status: Option<Status>) {
     }
 }
 
-/// The connection to the server ended, or stopped answering (E434): the app lets it go, tells what depends on it and
-/// looks for the server again after a pause, which grows while the connections keep ending soon (E425).
+/// The connection to the server ended, or stopped answering: the app lets it go, tells what depends on it and looks for
+/// the server again after a pause, which grows while the connections keep ending soon.
 fn dropped(cx: &AppContext) {
     let generation = Connection::begin(cx).generation();
     let pause = (cx.server().reconnects).pause(generation, crate::server_agents::joining_own(cx));

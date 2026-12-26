@@ -192,7 +192,6 @@ impl Mapper {
         }
     }
 
-    /// The updates `message` makes, as of `now`.
     pub fn map(&mut self, message: &Message, now: SystemTime) -> Vec<Update> {
         // The CLI starts a turn of its own when a background task ends, with no frame that says so.
         let mut out = if !self.history && !self.busy && writes_in_main(message) {

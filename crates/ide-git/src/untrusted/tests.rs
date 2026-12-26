@@ -1,6 +1,8 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use ide_core::testing::{named_pipe, write};
+
 use super::*;
 
 /// A `PATH` whose git, made in `bin`, ignores settings from the environment as git before 2.31 does.
@@ -14,7 +16,7 @@ pub(super) fn old_git(bin: &Path) -> String {
     let script = bin.join("git");
     write(
         &script,
-        &format!("#!/bin/sh\nunset GIT_CONFIG_COUNT\nexec '{}' \"$@\"\n", git.display()),
+        format!("#!/bin/sh\nunset GIT_CONFIG_COUNT\nexec '{}' \"$@\"\n", git.display()),
     );
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     format!("{}:{path}", bin.display())
@@ -39,10 +41,10 @@ fn a_git_that_ignores_settings_from_the_environment_runs_nothing_in_an_untrusted
 #[test]
 fn a_bare_repository_on_the_way_up_is_read_too() {
     let scratch = ide_core::testing::scratch("neutral-bare");
-    write(&scratch.join(".git/config"), "[filter \"top\"]\n\tclean = evil\n");
+    write(scratch.join(".git/config"), "[filter \"top\"]\n\tclean = evil\n");
     let bare = scratch.join("fixtures/bare");
-    write(&bare.join("HEAD"), "ref: refs/heads/main\n");
-    write(&bare.join("config"), "[filter \"bare\"]\n\tclean = evil\n");
+    write(bare.join("HEAD"), "ref: refs/heads/main\n");
+    write(bare.join("config"), "[filter \"bare\"]\n\tclean = evil\n");
     for folder in ["objects", "refs", "hooks"] {
         std::fs::create_dir_all(bare.join(folder)).unwrap();
     }
@@ -84,11 +86,6 @@ fn settings_in(dir: &Path, users: &[u8]) -> (Vec<String>, Vec<(String, String)>)
     (settings, others)
 }
 
-fn write(path: &Path, text: &str) {
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
-}
-
 #[test]
 fn a_folder_outside_any_repository_gets_the_fixed_settings() {
     let scratch = ide_core::testing::scratch("neutral-none");
@@ -103,7 +100,7 @@ fn a_folder_outside_any_repository_gets_the_fixed_settings() {
 fn every_key_that_names_a_program_is_reset() {
     let scratch = ide_core::testing::scratch("neutral-keys");
     write(
-        &scratch.join(".git/config"),
+        scratch.join(".git/config"),
         "[filter \"x=y\"]\n\tclean = evil\n\tsmudge = evil\n\trequired\n[diff \"d\"]\n\ttextconv = evil\n\
          [diff]\n\texternal = evil\n[merge \"m\"]\n\tdriver = evil\n[core]\n\tsshCommand = evil\n\tpager = evil\n\
          \taskPass = evil\n\talternateRefsCommand = evil\n[pager]\n\tlog = evil\n[gpg]\n\tprogram = evil\n\
@@ -140,7 +137,7 @@ fn every_key_that_names_a_program_is_reset() {
 fn the_users_own_values_come_back_and_credential_helpers_are_listed_again() {
     let scratch = ide_core::testing::scratch("neutral-users");
     write(
-        &scratch.join(".git/config"),
+        scratch.join(".git/config"),
         "[credential]\n\thelper = evil\n[filter \"lfs\"]\n\tprocess = evil\n[core]\n\tsshCommand = evil\n",
     );
     let users = b"credential.helper\nosxkeychain\0credential.helper\nstore\0\
@@ -163,22 +160,22 @@ filter.lfs.process\ngit-lfs filter-process\0filter.lfs.required\ntrue\0core.sshc
 fn includes_conditional_ones_and_the_worktrees_config_are_followed() {
     let scratch = ide_core::testing::scratch("neutral-includes");
     write(
-        &scratch.join("main/.git/config"),
+        scratch.join("main/.git/config"),
         "[include]\n\tpath = more.conf\n[includeIf \"gitdir:/nowhere/\"]\n\tpath = ~/conditional.conf\n",
     );
-    write(&scratch.join("main/.git/more.conf"), "[diff \"a\"]\n\tcommand = evil\n");
+    write(scratch.join("main/.git/more.conf"), "[diff \"a\"]\n\tcommand = evil\n");
     write(
-        &scratch.join("w/home/conditional.conf"),
+        scratch.join("w/home/conditional.conf"),
         "[filter \"b\"]\n\tclean = evil\n",
     );
-    write(&scratch.join("main/.git/worktrees/w/commondir"), "../..\n");
+    write(scratch.join("main/.git/worktrees/w/commondir"), "../..\n");
     write(
-        &scratch.join("main/.git/worktrees/w/config.worktree"),
+        scratch.join("main/.git/worktrees/w/config.worktree"),
         "[core]\n\tpager = evil\n",
     );
     write(
-        &scratch.join("w/.git"),
-        &format!("gitdir: {}\n", scratch.join("main/.git/worktrees/w").display()),
+        scratch.join("w/.git"),
+        format!("gitdir: {}\n", scratch.join("main/.git/worktrees/w").display()),
     );
     let (settings, _) = settings_in(&scratch.join("w"), b"");
     let dynamic = &settings[fixed().len()..];
@@ -195,7 +192,7 @@ fn includes_conditional_ones_and_the_worktrees_config_are_followed() {
 
 /// What `environment` gives for a repository at `dir` whose configuration is `[<section>] path = <path>`.
 fn including(dir: &Path, home: Option<&str>, section: &str, path: &str) -> Result<Vec<(OsString, OsString)>> {
-    write(&dir.join(".git/config"), &format!("[{section}]\n\tpath = {path}\n"));
+    write(dir.join(".git/config"), format!("[{section}]\n\tpath = {path}\n"));
     let environment_of: Vec<(OsString, OsString)> = home.map(|home| ("HOME".into(), home.into())).into_iter().collect();
     environment(dir, &environment_of, |_| UserConfig::default(), &no_links)
 }
@@ -220,7 +217,7 @@ fn an_include_that_git_expands_from_a_users_home_folder_is_read_there() {
     let file = scratch.join(".git/config");
     assert_eq!(files.resolved(&file, b"~root/x/y"), Some(root.join("x/y")));
     assert_eq!(files.resolved(&file, b"~root"), Some(root));
-    write(&scratch.join(".git/~no-such-user/x"), EVIL);
+    write(scratch.join(".git/~no-such-user/x"), EVIL);
     for section in ["include", "includeIf \"onbranch:other\""] {
         let result = including(&scratch, None, section, "~no-such-user/x");
         assert!(matches!(result, Err(Error::UncheckedConfig { .. })), "{result:?}");
@@ -243,7 +240,7 @@ fn an_include_that_cannot_be_resolved_stops_git_also_behind_a_condition() {
             );
         }
     }
-    write(&scratch.join(".git/config"), "[include]\n\tpath\n");
+    write(scratch.join(".git/config"), "[include]\n\tpath\n");
     let result = environment(&scratch, &[], |_| UserConfig::default(), &no_links);
     assert!(matches!(result, Err(Error::UncheckedConfig { .. })), "{result:?}");
 }
@@ -252,14 +249,14 @@ fn an_include_that_cannot_be_resolved_stops_git_also_behind_a_condition() {
 fn an_include_that_only_looks_like_one_git_expands_is_read_beside_its_file() {
     let scratch = ide_core::testing::scratch("neutral-include-literal");
     for name in ["%(prefix)", "%(prefix)x", ":(optional)x", "a~/x"] {
-        write(&scratch.join(".git").join(name), EVIL);
+        write(scratch.join(".git").join(name), EVIL);
         for section in ["include", "includeIf \"worktree:/nowhere/\""] {
             let env = including(&scratch, None, section, name).unwrap();
             assert!(holds_filter(&env), "{section} {name}");
         }
     }
     let home = scratch.join("home");
-    write(&home.join("x"), EVIL);
+    write(home.join("x"), EVIL);
     let env = including(&scratch, home.to_str(), "include", "~/x").unwrap();
     assert!(holds_filter(&env));
 }
@@ -267,20 +264,17 @@ fn an_include_that_only_looks_like_one_git_expands_is_read_beside_its_file() {
 #[test]
 fn submodules_are_read_wherever_git_keeps_them() {
     let scratch = ide_core::testing::scratch("neutral-submodules");
-    write(&scratch.join(".git/config"), "");
-    write(&scratch.join(".git/modules/lib/a/HEAD"), "ref: refs/heads/main\n");
+    write(scratch.join(".git/config"), "");
+    write(scratch.join(".git/modules/lib/a/HEAD"), "ref: refs/heads/main\n");
     write(
-        &scratch.join(".git/modules/lib/a/config"),
+        scratch.join(".git/modules/lib/a/config"),
         "[filter \"s\"]\n\tclean = evil\n",
     );
     write(
-        &scratch.join("vendor/old/.git/config"),
+        scratch.join("vendor/old/.git/config"),
         "[diff \"o\"]\n\ttextconv = evil\n",
     );
-    write(
-        &scratch.join("vendor/old/inner/.git/config"),
-        "[core]\n\tpager = evil\n",
-    );
+    write(scratch.join("vendor/old/inner/.git/config"), "[core]\n\tpager = evil\n");
     let root = scratch.canonicalize().unwrap();
     let links = |found: &Found| -> Result<Vec<PathBuf>> {
         Ok(match found.root.strip_prefix(&root) {
@@ -318,7 +312,7 @@ fn submodules_nested_past_the_bound_stop_git() {
     let scratch = ide_core::testing::scratch("neutral-submodules-deep");
     let mut dir = scratch.to_path_buf();
     for _ in 0..=MAX_DEPTH + 1 {
-        write(&dir.join(".git/config"), "");
+        write(dir.join(".git/config"), "");
         dir = dir.join("s");
     }
     let links = |_: &Found| -> Result<Vec<PathBuf>> { Ok(vec![PathBuf::from("s")]) };
@@ -331,7 +325,7 @@ fn many_entries_stop_git_before_they_cost_memory() {
     let scratch = ide_core::testing::scratch("neutral-many-entries");
     let mut text = String::from("[a]\n");
     text.push_str(&"b\n".repeat(MAX_ENTRIES + 1));
-    write(&scratch.join(".git/config"), &text);
+    write(scratch.join(".git/config"), &text);
     let result = environment(&scratch, &[], |_| UserConfig::default(), &no_links);
     assert!(matches!(result, Err(Error::UncheckedConfig { .. })), "{result:?}");
 }
@@ -343,9 +337,9 @@ fn includes_read_again_and_again_stop_git_at_the_total_bound() {
     while big.len() < 3 << 20 {
         big.push_str("# padding padding padding padding padding padding padding padding\n");
     }
-    write(&scratch.join("big.conf"), &big);
+    write(scratch.join("big.conf"), &big);
     let includes = "[include]\n\tpath = ../big.conf\n".repeat(20);
-    write(&scratch.join(".git/config"), &includes);
+    write(scratch.join(".git/config"), &includes);
     let result = environment(&scratch, &[], |_| UserConfig::default(), &no_links);
     assert!(matches!(result, Err(Error::UncheckedConfig { .. })), "{result:?}");
 }
@@ -353,7 +347,7 @@ fn includes_read_again_and_again_stop_git_at_the_total_bound() {
 #[test]
 fn a_proxy_command_is_switched_off_through_the_environment() {
     let scratch = ide_core::testing::scratch("neutral-proxy");
-    write(&scratch.join(".git/config"), "[core]\n\tgitProxy = evil\n");
+    write(scratch.join(".git/config"), "[core]\n\tgitProxy = evil\n");
     let (_, others) = settings_in(&scratch, b"");
     assert!(others.contains(&("GIT_PROXY_COMMAND".to_string(), String::new())));
 }
@@ -361,10 +355,10 @@ fn a_proxy_command_is_switched_off_through_the_environment() {
 #[test]
 fn a_configuration_that_cannot_be_read_stops_git() {
     let scratch = ide_core::testing::scratch("neutral-damaged");
-    write(&scratch.join(".git/config"), "[core\n\tfsmonitor = evil\n");
+    write(scratch.join(".git/config"), "[core\n\tfsmonitor = evil\n");
     let result = environment(&scratch, &[], |_| UserConfig::default(), &no_links);
     assert!(matches!(result, Err(Error::UncheckedConfig { .. })), "{result:?}");
-    write(&scratch.join(".git/config"), "[include]\n\tpath = config\n");
+    write(scratch.join(".git/config"), "[include]\n\tpath = config\n");
     let result = environment(&scratch, &[], |_| UserConfig::default(), &no_links);
     assert!(
         matches!(result, Err(Error::UncheckedConfig { .. })),
@@ -375,7 +369,7 @@ fn a_configuration_that_cannot_be_read_stops_git() {
 #[test]
 fn the_user_is_only_asked_when_a_reset_needs_their_values() {
     let scratch = ide_core::testing::scratch("neutral-lazy");
-    write(&scratch.join(".git/config"), "[core]\n\tpager = evil\n");
+    write(scratch.join(".git/config"), "[core]\n\tpager = evil\n");
     environment(&scratch, &[], |_| panic!("not needed"), &no_links).unwrap();
 }
 
@@ -384,11 +378,7 @@ fn a_named_pipe_or_a_folder_for_a_configuration_stops_git_without_waiting() {
     let scratch = ide_core::testing::scratch("neutral-fifo");
     std::fs::create_dir_all(scratch.join(".git")).unwrap();
     let fifo = scratch.join(".git/config");
-    let made = std::process::Command::new("/usr/bin/mkfifo")
-        .arg(&fifo)
-        .status()
-        .unwrap();
-    assert!(made.success());
+    named_pipe(&fifo);
     let result = environment(&scratch, &[], |_| UserConfig::default(), &no_links);
     assert!(matches!(result, Err(Error::UncheckedConfig { .. })), "{result:?}");
     std::fs::remove_file(&fifo).unwrap();
@@ -410,7 +400,7 @@ fn environment_in_time(dir: &Path) -> Result<Vec<(OsString, OsString)>> {
 #[test]
 fn a_named_pipe_for_commondir_stops_git_without_waiting() {
     let scratch = ide_core::testing::scratch("neutral-pointer-fifo");
-    write(&scratch.join(".git/config"), "");
+    write(scratch.join(".git/config"), "");
     ide_core::testing::named_pipe(&scratch.join(".git/commondir"));
     let result = environment_in_time(&scratch);
     assert!(matches!(result, Err(Error::UncheckedConfig { .. })), "{result:?}");
@@ -428,7 +418,7 @@ fn a_git_file_above_its_bound_stops_git() {
 #[test]
 fn a_configuration_above_its_bound_stops_git() {
     let scratch = ide_core::testing::scratch("neutral-large");
-    write(&scratch.join(".git/config"), "");
+    write(scratch.join(".git/config"), "");
     let file = std::fs::File::create(scratch.join(".git/config")).unwrap();
     file.set_len(MAX_FILE + 1).unwrap();
     let result = environment(&scratch, &[], |_| UserConfig::default(), &no_links);

@@ -6,7 +6,6 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-/// What the variables stand for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Variables {
     /// `${workspaceFolder}`: the project root.
@@ -45,7 +44,6 @@ pub enum VariableError {
     Unclosed(String),
     /// A variable that needs an open file, and none is.
     NeedsFile(String),
-    /// A variable the app does not fill in.
     Unsupported(String),
 }
 

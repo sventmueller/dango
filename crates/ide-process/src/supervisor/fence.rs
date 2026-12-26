@@ -82,7 +82,7 @@ impl Supervisor {
 
     /// Lets the language server `program` start in the fenced `folder` from now on, as [`Kind::LanguageServer`] and by
     /// exactly that path, beside those let through before, such as a server of the app's tools folder on a remote
-    /// workspace's copy (E213). It outlasts `fence` and `unfence` of the folder; `stop_servers` takes it back.
+    /// workspace's copy. It outlasts `fence` and `unfence` of the folder; `stop_servers` takes it back.
     pub fn let_server_through(&self, folder: &Path, program: &Path) {
         let (lock, _) = &*self.register;
         let servers = &mut lock.locked().fences.1;

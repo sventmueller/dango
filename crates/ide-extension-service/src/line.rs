@@ -55,7 +55,6 @@ impl Line {
         }
     }
 
-    /// Hands the answer to question `ask` to whoever waits for it.
     pub(crate) fn answered(&self, ask: u64, answer: Answered) {
         let waiting = lock(&self.waiting).as_mut().and_then(|all| all.remove(&ask));
         if let Some(waiting) = waiting {

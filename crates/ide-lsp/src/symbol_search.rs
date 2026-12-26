@@ -16,9 +16,7 @@ const DEPENDENCY_FOLDERS: &[&str] = &["node_modules", "vendor", ".venv", "venv",
 /// A server a symbol search needs, and the files it opens on it first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Planned {
-    /// The language the server serves.
     pub language: Language,
-    /// The project root it runs for.
     pub root: PathBuf,
     /// Files with their language id; TypeScript's server searches only the projects of its open files.
     pub seeds: Vec<(PathBuf, String)>,
@@ -27,8 +25,12 @@ pub struct Planned {
 /// The servers a symbol search needs in `folder`: one per language that has files there that ignore rules do not hide
 /// and whose servers search symbols, and per project root of those files.
 pub fn survey(folder: &Path, custom: &[Arc<CustomServer>]) -> Vec<Planned> {
-    let Ok(index) = ide_project::FileIndex::build(folder, &ide_project::Cancel::new()) else {
-        return vec![];
+    let index = match ide_project::FileIndex::build(folder, &ide_project::Cancel::new()) {
+        Ok(index) => index,
+        Err(error) => {
+            ide_core::diag::report("listing a project's files for symbol search", error);
+            return vec![];
+        }
     };
     let mut roots: HashMap<(Language, PathBuf), PathBuf> = HashMap::new();
     let mut files: HashMap<(Language, PathBuf), Vec<(PathBuf, String)>> = HashMap::new();
@@ -98,9 +100,7 @@ mod tests {
     use super::*;
 
     fn write(root: &Path, relative: &str, text: &str) {
-        let path = root.join(relative);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
+        ide_core::testing::write(root.join(relative), text);
     }
 
     #[test]

@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "Claude Code не знайдено";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "Claude Code надсилає в Anthropic: ваш опис, увесь діалог цього сеансу зі шляхами в ньому і свій очищений журнал помилок. Без облікового запису Anthropic він натомість зберігає звіт як ZIP на цьому Mac.";
 "Codex hat keine Ausgabestile mehr." = "Codex більше не має стилів виводу.";
-"Codex hat keine Verbindung zu OpenAI" = "Codex не має з’єднання з OpenAI";
 "Codex installiert Plugins nur für alle deine Projekte." = "Codex встановлює плагіни лише для всіх ваших проєктів.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "Codex використовує профілі дозволів замість окремих правил; профіль розташовано в /config.";
 "Codex kennt das Plugin „{}“ nicht." = "Codex не знає плагіна «{}».";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "Звіт збережено на цьому Mac: {}; нічого не надіслано.";
 "Der Bericht ließ sich nicht senden." = "Не вдалося надіслати звіт.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "Програма зараз зайнята. Повторіть спробу за мить.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "застосунок ChatGPT або інший клієнт Codex уже використовує Remote Control на цьому Mac";
 "Die Frage wurde abgebrochen." = "Запитання скасовано.";
 "Die Sitzung läuft nicht." = "Сеанс не запущено.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "Ця відповідь надійшла від Claude Code, а не від моделі.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "Агент не повідомляє";
 "{},{} Mio." = "{},{} млн";
 "{},{} Mrd." = "{},{} млрд";
+"„{}“ ließ sich nicht lesen: {}" = "Не вдалося прочитати «{}»: {}";

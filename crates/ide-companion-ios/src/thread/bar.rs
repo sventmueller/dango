@@ -200,7 +200,6 @@ impl Bar {
         self.text.setText(Some(&ns(text)));
     }
 
-    /// What the bar holds now, while the user dictates or not.
     pub(super) fn held(&self, dictating: bool) -> Held {
         Held {
             typed: !self.text.text().is_empty(),

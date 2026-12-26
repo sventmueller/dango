@@ -152,6 +152,7 @@ fn observe(samples: Samples, threshold: Duration) {
     let common = unsafe { kCFRunLoopCommonModes };
     main.add_observer(Some(&observer), common);
     // The run loop keeps the observer as long as the app runs.
+    #[expect(clippy::disallowed_methods, reason = "the observer stays for the whole run")]
     std::mem::forget(observer);
 }
 

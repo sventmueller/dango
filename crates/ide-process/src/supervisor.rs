@@ -36,7 +36,6 @@ pub struct ProcessInfo {
     pub id: ProcessId,
     /// The system's process number, which is also the number of its process group.
     pub pid: u32,
-    /// What it is there for.
     pub kind: Kind,
     /// What the user reads, such as `gopls` or `claude`.
     pub label: String,
@@ -116,6 +115,10 @@ pub struct Subscription {
 impl Subscription {
     /// Lets the listener hear for as long as the supervisor lives, for one that the app sets up once.
     pub fn keep(self) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the drop would end the subscription this keeps"
+        )]
         std::mem::forget(self);
     }
 }
@@ -164,7 +167,6 @@ impl Supervisor {
         Supervisor::default()
     }
 
-    /// The app's supervisor.
     pub fn global() -> &'static Supervisor {
         static GLOBAL: OnceLock<Supervisor> = OnceLock::new();
         GLOBAL.get_or_init(Supervisor::new)

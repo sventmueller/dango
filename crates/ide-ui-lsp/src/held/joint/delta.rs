@@ -210,27 +210,17 @@ pub(crate) fn write_back(files: &[(PathBuf, Arc<Delta>)], undoing: bool, dirty: 
 
 #[cfg(test)]
 mod tests {
+    use ide_core::testing::Dice;
+
     use super::*;
 
-    /// A small generator of the same numbers on every run.
-    struct Numbers(u64);
-
-    impl Numbers {
-        fn below(&mut self, n: usize) -> usize {
-            self.0 ^= self.0 << 13;
-            self.0 ^= self.0 >> 7;
-            self.0 ^= self.0 << 17;
-            usize::try_from(self.0 % n.max(1) as u64).unwrap()
-        }
-    }
-
     /// A text of `lines` lines out of few words, so that lines repeat as in code.
-    fn text(numbers: &mut Numbers, lines: usize) -> Vec<u8> {
+    fn text(dice: &mut Dice, lines: usize) -> Vec<u8> {
         const WORDS: [&str; 6] = ["let", "x", "= y;", "}", "fn name()", "\r"];
         let mut out = vec![];
         for _ in 0..lines {
-            for _ in 0..numbers.below(4) {
-                out.extend_from_slice(WORDS[numbers.below(WORDS.len())].as_bytes());
+            for _ in 0..dice.below(4) {
+                out.extend_from_slice(WORDS[dice.below(WORDS.len())].as_bytes());
                 out.push(b' ');
             }
             out.push(b'\n');
@@ -239,12 +229,12 @@ mod tests {
     }
 
     /// `text` with `edits` replacements as a workspace edit makes them: a range replaced by new bytes.
-    fn edited(numbers: &mut Numbers, text: &[u8], edits: usize) -> Vec<u8> {
+    fn edited(dice: &mut Dice, text: &[u8], edits: usize) -> Vec<u8> {
         let mut out = text.to_vec();
         for _ in 0..edits {
-            let start = numbers.below(out.len() + 1);
-            let end = (start + numbers.below(12)).min(out.len());
-            let new: Vec<u8> = (0..numbers.below(10)).map(|_| b"ab\n\xff_"[numbers.below(5)]).collect();
+            let start = dice.below(out.len() + 1);
+            let end = (start + dice.below(12)).min(out.len());
+            let new: Vec<u8> = (0..dice.below(10)).map(|_| b"ab\n\xff_"[dice.below(5)]).collect();
             out.splice(start..end, new);
         }
         out
@@ -252,12 +242,12 @@ mod tests {
 
     #[test]
     fn undo_and_redo_from_the_compact_record_give_the_same_bytes_as_the_full_texts() {
-        let mut numbers = Numbers(0x9e37_79b9_7f4a_7c15);
+        let mut dice = Dice::new(0x9e37_79b9_7f4a_7c15);
         for round in 0..400 {
-            let lines = numbers.below(300);
-            let before = text(&mut numbers, lines);
-            let edits = 1 + numbers.below(8);
-            let after = edited(&mut numbers, &before, edits);
+            let lines = dice.below(300);
+            let before = text(&mut dice, lines);
+            let edits = 1 + dice.below(8);
+            let after = edited(&mut dice, &before, edits);
             let delta = Delta::between(&before, &after);
             assert_eq!(delta.forward(&before).as_deref(), Some(&*after), "round {round}");
             assert_eq!(delta.back(&after).as_deref(), Some(&*before), "round {round}");

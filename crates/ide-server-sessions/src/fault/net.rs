@@ -37,7 +37,7 @@ struct Wire {
     client: Option<Arc<Client>>,
     lose: usize,
     lose_reads: usize,
-    /// How many reads the server refuses for now, without running them (E473).
+    /// How many reads the server refuses for now, without running them.
     refuse_reads: usize,
     /// How many calls under an id it refuses so.
     refuse: usize,
@@ -54,7 +54,7 @@ struct Wire {
     woken: usize,
     /// The commands that went out without an id, in their order.
     heard: Vec<Command>,
-    /// Whether a batch came with additions to texts the Mac held (E462).
+    /// Whether a batch came with additions to texts the Mac held.
     added: bool,
     /// The sessions whose whole thread was asked for, in their order, with how many were under way with each.
     wholes: Vec<(u64, usize)>,
@@ -66,7 +66,6 @@ struct Wire {
 pub(super) enum News {
     /// A session published something for its feeds.
     Fed(u64),
-    /// A workspace's tabs changed.
     Tabs,
 }
 

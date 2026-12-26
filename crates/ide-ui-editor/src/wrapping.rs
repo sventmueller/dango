@@ -69,7 +69,7 @@ pub(crate) fn follow_width(scroll: &NSScrollView, view: &EditorTextView) {
 }
 
 /// Lets a wrapping view take its scroll view's width in its next layout pass, before TextKit lays out the lines on
-/// screen there, so that it wraps once per frame however often a drag changed the size before (SN-S3).
+/// screen there, so that it wraps once per frame however often a drag changed the size before.
 fn fit_width_soon(view: &EditorTextView) {
     if !wraps(view) || view.ivars().due.width.replace(true) {
         return;
@@ -115,7 +115,6 @@ pub(crate) fn fit_width(view: &EditorTextView) {
     }
 }
 
-/// Whether long lines wrap at the view's edge.
 #[cfg_attr(
     not(feature = "selftest"),
     expect(unreachable_pub, reason = "the self-test re-exports it")

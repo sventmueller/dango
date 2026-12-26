@@ -4,13 +4,13 @@ use ide_cloud::Priority;
 use ide_companion::{FIELD, RECORD_TYPE, Report};
 
 use super::*;
-use crate::back::spawn;
+use crate::back::{spawn, with_state};
 use crate::publishing::{ended, heartbeat, remove_again};
-use crate::testing::stage;
+use crate::testing::{stage, unlinked};
 use crate::upload::{Then, Upload};
 
 /// The server connected with `reporter` and said at once whether it is `bridged`.
-fn serve(cx: &State, reporter: Reporter, bridged: bool) {
+fn serve(cx: &Rc<State>, reporter: Reporter, bridged: bool) {
     serve_through(cx, reporter);
     bridge_answered(cx, bridged);
 }
@@ -24,7 +24,7 @@ fn reporter() -> (Reporter, Rc<RefCell<Vec<Report>>>) {
 
 #[test]
 fn a_run_keeps_its_id_and_an_open_link_names_the_prefix() {
-    let cx = State::default();
+    let cx = unlinked();
     assert_eq!(cx.run_id(), cx.run_id());
     assert_eq!(cx.prefix(), None);
     let stage = stage(Vec::new());
@@ -73,19 +73,19 @@ fn turning_the_link_off_takes_this_mac_off_the_iphone() {
     let (told, reports) = reporter();
     cx.reporter.replace(Some(told));
     assert!(!entitled(), "a test binary carries no provisioning profile");
-    set_enabled(true);
+    set_enabled(&cx, true);
     assert!(cx.wanted.get() && !cx.enabled.get());
     assert_eq!(fake.names("delete"), ["mac-mac"]);
     assert!(reports.borrow().iter().all(|report| report.companion));
     assert!(!reports.borrow().is_empty());
     let calls = fake.calls().len();
-    set_enabled(false);
+    set_enabled(&cx, false);
     assert!(!cx.wanted.get());
     assert_eq!(fake.calls().len(), calls, "it was off already");
 }
 
 /// The request under way for the record of `cx` ended without a connection.
-fn fails(cx: &State) {
+fn fails(cx: &Rc<State>) {
     ended(cx, Err(ide_core::explain::Explained("offline".into())), "a test");
 }
 
@@ -93,7 +93,7 @@ fn fails(cx: &State) {
 fn a_removal_that_failed_while_the_link_is_off_goes_again_after_its_pause_until_it_succeeds() {
     let stage = stage(Vec::new());
     let (cx, fake) = stage.linked("mac");
-    set_enabled(false);
+    set_enabled(&cx, false);
     assert_eq!(fake.names("delete").len(), 1);
     fails(&cx);
     remove_again(&cx);
@@ -178,7 +178,7 @@ fn a_link_that_is_off_keeps_its_owed_removal_when_the_bridge_stops() {
     let (cx, _fake) = stage.linked("mac");
     let (told, _reports) = reporter();
     serve(&cx, told, true);
-    set_enabled(false);
+    set_enabled(&cx, false);
     fails(&cx);
     bridge(&cx, false);
     assert!(matches!(*cx.upload.borrow(), Upload::Owed { .. }));
@@ -225,17 +225,17 @@ fn a_bridge_that_starts_or_stops_after_the_server_connected_takes_over_or_hands_
 #[test]
 fn a_change_has_the_workspaces_and_threads_written_a_moment_later() {
     let stage = stage(Vec::new());
-    let unlinked = Rc::new(State::default());
+    let unlinked = unlinked();
     stage.hand_out(&unlinked);
-    changed();
+    changed(&unlinked);
     assert!(
         !unlinked.settle.pending(),
         "without a link or a server nothing is written"
     );
     let (cx, fake) = stage.linked("mac");
-    changed();
+    changed(&cx);
     assert!(cx.settle.pending());
-    thread_changed();
+    thread_changed(&cx);
     assert!(fake.calls().is_empty(), "the writes follow a moment later");
     heartbeat(&cx);
     assert_eq!(
@@ -274,8 +274,8 @@ fn an_instance_that_could_not_be_reserved_is_tried_again() {
 #[test]
 fn a_push_without_a_record_reads_no_commands() {
     let stage = stage(Vec::new());
-    let (_cx, fake) = stage.linked("mac");
-    received_push(&NSDictionary::new());
+    let (cx, fake) = stage.linked("mac");
+    received_push(&cx, &NSDictionary::new());
     assert!(fake.calls().is_empty());
 }
 
@@ -301,12 +301,15 @@ fn work_spawned_runs_on_a_thread_of_its_name() {
     );
     let stage = stage(Vec::new());
     let (cx, _) = stage.linked("mac");
-    assert_eq!(cx.back().with(|state| state.prefix()), Some(Some("mac".to_owned())));
+    assert_eq!(
+        with_state(&cx.back(), |state| state.prefix()),
+        Some(Some("mac".to_owned()))
+    );
 }
 
 #[test]
 fn a_server_that_went_away_is_taken_over_only_when_it_stayed_away() {
-    let cx = State::default();
+    let cx = unlinked();
     let (told, _) = reporter();
     serve(&cx, Rc::clone(&told), true);
     server_gone(&cx);

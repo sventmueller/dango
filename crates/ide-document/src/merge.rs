@@ -56,11 +56,8 @@ pub struct Hunk {
     pub(crate) buffer_lines: Range<usize>,
     /// The lines of the file's text that replace them.
     pub(crate) disk_lines: Range<usize>,
-    /// The text of `base_lines`.
     pub(crate) base: String,
-    /// The text of `buffer_lines`.
     pub buffer: String,
-    /// The text of `disk_lines`.
     pub disk: String,
 }
 
@@ -153,9 +150,7 @@ pub enum LineChange {
 pub struct ComparedLine {
     /// Which texts have it.
     pub change: LineChange,
-    /// Its number in the old text.
     pub old: Option<usize>,
-    /// Its number in the new text.
     pub new: Option<usize>,
     pub text: String,
 }

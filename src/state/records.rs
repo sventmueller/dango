@@ -83,7 +83,6 @@ pub(crate) enum SyncStatus {
     Failed(String),
 }
 
-/// The sync's state in the app.
 #[derive(Default)]
 pub(crate) struct SettingsSync {
     pub(crate) status: RefCell<SyncStatus>,

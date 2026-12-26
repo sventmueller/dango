@@ -33,7 +33,7 @@ impl TerminalView {
         self.ivars().metal.with_renderer(Renderer::key_pressed);
     }
 
-    /// Opens the find bar (F104), or puts the keyboard back into it.
+    /// Opens the find bar, or puts the keyboard back into it.
     pub fn open_find(&self) {
         self.ivars().search.open(self);
     }
@@ -53,7 +53,7 @@ impl TerminalView {
         self.ivars().search.step(self, Some(forward));
     }
 
-    /// Scrolls to the prompt `step` prompts away (F80); whether the view moved.
+    /// Scrolls to the prompt `step` prompts away; whether the view moved.
     pub fn jump_to_prompt(&self, step: isize) -> bool {
         let moved = self
             .with_session(|session| session.jump_to_prompt(step))

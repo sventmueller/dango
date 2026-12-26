@@ -1,4 +1,5 @@
 /* Russian interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "Не удалось прочитать 1 объект";
 "1 Treffer ersetzt" = "Заменен 1 результат";
 "1 Treffer in 1 Datei" = "1 результат в 1 файле";
 "1 Treffer in 1 Datei ersetzen?" = "Заменить 1 результат в 1 файле?";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "Недопустимый шаблон файлов: {}";
 "Ungültiges Suchmuster: {}" = "Недопустимый шаблон поиска: {}";
 "Verlauf der Datei" = "История файла";
+"{} Einträge waren nicht lesbar" = "Не удалось прочитать объектов: {}";
 "{} Treffer in 1 Datei" = "Результатов: {} в 1 файле";
 "{} Treffer in 1 Datei ersetzen?" = "Заменить результаты ({}) в 1 файле?";
 "{} Treffer in 1 Datei ersetzt" = "Заменено результатов: {} (в 1 файле)";

@@ -29,7 +29,6 @@ pub struct SpecSeen {
     pub notes: Vec<u64>,
     /// The boxes in its comments' column.
     pub boxes: usize,
-    /// The passages marked in its text.
     pub marked: usize,
     /// Whether Comment, Discard, Send the comments and Approve take a click, in that order.
     pub enabled: [bool; 4],
@@ -37,7 +36,6 @@ pub struct SpecSeen {
     pub state: String,
     /// What the comment popover's field holds, while one is open.
     pub asking: Option<String>,
-    /// What is selected in its text.
     pub selected: String,
 }
 

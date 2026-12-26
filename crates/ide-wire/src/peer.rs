@@ -1,7 +1,7 @@
 use std::io;
 use std::os::unix::net::UnixStream;
 
-/// Whether the process at the other end of `stream` runs as the same user as this one (E293).
+/// Whether the process at the other end of `stream` runs as the same user as this one.
 pub fn same_user(stream: &UnixStream) -> io::Result<bool> {
     let mine = rustix::process::getuid().as_raw();
     Ok(peer_uid(stream)? == mine)

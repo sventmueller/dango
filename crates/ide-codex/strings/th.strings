@@ -19,3 +19,5 @@
 "Die Antwort auf {} passt nicht zum Formular." = "คำตอบสำหรับ {} ไม่ตรงกับฟอร์ม";
 "Der Befehl ließ sich nicht vollständig lesen" = "อ่านคำสั่งได้ไม่ครบถ้วน";
 "Die Freigabeanfrage ließ sich nicht vollständig lesen" = "อ่านคำขอสิทธิ์ได้ไม่ครบถ้วน";
+"Codex hat keine Verbindung zu OpenAI" = "Codex ไม่ได้เชื่อมต่อกับ OpenAI";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "แอป ChatGPT หรือไคลเอนต์ Codex อื่นใช้ Remote Control บน Mac เครื่องนี้อยู่แล้ว";

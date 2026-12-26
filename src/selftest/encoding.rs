@@ -13,9 +13,9 @@ use objc2_app_kit::{NSAlertFirstButtonReturn, NSApplication, NSEvent, NSEventMod
 use objc2_foundation::{NSPoint, NSRange};
 use splat_i18n::{t, tf};
 
-use super::helpers::{self, text_of, type_at, wait_until};
+use super::helpers::{self, editor_in, text_of, type_at, wait_until};
 use super::{check, finish, give_up, snapshot};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
 use crate::util::ns;
 
 const SCENARIO: &str = "encoding";
@@ -33,7 +33,7 @@ fn root() -> PathBuf {
 }
 
 fn editor_view() -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*helpers::window_of(&root())?, &root().join(FILE))
+    editor_in(&*helpers::window_of(&root())?, &root().join(FILE))
 }
 
 fn bar() -> Option<(String, Vec<String>)> {
@@ -153,7 +153,6 @@ fn mismatch() {
     );
 }
 
-/// The item of the editor's context menu titled `title`.
 fn context_item(view: &EditorTextView, title: &str) -> Option<Retained<NSMenuItem>> {
     let window = view.window()?;
     let event = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(

@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use lowspeak::models::LocalModel;
 
-use super::engine;
+use super::{State, engine};
 use ide_ui_common::util::main_soon;
 
 /// The download that runs, and the model whose last download failed.
@@ -30,9 +30,9 @@ enum Step {
 }
 
 /// Starts downloading `model` unless a download runs; `changed` is called on the main thread at each step.
-pub fn download(model: LocalModel, changed: impl Fn() + 'static) {
+pub fn download(state: &Rc<State>, model: LocalModel, changed: impl Fn() + 'static) {
+    let Some(back) = super::back(state) else { return };
     let cancel = Arc::new(AtomicBool::new(false));
-    let state = super::state();
     {
         let mut downloads = state.models.borrow_mut();
         if downloads.running.is_some() {
@@ -51,19 +51,27 @@ pub fn download(model: LocalModel, changed: impl Fn() + 'static) {
         let result = engine::download(model, &cancel, &mut |fraction| {
             if fraction - shown >= 0.01 {
                 shown = fraction;
-                main_soon(move || step(model, Step::Progress(fraction)));
+                let back = back.clone();
+                main_soon(move || {
+                    back.with(|state| step(state, model, Step::Progress(fraction)));
+                });
             }
         });
-        main_soon(move || step(model, Step::Done(result)));
+        main_soon(move || {
+            back.with(|state| step(state, model, Step::Done(result)));
+        });
     });
     if let Err(error) = spawned {
-        step(model, Step::Done(Err(engine::EngineError::Lowspeak(error.to_string()))));
+        step(
+            state,
+            model,
+            Step::Done(Err(engine::EngineError::Lowspeak(error.to_string()))),
+        );
     }
 }
 
 /// Takes in a step of the download of `model` on the main thread and tells whoever started it.
-fn step(model: LocalModel, step: Step) {
-    let state = super::state();
+fn step(state: &State, model: LocalModel, step: Step) {
     let changed = {
         let mut downloads = state.models.borrow_mut();
         let downloads = &mut *downloads;
@@ -91,26 +99,22 @@ fn step(model: LocalModel, step: Step) {
 }
 
 /// Stops the download that runs; the model stays missing.
-pub fn cancel_download() {
-    let state = super::state();
+pub fn cancel_download(state: &State) {
     if let Some(running) = &state.models.borrow().running {
         running.cancel.store(true, Ordering::SeqCst);
     }
 }
 
 /// The model being downloaded and how far, from 0 to 1.
-pub fn downloading() -> Option<(LocalModel, f64)> {
-    let state = super::state();
+pub fn downloading(state: &State) -> Option<(LocalModel, f64)> {
     let downloads = state.models.borrow();
     downloads.running.as_ref().map(|r| (r.model, r.fraction))
 }
 
-/// The model whose last download failed.
-pub fn download_failed() -> Option<LocalModel> {
-    super::state().models.borrow().failed
+pub fn download_failed(state: &State) -> Option<LocalModel> {
+    state.models.borrow().failed
 }
 
-/// Whether `model` is on this Mac.
 pub fn installed(model: LocalModel) -> bool {
     engine::installed_models().contains(&model)
 }

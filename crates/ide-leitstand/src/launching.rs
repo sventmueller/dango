@@ -5,7 +5,8 @@
 
 use std::path::PathBuf;
 
-use ide_core::explain::Explain;
+use ide_core::explain::{Explain, Explained};
+use ide_factory::ids::ResumeId;
 use ide_factory::routing::{Agent, Readiness};
 use ide_factory::{InputKind, OrderId, Role};
 use sha2::{Digest, Sha256};
@@ -13,25 +14,23 @@ use sha2::{Digest, Sha256};
 use super::delivery::{Delivery, SessionNews};
 use super::environment::login;
 use super::owed::Owed;
-use super::session_start::{Program, Ready, Wanted, starting};
+use super::session_start::{Program, Ready, Wanted};
 use super::{Leitstand, own_agent, siblings, threads};
 
 /// A path's program, and the ids it starts under.
 struct Found {
     program: Program,
-    resume: Option<String>,
-    session_id: Option<String>,
+    resume: Option<ResumeId>,
+    session_id: Option<ResumeId>,
 }
 
 impl Leitstand {
     /// Looks for the session's program and environment off the main thread, then launches it there.
     pub(super) fn start_session(&self, root: &std::path::Path, wanted: Wanted) {
-        let order = self.with_order(root, &wanted.order, |o| {
-            (o.title().to_string(), starting(&o.phase(), wanted.role))
+        let title = self.with_order(root, &wanted.order, |o| {
+            (o.awaited_start() == Some(wanted.start)).then(|| o.title().to_string())
         });
-        let Some((title, Some(index))) = order else {
-            return;
-        };
+        let Some(title) = title.flatten() else { return };
         #[cfg(feature = "selftest")]
         let script = self.probe.script_for(&title, wanted.role);
         let desk = (wanted.role == Role::Builder)
@@ -40,11 +39,11 @@ impl Leitstand {
         let root = root.to_path_buf();
         let services = self.bridge.services();
         let owed = {
-            let (root, order, role) = (root.clone(), wanted.order.clone(), wanted.role);
+            let (root, order, start) = (root.clone(), wanted.order.clone(), wanted.start);
             Owed::new(self.back(), move |why| {
                 let failed = InputKind::SessionFailed {
                     order,
-                    role,
+                    start,
                     readiness: Readiness::StartFailed(why.explain()),
                 };
                 Delivery::Input(root, Box::new(failed))
@@ -69,11 +68,15 @@ impl Leitstand {
                 Program::Codex(..) => Some(ide_session::accounts::Harness::Codex),
                 _ => None,
             };
-            if let Some(chosen) = harness.and_then(|harness| services.agent_account(harness))
-                && let Err(why) = chosen.prepare(&mut env)
-            {
-                // Without the chosen account the agent would work on whatever account it finds.
-                found.program = Program::Unready(why.to_string());
+            if let Some(harness) = harness {
+                let prepared = services.agent_account(harness).and_then(|chosen| match chosen {
+                    Some(chosen) => chosen.prepare(&mut env).map_err(|error| Explained::of(&error)),
+                    None => Ok(()),
+                });
+                if let Err(why) = prepared {
+                    // Without the chosen account the agent would work on whatever account it finds.
+                    found.program = Program::Unready(why.to_string());
+                }
             }
             let mut read_roots = siblings::targets(&root);
             read_roots.extend(siblings::links(&root, &wanted.worktree));
@@ -92,7 +95,7 @@ impl Leitstand {
                 order: wanted.order,
                 title,
                 role: wanted.role,
-                index,
+                start: wanted.start,
                 entry: wanted.entry,
                 resume: found.resume,
                 session_id: found.session_id,
@@ -147,11 +150,11 @@ fn find(services: &dyn crate::Services, login: &[(String, String)], wanted: &Wan
                 }),
             )
         }
-        Agent::Own => match own_agent::start(services, &wanted.worktree, &wanted.entry, wanted.resume.as_deref()) {
+        Agent::Own => match own_agent::start(services, &wanted.worktree, &wanted.entry, wanted.resume.as_ref()) {
             Ok(start) => Found {
                 program: Program::Own(start.config),
-                resume: start.resumes.then(|| start.thread.clone()),
-                session_id: Some(start.thread),
+                resume: start.resumes.then(|| ResumeId::new(start.thread.as_str())),
+                session_id: Some(ResumeId::new(start.thread.as_str())),
             },
             Err(why) => program(Some(Program::Unready(why.0))),
         },
@@ -161,22 +164,23 @@ fn find(services: &dyn crate::Services, login: &[(String, String)], wanted: &Wan
 
 /// A new UUID in the version 4 layout for a Claude session of `order`, hashed from a new thread id, which no other
 /// thread on this Mac has, so two sessions never share one.
-fn session_id(order: &OrderId) -> String {
+fn session_id(order: &OrderId) -> ResumeId {
     let mut hasher = Sha256::new();
     hasher.update(ide_thread::ThreadId::new().as_str().as_bytes());
     hasher.update(order.0.as_bytes());
-    let mut bytes: [u8; 16] = hasher.finalize()[..16].try_into().unwrap_or_default();
+    let digest: [u8; 32] = hasher.finalize().into();
+    let mut bytes: [u8; 16] = std::array::from_fn(|at| digest[at]);
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    format!(
+    ResumeId::new(format!(
         "{}-{}-{}-{}-{}",
         &hex[..8],
         &hex[8..12],
         &hex[12..16],
         &hex[16..20],
         &hex[20..]
-    )
+    ))
 }
 
 #[cfg(test)]
@@ -188,6 +192,7 @@ mod tests {
         let order = OrderId("o-1".into());
         let (a, b) = (session_id(&order), session_id(&order));
         assert_ne!(a, b);
+        let a = a.as_str();
         let parts: Vec<&str> = a.split('-').collect();
         assert_eq!(
             parts.iter().map(|p| p.len()).collect::<Vec<_>>(),

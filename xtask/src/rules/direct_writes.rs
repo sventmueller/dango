@@ -43,7 +43,7 @@ const ALLOWED: &[Allowed] = &[
         "the diagnostic log, written beside the old one and renamed",
     ),
     (
-        "crates/ide-companion-ios/src/remote.rs",
+        "crates/ide-companion-ios/src/remote_model.rs",
         "with_file",
         "a scratch file named by the command's id, shown only once it is whole",
     ),
@@ -219,7 +219,7 @@ fn review(ws: &Workspace, allowed: &[Allowed]) -> Vec<String> {
     let mut writes = Writes::default();
     for source in &ws.files {
         let relative = source.relative.as_str();
-        if super::keeps_no_state(relative) && !WRITERS.contains(&relative) {
+        if super::in_product(relative) && !WRITERS.contains(&relative) {
             walk(source, Some(&ws.index), &mut writes);
         }
     }

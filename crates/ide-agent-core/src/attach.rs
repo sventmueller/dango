@@ -1,10 +1,11 @@
 //! What a user message's attachments become in a prompt that has no place of its own for them: files and
 //! selections as fenced text, pictures in base64.
 
-use std::io::Read;
-use std::path::Path;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
 
 use base64::Engine;
+use ide_thread::Attachment;
 
 /// The largest file embedded whole; a bigger one is named by its path for the agent to read itself.
 pub const MAX_EMBEDDED: u64 = 512 * 1024;
@@ -14,9 +15,14 @@ pub fn base64(data: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(data)
 }
 
-/// `data` of the type `media_type` as a `data:` URI.
 pub fn data_uri(media_type: &str, data: &[u8]) -> String {
     format!("data:{media_type};base64,{}", base64(data))
+}
+
+/// The base64 text of the `data:` URI `uri`; none where it holds its data in another way.
+pub fn in_data_uri(uri: &str) -> Option<&str> {
+    let (_, data) = uri.strip_prefix("data:")?.split_once(";base64,")?;
+    Some(data)
 }
 
 /// Lines `first..=last` of `content`, counted from 1.
@@ -36,20 +42,23 @@ pub fn fenced(name: &str, content: &str) -> String {
 }
 
 /// The text of the regular file at `path` if it is no larger than `MAX_EMBEDDED`; a pipe or device is never opened,
-/// as reading one may not end.
+/// as reading one may not end. A file that is not text gives none in silence, any other failure is reported.
 pub fn small_text(path: &Path) -> Option<String> {
-    if !std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= MAX_EMBEDDED) {
-        return None;
+    let read = || -> io::Result<Option<String>> {
+        let meta = std::fs::metadata(path)?;
+        if !meta.is_file() || meta.len() > MAX_EMBEDDED {
+            return Ok(None);
+        }
+        let mut text = String::new();
+        let length = std::fs::File::open(path)?
+            .take(MAX_EMBEDDED + 1)
+            .read_to_string(&mut text)?;
+        Ok((length as u64 <= MAX_EMBEDDED).then_some(text))
+    };
+    match read() {
+        Err(error) if error.kind() == io::ErrorKind::InvalidData => None,
+        read => ide_core::diag::unless_missing("reading a file attached to a prompt", path, read)?,
     }
-    let mut text = String::new();
-    std::fs::File::open(path)
-        .ok()?
-        .take(MAX_EMBEDDED + 1)
-        .read_to_string(&mut text)
-        .ok()?;
-    u64::try_from(text.len())
-        .is_ok_and(|n| n <= MAX_EMBEDDED)
-        .then_some(text)
 }
 
 /// The file at `full`, shown as `shown`, or its lines `lines`, as fenced text; one too large or not regular is
@@ -66,6 +75,25 @@ pub fn file(shown: &Path, full: &Path, named: &Path, lines: Option<(u32, u32)>) 
     }
 }
 
+/// Lines `lines` of the file at `path`, whose text `selected` the user picked.
+pub fn selection(path: &Path, lines: (u32, u32), selected: &str) -> String {
+    fenced(&format!("{}:{}-{}", path.display(), lines.0, lines.1), selected)
+}
+
+/// `attachment` as text, for a prompt that has no place of its own for it: a file, a selection in one, or what comes
+/// from elsewhere; none for a picture. `cwd` is what a path is relative to and `named` how the agent knows one.
+pub fn as_text(attachment: &Attachment, cwd: &Path, named: impl Fn(&Path) -> PathBuf) -> Option<String> {
+    match attachment {
+        Attachment::Image { .. } | Attachment::Unknown(_) => None,
+        Attachment::File { path, lines } => {
+            let full = cwd.join(path);
+            Some(file(&named(path), &full, &named(&full), *lines))
+        }
+        Attachment::Selection { path, lines, text } => Some(selection(&named(path), *lines, text)),
+        Attachment::External { source, text, .. } => Some(ide_thread::external_text(source, text)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,6 +107,9 @@ mod tests {
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
         assert_eq!(base64(&[0xff, 0xfe, 0x00]), "//4A");
         assert_eq!(data_uri("image/png", b"abc"), "data:image/png;base64,YWJj");
+        assert_eq!(in_data_uri("data:image/png;base64,YWJj"), Some("YWJj"));
+        assert_eq!(in_data_uri("data:text/plain,abc"), None);
+        assert_eq!(in_data_uri("https://example.org/;base64,YWJj"), None);
     }
 
     #[test]
@@ -103,6 +134,34 @@ mod tests {
     }
 
     #[test]
+    fn an_attachment_is_named_as_the_agent_knows_it_and_a_picture_has_no_text() {
+        let there = |path: &Path| Path::new("/there").join(path);
+        let selected = Attachment::Selection {
+            path: "a.md".into(),
+            lines: (2, 3),
+            text: "```sh\nls\n```".into(),
+        };
+        assert_eq!(
+            as_text(&selected, Path::new("/here"), there).as_deref(),
+            Some("/there/a.md:2-3\n````\n```sh\nls\n```\n````")
+        );
+        let gone = Attachment::File {
+            path: "gone.rs".into(),
+            lines: None,
+        };
+        assert_eq!(
+            as_text(&gone, Path::new("/no/such/folder"), there).as_deref(),
+            Some("See /no/such/folder/gone.rs.")
+        );
+        let picture = Attachment::Image {
+            name: None,
+            media_type: "image/png".into(),
+            data: vec![1].into(),
+        };
+        assert_eq!(as_text(&picture, Path::new("/here"), Path::to_path_buf), None);
+    }
+
+    #[test]
     fn only_a_regular_file_is_embedded() {
         assert_eq!(
             file(Path::new("null"), Path::new("/dev/null"), Path::new("/dev/null"), None),
@@ -113,5 +172,9 @@ mod tests {
         let big = dir.join("big.txt");
         std::fs::write(&big, "x".repeat(usize::try_from(MAX_EMBEDDED).unwrap() + 1)).unwrap();
         assert_eq!(small_text(&big), None);
+        let binary = dir.join("binary");
+        std::fs::write(&binary, [0xff, 0xfe, 0x00]).unwrap();
+        assert_eq!(small_text(&binary), None);
+        assert_eq!(small_text(&dir.join("gone")), None);
     }
 }

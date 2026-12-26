@@ -8,13 +8,11 @@ use std::time::Duration;
 /// What a part of the held memory is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
-    /// The rows of terminal histories.
     TerminalHistory,
     /// The pixels of images that are shown or kept to be shown.
     Images,
     /// The bytes of images and attachments still arriving or waiting for their decode.
     Transfers,
-    /// The entries of agent timelines.
     Timelines,
     /// The text of editors, in their documents and text systems.
     Editors,
@@ -199,7 +197,6 @@ pub struct Ledger {
 }
 
 impl Ledger {
-    /// Notes `reading` as the latest.
     pub fn record(&mut self, reading: Reading) {
         self.last = reading;
         self.peaks = self.peaks.max(reading);
@@ -226,7 +223,6 @@ impl Ledger {
 pub struct Round {
     /// What stayed held once the round's work closed.
     pub held: u64,
-    /// The most held during the round.
     pub peak: u64,
     /// How long the restored work took until it could be used again.
     pub usable: Duration,

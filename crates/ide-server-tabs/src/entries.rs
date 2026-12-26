@@ -6,7 +6,6 @@ use ide_wire::{TabEntry, TabKind, TabList, WorkspaceEntry};
 
 use crate::kept::{Kept, Tab, Workspace};
 
-/// The workspace as clients list it.
 pub(crate) fn workspace_entry(workspace: &Workspace) -> WorkspaceEntry {
     WorkspaceEntry {
         id: workspace.id.clone(),
@@ -32,7 +31,6 @@ pub(crate) fn listed(kept: &Kept) -> Vec<(WorkspaceEntry, bool)> {
         .collect()
 }
 
-/// The tab as clients list it, in `workspace`.
 pub fn tab_entry(workspace: &Workspace, tab: &Tab) -> TabEntry {
     TabEntry {
         id: tab.id.clone(),

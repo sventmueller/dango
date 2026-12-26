@@ -8,6 +8,7 @@ mod background;
 mod dialogs;
 mod ending;
 mod error;
+mod extras;
 mod submission;
 
 use std::collections::HashMap;
@@ -19,7 +20,7 @@ use std::time::{Duration, SystemTime};
 
 use ide_agent_core::{
     AgentError, AgentSession, Answering, Callback, Cause, Core, Joined, Joining, ModelSwitch, PlanAnswers, PromptSigns,
-    Prompts, QuestionAnswers, TaskStops, WriteError, Writer,
+    Prompts, QuestionAnswers, RemoteControl, TaskStops, WriteError, Writer,
 };
 use ide_core::LockIgnoringPoison;
 use ide_core::explain::Explain;
@@ -40,6 +41,7 @@ use crate::mapping::{self, Mapper};
 use crate::modes::{Effort, PermissionMode};
 use crate::protocol::{self, ControlResponse, Message, Outcome, System};
 
+use error::report;
 pub use error::{ClaudeError, SessionError};
 
 /// The answer to a control request, once it comes. A callback runs without a thread of its own: on the session's
@@ -54,21 +56,6 @@ pub(crate) const LINE_LIMIT: usize = 64 * 1024 * 1024;
 /// What a session tells the UI, on the session's reader thread: never `StreamGap`, `StreamResumed`, `McpChanged`,
 /// `Login` or `McpLogin`. After `RemoteControl` read the connection with `Session::remote_control`.
 pub type Event = ide_agent_core::Event<SessionError>;
-
-/// Where the session stands with Remote Control, which continues it on claude.ai and in the Claude apps.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub enum RemoteControl {
-    /// The CLI does not offer it, or has not said yet.
-    #[default]
-    Unavailable,
-    /// Not connected.
-    Off,
-    Connecting,
-    /// Connected; the session's page on claude.ai.
-    Connected(String),
-    /// The connection failed or broke off; why.
-    Failed(String),
-}
 
 /// How many lines may wait for the CLI to read them; more mean it hangs, and the app says so instead of piling up.
 const WRITE_QUEUE: usize = 256;
@@ -161,7 +148,9 @@ impl Session {
         let session = Session { shared };
         session.initialize(launch);
         if launch.resume.is_some() {
-            drop(session.usage());
+            session
+                .shared
+                .watch("asking what the resumed session cost so far", session.usage());
         }
         Ok(session)
     }
@@ -178,8 +167,12 @@ impl Session {
         let reply: Reply<InitializeResult> = self.request(
             request,
             Some(Box::new(move |payload, state| {
-                let Ok(result) = InitializeResult::read(payload.clone()) else {
-                    return Vec::new();
+                let result = match InitializeResult::read(payload.clone()) {
+                    Ok(result) => result,
+                    Err(error) => {
+                        ide_core::diag::report("claude: reading what the CLI offers", error);
+                        return Vec::new();
+                    }
                 };
                 state.capabilities.learn_initialize(&result);
                 if let Some(shared) = weak.upgrade() {
@@ -205,10 +198,15 @@ impl Session {
         );
         let weak = Arc::downgrade(&self.shared);
         reply.then(move |result| {
-            if let (Err(ControlError::Timeout), Some(shared)) = (result, weak.upgrade()) {
-                shared.core.emit(Event::Failed(SessionError::NotStarted(Cause::said(
-                    ControlError::Timeout.explain(),
-                ))));
+            match (result, weak.upgrade()) {
+                (Err(ControlError::Timeout), Some(shared)) => {
+                    shared.core.emit(Event::Failed(SessionError::NotStarted(Cause::said(
+                        ControlError::Timeout.explain(),
+                    ))));
+                }
+                // The session's own end tells of a CLI that ended.
+                (Ok(_) | Err(ControlError::Closed), _) => {}
+                (Err(why), _) => ide_core::diag::report("claude: asking what the CLI offers", why),
             }
         });
     }
@@ -297,7 +295,6 @@ impl Session {
         )
     }
 
-    /// Changes the reasoning effort of the running session.
     pub fn set_effort(&self, level: Effort) -> Reply<()> {
         let name = level.as_str().to_string();
         self.request(
@@ -316,7 +313,6 @@ impl Session {
         self.request(Request::BackgroundTasks(tool_use_id.map(str::to_string)), None)
     }
 
-    /// Where the session stands with Remote Control.
     pub fn remote_control(&self) -> RemoteControl {
         self.shared.lock_state().remote.clone()
     }
@@ -339,10 +335,10 @@ impl Session {
         self.request(
             Request::GetTaskOutput(task_id.to_string()),
             Some(Box::new(move |payload, state| {
-                match TaskOutput::read(payload.clone()) {
-                    Ok(output) => state.mapper.task_output(&task, &output),
-                    Err(_) => Vec::new(),
-                }
+                // The reply tells an answer that cannot be read.
+                TaskOutput::read(payload.clone())
+                    .map(|output| state.mapper.task_output(&task, &output))
+                    .unwrap_or_default()
             })),
         )
     }
@@ -360,6 +356,7 @@ impl Session {
         self.request(
             Request::GetUsage,
             Some(Box::new(move |payload, state| {
+                // The reply tells an answer that cannot be read.
                 if let Ok(report) = <UsageReport as Answer>::read(payload.clone()) {
                     state.mapper.baseline(&report, prompts);
                 }
@@ -374,7 +371,6 @@ impl Session {
         self.rewind(user_message_id, false)
     }
 
-    /// What [`Session::rewind_files`] would restore, without restoring it.
     pub fn preview_rewind(&self, user_message_id: &str) -> Reply<RewindResult> {
         self.rewind(user_message_id, true)
     }
@@ -433,6 +429,7 @@ impl Session {
 
 impl AgentSession for Session {
     ide_agent_core::core_calls!(shared.core);
+    ide_agent_core::shared_extras!();
 
     fn is_ready(&self) -> bool {
         !self.is_ended()
@@ -584,9 +581,11 @@ fn mapper_for(launch: &Launch) -> Mapper {
 
 /// Keeps a `get_context_usage` answer on the thread.
 fn context_after(count: ContextCount) -> After {
-    Box::new(move |payload, state| match ContextUsage::read(payload.clone()) {
-        Ok(usage) => state.mapper.context(&usage, count, SystemTime::now()),
-        Err(_) => Vec::new(),
+    // The reply tells an answer that cannot be read.
+    Box::new(move |payload, state| {
+        ContextUsage::read(payload.clone())
+            .map(|usage| state.mapper.context(&usage, count, SystemTime::now()))
+            .unwrap_or_default()
     })
 }
 
@@ -640,6 +639,15 @@ impl Shared {
         });
     }
 
+    /// Reports the failure of `what`, which `reply` answers and nobody waits for.
+    fn watch<T: Answer + 'static>(&self, what: &'static str, reply: Reply<T>) {
+        reply.then(move |result| {
+            if let Err(error) = result {
+                report(what, &SessionError::Own(ClaudeError::Control(error)));
+            }
+        });
+    }
+
     /// Asks after a turn how full the context window is, unless the CLI refused before or the session ends.
     fn ask_context(self: &Arc<Self>) {
         if self.lock_state().context_refused || self.core.is_ended() || self.core.is_stopping() {
@@ -649,9 +657,16 @@ impl Shared {
         let reply: Reply<ContextUsage> = self.request(Request::GetContextUsage { count }, Some(context_after(count)));
         let weak = Arc::downgrade(self);
         reply.then(move |result| {
-            if let (Err(ControlError::Refused(_)), Some(shared)) = (result, weak.upgrade()) {
+            let (Err(error), Some(shared)) = (result, weak.upgrade()) else {
+                return;
+            };
+            if matches!(error, ControlError::Refused(_)) {
                 shared.lock_state().context_refused = true;
             }
+            report(
+                "asking how full the context window is",
+                &SessionError::Own(ClaudeError::Control(error)),
+            );
         });
     }
 
@@ -679,8 +694,8 @@ impl Shared {
                     state.remote_url = Some(url.clone());
                     RemoteControl::Connected(url)
                 }
-                Ok(_) => RemoteControl::Failed("no session page".into()),
-                Err(error) => RemoteControl::Failed(error.to_string()),
+                Ok(_) => RemoteControl::Failed(ControlError::Unexpected("no session page".into()).explain()),
+                Err(error) => RemoteControl::Failed(error.explain()),
             };
             if let Some(shared) = weak.upgrade() {
                 shared.emit_later(Event::RemoteControl);
@@ -698,7 +713,7 @@ impl Shared {
                 if state.remote_asked != asked || state.remote == RemoteControl::Unavailable {
                     return;
                 }
-                state.remote = RemoteControl::Failed(error.to_string());
+                state.remote = RemoteControl::Failed(error.explain());
             }
             shared.core.emit(Event::RemoteControl);
         });
@@ -731,6 +746,13 @@ impl Shared {
 
     fn write(&self, frame: &Value) -> Result<(), SessionError> {
         self.write_line(frame.to_string())
+    }
+
+    /// Writes `frame`, which nobody waits for, to do `what`.
+    fn tell(&self, what: &str, frame: &Value) {
+        if let Err(error) = self.write(frame) {
+            report(what, &error);
+        }
     }
 
     fn close_writer(&self) {
@@ -769,7 +791,7 @@ impl Shared {
     fn expire(&self, id: &str) {
         let pending = self.lock_pending().remove(id);
         if let Some(pending) = pending {
-            let _ = self.write(&control::cancel_frame(id));
+            self.tell("withdrawing a request without an answer", &control::cancel_frame(id));
             pending.reply.answer(Err(ControlError::Timeout));
         }
     }
@@ -875,23 +897,23 @@ impl Shared {
                     Some(answer) => control::success_frame(request_id, answer),
                     None => control::error_frame(request_id, &format!("unknown hook: {callback_id}")),
                 };
-                let _ = self.write(&frame);
+                self.tell("answering a hook", &frame);
             }
             Incoming::UnreadableAsk { error, tool_use_id } => {
                 ide_core::diag::report("claude: a permission request that does not fit its type", &error);
-                let _ = self.write(&control::success_frame(
-                    request_id,
-                    control::unreadable_ask_payload(&tool_use_id),
-                ));
+                self.tell(
+                    "declining a permission request that cannot be read",
+                    &control::success_frame(request_id, control::unreadable_ask_payload(&tool_use_id)),
+                );
                 self.core
                     .apply(vec![Mapper::unreadable_permission(&error, SystemTime::now())]);
             }
             // Requests the app does not serve, such as dialogs, are refused rather than allowed.
             Incoming::Other { subtype } => {
-                let _ = self.write(&control::error_frame(
-                    request_id,
-                    &format!("unsupported control request: {subtype}"),
-                ));
+                self.tell(
+                    "refusing a request the app does not serve",
+                    &control::error_frame(request_id, &format!("unsupported control request: {subtype}")),
+                );
             }
         }
     }

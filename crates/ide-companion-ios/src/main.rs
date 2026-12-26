@@ -7,7 +7,7 @@
 //!
 //! 1. the models and the helpers without the app, such as `feed`, `clock`, `outbox`, `appearance` and `ui_helpers`
 //! 2. `context`: what the running app keeps, which every layer above reaches
-//! 3. `direct`, `prompts`, `account_check`, then `link` and `remote`: the ways to the Macs and servers
+//! 3. `direct`, `prompts`, `account_check`, then `link`, `remote_model` and `remote`: the ways to the Macs and servers
 //! 4. `presence`, `notify`, `voice`, `deliver`, `mac_reach`, `subscriptions`: what runs beside the screens
 //! 5. `screen`, `list`, `code`, then one module per screen; `workspaces` opens all others
 //! 6. `app`: the delegates, which wire the layers to UIKit
@@ -27,6 +27,11 @@ mod app;
 mod appearance;
 #[cfg_attr(
     all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the app that uses it builds for iOS only")
+)]
+mod arrivals;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the screen that uses it builds for iOS only")
 )]
 mod ask_model;
@@ -34,8 +39,18 @@ mod ask_model;
 mod auth;
 #[cfg(target_os = "ios")]
 mod changes;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screen that uses it builds for iOS only")
+)]
+mod changes_model;
 #[cfg(target_os = "ios")]
 mod ci;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screen that uses it builds for iOS only")
+)]
+mod ci_model;
 #[cfg_attr(
     all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the app that uses it builds for iOS only")
@@ -43,8 +58,23 @@ mod ci;
 mod clock;
 #[cfg(target_os = "ios")]
 mod code;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screen that uses it builds for iOS only")
+)]
+mod code_model;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the ways to the Macs that use it build for iOS only")
+)]
+mod commands;
 #[cfg(target_os = "ios")]
 mod compose;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screen that uses it builds for iOS only")
+)]
+mod compose_model;
 #[cfg_attr(
     all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the voice that uses it builds for iOS only")
@@ -64,6 +94,11 @@ mod context;
 mod cost;
 #[cfg(target_os = "ios")]
 mod create;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screen that uses it builds for iOS only")
+)]
+mod create_model;
 #[cfg(target_os = "ios")]
 mod deliver;
 #[cfg_attr(
@@ -91,12 +126,27 @@ mod direct;
     expect(dead_code, reason = "the screens that use it build for iOS only")
 )]
 mod feed;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screens that use it build for iOS only")
+)]
+mod fetched;
 #[cfg(target_os = "ios")]
 mod files;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screen that uses it builds for iOS only")
+)]
+mod files_model;
 #[cfg(target_os = "ios")]
 mod fresh_thread;
 #[cfg(target_os = "ios")]
 mod git;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screen that uses it builds for iOS only")
+)]
+mod git_model;
 #[cfg_attr(
     all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the app that uses it builds for iOS only")
@@ -154,6 +204,11 @@ mod overview;
     all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the screens that use it build for iOS only")
 )]
+mod overview_model;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screens that use it build for iOS only")
+)]
 mod pending;
 #[cfg(target_os = "ios")]
 mod presence;
@@ -167,7 +222,10 @@ mod prompts;
 mod protected;
 #[cfg(target_os = "ios")]
 mod push_wait;
-#[cfg(target_os = "ios")]
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the app that uses it builds for iOS only")
+)]
 mod reach;
 #[cfg_attr(
     all(not(target_os = "ios"), not(test)),
@@ -176,6 +234,11 @@ mod reach;
 mod records;
 #[cfg(target_os = "ios")]
 mod remote;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the ways to the Macs that use it build for iOS only")
+)]
+mod remote_model;
 #[cfg(target_os = "ios")]
 mod screen;
 #[cfg_attr(
@@ -190,6 +253,11 @@ mod sent_images;
 mod server_cache;
 #[cfg(target_os = "ios")]
 mod sessions;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screen that uses it builds for iOS only")
+)]
+mod sessions_model;
 #[cfg(target_os = "ios")]
 mod settings;
 #[cfg(target_os = "ios")]
@@ -245,6 +313,11 @@ mod words;
 mod worker;
 #[cfg(target_os = "ios")]
 mod workspaces;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screen that uses it builds for iOS only")
+)]
+mod workspaces_model;
 #[cfg(target_os = "ios")]
 mod write_sheet;
 

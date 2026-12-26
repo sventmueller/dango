@@ -13,7 +13,7 @@ use objc2::{MainThreadOnly, sel};
 use objc2_app_kit::{NSApplication, NSMenuItemValidation};
 use objc2_foundation::NSRange;
 
-use super::helpers::{self, open_file, text_of, type_at};
+use super::helpers::{self, editor_in, editors, open_file, text_of, type_at};
 use super::{check, finish, give_up};
 use crate::editor::EditorTextView;
 
@@ -184,8 +184,7 @@ fn choose(choice: AutoSave) {
 fn holds(text: &'static str) -> impl Fn() -> bool {
     move || {
         let saved = std::fs::read_to_string(root().join("saved.txt")).is_ok_and(|disk| disk == text);
-        let view = helpers::window_of(&root())
-            .and_then(|controller| crate::editor::editor_for(&controller, &root().join("saved.txt")));
+        let view = helpers::window_of(&root()).and_then(|controller| editor_in(&controller, &root().join("saved.txt")));
         saved && view.is_some_and(|view| !view.document().is_dirty())
     }
 }
@@ -226,7 +225,7 @@ fn saves_as_the_keyboard_leaves() {
             format!("unsaved while it has the keyboard {stays}, saved later {saved}"),
         );
         choose(AutoSave::Off);
-        ide_ui_editor::probe::save_all();
+        ide_ui_editor::probe::save_all(&editors());
         finish(SCENARIO);
     });
 }

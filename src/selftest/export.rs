@@ -13,7 +13,7 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::{NSModalResponseOK, NSSavePanel};
 use splat_i18n::t;
 
-use super::helpers::{self, answer_alert, wait_until, wait_within, when_alert_shows};
+use super::helpers::{self, answer_alert, exports, wait_until, wait_within, when_alert_shows};
 use super::{check, finish};
 
 const SCENARIO: &str = "export";
@@ -107,12 +107,23 @@ fn in_turn(root: PathBuf, out: PathBuf, outcomes: Outcomes, mut kinds: Vec<(Kind
     if kinds.is_empty() {
         return;
     }
+    let Some(mtm) = MainThreadMarker::new() else {
+        return helpers::gone();
+    };
     let (kind, name) = kinds.remove(0);
     let path = out.join(name);
-    ide_ui_export::start(source(&root, "formeln", TEXT), kind, path, None, move |outcome| {
-        outcomes.lock_ignoring_poison().push((kind, outcome));
-        in_turn(root, out, outcomes, kinds);
-    });
+    ide_ui_export::start(
+        &exports(),
+        mtm,
+        source(&root, "formeln", TEXT),
+        kind,
+        path,
+        None,
+        move |outcome| {
+            outcomes.lock_ignoring_poison().push((kind, outcome));
+            in_turn(root, out, outcomes, kinds);
+        },
+    );
 }
 
 /// The `<img>` tags of `page` as the start of their `src` and their `alt`.
@@ -209,17 +220,22 @@ fn exported(root: &Path, out: &Path, outcomes: &Outcomes) {
 
 /// An export cancelled while its formula is still being drawn hears so and writes nothing.
 fn cancelled(root: PathBuf, out: PathBuf) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return helpers::gone();
+    };
     let path = out.join("abgebrochen.html");
     let outcome: Arc<Mutex<Option<Outcome>>> = Arc::default();
     let seen = Arc::clone(&outcome);
     let number = ide_ui_export::start(
+        &exports(),
+        mtm,
         source(&root, "abgebrochen", "$$\\int_0^1 z^3\\,dz$$\n"),
         Kind::Html,
         path.clone(),
         None,
         move |ended| *seen.lock_ignoring_poison() = Some(ended),
     );
-    ide_ui_export::cancel(number);
+    ide_ui_export::cancel(&exports(), number);
     let ending = Arc::clone(&outcome);
     let ended = move || ending.lock_ignoring_poison().is_some();
     wait_until(ended, move |_| {
@@ -245,7 +261,13 @@ fn save_panel(root: PathBuf) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let offered = Arc::new(Mutex::new(String::new()));
     answer_save_panel(Arc::clone(&offered));
-    ide_ui_export::ask(mtm, None, source(&root, "gespeichert", "# Gespeichert\n"), Kind::Html);
+    ide_ui_export::ask(
+        &exports(),
+        mtm,
+        None,
+        source(&root, "gespeichert", "# Gespeichert\n"),
+        Kind::Html,
+    );
     let target = root.join("gespeichert.html");
     let expected = target.to_string_lossy().into_owned();
     let written = target.clone();

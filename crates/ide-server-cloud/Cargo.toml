@@ -1,7 +1,7 @@
 [package]
 name = "ide-server-cloud"
 version.workspace = true
-description = "The parts of Dango's server's iPhone bridge over CloudKit that need no hub: what it needs of iCloud, the commands it runs once and how it answers them, and the threads as the iPhone reads them"
+description = "The iPhone's side of Dango's server: its state as the iPhone sees it, the commands and what carries them out, and the ways they travel, iCloud and a paired connection"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -10,16 +10,29 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# A server of the iPhone's side alone and other hooks for the tests of the server.
+testing = ["ide-server-agents/testing", "ide-server-tabs/testing", "ide-server-terminals/testing"]
+
 [dependencies]
 base64.workspace = true
-ide-agent-host = { workspace = true, features = ["companion"] }
+ide-agent-host = { workspace = true, features = ["checkpoints", "companion", "files"] }
+ide-ci.workspace = true
 ide-cloud = { path = "../ide-cloud" }
 ide-companion.workspace = true
 ide-core.workspace = true
+ide-git = { workspace = true, features = ["checkpoints"] }
+ide-process.workspace = true
+ide-product.workspace = true
+ide-project.workspace = true
 ide-server-agents.workspace = true
 ide-server-common.workspace = true
+ide-server-factory.workspace = true
+ide-server-tabs.workspace = true
+ide-server-terminals.workspace = true
 ide-session.workspace = true
 ide-thread.workspace = true
+ide-wire.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 splat-i18n.workspace = true
@@ -27,3 +40,6 @@ ide-workspace-hack.workspace = true
 
 [dev-dependencies]
 ide-core = { workspace = true, features = ["testing"] }
+ide-server-agents = { workspace = true, features = ["testing"] }
+ide-server-tabs = { workspace = true, features = ["testing"] }
+ide-server-terminals = { workspace = true, features = ["testing"] }

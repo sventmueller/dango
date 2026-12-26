@@ -63,13 +63,11 @@ pub fn user_server(stored: &StoredMcpServer, secrets: &Value) -> McpServerSpec {
     }
 }
 
-/// Whether the user switched off the project server `name` of `project`.
 pub fn switched_off(off: &[String], project: &Path, name: &str) -> bool {
     let entry = format!("{}\n{name}", project.display());
     off.contains(&entry)
 }
 
-/// `off` with the project server `name` of `project` switched on or off.
 pub fn switch(off: &mut Vec<String>, project: &Path, name: &str, on: bool) {
     let entry = format!("{}\n{name}", project.display());
     off.retain(|o| *o != entry);

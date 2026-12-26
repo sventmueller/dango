@@ -7,7 +7,7 @@ mod text;
 use std::cell::{Cell, OnceCell, RefCell};
 
 use dispatch2::{DispatchQoS, DispatchQueue, GlobalQueueIdentifier};
-use ide_companion::{Action, Detail, DiffLine, Want};
+use ide_companion::{Action, Detail, Want};
 use objc2::rc::Retained;
 use objc2::runtime::NSObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -20,6 +20,8 @@ use objc2_ui_kit::{
 use splat_i18n::t;
 
 use crate::appearance::{guarded, ns};
+use crate::code_model::{Body, Place, Setting, offset, place, shown};
+use crate::fetched::{Readings, Unsaved};
 use crate::on_view::OnView;
 use crate::screen;
 use crate::view_kit::{Text, activate};
@@ -33,22 +35,6 @@ pub(crate) struct Tool {
     pub(crate) done: Option<String>,
 }
 
-/// What the screen shows of a detail.
-#[derive(Clone, PartialEq)]
-enum Body {
-    Lines(Vec<String>),
-    Diff(Vec<DiffLine>),
-    Markdown(String),
-}
-
-/// A detail ready to be shown: its body, a note on what was left out, and whether it shows the end first.
-struct Shown {
-    body: Body,
-    note: Option<&'static str>,
-    /// It is the end of a longer text: the note goes above it and the screen opens on its last line.
-    tail: bool,
-}
-
 pub(crate) struct Ivars {
     want: Want,
     demo: bool,
@@ -56,12 +42,10 @@ pub(crate) struct Ivars {
     scroll: OnceCell<Retained<UIScrollView>>,
     content: RefCell<Option<Retained<UIView>>>,
     loaded: Cell<bool>,
-    /// Counts the fetches, so an older one answering late does not replace a newer text.
-    fetch: Cell<u64>,
-    /// What the content shows or is being set to show, so a fetch that brings the same keeps it.
-    last: RefCell<Option<(Body, Option<&'static str>, bool)>>,
-    /// Counts the texts set off the main thread, so only the newest is shown.
-    builds: Cell<u64>,
+    readings: RefCell<Readings>,
+    setting: RefCell<Setting>,
+    /// What the Mac did not save of the user's changes to the file.
+    unsaved: RefCell<Unsaved>,
     /// The monospaced text while it is the content, reused for the next text.
     mono: RefCell<Option<text::Mono>>,
     on_view: RefCell<OnView>,
@@ -120,9 +104,9 @@ impl CodeController {
             scroll: OnceCell::new(),
             content: RefCell::new(None),
             loaded: Cell::new(false),
-            fetch: Cell::new(0),
-            last: RefCell::new(None),
-            builds: Cell::new(0),
+            readings: RefCell::default(),
+            setting: RefCell::default(),
+            unsaved: RefCell::default(),
             mono: RefCell::new(None),
             on_view: RefCell::default(),
             when_on_view: OnceCell::new(),
@@ -178,8 +162,7 @@ impl CodeController {
         if cover {
             screen::loading(self);
         }
-        let fetch = self.ivars().fetch.get() + 1;
-        self.ivars().fetch.set(fetch);
+        let reading = self.ivars().readings.borrow_mut().start();
         let demo = self.ivars().demo;
         screen::load(
             self,
@@ -190,7 +173,7 @@ impl CodeController {
                 if let Some(scroll) = this.ivars().scroll.get() {
                     screen::refreshed(scroll);
                 }
-                if this.ivars().fetch.get() != fetch {
+                if !this.ivars().readings.borrow().newest(reading) {
                     return;
                 }
                 this.ivars().loaded.set(true);
@@ -199,7 +182,7 @@ impl CodeController {
                     Err(why) => {
                         this.set_content(None);
                         let weak = objc2::rc::Weak::from(this);
-                        screen::failed(this, &why, move || {
+                        screen::failed(this, why.reason(), move || {
                             if let Some(this) = weak.load() {
                                 this.load(true);
                             }
@@ -231,20 +214,16 @@ impl CodeController {
         if let Some(root) = self.navigationController().and_then(|navigation| navigation.view()) {
             root.layoutIfNeeded();
         }
-        let Shown { body, note, tail } = shown;
-        let key = (body, note, tail);
         let ivars = self.ivars();
-        if ivars.content.borrow().is_some() && ivars.last.borrow().as_ref() == Some(&key) {
+        let there = ivars.content.borrow().is_some();
+        let Some(build) = ivars.setting.borrow_mut().start(&shown, there) else {
             return;
+        };
+        if let Body::Markdown(markdown) = &shown.body {
+            return self.show_markdown(self.mtm(), scroll, markdown, shown.note);
         }
-        let build = ivars.builds.get() + 1;
-        ivars.builds.set(build);
-        ivars.last.replace(Some(key.clone()));
-        let (body, note, tail) = key;
-        if let Body::Markdown(markdown) = &body {
-            return self.show_markdown(self.mtm(), scroll, markdown, note);
-        }
-        let job = text::Job::new(body, note, tail);
+        let tail = shown.tail;
+        let job = text::Job::new(shown);
         let done = crate::view_kit::later(self, move |this: &Self, built: text::Built| {
             this.apply(build, &built, tail)
         });
@@ -256,13 +235,13 @@ impl CodeController {
     /// its last line.
     fn apply(&self, build: u64, built: &text::Built, tail: bool) {
         let ivars = self.ivars();
-        let Some(scroll) = ivars.scroll.get().filter(|_| ivars.builds.get() == build) else {
+        let Some(scroll) = ivars.scroll.get().filter(|_| ivars.setting.borrow().wanted(build)) else {
             return;
         };
         let mtm = self.mtm();
         let width = scroll.bounds().size.width;
         let width = if width > 0.0 { width } else { 390.0 };
-        let before = ivars.content.borrow().is_some().then(|| place(scroll));
+        let before = ivars.content.borrow().is_some().then(|| reader(scroll));
         if ivars.mono.borrow().is_none() {
             let mono = text::Mono::new(mtm);
             scroll.addSubview(&mono.holder);
@@ -276,19 +255,8 @@ impl CodeController {
         scroll.layoutIfNeeded();
         let inset = scroll.adjustedContentInset();
         let end = (size.height - scroll.bounds().size.height + inset.bottom).max(-inset.top);
-        let offset = match before {
-            Some(Place { offset, at_end }) if !(tail && at_end) => CGPoint {
-                x: offset.x,
-                y: offset.y.min(end),
-            },
-            Some(Place { offset, .. }) => CGPoint { x: offset.x, y: end },
-            None if tail => CGPoint { x: -inset.left, y: end },
-            None => CGPoint {
-                x: -inset.left,
-                y: -inset.top,
-            },
-        };
-        scroll.setContentOffset_animated(offset, false);
+        let (x, y) = offset(before, tail, (-inset.left, -inset.top), end);
+        scroll.setContentOffset_animated(CGPoint { x, y }, false);
         self.look(|on_view| on_view.text(true));
     }
 
@@ -328,8 +296,7 @@ impl CodeController {
     fn set_content(&self, view: Option<Retained<UIView>>) {
         let ivars = self.ivars();
         if view.is_none() {
-            ivars.last.replace(None);
-            ivars.builds.set(ivars.builds.get() + 1);
+            ivars.setting.borrow_mut().taken_away();
             self.look(|on_view| on_view.text(false));
         }
         ivars.mono.replace(None);
@@ -385,83 +352,9 @@ impl CodeController {
     }
 }
 
-/// What of `detail` the screen shows, or why it shows nothing.
-fn shown(detail: Detail) -> Result<Shown, String> {
-    match detail {
-        Detail::Diff(diff) => {
-            if let Some(reason) = diff.reason {
-                return Err(reason);
-            }
-            if diff.lines.is_empty() {
-                return Err(t("Keine Änderungen in dieser Datei.").to_owned());
-            }
-            Ok(Shown {
-                note: diff.truncated.then(|| t("Der Diff ist gekürzt.")),
-                tail: false,
-                body: Body::Diff(diff.lines),
-            })
-        }
-        Detail::Text(tail) => {
-            if let Some(reason) = tail.reason {
-                return Err(reason);
-            }
-            if tail.lines.is_empty() {
-                return Err(t("Noch keine Ausgabe.").to_owned());
-            }
-            Ok(Shown {
-                note: tail.truncated.then(|| t("Frühere Zeilen sind ausgelassen.")),
-                tail: true,
-                body: Body::Lines(tail.lines),
-            })
-        }
-        Detail::File(file) => {
-            if let Some(reason) = file.reason {
-                return Err(reason);
-            }
-            if file.text.is_empty() {
-                return Err(t("Die Datei ist leer.").to_owned());
-            }
-            let note = file.truncated.then(|| t("Der Rest der Datei ist ausgelassen."));
-            let markdown = file.path.to_ascii_lowercase().ends_with(".md");
-            Ok(Shown {
-                note,
-                tail: false,
-                body: if markdown {
-                    Body::Markdown(file.text)
-                } else {
-                    Body::Lines(file.text.lines().map(str::to_owned).collect())
-                },
-            })
-        }
-        Detail::Changes(_)
-        | Detail::Git(_)
-        | Detail::Ci(_)
-        | Detail::Folder(_)
-        | Detail::Folders(_)
-        | Detail::Busy(_)
-        | Detail::Order(_)
-        | Detail::Picture(_)
-        | Detail::Preview(_) => Err(t("Nichts zu zeigen.").to_owned()),
-    }
+/// Where the reader of `scroll` stands now.
+fn reader(scroll: &UIScrollView) -> Place {
+    let at = scroll.contentOffset();
+    let seen_to = at.y + scroll.bounds().size.height - scroll.adjustedContentInset().bottom;
+    place((at.x, at.y), seen_to, scroll.contentSize().height)
 }
-
-/// Where the reader stands in the text: the scroll offset, and whether the end of the text is in view.
-#[derive(Clone, Copy)]
-struct Place {
-    offset: CGPoint,
-    at_end: bool,
-}
-
-/// Where `scroll` stands now; a reload keeps it, so a terminal's new lines carry the reader along only from the end.
-fn place(scroll: &UIScrollView) -> Place {
-    let offset = scroll.contentOffset();
-    let inset = scroll.adjustedContentInset();
-    let shown_to = offset.y + scroll.bounds().size.height - inset.bottom;
-    Place {
-        offset,
-        at_end: shown_to >= scroll.contentSize().height - END_SLACK,
-    }
-}
-
-/// How close to the end, in points, still counts as at the end.
-const END_SLACK: f64 = 24.0;

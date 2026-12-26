@@ -2,7 +2,10 @@
 //! markdown set. A new file can be added to a folder of a trusted local workspace (E258); the code screen changes one
 //! (E263).
 
-use ide_companion::{Action, Detail, Entry, Listing, Want, Workspace};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use ide_companion::{Detail, Entry, Listing, Workspace};
 use objc2::rc::Retained;
 use objc2::{ClassType, MainThreadMarker, MainThreadOnly};
 use objc2_ui_kit::{UIColor, UIListContentConfiguration, UIViewController};
@@ -10,18 +13,16 @@ use splat_i18n::t;
 
 use crate::appearance::{ns, symbol};
 use crate::code::CodeController;
+use crate::files_model::{self, Folder, Opens, Refused};
 use crate::list::{ListController, Row, Screen, Section};
 use crate::preview::PreviewController;
-use crate::screen::{self, size, split_path};
+use crate::screen::{self, size};
 
 #[derive(Clone)]
-struct Folder {
-    workspace: String,
-    /// The folder's path in the project, `""` for the project's folder.
-    path: String,
+struct Files {
+    folder: Folder,
     demo: bool,
-    /// New files may be created: the Mac trusts the folder and it is no remote workspace's copy.
-    writable: bool,
+    refused: Rc<RefCell<Refused>>,
 }
 
 /// The top folder of `workspace`; `then` opens a path below it, folder by folder, once each is read.
@@ -31,26 +32,18 @@ pub(crate) fn controller(
     demo: bool,
     then: Option<&str>,
 ) -> Retained<ListController> {
-    let folder = Folder {
-        workspace: workspace.id.clone(),
-        path: String::new(),
-        demo,
-        writable: workspace.trusted && workspace.remote.is_none(),
-    };
-    open_folder(mtm, folder, then)
+    open_folder(mtm, Folder::top(workspace), demo, then)
 }
 
-fn open_folder(mtm: MainThreadMarker, folder: Folder, then: Option<&str>) -> Retained<ListController> {
-    let path = folder.path.clone();
-    let title = if path.is_empty() {
-        t("Dateien")
-    } else {
-        split_path(&path).0
+fn open_folder(mtm: MainThreadMarker, folder: Folder, demo: bool, then: Option<&str>) -> Retained<ListController> {
+    let files = Files {
+        folder,
+        demo,
+        refused: Rc::default(),
     };
-    let writable = folder.writable;
-    let list = ListController::new(mtm, title, folder.clone());
-    if writable {
-        let add = list.hold(move |list| folder.ask_name(list));
+    let list = ListController::new(mtm, files.folder.title(), files.clone());
+    if files.folder.writable() {
+        let add = list.hold(move |list| files.ask_name(list));
         list.navigationItem().setRightBarButtonItem(Some(&screen::bar_item(
             mtm,
             t("Neue Datei"),
@@ -65,35 +58,21 @@ fn open_folder(mtm: MainThreadMarker, folder: Folder, then: Option<&str>) -> Ret
     list
 }
 
-impl Screen for Folder {
+impl Screen for Files {
     fn load(&self, list: &ListController) {
         let me = self.clone();
-        let want = Want::Folder {
-            workspace: self.workspace.clone(),
-            path: self.path.clone(),
-        };
-        screen::load(
-            list,
-            list.mtm(),
-            want,
-            self.demo,
-            move |list: &ListController, found| match found {
-                Ok(Detail::Folder(listing)) => me.show(list, &listing),
-                Ok(_) => list.fail(t("Die Antwort des Macs ließ sich nicht lesen.")),
-                Err(why) => list.fail(&why),
-            },
-        );
+        list.fetch(self.folder.want(), self.demo, move |list, found| match found {
+            Ok(Detail::Folder(listing)) => me.show(list, &listing),
+            other => list.fail(other),
+        });
     }
 }
 
-impl Folder {
+impl Files {
     fn show(&self, list: &ListController, listing: &Listing) {
         let mtm = list.mtm();
-        if let Some(reason) = &listing.reason {
-            return list.nothing("folder", reason, None);
-        }
-        if listing.entries.is_empty() {
-            return list.nothing("folder", t("Leerer Ordner"), None);
+        if let Some(why) = files_model::nothing(listing) {
+            return list.nothing("folder", why, None);
         }
         let rows = listing.entries.iter().map(|entry| self.row(mtm, entry)).collect();
         list.show(vec![Section {
@@ -101,10 +80,7 @@ impl Folder {
             ..Section::default()
         }]);
         let Some(then) = list.take_then() else { return };
-        let (first, rest) = then
-            .split_once('/')
-            .map_or((then.as_str(), None), |(f, r)| (f, Some(r)));
-        if let Some(entry) = listing.entries.iter().find(|e| e.name == first) {
+        if let Some((entry, rest)) = files_model::step(listing, &then) {
             list.push(&self.open(mtm, entry, rest), false);
         }
     }
@@ -115,12 +91,11 @@ impl Folder {
         if entry.folder {
             symbol(&content, "folder.fill", &UIColor::tintColor());
         } else {
-            let name = if is_markdown(&entry.name) {
-                "doc.richtext"
-            } else {
-                "doc.text"
-            };
-            symbol(&content, name, &UIColor::secondaryLabelColor());
+            symbol(
+                &content,
+                files_model::symbol(&entry.name),
+                &UIColor::secondaryLabelColor(),
+            );
             if let Some(bytes) = entry.size {
                 content.setSecondaryText(Some(&ns(&size(bytes))));
             }
@@ -132,31 +107,13 @@ impl Folder {
 
     /// The screen of `entry`, a folder's opening `then` below it.
     fn open(&self, mtm: MainThreadMarker, entry: &Entry, then: Option<&str>) -> Retained<UIViewController> {
-        let path = if self.path.is_empty() {
-            entry.name.clone()
-        } else {
-            format!("{}/{}", self.path, entry.name)
-        };
-        if entry.folder {
-            let folder = Folder { path, ..self.clone() };
-            return open_folder(mtm, folder, then).into_super().into_super();
+        match self.folder.opens(entry) {
+            Opens::Folder(folder) => open_folder(mtm, folder, self.demo, then).into_super().into_super(),
+            Opens::Preview(want) => PreviewController::new(mtm, &entry.name, want, self.demo).into_super(),
+            Opens::Text(want) => CodeController::new(mtm, &entry.name, want, self.demo, Vec::new()).into_super(),
         }
-        if ide_companion::previewable(&entry.name) {
-            let want = Want::Preview {
-                workspace: self.workspace.clone(),
-                path,
-            };
-            return PreviewController::new(mtm, &entry.name, want, self.demo).into_super();
-        }
-        let want = Want::File {
-            workspace: self.workspace.clone(),
-            path,
-        };
-        CodeController::new(mtm, &entry.name, want, self.demo, Vec::new()).into_super()
     }
-}
 
-impl Folder {
     /// Asks for the new file's name, then for what it holds.
     fn ask_name(&self, list: &ListController) {
         let me = self.clone();
@@ -168,50 +125,39 @@ impl Folder {
             t("Dateiname"),
             t("Weiter"),
             move |name| {
-                let name = name.trim().to_owned();
                 let Some(list) = weak.load() else { return };
-                if name.is_empty() || name.contains('/') {
+                let Some(name) = files_model::new_name(&name) else {
                     return screen::alert(
                         list.as_super().as_super(),
                         t("Datei nicht angelegt"),
                         t("Der Name darf nicht leer sein und keinen Schrägstrich enthalten."),
                     );
-                }
-                me.ask_text(&list, name);
+                };
+                me.ask_text(&list, name.to_owned());
             },
         );
     }
 
     /// Asks for what new file `name` holds, then has the Mac create it and lists the folder again.
     fn ask_text(&self, list: &ListController, name: String) {
-        let path = if self.path.is_empty() {
-            name.clone()
-        } else {
-            format!("{}/{name}", self.path)
-        };
-        let workspace = self.workspace.clone();
-        let demo = self.demo;
+        let me = self.clone();
         let weak = objc2::rc::Weak::from(list);
+        let writing = self.refused.borrow().writing(&name);
+        let title = name.clone();
         crate::write_sheet::present_code(
             list.as_super().as_super(),
-            (&name, t("Was soll in der Datei stehen?"), t("Anlegen")),
-            "",
-            move |mut text| {
+            (&title, t("Was soll in der Datei stehen?"), t("Anlegen")),
+            writing,
+            move |text| {
                 let Some(list) = weak.load() else { return };
-                if !text.ends_with('\n') {
-                    text.push('\n');
-                }
-                let action = Action::CreateFile { workspace, path, text };
-                screen::perform(&*list, action, demo, |list: &ListController, ok| {
-                    if ok {
+                let action = me.folder.create(&name, &text);
+                screen::perform(&*list, action, me.demo, move |list: &ListController, created| {
+                    me.refused.borrow_mut().answered(name, text, created);
+                    if created {
                         list.reload(false);
                     }
                 });
             },
         );
     }
-}
-
-fn is_markdown(name: &str) -> bool {
-    name.to_ascii_lowercase().ends_with(".md")
 }

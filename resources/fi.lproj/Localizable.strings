@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, testit suorittivat {} riveistä";
 "{} misst keine Abdeckung." = "{} ei mittaa kattavuutta.";
 "{} schrieb keinen Abdeckungsbericht." = "{} ei kirjoittanut kattavuusraporttia.";
+"„{}“ ließ sich nicht lesen: {}" = "Kohdetta ”{}” ei voitu lukea: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "Kattavuusraporttia (tekijä {}) ei voitu lukea: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "Tuloste ei sisällä testiluetteloa.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} ei kirjoittanut kattavuusraporttia; se tarvitsee ohjelman {}.";
 "ACP-Register" = "ACP-rekisteri";
 "Adapter installieren …" = "Asenna sovitin…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (levy ↔ editori)";
 "{} Dateien haben ungesicherte Änderungen." = "{} tiedostossa on tallentamattomia muutoksia.";
 "{} Dokumente wiederhergestellt" = "{} dokumenttia palautettu";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "Palautuskopiota ei voitu lukea";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "{} palautuskopiota ei voitu lukea";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "Niiden tallentamattomat muutokset puuttuvat avatuista dokumenteista. Tiedostot säilytetään.";
 "Änderungen an „{}“ sichern?" = "Haluatko tallentaa tiedostoon ”{}” tehdyt muutokset?";
 "Überschreiben" = "Korvaa";
 "„{}“ lässt sich nicht öffnen." = "Kohdetta ”{}” ei voi avata.";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "Etsitään…";
 "Keine Treffer" = "Ei tuloksia";
 "1 Treffer in 1 Datei" = "1 tulos 1 tiedostossa";
+"1 Eintrag war nicht lesbar" = "1 kohdetta ei voitu lukea";
+"{} Einträge waren nicht lesbar" = "{} kohdetta ei voitu lukea";
 "{} Treffer in 1 Datei" = "{} tulosta 1 tiedostossa";
 "{} Treffer in {} Dateien" = "{} tulosta {} tiedostossa";
 "Mehr als {} Treffer — Suche eingrenzen" = "Yli {} tulosta – rajaa hakua";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issuet";
 "Job neu starten" = "Aja työ uudelleen";
 "Job starten" = "Käynnistä työ";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "Tämän version työnkulkuja ei voitu lukea: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "Mitään tämän tilan työnkulkua ei voi käynnistää käsin (workflow_dispatch).";
 "Keine offenen Issues." = "Ei avoimia issueita.";
 "Keine offenen Merge Requests." = "Ei avoimia merge requesteja.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "Näytä tai kätke tarkastus";
 "Keine Debug-Sitzung" = "Ei virheenjäljitysistuntoa";
 "Keine Prozesse gefunden" = "Prosesseja ei löytynyt";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "Käynnissä olevia prosesseja ei voitu lukea: {}";
 "Keine überwachten Ausdrücke" = "Ei tarkkailtavia lausekkeita";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Lisää keskeytyskohta napsauttamalla rivinumeroa.";
 "Logmeldung" = "Lokiviesti";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "Odotetaan macOS:n käyttölupaa…";
 "Beenden, während Agenten noch arbeiten?" = "Lopetetaanko, vaikka agentit vielä työskentelevät?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "Lopettaminen pysäyttää niiden vuorot ja taustaprosessit.";
+"Trotzdem beenden?" = "Lopetetaanko silti?";
+"Trotzdem beenden" = "Lopeta silti";
+"Fenster trotzdem schließen?" = "Suljetaanko ikkuna silti?";
+"Trotzdem schließen" = "Sulje silti";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "Tallentamattomien muutosten tarkistus epäonnistui. Kaikki tallentamaton menetetään.";
 "Beenden" = "Lopeta";
 "Gespeicherte Regeln von Claude" = "Clauden tallennetut säännöt";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "Mitä olet sallinut Claudelle valinnalla ”Salli aina” projektissa. Tuhoavat Git-komennot kysyvät silti joka kerta.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "Projektissa ei ole vielä tiedostoa .dango/factory.toml; Tallenna luo sen.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git ohittaa tiedoston .dango/factory.toml, joten tiimi ei saa sitä.";
 "„{}“ ist in der Datei keine Tabelle." = "”{}” ei ole tiedostossa taulukko.";
-"Bereit zur Abnahme" = "Valmis vastaanotettavaksi";
 "Automatisch" = "Automaattinen";
 "Das Budget ist kein Betrag in Dollar." = "Budjetti ei ole dollarimäärä.";
 "Agent hinzufügen" = "Lisää agentti";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "Vahvista";
 "Ersten Auftrag anlegen …" = "Luo ensimmäinen työtilaus…";
 "Workflow-Datei: {}" = "Työnkulkutiedosto: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "Työnkulkutiedostoa ei voi lukea: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "Työtilauksella ei ole haaraa, jossa olisi commit lähtökohdaksi.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "Työtilauksen jäädytetty agentin määritys puuttuu.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "Askel ilmoitti tuloksen, joka ei kuulu sille.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "Tiedostoa ”{}” ei voitu kopioida luonnokseen. Poista tiedosto tai lisää se sen jälkeen uudelleen.";
+"Arbeitskopie auf keinem Branch" = "Työkopio ei ole missään haarassa";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "Työtilauksen {} lokia ei voi lukea riviltä {} alkaen.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "Työtilauksen {} lokia ei voitu lukea.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "vain luettavissa: uudempi versio on jatkanut";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git ei vastannut ajoissa.";
 "Im Terminal läuft inzwischen etwas anderes." = "Päätteessä on nyt käynnissä jotain muuta.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Mikään Mac-asiakas ei lähettänyt oman agentin asetuksia.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "Mikään Mac-asiakas ei lähettänyt agentille valittua tiliä.";
 "Koppeln" = "Muodosta pari";
 "Kopplungscode" = "Parikoodi";
 "Netzwerk" = "Verkko";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "Ei vielä merkintöjä.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Agentti ei ole vielä vahvistanut muutosta";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "Jono on täynnä; viestiä ei lähetetty";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Viestiä ei lähetetty, ja se on taas syöttökentässä.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "Yhteys palvelimeen on katkennut; appi palauttaa sen.";
 "Sitzung fehlt auf dem Server" = "Istunto puuttuu palvelimelta";
 "Der Server führt diese Sitzung nicht mehr." = "Palvelin ei enää suorita tätä istuntoa.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "Ristiriitojen ratkaisemisen jälkeen ei jäänyt mitään commitoitavaa. Toiminto on päättynyt.";
 "Die Datei ist neu und leer." = "Tiedosto on uusi ja tyhjä.";
 "Die gelöschte Datei war leer." = "Poistettu tiedosto oli tyhjä.";
+"Claude Code hat keinen Grund genannt." = "Claude Code ei ilmoittanut syytä.";
+"Nicht auf dem neuesten Stand: {}" = "Ei ajan tasalla: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "Tiedosto on muuttunut muokkauksesi jälkeen. Tallennus korvaa sen tekstilläsi.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "Parillisia palvelimia ei voi juuri nyt lukea: {}";
+"„{}“ nicht vergessen" = "Palvelinta ”{}” ei unohdettu";
+"Verbrauch nicht gelesen" = "Kulutusta ei luettu";
+"Bild nicht angehängt" = "Kuvaa ei liitetty";
+"{} Bilder nicht angehängt" = "{} kuvaa jäi liittämättä";
+"Eine Nachricht nimmt höchstens {} Bilder." = "Viestissä voi olla enintään {} kuvaa.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "iPhone ei voinut lukea tai tallentaa sitä. Liitä se uudelleen.";
+"Arbeitsbereiche nicht lesbar" = "Työtiloja ei voi lukea";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "Tietokone käyttää uudempaa versiota, jota tämä appi ei voi lukea. Päivitä appi tässä iPhonessa.";
+"Wartende Prompts nicht lesbar" = "Odottavia kehotteita ei voi lukea";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Tässä iPhonessa vielä lähetystä odottaneita kehotteita ei voitu enää lukea. Tarkista ketjusi ja lähetä ne tarvittaessa uudelleen.";
+"Kopplungen nicht lesbar" = "Pariliitoksia ei voi lukea";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Tallennetut pariliitokset olivat vahingoittuneet, eikä niitä voitu lukea. Täältä puuttuvan palvelimen kanssa on muodostettava pari uudelleen.";

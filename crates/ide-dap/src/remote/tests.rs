@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
-use ide_core::testing::{Scratch, eventually, scratch};
+use ide_core::testing::{Scratch, eventually, executable, scratch};
 use ide_process::Supervisor;
 use serde_json::json;
 
@@ -67,12 +67,6 @@ fn sh(dir: &Scratch) -> Arc<dyn There> {
     })
 }
 
-fn executable(path: &Path, text: &str) {
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
-    std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-}
-
 #[expect(unsafe_code, reason = "asks the kernel whether a process exists")]
 fn alive(pid: u32) -> bool {
     let pid = libc::pid_t::try_from(pid).unwrap();
@@ -122,7 +116,7 @@ fn an_adapter_on_its_standard_streams_ends_with_everything_it_started_when_its_i
     // The adapter starts a program of its own in the background, as an adapter launches the program it debugs.
     executable(
         &adapter,
-        &format!(
+        format!(
             "#!/bin/sh\nsleep 60 &\necho $! > '{}'\nwhile read -r line;do echo \"got $line\";done\nwait\n",
             pid.display()
         ),
@@ -154,7 +148,7 @@ fn an_adapter_that_ends_by_itself_ends_the_script_and_its_programs() {
     let adapter = dir.join("adapter");
     executable(
         &adapter,
-        &format!(
+        format!(
             "#!/bin/sh\nsleep 60 &\necho $! > '{}'\nsleep 0.3\nexit 3\n",
             pid.display()
         ),
@@ -179,7 +173,7 @@ fn an_adapter_that_listens_gets_a_private_socket_which_goes_with_the_connection(
     let adapter = dir.join("adapter");
     executable(
         &adapter,
-        &format!(
+        format!(
             "#!/bin/sh\necho $$ > '{}'\nexec /usr/bin/nc -lU \"$1\"\n",
             pid.display()
         ),
@@ -249,7 +243,7 @@ fn each_adapter_is_found_there_by_what_the_server_has() {
         }
         other => panic!("{other:?}"),
     }
-    executable(&tools.join("bin/dlv"), "#!/bin/sh\n");
+    executable(tools.join("bin/dlv"), "#!/bin/sh\n");
     let (script, listens) = launched(adapters.find_there(AdapterKind::Go, &copy, &there, &cancel));
     assert!(listens);
     assert!(script.contains("dap --listen=unix:\"$S/s\""), "{script}");
@@ -258,13 +252,13 @@ fn each_adapter_is_found_there_by_what_the_server_has() {
         "{script}"
     );
 
-    executable(&tools.join("bin/lldb-dap-19"), "#!/bin/sh\n");
+    executable(tools.join("bin/lldb-dap-19"), "#!/bin/sh\n");
     let (script, listens) = launched(adapters.find_there(AdapterKind::Lldb, &copy, &there, &cancel));
     assert!(!listens);
     assert!(script.contains("lldb-dap"), "{script}");
 
     executable(
-        &dir.join("there/.venv/bin/python"),
+        dir.join("there/.venv/bin/python"),
         "#!/bin/sh\n[ \"$1\" = -c ]&&exit 0\nexit 1\n",
     );
     let found = adapters
@@ -282,6 +276,48 @@ fn each_adapter_is_found_there_by_what_the_server_has() {
     assert!(script.contains("-m debugpy.adapter"), "{script}");
 }
 
+/// A server whose connection ends before anything runs there.
+struct Gone;
+
+impl There for Gone {
+    fn there(&self, path: &Path) -> Option<PathBuf> {
+        Some(path.to_path_buf())
+    }
+
+    fn here(&self, path: &Path) -> Option<PathBuf> {
+        Some(path.to_path_buf())
+    }
+
+    fn shell(&self, _script: &str) -> Command {
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", "echo 'Connection closed by remote host' >&2; exit 255"]);
+        command
+    }
+
+    fn dial(&self, _socket: &str) -> Command {
+        self.shell("")
+    }
+}
+
+#[test]
+fn a_connection_that_ends_during_the_look_is_not_taken_for_a_missing_adapter() {
+    let dir = scratch("dap-there-gone");
+    let there: Arc<dyn There> = Arc::new(Gone);
+    let adapters = restricted(&dir, Path::new("/none"));
+    for kind in [
+        AdapterKind::Go,
+        AdapterKind::JsDebug,
+        AdapterKind::Lldb,
+        AdapterKind::Python,
+    ] {
+        let found = adapters.find_there(kind, &dir, &there, &Cancel::new());
+        assert!(
+            matches!(&found, Err(StartError::Io(error)) if error.to_string() == "Connection closed by remote host"),
+            "{kind:?}: {found:?}"
+        );
+    }
+}
+
 #[test]
 fn js_debug_needs_node_there_and_comes_from_the_tools_folder_there_or_this_macs() {
     let dir = scratch("dap-there-js");
@@ -297,16 +333,17 @@ fn js_debug_needs_node_there_and_comes_from_the_tools_folder_there_or_this_macs(
             matches!(refused, Err(StartError::MissingThere(ref m)) if m.needs == Some("node")),
             "{refused:?}"
         );
+    } else {
+        eprintln!("skipped: this Mac's own node in /usr/local/bin would be found");
     }
-    executable(&tools.join("bin/node"), "#!/bin/sh\n");
+    executable(tools.join("bin/node"), "#!/bin/sh\n");
     let missing = adapters.find_there(AdapterKind::JsDebug, &copy, &there, &cancel);
     assert!(
         matches!(missing, Err(StartError::Missing(ref m)) if m.install == Some(crate::Install::JsDebug)),
         "{missing:?}: installed on this Mac first"
     );
     let server = crate::js_debug::js_debug_server(&local);
-    std::fs::create_dir_all(server.parent().unwrap()).unwrap();
-    std::fs::write(&server, "// js-debug\n").unwrap();
+    ide_core::testing::write(&server, "// js-debug\n");
     let (script, listens) = launched(adapters.find_there(AdapterKind::JsDebug, &copy, &there, &cancel));
     assert!(listens);
     let copied = tools.join(scripts::js_debug_server());

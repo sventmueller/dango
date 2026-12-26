@@ -53,7 +53,6 @@ impl Opened {
         self.0.is_empty()
     }
 
-    /// Whether one of them is the file at `path`.
     pub(crate) fn shows(&self, controller: &WindowController, path: &Path) -> bool {
         !self.is_empty()
             && (controller.tabs().with_key(&path.to_string_lossy())).is_some_and(|open| self.0.contains(&open))

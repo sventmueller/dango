@@ -45,7 +45,6 @@ mod tests {
     }
 }
 
-/// An endpoint and one of its models.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ModelChoice {
     pub endpoint: String,

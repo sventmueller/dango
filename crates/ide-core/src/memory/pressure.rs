@@ -86,7 +86,6 @@ impl<K: Copy + Eq + Hash + Ord> Unseen<K> {
         due.into_iter().map(|(_, key)| key).collect()
     }
 
-    /// Since when `key` is out of view, if it is.
     pub fn since(&self, key: K) -> Option<Instant> {
         self.since.get(&key).copied()
     }

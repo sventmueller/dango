@@ -12,13 +12,16 @@ use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
+use ide_core::diag::report;
 use ide_core::paths;
 use ide_core::store::{Migration, Store};
 
-/// The migrations of a layout file.
 pub const MIGRATIONS: &[Migration] = &[panels_to_tabs, console_tabs, split_to_panes];
 
 const FIELD: &str = "tabs";
+
+/// What is reported when window tabs that were kept do not come back.
+const READING: &str = "reading a project's window tabs";
 
 /// A document that can be opened again: the name of its kind, which the feature that opens it gives, and what that
 /// feature keeps of it, stored as one JSON object that names the kind in its field `kind`.
@@ -62,7 +65,9 @@ impl Tab {
         if !self.is::<K>() {
             return None;
         }
-        serde_json::from_value(Value::Object(self.fields.clone())).ok()
+        serde_json::from_value(Value::Object(self.fields.clone()))
+            .inspect_err(|error| report(READING, format_args!("a document of kind {}: {error}", self.kind)))
+            .ok()
     }
 }
 
@@ -105,7 +110,6 @@ impl Kind for Welcome {
     const NAME: &'static str = "welcome";
 }
 
-/// A file in an editor.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Editor {
     pub path: PathBuf,
@@ -126,7 +130,7 @@ impl Kind for Untitled {
     const NAME: &'static str = "untitled";
 }
 
-/// Documents stacked in one part of a window tab, one of them in front, as Xcode's editor areas do (E145).
+/// Documents stacked in one part of a window tab, one of them in front, as Xcode's editor areas do.
 pub type Pane = panes::layout::Pane<Tab>;
 
 /// How a window tab is divided: a pane, or parts side by side or one above the other.
@@ -156,7 +160,9 @@ pub fn save(root: &Path, layout: &Layout) -> io::Result<()> {
 
 fn load_from(file: PathBuf) -> Option<Layout> {
     let store = Store::load(file, MIGRATIONS);
-    serde_json::from_value(store.get(FIELD)?.clone()).ok()
+    serde_json::from_value(store.get(FIELD)?.clone())
+        .inspect_err(|error| report(READING, error))
+        .ok()
 }
 
 fn save_to(file: PathBuf, layout: &Layout) -> io::Result<()> {
@@ -215,13 +221,16 @@ impl Panels {
 /// Version 1 kept panels with tab bars of their own; each of their tabs becomes a window tab, in reading order.
 fn panels_to_tabs(values: &mut Map<String, Value>) {
     let Some(panels) = values.remove("panels") else { return };
-    let Ok(panels) = serde_json::from_value::<Panels>(panels) else {
-        return;
-    };
-    let mut layout = Layout::default();
-    panels.flatten(&mut layout);
-    if let Ok(tabs) = serde_json::to_value(&layout) {
-        values.insert(FIELD.to_string(), tabs);
+    let tabs = serde_json::from_value::<Panels>(panels).and_then(|panels| {
+        let mut layout = Layout::default();
+        panels.flatten(&mut layout);
+        serde_json::to_value(&layout)
+    });
+    match tabs {
+        Ok(tabs) => {
+            values.insert(FIELD.to_string(), tabs);
+        }
+        Err(error) => report(READING, error),
     }
 }
 

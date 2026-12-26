@@ -40,7 +40,6 @@ const SELFTEST: Flags = Flags {
     selftest: true,
 };
 
-/// What the `cfg` attributes among `attrs` build their item into.
 pub(crate) fn build_of(attrs: &[Attribute]) -> Build {
     attrs
         .iter()

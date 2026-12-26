@@ -14,7 +14,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBackingStoreType, NSButton, NSControlTextEditingDelegate, NSFont, NSLineBreakMode, NSMenu, NSPanel, NSScrollView,
+    NSBackingStoreType, NSControlTextEditingDelegate, NSFont, NSLineBreakMode, NSMenu, NSPanel, NSScrollView,
     NSTableColumn, NSTableView, NSTableViewStyle, NSView, NSWindowStyleMask,
 };
 use objc2_foundation::{NSIndexSet, NSObjectProtocol, NSPoint, NSRange, NSRect, NSSize};
@@ -27,9 +27,11 @@ use crate::held::navigation::Entry;
 use crate::held::search::{Asked, Ended, Ending, Now, SearchId};
 use crate::host as editor;
 use crate::servers::{server_offering, servers_in_turn};
+use crate::state::Way;
+use ide_ui_common::build;
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::ui_size::{self, scaled};
-use ide_ui_common::util::{activate, guarded, item, label, main_soon, ns, set_action};
+use ide_ui_common::util::{activate, guarded, item, label, main_soon, ns};
 use ide_ui_common::workspace_host::{Files, Workspace, WorkspaceId};
 mod listing;
 #[cfg(feature = "selftest")]
@@ -258,7 +260,7 @@ fn hold(state: &LspState, id: SearchId, asked: Result<ide_lsp::Ticket, ide_lsp::
 
 /// The editor `serial` and the crate's state while an answer to search `id` still counts: the editor's text is
 /// unchanged and its tab in front; else the search ends as stale, unless it ended before.
-fn answered(serial: crate::EditorSerial, id: SearchId) -> Option<(Box<dyn Editor>, std::rc::Rc<LspState>)> {
+fn answered(serial: crate::EditorSerial, id: SearchId) -> Option<(Box<dyn Editor>, LspState)> {
     let view = editor::find_editor(serial)?;
     let state = state_of(&*view);
     let now = Now {
@@ -370,7 +372,7 @@ pub fn next_problem(view: &dyn Editor, forward: bool) {
 }
 
 /// The symbols of the file in a menu at the cursor; choosing one goes there. They come from the server, and from the
-/// editor's own parse when no server serves the file or the server knows none (E233).
+/// editor's own parse when no server serves the file or the server knows none.
 pub fn symbols(view: &dyn Editor) {
     let state = state_of(view);
     let symbols = server_offering(&state, view, "documentSymbolProvider", "textDocument/documentSymbol");
@@ -479,10 +481,9 @@ pub fn jump_to(view: &dyn Editor, offset: usize) {
 }
 
 pub(crate) struct SheetIvars {
-    /// The window it shows over, by its id.
     window: WorkspaceId,
     /// The crate's state, which holds the sheet while it shows.
-    state: std::rc::Weak<LspState>,
+    way: Way,
     entries: RefCell<Vec<Entry>>,
     sheet: RefCell<Option<Retained<NSPanel>>>,
     table: RefCell<Option<Retained<NSTableView>>>,
@@ -573,7 +574,7 @@ fn show_sheet(view: &dyn Editor, title: &str, entries: Vec<Entry>) -> bool {
     let state = state_of(view);
     let sheet = LocationSheet::alloc(mtm).set_ivars(SheetIvars {
         window: id,
-        state: std::rc::Rc::downgrade(&state),
+        way: state.way(),
         entries: RefCell::new(entries),
         sheet: RefCell::new(None),
         table: RefCell::new(None),
@@ -625,13 +626,9 @@ impl LocationSheet {
         let scroll = NSScrollView::new(mtm);
         scroll.setDocumentView(Some(&table));
         scroll.setHasVerticalScroller(true);
-        // SAFETY: A nil target until `set_action` below checks that this object answers the action.
-        let open = unsafe { NSButton::buttonWithTitle_target_action(&ns(t("Öffnen")), None, None, mtm) };
-        set_action(&open, self, sel!(ideOpenLocation:));
+        let open = build::button(mtm, t("Öffnen"), self, sel!(ideOpenLocation:));
         open.setKeyEquivalent(&ns("\r"));
-        // SAFETY: A nil target and action until `set_action` below aims the button at this object, which answers it.
-        let close = unsafe { NSButton::buttonWithTitle_target_action(&ns(t("Schließen")), None, None, mtm) };
-        set_action(&close, self, sel!(ideCloseLocations:));
+        let close = build::button(mtm, t("Schließen"), self, sel!(ideCloseLocations:));
         close.setKeyEquivalent(&ns("\u{1b}"));
         let Some(content) = panel.contentView() else {
             return panel;
@@ -691,9 +688,9 @@ impl LocationSheet {
         {
             parent.endSheet(sheet);
         }
-        if let Some(state) = self.ivars().state.upgrade() {
-            state.location_sheet.sheet.borrow_mut().take();
-        }
+        self.ivars()
+            .way
+            .with(|state| state.location_sheet.sheet.borrow_mut().take());
     }
 }
 

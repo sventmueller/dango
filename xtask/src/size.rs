@@ -1,4 +1,4 @@
-//! The size of the distribution as a ratchet: `cargo xtask size` measures the bundle for each processor and the dSYMs of
+//! The size of the distribution against a baseline: `cargo xtask size` measures the bundle for each processor and the dSYMs of
 //! its programs into `target/size/size-<arch>.json` and holds it against the checked-in `xtask/perf/size-<arch>.json`, the
 //! release does so right after building the bundles and only warns, `cargo xtask ci` fails, and `size-accept` takes the last measurements as the new baselines. See
 //! docs/development.md, "Size budget".
@@ -45,7 +45,6 @@ fn dir() -> PathBuf {
     target_dir().join("size")
 }
 
-/// The folder of the accepted baselines.
 fn baselines() -> PathBuf {
     root().join("xtask/perf")
 }
@@ -145,7 +144,6 @@ pub(crate) fn accept() -> Result<(), String> {
     Ok(())
 }
 
-/// `accept` of the measurement `measured` as the baseline `file`.
 fn accept_into(measured: &Path, file: &Path) -> Result<(), String> {
     let sizes = read(measured).map_err(|e| format!("{e}; cargo xtask size or a release measures it"))?;
     write(file, &sizes)?;

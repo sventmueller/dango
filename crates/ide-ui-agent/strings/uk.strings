@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "Файлу ще немає.";
 "Die Eingabe des Modells war kein gültiges JSON." = "Вхідні дані моделі не є дійсним JSON.";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "Обмеження довжини відповіді обрізало вхідні дані; нічого не виконано.";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Повідомлення не надіслано, воно знову в полі введення.";
 "Die Regel ist leer." = "Правило порожнє.";
 "Die Seite ließ sich nicht abrufen ({})." = "Не вдалося отримати сторінку ({}).";
 "Die Seite ließ sich nicht abrufen: {}" = "Не вдалося отримати сторінку: {}";

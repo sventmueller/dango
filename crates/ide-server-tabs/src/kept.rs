@@ -7,7 +7,7 @@ use ide_thread::actor::Actor;
 use serde::{Deserialize, Serialize};
 
 /// The version of `server-state.json` whose workspaces have ids (2) and whose agent and terminal tabs the server keeps
-/// have ids as well (3, docs/phase-30.md, E436).
+/// have ids as well.
 pub const VERSION: u32 = 3;
 
 /// The workspaces the server keeps, those of the list in the user's order.
@@ -23,15 +23,15 @@ pub struct Kept {
     /// Whether the user lets the iPhone see this machine, as a Mac client said last; `None` before any did.
     #[serde(default)]
     pub companion: Option<bool>,
-    /// The agent accounts the Mac client of the connection offers, under its own ids, while it is connected (E238).
+    /// The agent accounts the Mac client of the connection offers, under its own ids, while it is connected.
     #[serde(skip)]
     pub accounts: Option<(u64, ide_companion::Accounts)>,
     /// The permission mode the iPhone last switched a session to without a client, by agent, which new sessions the
-    /// server starts without a client take (E399).
+    /// server starts without a client take.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub modes: std::collections::BTreeMap<String, String>,
     /// The highest number the server gave an agent session, which its next run numbers after, so an id the iPhone
-    /// kept from an earlier run never names another session (E404).
+    /// kept from an earlier run never names another session.
     #[serde(default)]
     pub sessions: u64,
     /// The generation of this state, new once it had to start anew or from its backup; clients that see it change
@@ -50,7 +50,6 @@ pub struct Kept {
     pub more: serde_json::Map<String, serde_json::Value>,
 }
 
-/// When a tab was closed, and by whom.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(from = "StoredClosed")]
 pub struct Closed {
@@ -92,7 +91,7 @@ pub struct Workspace {
     /// The trust was given on the iPhone; it counts only while the folder is trusted.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub trusted_on_phone: bool,
-    /// Who gave the trust (E485); it counts only while the folder is trusted.
+    /// Who gave the trust; it counts only while the folder is trusted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trusted_by: Option<Actor>,
     /// A client of the user lets new work run there although the folder is not trusted.
@@ -116,13 +115,13 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    /// Whether the server runs the orders of its folder: a trusted folder of this machine (E22) in an app with the
-    /// Software Factory.
+    /// Whether the server runs the orders of its folder: a trusted folder of this machine in an app with the Software
+    /// Factory.
     pub fn runs_orders(&self) -> bool {
         self.orders && self.trusted && self.remote.is_none()
     }
 
-    /// Whether new work may start in its folder (E22, E478), the same on every system.
+    /// Whether new work may start in its folder, the same on every system.
     pub fn runs(&self) -> bool {
         self.trusted || self.runs_untrusted
     }
@@ -191,7 +190,7 @@ pub struct Tab {
     /// The key of the call that opened it: a client's open key or the iPhone's command id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
-    /// Who opened or registered it (E485).
+    /// Who opened or registered it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened_by: Option<Actor>,
     /// Who last started, named or moved it or ended its session.
@@ -205,7 +204,6 @@ pub struct Tab {
     pub client: Option<ClientTab>,
 }
 
-/// What starts a kept tab's session or terminal.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Start {
@@ -223,14 +221,12 @@ fn without_environment<S: serde::Serializer>(spec: &ide_wire::TerminalSpec, seri
     kept.serialize(serializer)
 }
 
-/// What the client that shows a tab says of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClientTab {
     pub client: String,
     pub detail: String,
     pub status: Status,
     pub finished: u64,
-    /// The id of an agent tab's thread.
     pub thread: Option<String>,
     /// The permission modes an agent tab offers.
     pub modes: Vec<ide_companion::ModeChoice>,
@@ -349,7 +345,6 @@ pub fn resolved(folder: &Path) -> PathBuf {
     std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf())
 }
 
-/// The last part of `folder`, as a workspace's name.
 pub fn folder_name(folder: &Path) -> String {
     folder.file_name().map_or_else(
         || folder.display().to_string(),

@@ -1,5 +1,7 @@
 //! Bringing what an agent tab and its window show up to date with the tab's state.
 
+use std::rc::Rc;
+
 use crate::source::Problem;
 use crate::{Agent, AgentTab, State};
 
@@ -31,7 +33,6 @@ impl AgentTab {
         self.refresh();
     }
 
-    /// Shows that the session did not start, for `problem`.
     pub(crate) fn start_failed(&self, problem: Problem) {
         let replaced = self.state.borrow_mut().failed(problem);
         replaced.end();
@@ -46,7 +47,7 @@ impl AgentTab {
     }
 
     /// `refresh` with the plan's usage and the context breakdown that `cx` keeps.
-    pub(crate) fn refresh_in(&self, cx: &State) {
+    pub(crate) fn refresh_in(&self, cx: &Rc<State>) {
         let (problem, thread, title) = {
             let state = self.state.borrow();
             (
@@ -63,7 +64,7 @@ impl AgentTab {
         if matches!(self.identity.agent(), Agent::Claude)
             && let Some(session) = self.session()
         {
-            crate::usage_asking::fetch(cx, &session, &self.launcher.account());
+            crate::usage_asking::fetch(cx, &session, &self.launcher.account(), self.mtm);
         }
         self.views
             .status()

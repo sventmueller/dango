@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::model::{
     Activity, BackgroundItem, ContextBreakdown, EntryId, EntryKind, Lane, ModelCost, OutputTail, Picture, RateLimit,
-    RequestState, Status, TaskStatus, Todo, ToolOutput, ToolStatus, ToolView, TurnUsage,
+    RequestState, Status, TaskStatus, Todo, ToolKind, ToolOutput, ToolStatus, ToolView, TurnUsage,
 };
 
 /// One change to a thread; entries are addressed by the key the connection gave them.
@@ -62,7 +62,7 @@ pub enum Update {
         key: String,
         state: RequestState,
     },
-    /// Names who answered the request the agent calls `request` (E485).
+    /// Names who answered the request the agent calls `request`.
     AnsweredBy {
         request: String,
         actor: Actor,
@@ -74,7 +74,7 @@ pub enum Update {
         request_id: String,
     },
     /// Withdraws the questions and plans the agent showed but never asked with its own id, in `lane` or, for None,
-    /// in every lane: what the agent leaves unasked when its turn, process or history ends waits for nothing (E282).
+    /// in every lane: what the agent leaves unasked when its turn, process or history ends waits for nothing.
     WithdrawPreviews {
         /// The timeline, or None for all.
         lane: Option<Lane>,
@@ -111,13 +111,11 @@ pub struct UsagePatch {
     pub output_tokens: Option<u64>,
     /// Input tokens read from the prompt cache.
     pub cache_read_tokens: Option<u64>,
-    /// Input tokens written to the prompt cache.
     pub cache_write_tokens: Option<u64>,
     /// The cost so far, in US dollars.
     pub cost_usd: Option<f64>,
     /// The cumulative cost in the agent's original currency or unit.
     pub reported_cost: Option<crate::ReportedCost>,
-    /// The latest agent token report, without inferring its scope.
     pub reported_tokens: Option<crate::TokenReport>,
     /// Tokens the context window holds now.
     pub context_used: Option<u64>,
@@ -136,8 +134,8 @@ pub struct UsagePatch {
 /// New values for some fields of a tool call; `None` leaves a field as it is.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ToolPatch {
-    /// The complete input.
     pub input: Option<Value>,
+    pub kind: Option<ToolKind>,
     /// The card's head.
     pub title: Option<String>,
     /// The input field by field.
@@ -154,11 +152,9 @@ pub struct ToolPatch {
     /// When it finished; also sets the elapsed time from the start.
     pub ended: Option<SystemTime>,
     pub elapsed: Option<Duration>,
-    /// The number of results of a search.
     pub results: Option<u64>,
     /// The summary of the group of calls it belongs to.
     pub summary: Option<String>,
-    /// The background task it became.
     pub background_task: Option<String>,
 }
 
@@ -169,7 +165,6 @@ pub struct SubagentPatch {
     pub key: String,
     /// When it started; used when the subagent is new.
     pub at: SystemTime,
-    /// The agent's task id for it.
     pub task_id: Option<String>,
     pub agent_type: Option<String>,
     /// What it is to do.
@@ -184,12 +179,10 @@ pub struct SubagentPatch {
     /// Whether it can be stopped on its own.
     pub cancellable: Option<bool>,
     pub backgrounded: Option<bool>,
-    /// The key of the subagent that started it.
     pub parent: Option<String>,
 }
 
 impl SubagentPatch {
-    /// A patch that changes nothing but names the subagent.
     pub fn new(key: impl Into<String>, at: SystemTime) -> SubagentPatch {
         SubagentPatch {
             key: key.into(),
@@ -230,7 +223,6 @@ pub struct BackgroundPatch {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Change {
-    /// A field of the thread's head changed.
     Header(Field),
     /// Tokens, cost, context or limits changed.
     Usage,
@@ -244,7 +236,6 @@ pub enum Change {
         /// Its position in the timeline.
         index: usize,
     },
-    /// An entry changed in place.
     Updated {
         lane: Lane,
         #[serde(rename = "entry")]
@@ -259,7 +250,6 @@ pub enum Change {
     Subagent(String),
     /// The background items changed.
     Background,
-    /// Only the output of a background item changed.
     BackgroundOutput,
     Cleared,
 }

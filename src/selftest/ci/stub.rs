@@ -8,7 +8,6 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 
-/// The service a stub plays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Service {
     GitHub,
@@ -118,7 +117,6 @@ impl Stub {
         });
     }
 
-    /// How many requests of `method` on `target` it was asked so far.
     pub(crate) fn asked(&self, method: &str, target: &str) -> usize {
         self.lock()
             .seen

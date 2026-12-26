@@ -13,7 +13,7 @@ use ide_wire::capability::{PHONE, WINDOW};
 use ide_wire::{Content, Event};
 
 use crate::server_link::Connection;
-use crate::window::AppContext;
+use crate::window::{AppContext, Back};
 
 /// How long the server may take to answer a report or to say whether it runs the bridge.
 const ASK: Duration = Duration::from_secs(2);
@@ -32,8 +32,8 @@ pub(crate) fn connected(cx: &AppContext) {
     let back = cx.back();
     let reporter: Reporter = Rc::new(move |report: Report| {
         back.with(|cx| crate::server_tabs::follow(cx));
-        let client = Arc::clone(&client);
-        crate::server_link::off_main(move || reported(&client, &report));
+        let (client, back) = (Arc::clone(&client), back.clone());
+        crate::server_link::off_main(move || reported(&client, &report, back));
     });
     ide_ui_companion::serve_through(cx.companion(), reporter);
     ask_bridge(cx);
@@ -63,7 +63,7 @@ fn ask_bridge_later(cx: &AppContext) {
 }
 
 /// The server went away: this app writes to iCloud itself again, if the link is on, once the server stayed away
-/// longer than a restart takes (F13).
+/// longer than a restart takes.
 pub(crate) fn disconnected(cx: &AppContext) {
     ide_ui_companion::server_gone(cx.companion());
 }
@@ -123,11 +123,13 @@ pub(crate) fn asked(cx: &AppContext, question: Question) {
     });
 }
 
-/// Sends `report`; unanswered it goes again.
-fn reported(client: &Client, report: &Report) {
+/// Sends `report`; unanswered it goes again, as the app `back` leads to then stands.
+fn reported(client: &Client, report: &Report, back: Back) {
     if let Err(AskError::Expired) = client.addon(WINDOW, &WindowCall::Report(report.clone()), ASK) {
         ide_core::diag::report("server", "the report of the windows went unanswered");
-        ide_core::main_thread::main_after(AGAIN, ide_ui_companion::changed);
+        ide_core::main_thread::main_after(AGAIN, move || {
+            back.with(|cx| ide_ui_companion::changed(cx.companion()));
+        });
     }
 }
 

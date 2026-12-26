@@ -18,6 +18,7 @@ use objc2_foundation::{NSArray, NSURL};
 use splat_i18n::{t, tf};
 
 use super::{check, finish, give_up, helpers};
+use crate::selftest::helpers::{editor_in, editors};
 use crate::util::ns;
 use crate::window::WindowController;
 
@@ -50,7 +51,7 @@ pub(crate) fn run() {
 
 /// Where the editor in front is, by file name.
 fn front_file(controller: &WindowController) -> Option<String> {
-    let view = crate::editor::editor_of_tab(controller, controller.tabs().selected()?)?;
+    let view = crate::editor::editor_of_tab(&editors(), controller, controller.tabs().selected()?)?;
     Some(view.document().path()?.file_name()?.to_string_lossy().into_owned())
 }
 
@@ -59,7 +60,7 @@ fn navigation(controller: &WindowController, root: &Path) {
     for name in ["one.txt", "gone.txt", "two.txt"] {
         let path = root.join(name);
         controller.tabs().open_file(&path);
-        if let Some(view) = ide_ui_editor::probe::editor_of(controller, &path)
+        if let Some(view) = editor_in(controller, &path)
             && let Some(window) = view.window()
         {
             window.makeFirstResponder(Some(&view));

@@ -56,7 +56,6 @@ pub fn resolve(input: &str, engine: SearchEngine) -> Option<Address> {
     Some(Address::Url(search_url(engine, input)))
 }
 
-/// The URL that asks `engine` for `words`.
 pub fn search_url(engine: SearchEngine, words: &str) -> String {
     let base = match engine {
         SearchEngine::DuckDuckGo => "https://duckduckgo.com/?q=",
@@ -213,7 +212,6 @@ fn prefers_plain_http(host: &str) -> bool {
             .any(|suffix| host.ends_with(suffix))
 }
 
-/// Whether `host` is this Mac.
 pub fn is_loopback(host: &str) -> bool {
     host == "localhost"
         || host.ends_with(".localhost")
@@ -260,7 +258,6 @@ pub fn host_of(url: &str) -> Option<String> {
     Some(split_port(authority)?.0.to_string())
 }
 
-/// Whether `url` is served from this Mac.
 pub fn is_local(url: &str) -> bool {
     host_of(url).is_some_and(|host| is_loopback(&host))
 }

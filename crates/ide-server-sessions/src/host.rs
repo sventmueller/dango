@@ -52,21 +52,18 @@ pub type Greeting = fn(&Client);
 pub trait AgentTabs {
     /// The app read news of `session`.
     fn session_fed(&self, session: SessionId);
-    /// How the tabs reach `session` changed.
     fn session_link_changed(&self, session: SessionId);
     /// What the app keeps of `session` changed without news in its thread.
     fn session_changed(&self, session: SessionId);
     /// The whole thread of `session` was read again after its feed missed some.
     fn session_resynced(&self, session: SessionId);
-    /// Whether a tab on `session` is on screen.
     fn session_shown(&self, session: SessionId) -> bool;
     /// Whether a tab needs `session` awake now.
     fn session_needed(&self, session: SessionId) -> bool;
-    /// The tabs on `session` rest on `sleeper` from now on, as it sleeps in its server (E453).
+    /// The tabs on `session` rest on `sleeper` from now on, as it sleeps in its server.
     fn session_rests(&self, session: SessionId, sleeper: &Sleeper);
-    /// What became of `sleeper`, on which tabs rest.
     fn session_rested(&self, sleeper: &Sleeper, now: &Rested);
-    /// Asks after the prompts whose outcome stayed unclear (E424).
+    /// Asks after the prompts whose outcome stayed unclear.
     fn retry_unclear(&self);
 }
 
@@ -85,7 +82,7 @@ pub trait ListedTabs {
     fn tab_start(&self, thread: Option<&str>, agent: &str, folder: &Path) -> Option<TabStart>;
     /// [`ListedTabs::tab_start`] in the server `client` reaches of the machine whose stand-ins are in `bin`.
     fn tab_start_there(&self, client: &Client, bin: &Path, thread: Option<&str>, agent: &str) -> Option<TabStart>;
-    /// The key `local` opens its tab in the server under, the same for every try (F4).
+    /// The key `local` opens its tab in the server under, the same for every try.
     fn open_key(&self, local: &Local) -> String;
     /// The open of `local` under its key was refused, so the next try goes under a new one.
     fn open_refused(&self, local: &Local);
@@ -98,12 +95,11 @@ pub trait Return: Send + Sync {
 }
 
 /// The way back from other threads to the host on the main thread, which work carries instead of looking the host up
-/// when its answer arrives (E142, E143).
+/// when its answer arrives.
 #[derive(Clone)]
 pub struct Back(Arc<dyn Return>);
 
 impl Back {
-    /// The way `way` leads.
     pub fn new(way: impl Return + 'static) -> Back {
         Back(Arc::new(way))
     }

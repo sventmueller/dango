@@ -20,7 +20,6 @@ impl Hidden {
         Hidden(merged)
     }
 
-    /// These lines and those of `range`.
     pub(crate) fn with(&self, range: (u64, u64)) -> Hidden {
         let mut ranges = self.0.clone();
         ranges.push(range);
@@ -31,7 +30,6 @@ impl Hidden {
         self.0.is_empty()
     }
 
-    /// The range that hides `line`.
     pub(crate) fn range_of(&self, line: u64) -> Option<(u64, u64)> {
         let at = self.0.partition_point(|&(_, last)| last < line);
         self.0.get(at).copied().filter(|&(first, _)| first <= line)

@@ -21,7 +21,6 @@ pub const CHAT_FONT_MIN: f64 = 10.0;
 /// The largest size the settings offer.
 pub const CHAT_FONT_MAX: f64 = 24.0;
 
-/// The notification that tells the open agent tabs that the text size changed.
 const CHANGED: &str = "IDEAgentTextSizeChanged";
 
 thread_local! {

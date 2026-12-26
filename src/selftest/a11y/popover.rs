@@ -30,9 +30,8 @@ fn buttons(view: &NSView, found: &mut Vec<Retained<NSButton>>) {
 /// A button of the popover and what VoiceOver calls it.
 type Labelled = (Retained<NSButton>, String);
 
-/// The popover's window and buttons.
 fn shown() -> Option<(Retained<NSWindow>, Vec<Labelled>)> {
-    let view = ide_ui_activity::probe::content()?;
+    let view = ide_ui_activity::probe::content(crate::window::app().activity())?;
     let mut found = Vec::new();
     buttons(&view, &mut found);
     let labelled = found
@@ -70,7 +69,10 @@ fn feed(key: AgentKey, lines: Range<usize>) {
         .take(lines.len())
         .map(|line| format!("{line}\n"))
         .collect();
-    if let Some(tab) = ide_ui_agent::all().into_iter().find(|tab| tab.key == key) {
+    if let Some(tab) = ide_ui_agent::all(&ide_ui_agent::state())
+        .into_iter()
+        .find(|tab| tab.key == key)
+    {
         ide_ui_agent::probe::tab(&tab).feed(&frames);
     }
 }
@@ -103,7 +105,7 @@ pub(crate) fn rows_change(root: PathBuf, key: AgentKey, then: fn(PathBuf)) {
                 after < before && label.contains("countdown"),
                 format!("{before} then {after} buttons, focus on {label:?}"),
             );
-            let title = ide_ui_agent::all()
+            let title = ide_ui_agent::all(&ide_ui_agent::state())
                 .into_iter()
                 .find(|tab| tab.key == key)
                 .map(|tab| tab.title());

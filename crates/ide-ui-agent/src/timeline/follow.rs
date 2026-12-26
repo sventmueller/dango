@@ -23,7 +23,7 @@ use ide_ui_common::util::{FlagGuard, guarded};
 const TAU: f64 = 0.06;
 /// How close to the end the user has to scroll for the timeline to follow it again.
 const REATTACH: f64 = 16.0;
-/// The longest a glide takes; it lands on the end when the time is up (SN-W3).
+/// The longest a glide takes; it lands on the end when the time is up.
 const GLIDE: f64 = 0.15;
 
 /// The scroll view of a timeline: where it stands, whether it follows its end and the glide there.
@@ -284,7 +284,6 @@ impl Screen {
         link
     }
 
-    /// Moves a glide on by one frame of `link`.
     pub(super) fn glide_frame(&self, link: &CADisplayLink) {
         if !self.follows() || !self.is_visible() || self.follow.interrupted.get() {
             return self.stop_glide();

@@ -1,36 +1,25 @@
 //! The calls about the server's agent and terminal tabs (docs/phase-30.md, E436–E438): listing, opening with the
 //! session or terminal it runs, starting again, closing on every device, naming, ordering and registering. The iPhone's
-//! new threads and terminals open the same way (`cloud/open.rs`).
-
-use ide_core::LockRepairing;
-use ide_thread::actor::Actor;
+//! new threads and terminals open the same way (`open` in `ide-server-cloud`).
 
 use ide_companion::{Backing, Kind};
+use ide_core::LockRepairing;
 use ide_core::explain::Explained;
+use ide_server_cloud::catalogue;
 use ide_session::{PortableLaunch, PortablePath};
+use ide_thread::actor::Actor;
 use ide_wire::{Content, KnownTab, NewTab, Opening, Reply, TabEntry, TerminalProgram, TerminalSpec, refusal};
 use splat_i18n::{t, tf};
 
 use crate::calls::TabCall;
-use crate::catalogue;
 use crate::launching;
 use crate::sessions;
+use crate::tabs::opening::{NotOpened, Opened};
+use crate::tabs::place::{self, Place};
 use crate::tabs::workspace_list::Refusal;
 use crate::tabs::{Start, Tab};
-use crate::trust::{self, Place};
 use crate::work::Work;
 
-/// A tab that was opened or started, with what runs in it.
-#[derive(Debug, Clone)]
-pub(crate) struct Opened {
-    pub(crate) entry: TabEntry,
-    /// The server's number of its agent session.
-    pub(crate) session: Option<u64>,
-    /// The server's id of its terminal.
-    pub(crate) terminal: Option<u64>,
-}
-
-/// Answers a call of `by` about the tabs.
 pub(crate) fn answer(work: &Work, call: TabCall, by: &Actor) -> Reply {
     match call {
         TabCall::List { workspace } => match work.tabs().tab_lists(workspace.as_deref()) {
@@ -49,38 +38,6 @@ pub(crate) fn answer(work: &Work, call: TabCall, by: &Actor) -> Reply {
             Ok(entry) => Reply::Tab(entry),
             Err(refusal) => refusal_reply(refusal),
         },
-    }
-}
-
-/// Why a tab was not opened or started.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum NotOpened {
-    Refused(Explained),
-    /// The tab or its workspace is gone.
-    Gone(Explained),
-    /// Its folder is not trusted.
-    Untrusted(Explained),
-    /// What it runs did not start.
-    NotStarted(Explained),
-    /// Whether it started is unknown, as its answer did not come in time; the tab stays and a repeat starts it.
-    Unclear(Explained),
-}
-
-impl NotOpened {
-    pub(crate) fn reason(&self) -> &str {
-        match self {
-            NotOpened::Refused(why)
-            | NotOpened::Gone(why)
-            | NotOpened::Untrusted(why)
-            | NotOpened::NotStarted(why)
-            | NotOpened::Unclear(why) => &why.0,
-        }
-    }
-}
-
-impl From<Explained> for NotOpened {
-    fn from(why: Explained) -> NotOpened {
-        NotOpened::Refused(why)
     }
 }
 
@@ -115,14 +72,14 @@ fn refusal_reply(refusal: Refusal) -> Reply {
 fn open(work: &Work, new: NewTab, by: &Actor) -> Result<Opened, NotOpened> {
     let workspace = (work.tabs().find(&new.workspace))
         .ok_or_else(|| NotOpened::Gone(why(t("Der Arbeitsbereich ist auf dem Server nicht mehr offen."))))?;
-    let place = trust::place_of(&workspace).map_err(why)?;
+    let place = place::place_of(&workspace).map_err(why)?;
     open_in(work, &place, new.opening, (new.title, new.at), (Some(new.once), by))
 }
 
 /// Opens a tab running `opening` in the workspace of `place`, titled and placed among its tabs as `(title, at)`
-/// says, and starts it, unless nothing may run there (E22): then the tab waits for its folder to be trusted. A tab
-/// that does not start goes again. The tab keeps `key`, the open's, so a repeat of it opens no second tab (C8), and
-/// `by`, who opened it.
+/// says, and starts it, unless nothing may run there: then the tab waits for its folder to be trusted. A tab that does
+/// not start goes again. The tab keeps `key`, the open's, so a repeat of it opens no second tab, and `by`, who opened
+/// it.
 pub(crate) fn open_in(
     work: &Work,
     place: &Place,
@@ -182,7 +139,7 @@ fn new_tab(place: &Place, opening: Opening, title: Option<String>) -> Result<(Ta
 }
 
 /// The tab `id` an earlier open of the same key made, as it stands now: started again where nothing runs in it and
-/// the folder lets it, as after a restart (C7).
+/// the folder lets it, as after a restart.
 fn again(
     work: &Work,
     id: &str,
@@ -207,12 +164,12 @@ fn again(
 /// Starts what tab `id` runs for `by` where nothing runs, `launch` the client's for an agent.
 pub(crate) fn start(work: &Work, id: &str, launch: Option<&Content>, by: &Actor) -> Result<Opened, NotOpened> {
     let (workspace, tab) = work.tabs().tab(id).ok_or_else(gone)?;
-    let place = trust::place_of(&workspace).map_err(why)?;
+    let place = place::place_of(&workspace).map_err(why)?;
     if let Some(running) = running(&workspace, &tab) {
         return Ok(running);
     }
     if !place.runs() {
-        return Err(NotOpened::Untrusted(why(trust::not_trusted())));
+        return Err(NotOpened::Untrusted(why(place::not_trusted())));
     }
     let given = match launch {
         Some(launch) => Some(parse_launch(launch)?),
@@ -221,7 +178,6 @@ pub(crate) fn start(work: &Work, id: &str, launch: Option<&Content>, by: &Actor)
     run(work, id, &place, (given, by))
 }
 
-/// What runs in `tab` of `workspace`, if anything does.
 fn running(workspace: &crate::tabs::Workspace, tab: &Tab) -> Option<Opened> {
     (!tab.stopped && (tab.session.is_some() || tab.terminal().is_some())).then(|| Opened {
         entry: crate::tabs::tab_list::entry(workspace, tab),
@@ -284,14 +240,13 @@ fn run(
 /// Refuses a program in `folder` where the server may run none: a client names it apart from the workspace its tab is in,
 /// whose trust says nothing of it.
 fn may_run_in(work: &Work, folder: &std::path::Path) -> Result<(), NotOpened> {
-    if trust::may_run_in(work.tabs(), folder) {
+    if place::may_run_in(work.tabs(), folder) {
         Ok(())
     } else {
-        Err(NotOpened::Untrusted(why(trust::not_trusted())))
+        Err(NotOpened::Untrusted(why(place::not_trusted())))
     }
 }
 
-/// Where the kept prompts of tab `id` go.
 fn tab_prompts(id: &str) -> crate::agents::Place {
     crate::agents::Place {
         tab: Some(id.to_owned()),
@@ -305,7 +260,7 @@ fn run_terminal(work: &Work, id: &str, place: &Place, (tab, by): (&Tab, &Actor))
         _ => login_shell(&place.folder),
     };
     may_run_in(work, &spec.cwd)?;
-    let opened = (work.terminals().open(spec))
+    let opened = (work.terminals().open(spec, by))
         .map_err(|_| NotOpened::NotStarted(why(t("Das Terminal ist auf dem Server nicht gestartet."))))?;
     let terminal = opened.id;
     let Some(entry) = work.tabs().started(id, Backing::Terminal(terminal), None, None, by) else {
@@ -347,7 +302,7 @@ fn agent_launch(
         let env = if claude {
             work.agents().login_environment()
         } else {
-            Vec::new()
+            ide_process::login_env::Variables::default()
         };
         let saved = (claude.then(|| ide_session::history::transcript(&env, &place.folder, conversation))).flatten();
         // A rewind resumes the conversation it goes back in.
@@ -405,8 +360,8 @@ fn first_prompt(thread: &ide_thread::Thread) -> Option<&str> {
     })
 }
 
-/// Closes tab `id` for `by` on every device and ends what runs in it (E438), once a start of it that runs ended; one
-/// already gone counts as closed. One whose close could not be kept runs on, and the answer says so.
+/// Closes tab `id` for `by` on every device and ends what runs in it, once a start of it that runs ended; one already
+/// gone counts as closed. One whose close could not be kept runs on, and the answer says so.
 pub(crate) fn close(work: &Work, id: &str, by: &Actor) -> Reply {
     let gate = work.tabs().starting().of(id);
     let taken = {

@@ -28,7 +28,7 @@ pub(super) struct Acp {
     /// The agent's id, by which the app names its modes.
     id: String,
     name: String,
-    /// Whether the workspace is trusted, so the project's servers go over (E22).
+    /// Whether the workspace is trusted, so the project's servers go over.
     trusted: bool,
     environment: crate::Environment,
     mcp: Arc<dyn McpStore>,

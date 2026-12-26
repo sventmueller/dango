@@ -35,7 +35,7 @@ fn lists(key: AgentKey) {
             tip,
         );
         ide_ui_agent::probe::tab(&tab).press_work(part);
-        let lines = ide_ui_activity::probe::lines().unwrap_or_default();
+        let lines = ide_ui_activity::probe::lines(crate::window::app().activity()).unwrap_or_default();
         let shown = match part {
             Part::Subagents => lines.iter().any(|l| l.contains("Review the files")),
             _ => lines.iter().filter(|l| l.contains("sleep 30")).count() == 3,
@@ -45,7 +45,7 @@ fn lists(key: AgentKey) {
             shown,
             lines.join(" | "),
         );
-        if let Some(view) = ide_ui_activity::probe::content() {
+        if let Some(view) = ide_ui_activity::probe::content(crate::window::app().activity()) {
             super::super::agent::view_picture(
                 &view,
                 if part == Part::Subagents {
@@ -55,7 +55,7 @@ fn lists(key: AgentKey) {
                 },
             );
         }
-        ide_ui_activity::probe::close();
+        ide_ui_activity::probe::close(crate::window::app().activity());
     }
     let thread = tab.snapshot();
     let sub = &thread.subagents()[0];

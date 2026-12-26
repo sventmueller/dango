@@ -9,16 +9,29 @@ use ide_core::Cancel;
 use ide_factory::effect::SandboxRun;
 use ide_factory::event::OpResult;
 use ide_factory::evidence::{Manifest, ManifestEntry};
+use ide_factory::ids::{BranchName, CommitHash, FrozenDir};
 use ide_factory::{Condition, InputKind, OperationId, Order, OrderId, PauseReason};
 
 use super::delivery::{Delivery, RepositoryNews};
-use super::effects::measure_space;
 use super::environment::login;
 use super::job::{Job, Place};
 use super::owed::Owed;
+use super::space::measure_space;
 use super::state::Folders;
 use super::{Leitstand, freeze, gates, git, manifest, retry, siblings, threads};
 use crate::Host;
+
+/// The worktree an order asked for.
+pub(super) struct Preparation {
+    pub(super) branch: BranchName,
+    /// The commit it starts at.
+    pub(super) base: CommitHash,
+    /// The branch the order is taken over into.
+    pub(super) target: BranchName,
+    /// The files to copy from the working copy.
+    pub(super) copy: Vec<String>,
+    pub(super) setup: Option<SandboxRun>,
+}
 
 /// What a preparation that ended tells its factory: what it achieved, or nothing when it was stopped.
 pub(super) fn ended(order: OrderId, op: OperationId, result: OpResult, cancel: &Cancel) -> InputKind {
@@ -38,23 +51,14 @@ fn stops(order: Option<&Order>) -> bool {
     order.is_none_or(|o| o.finished() || !keeps_running(o.condition()))
 }
 
-/// Whether a preparation goes on under `condition`.
 fn keeps_running(condition: &Condition) -> bool {
     matches!(condition, Condition::Running | Condition::Paused(PauseReason::Sleep))
 }
 
 impl Leitstand {
-    /// Makes the order's worktree, copies the listed files from the working copy and runs the setup command (E188).
-    pub(super) fn prepare(
-        &self,
-        root: &Path,
-        order: OrderId,
-        op: OperationId,
-        branch: String,
-        copy: Vec<String>,
-        setup: Option<SandboxRun>,
-    ) {
-        let Some(info) = self.folders.info(root, &order) else {
+    /// Makes the order's worktree, copies the listed files from the working copy and runs the setup command.
+    pub(super) fn prepare(&self, root: &Path, order: OrderId, op: OperationId, wanted: Preparation) {
+        let Some(frozen) = self.with_order(root, &order, |o| o.work().frozen().cloned()) else {
             return;
         };
         let run_folder = self.folders.next_run(root, &order);
@@ -80,15 +84,11 @@ impl Leitstand {
                     &main,
                     &root,
                     &order,
-                    &branch,
-                    &info.base_commit,
-                    &info.base_branch,
-                    &copy,
-                    setup,
+                    wanted,
                     run_folder,
                     &login,
                     cancel.clone(),
-                    info.frozen.as_deref(),
+                    frozen.as_ref().map(FrozenDir::as_path),
                 ),
                 Err(error) => git::failed(&error),
             };
@@ -120,7 +120,6 @@ impl Folders {
         cancel
     }
 
-    /// Forgets the preparation of `order`.
     pub(super) fn setup_gone(&self, root: &Path, order: &OrderId) {
         if let Some(folder) = self.borrow_mut().get_mut(root) {
             folder.setups.remove(order);
@@ -161,18 +160,21 @@ fn prepared(
     main: &git::Repos,
     root: &Path,
     order: &OrderId,
-    branch: &str,
-    base: &str,
-    base_branch: &str,
-    copy: &[String],
-    setup: Option<SandboxRun>,
+    wanted: Preparation,
     run_folder: Option<PathBuf>,
     login: &[(String, String)],
     cancel: Cancel,
     frozen: Option<&Path>,
 ) -> OpResult {
+    let Preparation {
+        branch,
+        base,
+        target,
+        copy,
+        setup,
+    } = wanted;
     let made = retry::patiently(
-        |_again| git::make_worktree(main, root, order, branch, base, base_branch),
+        |_again| git::make_worktree(main, root, order, &branch, &base, &target),
         |made| match made.as_ref().err().map(AsRef::as_ref) {
             Some(OpResult::Failed { fault }) => Some(fault.clone()),
             _ => None,
@@ -184,8 +186,8 @@ fn prepared(
     };
     siblings::link(root, &tree.path);
     let mut copied = Vec::new();
-    for path in copy {
-        if let Err(error) = freeze::copy_listed(root, &tree.path, path, copy) {
+    for path in &copy {
+        if let Err(error) = freeze::copy_listed(root, &tree.path, path, &copy) {
             return git::failed(&error);
         }
         match manifest::hash(&root.join(path)) {
@@ -215,12 +217,12 @@ fn prepared(
         Some(Err(why)) => return git::failed(&why),
         None => None,
     };
-    let base_tree = match git::tree_of_commit(main, branch) {
+    let base_tree = match git::tree_of_commit(main, &branch) {
         Ok(tree) => tree,
         Err(error) => return git::failed(&error),
     };
     let prepared = OpResult::Prepared {
-        path: tree.path.to_string_lossy().into_owned(),
+        path: git::worktree_path(&tree.path),
         tree: base_tree,
         setup,
         copied: Manifest::new(copied).entries().to_vec(),

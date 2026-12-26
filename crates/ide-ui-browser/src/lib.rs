@@ -11,7 +11,7 @@
 //! asked for (see `autofill`).
 //!
 //! The crate knows workspaces only by their ids (`ide_ui_common::workspace_host`); the app adds and closes their tabs and
-//! holds the browser's `State` through `Host` (E99).
+//! holds the browser's `State`, which it hands in (E99).
 
 mod autofill;
 mod controls;

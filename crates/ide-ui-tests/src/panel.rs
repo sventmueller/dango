@@ -5,14 +5,15 @@
 use std::cell::{Cell, Ref, RefCell, RefMut};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use ide_test::board::{Board, Node, Row};
 use ide_test::{DebugTarget, Scope, State, TestId, Tool};
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::panel::{Fold, KeyedTree, Nesting, PanelFolder, TreeOwner};
-use ide_ui_common::registry::WorkspacePart;
+use ide_ui_common::registry::{Handle, Registry, WorkspacePart};
 use ide_ui_common::ui_size;
 use ide_ui_common::workspace_host::{WindowId, Workspace};
 use ide_ui_remote::Remote;
@@ -20,8 +21,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSColor, NSControlStateValueOn, NSMenu, NSMenuDelegate, NSOutlineView, NSProgressIndicator,
-    NSProgressIndicatorStyle, NSStackView, NSStackViewGravity, NSTextField, NSView,
+    NSButton, NSColor, NSControlStateValueOn, NSMenu, NSMenuDelegate, NSOutlineView, NSProgressIndicator, NSStackView,
+    NSStackViewGravity, NSTextField, NSView,
 };
 use objc2_foundation::{NSIndexSet, NSObjectProtocol, NSRange};
 use splat_i18n::{t, tf};
@@ -36,8 +37,16 @@ mod coverage;
 /// The side of the spinner of the status line, AppKit's small one.
 const SPINNER_SIDE: f64 = 16.0;
 
+/// The way back to a window's Tests panel from an answer that arrives later or on another thread.
+pub(crate) type PanelHandle = Handle<Retained<TestsPanel>>;
+
 pub struct PanelIvars {
-    /// The panel's window and folder; the tests of a remote workspace run on its server (E216).
+    handle: PanelHandle,
+    /// The debuggers of every window, which debug the tests.
+    debugger: Weak<ide_ui_debug::State>,
+    /// The open editors, which show the tests' marks and open the places the panel names.
+    editor: ide_ui_editor::State,
+    /// The panel's window and folder; the tests of a remote workspace run on its server.
     pub(crate) folder: PanelFolder<Remote>,
     pub(crate) flow: RefCell<Flow>,
     listing: RefCell<Listing>,
@@ -47,7 +56,7 @@ pub struct PanelIvars {
     /// The gutter's test states of each file it drew.
     pub(crate) marks: RefCell<HashMap<PathBuf, Marks>>,
     views: RefCell<Option<Views>>,
-    /// What shows the last run with coverage (E350).
+    /// What shows the last run with coverage.
     pub(crate) coverage: crate::coverage::PanelCoverage,
 }
 
@@ -72,7 +81,6 @@ define_class!(
     #[thread_kind = MainThreadOnly]
     #[name = "IDETestsPanel"]
     #[ivars = PanelIvars]
-    /// The Tests panel of one window.
     pub struct TestsPanel;
 
     unsafe impl NSObjectProtocol for TestsPanel {}
@@ -138,35 +146,38 @@ define_class!(
 );
 
 impl TestsPanel {
-    /// The panel `id` of the window `window` for the folder `root`.
+    /// The panel of the window and folder `folder`, one of `panels` by its number.
     pub(crate) fn new(
         mtm: MainThreadMarker,
-        id: u64,
-        window: WindowId,
-        root: PathBuf,
-        remote: Option<Rc<Remote>>,
+        panels: &Rc<Registry<Retained<TestsPanel>>>,
+        debugger: &Rc<ide_ui_debug::State>,
+        editor: &ide_ui_editor::State,
+        folder: PanelFolder<Remote>,
     ) -> Retained<TestsPanel> {
+        let window = folder.window;
         let this = Self::alloc(mtm).set_ivars(PanelIvars {
-            flow: RefCell::new(Flow::new(root.clone())),
-            folder: PanelFolder {
-                id,
-                window,
-                root,
-                remote,
-            },
+            handle: Handle::new(panels, folder.id, mtm),
+            debugger: Rc::downgrade(debugger),
+            editor: editor.clone(),
+            flow: RefCell::new(Flow::new(folder.root.clone())),
+            folder,
             listing: RefCell::new(Listing::default()),
             tree: KeyedTree::default(),
             unfolded_failed_only: Cell::new(false),
             marks: RefCell::new(HashMap::new()),
             views: RefCell::new(None),
-            coverage: crate::coverage::PanelCoverage::new(mtm, window),
+            coverage: crate::coverage::PanelCoverage::new(mtm, window, editor),
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         unsafe { msg_send![super(this), init] }
     }
 
-    pub(crate) fn id(&self) -> u64 {
-        self.ivars().folder.id
+    pub(crate) fn handle(&self) -> PanelHandle {
+        self.ivars().handle.clone()
+    }
+
+    pub(crate) fn editor(&self) -> &ide_ui_editor::State {
+        &self.ivars().editor
     }
 
     pub(crate) fn window(&self) -> WindowId {
@@ -319,14 +330,7 @@ impl TestsPanel {
         views.empty.setHidden(known || none);
         views.none_found.setHidden(!none);
         views.spinner.setHidden(!busy);
-        // SAFETY: A nil sender is what AppKit's own callers pass.
-        unsafe {
-            if busy {
-                views.spinner.startAnimation(None);
-            } else {
-                views.spinner.stopAnimation(None);
-            }
-        }
+        build::spin(&views.spinner, busy);
         views.show_status_row();
     }
 
@@ -354,7 +358,7 @@ impl TestsPanel {
         }
     }
 
-    /// Debugs the test `id` of `tool` in the panel's window, as the Debug panel does a program (C31, F27).
+    /// Debugs the test `id` of `tool` in the panel's window, as the Debug panel does a program.
     pub(crate) fn debug(&self, tool: Tool, id: &TestId) {
         let Some(target) = tool.debug(&self.flow().folder(tool), id) else {
             let text = tf("Tests von {} lassen sich nicht debuggen", &[tool.name()]);
@@ -374,7 +378,9 @@ impl TestsPanel {
         };
         let name = id.name.rsplit("::").next().unwrap_or(&id.name).to_string();
         let workspace = Workspace::new(ide_ui_common::workbench::workspace_of(self.window()));
-        ide_ui_debug::debug_test(workspace, name, program);
+        if let Some(debugger) = self.ivars().debugger.upgrade() {
+            ide_ui_debug::debug_test(&debugger, workspace, name, program);
+        }
     }
 
     fn reveal_clicked(&self) {
@@ -391,7 +397,7 @@ impl TestsPanel {
             entry.and_then(|e| e.failure.clone().or_else(|| e.test.location.clone()))
         };
         if let (Some(place), Some(window)) = (place, self.workspace()) {
-            ide_ui_editor::reveal_position(&window, &place.path, place.line as usize, 1);
+            ide_ui_editor::reveal_position(self.editor(), &window, &place.path, place.line as usize, 1);
         }
     }
 
@@ -478,7 +484,6 @@ pub(crate) fn login_path() -> Option<String> {
     ide_process::tool::var(&env, "PATH").map(str::to_string)
 }
 
-/// Whether the push button `sender` is on.
 fn is_on(sender: Option<&AnyObject>) -> bool {
     sender
         .and_then(|s| s.downcast_ref::<NSButton>())
@@ -493,7 +498,7 @@ fn action(command: RowCommand) -> objc2::runtime::Sel {
     }
 }
 
-/// The symbol and its description for `state`; the shapes differ, so the state reads without colour (E101).
+/// The symbol and its description for `state`; the shapes differ, so the state reads without colour.
 pub fn state_symbol(state: State) -> (&'static str, &'static str, Retained<NSColor>) {
     match state {
         State::NotRun => ("circle", t("Nicht gelaufen"), paint::text_faint()),
@@ -518,9 +523,7 @@ fn status_row(
         objc2_app_kit::NSLayoutPriorityDefaultLow,
         objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
     );
-    let spinner = NSProgressIndicator::new(mtm);
-    spinner.setStyle(NSProgressIndicatorStyle::Spinning);
-    spinner.setControlSize(objc2_app_kit::NSControlSize::Small);
+    let spinner = build::spinner(mtm, objc2_app_kit::NSControlSize::Small);
     // A spinning indicator draws to fit its frame, which AppKit's control sizes would only change in steps.
     for side in [spinner.widthAnchor(), spinner.heightAnchor()] {
         let constraint = side.constraintEqualToConstant(SPINNER_SIDE);

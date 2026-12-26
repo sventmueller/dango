@@ -12,10 +12,9 @@ use ide_companion::{
 pub(crate) use ide_companion::prompts::Sending;
 
 /// How long a mode chosen here shows while the thread still runs in another: as long as the Mac has to take a
-/// command, after which a refusal of the agent would otherwise show the wrong mode (R150).
+/// command, after which a refusal of the agent would otherwise show the wrong mode.
 const MODE_PATIENCE_MS: f64 = 30_000.0;
 
-/// A row of the thread's history.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Row {
     Line(Line),
@@ -38,9 +37,9 @@ pub(crate) enum Row {
         images: Vec<PathBuf>,
         state: Sending,
     },
-    /// The agent compacts its context now, the last row while it does (E286).
+    /// The agent compacts its context now, the last row while it does.
     Compacting,
-    /// Older lines were left out, the first row while they are (E406).
+    /// Older lines were left out, the first row while they are.
     Trimmed,
 }
 
@@ -55,7 +54,7 @@ pub(crate) struct Chip {
 }
 
 impl Chip {
-    /// Whether the model chip shows: the thread names its model or effort, or offers some to choose (E407).
+    /// Whether the model chip shows: the thread names its model or effort, or offers some to choose.
     pub(crate) fn settings(&self) -> bool {
         self.model.is_some() || self.effort.is_some() || self.offers()
     }
@@ -125,7 +124,7 @@ impl Feed {
         self.view.as_ref()
     }
 
-    /// Older lines were left out of the thread, which the Mac still has (E406).
+    /// Older lines were left out of the thread, which the Mac still has.
     pub(crate) fn trimmed(&self) -> bool {
         self.view.as_ref().is_some_and(|view| view.trimmed)
     }
@@ -215,7 +214,7 @@ impl Feed {
 
     /// The request a typed message answers rather than waits behind: the only one open, when the Mac names it by its
     /// token, takes typed answers for it and none was sent yet; with several open, or from a Mac that names none, the
-    /// message goes as a message, as the view may be stale and answer another request than meant (E283).
+    /// message goes as a message, as the view may be stale and answer another request than meant.
     pub(crate) fn typed_answer(&self) -> Option<&Request> {
         let [only] = self.view.as_ref()?.requests.as_slice() else {
             return None;
@@ -254,7 +253,7 @@ impl Feed {
         self.prompts.note(id, shown, known, failure);
     }
 
-    /// The user lines prompt `id` was sent against, sorted for the outbox; `None` where they were not known (E415).
+    /// The user lines prompt `id` was sent against, sorted for the outbox; `None` where they were not known.
     pub(crate) fn known(&self, id: &str) -> Option<Vec<u64>> {
         self.prompts.known(id)
     }

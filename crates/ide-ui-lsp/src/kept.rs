@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use ide_core::diag;
 use ide_core::small_file::{self, Links};
 use ide_lsp::{Server, uri};
 use ide_project::FileChange;
@@ -71,7 +72,8 @@ pub(crate) fn refresh(state: &LspState, workspace: &Workspace, files: &BTreeMap<
     let read = move || {
         held.into_iter()
             .map(|(path, server, id)| {
-                let text = small_file::read_to_string(&path, LARGEST, Links::Follow).ok();
+                let read = small_file::read_to_string(&path, LARGEST, Links::Follow);
+                let text = diag::unless_missing("reading a file the language servers hold", &path, read);
                 (path, server, id, text)
             })
             .collect::<Vec<_>>()

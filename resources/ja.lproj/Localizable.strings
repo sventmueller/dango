@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}、行の{}がテストで実行済み";
 "{} misst keine Abdeckung." = "{}はカバレッジを測定しません。";
 "{} schrieb keinen Abdeckungsbericht." = "{}はカバレッジレポートを書き出しませんでした。";
+"„{}“ ließ sich nicht lesen: {}" = "“{}”を読み込めませんでした: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "{}のカバレッジレポートを読み込めませんでした: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "出力にテストの一覧が含まれていません。";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{}はカバレッジレポートを書き出しませんでした。そのためには{}が必要です。";
 "ACP-Register" = "ACPレジストリ";
 "Adapter installieren …" = "アダプタをインストール…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{}（ディスク ↔ エディタ）";
 "{} Dateien haben ungesicherte Änderungen." = "{}個のファイルに保存されていない変更があります。";
 "{} Dokumente wiederhergestellt" = "{}個の書類を復元しました";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "復旧用コピーを読み込めませんでした";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "{}個の復旧用コピーを読み込めませんでした";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "その中の未保存の変更は、開いている書類に含まれていません。ファイルは保持されます。";
 "Änderungen an „{}“ sichern?" = "“{}”への変更を保存しますか?";
 "Überschreiben" = "上書き";
 "„{}“ lässt sich nicht öffnen." = "“{}”を開けません。";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "検索中…";
 "Keine Treffer" = "結果なし";
 "1 Treffer in 1 Datei" = "1個のファイルに1件の結果";
+"1 Eintrag war nicht lesbar" = "1項目を読み込めませんでした";
+"{} Einträge waren nicht lesbar" = "{}項目を読み込めませんでした";
 "{} Treffer in 1 Datei" = "1個のファイルに{}件の結果";
 "{} Treffer in {} Dateien" = "{}件の結果（{}個のファイル）";
 "Mehr als {} Treffer — Suche eingrenzen" = "結果が{}件を超えています — 検索を絞り込んでください";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issue";
 "Job neu starten" = "ジョブを再実行";
 "Job starten" = "ジョブを開始";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "この状態のワークフローを読み込めませんでした: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "この状態には手動で開始できるワークフロー（workflow_dispatch）がありません。";
 "Keine offenen Issues." = "オープンなIssueはありません。";
 "Keine offenen Merge Requests." = "オープンなMerge Requestはありません。";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "インスペクタを表示/非表示";
 "Keine Debug-Sitzung" = "デバッグセッションなし";
 "Keine Prozesse gefunden" = "プロセスが見つかりません";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "実行中のプロセスを読み込めませんでした: {}";
 "Keine überwachten Ausdrücke" = "ウォッチ式なし";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "行番号の横をクリックしてブレークポイントを追加します。";
 "Logmeldung" = "ログメッセージ";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "macOSのアクセス許可を待っています…";
 "Beenden, während Agenten noch arbeiten?" = "エージェントが作業中ですが終了しますか?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "終了すると、エージェントのターンとバックグラウンドプロセスが停止します。";
+"Trotzdem beenden?" = "このまま終了しますか?";
+"Trotzdem beenden" = "このまま終了";
+"Fenster trotzdem schließen?" = "このままウインドウを閉じますか?";
+"Trotzdem schließen" = "このまま閉じる";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "保存されていない変更の確認に失敗しました。保存されていない内容は失われます。";
 "Beenden" = "終了";
 "Gespeicherte Regeln von Claude" = "Claudeの保存済みのルール";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "プロジェクトで“常に許可”によりClaudeに許可したもの。破壊的なGitコマンドはそれでも毎回確認します。";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "プロジェクトにはまだ.dango/factory.tomlがありません。“保存”で作成されます。";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Gitが.dango/factory.tomlを無視しているため、このままではチームにファイルが共有されません。";
 "„{}“ ist in der Datei keine Tabelle." = "“{}”はファイル内でテーブルではありません。";
-"Bereit zur Abnahme" = "検収の準備完了";
 "Automatisch" = "自動";
 "Das Budget ist kein Betrag in Dollar." = "予算がドル金額ではありません。";
 "Agent hinzufügen" = "エージェントを追加";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "確認";
 "Ersten Auftrag anlegen …" = "最初の作業指示を作成…";
 "Workflow-Datei: {}" = "ワークフローファイル: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "ワークフローファイルを読み込めません: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "この作業指示には、開始点となるコミットのあるブランチがありません。";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "この作業指示の凍結されたエージェント設定がありません。";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "このステップに属さない結果が報告されました。";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "“{}”を下書きにコピーできませんでした。ファイルを削除するか、その後でもう一度追加してください。";
+"Arbeitskopie auf keinem Branch" = "作業ツリーはどのブランチ上にもありません";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "作業指示{}のログは{}行目から読み取れません。";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "作業指示{}のログを読み取れませんでした。";
 "nur lesbar: von einer neueren Version fortgesetzt" = "読み取り専用: 新しいバージョンで続行済み";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Gitが時間内に応答しませんでした。";
 "Im Terminal läuft inzwischen etwas anderes." = "ターミナルでは現在、別のものが実行されています。";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "内蔵エージェントの設定を送信したMacクライアントはありません。";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "選択されたエージェントのアカウントを送信したMacクライアントはありません。";
 "Koppeln" = "ペアリング";
 "Kopplungscode" = "ペアリングコード";
 "Netzwerk" = "ネットワーク";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "まだ項目はありません。";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "エージェントはまだ変更を確認していません";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "キューがいっぱいです。メッセージは送信されませんでした";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "メッセージは送信されず、入力フィールドに戻されました。";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "サーバとの接続が切れました。アプリが再接続しています。";
 "Sitzung fehlt auf dem Server" = "サーバにセッションがありません";
 "Der Server führt diese Sitzung nicht mehr." = "サーバはこのセッションを実行していません。";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "競合の解決後、コミットする内容は残っていません。操作は終了しました。";
 "Die Datei ist neu und leer." = "このファイルは新規で、空です。";
 "Die gelöschte Datei war leer." = "削除されたファイルは空でした。";
+"Claude Code hat keinen Grund genannt." = "Claude Codeから理由は示されませんでした。";
+"Nicht auf dem neuesten Stand: {}" = "最新ではありません: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "編集後にファイルが変更されました。保存すると、あなたのテキストに置き換えられます。";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "ペアリング済みのサーバを現在読み込めません: {}";
+"„{}“ nicht vergessen" = "“{}”を削除できませんでした";
+"Verbrauch nicht gelesen" = "使用量を読み込めませんでした";
+"Bild nicht angehängt" = "画像を添付できませんでした";
+"{} Bilder nicht angehängt" = "{}枚の画像を添付できませんでした";
+"Eine Nachricht nimmt höchstens {} Bilder." = "1つのメッセージに添付できる画像は最大{}枚です。";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "iPhoneで画像を読み込めなかったか、保存できませんでした。もう一度添付してください。";
+"Arbeitsbereiche nicht lesbar" = "ワークスペースを読み込めません";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "あるコンピュータが、このアプリでは読み込めない新しいバージョンを使用しています。このiPhoneのアプリをアップデートしてください。";
+"Wartende Prompts nicht lesbar" = "送信待ちのプロンプトを読み込めません";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "このiPhoneで送信を待っていたプロンプトを読み込めなくなりました。スレッドを確認し、必要に応じてもう一度送信してください。";
+"Kopplungen nicht lesbar" = "ペアリングを読み込めません";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "保存されたペアリングが破損しており、読み込めませんでした。ここに表示されないサーバは、ペアリングし直す必要があります。";

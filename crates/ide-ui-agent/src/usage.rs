@@ -11,10 +11,15 @@ use ide_thread::Thread;
 /// How old a usage report may get before it is asked for again.
 const FRESH: Duration = Duration::from_secs(120);
 
-/// An answer to `get_usage` with when it came; none where the session could not say.
-type Report = (SystemTime, Option<Vec<UsageWindow>>);
+/// What the questions about one account came to.
+struct Report {
+    /// When the last question was answered, with or without windows.
+    asked: SystemTime,
+    /// The last windows an answer had, with when it came: a question that fails later leaves them.
+    known: Option<(SystemTime, Vec<UsageWindow>)>,
+}
 
-/// The latest answer to `get_usage` of each Claude account with when it came, and the accounts a question is out for.
+/// What `get_usage` said about each account, and the accounts a question is out for.
 #[derive(Default)]
 pub(crate) struct Usage {
     report: RefCell<HashMap<String, Report>>,
@@ -25,18 +30,19 @@ impl Usage {
     /// The plan's weekly and five-hour window, in that order and where known: from the latest report of `account`, else
     /// from what `thread`'s session reported.
     pub(crate) fn windows(&self, thread: &Thread, account: &str) -> Vec<Window> {
-        let report = self.report.borrow().get(account).and_then(|(_, r)| r.clone());
-        windows_of(thread, report)
+        let report = self.report.borrow();
+        let known = report.get(account).and_then(|report| report.known.as_ref());
+        windows_of(thread, known.map(|(_, windows)| windows.as_slice()))
     }
 
-    /// The plan's five-hour and weekly window of `account`, in that order, as its latest report has them, with when it
-    /// came.
+    /// The plan's five-hour and weekly window of `account`, in that order, as the last answer that had them says, with
+    /// when it came; without windows, when a question last failed.
     pub(crate) fn of_account(&self, account: &str) -> Option<(SystemTime, Vec<Window>)> {
         let report = self.report.borrow();
-        let (at, windows) = report.get(account)?;
+        let report = report.get(account)?;
+        let (at, windows) = (report.known.as_ref()).map_or((report.asked, &[][..]), |(at, windows)| (*at, windows));
         let mut windows: Vec<Window> = windows
             .iter()
-            .flatten()
             .filter(|w| matches!(w.name.as_str(), "seven_day" | "five_hour"))
             .map(|w| Window {
                 name: w.name.clone(),
@@ -45,7 +51,7 @@ impl Usage {
             })
             .collect();
         windows.sort_by_key(|w| w.name != "five_hour");
-        Some((*at, windows))
+        Some((at, windows))
     }
 
     /// Whether to ask for the usage of `account`: its latest report is old and no question is out, which asking makes
@@ -55,16 +61,18 @@ impl Usage {
             .report
             .borrow()
             .get(account)
-            .is_none_or(|(at, _)| at.elapsed().unwrap_or(FRESH) >= FRESH);
+            .is_none_or(|report| report.asked.elapsed().unwrap_or(FRESH) >= FRESH);
         stale && self.asking.borrow_mut().insert(account.to_string())
     }
 
-    /// Takes `report` as the latest answer to `get_usage` of `account`.
+    /// Takes `report` as the latest answer to `get_usage` of `account`; none where the question failed.
     pub(crate) fn learn(&self, account: &str, report: Option<Vec<UsageWindow>>) {
         self.asking.borrow_mut().remove(account);
-        self.report
-            .borrow_mut()
-            .insert(account.to_string(), (SystemTime::now(), report));
+        let asked = SystemTime::now();
+        let mut reports = self.report.borrow_mut();
+        let known = report.map(|windows| (asked, windows));
+        let known = known.or_else(|| reports.remove(account)?.known);
+        reports.insert(account.to_string(), Report { asked, known });
     }
 }
 
@@ -79,7 +87,7 @@ pub struct Window {
 }
 
 /// `windows` with `report` as the latest answer to `get_usage`.
-fn windows_of(thread: &Thread, report: Option<Vec<UsageWindow>>) -> Vec<Window> {
+fn windows_of(thread: &Thread, report: Option<&[UsageWindow]>) -> Vec<Window> {
     let report = report.filter(|_| thread.agent() == ide_session::agents::CLAUDE);
     let mut windows: Vec<Window> = match report.filter(|r| !r.is_empty()) {
         Some(report) => report
@@ -125,9 +133,28 @@ mod tests {
             utilization: Some(0.2),
             resets_at: None,
         }));
-        assert_eq!(windows_of(&acp, Some(report.clone()))[0].used, 0.2);
+        assert_eq!(windows_of(&acp, Some(&report))[0].used, 0.2);
         let claude = Thread::new(ThreadId::from("claude"), ide_session::agents::CLAUDE, "/work");
-        assert_eq!(windows_of(&claude, Some(report))[0].used, 0.8);
+        assert_eq!(windows_of(&claude, Some(&report))[0].used, 0.8);
+    }
+
+    #[test]
+    fn a_failed_question_keeps_the_last_windows_and_is_not_repeated_at_once() {
+        let usage = Usage::default();
+        assert!(usage.ask("work"));
+        usage.learn(
+            "work",
+            Some(vec![UsageWindow {
+                name: "five_hour".into(),
+                utilization: Some(80.0),
+                ..Default::default()
+            }]),
+        );
+        let (came, _) = usage.of_account("work").unwrap();
+        usage.learn("work", None);
+        let (at, windows) = usage.of_account("work").unwrap();
+        assert_eq!((at, windows[0].used), (came, 0.8));
+        assert!(!usage.ask("work"));
     }
 }
 

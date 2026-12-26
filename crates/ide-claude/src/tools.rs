@@ -10,13 +10,10 @@ use serde_json::Value;
 /// How a tool call appears in the timeline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shape {
-    /// As a tool card.
     Card,
     /// As the to-do list.
     Todos,
-    /// As questions to the user.
     Question,
-    /// As a plan to approve.
     Plan,
 }
 

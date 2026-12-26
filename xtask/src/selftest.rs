@@ -181,7 +181,11 @@ pub(crate) fn selftest_with(scenarios: &[String], env: &[(String, String)], rele
     if locked {
         eprintln!("selftest: {SCREEN_LOCKED}");
     }
-    let failed = run::run_all(&program, &chosen, &reports, env, release);
+    let tally = run::run_all(&program, &chosen, &reports, env, release);
+    for line in tally.lines() {
+        println!("{line}");
+    }
+    let failed = tally.failed;
     if failed.is_empty() {
         Ok(())
     } else if locked || screen::locked_now() {

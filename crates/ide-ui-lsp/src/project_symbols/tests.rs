@@ -43,7 +43,7 @@ fn planned(language: Language, root: &str) -> Planned {
 fn lease_with(plan: Plan) -> Lease {
     Lease {
         plan,
-        follower: &Deaf,
+        follower: std::sync::Arc::new(Deaf),
         queue: VecDeque::new(),
         starting: vec![],
         slots: vec![],

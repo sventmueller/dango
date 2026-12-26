@@ -5,9 +5,9 @@ use std::io;
 
 use ide_core::settings::{Key, Settings, Sharing};
 
-/// Who may get the request for a commit message (E88).
+/// Who may get the request for a commit message.
 pub const COMMIT_MESSAGES: Key<Vec<String>> = Key::user("commitMessageConsent", Sharing::PerMac, Vec::new);
-/// Who may get text to rewrite (E572).
+/// Who may get text to rewrite.
 pub const REWRITING: Key<Vec<String>> = Key::user("rewriteConsent", Sharing::PerMac, Vec::new);
 
 /// Every list of consents that names endpoints.

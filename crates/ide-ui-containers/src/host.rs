@@ -19,7 +19,7 @@ pub struct State {
     pub(crate) panels: Registry<Retained<ContainersPanel>>,
 }
 
-/// Whether a folder of this Mac may run its Compose files (E22).
+/// Whether a folder of this Mac may run its Compose files.
 pub trait TrustHost {
     fn is_trusted(&self, root: &Path) -> bool;
 }
@@ -28,7 +28,7 @@ pub trait TrustHost {
 pub trait SidebarHost {
     /// The panel the sidebar of `workspace` shows, if it is open.
     fn shown_panel(&self, workspace: WorkspaceId) -> Option<Panel>;
-    /// Whether the user hid the activity bar's symbol of `panel` (E80).
+    /// Whether the user hid the activity bar's symbol of `panel`.
     fn symbol_hidden(&self, panel: Panel) -> bool;
 }
 
@@ -51,14 +51,12 @@ ide_ui_common::host_slot! {
     pub(crate) fn host() expects "the app installs its host before the first Containers panel";
 }
 
-/// Runs `f` with the panel `id`, if its window is still open.
 pub(crate) fn with_panel(id: u64, f: impl FnOnce(&ContainersPanel)) {
     if MainThreadMarker::new().is_some() {
         host().state().panels.with(id, f);
     }
 }
 
-/// The panel of `window`.
 pub(crate) fn of(state: &State, window: Workspace) -> Option<Retained<ContainersPanel>> {
     state.panels.of(window)
 }

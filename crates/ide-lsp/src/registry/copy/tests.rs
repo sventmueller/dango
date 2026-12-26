@@ -15,18 +15,13 @@ use crate::server::Server;
 /// Writes executable shell scripts under `dir`, by path relative to it.
 fn scripts(dir: &Path, scripts: &[(&str, &str)]) {
     for (name, body) in scripts {
-        let path = dir.join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        ide_core::testing::executable(dir.join(name), format!("#!/bin/sh\n{body}\n"));
     }
 }
 
 fn files(dir: &Path, files: &[(&str, &str)]) {
     for (name, text) in files {
-        let path = dir.join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, text).unwrap();
+        ide_core::testing::write(dir.join(name), text);
     }
 }
 

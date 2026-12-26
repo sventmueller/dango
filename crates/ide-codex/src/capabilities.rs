@@ -72,10 +72,8 @@ pub struct Model {
     /// Whether the default picker leaves it out.
     #[serde(default)]
     pub hidden: bool,
-    /// Whether it is Codex's default.
     #[serde(default)]
     pub is_default: bool,
-    /// The effort it starts with.
     #[serde(default)]
     pub default_reasoning_effort: String,
     #[serde(default)]
@@ -90,7 +88,6 @@ pub struct Model {
 pub struct Capabilities {
     /// The release, from `codex --version`.
     pub version: Option<Version>,
-    /// The user agent the server reports.
     pub user_agent: Option<String>,
     /// The server's `$CODEX_HOME`.
     pub codex_home: Option<PathBuf>,
@@ -158,7 +155,7 @@ impl Capabilities {
         self.account.is_some() || !self.requires_openai_auth
     }
 
-    /// The collaboration modes Codex lists as an option, under the app's words for those it knows (E203).
+    /// The collaboration modes Codex lists as an option, under the app's words for those it knows.
     fn collaboration_option(&self) -> Option<ide_thread::ConfigOption> {
         use ide_thread::{Category, ConfigOption, OptionChoice, OptionValue};
         use splat_i18n::t;
@@ -283,14 +280,16 @@ impl Capabilities {
     }
 
     pub(crate) fn learn_models(&mut self, result: &Value) {
-        if let Ok(models) = serde_json::from_value::<Vec<Model>>(read::<Data>(result).data) {
-            self.models = models;
+        match serde_json::from_value::<Vec<Model>>(read::<Data>(result).data) {
+            Ok(models) => self.models = models,
+            Err(error) => ide_core::diag::report("codex: reading the models", error),
         }
     }
 
     pub(crate) fn learn_collaboration_modes(&mut self, result: &Value) {
-        if let Ok(modes) = serde_json::from_value::<Vec<CollaborationMode>>(read::<Data>(result).data) {
-            self.collaboration_modes = modes;
+        match serde_json::from_value::<Vec<CollaborationMode>>(read::<Data>(result).data) {
+            Ok(modes) => self.collaboration_modes = modes,
+            Err(error) => ide_core::diag::report("codex: reading the collaboration modes", error),
         }
     }
 }

@@ -22,7 +22,6 @@ const PAUSE: Duration = Duration::from_millis(100);
 pub struct Reply(PathBuf);
 
 impl Reply {
-    /// The answers to the call whose folder is `folder`.
     pub fn to(folder: &Path) -> Reply {
         Reply(folder.join(ANSWER))
     }
@@ -35,7 +34,7 @@ impl Reply {
     }
 
     /// Ends the command with `code`, and with the message `why` if that is no success. The answer waits for room on
-    /// a full disk lane, as the command waits for it without a limit (R211).
+    /// a full disk lane, as the command waits for it without a limit.
     pub fn end(&self, code: u8, why: &str) {
         let (reply, why) = (self.clone(), why.to_string());
         InOrder::new(&DISK).run(move || reply.write_end(code, &why));
@@ -160,7 +159,7 @@ impl<T: PartialEq> Calls<T> {
             .collect()
     }
 
-    /// `tab` closed, on whichever way (R211).
+    /// `tab` closed, on whichever way.
     pub fn closed(&self, tab: &T) {
         for call in self.0.borrow().iter() {
             let before = call.open.borrow().len();

@@ -72,13 +72,16 @@ impl Repository {
     }
 
     /// Removes the linked working tree at `path` without git reading its `.git`, which a builder may have pointed
-    /// elsewhere (E192): its folder, once the shared git folder's records name it as a worktree, then those records.
-    /// Working trees whose folders are gone are forgotten either way.
+    /// elsewhere: its folder, once the shared git folder's records name it as a worktree, then those records. Working
+    /// trees whose folders are gone are forgotten either way.
     #[cfg(feature = "orders")]
     pub(crate) fn remove_recorded_worktree(&self, path: &Path) -> Result<()> {
-        let recorded = path
-            .canonicalize()
-            .ok()
+        let real = match path.canonicalize() {
+            Ok(real) => Some(real),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error.into()),
+        };
+        let recorded = real
             .filter(|root| root.as_path() != self.root())
             .and_then(|root| self.recorded_git_dir(&root).map(|admin| (root, admin)));
         if let Some((root, _)) = &recorded {
@@ -146,7 +149,7 @@ impl Repository {
     }
 }
 
-/// Fails for a repository on a server, where worktrees wait for a later stage (E215).
+/// Fails for a repository on a server, where worktrees wait for a later stage.
 fn worktrees_here(repo: &Repository) -> Result<()> {
     if repo.git().is_there() {
         return Err(Error::Io(std::io::Error::new(

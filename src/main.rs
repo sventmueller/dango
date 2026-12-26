@@ -75,6 +75,7 @@ mod terminal;
 mod terminal_views;
 mod tests_panel;
 mod trust;
+mod unchecked;
 mod updates;
 mod util;
 mod window;
@@ -93,7 +94,7 @@ static ALLOCATOR: ide_core::memory::Allocator = ide_core::memory::Allocator;
 
 fn main() {
     // A remote workspace's stand-ins start the app this way to run an agent program there, its terminals to run their
-    // shell there, and ssh as the askpass helper with its question as the only argument (Tapa's E25).
+    // shell there, and ssh as the askpass helper with its question as the only argument.
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some(ide_remote::stand_in::MODE) => std::process::exit(ide_remote::stand_in::run(&args[2..])),
@@ -112,13 +113,13 @@ fn main() {
         ide_acp::test_agent::run(std::io::stdin().lock(), std::io::stdout().lock(), &scenario);
         return;
     }
-    // The self-test's Codex app-server is this program too, started with this variable (E147).
+    // The self-test's Codex app-server is this program too, started with this variable.
     #[cfg(feature = "selftest")]
     if std::env::var_os("IDE_CODEX_TEST_SERVER").is_some() {
         let args: Vec<String> = std::env::args().skip(1).collect();
         std::process::exit(ide_codex::test_server::main(&args));
     }
-    // The self-test's OpenCode server is this program too, started with this variable (E147).
+    // The self-test's OpenCode server is this program too, started with this variable.
     #[cfg(feature = "selftest")]
     if std::env::var_os("IDE_OPENCODE_TEST_SERVER").is_some() {
         let scenario = std::env::var(ide_opencode::test_server::SCENARIO_VARIABLE).unwrap_or_else(|_| "basic".into());

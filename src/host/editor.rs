@@ -3,7 +3,6 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::rc::Rc;
 
 use ide_core::settings::{Key, Settings as Stored, State as Remembered, StateKey, keys};
 use ide_document::Change;
@@ -15,14 +14,13 @@ use ide_ui_debug::model::breakpoints::Look;
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::sel;
-use objc2_app_kit::{NSMenu, NSMenuItem, NSView, NSWindow};
+use objc2_app_kit::{NSMenu, NSMenuItem, NSWindow};
 use objc2_foundation::NSRect;
 use splat_i18n::tf;
 
 use ide_ui_editor::keys::AutoSave;
 use ide_ui_editor::{
-    EditorTextView, LineMarks, NoCopies, Settings, State, Style, TestMark, Then, Tools, display_name, find_editor_in,
-    with_opened,
+    EditorTextView, LineMarks, NoCopies, Settings, Style, TestMark, Then, Tools, display_name, find_editor, with_opened,
 };
 
 use crate::window::Back;
@@ -45,10 +43,10 @@ pub(crate) fn settings_changed(cx: &AppContext, names: &[String]) {
     ide_ui_git::settings_changed(names);
 }
 
-/// The encoding the user chose for each file by its path (E346); a file without an entry opens as UTF-8 or UTF-16.
+/// The encoding the user chose for each file by its path; a file without an entry opens as UTF-8 or UTF-16.
 const FILE_ENCODINGS: StateKey<BTreeMap<String, String>> = StateKey::new("fileEncodings", BTreeMap::new);
 
-/// The editors' host, which holds the way back to the app context, so the editors look nothing up (E143).
+/// The editors' host, which holds the way back to the app context, so the editors look nothing up.
 pub(crate) struct EditorHost(Back);
 
 impl EditorHost {
@@ -62,7 +60,7 @@ impl EditorHost {
     }
 
     fn editor(&self, serial: EditorSerial) -> Option<Retained<EditorTextView>> {
-        self.0.with(|cx| find_editor_in(cx.editor(), serial))?
+        self.0.with(|cx| find_editor(cx.editor(), serial))?
     }
 
     /// Tells the user when `written`, the outcome of changing `key`, was not kept, and has the editors, which took the
@@ -75,12 +73,6 @@ impl EditorHost {
         crate::util::main_soon(move || {
             back.with(|cx| settings_changed(cx, &names));
         });
-    }
-}
-
-impl ide_ui_editor::StateHost for EditorHost {
-    fn state(&self) -> Rc<State> {
-        self.0.with(|cx| cx.editor().clone()).unwrap_or_default()
     }
 }
 
@@ -188,7 +180,7 @@ impl ide_ui_editor::EventsHost for EditorHost {
             crate::window::record::changed();
         }
         if let Some(controller) = self.window(workspace) {
-            crate::worktrees::file_saved(&controller, path);
+            crate::worktrees::file_saved(controller.context().git(), &controller, path);
         }
     }
 
@@ -255,20 +247,6 @@ impl ide_ui_editor::PreviewsHost for EditorHost {
                 .is_some_and(|controller| crate::preview::is_beside(&controller, &view))
         })
     }
-
-    fn add_preview_tab(
-        &self,
-        workspace: WorkspaceId,
-        key: Option<String>,
-        title: &str,
-        view: Retained<NSView>,
-    ) -> Option<TabId> {
-        Some(
-            self.window(workspace)?
-                .tabs()
-                .add_preview(TabKind::Editor, key, title, view),
-        )
-    }
 }
 
 impl ide_ui_editor::ToolsHost for EditorHost {
@@ -277,10 +255,11 @@ impl ide_ui_editor::ToolsHost for EditorHost {
     }
 }
 
-/// Opens `path`, a file with git conflicts, in `controller`'s window with the bar that resolves them (E345).
+/// Opens `path`, a file with git conflicts, in `controller`'s window with the bar that resolves them.
 pub(crate) fn resolve_conflicts(controller: &WindowController, path: &Path) {
     controller.tabs().open_file(path);
-    with_opened(controller, path, ide_ui_editor::resolve_git_conflicts);
+    let editors = controller.context().editor();
+    with_opened(editors, controller, path, ide_ui_editor::resolve_git_conflicts);
 }
 
 /// The breakpoints and the paused line of one editor.
@@ -383,7 +362,9 @@ impl Tools for EditorHost {
             crate::site_preview::open(&controller, &page);
         }
     }
+}
 
+impl ide_ui_editor::PredictionHost for EditorHost {
     fn is_trusted(&self, root: &Path) -> bool {
         crate::trust::is_trusted_from(&self.0, root)
     }

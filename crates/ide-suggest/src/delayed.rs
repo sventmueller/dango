@@ -46,7 +46,6 @@ fn begin(asker: u64) -> u64 {
     *generation
 }
 
-/// Whether `generation` is still `asker`'s newest request.
 fn current(asker: u64, generation: u64) -> bool {
     GENERATIONS.lock_or_reset(REQUESTS).get(&asker) == Some(&generation)
 }
@@ -115,8 +114,8 @@ fn cached_find(source: &Source, folder: &Path, home: &Path, deadline: Instant) -
     found
 }
 
-/// The next command without input (F210) beyond the history, worked out in the pool; `done` gets it unless a newer
-/// request of `asker` came or the time limit passed.
+/// The next command without input beyond the history, worked out in the pool; `done` gets it unless a newer request of
+/// `asker` came or the time limit passed.
 pub fn next_later(asker: u64, context: Context, done: impl FnOnce(Option<Next>) + Send + 'static) {
     let generation = begin(asker);
     let asked = Instant::now();

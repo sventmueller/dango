@@ -1,23 +1,15 @@
-//! The rows of the panel's list and of the inspector's as AppKit asks for them again and again: the object that stands
-//! for each, its cell, the rows below it and whether it opens. What a row *is* comes from the model alone, through the
-//! functions below; [`Lists`] keeps the answers the same for as long as the model says the same.
+//! The rows of the panel's list and of the inspector's, worked out from the model alone.
 
-use std::cell::{Ref, RefCell};
-use std::collections::{HashMap, HashSet};
-use std::hash::Hash;
-use std::rc::Rc;
-
-use ide_ui_common::panel::{KeyedTree, RowItem};
-use objc2::DefinedClass;
-use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
-use objc2_app_kit::{NSOutlineView, NSView};
+use std::collections::HashSet;
 
 use super::model::Model;
 use super::model::rows::Key;
 use super::model::variables::Row;
+use super::ui::{NOTE_HEIGHT, SESSION_HEIGHT};
 
-/// Which of the debugger's lists.
+/// The height of a row that shows one line.
+pub(crate) const LINE_HEIGHT: f64 = 24.0;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum List {
     /// Sessions, call stacks and breakpoints.
@@ -26,7 +18,6 @@ pub(crate) enum List {
     Inspector,
 }
 
-/// What a row of the panel's list or of the inspector stands for.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum RowKey {
     Panel(Key),
@@ -46,17 +37,33 @@ impl RowKey {
         matches!(self, RowKey::Panel(Key::Section(_)) | RowKey::Inspector(Row::Part(_)))
     }
 
-    /// Whether it can open in `model`.
     pub(crate) fn opens(&self, model: &Model) -> bool {
         match self {
             RowKey::Panel(key) => model.opens(key),
             RowKey::Inspector(row) => model.variables.opens(row),
         }
     }
+
+    /// The height of its row at the default interface size.
+    pub(crate) fn height(&self) -> f64 {
+        match self {
+            RowKey::Panel(Key::Empty(_)) | RowKey::Inspector(Row::Empty(_)) => NOTE_HEIGHT,
+            RowKey::Panel(Key::Session(_)) => SESSION_HEIGHT,
+            _ => LINE_HEIGHT,
+        }
+    }
+
+    /// Whether it is a note or a switch, which has no triangle and begins where its section's triangle does.
+    pub(crate) fn is_flush(&self) -> bool {
+        matches!(
+            self,
+            RowKey::Panel(Key::Empty(_) | Key::Filter(_) | Key::Breakpoint(..)) | RowKey::Inspector(Row::Empty(_))
+        )
+    }
 }
 
 /// The rows of `list` in `model` below `parent`, or the top ones.
-fn below(model: &Model, list: List, parent: Option<&RowKey>) -> Vec<RowKey> {
+pub(crate) fn below(model: &Model, list: List, parent: Option<&RowKey>) -> Vec<RowKey> {
     let panel = |key: Option<&Key>| model.rows(key).into_iter().map(RowKey::Panel).collect();
     let inspector = |row: Option<&Row>| model.variables.rows(row).into_iter().map(RowKey::Inspector).collect();
     match (list, parent) {
@@ -68,138 +75,15 @@ fn below(model: &Model, list: List, parent: Option<&RowKey>) -> Vec<RowKey> {
     }
 }
 
-/// Every row either list has in `model`, opened or not.
-fn live(model: &Model) -> HashSet<RowKey> {
+/// Every row `list` has in `model`, opened or not.
+pub(crate) fn live(model: &Model, list: List) -> HashSet<RowKey> {
     let mut live = HashSet::new();
-    for list in [List::Panel, List::Inspector] {
-        let mut keys = below(model, list, None);
-        while let Some(key) = keys.pop() {
-            keys.extend(below(model, list, Some(&key)));
-            live.insert(key);
-        }
+    let mut keys = below(model, list, None);
+    while let Some(key) = keys.pop() {
+        keys.extend(below(model, list, Some(&key)));
+        live.insert(key);
     }
     live
-}
-
-/// What a row stands for, read in place.
-pub(crate) fn row_key(item: &AnyObject) -> Option<&RowKey> {
-    item.downcast_ref::<RowItem>()?.ivars().downcast_ref::<RowKey>()
-}
-
-/// The inspector row `item` stands for.
-pub(crate) fn row_of(item: &AnyObject) -> Option<Row> {
-    match row_key(item)? {
-        RowKey::Inspector(row) => Some(row.clone()),
-        RowKey::Panel(_) => None,
-    }
-}
-
-/// A row of a list whose rows below are asked for, `None` for the top.
-type Parent = (List, Option<RowKey>);
-
-/// What both lists keep of their rows.
-#[derive(Default)]
-pub(crate) struct Lists {
-    tree: KeyedTree<RowKey>,
-    /// The rows below each row, or at the top, as the model has them now.
-    children: RefCell<HashMap<Parent, Rc<[RowKey]>>>,
-    /// Whether each row could open when its list last asked.
-    openable: RefCell<HashMap<RowKey, bool>>,
-}
-
-impl Lists {
-    pub(crate) fn tree(&self) -> &KeyedTree<RowKey> {
-        &self.tree
-    }
-
-    /// The model may change now: the lists ask for their rows anew.
-    pub(crate) fn model_changes(&self) {
-        self.children.borrow_mut().clear();
-    }
-
-    /// The rows of `list` below `parent`, worked out once per change of the model that `read` gives.
-    pub(crate) fn below<'a>(
-        &self,
-        list: List,
-        parent: Option<&AnyObject>,
-        read: impl FnOnce() -> Ref<'a, Model>,
-    ) -> Rc<[RowKey]> {
-        let parent = match parent.map(row_key) {
-            None => None,
-            Some(Some(key)) if key.list() == list => Some(key.clone()),
-            Some(_) => return Rc::from([]),
-        };
-        let asked = (list, parent);
-        if let Some(keys) = self.children.borrow().get(&asked) {
-            return keys.clone();
-        }
-        let keys: Rc<[RowKey]> = below(&read(), list, asked.1.as_ref()).into();
-        self.children.borrow_mut().insert(asked, keys.clone());
-        keys
-    }
-
-    /// The cell of `key`, built only when it shows something else than `shown` so far.
-    pub(crate) fn cell(
-        &self,
-        key: &RowKey,
-        shown: &impl Hash,
-        build: impl FnOnce() -> Retained<NSView>,
-    ) -> Option<Retained<NSView>> {
-        self.tree.cell(key, shown, || Some(build()))
-    }
-
-    /// AppKit asked whether `item` can open and heard `opens`.
-    pub(crate) fn told_openable(&self, item: &AnyObject, opens: bool) {
-        let Some(key) = row_key(item) else { return };
-        let mut openable = self.openable.borrow_mut();
-        if openable.get(key) != Some(&opens) {
-            openable.insert(key.clone(), opens);
-        }
-    }
-
-    /// Whether `item` can open now, as `opens` says, where it could not when AppKit asked, or the other way round.
-    fn openable_changed(&self, item: &AnyObject, opens: bool) -> bool {
-        let told = row_key(item).and_then(|key| self.openable.borrow().get(key).copied());
-        told.is_some_and(|told| told != opens)
-    }
-
-    /// Reloads `view`, in place while it shows the same rows, keeps the rows the user opened, opens those `open` names
-    /// and keeps the selection; `opens` says whether the row of an item can open now.
-    pub(crate) fn reload(&self, view: &NSOutlineView, open: &[RowKey], opens: impl Fn(&AnyObject) -> bool) {
-        let _arranging = self.tree.arrange();
-        let selected: Option<RowKey> = KeyedTree::key_at(view, view.selectedRow());
-        // A row reloaded in place keeps its chevron, which only a row view new to the list places.
-        let changed = (0..view.numberOfRows())
-            .filter_map(|row| view.itemAtRow(row))
-            .any(|item| self.openable_changed(&item, opens(&item)));
-        if changed {
-            view.reloadData();
-        } else {
-            ide_ui_common::panel::reload(view);
-        }
-        for key in open {
-            self.tree.set_open(view, key, true);
-        }
-        if let Some(key) = selected.filter(|key| self.tree.row_of(view, key).is_some()) {
-            self.tree.select(view, &[key]);
-        }
-    }
-
-    /// Selects the row of `key` in `view` and brings it into view, which is not the user's choice.
-    pub(crate) fn show(&self, view: &NSOutlineView, key: RowKey) {
-        if let Some(row) = self.tree.row_of(view, &key) {
-            let _arranging = self.tree.arrange();
-            self.tree.select(view, &[key]);
-            view.scrollRowToVisible(row.cast_signed());
-        }
-    }
-
-    /// Lets go of the rows `model` no longer has, after both lists read their rows anew.
-    pub(crate) fn forget_gone(&self, model: &Model) {
-        let live = live(model);
-        self.tree.keep(|key| live.contains(key));
-        self.openable.borrow_mut().retain(|key, _| live.contains(key));
-    }
 }
 
 #[cfg(test)]
@@ -243,8 +127,25 @@ mod tests {
     fn a_row_deep_below_lives_until_the_model_drops_it() {
         let mut model = stopped();
         let frame = RowKey::Panel(Key::Frame(1, 7, 0));
-        assert!(live(&model).contains(&frame));
+        assert!(live(&model, List::Panel).contains(&frame));
+        assert!(!live(&model, List::Inspector).contains(&frame));
         model.sessions.clear();
-        assert!(!live(&model).contains(&frame));
+        assert!(!live(&model, List::Panel).contains(&frame));
+    }
+
+    #[test]
+    fn a_note_and_a_session_get_the_room_for_their_two_lines() {
+        let breakpoint = RowKey::Panel(Key::Breakpoint("a.rs".into(), 1));
+        assert_eq!(breakpoint.height(), LINE_HEIGHT);
+        assert!(breakpoint.is_flush());
+        let session = RowKey::Panel(Key::Session(1));
+        assert_eq!(session.height(), SESSION_HEIGHT);
+        assert!(!session.is_flush());
+        let notes: Vec<RowKey> = live(&Model::new(Debugging::default()), List::Panel)
+            .into_iter()
+            .filter(|key| matches!(key, RowKey::Panel(Key::Empty(_))))
+            .collect();
+        assert!(!notes.is_empty(), "a debugger without sessions says so");
+        assert!(notes.iter().all(|key| key.height() == NOTE_HEIGHT && key.is_flush()));
     }
 }

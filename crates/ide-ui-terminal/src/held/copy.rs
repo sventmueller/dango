@@ -9,7 +9,7 @@ use objc2_app_kit::{NSTextField, NSView};
 
 use self::model::CopyMode;
 
-/// Copy mode (F111) of a terminal view, while it is on.
+/// Copy mode of a terminal view, while it is on.
 #[derive(Default)]
 pub(crate) struct CopyState {
     pub(crate) on: RefCell<Option<Copy>>,

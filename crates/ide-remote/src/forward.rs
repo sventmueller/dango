@@ -35,7 +35,11 @@ impl Forward {
 
     /// The forward written into `bin`, the stand-ins' folder of a remote workspace whose connection was opened.
     pub fn of(bin: &Path) -> Option<Forward> {
-        Forward::read(&bin.join(FORWARD).to_string_lossy()).ok()
+        let file = bin.join(FORWARD);
+        let bytes = ide_core::diag::unless_missing("remote workspace", &file, std::fs::read(&file))?;
+        serde_json::from_slice(&bytes)
+            .inspect_err(|error| ide_core::diag::report("remote workspace", format!("{}: {error}", file.display())))
+            .ok()
     }
 
     pub(crate) fn read(spec: &str) -> Result<Forward, String> {
@@ -78,7 +82,7 @@ impl Forward {
     }
 
     /// ssh whose standard input and output are a connection to the Unix socket `socket` there, through the master
-    /// connection (`-W`), so that a debug adapter that only listens is reached without a port on either machine (E216).
+    /// connection (`-W`), so that a debug adapter that only listens is reached without a port on either machine.
     pub fn stdio_to(&self, socket: &str) -> Command {
         let mut command = Command::new(SSH);
         command
@@ -94,7 +98,7 @@ impl Forward {
     }
 
     /// ssh asking the master to forward the port `local` of this Mac's loopback to the port `there` of the loopback
-    /// there (E216), or with `cancel` to stop that; only 127.0.0.1 listens, so no other machine reaches it.
+    /// there, or with `cancel` to stop that; only 127.0.0.1 listens, so no other machine reaches it.
     pub fn port(&self, local: u16, there: u16, cancel: bool) -> Command {
         let mut command = Command::new(SSH);
         command

@@ -12,7 +12,6 @@ use crate::lines::room;
 /// How many lines of a hunk show before the rest waits behind a button.
 pub(crate) const HUNK_CAP: usize = 300;
 
-/// One file of the diff under review.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewFile {
     pub(crate) diff: FileDiff,
@@ -38,7 +37,6 @@ impl ReviewFile {
     }
 }
 
-/// A hunk's state in the review.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReviewHunk {
     /// The caller's name for the hunk, handed back with each change of it.
@@ -244,7 +242,6 @@ pub(crate) fn ordinal(files: &[ReviewFile], f: usize, h: usize) -> usize {
     files.iter().take(f).map(slots).sum::<usize>() + h
 }
 
-/// The file and the hunk of `ordinal`.
 pub(crate) fn at_ordinal(files: &[ReviewFile], mut ordinal: usize) -> Option<(usize, usize)> {
     for (f, file) in files.iter().enumerate() {
         let hunks = slots(file);

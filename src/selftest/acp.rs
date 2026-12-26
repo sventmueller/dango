@@ -48,7 +48,7 @@ fn wait(what: &'static str, limit: Duration, ready: impl Fn() -> bool + 'static,
         if ok {
             then();
         } else {
-            let tabs = ide_ui_agent::all();
+            let tabs = ide_ui_agent::all(&ide_ui_agent::state());
             let said: Vec<String> = tabs
                 .iter()
                 .map(|t| {
@@ -82,7 +82,7 @@ pub(crate) fn run() {
             names == ["Codex", "Gemini", "Antigravity", "OpenCode"],
             names.join(", "),
         );
-        let Some(tab) = ide_ui_agent::open_preset(&controller, GEMINI) else {
+        let Some(tab) = ide_ui_agent::open_preset(&ide_ui_agent::state(), &controller, GEMINI) else {
             return give_up(NAME, "the AI tab opens");
         };
         let key = tab.key;
@@ -177,8 +177,8 @@ fn done(root: PathBuf, key: AgentKey) {
         seen.title == "Listing files" && seen.status.iter().any(|s| s.contains('$')),
         format!("{} | {}", seen.title, seen.status.join(" | ")),
     );
-    let (activity, _) = ide_ui_activity::probe::inspect(controller.handle().id());
-    ide_ui_activity::probe::close();
+    let (activity, _) = ide_ui_activity::probe::inspect(crate::window::app().activity(), controller.handle().id());
+    ide_ui_activity::probe::close(crate::window::app().activity());
     check(
         "the activity view lists the ACP session",
         activity.iter().any(|l| l.starts_with("Listing files")),
@@ -203,8 +203,8 @@ fn done(root: PathBuf, key: AgentKey) {
     drop(controller);
 }
 
-/// Taking the code back to before an ACP prompt (I6): the app's own checkpoint, with the question about the user's
-/// own changes since.
+/// Taking the code back to before an ACP prompt: the app's own checkpoint, with the question about the user's own
+/// changes since.
 fn code_rewind(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
@@ -305,7 +305,7 @@ fn remembered(root: PathBuf, key: AgentKey) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let Some(second) = ide_ui_agent::open_preset(&controller, GEMINI) else {
+    let Some(second) = ide_ui_agent::open_preset(&ide_ui_agent::state(), &controller, GEMINI) else {
         return give_up(NAME, "the AI tab opens");
     };
     let other = second.key;
@@ -373,7 +373,7 @@ fn cancel(root: PathBuf, key: AgentKey) {
 }
 
 /// The panel lists the session with its agent and offers the agents that are ready; the settings' Agents tab lists
-/// every agent's state and the registry (E58).
+/// every agent's state and the registry.
 fn panel(root: PathBuf) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
@@ -471,7 +471,7 @@ fn close_in_front(root: PathBuf) {
     ];
     for (name, window) in fronts {
         let front = window.clone().and_then(crate::window::closable);
-        crate::window::close_tab_or_front(&controller, front.clone());
+        crate::probe::close_tab_or_front(&controller, front.clone());
         let open = window.is_some_and(|window| window.isVisible());
         let after = controller.tabs().ids().len();
         check(
@@ -493,7 +493,7 @@ fn sign_in(root: PathBuf) {
         return give_up(NAME, "the folder's window is open");
     };
     ide_ui_agent::probe::set_test_launch(test_launch("auth", &root));
-    let Some(tab) = ide_ui_agent::open_preset(&controller, CODEX) else {
+    let Some(tab) = ide_ui_agent::open_preset(&ide_ui_agent::state(), &controller, CODEX) else {
         return give_up(NAME, "the AI tab opens");
     };
     let key = tab.key;
@@ -530,7 +530,7 @@ fn usage(root: PathBuf, index: usize) {
         return give_up(NAME, "the folder's window is open");
     };
     ide_ui_agent::probe::set_test_launch(test_launch(scenario, &root));
-    let Some(tab) = ide_ui_agent::open_preset(&controller, CODEX) else {
+    let Some(tab) = ide_ui_agent::open_preset(&ide_ui_agent::state(), &controller, CODEX) else {
         return give_up(NAME, "the AI tab opens");
     };
     let key = tab.key;
@@ -575,7 +575,7 @@ fn missing(root: PathBuf) {
         return give_up(NAME, "the folder's window is open");
     };
     ide_ui_agent::probe::set_test_launch(None);
-    let Some(tab) = ide_ui_agent::open_preset(&controller, OPENCODE) else {
+    let Some(tab) = ide_ui_agent::open_preset(&ide_ui_agent::state(), &controller, OPENCODE) else {
         return give_up(NAME, "the AI tab opens");
     };
     let key = tab.key;
@@ -588,7 +588,7 @@ fn missing(root: PathBuf) {
                     return give_up(NAME, "the folder's window is open");
                 };
                 picture(&controller, "acp-missing");
-                ide_ui_agent::workspace_closed(&controller);
+                ide_ui_agent::workspace_closed(&ide_ui_agent::state(), &controller);
                 end();
             });
         },

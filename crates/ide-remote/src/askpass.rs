@@ -32,11 +32,11 @@ const READ_TIMEOUT: Duration = Duration::from_secs(2);
 /// The name of a process's socket, before its process number.
 const SOCKET_PREFIX: &str = "askpass-";
 
-/// The longest path of a Unix socket on macOS, without the final NUL (R25).
+/// The longest path of a Unix socket on macOS, without the final NUL.
 const MAX_SOCKET_PATH: usize = 103;
 
 /// Where this process listens: a socket of its own in `dir`, so that another instance of the app, as `open -n` starts
-/// one, leaves it alone; in a folder of the user's temporary folder when that path is too long for a socket (R25).
+/// one, leaves it alone; in a folder of the user's temporary folder when that path is too long for a socket.
 pub fn socket_path(dir: &Path) -> PathBuf {
     let name = format!("{SOCKET_PREFIX}{}", std::process::id());
     let path = dir.join(&name);
@@ -55,7 +55,7 @@ pub fn socket_path(dir: &Path) -> PathBuf {
 /// Removes the sockets in `dir` whose process is gone, as a quit or a crash leaves them behind; those of instances
 /// that still run stay.
 pub fn remove_stale(dir: &Path) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Some(entries) = ide_core::diag::unless_missing("askpass", dir, std::fs::read_dir(dir)) else {
         return;
     };
     for entry in entries.flatten() {
@@ -168,7 +168,11 @@ pub fn helper(prompt: &str) -> i32 {
             println!("{answer}");
             0
         }
-        _ => 1,
+        Ok(None) => 1,
+        Err(error) => {
+            eprintln!("askpass: {error}");
+            1
+        }
     }
 }
 
@@ -198,7 +202,6 @@ pub struct Question {
 }
 
 impl Question {
-    /// Answers with `answer`, or with none.
     pub fn answer(&self, answer: Option<String>) {
         let Some(mut stream) = self.stream.lock_ignoring_poison().take() else {
             return;
@@ -260,7 +263,9 @@ fn read(stream: UnixStream) -> Option<Question> {
     BufReader::new(stream.try_clone().ok()?.take(MOST))
         .read_line(&mut line)
         .ok()?;
-    let request: Request = serde_json::from_str(&line).ok()?;
+    let request: Request = (serde_json::from_str(&line))
+        .inspect_err(|error| ide_core::diag::report("askpass", format!("a question nobody can read: {error}")))
+        .ok()?;
     Some(Question {
         token: request.token,
         prompt: request.prompt,
@@ -322,7 +327,6 @@ pub enum Refusal {
     Unknown,
     /// The operation runs longer than its questions may come.
     Expired,
-    /// The user cancelled the operation.
     Cancelled,
 }
 

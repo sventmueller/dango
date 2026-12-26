@@ -69,7 +69,7 @@ pub fn ns(s: &str) -> Retained<NSString> {
 }
 
 /// The point of the terminal (points from the view's top left as it shows flat) under `at` in a view of `view` points
-/// showing it through `camera`; none where the surface does not cover `at` (F224).
+/// showing it through `camera`; none where the surface does not cover `at`.
 pub fn surface_point(camera: &ide_terminal::ratty::Camera, view: (f64, f64), at: (f64, f64)) -> Option<(f64, f64)> {
     #[expect(clippy::cast_possible_truncation, reason = "points of a view, far within f32")]
     let (view, at) = ((view.0 as f32, view.1 as f32), [at.0 as f32, at.1 as f32]);

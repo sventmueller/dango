@@ -4,7 +4,8 @@
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
-use ide_companion::FileChange;
+use ide_companion::deliver::Failure;
+use ide_companion::{Detail, FileChange, Want};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::NSObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -18,6 +19,7 @@ use objc2_ui_kit::{
 };
 
 use crate::appearance::{cell, guarded, ns, symbol};
+use crate::fetched::{Readings, unusable};
 use crate::screen::{self, change_symbol, counts, split_path};
 
 /// What a list shows: it fetches its content and hands it to [`ListController::show`].
@@ -30,7 +32,6 @@ pub(crate) trait Screen {
     }
 }
 
-/// What a tap on a row does.
 pub(crate) type Tap = Rc<dyn Fn(&ListController)>;
 
 pub(crate) struct Row {
@@ -106,6 +107,7 @@ pub(crate) struct Ivars {
     /// What to open once the content is there, as `-open` asks.
     then: RefCell<Option<String>>,
     loaded: Cell<bool>,
+    readings: RefCell<Readings>,
 }
 
 define_class!(
@@ -227,6 +229,7 @@ impl ListController {
             tools: RefCell::new(Vec::new()),
             then: RefCell::new(None),
             loaded: Cell::new(false),
+            readings: RefCell::default(),
         });
         // SAFETY: `initWithStyle:` is UITableViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithStyle: UITableViewStyle::InsetGrouped] };
@@ -263,6 +266,16 @@ impl ListController {
         }
     }
 
+    /// Reads `want`, or asks the demo, and hands the answer to `show` unless a newer reading started meanwhile.
+    pub(crate) fn fetch(&self, want: Want, demo: bool, show: impl FnOnce(&Self, Result<Detail, Failure>) + 'static) {
+        let reading = self.ivars().readings.borrow_mut().start();
+        screen::load(self, self.mtm(), want, demo, move |this: &Self, found| {
+            if this.ivars().readings.borrow().newest(reading) {
+                show(this, found);
+            }
+        });
+    }
+
     pub(crate) fn show(&self, sections: Vec<Section>) {
         self.ivars().loaded.set(true);
         *self.ivars().sections.borrow_mut() = sections;
@@ -270,13 +283,14 @@ impl ListController {
         self.redraw();
     }
 
-    /// Shows why there is nothing, with a button to fetch again.
-    pub(crate) fn fail(&self, why: &str) {
+    /// Shows why `found` brought nothing to list, with a button to fetch again.
+    pub(crate) fn fail(&self, found: Result<Detail, Failure>) {
+        let why = unusable(found);
         self.ivars().loaded.set(false);
         self.ivars().sections.borrow_mut().clear();
         self.redraw();
         let weak = Weak::from(self);
-        screen::failed(self, why, move || {
+        screen::failed(self, &why, move || {
             if let Some(this) = weak.load() {
                 this.reload(true);
             }

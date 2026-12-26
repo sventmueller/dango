@@ -12,7 +12,7 @@ use ide_session::SessionId;
 
 pub(super) use ide_core::lane::{SerialJob as Job, Step};
 
-/// How many calls may wait for one session before the next is turned down (E435).
+/// How many calls may wait for one session before the next is turned down.
 pub(super) const DEPTH: usize = 256;
 
 /// Why a call did not join its session's lane.
@@ -20,7 +20,6 @@ pub(super) const DEPTH: usize = 256;
 pub(super) enum Refused {
     /// Too many calls wait for the session.
     Full,
-    /// No thread could be started for it.
     NoThread,
 }
 
@@ -64,7 +63,6 @@ impl Lanes {
     }
 }
 
-/// The name of the threads of the sessions' lanes.
 pub(super) const THREAD: &str = "server-session";
 
 fn start() -> Result<Arc<Serial>, Refused> {

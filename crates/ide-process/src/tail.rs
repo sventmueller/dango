@@ -2,7 +2,7 @@
 
 use ide_core::LockIgnoringPoison;
 use std::collections::VecDeque;
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -86,11 +86,16 @@ pub fn collect(mut reader: impl Read + Send + 'static, tail: Arc<Mutex<Tail>>) -
     std::thread::Builder::new().name("tail".into()).spawn(move || {
         ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
         let mut buffer = [0u8; 8192];
-        while let Ok(n) = reader.read(&mut buffer) {
-            if n == 0 {
-                break;
+        loop {
+            match reader.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(n) => tail.lock_ignoring_poison().push(&buffer[..n]),
+                Err(error) if error.kind() == ErrorKind::Interrupted => {}
+                Err(error) => {
+                    ide_core::diag::report("reading the output of a process", error);
+                    break;
+                }
             }
-            tail.lock_ignoring_poison().push(&buffer[..n]);
         }
         let _ = finished.send(());
     })?;

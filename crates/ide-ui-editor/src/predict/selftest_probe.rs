@@ -4,8 +4,8 @@ use super::*;
 use ide_predict::Prediction;
 
 /// Turns proposals on or off for the language with id `id`, for the self-test.
-pub fn toggle_language(id: &str) {
-    toggle_language_in(&crate::host::state(), id);
+pub fn toggle_language(cx: &State, id: &str) {
+    toggle_language_in(cx, id);
 }
 
 /// The proposal `view` shows, as the range it replaces in bytes and its text, for the self-test.

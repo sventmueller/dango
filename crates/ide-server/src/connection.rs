@@ -48,8 +48,8 @@ impl Asked {
     }
 }
 
-/// How long a client that promised signs of life may stay silent before the server ends its connection (E472); the apps
-/// call every 20 seconds (`ide-server-sessions/src/health.rs`, `ide-companion-ios`, `direct/pool.rs`).
+/// How long a client that promised signs of life may stay silent before the server ends its connection; the apps call
+/// every 20 seconds (`ide-server-sessions/src/health.rs`, `ide-companion-ios`, `direct/pool.rs`).
 const SILENCE: Duration = Duration::from_secs(90);
 
 /// How many slow calls of one client run at once, more than an app sends that starts all its tabs again.
@@ -58,7 +58,6 @@ const ASIDE: usize = 64;
 /// The name `serve.rs` knows the connection's calls by.
 pub(crate) type NoCall = Asked;
 
-/// One client's connection: its handshake, its events, and what it asks.
 pub(crate) struct Connection {
     /// The connection itself, for the answers that come from other threads, which must not keep it alive.
     me: Weak<Connection>,
@@ -207,7 +206,7 @@ impl Connection {
     }
 
     /// Answers call `id` at `place`; an answer the queue does not take ends the connection, as the client would wait for
-    /// it until its deadline (E473).
+    /// it until its deadline.
     fn reply_at(&self, place: Place, id: i64, reply: Reply) {
         let Some(transport) = self.transport.get() else {
             return;
@@ -419,8 +418,8 @@ impl Receiver<Asked> for Connection {
 }
 
 impl Connection {
-    /// Answers a call it cannot read with why (E434) and ends a connection whose hello it is,
-    /// as without a hello the connection has no use.
+    /// Answers a call it cannot read with why and ends a connection whose hello it is, as without a hello the
+    /// connection has no use.
     fn unreadable(&self, id: i64, why: Refusal) {
         let is_hello = why.is(refusal::BAD_HELLO) || why.is(refusal::NO_COMMON_PROTOCOL);
         self.reply(id, Reply::Refused(why));

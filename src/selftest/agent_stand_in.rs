@@ -427,7 +427,6 @@ pub(crate) fn asking_turn(stand_in: &StandIn, cwd: &Path, question: &str) -> std
     stand_in.frames("after-1.ndjson", &[tool_result(51, call, "answered"), result(52)])
 }
 
-/// A short answer that ends the turn.
 pub(crate) fn short_answer() -> Vec<Value> {
     vec![text(31, "Erledigt: [README.md](README.md)."), result(32)]
 }

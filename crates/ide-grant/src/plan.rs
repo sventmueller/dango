@@ -35,7 +35,6 @@ pub(crate) struct Plan {
 /// What came of a [`Plan`] for the iPhones it is about.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Answered {
-    /// Those the user is to be asked about.
     pub(crate) ask: Vec<Asked>,
     /// Those the settings only list, as the user revoked them at the server.
     pub(crate) list: Vec<Asked>,

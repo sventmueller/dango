@@ -3,7 +3,17 @@
 
 use super::*;
 
-const UNKNOWN: &str = "1234567890123456789012345678901234567890";
+/// A commit the repository does not have.
+fn unknown() -> CommitHash {
+    CommitHash::new("1234567890123456789012345678901234567890")
+}
+
+fn span(base: &CommitHash, head: &CommitHash) -> Span {
+    Span {
+        base: base.clone(),
+        head: head.clone(),
+    }
+}
 
 /// Makes the index of the worktree at `path` unreadable, which stops git's status and diffs there.
 fn break_index(repos: &Repos, path: &Path) {
@@ -19,36 +29,41 @@ fn break_refs(root: &Path) {
 #[test]
 fn a_diff_git_cannot_make_is_no_empty_change_list() {
     let (_scratch, _root, repos) = repository("failed-diff");
-    let head = repos.head().unwrap().unwrap().to_string();
+    let head = at(&repos);
     assert_eq!(diff_names(&repos, &head, &head).unwrap(), []);
-    assert!(diff_names(&repos, UNKNOWN, &head).is_err());
+    assert!(diff_names(&repos, &unknown(), &head).is_err());
 }
 
 #[test]
 fn a_reviewer_gets_no_empty_diff_when_git_fails() {
     let (_scratch, _root, repos) = repository("failed-review");
-    let head = repos.head().unwrap().unwrap().to_string();
+    let head = at(&repos);
     assert!(review_input(&repos, &head, &head).is_ok());
-    assert!(review_input(&repos, UNKNOWN, &head).is_err());
-    assert!(same_diff(&repos, (UNKNOWN, &head), (&head, &head)).is_err());
+    assert!(review_input(&repos, &unknown(), &head).is_err());
+    assert!(same_diff(&repos, &span(&unknown(), &head), &span(&head, &head)).is_err());
 }
 
 #[test]
 fn a_scan_that_cannot_read_the_changes_is_neither_clean_nor_without_gitleaks() {
     let (_scratch, root, repos) = repository("failed-scan");
     let rules = ide_git::FrozenRules::default();
-    let tree = make_worktree(&repos, &root, &OrderId("o-1".into()), "order/o-1", &tip(&repos), "main").unwrap();
-    assert!(scan(&repos, &tree.path, UNKNOWN, &rules).is_err());
-    assert!(scan(&repos, &root.join("gone"), "HEAD", &rules).is_err());
+    let tree = worktree(&repos, &root, &OrderId("o-1".into()));
+    let since_unknown = ScanRange::Diff {
+        base: unknown(),
+        head: at(&repos),
+    };
+    assert!(scan(&repos, &tree.path, &since_unknown, &rules).is_err());
+    assert!(scan(&repos, &root.join("gone"), &ScanRange::Pending, &rules).is_err());
     break_index(&repos, &tree.path);
-    assert!(scan(&repos, &tree.path, "HEAD", &rules).is_err());
+    assert!(scan(&repos, &tree.path, &ScanRange::Pending, &rules).is_err());
 }
 
 #[test]
 fn refs_git_cannot_list_are_no_unchanged_refs() {
     let (_scratch, root, repos) = repository("failed-refs");
     let before = refs(&repos).unwrap();
-    assert_eq!(ref_changes(&before, &refs(&repos).unwrap(), "order/o-1"), []);
+    let own = OrderId("o-1".into()).branch();
+    assert_eq!(ref_changes(&before, &refs(&repos).unwrap(), &own), []);
     break_refs(&root);
     assert!(refs(&repos).is_err());
 }
@@ -75,7 +90,10 @@ fn a_dependency_git_cannot_read_leaves_the_manifest_without_an_answer() {
 #[test]
 fn a_worktree_that_is_gone_fails_the_merge_of_its_base() {
     let (_scratch, root, repos) = repository("failed-merge");
-    let tree = make_worktree(&repos, &root, &OrderId("o-1".into()), "order/o-1", &tip(&repos), "main").unwrap();
+    let tree = worktree(&repos, &root, &OrderId("o-1".into()));
     std::fs::remove_dir_all(&tree.path).unwrap();
-    assert!(matches!(merge_target(&repos, &tree), OpResult::Failed { .. }));
+    assert!(matches!(
+        merge_target(&repos, &tree, &main_branch()),
+        OpResult::Failed { .. }
+    ));
 }

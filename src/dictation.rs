@@ -18,14 +18,13 @@ pub(crate) const SETTINGS: &[Declared] = &[
     DICTATE_WITH_FN.declared(),
 ];
 
-/// The app's dictation choices.
 const DICTATION: Key<Stored> = Key::user("dictation", Sharing::Shared, Stored::default);
 
 /// Lowspeak's choices were offered for taking over and the user answered; the offer does not come again.
 const LOWSPEAK_OFFERED: Key<bool> = Key::user("dictationLowspeakOffered", Sharing::PerMac, || false);
 
-/// Dictating with fn while Lowspeak does not run (E13); macOS's Accessibility permission is asked for only after the
-/// first dictation.
+/// Dictating with fn while Lowspeak does not run; macOS's Accessibility permission is asked for only after the first
+/// dictation.
 pub(crate) const DICTATE_WITH_FN: Key<bool> = Key::user("dictationWithFn", Sharing::Shared, || true);
 
 /// The app asked macOS for the Accessibility permission once; asking again is the user's choice in the settings.
@@ -40,7 +39,6 @@ pub(crate) fn current() -> Choices {
     in_settings(&Settings::load_user())
 }
 
-/// Changes the app's choices with `change` and writes them.
 pub(crate) fn change(change: impl FnOnce(&mut Choices)) -> std::io::Result<()> {
     let mut settings = Settings::load_user();
     let mut choices = in_settings(&settings);

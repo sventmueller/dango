@@ -34,7 +34,6 @@ impl Codex {
     }
 }
 
-/// `reply`'s answer through `done`, mapped by `map`.
 fn answer<T: Send + 'static, U: Send + 'static>(
     reply: ide_codex::Reply<T>,
     done: Done<U>,
@@ -66,9 +65,16 @@ impl Manage for Codex {
         let session = self.session.clone();
         // Signed in with a key or a provider there are no plan limits, which leaves the rest of the status as it is.
         self.session.rate_limits().then(move |limits| {
-            let mut sections = status(&caps, &cwd, &limits.unwrap_or_default());
+            let limits = limits.unwrap_or_else(|error| {
+                ide_core::diag::report("asking for the plan's limits for the status", error);
+                Vec::new()
+            });
+            let mut sections = status(&caps, &cwd, &limits);
             session.usage().then(move |usage| {
-                sections.extend(usage.ok().and_then(|usage| codex_map::usage(&usage.summary)));
+                match usage {
+                    Ok(usage) => sections.extend(codex_map::usage(&usage.summary)),
+                    Err(error) => ide_core::diag::report("asking for the usage for the status", error),
+                }
                 done(Ok(sections));
             });
         });
@@ -179,9 +185,10 @@ impl Manage for Codex {
             files,
         };
         self.session.permission_profiles().then(move |profiles| {
-            settings
-                .settings
-                .extend(profiles.ok().and_then(|profiles| codex_map::profiles(&profiles)));
+            match profiles {
+                Ok(profiles) => settings.settings.extend(codex_map::profiles(&profiles)),
+                Err(error) => ide_core::diag::report("asking for Codex's permission profiles", error),
+            }
             done(Ok(settings));
         });
     }
@@ -456,7 +463,6 @@ mod tests {
         (Some(label.to_string()), value.to_string())
     }
 
-    /// What the status says of the account `account`.
     fn account(account: Option<CodexAccount>) -> Option<String> {
         let caps = Capabilities {
             account,

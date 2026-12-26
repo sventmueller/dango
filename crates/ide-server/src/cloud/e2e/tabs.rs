@@ -25,7 +25,6 @@ impl World {
         (command, answered)
     }
 
-    /// The agent session tab `tab` runs now.
     pub(super) fn session_of(&self, tab: &str) -> Option<u64> {
         self.tab(tab).filter(|kept| !kept.stopped).and_then(|kept| kept.session)
     }

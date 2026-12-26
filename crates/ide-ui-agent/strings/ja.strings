@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "ファイルはまだ存在しません。";
 "Die Eingabe des Modells war kein gültiges JSON." = "モデルの入力が有効なJSONではありませんでした。";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "応答の長さの上限により入力が切り捨てられたため、何も実行されませんでした。";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "メッセージは送信されず、入力フィールドに戻されました。";
 "Die Regel ist leer." = "ルールが空です。";
 "Die Seite ließ sich nicht abrufen ({})." = "ページを取得できませんでした（{}）。";
 "Die Seite ließ sich nicht abrufen: {}" = "ページを取得できませんでした: {}";

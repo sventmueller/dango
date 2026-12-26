@@ -3,14 +3,13 @@
 use ide_acp::register::{self, Register};
 use objc2::rc::Retained;
 use objc2::{MainThreadOnly, sel};
-use objc2_app_kit::{
-    NSBackingStoreType, NSLayoutAttribute, NSPanel, NSScrollView, NSStackView, NSTextField,
-    NSUserInterfaceLayoutOrientation, NSWindowStyleMask,
-};
-use objc2_foundation::{NSEdgeInsets, NSPoint, NSRect, NSSize};
+use objc2_app_kit::{NSBackingStoreType, NSPanel, NSScrollView, NSStackView, NSWindowStyleMask};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
-use ide_ui_common::util::{ns, pin_inset};
+use ide_ui_common::build;
+use ide_ui_common::style::space;
+use ide_ui_common::util::{label, ns, pin_inset};
 
 use super::{AgentsSettings, installs, link};
 use crate::model::agents::offer;
@@ -37,15 +36,12 @@ fn register_rows(
     register: &Register,
 ) -> Retained<NSStackView> {
     let mtm = target.mtm();
-    let column = NSStackView::new(mtm);
-    column.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    column.setAlignment(NSLayoutAttribute::Leading);
-    column.setSpacing(ide_ui_common::style::space::L);
+    let column = build::column(mtm, space::L, &[]);
     let mut shown = Vec::new();
     for (n, entry) in register.entries.iter().enumerate() {
-        let name = NSTextField::labelWithString(&ns(&entry.name), mtm);
+        let name = label(mtm, &entry.name);
         name.setFont(Some(&ide_ui_agent::style::bold(13.0)));
-        let description = NSTextField::wrappingLabelWithString(&ns(&entry.description), mtm);
+        let description = build::wrapping(mtm, &entry.description);
         description.setFont(Some(&ide_ui_agent::style::small()));
         description.setPreferredMaxLayoutWidth(DESCRIPTION_WIDTH);
         let (offer, installable) = offer_text(entry);
@@ -61,35 +57,12 @@ fn register_rows(
         install.setHidden(!installable);
         let idle = !registry.progress.borrow().contains_key(&entry.id);
         install.setEnabled(idle);
-        let head = NSStackView::stackViewWithViews(
-            &objc2_foundation::NSArray::from_retained_slice(&[
-                Retained::into_super(Retained::into_super(name)),
-                ide_ui_agent::agent_panel::spacer(mtm),
-                Retained::into_super(Retained::into_super(install)),
-            ]),
-            mtm,
-        );
-        let block = NSStackView::stackViewWithViews(
-            &objc2_foundation::NSArray::from_retained_slice(&[
-                Retained::into_super(head),
-                Retained::into_super(Retained::into_super(description)),
-                Retained::into_super(Retained::into_super(state)),
-            ]),
-            mtm,
-        );
-        block.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        block.setAlignment(NSLayoutAttribute::Leading);
-        block.setSpacing(ide_ui_common::style::space::XXS);
-        column.addArrangedSubview(&block);
-        block
-            .widthAnchor()
-            .constraintEqualToAnchor(&column.widthAnchor())
-            .setActive(true);
-        if let Some(head) = block.arrangedSubviews().firstObject() {
-            head.widthAnchor()
-                .constraintEqualToAnchor(&block.widthAnchor())
-                .setActive(true);
-        }
+        let head = build::row(mtm, space::M, &[&name, &build::spacer(mtm), &install]);
+        let block = build::column(mtm, space::XXS, &[]);
+        build::add_full_width(&block, &head);
+        block.addArrangedSubview(&description);
+        block.addArrangedSubview(&state);
+        build::add_full_width(&column, &block);
         shown.push(entry.id.clone());
     }
     *registry.shown.borrow_mut() = shown;
@@ -114,7 +87,7 @@ pub(super) fn show_register(state: &State, target: &AgentsSettings) {
                 NSBackingStoreType::Buffered,
                 false,
             );
-            // SAFETY: Switching it off keeps AppKit from releasing the panel behind Rust's back; the thread-local
+            // SAFETY: Switching it off keeps AppKit from releasing the panel behind Rust's back; the state
             // owns it.
             unsafe { panel.setReleasedWhenClosed(false) };
             panel.setTitle(&ns(t("ACP-Register")));
@@ -125,16 +98,7 @@ pub(super) fn show_register(state: &State, target: &AgentsSettings) {
     let rows = register_rows(registry, target, &register);
     let document = ide_ui_common::util::flipped(mtm);
     document.addSubview(&rows);
-    pin_inset(
-        &rows,
-        &document,
-        NSEdgeInsets {
-            top: 14.0,
-            left: 16.0,
-            bottom: 14.0,
-            right: 16.0,
-        },
-    );
+    pin_inset(&rows, &document, build::insets(14.0, 16.0, 14.0, 16.0));
     let scroll = NSScrollView::new(mtm);
     scroll.setHasVerticalScroller(true);
     scroll.setDocumentView(Some(&document));

@@ -128,7 +128,6 @@ impl Window {
         self.workspaces.step(step)
     }
 
-    /// The name the user gave workspace `id`.
     pub fn name(&self, id: u64) -> Option<String> {
         self.workspaces.get(id)?.name()
     }
@@ -245,7 +244,6 @@ pub enum Route {
     Join,
     /// In place of the folder of the window in front, after asking if something would be lost.
     Replace,
-    /// In a window of its own.
     Window,
 }
 

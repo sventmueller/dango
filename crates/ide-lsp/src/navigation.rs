@@ -15,7 +15,6 @@ use crate::server::{Server, Ticket};
 use crate::state::Mapper;
 use crate::uri;
 
-/// A symbol the project search found.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProjectSymbol {
     pub name: String,
@@ -46,7 +45,6 @@ pub enum Types {
     Subtypes,
 }
 
-/// An entry of a call or type hierarchy.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HierarchyItem {
     pub name: String,

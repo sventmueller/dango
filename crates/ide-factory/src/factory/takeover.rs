@@ -5,12 +5,13 @@
 
 use super::ledger::{Ledger, Merge};
 use super::{Cx, Factory};
-use crate::effect::{Effect, Notice};
+use crate::effect::{AppEffect, CheckEffect, Notice, OperationEffect};
 use crate::event::{Action, Event, OpResult, Phase};
 use crate::evidence::Invalidation;
-use crate::fault::{Fault, FaultKind};
-use crate::ids::{OperationId, OrderId};
-use crate::order::Order;
+use crate::fault::{Fault, FaultKind, UNEXPECTED_RESULT};
+use crate::gates::CommandOutcome;
+use crate::ids::{CommitHash, OperationId, OrderId, WorktreePath};
+use crate::order::{Ground, Order};
 use crate::station::{Condition, FailReason, Station, WaitReason};
 
 impl Factory {
@@ -38,7 +39,6 @@ impl Factory {
         }
     }
 
-    /// The next step of the take-over.
     pub(super) fn take_over_next(&mut self, cx: &mut Cx, id: &OrderId) {
         if !self.ledger.moves(id) {
             self.ledger.set_phase(cx, id, Phase::Idle);
@@ -55,19 +55,20 @@ impl Factory {
             self.ledger.set_phase(cx, id, Phase::Queue);
             return;
         }
-        let head = order.work().head().map_or_else(String::new, |(c, _)| c.to_string());
+        let Some(ground) = self.ledger.ground(cx, id) else {
+            return;
+        };
         let scratch = self.ledger.scratch.get(id).cloned().unwrap_or_default();
         if scratch.merge != Merge::Done {
+            let Ground { target, base, head, .. } = ground;
             let action = Action::MergeTarget {
                 branch: id.branch(),
                 head: head.clone(),
-                target: order.base().branch.clone(),
+                target: target.clone(),
             };
-            let target = order.base().branch.clone();
-            let base = order.base().commit.clone();
             self.ledger.scratch(id).merge = Merge::Running { base, head };
             if let Some(op) = self.ledger.begin(cx, id, action, |op| Phase::Merging { op }) {
-                cx.effect(Effect::MergeTarget {
+                cx.effect(OperationEffect::MergeTarget {
                     order: id.clone(),
                     op,
                     target,
@@ -79,7 +80,10 @@ impl Factory {
             self.ledger.read_manifest(cx, self.regime.rules(), id);
             return;
         };
-        let now = super::review::bound(self.regime.rules(), order, manifest);
+        let now = super::review::bound(self.regime.rules(), &ground, manifest);
+        let Some(order) = self.ledger.orders.get(id) else {
+            return;
+        };
         let valid = order
             .review()
             .evidence()
@@ -95,15 +99,19 @@ impl Factory {
             self.advance(cx, id);
             return;
         }
-        let expected = order.base().commit.clone();
-        let target = order.base().branch.clone();
+        let Ground {
+            target,
+            base: expected,
+            head,
+            ..
+        } = ground;
         let action = Action::TakeOver {
             target: target.clone(),
             head: head.clone(),
             expected: expected.clone(),
         };
         if let Some(op) = self.ledger.begin(cx, id, action, |op| Phase::TakingOver { op }) {
-            cx.effect(Effect::TakeOver {
+            cx.effect(OperationEffect::TakeOver {
                 order: id.clone(),
                 op,
                 target,
@@ -113,7 +121,7 @@ impl Factory {
         }
     }
 
-    /// Removes checkpoints, then the worktree (C70), also one a stopped preparation left behind, and the branch unless
+    /// Removes checkpoints, then the worktree, also one a stopped preparation left behind, and the branch unless
     /// `keep_branch` or the user kept it; after a take-over or with the branch kept the order is done, after an abort it
     /// stays aborted.
     pub(super) fn cleanup_next(&mut self, cx: &mut Cx, id: &OrderId, keep_branch: bool) {
@@ -134,7 +142,7 @@ impl Factory {
                 threads: threads.clone(),
             };
             if let Some(op) = self.ledger.begin(cx, id, action, |op| Phase::Cleaning { op }) {
-                cx.effect(Effect::RemoveCheckpoints {
+                cx.effect(OperationEffect::RemoveCheckpoints {
                     order: id.clone(),
                     op,
                     threads,
@@ -148,8 +156,8 @@ impl Factory {
             return;
         }
         // Without a path the app finds the worktree by the order.
-        let unfinished = order.work().unfinished_worktree().then(String::new);
-        if let Some(path) = order.work().worktree().map(str::to_string).or(unfinished) {
+        let unfinished = order.work().unfinished_worktree().then(|| WorktreePath::new(""));
+        if let Some(path) = order.work().worktree().cloned().or(unfinished) {
             let keep_branch = keep_branch || order.work().branch_kept();
             let accepted =
                 order.condition() != &Condition::Aborted && (order.work().taken_over() || order.work().branch_kept());
@@ -163,7 +171,7 @@ impl Factory {
                 branch: id.branch(),
             };
             if let Some(op) = self.ledger.begin(cx, id, action, |op| Phase::Cleaning { op }) {
-                cx.effect(Effect::RemoveWorktree {
+                cx.effect(OperationEffect::RemoveWorktree {
                     order: id.clone(),
                     op,
                     path,
@@ -182,7 +190,7 @@ impl Factory {
             super::parts::parts_next(self, cx, id);
         } else if finishes {
             self.ledger.enter(cx, id, Station::Done);
-            cx.effect(Effect::Notify {
+            cx.effect(AppEffect::Notify {
                 order: id.clone(),
                 notice: Notice::Done,
             });
@@ -212,8 +220,8 @@ impl Factory {
         if self.after_abort(cx, id, awaited, &action, &result) || !awaited {
             return;
         }
-        if action.publishes() {
-            self.ledger.published_step(cx, id, &action, result);
+        if let Some(step) = action.publish_step() {
+            self.ledger.published_step(cx, id, step, result);
             return;
         }
         if let OpResult::Failed { fault } = &result {
@@ -223,29 +231,26 @@ impl Factory {
             return;
         }
         self.ledger.set_phase(cx, id, Phase::Idle);
-        match (action, result) {
+        match (&action, result) {
             (Action::PrepareWorktree { .. }, OpResult::Prepared { setup, .. }) => {
-                let failed = setup.as_ref().and_then(|s| crate::gates::judge_command(s).err());
-                match failed {
-                    Some(failure) => self.ledger.fail(
-                        cx,
-                        id,
-                        FailReason::Effect {
-                            effect: "setup".into(),
-                            fault: Fault::new(FaultKind::Permanent, "", format!("{failure:?}")),
-                        },
-                    ),
-                    None => self.advance(cx, id),
+                if self.ledger.prepared(cx, id, setup.as_ref()) {
+                    self.advance(cx, id);
                 }
             }
             (Action::Commit { .. }, OpResult::Committed { .. } | OpResult::NothingToCommit) => {
                 self.after_commit(cx, id)
             }
-            (Action::RejectHunks { .. }, _) => {
+            (Action::RejectHunks { .. }, OpResult::Reversed) => {
                 self.ledger
                     .commit(cx, id, "Leave out the hunks rejected at acceptance".into());
             }
-            (Action::MergeTarget { .. }, result) => self.merged(cx, id, result),
+            (Action::MergeTarget { .. }, OpResult::Merged { head, base, moved, .. }) => {
+                self.merged(cx, id, head, base, moved);
+            }
+            (Action::MergeTarget { .. }, OpResult::Conflict { paths }) => {
+                self.ledger.conflicted(cx, id, &paths);
+                self.advance(cx, id);
+            }
             (Action::TakeOver { .. }, OpResult::TakenOver { .. }) => self.cleanup_next(cx, id, false),
             (Action::TakeOver { .. }, OpResult::Blocked { blocker }) => {
                 self.ledger.wait(cx, id, WaitReason::TakeOverBlocked { blocker });
@@ -255,8 +260,19 @@ impl Factory {
                 self.ledger.scratch(id).manifest = None;
                 self.take_over_next(cx, id);
             }
-            (Action::RemoveCheckpoints { .. } | Action::RemoveWorktree { .. }, _) => self.cleanup_next(cx, id, false),
-            _ => self.advance(cx, id),
+            (Action::RemoveCheckpoints { .. } | Action::RemoveWorktree { .. }, OpResult::Removed) => {
+                self.cleanup_next(cx, id, false);
+            }
+            // Going on as if the action were done would ask for it again without end.
+            (action, other) => {
+                let effect = action_name(action).to_string();
+                let fault = Fault::new(
+                    FaultKind::Permanent,
+                    UNEXPECTED_RESULT,
+                    format!("unexpected result: {other:?}"),
+                );
+                self.ledger.fail(cx, id, FailReason::Effect { effect, fault });
+            }
         }
     }
 
@@ -271,7 +287,7 @@ impl Factory {
         }
         if awaited && action.cleans() && matches!(result, OpResult::Failed { .. }) {
             self.ledger.set_phase(cx, id, Phase::Idle);
-            cx.effect(Effect::Notify {
+            cx.effect(AppEffect::Notify {
                 order: id.clone(),
                 notice: Notice::Failed,
             });
@@ -281,65 +297,38 @@ impl Factory {
         true
     }
 
-    /// The target branch was merged in, or not: an unmoved target goes on, a moved one sends the order back to the
-    /// review (G2 stands only for a byte-identical diff), a conflict back to the builder (C56).
-    fn merged(&mut self, cx: &mut Cx, id: &OrderId, result: OpResult) {
-        match result {
-            OpResult::Merged { moved: false, .. } => {
-                self.ledger.scratch(id).merge = Merge::Done;
-                self.take_over_next(cx, id);
-            }
-            OpResult::Merged {
-                head,
-                base,
-                moved: true,
-                ..
-            } => {
-                let before = std::mem::take(&mut self.ledger.scratch(id).merge);
-                let Merge::Running {
-                    base: old_base,
-                    head: old_head,
-                } = before
-                else {
-                    return self.base_moved(cx, id);
-                };
-                if !self.ledger.moves(id) {
-                    return self.base_moved(cx, id);
-                }
-                self.ledger.set_phase(cx, id, Phase::Comparing);
-                let run_id = self.ledger.start_run(id);
-                cx.effect(Effect::CompareDiffs {
-                    order: id.clone(),
-                    run_id,
-                    old_base,
-                    old_head,
-                    new_base: base,
-                    new_head: head,
-                });
-            }
-            OpResult::Conflict { paths } => {
-                let text = format!(
-                    "Merging the target branch into the order's branch conflicts in:\n{}\nMerge it and resolve the \
-                     conflicts.",
-                    paths.iter().map(|p| format!("- {p}")).collect::<Vec<_>>().join("\n")
-                );
-                self.ledger.emit(
-                    cx,
-                    id,
-                    Event::Invalidated {
-                        why: Invalidation::Base,
-                    },
-                );
-                self.ledger.emit(cx, id, Event::Findings { text, round: false });
-                self.ledger.enter(cx, id, Station::Build);
-                self.advance(cx, id);
-            }
-            _ => self.take_over_next(cx, id),
+    /// The target branch was merged in: an unmoved target goes on, a moved one sends the order back to the review, where
+    /// G2 stands only for a byte-identical diff.
+    fn merged(&mut self, cx: &mut Cx, id: &OrderId, new_head: CommitHash, new_base: CommitHash, moved: bool) {
+        if !moved {
+            self.ledger.scratch(id).merge = Merge::Done;
+            return self.take_over_next(cx, id);
         }
+        let before = std::mem::take(&mut self.ledger.scratch(id).merge);
+        let Merge::Running {
+            base: old_base,
+            head: old_head,
+        } = before
+        else {
+            return self.base_moved(cx, id);
+        };
+        if !self.ledger.moves(id) {
+            return self.base_moved(cx, id);
+        }
+        self.ledger.set_phase(cx, id, Phase::Comparing);
+        let run_id = self.ledger.start_run(id);
+        cx.effect(CheckEffect::CompareDiffs {
+            order: id.clone(),
+            run_id,
+            old_base,
+            old_head,
+            new_base,
+            new_head,
+        });
     }
 
     /// Whether the diff against the new base is byte for byte the old: then G2 stands, and either way gates and
-    /// reviewer run again (C56).
+    /// reviewer run again.
     pub(super) fn compared(&mut self, cx: &mut Cx, id: &OrderId, identical: bool) {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
@@ -361,8 +350,8 @@ impl Factory {
         self.advance(cx, id);
     }
 
-    /// Reverses the hunks the user rejected at G2 (C55), as an operation a restart verifies: done twice, it would
-    /// reverse hunks the first run left in place.
+    /// Reverses the hunks the user rejected at G2, as an operation a restart verifies: done twice, it would reverse
+    /// hunks the first run left in place.
     pub(super) fn reject_hunks(&mut self, cx: &mut Cx, id: &OrderId) {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
@@ -372,19 +361,20 @@ impl Factory {
             self.advance(cx, id);
             return;
         };
-        let head = order
-            .work()
-            .head()
-            .map_or_else(|| order.base().commit.clone(), |(c, _)| c.to_string());
+        let Some(ground) = self.ledger.ground(cx, id) else {
+            return;
+        };
         let action = Action::RejectHunks {
-            head,
+            head: ground.head,
             hunks: hunks.clone(),
         };
         if let Some(op) = self.ledger.begin(cx, id, action, |_| Phase::Rejecting) {
-            cx.effect(Effect::RejectHunks {
+            cx.effect(OperationEffect::RejectHunks {
                 order: id.clone(),
                 op,
                 hunks,
+                base: ground.base,
+                worktree: ground.worktree,
             });
         }
     }
@@ -397,7 +387,7 @@ impl Factory {
         let Some(action) = order.work().open_ops().get(&op).cloned() else {
             return;
         };
-        if action.publishes() {
+        if action.publish_step().is_some() {
             self.ledger.publish_verified(cx, id, op, reached);
             return;
         }
@@ -443,9 +433,34 @@ impl Factory {
 }
 
 impl Ledger {
-    /// Whether another order is ahead of `order` in the take-over queue of its target branch (E174): one that runs its
-    /// take-over now, or runs and entered the take-over before it. An order that waits, pauses or failed holds no place,
-    /// so the queue goes on without it and it queues again when it goes on.
+    /// The worktree is there; a setup command that failed stops the order. Whether the order goes on.
+    fn prepared(&mut self, cx: &mut Cx, id: &OrderId, setup: Option<&CommandOutcome>) -> bool {
+        let Some(failure) = setup.and_then(|s| crate::gates::judge_command(s).err()) else {
+            return true;
+        };
+        let reason = FailReason::Effect {
+            effect: "setup".into(),
+            fault: Fault::new(FaultKind::Permanent, "", format!("{failure:?}")),
+        };
+        self.fail(cx, id, reason);
+        false
+    }
+
+    /// The target branch conflicts with the order's work: back to the builder.
+    fn conflicted(&mut self, cx: &mut Cx, id: &OrderId, paths: &[String]) {
+        let text = format!(
+            "Merging the target branch into the order's branch conflicts in:\n{}\nMerge it and resolve the conflicts.",
+            paths.iter().map(|p| format!("- {p}")).collect::<Vec<_>>().join("\n")
+        );
+        let why = Invalidation::Base;
+        self.emit(cx, id, Event::Invalidated { why });
+        self.emit(cx, id, Event::Findings { text, round: false });
+        self.enter(cx, id, Station::Build);
+    }
+
+    /// Whether another order is ahead of `order` in the take-over queue of its target branch: one that runs its
+    /// take-over now, or runs and entered the take-over before it. An order that waits, pauses or failed holds no
+    /// place, so the queue goes on without it and it queues again when it goes on.
     pub(super) fn queued_behind(&self, order: &Order) -> bool {
         let Some(mine) = entered_take_over(order) else {
             return false;
@@ -465,7 +480,6 @@ impl Ledger {
     }
 }
 
-/// The operation `phase` waits for.
 fn phase_op(phase: &Phase) -> Option<&OperationId> {
     match phase {
         Phase::Preparing { op }
@@ -475,7 +489,25 @@ fn phase_op(phase: &Phase) -> Option<&OperationId> {
         | Phase::Cleaning { op }
         | Phase::Publishing { op }
         | Phase::Verifying { op } => Some(op),
-        _ => None,
+        Phase::Idle
+        | Phase::Slot
+        | Phase::Predecessors
+        | Phase::Parts
+        | Phase::Freezing
+        | Phase::Starting { .. }
+        | Phase::Turn { .. }
+        | Phase::Retrying
+        | Phase::TurnScan
+        | Phase::Refs
+        | Phase::Diffing
+        | Phase::Scanning
+        | Phase::Gate { .. }
+        | Phase::ReviewInput
+        | Phase::Rejecting
+        | Phase::Manifest
+        | Phase::Queue
+        | Phase::Comparing
+        | Phase::PublishScan => None,
     }
 }
 
@@ -495,7 +527,14 @@ pub(super) fn redo_phase(action: &Action) -> Phase {
     match action {
         Action::Commit { .. } => Phase::TurnScan,
         Action::RejectHunks { .. } => Phase::Rejecting,
-        _ => Phase::Idle,
+        Action::PrepareWorktree { .. }
+        | Action::MergeTarget { .. }
+        | Action::TakeOver { .. }
+        | Action::RemoveCheckpoints { .. }
+        | Action::RemoveWorktree { .. }
+        | Action::Push { .. }
+        | Action::OpenChange { .. }
+        | Action::CommentIssue { .. } => Phase::Idle,
     }
 }
 

@@ -13,7 +13,6 @@ impl Timeline {
         self.heights.borrow().is_settled()
     }
 
-    /// The row of entry `id`.
     pub(crate) fn row_of(&self, id: u64) -> Option<usize> {
         self.entries.borrow().row_of_number(id)
     }

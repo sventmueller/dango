@@ -10,7 +10,6 @@ pub mod draft;
 pub mod faults;
 pub mod list;
 pub mod metrics;
-pub mod notices;
 pub mod ranks;
 pub mod settings;
 pub mod setup;

@@ -25,7 +25,6 @@ pub(crate) fn inspect(window: Workspace, job: u64, find: bool) -> Option<(Vec<Lo
 }
 
 impl LogTab {
-    /// The lines on view, for the self-test.
     pub(crate) fn lines(&self) -> Vec<LogLine> {
         self.ivars().lines.borrow().clone()
     }

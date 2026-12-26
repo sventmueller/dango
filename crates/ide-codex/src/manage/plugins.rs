@@ -12,9 +12,7 @@ use crate::error::SessionError;
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginList {
-    /// The marketplaces with their plugins.
     pub marketplaces: Vec<Marketplace>,
-    /// The marketplaces that could not be read.
     #[serde(default, rename = "marketplaceLoadErrors")]
     pub load_errors: Vec<MarketplaceLoadError>,
     /// The ids of the plugins OpenAI features.
@@ -58,11 +56,9 @@ impl<'de> Deserialize<'de> for Marketplace {
     }
 }
 
-/// Why a marketplace could not be read.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MarketplaceLoadError {
-    /// The marketplace's file.
     pub marketplace_path: PathBuf,
     pub message: String,
 }
@@ -185,7 +181,6 @@ pub enum PluginSource {
     Other,
 }
 
-/// One plugin with what it brings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PluginDetail {
     pub plugin: Plugin,
@@ -264,7 +259,6 @@ pub struct AppSummary {
     pub install_url: Option<String>,
 }
 
-/// The marketplace a plugin is installed from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginOrigin {
     /// A local marketplace, by its file.
@@ -327,7 +321,6 @@ pub struct MarketplaceUpgraded {
     pub errors: Vec<MarketplaceError>,
 }
 
-/// Why one marketplace could not be fetched.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MarketplaceError {

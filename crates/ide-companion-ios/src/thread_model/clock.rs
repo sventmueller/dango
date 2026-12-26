@@ -49,7 +49,6 @@ impl Clock {
         Some(self.round)
     }
 
-    /// Whether a tick of `round` still counts.
     pub(crate) fn current(&self, round: u64) -> bool {
         self.round == round
     }

@@ -2,14 +2,11 @@
 //! workspace they reach through `ide_ui_common::workspace_host`.
 
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace, WorkspaceId};
 use objc2::rc::Retained;
 use objc2_app_kit::{NSTextView, NSView};
-
-use crate::preview::{Preview, State};
 
 /// Who decodes the pictures of a tab, in either case outside the app's own process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,7 +21,6 @@ pub enum Pictures {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Style {
     pub pictures: Pictures,
-    /// The kind of the tabs that show documents.
     pub document_tab: TabKind,
     /// The point size of editors at which a preview shows splat's own size.
     pub default_font_size: f64,
@@ -32,9 +28,7 @@ pub struct Style {
 
 /// What the previews need of the app's editors and tabs.
 pub trait Host {
-    fn state(&self) -> Rc<State>;
     fn style(&self) -> Style;
-    /// The text view of `editor`, while it is open.
     fn text_view(&self, editor: EditorSerial) -> Option<Retained<NSTextView>>;
     fn text(&self, editor: EditorSerial) -> Option<ide_document::Text>;
     fn path(&self, editor: EditorSerial) -> Option<PathBuf>;
@@ -54,10 +48,7 @@ pub trait Host {
         page: Retained<NSView>,
     ) -> Option<TabId>;
     /// Takes away the preview beside `editor`, which has no tab of its own.
-    fn hide_beside(&self, editor: EditorSerial) {
-        let _ = editor;
-    }
-    /// The key of the tab that shows the document `path`.
+    fn hide_beside(&self, editor: EditorSerial);
     fn document_key(&self, path: &Path) -> String;
     /// The key of the tab that shows the drawing of the SVG file `path`.
     fn drawing_key(&self, path: &Path) -> String;
@@ -78,20 +69,4 @@ ide_ui_common::host_slot! {
     /// Makes `host` the app the previews belong to; once, before the first preview opens.
     pub fn install(Host);
     pub(crate) fn host() expects "the app installs its host before the first preview";
-}
-
-pub(crate) fn state() -> Rc<State> {
-    host().state()
-}
-
-/// Runs `f` with the open preview `key`, if there is one.
-pub(crate) fn with(key: u64, f: impl FnOnce(&Rc<Preview>)) {
-    if let Some(preview) = open_preview(&state(), key) {
-        f(&preview);
-    }
-}
-
-/// The preview `key` among the open `previews`.
-fn open_preview(previews: &State, key: u64) -> Option<Rc<Preview>> {
-    previews.open.borrow().iter().find(|p| p.key == key).cloned()
 }

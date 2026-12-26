@@ -36,7 +36,6 @@ impl<E: Send + 'static> Unanswered for SessionError<E> {
 /// How a result of the wire turns into what the caller gets.
 pub type Read<T, E> = fn(Value) -> Result<T, E>;
 
-/// Where the callback of a reply runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Callback {
     /// On the thread that brings the answer, or the timer's when that came before the callback: it must not block, as
@@ -138,7 +137,6 @@ pub fn pair<T, E: Unanswered>(read: Read<T, E>, callback: Callback) -> (Answerin
 }
 
 impl<T: 'static, E: Unanswered> Reply<T, E> {
-    /// A reply that already failed with `error`.
     pub fn failed(error: E, read: Read<T, E>, callback: Callback) -> Reply<T, E> {
         let (answering, reply) = pair(read, callback);
         answering.answer(Err(error));

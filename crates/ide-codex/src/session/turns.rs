@@ -75,7 +75,6 @@ impl Shared {
         }
     }
 
-    /// Starts a turn with `outgoing`.
     fn start_turn(
         self: &Arc<Self>,
         thread: &str,
@@ -251,8 +250,8 @@ impl Shared {
     }
 }
 
-/// What the answer `result` to a message says of it (E477): only an answer of Codex settles it, while one that did not
-/// come in time or cannot be read leaves open whether Codex took it; one that was never written can go again.
+/// What the answer `result` to a message says of it: only an answer of Codex settles it, while one that did not come in
+/// time or cannot be read leaves open whether Codex took it; one that was never written can go again.
 fn sign(result: &Answer) -> Acceptance {
     match result {
         Ok(_) => Acceptance::Taken,

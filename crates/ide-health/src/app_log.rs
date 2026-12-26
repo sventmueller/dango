@@ -4,7 +4,6 @@
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// The log's name in the log folder.
 pub const NAME: &str = "app.log";
 /// How large the log grows before it starts anew, its lines so far kept as `app.log.1`.
 const MOST: u64 = 1024 * 1024;

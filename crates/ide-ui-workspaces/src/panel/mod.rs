@@ -181,7 +181,7 @@ define_class!(
         #[unsafe(method(ideWorkspaceCreateOn:))]
         fn create_on_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(Some(server)) = self.heading_at(self.tag_of(sender)) {
+                if let Some(Some(server)) = self.heading_at(self.line_of(sender)) {
                     self.servers_host().create_on(&server);
                 }
             });
@@ -190,7 +190,7 @@ define_class!(
         #[unsafe(method(ideWorkspaceRemoveServer:))]
         fn remove_server_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(Some(server)) = self.heading_at(self.tag_of(sender)) {
+                if let Some(Some(server)) = self.heading_at(self.line_of(sender)) {
                     self.servers_host().remove_server(&server);
                 }
             });
@@ -381,7 +381,7 @@ impl WorkspacesPanel {
     }
 
     /// The line a button or menu item acts on, its tag, else the line clicked last.
-    fn tag_of(&self, sender: Option<&AnyObject>) -> isize {
+    fn line_of(&self, sender: Option<&AnyObject>) -> isize {
         if let Some(button) = sender.and_then(|sender| sender.downcast_ref::<objc2_app_kit::NSButton>()) {
             return button.tag();
         }

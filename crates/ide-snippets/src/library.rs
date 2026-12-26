@@ -66,7 +66,6 @@ struct Read {
     entries: Result<Arc<Vec<Entry>>, Why>,
 }
 
-/// The files read so far.
 #[derive(Default)]
 pub struct Library {
     files: Mutex<HashMap<PathBuf, Read>>,
@@ -175,17 +174,12 @@ fn snippet_files(place: &Path) -> io::Result<Vec<(PathBuf, Option<Language>)>> {
 mod tests {
     use std::fs;
 
-    use ide_core::testing::scratch;
+    use ide_core::testing::{scratch, write};
 
     use super::*;
 
     fn snippet(name: &str, body: &str) -> String {
         format!(r#"{{"{name}": {{"prefix": "p", "body": "{body}"}}}}"#)
-    }
-
-    fn write(path: PathBuf, text: &str) {
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
     }
 
     fn bodies(found: &Found) -> Vec<&str> {
@@ -195,11 +189,11 @@ mod tests {
     #[test]
     fn own_snippets_come_first_and_hide_installed_ones_of_the_same_name() {
         let dir = scratch("snippets-precedence");
-        write(dir.join("own/rust.jsonc"), &snippet("Loop", "own"));
-        write(dir.join("own/python.json"), &snippet("Other", "python"));
-        write(dir.join("a/rust.json"), &snippet("Loop", "a"));
-        write(dir.join("a/snippets.json"), &snippet("Every", "every"));
-        write(dir.join("b/snippets/rust.json"), &snippet("Other", "b"));
+        write(dir.join("own/rust.jsonc"), snippet("Loop", "own"));
+        write(dir.join("own/python.json"), snippet("Other", "python"));
+        write(dir.join("a/rust.json"), snippet("Loop", "a"));
+        write(dir.join("a/snippets.json"), snippet("Every", "every"));
+        write(dir.join("b/snippets/rust.json"), snippet("Other", "b"));
         let sources = Sources {
             own: dir.join("own"),
             installed: vec![dir.join("a"), dir.join("b/snippets/rust.json"), dir.join("gone")],
@@ -215,7 +209,7 @@ mod tests {
     fn a_changed_file_is_read_again_and_an_unchanged_one_is_not() {
         let dir = scratch("snippets-again");
         let path = dir.join("rust.json");
-        write(path.clone(), &snippet("a", "one"));
+        write(path.clone(), snippet("a", "one"));
         let sources = Sources {
             own: dir.to_path_buf(),
             installed: vec![],
@@ -224,7 +218,7 @@ mod tests {
         let first = library.find(&sources, &rust);
         let again = library.find(&sources, &rust);
         assert!(Arc::ptr_eq(&first.templates[0], &again.templates[0]));
-        write(dir.join("next"), &snippet("a", "two"));
+        write(dir.join("next"), snippet("a", "two"));
         fs::rename(dir.join("next"), &path).unwrap();
         assert_eq!(bodies(&library.find(&sources, &rust)), ["two"]);
         fs::remove_file(&path).unwrap();
@@ -236,8 +230,8 @@ mod tests {
     fn a_broken_file_is_named_and_the_others_still_serve() {
         let dir = scratch("snippets-broken");
         write(dir.join("own/rust.json"), "{");
-        write(dir.join("own/snippets.json"), &snippet("a", "a"));
-        write(dir.join("elsewhere.json"), &snippet("b", "b"));
+        write(dir.join("own/snippets.json"), snippet("a", "a"));
+        write(dir.join("elsewhere.json"), snippet("b", "b"));
         fs::create_dir_all(dir.join("pack")).unwrap();
         std::os::unix::fs::symlink(dir.join("elsewhere.json"), dir.join("pack/rust.json")).unwrap();
         let sources = Sources {

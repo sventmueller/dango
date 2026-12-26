@@ -101,8 +101,9 @@ pub(super) fn learn_offers(shared: &Shared) -> Result<(), SessionError> {
     state.caps.learn_models(&models);
     state.caps.learn_default(&default);
     state.caps.learn_providers(&providers);
-    if let Ok(commands) = commands {
-        state.caps.learn_commands(&commands);
+    match commands {
+        Ok(commands) => state.caps.learn_commands(&commands),
+        Err(error) => ide_core::diag::report("opencode: listing the commands", error),
     }
     Ok(())
 }
@@ -124,9 +125,13 @@ pub(super) fn messages(shared: &Shared, id: &str) -> Result<Vec<Value>, SessionE
         all.extend(page.data);
         match page.cursor.next {
             Some(cursor) => target = format!("{base}?cursor={}&limit={PAGE}", encode(&cursor)),
-            None => break,
+            None => return Ok(all),
         }
     }
+    ide_core::diag::report(
+        "opencode: reading a session's history",
+        format_args!("only its first {} messages are shown", all.len()),
+    );
     Ok(all)
 }
 
@@ -207,7 +212,6 @@ impl Waiting {
         text(&self.data, "id")
     }
 
-    /// The session that asks.
     pub(super) fn session(&self) -> &str {
         text(&self.data, "sessionID").unwrap_or_default()
     }

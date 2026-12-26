@@ -4,10 +4,8 @@
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSBox, NSBoxType, NSButton, NSCellImagePosition, NSControlSize, NSLayoutConstraintOrientation, NSLineBreakMode,
-    NSStackView, NSStackViewGravity, NSUserInterfaceLayoutOrientation, NSView,
+    NSCellImagePosition, NSControlSize, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackViewGravity, NSView,
 };
-use objc2_foundation::NSEdgeInsets;
 use splat_i18n::{t, tf};
 
 use crate::editor::{Editor, state_of};
@@ -15,76 +13,55 @@ use crate::held::marks::Severity;
 use crate::held::status::{Action, Bar};
 use crate::servers::server_of;
 use crate::{LspState, standing};
-use ide_ui_common::util::{activate, label, ns, pin_inset, set_action, symbol};
-use ide_ui_common::{paint, ui_size};
+use ide_ui_common::util::{activate, label, ns, pin_inset, symbol};
+use ide_ui_common::{build, paint, ui_size};
 
 pub const HEIGHT: f64 = 24.0;
 
 /// The bar of `view`, with a line above it.
 pub fn bar(mtm: MainThreadMarker, view: &dyn Editor) -> Retained<NSView> {
-    // SAFETY: A nil target until `set_action` below, which checks that the view answers the action.
-    let problems = unsafe { NSButton::buttonWithTitle_target_action(&ns(""), None, None, mtm) };
+    let problems = build::button(mtm, "", view, sel!(ideNextProblem:));
     problems.setBordered(false);
     problems.setImagePosition(NSCellImagePosition::ImageLeading);
     ui_size::set_system_font(&problems, ide_ui_common::style::SMALL);
     problems.setToolTip(Some(&ns(t("Zum nächsten Problem"))));
-    set_action(&problems, view, sel!(ideNextProblem:));
-    // SAFETY: A nil target and action until `set_action` aims the button at the view, which answers it.
-    let crumbs = unsafe { NSButton::buttonWithTitle_target_action(&ns(""), None, None, mtm) };
+    let crumbs = build::button(mtm, "", view, sel!(ideSymbols:));
     crumbs.setBordered(false);
     ui_size::set_system_font(&crumbs, ide_ui_common::style::SMALL);
     crumbs.setToolTip(Some(&ns(t("Gehe zu Symbol …"))));
     crumbs.setLineBreakMode(NSLineBreakMode::ByTruncatingHead);
     crumbs.setContentCompressionResistancePriority_forOrientation(150.0, NSLayoutConstraintOrientation::Horizontal);
-    set_action(&crumbs, view, sel!(ideSymbols:));
     crumbs.setHidden(true);
     let server = label(mtm, "");
     ui_size::set_system_font(&server, ide_ui_common::style::SMALL);
     server.setTextColor(Some(&paint::text_muted()));
     server.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     server.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
-    // SAFETY: A nil target and action until `set_action` aims the button at the view, which answers it.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(""), None, None, mtm) };
+    let button = build::button(mtm, "", view, sel!(ideLspAction:));
     ui_size::follow_control_size(&button, NSControlSize::Small);
     ui_size::set_system_font(&button, ide_ui_common::style::SMALL);
-    set_action(&button, view, sel!(ideLspAction:));
     button.setHidden(true);
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    stack.setSpacing(ide_ui_common::style::space::L);
+    let stack = build::row(mtm, ide_ui_common::style::space::L, &[]);
     // A view that holds others, such as dictation's microphone, grows as readily as the gap between the two sides, so
     // the gap gives way first and the trailing items stay at the trailing edge.
     stack.setHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
-    stack.setEdgeInsets(NSEdgeInsets {
-        top: 0.0,
-        left: 10.0,
-        bottom: 0.0,
-        right: 10.0,
-    });
+    stack.setEdgeInsets(build::insets(0.0, 10.0, 0.0, 10.0));
     stack.addView_inGravity(&problems, NSStackViewGravity::Leading);
     stack.addView_inGravity(&crumbs, NSStackViewGravity::Leading);
     stack.addView_inGravity(&server, NSStackViewGravity::Leading);
     stack.addView_inGravity(&button, NSStackViewGravity::Trailing);
     view.status_items(&stack);
-    let line = NSBox::new(mtm);
-    line.setBoxType(NSBoxType::Separator);
+    let line = build::line(mtm);
     let container = NSView::new(mtm);
     container.addSubview(&line);
     container.addSubview(&stack);
-    line.setTranslatesAutoresizingMaskIntoConstraints(false);
     activate([
         line.leadingAnchor().constraintEqualToAnchor(&container.leadingAnchor()),
         line.trailingAnchor()
             .constraintEqualToAnchor(&container.trailingAnchor()),
         line.topAnchor().constraintEqualToAnchor(&container.topAnchor()),
     ]);
-    let below_line = objc2_foundation::NSEdgeInsets {
-        top: 1.0,
-        left: 0.0,
-        bottom: 0.0,
-        right: 0.0,
-    };
-    pin_inset(&stack, &container, below_line);
+    pin_inset(&stack, &container, build::insets(1.0, 0.0, 0.0, 0.0));
     view.lsp().borrow_mut().status = Some(Bar {
         problems,
         crumbs,

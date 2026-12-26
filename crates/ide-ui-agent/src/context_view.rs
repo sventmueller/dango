@@ -21,8 +21,9 @@ use super::format::{dollars, elapsed, percent, tokens};
 use super::{style, ui};
 use crate::AgentKey;
 use crate::usage::Usage as PlanUsage;
+use ide_ui_common::build;
 use ide_ui_common::paint;
-use ide_ui_common::util::{Observation, activate, guarded, ns, pin_inset, set_action};
+use ide_ui_common::util::{Observation, activate, guarded, ns, pin_inset};
 use model::{SMALLEST, Shade};
 mod model;
 #[cfg(feature = "selftest")]
@@ -62,12 +63,10 @@ pub(crate) fn gauge(
     text: &NSView,
     target: &AnyObject,
 ) -> Retained<NSButton> {
-    // SAFETY: A nil target until `set_action` below, which checks that `target` answers the action.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(""), None, None, mtm) };
+    let button = build::button(mtm, "", target, sel!(ideAgentContext:));
     button.setBordered(false);
     button.setTransparent(true);
     button.setTag(isize::try_from(key.get()).unwrap_or(0));
-    set_action(&button, target, sel!(ideAgentContext:));
     ide_ui_common::util::set_label(&button, Some(t("Kontext aufschlüsseln")));
     button.setToolTip(Some(&ns(t("Was den Kontext füllt"))));
     button.setHidden(true);
@@ -111,7 +110,6 @@ pub(crate) fn follow(gauges: &ContextGauges, gauge: &NSButton, usage: &Usage) {
     }
 }
 
-/// Puts `breakdown` into the open `popover` with its `controller`.
 fn fill(popover: &NSPopover, controller: &NSViewController, breakdown: &ContextBreakdown) {
     let view = content(popover.mtm(), breakdown);
     popover.setContentSize(view.fittingSize());
@@ -187,21 +185,25 @@ fn content(mtm: MainThreadMarker, breakdown: &ContextBreakdown) -> Retained<NSVi
     );
     let bar = Bar::new(mtm, breakdown);
     let mut views: Vec<Retained<NSView>> = vec![
-        ui::view(&title),
-        ui::view(&totals),
-        ui::view(&model),
+        title.into_super().into_super(),
+        totals.into_super().into_super(),
+        model.into_super().into_super(),
         Retained::into_super(bar),
     ];
     for row in &breakdown.rows {
         views.push(row_view(mtm, row, &share(row.tokens)));
     }
     if let Some(at) = breakdown.auto_compact_at {
-        views.push(ui::view(&ui::label(
-            mtm,
-            &tf("Verdichtet sich selbst ab {} Tokens", &[&tokens(at)]),
-            &style::chat_small(),
-            &paint::text_muted(),
-        )));
+        views.push(
+            ui::label(
+                mtm,
+                &tf("Verdichtet sich selbst ab {} Tokens", &[&tokens(at)]),
+                &style::chat_small(),
+                &paint::text_muted(),
+            )
+            .into_super()
+            .into_super(),
+        );
     }
     for (group, parts, rest) in model::groups(breakdown) {
         views.extend(group_views(mtm, group, &parts, rest));
@@ -292,7 +294,7 @@ fn group_views(
         &style::bold(style::chat(11.0)),
         &paint::text_muted(),
     );
-    let mut views = vec![ui::view(&heading)];
+    let mut views = vec![heading.into_super().into_super()];
     for part in parts {
         let name = ui::label(mtm, &part_name(part), &style::chat_small(), &paint::text());
         name.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingMiddle);
@@ -304,12 +306,16 @@ fn group_views(
     }
     if rest > 0 {
         let rest = rest.to_string();
-        views.push(ui::view(&ui::label(
-            mtm,
-            &tf("und {} weitere", &[&rest]),
-            &style::chat_small(),
-            &paint::text_faint(),
-        )));
+        views.push(
+            ui::label(
+                mtm,
+                &tf("und {} weitere", &[&rest]),
+                &style::chat_small(),
+                &paint::text_faint(),
+            )
+            .into_super()
+            .into_super(),
+        );
     }
     views
 }

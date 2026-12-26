@@ -21,7 +21,6 @@ fn document(grammar: &Arc<Grammar>, text: &str, visible: Range<usize>) -> Docume
     Document::new(grammar.clone(), Text::new(text), Revision::new(1), visible, heard)
 }
 
-/// `piece` put in at `at`, which makes the text `text`.
 fn insert(document: &mut Document, at: usize, piece: &str, text: &str) {
     let nowhere = Point {
         line: 0,

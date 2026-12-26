@@ -3,6 +3,8 @@
 
 use std::sync::Arc;
 
+use ide_vt_shapes::base64;
+
 use super::{Charset, Event, Modes, Terminal};
 use crate::cell::Link;
 use crate::parser::{Params, Perform};
@@ -107,7 +109,7 @@ impl Perform for Terminal {
                     _ => None,
                 };
             }
-            // XTVERSION, which programs ask instead of trusting `TERM_PROGRAM` (E15).
+            // XTVERSION, which programs ask instead of trusting `TERM_PROGRAM`.
             (b'q', Some(b'>'), []) => self.events.reply(format!("\x1bP>|{}\x1b\\", self.identity)),
             (b'r', None, []) => {
                 let top = usize::from(params.or(0, 1));
@@ -247,8 +249,11 @@ impl Perform for Terminal {
         if let Some(command) = data.strip_prefix(b"G") {
             self.graphics_command(command);
         } else if let Some(body) = data.strip_prefix(b"25a1;") {
-            let loader = self.loads.loader().map(|loader| &**loader);
-            self.glyphs.command(body, loader, &mut self.events);
+            let loader = self.loads.loader();
+            let covers = |c| loader.and_then(|loader| loader.covers(c));
+            if let Some(answer) = self.glyphs.command(body, &covers) {
+                self.events.reply(answer);
+            }
         } else if let Some(body) = data.strip_prefix(b"ratty;g;") {
             self.ratty_command(body);
         }
@@ -319,39 +324,5 @@ fn device_status(which: u16, cursor: &super::Cursor) -> Option<String> {
         5 => Some("\x1b[0n".into()),
         6 => Some(format!("\x1b[{};{}R", cursor.line + 1, cursor.column + 1)),
         _ => None,
-    }
-}
-
-/// The bytes of standard base64 `text`, as OSC 52 carries them.
-pub(super) fn base64(text: &[u8]) -> Option<Vec<u8>> {
-    let value = |c: u8| match c {
-        b'A'..=b'Z' => Some(c - b'A'),
-        b'a'..=b'z' => Some(c - b'a' + 26),
-        b'0'..=b'9' => Some(c - b'0' + 52),
-        b'+' => Some(62),
-        b'/' => Some(63),
-        _ => None,
-    };
-    let mut out = Vec::with_capacity(text.len() / 4 * 3);
-    let mut buffer = 0u32;
-    let mut bits = 0;
-    for &c in text.iter().filter(|&&c| c != b'=' && !c.is_ascii_whitespace()) {
-        buffer = (buffer << 6) | u32::from(value(c)?);
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push(u8::try_from((buffer >> bits) & 0xff).unwrap_or(0));
-        }
-    }
-    Some(out)
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn base64_reads_with_and_without_padding() {
-        assert_eq!(super::base64(b"aGVsbG8="), Some(b"hello".to_vec()));
-        assert_eq!(super::base64(b"aGk"), Some(b"hi".to_vec()));
-        assert_eq!(super::base64(b"!!"), None);
     }
 }

@@ -14,13 +14,13 @@ use crate::station::{RiskClass, Role};
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "risk", content = "class")]
 pub enum RiskChoice {
-    /// From the planner's proposal, else low; the measured class can only raise it (E163).
+    /// From the planner's proposal, else low; the measured class can only raise it.
     #[default]
     Automatic,
     Fixed(RiskClass),
 }
 
-/// The course an order takes, as the user chose it (E220).
+/// The course an order takes, as the user chose it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Flow {
@@ -38,7 +38,7 @@ impl Flow {
     }
 }
 
-/// A file the order brings along (E219), frozen when it starts.
+/// A file the order brings along, frozen when it starts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Attachment {
     /// Where the agents read it: relative to the worktree for a file of the project, else absolute in the order's
@@ -59,7 +59,6 @@ pub struct NewOrder {
     pub goal: String,
     /// The criteria, one per line.
     pub criteria: String,
-    /// The expected risk class.
     pub risk: RiskChoice,
     /// The path scope; empty for none.
     pub scope: Vec<String>,
@@ -69,16 +68,16 @@ pub struct NewOrder {
     pub casting: BTreeMap<Role, RankEntry>,
     /// Skip G1 (only for class low, only where the project allows it, never for an order from an issue).
     pub skip_spec_approval: bool,
-    /// The issue the order comes from (E176); its text is foreign text.
+    /// The issue the order comes from; its text is foreign text.
     #[serde(default)]
     pub issue: Option<IssueOrigin>,
-    /// A scout's proposal of a rule change, whose criteria the scout's specification brings (B47).
+    /// A scout's proposal of a rule change, whose criteria the scout's specification brings.
     #[serde(default)]
     pub rule_proposal: bool,
-    /// With or without the planner (E220).
+    /// With or without the planner.
     #[serde(default)]
     pub flow: Flow,
-    /// The files the order brings along (E219).
+    /// The files the order brings along.
     #[serde(default)]
     pub attachments: Vec<Attachment>,
 }
@@ -87,7 +86,7 @@ named_fields! {
     Cast { role: Role, entry: Option<RankEntry> }
 }
 
-/// A change of an option after the order was created (E185).
+/// A change of an option after the order was created.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "option", content = "value")]
 pub enum OptionChange {

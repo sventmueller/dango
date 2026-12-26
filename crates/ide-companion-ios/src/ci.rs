@@ -1,16 +1,17 @@
 //! The CI screen of a workspace (E252): the runs of its branch with their jobs, a job's log on a tap, failed jobs run
 //! again and a failed job handed to an agent, which the Mac opens as a thread with the log's end.
 
-use ide_companion::{Action, CiJob, CiRun, CiView, Detail, Status, Want, Workspace};
+use ide_companion::{CiJob, CiRun, CiView, Detail, Want, Workspace};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_ui_kit::{UIColor, UIListContentConfiguration, UIViewController};
 use splat_i18n::t;
 
 use crate::appearance::{ns, symbol};
+use crate::ci_model::{self, fixable, repeatable};
 use crate::code::{CodeController, Tool};
 use crate::list::{ListController, Row, Screen, Section};
-use crate::screen::{self, ago, ci_symbol, ci_text};
+use crate::screen::{self, ago, ci_symbol};
 
 #[derive(Clone)]
 struct Ci {
@@ -42,17 +43,10 @@ impl Screen for Ci {
         let want = Want::Ci {
             workspace: self.workspace.clone(),
         };
-        screen::load(
-            list,
-            list.mtm(),
-            want,
-            self.demo,
-            move |list: &ListController, found| match found {
-                Ok(Detail::Ci(view)) => me.show(list, &view),
-                Ok(_) => list.fail(t("Die Antwort des Macs ließ sich nicht lesen.")),
-                Err(why) => list.fail(&why),
-            },
-        );
+        list.fetch(want, self.demo, move |list, found| match found {
+            Ok(Detail::Ci(view)) => me.show(list, &view),
+            other => list.fail(other),
+        });
     }
 }
 
@@ -63,35 +57,24 @@ impl Ci {
             &list.navigationItem(),
             Some(&view.branch).filter(|b| !b.is_empty()).map(String::as_str),
         );
-        if let Some(reason) = &view.reason {
-            return list.nothing("gearshape.2", reason, None);
-        }
-        if view.runs.is_empty() {
-            return list.nothing(
-                "gearshape.2",
-                t("Keine Läufe"),
-                Some(t("Für diesen Branch lief noch keine CI.")),
-            );
+        if let Some((text, more)) = ci_model::nothing(view) {
+            return list.nothing("gearshape.2", text, more);
         }
         list.show(view.runs.iter().map(|run| self.run(mtm, list, run)).collect());
         if let Some(job) = list.take_then()
-            && let Some(job) = view.runs.iter().flat_map(|r| &r.jobs).find(|j| j.id == job)
+            && let Some(job) = ci_model::job(view, &job)
         {
             list.push(&self.log(mtm, job), false);
         }
     }
 
     fn run(&self, mtm: MainThreadMarker, list: &ListController, run: &CiRun) -> Section {
-        let failed = run.status == Status::Failed;
+        let failed = repeatable(run);
         let content = UIListContentConfiguration::subtitleCellConfiguration(mtm);
-        content.setText(Some(&ns(ci_text(run.status, run.end))));
+        content.setText(Some(&ns(ci_model::text(run.status, run.end))));
         let (name, tint) = ci_symbol(run.status, run.end);
         content.textProperties().setColor(&tint);
-        let mut line = run.commit.clone();
-        if let Some(at) = run.at {
-            line = format!("{line} · {}", ago(at));
-        }
-        content.setSecondaryText(Some(&ns(&line)));
+        content.setSecondaryText(Some(&ns(&ci_model::line(run, ago))));
         symbol(&content, name, &tint);
         let mut summary = Row::plain(content);
         let mut rows = Vec::new();
@@ -139,7 +122,7 @@ impl Ci {
     fn job(&self, mtm: MainThreadMarker, list: &ListController, job: &CiJob) -> Row {
         let content = UIListContentConfiguration::valueCellConfiguration(mtm);
         content.setText(Some(&ns(&job.name)));
-        content.setSecondaryText(Some(&ns(&crate::appearance::lowercase_first(ci_text(
+        content.setSecondaryText(Some(&ns(&crate::appearance::lowercase_first(ci_model::text(
             job.status, job.end,
         )))));
         let (name, tint) = ci_symbol(job.status, job.end);
@@ -155,7 +138,7 @@ impl Ci {
             Some("doc.text"),
             list.hold(move |list| list.push(&me.log(list.mtm(), &open), true)),
         ));
-        if job.status == Status::Failed {
+        if fixable(job) {
             let me = self.clone();
             let id = job.id.clone();
             let fix = list.hold(move |list| me.fix(list, &id));
@@ -183,10 +166,10 @@ impl Ci {
             workspace: self.workspace.clone(),
             job: job.id.clone(),
         };
-        let tools = if job.status == Status::Failed {
+        let tools = if fixable(job) {
             vec![Tool {
                 title: t("Agent soll es beheben").to_owned(),
-                action: self.fix_action(&job.id),
+                action: ci_model::fix(&self.workspace, &job.id),
                 prominent: true,
                 done: Some(t("Ein neuer Agent-Thread öffnet sich mit dem Ende des Logs.").to_owned()),
             }]
@@ -196,30 +179,25 @@ impl Ci {
         CodeController::new(mtm, &job.name, want, self.demo, tools).into_super()
     }
 
-    fn fix_action(&self, job: &str) -> Action {
-        Action::FixCi {
-            workspace: self.workspace.clone(),
-            job: job.to_owned(),
-        }
-    }
-
     fn fix(&self, list: &ListController, job: &str) {
-        screen::perform(list, self.fix_action(job), self.demo, |list: &ListController, ok| {
-            if ok {
-                screen::alert(
-                    list,
-                    t("Erledigt"),
-                    t("Ein neuer Agent-Thread öffnet sich mit dem Ende des Logs."),
-                );
-            }
-        });
+        screen::perform(
+            list,
+            ci_model::fix(&self.workspace, job),
+            self.demo,
+            |list: &ListController, ok| {
+                if ok {
+                    screen::alert(
+                        list,
+                        t("Erledigt"),
+                        t("Ein neuer Agent-Thread öffnet sich mit dem Ende des Logs."),
+                    );
+                }
+            },
+        );
     }
 
     fn rerun(&self, list: &ListController, run: &str) {
-        let action = Action::RerunCi {
-            workspace: self.workspace.clone(),
-            run: run.to_owned(),
-        };
+        let action = ci_model::repeat(&self.workspace, run);
         screen::perform(list, action, self.demo, |list: &ListController, ok| {
             if ok {
                 list.reload(false);

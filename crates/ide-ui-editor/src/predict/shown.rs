@@ -8,23 +8,23 @@ use std::ops::Range;
 use std::path::Path;
 
 use ide_ui_common::alert::{Alert, Role, first};
-use ide_ui_common::paint;
+use ide_ui_common::{build, paint};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBackgroundColorAttributeName, NSBox, NSBoxType, NSButton, NSCellImagePosition, NSColor, NSFont,
-    NSFontAttributeName, NSForegroundColorAttributeName, NSPasteboard, NSPasteboardTypeString, NSStackView,
-    NSStackViewGravity, NSStrikethroughStyleAttributeName, NSTextField, NSTitlePosition, NSUnderlineStyleAttributeName,
-    NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindow,
+    NSAccessibility, NSBackgroundColorAttributeName, NSCellImagePosition, NSColor, NSFont, NSFontAttributeName,
+    NSForegroundColorAttributeName, NSPasteboard, NSPasteboardTypeString, NSStackView, NSStackViewGravity,
+    NSStrikethroughStyleAttributeName, NSTextField, NSUnderlineStyleAttributeName, NSVisualEffectBlendingMode,
+    NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindow,
 };
 use objc2_foundation::{NSMutableAttributedString, NSNumber, NSPoint, NSRange, NSRect, NSSize, NSString};
 use splat_i18n::{t, tf};
 
 use crate::insets::{self, Inset, Layer, Place};
 use crate::prediction::model::{Kind, Proposal};
-use crate::util::{constant, main_soon, ns, set_action, symbol};
-use crate::view::EditorTextView;
+use crate::util::{constant, main_soon, ns, symbol};
+use crate::view::{EditorTextView, State};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
@@ -59,7 +59,7 @@ pub(crate) fn present(view: &EditorTextView, proposal: &Proposal) {
             if let Some(below) = &below {
                 show_box(view, at, &ghost_lines(view, below));
             }
-            // Beside ghost text within the line the hint would make every keystroke lay out the rest of the line (E25).
+            // Beside ghost text within the line the hint would make every keystroke lay out the rest of the line.
             let hinted = if inline { line_end } else { below.is_some() };
             if hinted {
                 shown.push(accept_hint(at));
@@ -90,7 +90,6 @@ fn accept_hint(at: usize) -> Inset {
     hint
 }
 
-/// Whether UTF-16 offset `at` of `view` is where its line's text ends.
 fn at_line_end(view: &EditorTextView, at: usize) -> bool {
     let document = view.document();
     let text = document.text();
@@ -228,14 +227,12 @@ fn show_box(view: &EditorTextView, at: usize, text: &NSMutableAttributedString) 
     material.setState(NSVisualEffectState::Active);
     // The material lets the code below shine through, which would read as part of the proposal; the box's own ground
     // keeps it out.
-    let boxed = NSBox::new(mtm);
-    boxed.setBoxType(NSBoxType::Custom);
-    boxed.setTitlePosition(NSTitlePosition::NoTitle);
+    let boxed = build::bare_box(mtm);
+    boxed.setTranslatesAutoresizingMaskIntoConstraints(true);
     boxed.setFillColor(&paint::editor());
     boxed.setBorderColor(&paint::border());
     boxed.setBorderWidth(1.0);
     boxed.setCornerRadius(6.0);
-    boxed.setContentViewMargins(NSSize::new(0.0, 0.0));
     boxed.setContentView(Some(&material));
     let width = (size.width + 2.0 * PADDING).min(view.visibleRect().size.width.max(200.0));
     let left = view.textContainerOrigin().x;
@@ -253,15 +250,13 @@ fn show_box(view: &EditorTextView, at: usize, text: &NSMutableAttributedString) 
 
 /// Adds the switch to the status bar's `stack`, sending `idePrediction:` with `tag`.
 pub(crate) fn status_item(mtm: MainThreadMarker, view: &EditorTextView, stack: &NSStackView, tag: isize) {
-    // SAFETY: A nil target until `set_action` below, which checks that the view answers the action.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(""), None, None, mtm) };
+    let button = build::button(mtm, "", view, sel!(idePrediction:));
     button.setBordered(false);
     ide_ui_common::ui_size::set_system_font(&button, ide_ui_common::style::SMALL);
     button.setImage(symbol("text.cursor", t("Vorschläge beim Tippen")).as_deref());
     button.setImagePosition(NSCellImagePosition::ImageLeading);
     button.setContentTintColor(Some(&paint::text_muted()));
     button.setTag(tag);
-    set_action(&button, view, sel!(idePrediction:));
     stack.addView_inGravity(&button, NSStackViewGravity::Trailing);
     view.ivars().predict.borrow_mut().parts.button = Some(button);
 }
@@ -281,7 +276,7 @@ pub(crate) fn set_status(view: &EditorTextView, title: &str, tip: &str, enabled:
 }
 
 /// Asks once whether `provider`, which is not on this Mac, may get the text proposals are made from, and says what
-/// goes there (E101); `then` runs when the user allows it.
+/// goes there; `then` runs when the user allows it.
 pub fn ask_consent(window: &NSWindow, provider: &str, then: impl FnOnce() + 'static) {
     Alert::new(window.mtm(), &tf("Code an {} senden?", &[provider]))
         .informative(&tf(
@@ -297,7 +292,7 @@ pub fn ask_consent(window: &NSWindow, provider: &str, then: impl FnOnce() + 'sta
         });
 }
 
-/// Asks whether the text may go to `provider` unchecked while gitleaks is missing (B104); `then` runs when the user
+/// Asks whether the text may go to `provider` unchecked while gitleaks is missing; `then` runs when the user
 /// chooses so.
 pub(crate) fn ask_unchecked(window: &NSWindow, provider: &str, then: impl FnOnce() + 'static) {
     Alert::new(window.mtm(), &tf("Ungeprüft an {} senden?", &[provider]))
@@ -315,14 +310,14 @@ pub(crate) fn ask_unchecked(window: &NSWindow, provider: &str, then: impl FnOnce
 }
 
 /// Signs in to Copilot of `root` through GitHub's device flow, with the code in a sheet on the settings window.
-pub fn sign_in_sheet(root: &Path) {
-    let Some(copilot) = super::provider::copilot(root) else {
+pub fn sign_in_sheet(cx: &State, root: &Path) {
+    let Some(copilot) = super::provider::copilot(cx, root) else {
         return;
     };
     let finisher = copilot.clone();
     copilot.sign_in(move |answer| {
         main_soon(move || {
-            let Some(window) = crate::host::tools().settings_window() else {
+            let Some(window) = crate::host::prediction_host().settings_window() else {
                 return;
             };
             match answer {

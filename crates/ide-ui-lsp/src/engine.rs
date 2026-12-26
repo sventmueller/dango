@@ -22,6 +22,7 @@ use crate::held::packaged::{AtWork, Engine, Extra};
 use crate::held::servers::Follower;
 use crate::host;
 use crate::keys::EXTENSION_SERVERS;
+use crate::state::Way;
 
 /// How long an extension waits for the login shell's environment.
 const SHELL: Duration = Duration::from_secs(20);
@@ -67,7 +68,7 @@ impl App for Around {
 }
 
 /// The extensions, made ready at the first call; `follower` hears what they report.
-pub(crate) fn open(engine: &Engine, follower: Follower) -> Result<Extensions, Error> {
+pub(crate) fn open(engine: &Engine, follower: &Follower) -> Result<Extensions, Error> {
     let mut at_work = engine.at_work();
     match &*at_work {
         AtWork::Yes(extensions) => Ok(extensions.clone()),
@@ -78,7 +79,7 @@ pub(crate) fn open(engine: &Engine, follower: Follower) -> Result<Extensions, Er
                 starter: Box::new(ide_extension_host::XpcStarter {
                     name: format!("{}.extensions", ide_core::identity().bundle_id),
                 }),
-                app: Arc::new(Around(follower)),
+                app: Arc::new(Around(follower.clone())),
                 net: Box::new(ide_net::Http::new("extensions")),
                 supervisor: Supervisor::global().clone(),
                 rights: ide_core::paths::data_dir().join("extension-rights.json"),
@@ -109,10 +110,10 @@ pub(crate) fn tell(engine: &Arc<Engine>, work: impl FnOnce(&Engine, &Extensions)
     });
 }
 
-/// Has the main thread know the rights `extension` has now.
-pub(crate) fn tell_rights(extensions: &Extensions, extension: &ExtensionId) {
+/// Has the state `way` leads to know the rights `extension` has now.
+pub(crate) fn tell_rights(way: &Way, extensions: &Extensions, extension: &ExtensionId) {
     let (extension, rights) = (extension.clone(), extensions.rights(extension));
-    host::soon(move |state| {
+    way.soon(move |state| {
         let before = state.packaged.rights.borrow_mut().insert(extension, rights.clone());
         if before.as_ref() != Some(&rights) {
             host::extensions_changed();
@@ -177,7 +178,6 @@ pub(crate) fn why_not(engine: &Engine, extension: &ExtensionId, error: &Error) -
     words(error)
 }
 
-/// The rights the user refused.
 pub(crate) fn refused(rights: &[(Right, Decision)]) -> Vec<Right> {
     let refused = rights.iter().filter(|(_, decision)| *decision == Decision::Refused);
     refused.map(|(right, _)| right.clone()).collect()

@@ -65,7 +65,6 @@ impl Probes {
     }
 }
 
-/// Whether the use tree below `crate` names a `selftest_probe` module anywhere.
 fn names_probe(tree: &syn::UseTree) -> bool {
     match tree {
         syn::UseTree::Path(path) => path.ident == PROBE || names_probe(&path.tree),

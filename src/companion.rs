@@ -11,10 +11,9 @@ pub(crate) mod server;
 use std::path::Path;
 use std::rc::Rc;
 
-use ide_companion::{Action, CiEnd, CiSummary, Session, Status, Want};
+use ide_companion::{Action, CiSummary, Session, Want};
 use ide_core::settings::{Declared, Key, Settings, Sharing};
 use ide_ui_companion::Answer;
-use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 
 use crate::window::AppContext;
@@ -29,14 +28,14 @@ pub(crate) const ENABLED: Key<bool> = Key::user("iphoneCompanion", Sharing::PerM
 pub(crate) const SETTINGS: &[Declared] = &[ENABLED.declared(), grant::PHONES.declared()];
 
 /// Starts the link as the app launched, if the user turned it on.
-pub(crate) fn launched(mtm: MainThreadMarker) {
-    ide_ui_companion::launched(Settings::load_user().get(&ENABLED), mtm);
+pub(crate) fn launched(cx: &AppContext) {
+    ide_ui_companion::launched(cx.companion(), Settings::load_user().get(&ENABLED));
 }
 
 /// The settings `names` changed; turning the link on starts it, turning it off takes this Mac off the iPhone.
-pub(crate) fn settings_changed(names: &[String]) {
+pub(crate) fn settings_changed(cx: &AppContext, names: &[String]) {
     if names.iter().any(|name| name == ENABLED.declared().name) {
-        ide_ui_companion::set_enabled(Settings::load_user().get(&ENABLED));
+        ide_ui_companion::set_enabled(cx.companion(), Settings::load_user().get(&ENABLED));
     }
 }
 
@@ -71,37 +70,7 @@ pub(crate) fn fetch(cx: &Rc<AppContext>, prefix: &str, want: &Want, answer: Answ
 
 /// The state of `controller`'s CI, as the iPhone shows it beside the workspace.
 pub(crate) fn ci_summary(controller: &WindowController) -> Option<CiSummary> {
-    crate::ci_panel::head_state(controller).map(|(state, word)| CiSummary {
-        status: ci_status(state),
-        end: ci_end(state),
-        text: word.to_owned(),
-    })
-}
-
-/// Where a CI run or job stands, as the iPhone shows it.
-pub(crate) fn ci_status(state: ide_ci::State) -> Status {
-    match state {
-        ide_ci::State::Queued | ide_ci::State::Running => Status::Running,
-        ide_ci::State::Failed => Status::Failed,
-        ide_ci::State::Manual => Status::Waiting,
-        ide_ci::State::Success | ide_ci::State::Cancelled | ide_ci::State::Skipped | ide_ci::State::Neutral => {
-            Status::Idle
-        }
-    }
-}
-
-/// How a finished CI run or job ended, as the iPhone tells success from the rest.
-pub(crate) fn ci_end(state: ide_ci::State) -> CiEnd {
-    match state {
-        ide_ci::State::Cancelled => CiEnd::Cancelled,
-        ide_ci::State::Skipped => CiEnd::Skipped,
-        ide_ci::State::Neutral => CiEnd::Neutral,
-        ide_ci::State::Success
-        | ide_ci::State::Queued
-        | ide_ci::State::Running
-        | ide_ci::State::Failed
-        | ide_ci::State::Manual => CiEnd::Success,
-    }
+    crate::ci_panel::head_state(controller).map(|(state, _)| ide_server::cloud::ci::summed_up(state))
 }
 
 /// The orders of the folder `root`, as sessions of workspace `workspace`.

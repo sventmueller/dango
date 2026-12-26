@@ -1,6 +1,6 @@
 //! The view that draws the terminal's screen and takes the keyboard.
 
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{OnceCell, RefCell};
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
@@ -15,13 +15,12 @@ use objc2_ui_kit::{
     UIViewContentMode,
 };
 
-use super::keys::BarKey;
+use super::keys::{BarKey, Typed};
 use super::screen::{Rgb, Run, Screen, dimmed, readable, rgb};
+use super::view::{LEAST, Window, points, whole};
 use crate::appearance::{guarded, ns};
 use crate::view_kit::Text;
 
-/// The least text size Apple allows on an iPhone; a screen wider than the view at this size scrolls sideways.
-const LEAST: f64 = 11.0;
 /// The largest text size taken from the settings, twice the usual one, beyond which too few columns remain.
 const MOST: f64 = 24.0;
 
@@ -29,13 +28,6 @@ const MOST: f64 = 24.0;
 fn own_points() -> f64 {
     // SAFETY: reading the size of a font UIKit just made.
     unsafe { Text::Caption.font().pointSize() }.clamp(LEAST, MOST)
-}
-
-/// What the user typed on a keyboard.
-pub(super) enum Typed {
-    Text(String),
-    Delete,
-    Key(BarKey),
 }
 
 /// The font a screen is drawn with, and the cell it makes.
@@ -50,12 +42,7 @@ pub(super) struct Ivars {
     screen: RefCell<Screen>,
     face: RefCell<Option<Face>>,
     typed: OnceCell<Box<dyn Fn(Typed)>>,
-    /// The first row in view where the screen is taller than the view.
-    top: Cell<usize>,
-    /// How far the view is scrolled sideways where the screen is wider than it.
-    left: Cell<f64>,
-    /// The user scrolled to `top`, so the cursor does not move it.
-    held: Cell<bool>,
+    window: RefCell<Window>,
 }
 
 define_class!(
@@ -160,9 +147,7 @@ impl Canvas {
             screen: RefCell::new(Screen::new(80, 24)),
             face: RefCell::new(None),
             typed: OnceCell::new(),
-            top: Cell::new(0),
-            left: Cell::new(0.0),
-            held: Cell::new(false),
+            window: RefCell::default(),
         });
         // SAFETY: `init` calls UIView's initializer and the ivars are set.
         let this: Retained<Canvas> = unsafe { msg_send![super(this), init] };
@@ -172,7 +157,6 @@ impl Canvas {
         this
     }
 
-    /// Hands what the keyboard types to `typed`.
     pub(super) fn on_typed(&self, typed: impl Fn(Typed) + 'static) {
         let _ = self.ivars().typed.set(Box::new(typed));
     }
@@ -205,7 +189,6 @@ impl Canvas {
         Some((whole(size.width / cell.width), whole(size.height / cell.height)))
     }
 
-    /// The size of a cell as drawn now.
     pub(super) fn cell(&self) -> CGSize {
         self.ivars()
             .face
@@ -217,13 +200,8 @@ impl Canvas {
     /// The line and column under `point`.
     pub(super) fn at(&self, point: CGPoint) -> (usize, usize) {
         let cell = self.cell();
-        let line = usize::from(whole(point.y / cell.height)) + self.ivars().top.get();
-        self.screen(|screen| {
-            (
-                line.min(screen.rows() - 1),
-                usize::from(whole((point.x + self.ivars().left.get()) / cell.width)).min(screen.columns() - 1),
-            )
-        })
+        let (rows, columns) = self.screen(|screen| (screen.rows(), screen.columns()));
+        (self.ivars().window.borrow()).at((point.x, point.y), (cell.width, cell.height), rows, columns)
     }
 
     /// Picks the text size at which the terminal's columns fit, and the rows in view so that the cursor's is.
@@ -233,26 +211,14 @@ impl Canvas {
         let screen = ivars.screen.borrow();
         let own = own_points();
         let full = Face::new(own).cell.width * screen.columns() as f64;
-        let points = if full > size.width && size.width > 0.0 {
-            // Tenths keep the font from being made anew for every point a rotation moves the edge.
-            ((own * size.width / full * 10.0).floor() / 10.0).max(LEAST)
-        } else {
-            own
-        };
+        let points = points(own, full, size.width);
         let known = ivars.face.borrow().as_ref().is_some_and(|face| face.points == points);
         if !known {
             ivars.face.replace(Some(Face::new(points)));
         }
-        let beyond = (self.cell().width * screen.columns() as f64 - size.width).max(0.0);
-        ivars.left.set(ivars.left.get().min(beyond));
-        let shown = self.shown();
-        let below = screen.rows().saturating_sub(shown);
-        let top = match screen.cursor() {
-            _ if ivars.held.get() => ivars.top.get().min(below),
-            Some((line, _)) => below.min((line + 3).saturating_sub(shown).max(ivars.top.get().min(line))),
-            None => below,
-        };
-        ivars.top.set(top);
+        let beyond = self.cell().width * screen.columns() as f64 - size.width;
+        let cursor = screen.cursor().map(|(line, _)| line);
+        (ivars.window.borrow_mut()).fit(screen.rows(), cursor, self.shown(), beyond);
     }
 
     /// The width of the whole screen as drawn now.
@@ -262,32 +228,28 @@ impl Canvas {
 
     /// How far the view is scrolled sideways.
     pub(super) fn left(&self) -> f64 {
-        self.ivars().left.get()
+        self.ivars().window.borrow().left()
     }
 
     /// Scrolls sideways to `left`.
     pub(super) fn slide(&self, left: f64) {
-        let left = left.clamp(0.0, (self.width() - self.bounds().size.width).max(0.0));
-        if self.ivars().left.replace(left) != left {
+        let beyond = self.width() - self.bounds().size.width;
+        let moved = self.ivars().window.borrow_mut().slide(left, beyond);
+        if moved {
             self.setNeedsDisplay();
         }
     }
 
     /// The first row in view, counted from the oldest of the history.
     pub(super) fn first(&self) -> usize {
-        self.screen(|screen| screen.history() - screen.offset()) + self.ivars().top.get()
+        self.screen(|screen| screen.history() - screen.offset()) + self.ivars().window.borrow().top()
     }
 
     /// Shows the rows from `first` on, counted as [`Canvas::first`] does, or follows the end.
     pub(super) fn look(&self, first: Option<usize>) {
-        self.ivars().held.set(first.is_some());
         self.change(|screen| {
-            let history = screen.history();
-            let first = first.unwrap_or(history);
-            screen.scroll_to(history.saturating_sub(first));
-            if self.ivars().held.get() {
-                self.ivars().top.set(first.saturating_sub(history));
-            }
+            let offset = (self.ivars().window.borrow_mut()).look(first, screen.history());
+            screen.scroll_to(offset);
         });
     }
 
@@ -304,20 +266,23 @@ impl Canvas {
         // SAFETY: reading a property of the view's traits on the main thread.
         let dark = unsafe { self.traitCollection().userInterfaceStyle() } == UIUserInterfaceStyle::Dark;
         let height = self.bounds().size.height;
-        let top = ivars.top.get();
+        let (top, left) = {
+            let window = ivars.window.borrow();
+            (window.top(), window.left())
+        };
         for line in top..screen.rows() {
             let y = (line - top) as f64 * face.cell.height;
             if y > height {
                 break;
             }
             for run in screen.runs(line) {
-                draw_run(&run, CGPoint::new(-ivars.left.get(), y), face, dark);
+                draw_run(&run, CGPoint::new(-left, y), face, dark);
             }
         }
         if let Some((line, column)) = screen.cursor().filter(|(line, _)| *line >= top) {
             let rect = CGRect::new(
                 CGPoint::new(
-                    column as f64 * face.cell.width - ivars.left.get(),
+                    column as f64 * face.cell.width - left,
                     (line - top) as f64 * face.cell.height,
                 ),
                 face.cell,
@@ -500,16 +465,6 @@ fn draw_run(run: &Run, origin: CGPoint, face: &Face, dark: bool) {
 
 fn uicolor((r, g, b): Rgb) -> Retained<UIColor> {
     UIColor::colorWithRed_green_blue_alpha(f64::from(r) / 255.0, f64::from(g) / 255.0, f64::from(b) / 255.0, 1.0)
-}
-
-/// `number` without its fraction, within what a terminal's size can be.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to the type's range"
-)]
-pub(super) fn whole(number: f64) -> u16 {
-    number.clamp(0.0, f64::from(u16::MAX)) as u16
 }
 
 /// Keeps the protocol conformance the keyboard asks for checked at compile time.

@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, {} строк выполнено тестами";
 "{} misst keine Abdeckung." = "{} не измеряет покрытие.";
 "{} schrieb keinen Abdeckungsbericht." = "{} не записал отчет о покрытии.";
+"„{}“ ließ sich nicht lesen: {}" = "Не удалось прочитать «{}»: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "Не удалось прочитать отчет о покрытии от {}: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "Вывод не содержит списка тестов.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} не записал отчет о покрытии; для этого нужен {}.";
 "ACP-Register" = "Реестр ACP";
 "Adapter installieren …" = "Установить адаптер…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (диск ↔ редактор)";
 "{} Dateien haben ungesicherte Änderungen." = "Файлов с несохраненными изменениями: {}.";
 "{} Dokumente wiederhergestellt" = "Восстановлено документов: {}";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "Не удалось прочитать копию для восстановления";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "Не удалось прочитать копий для восстановления: {}";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "Несохраненных изменений из них нет в открытых документах. Файлы остаются на месте.";
 "Änderungen an „{}“ sichern?" = "Сохранить изменения в «{}»?";
 "Überschreiben" = "Перезаписать";
 "„{}“ lässt sich nicht öffnen." = "Не удается открыть «{}».";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "Идет поиск…";
 "Keine Treffer" = "Не найдено";
 "1 Treffer in 1 Datei" = "1 результат в 1 файле";
+"1 Eintrag war nicht lesbar" = "Не удалось прочитать 1 объект";
+"{} Einträge waren nicht lesbar" = "Не удалось прочитать объектов: {}";
 "{} Treffer in 1 Datei" = "Результатов: {} в 1 файле";
 "{} Treffer in {} Dateien" = "Результатов: {} · Файлов: {}";
 "Mehr als {} Treffer — Suche eingrenzen" = "Результатов: более {} — уточните поиск";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issues";
 "Job neu starten" = "Перезапустить задание";
 "Job starten" = "Запустить задание";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "Не удалось прочитать рабочие процессы этой версии: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "Ни один рабочий процесс этого состояния нельзя запустить вручную (workflow_dispatch).";
 "Keine offenen Issues." = "Нет открытых issues.";
 "Keine offenen Merge Requests." = "Нет открытых merge requests.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "Показать/скрыть инспектор";
 "Keine Debug-Sitzung" = "Нет сеанса отладки";
 "Keine Prozesse gefunden" = "Процессы не найдены";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "Не удалось прочитать запущенные процессы: {}";
 "Keine überwachten Ausdrücke" = "Нет отслеживаемых выражений";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Нажмите рядом с номером строки, чтобы добавить точку останова.";
 "Logmeldung" = "Сообщение журнала";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "Ожидание разрешения macOS…";
 "Beenden, während Agenten noch arbeiten?" = "Завершить, пока агенты еще работают?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "Завершение останавливает их запросы и фоновые процессы.";
+"Trotzdem beenden?" = "Все равно завершить?";
+"Trotzdem beenden" = "Все равно завершить";
+"Fenster trotzdem schließen?" = "Все равно закрыть окно?";
+"Trotzdem schließen" = "Все равно закрыть";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "Не удалось проверить наличие несохраненных изменений. Все, что не сохранено, будет потеряно.";
 "Beenden" = "Завершить";
 "Gespeicherte Regeln von Claude" = "Сохраненные правила Claude";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "То, что Вы разрешили Claude для проекта с помощью «Разрешать всегда». Для разрушительных команд Git подтверждение все равно запрашивается каждый раз.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "В проекте еще нет .dango/factory.toml; «Сохранить» создаст этот файл.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git игнорирует .dango/factory.toml, поэтому команда не получит этот файл.";
 "„{}“ ist in der Datei keine Tabelle." = "«{}» в файле не является таблицей.";
-"Bereit zur Abnahme" = "Готово к приемке";
 "Automatisch" = "Автоматически";
 "Das Budget ist kein Betrag in Dollar." = "Бюджет — не сумма в долларах.";
 "Agent hinzufügen" = "Добавить агента";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "Подтвердить";
 "Ersten Auftrag anlegen …" = "Создать первый заказ…";
 "Workflow-Datei: {}" = "Файл рабочего процесса: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "Не удается прочитать файл рабочего процесса: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "У заказа нет ветки с коммитом, от которого можно было бы начать.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "Отсутствует зафиксированная конфигурация агента для этого заказа.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "Шаг сообщил результат, который к нему не относится.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "Не удалось скопировать «{}» в черновик. Удалите файл или добавьте его затем еще раз.";
+"Arbeitskopie auf keinem Branch" = "Рабочая копия не находится ни на одной ветке";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "Журнал заказа {} не читается начиная со строки {}.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "Не удалось прочитать журнал заказа {}.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "только чтение: продолжен более новой версией";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git не ответил вовремя.";
 "Im Terminal läuft inzwischen etwas anderes." = "В терминале теперь выполняется что-то другое.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Ни один клиент Mac не отправил настройки собственного агента.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "Ни один клиент Mac не отправил выбранную учетную запись агента.";
 "Koppeln" = "Создать пару";
 "Kopplungscode" = "Код создания пары";
 "Netzwerk" = "Сеть";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "Пока нет записей.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Агент ещё не подтвердил изменение";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "Очередь заполнена; сообщение не отправлено";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Сообщение не отправлено и снова находится в поле ввода.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "Соединение с сервером прервано; приложение восстанавливает его.";
 "Sitzung fehlt auf dem Server" = "Сеанса нет на сервере";
 "Der Server führt diese Sitzung nicht mehr." = "Сервер больше не выполняет этот сеанс.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "После разрешения конфликтов коммитить нечего. Операция завершена.";
 "Die Datei ist neu und leer." = "Файл новый и пустой.";
 "Die gelöschte Datei war leer." = "Удаленный файл был пустым.";
+"Claude Code hat keinen Grund genannt." = "Claude Code не указал причину.";
+"Nicht auf dem neuesten Stand: {}" = "Данные устарели: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "Файл изменился после Вашей правки. При сохранении он будет заменен Вашим текстом.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "Сейчас не удается прочитать серверы в паре: {}";
+"„{}“ nicht vergessen" = "Сервер «{}» не забыт";
+"Verbrauch nicht gelesen" = "Расход не прочитан";
+"Bild nicht angehängt" = "Изображение не прикреплено";
+"{} Bilder nicht angehängt" = "Не прикреплено изображений: {}";
+"Eine Nachricht nimmt höchstens {} Bilder." = "Максимальное количество изображений в сообщении: {}.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "iPhone не удалось прочитать или сохранить его. Прикрепите его еще раз.";
+"Arbeitsbereiche nicht lesbar" = "Не удается прочитать рабочие области";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "Один из компьютеров использует более новую версию, которую это приложение не может прочитать. Обновите приложение на этом iPhone.";
+"Wartende Prompts nicht lesbar" = "Не удается прочитать ожидающие промпты";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Промпты, которые еще ожидали отправки на этом iPhone, больше не удалось прочитать. Проверьте свои чаты и при необходимости отправьте их снова.";
+"Kopplungen nicht lesbar" = "Не удается прочитать пары";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Сохраненные пары были повреждены, и прочитать их не удалось. С сервером, которого здесь нет, нужно снова создать пару.";

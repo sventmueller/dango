@@ -8,7 +8,6 @@ use super::manage::Manage;
 use super::model::{Blocked, ReviewTarget};
 use super::{Open, answer, rows};
 use crate::tab::AgentTab;
-use crate::ui;
 use ide_core::explain::Explained;
 
 /// The base branch the form offers first.
@@ -66,7 +65,7 @@ fn show(tab: &AgentTab, open: &Open) {
         }
     });
     rows::confirms(&go);
-    open.frame.set_buttons(&[ui::view(&go)]);
+    open.frame.set_buttons(&[&go]);
 }
 
 /// What the form asks to review, or what it lacks for that.

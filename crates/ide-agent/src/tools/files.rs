@@ -60,7 +60,7 @@ fn folder_of<'a>(path: &'a Path, shown: &str) -> Result<(fs::File, &'a OsStr), T
         return Err(moved());
     };
     let folder = fs::File::open(parent).map_err(io(shown))?;
-    if real_path(&folder).as_deref() != Some(parent) {
+    if real_path(&folder).map_err(io(shown))? != parent {
         return Err(moved());
     }
     Ok((folder, name))
@@ -68,16 +68,16 @@ fn folder_of<'a>(path: &'a Path, shown: &str) -> Result<(fs::File, &'a OsStr), T
 
 /// The path the system knows the open `file` by now.
 #[cfg(target_vendor = "apple")]
-fn real_path(file: &fs::File) -> Option<PathBuf> {
-    let real = rustix::fs::getpath(file).ok()?;
-    Some(PathBuf::from(OsString::from_vec(real.into_bytes())))
+fn real_path(file: &fs::File) -> std::io::Result<PathBuf> {
+    let real = rustix::fs::getpath(file)?;
+    Ok(PathBuf::from(OsString::from_vec(real.into_bytes())))
 }
 
 /// The path the system knows the open `file` by now.
 #[cfg(target_os = "linux")]
-fn real_path(file: &fs::File) -> Option<PathBuf> {
+fn real_path(file: &fs::File) -> std::io::Result<PathBuf> {
     use std::os::fd::AsRawFd;
-    fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd())).ok()
+    fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
 }
 
 /// The file `name` in `folder`, opened with `flags` but never through a link.
@@ -161,8 +161,10 @@ fn replace_in(
         .map_or(Ok(()), |permissions| file.set_permissions(permissions))
         .and_then(|()| file.write_all(content.as_bytes()))
         .and_then(|()| Ok(rustix::fs::renameat(folder, &temporary, folder, name)?));
-    if written.is_err() {
-        let _ = rustix::fs::unlinkat(folder, &temporary, rustix::fs::AtFlags::empty());
+    if written.is_err()
+        && let Err(error) = rustix::fs::unlinkat(folder, &temporary, rustix::fs::AtFlags::empty())
+    {
+        ide_core::diag::report("removing the temporary file of a failed write", error);
     }
     written
 }

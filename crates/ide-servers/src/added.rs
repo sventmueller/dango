@@ -11,7 +11,6 @@ use ide_server_client::Client;
 use ide_wire::{WorkspaceEntry, WorkspaceList};
 use serde::{Deserialize, Serialize};
 
-/// The servers the user added, kept in the app's state.
 const KEPT: ide_core::settings::StateKey<Vec<Kept>> = ide_core::settings::StateKey::new("addedServers", Vec::new);
 
 /// A server the user added, as the app keeps it.
@@ -25,7 +24,6 @@ pub struct Kept {
 pub enum Reach {
     Connecting,
     Connected,
-    /// It could not be reached, with what went wrong.
     Failed(String),
     /// It answers, but one of the two sides has to be updated first.
     Mismatch(Mismatch),
@@ -66,7 +64,6 @@ impl Attached {
     }
 }
 
-/// The servers the user added.
 #[derive(Default)]
 pub struct Servers {
     attached: RefCell<Vec<Attached>>,
@@ -117,7 +114,6 @@ impl Servers {
             .map(read)
     }
 
-    /// Server `key` gave `list`.
     pub fn took(&self, key: &str, list: WorkspaceList) {
         self.update(key, |server| server.list = list);
     }

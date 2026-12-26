@@ -187,7 +187,7 @@ fn build_at(sh: &mut dyn Shell, place: &Path, rev: &str, speaks: bool) -> Result
     kept(place, &target, "compat", rev)
 }
 
-/// The checkout of `rev` below `place`, beside links to the siblings its crates come from by path (E14).
+/// The checkout of `rev` below `place`, beside links to the siblings its crates come from by path.
 fn checkout(sh: &mut dyn Shell, place: &Path, rev: &str) -> Result<PathBuf, String> {
     files::create_dir_all(place)?;
     for name in seal::SIBLINGS {
@@ -377,7 +377,6 @@ impl Ran {
     }
 }
 
-/// The step that `line` tells of.
 fn step_of(line: &str) -> &str {
     line.split(": ").next().unwrap_or(line)
 }

@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "Uventet svar: {}";
 "{} wurde nicht gefunden." = "{} ble ikke funnet.";
 "Der Agent arbeitet noch." = "Agenten jobber fortsatt.";
+"Claude Code hat keinen Grund genannt." = "Claude Code oppga ingen grunn.";

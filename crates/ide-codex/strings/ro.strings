@@ -19,3 +19,5 @@
 "Die Antwort auf {} passt nicht zum Formular." = "Răspunsul pentru {} nu se potrivește formularului.";
 "Der Befehl ließ sich nicht vollständig lesen" = "Comanda nu a putut fi citită în întregime";
 "Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Cererea de permisiune nu a putut fi citită în întregime";
+"Codex hat keine Verbindung zu OpenAI" = "Codex nu are conexiune la OpenAI";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "aplicația ChatGPT sau alt client Codex folosește deja Remote Control pe acest Mac";

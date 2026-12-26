@@ -7,10 +7,10 @@ use std::collections::BTreeSet;
 use syn::visit::Visit;
 use syn::{BinOp, Expr, Stmt, UnOp};
 
-use crate::source::Cx;
+use crate::source::{Cx, Source};
 
 /// The functions and methods that catch a panic of the closure they are handed.
-const GUARDS: [&str; 2] = ["guarded", "contained"];
+const GUARDS: [&str; 3] = ["guarded", "guarded_or_ask", "contained"];
 
 /// The methods that read, set or hand on a value and cannot panic, such as `self.ivars().width.get()`; `call` and
 /// `copy` are those of a block2 block, `retain`, `into_super`, `downcast_ref`, `set_ivars` and `mtm` objc2's, and
@@ -72,16 +72,6 @@ const OBJC2_FUNCTIONS: [&str; 2] = ["alloc", "into_super"];
 /// The prefixes of the types of Apple's frameworks, whose associated functions objc2 binds.
 const FRAMEWORK_TYPES: [&str; 5] = ["NS", "CG", "UI", "UN", "WK"];
 
-/// What a body may do outside a guard, as the rule's message says it.
-pub(super) const ALLOWED: &str = "literals, constants, `Some(..)` and other constructors, the functions of \
-     `std::ptr`, the accessors `ivars`, `get`, `set`, `clone`, `cloned`, `copied`, `is_some`, `is_none`, `unwrap_or`, \
-     `unwrap_or_default`, `as_ref`, `as_deref` and `into`, the combinators `map`, `map_or`, `map_or_else`, \
-     `unwrap_or_else`, `or_else`, `and_then`, `then`, `then_some`, `is_some_and` and `filter` with closures that keep to \
-     this rule, a block's `call` and `copy`, objc2's `alloc`, `retain`, `into_super`, `downcast_ref`, `set_ivars` and \
-     `mtm`, a pointer's `cast_mut`, Objective-C messages and constants (`msg_send!`, `sel!`, `constant!`, a camelCase \
-     method, a function of an `NS`, `CG`, `UI`, `UN` or `WK` type), functions of the same file that keep to this rule \
-     themselves, comparisons, `!`, `&&`, `||`, `let`, `if`, `return`, arrays, tuples, structs and `unsafe` blocks";
-
 /// Whether one of `attrs` is `#[unsafe(method(..))]` or `#[unsafe(method_id(..))]`, which makes a method of a
 /// `define_class!` class one the Objective-C runtime calls.
 pub(super) fn is_objc_method(attrs: &[syn::Attribute]) -> bool {
@@ -97,23 +87,32 @@ pub(super) fn is_objc_method(attrs: &[syn::Attribute]) -> bool {
 /// Reads bodies for what they do outside a guard.
 pub(super) struct Reader<'a, 'w> {
     cx: &'a Cx<'w>,
-    /// The functions of the file, by name, that do nothing outside a guard but what [`ALLOWED`] lists, such as a
+    /// The functions of the file and of the module above that are [`Reader::is_guarded_body`] themselves, such as a
     /// helper that runs the closure it is handed inside `guarded(..)`.
-    kept: BTreeSet<String>,
+    kept: BTreeSet<Named>,
 }
 
 impl<'a, 'w> Reader<'a, 'w> {
-    /// A reader of the methods in `file`, which first finds the file's functions that keep to the rule.
-    pub(super) fn new(cx: &'a Cx<'w>, file: &syn::File) -> Reader<'a, 'w> {
+    /// A reader of the methods in the file of `cx`, which first finds the functions there and in `above`, the module
+    /// above, that keep to the rule; a function of the file hides one of the same name above.
+    pub(super) fn new(cx: &'a Cx<'w>, above: Option<&Source>) -> Reader<'a, 'w> {
         let mut functions = Functions::default();
-        functions.visit_file(file);
+        functions.visit_file(&cx.source.syntax);
+        if let Some(above) = above {
+            let own: BTreeSet<Named> = functions.0.iter().map(|(name, _)| name.clone()).collect();
+            let mut inherited = Functions::default();
+            inherited.visit_file(&above.syntax);
+            functions
+                .0
+                .extend(inherited.0.into_iter().filter(|(name, _)| !own.contains(name)));
+        }
         let mut reader = Reader {
             cx,
             kept: BTreeSet::new(),
         };
         // A helper may call another, so the set grows until it holds still.
         loop {
-            let kept: BTreeSet<String> = functions
+            let kept: BTreeSet<Named> = functions
                 .0
                 .iter()
                 .filter(|(_, body)| reader.is_guarded_body(body))
@@ -126,9 +125,12 @@ impl<'a, 'w> Reader<'a, 'w> {
         }
     }
 
-    /// Whether everything `block` does outside a guard is in [`ALLOWED`]: a call of `guarded` or `contained`, as a
-    /// function or a method, whose other arguments are allowed, a getter of a value that is, and so on. Any other
-    /// call, arithmetic, indexing, a loop or a `match` has to go inside the guard.
+    /// Whether `block` does nothing outside a guard, a call of `guarded` or `contained`, that could panic. Allowed are
+    /// literals, constants, constructors, the functions of `std::ptr`, the `ACCESSORS` and, with closures that keep to
+    /// the rule, the `COMBINATORS`, Objective-C messages (the `SENDS`, a camelCase method, a function of one of the
+    /// `FRAMEWORK_TYPES`), helpers of the file or the module above that keep to the rule themselves, comparisons, `!`,
+    /// `&&`, `||`, `let`, `if`, `return`, arrays, tuples, structs and `unsafe` blocks. Any other call, arithmetic,
+    /// indexing, a loop or a `match` has to go inside the guard.
     pub(super) fn is_guarded_body(&self, block: &syn::Block) -> bool {
         block.stmts.iter().all(|stmt| self.stmt(stmt))
     }
@@ -152,7 +154,7 @@ impl<'a, 'w> Reader<'a, 'w> {
                 .is_some_and(|callee| self.arguments(callee, &call.args)),
             Expr::MethodCall(call) => {
                 let name = call.method.to_string();
-                let callee = if GUARDS.contains(&name.as_str()) || self.kept.contains(&name) {
+                let callee = if GUARDS.contains(&name.as_str()) || self.kept.contains(&Named::Method(name.clone())) {
                     Some(Callee::Guard)
                 } else if ACCESSORS.contains(&name.as_str())
                     || COMBINATORS.contains(&name.as_str())
@@ -205,8 +207,8 @@ impl<'a, 'w> Reader<'a, 'w> {
         }
     }
 
-    /// What `func`, the function of a call, is when it is allowed: a guard or a function of the file that keeps to
-    /// the rule, or a constructor or a function of one of Apple's types.
+    /// What `func`, the function of a call, is when it is allowed: a guard or a helper that keeps to the rule, or a
+    /// constructor or a function of one of Apple's types.
     fn call(&self, func: &Expr) -> Option<Callee> {
         let Expr::Path(path) = func else {
             return None;
@@ -218,7 +220,12 @@ impl<'a, 'w> Reader<'a, 'w> {
             && written
                 .get(written.len() - 2)
                 .is_some_and(|ty| FRAMEWORK_TYPES.iter().any(|prefix| ty.starts_with(prefix)));
-        if GUARDS.contains(&last.as_str()) || written.last().is_some_and(|name| self.kept.contains(name)) {
+        // A bare name is never a method, but perhaps a closure the function was handed.
+        let helper = written.last().is_some_and(|name| {
+            self.kept.contains(&Named::Free(name.clone()))
+                || written.len() > 1 && self.kept.contains(&Named::Method(name.clone()))
+        });
+        if GUARDS.contains(&last.as_str()) || helper {
             Some(Callee::Guard)
         } else if last.starts_with(|c: char| c.is_ascii_uppercase())
             || framework
@@ -259,19 +266,28 @@ fn is_send(mac: &syn::Macro) -> bool {
         .is_some_and(|segment| SENDS.contains(&segment.ident.to_string().as_str()))
 }
 
+/// The name of a function, and whether an `impl` holds it.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Named {
+    Free(String),
+    Method(String),
+}
+
 /// The functions of a file with their bodies, those inside `define_class!` too, but not the methods the runtime calls.
 #[derive(Default)]
-struct Functions(Vec<(String, syn::Block)>);
+struct Functions(Vec<(Named, syn::Block)>);
 
 impl Visit<'_> for Functions {
     fn visit_item_fn(&mut self, function: &syn::ItemFn) {
-        self.0.push((function.sig.ident.to_string(), (*function.block).clone()));
+        let name = Named::Free(function.sig.ident.to_string());
+        self.0.push((name, (*function.block).clone()));
         syn::visit::visit_item_fn(self, function);
     }
 
     fn visit_impl_item_fn(&mut self, function: &syn::ImplItemFn) {
         if !is_objc_method(&function.attrs) {
-            self.0.push((function.sig.ident.to_string(), function.block.clone()));
+            let name = Named::Method(function.sig.ident.to_string());
+            self.0.push((name, function.block.clone()));
         }
         syn::visit::visit_impl_item_fn(self, function);
     }

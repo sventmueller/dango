@@ -29,7 +29,6 @@ pub(crate) struct Slot {
 }
 
 impl Slot {
-    /// Runs `factory` for the clients' factory calls from now on.
     pub(crate) fn set(&self, factory: Arc<dyn Factory>) {
         *self.installed.lock_ignoring_poison() = Some(factory);
     }
@@ -137,7 +136,6 @@ impl Slot {
         Some(heard)
     }
 
-    /// Client `client` went away.
     pub(crate) fn client_left(&self, client: u64) {
         if let Some(factory) = self.get() {
             factory.client_left(client);

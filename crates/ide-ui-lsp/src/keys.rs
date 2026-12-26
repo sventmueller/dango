@@ -28,44 +28,43 @@ pub const SETTINGS: &[Declared] = &[
 /// Formats a file with its language server when ⌘S saves it.
 pub const FORMAT_ON_SAVE: Key<bool> = Key::project("formatOnSave", Sharing::Shared, || false);
 
-/// Who formats each language, by `Language::name`; a language not listed follows the project's configuration (E133,
-/// E546).
+/// Who formats each language, by `Language::name`; a language not listed follows the project's configuration.
 pub const FORMATTER: Key<BTreeMap<String, FormatterChoice>> = Key::project("formatter", Sharing::Shared, BTreeMap::new);
 
-/// Who checks each language, by `Language::name`; a language not listed follows the project's configuration (E546).
+/// Who checks each language, by `Language::name`; a language not listed follows the project's configuration.
 pub const CHECKER: Key<BTreeMap<String, CheckerChoice>> = Key::project("checker", Sharing::Shared, BTreeMap::new);
 
-/// Which server serves PHP (E556).
+/// Which server serves PHP.
 pub const PHP_SERVER: Key<PhpServer> = Key::user("phpServer", Sharing::Shared, || PhpServer::Automatic);
 
 /// The build tags gopls reads Go files with, apart by commas, such as `integration,withdb`; files behind other
 /// build constraints get no help from it.
 pub const GO_BUILD_TAGS: Key<String> = Key::project("goBuildTags", Sharing::Shared, String::new);
 
-/// Whether Emmet's abbreviations show in completion for HTML, CSS and JSX (E109).
+/// Whether Emmet's abbreviations show in completion for HTML, CSS and JSX.
 pub const EMMET: Key<bool> = Key::user("emmet", Sharing::Shared, || true);
 
-/// Whether ⌘S runs ESLint's fixes before formatting (E132).
+/// Whether ⌘S runs ESLint's fixes before formatting.
 pub const ESLINT_FIX_ON_SAVE: Key<bool> = Key::user("eslintFixOnSave", Sharing::Shared, || false);
 
-/// Shows the language server's inlay hints, such as inferred types and parameter names, in editors (E83).
+/// Shows the language server's inlay hints, such as inferred types and parameter names, in editors.
 pub const INLAY_HINTS: Key<bool> = Key::user("inlayHints", Sharing::Shared, || true);
 
 /// The languages, by name, whose editors leave inlay hints out although they are on.
 pub const INLAY_HINTS_OFF: Key<Vec<String>> = Key::user("inlayHintsOffFor", Sharing::Shared, Vec::new);
 
-/// Shows the language server's code lenses, such as a definition's references, above their lines (E372).
+/// Shows the language server's code lenses, such as a definition's references, above their lines.
 pub const CODE_LENS: Key<bool> = Key::user("codeLens", Sharing::Shared, || true);
 
 /// Whether opening a file of a trusted folder installs the server, checkers and formatters its language lacks without
-/// asking (E545).
+/// asking.
 pub const INSTALL_ON_OPEN: Key<bool> = Key::user("installToolsOnOpen", Sharing::PerMac, || true);
 
-/// The licenses of tools the user accepted, as `ide_lsp::Tool::consent` names them (E556).
+/// The licenses of tools the user accepted, as `ide_lsp::Tool::consent` names them.
 pub const TOOL_LICENSES: Key<Vec<String>> = Key::user("toolLicenses", Sharing::PerMac, Vec::new);
 
 /// What the servers of extensions are told, by the server's id: an object with `binary`, `initialization_options` and
-/// `settings`, as the extension asks for it (E549).
+/// `settings`, as the extension asks for it.
 pub const EXTENSION_SERVERS: Key<BTreeMap<String, serde_json::Value>> =
     Key::user("extensionServers", Sharing::PerMac, BTreeMap::new);
 

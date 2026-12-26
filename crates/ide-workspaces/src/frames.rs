@@ -6,7 +6,6 @@ use std::collections::HashMap;
 
 /// What the book knows a tab's window by.
 pub trait OfTab {
-    /// The tab the window shows.
     fn tab(&self) -> u64;
 }
 
@@ -68,7 +67,6 @@ impl<F: OfTab + Clone, R> Book<F, R> {
         self.unbuilt.remove(&tab)
     }
 
-    /// Whether tab `tab`'s window waits to be built.
     pub fn waits(&self, tab: u64) -> bool {
         self.unbuilt.contains_key(&tab)
     }

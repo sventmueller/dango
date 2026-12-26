@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 use crate::SSH;
 use crate::forward::{Forward, shared};
 
-/// The most masters of one workspace.
 pub(crate) const MASTERS: usize = 4;
 /// How long a refused session waits before it looks for room again.
 const RETRY: Duration = Duration::from_millis(500);

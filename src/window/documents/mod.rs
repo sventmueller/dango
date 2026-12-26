@@ -107,9 +107,7 @@ impl Tabs<'_> {
             let tab = self.holding(old.id);
             let pane = tab.as_ref().and_then(|tab| tab.panes.of_document(old.id));
             match (tab, pane) {
-                (Some(tab), Some(pane))
-                    if crate::editor::may_close(self.controller, old.id, &close::no_again()) == Answer::Yes =>
-                {
+                (Some(tab), Some(pane)) if self.editor_may_close(old.id, &close::no_again()) == Answer::Yes => {
                     let index = tab.panes.documents_in(pane).iter().position(|doc| doc.id == old.id);
                     let document = self.new_document(kind, key, title, view);
                     document.set_preview(true);

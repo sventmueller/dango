@@ -155,6 +155,8 @@ fn entry(record: &[u8]) -> Option<Entry> {
 
 #[cfg(test)]
 mod tests {
+    use ide_core::testing::git;
+
     use super::*;
 
     /// What the listing prints for the repository at `dir` with the home folder `home`, and the status it ends with.
@@ -177,12 +179,8 @@ mod tests {
 
     /// A repository in `dir` whose configuration ends with `more`.
     fn repository(dir: &Path, more: &str) {
-        let made = std::process::Command::new("git")
-            .args(["init", "--quiet", "--initial-branch=main"])
-            .arg(dir)
-            .status()
-            .unwrap();
-        assert!(made.success());
+        std::fs::create_dir_all(dir).unwrap();
+        git(dir, &["init", "--quiet", "--initial-branch=main"]);
         let config = dir.join(".git/config");
         let mut text = std::fs::read_to_string(&config).unwrap();
         text.push_str(more);
@@ -234,17 +232,6 @@ mod tests {
             repository(&repo, more);
             assert_eq!(listed(&repo, &scratch).1, Some(3), "{more}");
         }
-    }
-
-    /// Runs git with `args` in `dir`.
-    fn git(dir: &Path, args: &[&str]) {
-        let ran = std::process::Command::new("git").current_dir(dir).args(args).output();
-        let ran = ran.unwrap();
-        assert!(
-            ran.status.success(),
-            "{args:?}: {}",
-            String::from_utf8_lossy(&ran.stderr)
-        );
     }
 
     /// Records a submodule at `path` in the index of the repository `dir`.

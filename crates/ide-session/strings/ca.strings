@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "No s’ha trobat Claude Code";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "Claude Code envia a Anthropic: la teva descripció, tota la conversa d’aquesta sessió amb els camins que conté i el seu log d’errors netejat. Sense un compte d’Anthropic, en lloc d’això desa l’informe com a ZIP en aquest Mac.";
 "Codex hat keine Ausgabestile mehr." = "Codex ja no té estils de sortida.";
-"Codex hat keine Verbindung zu OpenAI" = "Codex no té connexió amb OpenAI";
 "Codex installiert Plugins nur für alle deine Projekte." = "Codex només instal·la connectors per a tots els teus projectes.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "Codex fa servir perfils de permisos en lloc de regles individuals; el perfil és a /config.";
 "Codex kennt das Plugin „{}“ nicht." = "Codex no coneix el connector “{}”.";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "L’informe és en aquest Mac a {}; no s’ha enviat res.";
 "Der Bericht ließ sich nicht senden." = "No s’ha pogut enviar l’informe.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "L’app està ocupada ara mateix. Torna‑ho a provar d’aquí a un moment.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "l’app ChatGPT o un altre client de Codex ja fa servir Remote Control en aquest Mac";
 "Die Frage wurde abgebrochen." = "S’ha cancel·lat la pregunta.";
 "Die Sitzung läuft nicht." = "La sessió no està en marxa.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "Aquesta resposta l’ha donat Claude Code, no el model.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "L’agent no n’informa";
 "{},{} Mio." = "{},{} M";
 "{},{} Mrd." = "{},{} mil M";
+"„{}“ ließ sich nicht lesen: {}" = "No s’ha pogut llegir “{}”: {}";

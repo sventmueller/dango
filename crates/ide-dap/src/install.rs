@@ -181,9 +181,7 @@ mod tests {
     fn archive(files: &[&str]) -> Vec<u8> {
         let dir = crate::stub_tests::folder("archive");
         for file in files {
-            let path = dir.join("content").join(file);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, "// js-debug").unwrap();
+            ide_core::testing::write(dir.join("content").join(file), "// js-debug");
         }
         fs::create_dir_all(dir.join("content")).unwrap();
         let made = std::process::Command::new("/usr/bin/tar")
@@ -316,9 +314,7 @@ mod tests {
     fn a_download_that_does_not_match_the_pinned_digest_is_refused_and_removed() {
         let tools = ide_core::testing::scratch("dap-install");
         let node = tools.join("bin/node");
-        fs::create_dir_all(node.parent().unwrap()).unwrap();
-        fs::write(&node, "#!/bin/sh\necho v22.0.0\n").unwrap();
-        fs::set_permissions(&node, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        ide_core::testing::executable(&node, "#!/bin/sh\necho v22.0.0\n");
         let env = vec![("PATH".to_string(), tools.join("bin").display().to_string())];
         let adapters = Adapters::with_tools(&Supervisor::new(), env, tools.to_path_buf());
         let mut steps = Vec::new();

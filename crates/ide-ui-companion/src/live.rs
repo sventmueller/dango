@@ -3,6 +3,7 @@
 //! The iPhone reads that record by name, which sees each write at once, instead of sending a command per look.
 
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use ide_cloud::Value;
@@ -11,7 +12,6 @@ use ide_companion::{
 };
 use ide_core::main_thread::{main_after, main_soon};
 
-use crate::back::Back;
 use crate::held::Watch;
 use crate::state::{Link, State, private};
 
@@ -19,7 +19,7 @@ use crate::state::{Link, State, private};
 const STEP: Duration = Duration::from_secs(1);
 
 /// The iPhone fetched terminal `session`: watch it for [`LIVE_WATCH_MS`] from now.
-pub(crate) fn watch(cx: &State, session: &str) {
+pub(crate) fn watch(cx: &Rc<State>, session: &str) {
     let until = Instant::now() + Duration::from_secs_f64(LIVE_WATCH_MS / 1000.0);
     cx.live
         .watched
@@ -32,14 +32,15 @@ pub(crate) fn watch(cx: &State, session: &str) {
             saving: false,
         });
     if !cx.live.ticking.replace(true) {
-        main_soon(|| {
-            Back.with(tick);
+        let back = cx.back();
+        main_soon(move || {
+            back.with(tick);
         });
     }
 }
 
 /// Saves the lines of each watched terminal that changed and ends the watches that ran out or whose terminal closed.
-fn tick(cx: &State) {
+fn tick(cx: &Rc<State>) {
     let live = &cx.live;
     let Some(link) = cx.link() else {
         live.watched.borrow_mut().clear();
@@ -81,16 +82,18 @@ fn tick(cx: &State) {
         live.ticking.set(false);
         return;
     }
-    main_after(STEP, || {
-        Back.with(tick);
+    let back = cx.back();
+    main_after(STEP, move || {
+        back.with(tick);
     });
 }
 
-fn save(cx: &State, link: &Link, session: String, json: String) {
+fn save(cx: &Rc<State>, link: &Link, session: String, json: String) {
     let at = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |since| since.as_secs_f64() * 1000.0);
     let fields = [(DETAIL_FIELD, private(cx, json)), (DETAIL_AT, Value::Number(at))];
+    let back = cx.back();
     link.cloud
         .at(ide_cloud::Priority::Watched)
         .save(DETAIL_TYPE, &live_record(&session), &fields, move |done| {
@@ -98,7 +101,7 @@ fn save(cx: &State, link: &Link, session: String, json: String) {
                 ide_core::diag::report("writing a terminal's lines for the iPhone", why);
             }
             main_soon(move || {
-                Back.with(|cx| {
+                back.with(|cx| {
                     if let Some(watch) = cx.live.watched.borrow_mut().get_mut(&session) {
                         watch.saved(done.is_ok());
                     }
@@ -140,7 +143,7 @@ mod tests {
 
     #[test]
     fn a_watch_without_the_link_ends_at_the_next_look() {
-        let cx = State::default();
+        let cx = crate::testing::unlinked();
         watch(&cx, "mac-1-7");
         watch(&cx, "mac-1-7");
         assert_eq!(cx.live.watched.borrow().len(), 1, "a second fetch renews the watch");

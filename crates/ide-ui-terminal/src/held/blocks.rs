@@ -78,7 +78,6 @@ pub(crate) struct Offer {
 }
 
 impl Offer {
-    /// What the offer's button says.
     pub(crate) fn title(&self) -> String {
         let offer = tf("Stattdessen eintippen: {}", &[&self.command]);
         match &self.reason {

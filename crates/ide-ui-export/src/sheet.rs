@@ -7,22 +7,20 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBackingStoreType, NSButton, NSProgressIndicator, NSProgressIndicatorStyle, NSStackView, NSTextField,
-    NSUserInterfaceLayoutOrientation, NSView, NSWindow, NSWindowStyleMask,
+    NSBackingStoreType, NSButton, NSLayoutAttribute, NSProgressIndicator, NSTextField, NSWindow, NSWindowStyleMask,
 };
-use objc2_foundation::{NSArray, NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
+use ide_ui_common::build;
 use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::{guarded, ns};
 
 pub(crate) struct SheetIvars {
-    /// The export the sheet belongs to.
-    number: u64,
     /// The export failed: the button only closes the sheet.
     failed: Cell<bool>,
-    /// Hears that the button was pressed: the export's number and whether it failed.
-    pressed: fn(u64, bool),
+    /// Hears that the button was pressed and whether the export failed.
+    pressed: Box<dyn Fn(bool)>,
 }
 
 define_class!(
@@ -38,8 +36,7 @@ define_class!(
     impl SheetTarget {
         #[unsafe(method(ideExportSheetButton:))]
         fn button(&self, _sender: Option<&AnyObject>) {
-            let (number, failed) = (self.ivars().number, self.ivars().failed.get());
-            guarded((), || (self.ivars().pressed)(number, failed));
+            guarded((), || (self.ivars().pressed)(self.ivars().failed.get()));
         }
     }
 );
@@ -47,7 +44,6 @@ define_class!(
 /// The width at which the sheet's line of what runs wraps.
 const LABEL_WIDTH: f64 = 320.0;
 
-/// A sheet on the window of an export.
 pub(crate) struct Sheet {
     parent: Retained<NSWindow>,
     panel: Retained<NSWindow>,
@@ -59,44 +55,24 @@ pub(crate) struct Sheet {
 }
 
 impl Sheet {
-    /// Shows a sheet on `parent` saying `what` runs, for the export `number`, whose button calls `pressed` with it and
-    /// whether the export failed.
-    pub(crate) fn show(parent: &NSWindow, what: &str, number: u64, pressed: fn(u64, bool)) -> Sheet {
+    /// Shows a sheet on `parent` saying `what` runs, whose button calls `pressed` with whether the export failed.
+    pub(crate) fn show(parent: &NSWindow, what: &str, pressed: impl Fn(bool) + 'static) -> Sheet {
         let mtm = parent.mtm();
         let target = SheetTarget::alloc(mtm).set_ivars(SheetIvars {
-            number,
             failed: Cell::new(false),
-            pressed,
+            pressed: Box::new(pressed),
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         let target: Retained<SheetTarget> = unsafe { msg_send![super(target), init] };
-        let label = NSTextField::wrappingLabelWithString(&ns(what), mtm);
+        let label = build::wrapping(mtm, what);
         label.setPreferredMaxLayoutWidth(LABEL_WIDTH);
-        let spinner = NSProgressIndicator::new(mtm);
-        spinner.setStyle(NSProgressIndicatorStyle::Bar);
-        spinner.setIndeterminate(true);
-        // SAFETY: Starting the animation of an indicator made on the main thread, with no sender.
-        unsafe { spinner.startAnimation(None) };
-        // SAFETY: The target answers the action and lives as long as the sheet.
-        let button = unsafe {
-            NSButton::buttonWithTitle_target_action(
-                &ns(t("Abbrechen")),
-                Some(&target),
-                Some(sel!(ideExportSheetButton:)),
-                mtm,
-            )
-        };
-        let views: [&NSView; 3] = [&label, &spinner, &button];
-        let stack = NSStackView::stackViewWithViews(&NSArray::from_slice(&views), mtm);
-        stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        stack.setSpacing(ide_ui_common::style::space::XXL);
-        stack.setEdgeInsets(NSEdgeInsets {
-            top: 20.0,
-            left: 20.0,
-            bottom: 20.0,
-            right: 20.0,
-        });
-        spinner.widthAnchor().constraintEqualToConstant(320.0).setActive(true);
+        let spinner = build::progress_bar(mtm);
+        build::spin(&spinner, true);
+        let button = build::button(mtm, t("Abbrechen"), &target, sel!(ideExportSheetButton:));
+        let stack = build::column(mtm, ide_ui_common::style::space::XXL, &[&label, &spinner, &button]);
+        stack.setAlignment(NSLayoutAttribute::CenterX);
+        stack.setEdgeInsets(build::even_insets(20.0));
+        build::fixed_width(&spinner, 320.0);
         ide_ui_common::scale::follow(&stack);
         let panel = panel(mtm);
         panel.setContentView(Some(&stack));
@@ -120,8 +96,7 @@ impl Sheet {
     pub(crate) fn failed(&self, reason: &str) {
         self.target.ivars().failed.set(true);
         self.label.setStringValue(&ns(reason));
-        // SAFETY: Stopping the animation the sheet started, with no sender.
-        unsafe { self.spinner.stopAnimation(None) };
+        build::spin(&self.spinner, false);
         self.spinner.setHidden(true);
         self.button.setTitle(&ns(t("OK")));
     }

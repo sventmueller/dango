@@ -17,7 +17,7 @@ fn the_calls_cross_as_json_with_what_they_carry() {
         root: "/w".into(),
         command: Command::Accept {
             order: order.clone(),
-            fingerprint: "f".into(),
+            fingerprint: ide_factory::Fingerprint::new("f"),
             rejected: vec![HunkId("h".into())],
         },
         once: once(),
@@ -46,6 +46,22 @@ fn the_calls_cross_as_json_with_what_they_carry() {
         },
     };
     assert!(matches!(across(&picture), Call::KeepFile { file: KeptFile::Picture { data, .. }, .. } if data == [1, 2]));
+}
+
+#[test]
+fn names_cross_as_the_text_earlier_builds_wrote() {
+    for text in [
+        r#"{"method":"command","params":{"folder":"/w","command":{"accept":{"order":"o-7","fingerprint":"f","rejected":["h"]}},"once":"c"}}"#,
+        r#"{"method":"command","params":{"folder":"/w","command":{"confirm_gates":{"hash":"abc"}},"once":"c"}}"#,
+        r#"{"method":"session_tab","params":{"session":7,"event":{"answered":{"request":"r-1"}}}}"#,
+    ] {
+        let call: Call = serde_json::from_str(text).unwrap();
+        assert_eq!(serde_json::to_string(&call).unwrap(), text);
+    }
+    let found = r#"{"session":7,"badge":"B","title":"T"}"#;
+    let read: FoundSession = serde_json::from_str(found).unwrap();
+    assert_eq!(read.id, SessionId::new(7));
+    assert_eq!(serde_json::to_string(&read).unwrap(), found);
 }
 
 #[test]
@@ -102,4 +118,21 @@ fn a_forge_and_an_account_cross_without_the_keychain() {
     };
     let back = across(&Account::of(&chosen)).chosen(harness).unwrap();
     assert_eq!((&back.account, back.key.as_deref()), (&own, Some("sk")));
+}
+
+#[test]
+fn a_call_is_named_without_what_it_carries() {
+    let root = PathBuf::from("/w");
+    let picture = KeptFile::Picture {
+        name: "a.png".into(),
+        data: vec![0; 4],
+    };
+    let keep = Call::KeepFile {
+        root: root.clone(),
+        draft: "d-1".into(),
+        file: picture,
+    };
+    assert_eq!(keep.name(), "KeepFile");
+    assert_eq!(Call::Panel(root).name(), "Panel");
+    assert_eq!(Call::Running.name(), "Running");
 }

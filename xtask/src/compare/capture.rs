@@ -50,7 +50,6 @@ pub(crate) struct Counts {
     pub(crate) lag_ns: i64,
 }
 
-/// The frames recorded so far.
 #[derive(Default)]
 struct Recording {
     frames: Vec<Frame>,
@@ -372,7 +371,6 @@ impl Capture {
         lock(&self.shared).counts
     }
 
-    /// The fingerprint of the latest frame.
     pub(crate) fn print(&self) -> Option<Fingerprint> {
         lock(&self.shared).previous.clone()
     }

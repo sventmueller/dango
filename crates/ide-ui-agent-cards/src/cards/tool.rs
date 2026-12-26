@@ -82,13 +82,13 @@ fn status(ctx: &Ctx<'_>, call: &ToolCall) -> Vec<Retained<NSView>> {
     let small = |text: &str, color: &NSColor| {
         let label = ui::label(mtm, text, &style::chat_small(), color);
         ui::hug(&label);
-        ui::view(&label)
+        label.into_super().into_super()
     };
     match call.status {
         ToolStatus::InProgress => {
             let spinner = ui::spinner(mtm);
             let since = call.started.unwrap_or(ctx.now);
-            vec![ui::view(&spinner), ui::view(&ctx.running_label(since))]
+            vec![spinner.into_super(), ctx.running_label(since).into_super().into_super()]
         }
         ToolStatus::Pending => vec![small(t("wartet"), &paint::text_faint())],
         ToolStatus::Completed | ToolStatus::Unknown(_) => call
@@ -111,7 +111,7 @@ fn head_with_status(ctx: &Ctx<'_>, call: &ToolCall, name: &str, detail: &str, ex
     trailing.extend(status.iter().map(|v| &**v));
     // An ACP agent that names no tool has the title as the name, which the detail would only repeat.
     let detail = if detail == name { "" } else { detail };
-    ui::view(&head(ctx, name, detail, &trailing))
+    head(ctx, name, detail, &trailing).into_super()
 }
 
 /// A shell command: what it is for, then the command and its output in a box.
@@ -128,14 +128,7 @@ fn command_card(
     let badge = (background || call.background_task.is_some()).then(|| {
         let label = ui::label(mtm, t("Hintergrund"), &style::chat_small(), &paint::text_muted());
         ui::hug(&label);
-        ui::view(&ui::framed(
-            mtm,
-            &label,
-            &paint::border(),
-            None,
-            4.0,
-            ui::insets(1.0, 5.0, 2.0, 5.0),
-        ))
+        ui::framed(mtm, &label, &paint::border(), None, 4.0, ui::insets(1.0, 5.0, 2.0, 5.0)).into_super()
     });
     let extra: Vec<&NSView> = badge.iter().map(|v| &**v).collect();
     let mut parts = vec![head_with_status(ctx, call, &call.name, detail, &extra)];
@@ -150,30 +143,38 @@ fn command_card(
         && call.background_task.is_none()
         && !ctx.nested
     {
-        actions.push(ui::view(&ui::link(
-            mtm,
-            t("Im Hintergrund ausführen"),
-            ctx.target,
-            sel!(ideAgentBackground:),
-            pack(id, 0),
-        )));
+        actions.push(
+            ui::link(
+                mtm,
+                t("Im Hintergrund ausführen"),
+                ctx.target,
+                sel!(ideAgentBackground:),
+                pack(id, 0),
+            )
+            .into_super()
+            .into_super(),
+        );
     }
     if call.background_task.is_some() {
-        actions.push(ui::view(&ui::link(
-            mtm,
-            t("Ausgabe zeigen"),
-            ctx.target,
-            sel!(ideAgentShowOutput:),
-            pack(id, 0),
-        )));
+        actions.push(
+            ui::link(
+                mtm,
+                t("Ausgabe zeigen"),
+                ctx.target,
+                sel!(ideAgentShowOutput:),
+                pack(id, 0),
+            )
+            .into_super()
+            .into_super(),
+        );
     }
     if !actions.is_empty() {
         actions.push(ui::spacer(mtm));
         let refs: Vec<&NSView> = actions.iter().map(|v| &**v).collect();
-        parts.push(ui::view(&ui::row(mtm, 10.0, &refs)));
+        parts.push(ui::row(mtm, 10.0, &refs).into_super());
     }
     let refs: Vec<&NSView> = parts.iter().map(|v| &**v).collect();
-    ui::view(&ui::column(mtm, 6.0, &refs))
+    ui::column(mtm, 6.0, &refs).into_super()
 }
 
 /// A tool whose input is shown as such: an MCP tool or one the app knows no view for.
@@ -184,7 +185,7 @@ fn io_card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall, name: &str, detail: &str
         return head;
     }
     let body = io_box(ctx, id, input, output.as_deref(), call);
-    ui::view(&ui::column(ctx.mtm, 6.0, &[&head, &body]))
+    ui::column(ctx.mtm, 6.0, &[&head, &body]).into_super()
 }
 
 /// The box with the IN row and, once there is output, the OUT row.
@@ -197,7 +198,7 @@ fn io_box(ctx: &Ctx<'_>, id: EntryId, input: &str, output: Option<&str>, call: &
     }
     if let Some(output) = output {
         if !rows.is_empty() {
-            rows.push(ui::view(&ui::separator(mtm)));
+            rows.push(ui::separator(mtm).into_super());
         }
         let failed = call.status == ToolStatus::Failed;
         let output = output_view(ctx, id, output, call.lines_left_out(), inner, failed);
@@ -205,14 +206,15 @@ fn io_box(ctx: &Ctx<'_>, id: EntryId, input: &str, output: Option<&str>, call: &
     }
     let refs: Vec<&NSView> = rows.iter().map(|v| &**v).collect();
     let column = ui::column(mtm, 6.0, &refs);
-    ui::view(&ui::framed(
+    ui::framed(
         mtm,
         &column,
         &paint::border(),
         Some(&style::code_background()),
         6.0,
         ui::insets(6.0, 8.0, 6.0, 8.0),
-    ))
+    )
+    .into_super()
 }
 
 fn io_row(ctx: &Ctx<'_>, name: &str, content: &NSView) -> Retained<NSView> {
@@ -222,7 +224,7 @@ fn io_row(ctx: &Ctx<'_>, name: &str, content: &NSView) -> Retained<NSView> {
     line.setAlignment(NSLayoutAttribute::Top);
     // Code reads left to right in any interface, so the box keeps that order too.
     line.setUserInterfaceLayoutDirection(objc2_app_kit::NSUserInterfaceLayoutDirection::LeftToRight);
-    ui::view(&line)
+    line.into_super()
 }
 
 /// The input on one line, cut; the whole of it once opened.
@@ -240,7 +242,7 @@ fn input_view(ctx: &Ctx<'_>, id: EntryId, input: &str, width: f64) -> Retained<N
         let line = ui::row(mtm, 4.0, &[&text, &chevron]);
         line.setAlignment(NSLayoutAttribute::Top);
         line.setUserInterfaceLayoutDirection(objc2_app_kit::NSUserInterfaceLayoutDirection::LeftToRight);
-        return ui::view(&line);
+        return line.into_super();
     }
     let first = input.lines().next().unwrap_or_default();
     let label = ui::label(mtm, first, &style::mono(style::chat(style::CODE)), &paint::text());
@@ -248,10 +250,10 @@ fn input_view(ctx: &Ctx<'_>, id: EntryId, input: &str, width: f64) -> Retained<N
     label.setBaseWritingDirection(NSWritingDirection::LeftToRight);
     label.setSelectable(true);
     if !long {
-        return ui::view(&label);
+        return label.into_super().into_super();
     }
     let chevron = disclosure(ctx, id, Part::Input);
-    ui::view(&ui::row(mtm, 4.0, &[&label, &chevron]))
+    ui::row(mtm, 4.0, &[&label, &chevron]).into_super()
 }
 
 /// The first lines of the output and a link to the rest; all of it, up to a limit, once opened.
@@ -266,12 +268,9 @@ fn output_view(
 ) -> Retained<NSView> {
     let mtm = ctx.mtm;
     if output.trim().is_empty() {
-        return ui::view(&ui::label(
-            mtm,
-            t("(keine Ausgabe)"),
-            &style::chat_small(),
-            &paint::text_faint(),
-        ));
+        return ui::label(mtm, t("(keine Ausgabe)"), &style::chat_small(), &paint::text_faint())
+            .into_super()
+            .into_super();
     }
     let (shown, more) = shown_output(output, left_out, ctx.is_open(id, Part::Output));
     let text = mono_text(ctx, &shown, width, &output_color(failed));
@@ -279,7 +278,7 @@ fn output_view(
         if !ctx.nested {
             crate::cards::noted::note_text(ctx, &text, Some(shown));
         }
-        return ui::view(&text);
+        return text.as_view();
     };
     let link = ui::link(
         mtm,
@@ -294,7 +293,7 @@ fn output_view(
     }
     let spacer = ui::spacer(mtm);
     let line = ui::row(mtm, 0.0, &[&link, &spacer]);
-    ui::view(&ui::column(mtm, 2.0, &[&text, &line]))
+    ui::column(mtm, 2.0, &[&text, &line]).into_super()
 }
 
 fn output_color(failed: bool) -> Retained<NSColor> {
@@ -381,22 +380,20 @@ fn compact_card(
     if let Some(count) = count {
         let label = ui::label(mtm, count, &style::chat_small(), &paint::text_muted());
         ui::hug(&label);
-        extra.push(ui::view(&label));
+        extra.push(label.into_super().into_super());
     }
     let output = call.output.as_ref().map(output_text).filter(|o| !o.trim().is_empty());
     if output.is_some() {
-        extra.push(ui::view(&disclosure(ctx, id, Part::Output)));
+        extra.push(disclosure(ctx, id, Part::Output).into_super().into_super());
     }
     let refs: Vec<&NSView> = extra.iter().map(|v| &**v).collect();
     let mut parts = vec![head_with_status(ctx, call, &call.name, detail, &refs)];
     if let Some(note) = note {
-        parts.push(ui::view(&ui::wrapping(
-            mtm,
-            note,
-            &style::chat_small(),
-            &paint::text_muted(),
-            ctx.width,
-        )));
+        parts.push(
+            ui::wrapping(mtm, note, &style::chat_small(), &paint::text_muted(), ctx.width)
+                .into_super()
+                .into_super(),
+        );
     }
     if let Some(output) = output.filter(|_| ctx.is_open(id, Part::Output)) {
         let text = mono_text(
@@ -405,20 +402,23 @@ fn compact_card(
             ctx.width - 2.0 - style::chat(16.0),
             &paint::text(),
         );
-        parts.push(ui::view(&ui::framed(
-            mtm,
-            &text,
-            &paint::border(),
-            Some(&style::code_background()),
-            6.0,
-            ui::insets(6.0, 8.0, 6.0, 8.0),
-        )));
+        parts.push(
+            ui::framed(
+                mtm,
+                &text,
+                &paint::border(),
+                Some(&style::code_background()),
+                6.0,
+                ui::insets(6.0, 8.0, 6.0, 8.0),
+            )
+            .into_super(),
+        );
     }
     if parts.len() == 1 {
         return parts.remove(0);
     }
     let refs: Vec<&NSView> = parts.iter().map(|v| &**v).collect();
-    ui::view(&ui::column(mtm, 6.0, &refs))
+    ui::column(mtm, 6.0, &refs).into_super()
 }
 
 /// A read file: its path and lines, opening in the editor.
@@ -485,7 +485,7 @@ fn diff_card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall, path: &str, proposed: 
     let text = CardText::new(mtm, &diff_text(&shown, &line_marks), width, true);
     text.left_to_right();
     let frame = ui::framed(mtm, &text, &paint::border(), None, 6.0, ui::insets(0.0, 0.0, 0.0, 0.0));
-    let mut parts = vec![head, ui::view(&frame)];
+    let mut parts = vec![head, frame.into_super()];
     let total = lines.len() + left_out;
     if total > DIFF_LINES {
         let title = if open {
@@ -501,10 +501,10 @@ fn diff_card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall, path: &str, proposed: 
             pack(id, Part::Output as u8),
         );
         let spacer = ui::spacer(mtm);
-        parts.push(ui::view(&ui::row(mtm, 0.0, &[&link, &spacer])));
+        parts.push(ui::row(mtm, 0.0, &[&link, &spacer]).into_super());
     }
     let refs: Vec<&NSView> = parts.iter().map(|v| &**v).collect();
-    ui::view(&ui::column(mtm, 6.0, &refs))
+    ui::column(mtm, 6.0, &refs).into_super()
 }
 
 fn hunk_lines(hunks: &[Hunk]) -> Vec<String> {

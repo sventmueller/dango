@@ -14,7 +14,7 @@ use objc2_app_kit::{
 use super::{Nesting, PanelOutline, TreeOwner, header_row, source_list_outline, tree_rows};
 use crate::paint;
 use crate::source::OutlineSource;
-use crate::util::{context_menu, ns};
+use crate::util::context_menu;
 use crate::workbench::workspace_of;
 use crate::workspace_host::{WindowId, Workspace};
 
@@ -70,7 +70,7 @@ pub fn tree_list<O: TreeOwner + NSMenuDelegate + Message>(
 /// An empty line of `size` for what a panel says above its list, wrapped to the sidebar's width so that it never holds
 /// the sidebar wider.
 pub fn note_line(mtm: MainThreadMarker, size: f64) -> Retained<NSTextField> {
-    let note = NSTextField::wrappingLabelWithString(&ns(""), mtm);
+    let note = crate::build::wrapping(mtm, "");
     crate::ui_size::set_system_font(&note, size);
     note.setTextColor(Some(&paint::text_muted()));
     note.setContentCompressionResistancePriority_forOrientation(

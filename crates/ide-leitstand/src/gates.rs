@@ -19,7 +19,7 @@ use super::job::Job;
 use super::not_run::NotRun;
 use super::test_services;
 
-/// The variable that names the folder of a gate's pictures for the evidence (C69).
+/// The variable that names the folder of a gate's pictures for the evidence.
 pub(super) const IMAGES_VARIABLE: &str = "GATE_IMAGES_DIR";
 
 /// Runs `job` until it ended and nothing of its process group is left, and says what it did, or why it could not run or
@@ -55,9 +55,7 @@ pub(super) fn run(job: &Job, git: Option<&ide_git::Repository>) -> Result<Comman
     } else {
         Ok(Vec::new())
     };
-    let neutral = neutral.inspect_err(|_| {
-        let _ = std::fs::remove_dir_all(&temp);
-    })?;
+    let neutral = neutral.inspect_err(|_| remove_temp(&temp))?;
     let profile = profile(job, &temp, private.as_ref(), hidden_config).ports(&services.ports());
     let mut env = environment(job, &temp, private.as_ref(), neutral);
     env.retain(|(name, _)| !services.variables().iter().any(|(set, _)| set == name));
@@ -79,9 +77,9 @@ pub(super) fn run(job: &Job, git: Option<&ide_git::Repository>) -> Result<Comman
         &job.worktree,
         &job.label,
     );
-    let _ = std::fs::remove_dir_all(&temp);
-    if let Some(private) = private {
-        let _ = private.remove();
+    remove_temp(&temp);
+    if let Some(Err(error)) = private.map(ide_git::GateGitDir::remove) {
+        ide_core::diag::report("removing a gate's private git folder", error);
     }
     let outcome = ran?;
     let left_behind = git.map(left_behind).transpose()?.unwrap_or_default();
@@ -100,6 +98,14 @@ pub(super) fn run(job: &Job, git: Option<&ide_git::Repository>) -> Result<Comman
         images: job.images.as_deref().map(pictures).unwrap_or_default(),
         services_failed: false,
     })
+}
+
+fn remove_temp(temp: &Path) {
+    ide_core::diag::unless_missing(
+        "removing a gate's temporary folder",
+        temp,
+        std::fs::remove_dir_all(temp),
+    );
 }
 
 /// The gate profile for `job` with its temporary folder `temp`: writing in the worktree, the pictures' folder and the
@@ -156,9 +162,9 @@ fn short_temp() -> std::io::Result<PathBuf> {
     Err(last)
 }
 
-/// The environment without credentials (E186) with the run's own variables, then the temporary folder `temp`, the
-/// pictures' folder and the variables that point git at the private git folder or, without one, the `neutral` ones,
-/// which the run's variables cannot replace.
+/// The environment without credentials with the run's own variables, then the temporary folder `temp`, the pictures'
+/// folder and the variables that point git at the private git folder or, without one, the `neutral` ones, which the
+/// run's variables cannot replace.
 fn environment(
     job: &Job,
     temp: &Path,
@@ -204,8 +210,8 @@ fn remote_records(common_dir: Option<&Path>, config: bool) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-/// What `git status` shows in the worktree after a gate, untracked files included and ignored ones not (F53), or why
-/// nobody can tell.
+/// What `git status` shows in the worktree after a gate, untracked files included and ignored ones not, or why nobody
+/// can tell.
 pub(super) fn left_behind(copy: &ide_git::Repository) -> Result<Vec<String>, NotRun> {
     let options = ide_git::StatusOptions {
         untracked: ide_git::Untracked::All,
@@ -220,7 +226,7 @@ pub(super) fn left_behind(copy: &ide_git::Repository) -> Result<Vec<String>, Not
         .collect())
 }
 
-/// The folder for a gate's pictures as the workflow file names it, a leading `~/` standing for `home` (C69).
+/// The folder for a gate's pictures as the workflow file names it, a leading `~/` standing for `home`.
 pub(super) fn images_folder(images: &str, home: &Path) -> PathBuf {
     match images.strip_prefix("~/") {
         Some(rest) => home.join(rest),
@@ -228,18 +234,17 @@ pub(super) fn images_folder(images: &str, home: &Path) -> PathBuf {
     }
 }
 
-/// The pictures a gate wrote into its folder.
 fn pictures(folder: &Path) -> Vec<String> {
-    let entries = match std::fs::read_dir(folder) {
-        Ok(entries) => entries,
-        Err(error) => {
+    let listed = std::fs::read_dir(folder).and_then(|entries| {
+        let paths = entries.map(|entry| entry.map(|e| e.path()));
+        paths.collect::<std::io::Result<Vec<PathBuf>>>()
+    });
+    let mut found: Vec<String> = listed
+        .unwrap_or_else(|error| {
             ide_core::diag::report("reading a gate's pictures", error);
-            return Vec::new();
-        }
-    };
-    let mut found: Vec<String> = entries
-        .flatten()
-        .map(|entry| entry.path())
+            Vec::new()
+        })
+        .into_iter()
         .filter(|path| {
             path.extension()
                 .is_some_and(|x| ["png", "jpg", "jpeg", "gif", "pdf", "svg"].contains(&&*x.to_string_lossy()))
@@ -269,7 +274,7 @@ fn numbers(line: &str, words: &[&str]) -> Vec<u32> {
 }
 
 /// How many tests ran, failed and were skipped, from the summaries of libtest, nextest, pytest, Jest and Vitest;
-/// `None` when the output has none, as for a command whose tool cannot be told (C68).
+/// `None` when the output has none, as for a command whose tool cannot be told.
 pub(super) fn count_tests(output: &str) -> Option<TestCount> {
     let mut count = TestCount::default();
     let mut seen = false;

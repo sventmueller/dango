@@ -24,7 +24,7 @@ pub(crate) trait Shell {
         }
     }
 
-    /// Runs `cmd`, a `cargo test`, ending it and everything it started once `limit` passed (E353).
+    /// Runs `cmd`, a `cargo test`, ending it and everything it started once `limit` passed.
     fn run_limited(&mut self, cmd: &mut Command, limit: Duration) -> Result<(), Stop> {
         let _ = limit;
         self.run(cmd).map_err(Stop::Failed)
@@ -138,7 +138,6 @@ pub(crate) mod fake {
             answer
         }
 
-        /// The commands whose program is `program`.
         pub(crate) fn of(&self, program: &str) -> Vec<&str> {
             self.commands
                 .iter()

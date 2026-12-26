@@ -15,10 +15,8 @@ use objc2_foundation::NSObjectProtocol;
 use super::beyond::Beyond;
 use super::{AgentChoicesCache, HierarchyPanels, NewTabMenu, SearchPanels, WindowController, workspaces};
 
-/// The app context with the windows it holds.
 pub(crate) type AppContext = crate::context::AppContext<Shell>;
 
-/// The way back to the app context.
 pub(crate) type Back = crate::context::Back<Shell>;
 
 /// The open windows, with what they share.
@@ -35,7 +33,7 @@ pub(crate) struct Shell {
 
 impl AppContext {
     /// The context of the running app, for code that reaches the main thread without one at hand, such as an answer
-    /// from a worker thread, which carries only ids (Review C11).
+    /// from a worker thread, which carries only ids.
     #[expect(
         clippy::expect_used,
         reason = "the app delegate exists from launch on, before anything asks for the app context"

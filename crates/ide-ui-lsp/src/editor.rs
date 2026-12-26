@@ -6,7 +6,6 @@ use ide_ui_common::workspace_host::WorkspaceId;
 use std::cell::{Ref, RefCell, RefMut};
 use std::ops::{Deref, Range};
 use std::path::PathBuf;
-use std::rc::Rc;
 
 use ide_document::{Change, Document};
 use ide_lsp::lsp_types::{FormattingOptions, SymbolKind};
@@ -14,7 +13,7 @@ use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2_app_kit::{NSStackView, NSTextStorage, NSTextView};
 
-use crate::state::ViewState;
+use crate::state::{State, ViewState};
 
 /// Receives an editor once its restored file is available.
 pub type Ready = Box<dyn FnOnce(Box<dyn Editor>)>;
@@ -57,7 +56,7 @@ pub trait Editor: Deref<Target = NSTextView> {
     fn hidden_by_fold(&self, offset: usize) -> bool;
     /// The server's folding ranges, as first line and last hidden line, or `None` for the indentation's.
     fn set_server_folds(&self, ranges: Option<Vec<(usize, usize)>>);
-    /// The symbols of the editor's own parse (E233), for the menu of the file's symbols when the server has none.
+    /// The symbols of the editor's own parse, for the menu of the file's symbols when the server has none.
     fn parsed_symbols(&self) -> Vec<SymbolRow>;
     fn has_parsed_symbols(&self) -> bool;
     /// Saves the document as ⌘S does, once formatting is done.
@@ -80,7 +79,7 @@ pub trait Editor: Deref<Target = NSTextView> {
     /// Shows `hints` as the editor's inlay hints; those at offsets outside `kept` stay when `kept` is given.
     fn set_inlay_hints(&self, hints: Vec<Hint>, kept: Option<Range<usize>>);
     fn clear_inlay_hints(&self);
-    /// Shows `lines` as the editor's code lenses, each above its line, in place of the ones it had (E372).
+    /// Shows `lines` as the editor's code lenses, each above its line, in place of the ones it had.
     fn set_code_lenses(&self, lines: Vec<LensLine>);
     /// The debugger's hover integration, independent of language server state.
     fn debugger(&self) -> &dyn Debugger;
@@ -101,11 +100,10 @@ pub(crate) fn marker(editor: &dyn Editor) -> objc2::MainThreadMarker {
 }
 
 /// The crate's state in the running app, as the editor `view` holds it.
-pub(crate) fn state_of(view: &dyn Editor) -> Rc<crate::state::State> {
+pub(crate) fn state_of(view: &dyn Editor) -> State {
     view.lsp().borrow().shared.clone()
 }
 
-/// A symbol as the menu of the file's symbols lists it.
 pub struct SymbolRow {
     /// How many symbols it is inside.
     pub depth: usize,
@@ -129,7 +127,7 @@ pub struct Hint {
     pub target: Option<(PathBuf, ide_lsp::lsp_types::Range)>,
 }
 
-/// The code lenses above one line, as the editor shows them (E372).
+/// The code lenses above one line, as the editor shows them.
 pub struct LensLine {
     /// The line, from 0.
     pub line: usize,

@@ -5,31 +5,38 @@ use std::rc::Rc;
 
 use ide_session::{FailureKind, PathKind, SessionId, Signal};
 use ide_thread::Change;
+use ide_ui_common::back::Back;
 use ide_ui_common::util::main_soon;
 
 use super::driven::Driven;
 use super::source::{self, Problem};
-use super::tab::AgentTab;
+use super::tab::{AgentTab, State};
 
-/// Has the crate's own registry hand on what `session` reported, on the main thread after the input waiting (E331).
-pub(crate) fn wake(session: SessionId) {
-    main_soon(move || {
-        let key = ide_ui_common::defer::Key::Session(session.get());
-        crate::host::host().defer(key, Box::new(move || flush(session)));
-    });
+/// Has the crate's own registry among the agent tabs `back` leads to hand on what a session reported, on the main
+/// thread after the input waiting.
+pub(crate) fn wake(back: Back<State>) -> impl Fn(SessionId) + Send + Sync + 'static {
+    move |session| {
+        let back = back.clone();
+        main_soon(move || {
+            let key = ide_ui_common::defer::Key::Session(session.get());
+            let flushed = move || {
+                back.with(|state| flush(state, session));
+            };
+            crate::host::host().defer(key, Box::new(flushed));
+        });
+    }
 }
 
 /// Takes in what `session` reported and hands it to the tabs on it.
-fn flush(session: SessionId) {
-    let state = crate::host::state();
+fn flush(state: &State, session: SessionId) {
     let Some(local) = state.registry() else { return };
     local.flush(session);
-    session_fed(&state, session);
+    session_fed(state, session);
 }
 
 /// Hands the agent tabs on `session` what its driver published for them, after the registry's flush of it; a tab on a
 /// session the registry let go shows it as ended.
-pub fn session_fed(state: &crate::State, session: SessionId) {
+pub fn session_fed(state: &State, session: SessionId) {
     let tabs: Vec<Rc<AgentTab>> = (state.tabs().iter())
         .filter(|tab| fed_session(tab) == Some(session))
         .cloned()
@@ -39,9 +46,9 @@ pub fn session_fed(state: &crate::State, session: SessionId) {
     }
 }
 
-/// Shows the agent tabs on `session` how their registry reaches it now (E425, E426, E434); once it does again, a tab
-/// sends what waited in its queue.
-pub fn session_link_changed(state: &crate::State, session: SessionId) {
+/// Shows the agent tabs on `session` how their registry reaches it now; once it does again, a tab sends what waited in
+/// its queue.
+pub fn session_link_changed(state: &State, session: SessionId) {
     let tabs: Vec<Rc<AgentTab>> = (state.tabs().iter())
         .filter(|tab| fed_session(tab) == Some(session))
         .cloned()
@@ -51,8 +58,8 @@ pub fn session_link_changed(state: &crate::State, session: SessionId) {
     }
 }
 
-/// Asks after the prompts whose outcome stayed unclear in every agent tab whose registry takes commands now (E424).
-pub fn retry_unclear(state: &crate::State) {
+/// Asks after the prompts whose outcome stayed unclear in every agent tab whose registry takes commands now.
+pub fn retry_unclear(state: &State) {
     for tab in state.tabs() {
         if tab.state.borrow().source().link().reaches() {
             resend_unclear(&tab);
@@ -61,8 +68,8 @@ pub fn retry_unclear(state: &crate::State) {
 }
 
 /// Shows the agent tabs on `session` what their registry learned of it apart from its feed, such as the own agent's
-/// policy (E430).
-pub fn session_changed(state: &crate::State, session: SessionId) {
+/// policy.
+pub fn session_changed(state: &State, session: SessionId) {
     let tabs: Vec<Rc<AgentTab>> = (state.tabs().iter())
         .filter(|tab| fed_session(tab) == Some(session))
         .cloned()
@@ -74,8 +81,8 @@ pub fn session_changed(state: &crate::State, session: SessionId) {
 }
 
 /// Asks the agent tabs on `session` where the message their session holds stands, after their feed missed a batch
-/// whose signal may have said it (E427).
-pub fn session_resynced(state: &crate::State, session: SessionId) {
+/// whose signal may have said it.
+pub fn session_resynced(state: &State, session: SessionId) {
     let tabs: Vec<Rc<AgentTab>> = (state.tabs().iter())
         .filter(|tab| fed_session(tab) == Some(session))
         .cloned()
@@ -85,14 +92,21 @@ pub fn session_resynced(state: &crate::State, session: SessionId) {
     }
 }
 
-/// Shows `text` in the windows of the agent tabs on `session`, as for what its registry refused after the tab went on
-/// (E430).
-pub(crate) fn tell_tabs(session: SessionId, text: &str) {
-    for tab in crate::tabs::all() {
+/// Shows `text` in the windows of the agent tabs on `session`, as for what its registry refused after the tab went on.
+pub(crate) fn tell_tabs(state: &State, session: SessionId, text: &str) {
+    for tab in state.tabs() {
         if fed_session(&tab) == Some(session)
             && let Some(controller) = tab.controller()
         {
             ide_ui_common::workspace_host::Notices::show_notice(&controller, text);
+        }
+    }
+}
+
+impl ide_ui_agent_kit::Timelines for State {
+    fn figures_arrived(&self, changed: &[splat_render::js::Key]) {
+        for tab in self.tabs() {
+            tab.conversation().figures_arrived(changed);
         }
     }
 }
@@ -104,7 +118,7 @@ impl AgentTab {
         self.views.header().set_link(&link);
     }
 
-    /// Reads the session again after its server and the app did not understand each other (E471).
+    /// Reads the session again after its server and the app did not understand each other.
     pub(crate) fn read_again(&self) {
         let driven = {
             let state = self.state.borrow();
@@ -363,7 +377,6 @@ mod tests {
 
     #[test]
     fn a_flush_without_the_crates_own_registry_hands_nothing_on() {
-        crate::host::tests::installed();
-        flush(SessionId::new(1));
+        flush(&State::default(), SessionId::new(1));
     }
 }

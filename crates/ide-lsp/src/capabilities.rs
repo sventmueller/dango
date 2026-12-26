@@ -33,7 +33,6 @@ pub(crate) const TOKEN_TYPES: &[&str] = &[
     "label",
 ];
 
-/// The semantic token modifiers the editor knows.
 pub(crate) const TOKEN_MODIFIERS: &[&str] = &[
     "declaration",
     "definition",

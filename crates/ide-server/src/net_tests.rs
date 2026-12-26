@@ -188,7 +188,6 @@ fn shared_device(hub: &Arc<Hub>) -> Credentials {
     Credentials::shared(device, key, fingerprint)
 }
 
-/// A device of `kind` with a key pair made at `made`.
 fn pair_device(hub: &Arc<Hub>, kind: DeviceKind, made: u64) -> Credentials {
     let pair = KeyPair::new().unwrap();
     let call = NetworkCall::Enroll {
@@ -239,6 +238,47 @@ fn an_iphone_revoked_before_its_enrollment_arrives_stays_out_until_a_later_word(
     assert_eq!(hub.network().state().revoked.len(), 1, "it stays revoked");
     assert!(matches!(enroll(word(first + 60_000)), Reply::Enrolled(_)));
     assert!(hub.network().state().revoked.is_empty());
+}
+
+#[test]
+fn a_revoked_device_loses_its_terminals_and_no_other() {
+    let dir = ide_core::testing::Scratch::new("net-revoked-terminals");
+    let hub = hub(dir.path());
+    let off = ide_wire::NetworkSettings {
+        listen: ide_wire::Listen::Off,
+        port: 0,
+        local_network: false,
+    };
+    assert!(matches!(hub.network().answer(NetworkCall::Set(off)), Reply::Network(_)));
+    hub.network().start(&hub);
+    let device = pair_device(&hub, DeviceKind::Phone, devices::now()).device;
+    let open = |device: Option<String>| {
+        let spec = ide_wire::TerminalSpec {
+            program: ide_wire::TerminalProgram::Command {
+                program: "/bin/cat".into(),
+                args: Vec::new(),
+            },
+            cwd: dir.path().to_path_buf(),
+            columns: 20,
+            rows: 4,
+            env: vec![("PATH".into(), "/usr/bin:/bin".into())],
+            shell_integration: false,
+            ssh_integration: false,
+            scrollback: 100,
+            name: None,
+        };
+        let by = ide_thread::actor::Actor {
+            device,
+            ..ide_thread::actor::Actor::of(ide_thread::actor::PHONE)
+        };
+        hub.terminals().open(spec, &by).unwrap().id
+    };
+    let (its, another, local) = (open(Some(device.clone())), open(Some("d-2".into())), open(None));
+    assert_eq!(revoke(&hub, &device), Reply::Done);
+    assert!(!hub.terminals().holds(its));
+    for id in [another, local] {
+        assert!(hub.terminals().close(id));
+    }
 }
 
 #[test]

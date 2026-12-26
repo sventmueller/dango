@@ -17,24 +17,20 @@ use crate::text::Text;
 /// What a save does when another program changed the file since the document last read or wrote it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChangedOnDisk {
-    /// Refuses to save.
     Refuse,
     /// Refuses to save, also a file that is gone, which `Refuse` writes anew.
     RefuseGone,
-    /// Saves over the other program's change.
     Overwrite,
 }
 
-/// Why a save did not happen.
 #[derive(Debug)]
 pub enum SaveError {
     /// The document has no file yet.
     NoPath,
-    /// The document may not be saved.
     ReadOnly(ReadOnly),
     /// Another program changed the file since the document last read or wrote it, here or on the server.
     ChangedOnDisk,
-    /// The encoding the user chose for the file cannot write a character of the text (E346).
+    /// The encoding the user chose for the file cannot write a character of the text.
     Unmappable(Unmappable),
     /// The volume or the server refused.
     Io(io::Error),

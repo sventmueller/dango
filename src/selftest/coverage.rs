@@ -7,9 +7,9 @@ use std::path::PathBuf;
 use objc2::rc::Retained;
 use splat_i18n::{t, tf};
 
-use super::helpers::{self, wait_until};
+use super::helpers::{self, editor_in, wait_until};
 use super::{check, finish, give_up, snapshot};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
 use crate::window::{Panel, WindowController};
 
 const SCENARIO: &str = "coverage";
@@ -28,7 +28,7 @@ fn project_window() -> Option<Retained<WindowController>> {
 }
 
 fn editor_view() -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*project_window()?, &root().join(FILE))
+    editor_in(&*project_window()?, &root().join(FILE))
 }
 
 fn expected() -> Vec<Option<bool>> {

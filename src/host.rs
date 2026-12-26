@@ -45,7 +45,6 @@ pub(crate) fn install(back: crate::window::Back) {
     workspace_host::install(host);
     workbench::install(host);
     ide_ui_debug::install(host);
-    ide_ui_export::install(host);
     ide_ui_extensions::install(host);
     ide_ui_git::install(host);
     ide_ui_activity::install(host);
@@ -61,18 +60,8 @@ pub(crate) fn install(back: crate::window::Back) {
     ide_ui_dictation::install(host);
 }
 
-impl ide_ui_export::Host for AppHost {
-    fn state(&self) -> Rc<ide_ui_export::State> {
-        self.context().exports().clone()
-    }
-}
-
 #[cfg(feature = "dictation")]
 impl ide_ui_dictation::Host for AppHost {
-    fn state(&self) -> Rc<ide_ui_dictation::State> {
-        self.context().dictation().clone()
-    }
-
     fn choices(&self) -> lowspeak::dictation::Choices {
         crate::dictation::current()
     }
@@ -103,10 +92,6 @@ impl ide_ui_dictation::Host for AppHost {
 }
 
 impl ide_ui_activity::Host for AppHost {
-    fn state(&self) -> Rc<ide_ui_activity::State> {
-        self.context().activity().clone()
-    }
-
     fn sections(&self, workspace: Option<WorkspaceId>) -> Vec<ide_ui_activity::model::Section> {
         workspace
             .and_then(|workspace| self.window(workspace))
@@ -164,10 +149,27 @@ impl workspace_host::TabsHost for AppHost {
         Some(self.window(window)?.tabs().add(kind, key, title, view))
     }
 
+    fn add_preview_tab(
+        &self,
+        window: WorkspaceId,
+        kind: TabKind,
+        key: Option<String>,
+        title: &str,
+        view: Retained<NSView>,
+    ) -> Option<TabId> {
+        Some(self.window(window)?.tabs().add_preview(kind, key, title, view))
+    }
+
+    fn keep_tab(&self, window: WorkspaceId, tab: TabId) {
+        if let Some(c) = self.window(window) {
+            c.tabs().keep(tab);
+        }
+    }
+
     fn select_tab_with_key(&self, window: WorkspaceId, key: &str) -> bool {
         self.window(window).is_some_and(|c| {
             let found = c.tabs().select_key(key);
-            // A tab of a workspace off screen comes forward with its workspace (E202).
+            // A tab of a workspace off screen comes forward with its workspace.
             if found && c.workspace().is_away() {
                 c.bring_to_front();
             }
@@ -339,23 +341,6 @@ impl workbench::WorkbenchHost for AppHost {
         self.window(window).map(|c| c.tabs().windows()).unwrap_or_default()
     }
 
-    fn add_preview_tab(
-        &self,
-        window: WorkspaceId,
-        kind: TabKind,
-        key: Option<String>,
-        title: &str,
-        view: Retained<NSView>,
-    ) -> Option<TabId> {
-        Some(self.window(window)?.tabs().add_preview(kind, key, title, view))
-    }
-
-    fn keep_tab(&self, window: WorkspaceId, tab: TabId) {
-        if let Some(c) = self.window(window) {
-            c.tabs().keep(tab);
-        }
-    }
-
     fn keymap(&self) -> ide_keymap::Keymap {
         self.try_context()
             .map(|cx| cx.keymap().borrow().clone())
@@ -398,15 +383,15 @@ impl ide_ui_git::Host for AppHost {
     }
 
     fn unsaved_below(&self, root: &Path) -> Vec<PathBuf> {
-        crate::editor::unsaved_below(root)
+        crate::editor::unsaved_below(self.context().editor(), root)
     }
 
     fn save_below(&self, root: &Path, then: Box<dyn FnOnce(bool)>) {
-        crate::editor::save_below(root, then);
+        crate::editor::save_below(self.context().editor(), root, then);
     }
 
     fn check_disk_below(&self, root: &Path) {
-        crate::editor::check_disk_below(root);
+        crate::editor::check_disk_below(self.context().editor(), root);
     }
 
     fn panel_ready(&self, window: WorkspaceId) {
@@ -422,7 +407,7 @@ impl ide_ui_git::Host for AppHost {
     }
 
     fn head_moved(&self, root: &Path) {
-        crate::editor::git_changed(root);
+        crate::editor::git_changed(self.context().editor(), root);
     }
 
     fn resolve_conflicts(&self, window: WorkspaceId, path: &Path) {
@@ -459,20 +444,21 @@ impl ide_ui_git::Host for AppHost {
         workbench::PanelsHost::set_symbol_count(self, window, Panel::Git, count);
         // The iPhone shows the branch, changes and ahead/behind of the last read, which only this call reports.
         if self.window(window).is_some() {
-            ide_ui_companion::changed();
+            ide_ui_companion::changed(self.context().companion());
         }
     }
 
-    fn add_preview_tab(&self, window: WorkspaceId, kind: TabKind, key: &str, title: &str, view: Retained<NSView>) {
-        workbench::WorkbenchHost::add_preview_tab(self, window, kind, Some(key.to_string()), title, view);
-    }
-
-    fn keep_tab(&self, window: WorkspaceId, tab: TabId) {
-        workbench::WorkbenchHost::keep_tab(self, window, tab);
+    fn open_workspace(&self, path: &Path) {
+        if let Some(mtm) = ide_core::main_thread::marker() {
+            crate::window::open_project(&self.context(), mtm, path.to_path_buf());
+        }
     }
 
     fn select_thread_in(&self, folder: &Path) -> bool {
-        let Some(tab) = ide_ui_agent::all().into_iter().find(|tab| tab.cwd() == folder) else {
+        let Some(tab) = ide_ui_agent::all(self.context().agent())
+            .into_iter()
+            .find(|tab| tab.cwd() == folder)
+        else {
             return false;
         };
         tab.select();
@@ -480,7 +466,7 @@ impl ide_ui_git::Host for AppHost {
     }
 
     fn thread_works_in(&self, window: WorkspaceId, folder: &Path) -> bool {
-        ide_ui_agent::working_in(folder)
+        ide_ui_agent::working_in(self.context().agent(), folder)
             || self
                 .window(window)
                 .is_some_and(|c| crate::leitstand::factory(c.context(), folder).working_in())
@@ -496,6 +482,15 @@ impl ide_ui_git::Host for AppHost {
         if let Some(c) = self.window(window) {
             crate::worktrees::setup::begin(&c, root, tree);
         }
+    }
+
+    fn show_order(&self, window: WorkspaceId, order: &str) {
+        let order = ide_factory::OrderId(order.to_string());
+        ide_ui_factory::open_order(
+            workspace_host::Workspace::new(window),
+            self.context().factory_ui(),
+            &order,
+        );
     }
 
     fn claude_program(&self, env: &[(String, String)]) -> Option<PathBuf> {
@@ -537,7 +532,8 @@ impl ide_ui_agent::ContextHost for AppHost {
     fn editor_selection(&self, window: WorkspaceId) -> Option<(PathBuf, (u32, u32), String)> {
         use crate::window::EditorWindow as _;
         let controller = self.window(window)?;
-        let mut editors: Vec<_> = crate::editor::all_editors()
+        let open = controller.context().editors().live();
+        let mut editors: Vec<_> = open
             .into_iter()
             .filter(|e| e.controller().is_some_and(|c| std::ptr::eq(&*c, &*controller)))
             .collect();
@@ -642,7 +638,7 @@ impl ide_ui_agent::SessionEventsHost for AppHost {
     fn turn_ended(&self, window: WorkspaceId, cwd: &Path) {
         if let Some(c) = self.window(window) {
             crate::window::remote::sync(&c, ide_ui_remote::Trigger::AgentTool);
-            crate::worktrees::turn_ended(&c, cwd);
+            crate::worktrees::turn_ended(c.context().git(), &c, cwd);
         }
     }
 
@@ -665,13 +661,13 @@ impl ide_ui_agent::SessionEventsHost for AppHost {
     }
 
     fn thread_changed(&self, _tab: &ide_ui_agent::AgentTab) {
-        if self.try_context().is_some() {
-            ide_ui_companion::thread_changed();
+        if let Some(cx) = self.try_context() {
+            ide_ui_companion::thread_changed(cx.companion());
         }
     }
 
     fn reread_file(&self, path: &Path) {
-        crate::editor::check_disk_below(path);
+        crate::editor::check_disk_below(self.context().editor(), path);
     }
 }
 
@@ -699,7 +695,7 @@ impl ide_ui_agent::ViewsHost for AppHost {
 impl ide_ui_agent::DictationHost for AppHost {
     #[cfg(feature = "dictation")]
     fn dictation(&self, mtm: MainThreadMarker) -> Option<ide_ui_agent::Dictation> {
-        Some(crate::agent_tab::dictation::mic(mtm))
+        Some(crate::agent_tab::dictation::mic(self.context().dictation(), mtm))
     }
 
     #[cfg(feature = "dictation")]
@@ -709,7 +705,7 @@ impl ide_ui_agent::DictationHost for AppHost {
         text: &objc2_app_kit::NSTextView,
         field: Rc<dyn ide_ui_agent::DictatedField>,
     ) {
-        crate::agent_tab::dictation::into(dictation, text, field);
+        crate::agent_tab::dictation::into(self.context().dictation(), dictation, text, field);
     }
 
     #[cfg(feature = "dictation")]
@@ -724,21 +720,21 @@ impl ide_ui_agent::DictationHost for AppHost {
 
     #[cfg(feature = "dictation")]
     fn cancel_dictation(&self, text: &objc2_app_kit::NSTextView) -> bool {
-        crate::agent_tab::dictation::cancel(text)
+        ide_ui_dictation::cancel_in(self.context().dictation(), text)
     }
 }
 
 impl ide_ui_agent::OwnAgentHost for AppHost {
     fn agent_diagnostics(&self, root: &Path) -> std::sync::Arc<dyn ide_agent::Diagnostics> {
-        ide_ui_lsp::agent_diagnostics(root)
+        ide_ui_lsp::agent_diagnostics(self.context().lsp(), root)
     }
 
     fn agent_language(
         &self,
         root: &Path,
-        mtm: MainThreadMarker,
+        _mtm: MainThreadMarker,
     ) -> Option<std::sync::Arc<dyn ide_agent::LanguageTools>> {
-        Some(ide_ui_lsp::agent_language(self.context().lsp(), root, mtm))
+        Some(ide_ui_lsp::agent_language(self.context().lsp(), root))
     }
 
     fn show_agent_settings(&self, mtm: MainThreadMarker) {
@@ -746,7 +742,7 @@ impl ide_ui_agent::OwnAgentHost for AppHost {
     }
 
     fn unsaved_documents(&self) -> Vec<PathBuf> {
-        crate::editor::unsaved_below(Path::new("/"))
+        crate::editor::unsaved_below(self.context().editor(), Path::new("/"))
     }
 }
 
@@ -760,7 +756,7 @@ impl ide_ui_agent::CheckpointsHost for AppHost {
     }
 
     fn unsaved_buffers(&self, root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-        crate::editor::unsaved_buffers(root)
+        crate::editor::unsaved_buffers(self.context().editor(), root)
             .into_iter()
             .map(|(path, text)| (path, text.into_bytes()))
             .collect()
@@ -768,7 +764,7 @@ impl ide_ui_agent::CheckpointsHost for AppHost {
 
     fn take_back_buffers(&self, window: WorkspaceId, buffers: Vec<(PathBuf, Vec<u8>)>) {
         if let Some(c) = self.window(window) {
-            crate::editor::take_back_buffers(&c, buffers);
+            crate::editor::take_back_buffers(c.context().editor(), &c, buffers);
         }
     }
 
@@ -778,7 +774,7 @@ impl ide_ui_agent::CheckpointsHost for AppHost {
         path: &Path,
         lines: std::ops::Range<usize>,
     ) -> Option<(Retained<NSView>, f64)> {
-        crate::editor::excerpt_in(window, path, lines)
+        crate::editor::excerpt_in(self.context().editor(), window, path, lines)
     }
 
     fn excerpt_closing(&self, view: &NSView, then: Box<dyn FnOnce(bool)>) {
@@ -792,19 +788,17 @@ impl ide_ui_agent::CheckpointsHost for AppHost {
 
 impl ide_ui_lsp::EditorsHost for AppHost {
     fn find_editor(&self, serial: ide_ui_lsp::EditorSerial) -> Option<Box<dyn ide_ui_lsp::editor::Editor>> {
-        crate::editor::find_editor(serial).map(crate::editor::lsp_editor)
+        crate::editor::find_editor(self.context().editor(), serial).map(crate::editor::lsp_editor)
     }
 
     fn all_editors(&self) -> Vec<Box<dyn ide_ui_lsp::editor::Editor>> {
-        crate::editor::all_editors()
-            .into_iter()
-            .map(crate::editor::lsp_editor)
-            .collect()
+        let open = self.context().editors().live();
+        open.into_iter().map(crate::editor::lsp_editor).collect()
     }
 
     fn editor_in(&self, window: WorkspaceId, path: &Path) -> Option<Box<dyn ide_ui_lsp::editor::Editor>> {
         let controller = self.window(window)?;
-        crate::editor::editor_for(&controller, path).map(crate::editor::lsp_editor)
+        crate::editor::editor_for(self.context().editor(), &controller, path).map(crate::editor::lsp_editor)
     }
 
     fn when_editor_ready(&self, window: WorkspaceId, path: &Path, ready: ide_ui_lsp::editor::Ready) -> bool {
@@ -847,10 +841,6 @@ impl ide_ui_lsp::CopyHost for AppHost {
 }
 
 impl ide_ui_lsp::Host for AppHost {
-    fn state(&self) -> Rc<ide_ui_lsp::LspState> {
-        self.context().lsp().clone()
-    }
-
     fn show_hierarchy(&self, window: WorkspaceId, hierarchy: ide_ui_lsp::Hierarchy) {
         if let Some(controller) = self.window(window) {
             controller.folder().show_hierarchy(hierarchy);

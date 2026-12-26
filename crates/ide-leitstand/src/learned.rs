@@ -11,7 +11,7 @@ use ide_factory::{Condition, OrderId, Refusal, Station, WaitReason};
 #[derive(Debug)]
 pub(super) enum Dates {
     Known(Schedule),
-    /// The disk did not give them, so nobody knows which are due, and none comes until the next start (E519).
+    /// The disk did not give them, so nobody knows which are due, and none comes until the next start.
     Unknown,
 }
 
@@ -52,9 +52,9 @@ impl Learned {
         }
     }
 
-    /// Forgets the rule proposal asked for if `refused` names it, so another may come.
+    /// Lets the next finding propose again when `refused` names the last proposal, which never becomes an order.
     pub(super) fn forget_refused(&mut self, refused: &[Refusal]) {
-        if refused.iter().any(|r| r.order.is_some() && r.order == self.proposed) {
+        if self.proposed.is_some() && refused.iter().any(|refusal| refusal.order == self.proposed) {
             self.proposed = None;
         }
     }
@@ -69,7 +69,6 @@ pub(super) struct Ended {
     pub(super) escalated: Vec<OrderId>,
 }
 
-/// What `log` says ended.
 pub(super) fn ended(log: &[LogEntry]) -> Ended {
     let mut ended = Ended::default();
     for entry in log {
@@ -97,7 +96,6 @@ pub(super) fn ended(log: &[LogEntry]) -> Ended {
 
 #[cfg(test)]
 mod tests {
-    use ide_factory::Refused;
     use ide_factory::workflow::recurring::Interval;
 
     use super::*;
@@ -114,22 +112,22 @@ mod tests {
     }
 
     #[test]
-    fn only_the_refusal_of_a_proposal_lets_another_come() {
-        let refused = |id: &str| Refusal {
-            order: Some(OrderId(id.into())),
-            why: Refused::NotNow,
-        };
-        let mut learned = Learned::new(Dates::Unknown);
-        learned.proposed = Some(OrderId("o-1".into()));
-        learned.forget_refused(&[refused("o-2")]);
-        assert_eq!(learned.proposed, Some(OrderId("o-1".into())));
-        learned.forget_refused(&[refused("o-1")]);
-        assert_eq!(learned.proposed, None);
+    fn dates_nobody_knows_make_no_order_due_and_are_not_kept() {
+        assert_eq!(Dates::Unknown.due(&list(), NOW, |_| false), None);
     }
 
     #[test]
-    fn dates_nobody_knows_make_no_order_due_and_are_not_kept() {
-        assert_eq!(Dates::Unknown.due(&list(), NOW, |_| false), None);
+    fn only_the_refusal_of_the_proposal_itself_forgets_it() {
+        let refusal = |order: &str| Refusal {
+            order: Some(OrderId(order.into())),
+            why: ide_factory::Refused::NotNow,
+        };
+        let mut learned = Learned::new(Dates::Unknown);
+        learned.proposed = Some(OrderId("o-2".into()));
+        learned.forget_refused(&[refusal("o-1")]);
+        assert_eq!(learned.proposed, Some(OrderId("o-2".into())));
+        learned.forget_refused(&[refusal("o-1"), refusal("o-2")]);
+        assert_eq!(learned.proposed, None);
     }
 
     #[test]

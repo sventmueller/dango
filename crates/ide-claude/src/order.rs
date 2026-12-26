@@ -50,11 +50,11 @@ pub const BEYOND_WORKTREE: [&str; 27] = [
     "git --work-tree",
 ];
 
-/// Git commands that discard only the worktree's own work, which the checkpoint before each turn brings back
-/// (E173, C47): allowed once unattended runs may approve without asking (O1), asked otherwise.
+/// Git commands that discard only the worktree's own work, which the checkpoint before each turn brings back: allowed
+/// once unattended runs may approve without asking, asked otherwise.
 pub const OWN_WORKTREE_DISCARDS: [&str; 2] = ["git reset --hard", "git clean"];
 
-/// Tools that reach the network past the sandbox, which no order session gets (E191).
+/// Tools that reach the network past the sandbox, which no order session gets.
 const WEB_TOOLS: [&str; 2] = ["WebFetch", "WebSearch"];
 
 /// The file tools that write, which a reader never gets.
@@ -67,7 +67,7 @@ pub struct OrderBounds {
     /// only reads, and its commands write nowhere in either.
     pub builds: bool,
     /// Whether a call outside the rules asks through the app's permission prompt instead of being refused by the
-    /// CLI itself: until unattended runs may approve without asking (O1), such requests go to the user (C72).
+    /// CLI itself: until unattended runs may approve without asking, such requests go to the user.
     pub asks: bool,
     /// The order's worktree, which is the session's working folder.
     pub worktree: PathBuf,
@@ -77,8 +77,8 @@ pub struct OrderBounds {
     pub read_roots: Vec<PathBuf>,
     /// The domains sandboxed commands may reach; none means no network.
     pub allowed_domains: Vec<String>,
-    /// The agent configuration frozen from the user's working copy (E172): its `CLAUDE.md` files are the only ones
-    /// the session loads, and nothing of the session writes there.
+    /// The agent configuration frozen from the user's working copy: its `CLAUDE.md` files are the only ones the session
+    /// loads, and nothing of the session writes there.
     pub frozen: Option<PathBuf>,
     /// The frozen project settings, `.claude/settings.json` with `.claude/settings.local.json` over it, as read from
     /// `frozen`; only their deny and ask rules carry over, since everything else could loosen the order's bounds.
@@ -145,9 +145,8 @@ impl OrderBounds {
         rules
     }
 
-    /// The rules that ask instead of allowing: until unattended runs may approve without asking (O1), git that
-    /// discards the worktree's own work goes to the user (E173, C47); then those commands run, the checkpoint
-    /// covering them.
+    /// The rules that ask instead of allowing: until unattended runs may approve without asking, git that discards the
+    /// worktree's own work goes to the user; then those commands run, the checkpoint covering them.
     fn ask_rules(&self) -> Vec<String> {
         if !self.asks {
             return Vec::new();
@@ -157,7 +156,7 @@ impl OrderBounds {
 
     /// The settings handed over with `--settings`. Both read blocks are set: the file tools' block names
     /// `blockReadsOutsideWorkingDirectories`, and the sandbox's `denyRead` of the home folder holds for commands
-    /// whatever that block leaves open (A21).
+    /// whatever that block leaves open.
     fn settings(&self) -> Value {
         let mut readable: Vec<String> = self.folders().map(|f| shown(f)).collect();
         readable.extend(self.read_roots.iter().chain(&self.frozen).map(|f| shown(f)));

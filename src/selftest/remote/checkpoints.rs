@@ -18,7 +18,7 @@ use super::copy::editor_of;
 use super::git::script;
 use super::writes::{sum_of, there};
 use super::{CONNECT, SCENARIO};
-use crate::selftest::helpers::{type_at, wait_within};
+use crate::selftest::helpers::{editors, type_at, wait_within};
 use crate::selftest::{check, give_up};
 use crate::window::WindowController;
 
@@ -77,7 +77,6 @@ fn when_filled<T: Send + 'static>(slot: Slot<T>, then: impl FnOnce(Option<T>) + 
     );
 }
 
-/// The text of the editor of `path` in `controller`, if one shows it.
 fn text_of(controller: &WindowController, path: &Path) -> Option<String> {
     editor_of(controller, path).map(|view| view.string().to_string())
 }
@@ -318,7 +317,7 @@ fn cleaned(
             let mirror = remote.mirror();
             // The editors of the files the scenario deletes let them go, as the user would answer at the quit.
             for path in [&names.a, &names.b, &names.c] {
-                ide_ui_editor::probe::give_up_on(path);
+                ide_ui_editor::probe::give_up_on(&editors(), path);
             }
             let doomed = [&names.a, &names.b, &names.c].map(|path| remote.base.join(Names::name(path)));
             let queued = remote.store().lane().ask(

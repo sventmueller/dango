@@ -12,26 +12,30 @@ use serde_json::Value;
 
 use crate::protocol::{self, Message};
 
-/// One line of a recording.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Line {
     pub(crate) from_client: bool,
     pub message: Message,
 }
 
-/// The lines of a recording; lines that cannot be read are skipped.
-pub fn parse(text: &str) -> Vec<Line> {
+/// The lines of a recording, or which of them cannot be read.
+pub fn parse(text: &str) -> io::Result<Vec<Line>> {
     text.lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .filter_map(|value| {
-            let from_client = value.get("from")?.as_str()? == "client";
-            let body = serde_json::to_vec(value.get("message")?).ok()?;
-            Some(Line {
-                from_client,
-                message: protocol::parse(&body).ok()?,
-            })
-        })
+        .enumerate()
+        .map(|(at, line)| read(line).map_err(|error| io::Error::other(format!("line {}: {error}", at + 1))))
         .collect()
+}
+
+fn read(line: &str) -> io::Result<Line> {
+    let value: Value = serde_json::from_str(line)?;
+    let from = value.get("from").and_then(Value::as_str);
+    let (Some(from), Some(message)) = (from, value.get("message")) else {
+        return Err(io::Error::other("no \"from\" and \"message\""));
+    };
+    Ok(Line {
+        from_client: from == "client",
+        message: protocol::parse(&serde_json::to_vec(message)?).map_err(io::Error::other)?,
+    })
 }
 
 /// Plays `lines` on threads of its own and returns the streams to talk to it: what it writes, where to write.

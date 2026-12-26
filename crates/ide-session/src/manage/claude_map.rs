@@ -138,7 +138,6 @@ pub(super) fn feedback(result: ide_claude::control::FeedbackResult) -> Result<St
     }
 }
 
-/// The answer to the side question `question`.
 pub(super) fn aside(question: String, answer: ide_claude::control::SideAnswer) -> Aside {
     let mut note = answer.refusal_fallback.map(|fallback| fallback.content);
     if answer.synthetic && note.is_none() {

@@ -43,11 +43,10 @@ pub struct Config {
     pub listed_price: Option<Price>,
     /// How many tokens the model's context window holds.
     pub context_size: Option<u64>,
-    /// The most tokens one answer may take.
     pub max_tokens: Option<u64>,
     /// Where the conversation is kept for resuming; nowhere when not set.
     pub store: Option<PathBuf>,
-    /// The words for what the agent tells the user (E41).
+    /// The words for what the agent tells the user.
     pub wording: Arc<dyn Wording>,
 }
 
@@ -162,11 +161,11 @@ impl Session {
         session
     }
 
-    pub fn snapshot(&self) -> Thread {
-        Thread::clone(&self.shared.held.snapshot())
+    /// The thread as it is now, shared with the session, which copies it before its next change.
+    pub fn snapshot(&self) -> Arc<Thread> {
+        self.shared.held.snapshot()
     }
 
-    /// Reads the thread without copying it.
     pub fn with_thread<R>(&self, read: impl FnOnce(&Thread) -> R) -> R {
         self.shared.held.with_thread(read)
     }
@@ -186,7 +185,7 @@ impl Session {
     }
 
     /// Sends the user's message and runs the turn it starts on a thread of its own; `/compact`, with what to keep
-    /// in mind after it, compacts the conversation instead (E42).
+    /// in mind after it, compacts the conversation instead.
     pub fn send(&self, message: UserMessage) -> Result<(), SessionError> {
         if let Some(focus) = compact_command(&message.text) {
             return self.compact(focus);
@@ -224,7 +223,7 @@ impl Session {
         })
     }
 
-    /// Compacts the conversation now, keeping `focus` in mind (E42).
+    /// Compacts the conversation now, keeping `focus` in mind.
     pub fn compact(&self, focus: Option<String>) -> Result<(), SessionError> {
         let (_, cancel) = self.begin("c", Work::Compact, |state, key| {
             // Compacting runs in this process and leaves nothing a later start could take up.
@@ -283,7 +282,6 @@ impl Session {
         self.shared.update(State::cancel);
     }
 
-    /// Answers the permission request `request` with `choice`.
     pub fn answer(&self, request: &str, choice: Choice) -> Result<(), SessionError> {
         let rule = self.shared.held.try_change(|state| state.answer(request, choice))?;
         if let Some(rule) = rule {
@@ -323,17 +321,15 @@ impl Session {
         });
     }
 
-    /// Turns the thread's sandbox on or off (E19).
     pub fn set_sandbox(&self, on: bool) {
         self.shared.lock().policy.sandbox = on;
     }
 
-    /// Takes back the rights beyond the sandbox the user granted for this thread (E359).
+    /// Takes back the rights beyond the sandbox the user granted for this thread.
     pub fn revoke_grants(&self) {
         self.shared.lock().policy.grants.clear();
     }
 
-    /// The thread's policy as it is now.
     pub fn policy(&self) -> Policy {
         self.shared.lock().policy.clone()
     }

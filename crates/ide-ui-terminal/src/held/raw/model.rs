@@ -75,7 +75,6 @@ pub(crate) fn next_word(rest: &str) -> &str {
     &rest[..spaces + word]
 }
 
-/// `line` up to its last word.
 fn before_word(line: &str) -> &str {
     let start = line.rfind(char::is_whitespace).map_or(0, |at| at + 1);
     line.get(..start).unwrap_or_default()

@@ -10,9 +10,9 @@ pub struct Theme {
     pub palette: Palette,
     /// Behind selected text.
     pub selection: Rgb,
-    /// The least contrast text keeps against its background (F164); 1 leaves the colours alone.
+    /// The least contrast text keeps against its background; 1 leaves the colours alone.
     pub minimum_contrast: f64,
-    /// How opaque the screen's own ground is; what a program gives a background of its own stays opaque (E542).
+    /// How opaque the screen's own ground is; what a program gives a background of its own stays opaque.
     pub ground: f64,
 }
 

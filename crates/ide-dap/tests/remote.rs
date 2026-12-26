@@ -88,9 +88,7 @@ fn bench(name: &str, files: &[(&str, &str)], env: Vec<(String, String)>) -> Benc
     }
     for (file, text) in files {
         for side in ["copy", "there"] {
-            let path = dir.join(side).join(file);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, text).unwrap();
+            ide_core::testing::write(dir.join(side).join(file), text);
         }
     }
     let server = Server {

@@ -16,7 +16,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSPoint, NSRange, NSRect};
 use splat_i18n::t;
 
-use super::helpers::{self, editor, wait_until};
+use super::helpers::{self, editor, editor_in, editors, wait_until};
 use super::{check, finish, give_up, give_up_saying};
 use crate::editor::insets::{self, Inset, Layer, Place};
 use crate::editor::{self, EditorTextView};
@@ -37,7 +37,7 @@ fn controller() -> Option<Retained<WindowController>> {
 }
 
 fn gate_view() -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*controller()?, &root().join(FILE))
+    editor_in(&*controller()?, &root().join(FILE))
 }
 
 fn gate_text() -> String {
@@ -118,10 +118,10 @@ pub(crate) fn click_at(view: &EditorTextView, point: NSPoint) {
         )
     };
     let (Some(down), Some(up)) = (event(NSEventType::LeftMouseDown), event(NSEventType::LeftMouseUp)) else {
-        return;
+        return helpers::gone();
     };
     let Some(target) = window.contentView().and_then(|content| content.hitTest(location)) else {
-        return;
+        return helpers::gone();
     };
     NSApplication::sharedApplication(mtm).postEvent_atStart(&up, true);
     target.mouseDown(&down);
@@ -130,7 +130,7 @@ pub(crate) fn click_at(view: &EditorTextView, point: NSPoint) {
 pub(crate) fn run() {
     let text = gate_text();
     helpers::open_project(SCENARIO, PROJECT, &[(FILE, text.as_str())], |controller| {
-        editor::new_untitled(&controller, 13.0);
+        editor::new_untitled(&editors(), &controller, 13.0);
         wait_until(
             || controller_editor(t("Ohne Titel")).is_some(),
             |ok| {
@@ -679,14 +679,16 @@ fn fold() {
 }
 
 /// Light, dark and increased contrast: the text of an inset stands out from its box by 3:1, and by 4.5:1 with increased
-/// contrast (E66); a picture of each. AppKit gives a window the appearances of increased contrast only through the
-/// system setting, not by name, so those two measure the colours the app picks for the setting.
+/// contrast; a picture of each. AppKit gives a window the appearances of increased contrast only through the system
+/// setting, not by name, so those two measure the colours the app picks for the setting.
 fn appearances(view: &EditorTextView) {
     use objc2_app_kit::{
         NSAppearanceNameAccessibilityHighContrastAqua, NSAppearanceNameAccessibilityHighContrastDarkAqua,
         NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
     };
-    let Some(controller) = controller() else { return };
+    let Some(controller) = controller() else {
+        return helpers::gone();
+    };
     let mut seen = Vec::new();
     let mut ok = true;
     let names = [
@@ -707,14 +709,14 @@ fn appearances(view: &EditorTextView) {
     ];
     for (name, label, needed, increased) in names {
         super::agent::appearance(&controller, name);
-        ide_ui_editor::probe::insets::force_increased_contrast(increased);
+        ide_ui_editor::probe::insets::force_increased_contrast(&editors(), increased);
         redraw(view);
         let ratio = ide_ui_editor::probe::insets::contrast(view).unwrap_or(0.0);
         ok &= ratio >= needed;
         seen.push(format!("{label} {ratio:.2}:1"));
         helpers::picture_of(&root(), &format!("insets-{label}"));
     }
-    ide_ui_editor::probe::insets::force_increased_contrast(false);
+    ide_ui_editor::probe::insets::force_increased_contrast(&editors(), false);
     if let Some(window) = controller.window() {
         objc2_app_kit::NSAppearanceCustomization::setAppearance(&*window, None);
     }
@@ -725,8 +727,8 @@ fn appearances(view: &EditorTextView) {
     );
 }
 
-/// The median CPU time a keystroke in 10 000 lines may take, 3 ms (E197): well below the frame, so that a step back
-/// shows before the user feels it.
+/// The median CPU time a keystroke in 10 000 lines may take, 3 ms: well below the frame, so that a step back shows
+/// before the user feels it.
 const KEYSTROKE: Duration = Duration::from_millis(3);
 
 /// The median CPU time a keystroke in 10 000 lines may take in this run.
@@ -781,8 +783,8 @@ pub(crate) fn keystrokes(view: &EditorTextView, count: usize) -> (Duration, Dura
     (times[times.len() / 2], times[times.len() - 1])
 }
 
-/// The keystroke budget (E25) with insets on: after a jump, a keystroke in a file of 10 000 lines with an inset on
-/// every line stays within `keystroke()`, edit, layout and drawing together.
+/// The keystroke budget with insets on: after a jump, a keystroke in a file of 10 000 lines with an inset on every line
+/// stays within `keystroke()`, edit, layout and drawing together.
 fn budget() {
     let big: String = (0..10_000)
         .map(|n| format!("    let value_{n} = compute({n}, other_{n});\n"))
@@ -798,11 +800,11 @@ fn budget() {
     let opened = path.clone();
     let laid_out = move || {
         controller()
-            .and_then(|c| editor::editor_for(&c, &opened))
+            .and_then(|c| editor_in(&c, &opened))
             .is_some_and(|view| view.line_start(9_999).is_some())
     };
     wait_until(laid_out, move |_| {
-        let Some(view) = controller().and_then(|c| editor::editor_for(&c, &path)) else {
+        let Some(view) = controller().and_then(|c| editor_in(&c, &path)) else {
             return give_up(SCENARIO, "the big file opens");
         };
         let starts: Vec<usize> = (0..10_000).filter_map(|line| view.line_start(line)).collect();
@@ -835,7 +837,7 @@ fn budget() {
                 "with them median {median:?}, slowest {slowest:?}; without median {plain_median:?}, slowest {plain_slowest:?}"
             ),
         );
-        let _ = ide_ui_editor::probe::save_all();
+        let _ = ide_ui_editor::probe::save_all(&editors());
         finish(SCENARIO);
     });
 }

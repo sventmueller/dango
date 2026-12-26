@@ -41,7 +41,6 @@ impl ServerTabs {
         &self.bindings
     }
 
-    /// The server's tab `local` shows.
     pub(crate) fn tab_of(&self, local: &Local) -> Option<String> {
         self.bindings.tab_of(local)
     }
@@ -83,7 +82,7 @@ pub(crate) fn follow_all(cx: &AppContext) {
     }
 }
 
-/// The tabs a server listed and its sessions right after, which say whether a tab's session sleeps (E453).
+/// The tabs a server listed and its sessions right after, which say whether a tab's session sleeps.
 type Read<T> = (Option<T>, Option<Vec<ide_wire::SessionEntry>>);
 
 /// Reads the lists off the main thread and follows them; a read while one runs, or while a start's answer is on the
@@ -155,7 +154,8 @@ fn window_of(cx: &AppContext, folder: &std::path::Path) -> Option<objc2::rc::Ret
 
 /// The Mac's tab that shows document `tab` of `controller`'s window.
 pub(crate) fn local_of(controller: &WindowController, tab: ide_ui_common::workspace_host::TabId) -> Option<Local> {
-    let agent = (ide_ui_agent::of_workspace(controller).into_iter()).find(|agent| agent.tab() == Some(tab));
+    let agent = (ide_ui_agent::of_workspace(controller.context().agent(), controller).into_iter())
+        .find(|agent| agent.tab() == Some(tab));
     if let Some(agent) = agent {
         return Some(Local::Agent(agent.thread_id().to_string()));
     }
@@ -184,11 +184,10 @@ pub(crate) fn tab_start(
     })
 }
 
-/// The title of the open agent tab of thread `thread`.
 fn title_of(cx: &AppContext, thread: Option<&str>) -> Option<String> {
     let thread = thread?;
     (cx.windows().all().iter())
-        .flat_map(|controller| ide_ui_agent::of_workspace(&**controller))
+        .flat_map(|controller| ide_ui_agent::of_workspace(cx.agent(), &**controller))
         .find(|agent| agent.thread_id().as_str() == thread)
         .map(|agent| agent.title())
 }
@@ -250,7 +249,7 @@ impl Drop for Opening {
 }
 
 /// Opens a window of `folder` with the tabs `fill` opens behind the others without the focus, once per workspace, and
-/// reads the lists again when it is there (R161).
+/// reads the lists again when it is there.
 fn open_behind(cx: &Rc<AppContext>, workspace: &str, folder: PathBuf, fill: impl FnOnce(&WindowController) + 'static) {
     let Some(opening) = Opening::begin(cx, workspace, None) else {
         return;

@@ -2,6 +2,7 @@
 //! pauses its file, and without gitleaks nothing goes out until the user chooses to send unchecked.
 
 use super::*;
+use crate::selftest::helpers::editors;
 
 /// A token of the shape gitleaks' rule `github-pat` finds, put together here so that this file holds none.
 pub(super) fn token() -> String {
@@ -49,7 +50,7 @@ fn secrets_timed(times: &[Duration], verdicts: &[predict::guard::Verdict]) {
     if let Ok(mut current) = STUB.lock() {
         *current = Some(stub.clone());
     }
-    predict_probe::force_outside(stub);
+    predict_probe::force_outside(&editors(), stub);
     ask(&view);
     if missing {
         when(status_says_gitleaks, secrets_held);
@@ -72,7 +73,7 @@ fn secrets_held() {
                 .is_some_and(|(title, on)| title.contains("gitleaks") && *on),
         format!("{status:?}"),
     );
-    predict::provider::set_unchecked(true);
+    predict::provider::set_unchecked(&editors(), true);
     ask(&view);
     when(|view| counts().0 >= 1 && status_says_gitleaks(view), secrets_unchecked);
 }
@@ -87,8 +88,8 @@ fn secrets_unchecked() {
         counts().0 == 1 && predict_probe::status_shown(&view).is_some_and(|(title, _)| title.contains("gitleaks")),
         format!("{:?}", predict_probe::status_shown(&view)),
     );
-    predict::provider::set_unchecked(false);
-    predict_probe::force(None);
+    predict::provider::set_unchecked(&editors(), false);
+    predict_probe::force(&editors(), None);
     budget();
 }
 
@@ -135,7 +136,7 @@ fn secret_gone() {
         counts().0 == 1 && status.as_ref().is_some_and(|(title, _)| !title.contains("Secret")),
         format!("{status:?}"),
     );
-    predict_probe::force(None);
+    predict_probe::force(&editors(), None);
     budget();
 }
 

@@ -16,9 +16,9 @@ pub(crate) enum Manner {
     /// Somebody asked for it, and a failure is told in a dialog.
     #[default]
     Asked,
-    /// The user left the editor (E562); it does what ⌘S does, without a dialog.
+    /// The user left the editor; it does what ⌘S does, without a dialog.
     Leaving,
-    /// Typing rested for a moment (E562); it writes the text as it is, without a dialog.
+    /// Typing rested for a moment; it writes the text as it is, without a dialog.
     Pause,
 }
 
@@ -120,7 +120,6 @@ impl<C> Writes<C> {
         std::mem::take(&mut self.held)
     }
 
-    /// Whether the write `id` is the one that runs.
     pub(crate) fn is_running(&self, id: SaveId) -> bool {
         self.writing.id() == Some(id)
     }
@@ -236,7 +235,7 @@ mod tests {
 
     /// A write the lane refuses keeps the document writing while it is asked again, so that later saves wait behind
     /// it; once the save gives up, the writing ends, ⌘S meanwhile does not start another, and every caller hears of
-    /// the failure exactly once (E310).
+    /// the failure exactly once.
     #[test]
     fn a_write_the_lane_keeps_refusing_ends_once_for_every_caller() {
         let heard: Heard = Rc::default();

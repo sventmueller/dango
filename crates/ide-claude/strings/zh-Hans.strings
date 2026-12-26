@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "意外的响应：{}";
 "{} wurde nicht gefunden." = "未找到 {}。";
 "Der Agent arbeitet noch." = "智能体仍在工作。";
+"Claude Code hat keinen Grund genannt." = "Claude Code 未说明原因。";

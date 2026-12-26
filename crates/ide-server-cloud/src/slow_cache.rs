@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use ide_core::LockIgnoringPoison;
 
 /// The values by folder, each with the time it was read.
-pub struct Fresh<T> {
+pub(crate) struct Fresh<T> {
     kept: Mutex<HashMap<PathBuf, (Instant, Option<T>)>>,
     for_how_long: Duration,
 }
@@ -21,7 +21,7 @@ impl<T: Clone> Default for Fresh<T> {
 }
 
 impl<T: Clone> Fresh<T> {
-    pub fn new(for_how_long: Duration) -> Fresh<T> {
+    pub(crate) fn new(for_how_long: Duration) -> Fresh<T> {
         Fresh {
             kept: Mutex::new(HashMap::new()),
             for_how_long,
@@ -29,7 +29,7 @@ impl<T: Clone> Fresh<T> {
     }
 
     /// The value of `folder`, read with `read` when there is none younger than the time it is kept.
-    pub fn get(&self, folder: &Path, read: impl FnOnce() -> Option<T>) -> Option<T> {
+    pub(crate) fn get(&self, folder: &Path, read: impl FnOnce() -> Option<T>) -> Option<T> {
         if let Some((at, value)) = self.kept.lock_ignoring_poison().get(folder)
             && at.elapsed() < self.for_how_long
         {
@@ -43,7 +43,7 @@ impl<T: Clone> Fresh<T> {
     }
 
     /// Forgets the value of `folder`, as after a commit changed it.
-    pub fn forget(&self, folder: &Path) {
+    pub(crate) fn forget(&self, folder: &Path) {
         self.kept.lock_ignoring_poison().remove(folder);
     }
 }

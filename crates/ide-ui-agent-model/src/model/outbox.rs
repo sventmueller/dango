@@ -7,9 +7,9 @@ pub use ide_agent_host::reach::ASK_WITHIN;
 use ide_thread::{Attachment, UserMessage};
 use serde::{Deserialize, Serialize};
 
-/// The most prompts a tab holds back at once (E435).
+/// The most prompts a tab holds back at once.
 pub const MAX_PROMPTS: usize = 32;
-/// The most bytes of text and attachments a tab holds back at once (E435).
+/// The most bytes of text and attachments a tab holds back at once.
 pub const MAX_BYTES: usize = 64 << 20;
 
 /// What a failed read is reported as.
@@ -32,11 +32,10 @@ pub fn returned(message: &UserMessage, typed: &str, attached: Vec<Attachment>) -
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stage {
-    /// It waits in the tab's queue.
     Queued,
     /// It was handed to the session, which has not said yet whether it went out.
     Sending,
-    /// The session did not answer in time, so it may have gone out or not (E424).
+    /// The session did not answer in time, so it may have gone out or not.
     Unclear,
 }
 
@@ -44,16 +43,16 @@ pub enum Stage {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Pending {
     pub(crate) message: UserMessage,
-    /// The id the prompt goes out under, made before it is sent, so the server runs it at most once (E424).
+    /// The id the prompt goes out under, made before it is sent, so the server runs it at most once.
     #[serde(default)]
     pub(crate) command: Option<String>,
     pub(crate) stage: Stage,
-    /// Whether it was sent into the turn that ran, so asking again sends it there again (E457); an outbox that did not
-    /// say counts as a prompt of its own.
+    /// Whether it was sent into the turn that ran, so asking again sends it there again; an outbox that did not say
+    /// counts as a prompt of its own.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) steered: bool,
     /// The editors' unsaved contents the checkpoint before the prompt keeps, so that sending it again after a restart
-    /// keeps them too (E424).
+    /// keeps them too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) buffers: Vec<Buffer>,
     /// When it was first handed out, in seconds since 1970; `None` where an older outbox did not say.
@@ -69,7 +68,7 @@ fn now() -> u64 {
 }
 
 impl Pending {
-    /// Whether it was handed out longer ago than its id is asked after, which is `within` (F12).
+    /// Whether it was handed out longer ago than its id is asked after, which is `within`.
     pub fn is_stale(&self, within: std::time::Duration) -> bool {
         self.stale_at(now(), within)
     }
@@ -224,7 +223,7 @@ impl Saved {
 pub struct Restored {
     /// Prompts for the head of the queue, in their order.
     pub(crate) queue: Vec<UserMessage>,
-    /// Prompts handed out under a command whose outcome the server is asked for (E424, E426).
+    /// Prompts handed out under a command whose outcome the server is asked for.
     pub(crate) unclear: Vec<Pending>,
     /// Prompts handed out without a command: whether they went out cannot be asked, so they go back to the user
     /// rather than out a second time.
@@ -274,8 +273,7 @@ pub fn size(message: &UserMessage) -> usize {
             .sum::<usize>()
 }
 
-/// Whether `message` fits beside `held` within the bounds a thread's outbox keeps, so that it cannot grow without end
-/// (E435).
+/// Whether `message` fits beside `held` within the bounds a thread's outbox keeps, so that it cannot grow without end.
 pub fn has_room<'a>(held: impl IntoIterator<Item = &'a UserMessage>, message: &UserMessage) -> bool {
     let (count, bytes) = held
         .into_iter()
@@ -475,7 +473,7 @@ pub fn write(file: &Path, saved: &Saved) -> std::io::Result<()> {
 }
 
 impl super::State {
-    /// Whether `message` fits into the tab's outbox beside what it holds (E435).
+    /// Whether `message` fits into the tab's outbox beside what it holds.
     pub fn has_room(&self, message: &UserMessage) -> bool {
         let handed = self.turn.outgoing.held().iter().map(|held| &held.message);
         let flying = self.in_flight.iter().map(|pending| &pending.message);
@@ -506,7 +504,7 @@ impl super::State {
         }
     }
 
-    /// Notes that the prompt under `command` goes out only once the outbox on the disk holds it (E475).
+    /// Notes that the prompt under `command` goes out only once the outbox on the disk holds it.
     pub fn outbox_holding(&mut self, command: &str) {
         self.held.push(command.to_owned());
     }
@@ -546,8 +544,7 @@ impl super::State {
         }
     }
 
-    /// Whether the prompt handed out under `command` went out is unclear (E424): it stays, for its command to be asked
-    /// after.
+    /// Whether the prompt handed out under `command` went out is unclear: it stays, for its command to be asked after.
     pub fn outbox_unclear(&mut self, command: &str) {
         if let Some(at) = self.in_flight_of(command) {
             self.in_flight[at].stage = Stage::Unclear;
@@ -582,7 +579,7 @@ impl super::State {
             buffers: Vec::new(),
             since: None,
         });
-        // A server keeps what it took over a quit of the app (E424); what an in-process session took dies with it.
+        // A server keeps what it took over a quit of the app; what an in-process session took dies with it.
         let kept_elsewhere = self
             .run
             .source

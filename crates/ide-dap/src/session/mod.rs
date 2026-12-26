@@ -47,7 +47,6 @@ const STDERR_KEPT: usize = 16 * 1024;
 /// `Session::set_exception_filters`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Setup {
-    /// The breakpoints, by file.
     pub breakpoints: BTreeMap<PathBuf, Vec<SourceBreakpoint>>,
     /// The exception filters to turn on, by `ExceptionFilter::filter`; `None` turns on those the adapter marks as
     /// default.
@@ -76,7 +75,7 @@ pub(crate) enum Reach {
     Port(u16),
     /// The adapter has only the one connection.
     Single,
-    /// The adapter listens on this Unix socket on the server and takes a connection per session (E216).
+    /// The adapter listens on this Unix socket on the server and takes a connection per session.
     There(String),
 }
 
@@ -112,7 +111,7 @@ pub(crate) struct Inner {
     pub(crate) shared: Mutex<Shared>,
     pub(crate) changed: Condvar,
     pub(crate) record: Option<PathBuf>,
-    /// The server the adapter and the program run on, for a session of a remote workspace (E216).
+    /// The server the adapter and the program run on, for a session of a remote workspace.
     pub(crate) there: Option<Arc<dyn crate::There>>,
 }
 
@@ -267,7 +266,6 @@ impl Session {
         &self.inner().config
     }
 
-    /// Which adapter it runs on.
     pub fn kind(&self) -> AdapterKind {
         self.inner().kind
     }
@@ -315,13 +313,11 @@ impl Session {
         self.inner().lock().setup.clone()
     }
 
-    /// Whether `other` is a handle of the same session.
     #[cfg(test)]
     pub(crate) fn same(&self, other: &Session) -> bool {
         Arc::ptr_eq(self.inner(), other.inner())
     }
 
-    /// How it ended, once it has.
     pub fn end(&self) -> Option<End> {
         match &self.inner().lock().state {
             State::Ended(end) => Some(end.clone()),
@@ -351,9 +347,9 @@ impl Session {
         self.wait_for(timeout, |state| matches!(state, State::Ended(_)))
     }
 
-    /// Stops the session in the background by who owns the program (Review C7): a launched one is asked to end with
-    /// `terminate`, then `disconnect`, and last the adapter's process group is ended; an attached one is detached
-    /// with `disconnect` and never gets a signal. `Event::Ended` follows.
+    /// Stops the session in the background by who owns the program: a launched one is asked to end with `terminate`,
+    /// then `disconnect`, and last the adapter's process group is ended; an attached one is detached with `disconnect`
+    /// and never gets a signal. `Event::Ended` follows.
     pub fn stop(&self) {
         stop::begin(self.inner());
     }

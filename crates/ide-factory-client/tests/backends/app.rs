@@ -29,6 +29,8 @@ pub(crate) struct App {
     pub(crate) blocked: RefCell<Option<String>>,
     /// How often the views of a folder were told to look again.
     pub(crate) told: Rc<Cell<usize>>,
+    /// The drafts whose start had an outcome, with why it did not start.
+    pub(crate) starts: RefCell<Vec<(String, Option<Vec<String>>)>>,
 }
 
 struct Way(MainBound<Weak<App>>);
@@ -86,7 +88,9 @@ impl ide_leitstand::WindowsHost for App {
 
 impl ide_leitstand::ViewsHost for App {
     fn session_fed(&self, _id: SessionId) {}
-    fn draft_started(&self, _root: &Path, _draft: &str, _outcome: Result<OrderId, Vec<String>>) {}
+    fn draft_started(&self, _root: &Path, draft: &str, outcome: Result<OrderId, Vec<String>>) {
+        self.starts.borrow_mut().push((draft.to_owned(), outcome.err()));
+    }
 }
 
 impl ide_leitstand::SleepHost for App {
@@ -125,8 +129,8 @@ impl Host for App {
         Rc::new(NoSessions)
     }
 
-    fn served_session(&self, _route: &Route, number: u64) -> (SessionId, Rc<dyn Sessions>) {
-        (SessionId::new(number), Rc::new(NoSessions))
+    fn served_session(&self, _route: &Route, there: SessionId) -> (SessionId, Rc<dyn Sessions>) {
+        (there, Rc::new(NoSessions))
     }
 }
 
@@ -161,6 +165,13 @@ impl ide_leitstand::LoginHost for Services {
     fn git(&self) -> Option<ide_git::Git> {
         None
     }
+
+    fn agent_account(
+        &self,
+        _: ide_session::accounts::Harness,
+    ) -> Result<Option<ide_session::accounts::Chosen>, Explained> {
+        Ok(None)
+    }
 }
 
 impl ide_leitstand::TrustHost for Services {
@@ -188,7 +199,7 @@ impl ide_leitstand::ForgeHost for Services {
     fn access(&self, _root: &Path) -> ForgeAccess {
         ForgeAccess::NoRemote
     }
-    fn default_branch(&self, _root: &Path) -> Option<String> {
+    fn default_branch(&self, _root: &Path) -> Option<ide_factory::ids::BranchName> {
         None
     }
 }

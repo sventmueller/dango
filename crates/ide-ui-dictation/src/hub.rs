@@ -12,6 +12,7 @@ mod keys;
 mod later;
 mod microphone;
 mod models;
+mod provider_keys;
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
 #[cfg(test)]
@@ -30,10 +31,8 @@ use lowspeak::models::ApiProvider;
 use lowspeak::transcription::error::TranscriptionError;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
-use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{
-    NSApplication, NSBeep, NSButton, NSMenuItem, NSStackView, NSStackViewGravity, NSTextField, NSTextView,
-};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2_app_kit::{NSApplication, NSBeep, NSMenuItem, NSStackView, NSStackViewGravity, NSTextField, NSTextView};
 use objc2_foundation::{NSBundle, NSObjectProtocol};
 use splat_i18n::{t, tf};
 
@@ -45,10 +44,15 @@ pub use fn_key::{FnState, ask_permission as ask_fn_permission, fn_state, setting
 pub use keys::{KeyError, PROVIDERS, Refused, Secrets};
 use later::{IN_USE, in_use, later};
 pub use models::{cancel_download, download, download_failed, downloading, installed};
+use provider_keys::keys_of;
+pub use provider_keys::{
+    enter_key, has_key, key_loading, lowspeak_has_key, remove_key, take_over_key, when_key_loaded,
+};
 
 use crate::DictationField;
-use ide_ui_common::constant;
-use ide_ui_common::util::{guarded, main_after, main_soon, ns};
+use ide_ui_common::back::{Back, Home};
+use ide_ui_common::util::{guarded, main_soon, ns};
+use ide_ui_common::{build, constant};
 
 /// How long a note under a field stays, such as why a dictation failed.
 const NOTE: Duration = Duration::from_secs(8);
@@ -96,13 +100,13 @@ struct Hub {
     shortcut: String,
 }
 
-thread_local! {
-    static TARGET: OnceCell<Retained<DictationTarget>> = const { OnceCell::new() };
-}
-
 /// The dictations and what fn does.
 #[derive(Default)]
 pub struct State {
+    /// What the buttons and the menu item of dictation send their actions to.
+    target: OnceCell<Retained<DictationTarget>>,
+    /// The way back from other threads; kept here so that the last one never drops there.
+    home: Home<State>,
     hub: RefCell<Option<Hub>>,
     /// What lowspeak reported and the hub has yet to take, in its order.
     events: RefCell<VecDeque<Event>>,
@@ -115,7 +119,6 @@ pub struct State {
 
 /// The app dictation runs in, as far as it needs it.
 pub trait Host {
-    fn state(&self) -> Rc<State>;
     /// The choices as the app's settings hold them now; lowspeak's threads ask at the start of each dictation.
     fn choices(&self) -> Choices;
     /// Whether fn dictates, as the settings say.
@@ -150,8 +153,10 @@ fn in_selftest() -> bool {
     cfg!(feature = "selftest") && HOST.get().is_some_and(|host| host.selftest())
 }
 
-fn state() -> Rc<State> {
-    host().state()
+/// The way back to `state` for work that leaves the main thread; none on another one, where no state is.
+fn back(state: &Rc<State>) -> Option<Back<State>> {
+    let mtm = ide_core::main_thread::marker()?;
+    Some(state.home.back(state, mtm))
 }
 
 /// `f` with the hub of `state`, made on first use; `None` while the hub is in use further up, which a modal session
@@ -176,10 +181,19 @@ impl Hub {
         }
     }
 
-    fn engine(&mut self) -> &Dictation {
-        let keys = Arc::clone(&self.keys);
-        self.dictation
-            .get_or_insert_with(|| engine::dictation(keys, |event| main_soon(move || on_event(event))))
+    /// Lowspeak's side, made on first use, whose events go to `state`.
+    fn engine(&mut self, state: &Rc<State>) -> Option<&Dictation> {
+        if self.dictation.is_none() {
+            let back = back(state)?;
+            let events = move |event| {
+                let back = back.clone();
+                main_soon(move || {
+                    back.with(|state| on_event(state, event));
+                });
+            };
+            self.dictation = Some(engine::dictation(Arc::clone(&self.keys), events));
+        }
+        self.dictation.as_ref()
     }
 
     fn text_of(&self, target: Target) -> Option<Retained<NSTextView>> {
@@ -230,6 +244,7 @@ define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "IDEDictationTarget"]
+    #[ivars = std::rc::Weak<State>]
     pub(crate) struct DictationTarget;
 
     unsafe impl NSObjectProtocol for DictationTarget {}
@@ -238,34 +253,36 @@ define_class!(
         #[unsafe(method(ideDictate:))]
         fn dictate(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let tag = sender.and_then(|s| s.downcast_ref::<NSButton>()).map(|b| b.tag());
-                if let Some(target) = tag.and_then(|tag| Target::try_from(tag).ok()) {
-                    press(&state(), target, Via::Button);
+                if let Ok(target) = Target::try_from(build::tag_of(sender))
+                    && let Some(state) = self.ivars().upgrade()
+                {
+                    press(&state, target, Via::Button);
                 }
             });
         }
 
         #[unsafe(method(ideToggleDictation:))]
         fn toggle(&self, _sender: Option<&AnyObject>) {
-            guarded((), || toggle_focused(self.mtm(), Via::Menu));
+            guarded((), || {
+                if let Some(state) = self.ivars().upgrade() {
+                    toggle_focused(&state, self.mtm(), Via::Menu);
+                }
+            });
         }
 
         #[unsafe(method(validateMenuItem:))]
         fn validate_menu_item(&self, item: &NSMenuItem) -> bool {
-            guarded(false, || validate(self.mtm(), item))
+            guarded(false, || self.ivars().upgrade().is_some_and(|state| validate(&state, self.mtm(), item)))
         }
     }
 );
 
 /// The object the buttons and the menu item of dictation send their actions to.
-fn target(mtm: MainThreadMarker) -> Retained<DictationTarget> {
-    TARGET.with(|cell| {
-        cell.get_or_init(|| {
-            let this = DictationTarget::alloc(mtm).set_ivars(());
-            // SAFETY: NSObject's initializer, called once on the newly allocated object.
-            unsafe { msg_send![super(this), init] }
-        })
-        .clone()
+fn target(state: &Rc<State>, mtm: MainThreadMarker) -> &DictationTarget {
+    state.target.get_or_init(|| {
+        let this = DictationTarget::alloc(mtm).set_ivars(Rc::downgrade(state));
+        // SAFETY: NSObject's initializer, called once on the newly allocated object.
+        unsafe { msg_send![super(this), init] }
     })
 }
 
@@ -280,11 +297,10 @@ pub fn prepare() {
 }
 
 /// After launch: the fn key, and releasing the local model when the app quits.
-pub fn launched() {
-    let state = state();
-    fn_key::launched(&state);
+pub fn launched(state: &Rc<State>) {
+    fn_key::launched(state);
     fn_key::observe(
-        &state,
+        state,
         constant!(objc2_app_kit::NSApplicationWillTerminateNotification),
         None,
         |state, _| will_terminate(state),
@@ -292,7 +308,7 @@ pub fn launched() {
 }
 
 /// whisper.cpp fails in its exit-time destructors while a model is loaded; what lowspeak's own app does on quit.
-fn will_terminate(state: &State) {
+fn will_terminate(state: &Rc<State>) {
     let released = with_hub(state, |hub| hub.dictation.as_ref().is_none_or(|d| d.shutdown(SHUTDOWN))).unwrap_or(true);
     lowspeak::util::filelog::flush_all();
     if !released {
@@ -302,8 +318,8 @@ fn will_terminate(state: &State) {
 }
 
 /// The microphone controls of a field, at `points`, to register with `register` once the field is built.
-pub fn mic(mtm: MainThreadMarker, points: f64) -> Mic {
-    Mic::new(mtm, points, &target(mtm), sel!(ideDictate:))
+pub fn mic(state: &Rc<State>, mtm: MainThreadMarker, points: f64) -> Mic {
+    Mic::new(mtm, points, target(state, mtm), sel!(ideDictate:))
 }
 
 /// The line that says what dictation does, beside the field.
@@ -312,9 +328,8 @@ pub fn line(mtm: MainThreadMarker) -> Retained<NSTextField> {
 }
 
 /// Makes `text` a field that dictation can go into, with its controls.
-pub fn register(field: Rc<dyn DictationField>, text: &NSTextView, mic: &Mic, line: &NSTextField) {
-    let state = state();
-    let target = with_hub(&state, |hub| {
+pub fn register(state: &Rc<State>, field: Rc<dyn DictationField>, text: &NSTextView, mic: &Mic, line: &NSTextField) {
+    let target = with_hub(state, |hub| {
         hub.prune();
         let target = hub.next;
         hub.next += 1;
@@ -337,38 +352,38 @@ pub fn register(field: Rc<dyn DictationField>, text: &NSTextView, mic: &Mic, lin
         target
     });
     if let Some(target) = target {
-        show(&state, target);
+        show(state, target);
     }
 }
 
 /// Puts the microphone and its line into the status bar `stack` of the editor `text`.
-pub fn editor_items(mtm: MainThreadMarker, field: Rc<dyn DictationField>, text: &NSTextView, stack: &NSStackView) {
-    let mic = mic(mtm, 12.0);
+pub fn editor_items(state: &Rc<State>, field: Rc<dyn DictationField>, text: &NSTextView, stack: &NSStackView) {
+    let mtm = stack.mtm();
+    let mic = mic(state, mtm, 12.0);
     let line = line(mtm);
     mic.follow_interface(&line, 12.0);
     stack.addView_inGravity(&line, NSStackViewGravity::Trailing);
     stack.addView_inGravity(&mic.view, NSStackViewGravity::Trailing);
-    register(field, text, &mic, &line);
+    register(state, field, text, &mic, &line);
 }
 
 /// The menu item that starts and ends a dictation in the field with the focus.
-pub fn menu_item(mtm: MainThreadMarker, key: &str) -> Retained<NSMenuItem> {
+pub fn menu_item(state: &Rc<State>, mtm: MainThreadMarker, key: &str) -> Retained<NSMenuItem> {
     let item = ide_ui_common::util::item(mtm, t("Diktat starten"), Some(sel!(ideToggleDictation:)), key);
-    ide_ui_common::util::set_target(&item, &target(mtm));
+    ide_ui_common::util::set_target(&item, target(state, mtm));
     item
 }
 
 /// The shortcut changed in the settings; the tooltips of fields registered from now on show it.
-pub fn shortcut_changed() {
-    let state = state();
-    if !in_use(&state, |_| shortcut_changed()) {
-        with_hub(&state, |hub| hub.shortcut.clear());
+pub fn shortcut_changed(state: &Rc<State>) {
+    if !in_use(state, shortcut_changed) {
+        with_hub(state, |hub| hub.shortcut.clear());
     }
 }
 
 /// The menu action and its shortcut: the field with the focus starts or ends; without one, a recording elsewhere ends.
-pub fn toggle(mtm: MainThreadMarker) {
-    toggle_focused(mtm, Via::Menu);
+pub fn toggle(state: &Rc<State>, mtm: MainThreadMarker) {
+    toggle_focused(state, mtm, Via::Menu);
 }
 
 /// What the menu action would do now.
@@ -380,19 +395,17 @@ pub struct MenuState {
     pub enabled: bool,
 }
 
-pub fn menu_state(mtm: MainThreadMarker) -> MenuState {
-    let state = state();
-    let recording = with_hub(&state, |hub| hub.desk.recording()).flatten().is_some();
+pub fn menu_state(state: &State, mtm: MainThreadMarker) -> MenuState {
+    let recording = with_hub(state, |hub| hub.desk.recording()).flatten().is_some();
     MenuState {
         recording,
-        enabled: recording || focused(&state, mtm).is_some(),
+        enabled: recording || focused(state, mtm).is_some(),
     }
 }
 
 /// Esc in `view`: ends its recording without text and drops its transcriptions; whether it had any.
-pub fn cancel_in(view: &NSTextView) -> bool {
-    let state = state();
-    let cancelled = with_hub(&state, |hub| {
+pub fn cancel_in(state: &Rc<State>, view: &NSTextView) -> bool {
+    let cancelled = with_hub(state, |hub| {
         let target = hub.target_of(view)?;
         if !hub.desk.cancel(target) {
             return None;
@@ -405,8 +418,8 @@ pub fn cancel_in(view: &NSTextView) -> bool {
     })
     .flatten();
     if let Some(target) = cancelled {
-        fn_key::ended(&state, target);
-        show(&state, target);
+        fn_key::ended(state, target);
+        show(state, target);
     }
     cancelled.is_some()
 }
@@ -425,21 +438,20 @@ fn focused(state: &State, mtm: MainThreadMarker) -> Option<Target> {
 }
 
 /// The menu item and the shortcut: the field with the focus starts or ends; without one, a recording elsewhere ends.
-fn toggle_focused(mtm: MainThreadMarker, via: Via) {
-    let state = state();
-    let recording = with_hub(&state, |hub| hub.desk.recording()).flatten();
-    match (focused(&state, mtm), recording) {
-        (Some(field), _) => press(&state, field, via),
-        (None, Some(running)) => press(&state, running, via),
+fn toggle_focused(state: &Rc<State>, mtm: MainThreadMarker, via: Via) {
+    let recording = with_hub(state, |hub| hub.desk.recording()).flatten();
+    match (focused(state, mtm), recording) {
+        (Some(field), _) => press(state, field, via),
+        (None, Some(running)) => press(state, running, via),
         (None, None) => NSBeep(),
     }
 }
 
-fn validate(mtm: MainThreadMarker, item: &NSMenuItem) -> bool {
+fn validate(state: &State, mtm: MainThreadMarker, item: &NSMenuItem) -> bool {
     if item.action() != Some(sel!(ideToggleDictation:)) {
         return true;
     }
-    let MenuState { recording, enabled } = menu_state(mtm);
+    let MenuState { recording, enabled } = menu_state(state, mtm);
     item.setTitle(&ns(if recording {
         t("Diktat beenden")
     } else {
@@ -449,7 +461,7 @@ fn validate(mtm: MainThreadMarker, item: &NSMenuItem) -> bool {
 }
 
 /// A start or a stop for the field `target`.
-fn press(state: &State, target: Target, via: Via) {
+fn press(state: &Rc<State>, target: Target, via: Via) {
     if in_use(state, move |state| press(state, target, via)) {
         return;
     }
@@ -462,7 +474,7 @@ fn press(state: &State, target: Target, via: Via) {
 }
 
 /// fn pressed with the focus in `target`: a recording of its own there is kept rather than ended.
-fn begin_with_fn(state: &State, target: Target) -> bool {
+fn begin_with_fn(state: &Rc<State>, target: Target) -> bool {
     let running = with_hub(state, |hub| hub.desk.recording() == Some(target)).unwrap_or(false);
     if !running {
         begin(state, target, Via::Fn);
@@ -471,14 +483,14 @@ fn begin_with_fn(state: &State, target: Target) -> bool {
 }
 
 /// fn released: ends the recording of `target` if it still runs.
-fn end_with_fn(state: &State, target: Target) {
+fn end_with_fn(state: &Rc<State>, target: Target) {
     if with_hub(state, |hub| hub.desk.recording() == Some(target)).unwrap_or(false) {
         press(state, target, Via::Fn);
     }
 }
 
 /// Starts a dictation into `target`, after asking for a missing key once.
-fn begin(state: &State, target: Target, via: Via) {
+fn begin(state: &Rc<State>, target: Target, via: Via) {
     let Some(view) = with_hub(state, |hub| hub.text_of(target)).flatten() else {
         return;
     };
@@ -487,10 +499,11 @@ fn begin(state: &State, target: Target, via: Via) {
         return;
     };
     if microphone::undecided() {
+        let Some(back) = back(state) else { return };
         microphone::ask(move |granted| {
             // fn came up while macOS asked, so the recording it asked for is over.
             if granted && via != Via::Fn {
-                begin(&self::state(), target, via);
+                back.with(|state| begin(state, target, via));
             }
         });
         return;
@@ -498,15 +511,14 @@ fn begin(state: &State, target: Target, via: Via) {
     let question = with_hub(state, |hub| {
         // A key the keychain has not given yet is no missing key; the dictation reads it off the main thread.
         let missing = hub
-            .engine()
-            .missing_key()
+            .engine(state)
+            .and_then(Dictation::missing_key)
             .filter(|provider| !hub.keys.pending(*provider));
         keys::question(missing, &mut hub.asked, engine::lowspeak_has_key)
     })
     .flatten();
     if let Some(question) = question {
-        let keys = with_hub(state, |hub| Arc::clone(&hub.keys));
-        if let Some(keys) = keys {
+        if let Some(keys) = keys_of(state) {
             ask::ask(question, &keys);
         }
         if via == Via::Fn {
@@ -522,7 +534,7 @@ fn begin(state: &State, target: Target, via: Via) {
 }
 
 /// Carries out the acts of the desk, and the acts they lead to.
-fn run(state: &State, acts: Vec<Act>) {
+fn run(state: &Rc<State>, acts: Vec<Act>) {
     if acts.is_empty() {
         return;
     }
@@ -533,7 +545,10 @@ fn run(state: &State, acts: Vec<Act>) {
     for act in acts {
         match act {
             Act::Start(target) => {
-                let taken = with_hub(state, |hub| hub.engine().start(target).is_ok()).unwrap_or(false);
+                let taken = with_hub(state, |hub| {
+                    hub.engine(state).is_some_and(|engine| engine.start(target).is_ok())
+                })
+                .unwrap_or(false);
                 let more = with_hub(state, |hub| {
                     if taken {
                         hub.retries.remove(&target);
@@ -543,10 +558,14 @@ fn run(state: &State, acts: Vec<Act>) {
                 run(state, more.unwrap_or_default());
             }
             Act::Stop(target) => {
-                with_hub(state, |hub| hub.engine().stop(target));
+                with_hub(state, |hub| {
+                    if let Some(engine) = hub.engine(state) {
+                        engine.stop(target);
+                    }
+                });
                 fn_key::ended(state, target);
             }
-            Act::Retry(target) => main_after(RETRY, move || retry(target)),
+            Act::Retry(target) => later(state, RETRY, move |state| retry(state, target)),
             Act::Insert(target, text) => deliver::insert(state, target, &text),
             Act::Send(target) => deliver::send(state, target),
             Act::Failed(target, failure) => note(state, target, describe(&failure), true),
@@ -574,12 +593,11 @@ fn run(state: &State, acts: Vec<Act>) {
 }
 
 /// Asks lowspeak again for a start the busy microphone refused, a limited number of times.
-fn retry(target: Target) {
-    let state = state();
-    if in_use(&state, move |_| retry(target)) {
+fn retry(state: &Rc<State>, target: Target) {
+    if in_use(state, move |state| retry(state, target)) {
         return;
     }
-    let again = with_hub(&state, |hub| {
+    let again = with_hub(state, |hub| {
         if !hub.desk.retry_due(target) {
             return false;
         }
@@ -594,19 +612,18 @@ fn retry(target: Target) {
     })
     .unwrap_or(false);
     if again {
-        run(&state, vec![Act::Start(target)]);
+        run(state, vec![Act::Start(target)]);
     } else {
-        show(&state, target);
+        show(state, target);
     }
 }
 
-fn on_event(event: Event) {
-    let state = state();
+fn on_event(state: &Rc<State>, event: Event) {
     state.events.borrow_mut().push_back(event);
-    take_events(&state);
+    take_events(state);
 }
 
-fn take_events(state: &State) {
+fn take_events(state: &Rc<State>) {
     while !state.events.borrow().is_empty() {
         if in_use(state, take_events) {
             return;
@@ -619,7 +636,7 @@ fn take_events(state: &State) {
 }
 
 /// Brings the controls of `target` up to date, and keeps its button pulsing while it listens.
-fn show(state: &State, target: Target) {
+fn show(state: &Rc<State>, target: Target) {
     if in_use(state, move |state| show(state, target)) {
         return;
     }
@@ -639,19 +656,18 @@ fn show(state: &State, target: Target) {
     .flatten();
     let Some((pulse, changed)) = seen else { return };
     if pulse {
-        main_after(controls::PULSE, move || pulse_step(target, false));
+        later(state, controls::PULSE, move |state| pulse_step(state, target, false));
     }
     if let Some(field) = changed {
         field.changed();
     }
 }
 
-fn pulse_step(target: Target, bright: bool) {
-    let state = state();
-    if in_use(&state, move |_| pulse_step(target, bright)) {
+fn pulse_step(state: &Rc<State>, target: Target, bright: bool) {
+    if in_use(state, move |state| pulse_step(state, target, bright)) {
         return;
     }
-    let going = with_hub(&state, |hub| {
+    let going = with_hub(state, |hub| {
         let listening = hub.desk.phase(target) == Phase::Listening;
         let place = hub.places.get_mut(&target)?;
         place.pulsing = listening;
@@ -664,12 +680,12 @@ fn pulse_step(target: Target, bright: bool) {
     })
     .flatten();
     if going == Some(true) {
-        main_after(controls::PULSE, move || pulse_step(target, !bright));
+        later(state, controls::PULSE, move |state| pulse_step(state, target, !bright));
     }
 }
 
 /// Shows `text` under the field for a while.
-fn note(state: &State, target: Target, text: String, error: bool) {
+fn note(state: &Rc<State>, target: Target, text: String, error: bool) {
     let id = with_hub(state, |hub| {
         hub.notes += 1;
         let id = hub.notes;
@@ -683,7 +699,7 @@ fn note(state: &State, target: Target, text: String, error: bool) {
     later(state, NOTE, move |state| end_note(state, target, id));
 }
 
-fn end_note(state: &State, target: Target, id: u64) {
+fn end_note(state: &Rc<State>, target: Target, id: u64) {
     if in_use(state, move |state| end_note(state, target, id)) {
         return;
     }
@@ -724,64 +740,6 @@ fn describe(failure: &Failure) -> String {
         ),
         other => other.describe(texts()),
     }
-}
-
-/// The app's dictation keys; `None` while the hub is in use further up.
-fn keys() -> Option<Arc<keys::Keys>> {
-    with_hub(&state(), |hub| Arc::clone(&hub.keys))
-}
-
-/// Whether the app keeps a key for `provider`, for the settings.
-pub fn has_key(provider: ApiProvider) -> bool {
-    keys().is_some_and(|keys| keys.has(provider))
-}
-
-/// Whether the keychain has not answered for the key of `provider` yet; asks it, without waiting.
-pub fn key_loading(provider: ApiProvider) -> bool {
-    keys().is_some_and(|keys| keys.pending(provider))
-}
-
-/// Calls `then` on the main thread once the keychain answered for the key of `provider`, also when asked several times
-/// meanwhile.
-pub fn when_key_loaded(provider: ApiProvider, then: impl FnOnce() + 'static) {
-    let state = state();
-    let Some(keys) = with_hub(&state, |hub| Arc::clone(&hub.keys)) else {
-        return;
-    };
-    if state.awaited.borrow_mut().insert(provider, Box::new(then)).is_none() {
-        keys.when_known(provider, move || main_soon(move || key_loaded(provider)));
-    }
-}
-
-fn key_loaded(provider: ApiProvider) {
-    let then = state().awaited.borrow_mut().remove(&provider);
-    if let Some(then) = then {
-        then();
-    }
-}
-
-/// Asks for a key for `provider` and keeps it.
-pub fn enter_key(provider: ApiProvider) {
-    if let Some(keys) = keys() {
-        ask::enter(provider, &keys, None);
-    }
-}
-
-/// Whether Lowspeak keeps a key for `provider`, found without reading it.
-pub fn lowspeak_has_key(provider: ApiProvider) -> bool {
-    engine::lowspeak_has_key(provider)
-}
-
-/// Offers to take Lowspeak's key for `provider` over, or to enter one instead.
-pub fn take_over_key(provider: ApiProvider) {
-    if let Some(keys) = keys() {
-        ask::ask(keys::Question::TakeOver(provider), &keys);
-    }
-}
-
-/// Deletes the app's key for `provider` from the keychain.
-pub fn remove_key(provider: ApiProvider) -> Result<(), KeyError> {
-    keys().map_or(Err(KeyError::Busy), |keys| keys.remove(provider))
 }
 
 /// Lowspeak's choices as its menu left them, for the settings to offer taking them over.

@@ -141,11 +141,11 @@ pub(crate) struct Header {
     /// Holds the head at its height, which follows the text size.
     height: Retained<NSLayoutConstraint>,
     title: Retained<NSTextField>,
-    /// Whom the session works for, when it is a work order's (E184).
+    /// Whom the session works for, when it is a work order's.
     badge: Retained<NSTextField>,
-    /// How the session is reached where a server runs it, while that is not as it should be (E425, E434).
+    /// How the session is reached where a server runs it, while that is not as it should be.
     link: Retained<NSTextField>,
-    /// Reads the session again after its server and the app did not understand each other (E471).
+    /// Reads the session again after its server and the app did not understand each other.
     again: Retained<NSButton>,
     bookmark: Retained<NSButton>,
     focus: Retained<NSButton>,

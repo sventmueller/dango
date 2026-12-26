@@ -70,7 +70,7 @@ impl ExcerptScroll {
     }
 }
 
-/// Has `then` run each time the excerpt `view` is saved, as an order's review starts a new state (E368).
+/// Has `then` run each time the excerpt `view` is saved, as an order's review starts a new state.
 pub fn on_excerpt_saved(view: &NSView, then: Box<dyn Fn()>) {
     if let Some(scroll) = view.downcast_ref::<ExcerptScroll>() {
         scroll.ivars().saved.replace(Some(Rc::from(then)));

@@ -15,14 +15,12 @@ pub fn around<T>(hidden: &[T], front: impl Fn(&T) -> bool) -> Option<(&T, &[T], 
 pub enum Join {
     /// The window at `window` goes right before the group's window at `member`.
     Before {
-        /// The window that joins.
         window: usize,
         /// The group's window it goes before.
         member: usize,
     },
     /// The window at `window` goes right after the one at `previous`.
     After {
-        /// The window that joins.
         window: usize,
         /// The window it goes after.
         previous: usize,

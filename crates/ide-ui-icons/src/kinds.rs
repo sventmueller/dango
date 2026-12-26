@@ -4,7 +4,6 @@
 /// What an icon draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Shape {
-    /// An SF Symbol by its name.
     Symbol(&'static str),
     /// A logo from `assets/simple-icons` by its file name without `.svg`.
     Logo(&'static str),

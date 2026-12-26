@@ -56,7 +56,6 @@ impl Workspace {
         self
     }
 
-    /// The same, with the language servers' diagnostics.
     pub fn with_diagnostics(mut self, diagnostics: Arc<dyn Diagnostics>) -> Workspace {
         self.diagnostics = Some(diagnostics);
         self
@@ -68,21 +67,20 @@ impl Workspace {
         self
     }
 
-    /// The same, with the language servers the language tools ask.
     pub fn with_language(mut self, tools: Arc<dyn LanguageTools>) -> Workspace {
         self.language = Some(Language::new(tools));
         self
     }
 
     /// The same, with the project's rules files read from `folder` instead of the project, such as a work order's
-    /// configuration frozen from the user's working copy (E172).
+    /// configuration frozen from the user's working copy.
     pub fn rules_from(mut self, folder: &Path) -> Workspace {
         self.rules_from = Some(folder.to_path_buf());
         self
     }
 
     /// The same, for a project whose state a checkpoint keeps before each turn, as a work order's worktree: git that
-    /// discards only its own work runs without asking (E173, C47).
+    /// discards only its own work runs without asking.
     pub fn checkpointed(mut self) -> Workspace {
         self.checkpointed = true;
         self
@@ -141,13 +139,13 @@ impl Workspace {
         self.variable("HOME").map_or_else(ide_core::paths::home, PathBuf::from)
     }
 
-    /// The project and home folder, which no command may delete (E358).
+    /// The project and home folder, which no command may delete.
     pub(crate) fn places(&self) -> crate::policy::Places {
         crate::policy::Places::new(&self.root, &self.home())
     }
 
-    /// Why the agent's tools may not touch `path`, a resolved path, in the way `write` says (E357): a git folder of
-    /// the project or an allowed folder is never written, credentials and keys in the home folder are never read.
+    /// Why the agent's tools may not touch `path`, a resolved path, in the way `write` says: a git folder of the
+    /// project or an allowed folder is never written, credentials and keys in the home folder are never read.
     pub(crate) fn guarded(&self, path: &Path, write: bool) -> Option<crate::policy::Refusal> {
         use crate::policy::Refusal;
         if write {
@@ -164,7 +162,7 @@ impl Workspace {
         secret(path, &self.secrets()).then(|| Refusal::Secret(self.display(path)))
     }
 
-    /// The credential files and key folders in the home folder, which the agent's tools never read (E357).
+    /// The credential files and key folders in the home folder, which the agent's tools never read.
     pub(crate) fn secrets(&self) -> Vec<PathBuf> {
         let mut secrets = ide_process::sandbox::secret_paths(&self.home());
         secrets.extend(secrets.clone().iter().map(|path| real(path)));
@@ -212,7 +210,7 @@ impl Workspace {
 
     /// The sandbox of a command: writes only in the project, the allowed folders and the terminal devices, no
     /// network beyond local sockets; reading stays open, but for credentials. Under Linux it runs in the `bwrap` the
-    /// environment's `PATH` finds. A `grant` widens it by its folders and the network (E359).
+    /// environment's `PATH` finds. A `grant` widens it by its folders and the network.
     pub(crate) fn sandbox_profile(&self, grant: Option<&crate::policy::Grant>) -> ide_process::sandbox::Profile {
         let mut folders: Vec<PathBuf> = std::iter::once(&self.root).chain(&self.allowed).cloned().collect();
         folders.extend(grant.iter().flat_map(|grant| grant.paths.iter().cloned()));

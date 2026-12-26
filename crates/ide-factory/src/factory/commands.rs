@@ -4,10 +4,10 @@ use super::ledger::Ledger;
 use super::{Cx, Factory, Refused};
 use crate::checks;
 use crate::criteria::{changed_criteria, criteria_from_lines};
-use crate::effect::{Answer, Effect};
+use crate::effect::{Answer, AppEffect, CheckEffect, SessionEffect};
 use crate::event::{Event, OrderOptions, Phase};
 use crate::evidence::Invalidation;
-use crate::ids::{HunkId, OrderId};
+use crate::ids::{ConfirmationHash, Fingerprint, FrozenDir, HunkId, OrderId};
 use crate::input::InputKind;
 use crate::options::{OptionChange, check_change, check_new_order};
 use crate::order::Order;
@@ -59,11 +59,15 @@ impl Factory {
             InputKind::Session(id, key, event) => self.session_event(cx, &id, &key, event),
             InputKind::SessionStarted {
                 order,
-                role,
+                start,
                 session,
                 resume,
-            } => self.session_started(cx, &order, role, session, resume),
-            InputKind::SessionFailed { order, role, readiness } => self.session_failed(cx, &order, role, readiness),
+            } => self.session_started(cx, &order, start, session, resume),
+            InputKind::SessionFailed {
+                order,
+                start,
+                readiness,
+            } => self.session_failed(cx, &order, start, readiness),
             InputKind::Done { order, op, result } => self.done(cx, &order, op, result),
             InputKind::Verified { order, op, reached } => self.verified(cx, &order, op, reached),
             InputKind::Frozen(id, result) => self.frozen(cx, &id, result),
@@ -187,7 +191,7 @@ impl Factory {
         self.advance(cx, id);
     }
 
-    fn accept(&mut self, cx: &mut Cx, id: &OrderId, fingerprint: String, rejected: Vec<HunkId>) {
+    fn accept(&mut self, cx: &mut Cx, id: &OrderId, fingerprint: Fingerprint, rejected: Vec<HunkId>) {
         if !self.ledger.acceptable(cx, id, &fingerprint) {
             return;
         }
@@ -199,7 +203,7 @@ impl Factory {
     }
 
     /// After G2: on to the take-over, or with hunks rejected first to their reversal and a review of what is left,
-    /// which closes the acceptance for exactly that state (C55).
+    /// which closes the acceptance for exactly that state.
     pub(super) fn accepted_on(&mut self, cx: &mut Cx, id: &OrderId, partial: bool) {
         self.ledger.run(cx, id);
         if partial {
@@ -211,7 +215,7 @@ impl Factory {
     }
 
     /// G2 with the branch kept: the worktree goes, the branch stays, and the order is done without a take-over.
-    fn keep_branch(&mut self, cx: &mut Cx, id: &OrderId, fingerprint: String, rejected: Vec<HunkId>) {
+    fn keep_branch(&mut self, cx: &mut Cx, id: &OrderId, fingerprint: Fingerprint, rejected: Vec<HunkId>) {
         if !self.ledger.acceptable(cx, id, &fingerprint) {
             return;
         }
@@ -271,8 +275,7 @@ impl Factory {
         self.rework_criteria(cx, id, comment);
     }
 
-    /// After the criteria changed, an order that has built goes back to the builder with `comment`, its evidence void
-    /// (E184).
+    /// After the criteria changed, an order that has built goes back to the builder with `comment`, its evidence void.
     pub(super) fn rework_criteria(&mut self, cx: &mut Cx, id: &OrderId, comment: String) {
         if self.ledger.orders.get(id).is_none_or(|o| o.reached() < Station::Build) {
             return;
@@ -345,7 +348,7 @@ impl Factory {
     }
 
     /// Hands the station back: mode and sandbox are restored by a new start that resumes the session, the evidence
-    /// is void, and the station ends through its gate (E184).
+    /// is void, and the station ends through its gate.
     fn back_to_leitstand(&mut self, cx: &mut Cx, id: &OrderId) {
         if !self
             .ledger
@@ -381,7 +384,12 @@ impl Factory {
         {
             self.ledger.enter(cx, id, Station::Build);
         }
-        cx.effect(Effect::SnapshotRefs { order: id.clone() });
+        // An order taken by hand before its worktree was ready has no work to look at yet.
+        if self.ledger.orders.get(id).is_some_and(|o| o.ground().is_err()) {
+            self.ledger.set_phase(cx, id, Phase::Idle);
+            return self.advance(cx, id);
+        }
+        cx.effect(CheckEffect::SnapshotRefs { order: id.clone() });
         self.ledger.after_turn(cx, id);
     }
 
@@ -521,7 +529,7 @@ impl Factory {
             .and_then(|t| self.ledger.orders.get(id).and_then(|o| o.crew().session(t.role())))
             .map(|s| s.session().clone());
         if let Some(session) = session {
-            cx.effect(Effect::AnswerRequest {
+            cx.effect(SessionEffect::AnswerRequest {
                 order: id.clone(),
                 session,
                 request: request.clone(),
@@ -549,16 +557,16 @@ impl Factory {
         }
     }
 
-    fn confirm_gates(&mut self, cx: &mut Cx, hash: String) {
+    fn confirm_gates(&mut self, cx: &mut Cx, hash: ConfirmationHash) {
         if !self.regime.confirm_gates(&hash) {
             cx.refuse(None, Refused::StaleConfirmation);
             return;
         }
-        cx.effect(Effect::Confirm { hash });
+        cx.effect(AppEffect::Confirm { hash });
         self.retry_waiting(cx, |r| matches!(r, WaitReason::GateCommandsChanged));
     }
 
-    fn frozen(&mut self, cx: &mut Cx, id: &OrderId, result: Result<String, checks::Cause>) {
+    fn frozen(&mut self, cx: &mut Cx, id: &OrderId, result: Result<FrozenDir, checks::Cause>) {
         if self.ledger.orders.get(id).map(Order::phase) != Some(Phase::Freezing) {
             return;
         }
@@ -572,8 +580,8 @@ impl Factory {
         }
     }
 
-    /// The ref watch after a turn (E173): the order's own branch moved anywhere but to the commit the factory made lets
-    /// the order wait; other branches, tags and the like move with the user's and other orders' work.
+    /// The ref watch after a turn: the order's own branch moved anywhere but to the commit the factory made lets the
+    /// order wait; other branches, tags and the like move with the user's and other orders' work.
     fn refs(&mut self, cx: &mut Cx, id: &OrderId, changes: Result<Vec<crate::input::RefChange>, checks::Cause>) {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
@@ -585,7 +593,7 @@ impl Factory {
             Ok(changes) => changes,
             Err(why) => return self.ledger.not_run(cx, id, checks::REF_WATCH, why.fault()),
         };
-        let own = order.work().head().map(|(c, _)| c.to_string());
+        let own = order.work().head().map(|(commit, _)| commit.clone());
         let branch = format!("refs/heads/{}", id.branch());
         let unexplained: Vec<String> = changes
             .into_iter()
@@ -632,7 +640,7 @@ impl Ledger {
     }
 
     /// Whether G2 may be given now for the evidence of `fingerprint`; refuses it if not.
-    pub(super) fn acceptable(&self, cx: &mut Cx, id: &OrderId, fingerprint: &str) -> bool {
+    pub(super) fn acceptable(&self, cx: &mut Cx, id: &OrderId, fingerprint: &Fingerprint) -> bool {
         if !self.fitting(cx, id, |o| *o.condition() == Condition::Waiting(WaitReason::Acceptance)) {
             return false;
         }
@@ -641,8 +649,8 @@ impl Ledger {
             .review()
             .evidence()
             .filter(|e| e.invalid().is_none())
-            .map(|e| e.fingerprint().to_string());
-        if current.as_deref() != Some(fingerprint) {
+            .map(crate::evidence::Evidence::fingerprint);
+        if current != Some(fingerprint) {
             cx.refuse(Some(id), Refused::StaleEvidence);
             return false;
         }
@@ -654,7 +662,7 @@ impl Ledger {
     }
 
     /// Takes the finished order out of the factory once its cleanup ended and its log is on disk, so a failed write
-    /// can no longer bring it back (E167).
+    /// can no longer bring it back.
     pub(super) fn delete(&mut self, cx: &mut Cx, id: &OrderId) {
         if !self.known(cx, id) {
             return;
@@ -670,7 +678,7 @@ impl Ledger {
         }
         self.orders.remove(id);
         self.scratch.remove(id);
-        cx.effect(Effect::DeleteOrder { order: id.clone() });
+        cx.effect(AppEffect::DeleteOrder { order: id.clone() });
     }
 }
 
@@ -683,6 +691,6 @@ fn edited(ledger: &mut Ledger, cx: &mut Cx, id: &OrderId) {
     ledger.emit(cx, id, Event::Intervened { role: Role::Builder });
     ledger.run(cx, id);
     ledger.enter(cx, id, Station::Build);
-    cx.effect(Effect::SnapshotRefs { order: id.clone() });
+    cx.effect(CheckEffect::SnapshotRefs { order: id.clone() });
     ledger.after_turn(cx, id);
 }

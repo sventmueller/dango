@@ -28,9 +28,9 @@ pub(super) struct Head {
     pub(super) status: Status,
     /// The agent hears why the user refused a tool, so a permission takes a typed reason.
     pub(super) reasons: bool,
-    /// The entries of the waiting requests the agent can decline without stopping its turn (E284).
+    /// The entries of the waiting requests the agent can decline without stopping its turn.
     pub(super) declinable: Vec<u64>,
-    /// The iPhone's command that sent each message of the user that came from it, by the message's id (E409).
+    /// The iPhone's command that sent each message of the user that came from it, by the message's id.
     pub(super) commands: Vec<(String, String)>,
 }
 
@@ -158,7 +158,7 @@ pub(super) fn mode_choice(mode: ide_session::modes::Mode) -> ide_companion::Mode
 }
 
 /// Entry `id` of kind `kind` as a line, `None` for a thought the agent kept to itself and for a hook that runs or ran
-/// fine, which the Mac's timeline leaves out too (E200).
+/// fine, which the Mac's timeline leaves out too.
 pub(super) fn line(id: u64, kind: &EntryKind) -> Option<Line> {
     let (role, text, tool, streaming) = match kind {
         EntryKind::UserMessage(message) => (Role::User, user_text(message), None, false),
@@ -186,7 +186,7 @@ pub(super) fn line(id: u64, kind: &EntryKind) -> Option<Line> {
                 .join("\n");
             (Role::Todos, text, None, false)
         }
-        // Nobody can answer a question or plan the agent has not asked yet, so the iPhone waits for it (E282).
+        // Nobody can answer a question or plan the agent has not asked yet, so the iPhone waits for it.
         kind if kind.is_preview() => return None,
         EntryKind::PermissionRequest(_) | EntryKind::Question(_) | EntryKind::PlanApproval(_) => (
             Role::Request,

@@ -8,7 +8,7 @@ use ide_thread::{LimitStatus, Thread};
 use super::{View, service};
 use crate::session_links::Link;
 
-/// The session's usage, when it changed: dollars only where the user pays them, not on a subscription (E57).
+/// The session's usage, when it changed: dollars only where the user pays them, not on a subscription.
 pub(super) fn changed_usage(link: &mut Link, thread: &Thread) -> Option<UsageReport> {
     let usage = thread.usage();
     let tokens = usage.input_tokens + usage.output_tokens + usage.cache_read_tokens;
@@ -48,9 +48,9 @@ pub(super) fn changed_limits(link: &mut Link, view: &View<'_>) -> Vec<QuotaObser
             },
             window_seconds: window_seconds(&limit.window),
             resets_at: limit.resets_at.and_then(|at| {
-                at.duration_since(std::time::UNIX_EPOCH)
-                    .ok()
-                    .and_then(|d| u64::try_from(d.as_millis()).ok())
+                // A time before 1970 says nothing about when the window ends.
+                let since = at.duration_since(std::time::UNIX_EPOCH).ok()?;
+                u64::try_from(since.as_millis()).ok()
             }),
             observed_at: view.now.wall,
         })

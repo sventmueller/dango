@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, satırların testlerle çalıştırılan oranı: {}";
 "{} misst keine Abdeckung." = "{} kapsam ölçmez.";
 "{} schrieb keinen Abdeckungsbericht." = "{} kapsam raporu yazmadı.";
+"„{}“ ließ sich nicht lesen: {}" = "“{}” okunamadı: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "{} kapsam raporu okunamadı: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "Çıktıda test listesi yok.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} kapsam raporu yazmadı; bunun için gereken: {}.";
 "ACP-Register" = "ACP Kayıt Defteri";
 "Adapter installieren …" = "Bağdaştırıcıyı Yükle…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (Disk ↔ Düzenleyici)";
 "{} Dateien haben ungesicherte Änderungen." = "{} dosyada kaydedilmemiş değişiklik var.";
 "{} Dokumente wiederhergestellt" = "{} belge geri yüklendi";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "Bir kurtarma kopyası okunamadı";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "{} kurtarma kopyası okunamadı";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "Bunlardaki kaydedilmemiş değişiklikler açık belgelerde yok. Dosyalar korunur.";
 "Änderungen an „{}“ sichern?" = "“{}” dosyasındaki değişiklikler kaydedilsin mi?";
 "Überschreiben" = "Üzerine Yaz";
 "„{}“ lässt sich nicht öffnen." = "“{}” açılamıyor.";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "Aranıyor…";
 "Keine Treffer" = "Sonuç yok";
 "1 Treffer in 1 Datei" = "1 dosyada 1 sonuç";
+"1 Eintrag war nicht lesbar" = "1 öğe okunamadı";
+"{} Einträge waren nicht lesbar" = "{} öğe okunamadı";
 "{} Treffer in 1 Datei" = "1 dosyada {} sonuç";
 "{} Treffer in {} Dateien" = "{} sonuç, {} dosyada";
 "Mehr als {} Treffer — Suche eingrenzen" = "{} sonuçtan fazla — aramayı daraltın";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issue’lar";
 "Job neu starten" = "İşi Yeniden Çalıştır";
 "Job starten" = "İşi Başlat";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "Bu sürümün iş akışları okunamadı: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "Bu durumdaki hiçbir iş akışı elle başlatılamaz (workflow_dispatch).";
 "Keine offenen Issues." = "Açık issue yok.";
 "Keine offenen Merge Requests." = "Açık merge request yok.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "Denetçiyi Göster/Gizle";
 "Keine Debug-Sitzung" = "Hata ayıklama oturumu yok";
 "Keine Prozesse gefunden" = "İşlem bulunamadı";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "Çalışan işlemler okunamadı: {}";
 "Keine überwachten Ausdrücke" = "İzlenen ifade yok";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Kesme noktası eklemek için bir satır numarasına tıklayın.";
 "Logmeldung" = "Günlük İletisi";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "macOS’in izin vermesi bekleniyor…";
 "Beenden, während Agenten noch arbeiten?" = "Ajanlar hâlâ çalışırken çıkılsın mı?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "Çıkmak, ajanların turlarını ve arka plan işlemlerini durdurur.";
+"Trotzdem beenden?" = "Yine de çıkılsın mı?";
+"Trotzdem beenden" = "Yine de Çık";
+"Fenster trotzdem schließen?" = "Pencere yine de kapatılsın mı?";
+"Trotzdem schließen" = "Yine de Kapat";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "Kaydedilmemiş değişiklikler denetlenemedi. Kaydedilmemiş her şey kaybolur.";
 "Beenden" = "Çık";
 "Gespeicherte Regeln von Claude" = "Claude’un Kayıtlı Kuralları";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "Bir proje için “Her Zaman İzin Ver” ile Claude’a izin verdikleriniz. Yıkıcı Git komutları yine de her seferinde sorar.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "Projede henüz .dango/factory.toml yok; Kaydet onu oluşturur.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git, .dango/factory.toml dosyasını yok sayıyor; bu yüzden ekip dosyayı almaz.";
 "„{}“ ist in der Datei keine Tabelle." = "“{}” dosyada bir tablo değil.";
-"Bereit zur Abnahme" = "Kabule hazır";
 "Automatisch" = "Otomatik";
 "Das Budget ist kein Betrag in Dollar." = "Bütçe dolar cinsinden bir tutar değil.";
 "Agent hinzufügen" = "Ajan Ekle";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "Onayla";
 "Ersten Auftrag anlegen …" = "İlk İş Emrini Oluştur…";
 "Workflow-Datei: {}" = "İş akışı dosyası: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "İş akışı dosyası okunamıyor: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "İş emrinin, başlangıç alınabilecek bir commit içeren dalı yok.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "İş emrinin dondurulmuş ajan yapılandırması eksik.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "Adım, kendisine ait olmayan bir sonuç bildirdi.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "“{}” taslağa kopyalanamadı. Dosyayı silin veya sonra yeniden ekleyin.";
+"Arbeitskopie auf keinem Branch" = "Çalışma kopyası hiçbir dalda değil";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "{} iş emrinin günlüğü {}. satırdan itibaren okunamıyor.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "{} iş emrinin günlüğü okunamadı.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "salt okunur: daha yeni bir sürüm sürdürdü";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git zamanında yanıt vermedi.";
 "Im Terminal läuft inzwischen etwas anderes." = "Terminalde artık başka bir şey çalışıyor.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Hiçbir Mac istemcisi yerleşik ajanın ayarlarını göndermedi.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "Hiçbir Mac istemcisi ajan için seçilen hesabı göndermedi.";
 "Koppeln" = "Eşle";
 "Kopplungscode" = "Eşleme Kodu";
 "Netzwerk" = "Ağ";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "Henüz kayıt yok.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Ajan değişikliği henüz onaylamadı";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "Kuyruk dolu; ileti gönderilmedi";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "İleti gönderilmedi ve yeniden giriş alanında.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "Sunucuyla bağlantı kesildi; uygulama bağlantıyı yeniden kuruyor.";
 "Sitzung fehlt auf dem Server" = "Oturum sunucuda yok";
 "Der Server führt diese Sitzung nicht mehr." = "Sunucu artık bu oturumu çalıştırmıyor.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "Çakışmalar çözüldükten sonra commit edilecek bir şey kalmadı. İşlem sona erdi.";
 "Die Datei ist neu und leer." = "Dosya yeni ve boş.";
 "Die gelöschte Datei war leer." = "Silinen dosya boştu.";
+"Claude Code hat keinen Grund genannt." = "Claude Code bir neden belirtmedi.";
+"Nicht auf dem neuesten Stand: {}" = "Güncel değil: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "Dosya, düzenlemenizden sonra değişti. Kaydederseniz yerine sizin metniniz geçer.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "Eşlenmiş sunucular şu anda okunamıyor: {}";
+"„{}“ nicht vergessen" = "“{}” Unutulmadı";
+"Verbrauch nicht gelesen" = "Kullanım okunmadı";
+"Bild nicht angehängt" = "Görüntü Eklenmedi";
+"{} Bilder nicht angehängt" = "{} Görüntü Eklenmedi";
+"Eine Nachricht nimmt höchstens {} Bilder." = "Bir iletiye en fazla {} görüntü eklenebilir.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "iPhone görüntüyü okuyamadı veya kaydedemedi. Yeniden ekleyin.";
+"Arbeitsbereiche nicht lesbar" = "Çalışma Alanları Okunamıyor";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "Bir bilgisayar, bu uygulamanın okuyamadığı daha yeni bir sürüm kullanıyor. Bu iPhone’daki uygulamayı güncelleyin.";
+"Wartende Prompts nicht lesbar" = "Bekleyen Prompt’lar Okunamıyor";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Bu iPhone’da hâlâ gönderilmeyi bekleyen prompt’lar artık okunamadı. Sohbetlerinizi denetleyin ve gerekirse bunları yeniden gönderin.";
+"Kopplungen nicht lesbar" = "Eşlemeler Okunamıyor";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Kaydedilmiş eşlemeler hasarlıydı ve okunamadı. Burada eksik olan bir sunucunun yeniden eşlenmesi gerekir.";

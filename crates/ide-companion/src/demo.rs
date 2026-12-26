@@ -264,7 +264,7 @@ fn requests(session: &str) -> Vec<Request> {
 
 impl Demo {
     /// The demo's workspaces as the snapshots of the servers they are on, each of which makes workspaces, and a Linux
-    /// server that has none yet (E387).
+    /// server that has none yet.
     pub fn snapshots(&self) -> crate::Snapshots {
         let can: Vec<String> = crate::SERVER_CAN.map(str::to_owned).to_vec();
         let mut snapshots: Vec<crate::Snapshot> = Vec::new();
@@ -447,7 +447,7 @@ impl Source for Demo {
             .map(|(n, (kind, text, status))| session(workspace, n, *kind, *text, *status))
             .collect();
         if workspace == "site" {
-            // A tab its server keeps with nothing running behind it, as after a restart (E442).
+            // A tab its server keeps with nothing running behind it, as after a restart.
             let stopped = session(workspace, rows.len(), Kind::Agent, ("Contact form", ""), Status::Idle);
             sessions.push(Session {
                 id: "site-x1".into(),

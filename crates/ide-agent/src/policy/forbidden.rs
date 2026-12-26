@@ -27,7 +27,6 @@ pub enum Forbidden {
 }
 
 impl Forbidden {
-    /// What the model reads.
     pub(crate) fn for_model(&self) -> String {
         match self {
             Forbidden::Delete(path) => format!(
@@ -58,7 +57,6 @@ pub(crate) struct Places {
 }
 
 impl Places {
-    /// The places of a project at `project` for the user whose home folder is `home`.
     pub(crate) fn new(project: &Path, home: &Path) -> Places {
         let both = |path: &Path| {
             let mut paths = vec![lexical(path)];
@@ -113,7 +111,7 @@ pub(crate) fn forbidden(command: &str, places: &Places) -> Option<Forbidden> {
             dir = match args.first() {
                 None => places.home.first().cloned(),
                 Some(to) if to.starts_with('-') => None,
-                Some(to) => target(to, dir.as_deref(), places).ok(),
+                Some(to) => target(to, dir.as_deref(), places),
             };
         } else if let Some(found) = check(name, args, dir.as_deref(), places) {
             return Some(found);
@@ -136,7 +134,7 @@ fn redirected(redirects: &[Redirect], dir: Option<&Path>, places: &Places) -> Op
         let path = if Path::new(&text).starts_with("/dev") {
             lexical(Path::new(&text))
         } else if names_file {
-            target(&text, dir, places).ok()?
+            target(&text, dir, places)?
         } else {
             return None;
         };
@@ -162,8 +160,8 @@ fn check(name: &str, args: &[String], dir: Option<&Path>, places: &Places) -> Op
         "dd" => args.iter().find_map(|arg| {
             let to = arg.strip_prefix("of=")?;
             match target(to, dir, places) {
-                Err(()) => Some(Forbidden::Unresolved(name.to_string())),
-                Ok(path) => device(&path).then(|| Forbidden::Device(path.display().to_string())),
+                None => Some(Forbidden::Unresolved(name.to_string())),
+                Some(path) => device(&path).then(|| Forbidden::Device(path.display().to_string())),
             }
         }),
         "diskutil" => args
@@ -225,15 +223,15 @@ fn targets(
         };
         let Some(at) = operand.find(['*', '?', '[']) else {
             return match target(operand, dir, places) {
-                Err(()) => Some(Forbidden::Unresolved(name.to_string())),
-                Ok(path) => judge(&path),
+                None => Some(Forbidden::Unresolved(name.to_string())),
+                Some(path) => judge(&path),
             };
         };
         let split = operand[..at].rfind('/').map_or(0, |s| s + 1);
         let (base, pattern) = operand.split_at(split);
         let folder = match target(if base.is_empty() { "." } else { base }, dir, places) {
-            Err(()) => return Some(Forbidden::Unresolved(name.to_string())),
-            Ok(folder) => folder,
+            None => return Some(Forbidden::Unresolved(name.to_string())),
+            Some(folder) => folder,
         };
         // A pattern in the last part names everything in the folder before it.
         if !pattern.contains('/') {
@@ -328,9 +326,9 @@ fn is_option(arg: &str) -> bool {
 }
 
 /// Where the shell word `word` leads from folder `dir`, with `.` and `..` resolved and links resolved as far as the
-/// path exists; `Err` when the shell decides it only when the command runs.
-fn target(word: &str, dir: Option<&Path>, places: &Places) -> Result<PathBuf, ()> {
-    let home = places.home.first().ok_or(())?;
+/// path exists; `None` when the shell decides it only when the command runs.
+fn target(word: &str, dir: Option<&Path>, places: &Places) -> Option<PathBuf> {
+    let home = places.home.first()?;
     let word = ["$HOME", "${HOME}"]
         .iter()
         .find_map(|name| {
@@ -339,16 +337,16 @@ fn target(word: &str, dir: Option<&Path>, places: &Places) -> Result<PathBuf, ()
         })
         .map_or_else(|| word.to_string(), |rest| format!("~{rest}"));
     if word.is_empty() || word.contains(['$', '`', '{', '}']) {
-        return Err(());
+        return None;
     }
     let joined = match word.strip_prefix('~') {
         Some("") => home.clone(),
         Some(rest) if rest.starts_with('/') => home.join(rest.trim_start_matches('/')),
-        Some(_) => return Err(()),
+        Some(_) => return None,
         None if word.starts_with('/') => PathBuf::from(&word),
-        None => dir.ok_or(())?.join(&word),
+        None => dir?.join(&word),
     };
-    Ok(crate::real_path::real(&joined))
+    Some(crate::real_path::real(&joined))
 }
 
 /// Whether `path` is a device a write onto destroys data, not one of the streams, the files in memory or the names of

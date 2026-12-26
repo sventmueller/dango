@@ -1,12 +1,12 @@
 //! What the four agent sessions share (E204): the [`AgentSession`] trait the driver of the sessions calls without
-//! asking which path it drives, the [`Held`] state of every session, changed under one lock with its thread, the
-//! [`Core`] of the life of those with a process (it under the supervisor, the events and one end, also after a
-//! panic), the [`Event`] each session tells and the
-//! user's answers, the [`Reply`] to a request, the [`Asks`] that wait for the user, the [`Turn`] of the paths whose
-//! server confirms it apart, and the helpers each protocol needs alike: the bounded writer to an agent's input,
-//! reading its output by lines, `--version`, unified diffs and attachments as text; and the plain types both the Claude CLI and
-//! the own agent read: the Messages API's stream events, the language servers' diagnostics, the editor's unsaved
-//! documents and the contract of the own agent's language tools.
+//! asking which path it drives, the [`SessionExtras`] only some paths offer beside it, the [`Held`] state of every
+//! session, changed under one lock with its thread, the [`Core`] of the life of those with a process (it under the
+//! supervisor, the events and one end, also after a panic), the [`Event`] each session tells and the user's answers,
+//! the [`Reply`] to a request, the [`Asks`] that wait for the user, the [`Turn`] of the paths whose server confirms it
+//! apart, and the helpers each protocol needs alike: the bounded writer to an agent's input, reading its output by
+//! lines, `--version`, unified diffs and attachments as text; and the plain types both the Claude CLI and the own
+//! agent read: the Messages API's stream events, the language servers' diagnostics, the editor's unsaved documents and
+//! the contract of the own agent's language tools.
 //!
 //! One panic policy holds for every path: a panic of the one who hears an event is caught and reported through
 //! `ide_core::diag::report`, and costs that event, not the session. Locks are taken with
@@ -50,8 +50,9 @@ pub use event::{Event, Failure, FailureKind};
 pub use held::{Held, SessionState};
 pub use reply::{Answering, Callback, Reply, Unanswered};
 pub use session::{
-    AgentSession, Done, Joined, Joining, ModelSwitch, OptionAnswers, PlanAnswers, PromptSigns, QuestionAnswers,
-    Resyncing, SchemaPrompts, SessionSettings, TaskStops,
+    AgentSession, Done, DoneWith, Joined, Joining, ModelSwitch, OptionAnswers, Pairing, PlanAnswers, PromptSigns,
+    QuestionAnswers, RemoteControl, Resyncing, SchemaPrompts, SessionExtras, SessionSettings, SharedExtras, TaskStops,
+    UsageWindow,
 };
 pub use session_error::{Cause, PathFailure, SessionError};
 pub use turn::Turn;

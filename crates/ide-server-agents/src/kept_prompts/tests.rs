@@ -254,7 +254,6 @@ fn prompts_whose_conversations_never_run_again_do_not_fill_the_disk_without_end(
     assert!(kept.holds("c-0"), "and none is dropped");
 }
 
-/// The one file of a prompt in `dir`.
 fn file_in(dir: &Path) -> PathBuf {
     let files = ide_core::atomic_write::json_files(dir).unwrap();
     let [file] = files.as_slice() else {

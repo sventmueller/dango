@@ -12,7 +12,8 @@ use objc2_foundation::{NSPoint, NSRange};
 use super::helpers::text_of as text;
 use super::helpers::type_chars as type_str;
 use super::{check, finish, give_up, helpers};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
+use crate::selftest::helpers::{editor_in, editors};
 use crate::window::{self, WindowController};
 use ide_ui_editor::probe::folds as edit;
 
@@ -37,7 +38,7 @@ fn open(file: &str) -> Option<Retained<EditorTextView>> {
     let controller = project_window()?;
     let path = root().join(file);
     controller.tabs().open_file(&path);
-    editor::editor_for(&controller, &path)
+    editor_in(&controller, &path)
 }
 
 fn command(view: &EditorTextView, command: objc2::runtime::Sel) {
@@ -259,6 +260,6 @@ fn edit_after_typing() {
         open == Some(1) && edited == "// one!\n" && first == Some(("one!\n".into(), NOTE.into())),
         format!("group level after typing {open:?}; {edited:?} → {first:?}"),
     );
-    ide_ui_editor::probe::save_all();
+    ide_ui_editor::probe::save_all(&editors());
     finish(SCENARIO);
 }

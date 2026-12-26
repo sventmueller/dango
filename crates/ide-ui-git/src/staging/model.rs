@@ -6,7 +6,6 @@ use splat_i18n::{t, tf};
 
 use crate::model::{FileRow, Mark, Model, RowKey, Section};
 
-/// The files among `keys` that are in `section`.
 fn rows<'a>(model: &'a Model, keys: &'a [RowKey], section: Section) -> impl Iterator<Item = &'a FileRow> {
     keys.iter().filter_map(move |key| match key {
         RowKey::File(s, path) if *s == section => model.file(*s, path),

@@ -30,12 +30,10 @@ impl Section {
 /// A row of the panel.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Key {
-    /// A section's title row.
     Section(Section),
     /// The line a section shows while it has nothing.
     Empty(Section),
     Session(u64),
-    /// A thread of a session.
     Thread(u64, i64),
     /// A frame of a thread's call stack, by its place from the innermost.
     Frame(u64, i64, usize),
@@ -82,7 +80,6 @@ impl Model {
         }
     }
 
-    /// Whether the row of `key` can open.
     pub fn opens(&self, key: &Key) -> bool {
         match key {
             Key::Section(_) => true,

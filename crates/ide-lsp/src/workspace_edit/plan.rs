@@ -3,6 +3,8 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::ffi::OsString;
+use std::fs::Metadata;
+use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
 /// The most symbolic links one path may lead through, as the system's own limit.
@@ -102,7 +104,7 @@ impl Plan {
 
     /// `path` with every symlink resolved as the steps so far leave them; of a file that does not exist yet, the
     /// folder it would be in. `None` for a link that leads nowhere and for `..` in the part that does not exist,
-    /// which could not be checked.
+    /// which could not be checked, nor can a part the disk refuses to tell of.
     pub(super) fn resolve(&self, path: &Path) -> Option<PathBuf> {
         if self.places.is_empty() {
             return resolve_on_disk(path);
@@ -126,7 +128,7 @@ impl Plan {
             };
             let next = found.join(&name);
             let on_disk = match self.place(&next) {
-                Place::From(origin) => origin.symlink_metadata().ok().map(|meta| (origin, meta)),
+                Place::From(origin) => found_at(&origin)?.map(|meta| (origin, meta)),
                 Place::Made => None,
                 Place::Gone if linked => return None,
                 Place::Gone => None,
@@ -184,6 +186,15 @@ pub(super) fn rebased(path: &Path, from: &Path, to: &Path) -> PathBuf {
     }
 }
 
+/// What is at `path` itself, if anything; `None` when the disk does not say.
+fn found_at(path: &Path) -> Option<Option<Metadata>> {
+    match path.symlink_metadata() {
+        Ok(meta) => Some(Some(meta)),
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Some(None),
+        Err(_) => None,
+    }
+}
+
 fn resolve_on_disk(path: &Path) -> Option<PathBuf> {
     let mut existing = path;
     let mut rest = vec![];
@@ -191,7 +202,7 @@ fn resolve_on_disk(path: &Path) -> Option<PathBuf> {
         if let Ok(found) = existing.canonicalize() {
             return Some(rest.iter().rev().fold(found, |path, part| path.join(part)));
         }
-        if existing.symlink_metadata().is_ok() {
+        if found_at(existing)?.is_some() {
             return None;
         }
         rest.push(existing.file_name()?.to_owned());
@@ -263,5 +274,26 @@ mod tests {
         assert_eq!(plan.resolve(&at("a/x")), Some(at("a/x")));
         plan.remove(&at("b/away"));
         assert_eq!(plan.resolve(&at("b/away/x")), Some(at("b/away/x")));
+    }
+
+    #[test]
+    fn a_path_through_a_folder_the_disk_does_not_tell_of_is_not_taken_for_a_new_one() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = scratch("plan-locked");
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join("locked")).unwrap();
+        let permit = |mode| {
+            std::fs::set_permissions(root.join("locked"), std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        let mut plan = Plan::default();
+        plan.make(&root.join("other"));
+        permit(0o000);
+        let (planned, bare) = (
+            plan.resolve(&root.join("locked/x")),
+            Plan::default().resolve(&root.join("locked/x")),
+        );
+        permit(0o755);
+        assert_eq!((planned, bare), (None, None));
     }
 }

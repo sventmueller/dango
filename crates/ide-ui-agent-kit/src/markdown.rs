@@ -2,6 +2,7 @@
 //! text view, which draws tables, code blocks and quotes as text blocks.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use objc2::rc::Retained;
@@ -23,6 +24,7 @@ use splat_preview::layout::{Atom, Link, NoImages, Para, ParaKind, ParaStyle, Run
 use splat_render::js;
 
 use super::attrs::{Attribute, add_attribute, attributed, attributed_mut};
+use super::figures::Figures;
 use super::style::{code_background, mono, token_color};
 use ide_ui_common::paint;
 use ide_ui_common::util::ns;
@@ -48,15 +50,16 @@ pub fn render(mtm: MainThreadMarker, markdown: &str, size: f64, tone: Tone) -> R
 }
 
 /// `markdown` as text at `size` points, `width` wide; its formulas and diagrams show as pictures once the shared
-/// renderer drew them, as code until then.
+/// renderer drew them, as code until then, and are among the `asked` ones.
 pub fn render_with_figures(
     mtm: MainThreadMarker,
+    asked: &Rc<Figures>,
     markdown: &str,
     size: f64,
     tone: Tone,
     width: f64,
 ) -> Retained<NSAttributedString> {
-    build(mtm, markdown, size, tone, Some(width))
+    build(mtm, markdown, size, tone, Some((asked, width)))
 }
 
 fn build(
@@ -64,18 +67,18 @@ fn build(
     markdown: &str,
     size: f64,
     tone: Tone,
-    figures: Option<f64>,
+    figures: Option<(&Rc<Figures>, f64)>,
 ) -> Retained<NSAttributedString> {
     let doc = splat_markdown::reader::parse(markdown);
     let dark = super::figures::is_dark(mtm);
     let (laid, macros) = match figures {
-        Some(_) => {
+        Some((asked, _)) => {
             let wanted = js::wanted(&doc, dark);
             let ready = js::Ready {
                 dark,
                 macros: wanted.macros.clone(),
             };
-            super::figures::want_among(&wanted.keys, wanted.keys.clone());
+            super::figures::want_among(asked, mtm, &wanted.keys, wanted.keys.clone());
             (layout(&doc, &ready, None), ready.macros)
         }
         None => (layout(&doc, &NoImages, None), Arc::from("")),
@@ -86,7 +89,7 @@ fn build(
         tone,
         dark,
         macros,
-        width: figures.unwrap_or(0.0),
+        width: figures.map_or(0.0, |(_, width)| width),
     };
     let paras: Vec<_> = laid
         .blocks

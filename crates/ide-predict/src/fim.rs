@@ -26,7 +26,6 @@ pub const LMSTUDIO_BASE: &str = "http://localhost:1234";
 const PREFIX_BYTES: usize = 8 * 1024;
 /// The most of the text after the caret a request carries.
 const SUFFIX_BYTES: usize = 2 * 1024;
-/// The most tokens a proposal may take.
 const MAX_TOKENS: u32 = 128;
 /// OpenAI's completions take at most four stop sequences, and servers that copy the API may refuse more; the rest
 /// are cut from the answer here.

@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "Claude Code hittades inte";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "Claude Code skickar till Anthropic: din beskrivning, hela konversationen i den här sessionen med sökvägarna i den och sin rensade fellogg. Utan ett Anthropic-konto sparar den i stället rapporten som en ZIP på den här Macen.";
 "Codex hat keine Ausgabestile mehr." = "Codex har inte längre några utdatastilar.";
-"Codex hat keine Verbindung zu OpenAI" = "Codex har ingen anslutning till OpenAI";
 "Codex installiert Plugins nur für alle deine Projekte." = "Codex installerar insticksprogram endast för alla dina projekt.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "Codex har behörighetsprofiler i stället för enskilda regler; profilen finns under /config.";
 "Codex kennt das Plugin „{}“ nicht." = "Codex känner inte till insticksprogrammet ”{}”.";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "Rapporten finns på den här Macen i {}; ingenting skickades.";
 "Der Bericht ließ sich nicht senden." = "Det gick inte att skicka rapporten.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "Appen är upptagen just nu. Försök igen om en stund.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ChatGPT-appen eller en annan Codex-klient använder redan Remote Control på den här Macen";
 "Die Frage wurde abgebrochen." = "Frågan avbröts.";
 "Die Sitzung läuft nicht." = "Sessionen körs inte.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "Det här svaret kom från Claude Code, inte från modellen.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "Anges inte av agenten";
 "{},{} Mio." = "{},{} mn";
 "{},{} Mrd." = "{},{} md";
+"„{}“ ließ sich nicht lesen: {}" = "”{}” kunde inte läsas: {}";

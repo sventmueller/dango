@@ -18,13 +18,13 @@ use splat_i18n::t;
 
 use super::helpers::text_of as text;
 use super::{check, finish, give_up, helpers};
+use crate::editor::EditorTextView;
 use crate::editor::predict::{self, model};
-use crate::editor::{self, EditorTextView};
+use crate::selftest::helpers::{editor_in, editors};
 
 const SCENARIO: &str = "edit-prediction";
 const PROJECT: &str = "predict-project";
 
-/// The Editor menu's item of edit prediction with `tag`.
 fn item(tag: isize) -> Option<Retained<NSMenuItem>> {
     let main = NSApplication::sharedApplication(MainThreadMarker::new()?).mainMenu()?;
     main.itemArray()
@@ -39,7 +39,7 @@ fn item(tag: isize) -> Option<Retained<NSMenuItem>> {
 
 /// Sends the item with `tag` to `view`, as choosing it in the menu does.
 fn choose(view: &EditorTextView, tag: isize) {
-    let Some(item) = item(tag) else { return };
+    let Some(item) = item(tag) else { return helpers::gone() };
     let app = NSApplication::sharedApplication(view.mtm());
     // SAFETY: The item's own action, sent to the editor with the item as the sender, as AppKit sends it.
     unsafe { app.sendAction_to_from(sel!(idePrediction:), Some(view), Some(&item)) };
@@ -68,7 +68,7 @@ fn propose(view: &EditorTextView, stub: &Arc<dyn Provider>) -> bool {
 /// Goes on from `view`, the scenario's editor of Rust, with the stub forced.
 pub(crate) fn run(view: Retained<EditorTextView>) {
     let stub: Arc<dyn Provider> = Arc::new(Stub::new(Vec::new(), Duration::from_secs(5)));
-    ide_ui_editor::probe::predict::force(Some(stub.clone()));
+    ide_ui_editor::probe::predict::force(&editors(), Some(stub.clone()));
     let end = view.document().text().len_utf16();
     view.setSelectedRange(objc2_foundation::NSRange::new(end, 0));
     ide_ui_editor::probe::type_text(&view, "\nlet more = ");
@@ -103,14 +103,10 @@ pub(crate) fn run(view: Retained<EditorTextView>) {
         format!("{word:?} → {:?}", text(&view)),
     );
     choose(&view, 4);
-    let off = ide_ui_editor::probe::predict::chosen()
-        .off_for
-        .contains(&"rust".to_string());
+    let off = editors().predictions().chosen().off_for.contains(&"rust".to_string());
     let status = ide_ui_editor::probe::predict::status_shown(&view);
     press_status(&view);
-    let on = !ide_ui_editor::probe::predict::chosen()
-        .off_for
-        .contains(&"rust".to_string());
+    let on = !editors().predictions().chosen().off_for.contains(&"rust".to_string());
     check(
         "the menu switches the language off, which the status bar says, and its button switches it on again",
         off && on && status.as_ref().is_some_and(|(title, _)| title.contains("Rust")),
@@ -122,7 +118,7 @@ pub(crate) fn run(view: Retained<EditorTextView>) {
 fn view_again() -> Option<Retained<EditorTextView>> {
     let root = helpers::root(PROJECT);
     let controller = crate::window::for_project(&root)?;
-    editor::editor_for(&controller, &root.join("src/main.rs"))
+    editor_in(&controller, &root.join("src/main.rs"))
 }
 
 /// Without a provider the button opens the settings; with one outside the Mac it asks for consent in a sheet.
@@ -130,8 +126,8 @@ fn settings_button(view: Option<Retained<EditorTextView>>) {
     let Some(view) = view else {
         return give_up(SCENARIO, "the editor is open");
     };
-    ide_ui_editor::probe::predict::force(None);
-    ide_ui_editor::probe::predict::settings_changed();
+    ide_ui_editor::probe::predict::force(&editors(), None);
+    ide_ui_editor::probe::predict::settings_changed(&editors());
     press_status(&view);
     let opened = ide_ui_settings::probe::window().is_some_and(|w| w.isVisible());
     if let Some(window) = ide_ui_settings::probe::window() {
@@ -147,7 +143,7 @@ fn settings_button(view: Option<Retained<EditorTextView>>) {
     let stored = settings
         .set(&model::PROVIDER, &model::Choice::Ollama)
         .and_then(|()| settings.set(&model::OLLAMA, &remote));
-    ide_ui_editor::probe::predict::settings_changed();
+    ide_ui_editor::probe::predict::settings_changed(&editors());
     press_status(&view);
     let window = view.window();
     let sheet = window.as_ref().and_then(|w| w.attachedSheet());
@@ -155,12 +151,12 @@ fn settings_button(view: Option<Retained<EditorTextView>>) {
         window.endSheet_returnCode(sheet, NSAlertFirstButtonReturn);
     }
     helpers::wait_until(
-        || ide_ui_editor::probe::predict::chosen().consented(),
+        || editors().predictions().chosen().consented(),
         move |consented| {
-            predict::provider::revoke_all();
+            predict::provider::revoke_all(&editors());
             let mut settings = ide_core::settings::Settings::load_user();
             let restored = settings.set(&model::PROVIDER, &model::Choice::Off);
-            ide_ui_editor::probe::predict::settings_changed();
+            ide_ui_editor::probe::predict::settings_changed(&editors());
             check(
                 "for a provider outside the Mac the button asks in a sheet, and Erlauben gives the consent",
                 stored.is_ok() && restored.is_ok() && sheet.is_some() && consented,
@@ -185,8 +181,8 @@ fn copilot_missing() {
 fn look_for_copilot() {
     let mut settings = ide_core::settings::Settings::load_user();
     let chosen = settings.set(&model::PROVIDER, &model::Choice::Copilot);
-    ide_ui_editor::probe::predict::settings_changed();
-    predict::provider::consent();
+    ide_ui_editor::probe::predict::settings_changed(&editors());
+    predict::provider::consent(&editors());
     let missing = t("Copilot fehlt – installieren?");
     helpers::wait_until(
         move || {
@@ -196,12 +192,12 @@ fn look_for_copilot() {
         },
         move |ok| {
             let root = helpers::root(PROJECT);
-            let state = predict::provider::copilot_state(&root);
-            predict::provider::wake(&root);
-            predict::provider::revoke_all();
+            let state = editors().predictions().copilot_state(&root);
+            predict::provider::wake(&editors(), &root);
+            predict::provider::revoke_all(&editors());
             let mut settings = ide_core::settings::Settings::load_user();
             let restored = settings.set(&model::PROVIDER, &model::Choice::Off);
-            ide_ui_editor::probe::predict::settings_changed();
+            ide_ui_editor::probe::predict::settings_changed(&editors());
             check(
                 "Copilot without its server says so in the status bar, which offers to install it",
                 chosen.is_ok() && restored.is_ok() && ok && state == predict::provider::CopilotState::Missing,
@@ -213,7 +209,7 @@ fn look_for_copilot() {
 }
 
 fn end() {
-    let saved = ide_ui_editor::probe::save_all();
+    let saved = ide_ui_editor::probe::save_all(&editors());
     check("every editor is saved before quitting", saved, "");
     finish(SCENARIO);
 }

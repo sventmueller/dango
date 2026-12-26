@@ -19,7 +19,7 @@ pub(crate) fn status_options() -> StatusOptions {
 
 /// How git may treat the repository at `root` of `workspace`: neutralised unless the user trusts it; a closed
 /// workspace counts as untrusted. In a remote workspace of an app that runs no git without trust, the user's yes to
-/// running programs on the server is that trust (E209).
+/// running programs on the server is that trust.
 pub(crate) fn policy_of(workspace: &Workspace, root: &Path) -> Policy {
     if !style().runs_untrusted && host().place(root).is_remote() {
         return Policy::Trusted;

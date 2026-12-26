@@ -73,7 +73,6 @@ pub enum Keep<N> {
     Terminal(N),
 }
 
-/// What a workspace keeps of its tabs.
 pub struct Kept<N> {
     /// The agent tabs with their places.
     pub agents: Vec<SavedAgent>,

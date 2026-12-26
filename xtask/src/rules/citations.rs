@@ -1,16 +1,20 @@
 //! The citations of the project's prose (E342): CLAUDE.md, `docs/*.md` but the glossary and `xtask/*.md` may only
 //! name files and symbols that exist. Checked are relative Markdown links and backticked paths under the workspace's
 //! own folders, with `path::symbol` also looking for the symbol in that Rust file; globs, placeholders in angle
-//! brackets and build output do not count. The failures of the day the rule came in are listed by document and
-//! citation in `STALE`; a new one fails, and so does a listed one that holds again.
+//! brackets and build output do not count, and a file git ignores may lie in the main checkout alone. The failures of
+//! the day the rule came in are listed by document and citation in `STALE`, so that only a new one fails; `cargo xtask
+//! rules --lower` drops those that hold again.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
 use syn::visit::Visit;
 
+use crate::git::Git;
+use crate::thread_locals::INVENTORY;
+
 /// The checked-in list of known stale citations, one `document citation` per line.
-pub(super) const STALE: &str = "xtask/stale-citations.txt";
+const STALE: &str = "xtask/stale-citations.txt";
 
 /// The folders a backticked path must start with to count as a citation.
 const PREFIXES: [&str; 6] = ["crates/", "src/", "xtask/", "docs/", "resources/", "tests/"];
@@ -18,7 +22,6 @@ const PREFIXES: [&str; 6] = ["crates/", "src/", "xtask/", "docs/", "resources/",
 /// The document the rule leaves out: its backticks are UI terms, not paths.
 const GLOSSARY: &str = "docs/glossary.md";
 
-/// What a document cites.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Cited {
     /// The target of a Markdown link, relative to the document.
@@ -39,34 +42,90 @@ impl Cited {
 type Failure = (String, String);
 
 pub(super) fn check(root: &Path) -> Result<String, Vec<String>> {
-    let docs = documents(root).map_err(|why| vec![why])?;
-    let mut failures = BTreeSet::new();
-    let mut reasons = Vec::new();
-    let mut checked = 0;
-    for doc in &docs {
-        let text = crate::files::read_to_string(root.join(doc)).map_err(|why| vec![why])?;
-        for cited in citations(&text) {
-            checked += 1;
-            if let Some(why) = broken(root, doc, &cited)
-                && failures.insert((doc.clone(), cited.text().to_string()))
-            {
-                reasons.push((doc.clone(), cited.text().to_string(), why));
-            }
-        }
-    }
-    let listed = std::fs::read_to_string(root.join(STALE))
-        .map(|text| stale(&text))
-        .unwrap_or_default();
-    let present: BTreeSet<String> = docs.iter().cloned().collect();
-    let problems = judge(&failures, &listed, &present, &reasons);
+    let (checked, failures) = failures(root).map_err(|why| vec![why])?;
+    let listed = crate::files::read_to_string(root.join(STALE)).map_err(|why| vec![why])?;
+    let problems = judge(&failures, &listed);
     if !problems.is_empty() {
         return Err(problems);
     }
     Ok(format!(
-        "{checked} citations in {} documents, {} known stale ones listed in {STALE}",
-        docs.len(),
+        "{checked} citations in the docs hold but the {} listed in {STALE}",
         failures.len()
     ))
+}
+
+/// Takes the citations that hold again, or whose document is gone, off `STALE` and returns how many there were.
+pub(super) fn drop_held(root: &Path) -> Result<usize, String> {
+    let (_, failures) = failures(root)?;
+    let listed = crate::files::read_to_string(root.join(STALE))?;
+    let docs = listed.lines().filter_map(entry).map(|(doc, _)| doc);
+    let unread = kept_in_main(root, docs.filter(|doc| !root.join(doc).exists()).collect())?;
+    let left = without_held(&failures, &unread, &listed);
+    let dropped = listed.lines().count() - left.lines().count();
+    if dropped > 0 {
+        crate::files::write(root.join(STALE), left)?;
+    }
+    Ok(dropped)
+}
+
+/// How many citations the documents below `root` hold, and those that fail with the reason.
+fn failures(root: &Path) -> Result<(usize, BTreeMap<Failure, String>), String> {
+    let mut failures = BTreeMap::new();
+    let mut absent = Vec::new();
+    let mut checked = 0;
+    for doc in documents(root)? {
+        let mut text = crate::files::read_to_string(root.join(&doc))?;
+        if doc == INVENTORY {
+            // Its rows are the inventory's own business, which may be behind the code.
+            text = text
+                .lines()
+                .filter(|line| !line.starts_with('|'))
+                .fold(String::new(), |all, line| all + line + "\n");
+        }
+        for cited in citations(&text) {
+            checked += 1;
+            if let Some(why) = broken(root, &doc, &cited) {
+                let failure = (doc.clone(), cited.text().to_string());
+                let path = target(&doc, &cited).map(|(path, _)| path);
+                if let Some(path) = path.filter(|path| !root.join(path).exists()) {
+                    absent.push((path.display().to_string(), failure.clone()));
+                }
+                failures.insert(failure, why);
+            }
+        }
+    }
+    let kept = kept_in_main(root, absent.iter().map(|(path, _)| path.clone()).collect())?;
+    for (_, failure) in absent.iter().filter(|(path, _)| kept.contains(path)) {
+        failures.remove(failure);
+    }
+    Ok((checked, failures))
+}
+
+/// Those of `paths`, relative to the checkout at `root`, that git ignores and the main checkout has, as a worktree gets
+/// no copy of them.
+fn kept_in_main(root: &Path, mut paths: BTreeSet<String>) -> Result<BTreeSet<String>, String> {
+    paths.retain(|path| !path.starts_with(".."));
+    if paths.is_empty() {
+        return Ok(paths);
+    }
+    let git = |args: &[&str], paths: &BTreeSet<String>| {
+        let output = Git::at(root).command(args).args(paths).output();
+        let output = output.map_err(|e| format!("git {}: {e}", args.join(" ")))?;
+        // `check-ignore` exits with 1 when git ignores none of the paths.
+        if !matches!(output.status.code(), Some(0 | 1)) {
+            let said = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("git {}: {}", args.join(" "), said.trim()));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    };
+    let shared = git(
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        &BTreeSet::new(),
+    )?;
+    let main = Path::new(shared.trim()).parent().unwrap_or(root);
+    let ignored = git(&["check-ignore", "--"], &paths)?;
+    let kept = ignored.lines().filter(|path| main.join(path).exists());
+    Ok(kept.map(str::to_string).collect())
 }
 
 /// The documents the rule reads, relative to the workspace; those missing in this checkout are left out.
@@ -88,32 +147,26 @@ fn documents(root: &Path) -> Result<Vec<String>, String> {
     Ok(docs)
 }
 
-/// The entries of the list `text`, skipping blank lines and `#` comments.
-fn stale(text: &str) -> BTreeSet<Failure> {
-    text.lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .filter_map(|line| line.split_once(' '))
-        .map(|(doc, cited)| (doc.to_string(), cited.trim().to_string()))
+/// The entry of `line` in the list; none for a blank line and a `#` comment.
+fn entry(line: &str) -> Option<Failure> {
+    let (doc, cited) = line.trim().split_once(' ')?;
+    (!doc.starts_with('#')).then(|| (doc.to_string(), cited.trim().to_string()))
+}
+
+/// The problems of the `failures` that the list `listed` does not name.
+fn judge(failures: &BTreeMap<Failure, String>, listed: &str) -> Vec<String> {
+    let listed: BTreeSet<Failure> = listed.lines().filter_map(entry).collect();
+    let new = failures.iter().filter(|(failure, _)| !listed.contains(*failure));
+    new.map(|((doc, cited), why)| format!("{doc}: `{cited}` {why}; correct the citation (E342)"))
         .collect()
 }
 
-/// The ratchet: failures not `listed` fail, and so do listed ones of a `present` document that no longer fail.
-fn judge(
-    failures: &BTreeSet<Failure>,
-    listed: &BTreeSet<Failure>,
-    present: &BTreeSet<String>,
-    reasons: &[(String, String, String)],
-) -> Vec<String> {
-    let new = reasons
-        .iter()
-        .filter(|(doc, cited, _)| !listed.contains(&(doc.clone(), cited.clone())))
-        .map(|(doc, cited, why)| format!("{doc}: `{cited}` {why}; correct the citation (E342)"));
-    let fixed = listed
-        .iter()
-        .filter(|entry| present.contains(&entry.0) && !failures.contains(*entry))
-        .map(|(doc, cited)| format!("{STALE}: `{doc} {cited}` holds now; remove the line, so it cannot break again"));
-    new.chain(fixed).collect()
+/// The list `listed` without the entries that are no `failures`, but with those of the documents `unread` here.
+fn without_held(failures: &BTreeMap<Failure, String>, unread: &BTreeSet<String>, listed: &str) -> String {
+    let left = listed
+        .lines()
+        .filter(|line| entry(line).is_none_or(|entry| unread.contains(&entry.0) || failures.contains_key(&entry)));
+    left.map(|line| format!("{line}\n")).collect()
 }
 
 /// The citations in the Markdown `text`, outside fenced code blocks.
@@ -174,7 +227,6 @@ fn closing(text: &str, ticks: usize) -> Option<usize> {
     None
 }
 
-/// Whether the content of a code span is a path the rule checks.
 fn is_path(span: &str) -> bool {
     PREFIXES.iter().any(|prefix| span.starts_with(prefix))
 }
@@ -200,12 +252,17 @@ fn links(prose: &str) -> Vec<String> {
     targets
 }
 
+/// The path and symbol `cited` in `doc` names, unless the rule leaves it out.
+fn target(doc: &str, cited: &Cited) -> Option<(PathBuf, Option<String>)> {
+    match cited {
+        Cited::Link(target) => Some((link_path(doc, target)?, None)),
+        Cited::Code(span) => code_path(span),
+    }
+}
+
 /// Why `cited` in `doc` does not hold, or `None` if it does or the rule leaves it out.
 fn broken(root: &Path, doc: &str, cited: &Cited) -> Option<String> {
-    let (path, symbol) = match cited {
-        Cited::Link(target) => (link_path(doc, target)?, None),
-        Cited::Code(span) => code_path(span)?,
-    };
+    let (path, symbol) = target(doc, cited)?;
     if path.starts_with("target") {
         return None;
     }
@@ -443,21 +500,44 @@ mod tests {
     }
 
     #[test]
-    fn the_list_lets_known_failures_pass_and_fails_new_and_fixed_ones() {
-        let entry = |doc: &str, cited: &str| (doc.to_string(), cited.to_string());
-        let listed = stale("# known\n\ndocs/a.md src/old.rs\ndocs/a.md src/fixed.rs\ndocs/gone.md src/x.rs\n");
-        assert_eq!(listed.len(), 3);
-        let failures: BTreeSet<Failure> = [entry("docs/a.md", "src/old.rs"), entry("docs/a.md", "src/new.rs")].into();
-        let reasons = vec![
-            ("docs/a.md".into(), "src/old.rs".into(), "names src/old.rs".into()),
-            ("docs/a.md".into(), "src/new.rs".into(), "names src/new.rs".into()),
-        ];
-        let present: BTreeSet<String> = ["docs/a.md".to_string()].into();
-        let problems = judge(&failures, &listed, &present, &reasons);
-        assert_eq!(problems.len(), 2, "{problems:?}");
-        assert!(problems[0].starts_with("docs/a.md: `src/new.rs` names src/new.rs"));
-        assert!(problems[1].contains("`docs/a.md src/fixed.rs` holds now; remove the line"));
-        assert!(judge(&failures, &failures, &present, &reasons).is_empty());
+    fn a_failure_passes_while_it_is_listed_and_leaves_the_list_once_it_holds() {
+        let listed = "# known\n\ndocs/a.md src/old.rs\ndocs/a.md src/fixed.rs\n";
+        let failure = |cited: &str| (("docs/a.md".to_string(), cited.to_string()), format!("names {cited}"));
+        let failures = BTreeMap::from([failure("src/old.rs"), failure("src/new.rs")]);
+        assert_eq!(
+            judge(&failures, listed),
+            ["docs/a.md: `src/new.rs` names src/new.rs; correct the citation (E342)"]
+        );
+        assert_eq!(
+            without_held(&failures, &BTreeSet::new(), listed),
+            "# known\n\ndocs/a.md src/old.rs\n"
+        );
+        let unread = BTreeSet::from(["docs/a.md".to_string()]);
+        assert_eq!(without_held(&failures, &unread, listed), listed);
+    }
+
+    #[test]
+    fn a_worktree_takes_an_ignored_file_of_the_main_checkout_for_there() {
+        let scratch = std::env::temp_dir().join(format!("xtask-citations-main-{}", std::process::id()));
+        let (main, worktree) = (scratch.join("main"), scratch.join("worktree"));
+        std::fs::create_dir_all(main.join("docs")).unwrap();
+        let git = |args: &[&str]| {
+            let identity = ["-c", "user.name=x", "-c", "user.email=x@example.com"];
+            let done = Git::at(&main).command(&identity).args(args).output().unwrap();
+            assert!(done.status.success(), "{args:?}: {done:?}");
+        };
+        std::fs::write(main.join(".gitignore"), "/docs/*\n!/docs/plan.md\n").unwrap();
+        std::fs::write(main.join("docs/plan.md"), "plan").unwrap();
+        std::fs::write(main.join("docs/own.md"), "own").unwrap();
+        git(&["init", "-q"]);
+        git(&["add", "."]);
+        git(&["commit", "-qm", "x"]);
+        git(&["worktree", "add", "-q", "../worktree"]);
+        std::fs::remove_file(worktree.join("docs/plan.md")).unwrap();
+        let paths = ["docs/own.md", "docs/plan.md", "docs/gone.md", "../x.md"].map(str::to_string);
+        let kept = kept_in_main(&worktree, paths.clone().into());
+        assert_eq!(kept.unwrap(), BTreeSet::from(["docs/own.md".to_string()]));
+        std::fs::remove_dir_all(&scratch).unwrap();
     }
 
     #[test]

@@ -29,7 +29,6 @@ struct Known {
     texture: Retained<ProtocolObject<dyn MTLTexture>>,
 }
 
-/// The textures of the images a surface shows.
 #[derive(Default)]
 pub(crate) struct ImageTextures {
     known: HashMap<u64, Known>,

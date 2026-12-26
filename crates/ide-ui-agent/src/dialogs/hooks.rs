@@ -56,7 +56,7 @@ fn show(tab: &AgentTab, open: &Open, hooks: &Hooks, blocked: Blocked) {
         }
     });
     rows::block(&add, blocked);
-    open.frame.set_buttons(&[ui::view(&add)]);
+    open.frame.set_buttons(&[&add]);
 }
 
 fn hook_row(tab: &AgentTab, open: &Open, hook: &Hook, events: &[HookEvent], blocked: Blocked) -> Retained<NSView> {
@@ -161,7 +161,7 @@ fn show_form(tab: &AgentTab, open: &Open, events: &[HookEvent], old: Option<&Hoo
     rows::confirms(&save);
     open.focus("command");
     let cancel = rows::button(mtm, open, t("Abbrechen"), |tab| tab.overlays.refill(tab));
-    open.frame.set_buttons(&[ui::view(&cancel), ui::view(&save)]);
+    open.frame.set_buttons(&[&cancel, &save]);
 }
 
 /// The form's hook; none without a command.

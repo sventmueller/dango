@@ -263,7 +263,8 @@ define_class!(
             guarded((), || {
                 if let (Some(thread), Some(owner)) = (self.clicked_thread(), self.owner()) {
                     let id = ThreadId::from(thread.as_str());
-                    owner.set_bookmarked(&id, !owner.is_bookmarked(&id));
+                    let marked = Rc::clone(&owner).is_bookmarked(&id);
+                    owner.set_bookmarked(&id, !marked);
                 }
             });
         }
@@ -436,11 +437,11 @@ impl Source {
             return;
         };
         let row = panel.sessions.clickedRow();
-        self.fill_menu_for(&*owner, menu, &panel, row);
+        self.fill_menu_for(&owner, menu, &panel, row);
     }
 
     /// The context menu of row `row` of the list, `-1` for none, with the bookmarks `owner` knows.
-    fn fill_menu_for(&self, owner: &dyn PanelOwner, menu: &NSMenu, panel: &AgentPanel, row: isize) {
+    fn fill_menu_for(&self, owner: &Rc<dyn PanelOwner>, menu: &NSMenu, panel: &AgentPanel, row: isize) {
         menu.removeAllItems();
         menu.setAutoenablesItems(false);
         let id = KeyedTree::key_at(&panel.sessions, row);
@@ -457,7 +458,7 @@ impl Source {
                 Some(Node::Thread { entry, .. }) if entry.archived
             );
             add(t("Umbenennen …"), sel!(ideAgentPanelRename:));
-            let marked = owner.is_bookmarked(&ThreadId::from(thread.as_str()));
+            let marked = Rc::clone(owner).is_bookmarked(&ThreadId::from(thread.as_str()));
             add(
                 if marked {
                     t("Lesezeichen entfernen")

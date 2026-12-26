@@ -136,7 +136,6 @@ pub type Record<'a> = (&'a str, &'a str, &'a [(&'a str, Value)]);
 pub enum Account {
     /// Signed in, CloudKit can be used.
     Available,
-    /// No iCloud account is signed in.
     NoAccount,
     /// Parental controls or a device management profile deny access.
     Restricted,
@@ -186,7 +185,6 @@ pub enum CloudError {
 }
 
 impl CloudError {
-    /// The error's code in its domain.
     pub fn code(&self) -> isize {
         match self {
             CloudError::CloudKit { code, .. }
@@ -213,7 +211,6 @@ impl CloudError {
         }
     }
 
-    /// What the error means for the user.
     pub fn cause(&self) -> Cause {
         match self {
             CloudError::CloudKit { code, .. } => Cause::of(*code, None),

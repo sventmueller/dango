@@ -2,16 +2,17 @@
 //! beside them the diff of the chosen one; `file_history` opens the tabs, reads git and runs what the menu offers.
 
 use std::cell::{OnceCell, RefCell};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use ide_git::CommitId;
-use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
+use ide_git::{Commit, CommitId, FileCommit};
+use objc2::rc::{Retained, Weak};
+use objc2::runtime::{AnyObject, Sel};
 use objc2::{DefinedClass, MainThreadOnly, define_class};
 use objc2_app_kit::{NSMenu, NSMenuDelegate, NSMenuItem, NSView};
 use objc2_foundation::{NSDateFormatter, NSObjectProtocol};
 
 use super::diff_tab::DiffTab;
+use ide_ui_common::registry::Handle;
 use ide_ui_common::source::TableRows;
 use ide_ui_common::util::guarded;
 use ide_ui_common::workspace_host::Workspace;
@@ -21,11 +22,21 @@ use view::Ui;
 pub(crate) mod model;
 pub(crate) mod view;
 
+/// The workspace's Git panel as the tab needs it.
+pub(crate) trait Panel {
+    /// The diff of the version chosen of `path` in the repository at `root`.
+    fn diff(&self, root: &Path, path: &Path) -> Option<Retained<DiffTab>>;
+    /// Whether the panel shows the repository at `root` and can run `action` on `version` now.
+    fn can(&self, root: &Path, action: Sel, version: &FileCommit) -> bool;
+    /// Runs `action` of a commit's menu on `commit` and says how it ended.
+    fn run(&self, action: Sel, commit: &Commit);
+}
+
 pub(crate) struct HistoryIvars {
-    pub(crate) id: u64,
+    pub(crate) handle: Handle<Weak<HistoryTab>>,
     pub(crate) controller: Workspace,
-    /// The id of the workspace's Git panel, which runs what changes the repository and shows how that ended.
-    pub(crate) panel: u64,
+    /// The workspace's Git panel, which runs what changes the repository and shows how that ended.
+    pub(crate) panel: Box<dyn Panel>,
     /// The workspace's base path, whose Git panel says when git changed.
     pub(crate) window_root: PathBuf,
     /// Where git looks for the repository: its root, or the file itself where nothing knows it.

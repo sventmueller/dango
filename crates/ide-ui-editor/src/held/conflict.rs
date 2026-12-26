@@ -12,7 +12,7 @@ pub(crate) enum State {
     Changed(FileContent),
     /// A merge marked this many places where both sides changed the same lines.
     Marked(usize),
-    /// git left the file with conflicts, which the user resolves place by place (E345).
+    /// git left the file with conflicts, which the user resolves place by place.
     Git(Box<Resolving>),
     Removed,
 }

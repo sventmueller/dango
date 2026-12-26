@@ -14,7 +14,8 @@ use objc2_foundation::NSRange;
 
 use super::helpers::utf16_offset_of as offset_of;
 use super::{check, finish, give_up, give_up_saying, helpers, skip, snapshot};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
+use crate::selftest::helpers::{editor_in, editors, servers};
 use crate::window::{self, WindowController};
 
 /// The longest the server may take to start, to index the project or to settle before a request.
@@ -116,7 +117,7 @@ fn project_window() -> Option<Retained<WindowController>> {
 
 fn main_view() -> Option<Retained<EditorTextView>> {
     let controller = project_window()?;
-    editor::editor_for(&controller, &root().join(case().main))
+    editor_in(&controller, &root().join(case().main))
 }
 
 fn put_cursor(view: &EditorTextView, at: usize) {
@@ -131,11 +132,11 @@ fn quiet() -> bool {
 
 /// Ends the scenario with the editors saved, so quitting asks nothing.
 fn done() {
-    let saved = ide_ui_editor::probe::save_all();
+    let saved = ide_ui_editor::probe::save_all(&editors());
     check(
         "every editor is saved before quitting",
         saved,
-        ide_ui_editor::probe::dirty_count().to_string(),
+        ide_ui_editor::probe::dirty_count(&editors()).to_string(),
     );
     finish(case().scenario);
 }
@@ -218,7 +219,9 @@ fn started() {
 
 /// Puts the cursor into the unresolved name and waits for the bulb on its line.
 fn rest_on_name(settled: Duration) {
-    let Some(view) = main_view() else { return };
+    let Some(view) = main_view() else {
+        return helpers::gone();
+    };
     let Some(at) = offset_of(&view, case().unresolved, 2) else {
         return give_up(case().scenario, "the unresolved name is in the file");
     };
@@ -232,7 +235,9 @@ fn rest_on_name(settled: Duration) {
         ANSWER,
         move || main_view().is_some_and(|v| ide_ui_lsp::bulb_line(&*v) == Some(line)),
         move |ok, took| {
-            let Some(view) = main_view() else { return };
+            let Some(view) = main_view() else {
+                return helpers::gone();
+            };
             let bulb = ide_ui_lsp::probe::code_action_menu::bulb(&*view);
             check(
                 "a lightbulb shows on the cursor's line once it rests",
@@ -269,7 +274,7 @@ fn typing_hides_the_bulb(view: &EditorTextView) {
         gone && view.document().text().to_string() == before,
         "",
     );
-    ide_ui_lsp::probe::code_action_menu::forget();
+    ide_ui_lsp::probe::code_action_menu::forget(&servers());
     let wanted = case().fix_title;
     END.poll(
         ANSWER,
@@ -292,7 +297,9 @@ fn typing_hides_the_bulb(view: &EditorTextView) {
 }
 
 fn listed(ok: bool, took: Duration) {
-    let Some(view) = main_view() else { return };
+    let Some(view) = main_view() else {
+        return helpers::gone();
+    };
     let titles = ide_ui_lsp::probe::code_action_menu::shown(&*view).unwrap_or_default();
     check(
         "the quick fix menu at the cursor lists the import",
@@ -304,12 +311,14 @@ fn listed(ok: bool, took: Duration) {
         .fix_title
         .iter()
         .find(|w| titles.iter().any(|t| t.starts_with(**w)))
-        .is_some_and(|w| ide_ui_lsp::probe::code_action_menu::choose(w));
+        .is_some_and(|w| ide_ui_lsp::probe::code_action_menu::choose(&servers(), w));
     END.poll(
         ANSWER,
         || main_view().is_some_and(|v| v.document().text().to_string().contains(case().fixed)),
         move |ok, took| {
-            let Some(view) = main_view() else { return };
+            let Some(view) = main_view() else {
+                return helpers::gone();
+            };
             let after = view.document().text().to_string();
             check(
                 "choosing the quick fix adds the import",
@@ -334,7 +343,9 @@ fn listed(ok: bool, took: Duration) {
 
 /// Types a call on a new line and waits for the signature window.
 fn call() {
-    let Some(view) = main_view() else { return };
+    let Some(view) = main_view() else {
+        return helpers::gone();
+    };
     let Some(end) = offset_of(&view, case().call_after, case().call_after.encode_utf16().count()) else {
         return give_up(case().scenario, "the line for the call is in the file");
     };
@@ -352,7 +363,9 @@ fn call() {
                 .is_some()
         },
         |ok, took| {
-            let Some(view) = main_view() else { return };
+            let Some(view) = main_view() else {
+                return helpers::gone();
+            };
             let shown = ide_ui_lsp::probe::signatures::shown(&*view);
             check(
                 "typing the call's parenthesis shows its signature, also when typing goes on before the server answers",
@@ -364,7 +377,7 @@ fn call() {
                 shown.as_ref().is_some_and(|(_, active)| active == case().first),
                 format!("{shown:?}"),
             );
-            if let Some(panel) = ide_ui_lsp::probe::signatures::panel() {
+            if let Some(panel) = ide_ui_lsp::probe::signatures::panel(&servers()) {
                 snapshot(&panel, &format!("{}-signature-window", case().scenario));
             }
             helpers::picture_of(&root(), &format!("{}-signature", case().scenario));
@@ -386,7 +399,9 @@ fn call() {
 }
 
 fn second_parameter(ok: bool, took: Duration) {
-    let Some(view) = main_view() else { return };
+    let Some(view) = main_view() else {
+        return helpers::gone();
+    };
     let shown = ide_ui_lsp::probe::signatures::shown(&*view);
     check(
         "after a comma the second parameter is set apart",
@@ -409,7 +424,9 @@ fn second_parameter(ok: bool, took: Duration) {
         },
         |ok, _| {
             check("the menu item shows the signature again", ok, "");
-            let Some(view) = main_view() else { return };
+            let Some(view) = main_view() else {
+                return helpers::gone();
+            };
             if let Some(start) = offset_of(&view, case().call, 0) {
                 put_cursor(&view, start);
             }

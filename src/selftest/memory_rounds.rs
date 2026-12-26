@@ -167,7 +167,7 @@ fn hide(run: Rc<Run>, n: usize, controller: Retained<WindowController>) {
             settled(move || {
                 if relieved(n) {
                     crate::memory::relieve(&crate::window::app(), Duration::ZERO);
-                    let parked = ide_ui_agent::of_workspace(&*controller)
+                    let parked = ide_ui_agent::of_workspace(&ide_ui_agent::state(), &*controller)
                         .iter()
                         .all(|tab| ide_ui_agent::probe::timeline(tab).rows_in_table() == 0);
                     check(
@@ -187,7 +187,7 @@ fn hide(run: Rc<Run>, n: usize, controller: Retained<WindowController>) {
 
 /// Shows the round's workspace again and times it until its AI tab shows the cards in view.
 fn restore(run: Rc<Run>, n: usize, controller: Retained<WindowController>) {
-    let count = ide_ui_agent::of_workspace(&*controller)
+    let count = ide_ui_agent::of_workspace(&ide_ui_agent::state(), &*controller)
         .first()
         .map_or(0, |tab| ide_ui_agent::probe::timeline(tab).count());
     let start = Instant::now();
@@ -196,16 +196,18 @@ fn restore(run: Rc<Run>, n: usize, controller: Retained<WindowController>) {
     helpers::wait_until(
         move || {
             shown(&probe)
-                && ide_ui_agent::of_workspace(&*probe).first().is_some_and(|tab| {
-                    ide_ui_agent::probe::timeline(tab).rows_in_table() == ide_ui_agent::probe::timeline(tab).count()
-                        && !ide_ui_agent::probe::tab(tab).inspect().visible.is_empty()
-                })
+                && ide_ui_agent::of_workspace(&ide_ui_agent::state(), &*probe)
+                    .first()
+                    .is_some_and(|tab| {
+                        ide_ui_agent::probe::timeline(tab).rows_in_table() == ide_ui_agent::probe::timeline(tab).count()
+                            && !ide_ui_agent::probe::tab(tab).inspect().visible.is_empty()
+                    })
         },
         move |usable| {
             helpers::wait_windows_drawn(move || {
                 let took = start.elapsed();
                 let (rows, selection) = (
-                    ide_ui_agent::of_workspace(&*controller)
+                    ide_ui_agent::of_workspace(&ide_ui_agent::state(), &*controller)
                         .first()
                         .map_or(0, |tab| ide_ui_agent::probe::timeline(tab).count()),
                     helpers::editor(&controller, "main.rs").map(|view| view.selectedRange()),
@@ -308,7 +310,7 @@ fn report(run: &Run) {
     finish(NAME);
 }
 
-/// What the account held by kind while the workspace was open and once it closed, round by round (E327).
+/// What the account held by kind while the workspace was open and once it closed, round by round.
 fn report_kinds(run: &Run) {
     let (open, closed) = (run.open.borrow(), run.closed.borrow());
     let mib = |bytes: u64| bytes as f64 / (1024.0 * 1024.0);

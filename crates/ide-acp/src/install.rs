@@ -9,6 +9,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use ide_core::diag::{report, unless_missing};
 use ide_process::Supervisor;
 use serde_json::Value;
 
@@ -28,10 +29,8 @@ const MAX_ARCHIVE_BYTES: u64 = 1024 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
-    /// An archive to download and unpack.
     Archive {
         url: String,
-        /// Its SHA-256, when known.
         sha256: Option<String>,
         /// The program inside it.
         cmd: String,
@@ -76,7 +75,6 @@ pub enum Runtime {
 pub struct Plan {
     /// The registry's id.
     pub id: String,
-    /// The name shown.
     pub name: String,
     /// The version installed.
     pub version: String,
@@ -246,14 +244,12 @@ pub enum InstallError {
     /// A program the installation needs is missing or too old: its name and the version needed, if any.
     Runtime(&'static str, Option<u32>),
     Net(io::Error),
-    /// The download is not what its checksum says.
     Checksum {
         expected: String,
         actual: String,
     },
     /// A helper such as npm failed; its error output.
     Tool(String),
-    /// What was installed cannot be used.
     Unusable(String),
     /// Reading or writing the folder failed.
     Io(io::Error),
@@ -340,7 +336,6 @@ pub struct Installer {
 }
 
 impl Installer {
-    /// An installer into `installs` that reaches the network through `net`.
     pub fn new(
         supervisor: &Supervisor,
         env: Vec<(String, String)>,
@@ -382,6 +377,7 @@ impl Installer {
         let output = self
             .runner
             .run(&node, &["--version"], Path::new("/"), &[], SHORT_TIMEOUT)
+            .inspect_err(|error| report("asking Node.js for its version", error))
             .ok()?;
         let version = output.stdout.trim().trim_start_matches('v');
         version.split('.').next()?.parse().ok()
@@ -453,7 +449,7 @@ impl Installer {
         let (program, args, env) = match result {
             Ok(found) => found,
             Err(error) => {
-                let _ = fs::remove_dir_all(&folder);
+                unless_missing("removing a failed installation", &folder, fs::remove_dir_all(&folder));
                 return Err(error);
             }
         };
@@ -483,7 +479,7 @@ impl Installer {
         if let Some(expected) = sha256
             && !expected.eq_ignore_ascii_case(&actual)
         {
-            let _ = fs::remove_file(&file);
+            unless_missing("removing a refused download", &file, fs::remove_file(&file));
             return Err(InstallError::Checksum {
                 expected: expected.to_ascii_lowercase(),
                 actual,
@@ -498,7 +494,7 @@ impl Installer {
             ("/usr/bin/tar", vec!["-xf", &file_text, "-C", &folder_text])
         };
         let output = self.runner.run(Path::new(program), &args, folder, &[], SHORT_TIMEOUT)?;
-        let _ = fs::remove_file(&file);
+        unless_missing("removing an unpacked download", &file, fs::remove_file(&file));
         if !output.succeeded() {
             return Err(InstallError::Tool(output.stderr));
         }
@@ -554,10 +550,7 @@ impl Installer {
         if !output.succeeded() {
             return Err(InstallError::Tool(output.stderr));
         }
-        let lock: Value = fs::read(folder.join("package-lock.json"))
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
+        let lock = json_at(&folder.join("package-lock.json"))?;
         let entry = &lock["packages"][format!("node_modules/{package}")];
         if entry["version"].as_str() != Some(version) {
             return Err(InstallError::Unusable(format!("npm did not install {spec}")));
@@ -623,10 +616,7 @@ impl Installer {
 
 /// The program a Node package installs: its only one, or the one named like the package.
 fn package_bin(folder: &Path, package: &str) -> Result<String, InstallError> {
-    let manifest: Value = fs::read(folder.join("package.json"))
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default();
+    let manifest = json_at(&folder.join("package.json"))?;
     let short = package.rsplit('/').next().unwrap_or(package);
     match &manifest["bin"] {
         Value::String(_) => Ok(short.to_string()),
@@ -634,6 +624,11 @@ fn package_bin(folder: &Path, package: &str) -> Result<String, InstallError> {
         Value::Object(bins) if bins.contains_key(short) => Ok(short.to_string()),
         _ => Err(InstallError::Unusable(format!("{package} names no single program"))),
     }
+}
+
+/// The JSON in the file at `path`, `null` where there is no file.
+fn json_at(path: &Path) -> io::Result<Value> {
+    Ok(ide_core::atomic_write::read_json(path)?.unwrap_or_default())
 }
 
 fn make_executable(path: &Path) -> io::Result<()> {

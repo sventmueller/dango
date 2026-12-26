@@ -1,6 +1,7 @@
 //! What the user can tell the Leitstand, from a view here or a client.
 
 use ide_core::json::named_field;
+use ide_factory::ids::{ConfirmationHash, Fingerprint};
 use ide_factory::options::{NewOrder, OptionChange};
 use ide_factory::workflow::rules::Loosening;
 use ide_factory::{HunkId, InputKind, OrderId, RequestId};
@@ -13,7 +14,7 @@ named_field!(of_loosening, loosening);
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Command {
-    /// A new order from the sheet (E185); it starts at the working copy's branch and HEAD.
+    /// A new order from the sheet; it starts at the working copy's branch and HEAD.
     New(#[serde(with = "of_order")] NewOrder),
     /// G1: approve the specification.
     Approve(#[serde(with = "of_order")] OrderId),
@@ -22,60 +23,54 @@ pub enum Command {
         order: OrderId,
         text: String,
     },
-    /// The user opened the order's diff, which G2 at class high needs first (R70).
+    /// The user opened the order's diff, which G2 at class high needs first.
     DiffOpened(#[serde(with = "of_order")] OrderId),
-    /// G2: accept the evidence of `fingerprint`, without the `rejected` hunks (C55), named by their file and content
-    /// in the diff of the order since its base.
+    /// G2: accept the evidence of `fingerprint`, without the `rejected` hunks, named by their file and content in the
+    /// diff of the order since its base.
     Accept {
         order: OrderId,
         /// The fingerprint of the evidence the user saw.
-        fingerprint: String,
+        fingerprint: Fingerprint,
         rejected: Vec<HunkId>,
     },
     /// G2 with the order's branch kept instead of taken over (E177 without O2), without the `rejected` hunks.
     KeepBranch {
         order: OrderId,
         /// The fingerprint of the evidence the user saw.
-        fingerprint: String,
-        /// The hunks the user rejected.
+        fingerprint: Fingerprint,
         rejected: Vec<HunkId>,
     },
-    /// Push the kept branch, open a merge request and comment the issue, with G2 when `fingerprint` is given (E177),
-    /// which rejects the `rejected` hunks.
+    /// Push the kept branch, open a merge request and comment the issue, with G2 when `fingerprint` is given, which
+    /// rejects the `rejected` hunks.
     Publish {
         order: OrderId,
         /// The fingerprint of the evidence the user saw, for G2 on the way.
-        fingerprint: Option<String>,
-        /// The hunks the user rejected.
+        fingerprint: Option<Fingerprint>,
         rejected: Vec<HunkId>,
         /// The texts of the merge request and the comment.
         texts: ide_factory::publish::Outgoing,
     },
-    /// Send the order back to the builder with these words.
     BackToBuilder {
         order: OrderId,
         text: String,
     },
-    /// New criteria, one per line (E184).
+    /// New criteria, one per line.
     ChangeCriteria {
         order: OrderId,
         text: String,
     },
-    /// Change one of the order's options.
     ChangeOption {
         order: OrderId,
         change: OptionChange,
     },
-    /// Take the order over by hand.
     ByHand(#[serde(with = "of_order")] OrderId),
-    /// Hand an order taken over by hand back to the Leitstand.
     BackToLeitstand(#[serde(with = "of_order")] OrderId),
-    /// The user edited the order's worktree in its review (E368), a new state to commit and review again.
+    /// The user edited the order's worktree in its review, a new state to commit and review again.
     Edited(#[serde(with = "of_order")] OrderId),
     Abort(#[serde(with = "of_order")] OrderId),
     /// Delete the finished order with its log and kept reports.
     Delete(#[serde(with = "of_order")] OrderId),
-    /// Resume one paused order, or all of them (E167).
+    /// Resume one paused order, or all of them.
     Resume(#[serde(with = "of_order")] Option<OrderId>),
     /// Let a wait pass, such as a ref change or a changed agent configuration.
     Continue(#[serde(with = "of_order")] OrderId),
@@ -86,34 +81,32 @@ pub enum Command {
         text: String,
     },
     /// Allow or refuse a permission request outside the order's bounds, which reaches the user as long as orders may
-    /// not refuse one themselves (C72).
+    /// not refuse one themselves.
     Decide {
         order: OrderId,
         request: RequestId,
         allow: bool,
     },
-    /// Confirm the gate command set of this hash (E190).
-    ConfirmGates(#[serde(with = "of_hash")] String),
-    /// Take the change of the order's issue over (E176).
+    /// Confirm the gate command set of this hash.
+    ConfirmGates(#[serde(with = "of_hash")] ConfirmationHash),
     TakeIssueChange(#[serde(with = "of_order")] OrderId),
-    /// Confirm a loosening the workflow file asks for (E190).
+    /// Confirm a loosening the workflow file asks for.
     ConfirmLoosening(#[serde(with = "of_loosening")] Loosening),
-    /// Answer the planner's questions, one answer per question (E221).
+    /// Answer the planner's questions, one answer per question.
     AnswerQuestions {
         order: OrderId,
         /// One answer per question.
         answers: Vec<String>,
     },
-    /// G1 of a split with the user's edits (E222).
+    /// G1 of a split with the user's edits.
     ApproveSplit {
         order: OrderId,
-        /// The user's edits of the split.
         edits: Vec<ide_factory::split::SplitEdit>,
     },
 }
 
 impl Command {
-    /// The command for `kind`, if that is one of the user's.
+    /// The command for `kind`, if that is one a view sends as such; a new order comes as [`super::Call::New`].
     pub fn of(kind: InputKind) -> Option<Command> {
         Some(match kind {
             InputKind::Approve(id) => Command::Approve(id),
@@ -163,7 +156,33 @@ impl Command {
             InputKind::TakeIssueChange(id) => Command::TakeIssueChange(id),
             InputKind::AnswerQuestions { order, answers } => Command::AnswerQuestions { order, answers },
             InputKind::ApproveSplit { order, edits } => Command::ApproveSplit { order, edits },
-            _ => return None,
+            InputKind::NewOrder { .. }
+            | InputKind::IssueRead { .. }
+            | InputKind::Rules(_)
+            | InputKind::Agents(_)
+            | InputKind::Quota(_)
+            | InputKind::Day(_)
+            | InputKind::Metrics(_)
+            | InputKind::Session(..)
+            | InputKind::SessionStarted { .. }
+            | InputKind::SessionFailed { .. }
+            | InputKind::Done { .. }
+            | InputKind::Verified { .. }
+            | InputKind::Frozen(..)
+            | InputKind::Scanned(..)
+            | InputKind::Refs(..)
+            | InputKind::Diff(..)
+            | InputKind::GateDone { .. }
+            | InputKind::ReviewInput(..)
+            | InputKind::Manifest(..)
+            | InputKind::Compared(..)
+            | InputKind::LogFailed(_)
+            | InputKind::Sleep
+            | InputKind::Wake
+            | InputKind::Battery(_)
+            | InputKind::Windows(_)
+            | InputKind::Quit
+            | InputKind::Tick => return None,
         })
     }
 }

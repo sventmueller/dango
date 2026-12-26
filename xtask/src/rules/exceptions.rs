@@ -1,5 +1,5 @@
-//! The ratchet on exceptions from the panic lints (`unwrap_used`, `expect_used`, `panic`, `unreachable`) that cover a
-//! whole body in production code: an `expect` on a function, `impl`, module or file lets every later `unwrap` there
+//! No exception from the panic lints (`unwrap_used`, `expect_used`, `panic`, `unreachable`) that covers a whole body in
+//! production code: an `expect` on a function, `impl`, module or file lets every later `unwrap` there
 //! through unseen as long as one is left, where one on the statement covers that statement alone; a function of one
 //! statement is that statement. Test code and test support (features `testing`, `fuzzing`) are free, as `.clippy.toml`
 //! leaves tests.
@@ -7,14 +7,14 @@
 use syn::punctuated::Punctuated;
 use syn::{Attribute, Meta, Token};
 
-use crate::source::{Build, Cx, Hooks};
+use crate::source::{Build, Cx, Hooks, line};
 
 const LINTS: [&str; 4] = ["unwrap_used", "expect_used", "panic", "unreachable"];
 
 /// The exceptions from the panic lints on whole bodies in the production code of a file a crate reaches.
 #[derive(Default)]
 pub(super) struct Exceptions {
-    pub(super) found: usize,
+    pub(super) problems: Vec<String>,
 }
 
 impl Hooks for Exceptions {
@@ -22,7 +22,14 @@ impl Hooks for Exceptions {
         if !whole || cx.build() != Build::Production || cx.krate().is_none() {
             return;
         }
-        self.found += attrs.iter().filter(|attr| excepts_panics(attr)).count();
+        for attr in attrs.iter().filter(|attr| excepts_panics(attr)) {
+            self.problems.push(format!(
+                "{}:{}: an exception from the panic lints on a whole body; put the expect on the statement that unwraps \
+                 or panics, so it covers that statement alone",
+                cx.source.relative,
+                line(attr.pound_token.span)
+            ));
+        }
     }
 }
 
@@ -45,11 +52,12 @@ mod tests {
     use super::*;
     use crate::source::{snippets, walk};
 
-    fn count(code: &str) -> usize {
+    fn lines(code: &str) -> Vec<String> {
         let ws = snippets(&[("crates/x/src/lib.rs", code)]);
         let mut hooks = Exceptions::default();
         walk(ws.file("crates/x/src/lib.rs").unwrap(), Some(&ws.index), &mut hooks);
-        hooks.found
+        let place = |problem: &String| problem.split(':').nth(1).unwrap().to_string();
+        hooks.problems.iter().map(place).collect()
     }
 
     #[test]
@@ -65,6 +73,6 @@ mod tests {
                     #[expect(unused, reason = \"r\")]\nfn e() {}\n\
                     #[cfg(test)]\nmod tests {\n    #[expect(clippy::unwrap_used, reason = \"r\")]\n    fn t() {}\n}\n\
                     #[cfg(feature = \"selftest\")]\n#[expect(clippy::unwrap_used, reason = \"r\")]\nfn probe() {}\n";
-        assert_eq!(count(code), 5);
+        assert_eq!(lines(code), ["1", "2", "6", "8", "12"]);
     }
 }

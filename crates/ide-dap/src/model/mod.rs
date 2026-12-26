@@ -20,21 +20,14 @@ use variables::{Node, Path, Variables};
 /// A command of the panel's title row and the Debug menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
-    /// Continue the paused program.
     Continue,
-    /// Step over the current line.
     StepOver,
-    /// Step into the call.
     StepInto,
-    /// Step out of the current function.
     StepOut,
-    /// Restart the session.
     Restart,
-    /// Stop the session.
     Stop,
     /// Breakpoints on or off at all (⌘Y).
     ToggleBreakpoints,
-    /// Remove every breakpoint.
     ClearBreakpoints,
 }
 
@@ -53,7 +46,6 @@ impl Command {
 /// What the controller does for the model.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
-    /// Ask the session for its threads.
     Threads(u64),
     /// Ask for the call stack of a thread.
     Stack(u64, i64),
@@ -111,7 +103,6 @@ pub enum Effect {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Selection {
     pub session: u64,
-    /// The thread, if one is chosen.
     pub thread: Option<i64>,
     /// The frame's place in the call stack, from the innermost.
     pub frame: usize,
@@ -123,10 +114,8 @@ pub struct Model {
     /// The window's sessions, in the order they started.
     pub sessions: Vec<Session>,
     pub selected: Option<Selection>,
-    /// The breakpoints of the project.
     pub breakpoints: Breakpoints,
     pub variables: Variables,
-    /// The exception filters the user set.
     pub filters: Vec<ExceptionFilter>,
     /// The launch configuration last used, by name.
     pub configuration: Option<String>,
@@ -242,7 +231,6 @@ impl Model {
         }
     }
 
-    /// A session starts.
     pub fn started(&mut self, session: Session) {
         self.selected = Some(Selection {
             session: session.id,
@@ -294,7 +282,6 @@ impl Model {
             .collect()
     }
 
-    /// The user switches the exception filter `id`.
     pub fn set_filter(&mut self, id: &str, enabled: bool) -> Vec<Effect> {
         match self.filters.iter_mut().find(|f| f.id == id) {
             Some(filter) if filter.enabled != enabled => {
@@ -339,7 +326,6 @@ impl Model {
         }
     }
 
-    /// The session ended, with the program's exit code or why.
     pub fn ended(&mut self, id: u64, code: Option<i64>, problem: Option<String>) {
         if let Some(session) = self.session_mut(id) {
             session.phase = Phase::Ended { code, problem };
@@ -515,12 +501,10 @@ impl Model {
         effects
     }
 
-    /// Whether the panel section `name` is folded.
     pub(crate) fn is_folded(&self, name: &str) -> bool {
         self.folded.iter().any(|f| f == name)
     }
 
-    /// The user folds or opens the section `name`.
     pub fn fold(&mut self, name: &str, folded: bool) -> Vec<Effect> {
         if self.is_folded(name) == folded {
             return Vec::new();

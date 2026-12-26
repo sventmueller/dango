@@ -5,6 +5,7 @@ use std::time::Duration;
 use ide_extension_host::{Decision, Request, Right};
 use ide_extensions::ExtensionId;
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::build::wrapping;
 use ide_ui_common::style;
 use ide_ui_common::ui_size::{self, scaled};
 use ide_ui_common::util::{main_after, ns};
@@ -18,7 +19,7 @@ use crate::consent::{Step, list};
 use crate::held::packaged::Dialog;
 use crate::servers::views_of;
 use crate::state::State as LspState;
-use crate::{engine, host, packaged};
+use crate::{engine, packaged};
 
 const WIDTH: f64 = 320.0;
 
@@ -48,7 +49,7 @@ fn open(state: &LspState, extension: &ExtensionId, rights: &[Right], mtm: MainTh
         return answer(state, extension, None);
     };
     let name = state.packaged.catalog.borrow().name_of(extension);
-    let list = NSTextField::wrappingLabelWithString(&ns(""), mtm);
+    let list = wrapping(mtm, "");
     ui_size::set_font(&list, &style::body());
     list.setSelectable(true);
     list.setPreferredMaxLayoutWidth(scaled(WIDTH));
@@ -68,12 +69,14 @@ fn open(state: &LspState, extension: &ExtensionId, rights: &[Right], mtm: MainTh
         alert: alert.ns().retain(),
         list,
     });
+    let way = state.way();
     alert.sheet(&window, move |response| {
-        let state = host::state();
-        // One that closed because nothing waits any more has no answer.
-        if let Some(dialog) = take(&state, |dialog| dialog.number == number) {
-            answer(&state, &dialog.extension, decision(response));
-        }
+        way.with(|state| {
+            // One that closed because nothing waits any more has no answer.
+            if let Some(dialog) = take(state, |dialog| dialog.number == number) {
+                answer(state, &dialog.extension, decision(response));
+            }
+        });
     });
 }
 
@@ -88,7 +91,7 @@ fn decision(response: NSModalResponse) -> Option<Decision> {
 /// The user decided on all rights the dialog of `extension` listed, or closed it without.
 fn answer(state: &LspState, extension: &ExtensionId, decision: Option<Decision>) {
     let rights = state.packaged.questions.borrow_mut().answer(extension);
-    let extension = extension.clone();
+    let (way, extension) = (state.way(), extension.clone());
     engine::tell(&state.packaged.engine, move |at_work, extensions| {
         let Some(decision) = decision else {
             at_work.unanswered().insert(extension.clone());
@@ -98,7 +101,7 @@ fn answer(state: &LspState, extension: &ExtensionId, decision: Option<Decision>)
         if let Err(error) = extensions.decide(&extension, &answers) {
             ide_core::diag::report("keeping the rights of an extension", error);
         }
-        engine::tell_rights(extensions, &extension);
+        engine::tell_rights(&way, extensions, &extension);
     });
 }
 
@@ -110,14 +113,15 @@ fn change(state: &LspState, extension: &ExtensionId, rights: &[Right], grew: boo
     write(&dialog.list, rights);
     dialog.alert.layout();
     if grew {
-        let number = dialog.number;
+        let (way, number) = (state.way(), dialog.number);
         allow(&dialog.alert, false);
         main_after(READING, move || {
-            let state = host::state();
-            let dialogs = state.packaged.dialogs.borrow();
-            if let Some(dialog) = dialogs.iter().find(|dialog| dialog.number == number) {
-                allow(&dialog.alert, true);
-            }
+            way.with(|state| {
+                let dialogs = state.packaged.dialogs.borrow();
+                if let Some(dialog) = dialogs.iter().find(|dialog| dialog.number == number) {
+                    allow(&dialog.alert, true);
+                }
+            });
         });
     }
 }

@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use ide_agent::{Config, Diagnostics, Endpoint, ModelChoice};
 use ide_ci::{Client, Error, HostRule, Network, Transport, Unsaved};
 use ide_core::explain::{Explain, Explained};
+use ide_factory::ids::BranchName;
 use ide_git::{Policy, Repository};
 use ide_leitstand::model::detail::ForgeAccess;
 use ide_session::accounts::{Chosen, Harness};
@@ -50,6 +51,7 @@ impl HostServices {
             login,
             git: OnceLock::new(),
             network: Arc::new(Network::new()),
+            // Without the hub the server ends, and nobody asks for a forge any more.
             rules: Box::new(move || ruling.upgrade().map(|hub| hub.ci_host_rules()).unwrap_or_default()),
             unsaved,
         }
@@ -109,14 +111,14 @@ impl ide_leitstand::LoginHost for HostServices {
     }
 
     /// The agents use what they are signed in with on this machine.
-    fn agent_account(&self, _: Harness) -> Option<Chosen> {
-        None
+    fn agent_account(&self, _: Harness) -> Result<Option<Chosen>, Explained> {
+        Ok(None)
     }
 }
 
 impl ide_leitstand::TrustHost for HostServices {
     fn is_trusted(&self, root: &Path) -> bool {
-        // The Mac sets the trust over ssh (`ide-server hold`); the server only reads it (E294).
+        // The Mac sets the trust over ssh (`ide-server hold`); the server only reads it.
         ide_project::TrustStore::open().is_trusted(root)
     }
 }
@@ -178,10 +180,22 @@ impl ide_leitstand::ForgeHost for HostServices {
         }
     }
 
-    fn default_branch(&self, root: &Path) -> Option<String> {
-        let repo = self.repo(root).ok()?;
-        let (name, _) = forge::remote(&repo).ok()??;
-        repo.default_branch(&name).ok().flatten()
+    fn default_branch(&self, root: &Path) -> Option<BranchName> {
+        let read = || {
+            let repo = self.repo(root)?;
+            let Some((remote, _)) = forge::remote(&repo)? else {
+                return Ok(None);
+            };
+            repo.default_branch(&remote)
+        };
+        match read() {
+            Ok(branch) => branch.map(BranchName::new),
+            Err(ide_git::Error::NotARepository { .. }) => None,
+            Err(error) => {
+                ide_core::diag::report("reading the default branch of a folder's remote", error.explain());
+                None
+            }
+        }
     }
 }
 

@@ -45,7 +45,6 @@ pub(crate) enum Failure {
 }
 
 impl Failure {
-    /// The failure behind `error`.
     pub(crate) fn of(error: &SaveError) -> Failure {
         match error {
             SaveError::NoPath => Failure::Missing,
@@ -135,7 +134,7 @@ mod tests {
     use super::*;
 
     /// A lane that stays full or stopped is asked again ever less often, and the save fails once the patience is
-    /// spent, for the reason of the latest refusal (E310).
+    /// spent, for the reason of the latest refusal.
     #[test]
     fn a_refused_write_is_asked_again_for_a_bounded_time() {
         let start = Instant::now();

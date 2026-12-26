@@ -107,7 +107,7 @@ fn arrives(folder: std::path::PathBuf) {
     );
 }
 
-/// Another Mac's change shows in the settings window while it is open, not only once it opens again (B130).
+/// Another Mac's change shows in the settings window while it is open, not only once it opens again.
 fn shows_in_window(folder: std::path::PathBuf) {
     let Some(mtm) = objc2::MainThreadMarker::new() else {
         return;

@@ -24,12 +24,12 @@ use hosts::runs_orders;
 pub(crate) use sessions::{factory_sessions, factory_way, host_factory_sessions};
 
 impl Remote {
-    /// The servers of the remote workspaces' machines, which run their orders (E305).
+    /// The servers of the remote workspaces' machines, which run their orders.
     pub(crate) fn hosts(&self) -> &Hosts {
         &self.hosts
     }
 
-    /// The views' calls to the factories, off the main thread (E430).
+    /// The views' calls to the factories, off the main thread.
     pub(crate) fn calls(&self) -> &Calls {
         &self.calls
     }
@@ -47,12 +47,11 @@ impl Remote {
     }
 }
 
-/// Whether `cx`'s orders run in the server.
 pub(crate) fn served(cx: &AppContext) -> bool {
     cx.leitstand_runtime().remote().served()
 }
 
-/// Whether the orders of `root` run in a server: in the own one, or for a remote workspace in its machine's (E305).
+/// Whether the orders of `root` run in a server: in the own one, or for a remote workspace in its machine's.
 pub(crate) fn served_at(cx: &AppContext, root: &Path) -> bool {
     is_remote(root) || served(cx)
 }
@@ -153,8 +152,8 @@ fn shown(cx: &AppContext) -> Vec<PathBuf> {
     roots
 }
 
-/// Sends the user's defaults of orders with a revision that rises across launches (E294), to the own server and to
-/// those of the remote workspaces' machines.
+/// Sends the user's defaults of orders with a revision that rises across launches, to the own server and to those of
+/// the remote workspaces' machines.
 pub(crate) fn send_settings(cx: &AppContext) {
     let call = settings_call();
     let own = served(cx).then(|| own_route(cx)).flatten();
@@ -188,9 +187,15 @@ pub(crate) fn on_event(back: &crate::window::Back, event: Option<&ide_wire::Even
 }
 
 fn heard(cx: &AppContext, event: &Content) {
-    if let Ok(event) = event.read::<Event>() {
-        took(cx, event);
+    match event.read::<Event>() {
+        Ok(event) => took(cx, event),
+        Err(error) => unread_event(&error),
     }
+}
+
+/// Reports an event of a factory in a server that this app cannot read, as one of a newer server's.
+fn unread_event(error: &serde_json::Error) {
+    ide_core::diag::report("reading an event of the factory in a server", error);
 }
 
 /// Takes in a factory's `event`, its paths as on this Mac.
@@ -223,7 +228,13 @@ pub(crate) fn asked(cx: &AppContext, question: ide_server::Question) {
         back: cx.back(),
     };
     crate::server_link::off_main(move || {
-        let answer = (question.call.read::<Ask>().ok()).and_then(|ask| answer(&services, ask));
+        let answer = match question.call.read::<Ask>() {
+            Ok(ask) => answer(&services, ask),
+            Err(error) => {
+                ide_core::diag::report("reading a question of the factory in a server", error);
+                None
+            }
+        };
         client.answer(&question, answer);
     });
 }
@@ -231,9 +242,10 @@ pub(crate) fn asked(cx: &AppContext, question: ide_server::Question) {
 fn answer(services: &super::services::LeitstandServices, ask: Ask) -> Option<Content> {
     let answer = match ask {
         Ask::Account(harness) => {
-            let harness = ide_session::accounts::Harness::ALL
-                .into_iter()
-                .find(|h| h.id() == harness)?;
+            let Some(harness) = (ide_session::accounts::Harness::ALL.into_iter()).find(|h| h.id() == harness) else {
+                ide_core::diag::report("the account of an order's agent", format!("no such agent: {harness}"));
+                return None;
+            };
             let chosen = crate::agent_accounts::chosen(&*services.secrets, harness);
             Content::of(&chosen.as_ref().map(Account::of))
         }
@@ -241,18 +253,28 @@ fn answer(services: &super::services::LeitstandServices, ask: Ask) -> Option<Con
         Ask::OwnConfig { thread, root, choice } => {
             let config = services
                 .own_config(thread, &root, &choice, Arc::new(NoDiagnostics))
+                .inspect_err(|why| ide_core::diag::report("remote factory", format!("the own agent's settings: {why}")))
                 .ok();
             Content::of(&config.map(|config| config.portable()))
         }
         Ask::Forge(root) => Content::of(&forge(&root)),
         Ask::Access(root) => Content::of(&crate::ci_panel::access(&root)),
     };
-    answer.ok()
+    answer
+        .inspect_err(|error| ide_core::diag::report("writing an answer to the factory in a server", error))
+        .ok()
 }
 
+/// The service of `root`; `None` where it has none, or where the failure to find it was reported here.
 fn forge(root: &Path) -> Option<Forge> {
-    let (remote, client) = crate::ci_panel::remote_client(root).ok()?;
-    Some(Forge::of(remote, client.forge(), client.token().map(str::to_string)))
+    match crate::ci_panel::remote_client(root) {
+        Ok((remote, client)) => Some(Forge::of(remote, client.forge(), client.token().map(str::to_string))),
+        Err(ide_ci::Error::NotFound { .. }) => None,
+        Err(error) => {
+            ide_core::diag::report("finding the service of an order's folder", error);
+            None
+        }
+    }
 }
 
 struct NoDiagnostics;

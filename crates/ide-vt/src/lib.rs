@@ -8,13 +8,11 @@ mod devserver;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
 pub mod fuzzing;
-pub mod glyph;
 pub mod graphics;
 pub mod grid;
 pub mod history;
 mod host;
 mod loader;
-pub mod model;
 pub mod parser;
 pub mod reference;
 pub mod rows;
@@ -25,5 +23,6 @@ pub mod style;
 pub mod term;
 
 pub use grid::resize;
+pub use ide_vt_shapes::{glyph, model};
 pub use scan::{Mark, Scanner, ShellReport, WorkingDirectory};
 pub use term::{Event, Size, Terminal};

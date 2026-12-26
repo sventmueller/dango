@@ -15,7 +15,7 @@ pub struct Reported {
 
 /// Shows `reported` in `view` from `source`, labelled `label`, beside the servers' own diagnostics, in place of what
 /// `source` showed before: from its column to the end of the word there, or its whole line without a column. The
-/// terminal marks the problems a failed command printed this way (E349).
+/// terminal marks the problems a failed command printed this way.
 pub fn show_reported(view: &dyn Editor, source: u64, label: &str, reported: &[Reported]) {
     use ide_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
     let diagnostics: Vec<Diagnostic> = {

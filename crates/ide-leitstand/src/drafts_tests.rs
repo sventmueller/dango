@@ -5,7 +5,7 @@ use crate::model::draft::{Draft, DraftFile};
 use ide_factory::OrderId;
 use ide_factory::options::OptionProblem;
 
-use super::{freeze, keep, read, write};
+use super::{freeze, keep, read, remove, write};
 
 fn scratch(name: &str) -> ide_core::testing::Scratch {
     let dir = ide_core::testing::scratch(&format!("leitstand-drafts-{name}"));
@@ -49,6 +49,23 @@ fn a_draft_comes_back_from_its_folder_with_its_copies() {
         problem.is_some_and(|p| p.file.is_some_and(|f| f.drafts())),
         "the user learns that one is missing"
     );
+}
+
+#[test]
+fn a_draft_whose_id_is_no_single_name_neither_joins_nor_takes_along_the_others() {
+    let dir = scratch("no-id");
+    let project = dir.join("project");
+    write(&project, &Draft::new("d-1", 5)).unwrap();
+    for id in ["", ".", "..", "../attachments", "d-1/", "/tmp"] {
+        assert!(write(&project, &Draft::new(id, 6)).is_err(), "{id:?}");
+        let picture = KeptFile::Picture {
+            name: "a.png".into(),
+            data: vec![1],
+        };
+        assert!(keep(&project, id, &picture).is_err(), "{id:?}");
+        remove(&project, id);
+    }
+    assert_eq!(read(&project), (vec![Draft::new("d-1", 5)], None));
 }
 
 #[test]

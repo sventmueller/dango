@@ -33,12 +33,10 @@ pub const TERMINAL_LINES: usize = 200;
 /// How large a file a [`Want::File`] shows, in bytes.
 pub const MAX_FILE_BYTES: usize = 256 * 1024;
 
-/// The record name of the detail fetched for command `command`.
 pub fn detail_record(command: &str) -> String {
     format!("detail-{command}")
 }
 
-/// The record name of the receipt for command `command`.
 pub fn receipt_record(command: &str) -> String {
     format!("receipt-{command}")
 }
@@ -56,7 +54,6 @@ pub enum Want {
     /// The checkpoints of agent thread `session` with the files each changed.
     #[serde(alias = "Changes")]
     Changes { session: String },
-    /// The diff of `file` in checkpoint `checkpoint` of agent thread `session`.
     #[serde(alias = "CheckpointDiff")]
     CheckpointDiff {
         session: String,
@@ -102,7 +99,7 @@ pub enum Want {
         /// The file's path in the project.
         path: String,
     },
-    /// File `path` of workspace `workspace` to preview, with its content (E264).
+    /// File `path` of workspace `workspace` to preview, with its content.
     #[serde(alias = "Preview")]
     Preview {
         workspace: String,
@@ -367,7 +364,6 @@ pub struct GitView {
     pub ahead: u32,
     /// Commits its upstream has that the branch lacks.
     pub behind: u32,
-    /// The files changed in the working copy.
     #[serde(deserialize_with = "lenient::entries")]
     pub files: Vec<FileChange>,
     /// Commit and push are allowed: the folder is trusted.
@@ -494,13 +490,12 @@ pub struct FileText {
     pub truncated: bool,
     /// Why there is no text, such as a binary file or a file left out for its secrets.
     pub reason: Option<String>,
-    /// The fingerprint of the file's content when the iPhone may change it (E263): whole, nothing masked, in a
-    /// trusted local workspace; [`crate::Action::SaveFile`] names it.
+    /// The fingerprint of the file's content when the iPhone may change it: whole, nothing masked, in a trusted local
+    /// workspace; [`crate::Action::SaveFile`] names it.
     #[serde(default)]
     pub revision: Option<String>,
 }
 
-/// What an order asks of the user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrderRequest {
     /// What an [`OrderAct::Answer`] or [`OrderAct::Decide`] names.
@@ -511,7 +506,6 @@ pub struct OrderRequest {
     pub text: String,
 }
 
-/// A check of an order's result.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrderCheck {
     /// Its name, such as the gate's command.
@@ -519,11 +513,10 @@ pub struct OrderCheck {
     pub passed: bool,
 }
 
-/// What the user can do with an order in the state it is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OrderAction {
-    /// Approve the specification (G1).
+    /// Approve the specification.
     #[serde(alias = "Approve")]
     Approve,
     /// Comment on the specification.
@@ -532,7 +525,7 @@ pub enum OrderAction {
     /// Send it back to the builder with a text.
     #[serde(alias = "Back")]
     Back,
-    /// Accept the result (G2).
+    /// Accept the result.
     #[serde(alias = "Accept")]
     Accept,
     /// Go on after a pause.
@@ -558,7 +551,6 @@ pub struct OrderView {
     pub criteria: Vec<String>,
     /// What waits for the user.
     pub requests: Vec<OrderRequest>,
-    /// The checks of its result.
     pub checks: Vec<OrderCheck>,
     /// The files its branch changes.
     #[serde(deserialize_with = "lenient::entries")]
@@ -570,7 +562,7 @@ pub struct OrderView {
     /// What the user can do now.
     #[serde(deserialize_with = "lenient::entries")]
     pub actions: Vec<OrderAction>,
-    /// What the user may still change, while it is a draft that has not started (E219); `None` for an order.
+    /// What the user may still change, while it is a draft that has not started; `None` for an order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub draft: Option<OrderDraft>,
 }
@@ -578,7 +570,7 @@ pub struct OrderView {
 /// An order's draft as the iPhone edits it: texts and criteria in [`OrderView`], the course and what holds it back here.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrderDraft {
-    /// It runs with the planner first, else straight to the builder (E220).
+    /// It runs with the planner first, else straight to the builder.
     pub planned: bool,
     /// The folder can run the course with planning.
     pub can_plan: bool,
@@ -601,7 +593,6 @@ pub struct DraftEdit {
     pub planned: bool,
 }
 
-/// What an [`crate::Action::Order`] does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OrderAct {
@@ -626,7 +617,6 @@ pub enum OrderAct {
         request: String,
         allow: bool,
     },
-    /// The user saw the diff.
     #[serde(alias = "DiffOpened")]
     DiffOpened,
     /// Accepts the result with fingerprint `fingerprint`.
@@ -643,7 +633,7 @@ pub enum OrderAct {
     Resume,
     #[serde(alias = "Abort")]
     Abort,
-    /// Deletes the order once it finished, aborting it first while it is still open (E270); discards a draft.
+    /// Deletes the order once it finished, aborting it first while it is still open; discards a draft.
     #[serde(alias = "Delete")]
     Delete,
     /// Keeps a draft as the edit reads.
@@ -672,14 +662,14 @@ pub struct Receipt {
     pub outcome: Outcome,
     /// When, in milliseconds since 1970.
     pub at: u64,
-    /// The refusal leaves open whether the command took effect, so the iPhone sends it again only under its id
-    /// (E412); an older iPhone reads the plain refusal.
+    /// The refusal leaves open whether the command took effect, so the iPhone sends it again only under its id; an
+    /// older iPhone reads the plain refusal.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unclear: bool,
 }
 
 /// Whether file `path` is one a Mac never hands out, as its name or a folder it lies in says it holds keys or
-/// credentials (E248).
+/// credentials.
 pub fn is_secret_file(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     let parts: Vec<&str> = lower.split('/').filter(|part| !part.is_empty()).collect();

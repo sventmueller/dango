@@ -43,6 +43,7 @@ fn active(view: &EditorTextView) -> bool {
 }
 
 /// Whether an operation runs at every caret now.
+#[cfg(feature = "lsp")]
 pub(crate) fn replaying(view: &EditorTextView) -> bool {
     view.ivars().carets.borrow().replaying
 }
@@ -82,7 +83,7 @@ fn follow_change(carets: &mut Carets, change: &Change) {
         return;
     }
     for range in &mut carets.extra {
-        crate::lsp::follow(range, change);
+        change.carry(range);
     }
 }
 
@@ -439,7 +440,6 @@ fn row_beside(view: &EditorTextView, at: usize, up: bool) -> Option<usize> {
     model::on_other_row(before.origin.y, after.origin.y, up).then_some(moved)
 }
 
-/// The word at the cursor, or the selection.
 fn word_or_selection(view: &EditorTextView) -> Range<usize> {
     let primary = range_of(view.selectedRange());
     if !primary.is_empty() {
@@ -473,10 +473,10 @@ pub fn add_next_occurrence(view: &EditorTextView) {
     }
 }
 
-/// From this many places on "Alle Vorkommen auswählen" selects none, as every key would edit each of them (E561).
+/// From this many places on "Alle Vorkommen auswählen" selects none, as every key would edit each of them.
 const MOST_OCCURRENCES: usize = 1000;
 
-/// Selects every place "Nächstes Vorkommen hinzufügen" would add one after the other (E561); with too many of them the
+/// Selects every place "Nächstes Vorkommen hinzufügen" would add one after the other; with too many of them the
 /// selection stays as it is and the status bar says so.
 pub(crate) fn select_all_occurrences(view: &EditorTextView) {
     let own = word_or_selection(view);
@@ -487,7 +487,7 @@ pub(crate) fn select_all_occurrences(view: &EditorTextView) {
     let find = |range| occurrence(&string, &own, range);
     match model::occurrences(&own, string.length(), MOST_OCCURRENCES, find) {
         Some(places) => put(view, places, 0),
-        None => crate::lsp::status::note(
+        None => crate::status::note(
             view,
             &tf(
                 "Auswahl unverändert: {} oder mehr Vorkommen",

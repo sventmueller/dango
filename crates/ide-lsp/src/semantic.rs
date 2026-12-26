@@ -32,7 +32,6 @@ pub struct Token {
     pub(crate) modifiers: u32,
 }
 
-/// The tokens of a whole document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SemanticTokens {
     /// The names the indices in the tokens refer to.
@@ -42,7 +41,6 @@ pub struct SemanticTokens {
 }
 
 impl SemanticTokens {
-    /// The type name of `token`.
     pub fn kind(&self, token: &Token) -> Option<&str> {
         self.legend
             .token_types
@@ -50,7 +48,6 @@ impl SemanticTokens {
             .map(String::as_str)
     }
 
-    /// The modifier names of `token`.
     #[cfg(test)]
     pub(crate) fn modifiers(&self, token: &Token) -> Vec<&str> {
         self.legend

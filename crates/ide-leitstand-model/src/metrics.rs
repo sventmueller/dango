@@ -219,7 +219,6 @@ impl MetricsView {
         (self.sort, self.ascending)
     }
 
-    /// The rows in the order sorted.
     pub fn rows(&self) -> &[MetricsRow] {
         &self.rows
     }

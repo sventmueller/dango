@@ -1,4 +1,4 @@
-//! The ratchet on waits in test code (E354): `eventually`, `eventually_ok`, `thread::sleep` and a receive with a
+//! The ceiling on waits in test code (E354): `eventually`, `eventually_ok`, `thread::sleep` and a receive with a
 //! deadline in a loop poll or pause for a state another thread reaches some time, where a manual clock and a seeded run
 //! queue (`ide_core::testing`) reach it in an order the test decides. A function of test code that waits and that test
 //! code calls counts at each call rather than in its body, so a helper wrapping a poll counts as often as it is called.
@@ -6,9 +6,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use proc_macro2::LineColumn;
+use syn::spanned::Spanned as _;
 use syn::{Expr, Item};
 
-use crate::source::{Build, Cx, Hooks, Workspace, walk};
+use crate::ceilings::Places;
+use crate::source::{Build, Cx, Hooks, Workspace, line, walk};
 
 /// The polls of `ide_core::testing`, which count by name even where their definition is not in view.
 const POLLS: [&str; 3] = ["eventually", "eventually_ok", "receive_until"];
@@ -19,20 +21,21 @@ const RECEIVES: [&str; 2] = ["recv_timeout", "recv_deadline"];
 type Key = (String, Vec<String>);
 
 /// The waits in the test code of `ws`, each counted where it happens.
-pub(super) fn count(ws: &Workspace) -> usize {
+pub(super) fn count(ws: &Workspace) -> Places {
     let helpers = helpers(ws);
-    ws.files
-        .iter()
-        .map(|source| {
-            let mut waits = Waits {
-                helpers: &helpers,
-                loops: Loops::default(),
-                found: 0,
-            };
-            walk(source, Some(&ws.index), &mut waits);
-            waits.found
-        })
-        .sum()
+    let mut places = Places::new();
+    for source in &ws.files {
+        let mut waits = Waits {
+            helpers: &helpers,
+            loops: Loops::default(),
+            found: Vec::new(),
+        };
+        walk(source, Some(&ws.index), &mut waits);
+        if !waits.found.is_empty() {
+            places.insert(source.relative.clone(), waits.found);
+        }
+    }
+    places
 }
 
 /// The functions of test code, other than tests, that wait themselves or call one that does.
@@ -112,7 +115,6 @@ fn seen(cx: &Cx, crates: &BTreeMap<String, String>, loops: &Loops, expr: &Expr) 
     }
 }
 
-/// The function the walk is in, as a [`Key`].
 fn own(cx: &Cx) -> Option<Key> {
     Some((folder(cx.krate()?), cx.function()?.to_vec()))
 }
@@ -240,7 +242,7 @@ impl Hooks for Bodies {
 struct Waits<'h> {
     helpers: &'h Helpers,
     loops: Loops,
-    found: usize,
+    found: Vec<usize>,
 }
 
 impl Hooks for Waits<'_> {
@@ -256,7 +258,7 @@ impl Hooks for Waits<'_> {
             return;
         }
         if seen(cx, &self.helpers.crates, &self.loops, expr).is_some_and(|seen| self.helpers.waits(&seen)) {
-            self.found += 1;
+            self.found.push(line(expr.span()));
         }
     }
 }
@@ -271,7 +273,7 @@ mod tests {
         all.push(("crates/x/src/lib.rs", ""));
         all.sort_by_key(|(path, _)| *path);
         all.dedup_by_key(|(path, _)| *path);
-        count(&snippets(&all))
+        count(&snippets(&all)).values().map(Vec::len).sum()
     }
 
     #[test]

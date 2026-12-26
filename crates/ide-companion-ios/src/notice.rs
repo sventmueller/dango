@@ -32,6 +32,27 @@ pub(crate) fn answer(fields: &[(String, Value)], allow: bool, record: &str) -> O
     })
 }
 
+/// What follows from reading the record of a request the user answers, as its push did not carry all.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Next {
+    Send(Action),
+    /// The Mac removed the record as the request no longer waits, so there is nothing to answer.
+    Settled,
+    /// The answer cannot go out, which the user has to learn.
+    Failed,
+}
+
+impl Next {
+    /// What `found` of `record` asks for, allowing when `allow`.
+    pub(crate) fn of<E>(found: Result<Option<Vec<(String, Value)>>, E>, allow: bool, record: &str) -> Next {
+        match found {
+            Ok(None) => Next::Settled,
+            Ok(Some(fields)) => answer(&fields, allow, record).map_or(Next::Failed, Next::Send),
+            Err(_) => Next::Failed,
+        }
+    }
+}
+
 /// Whether `record` is the notice of a request of a session of `open` that is not among its open tokens.
 pub(crate) fn stale(record: &str, open: &[(String, Vec<String>)]) -> bool {
     open.iter().any(|(session, tokens)| {
@@ -113,6 +134,26 @@ mod tests {
             panic!("an answer");
         };
         assert_eq!((choice, entry), (format!("the {ASK_DENY}"), 4));
+    }
+
+    #[test]
+    fn an_answer_that_cannot_go_out_fails_and_one_nobody_waits_for_does_not() {
+        type Found = Result<Option<Vec<(String, Value)>>, ()>;
+        let record = wait_record("m-1", "77");
+        let whole = vec![
+            (WAIT_SESSION.to_owned(), Value::Text("m-1".into())),
+            (ASK_ENTRY.to_owned(), Value::Number(4.0)),
+            (ASK_DENY.to_owned(), Value::Text("n0".into())),
+        ];
+        let read: Found = Ok(Some(whole));
+        assert_eq!(
+            Next::of(read.clone(), true, &record),
+            Next::Failed,
+            "it names no way to allow"
+        );
+        assert!(matches!(Next::of(read, false, &record), Next::Send(Action::Answer { choice, .. }) if choice == "n0"));
+        assert_eq!(Next::of(Found::Ok(None), false, &record), Next::Settled);
+        assert_eq!(Next::of(Found::Err(()), false, &record), Next::Failed);
     }
 
     #[test]

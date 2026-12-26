@@ -179,8 +179,10 @@ pub(crate) fn cut_conversation(tab: &AgentTab, thread: &Thread, entry: &Entry, i
 pub(crate) fn rewind_refused(tab: &AgentTab, why: &str) {
     let (fork, message) = { tab.state.borrow_mut().take_refused_rewind() };
     let Some(fork) = fork else { return };
-    if let Some(id) = &fork.kept_entry {
-        crate::agent_panel::remove(id);
+    if let Some(id) = &fork.kept_entry
+        && let Some(agents) = tab.agents()
+    {
+        crate::agent_panel::remove(&agents, id);
     }
     let mut before = fork.before;
     before.apply(Update::Put {
@@ -209,6 +211,7 @@ pub(crate) fn keep_in_history(tab: &AgentTab, session: &str) -> Option<ide_threa
     if session.is_empty() {
         return None;
     }
+    let agents = tab.agents()?;
     let id = ide_thread::ThreadId::new();
     let entry = IndexEntry {
         id: id.clone(),
@@ -222,7 +225,7 @@ pub(crate) fn keep_in_history(tab: &AgentTab, session: &str) -> Option<ide_threa
         cwd: Some(tab.cwd().to_path_buf()),
         cost_usd: tab.snapshot().usage().billed_cost(),
     };
-    crate::agent_panel::upsert(entry);
+    crate::agent_panel::upsert(&agents, entry);
     Some(id)
 }
 

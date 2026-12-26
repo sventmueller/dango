@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "Claude Code introuvable";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "Claude Code envoie à Anthropic : votre description, toute la conversation de cette session avec les chemins qu’elle contient, et son journal d’erreurs expurgé. Sans compte Anthropic, il enregistre plutôt le rapport sous forme de ZIP sur ce Mac.";
 "Codex hat keine Ausgabestile mehr." = "Codex n’a plus de styles de sortie.";
-"Codex hat keine Verbindung zu OpenAI" = "Codex n’a pas de connexion à OpenAI";
 "Codex installiert Plugins nur für alle deine Projekte." = "Codex installe les plug-ins uniquement pour tous vos projets.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "Codex utilise des profils d’autorisation au lieu de règles individuelles ; le profil se trouve sous /config.";
 "Codex kennt das Plugin „{}“ nicht." = "Codex ne connaît pas le plug-in « {} ».";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "Le rapport se trouve sur ce Mac dans {} ; rien n’a été envoyé.";
 "Der Bericht ließ sich nicht senden." = "Impossible d’envoyer le rapport.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "L’app est occupée pour le moment. Réessayez dans un instant.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "l’app ChatGPT ou un autre client Codex utilise déjà Remote Control sur ce Mac";
 "Die Frage wurde abgebrochen." = "La question a été annulée.";
 "Die Sitzung läuft nicht." = "La session n’est pas en cours.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "Cette réponse vient de Claude Code, pas du modèle.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "Non indiqué par l’agent";
 "{},{} Mio." = "{},{} M";
 "{},{} Mrd." = "{},{} Md";
+"„{}“ ließ sich nicht lesen: {}" = "Impossible de lire « {} » : {}";

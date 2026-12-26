@@ -100,7 +100,7 @@ pub(crate) fn deactivate() {
             .setActive_withOptions_error(false, AVAudioSessionSetActiveOptions::NotifyOthersOnDeactivation)
     };
     if let Err(e) = done {
-        eprintln!("companion: audio session stays active: {}", e.localizedDescription());
+        crate::diag::failed("giving the sound back", &e.localizedDescription());
     }
 }
 
@@ -137,7 +137,7 @@ impl Audio {
         };
         // SAFETY: the engine is stopped; voice processing cancels the speaker's echo so the user can interrupt.
         if echo && let Err(e) = unsafe { engine.inputNode().setVoiceProcessingEnabled_error(true) } {
-            eprintln!("companion: no voice processing: {}", e.localizedDescription());
+            crate::diag::failed("cancelling the speaker's echo", &e.localizedDescription());
         }
         // SAFETY: the player is attached before it is connected, both to this engine.
         unsafe {
@@ -267,7 +267,6 @@ impl Audio {
         unsafe { self.engine.isRunning() }
     }
 
-    /// Whether an answer is still being played.
     pub(crate) fn playing(&self) -> bool {
         self.pending.load(Ordering::SeqCst) > 0
     }

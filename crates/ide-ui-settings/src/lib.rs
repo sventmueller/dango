@@ -53,7 +53,8 @@ use crate::state::{
 #[cfg(feature = "dictation")]
 pub use host::DictationHost;
 pub use host::{
-    AgentsHost, CiHost, GeneralHost, Host, OrdersHost, ServerHost, ShortcutsHost, StateHost, SyncHost, install,
+    AgentsHost, CiHost, GeneralHost, Host, OrdersHost, PartsHost, ServerHost, ShortcutsHost, StateHost, SyncHost,
+    install,
 };
 pub use languages::ask_license;
 pub use look::{store_wish, wish};

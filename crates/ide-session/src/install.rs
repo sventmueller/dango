@@ -44,7 +44,6 @@ impl From<ide_acp::Plan> for Plan {
 }
 
 impl Plan {
-    /// The version it installs.
     pub fn version(&self) -> &str {
         &self.0.version
     }
@@ -136,7 +135,7 @@ pub fn install(
 }
 
 /// How `agent` starts with the login shell's environment `env` in the workspace `cwd`: its own command on the PATH
-/// outside `cwd` (E22), else the version the app installed, or in the self-test the stand-in it set.
+/// outside `cwd`, else the version the app installed, or in the self-test the stand-in it set.
 pub fn launch_of(agent: &AcpAgent, env: &[(String, String)], cwd: &Path, trusted: bool) -> Option<ide_acp::Launch> {
     let preset = ide_acp::register::preset(agent.id());
     #[cfg(feature = "selftest")]
@@ -166,7 +165,6 @@ pub fn launch_of(agent: &AcpAgent, env: &[(String, String)], cwd: &Path, trusted
 pub enum Availability {
     /// It starts from where it is.
     Ready,
-    /// It can be installed as the plan says.
     Installable(Plan),
     /// It cannot be had, for this reason.
     Unavailable(String),

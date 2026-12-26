@@ -6,17 +6,14 @@ mod manage;
 mod rows;
 mod servers;
 
-use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use dispatch2::{DispatchQueue, MainThreadBound};
 use ide_base::reading::{Ended, Reading};
 use ide_cloud::CloudError;
 
-use ide_companion::{
-    Attention, Demo, Device, Notice, Publication, Snapshots, Source, Status, Workspace, attention, working,
-};
+use ide_companion::{Demo, Notice, Publication, Snapshots, Workspace};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -35,54 +32,33 @@ use crate::appearance::{guarded, ns};
 use crate::context::with_cloud;
 use crate::link;
 use crate::order::OrderController;
+use crate::records::Published;
 use crate::screen;
 use crate::sessions::SessionsController;
 use crate::signals::CHANGED;
 use crate::staleness::footer::{self, Aged, Footer};
 use crate::thread::ThreadController;
+use crate::workspaces_model::listing::{Listing, Row, no_longer_waiting};
+use crate::workspaces_model::opening::{Opening, Openings, Shown};
+use crate::workspaces_model::records::Records;
 
 pub(crate) struct Ivars {
     /// The fixed demo workspaces instead of the Macs' snapshots.
     demo: bool,
-    source: RefCell<Rc<dyn Source>>,
-    groups: RefCell<Vec<(String, Vec<Workspace>)>>,
-    /// The kind of machine of each group.
-    devices: RefCell<Vec<Device>>,
-    /// The prefix of each group's server and what it does with its list of workspaces.
-    hosts: RefCell<Vec<ide_companion::Host>>,
-    publications: RefCell<Vec<Publication>>,
-    active: RefCell<Option<Rc<Snapshots>>>,
+    /// The machines' snapshots the list shows, and what is known of each.
+    shown: RefCell<Rc<Snapshots>>,
+    listing: RefCell<Listing>,
+    records: RefCell<Records>,
+    openings: RefCell<Openings>,
+    /// What the last read of iCloud that failed said.
+    unreachable: RefCell<Option<String>>,
     /// The query for every Mac's snapshot.
     reading: RefCell<Reading<()>>,
-    /// The sections before the Macs' with their titles: what needs the user, then what works, each while there is any.
-    leads: RefCell<Vec<(&'static str, Vec<Attention>)>>,
     /// What the widget shows, so the same content does not redraw it.
     widget: RefCell<Option<ide_companion::WidgetState>>,
     /// The agents' four-coloured symbols drawn so far.
     drawn: RefCell<crate::appearance::Drawn>,
-    /// The snapshots have been read once, so a missing workspace or session is really missing.
-    loaded: Cell<bool>,
-    /// What to show once the snapshots holding it have arrived.
-    pending: RefCell<Option<Opening>>,
     footer: Footer,
-    /// What the iPhone keeps of the servers it reads directly (E306).
-    kept: RefCell<crate::server_cache::Kept>,
-    /// The records shown from what was kept until their server answers or all were tried, with when each last answered.
-    provisional: RefCell<Vec<(String, f64)>>,
-    /// The records shown from what was kept whose servers did not answer in this run.
-    unheard: RefCell<Vec<crate::server_cache::Unheard>>,
-    /// The prefixes of the servers whose lists the outbox knows.
-    answering: RefCell<HashSet<String>>,
-    /// `kept` holds snapshots its file does not yet.
-    unwritten: Cell<bool>,
-}
-
-/// A screen to show once the snapshots are there.
-enum Opening {
-    /// The `-open` path, `<workspace>[/<session>]`.
-    Path(String),
-    /// What a tapped notification is about.
-    Notice(Notice),
 }
 
 define_class!(
@@ -122,7 +98,7 @@ define_class!(
             guarded((), || {
                 let record = notification.object();
                 match record.as_deref().and_then(|record| record.downcast_ref::<NSString>()) {
-                    Some(record) if self.ivars().loaded.get() => self.load_one(&record.to_string()),
+                    Some(record) if self.ivars().openings.borrow().read() => self.load_one(&record.to_string()),
                     _ => self.load(),
                 }
             });
@@ -152,32 +128,22 @@ define_class!(
     unsafe impl UITableViewDataSource for WorkspacesController {
         #[unsafe(method(numberOfSectionsInTableView:))]
         fn section_count(&self, _table: &UITableView) -> NSInteger {
-            guarded(0, || count(self.ivars().groups.borrow().len() + self.offset()))
+            guarded(0, || count(self.ivars().listing.borrow().sections()))
         }
 
         #[unsafe(method(tableView:numberOfRowsInSection:))]
         fn row_count(&self, _table: &UITableView, section: NSInteger) -> NSInteger {
-            guarded(0, || {
-                if let Some((_, items)) = self.ivars().leads.borrow().get(lead_index(section)) {
-                    return count(items.len());
-                }
-                count(self.group(section).map_or(0, |(_, w)| w.len()) + self.extra_rows(section))
-            })
+            guarded(0, || count(self.ivars().listing.borrow().rows(index(section))))
         }
 
         #[unsafe(method_id(tableView:titleForHeaderInSection:))]
         fn header(&self, _table: &UITableView, section: NSInteger) -> Option<Retained<NSString>> {
-            guarded(None, || {
-                if let Some((title, _)) = self.ivars().leads.borrow().get(lead_index(section)) {
-                    return Some(ns(title));
-                }
-                self.group(section).map(|(mac, _)| ns(&mac))
-            })
+            guarded(None, || self.ivars().listing.borrow().title(index(section)).map(ns))
         }
 
         #[unsafe(method_id(tableView:titleForFooterInSection:))]
         fn footer(&self, _table: &UITableView, section: NSInteger) -> Option<Retained<NSString>> {
-            guarded(None, || self.footer_text(section).map(ns))
+            guarded(None, || self.footer_text(index(section)).map(ns))
         }
 
         #[unsafe(method_id(tableView:cellForRowAtIndexPath:))]
@@ -192,12 +158,13 @@ define_class!(
         fn select(&self, table: &UITableView, path: &NSIndexPath) {
             guarded((), || {
                 table.deselectRowAtIndexPath_animated(path, true);
-                if let Some(item) = self.item(path) {
-                    self.reveal(&item.workspace, item.session.as_ref().map(|s| s.id.as_str()));
-                } else if let Some(workspace) = self.workspace(path) {
-                    self.push(&workspace, None, true);
-                } else if self.extra_rows(path.section()) > 0 {
-                    self.create_in(path.section());
+                match self.row_at(path) {
+                    Some(Row::Lead(item)) => {
+                        self.reveal(&item.workspace, item.session.as_ref().map(|s| s.id.as_str()));
+                    }
+                    Some(Row::Workspace(workspace)) => self.push(&workspace, None, true),
+                    Some(Row::Create(target)) => self.create_on(target),
+                    None => {}
                 }
             });
         }
@@ -214,17 +181,9 @@ define_class!(
     }
 );
 
-/// The sections before the Macs', each with its title, left out while empty.
-fn leads(source: &dyn Source) -> Vec<(&'static str, Vec<Attention>)> {
-    [(t("Braucht dich"), attention(source)), (t("Arbeitet"), working(source))]
-        .into_iter()
-        .filter(|(_, items)| !items.is_empty())
-        .collect()
-}
-
-/// The index of `section` among the sections before the Macs', past them when it is none of them.
-fn lead_index(section: NSInteger) -> usize {
-    usize::try_from(section).unwrap_or(usize::MAX)
+/// UIKit's `at` as an index, past every section or row where it is none.
+fn index(at: NSInteger) -> usize {
+    usize::try_from(at).unwrap_or(usize::MAX)
 }
 
 fn count(n: usize) -> NSInteger {
@@ -232,35 +191,23 @@ fn count(n: usize) -> NSInteger {
 }
 
 impl WorkspacesController {
-    /// The list of the Macs' workspaces, or of the demo's with `demo`.
     pub(crate) fn new(mtm: MainThreadMarker, demo: bool) -> Retained<Self> {
         let shown = if demo && !crate::context::launched_with("-demo-empty") {
             Demo.snapshots()
         } else {
             Snapshots::default()
         };
-        let (groups, devices, hosts) = (shown.groups(), shown.devices(), shown.hosts());
-        let source: Rc<dyn Source> = Rc::new(shown);
         let this = Self::alloc(mtm).set_ivars(Ivars {
             demo,
-            leads: RefCell::new(leads(&*source)),
-            widget: RefCell::default(),
-            source: RefCell::new(source),
-            groups: RefCell::new(groups),
-            devices: RefCell::new(devices),
-            hosts: RefCell::new(hosts),
-            publications: RefCell::default(),
-            active: RefCell::default(),
+            listing: RefCell::new(Listing::of(&shown)),
+            shown: RefCell::new(Rc::new(shown)),
+            records: RefCell::new(Records::new(ide_product::NAME)),
+            openings: RefCell::new(if demo { Openings::Read } else { Openings::Awaits(None) }),
+            unreachable: RefCell::new(None),
             reading: RefCell::new(Reading::new(())),
-            loaded: Cell::new(demo),
-            pending: RefCell::new(None),
+            widget: RefCell::default(),
             drawn: RefCell::default(),
             footer: Footer::new(mtm, demo),
-            kept: RefCell::default(),
-            provisional: RefCell::default(),
-            unheard: RefCell::default(),
-            answering: RefCell::default(),
-            unwritten: Cell::new(false),
         });
         // SAFETY: `initWithStyle:` is UITableViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithStyle: UITableViewStyle::InsetGrouped] };
@@ -321,22 +268,16 @@ impl WorkspacesController {
         this
     }
 
-    /// Whether the list shows the demo's workspaces instead of the Macs'.
     fn demo(&self) -> bool {
         self.ivars().demo
     }
 
-    /// The agent accounts the Macs offer, each with the name of its section (E238).
+    /// The agent accounts the Macs offer, each with the name of its section.
     fn offered_accounts(&self) -> Vec<(String, ide_companion::Accounts)> {
         if self.ivars().demo {
             return Demo.accounts();
         }
-        self.ivars()
-            .active
-            .borrow()
-            .as_ref()
-            .map(|active| active.accounts())
-            .unwrap_or_default()
+        self.ivars().shown.borrow().accounts()
     }
 
     /// Asks CloudKit for every Mac's snapshot and shows them when they arrive.
@@ -408,25 +349,13 @@ impl WorkspacesController {
 
     /// Puts the snapshot of record `record` read by name into those shown, `None` taking it out.
     fn take_in(&self, record: &str, found: Option<Publication>) {
-        let now = crate::clock::local() / 1000.0;
-        let active = {
-            let mut records = self.ivars().publications.borrow_mut();
-            Publication::take_in(&mut records, record, found);
-            records.retain(|record| record.is_active(now));
-            self.active_of(&mut records, now)
-        };
+        let active = self.ivars().records.borrow_mut().take_in(record, found, now());
         self.show_active(active);
     }
 
     /// Drops expired instances even if the next CloudKit request fails.
     fn expire(&self) -> bool {
-        let now = crate::clock::local() / 1000.0;
-        let active = {
-            let mut records = self.ivars().publications.borrow_mut();
-            let before = records.len();
-            records.retain(|record| record.is_active(now));
-            (records.len() != before).then(|| self.active_of(&mut records, now))
-        };
+        let active = self.ivars().records.borrow_mut().expire(now());
         if let Some(active) = active {
             self.show_active(active);
             return true;
@@ -438,73 +367,82 @@ impl WorkspacesController {
     fn unread(&self, why: &CloudError) {
         footer::keep_current(self);
         self.expire();
-        if !self.ivars().loaded.get() {
-            let account = t(
-                "Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist.",
-            );
-            let said = crate::icloud_error::say(why);
-            let detail = if why.cause() == ide_cloud::Cause::NoAccount {
-                account
-            } else {
-                &said
-            };
+        let account = t(
+            "Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist.",
+        );
+        let said = if why.cause() == ide_cloud::Cause::NoAccount {
+            account.to_owned()
+        } else {
+            crate::icloud_error::say(why)
+        };
+        *self.ivars().unreachable.borrow_mut() = Some(said);
+        self.show_unreachable();
+        let alone = self.ivars().openings.borrow_mut().unread();
+        if let Some(alone) = alone {
+            self.show_opened(alone);
+        }
+    }
+
+    /// Covers the list with why iCloud could not be read, if that is so and nothing was read yet.
+    fn show_unreachable(&self) {
+        if self.ivars().openings.borrow().read() {
+            return;
+        }
+        if let Some(said) = &*self.ivars().unreachable.borrow() {
             screen::empty(
                 self.as_super().as_super(),
                 "icloud.slash",
                 t("iCloud nicht erreichbar"),
-                Some(detail),
+                Some(&self.ivars().records.borrow().unreachable(said)),
             );
-        }
-        let pending = self.ivars().pending.borrow_mut().take();
-        if let Some(Opening::Notice(notice)) = pending {
-            self.open_directly(&notice);
         }
     }
 
-    /// Shows the snapshots `found`, or, when iCloud could not be read, why (E422).
-    fn show(&self, found: Result<Vec<Publication>, CloudError>) {
+    fn show(&self, found: Result<Published, CloudError>) {
         if let Some(control) = self.refreshControl() {
             control.endRefreshing();
         }
-        let mut found = match found {
+        let found = match found {
             Ok(found) => found,
             Err(why) => return self.unread(&why),
         };
         self.ivars().footer.read();
         footer::keep_current(self);
-        let now = crate::clock::local() / 1000.0;
-        let kept = std::mem::take(&mut *self.ivars().publications.borrow_mut());
-        found = crate::server_cache::with_query(kept, found);
-        found.retain(|record| record.is_active(now));
-        let active = self.active_of(&mut found, now);
-        *self.ivars().publications.borrow_mut() = found;
+        let active = self.ivars().records.borrow_mut().queried(found, now());
         self.show_active(active);
+        self.show_lacks();
+    }
+
+    /// Says what the list may lack below it, or in its place while it is empty.
+    fn show_lacks(&self) {
+        let lacks = self.ivars().records.borrow().lacks();
+        if !self.ivars().footer.set_note(lacks) {
+            return;
+        }
+        footer::keep_current(self);
+        if self.ivars().openings.borrow().read() {
+            self.show_empty();
+        } else {
+            self.show_unreachable();
+        }
     }
 
     fn show_active(&self, found: Snapshots) {
-        let same = self.ivars().active.borrow().as_deref() == Some(&found);
+        let same = self.ivars().openings.borrow().read() && **self.ivars().shown.borrow() == found;
         self.tell_outbox(&found, !same);
         if same {
             return;
         }
-        *self.ivars().groups.borrow_mut() = found.groups();
-        *self.ivars().devices.borrow_mut() = found.devices();
-        *self.ivars().hosts.borrow_mut() = found.hosts();
         crate::context::set_abilities(self.mtm(), ide_companion::Abilities::of(&found));
         crate::notify::withdraw(
-            (found.workspaces().iter())
-                .flat_map(|workspace| found.sessions(&workspace.id))
-                .filter(|session| session.kind == ide_companion::Kind::Agent && session.status != Status::Waiting)
-                .map(|session| (session.id, Vec::new()))
+            (no_longer_waiting(&found).into_iter())
+                .map(|session| (session, Vec::new()))
                 .collect(),
         );
-        let active = Rc::new(found);
-        *self.ivars().active.borrow_mut() = Some(Rc::clone(&active));
-        let source: Rc<dyn Source> = active.clone();
-        self.ivars().loaded.set(true);
-        *self.ivars().leads.borrow_mut() = leads(&*source);
-        crate::widget::publish(&crate::widget::state(&*source), &mut self.ivars().widget.borrow_mut());
-        *self.ivars().source.borrow_mut() = Rc::clone(&source);
+        *self.ivars().listing.borrow_mut() = Listing::of(&found);
+        let found = Rc::new(found);
+        *self.ivars().shown.borrow_mut() = Rc::clone(&found);
+        crate::widget::publish(&crate::widget::state(&*found), &mut self.ivars().widget.borrow_mut());
         self.show_empty();
         if let Some(table) = self.tableView() {
             table.reloadData();
@@ -512,52 +450,68 @@ impl WorkspacesController {
         if let Some(navigation) = self.navigationController() {
             for shown in navigation.viewControllers() {
                 if let Some(sessions) = shown.downcast_ref::<SessionsController>() {
-                    sessions.update(&*source);
+                    sessions.update(&*found);
                 } else if let Some(thread) = shown.downcast_ref::<ThreadController>() {
-                    thread.snapshot_changed(&*source);
+                    thread.snapshot_changed(&*found);
                 } else if let Some(list) = shown.downcast_ref::<crate::list::ListController>() {
-                    list.snapshots_changed(&active);
+                    list.snapshots_changed(&found);
                 }
             }
         }
-        let pending = self.ivars().pending.borrow_mut().take();
-        match pending {
-            Some(Opening::Path(path)) => self.open(&path),
-            Some(Opening::Notice(notice)) => self.open_notice(notice),
-            None => {}
+        let waiting = self.ivars().openings.borrow_mut().arrived();
+        if let Some(opening) = waiting {
+            self.follow(opening);
         }
     }
 
     /// Shows the sessions of workspace and, after a slash, session `path`, without animation.
     pub(crate) fn open(&self, path: &str) {
-        let (workspace, session) = path.split_once('/').map_or((path, None), |(w, s)| (w, Some(s)));
-        if workspace == "settings" {
-            return self.open_settings_at(session);
-        }
-        let found = self
-            .ivars()
-            .groups
-            .borrow()
-            .iter()
-            .flat_map(|(_, w)| w)
-            .find(|w| w.id == workspace)
-            .cloned();
-        match found {
-            Some(workspace) => self.push(&workspace, session, false),
-            None if !self.ivars().loaded.get() => {
-                *self.ivars().pending.borrow_mut() = Some(Opening::Path(path.to_owned()));
-            }
-            None => {}
+        self.follow(Opening::Path(path.to_owned()));
+    }
+
+    /// Shows what `notice` is about over this screen, once the snapshots are there to find its workspace.
+    pub(crate) fn open_notice(&self, notice: Notice) {
+        self.follow(Opening::Notice(notice));
+    }
+
+    fn follow(&self, opening: Opening) {
+        let source = Rc::clone(&self.ivars().shown.borrow());
+        let front = self.front();
+        let opened = (self.ivars().openings.borrow_mut()).open(opening, &*source, front.as_deref());
+        if let Some(opened) = opened {
+            self.show_opened(opened);
         }
     }
 
-    /// Shows the settings and, with `then` naming it, the accounts screen over them, without animation.
-    fn open_settings_at(&self, then: Option<&str>) {
+    fn show_opened(&self, opened: Shown) {
+        let mtm = self.mtm();
+        let demo = self.ivars().demo;
+        match opened {
+            Shown::Settings { accounts } => self.open_settings_at(accounts),
+            Shown::Workspace(workspace, over) => self.push(&workspace, over.as_deref(), false),
+            Shown::Reveal(workspace, session) => self.reveal(&workspace, session.as_deref()),
+            Shown::Thread(session) => {
+                self.show_alone(&ThreadController::new(mtm, &session, "", "", None, demo).into_super());
+            }
+            Shown::Order(session) => {
+                let order = OrderController::new(mtm, &session, t("Auftrag"), demo);
+                self.show_alone(&order.into_super().into_super());
+            }
+            Shown::List => {
+                if let Some(navigation) = self.navigationController() {
+                    navigation.popToRootViewControllerAnimated(true);
+                }
+            }
+        }
+    }
+
+    /// Shows the settings and, with `accounts`, the accounts screen over them, without animation.
+    fn open_settings_at(&self, accounts: bool) {
         let Some(navigation) = self.navigationController() else {
             return;
         };
         navigation.pushViewController_animated(&crate::settings::controller(self.mtm(), Rc::new(self.asked())), false);
-        if then == Some("accounts") {
+        if accounts {
             let accounts = crate::accounts::controller(self.mtm(), &self.offered_accounts(), self.ivars().demo);
             navigation.pushViewController_animated(&accounts, false);
         }
@@ -567,7 +521,7 @@ impl WorkspacesController {
         let Some(navigation) = self.navigationController() else {
             return;
         };
-        let source = Rc::clone(&self.ivars().source.borrow());
+        let source = Rc::clone(&self.ivars().shown.borrow());
         let next = SessionsController::new(
             self.mtm(),
             (&*source, Box::new(self.asked())),
@@ -580,70 +534,22 @@ impl WorkspacesController {
         }
     }
 
-    /// Shows what `notice` is about over this screen, once the snapshots are there to find its workspace.
-    pub(crate) fn open_notice(&self, notice: Notice) {
-        if !self.ivars().loaded.get() {
-            *self.ivars().pending.borrow_mut() = Some(Opening::Notice(notice));
-            return;
-        }
-        let source = Rc::clone(&self.ivars().source.borrow());
-        let workspaces = source.workspaces();
-        match &notice {
-            Notice::Waits(session) | Notice::Done(session) | Notice::Order(session) => {
-                if self.showing(session) {
-                    return;
-                }
-                let home = workspaces
-                    .iter()
-                    .find(|w| source.sessions(&w.id).iter().any(|s| s.id == *session));
-                match home {
-                    Some(workspace) => self.reveal(workspace, Some(session)),
-                    None => self.open_directly(&notice),
-                }
-            }
-            Notice::Ci(workspace) => {
-                if let Some(workspace) = workspaces.iter().find(|w| w.id == *workspace) {
-                    self.reveal(workspace, None);
-                }
-            }
-            Notice::Many(_) => self.open_directly(&notice),
-        }
+    /// The session the screen in front shows.
+    fn front(&self) -> Option<String> {
+        let top = self.navigationController()?.topViewController()?;
+        (top.downcast_ref::<ThreadController>().map(ThreadController::session)).or_else(|| {
+            top.downcast_ref::<OrderController>()
+                .map(|order| order.session().to_owned())
+        })
     }
 
-    /// Whether the screen in front already shows session `session`.
-    fn showing(&self, session: &str) -> bool {
-        let Some(top) = self.navigationController().and_then(|n| n.topViewController()) else {
-            return false;
-        };
-        top.downcast_ref::<ThreadController>()
-            .is_some_and(|t| t.session() == session)
-            || top
-                .downcast_ref::<OrderController>()
-                .is_some_and(|o| o.session() == session)
-    }
-
-    /// Shows the thread or order `notice` is about without its workspace, which the snapshots do not list.
-    fn open_directly(&self, notice: &Notice) {
+    /// Shows `next` over the list alone, sliding in.
+    fn show_alone(&self, next: &UIViewController) {
         let Some(navigation) = self.navigationController() else {
             return;
         };
-        let mtm = self.mtm();
-        let demo = self.ivars().demo;
-        let next: Retained<UIViewController> = match notice {
-            Notice::Waits(session) | Notice::Done(session) => {
-                ThreadController::new(mtm, session, "", "", None, demo).into_super()
-            }
-            Notice::Order(session) => OrderController::new(mtm, session, t("Auftrag"), demo)
-                .into_super()
-                .into_super(),
-            Notice::Ci(_) => return,
-            Notice::Many(_) => {
-                navigation.popToRootViewControllerAnimated(true);
-                return;
-            }
-        };
         navigation.popToRootViewControllerAnimated(false);
-        navigation.pushViewController_animated(&next, true);
+        navigation.pushViewController_animated(next, true);
     }
 
     /// Shows workspace `workspace`'s sessions and, with `session`, that session over them, sliding in from here.
@@ -652,7 +558,7 @@ impl WorkspacesController {
             return;
         };
         navigation.popToRootViewControllerAnimated(false);
-        let source = Rc::clone(&self.ivars().source.borrow());
+        let source = Rc::clone(&self.ivars().shown.borrow());
         let next = SessionsController::new(
             self.mtm(),
             (&*source, Box::new(self.asked())),
@@ -679,36 +585,14 @@ impl WorkspacesController {
         navigation.setViewControllers_animated(&NSArray::from_retained_slice(&kept), true);
     }
 
-    /// How many sections come before the Macs: what needs the user and what works, each while there is any.
-    fn offset(&self) -> usize {
-        self.ivars().leads.borrow().len()
+    fn row_at(&self, path: &NSIndexPath) -> Option<Row> {
+        (self.ivars().listing.borrow()).row(index(path.section()), index(path.row()))
     }
+}
 
-    fn item(&self, path: &NSIndexPath) -> Option<Attention> {
-        let leads = self.ivars().leads.borrow();
-        let (_, items) = leads.get(lead_index(path.section()))?;
-        items.get(usize::try_from(path.row()).ok()?).cloned()
-    }
-
-    fn group(&self, section: NSInteger) -> Option<(String, Vec<Workspace>)> {
-        let index = usize::try_from(section).ok()?.checked_sub(self.offset())?;
-        self.ivars().groups.borrow().get(index).cloned()
-    }
-
-    /// The kind of machine of section `section`; a Mac for the demo's.
-    fn device(&self, section: NSInteger) -> Device {
-        let index = usize::try_from(section)
-            .ok()
-            .and_then(|section| section.checked_sub(self.offset()));
-        (index.and_then(|index| self.ivars().devices.borrow().get(index).copied())).unwrap_or(Device::Mac)
-    }
-
-    fn workspace(&self, path: &NSIndexPath) -> Option<Workspace> {
-        self.group(path.section())?
-            .1
-            .get(usize::try_from(path.row()).ok()?)
-            .cloned()
-    }
+/// The time the snapshots count in, in seconds since 1970.
+fn now() -> f64 {
+    crate::clock::local() / 1000.0
 }
 
 impl Aged for WorkspacesController {
@@ -718,7 +602,7 @@ impl Aged for WorkspacesController {
 
     fn show_age(&self) -> bool {
         if let Some(table) = self.tableView() {
-            if self.ivars().groups.borrow().is_empty() {
+            if self.ivars().listing.borrow().is_empty() {
                 self.ivars().footer.clear(&table);
             } else {
                 self.ivars().footer.update(&table);

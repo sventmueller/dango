@@ -7,17 +7,17 @@ use std::rc::Rc;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObjectProtocol};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::NSAccessibility;
-use objc2_app_kit::{NSBox, NSButton, NSEvent, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView};
+use objc2_app_kit::{NSAccessibility, NSBox, NSEvent, NSLayoutAttribute, NSView};
 use objc2_foundation::NSPoint;
 use splat_i18n::t;
 
 use super::Side;
 use super::bar::{PaneBar, drop_highlight};
 use crate::editor::EditorTextView;
-use crate::util::{activate, center_in, guarded, ns, pin_edges, pin_sides};
+use crate::util::{activate, center_in, guarded, label, ns, pin_edges, pin_sides};
 use crate::window::WindowController;
 use crate::window::tabs::Document;
+use ide_ui_common::build;
 use ide_ui_common::ground::{self, Part};
 use ide_ui_common::paint;
 
@@ -65,22 +65,13 @@ impl EmptyPane {
         let this = Self::alloc(mtm).set_ivars(());
         // SAFETY: NSView's initializer, called once on the newly allocated object.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
-        let note = NSTextField::labelWithString(&ns(t("Leerer Bereich")), mtm);
+        let note = label(mtm, t("Leerer Bereich"));
         note.setTextColor(Some(&paint::text_muted()));
-        let button = |title: &str, action| {
-            // SAFETY: A nil target sends the action along the responder chain to the window, which answers it.
-            unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, Some(action), mtm) }
-        };
-        let open = button(t("Schnell öffnen …"), sel!(ideQuickOpenHere:));
-        crate::util::set_action(&open, &this, sel!(ideQuickOpenHere:));
-        let new = button(t("Neuer Tab …"), sel!(ideNewTabInPane:));
+        let open = build::button(mtm, t("Schnell öffnen …"), &this, sel!(ideQuickOpenHere:));
+        let new = build::chain_button(mtm, t("Neuer Tab …"), sel!(ideNewTabInPane:));
         new.setTag(isize::try_from(number).unwrap_or(0));
-        let column = NSStackView::new(mtm);
-        column.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        column.setSpacing(ide_ui_common::style::space::L);
-        for view in [&*note as &NSView, &open, &new] {
-            column.addArrangedSubview(view);
-        }
+        let column = build::column(mtm, ide_ui_common::style::space::L, &[&note, &open, &new]);
+        column.setAlignment(NSLayoutAttribute::CenterX);
         ide_ui_common::scale::follow(&column);
         this.addSubview(&column);
         center_in(&column, &this);
@@ -88,7 +79,7 @@ impl EmptyPane {
     }
 }
 
-/// A place for the format bar of a Markdown document (E195): as tall as the bar while it holds it, else of no height.
+/// A place for the format bar of a Markdown document: as tall as the bar while it holds it, else of no height.
 pub(in crate::window) fn format_slot(mtm: MainThreadMarker) -> Retained<NSView> {
     let slot = NSView::new(mtm);
     slot.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -104,7 +95,7 @@ pub(crate) struct Pane {
     /// The pane's whole view, its bar above its documents.
     pub(in crate::window) host: Retained<NSView>,
     pub(super) bar: PaneBar,
-    /// Where the format bar of a Markdown document in the pane goes while the window tab is split (E195).
+    /// Where the format bar of a Markdown document in the pane goes while the window tab is split.
     format_slot: Retained<NSView>,
     /// That format bar, made once a Markdown document is in front of the pane.
     pub(super) format_bar: OnceCell<crate::window::markdown::FormatBar>,

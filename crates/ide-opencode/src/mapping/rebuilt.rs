@@ -16,7 +16,6 @@ pub(crate) struct Live<'a> {
     pub(crate) missed: Vec<(String, ToolPatch)>,
 }
 
-/// The number of the newest entry of `thread`.
 pub(crate) fn newest(thread: &Thread) -> Option<EntryId> {
     thread.entries(&Lane::Main).iter().map(|entry| entry.id).max()
 }

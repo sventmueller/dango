@@ -67,7 +67,6 @@ pub(crate) struct Job {
     pub(crate) masks: Masks,
 }
 
-/// A thread's records as built.
 pub(crate) struct Built {
     pub(crate) key: Key,
     pub(crate) hash: u64,

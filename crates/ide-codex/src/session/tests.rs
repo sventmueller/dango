@@ -39,7 +39,6 @@ impl Harness {
         Harness::started(name, shared_server, 1, |_| {})
     }
 
-    /// A session that started at `origin` and tells `sink`.
     fn started(name: &str, shared_server: bool, origin: u64, sink: impl Fn(Event) + Send + Sync + 'static) -> Harness {
         let dir = ide_core::testing::scratch(name);
         let script = testing::sleeper(&dir, "codex");

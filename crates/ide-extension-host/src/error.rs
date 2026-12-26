@@ -9,9 +9,9 @@ use ide_extension_wire::Failure;
 /// Why something asked of an extension did not happen.
 #[derive(Debug)]
 pub enum Error {
-    /// The user did not trust the folder, so no code of an extension runs for it (E22).
+    /// The user did not trust the folder, so no code of an extension runs for it.
     Untrusted,
-    /// The workspace lies on a server, where no code of extensions runs (E553).
+    /// The workspace lies on a server, where no code of extensions runs.
     Remote,
     /// The package holds no such file.
     Missing(String),
@@ -37,7 +37,6 @@ pub enum ServiceError {
     Crashed,
     /// It was ended for a call that took longer than it may.
     TooSlow,
-    /// It was ended for taking more memory than it may.
     TooMuchMemory,
     /// It ended several times and starts again after this time.
     Resting(Duration),
@@ -115,7 +114,6 @@ impl fmt::Display for Reason {
 impl std::error::Error for Reason {}
 
 impl Reason {
-    /// The reason any error gives.
     pub(crate) fn of(error: impl fmt::Display) -> Reason {
         Reason(error.to_string())
     }

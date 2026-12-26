@@ -58,7 +58,6 @@ impl Patience {
         self.asked.as_ref().is_some_and(|asked| asked.notice.is_some())
     }
 
-    /// Whether the first stop concerned `turn`.
     fn concerns(&self, turn: Option<TurnId>) -> bool {
         self.asked.as_ref().is_some_and(|asked| asked.turn == turn)
     }
@@ -108,10 +107,10 @@ fn not_resumed(message: String) -> [Signal; 2] {
 }
 
 impl Driver {
-    /// Stops the turn that runs; background work goes on (E23). A prompt still waiting for its checkpoint, or one the
-    /// session was still busy for, does not go out. For the user, it also stops a turn the agent began by itself, as
-    /// an agent tab does. An agent that still works on the turn ten seconds after the first stop does not react: a
-    /// notice in the thread says so, and only a stop after it ends the agent, which the next prompt starts again.
+    /// Stops the turn that runs; background work goes on. A prompt still waiting for its checkpoint, or one the session
+    /// was still busy for, does not go out. For the user, it also stops a turn the agent began by itself, as an agent
+    /// tab does. An agent that still works on the turn ten seconds after the first stop does not react: a notice in the
+    /// thread says so, and only a stop after it ends the agent, which the next prompt starts again.
     pub fn stop_turn(&mut self) {
         if self.restart.rests() {
             return;
@@ -264,7 +263,7 @@ impl Driver {
         self.publisher.later(signals);
     }
 
-    /// Has `gate` asked before each further start of the agent, which is trusted no more once it says so (E22).
+    /// Has `gate` asked before each further start of the agent, which is trusted no more once it says so.
     pub fn gate_trust(&mut self, gate: TrustGate) {
         self.restart.set_trust_gate(gate);
     }

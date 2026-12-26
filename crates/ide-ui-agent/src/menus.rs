@@ -25,7 +25,7 @@ pub(crate) const REMOTE_OPEN: isize = 0;
 pub(crate) const REMOTE_COPY: isize = 1;
 pub(crate) const REMOTE_END: isize = 2;
 
-/// Keeps for the agent's next sessions the changes of model, effort and mode its session confirmed (E431).
+/// Keeps for the agent's next sessions the changes of model, effort and mode its session confirmed.
 pub(crate) fn keep_confirmed(tab: &AgentTab) {
     let confirmed = tab.state.borrow_mut().take_confirmed();
     if confirmed.is_empty() {
@@ -274,7 +274,7 @@ impl Menus {
     }
 
     /// Picks mode `index` of the pill's menu as a click does; `alert` has a refusal of the CLI shown on this Mac, which
-    /// a pick from the iPhone leaves to the thread's state (E400).
+    /// a pick from the iPhone leaves to the thread's state.
     pub(crate) fn pick_mode_from(&self, tab: &AgentTab, index: usize, alert: bool) {
         if tab.identity.agent().is_acp() {
             return self.acp_pick_mode(tab, index);
@@ -466,7 +466,6 @@ impl Menus {
         crate::acp::acp_set_option(tab, option, value);
     }
 
-    /// The menu of the mode pill: the agent's modes.
     pub(super) fn acp_mode_items(&self, tab: &AgentTab) -> Retained<NSMenu> {
         let menu = NSMenu::new(tab.mtm);
         menu.setAutoenablesItems(false);

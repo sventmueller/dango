@@ -22,7 +22,7 @@ use crate::Host;
 const RECURRING_EVERY: Duration = Duration::from_secs(5 * 60);
 
 impl Leitstand {
-    /// The figures of `root`'s orders as last computed (E180).
+    /// The figures of `root`'s orders as last computed.
     pub fn metrics(&self, root: &Path) -> Option<Metrics> {
         self.folders.borrow().get(root)?.learned.metrics.clone()
     }
@@ -67,7 +67,7 @@ impl Leitstand {
     }
 
     /// After `ended` ended escalated or failed, a scout proposes a rule change as an order of its own, if the setting
-    /// says so and the folder's findings recur (B47).
+    /// says so and the folder's findings recur.
     fn propose_rules(&self, root: &Path, ended: &OrderId) {
         let order = {
             let folders = self.folders.borrow();

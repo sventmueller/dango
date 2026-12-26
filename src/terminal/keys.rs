@@ -43,7 +43,7 @@ pub(crate) fn run_shortcut(cx: &AppContext, window: &NSWindow, event: &NSEvent) 
         .find(|(_, key)| is_chord(key, &chord))
         .and_then(|(name, _)| Command::named(name));
     let Some(command) = named else { return false };
-    let Some(view) = commands::focused_in(window) else {
+    let Some(view) = commands::focused_in(cx, window) else {
         commands::hide_shortcuts(cx, MainThreadMarker::from(window));
         return false;
     };

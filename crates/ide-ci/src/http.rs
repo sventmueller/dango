@@ -150,7 +150,6 @@ impl Recorded {
         Recorded::default()
     }
 
-    /// Answers `method` on `url` with `status` and `body`, plus `headers`.
     pub fn answer(mut self, method: Method, url: &str, status: u16, body: &str, headers: &[(&str, &str)]) -> Recorded {
         let response = Response {
             status,
@@ -167,7 +166,6 @@ impl Recorded {
         self
     }
 
-    /// The requests so far.
     pub fn asked(&self) -> Vec<Request> {
         self.asked.lock_ignoring_poison().clone()
     }

@@ -108,12 +108,8 @@ impl HandleLink for Silent {
 
 fn forward(link: Arc<dyn HandleLink>) -> forward::Forward {
     let handle = Handle::remote(PathKind::Codex, link);
-    let remote = match handle.inner() {
-        Inner::Remote(remote) => Some(remote.clone()),
-        _ => None,
-    };
     forward::Forward::new(
-        remote.expect("a remote handle"),
+        handle.elsewhere().expect("a remote handle").clone(),
         PlaceSpec {
             cwd: "/p".into(),
             styles: Some(("default".into(), vec!["default".into(), "explain".into()])),

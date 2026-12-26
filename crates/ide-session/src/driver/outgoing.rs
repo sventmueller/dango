@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 
 use ide_agent_core::{Acceptance, Joined};
-use ide_thread::{EntryKind, Update};
+use ide_thread::{Attachment, EntryKind, Update};
 
 use super::delivery::Deliveries;
 use super::handover::{Gate, Handed, Handing};
@@ -23,12 +23,10 @@ const MAX_QUEUED_BYTES: usize = 64 << 20;
 #[derive(Default)]
 pub(super) struct Outgoing {
     waiting: VecDeque<(TurnId, Prompt)>,
-    /// The number of the newest turn.
     newest: u64,
     deliveries: Deliveries,
     /// The prompts handed to the agent, until it shows that it took them.
     handing: Handing,
-    /// The turn of the last message that was steered.
     steered: Option<TurnId>,
 }
 
@@ -76,7 +74,6 @@ impl Outgoing {
         self.handing.set_gate(gate);
     }
 
-    /// Whether the prompt of `turn` may go to `agent` now.
     pub(super) fn may_go(&mut self, turn: TurnId, agent: &Backend) -> bool {
         self.handing.may_go(turn, agent)
     }
@@ -112,7 +109,6 @@ impl Outgoing {
         self.steered = turn;
     }
 
-    /// Takes in what `agent` showed of the prompts handed to it.
     pub(super) fn settle(&mut self, agent: &Backend) {
         self.handing.settle(agent, &mut self.deliveries);
     }
@@ -156,7 +152,6 @@ impl Outgoing {
         })
     }
 
-    /// Takes the prompt of `turn` out of those that wait.
     pub(super) fn withdraw(&mut self, turn: TurnId) -> Option<Prompt> {
         let at = self.waiting.iter().position(|(waiting, _)| *waiting == turn)?;
         self.waiting.remove(at).map(|(_, prompt)| prompt)
@@ -193,7 +188,7 @@ fn taken_back(handed: &Handed, agent: &Backend) -> Option<(Prompt, Update)> {
 
 /// The bytes `prompt` holds, as far as they weigh.
 fn weight(prompt: &Prompt) -> usize {
-    let attachments = serde_json::to_vec(&prompt.message.attachments).map_or(0, |bytes| bytes.len());
+    let attachments: usize = prompt.message.attachments.iter().map(Attachment::weight).sum();
     #[cfg(feature = "checkpoints")]
     let buffers: usize = prompt.buffers.iter().map(|(_, bytes)| bytes.len()).sum();
     #[cfg(not(feature = "checkpoints"))]
@@ -201,7 +196,6 @@ fn weight(prompt: &Prompt) -> usize {
     prompt.message.text.len() + attachments + buffers
 }
 
-/// Whether `prompt` finds room behind those that wait in `queue`.
 pub(super) fn has_room(queue: &VecDeque<(TurnId, Prompt)>, prompt: &Prompt) -> bool {
     if queue.is_empty() {
         return true;
@@ -216,8 +210,14 @@ mod tests {
 
     #[test]
     fn a_prompt_weighs_its_text_and_attachments() {
-        let prompt = Prompt::new("four");
-        assert_eq!(weight(&prompt), 4 + "[]".len());
+        let mut prompt = Prompt::new("four");
+        assert_eq!(weight(&prompt), 4);
+        prompt.message.attachments.push(Attachment::Image {
+            name: None,
+            media_type: "image/png".into(),
+            data: [0_u8; 1000].into(),
+        });
+        assert_eq!(weight(&prompt), 1004);
     }
 
     #[test]

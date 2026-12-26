@@ -61,7 +61,7 @@ fn show(tab: &AgentTab, open: &Open, settings: &Settings) {
         views.push(rows::labelled(
             mtm,
             label,
-            &ui::view(&ui::row(mtm, 0.0, &[&button, &ui::spacer(mtm)])),
+            &ui::row(mtm, 0.0, &[&button, &ui::spacer(mtm)]).into_super(),
         ));
     }
     open.frame.set_rows(&views);
@@ -105,7 +105,7 @@ fn style_rows(tab: &AgentTab, open: &Open, section: StyleSection) -> Vec<Retaine
     });
     rows::enable_on_change(open, &choice, &apply);
     rows::block(&apply, section.blocked);
-    views.push(ui::view(&ui::row(mtm, 8.0, &[&choice, &ui::spacer(mtm), &apply])));
+    views.push(ui::row(mtm, 8.0, &[&choice, &ui::spacer(mtm), &apply]).into_super());
     views
 }
 
@@ -140,6 +140,6 @@ fn choice_row(tab: &AgentTab, open: &Open, setting: &super::model::Setting) -> R
     rows::labelled(
         mtm,
         &setting.label,
-        &ui::view(&ui::row(mtm, 8.0, &[&choice, &ui::spacer(mtm), &apply])),
+        &ui::row(mtm, 8.0, &[&choice, &ui::spacer(mtm), &apply]).into_super(),
     )
 }

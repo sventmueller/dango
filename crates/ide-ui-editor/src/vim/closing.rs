@@ -2,7 +2,6 @@
 //! that asked is handled, and `:wq` and `:x` only after the file is written.
 
 use objc2::DefinedClass;
-use objc2::rc::Weak;
 
 use ide_ui_common::workspace_host::Tabs;
 
@@ -25,17 +24,7 @@ pub(crate) fn due(view: &EditorTextView) {
         Closing::Ask => close(view, true),
         Closing::Discard => close(view, false),
         Closing::Save(false) if !view.document().is_dirty() => close(view, true),
-        Closing::Save(_) => {
-            let editor = Weak::from(view);
-            crate::lsp::save(
-                view,
-                Box::new(move |_| {
-                    if let Some(view) = editor.load() {
-                        written(&view);
-                    }
-                }),
-            );
-        }
+        Closing::Save(_) => crate::saving::once_formatted(view, written),
     }
 }
 

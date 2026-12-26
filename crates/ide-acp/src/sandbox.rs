@@ -48,12 +48,13 @@ impl Sandbox {
     /// The `_meta` of `session/new` when the sandbox is on.
     pub(crate) fn session_meta(&self) -> Option<Value> {
         match self {
-            Sandbox::SessionMeta(json) => serde_json::from_str(json).ok(),
+            Sandbox::SessionMeta(json) => serde_json::from_str(json)
+                .inspect_err(|error| ide_core::diag::report("switching an agent's sandbox on", error))
+                .ok(),
             _ => None,
         }
     }
 
-    /// Whether this agent can be sandboxed at all.
     pub fn is_available(&self) -> bool {
         *self != Sandbox::Unavailable
     }
@@ -62,6 +63,14 @@ impl Sandbox {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_presets_switch_is_json_so_no_sandbox_stays_off_unseen() {
+        for preset in crate::register::PRESETS {
+            let wants = matches!(preset.sandbox, Sandbox::SessionMeta(_));
+            assert_eq!(preset.sandbox.session_meta().is_some(), wants, "{}", preset.id);
+        }
+    }
 
     #[test]
     fn each_kind_of_switch_lands_where_the_agent_reads_it() {

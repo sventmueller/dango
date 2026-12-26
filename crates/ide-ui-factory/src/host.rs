@@ -1,5 +1,5 @@
-//! The app as the Leitstand's views reach it: the factory of a folder, the diff of an order, the user's
-//! defaults and the project's workflow file, and notifications (E99).
+//! The app as the Leitstand's views reach it: the factory of a folder, the tabs and pages an order opens, the views
+//! only the app can build and the project's workflow file (E99).
 
 use std::path::Path;
 
@@ -7,23 +7,13 @@ pub use ide_factory_client::{Backend, FolderNotices, Then};
 pub use ide_factory_client::{template_file, workflow_file};
 
 use ide_factory::OrderId;
-use ide_factory::workflow::UserDefaults;
+use ide_factory::ids::BranchName;
 use ide_ui_common::workspace_host::WorkspaceId;
 use objc2::rc::Retained;
 
 use crate::model::settings::ProjectFile;
 
-/// A notification about an order (E175), which the app posts as its other notifications (I9), never as a Dock
-/// count (E72).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Notification {
-    pub order: OrderId,
-    pub title: String,
-    /// What happened, in the user's language.
-    pub body: String,
-}
-
-/// What the user does with an order's specification at its approval gate G1 (E178), in the view the app's host builds.
+/// What the user does with an order's specification at its approval gate G1, in the view the app's host builds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpecAction {
     Approve,
@@ -35,36 +25,32 @@ pub enum SpecAction {
 
 /// Where the factories of the folders are.
 pub trait FactoryHost {
-    /// The factory of `root`, in the app or in the server that runs its orders (E520); its answers are what the views
-    /// show, and its commands are how they change it.
+    /// The factory of `root`, in the app or in the server that runs its orders; its answers are what the views show,
+    /// and its commands are how they change it.
     fn factory(&self, root: &Path) -> Box<dyn Backend>;
 }
 
-/// What the Leitstand opens or posts beyond its own views: other tabs of a window, the forge's pages and
-/// notifications.
+/// What the Leitstand opens beyond its own views: other tabs of a window and the forge's pages.
 pub trait OpenHost {
-    /// Opens the diff of the order `order` against its base in `window`, in the diff tab of its worktree (C55);
-    /// false where no view of the window reaches that worktree, as on a remote workspace's machine.
-    fn open_diff(&self, window: WorkspaceId, root: &Path, order: &OrderId) -> bool;
-    /// Opens the forge's page for a new merge request of `branch` in `window`'s browser tab, as the CI panel does
-    /// (E77); this writes nothing to GitHub or GitLab.
-    fn open_merge_request(&self, window: WorkspaceId, root: &Path, branch: &str);
-    /// Opens the page `url` of a merge request an order's publishing opened or found in `window`'s browser tab (E77,
-    /// E177).
+    /// Opens the diff of the order `order` against its base in `window`, in the diff tab of its worktree; `then` hears
+    /// whether it shows, false where no view of the window reaches that worktree, as on a remote workspace's machine,
+    /// or where the order has none.
+    fn open_diff(&self, window: WorkspaceId, root: &Path, order: &OrderId, then: Then<bool>);
+    /// Opens the forge's page for a new merge request of `branch` in `window`'s browser tab, as the CI panel does; this
+    /// writes nothing to GitHub or GitLab.
+    fn open_merge_request(&self, window: WorkspaceId, root: &Path, branch: &BranchName);
+    /// Opens the page `url` of a merge request an order's publishing opened or found in `window`'s browser tab.
     fn open_change(&self, window: WorkspaceId, url: &str);
-    /// Opens the session of `order`'s current role in `window` as an AI tab that writes into it visibly (E184), or,
-    /// where the AI tab does not follow the session's path yet, the order's worktree (E175).
+    /// Opens the session of `order`'s current role in `window` as an AI tab that writes into it visibly, or, where the
+    /// AI tab does not follow the session's path yet, the order's worktree.
     fn open_session(&self, window: WorkspaceId, root: &Path, order: &OrderId);
-    /// Opens a terminal tab in `window` whose shell starts in `cwd`.
     fn open_terminal(&self, window: WorkspaceId, cwd: &Path);
-    /// Posts `notification` about an order of `root` (E175, I9); nothing while a self-test runs (R12).
-    fn notify(&self, root: &Path, notification: Notification);
 }
 
 /// The views the app builds for the Leitstand's tabs.
 pub trait ViewsHost {
-    /// The specification of `order` as a document with inline comments for `window`, while it waits for approval (G1,
-    /// E178); `then` hears what the user does with it. `None` while there is none to show.
+    /// The specification of `order` as a document with inline comments for `window`, while it waits for approval;
+    /// `then` hears what the user does with it. `None` while there is none to show.
     fn spec_view(
         &self,
         window: WorkspaceId,
@@ -83,43 +69,28 @@ pub trait ViewsHost {
         placeholder: &str,
         owner: std::rc::Weak<dyn FieldOwner>,
     ) -> std::rc::Rc<dyn DescriptionField>;
-    /// Lines `lines` of `file` in `worktree`, the worktree of an order of `root`, counted from 1, as an editable
-    /// excerpt for the order's review in `window` (E368), with how tall it stands; `saved` runs after each save.
-    /// `None` where none can be made, as for an order on a remote workspace's machine or a file open with unsaved
+    /// Lines `lines` of `file`, counted from 1, as an editable excerpt for the order's review in `window`, with how
+    /// tall it stands; `folders` are the project's root and the order's worktree in it, and `saved` runs after each
+    /// save. `None` where none can be made, as for an order on a remote workspace's machine or a file open with unsaved
     /// changes.
     fn excerpt(
         &self,
         window: WorkspaceId,
-        (root, worktree): (&Path, &Path),
+        folders: (&Path, &Path),
         file: &Path,
         lines: std::ops::Range<usize>,
         saved: Box<dyn Fn()>,
-    ) -> Option<(Retained<objc2_app_kit::NSView>, f64)> {
-        let _ = (window, root, worktree, file, lines, saved);
-        None
-    }
+    ) -> Option<(Retained<objc2_app_kit::NSView>, f64)>;
     /// Whether the excerpt `view` may close, told to `then` once the user was asked about its unsaved changes and a
     /// save the user chose ended.
-    fn excerpt_closing(&self, view: &objc2_app_kit::NSView, then: Box<dyn FnOnce(bool)>) {
-        let _ = view;
-        then(true);
-    }
+    fn excerpt_closing(&self, view: &objc2_app_kit::NSView, then: Box<dyn FnOnce(bool)>);
     /// The review let go of the excerpt `view`; unsaved changes the user did not give up are kept in the file's tab.
-    fn excerpt_closed(&self, view: &objc2_app_kit::NSView) {
-        let _ = view;
-    }
+    fn excerpt_closed(&self, view: &objc2_app_kit::NSView);
 }
 
-/// The user's defaults, the agents' models and the project's workflow file (E183).
+/// The project's workflow file and its prompt templates.
 pub trait SettingsHost {
-    /// The user's defaults for all projects (E183), as stored per Mac (E113).
-    fn defaults(&self) -> UserDefaults;
-    /// Stores `defaults` as the user's defaults and hands them to every factory.
-    fn set_defaults(&self, defaults: UserDefaults);
-    /// The models and efforts `agent` offers for a role's entry and the model it takes without one, with the
-    /// project at `root` where its settings count.
-    fn models(&self, agent: &ide_factory::routing::Agent, root: Option<&Path>) -> ide_factory::models::Catalog;
-    /// The workflow file of `root` as the project dialog edits it (E183), and as it was read for saving it.
+    /// The workflow file of `root` as the project dialog edits it, and as it was read for saving it.
     fn project_file(&self, root: &Path) -> (ProjectFile, workflow_file::Opened);
     /// Writes `text` as the workflow file of `root`, which read as `opened`, off the main thread and has the factory
     /// read its rules again; `then` hears how it went.
@@ -149,7 +120,6 @@ pub trait FieldOwner {
 
 /// A text field that takes files and pictures, built by the app.
 pub trait DescriptionField {
-    /// The field with its attachments.
     fn view(&self) -> &objc2_app_kit::NSView;
     fn text(&self) -> String;
     /// Puts `text` into the field, as the user's.

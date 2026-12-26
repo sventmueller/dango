@@ -33,7 +33,7 @@ impl Action {
             Action::CreateWorkspace { server, .. } => server,
             Action::Fetch(want) => want.target(),
             Action::Watch { sessions } => sessions.first().map_or("", String::as_str),
-            Action::UseAccount { target, .. } | Action::ReadUsage { target } => target,
+            Action::UseAccount { target, .. } | Action::ReadUsage { target } | Action::Unknown { target } => target,
         }
     }
 
@@ -68,7 +68,9 @@ impl Action {
             Action::CreateWorkspace { server, .. } => Some(server),
             Action::Fetch(want) => Some(want.target_mut()),
             Action::Watch { .. } => None,
-            Action::UseAccount { target, .. } | Action::ReadUsage { target } => Some(target),
+            Action::UseAccount { target, .. } | Action::ReadUsage { target } | Action::Unknown { target } => {
+                Some(target)
+            }
         }
     }
 }

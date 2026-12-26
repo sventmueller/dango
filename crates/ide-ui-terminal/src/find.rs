@@ -11,28 +11,28 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSBezelStyle, NSBox, NSBoxType, NSButton, NSControl, NSControlSize, NSControlStateValueOff,
-    NSControlStateValueOn, NSControlTextEditingDelegate, NSEventModifierFlags, NSFont, NSLayoutAttribute,
-    NSLayoutConstraintOrientation, NSMenu, NSMenuItem, NSSearchField, NSSearchFieldClearRecentsMenuItemTag,
-    NSSearchFieldDelegate, NSSearchFieldNoRecentsMenuItemTag, NSSearchFieldRecentsMenuItemTag,
-    NSSearchFieldRecentsTitleMenuItemTag, NSSegmentSwitchTracking, NSSegmentedControl, NSStackView,
-    NSTextFieldDelegate, NSTextView, NSUserInterfaceLayoutOrientation, NSView, NSVisualEffectBlendingMode,
-    NSVisualEffectMaterial, NSVisualEffectView,
+    NSApplication, NSControl, NSControlSize, NSControlStateValueOff, NSControlStateValueOn,
+    NSControlTextEditingDelegate, NSEventModifierFlags, NSFont, NSLayoutConstraintOrientation, NSMenu, NSMenuItem,
+    NSSearchField, NSSearchFieldClearRecentsMenuItemTag, NSSearchFieldDelegate, NSSearchFieldNoRecentsMenuItemTag,
+    NSSearchFieldRecentsMenuItemTag, NSSearchFieldRecentsTitleMenuItemTag, NSSegmentSwitchTracking, NSSegmentedControl,
+    NSTextFieldDelegate, NSTextView, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectView,
 };
-use objc2_foundation::{NSArray, NSEdgeInsets, NSNotification, NSObject, NSObjectProtocol, NSString};
+use objc2_foundation::{NSArray, NSNotification, NSObject, NSObjectProtocol, NSString};
 use splat_i18n::t;
 
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, label, ns, set_action, symbol};
 
 use crate::held::search::{CASE, FindBar, REGEX, Switches, WORD};
+use crate::view::ViewHandle;
 
 /// How many recent searches the field's menu keeps.
 const RECENTS: isize = 10;
 
-/// What the bar's delegate keeps: the view it searches in, by id, the switches and the field whose menu shows them.
+/// What the bar's delegate keeps: the way back to the view it searches in, the switches and the field whose menu shows them.
 pub(crate) struct Ivars {
-    view: u64,
+    view: ViewHandle,
     switches: Rc<Switches>,
     field: Weak<NSSearchField>,
 }
@@ -82,10 +82,7 @@ define_class!(
         #[unsafe(method(termFindOption:))]
         fn option(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let Some(item) = sender.and_then(|sender| sender.downcast_ref::<NSMenuItem>()) else {
-                    return;
-                };
-                if let Some(option) = usize::try_from(item.tag()).ok().and_then(|tag| self.ivars().switches.0.get(tag)) {
+                if let Some(option) = build::place_of(sender).and_then(|tag| self.ivars().switches.0.get(tag)) {
                     option.set(!option.get());
                 }
                 self.refresh_menu();
@@ -101,7 +98,12 @@ define_class!(
 );
 
 impl Delegate {
-    fn new(mtm: MainThreadMarker, view: u64, switches: Rc<Switches>, field: &NSSearchField) -> Retained<Delegate> {
+    fn new(
+        mtm: MainThreadMarker,
+        view: ViewHandle,
+        switches: Rc<Switches>,
+        field: &NSSearchField,
+    ) -> Retained<Delegate> {
         let this = Self::alloc(mtm).set_ivars(Ivars {
             view,
             switches,
@@ -112,7 +114,7 @@ impl Delegate {
     }
 
     fn with_view(&self, f: impl FnOnce(&crate::TerminalView)) {
-        if let Some(view) = crate::find(self.ivars().view) {
+        if let Some(view) = self.ivars().view.get() {
             f(&view);
         }
     }
@@ -253,8 +255,7 @@ fn ground(mtm: MainThreadMarker, row: &NSView) -> Retained<NSView> {
     let ground = NSVisualEffectView::new(mtm);
     ground.setMaterial(NSVisualEffectMaterial::HeaderView);
     ground.setBlendingMode(NSVisualEffectBlendingMode::WithinWindow);
-    let line = NSBox::new(mtm);
-    line.setBoxType(NSBoxType::Separator);
+    let line = build::line(mtm);
     ground.addSubview(row);
     ground.addSubview(&line);
     ide_ui_common::util::pin_sides(row, &ground, 0.0);
@@ -269,7 +270,7 @@ fn ground(mtm: MainThreadMarker, row: &NSView) -> Retained<NSView> {
 
 impl FindBar {
     /// A hidden bar for the view `view`.
-    pub(crate) fn new(mtm: MainThreadMarker, view: u64) -> FindBar {
+    pub(crate) fn new(mtm: MainThreadMarker, view: ViewHandle) -> FindBar {
         let field = search_field(mtm);
         let switches = Rc::new(Switches::default());
         let delegate = Delegate::new(mtm, view, switches.clone(), &field);
@@ -285,27 +286,11 @@ impl FindBar {
             0.0,
         )));
         let previous_next = steps(mtm, target);
-        // SAFETY: A nil target and no action until `set_action` gives it both.
-        let done = unsafe { NSButton::buttonWithTitle_target_action(&ns(t("Fertig")), None, None, mtm) };
-        done.setBezelStyle(NSBezelStyle::Push);
-        done.setControlSize(NSControlSize::Small);
-        done.setFont(Some(&NSFont::systemFontOfSize(NSFont::smallSystemFontSize())));
+        let done = build::small_button(mtm, t("Fertig"), target, sel!(termFindClose:));
         done.setToolTip(Some(&ns(t("Suche schließen"))));
-        set_action(&done, target, sel!(termFindClose:));
-        let row = NSStackView::new(mtm);
-        row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        row.setAlignment(NSLayoutAttribute::CenterY);
-        row.setSpacing(ide_ui_common::style::space::M);
-        row.setEdgeInsets(NSEdgeInsets {
-            top: 5.0,
-            left: 10.0,
-            bottom: 5.0,
-            right: 10.0,
-        });
         let views: [&NSView; 4] = [&field, &count, &previous_next, &done];
-        for view in views {
-            row.addArrangedSubview(view);
-        }
+        let row = build::row(mtm, ide_ui_common::style::space::M, &views);
+        row.setEdgeInsets(build::insets(5.0, 10.0, 5.0, 10.0));
         let root = ground(mtm, &row);
         root.setHidden(true);
         ide_ui_common::scale::follow(&root);

@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "الملف غير موجود بعد.";
 "Die Eingabe des Modells war kein gültiges JSON." = "مدخلات النموذج ليست JSON صالحًا.";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "قطع الحد الأقصى لطول الرد المدخلات؛ لم يتم تنفيذ شيء.";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "لم تُرسل الرسالة وعادت إلى حقل الإدخال.";
 "Die Regel ist leer." = "القاعدة فارغة.";
 "Die Seite ließ sich nicht abrufen ({})." = "تعذّر جلب الصفحة ({}).";
 "Die Seite ließ sich nicht abrufen: {}" = "تعذّر جلب الصفحة: {}";

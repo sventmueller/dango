@@ -14,7 +14,6 @@ fn panel(window: &(impl AsWorkspace + ?Sized)) -> Option<Retained<TestsPanel>> {
     crate::host::of(&crate::host::host().state(), window.as_workspace())
 }
 
-/// Whether the window has a Tests panel.
 pub fn exists(window: &(impl AsWorkspace + ?Sized)) -> bool {
     panel(window).is_some()
 }
@@ -29,7 +28,6 @@ pub fn tree_shown(window: &(impl AsWorkspace + ?Sized)) -> bool {
     panel(window).is_some_and(|p| p.tree_shown())
 }
 
-/// The test tools the panel found in the folder.
 pub fn tools_found(window: &(impl AsWorkspace + ?Sized)) -> Vec<Tool> {
     panel(window).map(|p| p.tools_found()).unwrap_or_default()
 }

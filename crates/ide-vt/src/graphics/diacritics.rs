@@ -302,7 +302,6 @@ pub(crate) const DIACRITICS: [char; 297] = [
     '\u{1d244}',
 ];
 
-/// The number diacritic `c` stands for.
 pub(crate) fn number(c: char) -> Option<u32> {
     DIACRITICS
         .binary_search(&c)

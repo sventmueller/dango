@@ -11,7 +11,6 @@ fn strings(profile: &Profile) -> Vec<String> {
         .collect()
 }
 
-/// Where the arguments `run` start in `args`.
 fn at(args: &[String], run: &[&str]) -> Option<usize> {
     args.windows(run.len()).position(|window| window == run)
 }

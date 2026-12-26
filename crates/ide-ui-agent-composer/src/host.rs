@@ -54,13 +54,11 @@ pub trait DictatedField {
     /// Shows a text in the composer's workspace, for a dictation whose composer closed; whether there was one.
     fn notice(&self, text: &str) -> bool;
     /// Whether the composer is still open though no window shows it, as that of a tab behind another one.
-    fn is_open(&self) -> bool {
-        false
-    }
+    fn is_open(&self) -> bool;
     /// A dictation into the composer began or ended.
-    fn changed(&self) {}
+    fn changed(&self);
     /// Sends what the composer holds, as the text of a dictation ended by `send_dictation` is in it.
-    fn send(&self) {}
+    fn send(&self);
 }
 
 /// Dictation into a composer, which not every app has.

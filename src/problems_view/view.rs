@@ -6,6 +6,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use ide_ui_common::build::{self, Follow};
 use ide_ui_common::panel::{EmptyState, Nesting, PanelOutline, RowItem, RowItems, empty_state};
 use ide_ui_common::source::{OutlineRows, OutlineSource};
 use ide_ui_common::ui_size;
@@ -15,9 +16,9 @@ use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAutoresizingMaskOptions, NSControlSize, NSLayoutConstraintOrientation, NSOutlineView, NSPopUpButton,
-    NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl, NSStackView, NSUserInterfaceLayoutOrientation, NSView,
+    NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl, NSStackView, NSView,
 };
-use objc2_foundation::{NSEdgeInsets, NSNotification, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSNotification, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
 use super::rows;
@@ -44,6 +45,7 @@ struct Views {
 }
 
 pub(crate) struct PanelIvars {
+    editors: ide_ui_editor::State,
     workspace: Workspace,
     root: PathBuf,
     views: OnceCell<Views>,
@@ -111,9 +113,15 @@ define_class!(
 );
 
 impl ProblemsPanel {
-    /// The panel of the window of `workspace`, which shows `root`.
-    pub(crate) fn new(mtm: MainThreadMarker, workspace: Workspace, root: PathBuf) -> Retained<ProblemsPanel> {
+    /// The panel of the window of `workspace`, which shows `root`; its problems open among `editors`.
+    pub(crate) fn new(
+        mtm: MainThreadMarker,
+        editors: ide_ui_editor::State,
+        workspace: Workspace,
+        root: PathBuf,
+    ) -> Retained<ProblemsPanel> {
         let this = ProblemsPanel::alloc(mtm).set_ivars(PanelIvars {
+            editors,
             workspace,
             root,
             views: OnceCell::new(),
@@ -154,7 +162,6 @@ impl ProblemsPanel {
         self.ivars().stale.get()
     }
 
-    /// Shows `problems` in place of what the panel listed.
     pub(crate) fn set_problems(&self, problems: Problems) {
         self.ivars().stale.set(false);
         if *self.ivars().problems.borrow() == problems {
@@ -290,18 +297,21 @@ impl ProblemsPanel {
                 };
                 let column = problem.column.map_or(0, |c| c.saturating_sub(1) as usize);
                 let line = problem.line;
-                ide_ui_editor::reveal(&workspace, &path, u64::from(line), column..column, focus);
+                let editors = &self.ivars().editors;
+                ide_ui_editor::reveal(editors, &workspace, &path, u64::from(line), column..column, focus);
                 if problem.source == Source::Terminal && column > 0 {
                     // A terminal counts characters; the editor's columns count UTF-16 units.
-                    let shown = path.clone();
-                    ide_ui_editor::with_opened(&workspace, &path, move |editor| {
+                    let (shown, way) = (path.clone(), editors.way());
+                    ide_ui_editor::with_opened(editors, &workspace.clone(), &path, move |editor| {
                         let at = {
                             let document = editor.document();
                             let text = document.text().line(line.saturating_sub(1) as usize);
                             utf16_column(text.as_deref().unwrap_or_default(), column)
                         };
                         if at != column {
-                            ide_ui_editor::reveal(&workspace, &shown, u64::from(line), at..at, focus);
+                            way.with(|editors| {
+                                ide_ui_editor::reveal(editors, &workspace, &shown, u64::from(line), at..at, focus);
+                            });
                         }
                     });
                 }
@@ -342,20 +352,8 @@ fn build(mtm: MainThreadMarker, panel: &ProblemsPanel) -> Views {
     set_label(&sources, Some(t("Quelle")));
     set_action(&sources, panel, sel!(ideProblemsSource:));
     sources.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
-    let bar = NSStackView::new(mtm);
-    bar.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    ui_size::follow_spacing(&bar, ide_ui_common::style::space::S);
-    ui_size::follow_insets(
-        &bar,
-        NSEdgeInsets {
-            top: 0.0,
-            left: 8.0,
-            bottom: 0.0,
-            right: 8.0,
-        },
-    );
-    bar.addArrangedSubview(&levels);
-    bar.addArrangedSubview(&sources);
+    let bar = build::row(mtm, Follow(ide_ui_common::style::space::S), &[&levels, &sources]);
+    ui_size::follow_insets(&bar, build::insets(0.0, 8.0, 0.0, 8.0));
     let outline: Retained<NSOutlineView> = PanelOutline::new(mtm, Nesting::Indented).into_super();
     let scroll = ide_ui_common::panel::source_list_outline(mtm, &outline, "problem", t("Probleme"));
     ui_size::follow_rows(&outline, ide_ui_common::style::ROW_HEIGHT);
@@ -463,7 +461,6 @@ fn layout(page: &NSView, bar: &NSView, scroll: &NSView, notes: [&NSView; 2]) {
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
 
-/// The rows of the panel's outline: the files with their problems.
 fn problem_rows() -> OutlineRows<ProblemsPanel> {
     OutlineRows::new(
         |panel: &ProblemsPanel, _, item| panel.children(item).len(),

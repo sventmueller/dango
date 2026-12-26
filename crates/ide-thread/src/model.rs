@@ -82,7 +82,6 @@ impl EntryId {
 pub enum Lane {
     /// The thread's own timeline.
     Main,
-    /// The timeline of the subagent with this key.
     Subagent(String),
 }
 

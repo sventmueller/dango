@@ -49,7 +49,6 @@ pub enum Refused {
 }
 
 impl Lane {
-    /// A lane of `workers` threads called `name` that holds up to `capacity` waiting jobs.
     pub const fn new(name: &'static str, workers: usize, capacity: usize) -> Lane {
         Lane::with_start(name, workers, capacity, nothing)
     }
@@ -148,7 +147,6 @@ impl Lane {
         self.offer_with(job, spawn).map_err(|(refused, _)| refused)
     }
 
-    /// Queues `job`, or gives it back with the reason the lane refused it.
     fn offer(&self, job: Job) -> Result<(), (Refused, Job)> {
         self.offer_with(job, spawn)
     }

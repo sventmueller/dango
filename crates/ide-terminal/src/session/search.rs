@@ -19,7 +19,7 @@ const WAIT: Duration = Duration::from_millis(4);
 
 impl Session {
     /// Searches the screen and history for `pattern` and shows the newest match in view or above, or, for the pattern
-    /// searched last, the next match or the previous one (F104); an error for an invalid expression.
+    /// searched last, the next match or the previous one; an error for an invalid expression.
     ///
     /// `None` while a long history is searched on another thread: `found` then hears there once the match shows, unless
     /// another call or `end_find` came first. A call for the same pattern meanwhile steps on from the match it will show.

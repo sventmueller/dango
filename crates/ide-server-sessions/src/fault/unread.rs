@@ -10,12 +10,10 @@ impl World {
         self.net.heard().iter().filter(|command| is_read(command)).count()
     }
 
-    /// The pauses before the reads that go again.
     fn read_pauses(&self) -> Vec<u64> {
         self.reads.iter().map(|(_, pause, _)| pause.as_secs()).collect()
     }
 
-    /// News of the session comes `times` times.
     fn news_of(&mut self, times: usize) {
         for _ in 0..times {
             self.read_all();

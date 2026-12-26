@@ -42,7 +42,7 @@ fn read_until(pty: &mut Pty, done: impl Fn(&str) -> bool) -> String {
         if done(&text) || ended {
             return text;
         }
-        ended = pty.exit_status().is_some();
+        ended = pty.exit_status().unwrap().is_some();
     }
     String::from_utf8_lossy(&out).into_owned()
 }
@@ -50,7 +50,7 @@ fn read_until(pty: &mut Pty, done: impl Fn(&str) -> bool) -> String {
 fn run(launch: &Launch) -> (String, ExitStatus) {
     let mut pty = spawn(launch, &SIZE).expect("the program starts");
     let out = read_until(&mut pty, |_| false);
-    let status = pty.exit_status().expect("the program ended");
+    let status = pty.exit_status().unwrap().expect("the program ended");
     (out, status)
 }
 
@@ -89,7 +89,7 @@ fn an_interrupt_typed_into_the_terminal_ends_the_program_also_where_the_app_lead
         let mut file = pty.file();
         std::io::Write::write_all(&mut file, b"\x03").expect("⌃C goes in");
         read_until(&mut pty, |_| false);
-        let status = pty.exit_status();
+        let status = pty.exit_status().unwrap();
         std::process::exit(i32::from(status.and_then(|status| status.code()) != Some(7)));
     }
     let name = "pty::tests::an_interrupt_typed_into_the_terminal_ends_the_program_also_where_the_app_leads_a_session";

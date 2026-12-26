@@ -40,7 +40,6 @@ impl Running {
         }
     }
 
-    /// `status` with this in it.
     pub(crate) fn told_in(self, status: Status) -> Status {
         Status {
             running: self.names,

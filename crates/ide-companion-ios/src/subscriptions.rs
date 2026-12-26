@@ -14,7 +14,7 @@ const ASKS: &str = "asks";
 
 /// Opens the container and makes sure the subscriptions exist: silent ones to the Macs' snapshots and pings, and
 /// visible ones to the notices that an agent waits or asks for permission. Threads have none, as an open thread reads
-/// itself every second (E279), so the one earlier versions made is removed.
+/// itself every second, so the one earlier versions made is removed.
 pub(crate) fn open() -> Cloud {
     let cloud = Cloud::new(ICLOUD_CONTAINER);
     cloud.account(|account| eprintln!("companion: iCloud account {account:?}"));
@@ -39,12 +39,14 @@ pub(crate) fn open() -> Cloud {
         (ASKS, ASK_TYPE, ask),
     ] {
         cloud.subscribe(id, kind, push, move |done| {
-            eprintln!("companion: subscription to {id} {done:?}");
+            if let Err(why) = done {
+                crate::diag::failed("subscribing to iCloud's pushes", &why);
+            }
         });
     }
     cloud.unsubscribe(THREADS, |done| {
         if let Err(why) = done {
-            eprintln!("companion: subscription to {THREADS} not removed: {why}");
+            crate::diag::failed("removing an old subscription", &why);
         }
     });
     cloud

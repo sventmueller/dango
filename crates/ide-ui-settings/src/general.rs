@@ -44,7 +44,6 @@ pub(crate) struct Ivars {
     pub(crate) dictation: Retained<crate::dictation::DictationSettings>,
 }
 
-/// How a control of the General tab reads its setting.
 type Read<T> = fn(&Settings) -> T;
 
 /// The General tab's controls, each with how it reads its setting, so that they show what changed elsewhere.
@@ -109,7 +108,7 @@ define_class!(
         fn toggle_workspaces(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let on = form::is_on(sender);
-                // The windows follow through `settings::on_change`, as for a change from another Mac (E202).
+                // The windows follow through `settings::on_change`, as for a change from another Mac.
                 self.store(|settings| {
                     let hidden = with_panel(settings.get(&crate::keys::HIDDEN_PANELS), Panel::Workspaces.id(), on);
                     settings.set(&crate::keys::HIDDEN_PANELS, &hidden)
@@ -202,7 +201,7 @@ impl SettingsController {
             agents: agents::AgentsSettings::new(state, mtm),
             orders: orders::OrdersSettings::new(mtm),
             agent: agent::AgentSettings::new(mtm),
-            servers: servers::ServersSettings::new(mtm),
+            servers: servers::ServersSettings::new(state, mtm),
             #[cfg(feature = "dictation")]
             dictation: crate::dictation::DictationSettings::new(mtm),
         });

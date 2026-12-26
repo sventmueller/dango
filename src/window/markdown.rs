@@ -25,11 +25,10 @@ pub(crate) fn bar_subject(controller: &WindowController, focused: TabId) -> Opti
         .filter(|view| is_markdown(view))
 }
 
-/// The editor the Markdown preview in document `tab` of `controller`'s window follows.
 fn preview_followed(controller: &WindowController, tab: TabId) -> Option<Retained<EditorTextView>> {
     let cx = controller.context();
     let serial = ide_ui_preview::editor_of(cx.previews(), controller.handle().id(), tab)?;
-    crate::editor::find_editor_in(cx.editor(), serial)
+    crate::editor::find_editor(cx.editor(), serial)
 }
 
 /// Shows `bar` for the Markdown editor `subject`, titled with its file's name, or hides it without one.

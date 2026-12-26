@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use dispatch2::MainThreadBound;
 use ide_companion::{AccountShown, Accounts, Action, Snapshots};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
@@ -13,7 +14,9 @@ use splat_i18n::t;
 
 use crate::accounts_model::Model;
 use crate::appearance::ns;
+use crate::link::{self, NotSent};
 use crate::list::{ListController, Row, Screen, Section};
+use crate::view_kit::later;
 
 /// The screen, listing the accounts `offered` by each Mac with that Mac's name; the `demo` sends nothing.
 pub(crate) fn controller(
@@ -45,8 +48,9 @@ impl Screen for AccountsScreen {
     /// next snapshot brings.
     fn load(&self, list: &ListController) {
         if !self.0.demo {
-            for target in self.0.model.borrow().targets() {
-                read_usage(list.mtm(), target);
+            let targets = self.0.model.borrow().targets();
+            for target in targets {
+                read_usage(list, &self.0, target);
             }
         }
         show(list, &self.0);
@@ -81,7 +85,10 @@ fn show(list: &ListController, shared: &Rc<Shared>) {
             header: model.header(at),
             footer: (at == last).then(|| footer.to_owned()),
             rows: (section.accounts.iter().enumerate())
-                .map(|(row, account)| account_row(list.mtm(), shared, (at, row), account))
+                .map(|(row, account)| {
+                    let usage = model.usage(section, account, percent);
+                    account_row(list.mtm(), shared, (at, row), account, &usage)
+                })
                 .collect(),
         })
         .collect();
@@ -89,10 +96,16 @@ fn show(list: &ListController, shared: &Rc<Shared>) {
     list.show(sections);
 }
 
-fn account_row(mtm: MainThreadMarker, shared: &Rc<Shared>, at: (usize, usize), account: &AccountShown) -> Row {
+fn account_row(
+    mtm: MainThreadMarker,
+    shared: &Rc<Shared>,
+    at: (usize, usize),
+    account: &AccountShown,
+    usage: &str,
+) -> Row {
     let content = UIListContentConfiguration::subtitleCellConfiguration(mtm);
     content.setText(Some(&ns(&account.name)));
-    content.setSecondaryText(Some(&ns(&usage_line(account))));
+    content.setSecondaryText(Some(&ns(usage)));
     let shared = Rc::clone(shared);
     Row {
         tap: Some(Rc::new(move |list: &ListController| choose(list, &shared, at))),
@@ -117,37 +130,29 @@ fn choose(list: &ListController, shared: &Rc<Shared>, (section, row): (usize, us
 }
 
 /// Asks the Mac that `target` names for the usage of its logins, without waiting for its answer.
-fn read_usage(mtm: MainThreadMarker, target: String) {
-    let sender = crate::context::sender(mtm);
-    crate::context::with_cloud(mtm, move |cloud| {
-        crate::link::send(cloud, sender, Action::ReadUsage { target }, Vec::new(), |sent| {
-            if let Err(why) = sent {
-                eprintln!("companion: usage not asked for: {why}");
-            }
-        });
+fn read_usage(list: &ListController, shared: &Rc<Shared>, target: String) {
+    let mtm = list.mtm();
+    let shared = MainThreadBound::new(Rc::clone(shared), mtm);
+    let asked = target.clone();
+    let done = later(list, move |list: &ListController, sent: Result<(), NotSent>| {
+        if let Err(why) = sent {
+            crate::diag::failed("asking for the usage", &why);
+            let shared = shared.get(list.mtm());
+            shared.model.borrow_mut().not_asked(asked);
+            show(list, shared);
+        }
     });
-}
-
-/// What the row says under an account: the plan's windows of a login, else that it bills by token.
-fn usage_line(account: &AccountShown) -> String {
-    if account.key {
-        return t("API-Schlüssel, Abrechnung nach Tokens").to_owned();
-    }
-    if account.usage.is_empty() {
-        return t("Verbrauch wird gelesen …").to_owned();
-    }
-    (account.usage.iter())
-        .map(|usage| format!("{} {}", window_name(&usage.window), percent(usage.percent)))
-        .collect::<Vec<_>>()
-        .join(" · ")
-}
-
-/// A plan's window as the Mac's account menu names it.
-fn window_name(window: &str) -> String {
-    match window {
-        "five_hour" => t("5-Stundenlimit").to_owned(),
-        "seven_day" => t("Wochenlimit").to_owned(),
-        other => other.replace('_', " "),
+    let mut done = Some(done);
+    crate::context::with_cloud(mtm, |cloud| {
+        if let Some(done) = done.take() {
+            let sender = crate::context::sender(mtm);
+            link::send(cloud, sender, Action::ReadUsage { target }, Vec::new(), |sent| {
+                done(sent.map(drop));
+            });
+        }
+    });
+    if let Some(done) = done {
+        done(Err(NotSent::Silent("iCloud is not open yet".to_owned())));
     }
 }
 

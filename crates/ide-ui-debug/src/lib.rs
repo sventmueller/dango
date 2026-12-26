@@ -46,6 +46,7 @@ mod values;
 mod views;
 
 use std::path::Path;
+use std::rc::Rc;
 
 use ide_dap::persisted::ConsoleLine;
 use ide_ui_common::{
@@ -67,7 +68,6 @@ pub fn attach(state: &State, window: Workspace) {
     }
 }
 
-/// The debugger of `window`.
 pub fn of(state: &State, window: Workspace) -> Option<Retained<DebugPanel>> {
     state.panels.of(window)
 }
@@ -97,16 +97,15 @@ pub fn window_closed(state: &State, window: Workspace) {
 }
 
 /// The Debug menu of the menu bar; `key` gives each command's shortcut.
-pub fn menu(mtm: MainThreadMarker, key: &dyn Fn(&str) -> String) -> Retained<NSMenuItem> {
-    let state = host::state();
-    let target = state.commands.get_or_init(|| commands::target(mtm, &state));
+pub fn menu(state: &Rc<State>, mtm: MainThreadMarker, key: &dyn Fn(&str) -> String) -> Retained<NSMenuItem> {
+    let target = state.commands.get_or_init(|| commands::target(mtm, state));
     commands::menu(mtm, key, target)
 }
 
 /// Debugs one test of the Tests panel in `window`, named `name`, and shows the Debug panel.
-pub fn debug_test(window: Workspace, name: String, program: ide_dap::TestProgram) {
+pub fn debug_test(state: &State, window: Workspace, name: String, program: ide_dap::TestProgram) {
     window.parts_ready();
-    if let Some(panel) = host::state().panels.of(window) {
+    if let Some(panel) = state.panels.of(window) {
         window.activate_panel(Panel::Debug);
         panel.debug_test(name, program);
     }
@@ -119,14 +118,14 @@ pub fn closing(state: &State, window: Workspace, tab: TabId) {
     }
 }
 
-/// The name and history of the console in tab `tab`, for the layout (Review C18).
+/// The name and history of the console in tab `tab`, for the layout.
 pub fn console_of_tab(state: &State, window: Workspace, tab: TabId) -> Option<(String, Vec<ConsoleLine>)> {
     let console = state.panels.of(window)?.ivars().consoles.of_tab(tab)?;
     let title = console.title.borrow().clone();
     Some((title, console.lines()))
 }
 
-/// Opens a console that came back with the layout, finished and only to read; no session starts (Review C18).
+/// Opens a console that came back with the layout, finished and only to read; no session starts.
 pub fn reopen_console(state: &State, window: Workspace, title: &str, history: Vec<ConsoleLine>) -> bool {
     let Some(panel) = state.panels.of(window).filter(|_| window.is_open()) else {
         return false;

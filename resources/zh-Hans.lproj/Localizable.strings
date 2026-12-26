@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}，{} 的行已被测试执行";
 "{} misst keine Abdeckung." = "{} 不统计覆盖率。";
 "{} schrieb keinen Abdeckungsbericht." = "{} 未写入覆盖率报告。";
+"„{}“ ließ sich nicht lesen: {}" = "无法读取“{}”：{}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "无法读取 {} 的覆盖率报告：{}";
+"Die Ausgabe enthält keine Liste von Tests." = "输出中没有测试列表。";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} 未写入覆盖率报告；为此需要 {}。";
 "ACP-Register" = "ACP 注册表";
 "Adapter installieren …" = "安装适配器…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{}（磁盘 ↔ 编辑器）";
 "{} Dateien haben ungesicherte Änderungen." = "{} 个文件有未保存的更改。";
 "{} Dokumente wiederhergestellt" = "已恢复 {} 个文稿";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "无法读取一个恢复副本";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "无法读取 {} 个恢复副本";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "其中未存储的更改不在打开的文稿中。文件会保留。";
 "Änderungen an „{}“ sichern?" = "要保存对“{}”所做的更改吗？";
 "Überschreiben" = "覆盖";
 "„{}“ lässt sich nicht öffnen." = "无法打开“{}”。";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "正在搜索…";
 "Keine Treffer" = "无结果";
 "1 Treffer in 1 Datei" = "1 个结果，位于 1 个文件中";
+"1 Eintrag war nicht lesbar" = "1 个项目无法读取";
+"{} Einträge waren nicht lesbar" = "{} 个项目无法读取";
 "{} Treffer in 1 Datei" = "{} 个结果，位于 1 个文件中";
 "{} Treffer in {} Dateien" = "{} 个结果，位于 {} 个文件中";
 "Mehr als {} Treffer — Suche eingrenzen" = "超过 {} 个结果——请缩小搜索范围";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issue";
 "Job neu starten" = "重新运行作业";
 "Job starten" = "启动作业";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "无法读取此版本的工作流：{}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "此状态下没有可手动启动的工作流（workflow_dispatch）。";
 "Keine offenen Issues." = "没有开放的 Issue。";
 "Keine offenen Merge Requests." = "没有开放的 Merge Request。";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "显示/隐藏检查器";
 "Keine Debug-Sitzung" = "没有调试会话";
 "Keine Prozesse gefunden" = "未找到进程";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "无法读取正在运行的进程：{}";
 "Keine überwachten Ausdrücke" = "没有监视表达式";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "点按行号即可添加断点。";
 "Logmeldung" = "日志消息";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "正在等待 macOS 允许访问…";
 "Beenden, während Agenten noch arbeiten?" = "要在智能体仍在工作时退出吗？";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "退出会停止它们的轮次和后台进程。";
+"Trotzdem beenden?" = "仍要退出吗？";
+"Trotzdem beenden" = "仍然退出";
+"Fenster trotzdem schließen?" = "仍要关闭窗口吗？";
+"Trotzdem schließen" = "仍然关闭";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "检查未保存的更改失败。所有未保存的内容都将丢失。";
 "Beenden" = "退出";
 "Gespeicherte Regeln von Claude" = "Claude 已保存的规则";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "你通过“始终允许”为某个项目授予 Claude 的权限。破坏性的 Git 命令仍会每次询问。";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "此项目还没有 .dango/factory.toml；保存时会创建它。";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git 忽略了 .dango/factory.toml，因此团队不会收到此文件。";
 "„{}“ ist in der Datei keine Tabelle." = "“{}”在文件中不是表。";
-"Bereit zur Abnahme" = "可供验收";
 "Automatisch" = "自动";
 "Das Budget ist kein Betrag in Dollar." = "预算不是美元金额。";
 "Agent hinzufügen" = "添加智能体";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "确认";
 "Ersten Auftrag anlegen …" = "创建第一个工单…";
 "Workflow-Datei: {}" = "工作流文件：{}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "无法读取工作流文件：{}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "此工单没有包含可作为起点的提交的分支。";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "缺少此工单的已冻结智能体配置。";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "此步骤报告了不属于它的结果。";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "无法将“{}”拷贝到草稿中。请移除此文件，或在之后重新添加。";
+"Arbeitskopie auf keinem Branch" = "工作区不在任何分支上";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "工单 {} 的日志从第 {} 行起无法读取。";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "无法读取工单 {} 的日志。";
 "nur lesbar: von einer neueren Version fortgesetzt" = "只读：已由更新的版本继续";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git 未及时响应。";
 "Im Terminal läuft inzwischen etwas anderes." = "终端中现在正在运行其他内容。";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "没有 Mac 客户端发送内置智能体的设置。";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "没有 Mac 客户端发送为智能体选择的账户。";
 "Koppeln" = "配对";
 "Kopplungscode" = "配对代码";
 "Netzwerk" = "网络";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "尚无条目。";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "智能体尚未确认此更改";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "队列已满；消息未发送";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "消息未发送，已放回输入栏。";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "与服务器的连接已中断；App 正在恢复连接。";
 "Sitzung fehlt auf dem Server" = "服务器上缺少会话";
 "Der Server führt diese Sitzung nicht mehr." = "服务器已不再运行此会话。";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "解决冲突后，没有剩余内容可提交。操作已结束。";
 "Die Datei ist neu und leer." = "该文件是新建的空文件。";
 "Die gelöschte Datei war leer." = "已删除的文件是空文件。";
+"Claude Code hat keinen Grund genannt." = "Claude Code 未说明原因。";
+"Nicht auf dem neuesten Stand: {}" = "不是最新状态：{}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "此文件在你编辑之后已更改。存储会用你的文本替换它。";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "目前无法读取已配对的服务器：{}";
+"„{}“ nicht vergessen" = "未忘记“{}”";
+"Verbrauch nicht gelesen" = "未读取用量";
+"Bild nicht angehängt" = "未附加图像";
+"{} Bilder nicht angehängt" = "{} 张图像未附加";
+"Eine Nachricht nimmt höchstens {} Bilder." = "一条信息最多可包含 {} 张图像。";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "iPhone 无法读取或存储此图像。请重新附加。";
+"Arbeitsbereiche nicht lesbar" = "无法读取工作区";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "有一台电脑使用了此 App 无法读取的更新版本。请更新此 iPhone 上的 App。";
+"Wartende Prompts nicht lesbar" = "无法读取等待中的提示";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "此 iPhone 上仍在等待发送的提示已无法读取。请检查你的对话，并在需要时重新发送。";
+"Kopplungen nicht lesbar" = "无法读取配对";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "存储的配对已损坏，无法读取。此处缺少的服务器必须重新配对。";

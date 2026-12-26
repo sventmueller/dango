@@ -84,7 +84,7 @@ fn walk_files(root: &Path, cancel: &Cancel, most: usize) -> Vec<PathBuf> {
         if cancel.is_cancelled() {
             return Vec::new();
         }
-        let Ok(entry) = entry else { continue };
+        let Some(entry) = rules::walked(entry) else { continue };
         let path = entry.path();
         if entry.file_type().is_some_and(|kind| {
             kind.is_file() || (kind.is_symlink() && std::fs::metadata(path).is_ok_and(|meta| meta.is_file()))
@@ -245,7 +245,6 @@ mod tests {
         assert!(walk_files(root.path(), &Cancel::new(), 5).len() < 5);
     }
 
-    /// A report of the watcher of `root` naming `files` as changed so.
     fn report(root: &Path, files: &[(&str, FileChange)], subtrees: &[&str]) -> WatchEvent {
         WatchEvent::Changed(Changes {
             files: files

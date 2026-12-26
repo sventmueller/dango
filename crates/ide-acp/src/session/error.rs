@@ -10,7 +10,7 @@ pub type SessionError = ide_agent_core::SessionError<AcpError>;
 /// What only an ACP session fails with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AcpError {
-    /// The agent, by name, cannot skip the project's configuration and the workspace is not trusted (E22).
+    /// The agent, by name, cannot skip the project's configuration and the workspace is not trusted.
     Untrusted(String),
     /// The agent speaks a protocol version this build does not.
     Version(u16),

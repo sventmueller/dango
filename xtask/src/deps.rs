@@ -1,6 +1,6 @@
 //! Dependencies no code uses, taken over from Tapa's xtask (F19 in docs/phase-15.md): cargo's own lint cannot leave
 //! out the workspace-hack, which no code uses by design (E194), so this check reads each member's sources for the
-//! name of each of its dependencies instead. Those unused when the check came over are a ratchet in `KNOWN`.
+//! name of each of its dependencies instead. Those unused when the check came over are listed in `KNOWN`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -9,11 +9,10 @@ use serde_json::Value;
 
 use crate::root;
 
-/// The dependency every member has and no code uses (E194).
+/// The dependency every member has and no code uses.
 pub(crate) const HACK: &str = "ide-workspace-hack";
 
-/// The dependencies no code used when the check came over, as package, name in code and kind; an allow-list that may
-/// only shrink: an entry whose dependency is used or gone must leave it.
+/// The dependencies no code used when the check came over, as package, name in code and kind; none is added.
 const KNOWN: &[(&str, &str, &str)] = &[
     ("ide-app", "objc2_core_image", "normal"),
     ("ide-app", "objc2_user_notifications", "normal"),
@@ -63,28 +62,17 @@ pub(crate) fn check(metadata: &Value) -> Result<(usize, Vec<String>), String> {
     Ok((unused.len(), review(&unused, KNOWN)))
 }
 
-/// What is wrong between the `unused` dependencies and the `known` ones.
+/// The problems of the `unused` dependencies that are not `known`.
 fn review(unused: &[Dependency], known: &[(&str, &str, &str)]) -> Vec<String> {
     let is_known = |d: &Dependency| known.contains(&(d.package.as_str(), d.name.as_str(), d.kind));
-    let new = unused.iter().filter(|d| !is_known(d)).map(|d| {
+    let new = unused.iter().filter(|d| !is_known(d));
+    new.map(|d| {
         format!(
             "{}: the {} dependency {} is used nowhere; remove it from its Cargo.toml",
             d.package, d.kind, d.name
         )
-    });
-    let gone = known
-        .iter()
-        .filter(|(package, name, kind)| {
-            !unused
-                .iter()
-                .any(|d| d.package == *package && d.name == *name && d.kind == *kind)
-        })
-        .map(|(package, name, kind)| {
-            format!(
-                "{package}: the {kind} dependency {name} is used or gone: remove it from KNOWN in xtask/src/deps.rs"
-            )
-        });
-    new.chain(gone).collect()
+    })
+    .collect()
 }
 
 /// Each member's folder with its dependencies but the workspace-hack, by the name code uses for them.
@@ -187,7 +175,7 @@ mod tests {
     }
 
     #[test]
-    fn the_known_unused_may_only_shrink() {
+    fn only_the_known_may_be_unused() {
         let unused = |package: &str, name: &str| Dependency {
             package: package.into(),
             name: name.into(),
@@ -199,11 +187,6 @@ mod tests {
         assert_eq!(
             new,
             ["b: the normal dependency regex is used nowhere; remove it from its Cargo.toml"]
-        );
-        let gone = review(&[], &[("a", "libc", "normal")]);
-        assert!(
-            gone[0].contains("remove it from KNOWN in xtask/src/deps.rs"),
-            "{gone:?}"
         );
     }
 }

@@ -84,7 +84,7 @@ fn plain(names: Vec<String>) -> Vec<(String, Option<String>)> {
     names.into_iter().map(|name| (name, None)).collect()
 }
 
-/// The program `name` in the user's `PATH`, from absolute folders outside `folder` only (E16).
+/// The program `name` in the user's `PATH`, from absolute folders outside `folder` only.
 pub(crate) fn in_path(name: &str, folder: &Path) -> Option<PathBuf> {
     path_folders(folder)
         .into_iter()

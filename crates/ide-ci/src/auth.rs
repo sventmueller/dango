@@ -42,6 +42,9 @@ pub struct Credential {
     pub account: Option<String>,
 }
 
+/// What is reported as failed when a service's tool did not say its token.
+const ASKING: &str = "asking a tool for its CI token";
+
 /// How long a renewal waits for another one of the same host, which may wait for the network.
 const LOCK_WAIT: Duration = Duration::from_secs(30);
 
@@ -62,7 +65,6 @@ impl std::fmt::Debug for Credential {
 pub enum SaveError {
     /// The keychain refused it.
     Store(SecretError),
-    /// It could not be written as JSON.
     Encode(serde_json::Error),
 }
 
@@ -90,7 +92,6 @@ impl From<SecretError> for SaveError {
     }
 }
 
-/// What a program printed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Printed {
     pub(crate) stdout: String,
@@ -152,15 +153,20 @@ impl Commands for Supervised {
         let spawned = match self.supervisor.spawn(command, ProcessKind::Tool, program) {
             Ok(spawned) => spawned,
             Err(error) => {
-                ide_core::diag::report("asking a tool for its CI token", format!("{program}: {error}"));
+                ide_core::diag::report(ASKING, format!("{program}: {error}"));
                 return None;
             }
         };
         let read = |pipe: Option<Box<dyn Read + Send>>| {
+            let program = program.to_string();
             std::thread::spawn(move || {
                 let mut text = Vec::new();
-                if let Some(mut pipe) = pipe {
-                    let _ = pipe.by_ref().take(64 * 1024).read_to_end(&mut text);
+                if let Some(mut pipe) = pipe
+                    && let Err(error) = pipe.by_ref().take(64 * 1024).read_to_end(&mut text)
+                {
+                    ide_core::diag::report(ASKING, format!("reading what {program} said: {error}"));
+                    // Half a token must not be taken for one.
+                    text.clear();
                 }
                 String::from_utf8_lossy(&text).into_owned()
             })
@@ -171,6 +177,7 @@ impl Commands for Supervised {
         while !(out.is_finished() && err.is_finished()) {
             if Instant::now() >= deadline {
                 self.supervisor.stop(spawned.id, Duration::from_millis(300));
+                ide_core::diag::report(ASKING, format!("{program} did not answer within {:?}", self.timeout));
                 return None;
             }
             std::thread::sleep(Duration::from_millis(20));
@@ -194,7 +201,6 @@ pub struct Auth {
 }
 
 impl Auth {
-    /// Tokens from `store`, the tools `commands` runs and the variables of `environment`.
     pub fn new(store: Arc<dyn SecretStore>, commands: Arc<dyn Commands>, environment: Vec<(String, String)>) -> Auth {
         Auth {
             store,

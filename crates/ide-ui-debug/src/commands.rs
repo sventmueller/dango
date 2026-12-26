@@ -92,8 +92,7 @@ const MENU_COMMANDS: [Command; 8] = [
 ];
 
 fn command_of(sender: Option<&AnyObject>) -> Option<Command> {
-    let tag = sender?.downcast_ref::<NSMenuItem>()?.tag();
-    MENU_COMMANDS.get(usize::try_from(tag).ok()?).copied()
+    MENU_COMMANDS.get(ide_ui_common::build::place_of(sender)?).copied()
 }
 
 /// Whether the item can run now, with its title saying what it does now.
@@ -127,7 +126,7 @@ fn validate(item: &NSMenuItem, panel: Option<Retained<DebugPanel>>) -> bool {
     if action == sel!(ideDebugMenuConsole:) {
         return panel.is_some_and(|p| !p.ivars().consoles.is_empty());
     }
-    // Starting runs what the folder configures, which waits for the user's trust (E22).
+    // Starting runs what the folder configures, which waits for the user's trust.
     panel.is_some_and(|p| p.starts().can_start(&p))
 }
 

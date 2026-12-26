@@ -12,9 +12,7 @@ use crate::kind::Kind;
 /// Why something about extensions failed. The words of its `Display` are for logs; the app words each case itself.
 #[derive(Debug)]
 pub enum Error {
-    /// The user cancelled it.
     Cancelled,
-    /// The network or the service failed.
     Network(io::Error),
     /// The archive or folder is refused as unsafe or past the limits, in a whole sentence.
     Refused(String),
@@ -22,7 +20,7 @@ pub enum Error {
     NotAPackage,
     /// The manifest cannot be read, with the reason.
     Manifest(String),
-    /// The package's format is newer than this app knows (R200).
+    /// The package's format is newer than this app knows.
     TooNew {
         /// The version of the format it names.
         schema: u64,
@@ -42,13 +40,11 @@ pub enum Error {
     Unreadable(String),
     /// The installed files are not those that were installed.
     Damaged(Key),
-    /// No such version is installed.
     NotInstalled(String),
     /// Another app or task keeps the store locked for too long.
     Busy,
     /// The text is no address of a repository that can be loaded.
     Address,
-    /// There is no git on this Mac.
     GitMissing,
     /// git failed, with what it said.
     Git(String),

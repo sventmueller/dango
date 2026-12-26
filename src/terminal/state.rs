@@ -30,7 +30,6 @@ impl Terminals {
         &self.views
     }
 
-    /// The terminal's settings in force.
     pub(crate) fn config(&self) -> Rc<Config> {
         if let Some(config) = self.config.borrow().as_ref() {
             return Rc::clone(config);
@@ -72,7 +71,7 @@ impl Terminals {
     ) {
         read_branch(back, view, folder.clone());
         let mut shells = self.shells.borrow_mut();
-        shells.retain(|id, _| ide_ui_terminal::find(*id).is_some());
+        shells.retain(|id, _| self.views.find(*id).is_some());
         shells.insert(
             view,
             Shell {
@@ -134,7 +133,11 @@ impl Terminals {
             .borrow()
             .iter()
             .filter(|(id, shell)| {
-                shell.waits && ide_ui_terminal::find(**id).is_some_and(|view| view.window_id().get() == window)
+                shell.waits
+                    && self
+                        .views
+                        .find(**id)
+                        .is_some_and(|view| view.window_id().get() == window)
             })
             .map(|(id, _)| *id)
             .collect()
@@ -145,8 +148,7 @@ impl Terminals {
         let mut shells = self.shells.borrow_mut();
         let mut had_progress = false;
         shells.retain(|id, shell| {
-            let closes =
-                shell.tab == tab && ide_ui_terminal::find(*id).is_none_or(|view| view.window_id().get() == window);
+            let closes = shell.tab == tab && self.views.find(*id).is_none_or(|view| view.window_id().get() == window);
             had_progress |= closes && shell.progress.is_some();
             !closes
         });
@@ -159,7 +161,7 @@ impl Terminals {
             .shells
             .borrow()
             .iter()
-            .filter(|(id, _)| ide_ui_terminal::find(**id).is_some())
+            .filter(|(id, _)| self.views.find(**id).is_some())
             .filter_map(|(_, shell)| shell.progress.map(Ring::of))
             .collect();
         DockProgress::show(&self.dock, mtm, Ring::combined(&rings));
@@ -199,7 +201,6 @@ impl Terminals {
         self.shells.borrow().get(&view)?.cover.load()
     }
 
-    /// The shell of `view` works in `folder` now.
     pub(super) fn moved(&self, view: u64, folder: PathBuf, back: Back) {
         if let Some(shell) = self.shells.borrow_mut().get_mut(&view) {
             if shell.folder != folder {
@@ -327,7 +328,6 @@ impl Terminals {
         self.in_tab(window, tab, |shell| !shell.passing).into_iter().next()
     }
 
-    /// The views in tab `tab` of the window `window`.
     pub(super) fn shown_in(&self, window: u64, tab: TabId) -> Vec<Retained<ide_ui_terminal::TerminalView>> {
         self.in_tab(window, tab, |_| true)
     }
@@ -346,7 +346,7 @@ impl Terminals {
             .map(|(id, _)| *id)
             .collect();
         ids.into_iter()
-            .filter_map(ide_ui_terminal::find)
+            .filter_map(|id| self.views.find(id))
             .filter(|view| view.window_id().get() == window)
             .collect()
     }
@@ -361,7 +361,10 @@ mod tests;
 /// Reads the branch of `folder` for the shell of `view` off the main thread, for what the suggestions weigh.
 fn read_branch(back: Back, view: u64, folder: PathBuf) {
     let asked = folder.clone();
-    ide_ui_terminal::git::branch_soon(&folder, move |branch| {
+    let reading = ide_ui_terminal::git::branch_soon(&folder, move |branch| {
         back.with(|cx| cx.terminals().branch_read(view, &asked, branch));
     });
+    if !reading {
+        ide_core::diag::report("reading a terminal's branch", "the lane is full");
+    }
 }

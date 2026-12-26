@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "A Claude Code nem található";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "A Claude Code elküldi az Anthropicnak: az Ön leírását, a munkamenet teljes beszélgetését a benne szereplő útvonalakkal, valamint a megtisztított hibanaplóját. Anthropic-fiók nélkül ehelyett ZIP-fájlként menti a jelentést ezen a Macen.";
 "Codex hat keine Ausgabestile mehr." = "A Codexnek már nincsenek kimeneti stílusai.";
-"Codex hat keine Verbindung zu OpenAI" = "A Codexnek nincs kapcsolata az OpenAI-jal";
 "Codex installiert Plugins nur für alle deine Projekte." = "A Codex csak az összes projektjéhez telepít plug-ineket.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "A Codex egyes szabályok helyett engedélyprofilokat ismer; a profil a /config alatt található.";
 "Codex kennt das Plugin „{}“ nicht." = "A Codex nem ismeri a(z) „{}” plug-int.";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "A jelentés ezen a Macen található: {}; semmi sem lett elküldve.";
 "Der Bericht ließ sich nicht senden." = "A jelentést nem sikerült elküldeni.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "Az app jelenleg foglalt. Próbálja újra egy pillanat múlva.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "a ChatGPT alkalmazás vagy egy másik Codex-kliens már használja a Remote Controlt ezen a Macen";
 "Die Frage wurde abgebrochen." = "A kérdés megszakítva.";
 "Die Sitzung läuft nicht." = "A munkamenet nem fut.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "Ezt a választ a Claude Code adta, nem a modell.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "Az ügynök nem közli";
 "{},{} Mio." = "{},{} M";
 "{},{} Mrd." = "{},{} Mrd";
+"„{}“ ließ sich nicht lesen: {}" = "A(z) „{}” nem olvasható: {}";

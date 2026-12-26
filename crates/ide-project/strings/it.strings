@@ -1,4 +1,5 @@
 /* Italian interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "Impossibile leggere 1 elemento";
 "1 Treffer ersetzt" = "1 risultato sostituito";
 "1 Treffer in 1 Datei" = "1 risultato in 1 file";
 "1 Treffer in 1 Datei ersetzen?" = "Sostituire 1 risultato in 1 file?";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "Pattern di file non valido: {}";
 "Ungültiges Suchmuster: {}" = "Pattern di ricerca non valido: {}";
 "Verlauf der Datei" = "Cronologia del file";
+"{} Einträge waren nicht lesbar" = "Impossibile leggere {} elementi";
 "{} Treffer in 1 Datei" = "{} risultati in 1 file";
 "{} Treffer in 1 Datei ersetzen?" = "Sostituire {} risultati in 1 file?";
 "{} Treffer in 1 Datei ersetzt" = "{} risultati sostituiti in 1 file";

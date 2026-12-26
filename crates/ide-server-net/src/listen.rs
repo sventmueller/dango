@@ -13,7 +13,6 @@ struct Bound {
     stop: Arc<AtomicBool>,
 }
 
-/// The addresses the listener is bound to.
 #[derive(Default)]
 pub(super) struct Listeners {
     bound: Vec<Bound>,
@@ -71,7 +70,6 @@ fn stop(bound: &Bound) {
     let _ = TcpStream::connect_timeout(&bound.actual, Duration::from_millis(500));
 }
 
-/// Whether the other end of `stream` is gone.
 pub(super) fn has_ended(stream: &UnixStream) -> bool {
     let mut fds = [PollFd::new(stream, PollFlags::IN)];
     if poll(&mut fds, Some(&rustix::event::Timespec::default())).is_err() {

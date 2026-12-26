@@ -23,13 +23,9 @@ pub enum Phase {
     Loading,
     /// The folder is not trusted, so nothing is read.
     Untrusted,
-    /// Git is not installed.
     NoGit,
-    /// The folder is not in a Git repository.
     NoRepository,
-    /// The repository has no commit yet.
     NoCommit,
-    /// The repository has no remote.
     NoRemote,
     /// The remote's host, which does not say which service it is.
     Unknown(String),
@@ -39,9 +35,7 @@ pub enum Phase {
         /// Whether it refused a token.
         refused: bool,
     },
-    /// The runs are read.
     Ready,
-    /// Reading failed, with why.
     Failed(String),
 }
 
@@ -74,7 +68,6 @@ pub enum Key {
     Item(u64),
 }
 
-/// The panel's state.
 #[derive(Debug)]
 pub struct State {
     pub phase: Phase,
@@ -90,7 +83,6 @@ pub struct State {
     pub account: Option<String>,
     /// The runs of HEAD.
     pub runs: Vec<RunRow>,
-    /// The tab the list shows.
     pub tab: Tab,
     /// The open merge requests or issues, when the list shows them.
     pub items: Vec<Item>,
@@ -98,6 +90,8 @@ pub struct State {
     pub items_problem: Option<String>,
     /// The GitHub workflows of the checkout that may be started by hand.
     pub workflows: Vec<Workflow>,
+    /// Why they could not be read.
+    pub workflows_problem: Option<String>,
     /// A problem shown above the list.
     pub problem: Option<String>,
     /// The problem came from reading, so the next good read clears it.
@@ -127,7 +121,6 @@ struct Tree {
     stages: HashMap<(u64, u32), (String, crate::State)>,
 }
 
-/// A run with its jobs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunRow {
     pub run: Run,
@@ -150,13 +143,9 @@ pub struct Head {
 /// What a read found.
 #[derive(Debug)]
 pub enum Loaded {
-    /// Git is not installed.
     NoGit,
-    /// The folder is not in a Git repository.
     NoRepository,
-    /// The repository has no commit yet.
     NoCommit,
-    /// The repository has no remote.
     NoRemote,
     /// The remote's host does not say which service it is.
     Unknown(String),
@@ -168,7 +157,6 @@ pub enum Loaded {
     },
     /// Reading failed, on the service if it was found.
     Failed(Error, Option<Forge>),
-    /// The runs were read.
     Ready(Box<Snapshot>),
 }
 
@@ -192,6 +180,8 @@ pub struct Snapshot {
     pub items_problem: Option<String>,
     /// The GitHub workflows that may be started by hand.
     pub workflows: Vec<Workflow>,
+    /// Why they could not be read.
+    pub workflows_problem: Option<String>,
 }
 
 impl Loaded {
@@ -235,6 +225,7 @@ impl Default for State {
             items: Vec::new(),
             items_problem: None,
             workflows: Vec::new(),
+            workflows_problem: None,
             problem: None,
             problem_from_read: false,
             busy: false,
@@ -344,6 +335,7 @@ impl State {
                     self.items_problem = snapshot.items_problem;
                 }
                 self.workflows = snapshot.workflows;
+                self.workflows_problem = snapshot.workflows_problem;
                 if changed {
                     self.rows_changed();
                 }
@@ -411,7 +403,6 @@ impl State {
         self.planned
     }
 
-    /// Whether the read planned as `planned` is still the current one.
     pub fn is_planned(&self, planned: u64) -> bool {
         self.planned == planned
     }
@@ -438,7 +429,6 @@ impl State {
         head.is_some_and(|h| h != self.head) || self.phase != Phase::Ready
     }
 
-    /// HEAD could not be read.
     pub fn head_check_failed(&mut self) {
         self.head_check = false;
     }
@@ -472,7 +462,6 @@ impl State {
         self.tree.children.get(&parent).map_or(&[], Vec::as_slice)
     }
 
-    /// The name and state of the run's stage `index`.
     pub fn stage(&self, run: u64, index: u32) -> Option<(&str, crate::State)> {
         self.tree
             .stages

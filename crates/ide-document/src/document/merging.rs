@@ -81,12 +81,10 @@ pub struct Settled {
     conflicts: usize,
 }
 
-/// Why a settled merge was not made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MergeError {
     /// The document's text or its file's version changed since the merge was compared; the document stays as it is.
     Changed,
-    /// The document refused the edits.
     Refused(EditError),
 }
 

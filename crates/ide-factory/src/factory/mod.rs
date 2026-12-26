@@ -28,7 +28,7 @@ pub use supply::Supply;
 
 use ledger::{Ledger, Pace};
 
-use crate::effect::Effect;
+use crate::effect::{AppEffect, Effect};
 use crate::event::{Event, Phase};
 use crate::ids::OrderId;
 use crate::input::{Input, InputKind};
@@ -42,7 +42,7 @@ use crate::workflow::rules::Rules;
 /// What one input led to.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Step {
-    /// Entries to append to their order's log before any effect runs (E167).
+    /// Entries to append to their order's log before any effect runs.
     pub log: Vec<LogEntry>,
     /// What to do, in order.
     pub effects: Vec<Effect>,
@@ -53,7 +53,6 @@ pub struct Step {
 /// A refused user command.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Refusal {
-    /// The order it was for.
     pub order: Option<OrderId>,
     pub why: Refused,
 }
@@ -62,25 +61,23 @@ pub struct Refusal {
 #[serde(rename_all = "snake_case", tag = "refused")]
 pub enum Refused {
     UnknownOrder,
-    /// An order of that id exists.
     Exists,
     /// The sheet does not let the order start.
     Sheet {
-        /// What the sheet says.
         check: SheetCheck,
     },
     /// The command does not fit where the order stands.
     NotNow,
     /// G2 was given for evidence that is not the current, valid one.
     StaleEvidence,
-    /// At class high, G2 needs the diff opened first (R70).
+    /// At class high, G2 needs the diff opened first.
     OpenDiffFirst,
     Option {
         refusal: ChangeRefusal,
     },
     /// The confirmed hash is not the current gate command set's.
     StaleConfirmation,
-    /// G1's edits leave a split that cannot stand (E222).
+    /// G1's edits leave a split that cannot stand.
     Split {
         problem: crate::split::SplitProblem,
     },
@@ -123,8 +120,8 @@ impl Cx {
         }
     }
 
-    fn effect(&mut self, effect: Effect) {
-        self.step.effects.push(effect);
+    fn effect(&mut self, effect: impl Into<Effect>) {
+        self.step.effects.push(effect.into());
     }
 
     fn refuse(&mut self, order: Option<&OrderId>, why: Refused) {
@@ -136,7 +133,6 @@ impl Cx {
 }
 
 impl Factory {
-    /// An empty factory for a folder, in `stage`, under `rules`.
     pub fn new(stage: Stage, rules: Rules) -> Factory {
         Factory {
             regime: Regime::new(stage, rules),
@@ -167,7 +163,6 @@ impl Factory {
         self.regime.set_stage(stage);
     }
 
-    /// Every order, by id.
     pub fn orders(&self) -> impl Iterator<Item = &Order> {
         self.ledger.orders.values()
     }
@@ -241,7 +236,7 @@ impl Factory {
         }
     }
 
-    /// The app wrote the log of order `id` up to the entry before `next` (E167).
+    /// The app wrote the log of order `id` up to the entry before `next`.
     pub fn logged(&mut self, id: &OrderId, next: u64) {
         if let Some(kept) = self.ledger.unlogged.get_mut(id) {
             kept.retain(|k| k.seq >= next);
@@ -251,8 +246,7 @@ impl Factory {
         }
     }
 
-    /// Lets orders out of intake and into the build while slots are free and their path scopes allow (E168, E174),
-    /// oldest first.
+    /// Lets orders out of intake and into the build while slots are free and their path scopes allow, oldest first.
     fn fill_slots(&mut self, cx: &mut Cx) {
         let mut waiting: Vec<(Stamp, OrderId)> = self
             .ledger
@@ -301,7 +295,7 @@ impl Factory {
         }
     }
 
-    /// Sends orders whose evidence the new rule set invalidates back to review (E163).
+    /// Sends orders whose evidence the new rule set invalidates back to review.
     fn rules_changed(&mut self, cx: &mut Cx, id: &OrderId) {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
@@ -329,7 +323,6 @@ impl Factory {
         }
     }
 
-    /// Lets orders waiting for one of `reasons` try again.
     fn retry_waiting(&mut self, cx: &mut Cx, reasons: impl Fn(&WaitReason) -> bool) {
         let ids: Vec<OrderId> = self
             .ledger
@@ -389,16 +382,16 @@ impl Factory {
 }
 
 impl Power {
-    /// Holds the wake lock while one of `running` orders runs, on battery only if the setting says so (E169).
+    /// Holds the wake lock while one of `running` orders runs, on battery only if the setting says so.
     fn update_lock(&mut self, cx: &mut Cx, running: usize, awake_on_battery: bool) {
         let hold = running > 0 && self.asleep.is_none() && (!self.battery || awake_on_battery);
         if hold != self.lock {
             self.lock = hold;
-            cx.effect(Effect::WakeLock { hold, running });
+            cx.effect(AppEffect::WakeLock { hold, running });
         }
     }
 
-    /// Whether a failure now falls within the grace after waking, so it does not count (E168).
+    /// Whether a failure now falls within the grace after waking, so it does not count.
     fn in_wake_grace(&self, now: Millis, grace_ms: u64) -> bool {
         self.woke.is_some_and(|woke| now.since(woke) <= grace_ms)
     }

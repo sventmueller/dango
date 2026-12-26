@@ -68,11 +68,11 @@ impl ide_factory_client::Host for AppContext {
         crate::leitstand::tab_sessions(self.back())
     }
 
-    fn served_session(&self, route: &Route, number: u64) -> (SessionId, Rc<dyn ide_ui_agent::Sessions>) {
+    fn served_session(&self, route: &Route, there: SessionId) -> (SessionId, Rc<dyn ide_ui_agent::Sessions>) {
         match route.lane {
-            OWN => (SessionId::new(number), remote::factory_sessions(self.back())),
+            OWN => (there, remote::factory_sessions(self.back())),
             slot => (
-                ide_server_sessions::numbers::session_of(slot, number),
+                ide_server_sessions::numbers::session_of(slot, there.get()),
                 remote::host_factory_sessions(self.back(), slot),
             ),
         }

@@ -4,12 +4,15 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ide_core::diag::report;
 use ide_net::Cancel;
 use serde_json::{Map, json};
 
 use super::{LOOK_TIMEOUT, find};
 use crate::adapter::{Adapter, AdapterKind};
-use crate::current::{Cargo, CurrentError, TestProgram, native_with, resolve_cargo_with, rust_with, test_program};
+use crate::current::{
+    Cargo, CurrentError, FORMATTERS, TestProgram, native_with, resolve_cargo_with, rust_with, source_of, test_program,
+};
 use crate::discover::Adapters;
 use crate::launch::LaunchConfig;
 use crate::prepare::StartError;
@@ -49,7 +52,7 @@ pub fn current_program_there(
     let mut arguments = Map::new();
     match (kind, language) {
         (AdapterKind::Lldb, "rust") => {
-            let source = std::fs::read_to_string(file).unwrap_or_default();
+            let source = source_of(file)?;
             let cargo = Cargo::There {
                 adapters,
                 there: there.as_ref(),
@@ -230,7 +233,9 @@ fn formatters_there(adapters: &Adapters, there: &dyn There, dir: &Path, cancel: 
         ),
         quote(&dir.to_string_lossy())
     ));
-    let output = super::run(adapters, there, &script, LOOK_TIMEOUT, Some(cancel), &mut |_| {}).ok()?;
+    let output = super::run(adapters, there, &script, LOOK_TIMEOUT, Some(cancel), &mut |_| {})
+        .inspect_err(|error| report(FORMATTERS, error))
+        .ok()?;
     let found = there::values(&output.stdout);
     let lookup = there::value(&found, "lookup")?;
     let mut commands = vec![format!("command script import \"{lookup}\"")];
@@ -256,7 +261,7 @@ pub fn processes_there(adapters: &Adapters, there: &dyn There) -> std::io::Resul
 mod tests {
     use std::process::{Command, Stdio};
 
-    use ide_core::testing::scratch;
+    use ide_core::testing::{executable, scratch};
     use ide_process::Supervisor;
 
     use super::*;
@@ -324,12 +329,6 @@ mod tests {
             ("HOME".to_string(), home.display().to_string()),
         ];
         Adapters::with_tools(&Supervisor::new(), env, PathBuf::from("/none"))
-    }
-
-    fn executable(path: &Path, text: &str) {
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
-        std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     }
 
     fn program(language: &str, file: &str, runs_there: bool) -> Result<LaunchConfig, CurrentError> {
@@ -505,9 +504,9 @@ mod tests {
     #[test]
     fn prepare_there_finds_the_adapter_there_and_fills_in_the_folder_there() {
         let (dir, there) = server("dap-there-prepare");
-        executable(&dir.join("tools/bin/dlv"), "#!/bin/sh\n");
+        executable(dir.join("tools/bin/dlv"), "#!/bin/sh\n");
         executable(
-            &dir.join("there/.venv/bin/python"),
+            dir.join("there/.venv/bin/python"),
             "#!/bin/sh\n[ \"$1\" = -c ]&&exit 0\nexit 1\n",
         );
         let adapters = restricted(&dir.join("home"));
@@ -573,8 +572,8 @@ mod tests {
         std::fs::create_dir_all(&etc).unwrap();
         std::fs::write(etc.join("lldb_lookup.py"), "").unwrap();
         executable(
-            &dir.join("tools/bin/rustc"),
-            &format!("#!/bin/sh\necho '{}'\n", sysroot.display()),
+            dir.join("tools/bin/rustc"),
+            format!("#!/bin/sh\necho '{}'\n", sysroot.display()),
         );
         let lookup = etc.join("lldb_lookup.py");
         assert_eq!(

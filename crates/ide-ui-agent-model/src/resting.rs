@@ -19,9 +19,9 @@ enum Left {
     Nothing,
     /// The tab ended its idle CLI, whose process may still run.
     Parked(ProcessId),
-    /// The tab ended its resting session in the server, which has no process here (E291).
+    /// The tab ended its resting session in the server, which has no process here.
     Released,
-    /// The server no longer runs the session, as after it started again (F1).
+    /// The server no longer runs the session, as after it started again.
     Lost,
 }
 
@@ -31,7 +31,7 @@ enum Start {
     #[default]
     Free,
     Deferred,
-    /// It waits as well, on the session that sleeps in its server (E453).
+    /// It waits as well, on the session that sleeps in its server.
     Asleep(Sleeper),
 }
 
@@ -121,7 +121,6 @@ impl Resting {
         self.left != Left::Nothing
     }
 
-    /// The session the tab rests on.
     pub fn sleeper(&self) -> Option<&Sleeper> {
         match &self.start {
             Start::Free | Start::Deferred => None,

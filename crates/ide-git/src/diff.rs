@@ -44,7 +44,6 @@ pub enum Change {
     Unmerged,
 }
 
-/// The diff of one file.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FileDiff {
     /// The path before, relative to the root; `None` for a new file.
@@ -54,7 +53,6 @@ pub struct FileDiff {
     pub change: Change,
     /// The mode before, such as `0o100644`, when git names it.
     pub old_mode: Option<u32>,
-    /// The mode after.
     pub new_mode: Option<u32>,
     /// Whether git treats the file as binary, in which case there are no hunks.
     pub binary: bool,
@@ -99,7 +97,6 @@ pub struct Hunk {
     pub lines: Vec<Line>,
 }
 
-/// One line of a hunk.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Line {
     pub kind: LineKind,
@@ -120,10 +117,8 @@ impl Line {
     }
 }
 
-/// The kind of a line in a hunk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum LineKind {
-    /// Unchanged context.
     Context,
     Added,
     Removed,
@@ -241,7 +236,6 @@ impl Repository {
     }
 }
 
-/// The file diffs in the output of `git diff`.
 pub(crate) fn parse(output: &[u8]) -> Result<Vec<FileDiff>> {
     let mut files = Vec::new();
     let mut current: Option<FileDiff> = None;
@@ -332,7 +326,6 @@ fn header_paths(rest: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
     }
 }
 
-/// The index of the quote that closes the one at the start of `text`.
 fn closing_quote(text: &[u8]) -> usize {
     let mut i = 1;
     while let Some(&byte) = text.get(i) {

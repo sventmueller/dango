@@ -41,8 +41,7 @@ impl Repository {
         self.history_of(limit, tips)
     }
 
-    /// The last `limit` commits of HEAD and of every local and remote-tracking branch, like [`Repository::history`]
-    /// (E569).
+    /// The last `limit` commits of HEAD and of every local and remote-tracking branch, like [`Repository::history`].
     pub fn history_of_branches(&self, limit: usize) -> Result<Vec<Commit>> {
         let head = self.head()?.map(|_| "HEAD");
         let tips = head.into_iter().chain(["--branches", "--remotes"]);

@@ -42,7 +42,6 @@ fn function_number(code: u16) -> Option<u8> {
     u8::try_from(index + 1).ok()
 }
 
-/// Whether `code` is a key of the numeric keypad.
 pub(crate) fn is_keypad(code: u16) -> bool {
     matches!(
         code,

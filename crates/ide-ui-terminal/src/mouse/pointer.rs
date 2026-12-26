@@ -93,7 +93,7 @@ impl Pointer {
     /// save; the pointer turns into a hand once it is found.
     fn look_up(&self, view: &TerminalView, named: PathBuf) {
         self.files.begin(named.clone());
-        let id = view.id();
+        let handle = view.handle();
         let path = named.clone();
         let asked = named.clone();
         let queued = ide_core::lane::PREVIEW.ask(
@@ -101,7 +101,7 @@ impl Pointer {
             move |result| {
                 let Some(found) = result else { return };
                 main_soon(move || {
-                    let Some(view) = crate::find(id) else { return };
+                    let Some(view) = handle.get() else { return };
                     let pointer = &view.ivars().mouse.pointer;
                     if pointer.files.answer(&asked, found) {
                         pointer.hover.set(None);
@@ -137,14 +137,14 @@ impl Pointer {
             Some(Lookup::Missing) => return false,
             Some(Lookup::Pending) | None => {}
         }
-        let id = view.id();
+        let handle = view.handle();
         LINK_OPEN
             .ask(
                 move || existing_file(&named),
                 move |path| {
                     if let Some(path) = path.flatten() {
                         main_soon(move || {
-                            if crate::find(id).is_some_and(|view| view.window_id() == window) {
+                            if handle.get().is_some_and(|view| view.window_id() == window) {
                                 crate::host::events_host().opened(window, crate::Opened::File { path, line, column });
                             }
                         });

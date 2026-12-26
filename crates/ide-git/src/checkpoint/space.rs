@@ -254,7 +254,6 @@ impl Space {
         Ok(self.ok(self.call(["mktree"]).input(input.into_bytes()))?.text())
     }
 
-    /// The parts of the checkpoint commit `commit`.
     pub(super) fn parts(&self, commit: &str) -> Result<Parts> {
         let output = self.ok(self.call(["ls-tree", "-z", commit]))?;
         let mut parts = Parts::default();
@@ -350,7 +349,6 @@ impl Space {
         Ok(changed)
     }
 
-    /// The diff from tree `from` to tree `to`.
     pub(super) fn diff(&self, from: &str, to: &str) -> Result<Vec<FileDiff>> {
         let mut args = diff_args();
         args.extend(["-M", from, to].map(OsString::from));
@@ -384,7 +382,6 @@ impl Space {
         self.ok(call.input(input)).map(drop)
     }
 
-    /// Every file of `tree` with its bytes.
     pub(super) fn read_blobs(&self, tree: &str) -> Result<Vec<(PathBuf, Vec<u8>)>> {
         let listing = self.ok(self.call(["ls-tree", "-r", "-z", tree]))?;
         let mut entries = Vec::new();

@@ -150,11 +150,6 @@ fn every_read_of_a_folder_the_server_does_not_run_answers_empty() {
             root: root.clone(),
             draft: "d-1".into(),
         },
-        Call::StartDraft {
-            root: root.clone(),
-            draft: Draft::new("d-1", 1),
-            once: once(),
-        },
         Call::ChooseSetup {
             root: root.clone(),
             runs: vec!["make".into()],
@@ -214,4 +209,24 @@ fn a_session_the_registry_lacks_answers_none_and_its_client_leaves_without_follo
     served.end(&host.0, 9);
     served.client_left(&host.0, 3);
     assert_eq!(served.answer(&host, Call::Running), serde_json::json!([]));
+}
+
+#[test]
+fn a_command_refused_twice_is_refused_twice_and_one_carried_out_clears_it() {
+    let leitstand = Leitstand::default();
+    let root = PathBuf::from("/refusing");
+    let folder = crate::state::Folder::empty(root.join("kept"));
+    leitstand.folders.borrow_mut().insert(root.clone(), folder);
+    let host = Unbound(leitstand);
+    let command = |command| crate::direct::command(&host, &root, command);
+    let unknown = || Command::Abort(OrderId("o-1".into()));
+    let refused = command(unknown());
+    assert_eq!(refused.len(), 1);
+    assert_eq!(command(unknown()), refused);
+    let decided = Command::Decide {
+        order: OrderId("o-1".into()),
+        request: ide_factory::RequestId("r".into()),
+        allow: true,
+    };
+    assert!(command(decided).is_empty());
 }

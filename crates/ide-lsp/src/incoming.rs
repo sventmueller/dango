@@ -26,7 +26,7 @@ pub const TSSERVER_REQUEST: &str = "tsserver/request";
 pub(crate) fn notification(inner: &Arc<Inner>, method: &str, params: Value) {
     match method {
         "textDocument/publishDiagnostics" => {
-            let Some(params) = parse::<PublishDiagnosticsParams>(params) else {
+            let Some(params) = heard::<PublishDiagnosticsParams>(inner, method, params) else {
                 return;
             };
             let uri = uri::normalize(&params.uri);
@@ -38,6 +38,7 @@ pub(crate) fn notification(inner: &Arc<Inner>, method: &str, params: Value) {
                 diagnostics,
             });
         }
+        // Progress of another shape carries partial results, which are never asked for.
         "$/progress" => {
             if let Some(ProgressParams {
                 token,
@@ -48,7 +49,7 @@ pub(crate) fn notification(inner: &Arc<Inner>, method: &str, params: Value) {
             }
         }
         "window/logMessage" => {
-            if let Some(LogMessageParams { typ, message }) = parse(params) {
+            if let Some(LogMessageParams { typ, message }) = heard(inner, method, params) {
                 inner.emit(Event::Log { level: typ, message });
             }
         }
@@ -61,7 +62,7 @@ pub(crate) fn notification(inner: &Arc<Inner>, method: &str, params: Value) {
             }
         }
         "window/showMessage" => {
-            if let Some(ShowMessageParams { typ, message }) = parse(params) {
+            if let Some(ShowMessageParams { typ, message }) = heard(inner, method, params) {
                 inner.emit(Event::Message { level: typ, message });
             }
         }
@@ -185,6 +186,23 @@ fn apply_edit(inner: &Arc<Inner>, params: Value, responder: Responder) {
         edit,
         reply: Reply::new(responder, fallback),
     });
+}
+
+/// The parameters of the notification `method`; what cannot be read is said in the server's log, as nothing else tells
+/// that something is missing.
+fn heard<T: DeserializeOwned>(inner: &Arc<Inner>, method: &str, params: Value) -> Option<T> {
+    match serde_json::from_value(params) {
+        Ok(params) => Some(params),
+        Err(error) => {
+            let message = format!("{}: {method} not read: {error}", inner.config.label);
+            ide_core::diag::report("lsp: unreadable notification", &message);
+            inner.emit(Event::Log {
+                level: MessageType::WARNING,
+                message,
+            });
+            None
+        }
+    }
 }
 
 fn parse<T: DeserializeOwned>(params: Value) -> Option<T> {

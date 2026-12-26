@@ -63,13 +63,11 @@ impl Rows {
         self.order.push_back(slot);
     }
 
-    /// Puts `row` at `line`, the rows from there moving down.
     pub fn insert(&mut self, line: usize, row: Row) {
         let slot = self.slot_for(row);
         self.order.insert(line, slot);
     }
 
-    /// Takes row `line` out, the rows below moving up.
     pub fn remove(&mut self, line: usize) -> Option<Row> {
         let slot = self.order.remove(line)? as usize;
         let last = u32::try_from(self.slots.len() - 1).unwrap_or(u32::MAX);

@@ -23,7 +23,6 @@ pub(crate) fn inspector_states(controller: &WindowController) -> Vec<(bool, bool
         .collect()
 }
 
-/// The inspector's width in the tab in front.
 pub(crate) fn inspector_width(controller: &WindowController) -> f64 {
     controller.tabs().current().map_or(0.0, |tab| tab.inspector_width())
 }

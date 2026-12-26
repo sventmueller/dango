@@ -36,7 +36,7 @@ pub fn create(
     )
 }
 
-/// Why an order's work cannot come over now; the take-over waits and names the reason (B45a).
+/// Why an order's work cannot come over now; the take-over waits and names the reason.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     /// The worktree belongs to no order or names no base branch.
@@ -61,7 +61,7 @@ pub enum Refusal {
         /// Where the branch points now; `None` when it is gone.
         actual: Option<CommitId>,
     },
-    /// The base has commits the order's branch lacks: merge the base into the order and check it again (C56).
+    /// The base has commits the order's branch lacks: merge the base into the order and check it again.
     BaseAhead {
         /// The base's tip.
         base: CommitId,
@@ -142,7 +142,6 @@ fn changed_paths(repository: &Repository) -> crate::Result<Vec<PathBuf>> {
 pub enum BaseMerge {
     /// The order's branch already contains the base.
     UpToDate,
-    /// The base came in with this merge commit.
     Merged(CommitId),
     /// The merge stopped at conflicts in these files and waits in the order's worktree; they go back to the builder.
     Conflicts(Vec<PathBuf>),
@@ -173,12 +172,11 @@ pub fn merge_base(copy: &Repository, tree: &ThreadTree) -> crate::Result<BaseMer
     }
 }
 
-/// Removes the order's worktree with whatever it holds, after the checkpoints of its sessions `threads` (E167, C70),
-/// and, if `delete_branch`, its branch; returns how many checkpoints went. The checkpoints are deleted through the
-/// worktree while it is there and through the user's repository `main` once it is gone, after a crash in between;
-/// both see the same refs. The worktree's folder goes once the shared git folder's records name it, whatever its
-/// `.git` says, so a builder cannot stop the cleanup. Removing an order that was not taken over needs the user's
-/// approval (E27).
+/// Removes the order's worktree with whatever it holds, after the checkpoints of its sessions `threads`, and, if
+/// `delete_branch`, its branch; returns how many checkpoints went. The checkpoints are deleted through the worktree
+/// while it is there and through the user's repository `main` once it is gone, after a crash in between; both see the
+/// same refs. The worktree's folder goes once the shared git folder's records name it, whatever its `.git` says, so a
+/// builder cannot stop the cleanup. Removing an order that was not taken over needs the user's approval.
 pub fn remove(
     main: &Repository,
     tree: &ThreadTree,

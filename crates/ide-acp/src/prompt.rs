@@ -4,13 +4,12 @@
 use std::path::Path;
 
 use agent_client_protocol::v1::schema as acp;
-use ide_agent_core::attach::{base64, lines_of, small_text};
+use ide_agent_core::attach::{as_text, base64, lines_of, small_text};
 use ide_thread::{Attachment, UserMessage};
 
 use crate::capabilities::Capabilities;
 use crate::launch::Launch;
 
-/// `path` as a `file://` URI.
 pub(crate) fn file_uri(path: &Path) -> String {
     let mut uri = String::from("file://");
     for byte in path.to_string_lossy().bytes() {
@@ -21,6 +20,10 @@ pub(crate) fn file_uri(path: &Path) -> String {
         }
     }
     uri
+}
+
+fn words(text: String) -> acp::ContentBlock {
+    acp::ContentBlock::Text(acp::TextContent::new(text))
 }
 
 fn embedded(uri: String, text: String) -> acp::ContentBlock {
@@ -47,22 +50,18 @@ fn file(full: &Path, path: &Path, lines: Option<(u32, u32)>, caps: &Capabilities
         (Some(text), None) => vec![embedded(file_uri(path), text)],
         (None, Some((first, last))) => vec![
             link(path),
-            acp::ContentBlock::Text(acp::TextContent::new(format!(
-                "(lines {first}-{last} of {})",
-                path.display()
-            ))),
+            words(format!("(lines {first}-{last} of {})", path.display())),
         ],
         (None, None) => vec![link(path)],
     }
 }
 
-/// The content of the prompt for `message`.
 pub(crate) fn blocks(message: &UserMessage, caps: &Capabilities, launch: &Launch) -> Vec<acp::ContentBlock> {
     let named = |full: &Path| match &launch.there {
         Some(map) => map.named(full),
         None => full.to_path_buf(),
     };
-    let mut out = vec![acp::ContentBlock::Text(acp::TextContent::new(message.text.clone()))];
+    let mut out = vec![words(message.text.clone())];
     for attachment in &message.attachments {
         match attachment {
             Attachment::Image { media_type, data, .. } if caps.images => {
@@ -71,34 +70,18 @@ pub(crate) fn blocks(message: &UserMessage, caps: &Capabilities, launch: &Launch
                     media_type.clone(),
                 )));
             }
-            Attachment::Image { .. } | Attachment::Unknown(_) => {}
             Attachment::File { path, lines } => {
                 let full = launch.cwd.join(path);
                 out.extend(file(&full, &named(&full), *lines, caps));
             }
-            Attachment::Selection { path, lines, text } => {
+            Attachment::Selection { path, lines, text } if caps.embedded_context => {
                 let full = named(&launch.cwd.join(path));
-                if caps.embedded_context {
-                    out.push(embedded(
-                        format!("{}#L{}-{}", file_uri(&full), lines.0, lines.1),
-                        text.clone(),
-                    ));
-                } else {
-                    out.push(acp::ContentBlock::Text(acp::TextContent::new(format!(
-                        "{}:{}-{}\n```\n{text}\n```",
-                        launch
-                            .there
-                            .as_ref()
-                            .map_or_else(|| path.clone(), |map| map.named(path))
-                            .display(),
-                        lines.0,
-                        lines.1
-                    ))));
-                }
+                out.push(embedded(
+                    format!("{}#L{}-{}", file_uri(&full), lines.0, lines.1),
+                    text.clone(),
+                ));
             }
-            Attachment::External { source, text, .. } => out.push(acp::ContentBlock::Text(acp::TextContent::new(
-                ide_thread::external_text(source, text),
-            ))),
+            other => out.extend(as_text(other, &launch.cwd, named).map(words)),
         }
     }
     out

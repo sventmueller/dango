@@ -1,4 +1,5 @@
 /* French interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "1 élément est illisible";
 "1 Treffer ersetzt" = "1 résultat remplacé";
 "1 Treffer in 1 Datei" = "1 résultat dans 1 fichier";
 "1 Treffer in 1 Datei ersetzen?" = "Remplacer 1 résultat dans 1 fichier ?";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "Motif de fichier non valide : {}";
 "Ungültiges Suchmuster: {}" = "Motif de recherche non valide : {}";
 "Verlauf der Datei" = "Historique du fichier";
+"{} Einträge waren nicht lesbar" = "{} éléments sont illisibles";
 "{} Treffer in 1 Datei" = "{} résultats dans 1 fichier";
 "{} Treffer in 1 Datei ersetzen?" = "Remplacer {} résultats dans 1 fichier ?";
 "{} Treffer in 1 Datei ersetzt" = "{} résultats remplacés dans 1 fichier";

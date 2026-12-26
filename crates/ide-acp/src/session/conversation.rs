@@ -61,7 +61,6 @@ impl Conversation {
         }
     }
 
-    /// Notes that `session` is over.
     pub(super) fn retire(&mut self, session: acp::SessionId) {
         if self.retired.len() >= RETIRED {
             self.retired.pop_front();

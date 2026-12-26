@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 use ide_ui_terminal::palette;
+use ide_ui_terminal::probe::state;
 use objc2::rc::Retained;
 use objc2_app_kit::NSEventModifierFlags;
 use splat_i18n::t;
@@ -33,7 +34,7 @@ fn listed(controller: Retained<WindowController>) {
     };
     let went = press(&window, "p", P, SHORTCUT);
     let by_menu = matches!(&went, Went::Menu(title) if title == t("Befehlspalette …"));
-    let opened = palette::is_open();
+    let opened = palette::is_open(&state());
     check(
         "the palette shows in front of the window's panes",
         ide_ui_terminal::probe::palette::in_front(),
@@ -63,14 +64,14 @@ fn listed(controller: Retained<WindowController>) {
     let probe = controller.clone();
     wait_within(
         Duration::from_secs(10),
-        move || !palette::is_open() && crate::probe::tab_count(&probe) > before && front_is_terminal(&probe),
+        move || !palette::is_open(&state()) && crate::probe::tab_count(&probe) > before && front_is_terminal(&probe),
         move |ran| {
             check(
                 "Return runs the command as its menu item does: a terminal tab opens and the palette closes",
                 ran,
                 format!(
                     "open {}, tabs {before} → {}, terminal in front {}",
-                    palette::is_open(),
+                    palette::is_open(&state()),
                     crate::probe::tab_count(&controller),
                     front_is_terminal(&controller)
                 ),
@@ -95,7 +96,7 @@ fn over_terminal(controller: Retained<WindowController>) {
     settled(
         "the palette shows in front of a terminal whose find bar has the keyboard, and stays",
         move || {
-            palette::close();
+            palette::close(&state());
             terminal.end_find();
             press(&window, "p", P, SHORTCUT);
             settled(
@@ -119,7 +120,7 @@ fn in_first_tab(controller: &WindowController) {
     settled(
         "⇧⌘P in another tab while the palette is open in the terminal's brings it there instead of closing it",
         || {
-            palette::close();
+            palette::close(&state());
             finish(NAME);
         },
     );
@@ -131,7 +132,7 @@ fn settled(what: &'static str, next: impl FnOnce() + 'static) {
         SETTLE,
         || false,
         move |_| {
-            let (open, front) = (palette::is_open(), ide_ui_terminal::probe::palette::in_front());
+            let (open, front) = (palette::is_open(&state()), ide_ui_terminal::probe::palette::in_front());
             check(
                 what,
                 open && front,

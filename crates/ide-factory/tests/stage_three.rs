@@ -5,7 +5,9 @@
 mod support;
 
 use ide_factory::effect::Effect;
+use ide_factory::effect::{OperationEffect, SessionEffect};
 use ide_factory::event::Phase;
+use ide_factory::ids::{BranchName, CommitHash};
 use ide_factory::intake::{IssueOrigin, issue_order};
 use ide_factory::options::{NewOrder, OptionProblem, RiskChoice};
 use ide_factory::panel::{Hold, Panel};
@@ -126,14 +128,21 @@ fn take_overs_into_one_branch_queue_and_the_next_merges_what_the_first_took_over
     app.settle();
     app.accept(&second);
     assert_eq!(app.get(&second).phase(), Phase::Queue);
-    assert_eq!(held(&app, &second), Some(Hold::Queue { branch: "main".into() }));
+    assert_eq!(
+        held(&app, &second),
+        Some(Hold::Queue {
+            branch: BranchName::new("main")
+        })
+    );
     app.hold.clear();
     app.settle();
     assert_eq!(app.station(&first), Station::Done);
     assert_eq!(app.station(&second), Station::Done);
     let position = |f: &dyn Fn(&Effect) -> bool| app.effects.iter().position(f).expect("asked for");
-    let taken = position(&|e| matches!(e, Effect::TakeOver { order, .. } if *order == first));
-    let merged = position(&|e| matches!(e, Effect::MergeTarget { order, .. } if *order == second));
+    let taken =
+        position(&|e| matches!(e, Effect::Operation(OperationEffect::TakeOver { order, .. }) if *order == first));
+    let merged =
+        position(&|e| matches!(e, Effect::Operation(OperationEffect::MergeTarget { order, .. }) if *order == second));
     assert!(
         taken < merged,
         "the second merges the target only after the first's take-over"
@@ -197,8 +206,8 @@ fn an_order_from_an_issue_waits_for_g1_and_takes_the_planner_s_criteria() {
         id: id.clone(),
         order: sheet,
         base: ide_factory::event::BaseRef {
-            branch: "main".into(),
-            commit: "base0".into(),
+            branch: Some(BranchName::new("main")),
+            commit: Some(CommitHash::new("base0")),
         },
         dirty: false,
     });
@@ -217,7 +226,7 @@ fn an_order_from_an_issue_waits_for_g1_and_takes_the_planner_s_criteria() {
         "the planner made the issue's suggestions testable"
     );
     let plan = app.effects.iter().find_map(|e| match e {
-        Effect::SendPrompt { order, text, .. } if *order == id => Some(text.clone()),
+        Effect::Session(SessionEffect::SendPrompt { order, text, .. }) if *order == id => Some(text.clone()),
         _ => None,
     });
     let plan = plan.expect("the planner's prompt");
@@ -258,10 +267,13 @@ fn keeping_the_branch_accepts_removes_the_worktree_and_takes_nothing_over() {
     app.settle();
     assert_eq!(app.station(&id), Station::Done);
     assert!(app.get(&id).work().branch_kept() && !app.get(&id).work().taken_over());
-    assert!(!app.effects.iter().any(|e| matches!(e, Effect::TakeOver { .. })));
     assert!(
-        app.effects
+        !app.effects
             .iter()
-            .any(|e| matches!(e, Effect::RemoveWorktree { keep_branch: true, .. }))
+            .any(|e| matches!(e, Effect::Operation(OperationEffect::TakeOver { .. })))
     );
+    assert!(app.effects.iter().any(|e| matches!(
+        e,
+        Effect::Operation(OperationEffect::RemoveWorktree { keep_branch: true, .. })
+    )));
 }

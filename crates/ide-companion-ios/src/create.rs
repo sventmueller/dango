@@ -5,6 +5,7 @@
 use std::ptr::NonNull;
 
 use block2::RcBlock;
+use ide_companion::deliver::Failure;
 use ide_companion::{Action, Detail, FolderList, Want, Workspace};
 use objc2::rc::{Retained, Weak};
 use objc2::{MainThreadMarker, MainThreadOnly};
@@ -15,6 +16,7 @@ use objc2_ui_kit::{
 use splat_i18n::{t, tf};
 
 use crate::appearance::{guarded, ns, symbol};
+use crate::create_model::{Making, join};
 use crate::list::{ListController, Row, Screen, Section};
 use crate::screen;
 
@@ -31,15 +33,6 @@ pub(crate) struct Server {
 struct Pick {
     server: Server,
     folder: Option<String>,
-}
-
-/// What the steps after the folder carry on.
-#[derive(Clone)]
-struct Making {
-    server: Server,
-    folder: String,
-    make_folder: bool,
-    name: String,
 }
 
 /// The first step: the server's home folder to pick a folder below.
@@ -63,17 +56,13 @@ impl Screen for Pick {
             server: self.server.target.clone(),
             folder: self.folder.clone(),
         };
-        screen::load(
-            list,
-            list.mtm(),
-            want,
-            self.server.demo,
-            move |list: &ListController, found| match found {
-                Ok(Detail::Folders(folders)) => me.show(list, &folders),
-                Ok(_) => list.fail(t("Die Antwort des Servers ließ sich nicht lesen.")),
-                Err(why) => list.fail(&why),
-            },
-        );
+        list.fetch(want, self.server.demo, move |list, found| match found {
+            Ok(Detail::Folders(folders)) => me.show(list, &folders),
+            Ok(_) => list.fail(Err(Failure::Unclear(
+                t("Die Antwort des Servers ließ sich nicht lesen.").to_owned(),
+            ))),
+            Err(why) => list.fail(Err(why)),
+        });
     }
 }
 
@@ -81,8 +70,9 @@ impl Pick {
     fn show(&self, list: &ListController, folders: &FolderList) {
         let mtm = list.mtm();
         list.setTitle(Some(&ns(&folders.shown)));
-        let here = self.making(&folders.folder, false);
-        let place = list.hold(move |list| name_step(list, here.clone()));
+        let here = Making::at(&self.server.target, &folders.folder);
+        let demo = self.server.demo;
+        let place = list.hold(move |list| name_step(list, here.clone(), demo));
         list.navigationItem()
             .setRightBarButtonItem(Some(&screen::bar_item(mtm, t("Hier anlegen"), None, true, place)));
         let new = UIListContentConfiguration::cellConfiguration(mtm);
@@ -126,15 +116,6 @@ impl Pick {
         })
     }
 
-    fn making(&self, folder: &str, make_folder: bool) -> Making {
-        Making {
-            server: self.server.clone(),
-            folder: folder.to_owned(),
-            make_folder,
-            name: last_part(folder).to_owned(),
-        }
-    }
-
     /// Asks for the name of a new folder inside `inside`, which the workspace is made in.
     fn ask_folder(&self, list: &ListController, inside: &str) {
         let me = self.clone();
@@ -147,19 +128,18 @@ impl Pick {
             t("Name"),
             t("Weiter"),
             move |name| {
-                let name = name.trim();
                 let Some(list) = weak.load() else { return };
-                if name.is_empty() || name.contains('/') || name.starts_with('.') {
-                    return screen::alert(&list, t("Nicht ausgeführt"), t("Der Name taugt nicht als Ordnername."));
+                match Making::inside(&me.server.target, &inside, &name) {
+                    Some(making) => name_step(&list, making, me.server.demo),
+                    None => screen::alert(&list, t("Nicht ausgeführt"), t("Der Name taugt nicht als Ordnername.")),
                 }
-                name_step(&list, me.making(&join(&inside, name), true));
             },
         );
     }
 }
 
 /// The second step: the workspace's name, the folder's at first.
-fn name_step(from: &UIViewController, making: Making) {
+fn name_step(from: &UIViewController, making: Making, demo: bool) {
     let mtm = from.mtm();
     let alert = UIAlertController::alertControllerWithTitle_message_preferredStyle(
         Some(&ns(t("Name des Arbeitsbereichs"))),
@@ -185,14 +165,11 @@ fn name_step(from: &UIViewController, making: Making) {
             .and_then(|alert| alert.textFields())
             .and_then(|fields| fields.firstObject())
             .and_then(|field| field.text())
-            .map(|text| text.to_string().trim().to_owned())
+            .map(|text| text.to_string())
             .unwrap_or_default();
         let Some(from) = weak_from.load() else { return };
-        let mut making = making.clone();
-        if !typed.is_empty() {
-            making.name = typed;
-        }
-        guarded((), || trust_step(&from, making));
+        let making = making.clone().named(&typed);
+        guarded((), || trust_step(&from, making, demo));
     });
     alert.addAction(&UIAlertAction::actionWithTitle_style_handler(
         Some(&ns(t("Abbrechen"))),
@@ -219,7 +196,7 @@ pub(crate) fn trust_text() -> &'static str {
 }
 
 /// The third step: whether to trust the folder, confirmed by the owner, then the workspace is made.
-fn trust_step(from: &UIViewController, making: Making) {
+fn trust_step(from: &UIViewController, making: Making, demo: bool) {
     let mtm = from.mtm();
     let alert = UIAlertController::alertControllerWithTitle_message_preferredStyle(
         Some(&ns(t("Diesem Ordner vertrauen?"))),
@@ -236,10 +213,9 @@ fn trust_step(from: &UIViewController, making: Making) {
             let making = making.clone();
             guarded((), || {
                 if trust {
-                    let demo = making.server.demo;
-                    confirm_owner(&*from, demo, move |from| create(from, making, true));
+                    confirm_owner(&*from, demo, move |from| create(from, &making, true, demo));
                 } else {
-                    create(&from, making, false);
+                    create(&from, &making, false, demo);
                 }
             });
         })
@@ -295,15 +271,8 @@ pub(crate) fn confirm_owner<C: objc2::Message + AsRef<UIViewController> + 'stati
 }
 
 /// Has the server make the workspace, and goes back to the list of workspaces, which reads it again.
-fn create(from: &UIViewController, making: Making, trust: bool) {
-    let action = Action::CreateWorkspace {
-        server: making.server.target.clone(),
-        folder: making.folder.clone(),
-        name: Some(making.name.clone()),
-        make_folder: making.make_folder,
-        trust,
-    };
-    screen::perform(from, action, making.server.demo, |from, done| {
+fn create(from: &UIViewController, making: &Making, trust: bool, demo: bool) {
+    screen::perform(from, making.action(trust), demo, |from, done| {
         if !done {
             return;
         }
@@ -312,14 +281,6 @@ fn create(from: &UIViewController, making: Making, trust: bool) {
             navigation.popToRootViewControllerAnimated(true);
         }
     });
-}
-
-fn join(folder: &str, name: &str) -> String {
-    format!("{}/{name}", folder.trim_end_matches('/'))
-}
-
-fn last_part(folder: &str) -> &str {
-    folder.trim_end_matches('/').rsplit('/').next().unwrap_or(folder)
 }
 
 /// Asks whether to trust `workspace`'s folder and has the owner confirm it, then has its server trust it.

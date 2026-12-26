@@ -10,7 +10,6 @@ use objc2_foundation::{NSPoint, NSTimer};
 
 use self::model::{Drag, Lookups, Told, Wheel};
 
-/// The mouse in a terminal view.
 #[derive(Default)]
 pub(crate) struct MouseState {
     pub(crate) selecting: Selecting,
@@ -63,7 +62,6 @@ impl Selecting {
     }
 }
 
-/// The pointer over the view.
 #[derive(Default)]
 pub(crate) struct Pointer {
     /// The cell under the pointer while ⌘ is held, and whether a link or file is there.

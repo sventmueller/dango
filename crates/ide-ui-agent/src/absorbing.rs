@@ -1,6 +1,7 @@
 //! How a tab takes in news of its session: the state decides what follows (`crate::news`), and the tab carries it out
 //! on its parts, step by step.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use ide_thread::{Change, Thread};
@@ -33,7 +34,7 @@ impl AgentTab {
 /// The news a tab carries out the steps of.
 struct News<'a> {
     tab: &'a AgentTab,
-    cx: &'a State,
+    cx: &'a Rc<State>,
     thread: Arc<Thread>,
     changes: &'a [Change],
     /// Whether the timeline got its first row or lost its last one with the entries it shows now.

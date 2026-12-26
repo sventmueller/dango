@@ -2,12 +2,13 @@ use std::rc::Rc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
+use ide_core::testing::Dice;
 use ide_lsp::lsp_types::{Position, Range as LspRange};
 
 use super::*;
 use crate::held::formatting::Formatting;
 
-/// The text as formatting built it before it stopped copying whole texts (E323), from a whole copy of `text` and a
+/// The text as formatting built it before it stopped copying whole texts, from a whole copy of `text` and a
 /// second one it was edited in, as the reference.
 fn formatted_by_copies(text: &Text, edits: Vec<(Range<usize>, String)>) -> Option<String> {
     let old = text.to_string();
@@ -27,43 +28,29 @@ fn formatted_by_copies(text: &Text, edits: Vec<(Range<usize>, String)>) -> Optio
     Some(out)
 }
 
-/// A small generator of the same numbers on every run.
-struct Numbers(u64);
-
-impl Numbers {
-    fn next(&mut self, below: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        usize::try_from(self.0 % below.max(1) as u64).unwrap_or(0)
-    }
-}
-
 const PIECES: [&str; 8] = ["a", "  ", "ä", "😀", "\n", "\r\n", "{x}", "é"];
 
-fn text_of(numbers: &mut Numbers, pieces: usize) -> String {
-    (0..pieces).map(|_| PIECES[numbers.next(PIECES.len())]).collect()
+fn text_of(dice: &mut Dice, pieces: usize) -> String {
+    (0..pieces).map(|_| PIECES[dice.below(PIECES.len())]).collect()
 }
 
 /// Edits of `text` between its character boundaries that do not overlap, from its start, some inserts at one place.
-fn edits_of(numbers: &mut Numbers, text: &str) -> Vec<(Range<usize>, String)> {
+fn edits_of(dice: &mut Dice, text: &str) -> Vec<(Range<usize>, String)> {
     let mut places: Vec<usize> = vec![0];
     let mut utf16 = 0;
     for c in text.chars() {
         utf16 += c.len_utf16();
         places.push(utf16);
     }
-    let mut cuts: Vec<usize> = (0..numbers.next(8))
-        .map(|_| places[numbers.next(places.len())])
-        .collect();
+    let mut cuts: Vec<usize> = (0..dice.below(8)).map(|_| places[dice.below(places.len())]).collect();
     cuts.sort_unstable();
     let mut edits = Vec::new();
     for pair in cuts.chunks(2) {
         let (start, end) = (pair[0], pair.get(1).copied().unwrap_or(pair[0]));
-        let pieces = numbers.next(4);
-        edits.push((start..end, text_of(numbers, pieces)));
-        if start == end && numbers.next(2) == 0 {
-            edits.push((start..start, text_of(numbers, 1)));
+        let pieces = dice.below(4);
+        edits.push((start..end, text_of(dice, pieces)));
+        if start == end && dice.below(2) == 0 {
+            edits.push((start..start, text_of(dice, 1)));
         }
     }
     edits
@@ -71,11 +58,11 @@ fn edits_of(numbers: &mut Numbers, text: &str) -> Vec<(Range<usize>, String)> {
 
 #[test]
 fn the_text_built_in_one_pass_is_the_one_the_copies_made() {
-    let mut numbers = Numbers(0x00da_6e0d);
+    let mut dice = Dice::new(0x00da_6e0d);
     for _ in 0..2_000 {
-        let pieces = numbers.next(60);
-        let old = text_of(&mut numbers, pieces);
-        let edits = edits_of(&mut numbers, &old);
+        let pieces = dice.below(60);
+        let old = text_of(&mut dice, pieces);
+        let edits = edits_of(&mut dice, &old);
         let text = Text::new(&old);
         assert_eq!(
             formatted(&text, edits.clone()),

@@ -14,8 +14,8 @@ pub(crate) fn unavailable() -> &'static str {
 }
 
 /// Whether a remote workspace offers `panel`: its workspaces, its files, the search in them, the problems the servers
-/// of its copy report (E369), Git on the server (E212), its agents, the tests, debugger, containers and CI of the server
-/// (E216) and the Software Factory there (E305).
+/// of its copy report, Git on the server, its agents, the tests, debugger, containers and CI of the server and the
+/// Software Factory there.
 pub(crate) fn offers(panel: Panel) -> bool {
     matches!(
         panel,
@@ -33,14 +33,13 @@ pub(crate) fn offers(panel: Panel) -> bool {
     )
 }
 
-/// The files there of the remote workspace `controller`'s window shows may have changed, as `trigger` says (E210).
+/// The files there of the remote workspace `controller`'s window shows may have changed, as `trigger` says.
 pub(crate) fn sync(controller: &WindowController, trigger: ide_ui_remote::Trigger) {
     if let Some(remote) = crate::window::remote_of(controller) {
         remote.sync(trigger);
     }
 }
 
-/// The row's view of `remote` in a workspaces panel.
 pub(crate) fn row(remote: &Remote) -> ide_ui_workspaces::Remote {
     let target = remote.target();
     ide_ui_workspaces::Remote {

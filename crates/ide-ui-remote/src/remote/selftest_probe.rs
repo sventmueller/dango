@@ -54,7 +54,6 @@ pub enum ServerStep {
 }
 
 impl Remote {
-    /// Runs `step` of the server on the host.
     pub(crate) fn server_step(self: &std::rc::Rc<Self>, step: ServerStep) {
         let missing = std::path::PathBuf::from("/nonexistent/ide-server");
         match step {
@@ -81,7 +80,6 @@ impl Remote {
         }
     }
 
-    /// Whether the user declined a server on the host.
     pub(crate) fn server_declined(&self) -> bool {
         super::server::declined(&self.target().account())
     }

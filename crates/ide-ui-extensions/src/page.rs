@@ -10,6 +10,7 @@ use std::rc::Rc;
 
 use ide_extensions::{Entry, ExtensionId, Key, Kind, Source, Version};
 use ide_ui_common::alert::{self, Alert, Role};
+use ide_ui_common::build::{place_of, tag_of};
 use ide_ui_common::panel::PanelRow;
 use ide_ui_common::source::TableRows;
 use ide_ui_common::util::{Observation, guarded, ns};
@@ -75,8 +76,7 @@ define_class!(
         #[unsafe(method(ideExtensionsAct:))]
         fn line_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let row = sender.and_then(|sender| sender.downcast_ref::<NSButton>()).map(|button| button.tag());
-                if let Some(line) = row.and_then(|row| self.line(row)) {
+                if let Some(line) = self.line(tag_of(sender)) {
                     self.act(&line);
                 }
             });
@@ -100,7 +100,7 @@ define_class!(
         fn enable_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let Some(switch) = sender.and_then(|sender| sender.downcast_ref::<NSSwitch>()) else { return };
-                if let Some(line) = self.line(switch.tag()) {
+                if let Some(line) = self.line(tag_of(sender)) {
                     let on = switch.state() != 0;
                     self.state().set_enabled(line.id.clone(), on);
                     self.switched(&line.id, on);
@@ -120,10 +120,7 @@ define_class!(
         #[unsafe(method(ideExtensionsRevoke:))]
         fn revoke_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let at = sender
-                    .and_then(|sender| sender.downcast_ref::<NSButton>())
-                    .and_then(|button| usize::try_from(button.tag()).ok());
-                let right = at.and_then(|at| self.ivars().parts.get()?.right(at));
+                let right = place_of(sender).and_then(|at| self.ivars().parts.get()?.right(at));
                 if let (Some(id), Some(right)) = (self.chosen(), right) {
                     host().revoke(&id, &right.text);
                 }

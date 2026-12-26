@@ -15,7 +15,7 @@ use objc2_core_graphics::{CGEvent, CGEventField, CGScrollEventUnit};
 use objc2_foundation::{NSPoint, NSRange, NSRect, NSSize};
 
 use self::picture::Picture;
-use super::helpers::{self, wait_until};
+use super::helpers::{self, editor_in, wait_until};
 use super::{check, finish, give_up};
 use crate::editor::insets::{self, Inset, Layer, Place};
 use crate::editor::{self, EditorTextView};
@@ -49,7 +49,7 @@ fn shown(then: impl FnOnce() + 'static) {
 
 fn view() -> Option<Retained<EditorTextView>> {
     let controller = window::for_project(&root())?;
-    editor::editor_for(&controller, &root().join(FILE))
+    editor_in(&controller, &root().join(FILE))
 }
 
 fn text() -> String {
@@ -79,7 +79,6 @@ fn caret_at(view: &EditorTextView, block: usize) -> Option<usize> {
     Some(view.line_start(block * LINES + 2)? + 2)
 }
 
-/// The word `gamma` of a block.
 fn gamma(view: &EditorTextView, block: usize) -> Option<std::ops::Range<usize>> {
     let start = view.line_start(block * LINES + 3)? + 4;
     Some(start..start + 5)
@@ -306,7 +305,9 @@ fn play(movement: Move, count: usize, then: impl FnOnce() + 'static) {
 /// Gives `view` a scroll event over its middle, as the window does with one from the window server. Posted to the app's
 /// queue instead, the event reaches no view.
 fn wheel(view: &EditorTextView, unit: CGScrollEventUnit, delta: i32) {
-    let Some(window) = view.window() else { return };
+    let Some(window) = view.window() else {
+        return helpers::gone();
+    };
     let mtm = view.mtm();
     let seen = view.visibleRect();
     let middle = NSPoint::new(
@@ -318,7 +319,7 @@ fn wheel(view: &EditorTextView, unit: CGScrollEventUnit, delta: i32) {
         .firstObject()
         .map_or(0.0, |screen| screen.frame().size.height);
     let Some(event) = CGEvent::new_scroll_wheel_event2(None, unit, 1, delta, 0, 0) else {
-        return;
+        return helpers::gone();
     };
     CGEvent::set_location(
         Some(&event),

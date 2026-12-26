@@ -91,7 +91,6 @@ pub(crate) struct Store {
     pub(crate) bookmarks: RefCell<Option<BTreeSet<String>>>,
     /// The past sessions of each folder, newest first, as read last.
     pub(crate) past: RefCell<HashMap<PathBuf, Vec<(Resume, SystemTime)>>>,
-    /// The readings of the folders' sessions.
     pub(crate) reading: RefCell<HashMap<PathBuf, Reading<()>>>,
 }
 
@@ -115,7 +114,6 @@ impl Store {
     }
 }
 
-/// A past session and the agent that ran it.
 pub type PastSession = (Agent, Resume);
 
 /// The session `session` of the folder `root` and the agent that ran it: the agent its thread names, else Claude, whose

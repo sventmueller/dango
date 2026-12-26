@@ -44,7 +44,6 @@ fn in_panel(request: &Request) -> bool {
     request.kind == RequestKind::Question && request.takes_text && !request.questions.is_empty()
 }
 
-/// An answer on its way.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Answer {
     pub(crate) action: Action,

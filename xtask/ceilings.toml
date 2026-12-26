@@ -1,0 +1,42 @@
+# The most places of each kind the code may hold, which `cargo xtask rules` counts: more fails, fewer passes.
+# `cargo xtask rules --lower` lowers every limit to the present count; `--places` prints what is counted.
+# Raising a limit takes a reason in the same table, `raised = "why"`, new for each time.
+
+[app_lookups]
+limit = 30
+
+[discarded_results]
+limit = 19
+
+[ignored_poison]
+limit = 374
+
+[main_thread_waits]
+limit = 28
+
+[plan_numbers]
+limit = 22
+
+[reasonless_tests]
+limit = 31
+
+[selftest_pauses]
+limit = 32
+
+[silent_branches]
+limit = 40
+
+[state_lookups]
+limit = 2
+
+[string_errors]
+limit = 28
+
+[swallowed_errors]
+limit = 71
+
+[test_waits]
+limit = 578
+
+[unsafe_blocks]
+limit = 185

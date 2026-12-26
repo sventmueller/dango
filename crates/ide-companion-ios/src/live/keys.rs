@@ -4,8 +4,8 @@ use ide_companion::TypedKey;
 use ide_keys::{InputModes, Key, Modifiers, NamedKey, encode_key};
 
 use super::frames::Program;
+use super::reaching::Way;
 
-/// A key of the bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum BarKey {
     Up,
@@ -28,6 +28,62 @@ pub(super) enum BarKey {
     Controlled(char),
     /// Types this character.
     Char(char),
+}
+
+/// Which keys the bar shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Layout {
+    /// All of the program's, over the keyboard.
+    Typing,
+    /// A few large ones and the keyboard's.
+    Away,
+    /// What goes as a command where nothing streams: the large ones and those with a name.
+    Commands,
+    /// Ctrl-C alone, for a Mac that takes no keys.
+    Interrupt,
+}
+
+impl Layout {
+    /// The layout for a terminal reached by `way`, whose Mac takes keys as commands where `takes_keys`, while the
+    /// keyboard is up where `typing`.
+    pub(super) fn of(way: Way, takes_keys: bool, typing: bool) -> Layout {
+        match way {
+            Way::Lines if takes_keys => Layout::Commands,
+            Way::Lines => Layout::Interrupt,
+            Way::Away | Way::Joining | Way::Live | Way::Ended if typing => Layout::Typing,
+            Way::Away | Way::Joining | Way::Live | Way::Ended => Layout::Away,
+        }
+    }
+
+    /// The keys that scroll sideways for `program`.
+    pub(super) fn keys(self, program: Program) -> &'static [BarKey] {
+        match self {
+            Layout::Typing | Layout::Away => keys_for(program),
+            Layout::Commands => &COMMANDS,
+            Layout::Interrupt => &[BarKey::Interrupt],
+        }
+    }
+}
+
+/// What the user typed on a keyboard or the bar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Typed {
+    Text(String),
+    Delete,
+    Key(BarKey),
+}
+
+impl Typed {
+    /// What it sends to a program in `modes`, with Ctrl when `control` is held; several lines at once as one paste, so
+    /// no line of them runs by itself.
+    pub(super) fn bytes(&self, control: bool, modes: &InputModes) -> Vec<u8> {
+        match self {
+            Typed::Key(key) => key.bytes(control, modes),
+            Typed::Delete => backspace(modes),
+            Typed::Text(text) if text.contains('\n') && text.len() > 1 => ide_keys::encode_paste(text, modes),
+            Typed::Text(text) => text.chars().flat_map(|c| typed(c, control, modes)).collect(),
+        }
+    }
 }
 
 /// The keys that stay in place whatever runs, so the thumb finds them.
@@ -102,7 +158,6 @@ pub(super) const COMMANDS: [BarKey; 5] = [
 ];
 
 impl BarKey {
-    /// Whether holding it down repeats it.
     pub(super) fn repeats(self) -> bool {
         matches!(
             self,
@@ -110,7 +165,7 @@ impl BarKey {
         )
     }
 
-    /// The key as a command over iCloud names it (E501); `None` for one it has no name for.
+    /// The key as a command over iCloud names it; `None` for one it has no name for.
     pub(super) fn named(self) -> Option<TypedKey> {
         Some(match self {
             BarKey::Up => TypedKey::Up,

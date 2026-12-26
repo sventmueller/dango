@@ -8,7 +8,6 @@ use std::os::fd::{AsFd, BorrowedFd};
 use rustix::event::{PollFd, PollFlags, Timespec};
 use rustix::termios::{LocalModes, Termios, Winsize};
 
-/// The foreground process group of the terminal whose master side is `master`.
 pub(crate) fn foreground_group(master: &File) -> Option<i32> {
     let group = rustix::termios::tcgetpgrp(master).ok()?.as_raw_pid();
     (group > 0).then_some(group)
@@ -33,7 +32,6 @@ pub(crate) fn arguments(pid: i32) -> Option<Vec<String>> {
     ARGUMENTS.with(|buffer| ide_core::system::arguments(pid, &mut *buffer.try_borrow_mut().ok()?))
 }
 
-/// Sends `signal` to every process in group `group`.
 pub(crate) fn signal_group(group: i32, signal: libc::c_int) {
     if group > 1 {
         ide_core::system::signal_group(group, signal);

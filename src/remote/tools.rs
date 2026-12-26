@@ -52,7 +52,7 @@ pub(crate) fn open_page(controller: &WindowController, url: &str) {
 }
 
 /// Prettier on the server of the remote workspace whose copy `root` is, once the user let it run programs there; it
-/// runs there with the project's own Prettier and configuration, which never run on this Mac (E216).
+/// runs there with the project's own Prettier and configuration, which never run on this Mac.
 pub(crate) fn prettier_there(root: &Path) -> Option<Arc<dyn ide_ui_lsp::FormatThere>> {
     match ide_ui_remote::git_place(root) {
         ide_git::Where::There(server) => Some(Arc::new(Prettier {
@@ -135,7 +135,6 @@ mod tests {
         jobs: Mutex<Vec<Seen>>,
     }
 
-    /// A job as the server got it.
     struct Seen {
         dir: PathBuf,
         program: String,

@@ -51,7 +51,6 @@ impl Call {
         program(&self.words).words.iter().map(Word::text).collect()
     }
 
-    /// The program and its arguments as text.
     pub fn texts(&self) -> Vec<String> {
         self.words.iter().map(Word::text).collect()
     }
@@ -71,7 +70,6 @@ struct Walk {
     steps: Vec<Step>,
 }
 
-/// The steps of `list`.
 pub(super) fn steps(list: &List) -> Vec<Step> {
     let mut walk = Walk::default();
     walk.list(

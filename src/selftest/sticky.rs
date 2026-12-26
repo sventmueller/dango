@@ -9,7 +9,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSApplication;
 use objc2_foundation::NSRange;
 
-use super::helpers::{self, wait_until};
+use super::helpers::{self, editor_in, wait_until};
 use super::{check, finish, give_up, give_up_saying};
 use crate::editor::{self, EditorTextView};
 use crate::window;
@@ -27,7 +27,7 @@ fn root() -> PathBuf {
 }
 
 fn view() -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*window::for_project(&root())?, &root().join(FILE))
+    editor_in(&*window::for_project(&root())?, &root().join(FILE))
 }
 
 fn source() -> String {

@@ -16,7 +16,6 @@ use crate::access;
 use crate::host::host;
 use crate::work;
 
-/// The lines a link points at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lines {
     /// The lines `first` to `last`, counted from 1, of the file in the commit.
@@ -45,7 +44,6 @@ pub fn copy_line_link(workspace: Workspace, file: &Path, head: CommitId, lines: 
     copy(workspace, file.to_path_buf(), head, Some((first, last)));
 }
 
-/// Copies the link to `commit` of the repository `root` lies in.
 pub fn copy_commit_link(workspace: Workspace, root: &Path, commit: CommitId) {
     copy(workspace, root.to_path_buf(), commit, None);
 }
@@ -109,7 +107,6 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
     Some(parts?.join("/"))
 }
 
-/// Puts `text` on the clipboard.
 pub(crate) fn put_on_clipboard(text: &str) {
     let pasteboard = NSPasteboard::generalPasteboard();
     pasteboard.clearContents();

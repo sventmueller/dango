@@ -14,7 +14,8 @@ use splat_i18n::{t, tf};
 
 use super::helpers::pending_recoveries as pending_ids;
 use super::helpers::{
-    self, answer_alert_saying, answer_alert_when_shown, editor, tab, text_of, type_at, utf16_len, wait_until, window_of,
+    self, answer_alert_saying, answer_alert_when_shown, editor, editors, tab, text_of, type_at, utf16_len, wait_until,
+    window_of,
 };
 use super::{check, finish, give_up, give_up_saying, snapshot, write_report};
 
@@ -80,7 +81,7 @@ fn before_crash() {
     for path in [MAIN, NOTES, MERGED, KEPT] {
         controller.tabs().open_file(&root.join(path));
     }
-    crate::editor::new_untitled(&controller, 13.0);
+    crate::editor::new_untitled(&editors(), &controller, 13.0);
     if let Some(view) = editor(&controller, "main.rs") {
         type_at(
             &view,

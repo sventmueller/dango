@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use ide_agent::{Config, ModelChoice, ProviderKind};
 use ide_core::explain::Explained;
+use ide_factory::ids::ResumeId;
 use ide_factory::routing::{Agent, AgentStatus, RankEntry, Readiness, Vendor, vendor_of_model};
 use ide_thread::ThreadId;
 
@@ -49,8 +50,8 @@ pub(super) fn status(own: &dyn OwnAgentHost) -> AgentStatus {
 /// A session of the own agent for an order.
 pub(super) struct Start {
     pub(super) config: Box<Config>,
-    /// The thread whose stored conversation resumes it later (A15).
-    pub(super) thread: String,
+    /// The thread whose stored conversation resumes it later.
+    pub(super) thread: ThreadId,
     /// Whether a stored conversation of that thread is there to resume now.
     pub(super) resumes: bool,
 }
@@ -61,7 +62,7 @@ pub(super) fn start(
     own: &dyn OwnAgentHost,
     worktree: &Path,
     entry: &RankEntry,
-    resume: Option<&str>,
+    resume: Option<&ResumeId>,
 ) -> Result<Start, Explained> {
     let Some((choice, _)) = own.own_choice() else {
         return Err(Explained(
@@ -72,12 +73,12 @@ pub(super) fn start(
         model: entry.model.clone().unwrap_or(choice.model),
         endpoint: choice.endpoint,
     };
-    let thread = resume.map_or_else(ThreadId::new, ThreadId::from);
+    let thread = resume.map_or_else(ThreadId::new, |id| ThreadId::from(id.as_str()));
     let config = own.own_config(thread.clone(), worktree, &choice, Arc::new(NoDiagnostics))?;
     let resumes = resume.is_some() && config.store.as_ref().is_some_and(|store| store.exists());
     Ok(Start {
         config: Box::new(config),
-        thread: thread.as_str().to_string(),
+        thread,
         resumes,
     })
 }
@@ -172,7 +173,8 @@ mod tests {
             model: Some("mistral/devstral".into()),
             effort: None,
         };
-        let resumed = start(&host, worktree.path(), &entry, Some("t-kept")).unwrap();
+        let kept = ResumeId::new("t-kept");
+        let resumed = start(&host, worktree.path(), &entry, Some(&kept)).unwrap();
         assert_eq!(
             (resumed.config.model.as_str(), resumed.thread.as_str(), resumed.resumes),
             ("mistral/devstral", "t-kept", true)
@@ -191,9 +193,9 @@ mod tests {
             (fresh.config.model.as_str(), fresh.resumes),
             ("qwen/qwen3-coder", false)
         );
-        assert_ne!(fresh.thread, "t-kept");
+        assert_ne!(fresh.thread.as_str(), "t-kept");
         std::fs::remove_file(&store).unwrap();
-        assert!(!start(&host, worktree.path(), &entry, Some("t-kept")).unwrap().resumes);
+        assert!(!start(&host, worktree.path(), &entry, Some(&kept)).unwrap().resumes);
         let unset = Host {
             choice: None,
             store: None,

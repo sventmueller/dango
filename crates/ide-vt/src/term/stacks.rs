@@ -41,7 +41,6 @@ impl Titles {
 pub(super) struct Keyboard(Vec<u16>);
 
 impl Keyboard {
-    /// The flags in force.
     pub(super) fn flags(&self) -> u16 {
         self.0.last().copied().unwrap_or(0)
     }

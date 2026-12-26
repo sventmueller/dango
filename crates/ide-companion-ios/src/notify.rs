@@ -18,7 +18,8 @@ use splat_i18n::{t, tf};
 
 use crate::appearance::{guarded, ns};
 use crate::context::with_cloud;
-use crate::{link, notice};
+use crate::notice::Next;
+use crate::{diag, link, notice};
 
 /// The identifier of the button that allows a request once.
 const ALLOW: &str = "ask-allow";
@@ -42,7 +43,7 @@ pub(crate) fn ask(delegate: &ProtocolObject<dyn UNUserNotificationCenterDelegate
     );
 }
 
-/// „Erlauben“ once, which needs the iPhone unlocked, and „Ablehnen“; „Immer erlauben“ is not offered (E251).
+/// „Erlauben“ once, which needs the iPhone unlocked, and „Ablehnen“; „Immer erlauben“ is not offered.
 fn ask_category() -> Retained<UNNotificationCategory> {
     let allow = UNNotificationAction::actionWithIdentifier_title_options(
         &ns(ALLOW),
@@ -62,7 +63,6 @@ fn ask_category() -> Retained<UNNotificationCategory> {
     )
 }
 
-/// What the notification of `response` is about.
 pub(crate) fn notice_of(response: &UNNotificationResponse) -> Option<Notice> {
     let info = response.notification().request().content().userInfo();
     Notice::of_record(&record_of_push(&info)?)
@@ -95,20 +95,19 @@ pub(crate) fn answer(mtm: MainThreadMarker, response: &UNNotificationResponse, d
         cloud.fetch(&record, &notice::ANSWER_FIELDS, move |found| {
             DispatchQueue::main().exec_async(move || {
                 let Some(mtm) = MainThreadMarker::new() else { return };
-                match found {
-                    // The Mac removed the record as the request no longer waits, so there is nothing to answer.
-                    Ok(None) => finish.into_inner(mtm).call(()),
-                    Ok(Some(fields)) => match notice::answer(&fields, allow, &name) {
-                        Some(action) => send(mtm, action, title, finish),
-                        None => failed(mtm, &title, finish),
-                    },
-                    Err(_) => failed(mtm, &title, finish),
+                if let Err(why) = &found {
+                    diag::failed("reading the request a notification answers", why);
+                }
+                match Next::of(found, allow, &name) {
+                    Next::Send(action) => send(mtm, action, title, finish),
+                    Next::Settled => finish.into_inner(mtm).call(()),
+                    Next::Failed => failed(mtm, &title, finish),
                 }
             });
         });
     });
     if let Some((title, finish)) = pending {
-        eprintln!("companion: no iCloud for the answer");
+        diag::failed("answering from a notification", &"iCloud is not open yet");
         failed(mtm, &title, finish);
     }
     true
@@ -124,7 +123,7 @@ fn send(mtm: MainThreadMarker, action: Action, title: String, finish: MainThread
             DispatchQueue::main().exec_async(move || {
                 let Some(mtm) = MainThreadMarker::new() else { return };
                 if let Err(why) = stored {
-                    eprintln!("companion: answer not stored: {why}");
+                    diag::failed("answering from a notification", &why);
                     guarded((), || not_arrived(&title));
                 }
                 finish.into_inner(mtm).call(());
@@ -132,7 +131,7 @@ fn send(mtm: MainThreadMarker, action: Action, title: String, finish: MainThread
         });
     });
     if let Some((title, finish)) = pending {
-        eprintln!("companion: no iCloud for the answer");
+        diag::failed("answering from a notification", &"iCloud is not open yet");
         failed(mtm, &title, finish);
     }
 }
@@ -142,7 +141,7 @@ fn failed(mtm: MainThreadMarker, title: &str, finish: MainThreadBound<RcBlock<dy
     finish.into_inner(mtm).call(());
 }
 
-/// Tells the user with a notice of its own that the answer to request `title` did not reach iCloud (R111).
+/// Tells the user with a notice of its own that the answer to request `title` did not reach iCloud.
 fn not_arrived(title: &str) {
     let content = UNMutableNotificationContent::new();
     content.setTitle(&ns(t("Antwort nicht angekommen")));
@@ -158,8 +157,8 @@ fn not_arrived(title: &str) {
     UNUserNotificationCenter::currentNotificationCenter().addNotificationRequest_withCompletionHandler(&request, None);
 }
 
-/// Takes out of Notification Center the notices of requests that no longer wait (E283): for each session of
-/// `open`, those of its requests whose token is not among the tokens given, all of them for an empty list.
+/// Takes out of Notification Center the notices of requests that no longer wait: for each session of `open`, those of
+/// its requests whose token is not among the tokens given, all of them for an empty list.
 pub(crate) fn withdraw(open: Vec<(String, Vec<String>)>) {
     if open.is_empty() {
         return;

@@ -59,7 +59,6 @@ pub(crate) fn find_js_debug() -> String {
     )
 }
 
-/// The pinned js-debug's server below the tools folder.
 pub(crate) fn js_debug_server() -> String {
     format!("js-debug-{}/js-debug/src/dapDebugServer.js", JS_DEBUG.version)
 }

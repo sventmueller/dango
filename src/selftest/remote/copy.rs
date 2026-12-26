@@ -15,7 +15,7 @@ use objc2_app_kit::NSMenuItem;
 
 use super::{CONNECT, SCENARIO};
 use crate::probe::search;
-use crate::selftest::helpers::{wait_until, wait_within};
+use crate::selftest::helpers::{editors, wait_until, wait_within};
 use crate::selftest::{check, finish, give_up};
 use crate::window::{Panel, WindowController};
 
@@ -100,7 +100,7 @@ fn read_only(path: &Path) {
     );
 }
 
-/// Opens the first of `files` in an editor, which lets the user change it where the file there may be written (E211).
+/// Opens the first of `files` in an editor, which lets the user change it where the file there may be written.
 fn opened(controller: Retained<WindowController>, remote: Rc<Remote>, files: Vec<PathBuf>) {
     let first = files[0].clone();
     controller.tabs().open_file(&first);
@@ -239,9 +239,8 @@ fn ended(remote: &Remote) {
     finish(SCENARIO);
 }
 
-/// The editor of the window that shows `path`.
 pub(super) fn editor_of(controller: &WindowController, path: &Path) -> Option<Retained<crate::editor::EditorTextView>> {
-    ide_ui_editor::probe::editors_of(controller)
+    ide_ui_editor::probe::editors_of(&editors(), controller)
         .into_iter()
         .map(|(_, view)| view)
         .find(|view| view.document().path() == Some(path))

@@ -14,7 +14,6 @@ use ide_remote::Target;
 /// What reading a password gave: it, none kept, or why the keychain refused.
 pub type Read = Result<Option<String>, Explained>;
 
-/// Where passwords are kept.
 pub trait Passwords: Send + Sync {
     fn get(&self, account: &str) -> Read;
     /// Keeps `password` for `account`, in place of what was there.
@@ -27,16 +26,13 @@ pub trait Passwords: Send + Sync {
 pub trait RemotesHost {
     /// The remote workspace whose questions come with `token`, if the app still holds it.
     fn by_token(&self, token: &str) -> Option<Rc<Remote>>;
-    /// The machine of a server connection without a workspace whose questions come with `token`.
-    fn server_by_token(&self, token: &str) -> Option<Target> {
-        let _ = token;
-        None
-    }
+    /// The machine of a server connection without a workspace whose questions come with `token`, given out once, so
+    /// that a wrong kept password is not tried again and again.
+    fn take_server(&self, token: &str) -> Option<Target>;
     /// The remote workspace `folder` on this Mac belongs to, if it belongs to one.
     fn of_folder(&self, folder: &Path) -> Option<Rc<Remote>>;
 }
 
-/// The windows that show remote workspaces.
 pub trait WindowsHost {
     /// The window that shows the workspace whose folder on this Mac is `base`, else the one in front.
     fn window_of(&self, base: &Path) -> Option<Retained<NSWindow>>;
@@ -50,7 +46,6 @@ pub trait SecretsHost {
     fn keychain_lane(&self) -> &'static Lane;
 }
 
-/// The user's ssh configuration.
 pub trait SshHost {
     /// The hosts of `~/.ssh/config`, which the sheet offers.
     fn ssh_hosts(&self) -> Vec<String>;
@@ -65,18 +60,16 @@ pub trait EventsHost {
     /// Starts the terminals of `remote` again that ended with the connection, and has its agents continue.
     fn resume(&self, remote: &Rc<Remote>);
     /// The copy of `remote`'s files changed: `files` changed or went, and with `rescan` so many that whatever read the
-    /// copy reads it again (E210).
-    fn copy_changed(&self, _remote: &Rc<Remote>, _files: &[std::path::PathBuf], _rescan: bool) {}
-    /// Whether `remote` may run programs on its server changed or became known (E209): its Git panel looks again.
-    fn runs_there_changed(&self, _remote: &Rc<Remote>) {}
-    /// The user just let `remote` run programs on its server (E209).
-    fn running_allowed(&self, _remote: &Rc<Remote>) {}
+    /// copy reads it again.
+    fn copy_changed(&self, remote: &Rc<Remote>, files: &[std::path::PathBuf], rescan: bool);
+    /// Whether `remote` may run programs on its server changed or became known: its Git panel looks again.
+    fn runs_there_changed(&self, remote: &Rc<Remote>);
+    /// The user just let `remote` run programs on its server.
+    fn running_allowed(&self, remote: &Rc<Remote>);
     /// The user removed the server from the machine of `account`.
-    fn server_removed(&self, _account: &str) {}
+    fn server_removed(&self, account: &str);
     /// Whether the app is quitting, which ends every connection without the user losing one.
-    fn is_quitting(&self) -> bool {
-        false
-    }
+    fn is_quitting(&self) -> bool;
 }
 
 /// What a remote workspace asks of the app.

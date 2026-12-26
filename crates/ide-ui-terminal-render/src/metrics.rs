@@ -57,7 +57,6 @@ impl Metrics {
         (value * self.scale).round() / self.scale
     }
 
-    /// The cells from `point` on, `cells` wide.
     pub fn cell_rect(&self, point: Point, cells: usize) -> CGRect {
         rect(
             INSET_X + point.column as f64 * self.cell_width,

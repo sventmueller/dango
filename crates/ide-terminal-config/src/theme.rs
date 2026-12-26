@@ -5,6 +5,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use ide_core::diag::{report, unless_missing};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Color {
     pub r: u8,
@@ -77,7 +79,7 @@ impl Color {
 }
 
 /// `foreground`, moved towards black or white just as far as it takes to reach `minimum` contrast against
-/// `background` (F164); unchanged when it reaches it already or `minimum` is 1 or less.
+/// `background`; unchanged when it reaches it already or `minimum` is 1 or less.
 pub fn readable(foreground: Color, background: Color, minimum: f64) -> Color {
     if minimum <= 1.0 || foreground.contrast(background) >= minimum {
         return foreground;
@@ -99,7 +101,6 @@ pub fn readable(foreground: Color, background: Color, minimum: f64) -> Color {
     foreground.mix(toward, high)
 }
 
-/// The colours of a theme.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Theme {
     /// Its name, the file name without extension.
@@ -129,7 +130,7 @@ const LIGHT_ANSI: [u32; 16] = [
     0xb08400, 0x3478f6, 0xb157d1, 0x1597a6, 0xd5d5da,
 ];
 
-/// The name of the built-in theme of the dark or light appearance, after the product as the app names it (E19).
+/// The name of the built-in theme of the dark or light appearance, after the product as the app names it.
 pub fn builtin_name(dark: bool) -> String {
     let product = &ide_core::identity().name;
     if dark {
@@ -218,6 +219,9 @@ impl Theme {
     }
 }
 
+/// What is reported when a theme in a folder is left out.
+const READING: &str = "reading a terminal theme";
+
 /// The themes the app knows by name: the built-in ones and those in the folders, a later folder's theme replacing an
 /// earlier one of the same name, so the user's own themes win over the app's.
 #[derive(Debug, Clone, Default)]
@@ -233,11 +237,8 @@ impl Themes {
             themes.by_name.insert(theme.name.clone(), theme);
         }
         for folder in folders {
-            let Ok(entries) = std::fs::read_dir(folder) else {
-                continue;
-            };
-            for entry in entries.flatten() {
-                let path = entry.path();
+            let entries = ide_core::atomic_write::entries(folder);
+            for path in unless_missing(READING, folder, entries).unwrap_or_default() {
                 let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
                     continue;
                 };
@@ -245,11 +246,14 @@ impl Themes {
                     continue;
                 }
                 let name = name.strip_suffix(".conf").unwrap_or(name);
-                if let Some(theme) = std::fs::read_to_string(&path)
-                    .ok()
-                    .and_then(|text| Theme::parse(name, &text))
-                {
-                    themes.by_name.insert(theme.name.clone(), theme);
+                let Some(text) = unless_missing(READING, &path, std::fs::read_to_string(&path)) else {
+                    continue;
+                };
+                match Theme::parse(name, &text) {
+                    Some(theme) => {
+                        themes.by_name.insert(theme.name.clone(), theme);
+                    }
+                    None => report(READING, format_args!("{}: no complete theme", path.display())),
                 }
             }
         }

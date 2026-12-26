@@ -1,6 +1,7 @@
 //! What the user picks in the sheet of a question request, and the answers that makes, without UIKit.
 
 use ide_companion::{Asked, Request};
+use splat_i18n::{t, tf};
 
 /// The options picked and the own words typed for each question of a request.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -83,7 +84,6 @@ impl Picks {
     }
 }
 
-/// What the user decided in the panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Decided {
     /// The answer to each question in turn.
@@ -119,6 +119,34 @@ impl Panel {
         &self.request.questions
     }
 
+    /// The line over question `question`: which of how many it is, its title, and whether it takes several options;
+    /// `None` where there is none of that to say.
+    pub(crate) fn caption(&self, question: usize) -> Option<String> {
+        let questions = self.questions();
+        let asked = questions.get(question)?;
+        let mut parts = Vec::new();
+        if questions.len() > 1 {
+            parts.push(tf(
+                "Frage {} von {}",
+                &[&(question + 1).to_string(), &questions.len().to_string()],
+            ));
+        }
+        parts.extend(asked.header.clone());
+        if asked.multi {
+            parts.push(t("Mehrere möglich").to_owned());
+        }
+        (!parts.is_empty()).then(|| parts.join(" · "))
+    }
+
+    /// The title of the button that sends.
+    pub(crate) fn send_title(&self) -> &'static str {
+        if self.questions().len() > 1 {
+            t("Antworten senden")
+        } else {
+            t("Antwort senden")
+        }
+    }
+
     pub(crate) fn declinable(&self) -> bool {
         self.request.declinable
     }
@@ -138,7 +166,6 @@ impl Panel {
         self.picks.own(question)
     }
 
-    /// Takes `text` as the own words for question `question`.
     pub(crate) fn type_own(&mut self, question: usize, text: &str) {
         self.picks.type_own(&self.request.questions, question, text);
     }
@@ -247,6 +274,23 @@ mod tests {
         assert_eq!((panel.submit(), panel.cancel()), (None, None));
         panel.set_sending(false);
         assert_eq!(panel.submit(), decided, "a refused answer can go again");
+    }
+
+    #[test]
+    fn a_question_says_which_of_how_many_it_is_and_whether_it_takes_several_options() {
+        let alone = panel(vec![asked(false)], true);
+        assert_eq!((alone.caption(0), alone.send_title()), (None, "Antwort senden"));
+        let titled = Asked {
+            header: Some("Indent".into()),
+            ..asked(true)
+        };
+        let two = panel(vec![titled, asked(false)], true);
+        assert_eq!(
+            two.caption(0).as_deref(),
+            Some("Frage 1 von 2 · Indent · Mehrere möglich")
+        );
+        assert_eq!(two.caption(1).as_deref(), Some("Frage 2 von 2"));
+        assert_eq!((two.caption(2), two.send_title()), (None, "Antworten senden"));
     }
 
     #[test]

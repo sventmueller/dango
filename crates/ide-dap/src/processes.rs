@@ -7,11 +7,9 @@ use ide_process::Supervisor;
 
 use ide_process::tool::Helper;
 
-/// A running process.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Process {
     pub pid: u32,
-    /// The name of its program.
     pub name: String,
     pub(crate) command: String,
 }

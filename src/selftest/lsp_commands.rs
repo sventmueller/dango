@@ -18,7 +18,7 @@ use objc2_app_kit::{
 use objc2_foundation::NSPoint;
 use splat_i18n::t;
 
-use super::helpers::{answer_alert_saying, in_any_mode_after, wait_until};
+use super::helpers::{answer_alert_saying, editor_in, in_any_mode_after, servers, wait_until};
 use super::lsp::SCENARIO;
 use super::lsp::{
     ANSWER, WAIT, Waited, ask, done, has_mark, main_view, offset_of, poll, project_window, put_cursor, root,
@@ -163,7 +163,7 @@ fn hovered(waited: Waited) {
                 send(&view, sel!(ideSymbols:), None);
             }
         },
-        || ide_ui_lsp::probe::symbol_titles().is_some(),
+        || ide_ui_lsp::probe::symbol_titles(&servers()).is_some(),
         symbols,
     );
 }
@@ -172,7 +172,7 @@ fn symbols(waited: Waited) {
     let Some(view) = main_view() else {
         return give_up(SCENARIO, "main.rs opens in an editor");
     };
-    let titles = ide_ui_lsp::probe::symbol_titles().unwrap_or_default();
+    let titles = ide_ui_lsp::probe::symbol_titles(&servers()).unwrap_or_default();
     ide_ui_lsp::probe::choose_symbol(&*view, "ƒ main");
     let wanted = offset_of(&view, "main()", 0, 0);
     check(
@@ -277,7 +277,7 @@ fn saved(waited: Waited) {
     let Some(at) = offset_of(&view, "\"text\"", 0, 1) else {
         return give_up(SCENARIO, "main.rs holds the string literal to fix");
     };
-    ide_ui_lsp::probe::code_action_menu::forget();
+    ide_ui_lsp::probe::code_action_menu::forget(&servers());
     ask(
         move || {
             if let Some(view) = main_view() {
@@ -302,7 +302,7 @@ fn bulb(waited: Waited) {
         waited.ok,
         format!("{waited}: {menu:?}"),
     );
-    ide_ui_lsp::probe::code_action_menu::forget();
+    ide_ui_lsp::probe::code_action_menu::forget(&servers());
     poll(
         ANSWER,
         || main_view().is_some_and(|v| ide_ui_lsp::probe::code_action_menu::bulb(&*v).is_some()),
@@ -343,7 +343,7 @@ fn stale_action(waited: Waited) {
     let end = view.document().text().len_utf16();
     ide_ui_lsp::apply_text_edits(&*view, vec![(end..end, "\n".to_string())]);
     let told = answer_alert_saying(t("Änderung nicht angewandt").to_string(), NSAlertFirstButtonReturn);
-    let chosen = ide_ui_lsp::probe::code_action_menu::click(&first);
+    let chosen = ide_ui_lsp::probe::code_action_menu::click(&servers(), &first);
     in_any_mode_after(SETTLE * 3, move || {
         let unchanged = main_view().is_some_and(|v| v.document().text().to_string() == format!("{before}\n"));
         check(
@@ -369,7 +369,7 @@ fn at_main(needle: &'static str, into: usize, action: Sel) -> impl FnOnce() + 's
 
 /// The commands of the menu bar that ask the server: hover, definition, uses and parameter help.
 fn commands() {
-    ide_ui_lsp::probe::code_action_menu::forget();
+    ide_ui_lsp::probe::code_action_menu::forget(&servers());
     ask(
         at_main("thrice", 2, sel!(ideHover:)),
         || {
@@ -387,8 +387,7 @@ fn commands() {
                 at_main("thrice", 2, sel!(ideDefinition:)),
                 || {
                     project_window().is_some_and(|c| {
-                        crate::editor::editor_for(&c, &root().join(UTIL))
-                            .is_some_and(|v| v.selectedRange().location == 7)
+                        editor_in(&c, &root().join(UTIL)).is_some_and(|v| v.selectedRange().location == 7)
                     })
                 },
                 defined,
@@ -408,10 +407,10 @@ fn defined(waited: Waited) {
     }
     ask(
         at_main("thrice", 2, sel!(ideReferences:)),
-        || !ide_ui_lsp::probe::listed().is_empty(),
+        || !ide_ui_lsp::probe::listed(&servers()).is_empty(),
         |uses| {
-            let listed = ide_ui_lsp::probe::listed();
-            ide_ui_lsp::probe::close_list();
+            let listed = ide_ui_lsp::probe::listed(&servers());
+            ide_ui_lsp::probe::close_list(&servers());
             check(
                 "Verwendungen finden lists the uses",
                 uses.ok && listed.len() >= 2,
@@ -436,7 +435,7 @@ fn defined(waited: Waited) {
 
 /// Refactorings and completion from the menu bar: their menus and list open at the cursor.
 fn refactor() {
-    ide_ui_lsp::probe::code_action_menu::forget();
+    ide_ui_lsp::probe::code_action_menu::forget(&servers());
     ask(
         at_main("thrice(21", 2, sel!(ideRefactor:)),
         || main_view().is_some_and(|v| ide_ui_lsp::probe::code_action_menu::shown(&*v).is_some()),
@@ -447,7 +446,7 @@ fn refactor() {
                 refactor.ok && titles.as_ref().is_some_and(|t| !t.is_empty()),
                 format!("{refactor}: {titles:?}"),
             );
-            ide_ui_lsp::probe::code_action_menu::forget();
+            ide_ui_lsp::probe::code_action_menu::forget(&servers());
             ask(
                 at_main("util::thrice(21", 6, sel!(ideComplete:)),
                 || main_view().is_some_and(|v| !ide_ui_lsp::probe::completion::shown(&*v).is_empty()),
@@ -482,7 +481,7 @@ fn set_servers(servers: Vec<ide_lsp::CustomServer>) {
 }
 
 fn editor_of(file: &str) -> Option<Retained<EditorTextView>> {
-    crate::editor::editor_for(&*project_window()?, &root().join(file))
+    editor_in(&*project_window()?, &root().join(file))
 }
 
 fn server_line(file: &str) -> String {

@@ -19,7 +19,8 @@ use splat_i18n::{t, tf};
 
 use super::WindowController;
 use crate::util::{
-    activate, auto_layout, constant, fixed_size, guarded, main_soon, ns, pin_sides, set_action, set_double_action,
+    activate, auto_layout, constant, fixed_size, guarded, label, main_soon, ns, pin_sides, set_action,
+    set_double_action,
 };
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::ui_size::{self, scaled};
@@ -224,10 +225,10 @@ impl QuickOpenPanel {
         scroll.setDocumentView(Some(&table));
         scroll.setHasVerticalScroller(true);
         scroll.setDrawsBackground(false);
-        let status = NSTextField::labelWithString(&ns(""), mtm);
+        let status = label(mtm, "");
         status.setTextColor(Some(&paint::text_muted()));
         status.setHidden(true);
-        let mode = NSTextField::labelWithString(&ns(t("Dateien")), mtm);
+        let mode = label(mtm, t("Dateien"));
         mode.setFont(Some(&NSFont::systemFontOfSize_weight(
             ide_ui_common::style::SMALL,
             constant!(NSFontWeightSemibold),
@@ -298,11 +299,17 @@ impl QuickOpenPanel {
         };
         let this = Weak::from(self);
         let active = active_file(&controller);
-        ide_ui_lsp::search_symbols(&root, &symbols, active.as_deref(), move |answer| {
-            if let Some(this) = this.load() {
-                this.symbols_answered(asked, answer);
-            }
-        });
+        ide_ui_lsp::search_symbols(
+            controller.context().lsp(),
+            &root,
+            &symbols,
+            active.as_deref(),
+            move |answer| {
+                if let Some(this) = this.load() {
+                    this.symbols_answered(asked, answer);
+                }
+            },
+        );
     }
 
     /// Shows `hits`, the answer to query number `asked`, unless a newer one was sent since.
@@ -485,11 +492,12 @@ impl QuickOpenPanel {
             }
             panel.orderOut(None);
         }
-        ide_ui_lsp::end_symbol_search(&self.ivars().root);
+        if let Some(controller) = self.ivars().controller.load() {
+            ide_ui_lsp::end_symbol_search(controller.context().lsp(), &self.ivars().root);
+        }
     }
 }
 
-/// The file of the editor in front of `controller`'s window, if one is.
 pub(crate) fn active_file(controller: &WindowController) -> Option<PathBuf> {
     let document = controller.tabs().current()?.focused()?;
     matches!(document.kind, super::TabKind::Editor)
@@ -517,7 +525,7 @@ fn symbol_view(mtm: MainThreadMarker, found: &ide_ui_lsp::FoundSymbol, root: &st
         title.push_str("  ");
         title.push_str(container);
     }
-    let name = NSTextField::labelWithString(&ns(&title), mtm);
+    let name = label(mtm, &title);
     name.setFont(Some(&NSFont::systemFontOfSize_weight(
         ide_ui_common::style::HEADING,
         constant!(NSFontWeightSemibold),
@@ -531,7 +539,7 @@ fn symbol_view(mtm: MainThreadMarker, found: &ide_ui_lsp::FoundSymbol, root: &st
     if found.dependency {
         place = tf("Abhängigkeit · {}", &[&place]);
     }
-    let place = NSTextField::labelWithString(&ns(&place), mtm);
+    let place = label(mtm, &place);
     place.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::SMALL)));
     place.setTextColor(Some(&paint::text_muted()));
     place.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingHead);

@@ -175,7 +175,6 @@ impl<'de> Deserialize<'de> for KeyPair {
 /// What a device proves itself with, as it keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Secret {
-    /// The key it shares with the server.
     Shared(Key),
     Pair(KeyPair),
 }
@@ -228,7 +227,6 @@ impl DeviceKey {
     }
 }
 
-/// The keys a device may prove itself with now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeviceKeys {
     pub current: DeviceKey,
@@ -237,7 +235,6 @@ pub struct DeviceKeys {
 }
 
 impl DeviceKeys {
-    /// Whether `public` is one of these.
     pub fn include(&self, public: PublicKey) -> bool {
         self.current == DeviceKey::Public(public) || self.next == Some(public)
     }

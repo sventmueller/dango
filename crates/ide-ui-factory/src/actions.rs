@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use ide_factory::{HunkId, InputKind, OrderId, Refusal};
+use ide_factory::{HunkId, InputKind, OrderId, Refusal, Refused};
 use ide_ui_common::alert::{Alert, Role, first};
 use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::ns;
@@ -28,7 +28,7 @@ pub(crate) fn run_on(target: &Target, id: &OrderId, command: Command) {
     }
 }
 
-/// Runs `command` on `detail`'s order; `rejected` are the sections the user turned down at acceptance (G2, C55).
+/// Runs `command` on `detail`'s order; `rejected` are the sections the user turned down at acceptance.
 pub(crate) fn run(target: &Target, detail: &Detail, command: Command, rejected: &BTreeSet<HunkId>) {
     if !detail.can(command) {
         if command == Command::Accept && detail.accept_block() == Some(AcceptBlock::OpenDiffFirst) {
@@ -44,18 +44,22 @@ pub(crate) fn run(target: &Target, detail: &Detail, command: Command, rejected: 
     match command {
         Command::Accept => accept(target, detail, rejected),
         Command::OpenDiff => {
-            if host().open_diff(target.window().id(), target.root(), &id) {
-                send(target, InputKind::DiffOpened(id));
-            } else {
-                // The tab's own diff counts as opened once every file in it was looked through.
-                target.open_review(&id);
-            }
+            let (back, order) = (target.clone(), id.clone());
+            let then = Box::new(move |shown| {
+                if shown {
+                    send(&back, InputKind::DiffOpened(order));
+                } else {
+                    // The tab's own diff counts as opened once every file in it was looked through.
+                    back.open_review(&order);
+                }
+            });
+            host().open_diff(target.window().id(), target.root(), &id, then);
         }
         Command::OpenSession => host().open_session(target.window().id(), target.root(), &id),
         Command::OpenReport => open_reports(target, detail),
         Command::OpenTerminal => {
             if let Some(tree) = detail.worktree() {
-                host().open_terminal(target.window().id(), Path::new(tree));
+                host().open_terminal(target.window().id(), tree.as_path());
             }
         }
         Command::MergeRequest => {
@@ -86,7 +90,18 @@ pub(crate) fn run(target: &Target, detail: &Detail, command: Command, rejected: 
         ),
         Command::Abort => abort(target, detail),
         Command::Delete => delete(target, detail),
-        _ => {}
+        // Each of these has an input as long as the order allows it, so there is none to send any more.
+        Command::Approve
+        | Command::KeepBranch
+        | Command::AcceptAsChange
+        | Command::Publish
+        | Command::ByHand
+        | Command::BackToLeitstand
+        | Command::Resume
+        | Command::Continue => {
+            let why = Refused::NotNow;
+            refusals(target, &[Refusal { order: Some(id), why }]);
+        }
     }
 }
 
@@ -141,7 +156,7 @@ pub(crate) fn refusals(target: &Target, refused: &[Refusal]) {
     }
 }
 
-fn tell(target: &Target, words: &str) {
+pub(crate) fn tell(target: &Target, words: &str) {
     let Some(window) = target.window().window() else { return };
     Alert::new(window.mtm(), t("Die Software Factory hat den Befehl nicht ausgeführt"))
         .informative(words)
@@ -155,7 +170,7 @@ fn open_reports(target: &Target, detail: &Detail) {
     let named = detail.reports().join(", ");
     let (folder, missing) = match detail.worktree() {
         Some(tree) => (
-            PathBuf::from(tree),
+            tree.as_path().to_path_buf(),
             tf("Der Auftrag hat {} nicht geschrieben.", &[&named]),
         ),
         None => (
@@ -189,7 +204,7 @@ fn accept(target: &Target, detail: &Detail, rejected: &BTreeSet<HunkId>) {
     }
 }
 
-/// Sends `input`, after asking first when its acceptance (G2) turns sections down (C55).
+/// Sends `input`, after asking first when its acceptance turns sections down.
 fn confirm_rejected(target: &Target, input: InputKind) {
     let count = rejected_count(&input);
     if count == 0 {
@@ -309,7 +324,7 @@ fn written(folder: &Path, reports: &[String]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// How many sections the acceptance (G2) of `input` turns down.
+/// How many sections the acceptance of `input` turns down.
 fn rejected_count(input: &InputKind) -> usize {
     match input {
         InputKind::Accept { rejected, .. }
@@ -321,6 +336,8 @@ fn rejected_count(input: &InputKind) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use ide_factory::ids::Fingerprint;
+
     use super::*;
 
     fn hunks(count: usize) -> Vec<HunkId> {
@@ -332,17 +349,17 @@ mod tests {
         let order = OrderId("o1".into());
         let accept = InputKind::Accept {
             order: order.clone(),
-            fingerprint: "f".into(),
+            fingerprint: Fingerprint::new("f"),
             rejected: hunks(2),
         };
         let keep = InputKind::KeepBranch {
             order: order.clone(),
-            fingerprint: "f".into(),
+            fingerprint: Fingerprint::new("f"),
             rejected: hunks(1),
         };
         let publish = InputKind::Publish {
             order,
-            fingerprint: Some("f".into()),
+            fingerprint: Some(Fingerprint::new("f")),
             rejected: hunks(3),
             texts: ide_factory::publish::Outgoing::default(),
         };
@@ -355,7 +372,7 @@ mod tests {
     fn an_acceptance_of_everything_and_other_inputs_ask_nothing() {
         let accept = InputKind::Accept {
             order: OrderId("o1".into()),
-            fingerprint: "f".into(),
+            fingerprint: Fingerprint::new("f"),
             rejected: Vec::new(),
         };
         assert_eq!(rejected_count(&accept), 0);

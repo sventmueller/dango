@@ -14,6 +14,13 @@ pub fn guarded<R>(fallback: R, f: impl FnOnce() -> R) -> R {
     contained(f).unwrap_or(fallback)
 }
 
+/// [`guarded`] that has the user `ask`ed after a panic, as where any fixed answer could cost them their work;
+/// `fallback` where even the question panics.
+#[track_caller]
+pub fn guarded_or_ask<R>(fallback: R, ask: impl FnOnce() -> R, f: impl FnOnce() -> R) -> R {
+    guarded(None, || Some(f())).unwrap_or_else(|| guarded(fallback, ask))
+}
+
 /// The main thread's marker, or `None` reported as a threading bug of the caller when it runs on another thread, so
 /// that work which quietly does nothing there shows up in the diagnostics.
 #[track_caller]

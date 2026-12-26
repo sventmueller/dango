@@ -6,7 +6,6 @@ use objc2::runtime::Sel;
 use objc2::sel;
 use splat_i18n::t;
 
-use super::host::with_panel;
 use super::model::{FileRow, Phase, RowKey, Section, Task};
 use super::panel::GitPanel;
 use super::text::Problem;
@@ -16,10 +15,10 @@ impl GitPanel {
     /// Runs `operation` on the git lane, then reads the repository again.
     pub(crate) fn run_local(&self, operation: impl FnOnce(&Repository) -> ide_git::Result<()> + Send + 'static) {
         let Some(repo) = self.repo() else { return };
-        let id = self.id();
+        let handle = self.handle();
         let queued = work::local(
             move || operation(&repo),
-            move |result| with_panel(id, |panel| panel.local_done(result)),
+            move |result| handle.with(|panel| panel.local_done(result)),
         );
         if !queued {
             self.set_problem(Some(Problem::plain(t(
@@ -80,12 +79,12 @@ impl GitPanel {
         let (Some(controller), Some(repo), RowKey::File(section, path)) = (self.controller(), self.repo(), key) else {
             return;
         };
-        let Some(shared) = self.shared() else { return };
+        let Some(app) = self.app() else { return };
         if self.read().model.file(*section, path).is_some_and(FileRow::is_folder) {
             return;
         }
         super::diff::show(
-            &shared,
+            &app,
             &controller,
             repo.root(),
             path,
@@ -100,13 +99,13 @@ impl GitPanel {
         if !self.begin(Task::Continue, None) {
             return;
         }
-        let id = self.id();
+        let handle = self.handle();
         work::long(
             move || repo.continue_operation(),
             move |result| {
                 let over = t("Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet.");
                 let nothing = matches!(result, Some(Ok(Picked::Nothing))).then(|| over.to_string());
-                with_panel(id, |panel| commit_actions::finish(panel, result, nothing));
+                handle.with(|panel| commit_actions::finish(panel, result, nothing));
             },
         );
     }
@@ -117,21 +116,22 @@ impl GitPanel {
         let (Some(operation), Some(window)) = (operation, self.controller().and_then(|c| c.window())) else {
             return;
         };
-        let id = self.id();
+        let handle = self.handle();
         sheets::confirm(
             &window,
             super::progress::abort_question(operation),
             t("Git stellt den Stand von vorher wieder her; deine bisherigen Konfliktlösungen gehen verloren."),
             t("Vorgang abbrechen"),
             move || {
-                with_panel(id, |panel| {
+                handle.with(|panel| {
                     let Some(repo) = panel.repo() else { return };
                     if !panel.begin(Task::Abort, None) {
                         return;
                     }
+                    let handle = panel.handle();
                     work::long(
                         move || repo.destructive().abort_operation(),
-                        move |result| with_panel(id, |panel| panel.remote().done(panel, result)),
+                        move |result| handle.with(|panel| panel.remote().done(panel, result)),
                     );
                 });
             },
@@ -141,11 +141,11 @@ impl GitPanel {
     pub(crate) fn init_repository(&self) {
         let root = self.root().to_path_buf();
         let at = access::at(self.policy(), &root);
-        let id = self.id();
+        let handle = self.handle();
         work::long(
             move || at.git(&root)?.init(&root, at.policy).map(drop),
             move |result| {
-                with_panel(id, |panel| {
+                handle.with(|panel| {
                     if let Some(Err(error)) = &result {
                         panel.state().phase = Phase::Failed(super::text::problem(error).message);
                         panel.show_phase();

@@ -15,16 +15,16 @@ use ide_git::Repository;
 use ide_remote::askpass::{Admitted, Grant, Kind, Listener, Operations, Question, Target};
 use ide_ui_common::alert::{Alert, Role};
 use ide_ui_common::ui_size::scaled;
-use ide_ui_common::util::{main_soon, ns};
+use ide_ui_common::util::main_soon;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSButton, NSControlStateValueOn, NSSecureTextField, NSTextField, NSView};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-use crate::host::{host, with_panel};
+use crate::host::host;
+use crate::panel::GitPanel;
 use crate::prompts::{Asked, AskedBy, Prompts};
-use crate::shared::Shared;
 
 /// How long after its start an operation may still ask; questions come while it connects.
 const LIFETIME: Duration = Duration::from_secs(15 * 60);
@@ -51,12 +51,13 @@ impl Asking {
     }
 }
 
-/// Lets an operation of the panel `owner` ask through the prompts of `shared` until it ends or `cancel` is requested;
-/// `None` where the app has no helper to ask through.
-pub(crate) fn open(shared: &Shared, owner: u64, cancel: &Cancel) -> Option<Asking> {
+/// Lets an operation of `panel` ask through `prompts` until it ends or `cancel` is requested; `None` where the app has
+/// no helper to ask through.
+pub(crate) fn open(prompts: &Prompts, panel: &GitPanel, cancel: &Cancel) -> Option<Asking> {
     let program = host().askpass_program()?;
-    let socket = shared.prompts.socket()?;
-    let grant = match shared.prompts.operations.open(owner, LIFETIME, cancel.clone()) {
+    let socket = prompts.socket()?;
+    let panel = panel.handle();
+    let grant = match prompts.operations.open(panel.id(), LIFETIME, cancel.clone()) {
         Ok(grant) => grant,
         Err(error) => {
             ide_core::diag::report("opening git's questions", error);
@@ -64,11 +65,8 @@ pub(crate) fn open(shared: &Shared, owner: u64, cancel: &Cancel) -> Option<Askin
         }
     };
     let environment = ide_remote::askpass::git_environment(&program, &socket, grant.token());
-    shared
-        .prompts
-        .asked
-        .borrow_mut()
-        .insert(grant.token().to_string(), Asked::default());
+    let asked = Asked::at(move || panel.get()?.controller()?.window());
+    prompts.asked.borrow_mut().insert(grant.token().to_string(), asked);
     Some(Asking { grant, environment })
 }
 
@@ -114,10 +112,10 @@ impl Prompts {
     }
 }
 
-/// The operation `token` of `shared` is over: its sheet goes, and where it still could not sign in, the passwords the
+/// The operation `token` of `prompts` is over: its sheet goes, and where it still could not sign in, the passwords the
 /// keychain gave it are forgotten.
-pub(crate) fn finished(shared: &Shared, token: &str, signed_in: bool) {
-    let Some(asked) = shared.prompts.asked.borrow_mut().remove(token) else {
+pub(crate) fn finished(prompts: &Prompts, token: &str, signed_in: bool) {
+    let Some(asked) = prompts.asked.borrow_mut().remove(token) else {
         return;
     };
     if let Some((alert, window)) = asked.sheet {
@@ -253,11 +251,7 @@ fn target_text(admitted: &Admitted, prompt: &str) -> String {
 }
 
 fn ask_user(asker: &Asker, question: Question, admitted: Admitted) {
-    let mut window = None;
-    with_panel(admitted.owner, |panel| {
-        window = panel.controller().and_then(|c| c.window());
-    });
-    let Some(window) = window else {
+    let Some(window) = with_asked(&asker.all, &question.token, |asked| (asked.window)()).flatten() else {
         question.answer(None);
         return;
     };
@@ -269,10 +263,8 @@ fn ask_user(asker: &Asker, question: Question, admitted: Admitted) {
         Kind::Text => Some(NSTextField::initWithFrame(NSTextField::alloc(mtm), frame())),
         Kind::HostKey => None,
     };
-    let keep = (kind == Kind::Secret && account.is_some()).then(|| {
-        // SAFETY: Without a target and an action the checkbox only keeps its state, which the answer reads.
-        unsafe { NSButton::checkboxWithTitle_target_action(&ns(t("Im Schlüsselbund sichern")), None, None, mtm) }
-    });
+    let keep = (kind == Kind::Secret && account.is_some())
+        .then(|| ide_ui_common::build::checkbox(mtm, t("Im Schlüsselbund sichern")));
     let target = target_text(&admitted, &question.prompt);
     let mut alert = Alert::new(mtm, &title(&question.prompt, &target))
         .informative(question.prompt.trim())

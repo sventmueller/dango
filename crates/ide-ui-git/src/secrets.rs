@@ -3,7 +3,6 @@
 use ide_git::SecretScan;
 use splat_i18n::{t, tf};
 
-use super::host::with_panel;
 use super::model::Task;
 use super::panel::GitPanel;
 use super::{sheets, work};
@@ -20,10 +19,10 @@ pub(crate) fn before_commit(panel: &GitPanel, message: String, amend: bool) -> b
     if !panel.begin(Task::Scan, None) {
         return false;
     }
-    let id = panel.id();
+    let handle = panel.handle();
     work::long(
         move || repo.scan_staged(),
-        move |scan| with_panel(id, |panel| after_scan(panel, scan, Next::Commit { message, amend })),
+        move |scan| handle.with(|panel| after_scan(panel, scan, Next::Commit { message, amend })),
     );
     true
 }
@@ -34,10 +33,10 @@ pub(crate) fn before_push(panel: &GitPanel) {
     if !panel.begin(Task::Scan, None) {
         return;
     }
-    let id = panel.id();
+    let handle = panel.handle();
     work::long(
         move || repo.scan_unpushed(),
-        move |scan| with_panel(id, |panel| after_scan(panel, scan, Next::Push)),
+        move |scan| handle.with(|panel| after_scan(panel, scan, Next::Push)),
     );
 }
 
@@ -47,9 +46,9 @@ fn after_scan(panel: &GitPanel, scan: Option<ide_git::Result<SecretScan>>, next:
         Next::Push => t("Trotzdem pushen"),
         Next::Commit { .. } => t("Trotzdem committen"),
     };
-    let id = panel.id();
+    let handle = panel.handle();
     let go_on = move |agreed: bool| {
-        with_panel(id, |panel| {
+        handle.with(|panel| {
             panel.end();
             if !agreed {
                 return panel.composer().forget_after();

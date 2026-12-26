@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{Container, Image, Volume};
 
-/// How a row stands, which the panel shows as a shape and a word, not as a colour alone (E101).
+/// How a row stands, which the panel shows as a shape and a word, not as a colour alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Look {
     Running,
@@ -33,7 +33,6 @@ pub enum Node {
     Volume(String),
 }
 
-/// The sections of the tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Section {
     Compose,

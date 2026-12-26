@@ -13,11 +13,9 @@ pub enum PluginSource {
     Package {
         /// The package as the configuration names it, which updating takes.
         target: String,
-        /// The installed version, when known.
         version: Option<String>,
         /// Whether a newer version is there, as the last check found.
         outdated: bool,
-        /// Whether an update runs.
         updating: bool,
     },
     /// A file or folder of the user's.
@@ -28,7 +26,6 @@ pub enum PluginSource {
     Other(String),
 }
 
-/// Whether a plugin runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginState {
     /// It is loaded.

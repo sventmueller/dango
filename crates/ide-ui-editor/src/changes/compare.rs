@@ -10,7 +10,7 @@ use ide_document::{Revision, Snapshot, Text};
 
 impl Head {
     /// `decoded` committed as `commit`, sharing `saved`, the text the file held when the document read it, where the
-    /// file did not change since the commit (E327).
+    /// file did not change since the commit.
     pub(super) fn new(commit: String, decoded: &str, saved: Option<&Text>) -> Head {
         let (text, apart) = shared(decoded, saved);
         Head {
@@ -72,7 +72,7 @@ fn exact(bytes: &[u8]) -> bool {
     !bytes.starts_with(b"\xEF\xBB\xBF") && std::str::from_utf8(bytes).is_ok()
 }
 
-/// Where the last commit and the index are read: without git in a folder the user does not trust (E22).
+/// Where the last commit and the index are read: without git in a folder the user does not trust.
 #[derive(Clone)]
 pub(super) struct Source {
     pub(super) place: ide_git::Where,

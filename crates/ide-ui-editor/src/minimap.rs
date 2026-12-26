@@ -82,16 +82,12 @@ fn of(view: &EditorTextView) -> Option<Retained<Minimap>> {
 }
 
 /// The minimap of `editor`, zero wide while hidden.
-pub(crate) fn column(
-    mtm: MainThreadMarker,
-    scroll: &NSScrollView,
-    editor: &EditorTextView,
-) -> Option<Retained<NSView>> {
+pub(crate) fn column(mtm: MainThreadMarker, scroll: &NSScrollView, editor: &EditorTextView) -> Retained<NSView> {
     let map = Minimap::new(mtm, scroll, editor);
     let width = map.widthAnchor().constraintEqualToConstant(0.0);
     width.setActive(true);
     map.set_width_constraint(width);
-    Some(Retained::into_super(map))
+    Retained::into_super(map)
 }
 
 /// The overview of the text is drawn again.
@@ -218,7 +214,6 @@ struct Rows {
     lines: Lines,
     /// How far the rows are moved up, in points, so that a file longer than the column follows the scrolling.
     offset: f64,
-    /// The rows the editor shows.
     visible: Range<usize>,
 }
 

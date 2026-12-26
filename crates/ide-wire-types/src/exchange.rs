@@ -16,7 +16,7 @@ use crate::{Call, Content, Incoming, Limits, Message, Refusal, Reply, refusal};
 const LONGEST: Duration = Duration::from_secs(10 * 60);
 
 /// One side of a connection that sends a call and waits for its answer, while something arrives at least as often as the
-/// stream's read timeout says (docs/phase-32.md, E469); what else comes in between is passed over.
+/// stream's read timeout says; what else comes in between is passed over.
 pub struct Exchange {
     stream: UnixStream,
     next: i64,

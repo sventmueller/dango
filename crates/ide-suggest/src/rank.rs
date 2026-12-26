@@ -11,9 +11,7 @@ use crate::run::Run;
 /// Where the user is typing.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Context {
-    /// The session's folder.
     pub folder: PathBuf,
-    /// The folder's branch.
     pub branch: Option<String>,
     /// The command that ran before in this session.
     pub previous: Option<String>,
@@ -44,7 +42,6 @@ impl Group {
             && self.previous == run.previous
     }
 
-    /// The runs' weight in `context`.
     fn weight_in(&self, context: &Context) -> f64 {
         let mut weight = self.weight;
         if *self.folder == *context.folder {

@@ -20,9 +20,9 @@ use objc2_foundation::{NSArray, NSDictionary, NSPoint, NSRange, NSString};
 use splat_i18n::{t, tf};
 
 use crate::held::indent::{Format, ending};
-use crate::util::{constant, label, ns, set_action, tagged, with_editing};
+use crate::util::{constant, label, ns, tagged, with_editing};
 use crate::view::EditorTextView;
-use ide_ui_common::paint;
+use ide_ui_common::{build, paint};
 
 /// The widths the status bar's menu offers.
 const WIDTHS: [usize; 4] = [2, 3, 4, 8];
@@ -74,7 +74,7 @@ pub(crate) fn configure(view: &EditorTextView) {
     apply(view, format);
 }
 
-/// The lines the indentation is read from: all of them, or the first `SAMPLE_LINES` of a large file (E235).
+/// The lines the indentation is read from: all of them, or the first `SAMPLE_LINES` of a large file.
 fn sample(text: &ide_document::Text, large: bool) -> String {
     const SAMPLE_LINES: usize = 10_000;
     if !large || text.line_count() <= SAMPLE_LINES {
@@ -104,7 +104,7 @@ fn set_tab_width(view: &EditorTextView, columns: usize) {
     let style = NSMutableParagraphStyle::new();
     style.setTabStops(Some(&NSArray::new()));
     style.setDefaultTabInterval(interval);
-    // Code runs left to right also in a right-to-left interface (E3).
+    // Code runs left to right also in a right-to-left interface.
     style.setBaseWritingDirection(NSWritingDirection::LeftToRight);
     view.setDefaultParagraphStyle(Some(&style));
     let key = constant!(NSParagraphStyleAttributeName);
@@ -134,13 +134,11 @@ pub(crate) fn status_items(mtm: MainThreadMarker, view: &EditorTextView, stack: 
     ide_ui_common::ui_size::set_system_font(&warning, ide_ui_common::style::SMALL);
     warning.setTextColor(Some(&paint::orange()));
     warning.setHidden(true);
-    // SAFETY: A nil target until `set_action` below, which checks that the view answers the action.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(""), None, None, mtm) };
+    let button = build::button(mtm, "", view, sel!(ideIndentMenu:));
     button.setBordered(false);
     ide_ui_common::ui_size::set_system_font(&button, ide_ui_common::style::SMALL);
     button.setContentTintColor(Some(&paint::text_muted()));
     button.setToolTip(Some(&ns(t("Einrückung für diese Datei ändern"))));
-    set_action(&button, view, sel!(ideIndentMenu:));
     stack.addView_inGravity(&warning, NSStackViewGravity::Trailing);
     stack.addView_inGravity(&button, NSStackViewGravity::Trailing);
     let mut state = view.ivars().spacing.borrow_mut();
@@ -239,8 +237,8 @@ pub(crate) fn choose(view: &EditorTextView, tag: isize) {
     apply(view, format);
 }
 
-/// Tidies `view`'s text before it is saved, to `target` when that is a new place for it, as one undoable step.
-pub(crate) fn before_save(view: &EditorTextView, target: Option<&Path>) {
+/// What tidies `view`'s text before it is saved, to `target` when that is a new place for it.
+pub(crate) fn tidying(view: &EditorTextView, target: Option<&Path>) -> Vec<(Range<usize>, String)> {
     let (format, convert) = match target {
         Some(target) => {
             let properties = editorconfig::for_file(target);
@@ -250,14 +248,9 @@ pub(crate) fn before_save(view: &EditorTextView, target: Option<&Path>) {
         }
         None => (view.ivars().spacing.borrow().format.clone(), None),
     };
-    let edits = {
-        let document = view.document();
-        let last = convert.or(format.newline).unwrap_or(document.line_endings().dominant);
-        tidy_edits(&document.text().to_string(), &format, convert, last)
-    };
-    if !edits.is_empty() {
-        crate::lsp::apply_text_edits(view, edits);
-    }
+    let document = view.document();
+    let last = convert.or(format.newline).unwrap_or(document.line_endings().dominant);
+    tidy_edits(&document.text().to_string(), &format, convert, last)
 }
 
 /// The break a new line gets in `view`: the one `.editorconfig` asks for in a file that had none, else the one most
@@ -277,7 +270,7 @@ pub(crate) fn formatting(view: &EditorTextView) -> (u32, bool) {
 }
 
 /// Indents `lines` of `view`, counted from 0, by `levels` of its own indentation, or takes as many away where negative,
-/// as one undo step; for Vim's `>>`, `<<` and `>` (E106).
+/// as one undo step; for Vim's `>>`, `<<` and `>`.
 pub(crate) fn shift_lines(view: &EditorTextView, lines: std::ops::Range<usize>, levels: isize) {
     let unit = view.ivars().indent.borrow().clone();
     let width = unit.chars().count().max(1);

@@ -105,8 +105,8 @@ fn last_of(controller: &WindowController) -> Option<Task> {
 }
 
 /// Reads with `read` off the main thread, which also hears whether the folder `root` of `controller` may run what it
-/// configures: trusted, or a remote workspace allowed to run programs on its server (E22). `then` gets the answer
-/// unless the window closed or shows another folder by then.
+/// configures: trusted, or a remote workspace allowed to run programs on its server. `then` gets the answer unless the
+/// window closed or shows another folder by then.
 fn ask<T: Send + 'static>(
     controller: &WindowController,
     root: &Path,
@@ -280,7 +280,8 @@ fn variables(controller: &WindowController, root: &Path) -> Variables {
                 }),
         }
     };
-    let caret = ide_ui_editor::focused_editor(controller).map(|view| ide_ui_editor::caret(&view));
+    let caret = ide_ui_editor::focused_editor(controller.context().editor(), controller)
+        .map(|view| ide_ui_editor::caret(&view));
     let env = match crate::window::remote_of(controller) {
         None => crate::environment::get().map(<[_]>::to_vec).unwrap_or_default(),
         Some(_) => Vec::new(),

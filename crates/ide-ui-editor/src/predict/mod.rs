@@ -10,6 +10,7 @@ pub use ide_predict::guard;
 pub mod provider;
 mod shown;
 
+use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::workspace_host::Trust;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -29,8 +30,8 @@ use crate::followers::Turn;
 use crate::prediction::links::{Barred, may_go};
 use crate::prediction::model::{Kind, Proposal};
 use crate::prediction::{Blocked, question};
-use crate::util::{OnDrop, main_soon, ns};
-use crate::view::{Follower, State};
+use crate::util::{OnDrop, ns};
+use crate::view::{Follower, State, find_editor};
 
 pub use crate::prediction::{Predictions, model};
 pub use shown::{ask_consent, sign_in_sheet};
@@ -162,12 +163,9 @@ pub(crate) fn changed(cx: &State, view: &EditorTextView) {
     };
     if had {
         // TextKit is still processing the edit, which an attribute change of the insets must not disturb.
-        let serial = view.ivars().serial;
-        main_soon(move || {
-            if let Some(view) = super::find_editor(serial)
-                && view.ivars().predict.borrow().shown.is_none()
-            {
-                shown::clear(&view);
+        crate::editors::once_free(view, |view| {
+            if view.ivars().predict.borrow().shown.is_none() {
+                shown::clear(view);
             }
         });
     }
@@ -267,13 +265,13 @@ fn request_in(cx: &State, view: &EditorTextView) {
         selection: request.selection.clone(),
     };
     let cancel = view.ivars().predict.borrow_mut().questions.start(id, asked.clone());
-    let serial = view.ivars().serial;
-    let from = provider.clone();
+    let (serial, way) = (view.ivars().serial, cx.way());
+    let (from, answers) = (provider.clone(), way.clone());
     let prepared_on = snapshot.clone();
     let reply = question::once(move |answer| {
         let prepared =
             answer.map(|predictions| Proposal::first(&prepared_on, asked.revision, asked.selection, predictions));
-        main_soon(move || arrived(serial, id, from, prepared));
+        answers.soon(move |cx| arrived(cx, serial, id, from, prepared));
     });
     let check = guard::Check {
         reach: predictions.reach(),
@@ -284,7 +282,7 @@ fn request_in(cx: &State, view: &EditorTextView) {
     let checking = crate::util::spawn("prediction-request", move || {
         if let Err(why) = may_go(&request.path, &root, &exclude) {
             drop(reply);
-            return main_soon(move || held_back(serial, HeldBack::Barred(why)));
+            return way.soon(move |cx| held_back(cx, serial, HeldBack::Barred(why)));
         }
         let request = Request {
             text: snapshot.to_string(),
@@ -295,7 +293,7 @@ fn request_in(cx: &State, view: &EditorTextView) {
             return provider.predict(request, cancel, reply);
         };
         if let Some(verdict) = guard::send(request, &check, &*provider, cancel, reply) {
-            main_soon(move || held_back(serial, HeldBack::Checked(revision, verdict, unchecked)));
+            way.soon(move |cx| held_back(cx, serial, HeldBack::Checked(revision, verdict, unchecked)));
         }
     });
     if let Err(error) = checking {
@@ -311,17 +309,16 @@ enum HeldBack {
     Checked(u64, guard::Verdict, bool),
 }
 
-/// The status bar of the editor `serial` says what held its request back.
-fn held_back(serial: ide_ui_common::text_view::EditorSerial, why: HeldBack) {
-    let cx = crate::host::state();
-    let Some(view) = super::find_editor_in(&cx, serial) else {
+/// The status bar of the editor `serial` of `cx` says what held its request back.
+fn held_back(cx: &State, serial: EditorSerial, why: HeldBack) {
+    let Some(view) = find_editor(cx, serial) else {
         return;
     };
     match why {
         HeldBack::Barred(why) => view.ivars().predict.borrow_mut().barred = Some(barred(why)),
-        HeldBack::Checked(revision, verdict, unchecked) => checked(&cx, &view, revision, &verdict, unchecked),
+        HeldBack::Checked(revision, verdict, unchecked) => checked(cx, &view, revision, &verdict, unchecked),
     }
-    refresh_status(&cx, &view);
+    refresh_status(cx, &view);
 }
 
 /// Why no text of a file goes to a provider, for the status bar.
@@ -353,16 +350,16 @@ fn checked(cx: &State, view: &EditorTextView, revision: u64, verdict: &guard::Ve
     }
 }
 
-/// The answer to question `id` of the editor `serial` came, prepared on the text it was asked about: it shows only while
-/// the question is the one under way and the document still stands where it was asked.
+/// The answer to question `id` of the editor `serial` of `cx` came, prepared on the text it was asked about: it shows
+/// only while the question is the one under way and the document still stands where it was asked.
 fn arrived(
-    serial: ide_ui_common::text_view::EditorSerial,
+    cx: &State,
+    serial: EditorSerial,
     id: u64,
     provider: Arc<dyn Provider>,
     prepared: Result<Option<Proposal>, Error>,
 ) {
-    let cx = crate::host::state();
-    let Some(view) = super::find_editor_in(&cx, serial) else {
+    let Some(view) = find_editor(cx, serial) else {
         return;
     };
     let asked = {
@@ -390,7 +387,7 @@ fn arrived(
         Err(Error::Unavailable(text)) => view.ivars().predict.borrow_mut().note = Some(text),
         Err(Error::Malformed(text)) => ide_core::diag::report("an edit prediction", text),
     }
-    refresh_status(&cx, &view);
+    refresh_status(cx, &view);
 }
 
 fn show(view: &EditorTextView, proposal: Proposal, provider: Arc<dyn Provider>) {
@@ -508,10 +505,10 @@ fn ask_from_editor(cx: &State, view: &EditorTextView) {
     let Some(window) = view.window() else { return };
     let name = provider::name(predictions.chosen().choice);
     let serial = view.ivars().serial;
-    let cx = std::rc::Rc::clone(view.cx());
+    let cx = cx.clone();
     ask_consent(&window, name, move || {
-        provider::consent_in(&cx);
-        if let Some(view) = super::find_editor_in(&cx, serial) {
+        provider::consent(&cx);
+        if let Some(view) = find_editor(&cx, serial) {
             request_in(&cx, &view);
         }
     });
@@ -523,7 +520,7 @@ fn ask_unchecked(view: &EditorTextView, name: &str) {
     let Some(window) = view.window() else { return };
     let view = objc2::Message::retain(view);
     shown::ask_unchecked(&window, name, move || {
-        provider::set_unchecked(true);
+        provider::set_unchecked(view.cx(), true);
         view.later(sel!(idePredict), PAUSE);
     });
 }
@@ -562,19 +559,15 @@ fn toggle_language_in(cx: &State, id: &str) {
         "saving the languages without edit prediction",
         settings.set(&model::OFF_FOR, &off),
     );
-    provider::settings_changed_in(cx);
-    crate::host::tools().prediction_changed();
+    provider::settings_changed(cx);
+    crate::host::prediction_host().prediction_changed();
 }
 
 /// A menu item or the status bar's button with `idePrediction:` was used.
 pub(crate) fn perform(view: &EditorTextView, sender: Option<&AnyObject>) {
     let cx = view.cx();
-    let tag = sender
-        .and_then(|s| s.downcast_ref::<NSMenuItem>().map(NSMenuItem::tag))
-        .or_else(|| sender.and_then(|s| s.downcast_ref::<objc2_app_kit::NSControl>().map(|c| c.tag())))
-        .unwrap_or(0);
-    match tag {
-        TAKE | TAKE_WORD => {
+    match ide_ui_common::build::tag_of(sender) {
+        tag @ (TAKE | TAKE_WORD) => {
             if let Some((proposal, provider)) = current(view) {
                 if tag == TAKE {
                     take(view, proposal, &provider);
@@ -600,8 +593,8 @@ fn status_pressed(cx: &State, view: &EditorTextView) {
             cx.predictions().asked_consent.set(false);
             ask_from_editor(cx, view);
         }
-        Gate::Blocked(Blocked::Missing, root) => provider::install_in(cx, &root),
-        Gate::Blocked(..) => crate::host::tools().show_prediction_settings(),
+        Gate::Blocked(Blocked::Missing, root) => provider::install(cx, &root),
+        Gate::Blocked(..) => crate::host::prediction_host().show_prediction_settings(),
         Gate::NotHere(_) => {}
     }
 }

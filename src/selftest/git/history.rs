@@ -117,7 +117,7 @@ fn paged(root: PathBuf, ok: bool) {
     let Some(hash) = root_id() else {
         return give_up(SCENARIO, "the oldest commit is known");
     };
-    ide_ui_git::reveal_commit(&controller, &hash);
+    ide_ui_git::reveal_commit(controller.context().git(), &controller, &hash);
     wait_for(
         root,
         |c| ide_ui_git::probe::selected_commit(c).is_some_and(|hash| hash.as_str() == root_commit()),

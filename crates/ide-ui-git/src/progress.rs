@@ -6,22 +6,22 @@ use std::time::Instant;
 use ide_git::{Operation, Progress};
 use splat_i18n::{t, tf};
 
-use super::host::with_panel;
 use super::model::{State, Task};
-use super::panel::GitPanel;
+use super::panel::{GitPanel, PanelHandle};
 use super::ui::Ui;
+use ide_ui_common::build;
 use ide_ui_common::util::{main_soon, ns};
 
-/// Hands git's progress to the panel `id`, as often as [`model::Throttle`] lets it.
-pub(crate) fn sink(id: u64) -> impl FnMut(&Progress) {
+/// Hands git's progress to the panel, as often as [`model::Throttle`] lets it.
+pub(crate) fn sink(handle: PanelHandle) -> impl FnMut(&Progress) {
     let mut throttle = model::Throttle::default();
     move |progress: &Progress| {
         if !throttle.due(&progress.phase, Instant::now()) {
             return;
         }
-        let progress = progress.clone();
+        let (handle, progress) = (handle.clone(), progress.clone());
         main_soon(move || {
-            with_panel(id, |panel| {
+            handle.with(|panel| {
                 if panel.read().busy.is_some()
                     && let Some(ui) = panel.ui()
                 {
@@ -75,14 +75,12 @@ impl Ui {
         self.branch.setEnabled(enabled.branch);
         self.progress_row.setHidden(busy.is_none());
         let Some((task, cancellable)) = busy else {
-            // SAFETY: A nil sender is what AppKit's own callers pass.
-            unsafe { self.progress.stopAnimation(None) };
+            build::spin(&self.progress, false);
             return;
         };
         self.cancel.setHidden(!cancellable);
         self.progress.setIndeterminate(true);
-        // SAFETY: A nil sender is what AppKit's own callers pass.
-        unsafe { self.progress.startAnimation(None) };
+        build::spin(&self.progress, true);
         let text = match task {
             Task::Commit => t("Commit läuft …"),
             #[cfg(feature = "secrets")]
@@ -181,7 +179,6 @@ fn running(operation: Operation) -> &'static str {
     }
 }
 
-/// The question before `operation` is abandoned.
 pub(crate) fn abort_question(operation: Operation) -> &'static str {
     match operation {
         Operation::Merge => t("Zusammenführung abbrechen?"),

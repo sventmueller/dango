@@ -16,7 +16,6 @@ named_fields! {
     Mapped { client: PathBuf, server: PathBuf }
 }
 
-/// A launch as data.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PortableLaunch {
     pub path: PortablePath,
@@ -36,15 +35,13 @@ pub struct PortableLaunch {
     #[serde(default)]
     pub checkpoints: bool,
     /// For a remote workspace's session in the server on that machine: the client's folder and the one it stands for
-    /// there; the environment then holds only what travels (R24), laid over the server's own login shell's.
+    /// there; the environment then holds only what travels, laid over the server's own login shell's.
     #[serde(default, with = "As::<Maybe<Mapped>>")]
     pub there: Option<(PathBuf, PathBuf)>,
-    /// Whether the session's traffic with the agent is recorded (E300).
     #[serde(default)]
     pub record_traffic: bool,
 }
 
-/// The paths a [`PortableLaunch`] takes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PortablePath {
@@ -79,9 +76,9 @@ impl Launch {
         self.portable_in(None)
     }
 
-    /// The launch as data for the server on the machine of the remote workspace whose paths `map` gives (E291,
-    /// E214): it works in the folder there, starts the programs that machine's `PATH` finds, and takes no MCP servers
-    /// of this Mac. The own agent stays with the app.
+    /// The launch as data for the server on the machine of the remote workspace whose paths `map` gives: it works in
+    /// the folder there, starts the programs that machine's `PATH` finds, and takes no MCP servers of this Mac. The own
+    /// agent stays with the app.
     pub fn portable_there(&self, map: &ide_remote::path_map::PathMap) -> Option<PortableLaunch> {
         let folder = map.to_there(&self.folder)?;
         let mut portable = self.portable_in(Some(&folder))?;
@@ -199,7 +196,7 @@ fn named(program: &std::path::Path) -> Option<PathBuf> {
     program.file_name().map(PathBuf::from)
 }
 
-/// The variables of `env` that may travel to the other machine (R24).
+/// The variables of `env` that may travel to the other machine.
 fn travelling(env: &[(String, String)]) -> Vec<(String, String)> {
     env.iter()
         .filter(|(name, _)| ide_remote::stand_in::travels(name))
@@ -273,8 +270,8 @@ impl PortableLaunch {
     }
 
     /// Takes in the model, effort and mode the session runs with as its agent confirmed them, in `thread`'s head or,
-    /// for an ACP agent, in its reported `settings`, so a session that starts again runs with them (E433); what the
-    /// agent does not say stays as it was.
+    /// for an ACP agent, in its reported `settings`, so a session that starts again runs with them; what the agent does
+    /// not say stays as it was.
     pub fn confirm(&mut self, thread: &Thread, settings: Option<&ide_thread::Capabilities>) {
         let (model, effort, mode) = confirmed(self.path.kind(), thread, settings);
         if model.is_some() {

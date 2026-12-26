@@ -19,7 +19,7 @@ pub struct WorktreeSetup {
 
 impl WorktreeSetup {
     /// What the workflow file of the working copy `root` asks, nothing without one; files with credentials only when
-    /// the user confirmed them on this Mac (C50). An error says why the file cannot be read. Blocks.
+    /// the user confirmed them on this Mac. An error says why the file cannot be read. Blocks.
     pub fn of(root: &Path) -> Result<WorktreeSetup, Explained> {
         let (confirmed, _) = store::load_confirmations(&store::project(&store::base(), root), clock::wall_now());
         WorktreeSetup::read(root, &confirmed)

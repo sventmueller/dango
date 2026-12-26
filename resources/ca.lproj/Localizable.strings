@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, {} de les línies executades per proves";
 "{} misst keine Abdeckung." = "{} no mesura la cobertura.";
 "{} schrieb keinen Abdeckungsbericht." = "{} no ha escrit cap informe de cobertura.";
+"„{}“ ließ sich nicht lesen: {}" = "No s’ha pogut llegir “{}”: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "No s’ha pogut llegir l’informe de cobertura de {}: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "La sortida no conté cap llista de tests.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} no ha escrit cap informe de cobertura; per fer-ho necessita {}.";
 "ACP-Register" = "Registre d’ACP";
 "Adapter installieren …" = "Instal·la l’adaptador…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (disc ↔ editor)";
 "{} Dateien haben ungesicherte Änderungen." = "{} fitxers tenen canvis no desats.";
 "{} Dokumente wiederhergestellt" = "{} documents restaurats";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "No s’ha pogut llegir una còpia de recuperació";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "No s’han pogut llegir {} còpies de recuperació";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "Els canvis no desats que contenien falten als documents oberts. Els fitxers es conserven.";
 "Änderungen an „{}“ sichern?" = "Vols desar els canvis fets a “{}”?";
 "Überschreiben" = "Sobreescriu";
 "„{}“ lässt sich nicht öffnen." = "No s’ha pogut obrir “{}”.";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "Cercant…";
 "Keine Treffer" = "Cap resultat";
 "1 Treffer in 1 Datei" = "1 resultat en 1 fitxer";
+"1 Eintrag war nicht lesbar" = "No s’ha pogut llegir 1 element";
+"{} Einträge waren nicht lesbar" = "No s’han pogut llegir {} elements";
 "{} Treffer in 1 Datei" = "{} resultats en 1 fitxer";
 "{} Treffer in {} Dateien" = "{} resultats en {} fitxers";
 "Mehr als {} Treffer — Suche eingrenzen" = "Més de {} resultats — restringeix la cerca";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issues";
 "Job neu starten" = "Torna a executar el job";
 "Job starten" = "Inicia el job";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "No s’han pogut llegir els fluxos de treball d’aquesta versió: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "Cap workflow d’aquest estat no es pot iniciar manualment (workflow_dispatch).";
 "Keine offenen Issues." = "No hi ha cap issue oberta.";
 "Keine offenen Merge Requests." = "No hi ha cap merge request oberta.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "Mostra/amaga l’inspector";
 "Keine Debug-Sitzung" = "Cap sessió de depuració";
 "Keine Prozesse gefunden" = "No s’ha trobat cap procés";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "No s’han pogut llegir els processos en execució: {}";
 "Keine überwachten Ausdrücke" = "Cap expressió vigilada";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Fes clic al costat d’un número de línia per afegir un punt d’interrupció.";
 "Logmeldung" = "Missatge de registre";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "Esperant que el macOS permeti l’accés…";
 "Beenden, während Agenten noch arbeiten?" = "Vols sortir mentre els agents encara treballen?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "En sortir, s’aturen els seus torns i els seus processos en segon pla.";
+"Trotzdem beenden?" = "Vols sortir de tota manera?";
+"Trotzdem beenden" = "Surt de tota manera";
+"Fenster trotzdem schließen?" = "Vols tancar la finestra de tota manera?";
+"Trotzdem schließen" = "Tanca de tota manera";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "La comprovació dels canvis no desats ha fallat. Tot el que no s’hagi desat es perdrà.";
 "Beenden" = "Surt";
 "Gespeicherte Regeln von Claude" = "Regles desades de Claude";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "El que has permès a Claude amb “Permet sempre” per a un projecte. Les ordres destructives de Git pregunten igualment cada vegada.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "El projecte encara no té .dango/factory.toml; “Desa” el crea.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git ignora .dango/factory.toml, així que l’equip no rep el fitxer.";
 "„{}“ ist in der Datei keine Tabelle." = "“{}” no és una taula al fitxer.";
-"Bereit zur Abnahme" = "A punt per a l’acceptació";
 "Automatisch" = "Automàtica";
 "Das Budget ist kein Betrag in Dollar." = "El pressupost no és un import en dòlars.";
 "Agent hinzufügen" = "Afegeix un agent";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "Confirma";
 "Ersten Auftrag anlegen …" = "Crea la primera ordre de treball…";
 "Workflow-Datei: {}" = "Fitxer de flux de treball: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "No es pot llegir el fitxer de flux de treball: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "L’ordre de treball no té cap branca amb un commit des d’on començar.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "Falta la configuració congelada de l’agent de l’ordre de treball.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "El pas ha comunicat un resultat que no li correspon.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "No s’ha pogut copiar “{}” a l’esborrany. Elimina el fitxer o torna’l a afegir després.";
+"Arbeitskopie auf keinem Branch" = "Còpia de treball en cap branca";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "El log de l’ordre de treball {} és il·legible a partir de la línia {}.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "No s’ha pogut llegir el log de l’ordre de treball {}.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "només lectura: continuada per una versió més nova";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git no ha respost a temps.";
 "Im Terminal läuft inzwischen etwas anderes." = "Ara al terminal s’executa una altra cosa.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Cap client Mac no ha enviat la configuració de l’agent propi.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "Cap client Mac no ha enviat el compte triat de l’agent.";
 "Koppeln" = "Vincula";
 "Kopplungscode" = "Codi de vinculació";
 "Netzwerk" = "Xarxa";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "Encara no hi ha cap entrada.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "L’agent encara no ha confirmat el canvi";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "La cua és plena; el missatge no s’ha enviat";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "El missatge no s’ha enviat i torna a ser al camp d’entrada.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "La connexió amb el servidor s’ha interromput; l’app la restableix.";
 "Sitzung fehlt auf dem Server" = "La sessió no és al servidor";
 "Der Server führt diese Sitzung nicht mehr." = "El servidor ja no executa aquesta sessió.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "Un cop resolts els conflictes, no queda res per incloure en un commit. L’operació s’ha acabat.";
 "Die Datei ist neu und leer." = "El fitxer és nou i buit.";
 "Die gelöschte Datei war leer." = "El fitxer suprimit era buit.";
+"Claude Code hat keinen Grund genannt." = "Claude Code no ha indicat cap motiu.";
+"Nicht auf dem neuesten Stand: {}" = "No està actualitzat: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "El fitxer ha canviat des de la teva modificació. En desar, se substitueix pel teu text.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "Ara mateix no es poden llegir els servidors vinculats: {}";
+"„{}“ nicht vergessen" = "No s’ha oblidat “{}”";
+"Verbrauch nicht gelesen" = "Consum no llegit";
+"Bild nicht angehängt" = "La imatge no s’ha adjuntat";
+"{} Bilder nicht angehängt" = "No s’han adjuntat {} imatges";
+"Eine Nachricht nimmt höchstens {} Bilder." = "Un missatge admet com a màxim {} imatges.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "L’iPhone no l’ha pogut llegir o desar. Torna-la a adjuntar.";
+"Arbeitsbereiche nicht lesbar" = "No es poden llegir els espais de treball";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "Un ordinador utilitza una versió més nova que aquesta app no pot llegir. Actualitza l’app en aquest iPhone.";
+"Wartende Prompts nicht lesbar" = "No es poden llegir els prompts en espera";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Ja no s’han pogut llegir els prompts que encara esperaven per enviar-se en aquest iPhone. Revisa els teus fils i torna’ls a enviar si cal.";
+"Kopplungen nicht lesbar" = "No es poden llegir les vinculacions";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Les vinculacions desades estaven malmeses i no s’han pogut llegir. Cal tornar a vincular qualsevol servidor que falti aquí.";

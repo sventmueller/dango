@@ -137,7 +137,6 @@ fn growing(kind: &EntryKind) -> Option<&Text> {
     }
 }
 
-/// [`growing`] to change.
 fn growing_mut(kind: &mut EntryKind) -> Option<&mut Text> {
     match kind {
         EntryKind::AgentMessage(message) if message.streaming => Some(&mut message.markdown),

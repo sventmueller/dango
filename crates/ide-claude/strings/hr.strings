@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "Neočekivani odgovor: {}";
 "{} wurde nicht gefunden." = "{} nije pronađeno.";
 "Der Agent arbeitet noch." = "Agent još radi.";
+"Claude Code hat keinen Grund genannt." = "Claude Code nije naveo razlog.";

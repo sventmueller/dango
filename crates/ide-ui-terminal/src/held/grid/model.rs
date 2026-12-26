@@ -18,7 +18,6 @@ pub(crate) struct GridSize {
     drags: Pace,
 }
 
-/// What a view's new size does to its grid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Fit {
     /// Nothing now: the grid has the size, a later look is due already, or the window is out of sight.
@@ -34,7 +33,6 @@ impl GridSize {
         self.size.get()
     }
 
-    /// The program starts with `size`.
     pub(crate) fn start(&self, size: Size) {
         self.size.set(Some(size));
     }

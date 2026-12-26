@@ -8,7 +8,6 @@ use super::{COMMAND_OUTPUT, FORM, PERMISSION, SESSION};
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Step {
-    /// An event of this type with this `data`.
     Event(&'static str, Value),
     /// A permission request; the turn waits for its reply.
     Permission(Value),

@@ -56,8 +56,8 @@ fn command(context: &Context<'_>, line: &str) -> std::io::Result<Command> {
     Ok(command)
 }
 
-/// What a call asks for beyond the sandbox (E359): the network, and the folders it names outside the project and the
-/// allowed folders; `None` when it asks for nothing more. The policy has judged it before the command runs.
+/// What a call asks for beyond the sandbox: the network, and the folders it names outside the project and the allowed
+/// folders; `None` when it asks for nothing more. The policy has judged it before the command runs.
 pub(crate) fn widening(input: &Value, workspace: &Workspace) -> Option<Widen> {
     let network = input.get("network").and_then(Value::as_bool).unwrap_or(false);
     let mut paths: Vec<PathBuf> = input
@@ -89,12 +89,15 @@ pub(super) fn run(input: &Value, context: &Context<'_>) -> Result<Outcome, ToolN
     let spawned = command(context, line)
         .and_then(|command| supervisor.spawn(command, Kind::AgentCommand, label))
         .map_err(|e| ToolNote::NotStarted(e.to_string()))?;
-    let pipes = Pipes::new(None, None, spawned.stdout, spawned.stderr).ok();
+    let pipes = Pipes::new(None, None, spawned.stdout, spawned.stderr).map_err(|e| {
+        supervisor.stop(spawned.id, Duration::from_millis(500));
+        ToolNote::NotStarted(e.to_string())
+    })?;
     let (mut out, mut err) = (Tail::new(KEPT), Tail::new(KEPT));
     let (ending, stopped) = serve(
         supervisor,
         spawned.id,
-        pipes,
+        Some(pipes),
         Instant::now() + timeout,
         context.cancel,
         &mut |stream, bytes| match stream {
@@ -185,8 +188,10 @@ fn serve(
         };
         if open
             && let Some(served) = pipes.as_mut()
-            && served.step(Some(look), arrived).is_err()
+            && let Err(error) = served.step(Some(look), arrived)
         {
+            let broken = format!("\n[the rest of the output could not be read: {error}]\n");
+            arrived(Stream::Stderr, broken.as_bytes());
             pipes = None;
         }
     }

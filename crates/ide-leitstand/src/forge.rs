@@ -2,6 +2,8 @@
 
 use std::time::Instant;
 
+use ide_factory::ids::BranchName;
+
 use crate::ForgeHost;
 use crate::model::detail::ForgeAccess;
 
@@ -10,7 +12,7 @@ use crate::model::detail::ForgeAccess;
 pub(super) struct Forge {
     pub(super) access: ForgeAccess,
     /// The branch the remote's HEAD points at.
-    pub(super) default_branch: Option<String>,
+    pub(super) default_branch: Option<BranchName>,
     pub(super) read: Option<Instant>,
     pub(super) reading: bool,
 }

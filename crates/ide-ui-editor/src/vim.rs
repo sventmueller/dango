@@ -73,12 +73,14 @@ pub(crate) fn attach(view: &EditorTextView) {
     state.vim = vim.map(|(vim, _)| vim);
     state.seen = Some(view.document().revision());
     drop(state);
+    #[cfg(feature = "syntax")]
     objects_found(view);
     show(view);
 }
 
-/// Gives Vim the text objects of the syntax for `af`, `ac` and `a/` (E373) when the parse has them for the document's
+/// Gives Vim the text objects of the syntax for `af`, `ac` and `a/` when the parse has them for the document's
 /// current text.
+#[cfg(feature = "syntax")]
 pub(crate) fn objects_found(view: &EditorTextView) {
     if view.ivars().vim.borrow().vim.is_none() {
         return;
@@ -140,7 +142,7 @@ fn in_block(view: &EditorTextView) -> bool {
 }
 
 /// What the character `c`, typed in `mode` on a layout that types ASCII with `latin`, is to Vim: in Normal and Visual
-/// mode on a layout that does not, the key at its place on the US layout (E105); else as typed, such as `π` on a German
+/// mode on a layout that does not, the key at its place on the US layout; else as typed, such as `π` on a German
 /// layout or a pattern after `/`.
 fn key_of(c: char, mode: Mode, latin: bool) -> char {
     match mode {
@@ -188,7 +190,7 @@ pub(crate) fn command(view: &EditorTextView, command: Sel) -> bool {
     true
 }
 
-/// The letters Vim takes with ⌃ in Normal and Visual mode (E105); the others stay the app's.
+/// The letters Vim takes with ⌃ in Normal and Visual mode; the others stay the app's.
 const NORMAL_CONTROL: &str = "rvodufbeyaxg";
 /// The letters Vim takes with ⌃ in Insert mode.
 const INSERT_CONTROL: &str = "orwu";
@@ -209,7 +211,7 @@ fn shadowed() -> Vec<&'static str> {
 }
 
 /// A key with ⌃ while the editor has the focus: Vim's in Normal and Visual mode, and ⌃O, ⌃R, ⌃W and ⌃U in Insert
-/// mode, before the menu bar sees it (A6); ⌃[ and ⌃C are Esc. Whether Vim took it.
+/// mode, before the menu bar sees it; ⌃[ and ⌃C are Esc. Whether Vim took it.
 pub(crate) fn control_key(view: &EditorTextView, event: &NSEvent) -> bool {
     let Some(mode) = mode(view) else { return false };
     let flags = event.modifierFlags() & NSEventModifierFlags::DeviceIndependentFlagsMask;
@@ -286,7 +288,7 @@ pub(crate) fn focus_lost(view: &EditorTextView) {
     close_group(view);
 }
 
-/// A change from outside, which `apply_model_changes` makes, never joins the undo step of an insert pass (E24).
+/// A change from outside, which `apply_model_changes` makes, never joins the undo step of an insert pass.
 pub(crate) fn before_model_change(view: &EditorTextView) {
     close_group(view);
 }
@@ -456,7 +458,7 @@ fn perform(view: &EditorTextView, effect: Effect) {
         Effect::Close => closing::soon(view, Closing::Ask),
         Effect::Discard => closing::soon(view, Closing::Discard),
         Effect::SaveAndClose(always) => closing::soon(view, Closing::Save(always)),
-        Effect::Note(note) => crate::lsp::status::note(view, &say(&note)),
+        Effect::Note(note) => crate::status::note(view, &say(&note)),
         Effect::Copy(text) => {
             let pasteboard = objc2_app_kit::NSPasteboard::generalPasteboard();
             pasteboard.clearContents();
@@ -565,7 +567,7 @@ pub(crate) fn block(view: &EditorTextView) -> Option<objc2_foundation::NSRect> {
 }
 
 /// Opens the undo group of an insert pass, which closes on Esc, a lost focus, another document or a change from
-/// outside (E24).
+/// outside.
 fn open_group(view: &EditorTextView) {
     if view.ivars().vim.borrow().grouping {
         return;

@@ -149,7 +149,6 @@ fn visible(view: &EditorTextView) -> Range<usize> {
     bytes(view.document().text(), &lines)
 }
 
-/// The bytes of `lines` of `text`.
 fn bytes(text: &Text, lines: &Range<usize>) -> Range<usize> {
     let start = text.line_content(lines.start).map_or(0, |content| content.start);
     let end = text

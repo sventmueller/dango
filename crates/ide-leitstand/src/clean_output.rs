@@ -18,8 +18,8 @@ pub(super) fn excerpt(output: &str) -> String {
 }
 
 /// `text` with every line gitleaks finds a secret on replaced by [`REMOVED`], before it reaches the builder, its
-/// vendor and the evidence (C50), with the order's frozen `rules`, never a configuration in the worktree; withheld
-/// whole when the check fails, as it then cannot tell.
+/// vendor and the evidence, with the order's frozen `rules`, never a configuration in the worktree; withheld whole when
+/// the check fails, as it then cannot tell.
 pub(super) fn without_secrets(text: String, env: &[(String, String)], rules: &ide_git::FrozenRules) -> String {
     filtered(text, env, rules, false)
 }
@@ -45,7 +45,10 @@ fn filtered(text: String, env: &[(String, String)], rules: &ide_git::FrozenRules
             "[Docker output withheld: gitleaks unavailable]".into()
         }
         Ok(ide_git::SecretScan::Clean | ide_git::SecretScan::NotInstalled) => text,
-        Err(_) if require_scan => "[Docker output withheld: secrets check failed]".into(),
+        Err(error) if require_scan => {
+            ide_core::diag::report("checking the output of a test service for secrets", error);
+            "[Docker output withheld: secrets check failed]".into()
+        }
         Err(error) => format!("[output withheld: the secrets check of it failed: {error}]"),
     }
 }

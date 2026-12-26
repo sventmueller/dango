@@ -57,7 +57,6 @@ fn takes_fallbacks(model: &str) -> bool {
     .contains(&model)
 }
 
-/// The headers of a request to `endpoint`.
 fn headers(endpoint: &Endpoint, key: Option<&ApiKey>, model: Option<&str>) -> Vec<(&'static str, String)> {
     let first_party = endpoint.is_first_party();
     let mut headers = vec![(
@@ -194,7 +193,6 @@ enum Kept {
     Text,
     /// All but its tool calls, as a refusal can cut a call's input off.
     NoTools,
-    /// All of it.
     All,
 }
 
@@ -309,7 +307,6 @@ impl Answer {
         }
     }
 
-    /// The message, as much of it as `kept` says.
     fn message(self, kept: Kept) -> Message {
         let content = self
             .slots

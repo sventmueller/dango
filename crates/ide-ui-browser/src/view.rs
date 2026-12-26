@@ -94,7 +94,6 @@ pub(crate) trait Around: Rules {
 }
 
 pub(crate) struct Ivars {
-    /// The browser's state, which lists the tab.
     browser: Rc<State>,
     around: &'static dyn Around,
     workspace: WorkspaceId,
@@ -276,7 +275,7 @@ define_class!(
             done: &DynBlock<dyn Fn(*mut NSString)>,
         ) {
             let asked = guarded(false, || {
-                dialogs::prompt(self.window().as_deref(), question, default, frame, done);
+                dialogs::prompt(&self.place(), question, default, frame, done);
                 true
             });
             if !asked {
@@ -462,7 +461,6 @@ impl BrowserView {
         self.ivars().around
     }
 
-    /// The delegate of the downloads the tab's page starts.
     fn downloads(&self) -> Retained<ProtocolObject<dyn WKDownloadDelegate>> {
         let state = self.browser();
         let tabs: std::rc::Weak<State> = Rc::downgrade(state);
@@ -735,7 +733,6 @@ impl BrowserView {
     }
 }
 
-/// Whether the keyboard focus of `view`'s window is in `view`.
 fn holds_focus(view: &NSView) -> bool {
     let focus = view.window().and_then(|window| window.firstResponder());
     focus.is_some_and(|focus| {

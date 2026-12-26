@@ -81,18 +81,23 @@ pub(super) fn subscribe(shared: &Arc<Shared>) -> Result<(), SessionError> {
 fn read(shared: &Arc<Shared>, mut events: Events) {
     let mut left = RECONNECTS;
     loop {
-        while let Some(event) = events.next_event() {
+        let ended = loop {
+            let event = match events.next_event() {
+                Ok(event) => event,
+                Err(ended) => break ended,
+            };
             left = RECONNECTS;
             match serde_json::from_str::<Value>(&event.data) {
                 Ok(value) => on_event(shared, &value),
                 Err(error) => ide_core::diag::report("opencode: an event that does not parse", error),
             }
-        }
+        };
         if shared.core.is_ended() || shared.core.is_stopping() {
             return;
         }
+        ide_core::diag::report("opencode: the event stream broke off", &ended);
         shared.core.emit(Event::StreamGap);
-        let mut error = SessionError::Closed;
+        let mut error = SessionError::Own(OpenCodeError::Http(ended));
         let reopened = loop {
             if left == 0 {
                 break None;
@@ -200,13 +205,12 @@ pub(super) fn on_event(shared: &Arc<Shared>, event: &Value) {
 /// A permission or form of the session or one of its subagents, which waits for the user from now on; one of a
 /// session not known yet is asked about on a thread of its own, as the server's answer takes a moment.
 fn asked(shared: &Arc<Shared>, data: &Value, form: bool) {
-    let Some(session) = text(data, "sessionID") else {
-        return;
+    let (Some(session), Some(id)) = (text(data, "sessionID"), text(data, "id")) else {
+        return ide_core::diag::report("opencode: a request for the user", "it names no session or no id");
     };
     if let Some(origin) = children::origin(shared, session) {
         return ask(shared, &Waiting::new(data, form, Ok(origin)));
     }
-    let Some(id) = text(data, "id") else { return };
     (shared.core.state().unplaced).insert(id.to_owned(), session.to_owned());
     let asking = (data.clone(), session.to_owned());
     ide_core::thread::detach_answering(

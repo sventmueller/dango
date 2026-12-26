@@ -26,7 +26,6 @@ use super::SearchPanel;
 use crate::util::{activate, constant, fixed_size, guarded, label, ns};
 
 const FONT_SIZE: f64 = 11.0;
-/// The side of a file's icon.
 const ICON_SIDE: f64 = 16.0;
 
 /// What the replace field holds while it shows, read once for every row the list shows next.

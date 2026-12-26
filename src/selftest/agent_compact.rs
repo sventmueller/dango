@@ -10,7 +10,7 @@ use super::give_up;
 const STATUS: &str = r#"{"type":"system","subtype":"status","status":"compacting","session_id":"s","uuid":"u"}"#;
 const STATUS_DONE: &str = r#"{"type":"system","subtype":"status","status":null,"session_id":"s","uuid":"u"}"#;
 
-/// A compaction shows as a running line above the composer (E286).
+/// A compaction shows as a running line above the composer.
 pub(super) fn run(root: PathBuf, key: AgentKey, first: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");

@@ -179,7 +179,7 @@ fn collect_labels(view: &NSView, labels: &mut Vec<String>) {
         }
         return;
     }
-    if let Some(button) = view.downcast_ref::<NSButton>() {
+    if let Some(button) = view.downcast_ref::<objc2_app_kit::NSButton>() {
         labels.push(button.title().to_string());
         return;
     }

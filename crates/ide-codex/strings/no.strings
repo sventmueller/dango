@@ -19,3 +19,5 @@
 "Die Antwort auf {} passt nicht zum Formular." = "Svaret for {} passer ikke til skjemaet.";
 "Der Befehl ließ sich nicht vollständig lesen" = "Kommandoen kunne ikke leses i sin helhet";
 "Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Tillatelsesforespørselen kunne ikke leses i sin helhet";
+"Codex hat keine Verbindung zu OpenAI" = "Codex har ingen forbindelse til OpenAI";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ChatGPT-appen eller en annen Codex-klient bruker allerede Remote Control på denne Macen";

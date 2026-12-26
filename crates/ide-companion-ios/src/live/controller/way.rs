@@ -11,10 +11,10 @@ use objc2::runtime::Bool;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_foundation::{NSDictionary, NSURL};
 use objc2_ui_kit::{UIApplication, UIApplicationState};
-use splat_i18n::{t, tf};
+use splat_i18n::t;
 
 use super::super::frames::{Heard, Said};
-use super::super::reaching::{Gone, Way};
+use super::super::reaching::{Gone, Mend, Way};
 use super::super::stream::{News, Stream};
 use super::LiveController;
 use crate::appearance::{guarded, ns};
@@ -71,7 +71,7 @@ impl LiveController {
         ivars.visible.set(false);
         ivars.stream.take();
         ivars.reaching.borrow_mut().pause();
-        ivars.lines.round.set(ivars.lines.round.get() + 1);
+        ivars.lines.borrow_mut().stop();
         self.arrange();
     }
 
@@ -83,9 +83,8 @@ impl LiveController {
         self.ivars().reaching.borrow().waits(round)
     }
 
-    /// Whether connection `round` is the one there is.
     fn is_current(&self, round: u64) -> bool {
-        self.ivars().reaching.borrow().round() == round
+        self.ivars().reaching.borrow().is_current(round)
     }
 
     fn join(&self) {
@@ -146,8 +145,8 @@ impl LiveController {
     fn joined(&self) {
         let ivars = self.ivars();
         ivars.reaching.borrow_mut().joined();
-        ivars.lines.round.set(ivars.lines.round.get() + 1);
-        ivars.following.set(true);
+        ivars.lines.borrow_mut().stop();
+        ivars.swipes.borrow_mut().follow();
         self.reached();
         if let Some(canvas) = self.canvas() {
             canvas.change(super::super::screen::Screen::clear);
@@ -221,15 +220,10 @@ impl LiveController {
     /// What the header says of the way.
     pub(super) fn state(&self) -> &'static str {
         let ivars = self.ivars();
-        match self.way() {
-            _ if ivars.demo => "",
-            Way::Away | Way::Joining => t("Verbindet …"),
-            Way::Live => t("Live"),
-            Way::Ended => t("Beendet"),
-            Way::Lines if ivars.reaching.borrow().lost().is_some() => t("Keine Verbindung"),
-            Way::Lines if Route::to(&ivars.session).answers() => t("Verzögert"),
-            Way::Lines => t("Über iCloud, verzögert"),
+        if ivars.demo {
+            return "";
         }
+        (ivars.reaching.borrow()).word(|| Route::to(&ivars.session).answers())
     }
 
     /// Neither way leads to the terminal, because of `why`.
@@ -256,41 +250,33 @@ impl LiveController {
 
     /// Says why, with the way to Tailscale where that may help.
     fn explain(&self) {
-        let (why, paired, shown) = {
-            let reaching = self.ivars().reaching.borrow();
-            let why = reaching.lost().unwrap_or_default().to_owned();
-            (why, reaching.paired(), reaching.shown())
-        };
+        let (why, mend) = self.ivars().reaching.borrow().trouble();
         let title = t("Keine Verbindung");
-        if paired {
-            let why = tf(
-                "{} Unterwegs hilft Tailscale, im eigenen Netz geht es auch ohne.",
-                &[&why],
-            );
-            let mtm = self.mtm();
-            let open = move || open_tailscale(mtm);
-            if shown {
-                return screen::confirm(self, title, &why, t("Tailscale öffnen"), false, open);
+        let mtm = self.mtm();
+        let symbol = "wifi.exclamationmark";
+        match mend {
+            Mend::Tailscale if self.shown() => {
+                screen::confirm(self, title, &why, t("Tailscale öffnen"), false, move || {
+                    open_tailscale(mtm);
+                });
             }
-            self.cover(true);
-            screen::offer(self, "wifi.exclamationmark", (title, &why), t("Tailscale öffnen"), open);
-        } else if shown {
-            screen::alert(self, title, &why);
-        } else {
-            self.cover(true);
-            let weak = Weak::from(self);
-            screen::offer(
-                self,
-                "wifi.exclamationmark",
-                (title, &why),
-                t("Erneut versuchen"),
-                move || {
+            Mend::Tailscale => {
+                self.cover(true);
+                screen::offer(self, symbol, (title, &why), t("Tailscale öffnen"), move || {
+                    open_tailscale(mtm);
+                });
+            }
+            Mend::Nothing => screen::alert(self, title, &why),
+            Mend::Again => {
+                self.cover(true);
+                let weak = Weak::from(self);
+                screen::offer(self, symbol, (title, &why), t("Erneut versuchen"), move || {
                     if let Some(this) = weak.load() {
                         screen::loading(&this);
                         this.fetch();
                     }
-                },
-            );
+                });
+            }
         }
     }
 }

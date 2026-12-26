@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Weak;
 
+use ide_ui_common::build;
 use ide_ui_common::panel::{HeldReload, KeptCells, Nesting, PanelOutline, RowItem, RowItems};
 use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::source::{OutlineRows, OutlineSource};
@@ -152,9 +153,7 @@ define_class!(
         #[unsafe(method(ideFactoryRowCommand:))]
         fn command_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let command = sender
-                    .and_then(|s| s.downcast_ref::<NSMenuItem>())
-                    .and_then(|item| Command::of_tag(item.tag()));
+                let command = Command::of_tag(build::tag_of(sender));
                 let row = self.ui().outline.clickedRow();
                 if let (Some(command), Some(id)) = (command, self.order_at(row)) {
                     crate::actions::run_on(&self.target(), &id, command);
@@ -274,7 +273,6 @@ impl FactoryPanel {
         )
     }
 
-    /// The panel's list as it shows.
     pub(crate) fn list(&self) -> std::cell::Ref<'_, List> {
         self.ivars().list.borrow()
     }
@@ -282,6 +280,7 @@ impl FactoryPanel {
     /// Reads the folder's orders again and shows them, with the symbol's words in its tooltip and VoiceOver label; a
     /// change of runtimes alone goes into the rows' cells in place.
     pub(crate) fn reload(&self) {
+        // Drafts and orders not read yet show as none; the panel reads them again once they came.
         let drafts: Vec<(String, String)> = host()
             .factory(&self.ivars().root)
             .drafts()
@@ -408,7 +407,6 @@ impl FactoryPanel {
         }
     }
 
-    /// The order selected in the list.
     pub(crate) fn selected_order(&self) -> Option<ide_factory::OrderId> {
         let ui = self.ivars().ui.get()?;
         self.order_at(ui.outline.selectedRow())
@@ -495,6 +493,7 @@ fn order_rows() -> OutlineRows<FactoryPanel> {
 #[cfg(test)]
 mod tests {
     use ide_factory::event::BaseRef;
+    use ide_factory::ids::{BranchName, CommitHash};
     use ide_factory::options::NewOrder;
     use ide_factory::panel::Panel;
     use ide_factory::workflow::rules::Rules;
@@ -518,8 +517,8 @@ mod tests {
                         ..NewOrder::default()
                     },
                     base: BaseRef {
-                        branch: "main".into(),
-                        commit: "c0".into(),
+                        branch: Some(BranchName::new("main")),
+                        commit: Some(CommitHash::new("c0")),
                     },
                     dirty: false,
                 },

@@ -23,12 +23,10 @@ pub fn stand_ins(remote: &Remote) -> Vec<String> {
     remote.stand_ins()
 }
 
-/// Runs `step` of the server on `remote`'s host.
 pub fn server_step(remote: &Rc<Remote>, step: ServerStep) {
     remote.server_step(step);
 }
 
-/// Whether the user declined a server on `remote`'s host.
 pub fn server_declined(remote: &Remote) -> bool {
     remote.server_declined()
 }

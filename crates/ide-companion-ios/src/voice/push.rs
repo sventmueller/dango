@@ -15,7 +15,6 @@ use objc2_ui_kit::{
     UIImageSymbolWeight, UIImageView, UIImpactFeedbackGenerator, UIImpactFeedbackStyle, UIResponder, UIView,
     UIViewAnimationOptions, UIViewContentMode,
 };
-use splat_i18n::t;
 
 use super::hub;
 use crate::appearance::{guarded, ns};
@@ -182,15 +181,8 @@ impl PushButton {
         }
         self.setConfiguration(Some(&configuration));
         self.pulse(listening);
-        let label = match phase {
-            Phase::Listening => t("Hört zu, zum Übernehmen tippen"),
-            Phase::Connecting => t("Verbinde …"),
-            Phase::Thinking => t("Schreibt mit"),
-            Phase::Failed => t("Fehler, tippen für den Grund"),
-            _ => t("Zum Diktieren tippen"),
-        };
-        self.setAccessibilityLabel(Some(&ns(label)), mtm);
-        (self.ivars().changed)(matches!(phase, Phase::Connecting | Phase::Listening | Phase::Thinking));
+        self.setAccessibilityLabel(Some(&ns(phase.dictation())), mtm);
+        (self.ivars().changed)(phase.dictates());
     }
 
     /// A ring that swells and fades behind the button while it listens.

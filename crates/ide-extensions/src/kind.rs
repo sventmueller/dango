@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::id::Version;
 
-/// A kind of content.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
@@ -62,7 +61,7 @@ impl Kind {
         Kind::ALL.into_iter().find(|kind| kind.name() == name)
     }
 
-    /// Whether this app uses such content (E532); the rest a page names as not used.
+    /// Whether this app uses such content; the rest a page names as not used.
     pub fn is_used(self) -> bool {
         match self {
             Kind::Themes | Kind::IconThemes => true,
@@ -75,21 +74,20 @@ impl Kind {
 /// The newest format of a package this crate reads.
 pub(crate) const NEWEST_SCHEMA: u64 = 1;
 
-/// The interfaces of a package's code the app can run (E549), oldest and newest.
+/// The interfaces of a package's code the app can run, oldest and newest.
 pub(crate) const INTERFACES: [&str; 2] = ["0.1.0", "0.7.0"];
 
 /// Whether the app can use a package's format and the interface its code was built for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Support {
     Works,
-    /// It needs a newer version of the app (R200).
+    /// It needs a newer version of the app.
     TooNew,
     /// Its code uses an interface from before those the app runs.
     TooOld,
 }
 
 impl Support {
-    /// Of a package in format `schema` whose code was built for `interface`, where it has some.
     pub(crate) fn of(schema: u64, interface: Option<&Version>) -> Support {
         let [oldest, newest] = INTERFACES.map(Version::order_of);
         match interface.map(Version::order) {

@@ -3,6 +3,7 @@
 
 use std::cell::Cell;
 
+use ide_ui_common::build::{self, Follow};
 use ide_ui_common::paint;
 use ide_ui_common::style::{BODY, EXPLANATION_WIDTH, small_system, space};
 use ide_ui_common::ui_size::{self, Aspect};
@@ -12,7 +13,7 @@ use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
     NSAccessibility, NSButton, NSControlSize, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation, NSMenu,
     NSScrollView, NSSegmentStyle, NSSegmentSwitchTracking, NSSegmentedControl, NSStackView, NSStackViewDistribution,
-    NSStackViewGravity, NSTextAlignment, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSStackViewGravity, NSTextAlignment, NSTextField, NSView,
 };
 use splat_i18n::{t, tf};
 
@@ -67,11 +68,8 @@ impl Ui {
     ) -> Ui {
         let page = NSView::new(mtm);
         let empty = NSView::new(mtm);
-        let content = NSStackView::new(mtm);
-        content.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        content.setAlignment(NSLayoutAttribute::Leading);
+        let content = build::column(mtm, Follow(space::S), &[]);
         content.setDistribution(NSStackViewDistribution::Fill);
-        ui_size::follow_spacing(&content, space::S);
         for view in [&*empty, &content as &NSView] {
             page.addSubview(view);
             pin_edges(view, &page);
@@ -80,7 +78,7 @@ impl Ui {
         let tabs = tabs(mtm, panel);
         let (problem_row, problem_label) = problem_row(mtm, panel);
         follow_problem_width(&problem_label, &page);
-        let no_runs = NSTextField::wrappingLabelWithString(&ns(t("Für diesen Commit gibt es keine Läufe.")), mtm);
+        let no_runs = build::wrapping(mtm, t("Für diesen Commit gibt es keine Läufe."));
         no_runs.setTextColor(Some(&paint::text_muted()));
         ui_size::set_font(&no_runs, &small_system());
         for (view, inset) in [
@@ -264,19 +262,15 @@ impl Ui {
     /// Puts `problem` below an empty state, where the problem row of the list is hidden.
     fn add_problem(&self, mtm: MainThreadMarker, state: &NSStackView, problem: Option<&str>) {
         let Some(problem) = problem else { return };
-        let row = NSStackView::new(mtm);
-        row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        row.setAlignment(NSLayoutAttribute::Top);
-        ui_size::follow_spacing(&row, space::XS);
         let icon = NSImageView::new(mtm);
         ui_size::follow_symbol_image(&icon, "exclamationmark.triangle.fill", t("Fehler"));
         icon.setContentTintColor(Some(&paint::orange()));
-        let text = NSTextField::wrappingLabelWithString(&ns(problem), mtm);
+        let text = build::wrapping(mtm, problem);
         ui_size::set_font(&text, &small_system());
         text.setSelectable(true);
         text.setPreferredMaxLayoutWidth(EXPLANATION_WIDTH);
-        row.addArrangedSubview(&icon);
-        row.addArrangedSubview(&text);
+        let row = build::row(mtm, Follow(space::XS), &[&icon, &text]);
+        row.setAlignment(NSLayoutAttribute::Top);
         state.addArrangedSubview(&row);
     }
 
@@ -361,7 +355,7 @@ impl Ui {
         rerun.setEnabled(can.rerun);
         cancel.setEnabled(can.cancel);
         start.setEnabled(can.start);
-        start.setToolTip(Some(&ns(can.start_tip)));
+        start.setToolTip(Some(&ns(&can.start_tip)));
         let add_tip = match state.tab {
             Tab::Changes if pulls => t("Neuer Pull Request im Browser"),
             Tab::Changes => t("Neuer Merge Request im Browser"),
@@ -391,7 +385,7 @@ impl Ui {
 
 /// A small centred note in tertiary colour.
 fn small_note(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
-    let note = NSTextField::wrappingLabelWithString(&ns(text), mtm);
+    let note = build::wrapping(mtm, text);
     ui_size::set_font(&note, &small_system());
     note.setTextColor(Some(&paint::text_faint()));
     note.setAlignment(NSTextAlignment::Center);
@@ -451,7 +445,7 @@ fn problem_row(mtm: MainThreadMarker, panel: &AnyObject) -> (Retained<NSStackVie
     let icon = NSImageView::new(mtm);
     ui_size::follow_symbol_image(&icon, "exclamationmark.triangle.fill", t("Fehler"));
     icon.setContentTintColor(Some(&paint::orange()));
-    let text = NSTextField::wrappingLabelWithString(&ns(""), mtm);
+    let text = build::wrapping(mtm, "");
     ui_size::set_font(&text, &small_system());
     text.setSelectable(true);
     text.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
@@ -464,10 +458,8 @@ fn problem_row(mtm: MainThreadMarker, panel: &AnyObject) -> (Retained<NSStackVie
         sel!(ideCiDismissProblem:),
     );
     dismiss.setContentTintColor(Some(&paint::text_muted()));
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    let row = build::row(mtm, Follow(space::S), &[]);
     row.setAlignment(NSLayoutAttribute::Top);
-    ui_size::follow_spacing(&row, space::S);
     row.addView_inGravity(&icon, NSStackViewGravity::Leading);
     row.addView_inGravity(&text, NSStackViewGravity::Leading);
     row.addView_inGravity(&dismiss, NSStackViewGravity::Trailing);

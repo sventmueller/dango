@@ -22,7 +22,6 @@ pub(crate) struct Kept {
 const RENEW_BEFORE: i64 = 300;
 
 impl Kept {
-    /// What `grant` gave through the OAuth client `client`.
     pub(crate) fn of(grant: &Grant, client: &str) -> Kept {
         Kept {
             token: grant.token.clone(),

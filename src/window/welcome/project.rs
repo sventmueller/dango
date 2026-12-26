@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use ide_ui_common::build;
 use ide_ui_common::style::{self, space};
 use ide_ui_common::ui_size::{self, scaled};
 use ide_ui_common::{paint, scale};
@@ -20,7 +21,6 @@ use super::super::WindowController;
 use super::{find, layout, mark, resume};
 use crate::util::{borderless_button, label, ns};
 
-/// Fills `view` with the start page of the workspace on the folder `root`.
 pub(super) fn fill(controller: &WindowController, view: &NSView, root: &Path) {
     let mtm = controller.mtm();
     let column = stack(mtm, NSUserInterfaceLayoutOrientation::Vertical, space::L);
@@ -34,14 +34,12 @@ pub(super) fn fill(controller: &WindowController, view: &NSView, root: &Path) {
 }
 
 fn stack(mtm: MainThreadMarker, orientation: NSUserInterfaceLayoutOrientation, spacing: f64) -> Retained<NSStackView> {
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(orientation);
-    stack.setAlignment(match orientation {
-        NSUserInterfaceLayoutOrientation::Vertical => NSLayoutAttribute::Leading,
-        _ => NSLayoutAttribute::FirstBaseline,
-    });
-    stack.setSpacing(spacing);
-    stack
+    if orientation == NSUserInterfaceLayoutOrientation::Vertical {
+        return build::column(mtm, spacing, &[]);
+    }
+    let row = build::row(mtm, spacing, &[]);
+    row.setAlignment(NSLayoutAttribute::FirstBaseline);
+    row
 }
 
 /// The workspace's name, as its title bar has it, and where its folder is.
@@ -86,7 +84,6 @@ fn head(controller: &WindowController, root: &Path) -> Retained<NSStackView> {
     layout::header(mtm, &[&title, &path, &status])
 }
 
-/// A label in the secondary colour.
 pub(super) fn secondary(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
     let label = label(mtm, text);
     label.setTextColor(Some(&paint::text_muted()));

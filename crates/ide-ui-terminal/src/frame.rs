@@ -15,7 +15,7 @@ use splat_i18n::t;
 
 use crate::held::screen::Screen;
 use crate::held::screen::model::{Frame, blinks, final_line, redrawn_lines};
-use crate::view::TerminalView;
+use crate::view::{TerminalView, ViewHandle};
 use ide_ui_common::util::guarded;
 use ide_ui_terminal_render::constant;
 use ide_ui_terminal_render::palette::Theme;
@@ -26,11 +26,11 @@ const REARM_AFTER: std::time::Duration = std::time::Duration::from_millis(8);
 
 define_class!(
     // SAFETY: NSObject has no subclassing requirements and `FrameTarget` does not implement Drop.
-    /// The target of a terminal view's display link, which finds the view by its id so the link does not retain it.
+    /// The target of a terminal view's display link, which finds the view by its handle so the link does not retain it.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "IDETerminalFrameTarget"]
-    #[ivars = u64]
+    #[ivars = ViewHandle]
     struct FrameTarget;
 
     unsafe impl NSObjectProtocol for FrameTarget {}
@@ -39,7 +39,7 @@ define_class!(
         #[unsafe(method(ideTerminalFrame:))]
         fn frame(&self, _link: &CADisplayLink) {
             guarded((), || {
-                if let Some(view) = crate::find(*self.ivars()) {
+                if let Some(view) = self.ivars().get() {
                     view.ivars().screen.display_frame(&view);
                 }
             });
@@ -48,8 +48,8 @@ define_class!(
 );
 
 impl FrameTarget {
-    fn new(mtm: MainThreadMarker, id: u64) -> Retained<FrameTarget> {
-        let this = Self::alloc(mtm).set_ivars(id);
+    fn new(mtm: MainThreadMarker, view: ViewHandle) -> Retained<FrameTarget> {
+        let this = Self::alloc(mtm).set_ivars(view);
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         unsafe { msg_send![super(this), init] }
     }
@@ -96,8 +96,8 @@ impl Screen {
     fn run_frames(&self, view: &TerminalView) {
         let mut link = self.link.borrow_mut();
         let link = link.get_or_insert_with(|| {
-            let target = FrameTarget::new(view.mtm(), view.id());
-            // SAFETY: `ideTerminalFrame:` takes the link as its one argument; the target holds only the view's id, and
+            let target = FrameTarget::new(view.mtm(), view.handle());
+            // SAFETY: `ideTerminalFrame:` takes the link as its one argument; the target holds the view weakly, and
             // the view invalidates the link when it goes.
             let link = unsafe { view.displayLinkWithTarget_selector(&target, sel!(ideTerminalFrame:)) };
             let modes = constant!(objc2_foundation::NSRunLoopCommonModes);
@@ -138,8 +138,8 @@ impl Screen {
         }
     }
 
-    /// The reader thread published a frame, which the render thread draws on its own (E5): the view keeps it for
-    /// what it reads of the screen, such as links and VoiceOver, and follows the cursor's blinking.
+    /// The reader thread published a frame, which the render thread draws on its own: the view keeps it for what it
+    /// reads of the screen, such as links and VoiceOver, and follows the cursor's blinking.
     pub(crate) fn frame_published(&self, view: &TerminalView) {
         let ivars = view.ivars();
         #[cfg(feature = "selftest")]
@@ -152,9 +152,9 @@ impl Screen {
         // Re-armed a display frame later rather than at once, so the reader thread wakes the main thread at most that
         // often while output streams; the frame is taken again then, so the last one is never missed.
         if !self.rearm_pending.replace(true) {
-            let id = view.id();
+            let handle = view.handle();
             ide_core::main_after(REARM_AFTER, move || {
-                if let Some(view) = crate::host::find(id) {
+                if let Some(view) = handle.get() {
                     view.ivars().screen.rearm(&view);
                 }
             });

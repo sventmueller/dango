@@ -257,7 +257,7 @@ pub(super) fn caret(view: &EditorTextView, at: usize) -> Option<NSRect> {
     let start = objc2_app_kit::NSTextElementProvider::documentRange(&*content).location();
     let location = content.locationFromLocation_withOffset(&start, isize::try_from(at).ok()?)?;
     let mut fragment = layout.textLayoutFragmentForLocation(&location)?;
-    if crate::gaps::line_fragments(&fragment).is_none() {
+    if crate::viewport::line_fragments(&fragment).is_none() {
         super::super::place::ensure_paragraph(&layout, &location);
         fragment = layout.textLayoutFragmentForLocation(&location)?;
     }
@@ -265,7 +265,7 @@ pub(super) fn caret(view: &EditorTextView, at: usize) -> Option<NSRect> {
     let local = isize::try_from(at).ok()? - paragraph;
     let frame = fragment.layoutFragmentFrame();
     let origin = view.textContainerOrigin();
-    let lines = crate::gaps::line_fragments(&fragment)?;
+    let lines = crate::viewport::line_fragments(&fragment)?;
     let count = lines.count();
     lines.iter().enumerate().find_map(|(index, line)| {
         let range = line.characterRange();
@@ -410,7 +410,6 @@ pub(crate) fn click(view: &EditorTextView, point: NSPoint) -> bool {
     true
 }
 
-/// The tooltip of the inset under `point`.
 pub fn tooltip(view: &EditorTextView, point: NSPoint) -> Option<String> {
     under(view, point).and_then(|(_, inset)| inset.tooltip)
 }

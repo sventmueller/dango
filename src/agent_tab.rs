@@ -38,7 +38,6 @@ pub(crate) fn choice(agent: &str) -> ide_ui_agent::AgentChoice {
     State::load_user().get(&AGENT_CHOICES).remove(agent).unwrap_or_default()
 }
 
-/// Keeps `choice` as what the user picked last for the agent with the id `agent`.
 pub(crate) fn remember_choice(agent: &str, choice: ide_ui_agent::AgentChoice) {
     let mut state = State::load_user();
     let mut choices = state.get(&AGENT_CHOICES);
@@ -164,7 +163,7 @@ impl McpStore for AppMcpStore {
     }
 }
 
-/// Dictation into a composer through lowspeak (E13).
+/// Dictation into a composer through lowspeak.
 #[cfg(feature = "dictation")]
 pub(crate) mod dictation {
     use std::rc::Rc;
@@ -194,9 +193,8 @@ pub(crate) mod dictation {
         }
     }
 
-    /// A microphone for a composer.
-    pub(crate) fn mic(mtm: MainThreadMarker) -> ide_ui_agent::Dictation {
-        let mic = ide_ui_dictation::mic(mtm, 13.0);
+    pub(crate) fn mic(state: &Rc<ide_ui_dictation::State>, mtm: MainThreadMarker) -> ide_ui_agent::Dictation {
+        let mic = ide_ui_dictation::mic(state, mtm, 13.0);
         ide_ui_agent::Dictation {
             view: Retained::into_super(mic.view.clone()),
             button: Retained::into_super(Retained::into_super(mic.button.clone())),
@@ -205,19 +203,14 @@ pub(crate) mod dictation {
         }
     }
 
-    /// Has `dictation` go into `text`.
     pub(crate) fn into(
+        state: &Rc<ide_ui_dictation::State>,
         dictation: &ide_ui_agent::Dictation,
         text: &NSTextView,
         field: Rc<dyn ide_ui_agent::DictatedField>,
     ) {
         if let Some(mic) = dictation.kept.downcast_ref::<ide_ui_dictation::Mic>() {
-            ide_ui_dictation::register(Rc::new(Composer(field)), text, mic, &dictation.line);
+            ide_ui_dictation::register(state, Rc::new(Composer(field)), text, mic, &dictation.line);
         }
-    }
-
-    /// Ends a dictation into `text`; whether one ran.
-    pub(crate) fn cancel(text: &NSTextView) -> bool {
-        ide_ui_dictation::cancel_in(text)
     }
 }

@@ -15,6 +15,8 @@ use super::ids::Ids;
 const SERVERS: &str = "servers";
 const IDENTITY: &str = "identity";
 const IDS: &str = "ids";
+/// There while the user still has to hear that paired servers were lost with damaged data.
+const LOST: &str = "servers-lost";
 
 /// Where the items lie, each under its account.
 pub(super) trait Store {
@@ -38,9 +40,15 @@ fn read<T: DeserializeOwned>(store: &impl Store, account: &str) -> io::Result<Op
         return Ok(Some(read));
     }
     store.save(&aside(account), &data)?;
+    if account == SERVERS {
+        store.save(LOST, b"1")?;
+    }
     store.clear(account)?;
-    // The reason is left out, as it may quote a key.
-    eprintln!("companion: the stored {account} are damaged and were put aside");
+    // The parser's reason is left out, as it may quote a key.
+    crate::diag::failed(
+        "reading what the keychain holds",
+        &format!("{account} are damaged and were put aside"),
+    );
     Ok(None)
 }
 
@@ -50,6 +58,30 @@ fn write(store: &impl Store, account: &str, value: &impl Serialize) -> io::Resul
 
 pub(super) fn servers(store: &impl Store) -> io::Result<Vec<Server>> {
     Ok(read(store, SERVERS)?.unwrap_or_default())
+}
+
+/// The paired servers as the keychain has them.
+pub(crate) struct Pairings {
+    pub(crate) servers: Vec<Server>,
+    /// Others were lost with damaged data, and the user has not heard of it or not paired again since.
+    pub(crate) lost: bool,
+}
+
+pub(super) fn pairings(store: &impl Store) -> io::Result<Pairings> {
+    // Reading the servers finds the damage.
+    let servers = servers(store)?;
+    let lost = store.load(LOST)?.is_some();
+    Ok(Pairings { servers, lost })
+}
+
+/// The user read that servers were lost, or `paired` one again by hand; whether that settles it. While no server is
+/// known, only pairing one does.
+pub(super) fn heard(store: &impl Store, paired: bool) -> io::Result<bool> {
+    let settled = paired || !servers(store)?.is_empty();
+    if settled {
+        store.clear(LOST)?;
+    }
+    Ok(settled)
 }
 
 /// Keeps what `change` makes of the stored servers, unless that is `None`; whether it made anything.

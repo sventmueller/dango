@@ -48,7 +48,6 @@ pub(crate) fn validate(view: &TerminalView, item: &NSMenuItem) -> bool {
     })
 }
 
-/// The action of the menu item for `command`.
 fn action(command: Command) -> Sel {
     match command {
         Command::Copy => sel!(copy:),
@@ -60,7 +59,6 @@ fn action(command: Command) -> Sel {
     }
 }
 
-/// The command a menu item's `action` stands for.
 fn command(action: Sel) -> Option<Command> {
     model::menu()
         .into_iter()

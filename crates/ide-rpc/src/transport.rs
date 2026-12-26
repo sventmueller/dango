@@ -29,7 +29,6 @@ pub trait Call: Send + Sized + 'static {
     }
 }
 
-/// Hears what the other side sends.
 pub trait Receiver<C: Call>: Send + Sync + 'static {
     /// One frame's body, in the order the frames came.
     fn receive(&self, transport: &Arc<Transport<C>>, body: &[u8]);
@@ -37,7 +36,6 @@ pub trait Receiver<C: Call>: Send + Sync + 'static {
     fn ended(&self);
 }
 
-/// Which way a call waits for something to move.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Way {
     /// Its frame is not written yet.
@@ -261,7 +259,6 @@ impl<C: Call> Transport<C> {
         self.out.end();
     }
 
-    /// Whether the transport still carries messages.
     pub fn is_open(&self) -> bool {
         !self.lock().closed
     }

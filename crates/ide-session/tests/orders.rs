@@ -301,7 +301,6 @@ fn order7(worktree: &Path) -> Order {
     order
 }
 
-/// Starts the user's session `launch` and follows it.
 fn follow(harness: &mut Harness, launch: Launch) -> (SessionId, ide_session::SubscriberId) {
     let session = harness.registry.start(launch, Box::new(UserRule)).unwrap();
     (session, harness.follow(session))

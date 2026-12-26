@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "Het bestand bestaat nog niet.";
 "Die Eingabe des Modells war kein gültiges JSON." = "De invoer van het model was geen geldige JSON.";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "De maximale lengte van het antwoord heeft de invoer afgekapt; er is niets uitgevoerd.";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Het bericht is niet verstuurd en staat weer in het invoerveld.";
 "Die Regel ist leer." = "De regel is leeg.";
 "Die Seite ließ sich nicht abrufen ({})." = "De pagina kon niet worden opgehaald ({}).";
 "Die Seite ließ sich nicht abrufen: {}" = "De pagina kon niet worden opgehaald: {}";

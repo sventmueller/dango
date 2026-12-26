@@ -63,16 +63,12 @@ struct Entry {
 }
 
 /// The blame column of `editor`, zero wide while hidden.
-pub(crate) fn column(
-    mtm: MainThreadMarker,
-    scroll: &NSScrollView,
-    editor: &EditorTextView,
-) -> Option<Retained<NSView>> {
+pub(crate) fn column(mtm: MainThreadMarker, scroll: &NSScrollView, editor: &EditorTextView) -> Retained<NSView> {
     let column = BlameColumn::new(mtm, scroll, editor);
     let width = column.widthAnchor().constraintEqualToConstant(0.0);
     width.setActive(true);
     column.set_width_constraint(width);
-    Some(Retained::into_super(column))
+    Retained::into_super(column)
 }
 
 impl BlameColumn {

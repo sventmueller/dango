@@ -6,12 +6,11 @@ use std::path::Path;
 use ide_core::settings::Settings;
 use ide_extensions::ExtensionId;
 use ide_lsp::{Install, Language, Standing, Tool, Trigger};
-use ide_ui_common::util::main_soon;
 use splat_i18n::{t, tf};
 
 use crate::LspState;
-use crate::editor::Editor;
-use crate::events::Events;
+use crate::editor::{Editor, state_of};
+use crate::events::follower;
 use crate::held::servers::{Slot, State};
 use crate::held::status;
 use crate::install::{begin, hide_first_tools, is_helper, look, slots};
@@ -26,18 +25,18 @@ use crate::{engine, host};
 /// The button in the status bar of `view` was pressed: install, cancel, or start the server again.
 pub fn status_action(view: &dyn Editor) {
     let Some(root) = serving_root(view) else { return };
-    let state = host::state();
+    let state = state_of(view);
     let slot = match shown(&state, view, &root) {
         Shown::Slot(slot) => slot,
         Shown::FirstTools => {
-            hide_first_tools();
+            hide_first_tools(&state);
             return host::show_tools_page();
         }
         Shown::Tool(what) => {
             let standing = state.installs.borrow().standing(what);
             match tool_status(what, &standing).1 {
                 status::Action::Cancel => state.installs.borrow().cancel(what),
-                status::Action::Retry => begin(&state, what, &root, Trigger::Click, &Events),
+                status::Action::Retry => begin(&state, what, &root, Trigger::Click, &follower(&state)),
                 _ => {}
             }
             return;
@@ -62,7 +61,7 @@ pub fn status_action(view: &dyn Editor) {
             install(&state, Some(view), &slot);
         }
         status::Action::Retry if matches!(slot.language, Language::Packaged(_)) => look_again(&state, &root, &slot),
-        status::Action::Retry => find(&root, &slot, &Events),
+        status::Action::Retry => find(&state, &root, &slot, &follower(&state)),
         status::Action::Restart => {
             if let State::Running(server) = &*slot.state.borrow() {
                 server.restart();
@@ -82,7 +81,8 @@ fn look_again(state: &LspState, folder: &Path, slot_of: &Slot) {
     let Some(extension) = ExtensionId::new(&server.extension) else {
         return;
     };
-    let (engine, folder, id) = (state.packaged.engine.clone(), folder.to_path_buf(), slot_of.id);
+    let (way, engine) = (state.way(), state.packaged.engine.clone());
+    let (folder, id) = (folder.to_path_buf(), slot_of.id);
     ide_core::thread::detach_or_run("extensions", move || {
         if let Some(extensions) = engine::opened(&engine) {
             for right in engine::refused(&extensions.rights(&extension)) {
@@ -90,13 +90,12 @@ fn look_again(state: &LspState, folder: &Path, slot_of: &Slot) {
                     ide_core::diag::report("forgetting a refused right", error);
                 }
             }
-            engine::tell_rights(&extensions, &extension);
+            engine::tell_rights(&way, &extensions, &extension);
         }
-        main_soon(move || {
-            let state = host::state();
-            if let Some(slot) = slot(&state, &folder, id) {
-                find(&folder, &slot, &Events);
-                refresh_slot(&state, &folder, id);
+        way.soon(move |state| {
+            if let Some(slot) = slot(state, &folder, id) {
+                find(state, &folder, &slot, &follower(state));
+                refresh_slot(state, &folder, id);
             }
         });
     });
@@ -124,7 +123,7 @@ fn ask_companion(view: &dyn Editor, language: &Language) -> bool {
     answer == NSAlertFirstButtonReturn
 }
 
-/// Whether the license of `what` is accepted, asking the user if the app can; the answer is remembered (E556).
+/// Whether the license of `what` is accepted, asking the user if the app can; the answer is remembered.
 fn licensed(view: Option<&dyn Editor>, what: Install) -> bool {
     if !unlicensed(what) {
         return true;
@@ -157,64 +156,65 @@ pub(crate) fn install(state: &LspState, view: Option<&dyn Editor>, slot: &Slot) 
     if !licensed(view, what) {
         return;
     }
-    begin(state, what, &slot.root, Trigger::Click, &Events);
+    begin(state, what, &slot.root, Trigger::Click, &follower(state));
     let (language, root) = (slot.language.clone(), slot.root.clone());
     look(
+        state,
         "lsp-helpers",
         move || registry().missing_helpers(&language),
         move |state, missing| {
             for what in missing {
-                begin(state, what, &root, Trigger::Click, &Events);
+                begin(state, what, &root, Trigger::Click, &follower(state));
             }
         },
     );
 }
 
 /// How the installation of `what` stands, for a page that lists the tools.
-pub fn tool_standing(what: Install) -> Standing {
-    host::state().installs.borrow().standing(what)
+pub fn tool_standing(state: &LspState, what: Install) -> Standing {
+    state.installs.borrow().standing(what)
 }
 
 /// The user asked for `what` on a page that lists the tools; whether it is being installed, which a license that is not
 /// accepted prevents.
-pub fn install_tool(what: Install) -> bool {
+pub fn install_tool(state: &LspState, what: Install) -> bool {
     if !licensed(None, what) {
         return false;
     }
-    begin(&host::state(), what, &ide_core::paths::home(), Trigger::Click, &Events);
+    let home = ide_core::paths::home();
+    begin(state, what, &home, Trigger::Click, &follower(state));
     true
 }
 
 /// Stops the installation of `what`.
-pub fn cancel_tool(what: Install) {
-    host::state().installs.borrow().cancel(what);
+pub fn cancel_tool(state: &LspState, what: Install) {
+    state.installs.borrow().cancel(what);
 }
 
 /// Stops the servers `tool` brings and removes it from the tools folder; it comes back only on a click or after the app
 /// started again. An app that lists the tools hears of the end through its `Host`.
-pub fn remove_tool(tool: Tool) {
-    let state = host::state();
+pub fn remove_tool(state: &LspState, tool: Tool) {
     let what = Install::Tool(tool);
     state.installs.borrow_mut().removed(what);
-    let stopped: Vec<_> = slots(&state)
+    let stopped: Vec<_> = slots(state)
         .into_iter()
         .filter(|(_, slot)| slot.language.tool() == Some(tool) || is_helper(&slot.language, what))
         .filter(|(_, slot)| matches!(&*slot.state.borrow(), State::Running(_)))
         .map(|(folder, slot)| {
-            end(&state, &slot);
+            end(state, &slot);
             (folder, slot.id)
         })
         .collect();
+    let way = state.way();
     let removed = ide_ui_common::util::spawn("lsp-remove", move || {
         if let Err(error) = ide_lsp::remove_tool(registry().tools(), tool) {
             ide_ui_common::diag::report("removing a tool", error);
         }
-        main_soon(move || {
-            let state = host::state();
+        way.soon(move |state| {
             for (folder, id) in stopped {
-                if let Some(slot) = slot(&state, &folder, id) {
-                    find(&folder, &slot, &Events);
-                    refresh_slot(&state, &folder, id);
+                if let Some(slot) = slot(state, &folder, id) {
+                    find(state, &folder, &slot, &follower(state));
+                    refresh_slot(state, &folder, id);
                 }
             }
             host::tools_changed();

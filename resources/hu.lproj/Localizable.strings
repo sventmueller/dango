@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, a sorok {} részét tesztek futtatták";
 "{} misst keine Abdeckung." = "A(z) {} nem méri a lefedettséget.";
 "{} schrieb keinen Abdeckungsbericht." = "A(z) {} nem írt lefedettségi jelentést.";
+"„{}“ ließ sich nicht lesen: {}" = "A(z) „{}” nem olvasható: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "A(z) {} lefedettségi jelentése nem olvasható: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "A kimenet nem tartalmaz tesztlistát.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "A(z) {} nem írt lefedettségi jelentést; ehhez szükséges: {}.";
 "ACP-Register" = "ACP-jegyzék";
 "Adapter installieren …" = "Adapter telepítése…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (lemez ↔ szerkesztő)";
 "{} Dateien haben ungesicherte Änderungen." = "{} fájlban vannak mentetlen módosítások.";
 "{} Dokumente wiederhergestellt" = "{} dokumentum visszaállítva";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "Egy helyreállítási másolat nem olvasható";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "{} helyreállítási másolat nem olvasható";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "A bennük lévő, nem mentett módosítások hiányoznak a megnyitott dokumentumokból. A fájlok megmaradnak.";
 "Änderungen an „{}“ sichern?" = "Menti a(z) „{}” módosításait?";
 "Überschreiben" = "Felülírás";
 "„{}“ lässt sich nicht öffnen." = "A(z) „{}” nem nyitható meg.";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "Keresés…";
 "Keine Treffer" = "Nincs találat";
 "1 Treffer in 1 Datei" = "1 találat 1 fájlban";
+"1 Eintrag war nicht lesbar" = "1 elem nem volt olvasható";
+"{} Einträge waren nicht lesbar" = "{} elem nem volt olvasható";
 "{} Treffer in 1 Datei" = "{} találat 1 fájlban";
 "{} Treffer in {} Dateien" = "{} találat {} fájlban";
 "Mehr als {} Treffer — Suche eingrenzen" = "Több mint {} találat – szűkítse a keresést";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issue-k";
 "Job neu starten" = "Job újrafuttatása";
 "Job starten" = "Job indítása";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "Ennek a verziónak a munkafolyamatai nem olvashatók: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "Ennek az állapotnak egyetlen munkafolyamata sem indítható kézzel (workflow_dispatch).";
 "Keine offenen Issues." = "Nincs nyitott issue.";
 "Keine offenen Merge Requests." = "Nincs nyitott merge request.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "Inspektor megjelenítése/elrejtése";
 "Keine Debug-Sitzung" = "Nincs hibakeresési munkamenet";
 "Keine Prozesse gefunden" = "Nem található folyamat";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "A futó folyamatok nem olvashatók: {}";
 "Keine überwachten Ausdrücke" = "Nincs figyelt kifejezés";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Töréspont hozzáadásához kattintson egy sorszámra.";
 "Logmeldung" = "Naplóüzenet";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "Várakozás a macOS engedélyére…";
 "Beenden, während Agenten noch arbeiten?" = "Kilép, miközben az ügynökök még dolgoznak?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "A kilépés leállítja a köreiket és a háttérfolyamataikat.";
+"Trotzdem beenden?" = "Kilép mégis?";
+"Trotzdem beenden" = "Kilépés mégis";
+"Fenster trotzdem schließen?" = "Bezárja mégis az ablakot?";
+"Trotzdem schließen" = "Bezárás mégis";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "A mentetlen módosítások ellenőrzése nem sikerült. Minden, ami nincs mentve, elvész.";
 "Beenden" = "Kilépés";
 "Gespeicherte Regeln von Claude" = "Claude mentett szabályai";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "Amit egy projektben az „Engedélyezés mindig” gombbal engedélyezett Claude-nak. A romboló Git-parancsok ennek ellenére minden alkalommal kérdeznek.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "A projektnek még nincs .dango/factory.toml fájlja; a Mentés létrehozza.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "A Git figyelmen kívül hagyja a .dango/factory.toml fájlt, így a csapat nem kapja meg.";
 "„{}“ ist in der Datei keine Tabelle." = "„{}” nem tábla a fájlban.";
-"Bereit zur Abnahme" = "Elfogadásra kész";
 "Automatisch" = "Automatikus";
 "Das Budget ist kein Betrag in Dollar." = "A költségkeret nem dollárösszeg.";
 "Agent hinzufügen" = "Ügynök hozzáadása";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "Megerősítés";
 "Ersten Auftrag anlegen …" = "Első munkarendelés létrehozása…";
 "Workflow-Datei: {}" = "Munkafolyamatfájl: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "A munkafolyamatfájl nem olvasható: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "A munkarendelésnek nincs olyan ága committal, amelyből kiindulhatna.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "Hiányzik a munkarendelés befagyasztott ügynökkonfigurációja.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "A lépés olyan eredményt jelentett, amely nem hozzá tartozik.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "A(z) „{}” nem másolható a piszkozatba. Távolítsa el a fájlt, vagy utána adja hozzá újra.";
+"Arbeitskopie auf keinem Branch" = "A munkakönyvtár egyetlen ágon sincs";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "A(z) {} munkarendelés naplója a(z) {}. sortól olvashatatlan.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "A(z) {} munkarendelés naplója nem olvasható.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "csak olvasható: egy újabb verzió folytatta";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "A Git nem válaszolt időben.";
 "Im Terminal läuft inzwischen etwas anderes." = "A terminálban már valami más fut.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Egyik Mac-kliens sem küldte el a beépített ügynök beállításait.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "Egyik Mac-kliens sem küldte el az ügynök kiválasztott fiókját.";
 "Koppeln" = "Párosítás";
 "Kopplungscode" = "Párosítási kód";
 "Netzwerk" = "Hálózat";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "Még nincs bejegyzés.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Az ügynök még nem erősítette meg a változtatást";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "A várólista megtelt; az üzenet nem lett elküldve";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Az üzenet nem lett elküldve, és visszakerült a beviteli mezőbe.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "A kapcsolat a szerverrel megszakadt; az app helyreállítja.";
 "Sitzung fehlt auf dem Server" = "A munkamenet hiányzik a szerverről";
 "Der Server führt diese Sitzung nicht mehr." = "A szerver már nem futtatja ezt a munkamenetet.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "Az ütközések feloldása után nem maradt mit commitolni. A művelet befejeződött.";
 "Die Datei ist neu und leer." = "A fájl új és üres.";
 "Die gelöschte Datei war leer." = "A törölt fájl üres volt.";
+"Claude Code hat keinen Grund genannt." = "A Claude Code nem adott meg okot.";
+"Nicht auf dem neuesten Stand: {}" = "Nem naprakész: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "A fájl a módosítása óta megváltozott. A mentés az Ön szövegére cseréli.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "A párosított szerverek most nem olvashatók: {}";
+"„{}“ nicht vergessen" = "A(z) „{}” nem lett elfelejtve";
+"Verbrauch nicht gelesen" = "A felhasználás nem lett beolvasva";
+"Bild nicht angehängt" = "A kép nincs csatolva";
+"{} Bilder nicht angehängt" = "{} kép nincs csatolva";
+"Eine Nachricht nimmt höchstens {} Bilder." = "Egy üzenetben legfeljebb {} kép lehet.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "Az iPhone nem tudta beolvasni vagy menteni. Csatolja újra.";
+"Arbeitsbereiche nicht lesbar" = "A munkaterületek nem olvashatók";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "Az egyik számítógép újabb verziót használ, amelyet ez az app nem tud olvasni. Frissítse az appot ezen az iPhone-on.";
+"Wartende Prompts nicht lesbar" = "A várakozó promptok nem olvashatók";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Az ezen az iPhone-on még küldésre váró promptok már nem voltak olvashatók. Ellenőrizze a szálait, és szükség esetén küldje el őket újra.";
+"Kopplungen nicht lesbar" = "A párosítások nem olvashatók";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "A mentett párosítások sérültek voltak, és nem lehetett beolvasni őket. Az innen hiányzó szervert újra párosítani kell.";

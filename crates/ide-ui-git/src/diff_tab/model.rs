@@ -115,7 +115,6 @@ impl State {
         self.rows.iter().position(|row| row.shows(hunk, line))
     }
 
-    /// The marks of the line at `row`.
     pub(crate) fn mark(&self, row: isize) -> Option<&Mark> {
         let Some(Row::Line(hunk, line)) = self.row(row) else {
             return None;
@@ -214,12 +213,10 @@ pub(crate) fn since_key(tree: &Path, path: &Path) -> String {
     format!("diff:since:{}:{}", tree.display(), path.display())
 }
 
-/// The key of the tab that shows what the commit `hash` changed in `path`.
 pub(crate) fn commit_key(hash: &CommitId, path: &Path) -> String {
     format!("diff:commit:{hash}:{}", path.display())
 }
 
-/// The key of the tab that shows what the stash entry `hash` changed in `path`.
 pub(crate) fn stash_key(hash: &CommitId, path: &Path) -> String {
     format!("diff:stash:{hash}:{}", path.display())
 }

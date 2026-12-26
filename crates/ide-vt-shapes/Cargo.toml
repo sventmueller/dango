@@ -1,0 +1,18 @@
+[package]
+name = "ide-vt-shapes"
+version = "1.0.0"
+description = "The shapes a program sends a terminal to draw: 3D models, vector glyphs and the fields of their protocols, read from untrusted bytes with fixed limits"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+read-fonts = { version = "0.47", default-features = false, features = ["std"] }
+serde_json.workspace = true
+ide-workspace-hack.workspace = true

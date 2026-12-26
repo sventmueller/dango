@@ -120,6 +120,7 @@ fn listen(stdout: ChildStdout) -> Result<Receiver<Message>, SessionError> {
         let mut reader = BufReader::new(stdout);
         ide_agent_core::lines::read_lines(&mut reader, MAX_LINE, "codex usage", |text| {
             if let Some(message) = Message::parse(text) {
+                // Nobody listens any more once the answer came.
                 let _ = tx.send(message);
             }
         });
@@ -130,9 +131,13 @@ fn listen(stdout: ChildStdout) -> Result<Receiver<Message>, SessionError> {
 
 /// Reads the server's error output away, so a full pipe never holds it up.
 fn drain(mut stderr: ChildStderr) {
-    let _ = ide_core::thread::detach("codex usage stderr", move || {
+    let drained = ide_core::thread::detach("codex usage stderr", move || {
+        // Only that the pipe empties counts, and it ends with the process.
         let _ = std::io::copy(&mut stderr, &mut std::io::sink());
     });
+    if let Err(unstarted) = drained {
+        ide_core::diag::report("reading the error output of Codex's usage server", unstarted.error);
+    }
 }
 
 #[cfg(test)]

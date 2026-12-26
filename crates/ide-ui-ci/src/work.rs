@@ -54,7 +54,6 @@ fn store() -> Arc<dyn SecretStore> {
     })
 }
 
-/// The host rules of the user's settings.
 pub(crate) fn host_rules() -> Vec<HostRule> {
     HostRule::read(&Settings::load_user().get(&ide_ci::CI_HOSTS))
 }

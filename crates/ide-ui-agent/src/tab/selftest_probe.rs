@@ -39,12 +39,10 @@ impl TabProbe<'_> {
         )
     }
 
-    /// The size of the head's title and the head's height.
     pub fn header_size_seen(&self) -> (f64, f64) {
         self.tab().views.header().size_seen()
     }
 
-    /// The height of the symbol of each button in the tab's head.
     pub fn header_symbol_heights(&self) -> Vec<f64> {
         self.tab().views.header().symbol_heights()
     }
@@ -54,7 +52,6 @@ impl TabProbe<'_> {
         self.tab().state.borrow().source().is_live()
     }
 
-    /// Whether the tab is the one its window shows.
     pub fn is_selected(&self) -> bool {
         let tab = self.tab();
         !tab.root().isHiddenOrHasHiddenAncestor()

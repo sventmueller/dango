@@ -7,12 +7,10 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::OrderId;
 
-/// The folder of the kept reports within the project folder.
 pub fn root_folder(project: &Path) -> PathBuf {
     project.join(ide_product::PROJECT_DIR).join("reports")
 }
 
-/// The folder of the kept reports of `order` within the project folder.
 pub fn folder(project: &Path, order: &OrderId) -> PathBuf {
     root_folder(project).join(&order.0)
 }
@@ -38,7 +36,11 @@ pub fn keep(worktree: &Path, project: &Path, order: &OrderId, reports: &[String]
     let mut kept = Vec::new();
     for report in named(reports) {
         let from = worktree.join(&report);
-        let plain = std::fs::symlink_metadata(&from).is_ok_and(|m| m.file_type().is_file());
+        let plain = match std::fs::symlink_metadata(&from) {
+            Ok(found) => found.file_type().is_file(),
+            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => false,
+            Err(error) => return Err(error),
+        };
         if !plain {
             continue;
         }

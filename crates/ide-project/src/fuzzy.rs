@@ -86,7 +86,6 @@ impl Pattern {
         (!terms.is_empty()).then_some(Pattern { terms })
     }
 
-    /// How well `text` matches, with the positions of the matched characters.
     pub(crate) fn find(&self, text: &str) -> Option<Match> {
         let mut scratch = Scratch::default();
         let (score, mut positions) = self.run(text, &mut scratch, true)?;

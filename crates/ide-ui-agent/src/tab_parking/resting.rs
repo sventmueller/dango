@@ -69,7 +69,6 @@ pub fn session_needed(state: &crate::State, session: SessionId) -> bool {
     })
 }
 
-/// Whether a tab on `session` is on screen.
 pub fn session_shown(state: &crate::State, session: SessionId) -> bool {
     tabs_on(state, session).iter().any(|tab| tab.is_shown())
 }

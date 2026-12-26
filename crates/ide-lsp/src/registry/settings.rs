@@ -14,13 +14,12 @@ use crate::state::ServerConfig;
 use crate::toolchain;
 
 impl Registry {
-    /// The configuration to start `launch` in `root` with.
     pub fn config(&self, launch: &Launch, root: &Path) -> ServerConfig {
         self.config_in(launch, root, self.env.clone())
     }
 
     /// The configuration to start `launch` in `root` with `env` in place of the login shell's environment, such as
-    /// one with what the project's direnv or mise files add (E376).
+    /// one with what the project's direnv or mise files add.
     pub fn config_in(&self, launch: &Launch, root: &Path, env: Vec<(String, String)>) -> ServerConfig {
         let env = if launch.language.may_need_node() {
             self.node.env(&env)
@@ -125,7 +124,7 @@ impl Registry {
     }
 }
 
-/// What the ESLint server asks for with an empty section (E132): it checks nothing without a complete object.
+/// What the ESLint server asks for with an empty section: it checks nothing without a complete object.
 pub fn eslint_settings(root: &Path, path: Option<&str>) -> serde_json::Value {
     let node_path = tool::which("node", path)
         .and_then(|node| node.parent().map(|bin| bin.join("../lib/node_modules")))

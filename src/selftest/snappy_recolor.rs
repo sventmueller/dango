@@ -13,7 +13,8 @@ use splat_markdown::code::CodeToken;
 
 use super::snappy::{budget, measure, record};
 use super::{check, finish, give_up, helpers};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
+use crate::selftest::helpers::editor_in;
 
 const SCENARIO: &str = "snappy-recolor";
 const PROJECT: &str = "snappy-recolor-project";
@@ -38,7 +39,7 @@ fn root() -> PathBuf {
 
 fn big() -> Option<Retained<EditorTextView>> {
     let controller = helpers::window_of(&root())?;
-    editor::editor_for(&controller, &root().join(FILE))
+    editor_in(&controller, &root().join(FILE))
 }
 
 /// Whether the word `const` in the lines on screen is all in the colour of `token`.
@@ -170,8 +171,7 @@ fn scroll_to_end(plain: Duration) {
                     .map(|v| format!("{:?}", ide_ui_editor::probe::visible_line_range(&v)))
                     .unwrap_or_default(),
             );
-            // The jump draws a whole new screen, which has the budget of a jump (E197), as `snappy-recolor-markdown`
-            // does.
+            // The jump draws a whole new screen, which has the budget of a jump, as `snappy-recolor-markdown` does.
             super::snappy::measured_within(
                 "colouring the lines scrolled to never holds up input",
                 "the scroll to the end",

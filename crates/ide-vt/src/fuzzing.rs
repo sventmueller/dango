@@ -28,7 +28,7 @@ const HISTORY: usize = 6000;
 /// then the terminal is resized and the rest written. Each case ends as the owner treats a terminal, in ways the last
 /// byte picks: snapshots of the view scrolled back, a selection and a search over the history before and after it is
 /// packed, and a resize that rewraps the packed history. Only a panic, a hang, a runaway allocation or a packed
-/// history that reads differently fails (F183).
+/// history that reads differently fails.
 pub fn terminal(bytes: &[u8]) {
     let [columns, lines, cut, times, rest @ ..] = bytes else {
         return;
@@ -117,13 +117,13 @@ fn snapshot(terminal: &crate::Terminal) {
 }
 
 /// Reads `bytes` as kitty graphics commands and the text between them, so that only a panic, a hang or a runaway
-/// allocation fails (E27): the first two bytes pick the cell's pixels, then pieces end at `0xff`; a piece starting
-/// with `0xfe` is written as it is, any other is a command whose payload after its first `;` is sent in base64. The
-/// loader reads any file and decodes any picture to one of a size the picture's first bytes pick. A piece starting
-/// with `0xfd` is an iTerm2 `OSC 1337` whose file after its first `:` is sent in base64, one with `0xfc` the
-/// parameters and data of a sixel image, one with `0xfb` a Glyph Protocol message after `25a1;`, and one with `0xfa`
-/// a registration in `glyf`, `colrv0` or `colrv1`, as its next byte picks, of the rest in base64, and one with
-/// `0xf9` a Ratty model in OBJ, STL or GLB, as its next byte picks, sent in base64 and placed.
+/// allocation fails: the first two bytes pick the cell's pixels, then pieces end at `0xff`; a piece starting with
+/// `0xfe` is written as it is, any other is a command whose payload after its first `;` is sent in base64. The loader
+/// reads any file and decodes any picture to one of a size the picture's first bytes pick. A piece starting with `0xfd`
+/// is an iTerm2 `OSC 1337` whose file after its first `:` is sent in base64, one with `0xfc` the parameters and data of
+/// a sixel image, one with `0xfb` a Glyph Protocol message after `25a1;`, and one with `0xfa` a registration in `glyf`,
+/// `colrv0` or `colrv1`, as its next byte picks, of the rest in base64, and one with `0xf9` a Ratty model in OBJ, STL
+/// or GLB, as its next byte picks, sent in base64 and placed.
 pub fn graphics(bytes: &[u8]) {
     let [width, height, rest @ ..] = bytes else {
         return;

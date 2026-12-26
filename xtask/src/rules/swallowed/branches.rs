@@ -18,7 +18,6 @@ const FAILING: [&str; 8] = [
 /// The macros that tell.
 const SAYING: [&str; 5] = ["eprintln", "println", "panic", "unreachable", "bail"];
 
-/// Whether `pat` takes the value of an `Ok`.
 pub(super) fn takes_ok(pat: &Pat) -> bool {
     match pat {
         Pat::TupleStruct(taken) => taken.path.segments.last().is_some_and(|last| last.ident == "Ok"),

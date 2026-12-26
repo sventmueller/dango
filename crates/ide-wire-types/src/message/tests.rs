@@ -11,7 +11,6 @@ fn content(json: &Value) -> Content {
     Content::of(json).unwrap()
 }
 
-/// The message as JSON.
 fn sent(message: &Message) -> Value {
     serde_json::from_slice(&message.to_body().unwrap()).unwrap()
 }
@@ -236,8 +235,7 @@ fn local_calls() -> Vec<(&'static str, Call, Reach)> {
     ]
 }
 
-/// Every variant once but [`Call::Unknown`], with its method and the rights it had when the mapping was made explicit
-/// (E321).
+/// Every variant once but [`Call::Unknown`], with its method and the rights it had when the mapping was made explicit.
 fn calls() -> Vec<(&'static str, Call, Reach)> {
     [
         first_calls(),

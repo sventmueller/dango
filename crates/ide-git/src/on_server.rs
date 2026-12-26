@@ -21,7 +21,7 @@ pub trait Server: Send + Sync {
     /// Runs `job` there and waits for its end; a job past its limit or cancelled ends with its process group, as
     /// `io::ErrorKind::TimedOut` or `io::ErrorKind::Interrupted`.
     fn run(&self, job: &Job<'_>) -> io::Result<Ran>;
-    /// A command may have changed the files there, so the copy follows (E210).
+    /// A command may have changed the files there, so the copy follows.
     fn changed(&self);
     /// The files there changed and the copy follows them before this returns, such as after a checkpoint was restored
     /// there and the editors read the copy next; without waiting where a server cannot.
@@ -45,13 +45,12 @@ pub struct Job<'a> {
     pub input: Option<&'a [u8]>,
     /// How long it may run; `None` for as long as it takes, which `cancel` can end.
     pub limit: Option<Duration>,
-    /// Ends it when cancelled.
     pub cancel: Option<&'a Cancel>,
-    /// Whether it may take minutes, such as a push, and so runs beside the short jobs (E208).
+    /// Whether it may take minutes, such as a push, and so runs beside the short jobs.
     pub long: bool,
     /// Whether git writes its trace2 events into a file there, which comes back as [`Ran::trace`].
     pub trace: bool,
-    /// Whether the job may use this Mac's ssh agent, which the user chose for this one job (E212).
+    /// Whether the job may use this Mac's ssh agent, which the user chose for this one job.
     pub forward_agent: bool,
 }
 
@@ -73,7 +72,7 @@ pub enum Where {
     Here,
     /// On the server of a remote workspace.
     There(Arc<dyn Server>),
-    /// Nowhere yet: a remote workspace whose user has not let it run anything there (E209).
+    /// Nowhere yet: a remote workspace whose user has not let it run anything there.
     Waits,
 }
 

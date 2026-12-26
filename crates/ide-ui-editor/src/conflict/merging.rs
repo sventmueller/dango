@@ -1,18 +1,15 @@
 //! The merge the bar offers, compared on the work lane while typing goes on: made only on the text and the file's
 //! version it was compared with, else compared again, and dropped once the user or a save settled the change otherwise.
 
-use std::rc::Rc;
-
-use dispatch2::MainThreadBound;
-use ide_core::lane::{Answer, WORK};
+use ide_core::lane::{Answer, Refused, WORK};
 use ide_document::{MergeError, Settled};
 use ide_ui_common::text_view::EditorSerial;
-use objc2::{DefinedClass, MainThreadOnly};
+use objc2::DefinedClass;
 use splat_i18n::t;
 
 use super::{State, go_to_conflict, set};
 use crate::util::{BUDGET, RETRY, main_after, main_soon};
-use crate::view::EditorTextView;
+use crate::view::{EditorTextView, Way, find_editor};
 
 /// Merges the file's changes into the editor's text against the version both started from: a clean merge as one undo
 /// step, overlapping changes between conflict markers for the user to settle.
@@ -22,7 +19,7 @@ pub(crate) fn merge(view: &EditorTextView) {
         _ => return,
     };
     let asker = Asker {
-        cx: MainThreadBound::new(Rc::downgrade(view.cx()), view.mtm()),
+        way: view.cx().way(),
         serial: view.ivars().serial,
         asked: next(view),
     };
@@ -33,7 +30,7 @@ pub(crate) fn merge(view: &EditorTextView) {
         Ok(Answer::Later(pending)) => pending.then(move |settled| {
             main_soon(move || asker.with(|view| arrived(view, settled)));
         }),
-        Err(_) => main_after(RETRY, move || asker.with(merge)),
+        Err(Refused::Full | Refused::Stopped) => main_after(RETRY, move || asker.with(merge)),
     }
 }
 
@@ -50,7 +47,7 @@ fn next(view: &EditorTextView) -> u64 {
 
 /// The editor that asked for a merge, and which of its merges it was.
 struct Asker {
-    cx: MainThreadBound<std::rc::Weak<crate::view::State>>,
+    way: Way,
     serial: EditorSerial,
     asked: u64,
 }
@@ -58,10 +55,7 @@ struct Asker {
 impl Asker {
     /// Runs `f` with the editor if it is still open and this merge is its latest.
     fn with(self, f: impl FnOnce(&EditorTextView)) {
-        let Some(cx) = ide_core::main_thread::marker().and_then(|mtm| self.cx.get(mtm).upgrade()) else {
-            return;
-        };
-        if let Some(view) = crate::view::find_editor_in(&cx, self.serial)
+        if let Some(view) = self.way.with(|cx| find_editor(cx, self.serial)).flatten()
             && view.ivars().file.merge_asked.get() == self.asked
         {
             f(&view);

@@ -8,12 +8,13 @@ use std::time::SystemTime;
 use dispatch2::MainThreadBound;
 use ide_factory::{OrderId, Station};
 use ide_ui_agent::{Agent, Resume};
+use ide_ui_common::build;
 use ide_ui_common::style::space;
 use ide_ui_common::{paint, scale};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::Sel;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
-use objc2_app_kit::{NSLineBreakMode, NSStackView, NSUserInterfaceLayoutOrientation, NSView};
+use objc2_app_kit::{NSLineBreakMode, NSStackView, NSView};
 use splat_i18n::t;
 
 use super::super::WindowController;
@@ -43,10 +44,7 @@ fn state(controller: &WindowController) -> &State {
 
 /// The section, filled with what is known now; the sessions follow once read.
 pub(super) fn section(controller: &WindowController) -> Retained<NSStackView> {
-    let section = NSStackView::new(controller.mtm());
-    section.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    section.setAlignment(objc2_app_kit::NSLayoutAttribute::Leading);
-    section.setSpacing(space::S);
+    let section = build::column(controller.mtm(), space::S, &[]);
     mark(&section, "welcome.resume");
     collect(controller);
     show(controller, &section);
@@ -241,11 +239,8 @@ fn row(
     mark(&button, &format!("welcome.continue.{kind}.{index}"));
     let detail = secondary(mtm, detail);
     detail.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    let row = build::row(mtm, space::M, &[&button]);
     row.setAlignment(objc2_app_kit::NSLayoutAttribute::FirstBaseline);
-    row.setSpacing(space::M);
-    row.addArrangedSubview(&button);
     if !detail.stringValue().is_empty() {
         row.addArrangedSubview(&detail);
     }
@@ -263,7 +258,7 @@ pub(in crate::window) fn resume_session(controller: &WindowController, index: is
     };
     controller.folder().when_ready(move |controller| {
         controller.tabs().at_end(|| {
-            if let Some(tab) = ide_ui_agent::open_agent(controller, agent, Some(resume)) {
+            if let Some(tab) = ide_ui_agent::open_agent(controller.context().agent(), controller, agent, Some(resume)) {
                 tab.focus_composer();
             }
         });
@@ -285,7 +280,7 @@ pub(in crate::window) fn open_order(controller: &WindowController, index: isize)
     }
 }
 
-/// Opens a new order's draft; a folder the user does not trust has no Leitstand, so the trust is asked first (E22).
+/// Opens a new order's draft; a folder the user does not trust has no Leitstand, so the trust is asked first.
 pub(in crate::window) fn new_order(controller: &WindowController) {
     controller.folder().when_ready(|controller| {
         if !controller.folder().is_trusted() {

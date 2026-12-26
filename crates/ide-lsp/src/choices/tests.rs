@@ -1,13 +1,9 @@
-use std::fs;
-
 use super::*;
 
 fn project(files: &[(&str, &str)]) -> ide_core::testing::Scratch {
     let root = ide_core::testing::scratch("companions");
     for (path, text) in files {
-        let file = root.join(path);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, text).unwrap();
+        ide_core::testing::write(root.join(path), text);
     }
     root
 }

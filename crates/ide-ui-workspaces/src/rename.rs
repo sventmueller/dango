@@ -130,7 +130,6 @@ impl Sidebar {
         true
     }
 
-    /// The table row whose name the user edits.
     pub(crate) fn editing_row(&self) -> Option<usize> {
         let id = self.ivars().editing.borrow().as_ref()?.id;
         self.row_of(id)

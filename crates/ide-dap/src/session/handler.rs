@@ -210,7 +210,7 @@ fn start_child(inner: &Arc<Inner>, arguments: &Value, responder: Responder) {
     let config = LaunchConfig {
         name,
         kind: inner.kind,
-        // A child's program is the parent's: it belongs to the session the user started (Review C7).
+        // A child's program is the parent's: it belongs to the session the user started.
         request: inner.config.request.max_ownership(request),
         arguments: configuration,
         process_pick: false,

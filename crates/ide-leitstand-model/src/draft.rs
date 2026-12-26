@@ -21,7 +21,7 @@ use super::words;
 
 named_field!(of_path, path);
 
-/// A file a draft keeps a copy of (E219).
+/// A file a draft keeps a copy of.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KeptFile {
@@ -42,7 +42,7 @@ pub struct DraftContext {
     rules: Rules,
     dirty: bool,
     agents: BTreeMap<Agent, AgentStatus>,
-    /// The project still needs its setup before an order can start (E227).
+    /// The project still needs its setup before an order can start.
     setup: bool,
 }
 
@@ -59,13 +59,11 @@ impl DraftContext {
         }
     }
 
-    /// The same context for a project that still needs its setup.
     pub fn with_setup(mut self, needed: bool) -> DraftContext {
         self.setup = needed;
         self
     }
 
-    /// Whether the project still needs its setup.
     pub fn needs_setup(&self) -> bool {
         self.setup
     }
@@ -75,7 +73,7 @@ impl DraftContext {
         self.stage >= Stage::Two
     }
 
-    /// Whether the project allows a specification without approval (E190).
+    /// Whether the project allows a specification without approval.
     pub fn skip_allowed(&self) -> bool {
         self.rules.skip_spec_approval()
     }
@@ -108,8 +106,8 @@ impl DraftContext {
         })
     }
 
-    /// The agents that will run an order of `flow`, as "Planer Claude → Builder Claude · sonnet → Prüfer Codex" (E220);
-    /// `None` while no builder is ready.
+    /// The agents that will run an order of `flow`, as "Planer Claude → Builder Claude · sonnet → Prüfer Codex"; `None`
+    /// while no builder is ready.
     pub fn chain(&self, flow: Flow) -> Option<String> {
         let (planner, builder, reviewer) = self.course(flow)?;
         let mut links = Vec::new();
@@ -132,7 +130,7 @@ impl DraftContext {
         Some((planner, builder, reviewer))
     }
 
-    /// The agents of the course of `flow` that cannot read a PDF (A31), by name.
+    /// The agents of the course of `flow` that cannot read a PDF, by name.
     fn pdf_blind(&self, flow: Flow) -> Vec<String> {
         let Some((planner, builder, reviewer)) = self.course(flow) else {
             return Vec::new();
@@ -206,7 +204,7 @@ pub fn risk_title(choice: RiskChoice) -> &'static str {
     }
 }
 
-/// What an issue brings into a draft (E176): its title, its text as the description, its open task list as criteria.
+/// What an issue brings into a draft: its title, its text as the description, its open task list as criteria.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Prefill {
     title: String,
@@ -223,7 +221,6 @@ impl Prefill {
     }
 }
 
-/// A file a draft brings along.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum DraftFile {
@@ -261,12 +258,12 @@ impl DraftFile {
             .unwrap_or_default()
     }
 
-    /// Whether it is a PDF, which not every agent reads (A31).
+    /// Whether it is a PDF, which not every agent reads.
     pub fn is_pdf(&self) -> bool {
         self.extension() == "pdf"
     }
 
-    /// Whether it is a picture or a PDF, which the check for secrets cannot read (R98).
+    /// Whether it is a picture or a PDF, which the check for secrets cannot read.
     pub fn unscannable(&self) -> bool {
         self.is_pdf()
             || ["png", "jpg", "jpeg", "gif", "webp", "heic", "tiff", "bmp"].contains(&self.extension().as_str())
@@ -282,7 +279,6 @@ impl DraftFile {
         }
     }
 
-    /// Where the file lies on this Mac.
     pub fn on_disk(&self, root: &Path) -> PathBuf {
         match self {
             DraftFile::Project { path } => root.join(path),
@@ -313,7 +309,6 @@ pub struct Draft {
 }
 
 impl Draft {
-    /// A new empty draft `id`, made at `created`.
     pub fn new(id: &str, created: u64) -> Draft {
         Draft {
             id: id.to_string(),
@@ -361,7 +356,6 @@ impl Draft {
         &self.description
     }
 
-    /// The criteria, one each.
     pub fn criteria(&self) -> &[String] {
         &self.criteria
     }
@@ -395,7 +389,6 @@ impl Draft {
         self.skip
     }
 
-    /// Takes the title and description as they read now.
     pub fn set_texts(&mut self, title: &str, description: &str) {
         title.clone_into(&mut self.title);
         description.clone_into(&mut self.description);
@@ -423,8 +416,8 @@ impl Draft {
         self.flow = Some(flow);
     }
 
-    /// The course it takes under `cx`: the user's choice, else with planning where it can run (E220); never with
-    /// planning where it cannot.
+    /// The course it takes under `cx`: the user's choice, else with planning where it can run; never with planning
+    /// where it cannot.
     pub fn flow(&self, cx: &DraftContext) -> Flow {
         match self.flow {
             Some(Flow::Direct) => Flow::Direct,
@@ -475,7 +468,6 @@ impl Draft {
         !self.budget.trim().is_empty() && self.budget_value().is_none()
     }
 
-    /// The check of the order under `cx`.
     pub fn check(&self, cx: &DraftContext) -> SheetCheck {
         check_new_order(&self.order(cx, Vec::new()), &cx.rules, cx.stage, cx.dirty, &cx.agents)
     }
@@ -506,7 +498,7 @@ impl Draft {
         self.check(cx).ok() && !self.budget_unreadable() && !cx.setup && self.pdf_problem(cx).is_none()
     }
 
-    /// What keeps its PDFs from going along: an agent of its course that cannot read them (A31).
+    /// What keeps its PDFs from going along: an agent of its course that cannot read them.
     fn pdf_problem(&self, cx: &DraftContext) -> Option<String> {
         let pdfs: Vec<String> = self.files.iter().filter(|f| f.is_pdf()).map(DraftFile::name).collect();
         if pdfs.is_empty() {

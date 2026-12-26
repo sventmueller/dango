@@ -4,7 +4,8 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject, Sel};
 use objc2::{ClassType, DefinedClass, DowncastTarget, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSControlTextEditingDelegate, NSOutlineView, NSOutlineViewDataSource, NSOutlineViewDelegate, NSTableColumn, NSView,
+    NSControlTextEditingDelegate, NSOutlineView, NSOutlineViewDataSource, NSOutlineViewDelegate, NSTableColumn,
+    NSTableRowView, NSView,
 };
 use objc2_foundation::{NSNotification, NSObjectProtocol, NSString};
 
@@ -12,6 +13,7 @@ use crate::util::guarded;
 
 type PerItem<T, R> = Box<dyn Fn(&T, &NSOutlineView, &AnyObject) -> R>;
 type Count<T> = Box<dyn Fn(&T, &NSOutlineView, Option<&AnyObject>) -> usize>;
+type Selection<T> = Box<dyn Fn(&T)>;
 type Expansion<T> = Box<dyn Fn(&T, &NSNotification, bool)>;
 type Child<T> = Box<dyn Fn(&T, &NSOutlineView, Option<&AnyObject>, usize) -> Option<Retained<AnyObject>>>;
 
@@ -24,6 +26,8 @@ pub struct OutlineRows<T> {
     cell: PerItem<T, Option<Retained<NSView>>>,
     height: Option<PerItem<T, f64>>,
     selectable: Option<PerItem<T, bool>>,
+    row_view: Option<PerItem<T, Option<Retained<NSTableRowView>>>>,
+    selection: Option<Selection<T>>,
     expansion: Option<Expansion<T>>,
 }
 
@@ -43,6 +47,8 @@ impl<T: 'static> OutlineRows<T> {
             cell: Box::new(cell),
             height: None,
             selectable: None,
+            row_view: None,
+            selection: None,
             expansion: None,
         }
     }
@@ -61,6 +67,23 @@ impl<T: 'static> OutlineRows<T> {
         self
     }
 
+    /// Shows each item in the row view `row_view` makes, or AppKit's own where it makes none, in place of the panels'.
+    #[must_use]
+    pub fn row_views(
+        mut self,
+        row_view: impl Fn(&T, &NSOutlineView, &AnyObject) -> Option<Retained<NSTableRowView>> + 'static,
+    ) -> Self {
+        self.row_view = Some(Box::new(row_view));
+        self
+    }
+
+    /// Runs `changed` when the outline's selection changed.
+    #[must_use]
+    pub fn on_selection(mut self, changed: impl Fn(&T) + 'static) -> Self {
+        self.selection = Some(Box::new(changed));
+        self
+    }
+
     /// Runs `changed` with AppKit's notification after an item opened, `true`, or closed, `false`.
     #[must_use]
     pub fn on_expansion(mut self, changed: impl Fn(&T, &NSNotification, bool) + 'static) -> Self {
@@ -74,6 +97,7 @@ impl<T: 'static> OutlineRows<T> {
         [
             (sel!(outlineView:heightOfRowByItem:), self.height.is_some()),
             (sel!(outlineView:shouldSelectItem:), self.selectable.is_some()),
+            (sel!(outlineViewSelectionDidChange:), self.selection.is_some()),
             (sel!(outlineViewItemDidExpand:), expansion),
             (sel!(outlineViewItemDidCollapse:), expansion),
         ]
@@ -91,6 +115,8 @@ pub trait Rows {
     fn cell(&self, view: &NSOutlineView, item: &AnyObject) -> Option<Retained<NSView>>;
     fn height(&self, view: &NSOutlineView, item: &AnyObject) -> f64;
     fn selectable(&self, view: &NSOutlineView, item: &AnyObject) -> bool;
+    fn row_view(&self, view: &NSOutlineView, item: &AnyObject) -> Option<Retained<NSTableRowView>>;
+    fn selection_changed(&self);
     fn expansion(&self, notification: &NSNotification, open: bool);
     fn owner(&self) -> Option<Retained<AnyObject>>;
 }
@@ -137,6 +163,19 @@ impl<T: ClassType + 'static> Rows for Bound<T> {
             .is_none_or(|(owner, selectable)| selectable(&owner, view, item))
     }
 
+    fn row_view(&self, view: &NSOutlineView, item: &AnyObject) -> Option<Retained<NSTableRowView>> {
+        match &self.rows.row_view {
+            Some(row_view) => row_view(&*self.owner.load()?, view, item),
+            None => Some(crate::panel_row::PanelRow::kept(view)),
+        }
+    }
+
+    fn selection_changed(&self) {
+        if let (Some(owner), Some(changed)) = (self.owner.load(), &self.rows.selection) {
+            changed(&owner);
+        }
+    }
+
     fn expansion(&self, notification: &NSNotification, open: bool) {
         if let (Some(owner), Some(changed)) = (self.owner.load(), &self.rows.expansion) {
             changed(&owner, notification, open);
@@ -181,8 +220,8 @@ define_class!(
 
     unsafe impl NSOutlineViewDelegate for OutlineSource {
         #[unsafe(method_id(outlineView:rowViewForItem:))]
-        fn row_view_for(&self, view: &NSOutlineView, _item: &AnyObject) -> Option<Retained<objc2_app_kit::NSTableRowView>> {
-            guarded(None, || Some(crate::panel_row::PanelRow::kept(view)))
+        fn row_view_for(&self, view: &NSOutlineView, item: &AnyObject) -> Option<Retained<NSTableRowView>> {
+            guarded(None, || self.rows().row_view(view, item))
         }
 
         #[unsafe(method_id(outlineView:viewForTableColumn:item:))]
@@ -203,6 +242,11 @@ define_class!(
         #[unsafe(method(outlineView:shouldSelectItem:))]
         fn should_select(&self, view: &NSOutlineView, item: &AnyObject) -> bool {
             guarded(true, || self.rows().selectable(view, item))
+        }
+
+        #[unsafe(method(outlineViewSelectionDidChange:))]
+        fn selection_changed(&self, _notification: &NSNotification) {
+            guarded((), || self.rows().selection_changed());
         }
 
         #[unsafe(method(outlineViewItemDidCollapse:))]

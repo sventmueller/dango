@@ -58,13 +58,35 @@ fn repository(name: &str) -> (ide_core::testing::Scratch, PathBuf, Repos) {
     (scratch, root, repos)
 }
 
+fn main_branch() -> BranchName {
+    BranchName::new("main")
+}
+
+/// The commit `repo` is at.
+fn at(repo: &Repository) -> CommitHash {
+    hash(&repo.head().unwrap().unwrap())
+}
+
+/// The worktree of `order` on its own branch from the tip of `main`.
+fn worktree(repos: &Repos, root: &Path, order: &OrderId) -> ThreadTree {
+    make_worktree(repos, root, order, &order.branch(), &at(repos), &main_branch()).unwrap()
+}
+
+/// An action that makes no difference to what is verified.
+fn any_action(order: &OrderId) -> Action {
+    Action::Commit {
+        branch: order.branch(),
+        parent: CommitHash::new("0"),
+    }
+}
+
 #[test]
 fn an_order_commits_without_hooks_and_a_restart_finds_its_commit_and_worktree() {
     let (_scratch, root, repos) = repository("commit");
     let order = OrderId("o-1".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-1", &tip(&repos), "main").unwrap();
+    let tree = worktree(&repos, &root, &order);
     assert_eq!(tree.branch, "order/o-1");
-    let again = make_worktree(&repos, &root, &order, "order/o-1", &tip(&repos), "main").unwrap();
+    let again = worktree(&repos, &root, &order);
     assert_eq!(
         again.path, tree.path,
         "a second preparation finds the first one's worktree"
@@ -74,9 +96,9 @@ fn an_order_commits_without_hooks_and_a_restart_finds_its_commit_and_worktree() 
     std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
     std::fs::write(tree.path.join("b.txt"), "from the builder\n").unwrap();
     let copy = open_in(&repos, &tree.path).unwrap();
-    let parent = copy.head().unwrap().unwrap().to_string();
+    let parent = at(&copy);
     let op = OperationId("op-1".into());
-    let OpResult::Committed { commit: made, .. } = commit(&copy, "order/o-1", &op, "Turn 1", &parent) else {
+    let OpResult::Committed { commit: made, .. } = commit(&copy, &order.branch(), &op, "Turn 1", &parent) else {
         panic!("a commit");
     };
     assert!(
@@ -84,11 +106,11 @@ fn an_order_commits_without_hooks_and_a_restart_finds_its_commit_and_worktree() 
         "the repository's hook does not run (C53)"
     );
     assert_eq!(
-        commit(&copy, "order/o-1", &op, "Turn 2", &parent),
+        commit(&copy, &order.branch(), &op, "Turn 2", &parent),
         stopped(Stopped::OtherCommit)
     );
     let action = Action::Commit {
-        branch: "order/o-1".into(),
+        branch: order.branch(),
         parent: parent.clone(),
     };
     let found = verify(&repos, &root, &order, &action, &action.target(&op)).unwrap();
@@ -99,17 +121,15 @@ fn an_order_commits_without_hooks_and_a_restart_finds_its_commit_and_worktree() 
         None
     );
     mark_prepared(&repos, &tree.path, &prepared()).unwrap();
-    let ready = TargetState::WorktreeReady {
-        branch: "order/o-1".into(),
-    };
+    let ready = TargetState::WorktreeReady { branch: order.branch() };
     assert!(matches!(
         verify(&repos, &root, &order, &action, &ready).unwrap(),
         Some(OpResult::Prepared { setup: Some(_), .. })
     ));
     let mut old = std::fs::File::open(prepared_mark(&repos, &tree.path).unwrap()).unwrap();
     let again = OpResult::Prepared {
-        path: String::new(),
-        tree: String::new(),
+        path: WorktreePath::new("/w"),
+        tree: TreeHash::new("t"),
         setup: None,
         copied: Vec::new(),
     };
@@ -122,9 +142,9 @@ fn an_order_commits_without_hooks_and_a_restart_finds_its_commit_and_worktree() 
     let names = diff_names(&repos, &parent, &made).unwrap();
     assert_eq!(names.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(), ["b.txt"]);
 
-    let path = tree.path.to_string_lossy().into_owned();
+    let path = worktree_path(&tree.path);
     assert_eq!(
-        remove_worktree(&repos, &root, &order, &path, "order/o-1", false),
+        remove_worktree(&repos, &root, &order, &path, &order.branch(), false),
         OpResult::Removed
     );
     let gone = TargetState::WorktreeGone { path };
@@ -135,29 +155,24 @@ fn an_order_commits_without_hooks_and_a_restart_finds_its_commit_and_worktree() 
     assert_eq!(repos.resolve("refs/heads/order/o-1").unwrap(), None);
 }
 
-/// The commit the user's working copy stands at.
-fn tip(repos: &Repos) -> String {
-    repos.head().unwrap().unwrap().to_string()
-}
-
 #[test]
 fn a_worktree_starts_at_the_commit_its_order_froze_though_the_target_moved_on() {
     let (_scratch, root, repos) = repository("frozen-base");
-    let base = tip(&repos);
+    let base = at(&repos);
     std::fs::write(root.join("later.txt"), "taken over meanwhile\n").unwrap();
     raw(&root, &["add", "."]);
     raw(&root, &["commit", "--quiet", "-m", "another order"]);
     let order = OrderId("o-12".into());
-    let make = || make_worktree(&repos, &root, &order, "order/o-12", &base, "main");
+    let make = || make_worktree(&repos, &root, &order, &order.branch(), &base, &main_branch());
     let tree = make().unwrap();
     let copy = open_in(&repos, &tree.path).unwrap();
-    assert_eq!(copy.head().unwrap().unwrap().to_string(), base);
+    assert_eq!(at(&copy), base);
     assert!(!tree.path.join("later.txt").exists());
     assert_eq!(make().unwrap().path, tree.path, "a second preparation finds it there");
 
     std::fs::write(tree.path.join("b.txt"), "from the builder\n").unwrap();
     let op = OperationId("op-1".into());
-    let made = commit(&copy, "order/o-12", &op, "Turn 1", &base);
+    let made = commit(&copy, &order.branch(), &op, "Turn 1", &base);
     assert!(matches!(made, OpResult::Committed { .. }), "{made:?}");
     assert_eq!(
         make().map(|t| t.path),
@@ -168,11 +183,11 @@ fn a_worktree_starts_at_the_commit_its_order_froze_though_the_target_moved_on() 
 
     let OpResult::Merged {
         base: merged, moved, ..
-    } = merge_target(&repos, &tree)
+    } = merge_target(&repos, &tree, &main_branch())
     else {
         panic!("the moved target merges in");
     };
-    assert_eq!((merged, moved), (tip(&repos), true));
+    assert_eq!((merged, moved), (at(&repos), true));
     assert!(tree.path.join("later.txt").is_file() && tree.path.join("b.txt").is_file());
 }
 
@@ -180,8 +195,9 @@ fn a_worktree_starts_at_the_commit_its_order_froze_though_the_target_moved_on() 
 fn the_worktree_of_a_stopped_preparation_is_removed_without_its_path() {
     let (_scratch, root, repos) = repository("no-path");
     let order = OrderId("o-13".into());
-    let remove = || remove_worktree(&repos, &root, &order, "", "order/o-13", false);
-    let tree = make_worktree(&repos, &root, &order, "order/o-13", &tip(&repos), "main").unwrap();
+    let unknown = WorktreePath::new("");
+    let remove = || remove_worktree(&repos, &root, &order, &unknown, &order.branch(), false);
+    let tree = worktree(&repos, &root, &order);
     assert_eq!(remove(), OpResult::Removed);
     assert!(!tree.path.exists());
     assert_eq!(repos.resolve("refs/heads/order/o-13").unwrap(), None);
@@ -204,8 +220,8 @@ fn the_worktree_of_a_stopped_preparation_is_removed_without_its_path() {
 
     assert_eq!(remove(), OpResult::Removed, "nothing is left to remove");
     let action = Action::RemoveWorktree {
-        path: String::new(),
-        branch: "order/o-13".into(),
+        path: unknown.clone(),
+        branch: order.branch(),
     };
     assert_eq!(
         verify(
@@ -235,9 +251,9 @@ fn numbered(changed: &[(usize, &str)]) -> String {
 }
 
 /// The names of the hunks of the diff since `base`, as the order tab lists them.
-fn hunk_ids(repos: &Repository, base: &str) -> Vec<ide_factory::HunkId> {
+fn hunk_ids(repos: &Repository, base: &CommitHash) -> Vec<ide_factory::HunkId> {
     repos
-        .diff_since(base, &[] as &[PathBuf])
+        .diff_since(base.as_str(), &[] as &[PathBuf])
         .unwrap()
         .iter()
         .flat_map(|diff| {
@@ -256,7 +272,7 @@ fn a_rejected_hunk_is_reversed_only_while_the_diff_still_holds_it() {
     std::fs::write(root.join("lines.txt"), numbered(&[])).unwrap();
     raw(&root, &["add", "."]);
     raw(&root, &["commit", "--quiet", "-m", "lines"]);
-    let base = repos.head().unwrap().unwrap().to_string();
+    let base = at(&repos);
     std::fs::write(root.join("lines.txt"), numbered(&[(2, "two"), (25, "twenty-five")])).unwrap();
     let shown = hunk_ids(&repos, &base);
     assert_eq!(shown.len(), 2, "{shown:?}");
@@ -290,8 +306,8 @@ fn a_rejected_hunk_is_reversed_only_while_the_diff_still_holds_it() {
 /// What a finished preparation reports, with a setup command that ran.
 fn prepared() -> OpResult {
     OpResult::Prepared {
-        path: String::new(),
-        tree: String::new(),
+        path: WorktreePath::new("/w"),
+        tree: TreeHash::new("t"),
         setup: Some(ide_factory::gates::CommandOutcome {
             exit: Some(0),
             ..ide_factory::gates::CommandOutcome::default()
@@ -304,23 +320,36 @@ fn prepared() -> OpResult {
 fn a_worktree_cut_off_before_its_setup_is_removed_so_it_is_prepared_again() {
     let (_scratch, root, repos) = repository("unprepared");
     let order = OrderId("o-3".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-3", &tip(&repos), "main").unwrap();
-    let action = Action::Commit {
-        branch: "order/o-3".into(),
-        parent: String::new(),
-    };
-    let ready = TargetState::WorktreeReady {
-        branch: "order/o-3".into(),
-    };
+    let tree = worktree(&repos, &root, &order);
+    let action = any_action(&order);
+    let ready = TargetState::WorktreeReady { branch: order.branch() };
     assert_eq!(verify(&repos, &root, &order, &action, &ready).unwrap(), None);
     assert!(!tree.path.exists(), "the worktree without its setup is gone");
     assert_eq!(repos.resolve("refs/heads/order/o-3").unwrap(), None);
-    let again = make_worktree(&repos, &root, &order, "order/o-3", &tip(&repos), "main").unwrap();
+    let again = worktree(&repos, &root, &order);
     mark_prepared(&repos, &again.path, &prepared()).unwrap();
     assert!(matches!(
         verify(&repos, &root, &order, &action, &ready).unwrap(),
         Some(OpResult::Prepared { setup: Some(_), .. })
     ));
+}
+
+#[test]
+fn a_mark_nobody_can_read_keeps_the_worktree_and_one_cut_off_lets_it_go() {
+    let (_scratch, root, repos) = repository("unread-mark");
+    let order = OrderId("o-13".into());
+    let tree = worktree(&repos, &root, &order);
+    let mark = prepared_mark(&repos, &tree.path).unwrap();
+    let ready = TargetState::WorktreeReady { branch: order.branch() };
+    let check = || verify(&repos, &root, &order, &any_action(&order), &ready);
+    for unread in ["{\"result\":\"of a newer build\"}", "{\"result\":\"removed\"}"] {
+        std::fs::write(&mark, unread).unwrap();
+        assert!(check().is_err(), "{unread}");
+        assert!(tree.path.is_dir(), "{unread}");
+    }
+    std::fs::write(&mark, "{\"result\":").unwrap();
+    assert_eq!(check().unwrap(), None);
+    assert!(!tree.path.exists());
 }
 
 #[test]
@@ -334,25 +363,20 @@ fn a_worktree_whose_git_file_was_redirected_is_removed_on_restart_and_on_request
     };
 
     let order = OrderId("o-5".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-5", &tip(&repos), "main").unwrap();
+    let tree = worktree(&repos, &root, &order);
     redirect(&tree);
-    let action = Action::Commit {
-        branch: "order/o-5".into(),
-        parent: String::new(),
-    };
-    let ready = TargetState::WorktreeReady {
-        branch: "order/o-5".into(),
-    };
+    let action = any_action(&order);
+    let ready = TargetState::WorktreeReady { branch: order.branch() };
     assert_eq!(verify(&repos, &root, &order, &action, &ready).unwrap(), None);
     assert!(!tree.path.exists(), "the unprepared worktree is gone");
     assert_eq!(repos.resolve("refs/heads/order/o-5").unwrap(), None);
 
     let order = OrderId("o-6".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-6", &tip(&repos), "main").unwrap();
+    let tree = worktree(&repos, &root, &order);
     redirect(&tree);
-    let path = tree.path.to_string_lossy().into_owned();
+    let path = worktree_path(&tree.path);
     assert_eq!(
-        remove_worktree(&repos, &root, &order, &path, "order/o-6", false),
+        remove_worktree(&repos, &root, &order, &path, &order.branch(), false),
         OpResult::Removed
     );
     assert!(!tree.path.exists());
@@ -373,15 +397,15 @@ fn reversed_hunks_are_found_and_a_reversal_cut_off_part_way_is_undone() {
     std::fs::write(root.join("b.txt"), "b\n").unwrap();
     raw(&root, &["add", "."]);
     raw(&root, &["commit", "--quiet", "-m", "second"]);
-    let base = repos.head().unwrap().unwrap().to_string();
+    let base = at(&repos);
     let order = OrderId("o-4".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-4", &tip(&repos), "main").unwrap();
+    let tree = worktree(&repos, &root, &order);
     std::fs::write(tree.path.join("a.txt"), "a\nfrom the builder\n").unwrap();
     std::fs::write(tree.path.join("b.txt"), "b\nfrom the builder\n").unwrap();
     let copy = open_in(&repos, &tree.path).unwrap();
-    let parent = copy.head().unwrap().unwrap().to_string();
+    let parent = at(&copy);
     let op = OperationId("op-4".into());
-    let OpResult::Committed { commit: head, .. } = commit(&copy, "order/o-4", &op, "Turn 1", &parent) else {
+    let OpResult::Committed { commit: head, .. } = commit(&copy, &order.branch(), &op, "Turn 1", &parent) else {
         panic!("a commit");
     };
     let hunks = hunk_ids(&copy, &base);
@@ -392,6 +416,11 @@ fn reversed_hunks_are_found_and_a_reversal_cut_off_part_way_is_undone() {
     };
     let target = action.target(&op);
     assert_eq!(verify(&repos, &root, &order, &action, &target).unwrap(), None);
+    let nameless = TargetState::HunksReversed {
+        head: head.clone(),
+        hunks: vec![hunks[0].clone(), ide_factory::HunkId("of-no-file".into())],
+    };
+    assert!(verify(&repos, &root, &order, &action, &nameless).is_err());
     std::fs::write(tree.path.join("a.txt"), "a\n").unwrap();
     assert_eq!(
         verify(&repos, &root, &order, &action, &target).unwrap(),
@@ -413,7 +442,7 @@ fn reversed_hunks_are_found_and_a_reversal_cut_off_part_way_is_undone() {
 #[test]
 fn rejecting_every_hunk_of_a_new_file_removes_it() {
     let (_scratch, root, repos) = repository("new-file");
-    let base = repos.head().unwrap().unwrap().to_string();
+    let base = at(&repos);
     std::fs::write(root.join("kept.txt"), "kept\n").unwrap();
     std::fs::write(root.join("dropped.txt"), "dropped\n").unwrap();
     raw(&root, &["add", "."]);
@@ -437,7 +466,7 @@ fn the_ref_watch_tells_what_dango_made_from_what_others_did() {
     raw(&root, &["branch", "stray"]);
     raw(&root, &["branch", "order/o-1"]);
     let after = refs(&repos).unwrap();
-    let changes = ref_changes(&before, &after, "order/o-1");
+    let changes = ref_changes(&before, &after, &OrderId("o-1".into()).branch());
     let by_dango = |name: &str| changes.iter().find(|c| c.name == name).map(|c| c.by_dango);
     assert_eq!(by_dango("refs/heads/order/o-2"), Some(true));
     assert_eq!(by_dango("refs/ide-checkpoints/o-1-builder/1"), Some(true));
@@ -453,13 +482,8 @@ fn the_ref_watch_tells_what_dango_made_from_what_others_did() {
 fn the_secrets_scan_reads_undiffed_and_utf16_files_through_the_worktrees_own_git_folder() {
     let (_scratch, root, repos) = repository("scan-text");
     let order = OrderId("o-9".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-9", &tip(&repos), "main").unwrap();
-    let base = open_in(&repos, &tree.path)
-        .unwrap()
-        .head()
-        .unwrap()
-        .unwrap()
-        .to_string();
+    let tree = worktree(&repos, &root, &order);
+    let base = at(&open_in(&repos, &tree.path).unwrap());
     std::fs::write(tree.path.join(".gitattributes"), "*.txt -diff\n").unwrap();
     std::fs::write(tree.path.join("plain.txt"), "key = one\n").unwrap();
     let wide: Vec<u8> = [0xff, 0xfe]
@@ -474,7 +498,7 @@ fn the_secrets_scan_reads_undiffed_and_utf16_files_through_the_worktrees_own_git
         "{:?} is found through the shared git folder, whatever the worktree's .git says",
         copy.git_dir()
     );
-    let (text, places) = added_text(&copy, &base).unwrap();
+    let (text, places) = added_text(&copy, base.as_str()).unwrap();
     assert!(text.contains("key = one"), "{text:?}");
     assert!(text.contains("key = two"), "{text:?}");
     assert!(places.iter().any(|place| place == "wide.bin:1"), "{places:?}");
@@ -502,7 +526,7 @@ fn printed<'a>(output: &'a str, name: &str) -> Option<&'a str> {
 fn git_inside_a_gate_reads_a_private_copy_of_the_repository_and_none_of_its_configuration() {
     let (scratch, root, repos) = repository("gate-git");
     let order = OrderId("o-10".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-10", &tip(&repos), "main").unwrap();
+    let tree = worktree(&repos, &root, &order);
     std::fs::write(tree.path.join(".gitattributes"), "*.txt filter=leak\n").unwrap();
     raw(&tree.path, &["add", ".gitattributes"]);
     raw(&tree.path, &["commit", "--quiet", "-m", "second"]);
@@ -596,7 +620,7 @@ fn git_inside_a_gate_reads_a_repository_without_credentials_itself_and_a_tests_o
     let (scratch, root, repos) = repository("gate-git-shared");
     raw(&root, &["config", "remote.origin.url", "https://example.org/shop.git"]);
     let order = OrderId("o-11".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-11", &tip(&repos), "main").unwrap();
+    let tree = worktree(&repos, &root, &order);
     std::fs::write(tree.path.join("a.txt"), "changed\n").unwrap();
     let copy = open_in(&repos, &tree.path).unwrap();
     let head = copy.head().unwrap().unwrap().to_string();

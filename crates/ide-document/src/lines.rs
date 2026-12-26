@@ -15,16 +15,12 @@ mod join;
 #[cfg(test)]
 mod tests;
 
-/// A command on whole lines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LineCommand {
-    /// The lines change places with the line above.
     MoveUp,
-    /// The lines change places with the line below.
     MoveDown,
     /// A copy of the lines goes above them.
     Duplicate,
-    /// The lines go.
     Delete,
     /// The lines become one, or a single one takes the next line in.
     Join,
@@ -423,7 +419,6 @@ impl<'a> Area<'a> {
         start..end.max(start)
     }
 
-    /// The byte line `line` starts at.
     fn start(&self, line: usize) -> usize {
         self.text
             .line_content(line)
@@ -463,7 +458,6 @@ impl<'a> Area<'a> {
         self.text.rope().byte_slice(bytes).to_string()
     }
 
-    /// The line UTF-16 offset `at` is on.
     fn line_at(&self, at: usize) -> usize {
         let rope = self.text.rope();
         rope.char_to_line(rope.utf16_cu_to_char(at.min(rope.len_utf16_cu())))
@@ -480,7 +474,6 @@ impl<'a> Area<'a> {
         rope.char_to_utf16_cu(rope.byte_to_char(byte))
     }
 
-    /// `edits` of bytes in UTF-16 units.
     fn in_utf16(&self, edits: Vec<(Range<usize>, String)>) -> Vec<(Range<usize>, String)> {
         edits
             .into_iter()

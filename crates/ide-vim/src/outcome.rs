@@ -13,9 +13,7 @@ pub enum Mode {
     Replace,
     /// A stretch of characters is selected.
     Visual,
-    /// Whole lines are selected.
     VisualLine,
-    /// A block of columns is selected.
     VisualBlock,
     /// A search pattern or an Ex command is being typed after `/`, `?` or `:`.
     Prompt,
@@ -38,7 +36,6 @@ pub struct Replacement {
 pub enum Effect {
     /// Undo this many steps of the editor's history.
     Undo(usize),
-    /// Redo this many steps.
     Redo(usize),
     /// Save the file, as `:w` asks.
     Save,

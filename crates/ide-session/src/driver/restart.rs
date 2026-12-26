@@ -28,7 +28,6 @@ enum Rest {
     Ending {
         until: Instant,
         gone: bool,
-        /// The key of the notice that told of it.
         notice: String,
         goes_on: bool,
     },

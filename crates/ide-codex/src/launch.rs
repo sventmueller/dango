@@ -16,7 +16,7 @@ pub struct Launch {
     pub name: String,
     /// The `codex` executable.
     pub program: PathBuf,
-    /// Its whole environment: the login shell's (E10, E23).
+    /// Its whole environment: the login shell's.
     pub env: Vec<(String, String)>,
     /// The project folder the thread works in.
     pub cwd: PathBuf,
@@ -36,15 +36,15 @@ pub struct Launch {
     pub version: Option<crate::version::Version>,
     /// `-c key=value` overrides of `config.toml`, the value in TOML.
     pub config: Vec<(String, String)>,
-    /// Whether the workspace is trusted (E22); the project folder's trust level is passed either way, so only a
-    /// trusted one loads its `.codex/` configuration, hooks and MCP servers.
+    /// Whether the workspace is trusted; the project folder's trust level is passed either way, so only a trusted one
+    /// loads its `.codex/` configuration, hooks and MCP servers.
     pub trusted: bool,
-    /// Whether the session joins Codex's shared app-server, the daemon Remote Control reaches (E148), through
+    /// Whether the session joins Codex's shared app-server, the daemon Remote Control reaches, through
     /// `codex app-server proxy` instead of starting a server of its own; only a trusted workspace does, since the
     /// daemon keeps its own configuration.
     pub shared: bool,
-    /// The bounds of a work order's session; with them the session never joins the shared server (E193), the
-    /// approval policy and the sandbox give way to them, and their overrides come after `config`.
+    /// The bounds of a work order's session; with them the session never joins the shared server, the approval policy
+    /// and the sandbox give way to them, and their overrides come after `config`.
     #[cfg(feature = "orders")]
     pub confinement: Option<crate::order::Confinement>,
 }

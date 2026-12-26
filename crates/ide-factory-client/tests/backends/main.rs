@@ -117,6 +117,8 @@ fn main() {
         until("the same rules and agents", || carried(&**backend) == carried(&*local));
     }
     windows(&*local, &*served);
+    let gone = Local::new(app.factory_back(), &home.join("gone"));
+    a_draft_without_its_factory_hears_so(&app, &gone);
     connection(&app, &*served, &connect);
     without_the_factory(&app, &*served, dir.path());
     without_a_host();
@@ -198,7 +200,7 @@ fn transcript(factory: &dyn Backend) -> Vec<String> {
 fn drafts(factory: &dyn Backend, say: &mut dyn FnMut(&str, &dyn std::fmt::Debug)) {
     until("the drafts", || factory.drafts().is_some());
     say("drafts before", &factory.drafts());
-    let id = heard("a draft's id", |then| factory.new_draft_id(then));
+    let id = heard("a draft's id", |then| factory.new_draft_id(then)).unwrap();
     say("a draft's id", &id.starts_with("d-"));
     factory.save_draft(Draft::new(&id, 1));
     until("the draft", || factory.drafts().is_some_and(|drafts| drafts.len() == 1));
@@ -214,7 +216,7 @@ fn drafts(factory: &dyn Backend, say: &mut dyn FnMut(&str, &dyn std::fmt::Debug)
     });
 }
 
-/// Without a window the app's orders pause and the server's run on (E289).
+/// Without a window the app's orders pause and the server's run on.
 fn windows(local: &dyn Backend, served: &dyn Backend) {
     for factory in [local, served] {
         assert!(factory.would_pause(true).is_empty() && factory.would_pause(false).is_empty());
@@ -222,6 +224,18 @@ fn windows(local: &dyn Backend, served: &dyn Backend) {
         factory.trust_changed();
         assert!(settled(factory, || factory.loaded()));
     }
+}
+
+/// The tab of a draft hears that its start did not run in a folder the app has no factory for.
+fn a_draft_without_its_factory_hears_so(app: &App, gone: &dyn Backend) {
+    app.starts.take();
+    gone.start_draft(Draft::new("d-9", 1));
+    until("the draft's outcome", || !app.starts.borrow().is_empty());
+    let starts = app.starts.take();
+    assert!(
+        matches!(&starts[..], [(id, Some(why))] if id == "d-9" && !why.is_empty()),
+        "{starts:?}"
+    );
 }
 
 /// A server that goes away shows as unreachable and refuses, and shows the same orders once it is back.
@@ -234,6 +248,17 @@ fn connection(app: &App, served: &dyn Backend, connect: &dyn Fn() -> Arc<Client>
     );
     assert!(served.notices().unreachable);
     assert_eq!(served.drafts(), None);
+    let id = heard("no draft's id", |then| served.new_draft_id(then));
+    assert_eq!(
+        id, None,
+        "a draft without an id would be kept in the folder of all drafts"
+    );
+    served.start_draft(Draft::new("d-1", 1));
+    let starts = app.starts.take();
+    assert!(
+        matches!(&starts[..], [(id, Some(why))] if id == "d-1" && !why.is_empty()),
+        "a start that never went out does not leave its tab waiting: {starts:?}"
+    );
     let none = OrderId("o-none".into());
     let refused = heard("a refusal", |then| served.send(InputKind::Approve(none.clone()), then));
     assert_eq!(refused, not_now());
@@ -279,6 +304,7 @@ fn without_a_host() {
         assert_eq!(refused, not_now());
         assert_eq!(factory.panel(), None);
         assert_eq!(factory.drafts(), None);
+        assert_eq!(heard("no draft's id", |then| factory.new_draft_id(then)), None);
         let tab = heard("no session", |then| factory.order_tab(&OrderId("o-1".into()), then));
         assert!(tab.is_none());
     }
@@ -306,4 +332,14 @@ fn workflow_file_off_the_main_thread(home: &Path, mtm: MainThread) {
     assert_eq!(refused, Err(workflow_file::Unsaved::Changed));
     assert_eq!(save(workflow_file::OnChange::Overwrite, "# mine\n"), Ok(()));
     assert_eq!(std::fs::read_to_string(root.join(WORKFLOW_FILE)).unwrap(), "# mine\n");
+    std::fs::write(root.join(WORKFLOW_FILE), b"\xff\xfe").unwrap();
+    let unread = workflow_file::Opened::read(&root);
+    for on_change in [workflow_file::OnChange::Refuse, workflow_file::OnChange::Overwrite] {
+        let file = (unread.clone(), "# mine\n".to_owned());
+        let saved = heard("the refusal", |then| {
+            workflow_file::save(&root, None, file, on_change, mtm, then);
+        });
+        assert!(matches!(saved, Err(workflow_file::Unsaved::Failed(_))));
+    }
+    assert_eq!(std::fs::read(root.join(WORKFLOW_FILE)).unwrap(), b"\xff\xfe");
 }

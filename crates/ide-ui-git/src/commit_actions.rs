@@ -8,7 +8,6 @@ use objc2::runtime::Sel;
 use objc2::sel;
 use splat_i18n::{t, tf};
 
-use super::host::with_panel;
 use super::model::{State, Task};
 use super::panel::GitPanel;
 use super::text::Problem;
@@ -60,7 +59,6 @@ pub(crate) fn changes(action: Sel) -> bool {
     commits(action) || [sel!(ideGitBranchHere:), sel!(ideGitTagHere:)].contains(&action)
 }
 
-/// Whether `action` makes a commit.
 fn commits(action: Sel) -> bool {
     [sel!(ideGitCherryPick:), sel!(ideGitRevert:)].contains(&action)
 }
@@ -115,16 +113,17 @@ fn branch_at(panel: &GitPanel, hash: CommitId) {
         "Er beginnt bei Commit {}, und Git wechselt gleich zu ihm.",
         &[hash.short()],
     );
-    let id = panel.id();
+    let handle = panel.handle();
     sheets::branch_name(&window, t("Neuer Branch"), &info, move |name| {
-        with_panel(id, |panel| {
+        handle.with(|panel| {
             let Some(repo) = panel.repo() else { return };
             if !panel.begin(Task::Switch, None) {
                 return;
             }
+            let handle = panel.handle();
             work::long(
                 move || repo.switch_to_new_branch(&name, Some(hash.as_str())),
-                move |result| with_panel(id, |panel| panel.remote().done(panel, result)),
+                move |result| handle.with(|panel| panel.remote().done(panel, result)),
             );
         });
     });
@@ -135,19 +134,20 @@ fn tag_at(panel: &GitPanel, hash: CommitId) {
     let Some(window) = panel.controller().and_then(|c| c.window()) else {
         return;
     };
-    let (id, short) = (panel.id(), hash.short().to_string());
+    let (handle, short) = (panel.handle(), hash.short().to_string());
     sheets::tag(&window, &short, move |name, message| {
-        with_panel(id, |panel| {
+        handle.with(|panel| {
             let Some(repo) = panel.repo() else { return };
             if !panel.begin(Task::Tag, None) {
                 return;
             }
+            let handle = panel.handle();
             let theirs = name.clone();
             work::long(
                 move || repo.one_commit(&hash).tag(&theirs, message.as_deref()),
                 move |result| {
                     let refused = refused(&name, &result);
-                    with_panel(id, |panel| finish(panel, result, refused));
+                    handle.with(|panel| finish(panel, result, refused));
                 },
             );
         });
@@ -169,7 +169,7 @@ fn pick(panel: &GitPanel, task: Task, hash: CommitId) {
     if !panel.begin(task, None) {
         return;
     }
-    let id = panel.id();
+    let handle = panel.handle();
     let short = hash.short().to_string();
     work::long(
         move || {
@@ -181,7 +181,7 @@ fn pick(panel: &GitPanel, task: Task, hash: CommitId) {
         },
         move |result| {
             let nothing = matches!(result, Some(Ok(Picked::Nothing))).then(|| nothing_to_do(task, &short));
-            with_panel(id, |panel| finish(panel, result, nothing));
+            handle.with(|panel| finish(panel, result, nothing));
         },
     );
 }

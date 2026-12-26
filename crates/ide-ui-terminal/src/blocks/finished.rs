@@ -112,10 +112,10 @@ fn offer(view: &TerminalView, finished: &FinishedBlock, remote: bool) {
         ),
         Some(Fix::Port(port)) if remote => view.ivars().blocks.set_offer(view, port_offer(block, port, None)),
         Some(Fix::Port(port)) => {
-            let id = view.id();
+            let handle = view.handle();
             let session = view.ivars().blocks.session.get();
             let answer = move |holder: Option<PortHolder>| {
-                let Some(view) = crate::find(id) else { return };
+                let Some(view) = handle.get() else { return };
                 let blocks = &view.ivars().blocks;
                 if blocks.session.get() == session && blocks.seen.get() == Some(block) {
                     blocks.set_offer(&view, port_offer(block, port, holder));
@@ -166,14 +166,14 @@ fn report(view: &TerminalView, finished: FinishedBlock, folder: PathBuf) {
         crate::host::events_host().command_finished(view.id(), report);
         return;
     }
-    let id = view.id();
+    let handle = view.handle();
     let folder = report.folder.clone();
     let read = move || located(&problems::scan(&output), &folder);
     let answer = move |found: Option<Vec<FileProblem>>| {
         report.problems = found.unwrap_or_default();
         main_soon(move || {
-            if crate::find(id).is_some() {
-                crate::host::events_host().command_finished(id, report);
+            if handle.get().is_some() {
+                crate::host::events_host().command_finished(handle.id(), report);
             }
         });
     };

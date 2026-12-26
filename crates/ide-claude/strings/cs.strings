@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "Neočekávaná odpověď: {}";
 "{} wurde nicht gefunden." = "{} nebylo nalezeno.";
 "Der Agent arbeitet noch." = "Agent ještě pracuje.";
+"Claude Code hat keinen Grund genannt." = "Claude Code neuvedl žádný důvod.";

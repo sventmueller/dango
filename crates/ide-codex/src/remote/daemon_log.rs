@@ -5,7 +5,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use ide_agent_core::json::{lenient, object, read};
-use rusqlite::{Connection, OpenFlags, params};
+use ide_core::diag::{report, unless_missing};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -30,37 +31,53 @@ const LAST_ATTEMPT: &str = "SELECT feedback_log_body FROM logs \
      ORDER BY id DESC LIMIT 1";
 
 /// Why the daemon in `home` failed the last time it tried to reach OpenAI; `None` when it connected since, its log
-/// holds no attempt of it yet, or the log or the pid file cannot be read as Codex writes them. This waits for the
-/// database, so it runs off the main thread.
+/// holds no attempt of it yet, or the log or the pid file cannot be read as Codex writes them, which is reported. This
+/// waits for the database, so it runs off the main thread.
 pub(crate) fn failure(home: &Path) -> Option<Failure> {
     let (pid, started) = daemon(home)?;
     let path = home.join(DATABASE);
-    if !std::fs::metadata(&path).is_ok_and(|meta| meta.is_file()) {
+    if !path.is_file() {
         return None;
     }
-    let db =
-        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).ok()?;
-    db.busy_timeout(BUSY).ok()?;
-    let line: String = db
-        .query_row(LAST_ATTEMPT, params![format!("pid:{pid}:%"), started], |row| row.get(0))
-        .ok()?;
+    let line = last_attempt(&path, pid, started)
+        .inspect_err(|error| report("reading why Codex's shared server has no connection", error))
+        .ok()??;
     line.starts_with("failed").then(|| failure_of(&line))
+}
+
+/// What the log at `path` says of the latest attempt of the process `pid`, which began at `started`.
+fn last_attempt(path: &Path, pid: u32, started: i64) -> rusqlite::Result<Option<String>> {
+    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+    db.busy_timeout(BUSY)?;
+    db.query_row(LAST_ATTEMPT, params![format!("pid:{pid}:%"), started], |row| row.get(0))
+        .optional()
 }
 
 /// The daemon's process id and when it started, in Unix seconds, since another process may have had the id before.
 fn daemon(home: &Path) -> Option<(u32, i64)> {
+    let what = "reading the process of Codex's shared server";
     let path = home.join(PID_FILE);
-    let meta = std::fs::metadata(&path).ok()?;
-    if !meta.is_file() || meta.len() > PID_FILE_LIMIT {
+    let bytes = std::fs::metadata(&path).and_then(|meta| {
+        if meta.is_file() && meta.len() <= PID_FILE_LIMIT {
+            std::fs::read(&path)
+        } else {
+            Err(std::io::Error::other("no file of Codex's"))
+        }
+    });
+    let file: PidFile = match serde_json::from_slice::<Value>(&unless_missing(what, &path, bytes)?) {
+        Ok(file) => read(&file),
+        Err(error) => {
+            report(what, error);
+            return None;
+        }
+    };
+    let Some(pid) = file.pid.and_then(|pid| u32::try_from(pid).ok()) else {
+        report(what, "the file names no process");
         return None;
-    }
-    let file: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
-    let file: PidFile = read(&file);
-    let pid = u32::try_from(file.pid?).ok()?;
+    };
     Some((pid, file.process_identity.start_seconds.unwrap_or(0)))
 }
 
-/// The daemon's pid file.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PidFile {

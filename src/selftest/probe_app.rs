@@ -6,6 +6,8 @@ use std::time::Duration;
 use objc2::MainThreadMarker;
 
 use super::*;
+use crate::selftest::helpers::editor_in;
+use crate::window::app;
 
 /// Settings, texts, opening a folder and the login shell's environment, which ends the run.
 pub(super) fn run(mtm: MainThreadMarker) {
@@ -153,9 +155,7 @@ fn probe_markdown_shown(root: &std::path::Path) {
     let controller = crate::probe::open_windows()
         .into_iter()
         .find(|w| w.folder().project().as_deref() == Some(root));
-    let editor = controller
-        .as_ref()
-        .and_then(|c| ide_ui_editor::probe::editor_of(c, &root.join("NOTES.md")));
+    let editor = controller.as_ref().and_then(|c| editor_in(c, &root.join("NOTES.md")));
     let (Some(controller), Some(editor)) = (controller, editor) else {
         check("a Markdown file opens in an editor", false, "");
         return probe_environment();
@@ -180,7 +180,7 @@ fn probe_markdown_shown(root: &std::path::Path) {
     let file = root.join("NOTES.md");
     let shown = controller.clone();
     let rendered = move || {
-        ide_ui_preview::probe::text(&file).is_some_and(|(text, _)| text.contains("fn main()"))
+        ide_ui_preview::probe::text(app().previews(), &file).is_some_and(|(text, _)| text.contains("fn main()"))
             && helpers::tab(&shown, "NOTES.md")
                 .and_then(|id| crate::probe::format_bar_title(&shown, id))
                 .is_some_and(|title| title == "NOTES.md")

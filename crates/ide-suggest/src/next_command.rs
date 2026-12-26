@@ -2,6 +2,7 @@
 //! not found, by a typo or by a Homebrew formula from the local Homebrew index, and what the project's state asks
 //! for, such as installing after the lockfile changed. Nothing here touches the network or runs a program.
 
+use ide_core::diag::unless_missing;
 use ide_core::small_file::{self, Links};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -84,9 +85,10 @@ fn closest_command(word: &str, folder: &Path) -> Option<String> {
         }
     };
     for dir in path_folders(folder) {
-        if let Ok(entries) = std::fs::read_dir(dir) {
-            for entry in entries.flatten() {
-                consider(&entry.file_name().to_string_lossy());
+        let entries = ide_core::atomic_write::entries(&dir);
+        for path in unless_missing("looking for programs in the PATH", &dir, entries).unwrap_or_default() {
+            if let Some(name) = path.file_name() {
+                consider(&name.to_string_lossy());
             }
         }
     }
@@ -137,8 +139,9 @@ fn executables() -> &'static [(String, Vec<String>)] {
 fn executables_in(cache: &Path) -> Vec<(String, Vec<String>)> {
     const MOST: u64 = 16 << 20;
     let path = cache.join("api/internal/executables.txt");
-    let text = small_file::read_to_string(&path, MOST, Links::Follow).unwrap_or_default();
-    parse_executables(&text)
+    let text = small_file::read_to_string(&path, MOST, Links::Follow);
+    let text = unless_missing("reading Homebrew's list of programs", &path, text);
+    parse_executables(&text.unwrap_or_default())
 }
 
 fn parse_executables(text: &str) -> Vec<(String, Vec<String>)> {
@@ -184,7 +187,10 @@ const INSTALLS: &[(&str, &str, &str)] = &[
 
 /// What `folder` asks for: an install where a lockfile is newer than what the last install left.
 fn project_state(folder: &Path, context: &Context) -> Option<Next> {
-    let modified = |path: &Path| std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    let modified = |path: &Path| {
+        let modified = std::fs::metadata(path).and_then(|meta| meta.modified());
+        unless_missing("looking at a project's lockfiles", path, modified)
+    };
     for (lockfile, command, installed) in INSTALLS {
         let Some(locked) = modified(&folder.join(lockfile)) else {
             continue;

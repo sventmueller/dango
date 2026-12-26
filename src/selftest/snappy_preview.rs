@@ -14,7 +14,9 @@ use super::snappy::measure;
 use super::snappy_recolor::{delete, no_longer, quiet};
 use super::snappy_recolor_markdown::markdown;
 use super::{check, finish, give_up, helpers};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
+use crate::selftest::helpers::editor_in;
+use crate::window::app;
 use ide_ui_preview::probe as seen;
 
 const SCENARIO: &str = "snappy-preview-markdown";
@@ -27,7 +29,6 @@ const LAST_SECTION: &str = "Section 1999";
 /// How long the first layout of 10 000 lines may take on a busy Mac.
 const SHOWN_WITHIN: Duration = Duration::from_secs(30);
 
-/// What is typed.
 #[derive(Clone, Copy)]
 enum Typing {
     /// Letters inside a word of a paragraph on screen.
@@ -52,7 +53,6 @@ impl Typing {
         }
     }
 
-    /// Where it is typed in what `view` shows.
     fn at(self, view: &EditorTextView) -> Option<usize> {
         let lines = ide_ui_editor::probe::visible_line_range(view);
         match self {
@@ -91,14 +91,13 @@ fn path() -> PathBuf {
 
 fn big() -> Option<Retained<EditorTextView>> {
     let controller = helpers::window_of(&root())?;
-    editor::editor_for(&controller, &path())
+    editor_in(&controller, &path())
 }
 
 fn settled(view: &EditorTextView) -> bool {
     view.document().is_highlighted() && ide_ui_editor::probe::colours_painted(view)
 }
 
-/// The number of the section a line of the preview belongs to.
 fn section(line: &str) -> Option<usize> {
     line.split(|c: char| !c.is_ascii_digit())
         .find(|part| !part.is_empty())?
@@ -128,7 +127,7 @@ pub(crate) fn run() {
             };
             helpers::wait_within(
                 SHOWN_WITHIN,
-                move || settled(&view) && seen::shows(&path(), LAST_SECTION),
+                move || settled(&view) && seen::shows(app().previews(), &path(), LAST_SECTION),
                 |shown| {
                     check("the preview that opens with the file shows all of it", shown, "");
                     let closed = big().is_some_and(|view| crate::preview::close_beside(&view, false));
@@ -167,7 +166,7 @@ fn reopen(plain: Plain) {
     }
     helpers::wait_within(
         SHOWN_WITHIN,
-        || seen::shows(&path(), LAST_SECTION),
+        || seen::shows(app().previews(), &path(), LAST_SECTION),
         move |shown| {
             check("the preview opens again and shows all of the file", shown, "");
             quiet(big, move || {
@@ -191,9 +190,9 @@ fn scroll_to_middle(plain: Plain) {
     view.scrollRangeToVisible(NSRange::new(middle, 0));
     view.displayIfNeeded();
     quiet(big, move || {
-        seen::settle(&path());
+        seen::settle(app().previews(), &path());
         let in_middle = || {
-            seen::top_line(&path())
+            seen::top_line(app().previews(), &path())
                 .as_deref()
                 .and_then(section)
                 .is_some_and(|n| (900..1100).contains(&n))
@@ -203,7 +202,7 @@ fn scroll_to_middle(plain: Plain) {
 }
 
 fn type_in_middle(plain: Plain) {
-    let before = seen::top_line(&path());
+    let before = seen::top_line(app().previews(), &path());
     check(
         "the preview follows the editor to the middle of the file",
         before
@@ -218,7 +217,7 @@ fn type_in_middle(plain: Plain) {
         "typing in the middle of 10 000 lines of Markdown with the preview open holds the main thread no longer than \
          without it",
         move |plain| {
-            let after = seen::top_line(&path());
+            let after = seen::top_line(app().previews(), &path());
             check(
                 "the preview stays where it stood while it shows the typed text",
                 after.is_some() && after == before,
@@ -233,14 +232,14 @@ fn type_lines(plain: Plain) {
     let Some(view) = big() else {
         return give_up(SCENARIO, "the big file opens in an editor");
     };
-    let (editor_before, preview_before) = (top(&view), seen::scrolled(&path()));
+    let (editor_before, preview_before) = (top(&view), seen::scrolled(app().previews(), &path()));
     typed_into(
         Typing::Lines,
         plain,
         "typing lines at the bottom of the editor with the preview open, which scrolls both, holds the main thread no \
          longer than without the preview",
         move |_| {
-            let preview_after = seen::scrolled(&path());
+            let preview_after = seen::scrolled(app().previews(), &path());
             check(
                 "the preview scrolls with the editor the lines scrolled",
                 preview_after
@@ -269,7 +268,7 @@ fn typed_into(typing: Typing, plain: Plain, name: &'static str, then: impl FnOnc
     let typed = insert(&view, typing);
     helpers::wait_within(
         SHOWN_WITHIN,
-        move || seen::shows(&path(), typing.shown()),
+        move || seen::shows(app().previews(), &path(), typing.shown()),
         move |shown| {
             quiet(big, move || {
                 no_longer(name, shown, plain.of(typing));
@@ -278,7 +277,7 @@ fn typed_into(typing: Typing, plain: Plain, name: &'static str, then: impl FnOnc
                 }
                 helpers::wait_within(
                     SHOWN_WITHIN,
-                    move || !seen::shows(&path(), typing.shown()),
+                    move || !seen::shows(app().previews(), &path(), typing.shown()),
                     move |gone| {
                         check("the preview no longer shows the typing once it is deleted", gone, "");
                         quiet(big, move || then(plain));

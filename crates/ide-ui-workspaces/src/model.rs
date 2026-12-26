@@ -92,7 +92,6 @@ pub struct Entry {
     /// Where the active pane is in a remote workspace, `account:folder` there, shown in place of `folder`,
     /// which is a placeholder on this Mac.
     pub place: Option<String>,
-    /// The branch of the folder's repository.
     pub branch: Option<String>,
     /// The last command and how long it ran, or how long it runs so far.
     pub last_command: Option<(String, Duration)>,
@@ -124,7 +123,6 @@ impl Entry {
 /// The dot of a workspace's row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mark {
-    /// An agent works.
     Works,
     /// An agent waits for the user.
     Waits,
@@ -140,7 +138,6 @@ impl Mark {
     }
 }
 
-/// The progress ring of a tab.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Ring {
     /// How much of the ring is filled, from 0 to 1; none for work that does not know how far it is.
@@ -246,7 +243,6 @@ pub struct Workspace {
     pub remote: Option<Remote>,
 }
 
-/// Where a remote workspace works and how its connection is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Remote {
     /// `user@host`, with `:port` where one is set.

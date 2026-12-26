@@ -8,7 +8,6 @@ use splat_i18n::{t, tf};
 
 use super::words;
 
-/// The name of `agent` in the lists.
 pub fn agent_name(agent: &Agent) -> String {
     match agent {
         Agent::Claude => "Claude".into(),
@@ -20,7 +19,7 @@ pub fn agent_name(agent: &Agent) -> String {
     }
 }
 
-/// Whether `entry` can take `role` at all (E173); one that cannot shows greyed out with its reason.
+/// Whether `entry` can take `role` at all; one that cannot shows greyed out with its reason.
 pub fn takes(entry: &RankEntry, role: Role) -> bool {
     Capabilities::of(&entry.agent).takes(role)
 }

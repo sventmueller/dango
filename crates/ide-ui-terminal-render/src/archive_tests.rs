@@ -54,9 +54,7 @@ fn holds(device: &ProtocolObject<dyn MTLDevice>, archive: &Archive, descriptor: 
 
 #[test]
 fn the_next_start_takes_the_library_and_the_pipeline_from_the_archive() {
-    let Some(device) = MTLCreateSystemDefaultDevice() else {
-        return;
-    };
+    let device = MTLCreateSystemDefaultDevice().expect("this Mac has Metal");
     let dir = scratch("archive");
     let source = unseen_shader();
     let first = Archive::open(&device, &dir, &[&source]).expect("Metal makes an archive");
@@ -86,9 +84,7 @@ fn the_next_start_takes_the_library_and_the_pipeline_from_the_archive() {
 
 #[test]
 fn the_library_of_an_archive_holds_the_functions_of_every_shader_kept_in_it() {
-    let Some(device) = MTLCreateSystemDefaultDevice() else {
-        return;
-    };
+    let device = MTLCreateSystemDefaultDevice().expect("this Mac has Metal");
     let dir = scratch("archive-two");
     let source = unseen_shader();
     let archive = Archive::open(&device, &dir, &[&source, crate::pipelines::SHADER]).expect("an archive");
@@ -104,9 +100,7 @@ fn the_library_of_an_archive_holds_the_functions_of_every_shader_kept_in_it() {
 
 #[test]
 fn other_shaders_begin_a_new_archive_and_the_old_one_goes() {
-    let Some(device) = MTLCreateSystemDefaultDevice() else {
-        return;
-    };
+    let device = MTLCreateSystemDefaultDevice().expect("this Mac has Metal");
     let dir = scratch("archive-change");
     let old_source = unseen_shader();
     let old = Archive::open(&device, &dir, &[&old_source]).expect("Metal makes an archive");
@@ -201,9 +195,6 @@ fn start(role: &str, dir: &Path) -> (f64, f64) {
 #[test]
 #[ignore = "a timing budget (O68), run by make perf on an idle Mac"]
 fn budget_a_cold_metal_cache_takes_the_shaders_from_the_archive() {
-    if MTLCreateSystemDefaultDevice().is_none() {
-        return;
-    }
     let dir = scratch("archive-budget");
     std::fs::write(dir.join("shader.metal"), unseen_shader()).expect("the shader is written");
     let cold = start("cold", &dir);

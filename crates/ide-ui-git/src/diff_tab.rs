@@ -5,17 +5,19 @@ use std::cell::{OnceCell, RefCell};
 use std::path::PathBuf;
 
 use ide_git::{ChangedFile, CommitId, LineKind};
-use objc2::rc::Retained;
+use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadOnly, define_class};
-use objc2_app_kit::{NSControl, NSPasteboard, NSPasteboardTypeString, NSTableColumn, NSTableRowView, NSView};
+use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString, NSTableColumn, NSTableRowView, NSView};
 use objc2_foundation::NSObjectProtocol;
 
 use super::diff_view::{self, Row, Ui};
 use super::lines::cells::background;
 use super::lines::model::{Columns, Room};
 use super::lines::{LineTable, Lined, choice};
+use ide_ui_common::build;
 use ide_ui_common::constant;
+use ide_ui_common::registry::Handle;
 use ide_ui_common::source::TableRows;
 use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::{Observation, guarded, ns};
@@ -24,7 +26,6 @@ use model::State;
 
 pub(crate) mod model;
 
-/// What a hunk button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HunkAction {
     Stage,
@@ -43,7 +44,6 @@ pub(crate) struct Version {
 /// A change that is done and only shows, never staged or discarded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Fixed {
-    /// What a commit changed.
     Commit(CommitId),
     /// What a stash entry changed: its commit and its name, such as `stash@{0}`.
     Stash(CommitId, String),
@@ -51,14 +51,16 @@ pub(crate) enum Fixed {
     /// title.
     #[cfg(feature = "worktrees")]
     Since(RefCell<CommitId>, String),
-    /// The version chosen beside it in the file's history, once one is (E567).
+    /// The version chosen beside it in the file's history, once one is.
     Version(RefCell<Option<Version>>),
 }
 
 pub(crate) struct DiffIvars {
-    pub(crate) id: u64,
+    pub(crate) handle: Handle<Weak<DiffTab>>,
     pub(crate) controller: Workspace,
-    /// The workspace's base path, whose Git panel learns of changes made here.
+    /// Has the Git panels of the workspace's base path read git again, after a change made here.
+    pub(crate) refresh_panels: Box<dyn Fn()>,
+    /// The workspace's base path, whose Git panel says when git changed.
     pub(crate) window_root: PathBuf,
     pub(crate) repo_root: PathBuf,
     /// The file, relative to the repository's root.
@@ -85,17 +87,17 @@ define_class!(
     impl DiffTab {
         #[unsafe(method(ideDiffStageHunk:))]
         fn stage_hunk_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.hunk_action(HunkAction::Stage, tag(sender)));
+            guarded((), || self.hunk_action(HunkAction::Stage, build::place_of(sender)));
         }
 
         #[unsafe(method(ideDiffUnstageHunk:))]
         fn unstage_hunk_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.hunk_action(HunkAction::Unstage, tag(sender)));
+            guarded((), || self.hunk_action(HunkAction::Unstage, build::place_of(sender)));
         }
 
         #[unsafe(method(ideDiffDiscardHunk:))]
         fn discard_hunk_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.hunk_action(HunkAction::Discard, tag(sender)));
+            guarded((), || self.hunk_action(HunkAction::Discard, build::place_of(sender)));
         }
 
         #[unsafe(method(ideDiffOpenFile:))]
@@ -218,13 +220,6 @@ impl Lined for DiffTab {
             each(row, room);
         }
     }
-}
-
-/// The hunk a button stands for, from its tag.
-fn tag(sender: Option<&AnyObject>) -> Option<usize> {
-    sender
-        .and_then(|s| s.downcast_ref::<NSControl>())
-        .and_then(|c| usize::try_from(c.tag()).ok())
 }
 
 /// The rows of a diff tab's table: each hunk's header, a floating group row, followed by its lines.

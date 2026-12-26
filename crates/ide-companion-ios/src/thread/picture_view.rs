@@ -178,9 +178,11 @@ impl PictureController {
 
         let file = self.ivars().file.clone();
         let shown = later(self, |this: &PictureController, picture: Option<Shared>| {
-            if let (Some(view), Some(picture)) = (this.ivars().image.get(), picture) {
-                view.setImage(Some(&picture.0));
-            }
+            let (Some(view), Some(picture)) = (this.ivars().image.get(), picture) else {
+                let what = t("Das Bild lässt sich nicht anzeigen.");
+                return crate::screen::empty(this, "photo", what, None);
+            };
+            view.setImage(Some(&picture.0));
         });
         crate::worker::run("companion-picture", move || shown(thumbnail(&file, SIDE).map(Shared)));
     }

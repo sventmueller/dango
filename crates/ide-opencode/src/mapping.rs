@@ -10,16 +10,16 @@ mod payload;
 mod rebuilt;
 mod usage;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::SystemTime;
 
 use ide_agent_core::Turn;
 pub(crate) use ide_agent_core::json::str_field as text;
 use ide_agent_core::json::{read, with_details};
-use ide_agent_core::mapping::Keys;
+use ide_agent_core::mapping::{Keys, Stream, begun, close_tool, failure, terminal};
 use ide_thread::{
-    Activity, AgentMessage, EntryKind, ErrorKind, InfoLevel, Notice, Status, Thought, ToolCall, ToolOutput, ToolPatch,
-    ToolStatus, Update, UserMessage,
+    Activity, EntryKind, ErrorKind, InfoLevel, Notice, Status, Todo, ToolCall, ToolOutput, ToolPatch, ToolStatus,
+    Update, UserMessage,
 };
 use serde_json::Value;
 
@@ -30,26 +30,12 @@ pub(crate) use ide_agent_core::mapping::put;
 pub(crate) use rebuilt::{Live, newest, rebuilt};
 pub(crate) use usage::rate_limits;
 
-/// The most command output a card keeps while it streams; older output is dropped from the front.
-const OUTPUT_LIMIT: usize = 512 * 1024;
-
 /// A tool call the mapper has seen begin.
 #[derive(Debug, Clone, PartialEq)]
 struct Tool {
     key: String,
     name: String,
     input: Value,
-}
-
-/// The last `OUTPUT_LIMIT` bytes of `output`, starting at a whole character.
-fn output_tail(output: &str) -> &str {
-    let Some(mut cut) = output.len().checked_sub(OUTPUT_LIMIT) else {
-        return output;
-    };
-    while !output.is_char_boundary(cut) {
-        cut += 1;
-    }
-    &output[cut..]
 }
 
 /// Turns what the server reports into changes of the thread.
@@ -62,16 +48,15 @@ pub struct Mapper {
     /// An error notice was shown for the running turn, so its failed end adds no second one.
     failed: bool,
     started: Option<SystemTime>,
-    /// The keys of the text and reasoning that stream, with whether each is reasoning.
-    open: HashMap<String, bool>,
+    /// The keys of the text and reasoning that stream.
+    open: HashSet<String>,
     tools: HashMap<String, Tool>,
     usage: usage::Tally,
-    /// The session compacts its history; nothing else it does meanwhile shows as its activity (E286).
+    /// The session compacts its history; nothing else it does meanwhile shows as its activity.
     compacting: bool,
 }
 
 impl StructuredError {
-    /// The kind of error notice the error stands for.
     pub(crate) fn kind(&self) -> ErrorKind {
         let kind = self.kind.as_deref().unwrap_or_default().to_ascii_lowercase();
         match self.status {
@@ -102,11 +87,15 @@ pub(crate) fn claude_name(tool: &str) -> String {
     cards::card_for(tool, &Value::Null).name
 }
 
-/// The thread entry of the tool call `id` of the assistant message `message`.
 /// Whether the tool `name` only sets the to-do list, which the thread shows as a list and not as a card, as it
 /// does for Claude's `TodoWrite`.
 fn is_list(name: &str) -> bool {
     name == "todowrite"
+}
+
+/// The to-do list the tool call `call` set.
+fn todos(call: &str, list: Vec<Todo>, at: SystemTime) -> Vec<Update> {
+    ide_agent_core::mapping::todos(format!("todos:{call}"), list, at)
 }
 
 /// Names OpenCode's message `id` for the user message `key`, which `revert/stage` takes to drop it and every later
@@ -119,23 +108,18 @@ pub(crate) fn chain(key: String, id: &str) -> Update {
     }
 }
 
+/// The thread entry of the tool call `id` of the assistant message `message`.
 pub(crate) fn tool_key(message: &str, id: &str) -> String {
     format!("tool:{message}:{id}")
 }
 
-fn streaming(key: String, at: SystemTime, thought: bool) -> Update {
-    let entry = if thought {
-        EntryKind::Thought(Thought {
-            streaming: true,
-            ..Thought::default()
-        })
-    } else {
-        EntryKind::AgentMessage(AgentMessage {
-            markdown: Default::default(),
-            streaming: true,
-        })
+/// The thread entry `data` streams into.
+fn stream_key(data: &EventData, stream: Stream) -> Option<String> {
+    let prefix = match stream {
+        Stream::Message => "text",
+        Stream::Thought => "reasoning",
     };
-    put(key, at, entry)
+    message_key(data, prefix)
 }
 
 impl Mapper {
@@ -179,7 +163,7 @@ impl Mapper {
 
     /// Ends the text and reasoning that stream now.
     pub(crate) fn settle(&mut self, at: SystemTime) -> Vec<Update> {
-        let mut keys: Vec<String> = self.open.drain().map(|(key, _)| key).collect();
+        let mut keys: Vec<String> = self.open.drain().collect();
         keys.sort();
         ide_agent_core::mapping::finish_all(keys, at)
     }
@@ -190,8 +174,7 @@ impl Mapper {
         self.turn.start(&key);
         self.failed = false;
         let mut out = self.settle(at);
-        out.push(put(key.clone(), at, EntryKind::UserMessage(message.clone())));
-        out.push(Update::Status(Status::Running));
+        out.extend(begun(&key, message, at));
         (key, out)
     }
 
@@ -206,17 +189,7 @@ impl Mapper {
         self.turn = Turn::Idle;
         self.compacting = false;
         let mut out = self.settle(at);
-        let open: Vec<Tool> = self.tools.drain().map(|(_, tool)| tool).collect();
-        for tool in open {
-            out.push(Update::Tool {
-                key: tool.key,
-                patch: ToolPatch {
-                    status: Some(ToolStatus::Failed),
-                    ended: Some(at),
-                    ..ToolPatch::default()
-                },
-            });
-        }
+        out.extend(self.close_tools(ToolStatus::Failed, at));
         out.push(Update::Activity(None));
         out.push(Update::Status(Status::Idle));
         out
@@ -254,7 +227,6 @@ impl Mapper {
         }
     }
 
-    /// The session's totals as `info` names them.
     pub(crate) fn totals_read(&mut self, info: &Value) -> Vec<Update> {
         let info: SessionInfo = read(info);
         self.usage.totals(info.tokens.as_ref(), info.cost)
@@ -305,12 +277,12 @@ impl Mapper {
                 out
             }
             "session.step.failed" => self.step_failed(data, caps, at),
-            "session.text.started" => self.started(data, at, false),
-            "session.reasoning.started" => self.started(data, at, true),
-            "session.text.delta" => self.delta(data, at, false),
-            "session.reasoning.delta" => self.delta(data, at, true),
-            "session.text.ended" => self.ended(data, at, false),
-            "session.reasoning.ended" => self.ended(data, at, true),
+            "session.text.started" => self.started(data, at, Stream::Message),
+            "session.reasoning.started" => self.started(data, at, Stream::Thought),
+            "session.text.delta" => self.delta(data, at, Stream::Message),
+            "session.reasoning.delta" => self.delta(data, at, Stream::Thought),
+            "session.text.ended" => self.ended(data, at, Stream::Message),
+            "session.reasoning.ended" => self.ended(data, at, Stream::Thought),
             "session.tool.input.started" => self.tool_announced(data, at),
             "session.tool.called" => self.tool_called(data, at),
             "session.tool.progress" => self.tool_progress(data),
@@ -376,39 +348,23 @@ impl Mapper {
     /// The end of the turn; `interrupted` names why the server stopped it.
     fn execution_ended(&mut self, interrupted: Option<&str>, at: SystemTime) -> Vec<Update> {
         let mut out = self.settle(at);
-        match interrupted {
-            Some("user") => {
-                let key = self.key("notice");
-                out.push(put(key, at, EntryKind::Notice(Notice::Interrupted)));
-            }
-            Some(reason) => {
-                let key = self.key("notice");
-                let stopped = Notice::Stopped {
-                    reason: reason.to_string(),
-                };
-                out.push(put(key, at, EntryKind::Notice(stopped)));
-            }
-            None => {}
-        }
+        let stopped = interrupted.map(|reason| match reason {
+            "user" => Notice::Interrupted,
+            reason => Notice::Stopped {
+                reason: reason.to_string(),
+            },
+        });
+        out.extend(stopped.map(|notice| self.keys.notice(notice, at)));
         if self.turn.ended().is_some() {
             let duration = self.started.take().and_then(|s| at.duration_since(s).ok());
             out.extend(self.usage.turn_completed(duration));
         }
-        let open: Vec<Tool> = self.tools.drain().map(|(_, tool)| tool).collect();
-        for tool in open {
-            out.push(Update::Tool {
-                key: tool.key,
-                patch: ToolPatch {
-                    status: Some(if interrupted.is_some() {
-                        ToolStatus::Failed
-                    } else {
-                        ToolStatus::Completed
-                    }),
-                    ended: Some(at),
-                    ..ToolPatch::default()
-                },
-            });
-        }
+        let status = if interrupted.is_some() {
+            ToolStatus::Failed
+        } else {
+            ToolStatus::Completed
+        };
+        out.extend(self.close_tools(status, at));
         self.failed = false;
         out.push(Update::Activity(None));
         // An older turn's end leaves the one that is on its way.
@@ -416,13 +372,16 @@ impl Mapper {
         out
     }
 
+    /// Ends the tool calls the server left open with `status`.
+    fn close_tools(&mut self, status: ToolStatus, at: SystemTime) -> Vec<Update> {
+        let open = self.tools.drain();
+        open.map(|(_, tool)| close_tool(tool.key, status.clone(), at)).collect()
+    }
+
     fn execution_failed(&mut self, data: &EventData, at: SystemTime) -> Vec<Update> {
         let mut out = Vec::new();
         if !self.failed {
-            let message = Some(data.error.text())
-                .filter(|m| !m.is_empty())
-                .unwrap_or_else(|| "failed".into());
-            out.extend(self.error(data.error.kind(), message, at));
+            out.extend(self.error(data.error.kind(), failure(data.error.text()), at));
         }
         out.extend(self.execution_ended(None, at));
         out
@@ -436,24 +395,21 @@ impl Mapper {
         out
     }
 
-    fn started(&mut self, data: &EventData, at: SystemTime, thought: bool) -> Vec<Update> {
-        let prefix = if thought { "reasoning" } else { "text" };
-        let Some(key) = message_key(data, prefix) else {
+    fn started(&mut self, data: &EventData, at: SystemTime, stream: Stream) -> Vec<Update> {
+        let Some(key) = stream_key(data, stream) else {
             return Vec::new();
         };
-        self.open.insert(key.clone(), thought);
-        vec![Update::Activity(None), streaming(key, at, thought)]
+        self.open.insert(key.clone());
+        vec![Update::Activity(None), put(key, at, stream.entry())]
     }
 
-    fn delta(&mut self, data: &EventData, at: SystemTime, thought: bool) -> Vec<Update> {
-        let prefix = if thought { "reasoning" } else { "text" };
-        let (Some(key), Some(delta)) = (message_key(data, prefix), data.delta.as_deref()) else {
+    fn delta(&mut self, data: &EventData, at: SystemTime, stream: Stream) -> Vec<Update> {
+        let (Some(key), Some(delta)) = (stream_key(data, stream), data.delta.as_deref()) else {
             return Vec::new();
         };
         let mut out = Vec::new();
-        if !self.open.contains_key(&key) {
-            self.open.insert(key.clone(), thought);
-            out.push(streaming(key.clone(), at, thought));
+        if self.open.insert(key.clone()) {
+            out.push(put(key.clone(), at, stream.entry()));
         }
         out.push(Update::Append {
             key,
@@ -462,14 +418,13 @@ impl Mapper {
         out
     }
 
-    fn ended(&mut self, data: &EventData, at: SystemTime, thought: bool) -> Vec<Update> {
-        let prefix = if thought { "reasoning" } else { "text" };
-        let Some(key) = message_key(data, prefix) else {
+    fn ended(&mut self, data: &EventData, at: SystemTime, stream: Stream) -> Vec<Update> {
+        let Some(key) = stream_key(data, stream) else {
             return Vec::new();
         };
         let mut out = Vec::new();
-        if self.open.remove(&key).is_none() {
-            out.push(streaming(key.clone(), at, thought));
+        if !self.open.remove(&key) {
+            out.push(put(key.clone(), at, stream.entry()));
         }
         let full = data.text.clone();
         out.push(Update::Finish { key, text: full, at });
@@ -521,14 +476,7 @@ impl Mapper {
         tool.input = input.clone();
         let todos = (tool.name == "todowrite").then(|| cards::todos(&input)).flatten();
         if is_list(&tool.name) {
-            return todos
-                .map(|list| {
-                    vec![
-                        Update::Todos(list.clone()),
-                        put(format!("todos:{key}"), at, EntryKind::Todos(list)),
-                    ]
-                })
-                .unwrap_or_default();
+            return todos.map_or_else(Vec::new, |list| self::todos(&key, list, at));
         }
         let card = cards::card_for(&tool.name, &input);
         let patch = ToolPatch {
@@ -543,10 +491,7 @@ impl Mapper {
             key: key.clone(),
             patch,
         });
-        if let Some(list) = todos {
-            out.push(Update::Todos(list.clone()));
-            out.push(put(format!("todos:{key}"), at, EntryKind::Todos(list)));
-        }
+        out.extend(todos.into_iter().flat_map(|list| self::todos(&key, list, at)));
         out
     }
 
@@ -560,12 +505,10 @@ impl Mapper {
         let Some(output) = data.metadata.output.as_deref() else {
             return Vec::new();
         };
+        let mut shown = ide_thread::Text::from(output);
+        shown.keep_last(ide_thread::STREAMED_OUTPUT);
         let patch = ToolPatch {
-            output: Some(ToolOutput::Terminal {
-                stdout: output_tail(output).into(),
-                stderr: String::new(),
-                interrupted: false,
-            }),
+            output: Some(terminal(shown)),
             ..ToolPatch::default()
         };
         vec![Update::Tool {
@@ -635,9 +578,8 @@ mod tests {
 
     #[test]
     fn streamed_command_output_keeps_its_last_part_from_a_whole_character() {
-        assert_eq!(output_tail("short"), "short");
-        let long = format!("{}ä{}", "x".repeat(10), "y".repeat(OUTPUT_LIMIT - 1));
-        assert_eq!(output_tail(&long), "y".repeat(OUTPUT_LIMIT - 1));
+        let limit = ide_thread::STREAMED_OUTPUT;
+        let long = format!("{}ä{}", "x".repeat(10), "y".repeat(limit - 1));
         let mut mapper = Mapper::new(1);
         let mut caps = Capabilities::default();
         let event = |kind: &str, data: Value| json!({"type": kind, "data": data});
@@ -649,7 +591,7 @@ mod tests {
             panic!("{updates:?}")
         };
         assert_eq!(key, "tool:msg_1:call_1");
-        assert!(matches!(&patch.output, Some(ToolOutput::Terminal { stdout, .. }) if stdout.len() == OUTPUT_LIMIT - 1));
+        assert!(matches!(&patch.output, Some(ToolOutput::Terminal { stdout, .. }) if stdout.len() == limit - 1));
     }
 
     #[test]

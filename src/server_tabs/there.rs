@@ -176,7 +176,7 @@ fn shown_there(cx: &Rc<AppContext>, bin: &Path, list: &TabList, client: Arc<Clie
 }
 
 /// Opens the window of the remote workspace whose stand-ins are in `bin` with the tabs `fill` opens behind the others
-/// without the focus, its machine connecting, once, and reads its tabs again when it is there (R161).
+/// without the focus, its machine connecting, once, and reads its tabs again when it is there.
 fn open_behind(cx: &Rc<AppContext>, bin: &Path, fill: impl FnOnce(&WindowController) + 'static) {
     let Some((target, base, workspace)) = (cx.server_tabs().there.borrow().get(bin))
         .map(|there| (there.target.clone(), there.base.clone(), there.workspace.clone()))

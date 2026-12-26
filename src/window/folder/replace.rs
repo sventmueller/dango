@@ -15,13 +15,12 @@ use crate::editor::Again;
 use crate::window::{WindowController, layout};
 use ide_window_model::closing::{Losses, Replaces, replaces};
 
-/// What closing what `controller`'s window shows would lose.
 pub(in crate::window) fn losses_of(controller: &WindowController) -> Losses {
-    let mut running = ide_ui_agent::running_in(controller);
+    let mut running = ide_ui_agent::running_in(controller.context().agent(), controller);
     running.extend(controller.context().beyond().terminals.running_in(controller));
     running.extend(controller.context().beyond().orders.would_pause(controller));
     Losses {
-        unsaved: crate::editor::unsaved_in(controller),
+        unsaved: crate::editor::unsaved_in(controller.context().editor(), controller),
         running,
     }
 }
@@ -72,7 +71,7 @@ impl Folder<'_> {
                 open_beside(&this, folder);
             } else if response == NSAlertSecondButtonReturn {
                 // Replacing may wait for the disk, during which nothing saves what the user gave up.
-                crate::editor::discard_changes(&*this);
+                crate::editor::discard_changes(this.context().editor(), &*this);
                 this.folder().replace_project(folder);
             }
         });
@@ -95,7 +94,7 @@ impl Folder<'_> {
             return;
         }
         layout::save(self.controller);
-        crate::editor::discard_changes(self.controller);
+        crate::editor::discard_changes(self.controller.context().editor(), self.controller);
         self.controller.tabs().clear();
         self.closes();
         self.set_project(Some(folder));
@@ -107,7 +106,6 @@ impl Folder<'_> {
     }
 }
 
-/// Opens `folder` in a window of its own beside `controller`'s.
 fn open_beside(controller: &WindowController, folder: PathBuf) {
     let opened = WindowController::open_new(controller.context(), controller.mtm(), Some(folder));
     opened.restoring().open_layout();

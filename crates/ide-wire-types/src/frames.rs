@@ -43,7 +43,6 @@ pub struct Frames {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InFront {
     pub front: crate::TerminalFront,
-    /// Whether the program in front reads a password.
     #[serde(default)]
     pub password: bool,
 }

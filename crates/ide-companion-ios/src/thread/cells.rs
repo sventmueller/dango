@@ -76,7 +76,6 @@ pub(super) fn cell(
     around(mtm, &view, &place, room)
 }
 
-/// The cell of the pictures in `strip`.
 pub(super) fn pictures(mtm: MainThreadMarker, strip: &UIView) -> Retained<UITableViewCell> {
     around(mtm, strip, &Place::Full, 8.0)
 }
@@ -364,7 +363,7 @@ fn todos(mtm: MainThreadMarker, text: &str) -> Retained<UIView> {
     column.into_super()
 }
 
-/// The quiet line above a thread whose older entries were left out (E406).
+/// The quiet line above a thread whose older entries were left out.
 fn trimmed(mtm: MainThreadMarker) -> Retained<UIView> {
     let dim = UIColor::secondaryLabelColor();
     let words = label(mtm, t("Ältere Einträge fehlen hier"), &Text::Footnote.font(), &dim, 0);

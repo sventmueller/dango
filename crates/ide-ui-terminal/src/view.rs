@@ -1,13 +1,17 @@
 //! The terminal view as its parts know it: the class with everything they keep in its ivars. What AppKit asks of it is
 //! answered by its subclass in `wired`, which is what every view is.
 
+use std::cell::RefCell;
 use std::ffi::c_void;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use ide_terminal::Session;
+use ide_terminal::graphics::ImageBudget;
+use ide_ui_common::registry::{Handle, Registry};
 use ide_ui_common::util::guarded;
 use ide_ui_common::workspace_host::WindowId;
-use objc2::rc::{Allocated, Retained};
+use objc2::rc::{Allocated, Retained, Weak};
 use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::NSView;
 use objc2_foundation::{NSObjectProtocol, NSRect};
@@ -23,6 +27,7 @@ use crate::held::input::KeyState;
 use crate::held::input::latency::Latency;
 use crate::held::menu::CompletionMenu;
 use crate::held::metal::Metal;
+use crate::held::metal::warm::Hidden;
 use crate::held::mouse::MouseState;
 use crate::held::notice::Notice;
 use crate::held::pane::Pane;
@@ -35,10 +40,22 @@ use crate::held::search::Search;
 use crate::held::view3d::View3d;
 use crate::held::voice::Voice;
 
+/// The way back to a terminal view from a later answer or another thread; it finds nothing once the view closed.
+pub type ViewHandle = Handle<Weak<TerminalView>>;
+
+/// What the terminal views of every window share.
+#[derive(Default)]
+pub(crate) struct Views {
+    pub(crate) open: Rc<Registry<Weak<TerminalView>>>,
+    pub(crate) hidden: RefCell<Hidden>,
+    /// The one limit on the pixels of every terminal's images.
+    pub(crate) images: ImageBudget,
+}
+
 /// What a terminal view keeps: the parts it is made of, each of which owns its state.
 pub struct Ivars {
-    id: u64,
-    /// The id of the window the view's tab is in.
+    handle: ViewHandle,
+    pub(crate) views: Rc<Views>,
     window: WindowId,
     pub(crate) process: Process,
     pub(crate) presence: Presence,
@@ -65,11 +82,19 @@ pub struct Ivars {
 }
 
 impl Ivars {
-    /// What view `id` in window `window` keeps before its program starts in `cwd`: text of `size` points, and the input
-    /// field on or off as `field` says.
-    fn new(id: u64, window: WindowId, cwd: PathBuf, size: f64, field: bool) -> Ivars {
+    /// What the view of `handle` among `views`, in window `window`, keeps before its program starts in `cwd`: text of
+    /// `size` points, and the input field on or off as `field` says.
+    pub(crate) fn new(
+        handle: ViewHandle,
+        views: Rc<Views>,
+        window: WindowId,
+        cwd: PathBuf,
+        size: f64,
+        field: bool,
+    ) -> Ivars {
         Ivars {
-            id,
+            handle,
+            views,
             window,
             process: Process::new(cwd),
             presence: Presence::default(),
@@ -97,8 +122,8 @@ impl Ivars {
     }
 
     /// The ivars as the argument of the view's initializer, which takes them over.
-    pub(crate) fn into_argument(id: u64, window: WindowId, cwd: PathBuf, size: f64, field: bool) -> *mut c_void {
-        Box::into_raw(Box::new(Ivars::new(id, window, cwd, size, field))).cast()
+    pub(crate) fn into_argument(self) -> *mut c_void {
+        Box::into_raw(Box::new(self)).cast()
     }
 }
 
@@ -142,10 +167,14 @@ impl TerminalView {
 
     /// The number the app's registry of terminal views keeps the view under.
     pub fn id(&self) -> u64 {
-        self.ivars().id
+        self.ivars().handle.id()
     }
 
-    /// The id of the window the view's tab is in.
+    /// The way back to the view for work that outlasts the caller's hold on it.
+    pub fn handle(&self) -> ViewHandle {
+        self.ivars().handle.clone()
+    }
+
     pub fn window_id(&self) -> WindowId {
         self.ivars().window
     }

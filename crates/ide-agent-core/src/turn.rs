@@ -111,7 +111,6 @@ impl<T> Turn<T> {
         }
     }
 
-    /// What waits for the turn to begin.
     pub fn awaited(&self) -> Awaited {
         match self {
             Turn::Idle | Turn::Running { .. } => Awaited::default(),

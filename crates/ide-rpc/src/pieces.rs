@@ -32,10 +32,8 @@ pub(crate) fn piece(message: u64, total: usize, body: &[u8]) -> Vec<u8> {
     framing::part(&format!("{message} {total}"), body)
 }
 
-/// What a [`Joiner`] read.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Joined {
-    /// A whole message.
     Message(Vec<u8>),
     /// A part of one that is not whole yet, or that was taken back.
     Part,
@@ -58,7 +56,6 @@ pub struct Joiner {
 }
 
 impl Joiner {
-    /// A joiner that takes no more than `limits`.
     pub fn new(limits: Limits) -> Joiner {
         Joiner {
             limits,
@@ -66,7 +63,6 @@ impl Joiner {
         }
     }
 
-    /// Reads the next frame of `reader`.
     pub fn read(&mut self, reader: &mut impl BufRead) -> io::Result<Joined> {
         let Some(head) = framing::read_head(reader)? else {
             return Ok(Joined::End);

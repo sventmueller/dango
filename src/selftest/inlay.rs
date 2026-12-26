@@ -15,6 +15,7 @@ use super::helpers::utf16_offset_of as offset_of;
 use super::{check, finish, give_up, give_up_saying, helpers, snapshot};
 use crate::editor::insets::{self, Layer};
 use crate::editor::{self, EditorTextView};
+use crate::selftest::helpers::{editor_in, editors};
 use crate::window;
 
 const SCENARIO: &str = "inlay-hints";
@@ -54,7 +55,7 @@ fn big_rust() -> String {
 
 fn view(root: &Path, file: &str) -> Option<Retained<EditorTextView>> {
     let controller = window::for_project(root)?;
-    editor::editor_for(&controller, &root.join(file))
+    editor_in(&controller, &root.join(file))
 }
 
 fn hints(view: &EditorTextView) -> Vec<(usize, String, bool)> {
@@ -581,7 +582,7 @@ fn go_drawn(root: PathBuf, view: &EditorTextView, ok: bool, waited: Duration) {
 }
 
 fn done() {
-    let saved = ide_ui_editor::probe::save_all();
+    let saved = ide_ui_editor::probe::save_all(&editors());
     check("every editor is saved before quitting", saved, "");
     finish(SCENARIO);
 }

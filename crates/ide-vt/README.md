@@ -11,6 +11,7 @@ flowchart TB
     term --> grid[("Grid: the screen's rows")]
     grid -->|"rows scrolled off the top"| history[("history in pages")]
     term -->|"kitty, sixel, iTerm2, Ratty, Glyph Protocol"| graphics[("images, placements, models, glyphs")]
+    graphics -->|"models, glyphs, their protocols' fields"| shapes["ide-vt-shapes"]
     term -->|"reads and decodes through the owner's Loader, or LoadRequest when deferred"| loader["the owner's graphics Loader"]
     term -->|"take_events: Reply, Title, Bell, Clipboard, Notification"| session
     owner["the view, through the session's lock"] -->|"Terminal::resize, selection, search over global lines"| grid

@@ -21,7 +21,6 @@ pub(crate) struct Titles {
 }
 
 impl Heading {
-    /// The heading of a thread of agent `agent` in workspace `workspace`.
     pub(crate) fn new(workspace: &str, agent: Option<&str>) -> Heading {
         Heading {
             workspace: workspace.to_owned(),

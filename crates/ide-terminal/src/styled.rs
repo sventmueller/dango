@@ -25,14 +25,11 @@ pub struct StyledRun {
 pub struct StyledText {
     /// The lines, a newline between each two.
     pub lines: Vec<Vec<StyledRun>>,
-    /// The terminal's text colour.
     pub foreground: Rgb,
-    /// The terminal's background.
     pub background: Rgb,
 }
 
 impl StyledText {
-    /// The text without its looks.
     pub fn plain(&self) -> String {
         let lines: Vec<String> = self
             .lines

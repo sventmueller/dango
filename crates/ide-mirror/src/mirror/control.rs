@@ -7,7 +7,6 @@ use super::{Platform, Report};
 use crate::manifest::Identity;
 use crate::scripts::{Flavour, Listing};
 
-/// What the probe found there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Probed {
     pub(super) flavour: Flavour,
@@ -72,7 +71,6 @@ pub(super) struct Control {
 /// What the identity a probe found means for the copy.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Stranger {
-    /// The user is to be asked about it.
     Ask,
     /// The user confirmed it already, and the next round follows it.
     Confirmed,

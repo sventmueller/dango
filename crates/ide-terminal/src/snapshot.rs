@@ -50,7 +50,6 @@ impl Rgb {
 pub struct Palette {
     /// The default text colour.
     pub foreground: Rgb,
-    /// The default background.
     pub background: Rgb,
     /// The cursor; `None` draws it in the text colour.
     pub cursor: Option<Rgb>,
@@ -180,7 +179,6 @@ pub struct Point {
     pub column: usize,
 }
 
-/// The cursor's look.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CursorShape {
     Block,
@@ -190,7 +188,6 @@ pub enum CursorShape {
     HollowBlock,
 }
 
-/// The cursor as drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Cursor {
     pub point: Point,
@@ -265,23 +262,21 @@ pub struct Snapshot {
     /// The visible lines, top first, each `columns` cells long.
     pub rows: Vec<SharedRow>,
     pub cursor: Cursor,
-    /// The selection where it is visible.
     pub selection: Option<Highlight>,
     /// How many lines the view is scrolled back into the history.
     pub display_offset: usize,
     /// How many lines the history holds.
     pub history: usize,
-    /// The background the screen is cleared to.
     pub background: Rgb,
     /// The input modes, such as whether the program takes the mouse.
     pub modes: InputModes,
-    /// The images that show, bottom first in their stacking order (E27).
+    /// The images that show, bottom first in their stacking order.
     pub images: Images,
-    /// The glyphs the program registered for codepoints of the Glyph Protocol's block (F221).
+    /// The glyphs the program registered for codepoints of the Glyph Protocol's block.
     pub glyphs: Glyphs,
-    /// The 3D objects of the Ratty Graphics Protocol that show (F223).
+    /// The 3D objects of the Ratty Graphics Protocol that show.
     pub objects: Objects,
-    /// How the terminal is looked at (F224).
+    /// How the terminal is looked at.
     pub camera: Viewpoint,
 }
 

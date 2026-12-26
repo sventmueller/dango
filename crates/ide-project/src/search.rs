@@ -33,7 +33,6 @@ const PREVIEW_LEAD: usize = 40;
 /// Files that wait between the search threads and the caller.
 const QUEUE: usize = 64;
 
-/// What to search for and where.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchOptions {
     /// The text, or with `regex` a regular expression in the syntax of Rust's `regex` crate.
@@ -74,7 +73,6 @@ impl SearchOptions {
     }
 }
 
-/// The matching lines of one file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileResult {
     pub path: PathBuf,
@@ -82,14 +80,12 @@ pub struct FileResult {
     pub lines: Vec<LineResult>,
 }
 
-/// A line with matches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineResult {
     /// The line number, counted from 1.
     pub line: u64,
     /// Where the matches are, in UTF-16 code units from the start of the line.
     pub columns: Vec<Range<usize>>,
-    /// The part of the line to show.
     pub preview: Preview,
 }
 
@@ -109,24 +105,22 @@ pub struct Preview {
 /// How a search went.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Summary {
-    /// Files with at least one match.
     pub(crate) files: usize,
     /// Matches reported; a line that matches only an empty match counts once.
     pub(crate) matches: usize,
     /// Files left out because they hold binary data.
     pub(crate) binary_skipped: usize,
+    /// Files and folders left out because they could not be read, but not those that vanished during the search.
+    pub(crate) unread: usize,
     /// The search stopped at `max_results`, so there may be more.
     pub limit_reached: bool,
-    /// The search stopped because it was cancelled.
     pub(crate) cancelled: bool,
 }
 
-/// Why a search could not start.
 #[derive(Debug)]
 pub enum SearchError {
     /// The pattern is empty or not a valid regular expression.
     Pattern(String),
-    /// One of the globs is not valid.
     Glob(String),
     /// The folder cannot be read.
     Root(std::io::Error),
@@ -200,6 +194,7 @@ pub fn search_with(
     let tracked_root = (!options.include_ignored).then_some(root.as_path());
     let stop = Cancel::new();
     let binary = AtomicUsize::new(0);
+    let unread = AtomicUsize::new(0);
     let mut summary = Summary::default();
     std::thread::scope(|scope| {
         let (sender, results) = sync_channel::<FileResult>(QUEUE);
@@ -211,6 +206,7 @@ pub fn search_with(
             cancel,
             stop: &stop,
             binary: &binary,
+            unread: &unread,
         };
         scope.spawn(move || {
             walk.run(|| {
@@ -241,6 +237,7 @@ pub fn search_with(
         drop(results);
     });
     summary.binary_skipped = binary.load(Ordering::Relaxed);
+    summary.unread = unread.load(Ordering::Relaxed);
     summary.cancelled = cancel.is_cancelled();
     Ok(summary)
 }
@@ -253,6 +250,7 @@ struct Context<'a> {
     cancel: &'a Cancel,
     stop: &'a Cancel,
     binary: &'a AtomicUsize,
+    unread: &'a AtomicUsize,
 }
 
 impl Context<'_> {
@@ -265,7 +263,15 @@ impl Context<'_> {
         if self.cancel.is_cancelled() || self.stop.is_cancelled() {
             return WalkState::Quit;
         }
-        let Ok(entry) = entry else { return WalkState::Continue };
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                if !rules::vanished(&error) {
+                    self.unread.fetch_add(1, Ordering::Relaxed);
+                }
+                return WalkState::Continue;
+            }
+        };
         if !self.searchable(&entry) {
             return WalkState::Continue;
         }
@@ -290,11 +296,13 @@ impl Context<'_> {
             cancel: self.cancel,
             stop: self.stop,
         };
-        // A file that vanished or cannot be read is left out like ripgrep does, without failing the search.
-        let _ = match self.buffers.get(&path) {
+        let searched = match self.buffers.get(&path) {
             Some(text) => searcher.search_slice(self.matcher, text.as_bytes(), &mut collector),
             None => searcher.search_path(self.matcher, &path, &mut collector),
         };
+        if searched.is_err_and(|error| error.kind() != io::ErrorKind::NotFound) {
+            self.unread.fetch_add(1, Ordering::Relaxed);
+        }
         if collector.binary {
             self.binary.fetch_add(1, Ordering::Relaxed);
             return WalkState::Continue;
@@ -562,6 +570,19 @@ mod tests {
         assert_eq!(summary.binary_skipped, 1);
         assert_eq!((summary.files, summary.matches), (5, 6));
         assert!(!summary.limit_reached && !summary.cancelled);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_counted_and_the_others_are_searched() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = project("search-unreadable");
+        let locked = root.join("src/lib.rs");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        let (found, summary) = run(&root, &SearchOptions::new("needle"));
+        assert_eq!(files(&found), ["docs/a.md", "long.txt", "src/main.rs", "unicode.txt"]);
+        assert_eq!(summary.unread, 1);
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(run(&root, &SearchOptions::new("needle")).1.unread, 0);
     }
 
     #[test]

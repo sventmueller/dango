@@ -8,7 +8,6 @@ use ide_process::ProcessId;
 
 use super::State;
 
-/// What hears of a connection's states.
 pub(super) type Changed = Arc<dyn Fn(&State) + Send + Sync>;
 
 /// The processes of an open connection.
@@ -45,7 +44,6 @@ pub(super) struct Machine {
     openings: u64,
 }
 
-/// What closing leaves to do.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Close {
     /// The caller ends these masters, if there are any, and then calls [`Machine::ended`].
@@ -102,7 +100,6 @@ impl Machine {
         self.openings
     }
 
-    /// No master started, for the reason `why`.
     pub(super) fn not_started(&mut self, why: String) {
         self.phase = Phase::Idle(State::Failed(why));
     }

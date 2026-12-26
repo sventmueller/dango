@@ -5,19 +5,19 @@ use std::sync::{Weak, mpsc};
 use std::time::Duration;
 
 use ide_core::settings::State;
+use ide_server_cloud::catalogue;
 use ide_session::choices::{AGENT_CHOICES, AgentChoice};
 use ide_session::{PortableLaunch, PortablePath, UserChoices};
 use ide_wire::{Refusal, refusal};
 
 use crate::agents::{Agents, Host};
-use crate::catalogue;
 use crate::tabs::Tabs;
-use crate::trust::Place;
+use crate::tabs::place::Place;
 use crate::work::Work;
 
 /// How long starting an agent may take.
 const START: Duration = Duration::from_secs(30);
-/// How long a new session's prompt waits for its agent to offer the model and effort picked last (E420).
+/// How long a new session's prompt waits for its agent to offer the model and effort picked last.
 const OFFER_WAIT: Duration = Duration::from_secs(10);
 
 /// The mode new sessions of `agent` start in, the last one the iPhone switched a session to without a client.
@@ -81,16 +81,16 @@ pub(crate) fn launch(work: &Work, agent: &str, place: &Place) -> Option<Portable
         thread: None,
         trusted: place.trusted,
         choices,
-        // A checkpoint writes into the repository, which only a trusted folder allows (E22).
+        // A checkpoint writes into the repository, which only a trusted folder allows.
         checkpoints: place.trusted,
         there: Some((place.folder.clone(), place.folder.clone())),
         record_traffic: false,
     })
 }
 
-/// The model, effort and mode the user picked last for `agent` in the app (E407), with the mode the iPhone last
-/// switched a session of it to without a client in place of the app's; the agent's defaults where the app keeps no
-/// settings, as on Linux (R154).
+/// The model, effort and mode the user picked last for `agent` in the app, with the mode the iPhone last switched a
+/// session of it to without a client in place of the app's; the agent's defaults where the app keeps no settings, as on
+/// Linux.
 fn chosen(tabs: &Tabs, agent: &str) -> AgentChoice {
     let user = (State::load_user().get(&AGENT_CHOICES))
         .remove(&catalogue::key(agent))
@@ -132,7 +132,6 @@ pub(crate) enum Launched {
     Unclear,
 }
 
-/// Starts `launch` on the thread of `agents`.
 pub(crate) fn start(agents: &Agents, launch: PortableLaunch) -> Launched {
     start_within(agents, launch, START).0
 }

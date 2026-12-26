@@ -101,7 +101,6 @@ fn packed(bytes: &[u8], algorithm: Algorithm, path: &Path) -> Result<Option<Vec<
     Ok(Some(packed))
 }
 
-/// Writes the program at `from` packed to `to`.
 pub(crate) fn pack_program(from: &Path, to: &Path) -> Result<(), String> {
     let packed = packed(&files::read(from)?, Algorithm::Lzma, from)?
         .ok_or_else(|| format!("{}: packing does not make it smaller", from.display()))?;

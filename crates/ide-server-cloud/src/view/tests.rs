@@ -1,6 +1,7 @@
 use std::time::SystemTime;
 
 use ide_thread::{EntryId, PermissionRequest, RequestState};
+use splat_i18n::tf;
 
 use super::*;
 

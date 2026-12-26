@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
+use ide_ui_common::back::{Back, Home};
 use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::workspace_host::{TabId, WorkspaceId};
 use objc2::MainThreadMarker;
@@ -22,6 +23,7 @@ use crate::page::Views;
 
 /// The open Markdown previews of all workspaces.
 pub struct State {
+    pub(crate) home: Home<State>,
     pub(crate) open: RefCell<Vec<Rc<Preview>>>,
     pub(crate) next_key: Cell<u64>,
     pub(crate) looking: Cell<bool>,
@@ -30,10 +32,29 @@ pub struct State {
 impl Default for State {
     fn default() -> Self {
         State {
+            home: Home::default(),
             open: RefCell::default(),
             next_key: Cell::new(1),
             looking: Cell::default(),
         }
+    }
+}
+
+/// The way back to the preview `key` while it is open, for its views and for work whose answer comes later.
+#[derive(Clone)]
+pub(crate) struct Way {
+    pub(crate) previews: Back<State>,
+    pub(crate) key: u64,
+}
+
+impl Way {
+    pub(crate) fn with(&self, f: impl FnOnce(&Rc<Preview>)) {
+        self.previews.with(|previews| {
+            let preview = previews.open.borrow().iter().find(|p| p.key == self.key).cloned();
+            if let Some(preview) = preview {
+                f(&preview);
+            }
+        });
     }
 }
 
@@ -71,6 +92,7 @@ impl PartialEq for Look {
 
 pub(crate) struct Preview {
     pub(crate) key: u64,
+    pub(crate) way: Way,
     pub(crate) mtm: MainThreadMarker,
     pub(crate) workspace: WorkspaceId,
     pub(crate) editor: Cell<EditorSerial>,

@@ -25,7 +25,6 @@ pub enum Key {
     Diagnostics {
         /// The folder the server works in.
         folder: PathBuf,
-        /// The server's slot in that folder.
         slot: u64,
         uri: String,
     },
@@ -33,7 +32,6 @@ pub enum Key {
     Unsaved { workspace: u64, tab: u64 },
 }
 
-/// What a turn does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Turn {
     /// Runs the updates, oldest first, through `Queue::pop`.

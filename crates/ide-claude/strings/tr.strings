@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "Beklenmeyen yanıt: {}";
 "{} wurde nicht gefunden." = "Bulunamadı: {}.";
 "Der Agent arbeitet noch." = "Ajan hâlâ çalışıyor.";
+"Claude Code hat keinen Grund genannt." = "Claude Code bir neden belirtmedi.";

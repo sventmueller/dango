@@ -2,6 +2,7 @@
 //! the app lists there.
 
 use std::path::Path;
+use std::rc::Rc;
 
 use ide_companion::{AgentOffer, Kind, Session, Snapshot, Status, Workspace as Shown};
 use ide_ui_common::workspace_host::{AgentStatus, Trust, Workspace};
@@ -22,12 +23,14 @@ pub fn snapshot(cx: &State, mac: &str, prefix: &str) -> Snapshot {
     };
     for workspace in shown_here() {
         let id = workspace_id(cx, prefix, workspace);
-        snapshot.workspaces.push(shown_workspace(workspace, &id, mac));
+        snapshot
+            .workspaces
+            .push(shown_workspace(cx.agents(), workspace, &id, mac));
         snapshot.sessions.extend(terminals(workspace, &id));
         snapshot.sessions.extend(agents(cx, workspace, &id));
         snapshot.sessions.extend(extras_host().more_sessions(workspace, &id));
     }
-    snapshot.accounts = crate::accounts::shown(prefix);
+    snapshot.accounts = crate::accounts::shown(cx.agents(), prefix);
     snapshot
 }
 
@@ -56,12 +59,12 @@ pub fn agent_status(tab: &ide_ui_agent::AgentTab) -> Status {
     }
 }
 
-pub(crate) fn shown_workspace(workspace: Workspace, id: &str, mac: &str) -> Shown {
+pub(crate) fn shown_workspace(agents: &Rc<ide_ui_agent::State>, workspace: Workspace, id: &str, mac: &str) -> Shown {
     let remote = places_host().remote(workspace);
     let base = remote
         .as_ref()
         .map_or_else(ide_core::home, |remote| remote.base.clone());
-    let agents = ide_ui_agent::agents(&base)
+    let agents = ide_ui_agent::agents(agents, &base)
         .iter()
         .filter(|agent| agent.offered())
         .map(|agent| AgentOffer {
@@ -120,7 +123,7 @@ fn terminals(workspace: Workspace, id: &str) -> Vec<Session> {
 }
 
 fn agents(cx: &State, workspace: Workspace, id: &str) -> Vec<Session> {
-    ide_ui_agent::of_workspace(&workspace)
+    ide_ui_agent::of_workspace(cx.agents(), &workspace)
         .iter()
         .filter_map(|tab| {
             let thread = tab.view_snapshot();

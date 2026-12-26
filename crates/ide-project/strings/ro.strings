@@ -1,4 +1,5 @@
 /* Romanian interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "1 element nu a putut fi citit";
 "1 Treffer ersetzt" = "1 rezultat înlocuit";
 "1 Treffer in 1 Datei" = "1 rezultat în 1 fișier";
 "1 Treffer in 1 Datei ersetzen?" = "Înlocuiți 1 rezultat în 1 fișier?";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "Model de fișiere nevalid: {}";
 "Ungültiges Suchmuster: {}" = "Model de căutare nevalid: {}";
 "Verlauf der Datei" = "Istoricul fișierului";
+"{} Einträge waren nicht lesbar" = "Elemente care nu au putut fi citite: {}";
 "{} Treffer in 1 Datei" = "Rezultate: {} în 1 fișier";
 "{} Treffer in 1 Datei ersetzen?" = "Înlocuiți rezultatele ({}) dintr-un fișier?";
 "{} Treffer in 1 Datei ersetzt" = "Rezultate înlocuite: {} (într-un fișier)";

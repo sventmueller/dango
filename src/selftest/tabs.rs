@@ -12,6 +12,7 @@ use splat_i18n::t;
 use super::helpers::window_or_give_up;
 use super::{check, finish, give_up, helpers, snapshot, type_into};
 use crate::editor::EditorTextView;
+use crate::selftest::helpers::{editor_in, editors};
 use crate::window::WindowController;
 
 const SCENARIO: &str = "tabs";
@@ -228,7 +229,7 @@ fn line_start(line: usize) -> usize {
 
 /// Where the cursor of the editor in front is, by file name and offset.
 fn front_place(controller: &WindowController) -> Option<(String, usize)> {
-    let view = crate::editor::editor_of_tab(controller, controller.tabs().selected()?)?;
+    let view = crate::editor::editor_of_tab(&editors(), controller, controller.tabs().selected()?)?;
     let name = view.document().path()?.file_name()?.to_string_lossy().into_owned();
     Some((name, view.selectedRange().location))
 }
@@ -245,7 +246,7 @@ fn navigation(root: PathBuf) {
     let _ = std::fs::write(&other, "other\n");
     let put = |path: &Path, offset: usize| {
         controller.tabs().open_file(path);
-        if let Some(view) = ide_ui_editor::probe::editor_of(&controller, path) {
+        if let Some(view) = editor_in(&controller, path) {
             if let Some(window) = view.window() {
                 window.makeFirstResponder(Some(&view));
             }
@@ -379,7 +380,7 @@ fn keeping(
     let before = crate::probe::tab_count(controller);
     let file: PathBuf = root.join("c.rs");
     crate::probe::click_in_tree(controller, &file, false);
-    let editor = ide_ui_editor::probe::editor_of(controller, &file);
+    let editor = editor_in(controller, &file);
     if let Some(editor) = &editor {
         type_into(editor, "x");
     }

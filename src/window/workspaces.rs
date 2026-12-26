@@ -42,8 +42,7 @@ pub(crate) use remote::{ask_for_machine, open_remote};
 pub(crate) use swap::open_behind;
 
 /// How Dango's windows and workspaces behave where the apps differ: no pinned workspace, the last tab leaves the welcome
-/// tab, the last window quits the app while workspaces are on, they can be turned off, and trust is kept per folder
-/// (E202, E22).
+/// tab, the last window quits the app while workspaces are on, they can be turned off, and trust is kept per folder.
 pub(crate) const POLICY: Policy = Policy {
     pinned_first: false,
     last_tab: LastTab::Stays,
@@ -106,7 +105,7 @@ pub(in crate::window) struct State {
     status: Cell<Status>,
     panel: RefCell<Option<Retained<WorkspacesPanel>>>,
     /// The server's workspace to remove once the window closed: an added server's key, none for this Mac's, and the
-    /// id there (E378).
+    /// id there.
     removing: RefCell<Option<(Option<String>, String)>>,
 }
 
@@ -144,7 +143,6 @@ pub(crate) fn rows(controller: &WindowController) -> Vec<ide_ui_workspaces::pane
     rows
 }
 
-/// The row of `member`, a workspace of `controller`'s group.
 fn member_row(controller: &WindowController, member: &WindowController) -> ide_ui_workspaces::panel::Row {
     let selected = controller.context().workspaces().of(controller.id()).selected();
     ide_ui_workspaces::panel::Row {
@@ -452,7 +450,6 @@ impl<'a> Workspace<'a> {
         self.state.away.borrow().is_some()
     }
 
-    /// Whether the window of the tab in front is on screen.
     pub(in crate::window) fn is_on_screen(&self) -> bool {
         !self.is_away() && self.controller.window().is_some_and(|window| window.isVisible())
     }
@@ -478,7 +475,7 @@ impl<'a> Workspace<'a> {
 
     /// A document's dot changed: the workspaces panels of the group follow when the workspace's state did.
     pub(in crate::window) fn status_may_have_changed(&self) {
-        ide_ui_companion::changed();
+        ide_ui_companion::changed(self.controller.context().companion());
         let status = self.status();
         if self.state.status.replace(status) != status {
             for member in members(self.controller) {

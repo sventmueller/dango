@@ -14,8 +14,8 @@ use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSAppli
 use splat_i18n::{t, tf};
 
 use crate::util::display_name;
-use crate::view::{EditorTextView, State, editors_in, tab_editor};
-use crate::{auto_save, conflict, recovery, saving};
+use crate::view::{EditorTextView, State, editor_of_tab, editors_in};
+use crate::{auto_save, conflict, memory, multi, recovery, saving};
 use ide_ui_common::workspace_host::{TabId, Workspace};
 
 #[cfg(feature = "selftest")]
@@ -28,6 +28,19 @@ pub(crate) fn store_copies(cx: &State, workspace: &Workspace) {
     for view in editors_in(cx, workspace) {
         keep(cx, &view);
     }
+}
+
+/// The editor `view` goes: its server and the app hear it closed, and it leaves the open editors.
+pub(crate) fn gone(view: &EditorTextView) {
+    multi::end_typing(view);
+    saving::closed(view);
+    #[cfg(feature = "lsp")]
+    crate::lsp::closed(view);
+    memory::closed(view);
+    crate::host::events_host().closing(view.serial());
+    view.cx()
+        .editors()
+        .retain(|open| open.load().is_some_and(|open| !std::ptr::eq(&*open, view)));
 }
 
 /// The text of `view`, an editor of `cx`, stays after all, with its copy, and is saved on its own as before.
@@ -66,7 +79,7 @@ fn unless_asked(mtm: MainThreadMarker, again: &Again) -> Again {
 /// Whether the editor in tab `id` of `workspace` may close: saved, or the user said so; `Later` when the user asked
 /// to save or the editor saves on its own, and `again` hears once the write is over.
 pub(crate) fn may_close(cx: &State, workspace: &Workspace, id: TabId, again: &Again) -> Answer {
-    let Some(view) = tab_editor(cx, workspace, id) else {
+    let Some(view) = editor_of_tab(cx, workspace, id) else {
         return Answer::Yes;
     };
     if is_given_up(&view) {
@@ -106,11 +119,10 @@ pub(crate) fn may_close(cx: &State, workspace: &Workspace, id: TabId, again: &Ag
     }
 }
 
-/// Whether the app may quit: the user saved or gave up the text of each editor whose file is gone, one question each,
+/// Whether the app may close the editors of `cx` and quit: the user saved or gave up the text of each editor whose file is gone, one question each,
 /// then saved or dropped the other unsaved changes; `Later` while saves run, which `again` hears of. When the user
 /// cancels, every editor keeps its copy.
-pub fn confirm_quit(mtm: MainThreadMarker, again: &Again) -> Answer {
-    let cx = &crate::host::state();
+pub fn confirm_quit(cx: &State, mtm: MainThreadMarker, again: &Again) -> Answer {
     if ide_ui_common::unattended::is() {
         cx.editors().live().iter().for_each(|view| give_up(cx, view));
         return Answer::Yes;
@@ -140,7 +152,7 @@ pub fn confirm_quit(mtm: MainThreadMarker, again: &Again) -> Answer {
 }
 
 /// Every editor of `cx` keeps its copy and is asked again next time, as after a quit the user cancelled.
-pub(crate) fn keep_copies(cx: &State) {
+pub fn keep_copies(cx: &State) {
     for view in cx.editors().live() {
         keep(cx, &view);
     }
@@ -174,7 +186,7 @@ fn unsaved_may_go(cx: &State, mtm: MainThreadMarker, again: &Again) -> Answer {
 }
 
 /// The names of the documents in `workspace`'s window whose text closing would lose: unsaved changes, and files gone
-/// from disk (E43).
+/// from disk.
 pub(crate) fn unsaved_in(cx: &State, workspace: &Workspace) -> Vec<String> {
     editors_in(cx, workspace)
         .into_iter()
@@ -196,9 +208,9 @@ pub(crate) fn discard_changes(cx: &State, workspace: &Workspace) {
     }
 }
 
-/// The files below `root` whose open editors have unsaved changes, those of gone files aside.
-pub fn unsaved_below(root: &Path) -> Vec<PathBuf> {
-    let mut paths: Vec<PathBuf> = unsaved(&crate::host::state())
+/// The files below `root` whose editors in `cx` have unsaved changes, those of gone files aside.
+pub fn unsaved_below(cx: &State, root: &Path) -> Vec<PathBuf> {
+    let mut paths: Vec<PathBuf> = unsaved(cx)
         .iter()
         .filter_map(|view| {
             view.document()
@@ -214,12 +226,11 @@ pub fn unsaved_below(root: &Path) -> Vec<PathBuf> {
 
 /// Saves the editors of files below `root` with unsaved changes and calls `then` once the writes are over, with whether
 /// none is left unsaved.
-pub fn save_below(root: &Path, then: Box<dyn FnOnce(bool)>) {
+pub fn save_below(cx: &State, root: &Path, then: Box<dyn FnOnce(bool)>) {
     let below = |view: &Retained<EditorTextView>| view.document().path().is_some_and(|p| p.starts_with(root));
-    let cx = crate::host::state();
-    let views: Vec<_> = unsaved(&cx).into_iter().filter(below).collect();
+    let views: Vec<_> = unsaved(cx).into_iter().filter(below).collect();
     let then = Cell::new(Some(then));
-    let root = root.to_path_buf();
+    let (cx, root) = (cx.clone(), root.to_path_buf());
     let done: Again = Rc::new(move |_| {
         let left = unsaved(&cx)
             .iter()
@@ -235,9 +246,9 @@ pub fn save_below(root: &Path, then: Box<dyn FnOnce(bool)>) {
 
 /// Saves every editor with unsaved changes, those of gone files aside, and calls `then` once the writes are over, with
 /// whether none is left unsaved.
-pub fn save_every(then: Box<dyn FnOnce(bool)>) {
-    let cx = crate::host::state();
-    let views = unsaved(&cx);
+pub fn save_every(cx: &State, then: Box<dyn FnOnce(bool)>) {
+    let views = unsaved(cx);
+    let cx = cx.clone();
     let then = Cell::new(Some(then));
     let done: Again = Rc::new(move |_| {
         let left = !unsaved(&cx).is_empty();

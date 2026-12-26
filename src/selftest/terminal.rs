@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use ide_process::Supervisor;
-use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
+use objc2::{msg_send, sel};
 use objc2_app_kit::{
     NSAccessibilityTextAreaRole, NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua,
     NSAppearanceNameDarkAqua, NSBitmapImageRep, NSEventModifierFlags, NSEventType, NSPasteboard, NSPasteboardTypeTIFF,
@@ -19,6 +19,7 @@ use objc2_foundation::{NSData, NSPoint, NSString};
 use super::helpers::window_of as controller_of;
 use super::{check, finish, give_up, helpers, snapshot};
 use crate::probe::dev_server_banner_says as dev_server_banner;
+use crate::selftest::helpers::editor_in;
 use crate::terminal::TerminalView;
 use crate::util::constant;
 use crate::window::WindowController;
@@ -86,7 +87,6 @@ fn opened(controller: Retained<WindowController>) {
     );
 }
 
-/// Waits up to `limit` for something about the terminal view `id`.
 fn wait(id: u64, limit: Duration, done: impl Fn(&TerminalView) -> bool + 'static, then: impl FnOnce(bool) + 'static) {
     helpers::wait_within(
         limit,
@@ -202,7 +202,7 @@ fn open_file_link(id: u64, root: PathBuf) {
             let Some(controller) = controller_of(&root) else {
                 return give_up(NAME, "the folder's window is open");
             };
-            let editor = ide_ui_editor::probe::editor_of(&controller, &root.join("README.md"));
+            let editor = editor_in(&controller, &root.join("README.md"));
             let cursor = editor.as_ref().map(|editor| editor.selectedRange().location);
             if let Some(tab) = editor.as_deref().and_then(crate::editor::tab_of) {
                 controller.tabs().close(tab);
@@ -220,7 +220,7 @@ fn open_file_link(id: u64, root: PathBuf) {
 /// Where the cursor of the editor of the folder's README stands, while one is open.
 fn readme_cursor(root: &Path) -> Option<usize> {
     let controller = controller_of(root)?;
-    let editor = ide_ui_editor::probe::editor_of(&controller, &root.join("README.md"))?;
+    let editor = editor_in(&controller, &root.join("README.md"))?;
     Some(editor.selectedRange().location)
 }
 
@@ -410,7 +410,7 @@ fn hold(id: u64) -> bool {
 /// What VoiceOver reads: a text area labelled as the terminal with the visible lines as its value.
 fn accessibility(id: u64) {
     let Some(view) = ide_ui_terminal::probe::view(id) else {
-        return;
+        return helpers::gone();
     };
     // SAFETY: The accessibility getters take nothing and return a string or nil.
     let role: Option<Retained<NSString>> = unsafe { msg_send![&*view, accessibilityRole] };
@@ -531,9 +531,10 @@ fn autoscroll(id: u64, root: PathBuf) {
 fn font_size(id: u64, root: PathBuf) {
     let grid = || ide_ui_terminal::probe::view(id).and_then(|view| view.grid());
     let before = grid();
-    crate::terminal::set_font_size(20.0);
+    let cx = crate::window::app();
+    crate::terminal::set_font_size(&cx, 20.0);
     let larger = grid();
-    crate::terminal::set_font_size(ide_core::settings::keys::FONT_SIZE.default_value());
+    crate::terminal::set_font_size(&cx, ide_core::settings::keys::FONT_SIZE.default_value());
     let back = grid();
     check(
         "a new font size reaches the open terminal and resizes its grid",
@@ -550,8 +551,7 @@ fn close_tab(id: u64, root: PathBuf) {
     let shell = view.shell();
     drop(view);
     let tabs = crate::probe::tab_count(&controller);
-    // SAFETY: The action takes its sender, which may be nil.
-    let () = unsafe { msg_send![&*controller, ideCloseTab: None::<&AnyObject>] };
+    helpers::send_to(&controller, sel!(ideCloseTab:), None);
     let probe = root.clone();
     let count = move || controller_of(&probe).map_or(0, |controller| crate::probe::tab_count(&controller));
     let after = count.clone();

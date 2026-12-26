@@ -28,7 +28,6 @@ pub enum Delivery {
 
 reads_unknown_as!(Delivery, |_| Delivery::Waiting);
 
-/// How many turns the driver remembers the delivery of.
 const REMEMBERED: usize = 256;
 
 /// The deliveries of the newest turns.

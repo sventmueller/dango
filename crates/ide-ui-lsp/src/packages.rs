@@ -13,15 +13,14 @@ use serde::{Deserialize, Serialize};
 use splat_i18n::t;
 
 use crate::catalog::{Catalog, Entry, Wishes};
-use crate::events::Events;
+use crate::events::follower;
 use crate::held::servers::State;
 use crate::keys::{EXTENSION_LANGUAGES, EXTENSION_SERVER_CHOICE};
 use crate::languages::custom_servers;
 use crate::running::{end, renew_typescript};
-use crate::state::State as LspState;
+use crate::state::{State as LspState, Way};
 use crate::{consent, decorate, engine, host, lifecycle, packaged};
 
-/// A language of an installed package, for a list of them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackagedLanguage {
     pub name: String,
@@ -31,18 +30,15 @@ pub struct PackagedLanguage {
     /// Whether the app serves its files too, and whether it goes before that.
     pub built_in: bool,
     pub first: bool,
-    /// The ids of the servers there are for it.
     pub servers: Vec<String>,
     /// The one the user chose of them; none for the usual ones.
     pub chosen: Option<String>,
 }
 
-/// How a package's language stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PackagedStanding {
     /// The app or a server of the user's serves its files.
     BuiltIn,
-    /// Its extension brings no server.
     WithoutServer,
     /// Its server is looked for once a file is opened.
     NotStarted,
@@ -91,6 +87,7 @@ fn read_anew(state: &LspState, gone: Vec<ExtensionId>, chosen: bool) {
     let number = known.asked.get() + 1;
     known.asked.set(number);
     let (at_work, packages) = (known.engine.clone(), known.packages.borrow().clone());
+    let (way, follower) = (state.way(), follower(state));
     let read = ide_ui_common::util::spawn("extension-languages", move || {
         if let Some(extensions) = engine::opened(&at_work) {
             for id in &gone {
@@ -98,8 +95,8 @@ fn read_anew(state: &LspState, gone: Vec<ExtensionId>, chosen: bool) {
             }
         }
         let catalog = Catalog::read(&packages, Wishes::of(&Settings::load_user()));
-        host::soon(move |state| take(state, number, catalog, chosen));
-        prepare(&packages, || engine::open(&at_work, &Events));
+        way.soon(move |state| take(state, number, catalog, chosen));
+        prepare(&way, &packages, || engine::open(&at_work, &follower));
     });
     if let Err(why) = read {
         ide_core::diag::report("reading the languages of extensions", why);
@@ -144,7 +141,7 @@ fn take(state: &LspState, number: u64, catalog: Catalog, chosen: bool) {
         }
         drop(extras);
         if fewer {
-            renew_typescript(state, workspace, &Events);
+            renew_typescript(state, workspace, &follower(state));
         }
     }
     let custom = custom_servers();
@@ -170,7 +167,7 @@ struct Prepared {
 
 /// Compiles the code and grammars of those of `packages` that this version of the app has not compiled yet, and tells
 /// the main thread which cannot be used.
-fn prepare(packages: &[Package], extensions: impl FnOnce() -> Result<Extensions, Error>) {
+fn prepare(way: &Way, packages: &[Package], extensions: impl FnOnce() -> Result<Extensions, Error>) {
     let file = ide_core::paths::cache_dir().join("extensions").join("prepared.json");
     let app = &ide_core::identity().version;
     let before = ide_core::atomic_write::read_json::<Prepared>(&file).unwrap_or_else(|error| {
@@ -213,7 +210,7 @@ fn prepare(packages: &[Package], extensions: impl FnOnce() -> Result<Extensions,
         if trouble.is_none() {
             now.folders.insert(package.root().to_path_buf());
         }
-        host::soon(move |state| {
+        way.soon(move |state| {
             let changed = match trouble {
                 Some(why) => state.packaged.troubles.borrow_mut().insert(id, why.clone()) != Some(why),
                 None => state.packaged.troubles.borrow_mut().remove(&id).is_some(),
@@ -232,6 +229,7 @@ fn prepare(packages: &[Package], extensions: impl FnOnce() -> Result<Extensions,
 /// loses its rights and the files it loaded.
 pub fn end_extension(state: &LspState, extension: &ExtensionId, forget: bool) {
     let (engine, extension) = (state.packaged.engine.clone(), extension.clone());
+    let (way, follower) = (state.way(), follower(state));
     ide_core::thread::detach_or_run("extensions", move || {
         if !forget {
             if let Some(extensions) = engine::opened(&engine) {
@@ -239,9 +237,9 @@ pub fn end_extension(state: &LspState, extension: &ExtensionId, forget: bool) {
             }
             return;
         }
-        let forgotten = engine::open(&engine, &Events).map(|extensions| {
+        let forgotten = engine::open(&engine, &follower).map(|extensions| {
             let forgotten = extensions.forget(&extension);
-            engine::tell_rights(&extensions, &extension);
+            engine::tell_rights(&way, &extensions, &extension);
             forgotten
         });
         match forgotten {
@@ -265,8 +263,9 @@ pub fn extension_rights(state: &LspState, extension: &ExtensionId) -> Vec<Decide
         if !without_code {
             state.packaged.rights.borrow_mut().insert(extension.clone(), Vec::new());
             let (engine, extension) = (state.packaged.engine.clone(), extension.clone());
-            ide_core::thread::detach_or_run("extensions", move || match engine::open(&engine, &Events) {
-                Ok(extensions) => engine::tell_rights(&extensions, &extension),
+            let (way, follower) = (state.way(), follower(state));
+            ide_core::thread::detach_or_run("extensions", move || match engine::open(&engine, &follower) {
+                Ok(extensions) => engine::tell_rights(&way, &extensions, &extension),
                 Err(error) => ide_core::diag::report("reading the rights of an extension", error),
             });
         }
@@ -292,12 +291,12 @@ pub fn revoke_right(state: &LspState, extension: &ExtensionId, line: &str) {
             .map(|(right, _)| right.clone())
     };
     let Some(right) = right else { return };
-    let extension = extension.clone();
+    let (way, extension) = (state.way(), extension.clone());
     engine::tell(&state.packaged.engine, move |_, extensions| {
         if let Err(error) = extensions.revoke(&extension, Some(&right)) {
             ide_core::diag::report("taking back a right", error);
         }
-        engine::tell_rights(extensions, &extension);
+        engine::tell_rights(&way, extensions, &extension);
     });
 }
 
@@ -307,8 +306,7 @@ pub fn extension_trouble(state: &LspState, extension: &ExtensionId) -> Option<St
 }
 
 /// The languages of the packages that are switched on, by name.
-pub fn packaged_languages() -> Vec<PackagedLanguage> {
-    let state = host::state();
+pub fn packaged_languages(state: &LspState) -> Vec<PackagedLanguage> {
     let catalog = state.packaged.catalog.borrow().clone();
     let custom = custom_servers();
     let choices = Settings::load_user().get(&EXTENSION_SERVER_CHOICE);
@@ -326,7 +324,7 @@ pub fn packaged_languages() -> Vec<PackagedLanguage> {
                 standing: if built_in && !first {
                     PackagedStanding::BuiltIn
                 } else {
-                    standing(&state, entry)
+                    standing(state, entry)
                 },
                 built_in,
                 first,
@@ -349,7 +347,7 @@ pub enum LanguageUse<'a> {
 }
 
 /// Keeps `wish` for the language `name` and has the open editors follow it.
-pub fn use_language(name: &str, wish: LanguageUse<'_>) -> Result<(), SetError> {
+pub fn use_language(state: &LspState, name: &str, wish: LanguageUse<'_>) -> Result<(), SetError> {
     let mut settings = Settings::load_user();
     match wish {
         LanguageUse::First(first) => {
@@ -371,7 +369,7 @@ pub fn use_language(name: &str, wish: LanguageUse<'_>) -> Result<(), SetError> {
                 .map_err(SetError::Write)?;
         }
     }
-    read_anew(&host::state(), Vec::new(), true);
+    read_anew(state, Vec::new(), true);
     Ok(())
 }
 

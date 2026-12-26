@@ -1,20 +1,20 @@
 //! The clients' calls about the server's list of workspaces (docs/phase-25.md, E379–E382): making, taking off, naming,
 //! ordering and trusting workspaces, and the folders to pick one from.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use ide_thread::actor::Actor;
-use ide_wire::{FolderList, Reply, refusal};
+use ide_wire::{Reply, refusal};
 use splat_i18n::{t, tf};
 
 use crate::agents::{Agents, Caller};
 use crate::calls::WorkspaceCall;
 use crate::factory::Slot;
+use crate::sessions;
+use crate::tabs::folders::browse;
 use crate::tabs::workspace_list::{Asker, Refusal};
 use crate::work::Work;
-use crate::{naming, sessions};
 
-/// Answers `call`, one of the calls about the list, from `from`.
 pub(crate) fn answer(work: &Work, factory: &Slot, call: WorkspaceCall, from: &Asker) -> Reply {
     match call {
         WorkspaceCall::List => Reply::Workspaces(work.tabs().list()),
@@ -167,7 +167,7 @@ impl Held {
         let tabbed_agent = |id: u64| workspace.tabs.iter().any(|tab| tab.session == Some(id));
         let agents = (sessions::running(work.agents())?.into_iter())
             .filter(|agent| agent.thread.cwd().starts_with(folder) || tabbed_agent(agent.id))
-            .map(|agent| (agent.id, naming::name_of(&agent.thread)))
+            .map(|agent| (agent.id, ide_server_agents::name_of(&agent.thread)))
             .collect();
         Some(Held { terminals, agents })
     }
@@ -181,55 +181,6 @@ impl Held {
             .map(|(_, name)| name.clone())
             .collect()
     }
-}
-
-/// The folders inside `folder`, the home folder when `None`; never outside `home`, so a paired device sees no more of
-/// the machine than its user's own folders (R145).
-pub(crate) fn browse(home: &Path, folder: Option<&Path>) -> Reply {
-    let home = std::fs::canonicalize(home).unwrap_or_else(|_| home.to_path_buf());
-    let asked = folder.map_or_else(
-        || home.clone(),
-        |folder| {
-            if folder.is_absolute() {
-                folder.to_path_buf()
-            } else {
-                home.join(folder)
-            }
-        },
-    );
-    let Ok(folder) = std::fs::canonicalize(&asked) else {
-        return Reply::refused_as(refusal::NO_FOLDER, t("Den Ordner gibt es nicht."));
-    };
-    if !folder.starts_with(&home) {
-        return Reply::refused_as(refusal::NO_FOLDER, t("Wählbar sind nur Ordner im Home-Ordner."));
-    }
-    let folders = match inside(&folder) {
-        Ok(folders) => folders,
-        Err(error) => return Reply::refused(error.to_string()),
-    };
-    let parent = (folder != home)
-        .then(|| folder.parent().map(Path::to_path_buf))
-        .flatten()
-        .filter(|parent| parent.starts_with(&home));
-    Reply::Folders(FolderList {
-        shown: crate::tabs::workspace_list::shown(&folder),
-        folder,
-        parent,
-        folders,
-    })
-}
-
-/// The names of the folders in `folder` that are not hidden, sorted as Finder sorts them.
-fn inside(folder: &Path) -> std::io::Result<Vec<String>> {
-    let mut folders: Vec<String> = (std::fs::read_dir(folder)?.flatten())
-        .filter_map(|entry| {
-            let name = entry.file_name().into_string().ok()?;
-            let path: PathBuf = entry.path();
-            (!name.starts_with('.') && path.is_dir()).then_some(name)
-        })
-        .collect();
-    folders.sort_by_key(|name| name.to_lowercase());
-    Ok(folders)
 }
 
 #[cfg(test)]

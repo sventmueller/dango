@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use ide_agent_core::attach::{data_uri, fenced, file};
+use ide_agent_core::attach::{as_text, data_uri};
 use ide_thread::{Attachment, UserMessage};
 use serde_json::{Value, json};
 
@@ -25,24 +25,7 @@ pub(crate) fn input(message: &UserMessage, images: bool, launch: &Launch) -> Vec
             Attachment::Image { media_type, data, .. } if images => {
                 out.push(json!({"type": "image", "url": data_uri(media_type, data)}));
             }
-            Attachment::Image { .. } | Attachment::Unknown(_) => {}
-            Attachment::File { path, lines } => {
-                let full = launch.cwd.join(path);
-                out.push(text(file(&named(path), &full, &named(&full), *lines)));
-            }
-            Attachment::Selection {
-                path,
-                lines,
-                text: selected,
-            } => out.push(text(fenced(
-                &format!("{}:{}-{}", named(path).display(), lines.0, lines.1),
-                selected,
-            ))),
-            Attachment::External {
-                source, text: content, ..
-            } => {
-                out.push(text(ide_thread::external_text(source, content)));
-            }
+            other => out.extend(as_text(other, &launch.cwd, named).map(text)),
         }
     }
     out

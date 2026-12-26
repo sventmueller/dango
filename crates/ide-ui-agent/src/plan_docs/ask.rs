@@ -27,7 +27,6 @@ pub(crate) struct Asked {
     pub(crate) comment: String,
 }
 
-/// What the popover asks about.
 pub(crate) struct Asking<'a> {
     /// What its buttons and its field send their actions to.
     pub(crate) target: &'a AnyObject,
@@ -43,7 +42,6 @@ pub(crate) struct Asking<'a> {
     pub(crate) whole: &'a str,
 }
 
-/// A popover on view and what it asks about.
 pub(crate) struct Popover {
     note: Option<u64>,
     location: usize,

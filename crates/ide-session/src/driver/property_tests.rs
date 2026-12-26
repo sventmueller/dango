@@ -28,7 +28,6 @@ enum Op {
     Say,
     Ask,
     Reply(bool),
-    /// The agent ends its turn.
     End,
     StopTurn,
     ClearQueue,
@@ -91,7 +90,6 @@ impl Acts {
         self.thread.apply_all(unfinished);
     }
 
-    /// The ids of the requests that wait.
     fn waiting(&self) -> Vec<String> {
         let entries = self.thread.entries(&Lane::Main).iter();
         let waiting = entries.filter_map(|entry| match &entry.kind {

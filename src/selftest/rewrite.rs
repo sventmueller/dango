@@ -25,7 +25,7 @@ use objc2_app_kit::{
 use objc2_foundation::NSRange;
 use splat_i18n::{t, tf};
 
-use super::helpers::{self, text_of, wait_drawn, wait_until};
+use super::helpers::{self, editor_in, editors, text_of, wait_drawn, wait_until};
 use super::{check, finish, give_up, give_up_saying, snapshot};
 use crate::editor::EditorTextView;
 use crate::util::constant;
@@ -80,7 +80,8 @@ fn open(file: &str) -> Option<Retained<EditorTextView>> {
 /// The editor of the prices, which leaves the keyboard where it is.
 fn main_view() -> Option<Retained<EditorTextView>> {
     let root = helpers::root(PROJECT);
-    crate::editor::editor_for(&crate::window::for_project(&root)?, &root.join(MAIN))
+    let controller = crate::window::for_project(&root)?;
+    editor_in(&controller, &root.join(MAIN))
 }
 
 fn shown() -> probe::Shown {
@@ -474,8 +475,8 @@ fn settings() {
             );
             check(
                 "every editor is saved before quitting",
-                ide_ui_editor::probe::save_all(),
-                format!("{} unsaved", ide_ui_editor::probe::dirty_count()),
+                ide_ui_editor::probe::save_all(&editors()),
+                format!("{} unsaved", ide_ui_editor::probe::dirty_count(&editors())),
             );
             let Some(window) = ide_ui_settings::probe::window() else {
                 return give_up(SCENARIO, "the settings window is open");

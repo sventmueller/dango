@@ -1,6 +1,9 @@
-//! The commands an iPhone's presence record carries, so that the Macs need no query to find them.
+//! The commands a record carries: an iPhone's presence record too, so that the Macs need no query to find them.
 
-use super::{Command, from_json, to_json};
+use serde::Deserialize;
+use serde_json::Value;
+
+use super::{Action, Command, to_json};
 
 /// How long an iPhone keeps a command in its presence record, in milliseconds, so that the Macs see each of several
 /// commands sent at once within their next read of it instead of waiting for a query to find them.
@@ -28,9 +31,72 @@ pub fn hint_json(recent: &[Command]) -> String {
     json
 }
 
-/// The commands a presence record's command field carries: a list, or the one command an older app wrote there.
-pub fn hinted(text: &str) -> Vec<Command> {
-    from_json::<Vec<Command>>(text)
-        .or_else(|| from_json::<Command>(text).map(|command| vec![command]))
-        .unwrap_or_default()
+/// The commands a record's command field carries: a list, as a presence record has it, or one, as its own record and an
+/// older app's presence record do. One whose action this version cannot read comes as [`Action::Unknown`], so that
+/// whom it names can refuse it.
+pub fn commands(text: &str) -> Vec<Command> {
+    let commands = match serde_json::from_str(text) {
+        Ok(Value::Array(commands)) => commands,
+        Ok(command) => vec![command],
+        Err(_) => Vec::new(),
+    };
+    commands.into_iter().filter_map(command).collect()
+}
+
+fn command(value: Value) -> Option<Command> {
+    #[derive(Deserialize)]
+    struct Unread {
+        id: String,
+        sent: f64,
+        action: Value,
+    }
+    Command::deserialize(&value).ok().or_else(|| {
+        let unread = Unread::deserialize(value).ok()?;
+        let target = target(&unread.action).unwrap_or_default().to_owned();
+        Some(Command {
+            id: unread.id,
+            sent: unread.sent,
+            action: Action::Unknown { target },
+        })
+    })
+}
+
+/// What an action this version cannot read is about: every action names it in one of these fields.
+fn target(action: &Value) -> Option<&str> {
+    let fields = action.as_object()?;
+    let named = ["session", "workspace", "server", "target"]
+        .iter()
+        .find_map(|name| fields.get(*name)?.as_str());
+    named.or_else(|| fields.values().find_map(target))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_command_of_a_newer_iphone_reaches_whom_it_names_and_hides_none_beside_it() {
+        let known = Command {
+            id: "c1".into(),
+            sent: 1.0,
+            action: Action::Stop {
+                session: "mac-t4".into(),
+            },
+        };
+        let text = json!([
+            {"id": "c2", "sent": 2.0, "action": {"teleport": {"to": "moon", "session": "mac-t4"}}},
+            known,
+            {"id": "c3", "sent": 3.0, "action": {"fetch": {"dream": {"workspace": "mac-w1"}}}},
+            {"id": "c4"},
+        ]);
+        let found = commands(&text.to_string());
+        let targets: Vec<(&str, &str)> = found.iter().map(|c| (c.id.as_str(), c.action.target())).collect();
+        assert_eq!(targets, [("c2", "mac-t4"), ("c1", "mac-t4"), ("c3", "mac-w1")]);
+        assert!(matches!(found[0].action, Action::Unknown { .. }));
+        assert_eq!(found[1], known);
+        assert!(found[0].is_for("mac") && !found[0].is_for("ma"));
+        assert!(commands("7").is_empty());
+    }
 }

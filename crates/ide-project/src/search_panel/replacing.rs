@@ -29,7 +29,6 @@ impl<J, M> Default for Replacing<J, M> {
 /// A replacement whose turn came.
 pub struct Due<J, M> {
     pub ticket: u64,
-    /// What it does.
     pub job: J,
     /// Where, or `None` when resolving its paths failed.
     pub resolved: Option<M>,

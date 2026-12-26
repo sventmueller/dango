@@ -13,18 +13,17 @@ use ide_core::lane::READS;
 use ide_document::history::{Entry, Kept, Reason, Version};
 use ide_document::merge;
 use ide_ui_common::alert::warn;
-use ide_ui_common::scale;
+use ide_ui_common::style::space;
 use ide_ui_common::ui_size::scaled;
+use ide_ui_common::{build, scale};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBackingStoreType, NSButton, NSMenuItem, NSPopUpButton, NSStackView, NSStackViewGravity, NSTextView,
-    NSUserInterfaceLayoutOrientation, NSView, NSWindow, NSWindowStyleMask,
+    NSBackingStoreType, NSButton, NSLayoutAttribute, NSMenuItem, NSPopUpButton, NSStackViewGravity, NSTextView,
+    NSWindow, NSWindowStyleMask,
 };
-use objc2_foundation::{
-    NSArray, NSDate, NSDateFormatter, NSDateFormatterStyle, NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize,
-};
+use objc2_foundation::{NSDate, NSDateFormatter, NSDateFormatterStyle, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
 use crate::file::update_dirty;
@@ -205,8 +204,7 @@ fn build(view: &EditorTextView, path: PathBuf, entries: Vec<Entry>) -> Retained<
     // SAFETY: NSObject's initializer, called once on the newly allocated object.
     let sheet: Retained<HistorySheet> = unsafe { msg_send![super(sheet), init] };
     let popup = versions_popup(&sheet, mtm);
-    let parts: [&NSView; 2] = [&heading, &popup];
-    let top = row(mtm, &parts);
+    let top = build::row(mtm, space::S, &[&heading, &popup]);
     let scroll = NSTextView::scrollableTextView(mtm);
     let diff = scroll
         .documentView()
@@ -225,21 +223,12 @@ fn build(view: &EditorTextView, path: PathBuf, entries: Vec<Entry>) -> Retained<
         .constraintGreaterThanOrEqualToConstant(360.0)
         .setActive(true);
     let (cancel, restore) = buttons(&sheet, mtm);
-    let bottom = NSStackView::new(mtm);
-    bottom.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    bottom.setSpacing(ide_ui_common::style::space::S);
+    let bottom = build::row(mtm, space::S, &[]);
     bottom.addView_inGravity(&cancel, NSStackViewGravity::Trailing);
     bottom.addView_inGravity(&restore, NSStackViewGravity::Trailing);
-    let views: [&NSView; 3] = [&top, &scroll, &bottom];
-    let stack = NSStackView::stackViewWithViews(&NSArray::from_slice(&views), mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    stack.setSpacing(ide_ui_common::style::space::M);
-    stack.setEdgeInsets(NSEdgeInsets {
-        top: 20.0,
-        left: 20.0,
-        bottom: 20.0,
-        right: 20.0,
-    });
+    let stack = build::column(mtm, space::M, &[&top, &scroll, &bottom]);
+    stack.setAlignment(NSLayoutAttribute::CenterX);
+    stack.setEdgeInsets(build::even_insets(20.0));
     for part in [&*top, &*bottom] {
         part.widthAnchor()
             .constraintEqualToAnchor(&scroll.widthAnchor())
@@ -290,34 +279,12 @@ fn versions_popup(sheet: &HistorySheet, mtm: MainThreadMarker) -> Retained<NSPop
 
 /// "Abbrechen", which Escape presses, and "Wiederherstellen", the default button, off until a version is read.
 fn buttons(sheet: &HistorySheet, mtm: MainThreadMarker) -> (Retained<NSButton>, Retained<NSButton>) {
-    // SAFETY: The sheet answers both actions and outlives the buttons, which the editors' state keeps while it shows.
-    let (cancel, restore) = unsafe {
-        (
-            NSButton::buttonWithTitle_target_action(
-                &ns(t("Abbrechen")),
-                Some(sheet),
-                Some(sel!(ideHistoryCancel:)),
-                mtm,
-            ),
-            NSButton::buttonWithTitle_target_action(
-                &ns(t("Wiederherstellen")),
-                Some(sheet),
-                Some(sel!(ideHistoryRestore:)),
-                mtm,
-            ),
-        )
-    };
+    let cancel = build::button(mtm, t("Abbrechen"), sheet, sel!(ideHistoryCancel:));
+    let restore = build::button(mtm, t("Wiederherstellen"), sheet, sel!(ideHistoryRestore:));
     cancel.setKeyEquivalent(&ns("\u{1b}"));
     restore.setKeyEquivalent(&ns("\r"));
     restore.setEnabled(false);
     (cancel, restore)
-}
-
-fn row(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSStackView> {
-    let row = NSStackView::stackViewWithViews(&NSArray::from_slice(views), mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    row.setSpacing(ide_ui_common::style::space::S);
-    row
 }
 
 fn panel(mtm: MainThreadMarker) -> Retained<NSWindow> {

@@ -6,7 +6,6 @@ use ide_thread::{
     ToolCall, ToolKind, ToolStatus, Update,
 };
 
-/// A tab's state on a thread that `updates` led to.
 fn tab(updates: Vec<Update>) -> State {
     let mut thread = Thread::new(ThreadId::new(), "claude", "/p");
     thread.apply_all(updates);
@@ -58,7 +57,6 @@ fn reply() -> Update {
     )
 }
 
-/// The place of `step` among `steps`.
 fn place(steps: &[Step], step: Step) -> usize {
     let found = steps.iter().position(|other| *other == step);
     found.unwrap_or_else(|| panic!("{step:?} is missing in {steps:?}"))

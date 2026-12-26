@@ -19,3 +19,5 @@
 "Die Antwort auf {} passt nicht zum Formular." = "Odgovor za {} ne odgovara obrascu.";
 "Der Befehl ließ sich nicht vollständig lesen" = "Naredba se nije mogla pročitati u cijelosti";
 "Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Zahtjev za dozvolu nije se mogao pročitati u cijelosti";
+"Codex hat keine Verbindung zu OpenAI" = "Codex nema vezu s OpenAI-jem";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "aplikacija ChatGPT ili drugi Codex klijent već koristi Remote Control na ovom Macu";

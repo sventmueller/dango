@@ -8,7 +8,7 @@ impl Source {
         let owner = self.owner()?;
         let panel = owner.panel(self.ivars().panel.get())?;
         let menu = NSMenu::new(self.mtm());
-        self.fill_menu_for(&*owner, &menu, &panel, row);
+        self.fill_menu_for(&owner, &menu, &panel, row);
         Some(menu)
     }
 

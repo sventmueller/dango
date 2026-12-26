@@ -5,12 +5,13 @@ use std::path::Path;
 
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{NSLineBreakMode, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView};
+use objc2_app_kit::{NSLineBreakMode, NSStackView, NSTextField, NSView};
 use objc2_foundation::NSEdgeInsets;
 use splat_i18n::{t, tf};
 
 use super::{Panel, WindowController};
 use crate::util::{activate, auto_layout, ns, pin_inset, pin_sides};
+use ide_ui_common::build;
 use ide_ui_common::ui_size;
 
 /// How far the panel's title keeps from the sidebar's leading edge.
@@ -43,8 +44,7 @@ impl Panels {
         let view = NSView::new(mtm);
         let header = ide_ui_common::panel::heading(mtm, "");
         header.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
-        let accessory = NSStackView::new(mtm);
-        accessory.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+        let accessory = build::row(mtm, ide_ui_common::style::space::M, &[]);
         view.addSubview(&header);
         view.addSubview(&accessory);
         auto_layout(&[&header, &accessory]);
@@ -87,7 +87,6 @@ impl Panels {
         &self.view
     }
 
-    /// Rebuilds the pages for `project`.
     pub(crate) fn set_project(&self, project: Option<&Path>) {
         *self.folder.borrow_mut() = project
             .and_then(Path::file_name)
@@ -192,7 +191,7 @@ impl Panels {
 
     pub(crate) fn show(&self, panel: Panel) {
         self.shown.set(panel);
-        // The workspaces panel lists the window's workspaces also without a folder (E202).
+        // The workspaces panel lists the window's workspaces also without a folder.
         let folder = self.folder.borrow().is_some() || panel == Panel::Workspaces;
         self.header.setHidden(!folder);
         self.accessory.setHidden(!folder);
@@ -211,7 +210,6 @@ impl Panels {
         }
     }
 
-    /// The page of the panel that shows.
     pub(crate) fn shown_page(&self) -> Option<Retained<NSView>> {
         let shown = self.shown.get();
         self.pages
@@ -287,7 +285,6 @@ pub(crate) use ide_ui_common::panel::{header_button, header_row};
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
 
-/// Whether `page` is in a view.
 fn placed(page: &NSView) -> bool {
     // SAFETY: Asking a view for its superview on the main thread, where views live.
     unsafe { page.superview() }.is_some()

@@ -1,9 +1,11 @@
 //! The terminal view as AppKit has it: what AppKit asks of the view goes to the parts that answer it.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 
+use ide_ui_common::registry::Handle;
 use ide_ui_common::workspace_host::WindowId;
-use objc2::rc::Retained;
+use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
@@ -19,16 +21,21 @@ use objc2_foundation::{
 use crate::context_menu;
 use crate::held::input::{KeyState, NOT_FOUND};
 use crate::held::voice::Voice;
-use crate::view::{Ivars, TerminalView};
+use crate::state::State;
+use crate::view::{Ivars, TerminalView, Views};
 use ide_ui_common::util::{guarded, ns};
 use ide_ui_terminal_render::constant;
 
-/// The place of a view in the app's registry, by its id, which it leaves as it goes.
-struct Registered(u64);
+/// The place of a view among the open ones, which it leaves as it goes.
+struct Registered {
+    views: Rc<Views>,
+    id: u64,
+}
 
 impl Drop for Registered {
     fn drop(&mut self) {
-        crate::host::forget(self.0);
+        self.views.open.remove(self.id);
+        self.views.hidden.borrow_mut().forget(self.id);
     }
 }
 
@@ -463,7 +470,6 @@ define_class!(
 unsafe impl NSTextInputClient for TerminalView {}
 
 impl WiredView {
-    /// What the view keeps, by part.
     fn parts(&self) -> &Ivars {
         TerminalView::ivars(self)
     }
@@ -471,11 +477,19 @@ impl WiredView {
 
 impl TerminalView {
     /// A session view in window `window` that starts in `cwd`, and what its pane shows: the view under its notices.
-    pub fn new(mtm: MainThreadMarker, window: WindowId, cwd: PathBuf) -> (Retained<TerminalView>, Retained<NSView>) {
+    pub fn new(
+        mtm: MainThreadMarker,
+        state: &State,
+        window: WindowId,
+        cwd: PathBuf,
+    ) -> (Retained<TerminalView>, Retained<NSView>) {
         let config = crate::host::settings_host().config();
-        let id = crate::host::next_id();
-        let ivars = Ivars::into_argument(id, window, cwd, config.face().size, config.input.field);
-        let this = WiredView::alloc(mtm).set_ivars(Registered(id));
+        let views = Rc::clone(&state.views);
+        let id = views.open.next_id();
+        let handle = Handle::new(&views.open, id, mtm);
+        let size = config.face().size;
+        let ivars = Ivars::new(handle, Rc::clone(&views), window, cwd, size, config.input.field).into_argument();
+        let this = WiredView::alloc(mtm).set_ivars(Registered { views, id });
         // SAFETY: The terminal view's initializer, called once, with ivars given away for it.
         let this: Retained<WiredView> = unsafe { msg_send![super(this), initTermWithIvars: ivars] };
         this.setWantsLayer(true);
@@ -504,7 +518,7 @@ impl TerminalView {
         };
         this.addTrackingArea(&area);
         this.parts().appearance.update_theme(&this);
-        crate::host::register(&this);
+        state.views.open.insert(id, Weak::from(&**this));
         let root = this.parts().pane.assemble(&this, mtm);
         (this.into_super(), root)
     }

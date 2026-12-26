@@ -44,7 +44,7 @@ pub enum Place<D> {
     Active,
     /// Into a pane at an index, or after its document in front.
     Into(PaneId, Option<usize>),
-    /// Into a new pane at `side` of the pane that holds `anchor`; `companion` for a preview that follows it (E59).
+    /// Into a new pane at `side` of the pane that holds `anchor`; `companion` for a preview that follows it.
     Beside {
         /// The document the new pane goes beside.
         anchor: D,
@@ -260,7 +260,7 @@ pub struct Pane<D> {
     id: PaneId,
     documents: Vec<D>,
     selected: usize,
-    /// The document whose preview the pane shows beside it, which it follows and closes with (E59).
+    /// The document whose preview the pane shows beside it, which it follows and closes with.
     companion_of: Option<D>,
 }
 
@@ -284,7 +284,6 @@ impl<D: Copy + Eq> Pane<D> {
         self.selected
     }
 
-    /// The document in front.
     pub fn front(&self) -> Option<D> {
         self.documents.get(self.selected).copied()
     }
@@ -359,9 +358,8 @@ fn step_index(index: usize, step: isize, count: usize) -> usize {
     usize::try_from((index + step).rem_euclid(count)).unwrap_or(0)
 }
 
-/// The documents of an unsplit tree that get a native tab of their own once it is no longer split (E60): those of its
-/// main pane but the one in front, in the pane's order around it, each with the document of the preview that follows
-/// it.
+/// The documents of an unsplit tree that get a native tab of their own once it is no longer split: those of its main
+/// pane but the one in front, in the pane's order around it, each with the document of the preview that follows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spread<D> {
     /// The document in front, which keeps the window tab.
@@ -372,7 +370,6 @@ pub struct Spread<D> {
     pub after: Vec<(D, Option<D>)>,
 }
 
-/// The panes of a window tab.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PaneTree<D> {
     root: Node,
@@ -491,7 +488,7 @@ impl<D: Copy + Eq> PaneTree<D> {
     }
 
     /// Puts `document` where `place` says and returns its pane. A document the tree holds already stays where it is
-    /// and comes to the front there, as a document is open at most once in a window (E145).
+    /// and comes to the front there, as a document is open at most once in a window.
     pub fn insert(&mut self, document: D, place: Place<D>) -> PaneId {
         if let Some(pane) = self.pane_of(document) {
             self.select(document);
@@ -630,9 +627,9 @@ impl<D: Copy + Eq> PaneTree<D> {
         true
     }
 
-    /// Closes `pane` without closing its documents (E145): they move behind those of the pane before it, else the one
-    /// after, which becomes active and keeps its document in front. The pane they went into; none for a preview's
-    /// pane, which closes with its documents, and for the last pane.
+    /// Closes `pane` without closing its documents: they move behind those of the pane before it, else the one after,
+    /// which becomes active and keeps its document in front. The pane they went into; none for a preview's pane, which
+    /// closes with its documents, and for the last pane.
     pub fn close_pane(&mut self, pane: PaneId) -> Option<PaneId> {
         let closing = self.pane(pane).filter(|closing| closing.companion_of.is_none())?;
         let documents = closing.documents.clone();
@@ -795,9 +792,8 @@ impl<D: Copy + Eq> PaneTree<D> {
         Some(new)
     }
 
-    /// Splits the active pane at `side` (E145): while it holds other documents, its document in front moves into the
-    /// new pane; else the new pane opens empty and active, for the next document. The new pane and the document that
-    /// moved.
+    /// Splits the active pane at `side`: while it holds other documents, its document in front moves into the new pane;
+    /// else the new pane opens empty and active, for the next document. The new pane and the document that moved.
     pub fn split_active(&mut self, side: Side) -> Option<(PaneId, Option<D>)> {
         let active = self.active;
         let pane = self.pane(active)?;

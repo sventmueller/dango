@@ -46,7 +46,6 @@ impl Conflict {
         )
     }
 
-    /// Whether our side has the file.
     pub fn has_ours(self) -> bool {
         matches!(
             self,
@@ -69,7 +68,7 @@ impl Conflict {
 }
 
 /// The versions git holds of `path`, a file with a conflict; `None` when it has none. Only in a trusted folder on
-/// this Mac (E22): under [`Policy::Untrusted`] and for a remote workspace this reads nothing and answers `None`.
+/// this Mac: under [`Policy::Untrusted`] and for a remote workspace this reads nothing and answers `None`.
 pub fn conflict_stages(repo: &Repository, path: &Path) -> Result<Option<ConflictStages>> {
     if repo.policy() != Policy::Trusted || repo.git().server().is_some() {
         return Ok(None);

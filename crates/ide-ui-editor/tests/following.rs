@@ -17,7 +17,7 @@ use objc2::{MainThreadMarker, msg_send};
 use objc2_app_kit::{NSApplication, NSTextInputClient};
 use objc2_core_foundation::{CFRunLoop, kCFRunLoopDefaultMode};
 use objc2_foundation::{NSRange, NSString};
-use support::WORKSPACE;
+use support::{WORKSPACE, state};
 
 /// Runs the main run loop, which takes the answers of the lanes, until `done` holds, for at most ten seconds; whether
 /// it does.
@@ -37,11 +37,10 @@ fn run_until(done: impl Fn() -> bool) -> bool {
 fn open(folder: &Path, name: &str, text: &str, mode: u32) -> (PathBuf, Retained<EditorTextView>) {
     let file = folder.join(name);
     write(&file, text, mode);
-    ide_ui_editor::open_tab(&Workspace::new(WORKSPACE), &file, 13.0, false);
+    ide_ui_editor::open_tab(&state(), &Workspace::new(WORKSPACE), &file, 13.0, false);
     let editor = || {
-        ide_ui_editor::all_editors()
-            .into_iter()
-            .find(|view| view.document().path() == Some(&file))
+        let open = state().editors().live();
+        open.into_iter().find(|view| view.document().path() == Some(&file))
     };
     assert!(run_until(|| editor().is_some()), "{name} opens");
     let view = editor().expect("the editor of the tab");
@@ -75,7 +74,7 @@ fn the_last_of_several_quick_changes_shows(folder: &Path) {
     let (file, view) = open(folder, "quick.txt", "one\n", 0o644);
     for text in ["first\n", "the second\n", "and the third\n"] {
         write(&file, text, 0o644);
-        ide_ui_editor::check_disk();
+        ide_ui_editor::check_disk(&state());
     }
     assert!(run_until(|| holds(&view, "and the third\n")), "{:?}", text(&view));
     assert!(!view.document().is_dirty());
@@ -84,7 +83,7 @@ fn the_last_of_several_quick_changes_shows(folder: &Path) {
 fn typing_while_the_file_is_compared_is_kept(folder: &Path) {
     let (file, view) = open(folder, "typed.txt", "one\n", 0o644);
     write(&file, "another text\n", 0o644);
-    ide_ui_editor::check_disk();
+    ide_ui_editor::check_disk(&state());
     type_at(&view, 0, "mine ");
     assert!(
         !run_until_for_a_while(|| !holds(&view, "mine one\n")),
@@ -105,7 +104,7 @@ fn a_read_only_text_follows_its_file_and_refuses_vim(folder: &Path) {
     let (file, view) = open(folder, "protected.txt", "one 1\n", 0o444);
     assert!(!view.isEditable());
     write(&file, "two 2\n", 0o444);
-    ide_ui_editor::check_disk();
+    ide_ui_editor::check_disk(&state());
     assert!(
         run_until(|| text(&view) == "two 2\n"),
         "the document takes the file's text"
@@ -119,7 +118,7 @@ fn a_read_only_text_follows_its_file_and_refuses_vim(folder: &Path) {
         assert!(holds(&view, "two 2\n"), "after {key}");
     }
     write(&file, "three 3\n", 0o644);
-    ide_ui_editor::check_disk();
+    ide_ui_editor::check_disk(&state());
     assert!(run_until(|| holds(&view, "three 3\n") && view.isEditable()));
     type_at(&view, 0, "x");
     assert!(

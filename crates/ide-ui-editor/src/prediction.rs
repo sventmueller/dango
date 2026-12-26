@@ -25,7 +25,6 @@ use model::{Choice, Local, Proposal};
 pub(crate) struct ViewState {
     /// The proposal on view, with the provider that made it.
     pub(crate) shown: Option<(Proposal, Arc<dyn Provider>)>,
-    /// The question under way, if any.
     pub(crate) questions: question::Questions,
     /// Set while the editor itself moves the caret or edits for a proposal, which then neither drops nor asks.
     pub(crate) quiet: bool,
@@ -130,7 +129,7 @@ pub struct Predictions {
     pub(crate) asked_consent: Cell<bool>,
     /// Whether the self-test's provider counts as one outside the Mac.
     pub(crate) forced_outside: Cell<bool>,
-    /// The last secrets check of each file (R15).
+    /// The last secrets check of each file.
     pub(crate) scans: guard::Scans,
     /// Whether this run already said that gitleaks is missing while text goes out unchecked.
     pub(crate) told_missing: Cell<bool>,
@@ -203,12 +202,10 @@ pub(crate) enum Blocked {
 pub enum CopilotState {
     /// Nothing asked for it yet.
     NotStarted,
-    /// Its server starts.
     Starting,
     Missing,
     /// It is being installed, with how far that is.
     Installing(String),
-    /// It failed, for this reason.
     Failed(String),
     /// It runs, with the account it is signed in with.
     Running(Option<Account>),
@@ -273,7 +270,6 @@ impl Predictions {
         })
     }
 
-    /// Where Copilot of `root` stands now.
     pub fn copilot_state(&self, root: &Path) -> CopilotState {
         let account = self.accounts.borrow().get(root).cloned();
         match self.copilots.borrow().get(root) {

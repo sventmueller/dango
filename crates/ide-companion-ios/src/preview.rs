@@ -4,6 +4,7 @@
 use std::cell::{OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 
+use ide_companion::deliver::Failure;
 use ide_companion::{Detail, FilePreview, Want};
 use objc2::rc::Retained;
 use objc2::runtime::{NSObject, ProtocolObject};
@@ -16,6 +17,7 @@ use objc2_ui_kit::{
 use splat_i18n::t;
 
 use crate::appearance::{guarded, ns};
+use crate::fetched::unusable;
 use crate::screen;
 
 pub(crate) struct Ivars {
@@ -114,19 +116,22 @@ impl PreviewController {
         });
     }
 
-    fn show(&self, found: Result<Detail, String>) {
+    fn show(&self, found: Result<Detail, Failure>) {
         let preview = match found {
             Ok(Detail::Preview(preview)) => preview,
-            Ok(_) => return self.failed(t("Die Antwort des Macs ließ sich nicht lesen.")),
-            Err(why) => return self.failed(&why),
+            other => return self.failed(&unusable(other)),
         };
         if let Some(reason) = &preview.reason {
             remove(preview.local.as_deref());
             return screen::empty(self.as_super(), "doc", &self.ivars().name, Some(reason));
         }
-        let Some(file) = self.named(&preview) else {
-            remove(preview.local.as_deref());
-            return self.failed(t("Die Datei kam nicht auf dem iPhone an."));
+        let file = match self.named(&preview) {
+            Ok(file) => file,
+            Err(why) => {
+                crate::diag::failed("keeping a file for its preview", &why);
+                remove(preview.local.as_deref());
+                return self.failed(t("Die Datei kam nicht auf dem iPhone an."));
+            }
         };
         screen::clear(self.as_super());
         let url = NSURL::fileURLWithPath(&ns(&file.to_string_lossy()));
@@ -155,14 +160,16 @@ impl PreviewController {
     }
 
     /// The received file under the name it has on the Mac, which tells the preview its kind.
-    fn named(&self, preview: &FilePreview) -> Option<PathBuf> {
-        let received = preview.local.as_deref()?;
-        let name = Path::new(&self.ivars().name).file_name()?;
+    fn named(&self, preview: &FilePreview) -> std::io::Result<PathBuf> {
+        let name = Path::new(&self.ivars().name).file_name();
+        let (Some(received), Some(name)) = (preview.local.as_deref(), name) else {
+            return Err(std::io::ErrorKind::NotFound.into());
+        };
         let folder = std::env::temp_dir().join(format!("preview-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).ok()?;
+        std::fs::create_dir_all(&folder)?;
         let file = folder.join(name);
-        std::fs::rename(received, &file).ok()?;
-        Some(file)
+        std::fs::rename(received, &file)?;
+        Ok(file)
     }
 
     fn forget_file(&self) {

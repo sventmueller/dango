@@ -18,26 +18,33 @@ use objc2_ui_kit::{
     UITableViewCell, UITableViewCellAccessoryType, UITableViewCellStyle,
 };
 
-pub(crate) use crate::words::{
-    agent_name, kind_title, lowercase_first, session_detail, session_name, status_text, status_word,
-};
+use crate::diag;
+pub(crate) use crate::words::{agent_name, kind_title, lowercase_first, session_name, status_text, status_word};
 
-/// Runs `f` for a call from UIKit, giving `fallback` instead of letting a panic unwind into Objective-C.
+/// Runs `f` for a call from UIKit, giving `fallback` instead of letting a panic unwind into Objective-C; the panic's
+/// own message is on the console by then.
 pub(crate) fn guarded<T>(fallback: T, f: impl FnOnce() -> T) -> T {
-    catch_unwind(AssertUnwindSafe(f)).unwrap_or(fallback)
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|_| {
+        diag::failed("a call from the system", &"it panicked");
+        fallback
+    })
 }
 
 pub(crate) fn ns(s: &str) -> Retained<NSString> {
     NSString::from_str(s)
 }
 
-/// The interface texts in the language iOS picks from the bundle's `.lproj` folders.
+/// The interface texts in the language iOS picks from the bundle's `.lproj` folders; German, in which they are
+/// written, where they cannot be read.
 pub(crate) fn install_texts() {
-    let strings = NSBundle::mainBundle()
-        .pathForResource_ofType(Some(&ns("Localizable")), Some(&ns("strings")))
-        .and_then(|p| std::fs::read_to_string(p.to_string()).ok())
-        .unwrap_or_default();
-    splat_i18n::install(&strings);
+    let path = NSBundle::mainBundle().pathForResource_ofType(Some(&ns("Localizable")), Some(&ns("strings")));
+    let strings = path
+        .ok_or(std::io::Error::from(std::io::ErrorKind::NotFound))
+        .and_then(|path| std::fs::read_to_string(path.to_string()));
+    match strings {
+        Ok(strings) => splat_i18n::install(&strings),
+        Err(why) => diag::failed("reading the texts in the iPhone's language", &why),
+    }
 }
 
 /// The language iOS picked for the app's texts, such as `de` or `pt-BR`.
@@ -214,7 +221,6 @@ pub(crate) fn cell(
     cell
 }
 
-/// Sets `content`'s image to symbol `name` in `tint`.
 pub(crate) fn symbol(content: &UIListContentConfiguration, name: &str, tint: &UIColor) {
     content.setImage(image(name, ROW_POINTS).as_deref());
     content.imageProperties().setTintColor(Some(tint));

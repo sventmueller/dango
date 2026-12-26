@@ -27,7 +27,6 @@ fn send(harness: &mut Harness, session: SessionId, prompt: Prompt) -> ide_sessio
     harness.registry.get_mut(session).unwrap().send(prompt).unwrap()
 }
 
-/// Allows every request that waits for the user until `turn` ends.
 fn allow_until_end(
     harness: &mut Harness,
     session: SessionId,

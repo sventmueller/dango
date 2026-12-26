@@ -18,7 +18,6 @@ fn lists_type_error() -> bool {
         })
 }
 
-/// Runs the steps, then `then`.
 pub(super) fn run(then: fn()) {
     let Some(controller) = project_window() else {
         return then();

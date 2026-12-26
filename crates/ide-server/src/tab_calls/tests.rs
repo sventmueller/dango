@@ -5,12 +5,13 @@ use std::time::Duration;
 
 use ide_companion::{Action, Device};
 use ide_core::testing::eventually;
+use ide_server_agents::testing::claude_stand_in;
+use ide_server_cloud::testing::identity;
 use ide_wire::{NewTab, Opening, Reply, TabEntry, TerminalProgram, TerminalSpec};
 
 use super::*;
 use crate::Hub;
 use crate::cloud::commands::{self, Handled};
-use crate::cloud::snapshot::tests::{claude_stand_in, identity};
 use crate::origin::local;
 use crate::tabs::workspace_list::{Remembered, Trust};
 
@@ -133,7 +134,7 @@ fn an_agent_tab_runs_the_clients_launch_and_closing_ends_its_session() {
 fn untrusted() -> Reply {
     Reply::Refused(ide_wire::Refusal::coded(
         ide_wire::refusal::UNTRUSTED,
-        trust::not_trusted(),
+        place::not_trusted(),
     ))
 }
 
@@ -324,7 +325,7 @@ fn a_second_start_of_a_tab_joins_the_one_under_way_instead_of_starting_another()
     };
     let first = hub
         .terminals()
-        .open(cat(dir.path()))
+        .open(cat(dir.path()), &ide_thread::actor::Actor::of(ide_thread::actor::LOCAL))
         .expect("the first start's terminal")
         .id;
     hub.tabs().started(&id, Backing::Terminal(first), None, None, &local());

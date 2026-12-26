@@ -24,13 +24,13 @@ use splat_render::remote;
 use splat_render::render::{Drawn, RenderCtx};
 
 use ide_ui_common::text_view::EditorSerial;
-use ide_ui_common::util::{main_after, main_soon};
+use ide_ui_common::util::{live, main_after, main_soon};
 use ide_ui_common::workspace_host::{Trust, Workspace, WorkspaceId};
 
-use super::host::{host, with};
+use super::host::host;
 use super::names::display_name;
-use super::page::{PageEvents, Views};
-use super::preview::{Following, Look, Preview, Shown};
+use super::page::{Told, Views};
+use super::preview::{Following, Look, Preview, Shown, Way};
 
 /// The pause in typing after which the preview lays the text out again.
 const LAYOUT_PAUSE: Duration = Duration::from_millis(120);
@@ -41,19 +41,38 @@ const REQUEST_PAUSE: Duration = Duration::from_millis(350);
 /// The pause after a layout before the disk is asked where its links lead, so typing a link does not ask per letter.
 const LINK_PAUSE: Duration = Duration::from_millis(300);
 
+/// Passes on what its page tells the preview at the end of `way`.
+fn heard(way: &Way, told: Told) {
+    match told {
+        Told::WebPicturesWanted => way.with(|preview| preview.allow_web_pictures()),
+        Told::AppearanceChanged => way.with(|preview| preview.lay_out()),
+        Told::WidthChanged => way.with(|preview| preview.render_soon()),
+        Told::DragBegan => {
+            let way = way.clone();
+            live::after_drag(move || way.with(|preview| preview.views.page.drag_ended()));
+        }
+    }
+}
+
 impl Preview {
     pub(crate) fn new(
         mtm: MainThreadMarker,
         workspace: WorkspaceId,
         editor: EditorSerial,
         path: &Path,
-        key: u64,
+        way: Way,
         automatic: bool,
     ) -> Rc<Preview> {
         let name = display_name(path);
-        let views = Views::new(mtm, key, &Hearing, &splat_i18n::tf("Vorschau: {}", &[&name]));
+        let to = way.clone();
+        let views = Views::new(
+            mtm,
+            move |told| heard(&to, told),
+            &splat_i18n::tf("Vorschau: {}", &[&name]),
+        );
         Rc::new(Preview {
-            key,
+            key: way.key,
+            way,
             mtm,
             workspace,
             editor: Cell::new(editor),
@@ -105,7 +124,7 @@ impl Preview {
         )
     }
 
-    /// Pictures from the web load when the folder is trusted or the user asked for them in this document (E22).
+    /// Pictures from the web load when the folder is trusted or the user asked for them in this document.
     pub(crate) fn loads_web_pictures(&self) -> bool {
         self.web_allowed.get() || Workspace::new(self.workspace).is_trusted()
     }
@@ -120,9 +139,9 @@ impl Preview {
         let edits = self.edits.get() + 1;
         self.edits.set(edits);
         self.last_edit.set(Instant::now());
-        let key = self.key;
+        let way = self.way.clone();
         main_after(LAYOUT_PAUSE, move || {
-            with(key, |preview| {
+            way.with(|preview| {
                 if preview.edits.get() == edits {
                     preview.lay_out();
                 }
@@ -137,7 +156,7 @@ impl Preview {
         }
         let snapshot = self.text.borrow().clone();
         let dark = self.is_dark();
-        let (key, edits) = (self.key, self.edits.get());
+        let (way, edits) = (self.way.clone(), self.edits.get());
         let doc_dir = self.path.parent().map(Path::to_path_buf);
         js::background(move || {
             let text = snapshot.to_string();
@@ -149,7 +168,7 @@ impl Preview {
             };
             let laid = layout(&doc, &ready, None);
             let links = super::links::wanted(&laid, &doc, &text, doc_dir.as_deref());
-            main_soon(move || with(key, move |preview| preview.laid_out(edits, laid, wanted, dark, links)));
+            main_soon(move || way.with(move |preview| preview.laid_out(edits, laid, wanted, dark, links)));
         });
     }
 
@@ -169,11 +188,11 @@ impl Preview {
             shown.dark = dark;
         }
         self.links.take(links);
-        let key = self.key;
+        let way = self.way.clone();
         self.render_changes(old.as_ref());
         self.ask_when_quiet();
         main_after(LINK_PAUSE, move || {
-            with(key, |preview| {
+            way.with(|preview| {
                 if preview.edits.get() == edits {
                     preview.mark_links();
                     preview.ask_where_links_lead(false);
@@ -193,12 +212,12 @@ impl Preview {
             return;
         }
         let Some(wanted) = self.links.to_ask(again) else { return };
-        let key = self.key;
+        let way = self.way.clone();
         let asked = ide_core::lane::PREVIEW.ask(
             move || super::links::look(wanted),
             move |found| {
                 let found = found.unwrap_or_default();
-                main_soon(move || with(key, move |preview| preview.disk_answered(found)));
+                main_soon(move || way.with(move |preview| preview.disk_answered(found)));
             },
         );
         if asked.is_err() {
@@ -241,9 +260,9 @@ impl Preview {
     fn ask_when_quiet(self: &Rc<Self>) {
         let quiet = self.last_edit.get().elapsed();
         if quiet < REQUEST_PAUSE {
-            let (key, edits) = (self.key, self.edits.get());
+            let (way, edits) = (self.way.clone(), self.edits.get());
             main_after(REQUEST_PAUSE - quiet, move || {
-                with(key, |preview| {
+                way.with(|preview| {
                     if preview.edits.get() == edits {
                         preview.ask_when_quiet();
                     }
@@ -272,9 +291,9 @@ impl Preview {
         if self.render_due.replace(true) {
             return;
         }
-        let key = self.key;
+        let way = self.way.clone();
         main_soon(move || {
-            with(key, |preview| {
+            way.with(|preview| {
                 preview.render_due.set(false);
                 preview.render_pictures();
             });
@@ -505,7 +524,6 @@ fn parts_where(laid: &Layout, index: &Index, chosen: impl Fn(&TopBlock) -> bool)
     parts
 }
 
-/// The remote addresses of the pictures in `laid`.
 fn web_pictures(laid: &Layout) -> Vec<String> {
     picture_urls(laid).filter(|url| remote::is_remote(url)).collect()
 }
@@ -555,35 +573,14 @@ impl Drawn for Pictures<'_> {
     }
 }
 
-/// What the views of the open previews tell.
-struct Hearing;
-
-impl PageEvents for Hearing {
-    fn allow_web_pictures(&self, key: u64) {
-        with(key, |preview| preview.allow_web_pictures());
-    }
-
-    fn appearance_changed(&self, key: u64) {
-        with(key, |preview| preview.lay_out());
-    }
-
-    fn width_changed(&self, key: u64) {
-        with(key, |preview| preview.render_soon());
-    }
-
-    fn drag_ended(&self, key: u64) {
-        with(key, |preview| preview.views.page.drag_ended());
-    }
-}
-
 /// The preview as the render path reaches it, which does not keep it alive.
 struct Hears(Weak<Preview>);
 
 impl Viewer for Hears {
     fn renders_arrived(&self) {
         if let Some(preview) = self.0.upgrade() {
-            let key = preview.key;
-            main_soon(move || with(key, |preview| preview.lay_out()));
+            let way = preview.way.clone();
+            main_soon(move || way.with(|preview| preview.lay_out()));
         }
     }
 

@@ -13,7 +13,7 @@ use crate::held::packaged::Extra;
 use crate::lease::Hold;
 
 /// Hears of the servers that run, for the parts that follow them.
-pub(crate) trait Follow: Sync {
+pub(crate) trait Follow: Send + Sync {
     /// The server of slot `id` of the window of `folder` reported `event`.
     fn reported(&self, folder: PathBuf, id: u64, event: Event);
     /// The search for the server of slot `id` of the window of `folder` ended with `found`.
@@ -35,15 +35,15 @@ pub(crate) enum Absent {
     Failed(String),
 }
 
-pub(crate) type Follower = &'static dyn Follow;
+pub(crate) type Follower = Arc<dyn Follow>;
 
 /// A server for one language and project root, or what keeps it from running.
 pub(crate) enum State {
-    /// Looking for the server; the cancel stops the folder's direnv or mise this runs (E376).
+    /// Looking for the server; the cancel stops the folder's direnv or mise this runs.
     Finding(Cancel),
     Running(Server),
     Missing(NotFound),
-    /// The one installation of it for every window runs; `Installs` knows how far it is (E545).
+    /// The one installation of it for every window runs; `Installs` knows how far it is.
     Installing(Install),
     /// It could not be installed, for the reason given.
     InstallFailed(Install, String),

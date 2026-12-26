@@ -3,6 +3,7 @@
 
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use ide_factory::{OrderId, Station};
 use ide_layout::Tab;
@@ -13,7 +14,7 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSMenuItem, NSToolbarItem};
 
-use super::{AppContext, Part, WindowController};
+use super::{AppContext, Back, Part, WindowController};
 use crate::project::FollowsFolder;
 
 /// The documents whose kinds the window does not know: how they are kept in a layout, come back and go.
@@ -31,7 +32,6 @@ pub(crate) trait DocumentsHost {
     /// something the folder configures opens only when `trusted`.
     fn reopen(&self, controller: &WindowController, tab: &Tab, root: &Path, trusted: bool) -> Option<bool>;
 
-    /// The document `id` closes.
     fn closing(&self, controller: &WindowController, id: TabId);
 }
 
@@ -55,21 +55,18 @@ pub(crate) trait ServerTabsHost {
     fn start_terminal(&self, cx: &AppContext, view: &TerminalView, env: &[(String, String)]) -> bool;
 }
 
-/// The terminals in the window's tabs.
 pub(crate) trait TerminalsHost {
     fn open(&self, controller: &WindowController, folder: Option<&Path>);
 
     /// Opens a terminal titled `title` in `folder` that runs `line` once and is not kept for the next launch.
     fn open_passing(&self, controller: &WindowController, folder: &Path, title: &str, line: String);
 
-    /// The names of the programs that run in the window's terminals.
     fn running_in(&self, controller: &WindowController) -> Vec<String>;
 
     fn of_document(&self, controller: &WindowController, id: TabId) -> Option<Retained<TerminalView>>;
 
     fn toggle_input_field(&self, controller: &WindowController, view: &TerminalView);
 
-    /// Does what the menu item or control tagged `tag` asks for.
     fn perform(&self, controller: &WindowController, command: TerminalCommand, tag: isize);
 
     /// Whether the terminal command of `item` works now; none when it is none.
@@ -81,7 +78,6 @@ pub(crate) trait TerminalsHost {
     fn trust_changed(&self, cx: &AppContext, root: &Path);
 }
 
-/// Where a command for a terminal came from.
 #[derive(Clone, Copy)]
 pub(crate) enum TerminalCommand {
     Menu,
@@ -98,7 +94,6 @@ pub(crate) trait ToolsHost {
 
     fn container_command_works(&self, controller: &WindowController, item: &NSMenuItem) -> bool;
 
-    /// The toolbar item `id` of a part of the app.
     fn toolbar_item(&self, controller: &WindowController, id: &str) -> Option<Retained<NSToolbarItem>>;
 
     /// Every part took up the folder, so the gutters drawn before that get the marks they lack.
@@ -113,7 +108,6 @@ pub(crate) enum TestCommand {
     RunAll,
 }
 
-/// The orders of the window's folder.
 pub(crate) trait OrdersHost {
     /// Whether the window may close as far as orders go, asking the user when some would pause.
     fn may_close(&self, controller: &WindowController, mtm: MainThreadMarker) -> bool;
@@ -133,7 +127,6 @@ pub(crate) trait WorkspacesHost {
     /// Runs `then` once `folder` is a workspace on this Mac's server.
     fn ensure(&self, cx: &Rc<AppContext>, folder: &Path, then: Then);
 
-    /// Trusts `folder`, then runs `then`.
     fn trust(&self, cx: &Rc<AppContext>, folder: &Path, then: Then);
 
     fn revoke_trust(&self, cx: &AppContext, id: String);
@@ -151,7 +144,6 @@ pub(crate) trait WorkspacesHost {
     /// Tells the user why the list cannot change now.
     fn refuse_change(&self, cx: &AppContext);
 
-    /// Shows `entry` of the added server `server` in the group of `front`.
     fn open_entry(&self, front: &WindowController, server: &str, entry: &WorkspaceEntry);
 
     fn ask_to_add_server(&self, controller: &WindowController);
@@ -170,8 +162,8 @@ pub(crate) struct Beyond {
     pub(crate) tools: &'static dyn ToolsHost,
     pub(crate) orders: &'static dyn OrdersHost,
     pub(crate) workspaces: &'static dyn WorkspacesHost,
-    /// What follows the changes on disk below a window's folder.
-    pub(crate) folders: &'static dyn FollowsFolder,
+    /// What follows the changes on disk below a window's folder, in the app the way leads back to.
+    pub(crate) folders: fn(Back) -> Arc<dyn FollowsFolder>,
     /// What lives as long as a window shows its folder, in the order it attaches.
     pub(crate) parts: &'static [Part],
 }

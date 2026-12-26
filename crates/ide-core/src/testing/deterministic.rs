@@ -32,7 +32,6 @@ impl ManualClock {
         }
     }
 
-    /// The clock's time.
     pub fn now(&self) -> Instant {
         self.start + Duration::from_nanos(self.passed.load(Ordering::SeqCst))
     }
@@ -97,7 +96,6 @@ impl RunQueue {
         })))
     }
 
-    /// Adds `job` to those waiting.
     pub fn push(&self, job: impl FnOnce() + Send + 'static) {
         locked(&self.0).jobs.push(Box::new(job));
     }

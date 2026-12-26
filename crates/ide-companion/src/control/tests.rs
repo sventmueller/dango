@@ -6,13 +6,13 @@ fn a_presence_record_carries_the_commands_of_the_last_seconds_and_reads_an_older
         action: Action::Stop { session: "s".into() },
     };
     let recent: Vec<Command> = (0..12).map(|n| command(n, 100_000.0 + f64::from(n))).collect();
-    let kept = hinted(&hint_json(&recent));
+    let kept = commands(&hint_json(&recent));
     assert_eq!(kept.len(), HINT_KEEP);
     assert_eq!(kept.last().map(|c| c.id.as_str()), Some("c11"));
     let old = [command(0, 0.0), command(1, HINT_KEEP_MS + 1.0)];
-    assert_eq!(hinted(&hint_json(&old)), vec![old[1].clone()]);
-    assert_eq!(hinted(&to_json(&old[0])), vec![old[0].clone()]);
-    assert!(hinted("{").is_empty());
+    assert_eq!(commands(&hint_json(&old)), vec![old[1].clone()]);
+    assert_eq!(commands(&to_json(&old[0])), vec![old[0].clone()]);
+    assert!(commands("{").is_empty());
 }
 use super::*;
 

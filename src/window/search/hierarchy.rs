@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use ide_lsp::lsp_types::{Range, SymbolKind};
 use ide_lsp::{HierarchyItem, Neighbour, Ticket};
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::panel::{KeptCells, RowItem, RowItems};
 use ide_ui_common::source::{OutlineRows, OutlineSource};
@@ -18,8 +19,7 @@ use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSAutoresizingMaskOptions, NSControlSize, NSImageView, NSLayoutConstraintOrientation,
-    NSLineBreakMode, NSOutlineView, NSPopUpButton, NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl,
-    NSStackView, NSUserInterfaceLayoutOrientation, NSView,
+    NSLineBreakMode, NSOutlineView, NSPopUpButton, NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl, NSView,
 };
 use objc2_foundation::{NSNotification, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
@@ -530,9 +530,7 @@ impl HierarchyPanel {
 
 /// A row: the kind's symbol, the name and where a click leads.
 fn row(mtm: MainThreadMarker, name: &str, kind: SymbolKind, place: &str) -> Retained<NSView> {
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    stack.setSpacing(ui_size::scaled(space::SNUG));
+    let stack = build::row(mtm, ui_size::scaled(space::SNUG), &[]);
     // The size an SF Symbol has without a configuration of its own.
     let points = ui_size::scaled(ui_size::DEFAULT);
     if let Some(image) = ide_ui_common::util::symbol_at(ide_ui_lsp::kind_symbol(kind), "", points) {

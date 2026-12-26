@@ -7,15 +7,15 @@ use ide_ui_settings::keys;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSButton, NSFont, NSLayoutAttribute, NSMenu, NSStackView, NSTextField,
-    NSUserInterfaceLayoutOrientation, NSView, NSWindowOrderingMode,
+    NSAccessibility, NSBox, NSButton, NSFont, NSLayoutAttribute, NSMenu, NSStackView, NSTextField, NSView,
+    NSWindowOrderingMode,
 };
-use objc2_foundation::NSEdgeInsets;
 use splat_i18n::{t, tf};
 use std::cell::Cell;
 
 use super::{Panel, WindowController};
 use crate::util::{activate, auto_layout, fixed_size, ns, set_target, tagged};
+use ide_ui_common::build::{self, Follow};
 use ide_ui_common::paint;
 use ide_ui_common::ui_size;
 #[cfg(feature = "selftest")]
@@ -24,9 +24,9 @@ mod selftest_probe;
 const BUTTON_SIZE: f64 = 32.0;
 /// How far the settings symbol keeps from the bar's bottom: its middle as high as in Tapa, whose 28 pt button keeps 6 pt.
 const SETTINGS_INSET: f64 = 4.0;
-/// How wide the line under the workspaces' symbol is, which sets it apart from the panels of one folder (E202).
+/// How wide the line under the workspaces' symbol is, which sets it apart from the panels of one folder.
 const RULE_WIDTH: f64 = 20.0;
-/// The size of the number of changes beside the Git symbol, the smallest that stays legible (E205).
+/// The size of the number of changes beside the Git symbol, the smallest that stays legible.
 const COUNT_FONT_SIZE: f64 = 8.0;
 /// Where the number starts, from the middle of the Git symbol, in the corner its merge leaves empty; three digits end
 /// about 3.5 pt short of the workspaces list's selection beside the bar.
@@ -43,7 +43,7 @@ pub(crate) struct ActivityBar {
     buttons: Vec<(Panel, Retained<NSButton>)>,
     /// The line under the workspaces' symbol, which goes with it.
     rule: Retained<NSBox>,
-    /// The number of changes beside the Git symbol (E205).
+    /// The number of changes beside the Git symbol.
     count: Retained<NSTextField>,
     /// The errors and warnings of the window's folder, which the Problems symbol shows.
     problems: Cell<Levels>,
@@ -59,19 +59,9 @@ pub(crate) struct Levels {
 
 impl ActivityBar {
     pub(crate) fn new(mtm: MainThreadMarker, target: &WindowController) -> ActivityBar {
-        let stack = NSStackView::new(mtm);
-        stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+        let stack = build::column(mtm, Follow(ide_ui_common::style::space::XS), &[]);
         stack.setAlignment(NSLayoutAttribute::CenterX);
-        ui_size::follow_spacing(&stack, ide_ui_common::style::space::XS);
-        ui_size::follow_insets(
-            &stack,
-            NSEdgeInsets {
-                top: 6.0,
-                left: 0.0,
-                bottom: 0.0,
-                right: 0.0,
-            },
-        );
+        ui_size::follow_insets(&stack, build::insets(6.0, 0.0, 0.0, 0.0));
         let mut buttons = vec![];
         let mut problems = None;
         for panel in Panel::ALL {
@@ -299,7 +289,6 @@ pub(crate) fn hidden() -> Vec<Panel> {
         .collect()
 }
 
-/// Remembers `hidden` as the panels whose symbol stays out.
 pub(crate) fn store_hidden(hidden: &[Panel]) {
     let ids: Vec<String> = hidden.iter().map(|panel| panel.id().to_string()).collect();
     ide_ui_common::unsaved::kept(

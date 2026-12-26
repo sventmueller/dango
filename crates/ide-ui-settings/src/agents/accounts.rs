@@ -10,7 +10,7 @@ use splat_i18n::t;
 use super::AgentsSettings;
 use crate::form::{self, Row};
 
-/// The switch for several accounts per agent (E238), with what it offers; its action goes to `target`.
+/// The switch for several accounts per agent, with what it offers; its action goes to `target`.
 pub(super) fn views(target: &AgentsSettings) -> [Retained<NSView>; 2] {
     let mtm = target.mtm();
     let on = Settings::load_user().get(crate::host::host().agent_accounts());

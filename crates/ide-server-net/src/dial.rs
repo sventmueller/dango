@@ -74,8 +74,8 @@ pub fn paired_over(client: &Client, name: &str) -> io::Result<(Credentials, u16)
 }
 
 /// Registers the key pair of `held` again through `client`, a connection the server trusts already, so a server that
-/// knows this device from before kinds were kept learns that it is a Mac (E468); whether `held` stays in use, which a
-/// shared key does not.
+/// knows this device from before kinds were kept learns that it is a Mac; whether `held` stays in use, which a shared
+/// key does not.
 pub fn confirmed_over(client: &Client, name: &str, held: &Credentials) -> io::Result<bool> {
     let Secret::Pair(pair) = &held.key else {
         return Ok(false);
@@ -153,15 +153,23 @@ pub fn keep(store: &dyn SecretStore, server: &str, credentials: &Credentials) ->
     store.set(&format!("{ACCOUNT}{server}"), &text)
 }
 
-/// The credentials kept for the server called `server`.
 pub fn kept(store: &dyn SecretStore, server: &str) -> Option<Credentials> {
-    readable(store, server).ok()?
+    readable(store, server)
+        .inspect_err(|error| ide_core::diag::report("remote server", format!("{server}: {error}")))
+        .ok()?
 }
 
 /// [`kept`], or why the store does not tell.
 pub fn readable(store: &dyn SecretStore, server: &str) -> Result<Option<Credentials>, SecretError> {
     let text = store.get(&format!("{ACCOUNT}{server}"))?;
-    Ok(text.and_then(|text| serde_json::from_str(&text).ok()))
+    Ok(text.and_then(|text| read(server, &text)))
+}
+
+/// The credentials in `text`; without them the server has to be paired anew, so ones nobody can read are reported.
+fn read(server: &str, text: &str) -> Option<Credentials> {
+    serde_json::from_str(text)
+        .inspect_err(|error| ide_core::diag::report("remote server", format!("{server}: kept credentials: {error}")))
+        .ok()
 }
 
 /// Keeps `after`, or nothing, for the server called `server` in place of `before`, in one turn with everyone else who
@@ -174,7 +182,7 @@ pub fn change(
 ) -> Result<bool, SecretError> {
     let account = format!("{ACCOUNT}{server}");
     let _turn = store.turn(&account);
-    let now = store.get(&account)?.and_then(|text| serde_json::from_str(&text).ok());
+    let now = store.get(&account)?.and_then(|text| read(server, &text));
     if now.as_ref() != before {
         return Ok(false);
     }

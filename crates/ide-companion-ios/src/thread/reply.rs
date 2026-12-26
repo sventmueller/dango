@@ -92,7 +92,6 @@ impl Asks {
         self.panel.borrow().clone()
     }
 
-    /// Sends `text` as the answer to the request of `thread` that waits.
     pub(super) fn answer_typed(thread: &ThreadController, text: String) {
         let entry = (thread.ivars().feed.borrow().typed_answer()).map(|request| request.entry);
         if let Some(entry) = entry {
@@ -102,7 +101,7 @@ impl Asks {
 
     /// Answers request `entry` of `thread` with `choice` and its text or answers `said`, keeping its card or panel busy
     /// until the Mac's receipt says the agent took it; a refusal, or no receipt in time, gives the card and a typed text
-    /// back (E283).
+    /// back.
     fn answer(thread: &ThreadController, entry: u64, choice: &str, said: (Option<String>, Vec<String>)) {
         let ivars = thread.ivars();
         let sent = answer(&mut ivars.feed.borrow_mut(), thread.session(), entry, choice, said);
@@ -122,7 +121,7 @@ impl Asks {
                     if let Some(typed) = &typed {
                         thread.give_back(typed);
                     }
-                    thread.alert(&why);
+                    thread.alert(why.reason());
                 }
             });
         });

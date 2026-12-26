@@ -140,7 +140,7 @@ pub fn restart(connection: &Connection) -> Result<(), Failed> {
 }
 
 /// Has the server running there restart with the program installed now if nothing runs in it, in one step so no work
-/// begins in between (E454). Blocks.
+/// begins in between. Blocks.
 pub fn restart_if_idle(connection: &Connection) -> Result<IdleRestart, Failed> {
     let printed = run(
         connection,

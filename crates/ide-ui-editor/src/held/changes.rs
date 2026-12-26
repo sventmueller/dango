@@ -42,7 +42,6 @@ impl Marks {
     }
 }
 
-/// How a line is marked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(
     not(feature = "selftest"),
@@ -121,7 +120,7 @@ pub(crate) struct Head {
     pub(crate) exact: bool,
 }
 
-/// The file as staged, which the marks of a folder the user trusts compare the text with (E365).
+/// The file as staged, which the marks of a folder the user trusts compare the text with.
 #[derive(Clone)]
 pub(crate) struct Index {
     pub(crate) text: Text,

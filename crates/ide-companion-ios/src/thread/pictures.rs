@@ -211,7 +211,10 @@ fn dress(tile: &UIButton, held: Option<&Held<Thumb>>) {
 /// `picture` in a file of its own with its thumbnail.
 fn received(picture: &Picture) -> Option<(PathBuf, Shared)> {
     let name = format!("picture-{}", NSUUID::UUID().UUIDString());
-    let file = save(picture, &std::env::temp_dir(), &name)?;
+    let saved = save(picture, &std::env::temp_dir(), &name);
+    let file = saved
+        .inspect_err(|why| crate::diag::failed("keeping an agent's picture", why))
+        .ok()?;
     crate::protected::protect(&file);
     shown(&file).map(|thumb| (file, thumb))
 }

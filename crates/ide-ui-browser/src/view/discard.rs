@@ -128,7 +128,6 @@ impl BrowserView {
         }
     }
 
-    /// Undoes `attach_web`.
     pub(super) fn detach_web(&self, web: &WKWebView) {
         let observer: &NSObject = self;
         for key in OBSERVED {
@@ -147,8 +146,8 @@ impl BrowserView {
         self.look_after(DISCARD_AFTER);
     }
 
-    /// Lets the web view go if the tab stayed out of view for `after`, as under memory pressure (E315); a tab not
-    /// yet seen out of view starts its time now.
+    /// Lets the web view go if the tab stayed out of view for `after`, as under memory pressure; a tab not yet seen out
+    /// of view starts its time now.
     pub(crate) fn look_after(&self, after: Duration) {
         let discard = &self.ivars().discard;
         let Some(web) = self.live_web() else { return };

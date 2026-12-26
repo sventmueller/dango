@@ -37,7 +37,6 @@ pub(crate) enum Event {
         item: String,
         text: Option<String>,
     },
-    /// The model started a response.
     ResponseStarted,
     /// A piece of the answer's audio, as samples.
     Audio {
@@ -64,6 +63,7 @@ pub(crate) enum Event {
 
 pub(crate) fn parse(text: &str) -> Event {
     let Ok(event) = serde_json::from_str::<Value>(text) else {
+        // One broken message is no reason to end the conversation, and the API answers the next one.
         return Event::Other;
     };
     let string = |v: &Value| v.as_str().unwrap_or_default().to_string();
@@ -111,6 +111,7 @@ pub(crate) fn parse(text: &str) -> Event {
 }
 
 fn samples(delta: &str) -> Vec<i16> {
+    // A piece that does not decode is a gap in the sound, which the user hears.
     let bytes = STANDARD.decode(delta).unwrap_or_default();
     bytes
         .as_chunks::<2>()
@@ -126,7 +127,7 @@ const MAX_OUTPUT_TOKENS: u32 = 1_500;
 /// How much of the conversation every answer reads again; older turns drop out beyond it.
 const CONVERSATION_TOKENS: u32 = 6_000;
 /// What a truncation keeps of [`CONVERSATION_TOKENS`]: a cut re-bills everything after the instructions uncached, and
-/// one exchange with a read adds about a fifth, so cutting to four fifths would cut on nearly every exchange (R104).
+/// one exchange with a read adds about a fifth, so cutting to four fifths would cut on nearly every exchange.
 const RETAINED: f64 = 0.5;
 /// How sure the server must be that a sound is speech; above the default 0.5 for a car's noise, and not higher, as the
 /// app sorts out what is left by its transcript and a missed word cannot be brought back.
@@ -148,7 +149,7 @@ pub(crate) fn configure(language: &str) -> String {
                 "input": {
                     "format": pcm,
                     "noise_reduction": {"type": "far_field"},
-                    // The app judges a yes from this transcript, not from the model (R103).
+                    // The app judges a yes from this transcript, not from the model.
                     "transcription": {"model": crate::dictation::MODEL, "language": crate::dictation::iso(language)},
                     "turn_detection": {
                         "type": "server_vad",
@@ -204,12 +205,10 @@ pub(crate) fn create() -> String {
     json!({"type": "response.create", "event_id": ANSWER}).to_string()
 }
 
-/// Takes `item` out of the conversation.
 pub(crate) fn delete(item: &str) -> String {
     json!({"type": "conversation.item.delete", "item_id": item}).to_string()
 }
 
-/// The result of function call `call`.
 pub(crate) fn output(call: &str, result: &Value) -> String {
     json!({
         "type": "conversation.item.create",

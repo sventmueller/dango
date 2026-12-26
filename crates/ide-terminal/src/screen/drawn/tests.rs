@@ -1,3 +1,4 @@
+use ide_core::testing::Dice;
 use ide_vt::{Size, Terminal};
 
 use super::*;
@@ -91,22 +92,10 @@ fn a_history_row_that_a_wide_character_no_longer_wraps_into_is_drawn_again() {
     assert_eq!(now, full(&mut own, &palette));
 }
 
-/// Numbers that look random and are the same in every run.
-struct Dice(u64);
-
-impl Dice {
-    fn roll(&mut self, sides: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        usize::try_from(self.0 % sides as u64).unwrap_or(0)
-    }
-}
-
 /// Output that writes, erases, scrolls and switches what a row's look depends on.
 fn output(dice: &mut Dice) -> String {
-    let (a, b) = (dice.roll(9) + 1, dice.roll(14) + 1);
-    match dice.roll(24) {
+    let (a, b) = (dice.below(9) + 1, dice.below(14) + 1);
+    match dice.below(24) {
         0..=2 => format!("text {a}"),
         3..=4 => "\r\n".into(),
         5 => "日本語".into(),
@@ -134,25 +123,25 @@ fn output(dice: &mut Dice) -> String {
 /// What the user or the app does to the screen between two frames.
 fn act(own: &mut Own, palette: &mut Palette, dice: &mut Dice) {
     let point = Point {
-        line: dice.roll(3),
-        column: dice.roll(4),
+        line: dice.below(3),
+        column: dice.below(4),
     };
-    match dice.roll(12) {
+    match dice.below(12) {
         0 => {
             let size = Size {
-                columns: 4 + dice.roll(20),
-                lines: 3 + dice.roll(8),
+                columns: 4 + dice.below(20),
+                lines: 3 + dice.below(8),
             };
             own.terminal.resize(size);
             own.resizes += 1;
         }
         1 => own.scroll(Scroll::Lines(3)),
         2 => own.scroll(Scroll::Lines(-2)),
-        3 => own.scroll([Scroll::Top, Scroll::Bottom][dice.roll(2)]),
+        3 => own.scroll([Scroll::Top, Scroll::Bottom][dice.below(2)]),
         4 => own.select(SelectionKind::Word, point, CellSide::Left),
         5 => own.extend_selection(point, CellSide::Right),
-        6 => palette.foreground = Rgb::new(u8::try_from(dice.roll(200)).unwrap_or(0), 9, 9),
-        7 => own.terminal.clear_for_user(dice.roll(2) == 0),
+        6 => palette.foreground = Rgb::new(u8::try_from(dice.below(200)).unwrap_or(0), 9, 9),
+        7 => own.terminal.clear_for_user(dice.below(2) == 0),
         8 => {
             let _ = own.terminal.grid_mut().pack_history(0, usize::MAX);
         }
@@ -163,12 +152,12 @@ fn act(own: &mut Own, palette: &mut Palette, dice: &mut Dice) {
 #[test]
 fn snapshots_that_share_rows_equal_full_ones_whatever_happens_to_the_screen() {
     for seed in 1..=60u64 {
-        let mut dice = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        let mut dice = Dice::new(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         let mut palette = Palette::default();
         let mut own = own(12, 5, 20);
         let mut before = own.snapshot(&palette);
         for step in 0..150 {
-            for _ in 0..=dice.roll(4) {
+            for _ in 0..=dice.below(4) {
                 own.terminal.advance(output(&mut dice).as_bytes());
             }
             act(&mut own, &mut palette, &mut dice);

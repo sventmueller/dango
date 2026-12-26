@@ -38,7 +38,9 @@ fn near(share: Option<f64>, wanted: f64) -> bool {
 }
 
 pub(super) fn run(root: &Path) {
-    let Some(controller) = window_of(root) else { return };
+    let Some(controller) = window_of(root) else {
+        return crate::selftest::helpers::gone();
+    };
     let Some(id) = tab(&controller, "lang.md") else {
         return check(
             "a document and its preview share their tab half and half",

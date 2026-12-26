@@ -64,7 +64,6 @@ fn node_fold(rules: &Rules, text: &Text, node: Node<'_>, out: &mut Vec<Fold>) {
     }
 }
 
-/// Whether the first thing in `node` is a heading of Markdown.
 fn begins_with_heading(node: Node<'_>) -> bool {
     node.named_child(0)
         .is_some_and(|first| matches!(first.kind(), "atx_heading" | "setext_heading"))

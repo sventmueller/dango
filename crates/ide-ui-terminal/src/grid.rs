@@ -56,9 +56,9 @@ impl Grid {
         {
             Fit::Keep => return,
             Fit::Later(wait) => {
-                let id = view.id();
+                let handle = view.handle();
                 main_after(wait, move || {
-                    if let Some(view) = crate::find(id) {
+                    if let Some(view) = handle.get() {
                         let grid = &view.ivars().grid;
                         grid.size.waited();
                         grid.layout(&view);
@@ -87,7 +87,7 @@ impl Grid {
         }
     }
 
-    /// Shows the grid's columns and rows in the middle of the view for a moment, as the window is resized (F218).
+    /// Shows the grid's columns and rows in the middle of the view for a moment, as the window is resized.
     fn show_size(&self, view: &TerminalView, size: Size) {
         let label = match self.label.get() {
             Some(label) => label.clone(),
@@ -108,9 +108,9 @@ impl Grid {
         ));
         label.setHidden(false);
         let shown = self.shown.next();
-        let id = view.id();
+        let handle = view.handle();
         main_after(std::time::Duration::from_millis(900), move || {
-            let Some(view) = crate::find(id) else { return };
+            let Some(view) = handle.get() else { return };
             let grid = &view.ivars().grid;
             if grid.shown.is(shown)
                 && let Some(label) = grid.label.get()

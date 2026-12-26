@@ -269,7 +269,6 @@ impl Input {
         Ok(())
     }
 
-    /// Presses `at` twice, as a double-click.
     pub(crate) fn double_click(&self, at: CGPoint, window: u32) -> Result<(), String> {
         self.close_menu()?;
         let _ = CGWarpMouseCursorPosition(at);

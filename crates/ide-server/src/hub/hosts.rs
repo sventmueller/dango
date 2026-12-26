@@ -1,21 +1,28 @@
 //! What each part of the server reaches of the others through the hub.
 
+use std::path::Path;
+
+use ide_ci::HostRule;
 use ide_core::explain::Explained;
+use ide_server_cloud::host::Admitted;
 use ide_session::Prompt;
 use ide_thread::Thread;
 use ide_thread::actor::Actor;
+use ide_wire::{NewWorkspace, Opening, Reply};
 
 use super::Hub;
 use crate::agents::{self, Agents};
-use crate::ci_hosts::CiHosts;
+use crate::calls::WorkspaceCall;
 use crate::clients::Clients;
 use crate::cloud::companion::Companion;
 use crate::cloud::{self, prompt_lines};
-use crate::factory::Slot;
-use crate::restart_gate::Admitted;
+use crate::factory::{OrderAnswer, OrderCall};
 use crate::tabs::Tabs;
+use crate::tabs::opening::{NotOpened, Opened};
+use crate::tabs::place::Place;
+use crate::tabs::workspace_list::Asker;
 use crate::terminals::{self, Terminals};
-use crate::work::Work;
+use crate::{tab_calls, workspaces};
 
 impl terminals::Host for Hub {
     fn terminals(&self) -> &Terminals {
@@ -45,7 +52,7 @@ impl agents::Host for Hub {
     }
 
     fn start_tab(&self, tab: &str, by: &Actor) -> Result<Option<u64>, Explained> {
-        match crate::tab_calls::start(self.work(), tab, None, by) {
+        match tab_calls::start(self.work(), tab, None, by) {
             Ok(opened) => Ok(opened.session),
             Err(why) => Err(Explained(why.reason().to_owned())),
         }
@@ -61,20 +68,20 @@ impl agents::Host for Hub {
 }
 
 impl cloud::Host for Hub {
-    fn work(&self) -> &Work {
-        Hub::work(self)
-    }
-
     fn companion(&self) -> &Companion {
         Hub::companion(self)
     }
 
-    fn factory(&self) -> &Slot {
-        Hub::factory(self)
+    fn tabs(&self) -> &Tabs {
+        Hub::tabs(self)
     }
 
-    fn ci_hosts(&self) -> &CiHosts {
-        Hub::ci_hosts(self)
+    fn terminals(&self) -> &Terminals {
+        Hub::terminals(self)
+    }
+
+    fn agents(&self) -> &Agents {
+        Hub::agents(self)
     }
 
     fn connected(&self) -> &Clients {
@@ -82,6 +89,60 @@ impl cloud::Host for Hub {
     }
 
     fn try_enter(&self) -> Option<Admitted> {
-        self.gate.try_enter()
+        Some(Box::new(self.gate.try_enter()?))
+    }
+
+    fn ci_rules(&self) -> Vec<HostRule> {
+        self.ci_hosts().rules()
+    }
+
+    fn open_tab(
+        &self,
+        place: &Place,
+        opening: Opening,
+        title: Option<String>,
+        keyed: (Option<String>, &Actor),
+    ) -> Result<Opened, NotOpened> {
+        tab_calls::open_in(self.work(), place, opening, (title, None), keyed)
+    }
+
+    fn start_tab(&self, tab: &str, by: &Actor) -> Result<Opened, NotOpened> {
+        tab_calls::start(self.work(), tab, None, by)
+    }
+
+    fn close_tab(&self, tab: &str, by: &Actor) -> Reply {
+        tab_calls::close(self.work(), tab, by)
+    }
+
+    fn create_workspace(&self, new: NewWorkspace, by: &Asker) -> Reply {
+        workspaces::answer(self.work(), self.factory(), WorkspaceCall::Create(new), by)
+    }
+
+    fn remove_workspace(&self, id: &str, stop: bool, by: &Asker) -> Reply {
+        let call = WorkspaceCall::Remove {
+            id: id.to_owned(),
+            stop,
+        };
+        workspaces::answer(self.work(), self.factory(), call, by)
+    }
+
+    fn trust_workspace(&self, id: &str, trusted: bool, by: &Asker) -> Reply {
+        let call = WorkspaceCall::Trust {
+            id: id.to_owned(),
+            trusted,
+        };
+        workspaces::answer(self.work(), self.factory(), call, by)
+    }
+
+    fn orders(&self, root: &Path, call: OrderCall) -> Option<OrderAnswer> {
+        self.factory().orders(root, call)
+    }
+
+    fn runs_orders(&self) -> bool {
+        self.factory().is_installed()
+    }
+
+    fn orders_off(&self) -> Option<&'static str> {
+        self.factory().off_why()
     }
 }

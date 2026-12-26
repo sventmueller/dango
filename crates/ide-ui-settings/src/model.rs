@@ -3,6 +3,8 @@
 
 pub mod agents;
 pub mod ci;
+#[cfg(feature = "dictation")]
+pub mod dictation;
 pub mod extension_languages;
 pub mod general;
 pub mod language_choices;
@@ -18,7 +20,6 @@ pub mod sync;
 pub mod terminal;
 pub mod writer;
 
-/// `entries` without those equal to `gone`.
 pub fn without<T: PartialEq>(mut entries: Vec<T>, gone: &T) -> Vec<T> {
     entries.retain(|entry| entry != gone);
     entries

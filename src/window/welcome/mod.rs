@@ -60,7 +60,6 @@ fn fill(controller: &WindowController, view: &NSView) {
     }
 }
 
-/// The view of the window's welcome page, while it has one.
 fn page(controller: &WindowController) -> Option<Retained<NSView>> {
     controller
         .tabs()

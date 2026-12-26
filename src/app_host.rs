@@ -10,7 +10,7 @@ use objc2::rc::Retained;
 use crate::window::{AppContext, Back, WindowController};
 
 /// The running app, as the crates' hooks reach it: it holds the way back to the app context, so the hooks look
-/// nothing up (E143).
+/// nothing up.
 pub(crate) struct AppHost(Back);
 
 impl AppHost {

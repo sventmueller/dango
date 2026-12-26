@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "‏Claude Code לא נמצא";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "‏Claude Code שולח ל-Anthropic: את התיאור, את כל השיחה של הסשן הזה עם הנתיבים שבה, ואת יומן השגיאות שלו לאחר ניקוי. ללא חשבון Anthropic הוא שומר במקום זאת את הדיווח כקובץ ZIP ב-Mac הזה.";
 "Codex hat keine Ausgabestile mehr." = "‏Codex כבר לא כולל סגנונות פלט.";
-"Codex hat keine Verbindung zu OpenAI" = "ל‑Codex אין חיבור ל‑OpenAI";
 "Codex installiert Plugins nur für alle deine Projekte." = "‏Codex מתקין תוספים רק עבור כל הפרויקטים שלך.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "‏Codex משתמש בפרופילי הרשאות במקום בכללים בודדים; הפרופיל נמצא תחת ‎/config.";
 "Codex kennt das Plugin „{}“ nicht." = "‏Codex לא מכיר את התוסף ״{}״.";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "הדיווח נמצא ב-Mac הזה ב-{}; שום דבר לא נשלח.";
 "Der Bericht ließ sich nicht senden." = "לא ניתן היה לשלוח את הדיווח.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "היישום עסוק כרגע. יש לנסות שוב בעוד רגע.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "אפליקציית ChatGPT או לקוח Codex אחר כבר משתמשים ב‑Remote Control ב‑Mac הזה";
 "Die Frage wurde abgebrochen." = "השאלה בוטלה.";
 "Die Sitzung läuft nicht." = "הסשן לא פועל.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "התשובה הזו הגיעה מ-Claude Code, לא מהמודל.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "הסוכן אינו מדווח";
 "{},{} Mio." = "{}.{}M";
 "{},{} Mrd." = "{}.{}B";
+"„{}“ ließ sich nicht lesen: {}" = "לא ניתן היה לקרוא את ״{}״: {}";

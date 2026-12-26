@@ -128,15 +128,6 @@ impl GapLayoutManager {
     }
 }
 
-/// The line fragments of `fragment`; none before TextKit laid it out, when it answers nil although its header says it
-/// never does.
-pub(crate) fn line_fragments(
-    fragment: &objc2_app_kit::NSTextLayoutFragment,
-) -> Option<objc2::rc::Retained<objc2_foundation::NSArray<objc2_app_kit::NSTextLineFragment>>> {
-    // SAFETY: `textLineFragments` takes no arguments and returns an array of line fragments, or nil before layout.
-    unsafe { objc2::msg_send![fragment, textLineFragments] }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -53,8 +53,8 @@ pub(super) fn lists(cx: &Rc<AppContext>, client: &Arc<Client>, lists: &[TabList]
 }
 
 /// Takes in that `server`'s lists `lists` keep its state under `epoch`: where the server lost what it kept, its tabs
-/// are registered anew instead of closed (C16); the closes it has not taken yet go again (C11); and terminals whose
-/// open got no answer ask again under their key (F4).
+/// are registered anew instead of closed; the closes it has not taken yet go again; and terminals whose open got no
+/// answer ask again under their key.
 pub(super) fn took_in(cx: &AppContext, server: Option<&std::path::Path>, epoch: &str, lists: &[TabList]) {
     let renewed = cx.server_tabs().bindings.kept_mut().new_epoch(server, epoch);
     if renewed {
@@ -62,13 +62,13 @@ pub(super) fn took_in(cx: &AppContext, server: Option<&std::path::Path>, epoch: 
     }
     super::closes::took_in(cx, server, lists);
     let unanswered = cx.server_tabs().starts.take_unanswered();
-    for view in unanswered.into_iter().filter_map(ide_ui_terminal::find) {
+    for view in (unanswered.into_iter()).filter_map(|id| cx.terminals().views().find(id)) {
         crate::terminal::wake(cx, &view);
     }
 }
 
 /// Makes `controller`'s window show `list` of `source`; an agent tab that lost its session as the server started
-/// again joins it once the server runs its tab again (F1), and one that waits rests on a session asleep there (E453).
+/// again joins it once the server runs its tab again, and one that waits rests on a session asleep there.
 pub(super) fn follow(cx: &Rc<AppContext>, controller: &WindowController, list: &TabList, source: &Source) {
     // Saved tabs open one per frame; planned before the last, the server's tabs would open beside them.
     if controller.folder().is_loading() || controller.restoring().later() || controller.restoring().is_restoring() {
@@ -93,12 +93,12 @@ pub(super) fn follow(cx: &Rc<AppContext>, controller: &WindowController, list: &
     for (tab, _) in &shown {
         if let Local::Terminal(id) = tab.local
             && cx.server_tabs().starts.take_awaiting(id)
-            && let Some(view) = ide_ui_terminal::find(id)
+            && let Some(view) = cx.terminals().views().find(id)
         {
             crate::terminal::wake(cx, &view);
         }
     }
-    for agent in ide_ui_agent::of_workspace(controller) {
+    for agent in ide_ui_agent::of_workspace(cx.agent(), controller) {
         let local = Local::Agent(agent.thread_id().to_string());
         match running.iter().find(|(running, _)| *running == local) {
             Some((_, true)) => ide_ui_agent::server_tab_rests(&agent),
@@ -108,14 +108,14 @@ pub(super) fn follow(cx: &Rc<AppContext>, controller: &WindowController, list: &
     }
 }
 
-/// Whether the session of `source`'s tab `entry` sleeps there (E453).
+/// Whether the session of `source`'s tab `entry` sleeps there.
 fn sleeps(cx: &AppContext, source: &Source, entry: &TabEntry) -> bool {
     (entry.session).is_some_and(|there| crate::server_agents::sleeps(cx, source.bin.as_deref(), there))
 }
 
 /// The agent and terminal tabs of `controller`'s window in the order of its documents, with the document of each.
 fn shown(controller: &WindowController) -> Vec<(Shown, TabId)> {
-    let agents = ide_ui_agent::of_workspace(controller);
+    let agents = ide_ui_agent::of_workspace(controller.context().agent(), controller);
     let mut shown = Vec::new();
     for id in controller.tabs().ids() {
         if let Some(agent) = agents.iter().find(|agent| agent.tab() == Some(id)) {
@@ -205,7 +205,7 @@ fn carry(
                 }
             }
             Step::Retitle(Local::Agent(thread), title) => {
-                let agent = ide_ui_agent::of_workspace(controller).into_iter();
+                let agent = ide_ui_agent::of_workspace(cx.agent(), controller).into_iter();
                 if let Some(agent) = agent.into_iter().find(|agent| agent.thread_id().to_string() == thread) {
                     agent.set_title(&title);
                 }
@@ -236,7 +236,7 @@ fn carry(
 /// The document of the tab `local` in `controller`'s window, also of one opened since the plan was made.
 fn document_of(cx: &AppContext, controller: &WindowController, local: &Local) -> Option<TabId> {
     match local {
-        Local::Agent(thread) => (ide_ui_agent::of_workspace(controller).into_iter())
+        Local::Agent(thread) => (ide_ui_agent::of_workspace(cx.agent(), controller).into_iter())
             .find(|agent| agent.thread_id().to_string() == *thread)
             .and_then(|agent| agent.tab()),
         Local::Terminal(view) => cx.terminals().tab_of(*view),
@@ -244,8 +244,8 @@ fn document_of(cx: &AppContext, controller: &WindowController, local: &Local) ->
 }
 
 /// Opens the server's tab `entry` in `controller`'s window: an agent tab that joins its session, or continues its
-/// conversation once it comes to the front where nothing runs or the session sleeps (E453), and shows locked in a
-/// folder the user does not trust (E441); a terminal that joins the server's.
+/// conversation once it comes to the front where nothing runs or the session sleeps, and shows locked in a folder the
+/// user does not trust; a terminal that joins the server's.
 fn open(cx: &AppContext, controller: &WindowController, entry: &TabEntry, source: &Source) {
     let tabs = cx.server_tabs();
     match &entry.kind {
@@ -263,9 +263,9 @@ fn open(cx: &AppContext, controller: &WindowController, entry: &TabEntry, source
             // A tab is bound before its session starts, which runs as the server's tab.
             let tab = match resume {
                 Some(resume) if !entry.runs() || sleeps(cx, source, entry) => {
-                    ide_ui_agent::restore_agent(controller, agent, resume)
+                    ide_ui_agent::restore_agent(cx.agent(), controller, agent, resume)
                 }
-                resume => ide_ui_agent::open_agent(controller, agent, resume),
+                resume => ide_ui_agent::open_agent(cx.agent(), controller, agent, resume),
             };
             if let Some(tab) = tab {
                 tabs.bindings
@@ -331,5 +331,12 @@ fn register(cx: &AppContext, source: &Source, local: Local, known: ide_wire::Kno
             }
         });
     });
-    crate::server_link::off_main(move || then(client.register_tab(&known, ASK).ok()));
+    crate::server_link::off_main(move || {
+        let registered = client.register_tab(&known, ASK);
+        then(
+            registered
+                .inspect_err(|why| ide_core::diag::report("server tabs", format!("{why:?}")))
+                .ok(),
+        );
+    });
 }

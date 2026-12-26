@@ -22,7 +22,6 @@ use crate::ids::OrderId;
 
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
-/// The longest interval in days.
 const MAX_DAYS: u32 = 366;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -97,7 +96,7 @@ impl RecurringOrder {
         self.interval
     }
 
-    /// The sheet of the order it creates, which goes through the normal flow and its G1 (E185).
+    /// The sheet of the order it creates, which goes through the normal flow and its G1.
     pub fn order(&self) -> NewOrder {
         NewOrder {
             title: self.title.clone(),
@@ -108,7 +107,7 @@ impl RecurringOrder {
     }
 }
 
-/// Reads `[[recurring]]`; every error names its key and place (E141).
+/// Reads `[[recurring]]`; every error names its key and place.
 pub(super) fn read(r: &mut Reader<'_>, top: &dyn TableLike) -> Vec<RecurringOrder> {
     let path = "recurring";
     let mut out: Vec<RecurringOrder> = Vec::new();
@@ -186,7 +185,6 @@ pub struct Schedule {
 struct Slot {
     /// The date, wall clock in milliseconds; the next is one interval later.
     due: u64,
-    /// The order created for it.
     order: Option<OrderId>,
 }
 
@@ -238,7 +236,6 @@ impl Schedule {
         due
     }
 
-    /// Notes that `order` came for the recurring order titled `title`.
     pub fn created(&mut self, title: &str, order: OrderId) {
         if let Some(slot) = self.slots.get_mut(title) {
             slot.order = Some(order);

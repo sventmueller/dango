@@ -26,7 +26,7 @@ pub trait There: Send + Sync {
     fn dial(&self, socket: &str) -> Command;
     /// The tools folder there, as a shell word; `None` takes the cache folder of the user there. A folder given here
     /// also holds what Go, Delve and the other programs write for themselves (`state` in it), so that a run leaves
-    /// nothing elsewhere, as on a machine kept for tests (E218).
+    /// nothing elsewhere, as on a machine kept for tests.
     fn tools(&self) -> Option<String> {
         None
     }

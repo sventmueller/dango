@@ -8,7 +8,6 @@ use ide_core::explain::Explained;
 use ide_git::{Checkpoint, Checkpoints, FileDiff, Rejection, parts_of, per_hunk};
 use splat_i18n::t;
 
-/// Where one part of the turn stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PartState {
     /// It stays; it could be taken back.
@@ -72,7 +71,6 @@ impl TurnReview {
         &self.files
     }
 
-    /// The state of part `p` of file `f`.
     pub fn state(&self, f: usize, p: usize) -> Option<PartState> {
         self.parts.get(f)?.get(p).copied()
     }
@@ -328,6 +326,7 @@ pub fn take_back(
             let diff = files.get(f)?;
             let result = checkpoints
                 .reject(checkpoint, diff, &parts)
+                .inspect_err(|error| ide_core::diag::report("taking back a part of a turn", error))
                 .map_err(|error| Explained::of(&error));
             Some((f, parts, result))
         })

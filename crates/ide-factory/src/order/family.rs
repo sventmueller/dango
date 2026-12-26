@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use crate::event::Event;
-use crate::ids::OrderId;
+use crate::ids::{CommitHash, OrderId};
 use crate::split::{Clarification, Part};
 use crate::time::Stamp;
 
@@ -14,11 +14,11 @@ pub struct Family {
     proposal: Option<Vec<Part>>,
     parts: Vec<Part>,
     children: Vec<OrderId>,
-    landed: Option<(String, Stamp)>,
+    landed: Option<(CommitHash, Stamp)>,
 }
 
 impl Family {
-    /// The planner's rounds of questions and the user's answers (E221).
+    /// The planner's rounds of questions and the user's answers.
     pub fn clarifications(&self) -> &[Clarification] {
         &self.clarifications
     }
@@ -31,7 +31,7 @@ impl Family {
             .map(|round| round.questions.as_slice())
     }
 
-    /// The planner's split while it waits for G1 (E222).
+    /// The planner's split while it waits for G1.
     pub fn proposed_split(&self) -> Option<&[Part]> {
         self.proposal.as_deref()
     }
@@ -52,12 +52,12 @@ impl Family {
     }
 
     /// The commit the order's take-over made on the base branch, and when.
-    pub fn landed(&self) -> Option<(&str, Stamp)> {
-        self.landed.as_ref().map(|(commit, at)| (commit.as_str(), *at))
+    pub fn landed(&self) -> Option<(&CommitHash, Stamp)> {
+        self.landed.as_ref().map(|(commit, at)| (commit, *at))
     }
 
-    pub(super) fn land(&mut self, commit: &str, at: Stamp) {
-        self.landed = Some((commit.to_string(), at));
+    pub(super) fn land(&mut self, commit: &CommitHash, at: Stamp) {
+        self.landed = Some((commit.clone(), at));
     }
 
     /// Takes `event` in; whether it proposed a split, which replaces the specification.
@@ -100,7 +100,6 @@ pub struct Waited {
 }
 
 impl Waited {
-    /// Since when it waits, while it does.
     pub fn since(&self) -> Option<Stamp> {
         self.since
     }
@@ -110,7 +109,6 @@ impl Waited {
         self.ms + self.since.map_or(0, |since| now.saturating_sub(since.wall))
     }
 
-    /// The order waits for the user at `at`, or stops waiting.
     pub(super) fn set(&mut self, waiting: bool, at: Stamp) {
         if waiting {
             self.since.get_or_insert(at);

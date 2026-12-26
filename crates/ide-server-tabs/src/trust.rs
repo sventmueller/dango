@@ -10,7 +10,7 @@ use ide_core::explain::Explained;
 
 use crate::kept::resolved;
 
-/// Where trust is kept: `trust.json`, which the server alone writes (E382), or a stand-in in tests.
+/// Where trust is kept: `trust.json`, which the server alone writes, or a stand-in in tests.
 pub trait Trust: Send + Sync {
     fn is_trusted(&self, folder: &Path) -> bool;
     fn trust(&self, folder: &Path) -> Result<(), Explained>;

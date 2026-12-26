@@ -59,7 +59,7 @@ impl Session {
     }
 
     /// Moves the shell's cursor to the cell at view point `point` with arrow keys, when the shell waits at a prompt
-    /// and the point is on the line being typed (F83); whether it sent any.
+    /// and the point is on the line being typed; whether it sent any.
     pub fn click_in_prompt(&self, point: Point) -> bool {
         let Some((steps, app_cursor)) = self.with_own(|own| {
             let steps = own.prompt_steps(point)?;
@@ -81,7 +81,7 @@ impl Session {
     }
 
     /// The line the user types at the shell's prompt and the room after it, with the cursor where the next frame
-    /// shows it, for a suggestion drawn there (E7).
+    /// shows it, for a suggestion drawn there.
     pub fn typed_line(&self) -> Option<(TypedLine, Point)> {
         self.with_own(|own| {
             let typed = own.terminal.shell().typed_line()?;
@@ -99,8 +99,7 @@ impl Session {
         })
     }
 
-    /// Leaves the live prompt out of the view while `hide`, as the input field stands in for it (E7); whether that
-    /// changed.
+    /// Leaves the live prompt out of the view while `hide`, as the input field stands in for it; whether that changed.
     pub fn hide_live_prompt(&self, hide: bool) -> bool {
         self.with_own(|own| std::mem::replace(&mut own.hide_prompt, hide) != hide)
     }

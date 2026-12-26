@@ -92,7 +92,6 @@ pub(crate) fn shift(state: &mut ViewState, change: &Change) {
         .map(|(_, lines)| (change.revision, lines));
 }
 
-/// Moves `marks` with an edit.
 fn shift_marks(marks: &mut Blocks<Mark>, change: &Change) {
     marks.shift(change, |mark| {
         follow(&mut mark.range, change);
@@ -245,7 +244,7 @@ fn same_marks(old: &[Mark], source: u64, new: &[Mark]) -> bool {
     new.iter().all(|mark| kept.next() == Some(mark)) && kept.next().is_none()
 }
 
-/// The marks of `old` from other servers than `source` with `new`, the marks `source` sends now (E140).
+/// The marks of `old` from other servers than `source` with `new`, the marks `source` sends now.
 fn replaced(old: Vec<Mark>, source: u64, mut new: Vec<Mark>) -> Vec<Mark> {
     new.extend(old.into_iter().filter(|m| m.source != source));
     new
@@ -392,7 +391,6 @@ pub fn follow_squiggles(view: &dyn Editor) {
 }
 
 pub(crate) struct SquiggleIvars {
-    /// The editor it covers, by its serial.
     editor: crate::EditorSerial,
 }
 

@@ -7,7 +7,6 @@ use std::hash::{BuildHasher, Hasher};
 use std::io::{self, BufRead, Read};
 
 pub(crate) const TEXT: u8 = 0x1;
-/// A pong, the answer to a ping.
 pub(crate) const PONG: u8 = 0xA;
 /// A ping, which wants a pong with its payload.
 pub(crate) const PING: u8 = 0x9;
@@ -170,9 +169,7 @@ fn read_frame(reader: &mut impl Read) -> io::Result<Frame> {
 /// What a peer must do with its frames: a client's come masked, a server's not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Peer {
-    /// The frames come from the server.
     Server,
-    /// The frames come from a client.
     Client,
 }
 

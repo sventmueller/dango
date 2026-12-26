@@ -8,7 +8,6 @@ use super::{RowsView, Session};
 /// What a mark on the scrollbar stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ScrollMark {
-    /// A prompt began.
     Prompt,
     /// A search match.
     Hit,
@@ -19,7 +18,6 @@ pub enum ScrollMark {
 /// The rows of a session and the marks among them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ScrollMarks {
-    /// Which rows there are and which of them show.
     pub view: RowsView,
     /// Each mark with its row's number, in no particular order.
     pub marks: Vec<(u64, ScrollMark)>,

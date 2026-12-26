@@ -87,7 +87,6 @@ impl<W: Write> Server<W> {
         }
     }
 
-    /// Where Remote Control stands, as the server says it.
     pub(super) fn remote_status(&self) -> Value {
         let status = if !self.shared {
             "disabled"

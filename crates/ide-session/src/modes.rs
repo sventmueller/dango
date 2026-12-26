@@ -3,7 +3,7 @@
 use ide_thread::Capabilities;
 use splat_i18n::t;
 
-/// The tab's name for Plan+, which the CLI does not know (E196).
+/// The tab's name for Plan+, which the CLI does not know.
 pub const PLAN_PLUS: &str = "planPlus";
 
 /// A mode the pill offers.

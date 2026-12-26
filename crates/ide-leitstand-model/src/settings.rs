@@ -14,7 +14,7 @@ use ide_factory::station::Role;
 use ide_factory::workflow::edit::{self, EditError, EditValue};
 use ide_factory::workflow::{GateSandbox, UserDefaults, Workflow, WorkflowError, parse};
 use splat_i18n::{t, tf};
-use toml_edit::{DocumentMut, Item};
+use toml_edit::{DocumentMut, Item, TableLike};
 
 use super::ranks::{self, agent_name};
 use super::words;
@@ -61,7 +61,7 @@ pub const AGENTS: [Agent; 5] = [
     Agent::Antigravity,
 ];
 
-/// The paths whose API spending a budget per day can hold (E168), each with its billing service as the app names it.
+/// The paths whose API spending a budget per day can hold, each with its billing service as the app names it.
 pub const PROVIDERS: [Agent; 3] = [Agent::Claude, Agent::Codex, Agent::Own];
 
 /// The billing service of `agent`'s API, as the runtime counts its spending.
@@ -85,7 +85,6 @@ impl DefaultsForm {
         DefaultsForm { defaults }
     }
 
-    /// The defaults as edited.
     pub fn defaults(&self) -> &UserDefaults {
         &self.defaults
     }
@@ -94,7 +93,6 @@ impl DefaultsForm {
         self.defaults.role(role)
     }
 
-    /// Changes `role`'s list with `edit`; what `edit` returns.
     pub fn edit_list<R>(&mut self, role: Role, edit: impl FnOnce(&mut Vec<RankEntry>) -> R) -> R {
         let mut list = self.list(role).to_vec();
         let result = edit(&mut list);
@@ -117,7 +115,7 @@ impl DefaultsForm {
         self.edit_list(role, |list| ranks::set_effort(list, index, effort));
     }
 
-    /// Whether a reviewer of the builders' vendor may review when no other is ready (E162).
+    /// Whether a reviewer of the builders' vendor may review when no other is ready.
     pub fn reviewer_preferred(&self) -> bool {
         self.defaults.reviewer_rule() == ReviewerRule::Preferred
     }
@@ -140,12 +138,7 @@ impl DefaultsForm {
     /// Sets the dollars of `service`'s budget per day, keeping its other units and every other budget.
     pub fn set_provider_budget(&mut self, service: &str, dollars: Option<f64>) {
         let old = self.defaults.budgets();
-        let mut providers = BTreeMap::new();
-        for name in services(old) {
-            if let Some(budget) = old.provider(&name) {
-                providers.insert(name, budget.clone());
-            }
-        }
+        let mut providers = old.providers().clone();
         let kept = providers.remove(service).unwrap_or_default();
         let budget = Budget::new(dollars, kept.tokens(), kept.window_percent());
         if !budget.is_unlimited() {
@@ -182,7 +175,7 @@ impl DefaultsForm {
         self.defaults.set_budgets(budgets);
     }
 
-    /// Whether paused orders go on by themselves after a restart (E167).
+    /// Whether paused orders go on by themselves after a restart.
     pub fn resume_after_restart(&self) -> bool {
         self.defaults.resume_after_restart()
     }
@@ -192,7 +185,7 @@ impl DefaultsForm {
         self.defaults.set_resume_after_restart(on);
     }
 
-    /// Whether the Mac stays awake for orders on battery (E169).
+    /// Whether the Mac stays awake for orders on battery.
     pub fn awake_on_battery(&self) -> bool {
         self.defaults.awake_on_battery()
     }
@@ -202,7 +195,7 @@ impl DefaultsForm {
         self.defaults.set_awake_on_battery(on);
     }
 
-    /// Whether a scout proposes rule changes after an order ended escalated or failed (B47).
+    /// Whether a scout proposes rule changes after an order ended escalated or failed.
     pub fn rule_proposals(&self) -> bool {
         self.defaults.rule_proposals()
     }
@@ -212,7 +205,7 @@ impl DefaultsForm {
         self.defaults.set_rule_proposals(on);
     }
 
-    /// How tightly the gate sandbox holds gates in projects that do not say (E187).
+    /// How tightly the gate sandbox holds gates in projects that do not say.
     pub fn gate_sandbox(&self) -> GateSandbox {
         self.defaults.gate_sandbox()
     }
@@ -225,21 +218,7 @@ impl DefaultsForm {
 
 /// `budgets` with only its services' budgets, so tightening with it keeps them and changes nothing else.
 fn without_order_and_day(budgets: &Budgets) -> Budgets {
-    let mut providers = BTreeMap::new();
-    for service in services(budgets) {
-        if let Some(budget) = budgets.provider(&service) {
-            providers.insert(service, budget.clone());
-        }
-    }
-    Budgets::new(Budget::default(), Budget::default(), providers)
-}
-
-/// The services `budgets` has a budget for; `Budgets` hands them out only by name, so they are read from its JSON.
-fn services(budgets: &Budgets) -> Vec<String> {
-    serde_json::to_value(budgets)
-        .ok()
-        .and_then(|value| value.get("providers")?.as_object().map(|o| o.keys().cloned().collect()))
-        .unwrap_or_default()
+    Budgets::new(Budget::default(), Budget::default(), budgets.providers().clone())
 }
 
 /// Where a value of the project dialog comes from.
@@ -261,32 +240,30 @@ impl Origin {
     }
 }
 
-/// A value of the dialog "Software Factory für <Ordner>" that shows where it comes from and goes back to the default (E183).
+/// A value of the dialog "Software Factory für <Ordner>" that shows where it comes from and goes back to the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectValue {
     /// A role's ranked list.
     Role(Role),
     /// Whether the reviewer must come from another vendor.
     ReviewerRule,
-    /// A limit (E168).
     Limit(Limit),
     /// The budget of one order in dollars.
     OrderBudget,
     /// The budget of one day in dollars.
     DayBudget,
-    /// The paths copied into each worktree (E188).
+    /// The paths copied into each worktree.
     Copy,
-    /// The setup command of a new worktree (E188).
+    /// The setup command of a new worktree.
     Setup,
-    /// The path patterns of risk class high (E163).
+    /// The path patterns of risk class high.
     RiskHigh,
     /// The path patterns of risk class medium.
     RiskMedium,
-    /// More test paths whose change counts as relevant (E172).
+    /// More test paths whose change counts as relevant.
     Tests,
     /// More lint, CI and build configuration whose change counts as relevant.
     Config,
-    /// How tightly the gate sandbox holds gates (E187).
     GateSandbox,
 }
 
@@ -338,7 +315,6 @@ impl ProjectValue {
         }
     }
 
-    /// The title of its row.
     pub fn title(self) -> String {
         match self {
             ProjectValue::Role(role) => role_title(role).into(),
@@ -369,7 +345,6 @@ impl ProjectValue {
     }
 }
 
-/// The title of the row of `role`'s ranked list.
 pub fn role_title(role: Role) -> &'static str {
     match role {
         Role::Planner => t("Planer:"),
@@ -384,7 +359,30 @@ pub fn reviewer_rules() -> [&'static str; 2] {
     [t("Anderer Hersteller Pflicht"), t("Anderer Hersteller bevorzugt")]
 }
 
-/// The word of the gate sandbox's `level`.
+/// The tables of a list written as `[[…]]` or as inline tables.
+fn tables_in(item: &Item) -> Option<Vec<&dyn TableLike>> {
+    if let Some(tables) = item.as_array_of_tables() {
+        return Some(tables.iter().map(|table| table as &dyn TableLike).collect());
+    }
+    item.as_array()?
+        .iter()
+        .map(|value| value.as_inline_table().map(|table| table as &dyn TableLike))
+        .collect()
+}
+
+/// The ranked list `item` holds; `None` for one that is not a list of agents.
+fn ranks_in(item: &Item) -> Option<Vec<RankEntry>> {
+    let entry = |table: &dyn TableLike| {
+        let text = |key| Some(table.get(key)?.as_str()?.to_string());
+        Some(RankEntry {
+            agent: text("agent")?.into(),
+            model: text("model"),
+            effort: text("effort"),
+        })
+    };
+    tables_in(item)?.into_iter().map(entry).collect()
+}
+
 pub fn gate_sandbox_words(level: GateSandbox) -> &'static str {
     match level {
         GateSandbox::Strict => t("Streng"),
@@ -402,7 +400,7 @@ pub fn choices(value: ProjectValue) -> Vec<&'static str> {
     }
 }
 
-/// The project's workflow file as the dialog "Software Factory für <Ordner>" edits it (E183).
+/// The project's workflow file as the dialog "Software Factory für <Ordner>" edits it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ProjectFile {
     text: String,
@@ -449,7 +447,7 @@ impl ProjectFile {
         parse(&self.text).map(|parsed| parsed.workflow)
     }
 
-    /// What is wrong with the file, in the user's words; no new station starts while there is something (E190).
+    /// What is wrong with the file, in the user's words; no new station starts while there is something.
     pub fn errors(&self) -> Vec<String> {
         match self.read() {
             Ok(_) => Vec::new(),
@@ -503,7 +501,8 @@ impl ProjectFile {
         }
     }
 
-    /// The TOML item at `key`, read without checking the rest of the file.
+    /// The TOML item at `key`, read without checking the rest of the file; [`Self::errors`] names what keeps the file
+    /// from being read at all.
     fn raw(&self, key: &[&str]) -> Option<Item> {
         let doc = self.text.parse::<DocumentMut>().ok()?;
         let mut item = doc.as_item();
@@ -513,7 +512,6 @@ impl ProjectFile {
         Some(item.clone())
     }
 
-    /// The value of `limit` and where it comes from.
     pub fn limit(&self, limit: Limit) -> (u64, Origin) {
         let own = self.own(
             &ProjectValue::Limit(limit).key(),
@@ -528,9 +526,20 @@ impl ProjectFile {
 
     /// The gate commands as "name: command", which the file holds as a list of tables the dialog does not edit.
     pub fn gates(&self) -> Vec<String> {
-        self.read()
-            .map(|w| w.gates().iter().map(|g| format!("{}: {}", g.name, g.run)).collect())
-            .unwrap_or_default()
+        let line = |name: &str, run: &str| format!("{name}: {run}");
+        let own = self.own(
+            &["gates", "command"],
+            |w| Some(w.gates().iter().map(|g| line(&g.name, &g.run)).collect()),
+            |item| {
+                let text = |table: &dyn TableLike, key| Some(table.get(key)?.as_str()?.to_string());
+                let gate = |table: &&dyn TableLike| {
+                    let run = text(*table, "run")?;
+                    Some(line(&text(*table, "name").unwrap_or_else(|| run.clone()), &run))
+                };
+                Some(tables_in(item)?.iter().filter_map(gate).collect())
+            },
+        );
+        own.unwrap_or_default()
     }
 
     /// The paths or patterns of the list `value` as the file gives them; none by default, where only the built-in
@@ -557,12 +566,11 @@ impl ProjectFile {
         (list, self.origin(value))
     }
 
-    /// The paths copied into each worktree (E188).
+    /// The paths copied into each worktree.
     pub fn copy(&self) -> (Vec<String>, Origin) {
         self.list(ProjectValue::Copy)
     }
 
-    /// The setup command (E188).
     pub fn setup(&self) -> (String, Origin) {
         let key = ProjectValue::Setup.key();
         let setup = self.own(
@@ -607,7 +615,7 @@ impl ProjectFile {
         }
     }
 
-    /// The text of `value`'s field: the value in effect, the user's default where the project sets none (E227).
+    /// The text of `value`'s field: the value in effect, the user's default where the project sets none.
     /// [`ProjectFile::take`] writes only what the user changed, so showing the default never carries it into the file.
     pub fn field_text(&self, value: ProjectValue) -> String {
         match value {
@@ -637,7 +645,7 @@ impl ProjectFile {
         }
     }
 
-    /// Whether `role` runs under the user's settings; the helper only while rule proposals are on (E227).
+    /// Whether `role` runs under the user's settings; the helper only while rule proposals are on.
     pub fn runs(&self, role: Role) -> bool {
         role != Role::Scout || self.defaults.rule_proposals()
     }
@@ -689,7 +697,11 @@ impl ProjectFile {
 
     /// The ranked list of `role` and where it comes from.
     pub fn ranks(&self, role: Role) -> (Vec<RankEntry>, Origin) {
-        let own = self.read().ok().and_then(|w| w.role(role).map(<[RankEntry]>::to_vec));
+        let own = self.own(
+            &ProjectValue::Role(role).key(),
+            |w| w.role(role).map(<[RankEntry]>::to_vec),
+            ranks_in,
+        );
         match own {
             Some(list) => (list, Origin::File),
             None => (self.defaults.role(role).to_vec(), Origin::Default),
@@ -731,7 +743,7 @@ impl ProjectFile {
     }
 
     /// Whether the rule lets a reviewer of the builders' vendor review when no other is ready, and where it comes
-    /// from; "preferred" in the file applies only once the user confirmed it (E190).
+    /// from; "preferred" in the file applies only once the user confirmed it.
     pub fn reviewer_preferred(&self) -> (bool, Origin) {
         let own = self.own(
             &ProjectValue::ReviewerRule.key(),
@@ -757,7 +769,7 @@ impl ProjectFile {
     }
 
     /// How tightly the gate sandbox holds gates and where it comes from; a level the file loosens applies once the
-    /// user confirmed the gates (E190).
+    /// user confirmed the gates.
     pub fn gate_sandbox(&self) -> (GateSandbox, Origin) {
         let own = self.own(&ProjectValue::GateSandbox.key(), Workflow::sandbox, |item| {
             GateSandbox::of_key(item.as_str()?)
@@ -768,7 +780,6 @@ impl ProjectFile {
         }
     }
 
-    /// Writes the gate sandbox's `level`.
     pub fn set_gate_sandbox(&mut self, level: GateSandbox) -> Result<(), Explained> {
         let result = edit::set(
             &self.text,

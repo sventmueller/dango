@@ -8,15 +8,16 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSAutoresizingMaskOptions, NSButton, NSControlSize, NSLayoutConstraint, NSLayoutManager,
-    NSScrollView, NSStackView, NSTextContainer, NSTextStorage, NSTextView, NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSAutoresizingMaskOptions, NSLayoutConstraint, NSLayoutManager, NSScrollView, NSStackView,
+    NSTextContainer, NSTextStorage, NSTextView, NSView,
 };
-use objc2_foundation::{NSArray, NSEdgeInsets, NSObjectProtocol, NSRect, NSSize};
+use objc2_foundation::{NSObjectProtocol, NSRect, NSSize};
 use splat_i18n::t;
 
+use ide_ui_common::style::space;
 use ide_ui_common::ui_size::{self, scaled};
 use ide_ui_common::util::{activate, guarded, label, live, ns, pin_sides};
-use ide_ui_common::{ground, paint};
+use ide_ui_common::{build, ground, paint};
 
 /// The margin around the text, as splat's preview has it.
 pub(crate) const INSET: NSSize = NSSize::new(24.0, 20.0);
@@ -26,21 +27,19 @@ const BAR_HEIGHT: f64 = 32.0;
 /// A change of width this large lays the pictures out anew, as they are no wider than the text.
 pub(crate) const WIDTH_STEP: f64 = 24.0;
 
-/// What the page of the preview `key` tells of itself.
-pub(crate) trait PageEvents: Sync {
-    /// The user asked for the pictures from the web.
-    fn allow_web_pictures(&self, key: u64);
-    fn appearance_changed(&self, key: u64);
-    /// The width changed by [`WIDTH_STEP`] or more.
-    fn width_changed(&self, key: u64);
-    /// The drag of the window's edge or a divider that changed the width ended.
-    fn drag_ended(&self, key: u64);
+/// What a page tells the preview it shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Told {
+    /// The user wants the pictures from the web of this document.
+    WebPicturesWanted,
+    AppearanceChanged,
+    WidthChanged,
+    /// A drag changes the width; the page waits to hear that it ended, by [`Page::drag_ended`].
+    DragBegan,
 }
 
 pub(crate) struct PageIvars {
-    /// The preview it shows.
-    key: Cell<u64>,
-    events: &'static dyn PageEvents,
+    tell: Box<dyn Fn(Told)>,
     width: Cell<f64>,
     /// A drag of the window's edge or a divider changed the width; the pictures follow once it ends.
     drag_due: Cell<bool>,
@@ -59,14 +58,14 @@ define_class!(
     impl Page {
         #[unsafe(method(ideLoadWebPictures:))]
         fn load_web_pictures(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.ivars().events.allow_web_pictures(self.ivars().key.get()));
+            guarded((), || (self.ivars().tell)(Told::WebPicturesWanted));
         }
 
         #[unsafe(method(viewDidChangeEffectiveAppearance))]
         fn appearance_changed(&self) {
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let _: () = unsafe { msg_send![super(self), viewDidChangeEffectiveAppearance] };
-            guarded((), || self.ivars().events.appearance_changed(self.ivars().key.get()));
+            guarded((), || (self.ivars().tell)(Told::AppearanceChanged));
         }
 
         #[unsafe(method(setFrameSize:))]
@@ -86,13 +85,12 @@ impl Page {
         }
         if live::dragging(self) {
             if !ivars.drag_due.replace(true) {
-                let (key, events) = (ivars.key.get(), ivars.events);
-                live::after_drag(move || events.drag_ended(key));
+                (ivars.tell)(Told::DragBegan);
             }
             return;
         }
         ivars.width.set(width);
-        ivars.events.width_changed(ivars.key.get());
+        (ivars.tell)(Told::WidthChanged);
     }
 
     /// The drag that changed the width ended.
@@ -102,7 +100,6 @@ impl Page {
     }
 }
 
-/// The views of one preview tab.
 pub(crate) struct Views {
     pub(crate) page: Retained<Page>,
     pub(crate) scroll: Retained<NSScrollView>,
@@ -116,12 +113,11 @@ pub(crate) struct Views {
 }
 
 impl Views {
-    /// The views of the preview `key`, which tell `events` and VoiceOver calls `name`.
-    pub(crate) fn new(mtm: MainThreadMarker, key: u64, events: &'static dyn PageEvents, name: &str) -> Views {
+    /// The views of a preview that hears of its page through `tell`; VoiceOver calls the text `name`.
+    pub(crate) fn new(mtm: MainThreadMarker, tell: impl Fn(Told) + 'static, name: &str) -> Views {
         let frame = ide_ui_common::style::START_FRAME;
         let page = Page::alloc(mtm).set_ivars(PageIvars {
-            key: Cell::new(key),
-            events,
+            tell: Box::new(tell),
             width: Cell::new(frame.size.width),
             drag_due: Cell::new(false),
         });
@@ -230,26 +226,9 @@ fn bar(mtm: MainThreadMarker, page: &Page) -> Retained<NSStackView> {
         objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
     );
     text.setToolTip(Some(&text.stringValue()));
-    // SAFETY: The page implements the action, and the button lives inside the page, which it targets.
-    let button = unsafe {
-        NSButton::buttonWithTitle_target_action(
-            &ns(t("Bilder aus dem Netz laden")),
-            Some(page),
-            Some(sel!(ideLoadWebPictures:)),
-            mtm,
-        )
-    };
-    button.setControlSize(NSControlSize::Small);
-    button.setFont(Some(&ide_ui_common::style::small_system()));
-    let bar = NSStackView::stackViewWithViews(&NSArray::from_slice(&[&*text as &NSView, &*button]), mtm);
-    bar.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    bar.setSpacing(ide_ui_common::style::space::L);
-    bar.setEdgeInsets(NSEdgeInsets {
-        top: 4.0,
-        left: 12.0,
-        bottom: 4.0,
-        right: 12.0,
-    });
+    let button = build::small_button(mtm, t("Bilder aus dem Netz laden"), page, sel!(ideLoadWebPictures:));
+    let bar = build::row(mtm, space::L, &[&text, &button]);
+    bar.setEdgeInsets(build::insets(4.0, 12.0, 4.0, 12.0));
     ide_ui_common::scale::follow(&bar);
     bar
 }

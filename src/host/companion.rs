@@ -1,7 +1,6 @@
 //! What the iPhone companion of `ide-ui-companion` asks of Dango.
 
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 use ide_companion::{Action, CiSummary, GitSummary, Session, Want};
 use ide_session::accounts::{Account, Harness};
@@ -12,11 +11,7 @@ use objc2::rc::Retained;
 
 use super::AppHost;
 
-impl ide_ui_companion::StateHost for AppHost {
-    fn state(&self) -> Rc<ide_ui_companion::State> {
-        self.context().companion().clone()
-    }
-
+impl ide_ui_companion::LinkHost for AppHost {
     fn container(&self) -> &str {
         ide_product::ICLOUD_CONTAINER
     }
@@ -137,18 +132,28 @@ impl ide_ui_companion::SummariesHost for AppHost {
         })
     }
 
+    fn refresh_git(&self, workspace: Workspace) {
+        if let Some(cx) = self.try_context() {
+            ide_ui_git::refresh(cx.git(), &workspace);
+        }
+    }
+
     fn ci(&self, workspace: Workspace) -> Option<CiSummary> {
         crate::companion::ci_summary(&*self.window(workspace.id())?)
     }
 
     fn unsaved_below(&self, root: &Path) -> Vec<PathBuf> {
-        crate::editor::unsaved_below(root)
+        crate::editor::unsaved_below(self.context().editor(), root)
     }
 }
 
 impl ide_ui_companion::TrustPolicyHost for AppHost {
     fn folder_trusted(&self, _workspace: Workspace, folder: &Path) -> bool {
         crate::trust::is_trusted_from(self.back(), folder)
+    }
+
+    fn runs_untrusted(&self) -> bool {
+        false
     }
 }
 

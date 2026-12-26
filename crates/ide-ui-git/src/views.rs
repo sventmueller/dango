@@ -7,10 +7,9 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBezelStyle, NSBorderType, NSBox, NSBoxType, NSButton, NSControlSize, NSFont, NSImageView,
-    NSLayoutAttribute, NSLayoutConstraintOrientation, NSLineBreakMode, NSPopUpButton, NSProgressIndicator,
-    NSProgressIndicatorStyle, NSScrollView, NSStackView, NSStackViewDistribution, NSStackViewGravity, NSTextField,
-    NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSBorderType, NSButton, NSControlSize, NSFont, NSImageView, NSLayoutAttribute,
+    NSLayoutConstraintOrientation, NSLineBreakMode, NSPopUpButton, NSProgressIndicator, NSScrollView, NSStackView,
+    NSStackViewDistribution, NSStackViewGravity, NSTextField, NSView,
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
@@ -18,17 +17,20 @@ use splat_i18n::t;
 #[cfg(feature = "messages")]
 use super::ai_box::AiBox;
 use super::commit_field::CommitTextView;
-use super::host::{style, with_panel};
+use super::host::style;
 use super::model::Phase;
-use super::panel::GitPanel;
+use super::panel::{GitPanel, PanelHandle};
 use super::rows::GitOutlineView;
 use super::ui::{BANNER_INSET, Banner, MARGIN, PROBLEM_INSET, Ui, text_width};
+use ide_ui_common::build::{self, Follow};
 use ide_ui_common::paint;
 use ide_ui_common::panel::{header_button, header_row};
+use ide_ui_common::source::OutlineSource;
+use ide_ui_common::style::space;
 use ide_ui_common::ui_size::{self, Aspect};
 use ide_ui_common::util::{
     GIT_SYMBOL, activate, borderless_button, context_menu, guarded, label, ns, pin_edges, pin_sides, set_action,
-    set_double_action, set_outline_source,
+    set_double_action,
 };
 
 const MESSAGE_HEIGHT: f64 = 62.0;
@@ -37,11 +39,11 @@ const LINK_BEARING: f64 = 2.0;
 
 define_class!(
     // SAFETY: NSView has no subclassing requirements and `GitPage` does not implement Drop.
-    /// The panel's page, which tells the panel of the id it holds when it comes into view.
+    /// The panel's page, which tells the panel when it comes into view.
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
     #[name = "IDEGitPage"]
-    #[ivars = u64]
+    #[ivars = PanelHandle]
     struct GitPage;
 
     unsafe impl NSObjectProtocol for GitPage {}
@@ -49,18 +51,18 @@ define_class!(
     impl GitPage {
         #[unsafe(method(viewDidUnhide))]
         fn did_unhide(&self) {
-            guarded((), || with_panel(*self.ivars(), GitPanel::came_into_view));
+            guarded((), || self.ivars().with(GitPanel::came_into_view));
         }
 
         #[unsafe(method(viewDidMoveToWindow))]
         fn did_move_to_window(&self) {
-            guarded((), || with_panel(*self.ivars(), GitPanel::came_into_view));
+            guarded((), || self.ivars().with(GitPanel::came_into_view));
         }
     }
 );
 
 impl GitPage {
-    fn new(mtm: MainThreadMarker, panel: u64) -> Retained<GitPage> {
+    fn new(mtm: MainThreadMarker, panel: PanelHandle) -> Retained<GitPage> {
         // SAFETY: NSView's initializer, called once on the newly allocated object.
         unsafe { msg_send![super(GitPage::alloc(mtm).set_ivars(panel)), init] }
     }
@@ -77,8 +79,8 @@ impl GitPanel {
         self.composer().restore(&ui);
         *self.ivars().ui.borrow_mut() = Some(ui.clone());
         if let Some(unused) = style().keeps_views {
-            let id = self.id();
-            let away = move || with_panel(id, GitPanel::drop_ui);
+            let handle = self.handle();
+            let away = move || handle.with(GitPanel::drop_ui);
             ide_ui_common::panel::watch_view(&ui.page, || {}, Some((unused, Box::new(away))));
         }
         ui.show_placeholder();
@@ -112,8 +114,8 @@ impl GitPanel {
         });
         page_shows
             || self
-                .shared()
-                .is_some_and(|shared| shared.shows_branch(self.ivars().controller))
+                .app()
+                .is_some_and(|app| app.shared.shows_branch(self.ivars().controller))
     }
 
     /// The page came into view: the list catches up with what changed while it was away, git is read where it changed
@@ -129,13 +131,10 @@ impl GitPanel {
 
 /// The views of `panel`, which their controls send their actions to.
 fn build(mtm: MainThreadMarker, panel: &GitPanel) -> Ui {
-    let page: Retained<NSView> = GitPage::new(mtm, panel.id()).into_super();
+    let page: Retained<NSView> = GitPage::new(mtm, panel.handle()).into_super();
     let empty = NSView::new(mtm);
-    let content = NSStackView::new(mtm);
-    content.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    content.setAlignment(NSLayoutAttribute::Leading);
+    let content = build::column(mtm, Follow(space::M), &[]);
     content.setDistribution(NSStackViewDistribution::Fill);
-    ui_size::follow_spacing(&content, ide_ui_common::style::space::M);
     for view in [&*empty, &content as &NSView] {
         page.addSubview(view);
         pin_edges(view, &page);
@@ -303,9 +302,7 @@ fn follow_wrap_width(label: &NSTextField, page: &NSView, inset: f64) {
 
 /// The banner of `panel` while a merge or rebase waits.
 fn banner(mtm: MainThreadMarker, panel: &GitPanel) -> Banner {
-    let view = NSBox::new(mtm);
-    view.setBoxType(NSBoxType::Custom);
-    view.setTitlePosition(NSTitlePosition::NoTitle);
+    let view = build::bare_box(mtm);
     view.setBorderWidth(0.0);
     view.setFillColor(&paint::orange().colorWithAlphaComponent(0.16));
     ui_size::keep(&*view, Aspect::Layout, |view| {
@@ -315,7 +312,7 @@ fn banner(mtm: MainThreadMarker, panel: &GitPanel) -> Banner {
     let title = label(mtm, "");
     ui_size::set_font(&title, &NSFont::boldSystemFontOfSize(NSFont::smallSystemFontSize()));
     title.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
-    let detail = NSTextField::wrappingLabelWithString(&ns(""), mtm);
+    let detail = build::wrapping(mtm, "");
     ui_size::set_font(&detail, &ide_ui_common::style::small_system());
     detail.setTextColor(Some(&paint::text_muted()));
     // Text in the sidebar never makes it wider; it wraps or is cut instead.
@@ -323,10 +320,7 @@ fn banner(mtm: MainThreadMarker, panel: &GitPanel) -> Banner {
         text.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
     }
     let button = |title: &str, action: Sel| {
-        // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-        let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-        set_action(&button, panel, action);
-        button.setBezelStyle(NSBezelStyle::Push);
+        let button = build::push_button(mtm, title, panel, action);
         ui_size::follow_control_size(&button, NSControlSize::Small);
         ui_size::set_font(&button, &ide_ui_common::style::small_system());
         button.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
@@ -334,18 +328,8 @@ fn banner(mtm: MainThreadMarker, panel: &GitPanel) -> Banner {
     };
     let resume = button(t("Fortsetzen"), sel!(ideGitContinue:));
     let abort = button(t("Vorgang abbrechen …"), sel!(ideGitAbort:));
-    let buttons = NSStackView::new(mtm);
-    buttons.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    ui_size::follow_spacing(&buttons, ide_ui_common::style::space::S);
-    buttons.addArrangedSubview(&resume);
-    buttons.addArrangedSubview(&abort);
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    stack.setAlignment(NSLayoutAttribute::Leading);
-    ui_size::follow_spacing(&stack, ide_ui_common::style::space::XS);
-    for row in [&*title as &NSView, &detail, &buttons] {
-        stack.addArrangedSubview(row);
-    }
+    let buttons = build::row(mtm, Follow(space::S), &[&resume, &abort]);
+    let stack = build::column(mtm, Follow(space::XS), &[&title, &detail, &buttons]);
     if let Some(content) = view.contentView() {
         content.addSubview(&stack);
         pin_edges(&stack, &content);
@@ -374,8 +358,7 @@ fn branch_row(mtm: MainThreadMarker) -> (Retained<NSStackView>, Retained<NSPopUp
     popup.setToolTip(Some(&ns(t("Branch wechseln oder anlegen"))));
     popup.setContentCompressionResistancePriority_forOrientation(200.0, NSLayoutConstraintOrientation::Horizontal);
     popup.setContentHuggingPriority_forOrientation(200.0, NSLayoutConstraintOrientation::Horizontal);
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    let row = build::row(mtm, space::M, &[]);
     row.addView_inGravity(&popup, NSStackViewGravity::Leading);
     (row, popup)
 }
@@ -400,7 +383,7 @@ fn header(mtm: MainThreadMarker, panel: &GitPanel) -> Header {
     }
     let before = distance.clone();
     ui_size::keep(&*row, Aspect::Layout, move |row| {
-        row.setCustomSpacing_afterView(ui_size::scaled(ide_ui_common::style::space::S), &before);
+        row.setCustomSpacing_afterView(ui_size::scaled(space::S), &before);
     });
     (row, distance, [fetch, pull, push])
 }
@@ -414,13 +397,11 @@ fn progress_row(
     Retained<NSTextField>,
     Retained<NSButton>,
 ) {
-    let progress = NSProgressIndicator::new(mtm);
-    progress.setStyle(NSProgressIndicatorStyle::Bar);
+    let progress = build::progress_bar(mtm);
     progress.setControlSize(NSControlSize::Small);
     progress.setIndeterminate(true);
     progress.setMinValue(0.0);
     progress.setMaxValue(100.0);
-    progress.setTranslatesAutoresizingMaskIntoConstraints(false);
     let width = progress.widthAnchor().constraintEqualToConstant(56.0);
     ui_size::follow_length(&width, 56.0);
     width.setActive(true);
@@ -438,9 +419,7 @@ fn progress_row(
         sel!(ideGitCancel:),
     );
     cancel.setContentTintColor(Some(&paint::text_muted()));
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    ui_size::follow_spacing(&row, ide_ui_common::style::space::S);
+    let row = build::row(mtm, Follow(space::S), &[]);
     row.addView_inGravity(&progress, NSStackViewGravity::Leading);
     row.addView_inGravity(&text, NSStackViewGravity::Leading);
     row.addView_inGravity(&cancel, NSStackViewGravity::Trailing);
@@ -470,8 +449,8 @@ fn untrusted_row(mtm: MainThreadMarker, panel: &GitPanel) -> Retained<NSView> {
     }
     let gap = text
         .leadingAnchor()
-        .constraintEqualToAnchor_constant(&icon.trailingAnchor(), ide_ui_common::style::space::S);
-    ui_size::follow_length(&gap, ide_ui_common::style::space::S);
+        .constraintEqualToAnchor_constant(&icon.trailingAnchor(), space::S);
+    ui_size::follow_length(&gap, space::S);
     activate([
         icon.leadingAnchor().constraintEqualToAnchor(&row.leadingAnchor()),
         icon.centerYAnchor().constraintEqualToAnchor(&text.centerYAnchor()),
@@ -499,7 +478,7 @@ fn problem_row(
     ui_size::follow_symbol_image(&icon, "exclamationmark.triangle.fill", t("Fehler"));
     icon.setContentTintColor(Some(&paint::orange()));
     icon.setContentHuggingPriority_forOrientation(750.0, NSLayoutConstraintOrientation::Horizontal);
-    let text = NSTextField::wrappingLabelWithString(&ns(""), mtm);
+    let text = build::wrapping(mtm, "");
     ui_size::set_font(&text, &ide_ui_common::style::small_system());
     text.setSelectable(true);
     let output = borderless_button(mtm, t("Details …"), Some(panel), sel!(ideGitShowOutput:));
@@ -514,16 +493,9 @@ fn problem_row(
         sel!(ideGitDismissProblem:),
     );
     dismiss.setContentTintColor(Some(&paint::text_muted()));
-    let texts = NSStackView::new(mtm);
-    texts.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    texts.setAlignment(NSLayoutAttribute::Leading);
-    ui_size::follow_spacing(&texts, ide_ui_common::style::space::XXS);
-    texts.addArrangedSubview(&text);
-    texts.addArrangedSubview(&output);
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    let texts = build::column(mtm, Follow(space::XXS), &[&text, &output]);
+    let row = build::row(mtm, Follow(space::S), &[]);
     row.setAlignment(NSLayoutAttribute::Top);
-    ui_size::follow_spacing(&row, ide_ui_common::style::space::S);
     row.addView_inGravity(&icon, NSStackViewGravity::Leading);
     row.addView_inGravity(&texts, NSStackViewGravity::Leading);
     row.addView_inGravity(&dismiss, NSStackViewGravity::Trailing);
@@ -585,16 +557,12 @@ fn commit_row(
     mtm: MainThreadMarker,
     panel: &GitPanel,
 ) -> (Retained<NSStackView>, Retained<NSButton>, Retained<NSButton>) {
-    // SAFETY: The panel answers the action with a method that takes the sender; `set_action` checks it again.
-    let amend = unsafe { NSButton::checkboxWithTitle_target_action(&ns(t("Letzten Commit ändern")), None, None, mtm) };
+    let amend = build::checkbox(mtm, t("Letzten Commit ändern"));
     set_action(&amend, panel, sel!(ideGitAmend:));
     ui_size::follow_control_size(&amend, NSControlSize::Small);
     ui_size::set_font(&amend, &ide_ui_common::style::small_system());
     amend.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let commit = unsafe { NSButton::buttonWithTitle_target_action(&ns(t("Commit")), None, None, mtm) };
-    set_action(&commit, panel, sel!(ideGitCommit:));
-    commit.setBezelStyle(NSBezelStyle::Push);
+    let commit = build::push_button(mtm, t("Commit"), panel, sel!(ideGitCommit:));
     ui_size::follow_control_size(&commit, NSControlSize::Small);
     // AppKit leaves the regular font on a button whose control size shrinks.
     ui_size::set_system_font(&commit, NSFont::systemFontSize());
@@ -640,9 +608,7 @@ fn commit_row(
     let row = if style().stacked_commit_row {
         stacked(mtm, &amend, &commit, &more)
     } else {
-        let row = NSStackView::new(mtm);
-        row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        ui_size::follow_spacing(&row, ide_ui_common::style::space::XXS);
+        let row = build::row(mtm, Follow(space::XXS), &[]);
         row.addView_inGravity(&amend, NSStackViewGravity::Leading);
         row.addView_inGravity(&commit, NSStackViewGravity::Trailing);
         row.addView_inGravity(&more, NSStackViewGravity::Trailing);
@@ -655,21 +621,9 @@ fn commit_row(
 /// title beside them.
 fn stacked(mtm: MainThreadMarker, amend: &NSButton, commit: &NSButton, more: &NSPopUpButton) -> Retained<NSStackView> {
     commit.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
-    let buttons = NSStackView::new(mtm);
-    buttons.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    ui_size::follow_spacing(&buttons, ide_ui_common::style::space::XS);
-    buttons.addArrangedSubview(commit);
-    buttons.addArrangedSubview(more);
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    row.setAlignment(NSLayoutAttribute::Leading);
-    ui_size::follow_spacing(&row, ide_ui_common::style::space::M);
-    row.addArrangedSubview(amend);
-    row.addArrangedSubview(&buttons);
-    buttons
-        .widthAnchor()
-        .constraintEqualToAnchor(&row.widthAnchor())
-        .setActive(true);
+    let buttons = build::row(mtm, Follow(space::XS), &[commit, more]);
+    let row = build::column(mtm, Follow(space::M), &[amend]);
+    build::add_full_width(&row, &buttons);
     row
 }
 
@@ -680,7 +634,7 @@ fn outline(mtm: MainThreadMarker, panel: &GitPanel) -> (Retained<NSScrollView>, 
     // Without a gap between rows the graph's lines run on from one commit to the next.
     view.setIntercellSpacing(NSSize::new(3.0, 0.0));
     view.setAllowsMultipleSelection(true);
-    set_outline_source(&view, panel);
+    OutlineSource::attach(&view, panel, super::panel::rows());
     set_action(&view, panel, sel!(ideGitRowClicked:));
     set_double_action(&view, panel, sel!(ideGitRowDoubleClicked:));
     context_menu(mtm, &view, panel);

@@ -11,12 +11,13 @@ pub enum Reply {
     /// The option of a permission request at this index of its options.
     Permission(usize),
     /// Option `option` of question `question`; the answers go out once every question has one.
-    Question { question: u8, option: u8 },
-    /// What becomes of a plan.
+    Question {
+        question: u8,
+        option: u8,
+    },
     Plan(PlanReply),
 }
 
-/// What becomes of a plan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlanReply {
     Approve,
@@ -32,14 +33,14 @@ pub enum Refused {
     NotWaiting,
     /// The answer does not fit the request.
     Unfit,
-    /// The agent cannot decline the request without stopping its turn (E284).
+    /// The agent cannot decline the request without stopping its turn.
     NotDeclinable,
-    /// The agent did not take the answer; the request still waits (E283).
+    /// The agent did not take the answer; the request still waits.
     Failed,
 }
 
 /// Whether the agent of `tab` can decline a request of `kind` without stopping its turn, which the card's close
-/// button needs (E284).
+/// button needs.
 pub fn declinable(tab: &AgentTab, kind: &EntryKind) -> bool {
     declines(kind, matches!(tab.identity.agent(), crate::Agent::Claude))
 }

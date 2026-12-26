@@ -3,12 +3,13 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use ide_cloud::InstanceSlot;
 use ide_core::lane::DISK;
 use ide_core::main_thread::main_after;
 
-use crate::back::{on_main, state};
+use crate::back::on_main;
 use crate::state::State;
 use crate::upload::RETRY;
 
@@ -27,13 +28,14 @@ pub(crate) fn owed(dir: &Path) -> io::Result<Vec<u32>> {
 }
 
 /// Brings the file up to whether a removal is owed, once the link is open.
-pub(crate) fn note(cx: &State) {
+pub(crate) fn note(cx: &Rc<State>) {
     let Some(link) = cx.link.get() else { return };
     let owed = cx.upload.borrow().is_removal_wanted();
     if cx.noted_removal.replace(Some(owed)) == Some(owed) {
         return;
     }
     let (file, record) = (link.removal.clone(), link.record.clone());
+    let back = cx.back();
     let queued = DISK.try_run(move || {
         let written = if owed {
             ide_core::atomic_write::write(&file, record.as_bytes())
@@ -42,7 +44,7 @@ pub(crate) fn note(cx: &State) {
         };
         if let Err(error) = written {
             ide_core::diag::report("noting that this Mac is to go off the iPhone", error);
-            on_main(not_noted);
+            on_main(back, not_noted);
         }
     });
     if queued.is_err() {
@@ -52,9 +54,12 @@ pub(crate) fn note(cx: &State) {
 }
 
 /// The disk took no note, so it is written again after a pause.
-fn not_noted(cx: &State) {
+fn not_noted(cx: &Rc<State>) {
     cx.noted_removal.set(None);
-    main_after(RETRY, || note(&state()));
+    let back = cx.back();
+    main_after(RETRY, move || {
+        back.with(note);
+    });
 }
 
 /// The record of an instance that no longer runs and still owed its removal.
@@ -83,9 +88,9 @@ impl Stray {
 }
 
 /// Takes the record of `stray` off the iPhone, again after a pause until it is gone.
-pub(crate) fn remove_stray(cx: &State, stray: Stray) {
+pub(crate) fn remove_stray(cx: &Rc<State>, stray: Stray) {
     let Some(link) = cx.link.get() else { return };
-    let record = stray.record.clone();
+    let (record, back) = (stray.record.clone(), cx.back());
     link.cloud.delete(&record, move |done| match done {
         Ok(()) => {
             let queued = DISK.try_run(move || {
@@ -103,7 +108,9 @@ pub(crate) fn remove_stray(cx: &State, stray: Stray) {
         }
         Err(why) => {
             ide_core::diag::report("taking an earlier instance off the iPhone", why.to_string());
-            on_main(move |_| main_after(RETRY, move || remove_stray(&state(), stray)));
+            main_after(RETRY, move || {
+                back.with(|cx| remove_stray(cx, stray));
+            });
         }
     });
 }

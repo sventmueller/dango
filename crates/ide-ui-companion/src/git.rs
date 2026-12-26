@@ -2,6 +2,7 @@
 //! Git panel runs it, on the server for a remote workspace (E212), and only reads in a folder the user does not trust.
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use ide_agent_host::git::{self as shared, Here};
 use ide_companion::{Detail, GitView, relative_path};
@@ -11,6 +12,7 @@ use splat_i18n::t;
 
 use crate::answer::{Answer, Off};
 use crate::finding::{find_workspace, no_workspace, not_trusted};
+use crate::host::summaries_host;
 use crate::state::State;
 use ide_ui_common::workspace_host::Trust;
 
@@ -36,7 +38,7 @@ impl At {
     /// The repository of folder `root`, such as the one an agent tab works in; on the main thread.
     pub fn of_folder(root: PathBuf, trusted: bool) -> At {
         let place = ide_ui_git::place(&root);
-        // A remote workspace's git runs on its server once the user let it run there, which is its trust (E209).
+        // A remote workspace's git runs on its server once the user let it run there, which is its trust.
         let policy = if trusted || place.is_remote() {
             Policy::Trusted
         } else {
@@ -65,11 +67,11 @@ impl At {
 
     /// The HEAD commit, `""` before the first commit or outside a repository; blocks.
     pub fn head(&self) -> String {
-        self.repo().map(|repo| shared::head_of(&repo)).unwrap_or_default()
+        self.repo().and_then(|repo| shared::head_of(&repo)).unwrap_or_default()
     }
 }
 
-/// Why a command that names a state the iPhone saw was refused (E249).
+/// Why a command that names a state the iPhone saw was refused.
 pub fn stale() -> String {
     Here::Mac.stale().to_owned()
 }
@@ -152,11 +154,11 @@ fn push_branch(at: &At, head: &str) -> Result<(), Explained> {
 }
 
 /// Answers how a commit or push went and has the workspace's Git panel read again.
-fn refreshed(prefix: &str, workspace: &str) -> impl FnOnce(&State, Result<(), Explained>, Answer) + Send + 'static {
+fn refreshed(prefix: &str, workspace: &str) -> impl FnOnce(&Rc<State>, Result<(), Explained>, Answer) + Send + 'static {
     let (prefix, workspace) = (prefix.to_owned(), workspace.to_owned());
     move |cx, result, answer| {
         if let Some(workspace) = find_workspace(cx, &prefix, &workspace) {
-            ide_ui_git::refresh(&workspace);
+            summaries_host().refresh_git(workspace);
         }
         answer.done(result);
     }

@@ -32,7 +32,6 @@ pub struct Local {
 }
 
 impl Local {
-    /// What `settings` and the shortcuts' file at `keybindings` hold.
     pub fn read(settings: &Settings, keybindings: &Path) -> Local {
         let mut local = Local::default();
         match settings.problems().first() {

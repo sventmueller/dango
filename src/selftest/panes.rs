@@ -61,7 +61,9 @@ pub(super) fn run() {
 /// Splitting right takes the window's tabs into the first pane, hides the window's tab bar and gives every pane a
 /// bar of its own; the empty new pane is the active one, which the next file fills.
 fn opened(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return helpers::gone();
+    };
     let welcome = controller.tabs().selected();
     controller.tabs().open_file(&root.join("a.rs"));
     if let Some(welcome) = welcome {
@@ -108,10 +110,12 @@ fn level(a: f64, b: f64) -> bool {
 }
 
 /// A Markdown document opened in a split window has its format bar in its own pane, below that pane's bar and as wide
-/// as the pane, every pane's bar stays where it was, and the format bar stays as another pane takes the focus (E195);
-/// the document goes again with its preview.
+/// as the pane, every pane's bar stays where it was, and the format bar stays as another pane takes the focus; the
+/// document goes again with its preview.
 fn format_bar(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return helpers::gone();
+    };
     let (before, _) = crate::probe::pane_frames(&controller);
     controller.tabs().open_file(&root.join(NOTES));
     let probe = root.clone();
@@ -124,7 +128,9 @@ fn format_bar(root: PathBuf) {
 /// Checks where the format bar of the Markdown document that opened sits, `before` holding each pane's frame and its
 /// bar's from before it did, and closes the document again.
 fn format_bar_placed(root: PathBuf, before: &[(usize, NSRect, NSRect)]) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return helpers::gone();
+    };
     lay_out(&controller);
     let notes = tab_of(&controller, &root, NOTES);
     let pane = notes.and_then(|id| crate::probe::pane_of(&controller, id));
@@ -180,7 +186,9 @@ fn format_bar_placed(root: PathBuf, before: &[(usize, NSRect, NSRect)]) {
 /// Splitting a pane of two below moves its document in front into the new pane; a file open elsewhere comes to the
 /// front where it is; the Option-Shift menu names every pane.
 fn below(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return helpers::gone();
+    };
     if let Some(window) = controller.window() {
         snapshot(&window, "panes-bars");
     }
@@ -218,7 +226,9 @@ fn below(root: PathBuf) {
 /// A tab dropped into another pane moves there and the pane it leaves goes; dropped at a pane's right edge it gets a
 /// pane of its own there.
 fn dragging(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return helpers::gone();
+    };
     if let Some(window) = controller.window() {
         snapshot(&window, "panes-split");
     }
@@ -272,7 +282,9 @@ fn dragging(root: PathBuf) {
 /// The commands of a pane's bar and of the menu: what the menu offers, a double click on a tab, the next document
 /// of a pane, a document split off into a pane of its own, and an empty pane closed by its number.
 fn commands(root: PathBuf, a: TabId) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return helpers::gone();
+    };
     let (Some(b), Some(d)) = (tab_of(&controller, &root, "b.rs"), tab_of(&controller, &root, "d.rs")) else {
         return check("the documents are open", false, crate::probe::pane_shape(&controller));
     };
@@ -338,7 +350,9 @@ fn commands(root: PathBuf, a: TabId) {
 /// The tree's Option click opens a file beside the document in front, its pane menu opens one in the pane picked, and
 /// closing the other documents of a pane leaves the one asked for.
 fn from_tree(root: PathBuf, a: TabId, d: TabId) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return helpers::gone();
+    };
     let beside = crate::probe::option_click_file(&controller, &root.join("c.rs"));
     let missing = crate::probe::option_click_file(&controller, &root.join("missing.rs"));
     lay_out(&controller);
@@ -388,7 +402,9 @@ fn from_tree(root: PathBuf, a: TabId, d: TabId) {
 
 /// A terminal and an AI thread opened into a pane keep running while another document of the pane is in front.
 fn behind(root: PathBuf, a: TabId) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return helpers::gone();
+    };
     controller.tabs().select(a);
     crate::terminal::open_tab(&controller, None);
     let terminal = controller.tabs().selected();
@@ -405,7 +421,7 @@ fn behind(root: PathBuf, a: TabId) {
     let probe = root.clone();
     let session = move || {
         helpers::window_of(&probe).is_some_and(|controller| {
-            ide_ui_agent::of_workspace(&controller)
+            ide_ui_agent::of_workspace(&ide_ui_agent::state(), &controller)
                 .iter()
                 .any(|tab| tab.session_id().as_deref() == Some(SESSION))
         })
@@ -415,7 +431,9 @@ fn behind(root: PathBuf, a: TabId) {
         BEHIND,
         move || alive() && running(),
         move |held| {
-            let Some(controller) = window_of(&root) else { return };
+            let Some(controller) = window_of(&root) else {
+                return helpers::gone();
+            };
             let ids = controller.tabs().ids();
             let (alive, session) = (alive(), session());
             check(
@@ -446,7 +464,9 @@ fn behind(root: PathBuf, a: TabId) {
 
 /// The panes, nested, with their shares, come back when the folder opens again.
 fn saving(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return helpers::gone();
+    };
     select(&controller, tab_of(&controller, &root, "d.rs"));
     controller.tabs().open_file_beside(&root.join("e.rs"), Side::Below);
     if let Some(a) = tab_of(&controller, &root, "a.rs") {
@@ -478,7 +498,9 @@ fn saving(root: PathBuf) {
 }
 
 fn restored(root: PathBuf, shape: String, share: Option<f64>) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return helpers::gone();
+    };
     select(&controller, tab_of(&controller, &root, "a.rs"));
     lay_out(&controller);
     let now = crate::probe::pane_shape(&controller).replace('!', "");

@@ -7,6 +7,8 @@ use std::path::Path;
 use crate::adapter::AdapterKind;
 use crate::types::{Capabilities, ExceptionFilter};
 
+use ide_core::diag::unless_missing;
+
 /// The filter that stops where a Rust program panics; CodeLLDB offers it under this id.
 pub(crate) const RUST_PANIC: &str = "rust_panic";
 
@@ -26,15 +28,19 @@ pub struct Languages {
 }
 
 impl Languages {
-    /// The languages of the project at `root`.
     pub fn of(root: &Path) -> Languages {
         let has = |name: &str| root.join(name).exists();
         let apple = has("Package.swift")
-            || std::fs::read_dir(root).is_ok_and(|entries| {
-                entries.flatten().any(|e| {
-                    let name = e.file_name();
-                    let name = name.to_string_lossy();
-                    name.ends_with(".xcodeproj") || name.ends_with(".xcworkspace")
+            || unless_missing(
+                "looking for an Xcode project",
+                root,
+                ide_core::atomic_write::entries(root),
+            )
+            .is_some_and(|entries| {
+                entries.iter().any(|entry| {
+                    entry
+                        .extension()
+                        .is_some_and(|kind| kind == "xcodeproj" || kind == "xcworkspace")
                 })
             });
         Languages {
@@ -49,7 +55,6 @@ impl Languages {
         !self.rust && !self.apple && !self.c_family
     }
 
-    /// Whether the filter `id` is for a language of the project.
     pub fn fits(self, id: &str) -> bool {
         if self.unknown() {
             return true;
@@ -67,7 +72,6 @@ impl Languages {
     }
 }
 
-/// The filters a session of `kind` with `caps` offers in a project of `languages`.
 pub fn offered(kind: AdapterKind, caps: &Capabilities, languages: Languages) -> Vec<ExceptionFilter> {
     let mut filters: Vec<ExceptionFilter> = caps
         .exception_filters

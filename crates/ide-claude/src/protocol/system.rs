@@ -21,13 +21,10 @@ pub enum System {
     },
     /// A request failed and is retried.
     ApiRetry(ApiRetry),
-    /// The conversation was compacted.
     CompactBoundary(CompactBoundary),
     TaskStarted(TaskStarted),
     TaskProgress(TaskProgress),
-    /// Fields of a task changed.
     TaskUpdated(TaskUpdated),
-    /// A task ended.
     TaskNotification(TaskNotification),
     /// The complete set of live background tasks.
     BackgroundTasksChanged(Vec<BackgroundTask>),
@@ -280,7 +277,6 @@ pub struct TaskNotification {
     /// `completed`, `failed` or `stopped`.
     #[serde(default)]
     pub(crate) status: String,
-    /// The file its output went to.
     #[serde(default)]
     pub(crate) output_file: Option<String>,
     #[serde(default)]
@@ -290,7 +286,6 @@ pub struct TaskNotification {
     pub(crate) usage: Option<TaskUsage>,
 }
 
-/// A live background task.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct BackgroundTask {
     pub(crate) task_id: String,

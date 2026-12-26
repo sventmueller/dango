@@ -146,7 +146,7 @@ fn keep() -> bool {
         let spawned = std::thread::Builder::new().name("companion-ping".into()).spawn(ping);
         match spawned {
             Ok(_) => pool.pinging = true,
-            Err(error) => eprintln!("companion: cannot keep the servers' connections alive: {error}"),
+            Err(error) => crate::diag::failed("keeping the servers' connections alive", &error),
         }
     }
     true

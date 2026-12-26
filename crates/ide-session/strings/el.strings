@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "Δεν βρέθηκε το Claude Code";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "Το Claude Code στέλνει στην Anthropic: την περιγραφή σας, ολόκληρη τη συνομιλία αυτής της συνεδρίας με τις διαδρομές που περιέχει και το εκκαθαρισμένο αρχείο καταγραφής σφαλμάτων του. Χωρίς λογαριασμό Anthropic, αποθηκεύει αντί γι’ αυτό την αναφορά ως ZIP σε αυτό το Mac.";
 "Codex hat keine Ausgabestile mehr." = "Το Codex δεν έχει πλέον στυλ εξόδου.";
-"Codex hat keine Verbindung zu OpenAI" = "Το Codex δεν έχει σύνδεση με το OpenAI";
 "Codex installiert Plugins nur für alle deine Projekte." = "Το Codex εγκαθιστά πρόσθετα μόνο για όλα τα έργα σας.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "Το Codex έχει προφίλ αδειών αντί για μεμονωμένους κανόνες· το προφίλ βρίσκεται στο /config.";
 "Codex kennt das Plugin „{}“ nicht." = "Το Codex δεν γνωρίζει το πρόσθετο «{}».";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "Η αναφορά βρίσκεται σε αυτό το Mac στο {}· δεν στάλθηκε τίποτα.";
 "Der Bericht ließ sich nicht senden." = "Δεν ήταν δυνατή η αποστολή της αναφοράς.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "Η εφαρμογή είναι απασχολημένη αυτή τη στιγμή. Δοκιμάστε ξανά σε λίγο.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "η εφαρμογή ChatGPT ή άλλο πρόγραμμα-πελάτης Codex χρησιμοποιεί ήδη το Remote Control σε αυτό το Mac";
 "Die Frage wurde abgebrochen." = "Η ερώτηση ακυρώθηκε.";
 "Die Sitzung läuft nicht." = "Η συνεδρία δεν εκτελείται.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "Αυτή η απάντηση ήρθε από το Claude Code, όχι από το μοντέλο.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "Δεν αναφέρεται από τον πράκτορα";
 "{},{} Mio." = "{},{} εκ.";
 "{},{} Mrd." = "{},{} δισ.";
+"„{}“ ließ sich nicht lesen: {}" = "Δεν ήταν δυνατή η ανάγνωση του «{}»: {}";

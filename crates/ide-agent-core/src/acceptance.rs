@@ -17,7 +17,7 @@ pub enum Acceptance {
     Absent,
 }
 
-/// That nobody can tell whether the agent took a prompt, so the user decides whether it goes again (E474).
+/// That nobody can tell whether the agent took a prompt, so the user decides whether it goes again.
 pub fn unclear_words() -> &'static str {
     splat_i18n::t(
         "Ob der Agent die Nachricht annahm, ist unklar. Sieh im Verlauf nach, bevor du sie noch einmal sendest.",
@@ -61,7 +61,6 @@ impl Prompts {
         self.newest.as_deref()
     }
 
-    /// Whether the session remembers the prompt `key`.
     pub fn knows(&self, key: &str) -> bool {
         self.known.iter().any(|(known, _)| known == key)
     }

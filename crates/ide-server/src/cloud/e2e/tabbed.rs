@@ -85,7 +85,6 @@ done
     launch.portable().expect("crosses")
 }
 
-/// A trust in memory of `folders`.
 pub(super) fn trust(folders: &[PathBuf]) -> Arc<Remembered> {
     let trust = Arc::new(Remembered::default());
     for folder in folders {
@@ -105,7 +104,6 @@ pub(super) fn photos(dir: &Path, id: &str, count: usize) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The bytes of photo `at` of prompt `id`.
 pub(super) fn photo(id: &str, at: usize) -> Vec<u8> {
     format!("png of {id} #{at}").into_bytes()
 }
@@ -141,7 +139,6 @@ pub(super) fn images_of(hub: &Hub, id: u64, images: &mut HashMap<String, Vec<Vec
     }
 }
 
-/// Copies the files of `from` into `to`, folders and all.
 fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).expect("a folder");
     for entry in std::fs::read_dir(from).expect("the server's folder") {
@@ -171,7 +168,6 @@ impl World {
         (world, workspace, tab)
     }
 
-    /// The id the iPhone knows the server's tab `tab` by.
     pub(super) fn tab_id(&self, tab: &str) -> String {
         super::identity(ide_companion::Device::Mac).ids().tab(tab)
     }

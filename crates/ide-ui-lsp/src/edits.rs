@@ -41,10 +41,10 @@ pub(crate) fn ranges(view: &dyn Editor, edits: &[TextEdit]) -> Vec<(Range<usize>
         .collect()
 }
 
-/// Applies a server's `edit` to the files under `folder` and to every open editor (Review C1) off the main thread, as
-/// long as servers may run for `folder` (E22) where it `needs_trust`, and hands `done` on the main thread the
-/// record its undo goes back by, for taking it back; the closed files it wrote stay open on the servers of `state`.
-/// Where the server was `asked` for it, a file whose text changed since stops an edit that names no version.
+/// Applies a server's `edit` to the files under `folder` and to every open editor off the main thread, as long as
+/// servers may run for `folder` where it `needs_trust`, and hands `done` on the main thread the record its undo goes
+/// back by, for taking it back; the closed files it wrote stay open on the servers of `state`. Where the server was
+/// `asked` for it, a file whose text changed since stops an edit that names no version.
 pub(crate) fn apply_kept(
     state: &LspState,
     folder: &Path,
@@ -69,7 +69,7 @@ pub(crate) fn apply_kept(
     let servers = MainThreadMarker::new().and_then(|mtm| Some(MainThreadBound::new(workspace(state, folder)?, mtm)));
     let wrote = Arc::new(Mutex::new(vec![]));
     let lane_wrote = wrote.clone();
-    let (folder, edit) = (folder.to_path_buf(), edit.clone());
+    let (way, folder, edit) = (state.way(), folder.to_path_buf(), edit.clone());
     let done = Arc::new(Mutex::new(Some(done)));
     let answer = done.clone();
     let queued = lane::EDITS.ask(
@@ -87,7 +87,7 @@ pub(crate) fn apply_kept(
                     joint.settle(result.is_ok());
                 }
                 if let (Some(mtm), Some(servers)) = (MainThreadMarker::new(), &servers) {
-                    crate::kept::keep(&crate::host::state(), servers.get(mtm), &wrote.lock_ignoring_poison());
+                    way.with(|state| crate::kept::keep(state, servers.get(mtm), &wrote.lock_ignoring_poison()));
                 }
                 if let Some(done) = answer.lock_ignoring_poison().take() {
                     done(result, joint);

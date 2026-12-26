@@ -18,7 +18,6 @@ pub struct TakenBack {
     pub key: String,
     /// The session whose thread tells of it.
     pub told: Option<u64>,
-    /// The session and turn it waited in.
     pub waited: (u64, TurnId),
 }
 
@@ -71,7 +70,6 @@ impl Kept {
         }
     }
 
-    /// What client `client` is to take back.
     fn backs_of(&mut self, client: u64) -> impl Iterator<Item = &mut Back> {
         (self.waiting.iter_mut()).filter_map(move |waiting| waiting.delivery.back_of(client))
     }

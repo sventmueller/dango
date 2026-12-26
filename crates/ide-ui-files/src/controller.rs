@@ -9,22 +9,21 @@ use std::time::Duration;
 use ide_core::explain::Explain;
 use ide_project::Entry;
 use ide_project::files_panel::{
-    Changes, Command, Effect, Kind, Live, MenuEntry, Model, Naming, changes, is_inside, valid_name,
+    Changes, Command, Effect, Kind, MenuEntry, Model, Naming, changes, is_inside, valid_name,
 };
 use ide_ui_common::alert::{Alert, Role, first, warn};
 use ide_ui_common::constant;
-use ide_ui_common::util::{FlagGuard, main_after, main_soon, ns};
+use ide_ui_common::panel::KeyedTree;
+use ide_ui_common::util::{main_after, main_soon, ns};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{
-    NSOutlineView, NSPasteboard, NSPasteboardTypeString, NSTableViewAnimationOptions, NSTextField, NSWorkspace,
-};
-use objc2_foundation::{NSArray, NSFileManager, NSMutableIndexSet, NSPoint, NSRect, NSSize, NSURL};
+use objc2_app_kit::{NSOutlineView, NSPasteboard, NSPasteboardTypeString, NSTextField, NSWorkspace};
+use objc2_foundation::{NSArray, NSFileManager, NSPoint, NSRect, NSSize, NSURL};
 use splat_i18n::{t, tf};
 
 use crate::host::Side;
-use crate::view::{FileTreeSource, Pending, path_of};
+use crate::line::Line;
+use crate::view::{FileTreeSource, Pending, path_at};
 
 /// How long a folder's entries may take to read before the folder shows a spinner.
 const SPINNER_AFTER: Duration = Duration::from_millis(100);
@@ -34,32 +33,16 @@ const ROOT_RECHECK: Duration = Duration::from_secs(2);
 
 impl FileTreeSource {
     pub(crate) fn row_clicked(&self, view: &NSOutlineView, row: isize) {
-        let Some(item) = (row >= 0).then(|| view.itemAtRow(row)).flatten() else {
-            return;
-        };
-        let Some(path) = path_of(&item) else { return };
+        let Some(path) = path_at(view, row) else { return };
         let kind = self.kind_of(&path).unwrap_or(Kind::File);
         match Model::click(&path, kind) {
-            // SAFETY: The item came from this outline view, which knows it.
-            Effect::Toggle => unsafe {
-                if view.isItemExpanded(Some(&item)) {
-                    view.collapseItem(Some(&item));
-                } else {
-                    view.expandItem(Some(&item));
-                }
-            },
+            Effect::Toggle => KeyedTree::<Line>::toggle(view, row),
             effect => self.run(effect),
         }
     }
 
     pub(crate) fn row_double_clicked(&self, view: &NSOutlineView, row: isize) {
-        let Some(path) = (row >= 0)
-            .then(|| view.itemAtRow(row))
-            .flatten()
-            .and_then(|item| path_of(&item))
-        else {
-            return;
-        };
+        let Some(path) = path_at(view, row) else { return };
         let kind = self.kind_of(&path).unwrap_or(Kind::File);
         if let Some(effect) = Model::double_click(&path, kind) {
             self.run(effect);
@@ -84,10 +67,7 @@ impl FileTreeSource {
     }
 
     pub(crate) fn create_from_header(&self, new: Kind) {
-        let selected = self
-            .outline()
-            .and_then(|view| view.itemAtRow(view.selectedRow()))
-            .and_then(|item| path_of(&item));
+        let selected = self.outline().and_then(|view| path_at(&view, view.selectedRow()));
         let kind = selected.as_deref().and_then(|path| self.kind_of(path));
         let effect = self
             .ivars()
@@ -101,14 +81,11 @@ impl FileTreeSource {
     /// `SPINNER_AFTER`; `deep` opens the folders inside as well once they are known.
     pub(crate) fn folder_opens(&self, path: &Path, deep: bool) {
         let ivars = self.ivars();
-        if ivars.shown.borrow().contains_key(path) {
+        if self.entries_of(path).is_some() {
             return;
         }
-        let known = ivars
-            .pending
-            .borrow_mut()
-            .insert(path.to_path_buf(), Pending { spinner: None, deep })
-            .is_some();
+        let waiting = Pending { spinning: false, deep };
+        let known = ivars.pending.borrow_mut().insert(path.to_path_buf(), waiting).is_some();
         if known {
             return;
         }
@@ -118,9 +95,9 @@ impl FileTreeSource {
 
     /// Waits `SPINNER_AFTER`, then shows a spinner in `dir` if its entries are still being read.
     pub(crate) fn spin_later(&self, dir: PathBuf) {
-        let id = self.ivars().id;
+        let way = self.ivars().way.clone();
         main_after(SPINNER_AFTER, move || {
-            crate::panel::with(id, |source| {
+            way.with(|source| {
                 if let Some(view) = source.outline() {
                     source.spin(&view, &dir);
                 }
@@ -130,7 +107,7 @@ impl FileTreeSource {
 
     pub(crate) fn folder_closed(&self, path: &Path) {
         let ivars = self.ivars();
-        ivars.shown.borrow_mut().retain(|dir, _| !dir.starts_with(path));
+        self.hide_entries(|dir| dir.starts_with(path));
         ivars.pending.borrow_mut().retain(|dir, _| !dir.starts_with(path));
         ivars.folder.collapse(path);
         let first = {
@@ -140,9 +117,9 @@ impl FileTreeSource {
         };
         // Reloading inside the collapse notification could change rows the outline view is still collapsing.
         if first {
-            let id = ivars.id;
+            let way = ivars.way.clone();
             main_soon(move || {
-                crate::panel::with(id, |source| {
+                way.with(|source| {
                     if let Some(view) = source.outline() {
                         source.settle(&view);
                     }
@@ -155,13 +132,10 @@ impl FileTreeSource {
     /// inside, then lets go of the rows it no longer holds.
     pub(crate) fn settle(&self, view: &NSOutlineView) {
         let closing = std::mem::take(&mut *self.ivars().closing.borrow_mut());
-        for dir in &closing {
-            let Some(item) = self.item_of(dir) else { continue };
-            // SAFETY: The item is kept alive in `items`; the view answers -1 and false for one it does not know.
-            let (row, open) = unsafe { (view.rowForItem(Some(&item)), view.isItemExpanded(Some(&item))) };
-            if row >= 0 && !open {
-                // SAFETY: The item is one the data source handed this view, which shows its row.
-                unsafe { view.reloadItem_reloadChildren(Some(&item), true) };
+        let tree = &self.ivars().tree;
+        for line in closing.iter().cloned().map(Line::Entry) {
+            if tree.row_of(view, &line).is_some() && !tree.is_open(view, &line) {
+                tree.reload_below(view, &line);
             }
         }
         self.ivars().stale.borrow_mut().extend(closing);
@@ -171,18 +145,9 @@ impl FileTreeSource {
     /// Lets go of the items and rows of paths the outline view no longer holds, once rows left it; only inside the
     /// folders whose rows changed, as a big tree holds many thousand.
     pub(crate) fn forget_rows(&self) {
-        let ivars = self.ivars();
-        let stale = outermost(std::mem::take(&mut *ivars.stale.borrow_mut()));
-        if stale.is_empty() {
-            return;
-        }
-        let (shown, pending, closing) = (ivars.shown.borrow(), ivars.pending.borrow(), ivars.closing.borrow());
+        let stale = outermost(std::mem::take(&mut *self.ivars().stale.borrow_mut()));
         for dir in &stale {
-            let unsettled = pending.keys().chain(closing.iter()).map(PathBuf::as_path);
-            let folders = shown.iter().map(|(folder, entries)| (folder.as_path(), &entries[..]));
-            let live = Live::within(dir, folders, unsettled);
-            ivars.items.keep(|path| live.contains(path));
-            ivars.model.borrow_mut().keep_rows(&live);
+            self.forget_inside(dir);
         }
     }
 
@@ -190,10 +155,10 @@ impl FileTreeSource {
     pub(crate) fn spin(&self, view: &NSOutlineView, dir: &Path) {
         {
             let mut pending = self.ivars().pending.borrow_mut();
-            let Some(waiting) = pending.get_mut(dir).filter(|p| p.spinner.is_none()) else {
+            let Some(waiting) = pending.get_mut(dir).filter(|waiting| !waiting.spinning) else {
                 return;
             };
-            waiting.spinner = Some(NSObject::new());
+            waiting.spinning = true;
         }
         self.reload_folder(view, dir);
     }
@@ -203,19 +168,19 @@ impl FileTreeSource {
     pub(crate) fn listed(&self, view: &NSOutlineView, dir: &Path, entries: Option<&Arc<[Entry]>>) {
         let ivars = self.ivars();
         let waiting = ivars.pending.borrow_mut().remove(dir);
-        let old = ivars.shown.borrow().get(dir).cloned();
+        let old = self.entries_of(dir);
         let new = entries.cloned().unwrap_or_else(|| Arc::from([]));
         match (old, &waiting) {
             (Some(old), None) => {
                 let changes = changes(&old, &new);
-                ivars.shown.borrow_mut().insert(dir.to_path_buf(), new.clone());
+                self.show_entries(dir, new.clone());
                 match changes {
                     Some(changes) => self.move_rows(view, dir, &new, &changes),
                     None => self.reload_folder(view, dir),
                 }
             }
             (_, Some(waiting)) => {
-                ivars.shown.borrow_mut().insert(dir.to_path_buf(), new.clone());
+                self.show_entries(dir, new.clone());
                 self.reload_folder(view, dir);
                 if waiting.deep {
                     self.open_inside(view, &new);
@@ -223,7 +188,7 @@ impl FileTreeSource {
             }
             // The folder itself came back after it was gone.
             (None, None) if dir == ivars.folder.root() => {
-                ivars.shown.borrow_mut().insert(dir.to_path_buf(), new.clone());
+                self.show_entries(dir, new.clone());
                 self.reload_folder(view, dir);
             }
             (None, None) => return,
@@ -231,14 +196,14 @@ impl FileTreeSource {
         if dir == ivars.folder.root() {
             crate::gone::show(self.mtm(), &ivars.page, dir, entries.is_none());
             if entries.is_none() {
-                let id = ivars.id;
+                let way = ivars.way.clone();
                 main_after(ROOT_RECHECK, move || {
-                    crate::panel::with(id, |source| source.ivars().folder.recheck_root());
+                    way.with(|source| source.ivars().folder.recheck_root());
                 });
             }
         }
         if entries.is_none() {
-            ivars.shown.borrow_mut().remove(dir);
+            self.hide_entries(|shown| shown == dir);
             if let Some(kind) = ivars.folder.take_refusal(dir) {
                 self.refused(view, dir, kind, waiting.is_some_and(|waiting| !waiting.deep));
             }
@@ -248,10 +213,7 @@ impl FileTreeSource {
     /// Closes the folder `dir` again, which could not be read, and says why where the user opened it, as the Finder
     /// does: an empty folder would look like one without entries.
     fn refused(&self, view: &NSOutlineView, dir: &Path, kind: io::ErrorKind, tell: bool) {
-        if let Some(item) = self.item_of(dir) {
-            // SAFETY: The item is one the data source handed this view.
-            unsafe { view.collapseItem(Some(&item)) };
-        }
+        self.ivars().tree.set_open(view, &Line::Entry(dir.to_path_buf()), false);
         if tell {
             let name = dir.file_name().map(|name| name.to_string_lossy()).unwrap_or_default();
             let message = tf("„{}“ lässt sich nicht öffnen.", &[&name]);
@@ -260,48 +222,21 @@ impl FileTreeSource {
     }
 
     fn move_rows(&self, view: &NSOutlineView, dir: &Path, entries: &[Entry], changes: &Changes) {
-        let parent = self.item_of(dir);
-        if parent.is_none() && dir != self.ivars().folder.root() {
-            return;
-        }
-        let parent: Option<&AnyObject> = parent.as_deref().map(|p| p.as_ref());
-        let set = |indexes: &[usize]| {
-            let set = NSMutableIndexSet::new();
-            for index in indexes {
-                set.addIndex(*index);
-            }
-            set
-        };
-        let none = NSTableViewAnimationOptions::empty();
-        view.beginUpdates();
-        // SAFETY: The parent is nil for the root or an item the data source handed this view, and the indexes are
-        // those of the rows it showed before and shows now.
-        unsafe {
-            if !changes.removed.is_empty() {
-                view.removeItemsAtIndexes_inParent_withAnimation(&set(&changes.removed), parent, none);
-            }
-            if !changes.inserted.is_empty() {
-                view.insertItemsAtIndexes_inParent_withAnimation(&set(&changes.inserted), parent, none);
-            }
-        }
-        view.endUpdates();
+        let tree = &self.ivars().tree;
+        let parent = (dir != self.ivars().folder.root()).then(|| Line::Entry(dir.to_path_buf()));
+        tree.move_rows(view, parent.as_ref(), &changes.removed, &changes.inserted);
         if !changes.removed.is_empty() {
             self.ivars().stale.borrow_mut().push(dir.to_path_buf());
         }
         for entry in changes.redrawn.iter().filter_map(|i| entries.get(*i)) {
-            let item = self.item_for(entry);
-            // SAFETY: The item is one the data source handed this view.
-            unsafe { view.reloadItem(Some(&item)) };
+            tree.reload_row(view, &Line::Entry(entry.path.clone()));
         }
     }
 
     /// Opens the folders among `entries`, and the folders inside them as they are read.
     fn open_inside(&self, view: &NSOutlineView, entries: &[Entry]) {
-        let _cascade = FlagGuard::raise(&self.ivars().cascade);
         for entry in entries.iter().filter(|e| e.can_expand()) {
-            let item = self.item_for(entry);
-            // SAFETY: The item is one the data source handed this view for a row of the folder just shown.
-            unsafe { view.expandItem_expandChildren(Some(&item), true) };
+            self.ivars().tree.set_open(view, &Line::Entry(entry.path.clone()), true);
         }
     }
 
@@ -311,9 +246,8 @@ impl FileTreeSource {
         if dir == self.ivars().folder.root() {
             // SAFETY: Nil stands for the root, whose children the data source answers for.
             unsafe { view.reloadItem_reloadChildren(None, true) };
-        } else if let Some(item) = self.item_of(dir) {
-            // SAFETY: The item is one the data source handed to this view, kept alive by the source.
-            unsafe { view.reloadItem_reloadChildren(Some(&item), true) };
+        } else {
+            self.ivars().tree.reload_below(view, &Line::Entry(dir.to_path_buf()));
         }
     }
 
@@ -364,13 +298,13 @@ impl FileTreeSource {
             Naming::Rename { path } => Some(path.with_file_name(&name)),
             Naming::Create { .. } => None,
         };
-        let (id, naming) = (self.ivars().id, naming.clone());
+        let (way, naming) = (self.ivars().way.clone(), naming.clone());
         ide_ui_common::disk::asked(
             &ide_core::lane::READS,
             "looking whether a name is taken",
             move || target.is_some_and(|target| target.exists()),
             move |taken| {
-                crate::panel::with(id, |source| {
+                way.with(|source| {
                     if let Some(effect) = Model::named(&naming, &name, |_| taken) {
                         source.run(effect);
                     }
@@ -400,6 +334,7 @@ fn outermost(mut dirs: Vec<PathBuf>) -> Vec<PathBuf> {
 }
 
 pub(crate) fn create(path: &Path, kind: Kind) -> std::io::Result<()> {
+    ide_core::main_guard::blocking("making a file");
     match kind {
         Kind::Folder => std::fs::create_dir(path),
         Kind::File => std::fs::OpenOptions::new()

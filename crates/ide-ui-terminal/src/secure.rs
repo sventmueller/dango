@@ -6,6 +6,8 @@ use std::cell::Cell;
 use objc2::DefinedClass;
 use objc2_foundation::NSUserDefaults;
 
+use crate::state::State;
+use crate::view::Views;
 use ide_ui_common::util::ns;
 
 /// The defaults key that keeps the user's choice across launches.
@@ -34,11 +36,11 @@ pub fn manual() -> bool {
     })
 }
 
-/// Turns the user's secure keyboard entry on or off and keeps the choice.
-pub fn set_manual(on: bool) {
+/// Turns the user's secure keyboard entry on or off for the terminals of `state` and keeps the choice.
+pub fn set_manual(state: &State, on: bool) {
     MANUAL.with(|manual| manual.set(Some(on)));
     NSUserDefaults::standardUserDefaults().setBool_forKey(on, &ns(DEFAULTS_KEY));
-    refresh();
+    refresh(&state.views);
 }
 
 /// Whether the terminal holds secure keyboard entry on now.
@@ -53,8 +55,10 @@ pub fn system_active() -> bool {
 }
 
 /// Brings secure keyboard entry in line with the focus, the user's choice and a password prompt in front.
-pub(crate) fn refresh() {
-    let focused = super::all_views()
+pub(crate) fn refresh(views: &Views) {
+    let focused = views
+        .open
+        .live()
         .into_iter()
         .find(|view| view.ivars().presence.focused());
     let wanted = focused.is_some_and(|view| {

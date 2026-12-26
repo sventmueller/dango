@@ -152,7 +152,6 @@ impl Composer {
 /// next page of the graph, and what the menu of a commit or of a file below one does.
 #[derive(Default)]
 pub(crate) struct History {
-    /// The commits whose changes are being read.
     pub(crate) reading: RefCell<HashSet<CommitId>>,
 }
 
@@ -161,7 +160,6 @@ pub(crate) struct History {
 /// that met conflicts.
 #[derive(Default)]
 pub(crate) struct Stashes {
-    /// The stash entries whose changes are being read.
     pub(crate) reading: RefCell<HashSet<CommitId>>,
 }
 
@@ -170,7 +168,7 @@ pub(crate) struct Stashes {
 pub(crate) struct Remote {
     /// Whether a push follows the pull that runs.
     pub(crate) push_after_pull: Cell<bool>,
-    /// Whether the next task may use this Mac's ssh agent on the server, as the user chose for it alone (E212).
+    /// Whether the next task may use this Mac's ssh agent on the server, as the user chose for it alone.
     pub(crate) forward_agent: Cell<bool>,
 }
 

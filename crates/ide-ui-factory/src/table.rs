@@ -79,6 +79,8 @@ fn build(mtm: MainThreadMarker, row: &TableRow, column: Column) -> Retained<NSVi
         return text.into_super().into_super();
     }
     let line = ui::row(mtm, space::XS);
+    // A table places its cells by their frames.
+    line.setTranslatesAutoresizingMaskIntoConstraints(true);
     line.addArrangedSubview(&ui::tone_image(mtm, row.tone()));
     line.addArrangedSubview(&text);
     line.into_super()

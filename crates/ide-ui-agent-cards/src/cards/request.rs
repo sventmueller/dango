@@ -22,6 +22,7 @@ use super::super::style;
 use super::super::text::CardText;
 use super::super::ui;
 use super::{Ctx, Part, disclosure, markdown_text, pack};
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::util::ns;
 
@@ -30,7 +31,7 @@ pub const ALLOW_ONCE: u8 = 1;
 /// The tag of allowing always, with the rule the request suggests.
 pub const ALLOW_ALWAYS: u8 = 2;
 pub const DENY: u8 = 3;
-/// The tag of refusing and keeping a rule that refuses such calls from then on (E284); never the default.
+/// The tag of refusing and keeping a rule that refuses such calls from then on; never the default.
 pub const DENY_ALWAYS: u8 = 4;
 
 /// How much of a rule the button that stores it shows; its tooltip shows all of it.
@@ -85,7 +86,10 @@ pub fn edited_input(tool: &str, original: &Value, text: &str) -> Option<Value> {
             input[field] = Value::from(text);
             Some(input)
         }
-        None => serde_json::from_str::<Value>(text).ok().filter(Value::is_object),
+        None => match serde_json::from_str(text) {
+            Ok(input @ Value::Object(_)) => Some(input),
+            Ok(_) | Err(_) => None,
+        },
     }
 }
 
@@ -150,7 +154,7 @@ fn status_line(ctx: &Ctx<'_>, symbol: &str, color: &NSColor, text: &str) -> Reta
     let icon = ui::icon(ctx.mtm, symbol, text, style::chat(11.0), color);
     let label = ui::label(ctx.mtm, text, &style::chat_small(), &paint::text_muted());
     let spacer = ui::spacer(ctx.mtm);
-    ui::view(&ui::row(ctx.mtm, 5.0, &[&icon, &label, &spacer]))
+    ui::row(ctx.mtm, 5.0, &[&icon, &label, &spacer]).into_super()
 }
 
 /// The line in the timeline for the request `what`, which its pinned card takes the answer to.
@@ -183,14 +187,7 @@ pub fn pinned_plan(ctx: &Ctx<'_>, id: EntryId) -> Retained<NSView> {
         pack(id, 0),
     );
     let row = ui::row(mtm, 6.0, &[&icon, &title, &ui::spacer(mtm), &open]);
-    ui::view(&ui::framed(
-        mtm,
-        &row,
-        &paint::accent(),
-        None,
-        8.0,
-        ui::insets(8.0, 12.0, 8.0, 12.0),
-    ))
+    ui::framed(mtm, &row, &paint::accent(), None, 8.0, ui::insets(8.0, 12.0, 8.0, 12.0)).into_super()
 }
 
 fn pending_permission(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -> Retained<NSView> {
@@ -212,13 +209,11 @@ fn pending_permission(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
     });
     let mut parts: Vec<Retained<NSView>> = vec![permission_head(ctx, request, subagent, view, inner)];
     let mut note = |text: String| {
-        parts.push(ui::view(&ui::wrapping(
-            mtm,
-            &text,
-            &style::chat_small(),
-            &paint::text_muted(),
-            inner,
-        )));
+        parts.push(
+            ui::wrapping(mtm, &text, &style::chat_small(), &paint::text_muted(), inner)
+                .into_super()
+                .into_super(),
+        );
     };
     if let Some(task) = subagent.map(|s| s.description.as_str()).filter(|d| !d.is_empty()) {
         note(tf("Aufgabe: {}", &[task]));
@@ -248,36 +243,36 @@ fn pending_permission(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
             && let [edit] = edits.as_slice()
         {
             let small = |text: &str| ui::label(mtm, text, &style::chat_small(), &paint::text_muted());
-            parts.push(ui::view(&small(t("Bisher"))));
+            parts.push(small(t("Bisher")).into_super().into_super());
             let old = edit.old.lines().take(10).collect::<Vec<_>>().join("\n");
-            parts.push(ui::view(&super::mono_text(ctx, &old, inner, &paint::text_muted())));
+            parts.push(super::mono_text(ctx, &old, inner, &paint::text_muted()).as_view());
         }
         if let Some(caption) = edited_caption(&request.tool_name, &request.input) {
-            parts.push(ui::view(&ui::label(
-                mtm,
-                caption,
-                &style::chat_small(),
-                &paint::text_muted(),
-            )));
+            parts.push(
+                ui::label(mtm, caption, &style::chat_small(), &paint::text_muted())
+                    .into_super()
+                    .into_super(),
+            );
         }
-        parts.push(ui::view(&editor(ctx, id, request, inner)));
+        parts.push(editor(ctx, id, request, inner).into_super());
     } else if !request.input.is_null() && request.tool_call.is_none() {
         // ACP answers a permission with one of the agent's options and cannot carry a changed input; the tool's own
         // card shows the input where there is one.
         let text = editable_input(&request.tool_name, &request.input);
-        parts.push(ui::view(&super::mono_text(ctx, &text, inner, &paint::text())));
+        parts.push(super::mono_text(ctx, &text, inner, &paint::text()).as_view());
     }
     parts.push(permission_buttons(ctx, id, request));
     let refs: Vec<&NSView> = parts.iter().map(|v| &**v).collect();
     let column = ui::column(mtm, 7.0, &refs);
-    ui::view(&ui::framed(
+    ui::framed(
         mtm,
         &column,
         &paint::orange(),
         None,
         8.0,
         ui::insets(10.0, 12.0, 10.0, 12.0),
-    ))
+    )
+    .into_super()
 }
 
 /// The card's head: who asks to use which tool, wrapping rather than cut off.
@@ -315,7 +310,7 @@ fn permission_head(
         inner - style::chat(8.0 + 18.0),
     );
     let spacer = ui::spacer(mtm);
-    ui::view(&ui::row(mtm, 6.0, &[&icon, &title, &spacer]))
+    ui::row(mtm, 6.0, &[&icon, &title, &spacer]).into_super()
 }
 
 /// What the call works on, where the editor below does not show it: the file, the address, the search.
@@ -333,7 +328,7 @@ fn subject(ctx: &Ctx<'_>, view: &ToolView) -> Option<String> {
     }
 }
 
-/// Whether the rule stands for rights the own agent's thread keeps until it ends, such as a wider sandbox (E359).
+/// Whether the rule stands for rights the own agent's thread keeps until it ends, such as a wider sandbox.
 fn for_this_thread(ctx: &Ctx<'_>, scope: &RuleScope) -> bool {
     #[cfg(feature = "own-agent")]
     let own = ctx.thread.agent() == ide_agent::session::AGENT_ID;
@@ -358,7 +353,7 @@ fn permission_buttons(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
         once.setKeyEquivalent(&ns(""));
         once.setBezelColor(Some(&paint::accent_ground()));
     }
-    let mut buttons: Vec<Retained<NSView>> = vec![ui::view(&once)];
+    let mut buttons: Vec<Retained<NSView>> = vec![once.into_super().into_super()];
     let rules: Vec<&PermissionOption> = request
         .options
         .iter()
@@ -386,21 +381,21 @@ fn permission_buttons(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
             let tip = format!("{rule}\n{}", tf("Gilt für {}", &[&scope_name(scope)]));
             always.setToolTip(Some(&ns(&tip)));
         }
-        buttons.push(ui::view(&always));
+        buttons.push(always.into_super().into_super());
     }
-    // Refusing without the agent's own option would stop its turn (E284).
+    // Refusing without the agent's own option would stop its turn.
     for (option, title, what) in [
         (PermissionOption::Deny, t("Ablehnen"), DENY),
         (PermissionOption::DenyAlways, t("Immer ablehnen"), DENY_ALWAYS),
     ] {
         if request.options.contains(&option) {
             let button = ui::button(mtm, title, ctx.target, sel!(ideAgentPermission:), pack(id, what));
-            buttons.push(ui::view(&button));
+            buttons.push(button.into_super().into_super());
         }
     }
     buttons.push(ui::spacer(mtm));
     let refs: Vec<&NSView> = buttons.iter().map(|v| &**v).collect();
-    ui::view(&ui::row(mtm, 8.0, &refs))
+    ui::row(mtm, 8.0, &refs).into_super()
 }
 
 /// The input the tool would run with, editable; the same editor as before when the card is built again.
@@ -487,7 +482,7 @@ pub fn question(ctx: &Ctx<'_>, id: EntryId, question: &Question) -> Retained<NSV
             );
             let line = ui::row(mtm, 6.0, &[&icon, &text]);
             line.setAlignment(objc2_app_kit::NSLayoutAttribute::FirstBaseline);
-            return ui::view(&line);
+            return line.into_super();
         }
         RequestState::Decided(_) | RequestState::Withdrawn => {
             return status_line(
@@ -508,7 +503,7 @@ pub fn question(ctx: &Ctx<'_>, id: EntryId, question: &Question) -> Retained<NSV
         let index = u8::try_from(n).unwrap_or(0);
         parts.extend(question_item(ctx, id, index, item, waiting));
     }
-    // Declining a question goes on with the turn for every agent (E284), so a question that waits has the cross.
+    // Declining a question goes on with the turn for every agent, so a question that waits has the cross.
     if waiting && let Some(first) = parts.first().cloned() {
         let close = ui::symbol_button(
             ctx.mtm,
@@ -522,18 +517,19 @@ pub fn question(ctx: &Ctx<'_>, id: EntryId, question: &Question) -> Retained<NSV
         let spacer = ui::spacer(ctx.mtm);
         let top = ui::row(ctx.mtm, 6.0, &[&first, &spacer, &close]);
         top.setAlignment(objc2_app_kit::NSLayoutAttribute::Top);
-        parts[0] = ui::view(&top);
+        parts[0] = top.into_super();
     }
     let refs: Vec<&NSView> = parts.iter().map(|v| &**v).collect();
     let column = ui::column(mtm, 7.0, &refs);
-    ui::view(&ui::framed(
+    ui::framed(
         mtm,
         &column,
         &paint::accent(),
         None,
         8.0,
         ui::insets(10.0, 12.0, 10.0, 12.0),
-    ))
+    )
+    .into_super()
 }
 
 fn question_item(ctx: &Ctx<'_>, id: EntryId, index: u8, item: &QuestionItem, waiting: bool) -> Vec<Retained<NSView>> {
@@ -541,30 +537,37 @@ fn question_item(ctx: &Ctx<'_>, id: EntryId, index: u8, item: &QuestionItem, wai
     let inner = ctx.width - 2.0 - style::chat(24.0);
     let mut parts: Vec<Retained<NSView>> = Vec::new();
     if let Some(header) = &item.header {
-        parts.push(ui::view(&ui::label(
-            mtm,
-            &header.to_uppercase(),
-            &style::medium(style::chat(style::SMALL - 1.0)),
-            &paint::text_muted(),
-        )));
+        parts.push(
+            ui::label(
+                mtm,
+                &header.to_uppercase(),
+                &style::medium(style::chat(style::SMALL - 1.0)),
+                &paint::text_muted(),
+            )
+            .into_super()
+            .into_super(),
+        );
     }
     // The first line of a waiting question leaves room for its cross.
     let beside_close = index == 0 && waiting && item.header.is_none();
-    parts.push(ui::view(&ui::wrapping(
-        mtm,
-        &item.question,
-        &style::bold(style::chat(style::BODY)),
-        &paint::text(),
-        if beside_close { inner - style::chat(24.0) } else { inner },
-    )));
+    parts.push(
+        ui::wrapping(
+            mtm,
+            &item.question,
+            &style::bold(style::chat(style::BODY)),
+            &paint::text(),
+            if beside_close { inner - style::chat(24.0) } else { inner },
+        )
+        .into_super()
+        .into_super(),
+    );
     let chosen = ctx.inputs.borrow().chosen.get(&(id.get(), index)).cloned();
     let mut options: Vec<Retained<NSView>> = Vec::new();
     let mut checks = Vec::new();
     for (o, option) in item.options.iter().enumerate().take(16) {
         let tag = pack(id, index << 4 | u8::try_from(o).unwrap_or(0));
         let button = if item.multi_select {
-            // SAFETY: Without a target and an action the checkbox only keeps its state, which `answer_other` reads.
-            let check = unsafe { NSButton::checkboxWithTitle_target_action(&ns(&option.label), None, None, mtm) };
+            let check = build::checkbox(mtm, &option.label);
             checks.push(check.clone());
             check
         } else {
@@ -579,32 +582,36 @@ fn question_item(ctx: &Ctx<'_>, id: EntryId, index: u8, item: &QuestionItem, wai
             button.setToolTip(Some(&ns(description)));
         }
         button.setEnabled(waiting);
-        options.push(ui::view(&button));
+        options.push(button.into_super().into_super());
     }
     if item.multi_select {
         ctx.inputs.borrow_mut().checks.insert((id.get(), index), checks);
     }
     options.push(ui::spacer(mtm));
     let refs: Vec<&NSView> = options.iter().map(|v| &**v).collect();
-    let row = ui::row(mtm, 6.0, &refs);
-    if item.multi_select {
-        row.setOrientation(objc2_app_kit::NSUserInterfaceLayoutOrientation::Vertical);
-        row.setAlignment(objc2_app_kit::NSLayoutAttribute::Leading);
-    }
-    parts.push(ui::view(&row));
+    let row = if item.multi_select {
+        build::column(mtm, style::chat(6.0), &refs)
+    } else {
+        ui::row(mtm, 6.0, &refs)
+    };
+    parts.push(row.into_super());
     let described: Vec<String> = item
         .options
         .iter()
         .filter_map(|o| o.description.as_ref().map(|d| format!("{} — {d}", o.label)))
         .collect();
     if !described.is_empty() {
-        parts.push(ui::view(&ui::wrapping(
-            mtm,
-            &described.join("\n"),
-            &style::chat_small(),
-            &paint::text_muted(),
-            inner,
-        )));
+        parts.push(
+            ui::wrapping(
+                mtm,
+                &described.join("\n"),
+                &style::chat_small(),
+                &paint::text_muted(),
+                inner,
+            )
+            .into_super()
+            .into_super(),
+        );
     }
     let own = field(ctx, id, index, t("Andere Antwort …"));
     own.setEnabled(waiting);
@@ -616,7 +623,7 @@ fn question_item(ctx: &Ctx<'_>, id: EntryId, index: u8, item: &QuestionItem, wai
         pack(id, index),
     );
     send.setEnabled(waiting);
-    parts.push(ui::view(&ui::row(mtm, 6.0, &[&own, &send])));
+    parts.push(ui::row(mtm, 6.0, &[&own, &send]).into_super());
     parts
 }
 
@@ -664,24 +671,27 @@ fn decided_plan(ctx: &Ctx<'_>, id: EntryId, plan: &PlanApproval) -> Retained<NSV
     let chevron = disclosure(ctx, id, Part::Plan);
     let spacer = ui::spacer(mtm);
     let line = ui::row(mtm, 5.0, &[&icon, &label, &chevron, &spacer]);
-    let mut parts: Vec<Retained<NSView>> = vec![ui::view(&line)];
+    let mut parts: Vec<Retained<NSView>> = vec![line.into_super()];
     if let Some(comments) = comments {
         let shown = markdown_text(&ctx.narrower(2.0 + style::chat(20.0)), comments, Tone::Secondary);
         let yellow = paint::yellow();
-        parts.push(ui::view(&ui::framed(
-            mtm,
-            &shown,
-            &yellow.colorWithAlphaComponent(0.55),
-            Some(&yellow.colorWithAlphaComponent(0.10)),
-            6.0,
-            ui::insets(6.0, 10.0, 6.0, 10.0),
-        )));
+        parts.push(
+            ui::framed(
+                mtm,
+                &shown,
+                &yellow.colorWithAlphaComponent(0.55),
+                Some(&yellow.colorWithAlphaComponent(0.10)),
+                6.0,
+                ui::insets(6.0, 10.0, 6.0, 10.0),
+            )
+            .into_super(),
+        );
     }
     if ctx.is_open(id, Part::Plan) {
-        parts.push(ui::view(&markdown_text(ctx, &plan.plan, Tone::Secondary)));
+        parts.push(markdown_text(ctx, &plan.plan, Tone::Secondary).as_view());
     }
     let parts: Vec<&NSView> = parts.iter().map(|p| &**p).collect();
-    ui::view(&ui::column(mtm, 6.0, &parts))
+    ui::column(mtm, 6.0, &parts).into_super()
 }
 
 /// A plan that waits: the plan with the commented passages marked, the comments, and the three answers.
@@ -736,31 +746,26 @@ fn pending_plan(ctx: &Ctx<'_>, id: EntryId, plan: &PlanApproval) -> Retained<NSV
         .borrow_mut()
         .plan_text
         .insert(id.get(), Retained::into_super(body.clone()));
-    let mut parts: Vec<Retained<NSView>> = vec![ui::view(&head), ui::view(&body)];
+    let mut parts: Vec<Retained<NSView>> = vec![head.into_super(), body.as_view()];
     if !notes.is_empty() {
-        parts.push(ui::view(&plan::note_list(
-            mtm,
-            ctx.target,
-            &notes,
-            inner.width,
-            (false, true),
-        )));
+        parts.push(plan::note_list(mtm, ctx.target, &notes, inner.width, (false, true)).into_super());
     }
     let waiting = plan.request_id.is_some();
     let general = field(ctx, id, 0, t("Kommentar für Claude (optional)"));
     general.setEnabled(waiting);
-    parts.push(ui::view(&general));
-    parts.push(ui::view(&plan_answers(ctx, id, waiting, !notes.is_empty())));
+    parts.push(general.into_super().into_super());
+    parts.push(plan_answers(ctx, id, waiting, !notes.is_empty()).into_super());
     let parts: Vec<&NSView> = parts.iter().map(|p| &**p).collect();
     let column = ui::column(mtm, 8.0, &parts);
-    ui::view(&ui::framed(
+    ui::framed(
         mtm,
         &column,
         &paint::accent(),
         None,
         8.0,
         ui::insets(10.0, 12.0, 10.0, 12.0),
-    ))
+    )
+    .into_super()
 }
 
 /// The answers to a plan; `noted` when the user commented on it.

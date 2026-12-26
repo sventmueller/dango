@@ -48,6 +48,8 @@ pub trait Host: Send + Sync + 'static {
     fn network(&self) -> &Network;
     /// Tells every client of the hub `event`.
     fn broadcast(&self, event: &Event);
+    /// The user took the access of `device`, whose connections are gone; what it left running on the server goes too.
+    fn revoked(&self, device: &str);
     /// Hands the hub the conversation of a device the listener admitted, which holds `seat` until it ends.
     fn accept(self: Arc<Self>, plain: UnixStream, origin: Origin, seat: Seat) -> io::Result<()>;
 }
@@ -72,7 +74,6 @@ pub enum NetworkCall {
     Set(NetworkSettings),
 }
 
-/// The TLS configuration of the listener and the fingerprint of its certificate.
 pub type Tls = (Arc<ide_wire_net::rustls::ServerConfig>, Fingerprint);
 
 /// Why the listener has no TLS configuration.
@@ -285,8 +286,8 @@ impl Network {
         reply.unwrap_or_else(|error| Reply::refused(error.to_string()))
     }
 
-    /// Takes the access of device `id` and ends its connections, those of one that is already gone from the book as
-    /// well.
+    /// Takes the access of device `id` and ends its connections and terminals, those of one that is already gone from
+    /// the book as well.
     fn revoke(&self, id: &str) -> io::Result<Reply> {
         let known = self.book().revoke(id);
         let mut ended = false;
@@ -298,6 +299,9 @@ impl Network {
             }
             !its
         });
+        if let Some(hub) = self.hub.get().and_then(Weak::upgrade) {
+            hub.revoked(id);
+        }
         if !known? && !ended {
             return Ok(Reply::refused_as(refusal::GONE, format!("there is no device {id}")));
         }
@@ -340,7 +344,6 @@ impl Network {
         self.open_by(hub, (stream, seat), self);
     }
 
-    /// [`Network::open`] with `doorman` at the door.
     pub fn open_by<H: Host + ?Sized>(
         &self,
         hub: &Arc<H>,
@@ -377,7 +380,7 @@ impl Network {
     }
 
     /// Hands the conversation of `device` to the hub unless it was revoked since it proved its key: the connection is
-    /// listed first and the book asked after that, so a revocation finds either the one or the other (E464).
+    /// listed first and the book asked after that, so a revocation finds either the one or the other.
     fn let_in<H: Host + ?Sized>(&self, hub: &Arc<H>, device: &str, plain: UnixStream, seat: Seat) -> io::Result<()> {
         self.track(device, &plain)?;
         let Some(peer) = self.book().peer(device) else {
@@ -405,7 +408,6 @@ impl Network {
         &self.slots
     }
 
-    /// The devices connected now.
     fn connected(&self) -> Vec<String> {
         let mut live = self.live();
         live.retain(|(_, stream)| !listen::has_ended(stream));
@@ -498,6 +500,8 @@ mod tests {
         }
 
         fn broadcast(&self, _: &ide_wire::Event) {}
+
+        fn revoked(&self, _: &str) {}
 
         fn accept(self: Arc<Self>, _: UnixStream, _: Origin, _: Seat) -> std::io::Result<()> {
             Ok(())

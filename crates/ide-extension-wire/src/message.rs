@@ -154,7 +154,6 @@ pub enum Done {
     Json(Option<String>),
     /// One for each completion.
     Labels(Vec<Option<CompletionLabel>>),
-    /// The names of the grammar's captures.
     Captures(Vec<String>),
     /// The [`Span`](crate::Span)s travel beside it.
     Spans {
@@ -178,7 +177,7 @@ pub struct Embedded {
 pub enum Failure {
     /// The extension or grammar cannot be loaded, with the reason.
     Broken(String),
-    /// It was built for a version of the interface this app does not have (R200).
+    /// It was built for a version of the interface this app does not have.
     Interface(ApiVersion),
     /// The extension stopped in the middle of the call and is gone.
     Trapped(String),
@@ -206,12 +205,11 @@ impl fmt::Display for Failure {
     }
 }
 
-/// A version of the interface of extensions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ApiVersion(pub u16, pub u16, pub u16);
 
 impl ApiVersion {
-    /// The oldest version that runs (E549).
+    /// The oldest version that runs.
     pub const OLDEST: ApiVersion = ApiVersion(0, 1, 0);
 
     /// Whether extensions built for it run.
@@ -245,7 +243,6 @@ pub struct Completion {
     pub insert_text_format: Option<i32>,
 }
 
-/// How a completion is shown.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CompletionLabel {
     /// Code of the language, from which the parts take their text and colours.

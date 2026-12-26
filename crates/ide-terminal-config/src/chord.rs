@@ -14,7 +14,6 @@ pub struct Chord {
     pub key: String,
 }
 
-/// Why a chord could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyError {
     /// The chord has no key after its modifiers.

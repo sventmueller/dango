@@ -18,7 +18,6 @@ fn icloud_drives_folder_is_in_the_home_folder() {
     assert!(icloud_folder().starts_with(ide_core::paths::home()));
 }
 
-/// How many presenters hear of changes in `folder`.
 fn presenters_of(folder: &Path) -> usize {
     NSFileCoordinator::filePresenters()
         .iter()

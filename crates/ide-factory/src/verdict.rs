@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::criteria::Criterion;
 
-/// The JSON schema of the verdict, for Codex's `outputSchema` and the prompts of the other paths (A19).
+/// The JSON schema of the verdict, for Codex's `outputSchema` and the prompts of the other paths.
 pub const VERDICT_SCHEMA: &str = r#"{
   "type": "object",
   "additionalProperties": false,
@@ -71,7 +71,6 @@ pub enum Severity {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Finding {
     pub file: String,
-    /// The line, when there is one.
     pub line: Option<u32>,
     pub severity: Severity,
     pub text: String,
@@ -129,15 +128,21 @@ pub(crate) fn json_in(answer: &str) -> Option<&str> {
     (start < end).then(|| &answer[start..=end])
 }
 
-/// Reads the reviewer's `answer` against `criteria`.
 pub fn read_verdict(answer: &str, criteria: &[Criterion]) -> Round {
     let all = || criteria.iter().map(|c| c.id().to_string()).collect::<Vec<_>>();
-    let Some(raw) = json_in(answer).and_then(|json| serde_json::from_str::<Raw>(json).ok()) else {
-        return Round {
-            outcome: RoundOutcome::Unclear { criteria: all() },
-            verdicts: criteria.iter().map(|c| missing(c.id())).collect(),
-            findings: Vec::new(),
-        };
+    let raw = match json_in(answer).map(serde_json::from_str::<Raw>) {
+        Some(Ok(raw)) => raw,
+        unread => {
+            let why = unread
+                .and_then(Result::err)
+                .map_or_else(|| "the answer holds no JSON".to_string(), |error| error.to_string());
+            ide_core::diag::report("Reading the reviewer's verdict", why);
+            return Round {
+                outcome: RoundOutcome::Unclear { criteria: all() },
+                verdicts: criteria.iter().map(|c| missing(c.id())).collect(),
+                findings: Vec::new(),
+            };
+        }
     };
     let mut duplicates = Vec::new();
     let mut verdicts = Vec::new();

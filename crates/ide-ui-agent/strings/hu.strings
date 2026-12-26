@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "A fájl még nem létezik.";
 "Die Eingabe des Modells war kein gültiges JSON." = "A modell bemenete nem érvényes JSON volt.";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "A válasz hosszkorlátja levágta a bemenetet; semmi sem futott le.";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Az üzenet nem lett elküldve, és visszakerült a beviteli mezőbe.";
 "Die Regel ist leer." = "A szabály üres.";
 "Die Seite ließ sich nicht abrufen ({})." = "Az oldal nem kérhető le ({}).";
 "Die Seite ließ sich nicht abrufen: {}" = "Az oldal nem kérhető le: {}";

@@ -102,7 +102,13 @@ impl Shared {
                 shared.send_cancel(&closing, fork.clone());
             }
             if close {
-                ask(&closing, acp::CloseSessionRequest::new(fork), Some(SETTING), |_| {});
+                ask(&closing, acp::CloseSessionRequest::new(fork), Some(SETTING), |closed| {
+                    if let Err(error) = closed
+                        && !super::closed(&error)
+                    {
+                        ide_core::diag::report("acp: closing the session of a side question", error);
+                    }
+                });
             }
             let text = side.map(|side| side.text).unwrap_or_default();
             done(

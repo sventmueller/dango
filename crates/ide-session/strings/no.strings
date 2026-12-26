@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "Fant ikke Claude Code";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "Claude Code sender til Anthropic: beskrivelsen din, hele samtalen i denne økten med stiene i den, og den rensede feilloggen. Uten Anthropic-konto lagrer den i stedet rapporten som ZIP på denne Macen.";
 "Codex hat keine Ausgabestile mehr." = "Codex har ikke utdatastiler lenger.";
-"Codex hat keine Verbindung zu OpenAI" = "Codex har ingen forbindelse til OpenAI";
 "Codex installiert Plugins nur für alle deine Projekte." = "Codex installerer plugins bare for alle prosjektene dine.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "Codex har tillatelsesprofiler i stedet for enkeltregler; profilen finner du under /config.";
 "Codex kennt das Plugin „{}“ nicht." = "Codex kjenner ikke pluginen «{}».";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "Rapporten ligger på denne Macen i {}; ingenting ble sendt.";
 "Der Bericht ließ sich nicht senden." = "Kunne ikke sende rapporten.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "Appen er opptatt akkurat nå. Prøv igjen om et øyeblikk.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ChatGPT-appen eller en annen Codex-klient bruker allerede Remote Control på denne Macen";
 "Die Frage wurde abgebrochen." = "Spørsmålet ble avbrutt.";
 "Die Sitzung läuft nicht." = "Økten kjører ikke.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "Dette svaret kom fra Claude Code, ikke fra modellen.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "Ikke oppgitt av agenten";
 "{},{} Mio." = "{},{} mill.";
 "{},{} Mrd." = "{},{} mrd.";
+"„{}“ ließ sich nicht lesen: {}" = "«{}» kunne ikke leses: {}";

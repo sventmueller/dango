@@ -32,7 +32,7 @@ pub(crate) fn calls_folder() -> PathBuf {
     ide_core::paths::data_dir().join(ide_window_model::calls::request::FOLDER)
 }
 
-/// The script behind the command, which hands a call that waits or compares over as a file (E565).
+/// The script behind the command, which hands a call that waits or compares over as a file.
 fn script(bundle_id: &str) -> String {
     let requests = ide_core::shell_quote::quote(&calls_folder().to_string_lossy());
     include_str!("command_line/command.sh")
@@ -50,7 +50,6 @@ enum Refusal {
     Io(std::io::Error),
 }
 
-/// The program at `path`, none when nothing is there.
 fn installed(path: &Path) -> std::io::Result<Option<String>> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
@@ -76,8 +75,8 @@ fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::set_permissions(path, permissions)
 }
 
-/// Replaces the command at `path` by today's script when this app wrote it and it differs (E566); one of the user's or
-/// of another build stays.
+/// Replaces the command at `path` by today's script when this app wrote it and it differs; one of the user's or of
+/// another build stays.
 fn renew(path: &Path, bundle_id: &str) -> std::io::Result<bool> {
     let Some(installed) = installed(path)? else {
         return Ok(false);

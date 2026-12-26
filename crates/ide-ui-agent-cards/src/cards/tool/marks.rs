@@ -13,7 +13,6 @@ use splat_i18n::{t, tf};
 /// A card holds a few hundred cut lines at most, so they are marked while it is built.
 const BUDGET: Duration = Duration::from_millis(15);
 
-/// The marks of one line of a card.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct LineMarks {
     /// UTF-16 ranges of the line as it shows, its sign included.

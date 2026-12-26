@@ -31,7 +31,6 @@ pub struct Hover {
     pub range: Option<Range>,
 }
 
-/// The completion items at a position.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Completions {
     /// Whether typing further should ask again instead of filtering these.
@@ -60,7 +59,6 @@ pub fn insert_range(item: &CompletionItem) -> Option<Range> {
     }
 }
 
-/// What choosing `item` inserts.
 pub fn insertion(item: &CompletionItem) -> Insertion {
     let (text, insert, replace) = match &item.text_edit {
         Some(CompletionTextEdit::Edit(edit)) => (edit.new_text.as_str(), Some(edit.range), Some(edit.range)),
@@ -336,7 +334,6 @@ impl Server {
         )
     }
 
-    /// The edits that format `range`.
     pub fn format_range(
         &self,
         uri: &Uri,
@@ -471,7 +468,6 @@ impl Server {
         )
     }
 
-    /// The inlay hints in `range`.
     pub fn inlay_hints(
         &self,
         uri: &Uri,

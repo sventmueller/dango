@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use ide_ci::{Client, Method, Recorded, candidates};
-use ide_factory::event::Action;
+use ide_factory::ids::WorktreePath;
 
 use super::*;
 
@@ -35,6 +35,13 @@ impl crate::LoginHost for Untrusting {
     fn git(&self) -> Option<ide_git::Git> {
         None
     }
+
+    fn agent_account(
+        &self,
+        _: ide_session::accounts::Harness,
+    ) -> Result<Option<ide_session::accounts::Chosen>, ide_core::explain::Explained> {
+        Ok(None)
+    }
 }
 
 impl crate::TrustHost for Untrusting {
@@ -60,7 +67,7 @@ impl crate::ForgeHost for Untrusting {
         ForgeAccess::Unknown
     }
 
-    fn default_branch(&self, _: &Path) -> Option<String> {
+    fn default_branch(&self, _: &Path) -> Option<BranchName> {
         None
     }
 }
@@ -161,57 +168,24 @@ fn posts(recorded: &Recorded) -> Vec<String> {
         .collect()
 }
 
-#[test]
-fn only_the_steps_that_reach_the_service_are_publishings() {
-    let order = OrderId("o-1".into());
-    let op = OperationId("op-1".into());
-    let verify = |target| Effect::Verify {
-        order: order.clone(),
-        op: op.clone(),
-        action: Action::Push {
-            branch: "order/o-1".into(),
-            commit: SHA.into(),
-        },
-        target,
-    };
-    assert!(handles(&Effect::ScanOutgoing {
-        order: order.clone(),
-        run_id: RunId(1),
-        text: "out".into(),
-    }));
-    assert!(handles(&Effect::Push {
-        order: order.clone(),
-        op: op.clone(),
-        branch: "order/o-1".into(),
-        commit: SHA.into(),
-    }));
-    assert!(handles(&Effect::CommentIssue {
-        order: order.clone(),
-        op: op.clone(),
-        issue: 28,
-        body: "Done".into(),
-        marker: MARKER.into(),
-    }));
-    assert!(handles(&verify(TargetState::RemoteBranchAt {
-        branch: "order/o-1".into(),
-        commit: SHA.into(),
-    })));
-    assert!(!handles(&verify(TargetState::WorktreeGone { path: "/w".into() })));
-    assert!(!handles(&Effect::StopGate { order }));
+/// The merge request of the order's branch into `main`, with `title`, `body` and `marker`.
+fn open(client: &Client, title: &str, body: &str, marker: &str) -> OpResult {
+    let (branch, base) = (OrderId("o-1".into()).branch(), BranchName::new("main"));
+    open_change(client, &branch, &base, title, body, &Marker::new(marker))
 }
 
 #[test]
 fn a_merge_request_with_the_orders_marker_is_taken_and_otherwise_opened() {
     let (client, recorded) = service();
     assert_eq!(
-        open_change(&client, "order/o-1", "main", "Parse nested tables", "Summary", MARKER),
+        open(&client, "Parse nested tables", "Summary", MARKER),
         OpResult::ChangeOpened {
             change: ChangeRef::new(32, "https://github.com/acme/widget/pull/32", true),
         }
     );
     assert!(posts(&recorded).is_empty());
     assert_eq!(
-        open_change(&client, "order/o-1", "main", "Parse nested tables", "Summary", OTHER),
+        open(&client, "Parse nested tables", "Summary", OTHER),
         OpResult::ChangeOpened {
             change: ChangeRef::new(32, "https://github.com/acme/widget/pull/32", false),
         }
@@ -224,12 +198,12 @@ fn the_issue_is_commented_once_by_the_marker() {
     let (client, recorded) = service();
     let page = "https://github.com/acme/widget/issues/28#issuecomment-555";
     assert_eq!(
-        comment(&client, 28, "Done in #32", MARKER),
+        comment(&client, 28, "Done in #32", &Marker::new(MARKER)),
         OpResult::Commented { url: page.into() }
     );
     assert!(posts(&recorded).is_empty());
     assert_eq!(
-        comment(&client, 28, "Done in #32", OTHER),
+        comment(&client, 28, "Done in #32", &Marker::new(OTHER)),
         OpResult::Commented { url: page.into() }
     );
     assert_eq!(posts(&recorded), [format!("{GITHUB}/issues/28/comments")]);
@@ -244,8 +218,8 @@ fn a_refusal_of_the_service_fails_the_step_and_is_kept_untranslated() {
     let fault = faults::of_ci(&error);
     assert_eq!(fault.detail(), error.to_string());
     let refused = OpResult::Failed { fault };
-    assert_eq!(open_change(&client, "order/o-1", "main", "t", "b", MARKER), refused);
-    assert_eq!(comment(&client, 28, "b", MARKER), refused);
+    assert_eq!(open(&client, "t", "b", MARKER), refused);
+    assert_eq!(comment(&client, 28, "b", &Marker::new(MARKER)), refused);
     assert!(posts(&recorded).is_empty());
     let (client, _) = github(Recorded::new().answer(
         Method::Get,
@@ -254,18 +228,16 @@ fn a_refusal_of_the_service_fails_the_step_and_is_kept_untranslated() {
         "[]",
         &[],
     ));
-    assert!(matches!(
-        open_change(&client, "order/o-1", "main", "t", "b", MARKER),
-        OpResult::Failed { .. }
-    ));
+    assert!(matches!(open(&client, "t", "b", MARKER), OpResult::Failed { .. }));
 }
 
 #[test]
 fn after_a_restart_the_service_tells_which_steps_happened() {
     let (client, _) = service();
+    let branch = OrderId("o-1".into()).branch();
     let at = |commit: &str| TargetState::RemoteBranchAt {
-        branch: "order/o-1".into(),
-        commit: commit.into(),
+        branch: branch.clone(),
+        commit: CommitHash::new(commit),
     };
     assert_eq!(reached(&client, &at(SHA)), Ok(Some(OpResult::Pushed)));
     assert_eq!(reached(&client, &at("feedface")), Ok(None));
@@ -273,8 +245,8 @@ fn after_a_restart_the_service_tells_which_steps_happened() {
         reached(
             &client,
             &TargetState::ChangeFor {
-                branch: "order/o-1".into(),
-                marker: MARKER.into(),
+                branch: branch.clone(),
+                marker: Marker::new(MARKER),
             }
         ),
         Ok(Some(OpResult::ChangeOpened {
@@ -286,22 +258,26 @@ fn after_a_restart_the_service_tells_which_steps_happened() {
             &client,
             &TargetState::IssueComment {
                 issue: 28,
-                marker: OTHER.into(),
+                marker: Marker::new(OTHER),
             }
         ),
         Ok(None)
     );
+    let local = TargetState::WorktreeGone {
+        path: WorktreePath::new("/w"),
+    };
     assert_eq!(
-        reached(&client, &TargetState::WorktreeGone { path: "/w".into() }),
-        Ok(None)
+        reached(&client, &local),
+        Err(Stopped::Lost.fault()),
+        "what only the repository can tell is not taken for undone"
     );
     let (refused, _) = refusing();
     assert!(
         reached(
             &refused,
             &TargetState::ChangeFor {
-                branch: "order/o-1".into(),
-                marker: MARKER.into(),
+                branch: branch.clone(),
+                marker: Marker::new(MARKER),
             }
         )
         .is_err()
@@ -338,7 +314,9 @@ fn a_scan_that_could_not_run_is_no_missing_gitleaks() {
 #[test]
 fn nothing_is_pushed_from_a_folder_that_is_not_trusted() {
     let folder = ide_core::testing::scratch("leitstand-publish-untrusted");
-    assert_eq!(pushed(&Untrusting, &folder, "order/o-1", SHA), untrusted());
+    let branch = OrderId("o-1".into()).branch();
+    let pushed = pushed(&Untrusting, &folder, &branch, &CommitHash::new(SHA));
+    assert_eq!(pushed, untrusted());
     assert!(matches!(untrusted(), OpResult::Failed { fault } if !faults::words(&fault).is_empty()));
     assert!(matches!(step_not_run(), OpResult::Failed { fault } if !faults::words(&fault).is_empty()));
     assert_ne!(untrusted(), step_not_run());

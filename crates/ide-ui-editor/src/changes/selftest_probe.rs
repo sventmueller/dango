@@ -9,7 +9,7 @@ use super::*;
 pub struct Seen {
     /// The file's last commit is known.
     pub head: bool,
-    /// The marks compare with the index, in a folder the user trusts (E365).
+    /// The marks compare with the index, in a folder the user trusts.
     pub index: bool,
     /// Each hunk's mark, with removals as `RemovedAbove`, and its lines.
     pub hunks: Vec<(Mark, Range<usize>)>,

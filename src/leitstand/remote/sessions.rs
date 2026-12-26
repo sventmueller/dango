@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ide_core::lane::Step;
+use ide_factory::RequestId;
 use ide_leitstand::wire::{Call, StartedSession, TabEvent};
 use ide_remote::path_map::PathMap;
 use ide_server::{Client, Expected, Front, SessionOutcome, Turn};
@@ -37,7 +38,7 @@ pub(crate) fn factory_sessions(back: Back) -> Rc<dyn ide_ui_agent::Sessions> {
     factory_sessions_in(back, None)
 }
 
-/// The factory's registry in the server of the remote workspaces' machine in `slot` (E305).
+/// The factory's registry in the server of the remote workspaces' machine in `slot`.
 pub(crate) fn host_factory_sessions(back: Back, slot: u64) -> Rc<dyn ide_ui_agent::Sessions> {
     factory_sessions_in(back, Some(slot))
 }
@@ -101,17 +102,18 @@ pub(super) struct Factory {
     pub(super) map: Option<PathMap>,
 }
 
-impl Factory {
-    /// `value` with the paths as they are there.
-    fn there<T: Serialize + DeserializeOwned>(&self, value: &T) -> Option<T> {
-        let there = ide_factory_client::outgoing(value, self.map.as_ref()?)?;
-        serde_json::from_value(there).ok()
-    }
+/// `value` once its paths were moved to the other side; a failure is reported.
+fn moved<T>(value: serde_json::Result<T>) -> Option<T> {
+    value
+        .inspect_err(|error| ide_core::diag::report("moving the paths of an order's session", error))
+        .ok()
+}
 
+impl Factory {
     /// `value`, which came from there, with the paths as on this Mac.
     fn here<T: Serialize + DeserializeOwned>(&self, value: T) -> Option<T> {
         match &self.map {
-            Some(map) => ide_factory_client::incoming(&Content::of(&value).ok()?, map),
+            Some(map) => moved(Content::of(&value).and_then(|value| ide_factory_client::incoming(&value, map))),
             None => Some(value),
         }
     }
@@ -130,25 +132,22 @@ impl Factory {
     /// What of `call` crosses to the server: the call itself for the own one, else the one with the paths there.
     fn crossing<'a, T: Serialize + DeserializeOwned + Clone>(&self, call: &'a T) -> Option<Cow<'a, T>> {
         match &self.map {
-            Some(_) => self.there(call).map(Cow::Owned),
+            Some(map) => {
+                moved(ide_factory_client::outgoing(call, map).and_then(serde_json::from_value)).map(Cow::Owned)
+            }
             None => Some(Cow::Borrowed(call)),
         }
     }
 
-    /// The factory's answer to `call`, read as `T`.
     fn ask<T: DeserializeOwned>(&self, call: &Call, wait: Duration) -> Result<T, Unreached> {
-        let Some(map) = &self.map else {
-            let answer = ide_factory_client::asked(&self.client, call, wait)?;
-            return answer.read().map_err(|_| Unreached::Mismatch);
-        };
-        let call = ide_factory_client::outgoing(call, map).ok_or(Unreached::Mismatch)?;
-        let answer = ide_factory_client::asked(&self.client, &call, wait)?;
-        ide_factory_client::incoming(&answer, map).ok_or(Unreached::Mismatch)
+        ide_factory_client::asked(&self.client, self.map.as_ref(), call, wait)
     }
 
     /// Tells the factory `call`, whose answer is nothing.
     fn tell(&self, call: &Call) {
-        let _ = self.ask::<serde_json::Value>(call, WAIT);
+        if let Err(why) = self.ask::<serde_json::Value>(call, WAIT) {
+            ide_factory_client::unanswered(&call.name(), why);
+        }
     }
 }
 
@@ -210,7 +209,6 @@ impl Way for Factory {
 }
 
 impl FactorySessions {
-    /// The tabs' session of the factory's session `id`.
     fn session_of(&self, id: u64) -> SessionId {
         match self.slot {
             Some(slot) => session_of(slot, id),
@@ -220,11 +218,11 @@ impl FactorySessions {
 
     /// Tells the factory `event` of `session` after the calls before it.
     fn tell_tab(&self, session: SessionId, event: TabEvent) {
-        let factory = self.back.with(|cx| factory_of(cx, self.slot)).flatten();
-        if let Some(factory) = factory {
-            let id = there(session);
-            self.served
-                .on_lane(session, move || factory.tell(&Call::Tab { id, event }));
+        let id = SessionId::new(there(session));
+        let call = Call::Tab { id, event };
+        match self.back.with(|cx| factory_of(cx, self.slot)).flatten() {
+            Some(factory) => self.served.on_lane(session, move || factory.tell(&call)),
+            None => ide_factory_client::unanswered(&call.name(), Unreached::Unreachable),
         }
     }
 }
@@ -311,6 +309,7 @@ impl ide_ui_agent::Sessions for FactorySessions {
             }
             done(Ok(session));
         });
+        let starting = Starting(Some(then));
         let start = Call::StartUserSession {
             launch: Box::new(portable),
             once: ide_factory_client::new_id(),
@@ -323,18 +322,20 @@ impl ide_ui_agent::Sessions for FactorySessions {
                 .flatten()
                 .map(|started| started.0);
             let Some(Ok(id)) = answer else {
-                then((answer, None));
+                starting.begun((answer, None));
                 return Step::Done;
             };
-            crate::server_agents::open(Arc::new(factory), id, move |opened| then((answer, Some(opened))))
+            crate::server_agents::open(Arc::new(factory), id, move |opened| {
+                starting.begun((answer, Some(opened)));
+            })
         });
-        if ide_core::lane::alone("server-start", job).is_err() {
-            ide_core::diag::report("server", "no thread could start a session in the factory");
+        if let Err(error) = ide_core::lane::alone("server-start", job) {
+            ide_core::diag::report("starting a session in the factory", error);
         }
     }
 
     fn end(&self, session: SessionId) {
-        // Its number may name another session now where the server no longer runs it (C16).
+        // Its number may name another session now where the server no longer runs it.
         let missing = self.served.link(session) == Link::Missing;
         let way = (!missing)
             .then(|| self.back.with(|cx| factory_way(cx, session)).flatten())
@@ -352,7 +353,7 @@ impl ide_ui_agent::Sessions for FactorySessions {
     }
 
     fn answered(&self, session: SessionId, request: &str) {
-        self.tell_tab(session, TabEvent::Answered(request.to_string()));
+        self.tell_tab(session, TabEvent::Answered(RequestId(request.to_string())));
     }
 }
 
@@ -361,6 +362,26 @@ type Begun = (
     Option<Result<u64, LaunchError>>,
     Option<Result<crate::server_agents::Opening, Unreached>>,
 );
+
+/// The tab's answer to a start; dropped before anything came, as with a worker that never ran, it says that nothing
+/// started.
+struct Starting<F: FnOnce(Begun)>(Option<F>);
+
+impl<F: FnOnce(Begun)> Starting<F> {
+    fn begun(mut self, begun: Begun) {
+        if let Some(then) = self.0.take() {
+            then(begun);
+        }
+    }
+}
+
+impl<F: FnOnce(Begun)> Drop for Starting<F> {
+    fn drop(&mut self) {
+        if let Some(then) = self.0.take() {
+            then((None, None));
+        }
+    }
+}
 
 /// The registry once the app's context is gone, which has no session.
 struct Gone;

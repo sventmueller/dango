@@ -284,7 +284,6 @@ fn shading(
     unsafe { CGGradient::with_color_components(Some(&space), components.as_ptr(), locations.as_ptr(), locations.len()) }
 }
 
-/// Adds `ops` through `matrix` to the context's path.
 fn add_path(ctx: &CGContext, ops: &[Op], matrix: [f64; 6]) {
     let c = Some(ctx);
     let p = |point: [f32; 2]| {
@@ -358,7 +357,6 @@ fn invert([a, b, c, d, e, f]: [f64; 6]) -> Option<[f64; 6]> {
     Some([ia, ib, ic, id, -(ia * e + ic * f), -(ib * e + id * f)])
 }
 
-/// The corners of `area` through `matrix`.
 fn transform_rect(matrix: [f64; 6], area: CGRect) -> [[f64; 2]; 4] {
     let (x0, y0) = (area.origin.x, area.origin.y);
     let (x1, y1) = (x0 + area.size.width, y0 + area.size.height);

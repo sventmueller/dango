@@ -19,21 +19,20 @@ pub const HERE_PREFIX: &str = "here-";
 pub const SEEN_FIELD: &str = "seen";
 /// How long after the app was last seen in front the Macs read the commands every few seconds, in milliseconds.
 pub const HERE_LIFETIME_MS: f64 = 2.0 * 60.0 * 1000.0;
-/// How often an iPhone in front says which sessions it shows, in milliseconds (E277).
+/// How often an iPhone in front says which sessions it shows, in milliseconds.
 pub const WATCH_EVERY_MS: f64 = 10.0 * 1000.0;
 /// How long a Mac keeps writing a session's thread after an iPhone last said it shows it, in milliseconds.
 pub const WATCH_LIFETIME_MS: f64 = 20.0 * 1000.0;
 /// How many sessions one iPhone watches at most.
 pub const WATCH_MOST: usize = 2;
 /// What starts the name of the record among the commands that says when the app on a Mac last answered, followed by the
-/// Mac's prefix; its [`SEEN_FIELD`] holds the time (E261).
+/// Mac's prefix; its [`SEEN_FIELD`] holds the time.
 pub const ALIVE_PREFIX: &str = "alive-";
 /// How often the Mac app writes that record while the iPhone app is in front, in milliseconds.
 pub const ALIVE_EVERY_MS: f64 = 10.0 * 1000.0;
 /// How old that record may be for the iPhone to count the Mac reachable, in milliseconds.
 pub const ALIVE_FRESH_MS: f64 = 25.0 * 1000.0;
 
-/// The prefix of the Mac that workspace or session id `id` belongs to.
 pub fn mac_prefix(id: &str) -> &str {
     id.split('-').next().unwrap_or(id)
 }
@@ -63,7 +62,7 @@ pub const WAIT_TEXT: &str = "text";
 pub const WAIT_SESSION: &str = "session";
 
 /// The record type of a notice that an agent asks for permission, which the iPhone shows with the buttons of
-/// [`ASK_CATEGORY`] (E251); named [`wait_record`] like a `Wait`, with its fields and those below.
+/// [`ASK_CATEGORY`]; named [`wait_record`] like a `Wait`, with its fields and those below.
 pub const ASK_TYPE: &str = "Ask";
 /// The notification category whose buttons allow or refuse an `Ask` once.
 pub const ASK_CATEGORY: &str = "ask";
@@ -87,7 +86,7 @@ pub enum Notice {
     Order(String),
     /// The CI of workspace `0`, whose pipeline failed.
     Ci(String),
-    /// Several requests of the Mac whose ids start with `0` wait, more than it tells one by one (E275); a tap opens the
+    /// Several requests of the Mac whose ids start with `0` wait, more than it tells one by one; a tap opens the
     /// overview.
     Many(String),
 }
@@ -171,7 +170,7 @@ pub struct ThreadView {
     /// Older lines were left out to keep the record within [`THREAD_BYTES`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub trimmed: bool,
-    /// Whether the agent compacts its context now, which the thread shows as its last line (E286).
+    /// Whether the agent compacts its context now, which the thread shows as its last line.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub compacting: bool,
 }
@@ -191,7 +190,6 @@ pub struct Task {
     pub ended: Option<u64>,
 }
 
-/// What sort of work a [`Task`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskKind {
@@ -221,7 +219,6 @@ pub enum TaskState {
     Completed,
     #[serde(alias = "Failed")]
     Failed,
-    /// Stopped before it finished.
     #[serde(alias = "Stopped")]
     Stopped,
 }
@@ -361,12 +358,12 @@ pub struct Request {
     /// A question request's questions with their options, which [`ANSWERS_CHOICE`] answers; empty from an older Mac.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub questions: Vec<Asked>,
-    /// What tells this request from another with the same entry id, which an [`Action::Answer`] names (E283); empty
-    /// from an older Mac.
+    /// What tells this request from another with the same entry id, which an [`Action::Answer`] names; empty from an
+    /// older Mac.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub token: String,
     /// Whether [`CANCEL_CHOICE`] declines the request without stopping the agent's turn, which the card's close button
-    /// offers (E284); false from an older Mac.
+    /// offers; false from an older Mac.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub declinable: bool,
 }
@@ -413,7 +410,6 @@ pub struct Asked {
     pub multi: bool,
 }
 
-/// An option a question offers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Offered {
     /// What the option says, and the answer the agent gets.
@@ -473,7 +469,6 @@ pub struct Command {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Image {
-    /// Its file name, if it had one.
     pub name: Option<String>,
     /// Its type, such as `image/jpeg`.
     pub media_type: String,
@@ -511,14 +506,12 @@ pub enum Action {
         /// The answer to each question in turn, for [`ANSWERS_CHOICE`].
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         answers: Vec<String>,
-        /// The answered request's [`Request::token`]; the Mac refuses an answer without it or with another (E283).
+        /// The answered request's [`Request::token`]; the Mac refuses an answer without it or with another.
         #[serde(default, skip_serializing_if = "String::is_empty")]
         token: String,
     },
-    /// Stops the turn that runs in thread `session`.
     #[serde(alias = "Stop")]
     Stop { session: String },
-    /// Stops background task `task` of thread `session`.
     #[serde(alias = "StopTask")]
     StopTask {
         session: String,
@@ -548,11 +541,11 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         images: Vec<Image>,
     },
-    /// Has the Mac write what `want` names as the command's `Detail` record (E248).
+    /// Has the Mac write what `want` names as the command's `Detail` record.
     #[serde(alias = "Fetch")]
     Fetch(Want),
     /// Restores the project of agent thread `session` to checkpoint `checkpoint`, refused when HEAD is no longer
-    /// `head` (E249, E250).
+    /// `head`.
     #[serde(alias = "Restore")]
     Restore {
         session: String,
@@ -561,7 +554,7 @@ pub enum Action {
         /// The HEAD commit the iPhone saw.
         head: String,
     },
-    /// Commits every change of workspace `workspace` with `message`, refused when HEAD is no longer `head` (E252).
+    /// Commits every change of workspace `workspace` with `message`, refused when HEAD is no longer `head`.
     #[serde(alias = "Commit")]
     Commit {
         workspace: String,
@@ -569,7 +562,7 @@ pub enum Action {
         /// The HEAD commit the iPhone saw.
         head: String,
     },
-    /// Pushes workspace `workspace`'s branch, refused when HEAD is no longer `head` (E252).
+    /// Pushes workspace `workspace`'s branch, refused when HEAD is no longer `head`.
     #[serde(alias = "Push")]
     Push {
         workspace: String,
@@ -590,16 +583,16 @@ pub enum Action {
         /// The [`crate::CiJob::id`].
         job: String,
     },
-    /// Stops what terminal `session` runs, as Ctrl-C does (E253).
+    /// Stops what terminal `session` runs, as Ctrl-C does.
     #[serde(alias = "Interrupt")]
     Interrupt { session: String },
-    /// Closes terminal or agent thread `session` on the Mac, as its tab's close button does (E270).
+    /// Closes terminal or agent thread `session` on the Mac, as its tab's close button does.
     #[serde(alias = "Close")]
     Close {
         /// The terminal's or thread's session id.
         session: String,
     },
-    /// Does `act` with order `session` of the Software Factory (E254).
+    /// Does `act` with order `session` of the Software Factory.
     #[serde(alias = "Order")]
     Order { session: String, act: OrderAct },
     /// Starts an order in workspace `workspace` from `text`, its first line the title.
@@ -609,7 +602,7 @@ pub enum Action {
         /// What the order asks for.
         text: String,
     },
-    /// Creates file `path` of workspace `workspace` with `text`, refused when it exists (E258).
+    /// Creates file `path` of workspace `workspace` with `text`, refused when it exists.
     #[serde(alias = "CreateFile")]
     CreateFile {
         workspace: String,
@@ -618,7 +611,7 @@ pub enum Action {
         text: String,
     },
     /// Replaces the text of file `path` of workspace `workspace` with `text`, refused when the file no longer has the
-    /// content `revision` names or an editor on the Mac holds unsaved changes of it (E263).
+    /// content `revision` names or an editor on the Mac holds unsaved changes of it.
     #[serde(alias = "SaveFile")]
     SaveFile {
         workspace: String,
@@ -629,8 +622,8 @@ pub enum Action {
         /// The [`crate::FileText::revision`] the iPhone changed.
         revision: String,
     },
-    /// The sessions an iPhone shows now, at most [`WATCH_MOST`], whose threads the Macs keep writing (E277). It travels
-    /// only in the iPhone's presence record, every [`WATCH_EVERY_MS`] while the app is in front, and is never stored as a
+    /// The sessions an iPhone shows now, at most [`WATCH_MOST`], whose threads the Macs keep writing. It travels only
+    /// in the iPhone's presence record, every [`WATCH_EVERY_MS`] while the app is in front, and is never stored as a
     /// command of its own nor answered.
     #[serde(alias = "Watch")]
     Watch {
@@ -638,11 +631,11 @@ pub enum Action {
         sessions: Vec<String>,
     },
     /// Opens a terminal in workspace `workspace` that runs `command` if there is one; the Mac answers with the
-    /// terminal's lines as a detail, whose [`crate::TextTail::session`] names it (E259).
+    /// terminal's lines as a detail, whose [`crate::TextTail::session`] names it.
     #[serde(alias = "NewTerminal")]
     NewTerminal { workspace: String, command: Option<String> },
-    /// Types `text` and Enter into terminal `session` (E259): a command when `running` is `None` and the shell
-    /// waits, else an answer to the program `running` names, refused when another one runs by then.
+    /// Types `text` and Enter into terminal `session`: a command when `running` is `None` and the shell waits, else an
+    /// answer to the program `running` names, refused when another one runs by then.
     #[serde(alias = "TypeLine")]
     TypeLine {
         session: String,
@@ -651,8 +644,8 @@ pub enum Action {
         /// The program the iPhone saw running.
         running: Option<String>,
     },
-    /// Presses `keys` in terminal `session` in turn, refused when another program than `running` runs by then (E501);
-    /// only where the server names [`crate::Snapshot::types`].
+    /// Presses `keys` in terminal `session` in turn, refused when another program than `running` runs by then; only
+    /// where the server names [`crate::Snapshot::types`].
     TypeKeys {
         session: String,
         keys: Vec<TypedKey>,
@@ -671,7 +664,7 @@ pub enum Action {
         running: Option<String>,
     },
     /// Makes account `account` of agent `agent` the one the agent's new sessions run with on the Mac that
-    /// [`crate::Accounts::target`] `target` names (E238).
+    /// [`crate::Accounts::target`] `target` names.
     #[serde(alias = "UseAccount")]
     UseAccount {
         /// The Mac's [`crate::Accounts::target`].
@@ -689,7 +682,7 @@ pub enum Action {
         target: String,
     },
     /// Puts folder `folder` on the list of the server that `server` names, [`crate::server_target`], made first with
-    /// `make_folder` and trusted with `trust` (E388).
+    /// `make_folder` and trusted with `trust`.
     #[serde(alias = "CreateWorkspace")]
     CreateWorkspace {
         server: String,
@@ -711,9 +704,12 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         stop: bool,
     },
-    /// Trusts the folder of workspace `workspace`, or takes the trust back (E22).
     #[serde(alias = "TrustWorkspace")]
     TrustWorkspace { workspace: String, trusted: bool },
+    /// What a newer iPhone asks of `target` and this version does not know, which it refuses; only [`crate::commands`]
+    /// makes it.
+    #[serde(skip)]
+    Unknown { target: String },
 }
 
 /// A key an [`Action::TypeKeys`] presses.
@@ -733,7 +729,6 @@ pub enum TypedKey {
     NewLine,
 }
 
-/// The record name of command `id`.
 pub fn command_record(id: &str) -> String {
     format!("cmd-{id}")
 }
@@ -743,7 +738,6 @@ impl Command {
         command_record(&self.id)
     }
 
-    /// Whether the command is for the Mac whose ids start with `prefix`.
     pub fn is_for(&self, prefix: &str) -> bool {
         self.action.target().starts_with(&format!("{prefix}-"))
     }
@@ -769,7 +763,7 @@ mod hint;
 mod images;
 mod target;
 pub use fit::fit;
-pub use hint::{HINT_BYTES, HINT_KEEP, HINT_KEEP_MS, hint_json, hinted};
+pub use hint::{HINT_BYTES, HINT_KEEP, HINT_KEEP_MS, commands, hint_json};
 pub use images::{IMAGES_MARK, jpegs, with_images, without_images};
 
 #[cfg(test)]

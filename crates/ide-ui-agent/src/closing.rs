@@ -1,11 +1,13 @@
 //! The end of an agent tab: closed by the user, with its workspace, or as the app quits.
 
+use std::rc::Rc;
+
 use ide_ui_common::workspace_host::AsWorkspace;
 
 use crate::{AgentKey, AgentTab, State, agent_panel, host, plan_docs};
 
 /// Forgets the tab with `key` among the agent tabs `state` holds and ends its session.
-pub(crate) fn remove(state: &State, key: AgentKey) {
+pub(crate) fn remove(state: &Rc<State>, key: AgentKey) {
     let removed = {
         let mut tabs = state.agent_tabs.tabs.borrow_mut();
         tabs.iter()
@@ -25,20 +27,18 @@ pub(crate) fn remove(state: &State, key: AgentKey) {
 }
 
 /// Ends the sessions of a workspace that closes and lets go of its Agents panel.
-pub fn workspace_closed(controller: &(impl AsWorkspace + ?Sized)) {
-    let state = host::state();
+pub fn workspace_closed(state: &Rc<State>, controller: &(impl AsWorkspace + ?Sized)) {
     let workspace = controller.as_workspace();
     for tab in state.tabs_of(&workspace) {
-        remove(&state, tab.key);
+        remove(state, tab.key);
     }
-    agent_panel::detach(&state, &workspace);
+    agent_panel::detach(state, &workspace);
 }
 
 /// Ends every session as the app quits; their processes get the supervisor's grace.
-pub fn quit() {
-    let state = host::state();
+pub fn quit(state: &Rc<State>) {
     for tab in state.tabs() {
-        remove(&state, tab.key);
+        remove(state, tab.key);
     }
     if let Some(registry) = state.registry() {
         registry.stop_all();

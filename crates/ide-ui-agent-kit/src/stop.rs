@@ -17,7 +17,6 @@ const PERIOD: u16 = 47;
 /// second click of the one meant to send does not stop the turn it started.
 const AFTER_SEND: Duration = Duration::from_millis(1500);
 
-/// What stopped a turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stop {
     /// Esc or ⌘. in the tab.
@@ -26,7 +25,7 @@ pub enum Stop {
     Button,
     /// The stop of the turn in the activity list.
     Activity,
-    /// A command from the iPhone companion (E241).
+    /// A command from the iPhone companion.
     Remote,
 }
 
@@ -49,7 +48,7 @@ const LOG_BYTES: u64 = 64 * 1024;
 
 /// Writes down that `by` stopped the turn of the `agent` tab with the thread `thread` in `~/Library/Logs`, as the
 /// window's notice fades and the system log keeps the app's lines only a short while; a stop that ends work nobody
-/// meant to end can be traced then. The tab's title stays out, as an agent tab is titled with its first prompt (E17).
+/// meant to end can be traced then. The tab's title stays out, as an agent tab is titled with its first prompt.
 pub fn record(by: Stop, agent: &str, thread: &str) {
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

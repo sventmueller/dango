@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "Неожиданный ответ: {}";
 "{} wurde nicht gefunden." = "Не найдено: {}.";
 "Der Agent arbeitet noch." = "Агент еще работает.";
+"Claude Code hat keinen Grund genannt." = "Claude Code не указал причину.";

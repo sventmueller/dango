@@ -1,8 +1,9 @@
 //! What the records the app reads from CloudKit say.
 
-use ide_cloud::{CloudError, Fields, Value};
+use ide_cloud::{CloudError, DatedRecord, Fields, Value};
 use ide_companion::{
-    DETAIL_AT, DETAIL_FIELD, Detail, FIELD, GRANT_FIELD, Snapshot, THREAD_FIELD, ThreadRead, from_json,
+    DETAIL_AT, DETAIL_FIELD, Detail, FIELD, GRANT_FIELD, Publication, Snapshot, Snapshots, THREAD_FIELD, ThreadRead,
+    from_json,
 };
 
 /// The servers' grants and the iPhones' keys of a query for them, as each record's name and text, which counts only
@@ -21,8 +22,47 @@ pub(crate) fn grants(found: Result<Vec<(String, Fields)>, CloudError>) -> Result
     Ok(sealed.collect())
 }
 
+/// The machines' snapshots a read of iCloud brought.
+#[derive(Default)]
+pub(crate) struct Published {
+    pub(crate) read: Vec<Publication>,
+    /// The records whose snapshot this version of the app cannot read, with when they were written.
+    pub(crate) unreadable: Vec<(String, f64)>,
+}
+
+impl Published {
+    pub(crate) fn of(records: Vec<DatedRecord>) -> Published {
+        let mut published = Published::default();
+        for record in records {
+            match (record.modified, snapshot(&record.fields)) {
+                (Some(modified), Some(snapshot)) => published.read.push(Publication {
+                    record: record.name,
+                    modified,
+                    snapshot,
+                }),
+                (modified, _) => published.unreadable.push((record.name, modified.unwrap_or_default())),
+            }
+        }
+        published
+    }
+
+    /// The snapshot of the one record read by its name: `Some(None)` when the record is gone, `None` when it is there
+    /// but cannot be read.
+    pub(crate) fn one(mut self) -> Option<Option<Publication>> {
+        self.unreadable.is_empty().then(|| self.read.pop())
+    }
+
+    /// What the machines report that run at `now`, where `own` is the name of this app; `None` when some do and none of
+    /// them can be read.
+    pub(crate) fn active(&self, now: f64, own: &str) -> Option<Snapshots> {
+        let read = self.read.iter().any(|machine| machine.is_active(now));
+        let unreadable = (self.unreadable.iter()).any(|(_, modified)| Publication::fresh_at(*modified, now));
+        (read || !unreadable).then(|| Snapshots::active(&self.read, now, own))
+    }
+}
+
 /// The snapshot a Mac's record holds.
-pub(crate) fn snapshot(fields: &[(String, Value)]) -> Option<Snapshot> {
+fn snapshot(fields: &[(String, Value)]) -> Option<Snapshot> {
     text(fields, FIELD).and_then(Snapshot::from_json)
 }
 
@@ -122,11 +162,43 @@ mod tests {
         assert_eq!((read.tail, read.thread, read.whole), (None, None, false));
     }
 
+    /// The record `name` with `json` as its snapshot, written at `modified`.
+    fn machine(name: &str, json: &str, modified: f64) -> DatedRecord {
+        DatedRecord {
+            name: name.to_owned(),
+            modified: Some(modified),
+            fields: vec![private(FIELD, json, false)],
+        }
+    }
+
     #[test]
-    fn a_record_without_a_readable_snapshot_is_no_mac() {
+    fn a_record_whose_snapshot_cannot_be_read_is_not_taken_for_gone() {
         let json = to_json(&Snapshot::default());
-        assert!(snapshot(&[private(FIELD, &json, false)]).is_some());
-        assert!(snapshot(&[private(FIELD, "[]", false)]).is_none());
-        assert!(snapshot(&[]).is_none());
+        let one = |records| {
+            Published::of(records)
+                .one()
+                .map(|found| found.map(|found| found.record))
+        };
+        assert_eq!(one(vec![machine("mac-a", &json, 5.0)]), Some(Some("mac-a".to_owned())));
+        assert_eq!(one(Vec::new()), Some(None), "the record is gone");
+        assert_eq!(one(vec![machine("mac-a", "[]", 5.0)]), None);
+        let undated = DatedRecord {
+            modified: None,
+            ..machine("mac-a", &json, 5.0)
+        };
+        assert_eq!(one(vec![undated]), None);
+    }
+
+    #[test]
+    fn machines_that_run_but_cannot_be_read_are_not_taken_for_none() {
+        let json = to_json(&Snapshot::default());
+        let active = |records, now| Published::of(records).active(now, "App").is_some();
+        assert!(active(Vec::new(), 10.0));
+        assert!(!active(vec![machine("mac-a", "[]", 5.0)], 10.0));
+        assert!(active(vec![machine("mac-a", "[]", 5.0)], 1000.0), "it runs no more");
+        assert!(active(
+            vec![machine("mac-a", "[]", 5.0), machine("mac-b", &json, 5.0)],
+            10.0
+        ));
     }
 }

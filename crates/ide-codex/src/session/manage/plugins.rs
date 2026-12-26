@@ -16,13 +16,11 @@ impl Session {
         self.shared.call(method::PLUGIN_LIST, params, None, reply::typed)
     }
 
-    /// The plugin `name` of the marketplace `origin`, with what it brings.
     pub fn plugin_read(&self, name: &str, origin: &PluginOrigin) -> Reply<PluginDetail> {
         self.shared
             .call(method::PLUGIN_READ, origin.params(name), None, manage::plugin_detail)
     }
 
-    /// Installs the plugin `name` of the marketplace `origin`.
     pub fn plugin_install(&self, name: &str, origin: &PluginOrigin) -> Reply<PluginInstalled> {
         self.shared
             .call(method::PLUGIN_INSTALL, origin.params(name), None, reply::typed)

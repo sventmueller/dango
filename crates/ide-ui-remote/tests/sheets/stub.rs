@@ -62,6 +62,10 @@ impl ide_ui_remote::RemotesHost for Stub {
         REMOTES.with(|remotes| remotes.by_token(token))
     }
 
+    fn take_server(&self, _token: &str) -> Option<ide_remote::Target> {
+        None
+    }
+
     fn of_folder(&self, folder: &Path) -> Option<Rc<Remote>> {
         REMOTES.with(|remotes| remotes.of_folder(folder))
     }
@@ -112,6 +116,18 @@ impl ide_ui_remote::EventsHost for Stub {
 
     fn runs_there_changed(&self, remote: &Rc<Remote>) {
         note(format!("runs there changed {}", remote.target().host));
+    }
+
+    fn running_allowed(&self, remote: &Rc<Remote>) {
+        note(format!("running allowed {}", remote.target().host));
+    }
+
+    fn server_removed(&self, account: &str) {
+        note(format!("server removed {account}"));
+    }
+
+    fn is_quitting(&self) -> bool {
+        false
     }
 }
 
@@ -195,7 +211,6 @@ pub(crate) fn sheet(window: &NSWindow, heading: &str) -> Retained<NSWindow> {
     shown().expect("the sheet showed")
 }
 
-/// What the sheet's labels say.
 pub(crate) fn texts(sheet: &NSWindow) -> Vec<String> {
     all::<NSTextField>(sheet)
         .iter()

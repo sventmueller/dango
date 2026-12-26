@@ -19,7 +19,6 @@ impl Mapper {
     }
 }
 
-/// The thread's view of a `get_context_usage` answer.
 fn breakdown(usage: &ContextUsage, exact: bool, now: SystemTime) -> ContextBreakdown {
     let rows = usage
         .categories

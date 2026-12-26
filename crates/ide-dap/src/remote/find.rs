@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ide_net::Cancel;
+use ide_process::tool::Output;
 use ide_process::{Ending, Kind};
 
 use super::LOOK_TIMEOUT;
@@ -31,7 +32,7 @@ pub(super) struct Found {
 impl Adapters {
     /// The adapter of `kind` for the copy at `root`, on the server `there`, ready to start; js-debug is copied there
     /// from the tools folder of this Mac first when the tools folder there lacks it. Blocks while it looks, so call
-    /// it off the main thread. The caller has decided that the workspace may run programs there (E209).
+    /// it off the main thread. The caller has decided that the workspace may run programs there.
     pub(super) fn find_there(
         &self,
         kind: AdapterKind,
@@ -41,24 +42,29 @@ impl Adapters {
     ) -> Result<Found, StartError> {
         let folder = folder(there.as_ref(), root)?;
         let tools = there.tools();
-        let look = |script: &str| -> Vec<(String, String)> {
+        let look = |script: &str| -> Result<Vec<(String, String)>, StartError> {
             let mut full = scripts::prelude(tools.as_deref());
             full.push_str(&format!("cd {} 2>/dev/null\n", quote(&folder)));
             full.push_str(script);
-            super::run(self, there.as_ref(), &full, LOOK_TIMEOUT, Some(cancel), &mut |_| {})
-                .map(|output| values(&output.stdout))
-                .unwrap_or_default()
+            let output = super::run(self, there.as_ref(), &full, LOOK_TIMEOUT, Some(cancel), &mut |_| {})
+                .map_err(|error| StartError::Io(error.into()))?;
+            let found = values(&output.stdout);
+            // Every look prints a value even when it finds nothing, so none at all means that it did not run.
+            if found.is_empty() {
+                return Err(StartError::Io(not_looked(&output)));
+            }
+            Ok(found)
         };
         let (launch, label, python) = match kind {
             AdapterKind::Go => {
-                let found = look(scripts::FIND_DELVE);
+                let found = look(scripts::FIND_DELVE)?;
                 let dlv =
                     value(&found, "dlv").ok_or_else(|| there_lacks(missing_delve(value(&found, "go").is_none())))?;
                 let words = vec![quote(dlv), "dap".into(), "--listen=unix:\"$S/s\"".into()];
                 (Launch { words, listens: true }, "Delve".to_string(), None)
             }
             AdapterKind::JsDebug => {
-                let found = look(&scripts::find_js_debug());
+                let found = look(&scripts::find_js_debug())?;
                 let node = value(&found, "node").ok_or_else(|| there_lacks(missing_js_debug(Some("node"))))?;
                 let server = match value(&found, "server") {
                     Some(server) => server.to_string(),
@@ -72,7 +78,7 @@ impl Adapters {
                 )
             }
             AdapterKind::Lldb => {
-                let found = look(scripts::FIND_LLDB);
+                let found = look(scripts::FIND_LLDB)?;
                 let lldb = value(&found, "lldb").ok_or_else(|| there_lacks(missing_lldb()))?;
                 let label = Path::new(lldb)
                     .file_name()
@@ -87,7 +93,7 @@ impl Adapters {
                 )
             }
             AdapterKind::Python => {
-                let found = look(scripts::FIND_PYTHON);
+                let found = look(scripts::FIND_PYTHON)?;
                 let python = value(&found, "python").ok_or_else(|| there_lacks(missing_debugpy(None)))?;
                 if value(&found, "debugpy").is_none() {
                     return Err(there_lacks(missing_debugpy(Some(python))));
@@ -160,23 +166,25 @@ impl Adapters {
         let (Some(mut bytes), Some(mut input), Some(mut output)) = (source.stdout, sink.stdin, sink.stdout) else {
             return Err(io::Error::other("the pipes are missing"));
         };
-        let copying = std::thread::Builder::new().name("dap-upload".into()).spawn(move || {
-            let _ = io::copy(&mut bytes, &mut input);
-        });
+        let copying = std::thread::Builder::new()
+            .name("dap-upload".into())
+            .spawn(move || io::copy(&mut bytes, &mut input));
         let reading = std::thread::Builder::new()
             .name("dap-upload-answer".into())
             .spawn(move || {
                 let mut text = String::new();
-                let _ = output.read_to_string(&mut text);
-                text
+                output.read_to_string(&mut text).map(|_| text)
             });
-        if copying.is_err() || reading.is_err() {
-            supervisor.stop(sink.id, Duration::ZERO);
-            supervisor.stop(source.id, Duration::ZERO);
-            supervisor.release(sink.id);
-            supervisor.release(source.id);
-            return Err(io::Error::other("no thread to copy js-debug on"));
-        }
+        let (copying, reading) = match (copying, reading) {
+            (Ok(copying), Ok(reading)) => (copying, reading),
+            (Err(error), _) | (_, Err(error)) => {
+                supervisor.stop(sink.id, Duration::ZERO);
+                supervisor.stop(source.id, Duration::ZERO);
+                supervisor.release(sink.id);
+                supervisor.release(source.id);
+                return Err(error);
+            }
+        };
         let deadline = Instant::now() + UPLOAD_TIMEOUT;
         let ending = loop {
             if let Some(ending) = supervisor.wait(sink.id, Duration::from_millis(200)) {
@@ -192,13 +200,30 @@ impl Adapters {
         };
         let _ = supervisor.wait(source.id, Duration::from_secs(5));
         supervisor.release(source.id);
-        let text = reading.ok().and_then(|reader| reader.join().ok()).unwrap_or_default();
-        match ending {
-            Ending::Code(0) => Ok(text),
-            other => Err(io::Error::other(format!(
-                "unpacking js-debug there ended with {other:?}"
-            ))),
+        let ended = |_| io::Error::other("a thread that copied js-debug ended early");
+        if ending != Ending::Code(0) {
+            // A broken pipe only says that the other side stopped first.
+            if copying.is_finished()
+                && let Err(error) = copying.join().map_err(ended)?
+                && error.kind() != io::ErrorKind::BrokenPipe
+            {
+                return Err(error);
+            }
+            return Err(io::Error::other(format!(
+                "unpacking js-debug there ended with {ending:?}"
+            )));
         }
+        reading.join().map_err(ended)?
+    }
+}
+
+/// Why a look printed nothing: what the connection said, or how it ended.
+fn not_looked(output: &Output) -> io::Error {
+    let said = output.stderr.trim();
+    if said.is_empty() {
+        io::Error::other(format!("the look on the server ended with {:?}", output.ending))
+    } else {
+        io::Error::other(said.to_string())
     }
 }
 

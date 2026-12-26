@@ -37,7 +37,6 @@ pub(super) struct Reading {
     unsure: bool,
     /// The newest totals the stream told.
     totals: Option<Update>,
-    /// The requests that were settled.
     settled: HashSet<String>,
     /// The sessions whose turn ended, whose requests therefore no longer wait.
     rested: HashSet<String>,
@@ -80,7 +79,6 @@ struct Next {
     again: bool,
 }
 
-/// What the server answered.
 struct Answers {
     info: Value,
     messages: Vec<Value>,

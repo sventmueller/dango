@@ -4,6 +4,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use ide_core::diag::unless_missing;
 use serde_json::Value;
 
 /// Which of a project's settings files holds a rule, as Claude's `destination` names it.
@@ -25,7 +26,6 @@ impl From<Scope> for ide_thread::RuleScope {
 }
 
 impl Scope {
-    /// The file in `project` that holds rules of this scope.
     pub fn file(self, project: &Path) -> PathBuf {
         project.join(".claude").join(match self {
             Scope::Local => "settings.local.json",
@@ -43,14 +43,17 @@ pub struct StoredRule {
     pub rule: String,
 }
 
-/// The allow rules of `project`, those only of this Mac first; files that are missing or not valid JSON hold none.
+/// The allow rules of `project`, those only of this Mac first; a file that is there but cannot be read holds none and
+/// is reported.
 pub fn allow_rules(project: &Path) -> Vec<StoredRule> {
     [Scope::Local, Scope::Project]
         .into_iter()
         .flat_map(|scope| {
-            let text = std::fs::read_to_string(scope.file(project)).unwrap_or_default();
-            let value: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
-            let rules: Vec<String> = value
+            let path = scope.file(project);
+            let read = std::fs::read_to_string(&path)
+                .and_then(|text| serde_json::from_str::<Value>(&text).map_err(|e| invalid(&e.to_string())));
+            let rules: Vec<String> = unless_missing("reading the project's permission rules", &path, read)
+                .unwrap_or_default()
                 .pointer("/permissions/allow")
                 .and_then(Value::as_array)
                 .map(|rules| rules.iter().filter_map(Value::as_str).map(str::to_string).collect())
@@ -81,13 +84,9 @@ fn without_rule(text: &str, rule: &str) -> io::Result<Option<String>> {
     let Some(allow) = allow_span(text)? else {
         return Ok(None);
     };
-    let Some(n) = allow.items.iter().position(|item| {
-        serde_json::from_str::<Value>(&text[item.0..item.1])
-            .ok()
-            .as_ref()
-            .and_then(Value::as_str)
-            == Some(rule)
-    }) else {
+    let rules = before.pointer("/permissions/allow").and_then(Value::as_array);
+    let found = rules.and_then(|rules| rules.iter().position(|kept| kept.as_str() == Some(rule)));
+    let Some(n) = found.filter(|n| *n < allow.items.len()) else {
         return Ok(None);
     };
     let (start, end) = match (n.checked_sub(1).map(|p| allow.items[p]), allow.items.get(n + 1)) {

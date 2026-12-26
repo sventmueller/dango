@@ -65,7 +65,6 @@ enum Stage {
     Read,
 }
 
-/// What the end of a read means.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Ended {
     /// A later read took its place: what it found is dropped.

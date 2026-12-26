@@ -11,9 +11,7 @@ use super::{RowKey, Section};
 /// What the controller reads when a row opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Read {
-    /// The files a commit changed, by hash.
     CommitChanges(CommitId),
-    /// The files a stash entry changed, by its commit.
     StashChanges(CommitId),
 }
 

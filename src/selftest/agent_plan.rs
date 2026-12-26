@@ -328,7 +328,6 @@ fn reject(root: PathBuf, key: AgentKey, id: u64, (requests, first, then): Next) 
     );
 }
 
-/// Whether the tab `key` shows a row that reads `text`.
 fn shows(key: AgentKey, text: &str) -> bool {
     tab_of(key).is_some_and(|tab| {
         ide_ui_agent::probe::tab(&tab)

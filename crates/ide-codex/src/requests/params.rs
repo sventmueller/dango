@@ -76,7 +76,6 @@ pub(super) struct RequestedSchema {
     pub(super) required: Each<String>,
 }
 
-/// The schema of one field of the form.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct FieldSchema {
@@ -101,7 +100,6 @@ pub(super) struct FieldSchema {
     pub(super) default: Option<Value>,
 }
 
-/// The schema of an array field's elements.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ItemsSchema {

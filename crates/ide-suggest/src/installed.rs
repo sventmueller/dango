@@ -16,7 +16,6 @@ use crate::folders::Folders;
 /// How long what was found holds before it is looked at again.
 const CHECKED_FOR: Duration = Duration::from_secs(5);
 
-/// The most paths whose answer is kept.
 const MOST_PATHS: usize = 256;
 
 static PROGRAMS: Folders = Folders::new(|entry| {

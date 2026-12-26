@@ -15,7 +15,6 @@ pub enum Part {
 }
 
 impl Part {
-    /// Whether a background item of `kind` is in the part's list.
     pub fn holds(self, kind: &BackgroundKind) -> bool {
         match self {
             Part::All => *kind != BackgroundKind::Subagent,
@@ -43,7 +42,6 @@ pub struct Tally {
     pub listed: usize,
 }
 
-/// What the list of `part` of `thread` holds.
 pub fn tally(thread: &Thread, part: Part) -> Tally {
     let mut tally = Tally::default();
     let mut count = |status: TaskStatus, ambient: bool| {

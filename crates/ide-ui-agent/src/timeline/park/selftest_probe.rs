@@ -18,7 +18,7 @@ impl Timeline {
         unseen
     }
 
-    /// How many cards hold a version of their entry the thread replaced since, which counts twice (E327).
+    /// How many cards hold a version of their entry the thread replaced since, which counts twice.
     pub(crate) fn stale_cards(&self) -> usize {
         let thread = self.entries.borrow().thread().clone();
         self.stock.stale(|id| {

@@ -33,7 +33,7 @@ pub enum Signal {
     /// A prompt went out, and its turn runs.
     TurnStarted(TurnId),
     TurnEnded(TurnEnd),
-    /// A request waits for the user, as the rule left it to them; for an order, it waits with a red dot (E189).
+    /// A request waits for the user, as the rule left it to them; for an order, it waits with a red dot.
     Waiting {
         /// The agent's id of the request.
         request: String,
@@ -51,21 +51,19 @@ pub enum Signal {
         request: String,
         message: String,
     },
-    /// The path's event stream broke off; the thread may lag behind the agent until it is reconciled (C62).
+    /// The path's event stream broke off; the thread may lag behind the agent until it is reconciled.
     StreamGap,
     /// Messages, waiting requests and usage were read from the agent again after a gap.
     Resynced,
-    /// Reconciling after a gap failed; the thread may lag behind the agent until `Driver::resync` succeeds (C62).
+    /// Reconciling after a gap failed; the thread may lag behind the agent until `Driver::resync` succeeds.
     NeedsPause(String),
     /// A prompt that waited went out, after its checkpoint where one is taken, or the path refused it.
     Delivered {
-        /// The turn it began.
         turn: TurnId,
         /// The agent's id of the message where the path gives one, which rewinding names; or the path's words
         /// when it refused the prompt.
         #[serde(with = "As::<Outcome<Keep<Option<String>>, Keep<Explained>>>")]
         sent: Result<Option<String>, Explained>,
-        /// The checkpoint taken before it.
         #[cfg(feature = "checkpoints")]
         #[serde(default, deserialize_with = "ide_core::unknown::readable_or_default")]
         checkpoint: Option<ide_git::Checkpoint>,
@@ -130,16 +128,31 @@ impl Batch {
     }
 }
 
-/// Reads control events another process sent, leaving out those this version cannot read (E462).
+/// Reads control events another process sent, leaving out those this version cannot read.
 pub(crate) fn known_signals<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Signal>, D::Error> {
     let signals = Vec::<Value>::deserialize(deserializer)?;
     Ok((signals.into_iter())
-        .filter_map(|signal| serde_json::from_value(signal).ok())
+        .filter_map(|signal| match Signal::deserialize(&signal) {
+            Ok(signal) => Some(signal),
+            Err(_) => {
+                // serde's error may quote the signal, so only its name is told.
+                ide_core::diag::report("reading a session's signal", signal_name(&signal));
+                None
+            }
+        })
         .collect())
 }
 
-/// Where a batch stands in its session's feed (E427): a copy at revision `base` of the same generation takes it and is
-/// at `revision` then; one at another revision missed a batch and takes the whole thread instead.
+/// The name of the variant `signal` was written from.
+fn signal_name(signal: &Value) -> &str {
+    signal
+        .as_str()
+        .or_else(|| signal.as_object()?.keys().next().map(String::as_str))
+        .unwrap_or("without a name")
+}
+
+/// Where a batch stands in its session's feed: a copy at revision `base` of the same generation takes it and is at
+/// `revision` then; one at another revision missed a batch and takes the whole thread instead.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeedMark {
     /// Changes with every start of the session's driver, also when a released session starts again.
@@ -153,7 +166,7 @@ pub struct FeedMark {
 }
 
 /// How many control events a feed keeps for a subscriber that does not take them; past it, the oldest go and the next
-/// batch redraws from the snapshot (E435).
+/// batch redraws from the snapshot.
 pub(crate) const MAX_SIGNALS: usize = 1024;
 
 /// How many failures of its start a session keeps for subscribers that come later.
@@ -166,7 +179,7 @@ struct Feed {
     seen: u64,
     /// The control events dropped since the last batch.
     lost: u64,
-    /// What the subscriber's copy holds of the texts that still grow, where it takes additions (E462).
+    /// What the subscriber's copy holds of the texts that still grow, where it takes additions.
     held: Held,
 }
 
@@ -213,7 +226,6 @@ pub(crate) struct Feeds {
 }
 
 impl Feeds {
-    /// The feeds of a driver of `generation`.
     pub(crate) fn new(generation: u64) -> Feeds {
         Feeds {
             generation,
@@ -232,7 +244,7 @@ impl Feeds {
     }
 
     /// The subscriber taken under `key`, made now unless it is there; a repeated one starts again from the snapshot,
-    /// as its caller may have missed what it took before (E428).
+    /// as its caller may have missed what it took before.
     pub(crate) fn subscribe_as(&mut self, key: &str) -> SubscriberId {
         if let Some(id) = self.keys.get(key).copied()
             && let Some(feed) = self.feeds.get_mut(&id)
@@ -315,8 +327,8 @@ impl Feeds {
         Some((batch, mark))
     }
 
-    /// What waits for `id`, emptied, for a copy that takes additions to the texts it holds (E462), or everything where
-    /// it takes the `whole` thread; `None` for a subscriber that is not there.
+    /// What waits for `id`, emptied, for a copy that takes additions to the texts it holds, or everything where it
+    /// takes the `whole` thread; `None` for a subscriber that is not there.
     pub(crate) fn take_grown(&mut self, id: SubscriberId, whole: bool, thread: &Arc<Thread>) -> Option<Marked> {
         let feed = self.feeds.get_mut(&id)?;
         if whole {

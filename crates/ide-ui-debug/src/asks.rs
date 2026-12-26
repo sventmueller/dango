@@ -1,25 +1,24 @@
 //! What the debugger asks a session's adapter for. The answers arrive on other threads and go back to the model on the
-//! main thread by the panel's id; those for a stop that is over carry its generation, by which the model drops them.
+//! main thread by the panel's handle; those for a stop that is over carry its generation, by which the model drops them.
 
 use ide_core::explain::Explain;
 use ide_dap::persisted::ConsoleKind;
 use ide_dap::{EvaluateContext, FrameId, ThreadId, VariablesRef};
 use objc2::DefinedClass;
 
-use super::host::with_panel;
 use super::model::session::Frame;
 use super::model::variables::{Node, Path};
-use super::panel::DebugPanel;
+use super::panel::{DebugPanel, PanelHandle};
 use ide_ui_common::util::main_soon;
 
 /// What the adapter of session `id` answered; a failure goes to the session's console, as an empty list would claim
 /// that there is nothing. One that comes after the program ran on belongs to a stop that is over.
-fn answered<T>(panel: u64, id: u64, answer: Result<T, ide_dap::Error>) -> Option<T> {
+fn answered<T>(panel: &PanelHandle, id: u64, answer: Result<T, ide_dap::Error>) -> Option<T> {
     answer
         .map_err(|error| {
-            let why = error.explain();
+            let (panel, why) = (panel.clone(), error.explain());
             main_soon(move || {
-                with_panel(panel, |p| {
+                panel.with(|p| {
                     let paused = p.read().session(id).is_some_and(|s| s.paused_thread().is_some());
                     if paused {
                         p.note_failure(id, &why);
@@ -31,12 +30,12 @@ fn answered<T>(panel: u64, id: u64, answer: Result<T, ide_dap::Error>) -> Option
 }
 
 /// Has a refusal of what session `id` was sent said in its console, unless the session is over.
-pub(super) fn taken<T>(panel: u64, id: u64) -> ide_dap::Reply<T> {
+pub(super) fn taken<T>(panel: PanelHandle, id: u64) -> ide_dap::Reply<T> {
     Box::new(move |answer| {
         let Err(error) = answer else { return };
         let why = error.explain();
         main_soon(move || {
-            with_panel(panel, |p| {
+            panel.with(|p| {
                 if p.read().session(id).is_some_and(|s| !s.is_over()) {
                     p.note_failure(id, &why);
                 }
@@ -56,14 +55,14 @@ pub(super) fn threads(panel: &DebugPanel, id: u64) {
     let Some(session) = panel.ivars().running.get(id) else {
         return;
     };
-    let panel = panel.id();
+    let panel = panel.handle();
     session.threads(Box::new(move |answer| {
-        let Some(threads) = answered(panel, id, answer) else {
+        let Some(threads) = answered(&panel, id, answer) else {
             return;
         };
         let threads: Vec<(i64, String)> = threads.into_iter().map(|t| (t.id.0, t.name)).collect();
         main_soon(move || {
-            with_panel(panel, |p| {
+            panel.with(|p| {
                 p.model().threads(id, threads);
                 p.refresh_soon(true);
             });
@@ -75,11 +74,11 @@ pub(super) fn stack(panel: &DebugPanel, id: u64, thread: i64) {
     let Some(session) = panel.ivars().running.get(id) else {
         return;
     };
-    let panel = panel.id();
+    let panel = panel.handle();
     session.stack_trace(
         ThreadId(thread),
         Box::new(move |answer| {
-            let Some(frames) = answered(panel, id, answer) else {
+            let Some(frames) = answered(&panel, id, answer) else {
                 return;
             };
             let frames: Vec<Frame> = frames
@@ -92,7 +91,7 @@ pub(super) fn stack(panel: &DebugPanel, id: u64, thread: i64) {
                     column: usize::try_from(f.column.saturating_sub(1)).unwrap_or(0),
                 })
                 .collect();
-            main_soon(move || with_panel(panel, |p| p.stack_came(id, thread, frames)));
+            main_soon(move || panel.with(|p| p.stack_came(id, thread, frames)));
         }),
     );
 }
@@ -101,11 +100,11 @@ pub(super) fn scopes(panel: &DebugPanel, id: u64, frame: i64, generation: u64) {
     let Some(session) = panel.ivars().running.get(id) else {
         return;
     };
-    let panel = panel.id();
+    let panel = panel.handle();
     session.scopes(
         FrameId(frame),
         Box::new(move |answer| {
-            let Some(scopes) = answered(panel, id, answer) else {
+            let Some(scopes) = answered(&panel, id, answer) else {
                 return;
             };
             let nodes: Vec<Node> = scopes
@@ -113,7 +112,7 @@ pub(super) fn scopes(panel: &DebugPanel, id: u64, frame: i64, generation: u64) {
                 .map(|s| Node::new(s.name, "", s.variables.0))
                 .collect();
             main_soon(move || {
-                with_panel(panel, |p| {
+                panel.with(|p| {
                     let effects = p.model().scopes(generation, nodes);
                     p.apply_soon(effects, false);
                 });
@@ -126,11 +125,11 @@ pub(super) fn children(panel: &DebugPanel, id: u64, reference: i64, path: Path, 
     let Some(session) = panel.ivars().running.get(id) else {
         return;
     };
-    let panel = panel.id();
+    let panel = panel.handle();
     session.variables(
         VariablesRef(reference),
         Box::new(move |answer| {
-            let Some(variables) = answered(panel, id, answer) else {
+            let Some(variables) = answered(&panel, id, answer) else {
                 return;
             };
             let nodes: Vec<Node> = variables
@@ -142,7 +141,7 @@ pub(super) fn children(panel: &DebugPanel, id: u64, reference: i64, path: Path, 
                 })
                 .collect();
             main_soon(move || {
-                with_panel(panel, |p| {
+                panel.with(|p| {
                     if p.model().variables.set_children(generation, &path, nodes) {
                         p.refresh_soon(false);
                     }
@@ -156,7 +155,7 @@ pub(super) fn watch(panel: &DebugPanel, id: u64, frame: i64, expression: String,
     let Some(session) = panel.ivars().running.get(id) else {
         return;
     };
-    let panel = panel.id();
+    let panel = panel.handle();
     let asked = expression.clone();
     session.evaluate(
         &asked,
@@ -171,7 +170,7 @@ pub(super) fn watch(panel: &DebugPanel, id: u64, frame: i64, expression: String,
                 })
                 .map_err(|e| e.explain());
             main_soon(move || {
-                with_panel(panel, |p| {
+                panel.with(|p| {
                     if p.model().variables.set_watch(generation, &expression, value) {
                         p.refresh_soon(false);
                     }
@@ -187,14 +186,14 @@ pub(super) fn evaluate(panel: &DebugPanel, id: u64, expression: &str) {
         return;
     };
     let frame = selected_frame(panel, id);
-    let panel = panel.id();
+    let panel = panel.handle();
     session.evaluate(
         expression,
         frame,
         EvaluateContext::Repl,
         Box::new(move |answer| {
             main_soon(move || {
-                with_panel(panel, |p| {
+                panel.with(|p| {
                     if let Some(console) = p.console_for(id) {
                         match answer {
                             Ok(value) => console.push(ConsoleKind::Result, &value.result),

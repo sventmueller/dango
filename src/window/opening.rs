@@ -8,8 +8,8 @@ use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
 
 use super::{
-    Ivars, WindowController, WindowId, account_menu, activity_bar, agent_choices, documents, folder, frame, inspector,
-    layout, new_tab_button, notice, sidebar, ticks, welcome, workspaces,
+    Ivars, WindowController, WindowId, account_menu, activity_bar, agent_choices, commands, documents, folder, frame,
+    inspector, layout, new_tab_button, notice, sidebar, ticks, welcome, workspaces,
 };
 use crate::window::AppContext;
 
@@ -96,6 +96,7 @@ impl WindowController {
             workspace: workspaces::State::default(),
             welcome: welcome::State::default(),
             accounts: account_menu::AccountMenu::new(cx, mtm),
+            commands: commands::Targets::default(),
         };
         let this = Self::alloc(mtm).set_ivars(ivars);
         // SAFETY: NSObject's initializer, called once on the newly allocated object.

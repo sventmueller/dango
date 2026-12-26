@@ -12,7 +12,6 @@ use crate::variables::{VariableError, Variables, expand, for_shell};
 /// Why a task gives no line to type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LineError {
-    /// A variable could not be filled in.
     Variable(VariableError),
     /// A value filled in for a variable holds a control character, which the terminal would act on instead of typing.
     Control,
@@ -119,10 +118,17 @@ fn in_double_quotes(text: &str) -> String {
     out
 }
 
-/// The commit and the branch checked out in the repository `folder` is in, read from its files without running git
-/// (E16); no branch when the commit is checked out directly.
+/// The commit and the branch checked out in the repository `folder` is in, read from its files without running git; no
+/// branch when the commit is checked out directly.
 pub fn git_head(folder: &Path) -> (Option<String>, Option<String>) {
-    let Some(found) = git_files::find(folder).ok().flatten() else {
+    let found = git_files::find(folder).unwrap_or_else(|error| {
+        ide_core::diag::report(
+            "reading the commit for a task",
+            format!("{}: {error}", folder.display()),
+        );
+        None
+    });
+    let Some(found) = found else {
         return (None, None);
     };
     let Some(head) = git_files::read_head(&found.git_dir) else {
@@ -137,9 +143,7 @@ pub fn git_head(folder: &Path) -> (Option<String>, Option<String>) {
         return (None, Some(branch));
     }
     let loose: PathBuf = found.common.join(reference);
-    let sha = git_files::pointer(&loose)
-        .ok()
-        .flatten()
+    let sha = git_files::unless_unread(&loose, git_files::pointer(&loose))
         .and_then(|text| commit(text.trim()))
         .or_else(|| packed(&found.common, reference));
     (sha, Some(branch))
@@ -151,6 +155,7 @@ fn commit(text: &str) -> Option<String> {
 
 /// The commit `reference` names in the repository's `packed-refs`.
 fn packed(common: &Path, reference: &str) -> Option<String> {
-    let text = git_files::file(&common.join("packed-refs")).ok().flatten()?;
+    let packed = common.join("packed-refs");
+    let text = git_files::unless_unread(&packed, git_files::file(&packed))?;
     git_files::packed_refs(&text).find_map(|(sha, name)| (name.trim() == reference).then(|| commit(sha)).flatten())
 }

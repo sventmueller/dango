@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use ide_factory::event::BaseRef;
+use ide_factory::ids::{BranchName, CommitHash};
 use ide_factory::options::NewOrder;
 use ide_factory::panel::Panel;
 use ide_factory::quota::QuotaBook;
@@ -22,8 +23,8 @@ fn factory() -> Factory {
         ..NewOrder::default()
     };
     let base = BaseRef {
-        branch: "main".into(),
-        commit: "c0".into(),
+        branch: Some(BranchName::new("main")),
+        commit: Some(CommitHash::new("c0")),
     };
     let id = OrderId("o1".into());
     let kind = InputKind::NewOrder {
@@ -34,6 +35,11 @@ fn factory() -> Factory {
     };
     factory.handle(Input::new(Stamp::new(START, START), kind));
     factory
+}
+
+/// `answer` as it reads after it crossed from the server.
+fn crossed<T: Kept + serde::Serialize>(answer: &T) -> Option<T> {
+    crate::calls::readable("test", serde_json::to_value(answer).unwrap())
 }
 
 fn at(ms: u64) -> SystemTime {
@@ -57,7 +63,7 @@ fn settle(answers: &Answers, mut now: u64, server: impl Fn(u64) -> Detail) -> (u
         assert!(ask, "nothing is under way");
         calls += 1;
         now += 40;
-        let came = answers.keep::<Option<Detail>>("order", Ok(serde_json::to_value(server(now)).unwrap()), at(now));
+        let came = answers.keep("order", crossed(&Some(server(now))), at(now));
         assert!(!came.outdated);
         if !came.news || calls == LIMIT {
             return (calls, news);
@@ -86,14 +92,14 @@ fn an_answer_that_is_no_news_still_brings_its_newer_time() {
         let detail = read.answer().flatten().expect("an answer");
         detail.timeline().iter().map(|stage| stage.words()).collect::<Vec<_>>()
     };
-    let kept = |ms| Ok(serde_json::to_value(detail(&factory, ms, 0)).unwrap());
+    let kept = |ms| crossed(&Some(detail(&factory, ms, 0)));
     let fresh = |ms| words(Read::Answer(Some(detail(&factory, ms, 0))));
-    answers.keep::<Option<Detail>>("order", kept(START + 5_000), at(START + 5_000));
+    answers.keep("order", kept(START + 5_000), at(START + 5_000));
     let (read, _) = answers.read("order", at(START + 65_000));
     assert_eq!(words(read), fresh(START + 65_000), "its ages go on from when it came");
     assert_ne!(fresh(START + 5_000), fresh(START + 65_000));
     // The server's clock is a minute ahead of this Mac's: its own reading of the order counts.
-    let came = answers.keep::<Option<Detail>>("order", kept(START + 130_000), at(START + 70_000));
+    let came = answers.keep("order", kept(START + 130_000), at(START + 70_000));
     assert!(!came.news);
     let (read, _) = answers.read("order", at(START + 70_000));
     assert_eq!(words(read), fresh(START + 130_000));
@@ -103,26 +109,22 @@ fn an_answer_that_is_no_news_still_brings_its_newer_time() {
 fn the_lists_of_a_folder_are_no_news_by_time_alone() {
     let factory = factory();
     let answers = Answers::default();
-    let panel = |ms| Ok(serde_json::to_value(Panel::new(&factory, Stamp::new(ms, ms))).unwrap());
+    let panel = |ms| Some(Panel::new(&factory, Stamp::new(ms, ms)));
     let fleet = |ms| {
-        let fleet = ide_factory::panel::Fleet::new(&factory, &QuotaBook::default(), Stamp::new(ms, ms), START, 0);
-        Ok(serde_json::to_value(fleet).unwrap())
+        let stamp = Stamp::new(ms, ms);
+        Some(ide_factory::panel::Fleet::new(
+            &factory,
+            &QuotaBook::default(),
+            stamp,
+            START,
+            0,
+        ))
     };
-    let came = |key: &str, ms: u64, answer: Result<Value, Unreached>| match key {
-        "panel" => answers.keep::<Option<Panel>>(key, answer, at(ms)).news,
-        _ => {
-            answers
-                .keep::<Option<ide_factory::panel::Fleet>>(key, answer, at(ms))
-                .news
-        }
-    };
-    for (key, first, later) in [
-        ("panel", panel(START + 1_000), panel(START + 90_000)),
-        ("fleet", fleet(START + 1_000), fleet(START + 90_000)),
-    ] {
-        assert!(came(key, START + 1_000, first));
-        assert!(!came(key, START + 90_000, later), "{key}");
-    }
+    let (first, later) = (START + 1_000, START + 90_000);
+    assert!(answers.keep("panel", crossed(&panel(first)), at(first)).news);
+    assert!(!answers.keep("panel", crossed(&panel(later)), at(later)).news);
+    assert!(answers.keep("fleet", crossed(&fleet(first)), at(first)).news);
+    assert!(!answers.keep("fleet", crossed(&fleet(later)), at(later)).news);
     let (read, _) = answers.read::<Option<Panel>>("panel", at(START + 120_000));
     let panel = read.answer().flatten().unwrap();
     assert_eq!(panel.groups()[0].1[0].runtime_ms(), 120_000, "the runtime goes on");
@@ -134,7 +136,7 @@ fn a_change_while_a_question_is_under_way_asks_once_more() {
     assert_eq!(answers.read::<bool>("has", at(START)), (Read::Waiting, true));
     assert!(!answers.read::<bool>("has", at(START)).1, "one question at a time");
     answers.outdate();
-    let came = answers.keep::<bool>("has", Ok(Value::Bool(true)), at(START));
+    let came = answers.keep("has", Some(true), at(START));
     assert_eq!(
         came,
         Came {
@@ -143,7 +145,7 @@ fn a_change_while_a_question_is_under_way_asks_once_more() {
         }
     );
     assert_eq!(answers.read::<bool>("has", at(START)), (Read::Answer(true), true));
-    let came = answers.keep::<bool>("has", Ok(Value::Bool(true)), at(START));
+    let came = answers.keep("has", Some(true), at(START));
     assert_eq!(
         came,
         Came {
@@ -156,10 +158,10 @@ fn a_change_while_a_question_is_under_way_asks_once_more() {
 #[test]
 fn a_server_that_goes_on_giving_no_answer_is_news_once() {
     let answers = Answers::default();
-    assert!(answers.keep::<bool>("has", Err(Unreached::Gone), at(START)).news);
-    assert!(!answers.keep::<bool>("has", Err(Unreached::Unanswered), at(START)).news);
+    assert!(answers.keep::<bool>("has", None, at(START)).news);
+    assert!(!answers.keep::<bool>("has", None, at(START)).news);
     assert_eq!(answers.read::<bool>("has", at(START)).0, Read::Unreached);
-    assert!(answers.keep::<bool>("has", Ok(Value::Bool(false)), at(START)).news);
+    assert!(answers.keep("has", Some(false), at(START)).news);
     answers.forget();
     assert_eq!(answers.read::<bool>("has", at(START)).0, Read::Waiting);
 }
@@ -169,9 +171,9 @@ fn an_own_change_reads_at_once_and_an_answer_from_before_it_does_not_undo_it() {
     let (answers, key) = (Answers::default(), "drafts");
     let draft = |id: &str| ide_leitstand::model::draft::Draft::new(id, 1);
     let list = |ids: &[&str]| ids.iter().map(|id| draft(id)).collect::<Vec<_>>();
-    let says = |ids: &[&str]| Ok(serde_json::to_value(list(ids)).unwrap());
+    let says = |ids: &[&str]| crossed(&list(ids));
     let read = || answers.read::<Vec<ide_leitstand::model::draft::Draft>>(key, at(1)).0;
-    let keep = |ids: &[&str]| answers.keep::<Vec<ide_leitstand::model::draft::Draft>>(key, says(ids), at(1));
+    let keep = |ids: &[&str]| answers.keep(key, says(ids), at(1));
 
     assert_eq!(read(), Read::Waiting);
     answers.amend(key, |drafts: &mut Vec<_>| drafts.push(draft("b")));
@@ -190,13 +192,13 @@ fn an_own_change_reads_at_once_and_an_answer_from_before_it_does_not_undo_it() {
 #[test]
 fn a_change_counts_only_against_the_question_under_way() {
     let answers = Answers::default();
-    let came = |answer| answers.keep::<bool>("has", answer, at(START)).outdated;
+    let came = |answer| answers.keep("has", answer, at(START)).outdated;
     assert!(answers.read::<bool>("has", at(START)).1);
-    assert!(!came(Ok(Value::Bool(true))));
+    assert!(!came(Some(true)));
     answers.outdate();
     answers.amend("has", |has: &mut bool| *has = false);
     assert_eq!(answers.read::<bool>("has", at(START)), (Read::Answer(false), true));
-    assert!(!came(Ok(Value::Bool(false))), "it was asked after both changes");
+    assert!(!came(Some(false)), "it was asked after both changes");
 }
 
 #[test]
@@ -208,7 +210,7 @@ fn a_question_without_an_answer_is_asked_once_more_only_where_the_orders_changed
         if changed {
             answers.outdate();
         }
-        let came = answers.keep::<bool>("has", Err(Unreached::Unanswered), at(START));
+        let came = answers.keep::<bool>("has", None, at(START));
         assert_eq!((came.news, came.outdated), (true, changed));
     }
 }

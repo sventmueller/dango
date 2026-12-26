@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ide_factory::effect::ScanRange;
+use ide_factory::effect::{AppEffect, CheckEffect, OperationEffect, ScanRange, SessionEffect};
 use ide_factory::{Effect, OrderId};
 
 use super::desk::{Checks, Desk, note};
@@ -62,18 +62,19 @@ impl Folders {
     pub(super) fn close_desk(&self, root: &Path, effect: &Effect) {
         let Some(order) = effect.order() else { return };
         match effect {
-            Effect::ScanSecrets {
-                range: ScanRange::Pending,
-                ..
-            }
-            | Effect::CompareRefs { .. }
-            | Effect::StopTurn { .. }
-            | Effect::EndSession { .. } => {
+            Effect::Check(
+                CheckEffect::ScanSecrets {
+                    range: ScanRange::Pending,
+                    ..
+                }
+                | CheckEffect::CompareRefs { .. },
+            )
+            | Effect::Session(SessionEffect::StopTurn { .. } | SessionEffect::EndSession { .. }) => {
                 if let Some(desk) = self.desk(root, order) {
                     desk.close();
                 }
             }
-            Effect::RemoveWorktree { .. } | Effect::DeleteOrder { .. } => {
+            Effect::Operation(OperationEffect::RemoveWorktree { .. }) | Effect::App(AppEffect::DeleteOrder { .. }) => {
                 if let Some(desk) = self.desk(root, order) {
                     desk.end();
                 }

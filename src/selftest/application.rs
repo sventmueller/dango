@@ -47,7 +47,6 @@ define_class!(
     }
 );
 
-/// Whether the run is the accessibility audit.
 fn audit() -> bool {
     std::env::var("IDE_SELFTEST").is_ok_and(|scenario| scenario == "a11y" || scenario == "a11y-rtl")
 }
@@ -96,6 +95,7 @@ fn pass_clicks_through() {
     let observer = unsafe {
         NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(Some(name), None, None, &block)
     };
+    #[expect(clippy::disallowed_methods, reason = "the observer stays for the whole run")]
     std::mem::forget(observer);
 }
 

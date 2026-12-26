@@ -2,10 +2,14 @@
 
 use std::path::Path;
 
-use ignore::{IncrementalIgnore, WalkBuilder};
+use ide_core::diag::unless_missing;
+use ide_core::small_file::{self, Links};
+use ignore::{DirEntry, IncrementalIgnore, WalkBuilder};
 
 /// Git's own folder, never listed, indexed or searched.
 pub(crate) const GIT_DIR: &str = ".git";
+
+const READING: &str = "reading an ignore file";
 
 /// A walk from `start` inside the project at `root`.
 ///
@@ -22,6 +26,39 @@ pub(crate) fn walker(root: &Path, start: &Path, honour_ignores: bool) -> WalkBui
         .current_dir(root)
         .filter_entry(|entry| entry.file_name() != GIT_DIR);
     builder
+}
+
+/// Whether a walk's `error` only says that something went away while it ran.
+pub(crate) fn vanished(error: &ignore::Error) -> bool {
+    error
+        .io_error()
+        .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+}
+
+/// What a walk found, reporting what it could not read and what it could not understand of an ignore file.
+pub(crate) fn walked(entry: Result<DirEntry, ignore::Error>) -> Option<DirEntry> {
+    match entry {
+        Ok(entry) => {
+            if let Some(error) = entry.error() {
+                ide_core::diag::report(READING, error);
+            }
+            Some(entry)
+        }
+        Err(error) => {
+            if !vanished(&error) {
+                ide_core::diag::report("listing a project's files", error);
+            }
+            None
+        }
+    }
+}
+
+/// Reports an ignore file directly in `root` that cannot be read, which a walk passes over without a word.
+pub(crate) fn report_unread(root: &Path) {
+    for name in [".gitignore", ".ignore"] {
+        let path = root.join(name);
+        unless_missing(READING, &path, small_file::open(&path, Links::Follow));
+    }
 }
 
 /// The ignore rules of the project at `root` as they are on disk now, for checking single paths relative to `root`.

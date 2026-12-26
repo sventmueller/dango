@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, {} redaka pokrenuli su testovi";
 "{} misst keine Abdeckung." = "{} ne mjeri pokrivenost.";
 "{} schrieb keinen Abdeckungsbericht." = "{} nije zapisao izvješće o pokrivenosti.";
+"„{}“ ließ sich nicht lesen: {}" = "“{}” nije moguće pročitati: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "Izvješće o pokrivenosti od {} nije moguće pročitati: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "Izlaz ne sadrži popis testova.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} nije zapisao izvješće o pokrivenosti; za to mu treba {}.";
 "ACP-Register" = "ACP registar";
 "Adapter installieren …" = "Instaliraj adapter…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (disk ↔ urednik)";
 "{} Dateien haben ungesicherte Änderungen." = "Datoteke s nespremljenim promjenama: {}.";
 "{} Dokumente wiederhergestellt" = "Vraćeni dokumenti: {}";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "Kopiju za oporavak nije moguće pročitati";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "Kopije za oporavak koje se nisu mogle pročitati: {}";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "Nespremljene izmjene iz njih nedostaju u otvorenim dokumentima. Datoteke ostaju sačuvane.";
 "Änderungen an „{}“ sichern?" = "Spremiti promjene u “{}”?";
 "Überschreiben" = "Prebriši";
 "„{}“ lässt sich nicht öffnen." = "“{}” nije moguće otvoriti.";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "Traženje…";
 "Keine Treffer" = "Bez rezultata";
 "1 Treffer in 1 Datei" = "1 rezultat u 1 datoteci";
+"1 Eintrag war nicht lesbar" = "1 stavka nije se mogla pročitati";
+"{} Einträge waren nicht lesbar" = "Stavke koje se nisu mogle pročitati: {}";
 "{} Treffer in 1 Datei" = "Rezultati: {} u 1 datoteci";
 "{} Treffer in {} Dateien" = "Rezultati: {} · Datoteke: {}";
 "Mehr als {} Treffer — Suche eingrenzen" = "Rezultati: više od {} — suzite pretragu";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issues";
 "Job neu starten" = "Ponovno pokreni posao";
 "Job starten" = "Pokreni posao";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "Tijekove rada ove verzije nije moguće pročitati: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "Nijedan tijek rada ovog stanja ne može se pokrenuti ručno (workflow_dispatch).";
 "Keine offenen Issues." = "Nema otvorenih issuea.";
 "Keine offenen Merge Requests." = "Nema otvorenih merge requestova.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "Prikaži/sakrij inspektor";
 "Keine Debug-Sitzung" = "Nema sesije otklanjanja pogrešaka";
 "Keine Prozesse gefunden" = "Nema pronađenih procesa";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "Pokrenute procese nije moguće pročitati: {}";
 "Keine überwachten Ausdrücke" = "Nema praćenih izraza";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Kliknite broj retka za dodavanje prekidne točke.";
 "Logmeldung" = "Poruka zapisnika";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "Čeka se dopuštenje macOS-a…";
 "Beenden, während Agenten noch arbeiten?" = "Zatvoriti dok agenti još rade?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "Zatvaranje zaustavlja njihove krugove i pozadinske procese.";
+"Trotzdem beenden?" = "Svejedno zatvoriti aplikaciju?";
+"Trotzdem beenden" = "Svejedno zatvori aplikaciju";
+"Fenster trotzdem schließen?" = "Svejedno zatvoriti prozor?";
+"Trotzdem schließen" = "Svejedno zatvori";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "Provjera nespremljenih promjena nije uspjela. Sve što nije spremljeno bit će izgubljeno.";
 "Beenden" = "Zatvori";
 "Gespeicherte Regeln von Claude" = "Claudeova spremljena pravila";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "Ono što ste za projekt dozvolili Claudeu s “Uvijek dozvoli”. Destruktivne Git naredbe svejedno pitaju svaki put.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "Projekt još nema .dango/factory.toml; “Spremi” je izrađuje.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git zanemaruje .dango/factory.toml pa tim tako ne dobiva datoteku.";
 "„{}“ ist in der Datei keine Tabelle." = "“{}” u datoteci nije tablica.";
-"Bereit zur Abnahme" = "Spremno za prihvaćanje";
 "Automatisch" = "Automatski";
 "Das Budget ist kein Betrag in Dollar." = "Budžet nije iznos u dolarima.";
 "Agent hinzufügen" = "Dodaj agenta";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "Potvrdi";
 "Ersten Auftrag anlegen …" = "Izradi prvi radni nalog…";
 "Workflow-Datei: {}" = "Datoteka tijeka rada: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "Datoteku tijeka rada nije moguće pročitati: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "Radni nalog nema granu s commitom od kojeg bi mogao krenuti.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "Nedostaje zamrznuta konfiguracija agenta radnog naloga.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "Korak je prijavio rezultat koji mu ne pripada.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "“{}” nije moguće kopirati u skicu. Uklonite datoteku ili je nakon toga ponovno dodajte.";
+"Arbeitskopie auf keinem Branch" = "Radna kopija nije ni na jednoj grani";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "Zapisnik radnog naloga {} nečitljiv je od retka {}.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "Zapisnik radnog naloga {} nije moguće pročitati.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "samo za čitanje: nastavila ga je novija verzija";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git nije odgovorio na vrijeme.";
 "Im Terminal läuft inzwischen etwas anderes." = "U terminalu sada radi nešto drugo.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Nijedan Mac klijent nije poslao postavke vlastitog agenta.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "Nijedan Mac klijent nije poslao odabrani račun agenta.";
 "Koppeln" = "Upari";
 "Kopplungscode" = "Kôd za uparivanje";
 "Netzwerk" = "Mreža";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "Još nema unosa.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Agent još nije potvrdio promjenu";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "Red čekanja je pun; poruka nije poslana";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Poruka nije poslana i ponovno je u polju za unos.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "Veza s poslužiteljem je prekinuta; aplikacija je ponovno uspostavlja.";
 "Sitzung fehlt auf dem Server" = "Sesija nedostaje na poslužitelju";
 "Der Server führt diese Sitzung nicht mehr." = "Poslužitelj više ne pokreće ovu sesiju.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "Nakon rješavanja konflikata nema više ničega za commit. Postupak je završen.";
 "Die Datei ist neu und leer." = "Datoteka je nova i prazna.";
 "Die gelöschte Datei war leer." = "Izbrisana datoteka bila je prazna.";
+"Claude Code hat keinen Grund genannt." = "Claude Code nije naveo razlog.";
+"Nicht auf dem neuesten Stand: {}" = "Nije ažurno: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "Datoteka se promijenila od vaše izmjene. Spremanjem se zamjenjuje vašim tekstom.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "Uparene poslužitelje trenutačno nije moguće pročitati: {}";
+"„{}“ nicht vergessen" = "“{}” nije zaboravljen";
+"Verbrauch nicht gelesen" = "Potrošnja nije pročitana";
+"Bild nicht angehängt" = "Slika nije priložena";
+"{} Bilder nicht angehängt" = "Slike koje nisu priložene: {}";
+"Eine Nachricht nimmt höchstens {} Bilder." = "Najveći broj slika u poruci: {}.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "iPhone je nije mogao pročitati ili spremiti. Priložite je ponovno.";
+"Arbeitsbereiche nicht lesbar" = "Radni prostori nisu čitljivi";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "Neko računalo koristi noviju verziju koju ova aplikacija ne može pročitati. Ažurirajte aplikaciju na ovom iPhoneu.";
+"Wartende Prompts nicht lesbar" = "Prompti na čekanju nisu čitljivi";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Prompti koji su na ovom iPhoneu još čekali na slanje više se nisu mogli pročitati. Provjerite svoje niti i po potrebi ih ponovno pošaljite.";
+"Kopplungen nicht lesbar" = "Uparivanja nisu čitljiva";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Spremljena uparivanja bila su oštećena i nisu se mogla pročitati. Poslužitelj koji ovdje nedostaje mora se ponovno upariti.";

@@ -21,7 +21,6 @@ use crate::compare::options::App;
 use crate::displays::{info_bounds, info_number, window_infos};
 use crate::interrupt;
 
-/// The processes running `executable`.
 pub(crate) fn pids_of(executable: &Path) -> BTreeSet<libc::pid_t> {
     let mut pids = vec![0 as libc::pid_t; 8192];
     let size = i32::try_from(pids.len() * size_of::<libc::pid_t>()).unwrap_or(i32::MAX);
@@ -81,7 +80,6 @@ fn area(window: &Window) -> f64 {
     window.frame.size.width * window.frame.size.height
 }
 
-/// The accessibility element of the app of `pid`.
 pub(crate) fn ax_app(pid: libc::pid_t) -> CFRetained<AXUIElement> {
     AXUIElement::new_application(pid)
 }
@@ -306,7 +304,6 @@ impl Instance {
         signal(self.pid, libc::SIGKILL);
     }
 
-    /// Whether the process ended within `timeout`.
     fn wait_for_end(&self, timeout: Duration) -> bool {
         let deadline = Instant::now() + timeout;
         while Instant::now() < deadline && alive(self.pid) {

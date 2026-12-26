@@ -78,7 +78,6 @@ impl Now {
 /// What the head line rests on, taken from the order when its model is built.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Live {
-    /// The role whose turn runs.
     role: Option<Role>,
     turns: u32,
     /// When the order entered its station (wall clock).

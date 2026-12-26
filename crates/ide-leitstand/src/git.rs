@@ -7,8 +7,11 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use ide_factory::effect::ScanRange;
 use ide_factory::event::{Action, OpResult, TargetState};
 use ide_factory::gates::SecretScan;
+use ide_factory::ids::{BranchName, CheckpointThreadName, CommitHash, TreeHash, WorktreePath};
+use ide_factory::input::{RefChange, ReviewInput};
 use ide_factory::relevance::{Change, ChangeKind};
 use ide_factory::{OPERATION_TRAILER, OperationId, OrderId, TakeOverBlocker};
 use ide_git::thread_trees::{self, order};
@@ -50,7 +53,6 @@ pub(super) fn open_in(repos: &Repos, folder: &Path) -> ide_git::Result<Repositor
     repos.git.discover(folder, ide_git::Policy::Trusted)
 }
 
-/// What failed, as the factory records it.
 pub(super) fn failed(error: &impl ToFault) -> OpResult {
     OpResult::Failed {
         fault: error.to_fault(),
@@ -68,8 +70,23 @@ pub(super) fn tree_of(root: &Path, order: &OrderId) -> ide_git::Result<Option<Th
         .find(|tree| tree.order.as_deref() == Some(order.0.as_str())))
 }
 
-fn tree(repo: &Repository, branch: &str) -> ide_git::Result<Option<String>> {
-    Ok(repo.branch_head(branch)?.map(|head| head.tree))
+fn tree(repo: &Repository, branch: &BranchName) -> ide_git::Result<Option<TreeHash>> {
+    Ok(repo.branch_head(branch.as_str())?.map(|head| TreeHash::new(head.tree)))
+}
+
+/// `commit` in the factory's terms.
+pub(super) fn hash(commit: &CommitId) -> CommitHash {
+    CommitHash::new(commit.as_str())
+}
+
+/// The tip of `branch`, `None` where there is none.
+fn tip(repo: &Repository, branch: &BranchName) -> ide_git::Result<Option<CommitId>> {
+    repo.resolve(&format!("refs/heads/{branch}"))
+}
+
+/// `path` as the factory names an order's worktree.
+pub(super) fn worktree_path(path: &Path) -> WorktreePath {
+    WorktreePath::new(path.to_string_lossy())
 }
 
 /// The branch name below `refs/heads/`.
@@ -77,32 +94,31 @@ fn short(branch: &str) -> &str {
     branch.strip_prefix("refs/heads/").unwrap_or(branch)
 }
 
-/// Makes the order's worktree on `branch` from `base_branch` at the commit `base`, or finds the one a run before made
-/// (E188).
+/// Makes the order's worktree on `branch` at `base`, a commit of `target`, or finds the one a run before made.
 pub(super) fn make_worktree(
     main: &Repos,
     root: &Path,
     order: &OrderId,
-    branch: &str,
-    base: &str,
-    base_branch: &str,
+    branch: &BranchName,
+    base: &CommitHash,
+    target: &BranchName,
 ) -> Result<ThreadTree, Box<OpResult>> {
     let known = tree_of(root, order).map_err(|error| Box::new(failed(&error)))?;
-    if let Some(tree) = known.filter(|t| t.branch == branch && t.path.is_dir()) {
+    if let Some(tree) = known.filter(|t| t.branch == branch.as_str() && t.path.is_dir()) {
         start_at(main, &tree, base)?;
         return Ok(tree);
     }
-    let made = order::create(main, root, &order.0, "", &order.0, Some(base_branch)).map_err(|error| {
+    let made = order::create(main, root, &order.0, "", &order.0, Some(target.as_str())).map_err(|error| {
         Box::new(match error {
             thread_trees::TreeError::Git(error) => failed(&error),
             thread_trees::TreeError::Io(error) => failed(&error),
             thread_trees::TreeError::NoCommit | thread_trees::TreeError::NoBranch(_) => {
-                stopped(Stopped::NoBranch(base_branch.into()))
+                stopped(Stopped::NoBranch(target.to_string()))
             }
         })
     })?;
-    if made.branch != branch {
-        return Err(Box::new(stopped(Stopped::BranchTaken(branch.into()))));
+    if made.branch != branch.as_str() {
+        return Err(Box::new(stopped(Stopped::BranchTaken(branch.to_string()))));
     }
     exclude_from_backup(&made.path);
     start_at(main, &made, base)?;
@@ -111,18 +127,18 @@ pub(super) fn make_worktree(
 
 /// Puts the untouched worktree `tree` at `base`, where its order starts: a worktree is made at the tip of the target
 /// branch, which can have moved on while the order waited for its turn.
-fn start_at(main: &Repos, tree: &ThreadTree, base: &str) -> Result<(), Box<OpResult>> {
+fn start_at(main: &Repos, tree: &ThreadTree, base: &CommitHash) -> Result<(), Box<OpResult>> {
     let moved = || -> ide_git::Result<bool> {
         let copy = open_in(main, &tree.path)?;
         let head = copy.head()?;
-        if head.as_ref().map(CommitId::as_str) == Some(base) {
+        if head.as_ref().map(CommitId::as_str) == Some(base.as_str()) {
             return Ok(true);
         }
         // A commit on top of where it was made is work, which a reset would drop.
         if head.as_ref() != Some(&tree.base) {
             return Ok(false);
         }
-        copy.destructive().reset_hard(base)?;
+        copy.destructive().reset_hard(base.as_str())?;
         Ok(true)
     };
     match moved() {
@@ -132,7 +148,7 @@ fn start_at(main: &Repos, tree: &ThreadTree, base: &str) -> Result<(), Box<OpRes
     }
 }
 
-/// Keeps Time Machine away from a worktree, whose build folder can take gigabytes (E188, R68).
+/// Keeps Time Machine away from a worktree, whose build folder can take gigabytes.
 #[cfg(target_vendor = "apple")]
 fn exclude_from_backup(folder: &Path) {
     use objc2::runtime::AnyObject;
@@ -153,10 +169,16 @@ fn exclude_from_backup(folder: &Path) {
 fn exclude_from_backup(_folder: &Path) {}
 
 /// Commits what the worktree holds with `message` and the operation in its trailer, without hooks, if its head is
-/// still `parent` (E163, E192, C66).
-pub(super) fn commit(copy: &Repository, branch: &str, op: &OperationId, message: &str, parent: &str) -> OpResult {
+/// still `parent`.
+pub(super) fn commit(
+    copy: &Repository,
+    branch: &BranchName,
+    op: &OperationId,
+    message: &str,
+    parent: &CommitHash,
+) -> OpResult {
     match copy.head() {
-        Ok(Some(head)) if head.as_str() == parent => {}
+        Ok(Some(head)) if hash(&head) == *parent => {}
         Ok(_) => {
             return stopped(Stopped::OtherCommit);
         }
@@ -167,12 +189,12 @@ pub(super) fn commit(copy: &Repository, branch: &str, op: &OperationId, message:
     }
     let message = format!("{}\n\n{OPERATION_TRAILER}: {op}\n", message.trim_end());
     match copy.commit(&message, CommitOptions::default()) {
-        Ok(commit) => match tree(copy, short(branch)) {
+        Ok(commit) => match tree(copy, branch) {
             Ok(Some(tree)) => OpResult::Committed {
-                commit: commit.to_string(),
+                commit: hash(&commit),
                 tree,
             },
-            Ok(None) => stopped(Stopped::NoBranch(branch.into())),
+            Ok(None) => stopped(Stopped::NoBranch(branch.to_string())),
             Err(error) => failed(&error),
         },
         Err(ide_git::Error::NothingToCommit) => OpResult::NothingToCommit,
@@ -180,29 +202,30 @@ pub(super) fn commit(copy: &Repository, branch: &str, op: &OperationId, message:
     }
 }
 
-/// The paths the diff from `base` to `head` changes, as the factory classifies them (E172).
-pub(super) fn diff_names(repo: &Repository, base: &str, head: &str) -> ide_git::Result<Vec<Change>> {
-    let files = repo.changes_between(base, head)?;
-    Ok(files
+/// The paths the diff from `base` to `head` changes, as the factory classifies them.
+pub(super) fn diff_names(repo: &Repository, base: &CommitHash, head: &CommitHash) -> ide_git::Result<Vec<Change>> {
+    let files = repo.changes_between(base.as_str(), head.as_str())?;
+    files
         .into_iter()
         .map(|file| {
             let path = file.path.to_string_lossy().into_owned();
-            let from = || {
-                file.from
-                    .as_ref()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .unwrap_or_default()
+            // Where a file comes from decides whether it was a protected one, so a diff that leaves it out is no answer.
+            let from = || match &file.from {
+                Some(from) => Ok(from.to_string_lossy().into_owned()),
+                None => Err(ide_git::Error::Unexpected {
+                    what: format!("git names no file {path} was made of"),
+                }),
             };
             let kind = match file.change {
                 ide_git::Change::Added => ChangeKind::Added,
                 ide_git::Change::Deleted => ChangeKind::Deleted,
                 ide_git::Change::Modified | ide_git::Change::Unmerged => ChangeKind::Modified,
-                ide_git::Change::Renamed { .. } => ChangeKind::Renamed(from()),
-                ide_git::Change::Copied { .. } => ChangeKind::Copied(from()),
+                ide_git::Change::Renamed { .. } => ChangeKind::Renamed(from()?),
+                ide_git::Change::Copied { .. } => ChangeKind::Copied(from()?),
             };
-            Change::new(&path, kind)
+            Ok(Change::new(&path, kind))
         })
-        .collect())
+        .collect()
 }
 
 /// The added lines of the worktree's changes since `since`, binary files included, as one text for gitleaks, with
@@ -245,14 +268,18 @@ fn scanned_lines(content: &[u8]) -> Vec<String> {
     lines
 }
 
-/// The secrets scan of the worktree's changes since `since` with the rules frozen from the main checkout (C52).
+/// The secrets scan of the worktree's changes in `range` with the rules frozen from the main checkout.
 pub(super) fn scan(
     repos: &Repos,
     worktree: &Path,
-    since: &str,
+    range: &ScanRange,
     rules: &ide_git::FrozenRules,
 ) -> ide_git::Result<SecretScan> {
     let copy = open_in(repos, worktree)?;
+    let since = match range {
+        ScanRange::Pending => "HEAD",
+        ScanRange::Diff { base, .. } => base.as_str(),
+    };
     let (text, places) = added_text(&copy, since)?;
     if text.is_empty() {
         return Ok(SecretScan::Clean);
@@ -273,13 +300,21 @@ pub(super) fn scan(
     })
 }
 
-/// Merges the order's base into its branch in the worktree (F49); on conflict the merge is undone (C56).
-pub(super) fn merge_target(main: &Repos, tree: &ThreadTree) -> OpResult {
+/// `tree` with the branch the order's log says it is taken over into, whatever the app kept beside the worktree.
+fn into_target(tree: &ThreadTree, target: &BranchName) -> ThreadTree {
+    ThreadTree {
+        base_branch: Some(target.to_string()),
+        ..tree.clone()
+    }
+}
+
+/// Merges `target` into the order's branch in the worktree; on conflict the merge is undone.
+pub(super) fn merge_target(main: &Repos, tree: &ThreadTree, target: &BranchName) -> OpResult {
+    let tree = &into_target(tree, target);
     let copy = match open_in(main, &tree.path) {
         Ok(copy) => copy,
         Err(error) => return failed(&error),
     };
-    let base = tree.base_branch.clone().unwrap_or_default();
     match order::merge_base(&copy, tree) {
         Ok(merged) => {
             let moved = matches!(merged, order::BaseMerge::Merged(_));
@@ -291,18 +326,18 @@ pub(super) fn merge_target(main: &Repos, tree: &ThreadTree) -> OpResult {
                     paths: paths.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
                 };
             }
-            let (head, base_tip) = match (copy.head(), copy.resolve(&format!("refs/heads/{base}"))) {
+            let (head, base_tip) = match (copy.head(), tip(&copy, target)) {
                 (Ok(Some(head)), Ok(Some(base_tip))) => (head, base_tip),
                 (Err(error), _) | (_, Err(error)) => return failed(&error),
                 _ => {
-                    return stopped(Stopped::NoBranch(base));
+                    return stopped(Stopped::NoBranch(target.to_string()));
                 }
             };
-            match tree_of_commit(&copy, &tree.branch) {
+            match tree_of_commit(&copy, &BranchName::new(tree.branch.as_str())) {
                 Ok(tree) => OpResult::Merged {
-                    head: head.to_string(),
+                    head: hash(&head),
                     tree,
-                    base: base_tip.to_string(),
+                    base: hash(&base_tip),
                     moved,
                 },
                 Err(error) => failed(&error),
@@ -312,24 +347,22 @@ pub(super) fn merge_target(main: &Repos, tree: &ThreadTree) -> OpResult {
     }
 }
 
-pub(super) fn tree_of_commit(repo: &Repository, branch: &str) -> ide_git::Result<String> {
-    tree(repo, short(branch))?.ok_or_else(|| ide_git::Error::Unexpected {
+pub(super) fn tree_of_commit(repo: &Repository, branch: &BranchName) -> ide_git::Result<TreeHash> {
+    tree(repo, branch)?.ok_or_else(|| ide_git::Error::Unexpected {
         what: format!("{branch} has no commit"),
     })
 }
 
-/// Takes the order over into its base in the user's working copy (E164, F49).
-pub(super) fn take_over(main: &Repository, tree: &ThreadTree, head: &str) -> OpResult {
-    let Some(accepted) = CommitId::parse(head) else {
+/// Takes the order over into `target` in the user's working copy.
+pub(super) fn take_over(main: &Repository, tree: &ThreadTree, head: &CommitHash, target: &BranchName) -> OpResult {
+    let Some(accepted) = CommitId::parse(head.as_str()) else {
         return stopped(Stopped::NotACommit);
     };
-    match order::take_over(main, tree, &accepted) {
-        Ok(commit) => OpResult::TakenOver {
-            commit: commit.to_string(),
-        },
+    match order::take_over(main, &into_target(tree, target), &accepted) {
+        Ok(commit) => OpResult::TakenOver { commit: hash(&commit) },
         Err(order::TakeOverError::Refused(refusal)) => match refusal {
             order::Refusal::OtherBranch { current, .. } => OpResult::Blocked {
-                blocker: TakeOverBlocker::OtherBranch(current.unwrap_or_default()),
+                blocker: TakeOverBlocker::OtherBranch(current.map(BranchName::new)),
             },
             order::Refusal::NotClean { .. } | order::Refusal::InOperation(_) => OpResult::Blocked {
                 blocker: TakeOverBlocker::Dirty,
@@ -341,24 +374,35 @@ pub(super) fn take_over(main: &Repository, tree: &ThreadTree, head: &str) -> OpR
     }
 }
 
-/// The checkpoint threads by their names; one git refuses names nothing.
-fn threads(names: &[String]) -> Vec<CheckpointThread> {
-    names
-        .iter()
-        .filter_map(|name| CheckpointThread::new(name.clone()).ok())
-        .collect()
+fn threads(names: &[CheckpointThreadName]) -> ide_git::Result<Vec<CheckpointThread>> {
+    names.iter().map(|name| CheckpointThread::new(name.as_str())).collect()
 }
 
-/// Removes the order's checkpoints, through the worktree while it is there, else through the main repository (C70).
-pub(super) fn remove_checkpoints(main: &Repos, worktree: Option<&Path>, names: &[String]) -> OpResult {
-    let copy = worktree.filter(|p| p.is_dir()).and_then(|p| open_in(main, p).ok());
-    let checkpoints = Checkpoints::for_repository(copy.as_ref().unwrap_or(&main.main));
-    for thread in threads(names) {
-        if let Err(error) = checkpoints.delete_thread(&thread) {
-            return failed(&error);
+/// The worktree at `path` for its checkpoints, while it is there; without it they go through the main repository, which
+/// holds their refs too.
+fn checkpointed(main: &Repos, path: Option<&Path>) -> Option<Repository> {
+    match open_in(main, path.filter(|path| path.is_dir())?) {
+        Ok(copy) => Some(copy),
+        Err(error) => {
+            ide_core::diag::report("opening an order's worktree for its checkpoints", error);
+            None
         }
     }
-    OpResult::Removed
+}
+
+/// Removes the order's checkpoints, through the worktree while it is there, else through the main repository.
+pub(super) fn remove_checkpoints(main: &Repos, worktree: Option<&Path>, names: &[CheckpointThreadName]) -> OpResult {
+    let copy = checkpointed(main, worktree);
+    let checkpoints = Checkpoints::for_repository(copy.as_ref().unwrap_or(&main.main));
+    let removed = threads(names).and_then(|threads| {
+        threads
+            .iter()
+            .try_for_each(|thread| checkpoints.delete_thread(thread).map(drop))
+    });
+    match removed {
+        Ok(()) => OpResult::Removed,
+        Err(error) => failed(&error),
+    }
 }
 
 /// Removes the order's worktree and, unless `keep_branch`, its branch.
@@ -366,8 +410,8 @@ pub(super) fn remove_worktree(
     main: &Repository,
     root: &Path,
     order: &OrderId,
-    path: &str,
-    branch: &str,
+    path: &WorktreePath,
+    branch: &BranchName,
     keep_branch: bool,
 ) -> OpResult {
     match remove_tree(main, root, order, path, branch, keep_branch) {
@@ -380,27 +424,27 @@ fn remove_tree(
     main: &Repository,
     root: &Path,
     order: &OrderId,
-    path: &str,
-    branch: &str,
+    path: &WorktreePath,
+    branch: &BranchName,
     keep_branch: bool,
 ) -> ide_git::Result<()> {
     let tree = match tree_of(root, order)? {
         Some(tree) => tree,
         None => {
             // Without a path, a stopped preparation may have left a worktree that nothing but its branch names.
-            let path = if path.is_empty() {
-                let full = format!("refs/heads/{}", short(branch));
+            let path = if path.as_str().is_empty() {
+                let full = format!("refs/heads/{branch}");
                 let left = main.worktrees()?.into_iter().find(|w| w.branch.as_ref() == Some(&full));
                 let Some(left) = left.filter(|w| !w.main) else {
                     return Ok(());
                 };
                 left.path
             } else {
-                PathBuf::from(path)
+                path.as_path().to_path_buf()
             };
             ThreadTree {
                 path,
-                branch: short(branch).to_string(),
+                branch: branch.to_string(),
                 title: order.0.clone(),
                 base: unreachable_commit(),
                 base_branch: None,
@@ -418,7 +462,7 @@ fn unreachable_commit() -> CommitId {
     CommitId::parse(&"0".repeat(40)).expect("forty zeros name a commit")
 }
 
-/// Whether the target state of an operation holds, with what it achieved if so (E167, C66).
+/// Whether the target state of an operation holds, with what it achieved if so.
 pub(super) fn verify(
     main: &Repos,
     root: &Path,
@@ -435,52 +479,47 @@ pub(super) fn verify(
             operation,
         } => {
             let trailer = format!("{OPERATION_TRAILER}: {operation}");
-            main.branch_head(short(branch))?
-                .filter(|head| head.parents.iter().any(|p| p.as_str() == parent))
+            main.branch_head(branch.as_str())?
+                .filter(|head| head.parents.iter().any(|p| hash(p) == *parent))
                 .filter(|head| head.message.lines().any(|line| line.trim() == trailer))
                 .map(|head| OpResult::Committed {
-                    commit: head.commit.to_string(),
-                    tree: head.tree,
+                    commit: hash(&head.commit),
+                    tree: TreeHash::new(head.tree),
                 })
         }
         TargetState::BranchContains { branch, other } => {
-            let Some(tip) = main.resolve(&format!("refs/heads/{}", short(branch)))? else {
+            let Some(tip) = tip(main, branch)? else {
                 return Ok(None);
             };
-            let Some(other_commit) = main.resolve(other)? else {
+            let Some(other_commit) = main.resolve(other.as_str())? else {
                 return Ok(None);
             };
             if main.merge_base(tip.as_str(), other_commit.as_str())?.as_ref() != Some(&other_commit) {
                 return Ok(None);
             }
             Some(match action {
-                Action::TakeOver { .. } => OpResult::TakenOver {
-                    commit: tip.to_string(),
-                },
+                Action::TakeOver { .. } => OpResult::TakenOver { commit: hash(&tip) },
                 _ => OpResult::Merged {
-                    head: tip.to_string(),
+                    head: hash(&tip),
                     tree: tree_of_commit(main, branch)?,
-                    base: other_commit.to_string(),
+                    base: hash(&other_commit),
                     moved: true,
                 },
             })
         }
         TargetState::CheckpointsGone { threads: names } => {
             let tree = tree_of(root, order)?;
-            let copy = tree
-                .as_ref()
-                .filter(|t| t.path.is_dir())
-                .and_then(|t| open_in(main, &t.path).ok());
+            let copy = checkpointed(main, tree.as_ref().map(|tree| tree.path.as_path()));
             let checkpoints = Checkpoints::for_repository(copy.as_ref().unwrap_or(&main.main));
             let mut left = 0;
-            for thread in threads(names) {
+            for thread in threads(names)? {
                 left += checkpoints.list(Some(&thread))?.len();
             }
             (left == 0).then_some(OpResult::Removed)
         }
         // The worktree of a stopped preparation has no known path, so its removal is made again.
-        TargetState::WorktreeGone { path } if path.is_empty() => None,
-        TargetState::WorktreeGone { path } => (!Path::new(path).try_exists()?).then_some(OpResult::Removed),
+        TargetState::WorktreeGone { path } if path.as_str().is_empty() => None,
+        TargetState::WorktreeGone { path } => (!path.as_path().try_exists()?).then_some(OpResult::Removed),
         TargetState::RemoteBranchAt { .. } | TargetState::ChangeFor { .. } | TargetState::IssueComment { .. } => {
             return Err(ide_git::Error::Unexpected {
                 what: "the service, not the repository, tells whether a step of publishing happened".into(),
@@ -495,8 +534,8 @@ fn prepared_mark(main: &Repos, worktree: &Path) -> ide_git::Result<PathBuf> {
     Ok(open_in(main, worktree)?.git_dir().join("order-prepared.json"))
 }
 
-/// Marks the worktree at `worktree` as prepared with `prepared`, once its files are copied and its setup ran (E188),
-/// for the check after a restart.
+/// Marks the worktree at `worktree` as prepared with `prepared`, once its files are copied and its setup ran, for the
+/// check after a restart.
 pub(super) fn mark_prepared(main: &Repos, worktree: &Path, prepared: &OpResult) -> ide_git::Result<()> {
     let mark = prepared_mark(main, worktree)?;
     let json = serde_json::to_vec(prepared).map_err(std::io::Error::other)?;
@@ -505,61 +544,85 @@ pub(super) fn mark_prepared(main: &Repos, worktree: &Path, prepared: &OpResult) 
 }
 
 /// The order's worktree on `branch` as its preparation left it, if it finished; a worktree without the mark was cut
-/// off before its files were copied or its setup ran, and is removed so it is prepared again (C69).
-fn worktree_ready(main: &Repos, root: &Path, order: &OrderId, branch: &str) -> ide_git::Result<Option<OpResult>> {
+/// off before its files were copied or its setup ran, and is removed so it is prepared again.
+fn worktree_ready(
+    main: &Repos,
+    root: &Path,
+    order: &OrderId,
+    branch: &BranchName,
+) -> ide_git::Result<Option<OpResult>> {
     let on = main
         .worktrees()?
         .into_iter()
-        .find(|w| w.branch.as_deref().map(short) == Some(short(branch)));
+        .find(|w| w.branch.as_deref().map(short) == Some(branch.as_str()));
     let Some(worktree) = on else { return Ok(None) };
-    // Only a mark that is not there or was cut off tells of an unfinished preparation, whose worktree goes.
-    let marked = match std::fs::read(prepared_mark(main, &worktree.path)?) {
-        Ok(bytes) => serde_json::from_slice::<OpResult>(&bytes).ok(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error.into()),
-    };
-    match marked {
+    let path = worktree_path(&worktree.path);
+    match mark(&prepared_mark(main, &worktree.path)?)? {
         Some(OpResult::Prepared { setup, copied, .. }) => Ok(Some(OpResult::Prepared {
-            path: worktree.path.to_string_lossy().into_owned(),
+            path,
             tree: tree_of_commit(main, branch)?,
             setup,
             copied,
         })),
-        _ => {
-            let path = worktree.path.to_string_lossy();
+        Some(_) => Err(ide_git::Error::Unexpected {
+            what: "the mark of a prepared worktree tells of something else".into(),
+        }),
+        None => {
             remove_tree(main, root, order, &path, branch, false)?;
             Ok(None)
         }
     }
 }
 
+/// The mark at `path`; `None` only for one that is not there or was cut off, which tells of a preparation that did not
+/// finish and lets its worktree go.
+fn mark(path: &Path) -> ide_git::Result<Option<OpResult>> {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    match serde_json::from_slice(&bytes) {
+        Ok(mark) => Ok(Some(mark)),
+        Err(error) if error.is_eof() => Ok(None),
+        Err(error) => Err(ide_git::Error::Unexpected {
+            what: format!("the mark of a prepared worktree does not read: {error}"),
+        }),
+    }
+}
+
 /// Whether the order's worktree at `head` has the rejected hunks reversed in every file they touch; a reversal cut
-/// off part way is undone, since doing it again counts the hunks anew (C55).
+/// off part way is undone, since doing it again counts the hunks anew.
 fn hunks_reversed(
     main: &Repos,
     root: &Path,
     order: &OrderId,
-    head: &str,
+    head: &CommitHash,
     hunks: &[ide_factory::HunkId],
 ) -> ide_git::Result<Option<OpResult>> {
     let Some(tree) = tree_of(root, order)?.filter(|t| t.path.is_dir()) else {
         return Ok(None);
     };
     let copy = open_in(main, &tree.path)?;
-    if copy.head()?.map(|c| c.to_string()).as_deref() != Some(head) {
+    if copy.head()?.as_ref().map(hash).as_ref() != Some(head) {
         return Err(ide_git::Error::Unexpected {
             what: format!("the worktree of {order} is no longer at {head}"),
         });
     }
     let mut paths: Vec<PathBuf> = hunks
         .iter()
-        .filter_map(|hunk| hunk.0.rsplit_once('#').map(|(path, _)| PathBuf::from(path)))
-        .collect();
+        .map(|hunk| match hunk.0.rsplit_once('#') {
+            Some((path, _)) => Ok(PathBuf::from(path)),
+            None => Err(ide_git::Error::Unexpected {
+                what: format!("the rejected hunk {} names no file", hunk.0),
+            }),
+        })
+        .collect::<ide_git::Result<_>>()?;
     paths.sort();
     paths.dedup();
     let mut changed = 0;
     for path in &paths {
-        if !copy.diff_since(head, std::slice::from_ref(path))?.is_empty() {
+        if !copy.diff_since(head.as_str(), std::slice::from_ref(path))?.is_empty() {
             changed += 1;
         }
     }
@@ -570,12 +633,12 @@ fn hunks_reversed(
     Ok(None)
 }
 
-/// The diff of the order and the messages of its commits since `base`, for the reviewer (E179).
-pub(super) fn review_input(copy: &Repository, base: &str, head: &str) -> ide_git::Result<(String, String)> {
-    let diff = String::from_utf8_lossy(&copy.full_diff(base, head)?).into_owned();
+/// The diff of the order and the messages of its commits since `base`, for the reviewer.
+pub(super) fn review_input(copy: &Repository, base: &CommitHash, head: &CommitHash) -> ide_git::Result<ReviewInput> {
+    let diff = String::from_utf8_lossy(&copy.full_diff(base.as_str(), head.as_str())?).into_owned();
     let mut messages = Vec::new();
     for commit in copy.history(200, None)? {
-        if commit.hash.as_str() == base {
+        if commit.hash.as_str() == base.as_str() {
             break;
         }
         let body = commit
@@ -586,16 +649,26 @@ pub(super) fn review_input(copy: &Repository, base: &str, head: &str) -> ide_git
             .join("\n");
         messages.push(format!("{}\n{}", commit.subject, body).trim_end().to_string());
     }
-    Ok((diff, messages.join("\n\n")))
+    Ok(ReviewInput {
+        diff,
+        commits: messages.join("\n\n"),
+    })
 }
 
-/// Whether the order's diff against the new base is byte for byte the one against the old (C56).
-pub(super) fn same_diff(repo: &Repository, old: (&str, &str), new: (&str, &str)) -> ide_git::Result<bool> {
-    Ok(repo.full_diff(old.0, old.1)? == repo.full_diff(new.0, new.1)?)
+/// The commits an order's diff lies between.
+pub(super) struct Span {
+    pub(super) base: CommitHash,
+    pub(super) head: CommitHash,
 }
 
-/// The name of `hunk` of the file `path` for partial acceptance (C55): the file and a hash of the hunk's place and
-/// lines, so a name never fits another change.
+/// Whether the order's diff against the new base is byte for byte the one against the old.
+pub(super) fn same_diff(repo: &Repository, old: &Span, new: &Span) -> ide_git::Result<bool> {
+    let diff = |span: &Span| repo.full_diff(span.base.as_str(), span.head.as_str());
+    Ok(diff(old)? == diff(new)?)
+}
+
+/// The name of `hunk` of the file `path` for partial acceptance: the file and a hash of the hunk's place and lines, so
+/// a name never fits another change.
 pub(super) fn hunk_id(path: &str, hunk: &ide_git::Hunk) -> ide_factory::HunkId {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
@@ -614,11 +687,10 @@ pub(super) fn hunk_id(path: &str, hunk: &ide_git::Hunk) -> ide_factory::HunkId {
     ide_factory::HunkId(format!("{path}#{hash}"))
 }
 
-/// Reverses the hunks the user rejected at G2 in the worktree (C55), each named by [`hunk_id`] in the diff of the
-/// order since `base`. When one of them is no longer in that diff, nothing is reversed, since the user chose from
-/// another diff.
-pub(super) fn reject_hunks(copy: &Repository, base: &str, hunks: &[ide_factory::HunkId]) -> ide_git::Result<()> {
-    let diffs = copy.diff_since(base, &[] as &[PathBuf])?;
+/// Reverses the hunks the user rejected at G2 in the worktree, each named by [`hunk_id`] in the diff of the order since
+/// `base`. When one of them is no longer in that diff, nothing is reversed, since the user chose from another diff.
+pub(super) fn reject_hunks(copy: &Repository, base: &CommitHash, hunks: &[ide_factory::HunkId]) -> ide_git::Result<()> {
+    let diffs = copy.diff_since(base.as_str(), &[] as &[PathBuf])?;
     let mut named: BTreeMap<ide_factory::HunkId, (usize, usize)> = BTreeMap::new();
     for (file, diff) in diffs.iter().enumerate() {
         let path = diff.path().to_string_lossy();
@@ -660,26 +732,25 @@ pub(super) fn reject_hunks(copy: &Repository, base: &str, hunks: &[ide_factory::
     Ok(())
 }
 
-/// The main repository's refs now (E173).
 pub(super) fn refs(main: &Repository) -> ide_git::Result<ide_git::RefSnapshot> {
     main.ref_snapshot()
 }
 
 /// What changed between two snapshots, with what Dango made itself marked: checkpoints of every session, and the
-/// branches of other orders (E173).
+/// branches of other orders.
 pub(super) fn ref_changes(
     before: &ide_git::RefSnapshot,
     after: &ide_git::RefSnapshot,
-    own_branch: &str,
-) -> Vec<ide_factory::input::RefChange> {
-    let own = format!("refs/heads/{}", short(own_branch));
+    own_branch: &BranchName,
+) -> Vec<RefChange> {
+    let own = format!("refs/heads/{own_branch}");
     before
         .changes_to(after)
         .all()
-        .map(|change| ide_factory::input::RefChange {
+        .map(|change| RefChange {
             name: change.name.clone(),
-            before: change.before.clone(),
-            after: change.after.clone(),
+            before: change.before.clone().map(CommitHash::new),
+            after: change.after.clone().map(CommitHash::new),
             by_dango: change.kind == ide_git::RefKind::Checkpoint
                 || (change.name.starts_with("refs/heads/order/") && change.name != own),
         })

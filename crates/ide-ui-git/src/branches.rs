@@ -8,7 +8,6 @@ use objc2::{MainThreadOnly, Message};
 use objc2_app_kit::{NSControlStateValueOn, NSMenuItem};
 use splat_i18n::{t, tf};
 
-use super::host::with_panel;
 use super::model::Task;
 use super::panel::GitPanel;
 use super::text::Problem;
@@ -53,17 +52,18 @@ impl GitPanel {
         let Some(window) = self.controller().and_then(|c| c.window()) else {
             return;
         };
-        let id = self.id();
+        let handle = self.handle();
         let info = t("Er beginnt beim aktuellen Commit, und Git wechselt gleich zu ihm.");
         sheets::branch_name(&window, t("Neuer Branch"), info, move |name| {
-            with_panel(id, |panel| {
+            handle.with(|panel| {
                 let Some(repo) = panel.repo() else { return };
                 if !panel.begin(Task::Switch, None) {
                     return;
                 }
+                let handle = panel.handle();
                 work::long(
                     move || repo.switch_to_new_branch(&name, None),
-                    move |result| with_panel(id, |panel| panel.remote().done(panel, result)),
+                    move |result| handle.with(|panel| panel.remote().done(panel, result)),
                 );
             });
         });
@@ -76,11 +76,11 @@ fn switch_to(panel: &GitPanel, name: String) {
         update_header(panel);
         return;
     }
-    let id = panel.id();
+    let handle = panel.handle();
     work::long(
         move || repo.switch_branch(&name),
         move |result| {
-            with_panel(id, |panel| {
+            handle.with(|panel| {
                 let refused = !matches!(result, Some(Ok(())));
                 panel.remote().done(panel, result);
                 // A refused switch leaves nothing for the refresh to redraw, so the popup would keep the branch picked.
@@ -97,20 +97,21 @@ pub(crate) fn new_worktree(panel: &GitPanel) {
     let (Some(window), Some(repo)) = (panel.controller().and_then(|c| c.window()), panel.repo()) else {
         return;
     };
-    let id = panel.id();
+    let handle = panel.handle();
     let info = t("Er bekommt einen neuen Branch ab dem aktuellen Commit und öffnet sich als eigener Arbeitsbereich.");
     sheets::branch_name(&window, t("Neuer Worktree"), info, move |name| {
-        with_panel(id, |panel| {
+        handle.with(|panel| {
             if !panel.begin(Task::Worktree, None) {
                 return;
             }
+            let handle = panel.handle();
             work::long(
                 move || {
                     let path = worktree_path(repo.root(), &name);
                     repo.add_worktree(&path, &name, None)
                         .map(|tree| tree.root().to_path_buf())
                 },
-                move |result| with_panel(id, |panel| worktree_added(panel, result)),
+                move |result| handle.with(|panel| worktree_added(panel, result)),
             );
         });
     });

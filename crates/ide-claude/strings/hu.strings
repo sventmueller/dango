@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "Váratlan válasz: {}";
 "{} wurde nicht gefunden." = "A(z) {} nem található.";
 "Der Agent arbeitet noch." = "Az ügynök még dolgozik.";
+"Claude Code hat keinen Grund genannt." = "A Claude Code nem adott meg okot.";

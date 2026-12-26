@@ -17,7 +17,7 @@ const SPARKLE_SHA256: &str = "d1ab0b72bb04127d1bc3c530a65521a69399149c772d18937e
 const DRY_RUN_UPDATE_KEY: &str = "DRY-RUN-NO-UPDATE-KEY";
 
 /// Where Sparkle's tools keep the private key in the login keychain: their service, and an account of the app's own,
-/// named after the neutral identifier so a new display name keeps the key (E18).
+/// named after the neutral identifier so a new display name keeps the key.
 const UPDATE_KEY_SERVICE: &str = "https://sparkle-project.org";
 pub(crate) const UPDATE_KEY_ACCOUNT: &str = BUNDLE_ID;
 
@@ -36,7 +36,6 @@ const DRY_RUN_RELEASES: &str = "https://example.invalid/releases";
 /// The feed's file name among a release's files.
 pub(crate) const FEED: &str = "appcast.xml";
 
-/// The releases page a run builds for.
 pub(crate) fn releases(dry_run: bool) -> Result<&'static str, String> {
     match (RELEASES.is_empty(), dry_run) {
         (false, _) => Ok(RELEASES),
@@ -56,7 +55,6 @@ fn file_stem() -> String {
     NAME.replace(' ', "-")
 }
 
-/// The disk image's file name for `processor`.
 pub(crate) fn image_name(version: &str, processor: Processor) -> String {
     image_file(version, processor.arch())
 }
@@ -76,12 +74,10 @@ pub(crate) fn latest_image_name(processor: Processor) -> String {
     format!("{}-{}.dmg", file_stem(), processor.arch())
 }
 
-/// Where the disk image of `version` for `processor` is downloaded from.
 pub(crate) fn image_url(releases: &str, version: &str, processor: Processor) -> String {
     format!("{releases}/download/v{version}/{}", image_name(version, processor))
 }
 
-/// The file name of the delta update from `from` to `to` for `processor`.
 pub(crate) fn delta_name(from: &str, to: &str, processor: Processor) -> String {
     format!("{}-{from}-{to}-{}.delta", file_stem(), processor.arch())
 }
@@ -117,7 +113,6 @@ pub(crate) fn sparkle(sh: &mut dyn Shell) -> Result<PathBuf, String> {
     sparkle_in(sh, &target_dir())
 }
 
-/// `sparkle` with `target` in place of the target folder.
 fn sparkle_in(sh: &mut dyn Shell, target: &Path) -> Result<PathBuf, String> {
     let dir = target.join(format!("sparkle-{SPARKLE_VERSION}"));
     if dir.join("Sparkle.framework").exists() {

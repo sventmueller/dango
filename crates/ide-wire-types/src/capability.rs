@@ -10,7 +10,6 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-/// Terminals the server holds.
 pub const TERMINALS: &str = "terminal";
 /// A terminal's stream may come in the frames of `crate::frames`, which `terminal/attach` asks for.
 pub const FRAMES: &str = "frames";
@@ -26,9 +25,7 @@ pub const OWN: &str = "own";
 pub const TABS: &str = "tab";
 /// The list of workspaces the server owns.
 pub const WORKSPACES: &str = "workspace";
-/// The devices paired with the server.
 pub const DEVICES: &str = "device";
-/// The server's network listener.
 pub const NETWORK: &str = "network";
 /// Large messages may come in pieces, which `ide-rpc` cuts and joins.
 pub const PIECES: &str = "pieces";
@@ -72,21 +69,18 @@ impl Capabilities {
         Capabilities::default().with(&CORE)
     }
 
-    /// These and `names`.
     #[must_use]
     pub fn with(mut self, names: &[&str]) -> Capabilities {
         self.0.extend(names.iter().map(|name| (*name).to_owned()));
         self
     }
 
-    /// These without `name`.
     #[must_use]
     pub fn without(mut self, name: &str) -> Capabilities {
         self.0.remove(name);
         self
     }
 
-    /// Whether `name` is among them.
     pub fn can(&self, name: &str) -> bool {
         self.0.contains(name)
     }

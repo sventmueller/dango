@@ -10,7 +10,6 @@ use crate::window::AppContext;
 use ide_ui_common::alert::{Alert, Role, text};
 use ide_ui_common::style;
 
-/// The size of the preview of the report.
 const PREVIEW: NSSize = NSSize::new(520.0, 220.0);
 
 /// Shows `report` with the choice to copy it or open an issue with it, as a sheet on the front window if there is one.

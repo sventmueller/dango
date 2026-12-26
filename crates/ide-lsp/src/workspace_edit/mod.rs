@@ -55,9 +55,8 @@ pub enum StepError {
     Save { path: PathBuf, error: SaveError },
     /// The editor that shows the file changed since the checks saw it, or closed with changes the edit was meant for.
     Changed(PathBuf),
-    /// The user no longer trusts the folder the edit is for (E22).
+    /// The user no longer trusts the folder the edit is for.
     Untrusted(PathBuf),
-    /// The Trash did not take the file.
     Trash {
         path: PathBuf,
         /// The system's words for why, already in the user's language.
@@ -98,9 +97,8 @@ pub trait Editors {
     }
     /// The file at `from` is at `to` now; its editors follow.
     fn moved(&mut self, from: &Path, to: &Path);
-    /// Moves `path` to the Trash.
     fn trash(&mut self, path: &Path) -> Result<(), StepError>;
-    /// How files below `path` change when it is in the copy of a remote workspace: on its server (E211).
+    /// How files below `path` change when it is in the copy of a remote workspace: on its server.
     fn store(&self, path: &Path) -> Option<Arc<dyn Store>> {
         let _ = path;
         None
@@ -110,7 +108,7 @@ pub trait Editors {
     fn written(&mut self, path: &Path, bytes: Option<(Vec<u8>, Vec<u8>)>) {
         let _ = (path, bytes);
     }
-    /// Whether the edit may still change files of `folder`, asked before the checks and before each change (E328).
+    /// Whether the edit may still change files of `folder`, asked before the checks and before each change.
     fn permitted(&self, folder: &Path) -> Result<(), StepError> {
         let _ = folder;
         Ok(())
@@ -593,7 +591,6 @@ fn partial(folder: &Path, error: &str, changed: &[Changed]) -> String {
     message
 }
 
-/// A file's bytes before and after a change.
 type BeforeAfter = (Vec<u8>, Vec<u8>);
 
 /// Edits a file no editor shows through the document model, which keeps its encoding and line breaks, and saves it;

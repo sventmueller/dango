@@ -46,7 +46,7 @@ pub(crate) fn trusted(tab: &AgentTab) -> bool {
 }
 
 /// `problem` as `tab` shows it: where the server of a remote workspace refused for want of trust, the question whether
-/// programs may run there, whose answer trusts the folder on that server (E209).
+/// programs may run there, whose answer trusts the folder on that server.
 pub(crate) fn asked(tab: &AgentTab, problem: Problem) -> Problem {
     match problem {
         Problem::Untrusted(_) if crate::host::host().runs_there(tab.cwd()).is_some() => Problem::NotRunThere,

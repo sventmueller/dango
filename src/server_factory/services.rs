@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 use ide_agent::{Config, Diagnostics, Endpoint, ModelChoice};
 use ide_core::LockIgnoringPoison;
 use ide_core::explain::Explained;
+use ide_core::settings::Settings;
+use ide_factory::ids::BranchName;
 use ide_leitstand::model::detail::ForgeAccess;
 use ide_leitstand::wire::{Account, Ask, Forge};
 use ide_process::Supervisor;
@@ -24,7 +26,6 @@ const CAPTURE: Duration = Duration::from_secs(10);
 /// How often a wait for the environment looks again.
 const POLL: Duration = Duration::from_millis(50);
 
-/// The services of the factory in the server.
 pub(super) struct ServerServices {
     hub: Weak<Hub>,
     login: Arc<OnceLock<&'static [(String, String)]>>,
@@ -62,14 +63,28 @@ impl ServerServices {
     /// The answer of a Mac client to `ask`; on the main thread, which must not wait for a client, the last answer
     /// while a fresh one is asked for behind it.
     fn ask<T: DeserializeOwned>(&self, ask: &Ask) -> Option<T> {
-        let key = serde_json::to_string(ask).ok()?;
+        let key = serde_json::to_string(ask)
+            .inspect_err(|error| ide_core::diag::report("writing a question of the factory", error))
+            .ok()?;
         let answer = if objc2::MainThreadMarker::new().is_some() {
             self.ask_behind(ask, &key);
             self.last(&key)
         } else {
             self.ask_now(ask, &key).or_else(|| self.last(&key))
         }?;
-        answer.read().ok()
+        answer
+            .read()
+            .inspect_err(|error| ide_core::diag::report("reading a Mac client's answer to the factory", error))
+            .ok()
+    }
+
+    /// The account of `harness` where no Mac client answered: none where `settings`, those of this Mac, choose none,
+    /// and an error for a chosen one, whose key only a client reads.
+    fn account_unasked(settings: &Settings, harness: Harness) -> Result<Option<Chosen>, Explained> {
+        if settings.get(&ide_accounts::ENABLED) && !ide_accounts::active(settings, harness).is_own() {
+            return Err(no_account());
+        }
+        Ok(None)
     }
 
     fn last(&self, key: &str) -> Option<Content> {
@@ -105,6 +120,10 @@ fn keep(kept: &Mutex<Vec<(String, Content)>>, key: &str, answer: &Content) {
     kept.push((key.to_string(), answer.clone()));
 }
 
+fn no_account() -> Explained {
+    Explained(splat_i18n::t("Kein Mac-Client hat das gewählte Konto des Agenten geschickt.").into())
+}
+
 impl ide_leitstand::LoginHost for ServerServices {
     fn login(&self) -> Option<&'static [(String, String)]> {
         self.login.get().copied()
@@ -130,16 +149,18 @@ impl ide_leitstand::LoginHost for ServerServices {
         )
     }
 
-    fn agent_account(&self, harness: Harness) -> Option<Chosen> {
-        self.ask::<Option<Account>>(&Ask::Account(harness.id().to_string()))
-            .flatten()?
-            .chosen(harness)
+    fn agent_account(&self, harness: Harness) -> Result<Option<Chosen>, Explained> {
+        match self.ask::<Option<Account>>(&Ask::Account(harness.id().to_string())) {
+            Some(Some(account)) => account.chosen(harness).map(Some).ok_or_else(no_account),
+            Some(None) => Ok(None),
+            None => ServerServices::account_unasked(&Settings::load_user(), harness),
+        }
     }
 }
 
 impl ide_leitstand::TrustHost for ServerServices {
     fn is_trusted(&self, root: &Path) -> bool {
-        // The client writes the trust file, the server only reads it (E294).
+        // The client writes the trust file, the server only reads it.
         ide_project::TrustStore::open().is_trusted(root)
     }
 }
@@ -175,8 +196,8 @@ impl ide_leitstand::ForgeHost for ServerServices {
         self.ask(&Ask::Access(root.to_path_buf())).unwrap_or_default()
     }
 
-    fn default_branch(&self, root: &Path) -> Option<String> {
-        ide_ui_ci::default_branch(root)
+    fn default_branch(&self, root: &Path) -> Option<BranchName> {
+        ide_ui_ci::default_branch(root).map(BranchName::new)
     }
 }
 
@@ -268,7 +289,6 @@ mod tests {
     #[test]
     fn the_agent_account_comes_from_the_mac_client() {
         let services = services();
-        assert!(services.agent_account(Harness::Claude).is_none());
         let account = Account {
             account: ide_session::accounts::Account::own("Mine", Harness::Claude).to_json(),
             accounts: "/accounts".into(),
@@ -279,13 +299,41 @@ mod tests {
             &Ask::Account(Harness::Claude.id().to_string()),
             &Some(account),
         );
-        let chosen = services.agent_account(Harness::Claude).unwrap();
+        let chosen = services.agent_account(Harness::Claude).unwrap().unwrap();
         assert_eq!(chosen.account.name, "Mine");
         assert_eq!(chosen.accounts, Path::new("/accounts"));
+        kept_answer(
+            &services,
+            &Ask::Account(Harness::Codex.id().to_string()),
+            &None::<Account>,
+        );
         assert!(
-            services.agent_account(Harness::Codex).is_none(),
+            matches!(services.agent_account(Harness::Codex), Ok(None)),
             "another agent's account is asked for itself"
         );
+    }
+
+    #[test]
+    fn without_an_answer_only_an_order_on_a_chosen_account_waits_for_a_client() {
+        let folder = ide_core::testing::Scratch::new("factory-accounts");
+        let mut settings = Settings::load(folder.path().join("settings.json"));
+        let unasked = |settings: &Settings| ServerServices::account_unasked(settings, Harness::Claude);
+        assert!(matches!(unasked(&settings), Ok(None)), "the agent's own login");
+        let kept = ide_secrets::Memory::default();
+        let added = ide_accounts::add(
+            &mut settings,
+            &kept,
+            Harness::Claude,
+            "Work",
+            ide_session::accounts::Kind::Login,
+            None,
+        )
+        .unwrap();
+        ide_accounts::activate(&mut settings, Harness::Claude, &added.id).unwrap();
+        settings.set(&ide_accounts::ENABLED, &false).unwrap();
+        assert!(matches!(unasked(&settings), Ok(None)), "accounts are switched off");
+        settings.set(&ide_accounts::ENABLED, &true).unwrap();
+        assert!(unasked(&settings).is_err());
     }
 
     #[test]

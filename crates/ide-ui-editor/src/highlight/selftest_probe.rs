@@ -40,7 +40,7 @@ pub(crate) fn shown_color(view: &EditorTextView, at: usize) -> Option<Retained<A
     })
 }
 
-/// One bracket of a line as the editor shows it, for the self-test (E351).
+/// One bracket of a line as the editor shows it, for the self-test.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BracketSeen {
     /// The UTF-16 column in its line.

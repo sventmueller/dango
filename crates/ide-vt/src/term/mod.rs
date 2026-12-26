@@ -5,7 +5,6 @@
 mod blocks;
 mod cells;
 pub mod colors;
-mod glyphs;
 mod images;
 pub(crate) mod iterm;
 pub(crate) mod kitty;
@@ -26,8 +25,9 @@ mod tabs;
 
 use std::sync::Arc;
 
-pub use crate::glyph::Glossary;
 pub use blocks::{Block, BlockState};
+pub use ide_vt_shapes::glyph::Glossary;
+use ide_vt_shapes::glyph::Registry;
 pub use images::PLACEHOLDER;
 pub use marks::{Mark, MarkKind, Shell, TypedLine};
 pub use modes::Modes;
@@ -38,10 +38,9 @@ use crate::grid::Grid;
 use crate::parser::Parser;
 use crate::style::{Style, StyleId, Styles};
 
-/// How many open pages of older history rows output that does not pause leaves before they are packed (F8).
+/// How many open pages of older history rows output that does not pause leaves before they are packed.
 const BACKLOG_PAGES: usize = 8;
 
-/// The size of a terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Size {
     pub columns: usize,
@@ -52,7 +51,6 @@ pub struct Size {
 /// A character set of the four a terminal holds (G0 to G3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Charset {
-    /// ASCII as it is.
     #[default]
     Ascii,
     /// DEC's special characters and line drawing, as `ESC ( 0` selects.
@@ -198,7 +196,7 @@ pub struct Terminal {
     file_parts: Option<iterm::Parts>,
     anchors: images::Anchors,
     loads: loads::Loads,
-    glyphs: glyphs::Glyphs,
+    glyphs: Registry,
     ratty: ratty::Ratty,
 }
 
@@ -227,7 +225,6 @@ impl Outbox {
     }
 }
 
-/// The cursor's shape as a program asks for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CursorShape {
     Block,
@@ -275,7 +272,7 @@ impl Terminal {
             file_parts: None,
             anchors: images::Anchors::default(),
             loads: loads::Loads::default(),
-            glyphs: glyphs::Glyphs::default(),
+            glyphs: Registry::default(),
             ratty: ratty::Ratty::default(),
         }
     }
@@ -350,7 +347,7 @@ impl Terminal {
         self.anchors.forget();
     }
 
-    /// Has XTVERSION answer with `name` and `version` (E15).
+    /// Has XTVERSION answer with `name` and `version`.
     pub fn set_identity(&mut self, name: &str, version: &str) {
         self.identity = format!("{name} {version}");
     }
@@ -363,6 +360,11 @@ impl Terminal {
     /// The cursor's shape and whether it blinks, as the program asked; none for the user's choice.
     pub fn cursor_shape(&self) -> Option<(CursorShape, bool)> {
         self.cursor_shape
+    }
+
+    /// The glyphs registered in this session.
+    pub fn glossary(&self) -> &Glossary {
+        self.glyphs.glossary()
     }
 
     /// The kitty keyboard protocol's flags in force.
@@ -410,7 +412,6 @@ impl Terminal {
         &self.cursor
     }
 
-    /// The modes the program set.
     pub fn modes(&self) -> Modes {
         self.modes
     }
@@ -420,7 +421,7 @@ impl Terminal {
         self.titles.current()
     }
 
-    /// Hands the graphics protocols what reads files and decodes image formats (E27).
+    /// Hands the graphics protocols what reads files and decodes image formats.
     pub fn set_graphics_loader(&mut self, loader: Arc<dyn crate::graphics::Loader>) {
         self.loads.set_loader(loader);
     }
@@ -460,8 +461,8 @@ impl Terminal {
         row.style(id, self.table.styles())
     }
 
-    /// Packs up to `most` of the history's older rows (F8), keeping the newest and those in view open; how many it
-    /// packed, 0 once nothing is left to pack.
+    /// Packs up to `most` of the history's older rows, keeping the newest and those in view open; how many it packed, 0
+    /// once nothing is left to pack.
     pub fn pack_history(&mut self, most: usize) -> usize {
         let keep = self.grid.open_rows(self.grid.lines());
         self.grid.pack_history(keep, most)

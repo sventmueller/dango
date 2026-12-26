@@ -41,14 +41,14 @@ pub struct Remote {
     /// Whether the password from the keychain went to ssh in this opening already, so a wrong one is asked for.
     pub(crate) tried_password: Cell<bool>,
     pub(crate) shared: Rc<Shared>,
-    /// The read-only copy of the files there, which `base` holds (E207).
+    /// The read-only copy of the files there, which `base` holds.
     pub(crate) mirror: Arc<Mutex<Mirror>>,
-    /// What writes the copy's files on the server, with the workspace's own queue (E211).
+    /// What writes the copy's files on the server, with the workspace's own queue.
     pub(crate) store: Arc<Writes>,
     /// What opens a file of the copy once it came from the server, by the number its fetch answers with.
     pub(crate) waiting: RefCell<Vec<(u64, Opening)>>,
     pub(crate) next_wait: Cell<u64>,
-    /// The ports there forwarded to this Mac on the open connection, each with its port here (E216).
+    /// The ports there forwarded to this Mac on the open connection, each with its port here.
     pub(crate) forwards: RefCell<Vec<(u16, u16)>>,
     /// The host's processor and Dango server, as the last look at it found them.
     pub(crate) server: RefCell<ide_remote::server::Found>,
@@ -83,8 +83,7 @@ impl Remote {
         self.mirror.lock_ignoring_poison().clone()
     }
 
-    /// Where git runs for the copy: on the server once the user let the workspace run programs there, nowhere before
-    /// (E209, E212).
+    /// Where git runs for the copy: on the server once the user let the workspace run programs there, nowhere before.
     pub fn git_place(&self) -> ide_git::Where {
         let mirror = self.mirror();
         match mirror.runs_there() {
@@ -94,12 +93,12 @@ impl Remote {
     }
 
     /// Git on the server of the copy the workspace has whenever it runs, refusing until the user let the workspace run
-    /// programs there (E209), for what outlives a moment such as an agent session's checkpoints (phase 16 stage 7a).
+    /// programs there, for what outlives a moment such as an agent session's checkpoints (phase 16 stage 7a).
     pub fn current_git_server(&self) -> Arc<dyn ide_git::Server> {
         Arc::new(CurrentGit(self.mirror.clone()))
     }
 
-    /// What writes the files of the copy on the server, as saving, the file list and replacing do (E211).
+    /// What writes the files of the copy on the server, as saving, the file list and replacing do.
     pub fn store(&self) -> Arc<dyn ide_document::Store> {
         self.store.clone()
     }
@@ -111,9 +110,9 @@ impl Remote {
         Arc::new(move |paths| mirror.lock_ignoring_poison().changed_here(paths))
     }
 
-    /// `path` as the copy names it, for a path an agent, a diff, a link or a shell (OSC 7) gave from there (E214): one
-    /// of the copy as it is, a relative one in the workspace's folder; `None` for a path outside the folder there,
-    /// which no file of this Mac stands for (E209).
+    /// `path` as the copy names it, for a path an agent, a diff, a link or a shell (OSC 7) gave from there: one of the
+    /// copy as it is, a relative one in the workspace's folder; `None` for a path outside the folder there, which no
+    /// file of this Mac stands for.
     pub fn here(&self, path: &Path) -> Option<PathBuf> {
         if path.starts_with(&self.base) {
             return Some(path.to_path_buf());
@@ -146,8 +145,7 @@ impl Remote {
         format!("{}:{folder}", target.account())
     }
 
-    /// The connection the workspace has now, for a program the app runs there over its master, such as a debug adapter
-    /// (E216).
+    /// The connection the workspace has now, for a program the app runs there over its master, such as a debug adapter.
     pub fn connection(&self) -> Arc<Connection> {
         self.connection.borrow().clone()
     }

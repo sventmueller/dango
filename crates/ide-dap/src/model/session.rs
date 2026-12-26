@@ -29,13 +29,11 @@ pub struct Caps {
 }
 
 impl Caps {
-    /// These with `setVariable` as `on` says.
     pub fn with_set_variable(mut self, on: bool) -> Caps {
         self.set_variable = on;
         self
     }
 
-    /// These with `setExpression` as `on` says.
     pub fn with_set_expression(mut self, on: bool) -> Caps {
         self.set_expression = on;
         self
@@ -48,7 +46,7 @@ impl Caps {
     }
 }
 
-/// Whose the program is (Review C7): one the session started ends with it, one it attached to is only let go.
+/// Whose the program is: one the session started ends with it, one it attached to is only let go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
     /// Started by the session.
@@ -62,11 +60,9 @@ pub enum Origin {
 pub enum Phase {
     /// The adapter starts and gets its configuration.
     Starting,
-    /// The program runs.
     Running,
     /// Stopped in `thread`, for `reason` as the adapter says it ("breakpoint", "step", "exception", "pause").
     Paused {
-        /// The thread that stopped.
         thread: i64,
         /// Why it stopped.
         reason: String,
@@ -79,12 +75,10 @@ pub enum Phase {
     },
 }
 
-/// A frame of a call stack.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frame {
     /// The adapter's id for it, valid while the session stays paused.
     pub id: i64,
-    /// Its function's name.
     pub name: String,
     /// Its source file, if it has one.
     pub path: Option<PathBuf>,
@@ -94,7 +88,6 @@ pub struct Frame {
     pub column: usize,
 }
 
-/// A thread of the program.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Thread {
     /// The adapter's id for it.
@@ -116,7 +109,6 @@ pub struct Session {
     pub phase: Phase,
     /// What the adapter can do.
     pub caps: Caps,
-    /// The program's threads.
     pub threads: Vec<Thread>,
     /// The start has gone unanswered for a while, as when macOS asks for the password to let a debugger take
     /// control of a program (Developer Tools Access).
@@ -146,7 +138,6 @@ impl Session {
         matches!(self.phase, Phase::Ended { .. })
     }
 
-    /// The thread the session stopped in.
     pub fn paused_thread(&self) -> Option<i64> {
         match self.phase {
             Phase::Paused { thread, .. } => Some(thread),

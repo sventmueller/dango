@@ -60,11 +60,11 @@ pub(crate) fn turn_ended(tab: &AgentTab) {
         if let Some(checkpoint) = turn.filter(|_| !driver_records)
             && let Some(state) = tab.agents()
         {
-            let key = tab.key;
+            let ended = crate::tab_ref::TabRef::of(tab);
             let started = checkpoint.commit.clone();
             store_for(&state, tab.cwd()).finish(checkpoint, move |finished| {
                 ide_ui_common::util::main_soon(move || {
-                    if let Some(tab) = crate::tabs::get(key) {
+                    if let Some(tab) = ended.get() {
                         tab.state.borrow_mut().checkpoint_finished(&started, &finished);
                         review::turn_finished(&tab, &finished);
                     }
@@ -104,6 +104,7 @@ mod restoring {
 
     use super::{RestoreError, store_for};
     use crate::tab::AgentTab;
+    use crate::tab_ref::TabRef;
 
     /// Brings `checkpoint` back for `tab` with `options`, then tells how it went; once it is back, the conversation
     /// goes back to before the prompt `conversation`. False once the tab's agents are gone.
@@ -114,28 +115,26 @@ mod restoring {
         conversation: Option<u64>,
     ) -> bool {
         let Some(state) = tab.agents() else { return false };
-        let key = tab.key;
+        let asked = TabRef::of(tab);
         let again = checkpoint.clone();
         store_for(&state, tab.cwd()).restore(checkpoint, options, move |outcome| {
             main_soon(move || {
-                let state = crate::host::state();
-                if let Some(tab) = state.tab(key) {
-                    restored(&tab, &state, again, conversation, outcome);
+                if let Some(tab) = asked.get() {
+                    restored(&tab, again, conversation, outcome);
                 }
             });
         });
         true
     }
 
-    /// Tells how restoring `checkpoint` went and asks what to do with files the user changed since; `state` holds the
-    /// answers the self-test gives.
+    /// Tells how restoring `checkpoint` went and asks what to do with files the user changed since.
     fn restored(
         tab: &AgentTab,
-        state: &crate::State,
         checkpoint: ide_git::Checkpoint,
         conversation: Option<u64>,
         outcome: Result<Restore, RestoreError>,
     ) {
+        let Some(state) = tab.agents() else { return };
         let alert = match outcome {
             Ok(Restore::UserChanges(files)) => {
                 let names: Vec<String> = files.iter().take(12).map(|f| f.display().to_string()).collect();
@@ -150,7 +149,7 @@ mod restoring {
                 .button(t("Deine Änderungen behalten"), Role::Plain)
                 .button(t("Trotzdem überschreiben"), Role::Plain)
                 .button(t("Abbrechen"), Role::Plain);
-                let response = crate::confirm::run_alert(state, alert);
+                let response = crate::confirm::run_alert(&state, alert);
                 if response == NSAlertFirstButtonReturn {
                     let options = RestoreOptions {
                         keep: files,
@@ -179,7 +178,7 @@ mod restoring {
             Err(error) => Alert::new(tab.mtm, t("Zurückspulen fehlgeschlagen"))
                 .informative(&ide_core::explain::Explain::explain(&error)),
         };
-        crate::confirm::run_alert(state, alert);
+        crate::confirm::run_alert(&state, alert);
     }
 
     /// What rewinding the code did, with `written` files brought back and `removed` ones deleted.
@@ -199,7 +198,7 @@ mod restoring {
 #[cfg(feature = "checkpoints")]
 pub(crate) use restoring::restore;
 
-/// The checkpoints `tab` took before its prompts, newest first, for a view outside the tab such as the iPhone's (E250).
+/// The checkpoints `tab` took before its prompts, newest first, for a view outside the tab such as the iPhone's.
 #[cfg(feature = "checkpoints")]
 pub fn checkpoints_of(tab: &AgentTab) -> Vec<ide_git::Checkpoint> {
     let mut all: Vec<ide_git::Checkpoint> = tab.state.borrow().checkpoints().values().cloned().collect();

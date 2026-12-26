@@ -19,7 +19,6 @@ pub mod method {
     pub const INITIALIZED: &str = "initialized";
     pub const THREAD_START: &str = "thread/start";
     pub const THREAD_RESUME: &str = "thread/resume";
-    /// Copies a thread into a new one.
     pub const THREAD_FORK: &str = "thread/fork";
     /// Replaces the stored history with the turns before one; files stay as they are.
     pub const THREAD_REVERT: &str = "thread/revert";
@@ -37,11 +36,8 @@ pub mod method {
     pub const CONFIG_VALUE_WRITE: &str = "config/value/write";
     /// Writes several values of `config.toml`.
     pub const CONFIG_BATCH_WRITE: &str = "config/batchWrite";
-    /// Lists the MCP servers and their state.
     pub const MCP_STATUS_LIST: &str = "mcpServerStatus/list";
-    /// Starts the OAuth sign-in of an MCP server.
     pub const MCP_OAUTH_LOGIN: &str = "mcpServer/oauth/login";
-    /// Reloads the MCP servers from the configuration.
     pub const MCP_RELOAD: &str = "config/mcpServer/reload";
     pub const SKILLS_LIST: &str = "skills/list";
     pub const SKILLS_CONFIG_WRITE: &str = "skills/config/write";
@@ -50,7 +46,6 @@ pub mod method {
     pub const ACCOUNT_LOGIN_START: &str = "account/login/start";
     /// Stops a sign-in that has not completed.
     pub const ACCOUNT_LOGIN_CANCEL: &str = "account/login/cancel";
-    /// Reads the plan's usage limits.
     pub const ACCOUNT_RATE_LIMITS_READ: &str = "account/rateLimits/read";
     /// Sends feedback with the thread's logs to OpenAI.
     pub const FEEDBACK_UPLOAD: &str = "feedback/upload";
@@ -59,7 +54,6 @@ pub mod method {
     pub const REMOTE_CONTROL_DISABLE: &str = "remoteControl/disable";
     /// Reads one plugin with its skills, apps, hooks and MCP servers.
     pub const PLUGIN_READ: &str = "plugin/read";
-    /// Installs a plugin from a marketplace.
     pub const PLUGIN_INSTALL: &str = "plugin/install";
     pub const PLUGIN_UNINSTALL: &str = "plugin/uninstall";
     pub const MARKETPLACE_ADD: &str = "marketplace/add";
@@ -72,7 +66,6 @@ pub mod method {
     pub const REVIEW_START: &str = "review/start";
     pub const THREAD_COMPACT_START: &str = "thread/compact/start";
     pub const THREAD_GOAL_GET: &str = "thread/goal/get";
-    /// Sets or changes the thread's goal.
     pub const THREAD_GOAL_SET: &str = "thread/goal/set";
     pub const THREAD_GOAL_CLEAR: &str = "thread/goal/clear";
     pub const THREAD_NAME_SET: &str = "thread/name/set";
@@ -154,7 +147,6 @@ pub mod method {
 
     /// The server asks before it runs a command.
     pub const COMMAND_APPROVAL: &str = "item/commandExecution/requestApproval";
-    /// The server asks before it changes files.
     pub const FILE_CHANGE_APPROVAL: &str = "item/fileChange/requestApproval";
     /// The server asks for more permissions for a command.
     pub const PERMISSIONS_APPROVAL: &str = "item/permissions/requestApproval";
@@ -163,7 +155,6 @@ pub mod method {
     /// An MCP server asks the user for input or to open a page.
     pub const ELICITATION: &str = "mcpServer/elicitation/request";
 
-    /// The notifications the session reads.
     pub const NOTIFICATIONS: [&str; 31] = [
         "error",
         "thread/started",
@@ -378,7 +369,12 @@ pub(crate) struct AgentState {
 
 impl Item {
     pub(crate) fn read(value: &Value) -> Option<Item> {
-        Item::deserialize(value).ok()
+        // The error itself may quote the conversation.
+        let unread = |_: &_| {
+            let kind = text(value, "type").unwrap_or("without a type").to_owned();
+            ide_core::diag::report("codex: an item that does not read as its type says", kind);
+        };
+        Item::deserialize(value).inspect_err(unread).ok()
     }
 
     pub(crate) fn id(&self) -> Option<&str> {

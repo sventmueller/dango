@@ -5,17 +5,14 @@ use super::*;
 
 pub(crate) use super::lifecycle::selftest_probe::*;
 
-/// The project search of the files panel.
 pub(crate) fn search_panel(controller: &WindowController) -> Option<Retained<SearchPanel>> {
     controller.folder().state.search.borrow().clone()
 }
 
-/// Runs `f` with the folder's tree, if the window shows a folder.
 pub(in crate::window) fn with_file_tree<T>(controller: &WindowController, f: impl FnOnce(&FileTree) -> T) -> Option<T> {
     controller.folder().state.files.borrow().as_ref().map(f)
 }
 
-/// The outline view of the folder tree.
 pub(in crate::window) fn file_tree_view(
     controller: &WindowController,
 ) -> Option<Retained<objc2_app_kit::NSOutlineView>> {
@@ -38,7 +35,6 @@ pub(crate) fn tree_rows(controller: &WindowController) -> isize {
         .map_or(0, ide_ui_files::probe::tree_rows)
 }
 
-/// Opens Open Quickly with `query` typed into it.
 pub(crate) fn quick_open_with(controller: &WindowController, query: &str) {
     controller.folder().show_quick_open("");
     if let Some(panel) = controller.folder().state.quick_open.borrow().as_ref() {

@@ -18,6 +18,8 @@ const DAMAGED: &str = "trust.damaged.json";
 
 const VERSION: u64 = 1;
 
+const READING: &str = "reading which folders are trusted";
+
 /// Keeps two windows that trust folders at the same moment from losing one of the two.
 static WRITING: Mutex<()> = Mutex::new(());
 
@@ -36,7 +38,7 @@ struct Stored {
 pub struct TrustStore {
     file: PathBuf,
     home: PathBuf,
-    /// The folders of remote workspaces on this Mac, which nothing on this Mac may run in (E209).
+    /// The folders of remote workspaces on this Mac, which nothing on this Mac may run in.
     remote: PathBuf,
 }
 
@@ -157,10 +159,17 @@ impl TrustStore {
         ROOTS
             .try_get(&self.file, (), || match self.read() {
                 Read::Found(stored) => Ok(Arc::from(stored.roots)),
-                Read::Missing | Read::Damaged => Ok(Arc::from([])),
+                Read::Missing => Ok(Arc::from([])),
+                Read::Damaged => {
+                    ide_core::diag::report(READING, format!("{} is damaged", self.file.display()));
+                    Ok(Arc::from([]))
+                }
                 Read::Unreadable(error) => Err(error),
             })
-            .unwrap_or_default()
+            .unwrap_or_else(|error| {
+                ide_core::diag::report(READING, format!("{}: {error}", self.file.display()));
+                Arc::from([])
+            })
     }
 
     fn read(&self) -> Read {
@@ -295,6 +304,8 @@ mod tests {
                 store.is_trusted(&shouted),
                 "the volume ignores case, so the folder is the same"
             );
+        } else {
+            eprintln!("skipped the other spelling: the volume tells case apart");
         }
         store.trust(&projects.join("alias")).unwrap();
         assert_eq!(store.list().len(), 1);
@@ -478,10 +489,6 @@ mod tests {
         let before = std::fs::read(&store.file).unwrap();
         let mode = |mode| std::fs::set_permissions(&store.file, std::fs::Permissions::from_mode(mode)).unwrap();
         mode(0o000);
-        if std::fs::read(&store.file).is_ok() {
-            mode(0o644);
-            return; // Root reads the file regardless, so there is no read error to test.
-        }
         assert!(!store.is_trusted(&projects.join("app")));
         let error = store.trust(&projects.join("other")).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);

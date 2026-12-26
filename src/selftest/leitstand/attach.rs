@@ -58,9 +58,8 @@ pub(crate) fn run() {
     });
 }
 
-/// The window's AI tab on `session`.
 fn attached(controller: &WindowController, session: SessionId) -> Option<Rc<AgentTab>> {
-    ide_ui_agent::of_workspace(controller)
+    ide_ui_agent::of_workspace(&ide_ui_agent::state(), controller)
         .into_iter()
         .find(|tab| ide_ui_agent::probe::tab(tab).followed_session() == Some(session))
 }

@@ -32,7 +32,7 @@ pub(crate) enum Phase {
     Untrusted,
     NoGit,
     NotRepository,
-    /// A remote workspace whose user has not let it run programs on its server (E209).
+    /// A remote workspace whose user has not let it run programs on its server.
     WaitsForServer,
     Ready,
     Failed(String),
@@ -67,7 +67,6 @@ pub(crate) enum Task {
     Switch,
     Continue,
     Abort,
-    /// A tag is made at a commit (E570).
     Tag,
     CherryPick,
     Revert,
@@ -78,7 +77,7 @@ pub(crate) enum Task {
     /// A thread's worktree is taken over, kept as a branch or removed.
     #[cfg(feature = "worktrees")]
     TakeOver,
-    /// A model writes the commit message (E88).
+    /// A model writes the commit message.
     #[cfg(feature = "messages")]
     Message,
 }

@@ -80,7 +80,6 @@ fn confirm(root: PathBuf) {
     );
 }
 
-/// What the order's tab in the folder's window shows.
 fn tab(root: &std::path::Path, id: &OrderId) -> Option<OrderSeen> {
     let controller = window_of(root)?;
     ide_ui_factory::probe::order(controller.handle(), controller.context().factory_ui(), id)

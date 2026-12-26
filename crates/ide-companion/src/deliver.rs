@@ -18,12 +18,24 @@ pub enum Failure {
     Refused(String),
     /// It was not stored or not answered in time; the Mac may still carry it out, so it goes again under its id.
     Lost(String),
-    /// The Mac took it but cannot say whether it took effect, for the reason given; it goes again only under its id
-    /// (E412).
+    /// The Mac took it but cannot say whether it took effect, for the reason given; it goes again only under its id.
     Unclear(String),
 }
 
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.reason())
+    }
+}
+
 impl Failure {
+    /// Why, in the user's words.
+    pub fn reason(&self) -> &str {
+        match self {
+            Failure::Refused(why) | Failure::Lost(why) | Failure::Unclear(why) => why,
+        }
+    }
+
     pub fn into_reason(self) -> String {
         match self {
             Failure::Refused(why) | Failure::Lost(why) | Failure::Unclear(why) => why,
@@ -52,7 +64,6 @@ pub enum Delivery {
 }
 
 impl Delivery {
-    /// What answer `answer` means for the prompt.
     pub fn of(answer: Result<(), Failure>) -> Delivery {
         match answer {
             Ok(()) => Delivery::Delivered,
@@ -72,7 +83,7 @@ impl Delivery {
     }
 
     /// Whether the outbox lets the prompt go: only the server's `Done`, which it answers once it owns the prompt for
-    /// good (C1); an unclear or lost answer keeps it to go again under its id.
+    /// good; an unclear or lost answer keeps it to go again under its id.
     pub fn settles(&self) -> bool {
         *self == Delivery::Delivered
     }
@@ -91,7 +102,6 @@ pub struct Rest {
     pub wait: Duration,
 }
 
-/// The deliverer's state between answers.
 #[derive(Debug, Default)]
 pub struct Deliverer {
     /// The commands on their way, with their threads.
@@ -164,7 +174,6 @@ impl Deliverer {
         current
     }
 
-    /// Whether prompt `id` is on its way.
     pub fn is_sending(&self, id: &str) -> bool {
         self.sending.contains_key(id)
     }

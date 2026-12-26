@@ -11,7 +11,6 @@ use super::Hub;
 use crate::factory::WAIT;
 
 impl Hub {
-    /// Runs `factory` for the clients' factory calls from now on.
     pub fn set_factory(&self, factory: Arc<dyn Factory>) {
         self.factory.set(factory);
     }
@@ -34,7 +33,10 @@ impl Hub {
     /// Asks the Mac clients the factory's question `ask`, the newest first, until one answers; `None` when none did in
     /// time. Blocks for up to two seconds per client, so never on a thread a client's answer needs.
     pub fn ask_factory(&self, ask: &ide_leitstand::wire::Ask) -> Option<Content> {
-        self.clients.ask_windows(ORDERS, &Content::of(ask).ok()?, WAIT)
+        let question = Content::of(ask)
+            .inspect_err(|error| ide_core::diag::report("writing a question of the factory", error))
+            .ok()?;
+        self.clients.ask_windows(ORDERS, &question, WAIT)
     }
 }
 
@@ -72,7 +74,7 @@ impl Host for Hub {
     }
 
     fn login_environment(&self) -> Vec<(String, String)> {
-        self.agents().login_environment()
+        self.agents().login_environment().to_vec()
     }
 
     fn ci_host_rules(&self) -> Vec<ide_ci::HostRule> {

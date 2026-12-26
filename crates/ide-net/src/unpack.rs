@@ -7,6 +7,8 @@ use std::io::{self, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 
+use ide_base::tar::{BLOCK, Damage, Header, Names};
+
 use crate::Cancel;
 use crate::install::InstallError;
 
@@ -35,8 +37,6 @@ const LONGEST_NAME: usize = 4096;
 /// The largest extended header (pax or GNU long name) that is read.
 const LONGEST_HEADER: u64 = 64 * 1024;
 
-const BLOCK: usize = 512;
-
 /// Unpacks the tar stream `archive` into the existing empty folder `into`. Where a folder `top` is given, everything has
 /// to lie in it and its name is stripped.
 pub fn unpack(
@@ -56,8 +56,7 @@ pub fn unpack(
         headers: 0,
         entries: 0,
         links: Vec::new(),
-        long_name: None,
-        long_link: None,
+        names: Names::default(),
     };
     let mut header = [0u8; BLOCK];
     loop {
@@ -83,56 +82,43 @@ struct State<'a> {
     entries: usize,
     /// Symbolic links, made last so that no file is written through one.
     links: Vec<(PathBuf, PathBuf)>,
-    long_name: Option<String>,
-    long_link: Option<String>,
+    names: Names,
 }
 
 impl State<'_> {
-    fn entry(&mut self, archive: &mut dyn Read, header: &[u8; BLOCK]) -> Result<(), InstallError> {
-        check_sum(header)?;
-        let size = octal(&header[124..136])?;
-        let kind = header[156];
+    fn entry(&mut self, archive: &mut dyn Read, block: &[u8; BLOCK]) -> Result<(), InstallError> {
+        let header = Header::read(block).map_err(|damage| {
+            refused(match damage {
+                Damage::Checksum => "a header is damaged".into(),
+                Damage::Number => "a header holds something else than a number".into(),
+            })
+        })?;
         self.headers += 1;
         if self.headers > self.limits.entries.saturating_mul(4) {
             return Err(refused(format!("it has more than {} entries", self.limits.entries)));
         }
-        match kind {
-            b'x' => {
-                let data = read_small(archive, size)?;
-                for (key, value) in pax(&data) {
-                    match key {
-                        "path" => self.long_name = Some(value.to_string()),
-                        "linkpath" => self.long_link = Some(value.to_string()),
-                        _ => {}
-                    }
-                }
-                return Ok(());
-            }
-            b'L' | b'K' => {
-                let data = read_small(archive, size)?;
-                let text = String::from_utf8_lossy(&data).trim_end_matches('\0').to_string();
-                if kind == b'L' {
-                    self.long_name = Some(text);
-                } else {
-                    self.long_link = Some(text);
-                }
-                return Ok(());
-            }
-            b'g' => return read_small(archive, size).map(|_| ()),
-            _ => {}
+        if header.is_extension() {
+            let data = read_small(archive, header.size)?;
+            self.names.extend(&header, &data);
+            return Ok(());
         }
         self.entries += 1;
         if self.entries > self.limits.entries {
             return Err(refused(format!("it has more than {} entries", self.limits.entries)));
         }
-        let name = self.long_name.take().unwrap_or_else(|| header_name(header));
-        let link = self.long_link.take().unwrap_or_else(|| text(&header[157..257]));
+        let Header {
+            name,
+            link,
+            kind,
+            mode,
+            size,
+        } = self.names.apply(header);
         let Some(relative) = inside(&name, self.top)? else {
             return self.pass_over(archive, size);
         };
         let path = self.into.join(&relative);
         match kind {
-            b'0' | 0 | b'7' => self.file(archive, &path, size, octal(&header[100..108])?),
+            b'0' | 0 | b'7' => self.file(archive, &path, size, mode),
             b'5' => {
                 fs::create_dir_all(&path)?;
                 self.pass_over(archive, size)
@@ -205,7 +191,6 @@ impl State<'_> {
     }
 }
 
-/// The installation refuses the archive because of `why`.
 fn refused(why: String) -> InstallError {
     InstallError::Unusable(format!("the archive is refused: {why}"))
 }
@@ -231,82 +216,6 @@ fn read_block(archive: &mut dyn Read, block: &mut [u8; BLOCK]) -> Result<bool, I
         }
     }
     Ok(true)
-}
-
-fn check_sum(header: &[u8; BLOCK]) -> Result<(), InstallError> {
-    let stored = octal(&header[148..156])?;
-    let sum: u64 = header
-        .iter()
-        .enumerate()
-        .map(|(i, &b)| {
-            if (148..156).contains(&i) {
-                u64::from(b' ')
-            } else {
-                u64::from(b)
-            }
-        })
-        .sum();
-    if sum == stored {
-        Ok(())
-    } else {
-        Err(refused("a header is damaged".into()))
-    }
-}
-
-fn octal(field: &[u8]) -> Result<u64, InstallError> {
-    let digits = text(field);
-    let digits = digits.trim_matches(|c: char| c == ' ' || c == '\0');
-    if digits.is_empty() {
-        return Ok(0);
-    }
-    u64::from_str_radix(digits, 8).map_err(|_| refused(format!("{digits:?} is no number")))
-}
-
-/// A NUL-terminated header field.
-fn text(field: &[u8]) -> String {
-    let end = field.iter().position(|&b| b == 0).unwrap_or(field.len());
-    String::from_utf8_lossy(&field[..end]).into_owned()
-}
-
-/// The entry's name, with the prefix of the ustar format.
-fn header_name(header: &[u8; BLOCK]) -> String {
-    let name = text(&header[0..100]);
-    let prefix = if &header[257..262] == b"ustar" {
-        text(&header[345..500])
-    } else {
-        String::new()
-    };
-    if prefix.is_empty() {
-        name
-    } else {
-        format!("{prefix}/{name}")
-    }
-}
-
-/// The records `length key=value\n` of a pax header.
-fn pax(data: &[u8]) -> Vec<(&str, &str)> {
-    let mut records = Vec::new();
-    let mut rest = data;
-    while let Some(space) = rest.iter().position(|&b| b == b' ') {
-        let Some(length) = std::str::from_utf8(&rest[..space])
-            .ok()
-            .and_then(|n| n.parse::<usize>().ok())
-        else {
-            break;
-        };
-        if length <= space || length > rest.len() {
-            break;
-        }
-        let record = &rest[space + 1..length];
-        let record = record.strip_suffix(b"\n").unwrap_or(record);
-        if let Ok(record) = std::str::from_utf8(record)
-            && let Some((key, value)) = record.split_once('=')
-        {
-            records.push((key, value));
-        }
-        rest = &rest[length..];
-    }
-    records
 }
 
 fn read_small(archive: &mut dyn Read, size: u64) -> Result<Vec<u8>, InstallError> {
@@ -392,32 +301,13 @@ fn link_target(relative: &Path, target: &str) -> Result<PathBuf, InstallError> {
 /// Archives for tests, the harmful ones too, which the system's tar refuses to make.
 #[cfg(any(test, feature = "testing"))]
 pub mod testing {
-    use super::BLOCK;
+    use ide_base::tar::testing;
 
-    /// One entry of a test archive.
     pub enum Entry<'a> {
         File(&'a str, &'a [u8], u32),
         Dir(&'a str),
         Link(&'a str, &'a str),
         Hard(&'a str, &'a str),
-    }
-
-    pub(super) fn header(name: &str, size: usize, kind: u8, link: &str, mode: u32) -> [u8; BLOCK] {
-        let mut header = [0u8; BLOCK];
-        header[..name.len()].copy_from_slice(name.as_bytes());
-        header[100..108].copy_from_slice(format!("{mode:07o}\0").as_bytes());
-        header[108..116].copy_from_slice(b"0000000\0");
-        header[116..124].copy_from_slice(b"0000000\0");
-        header[124..136].copy_from_slice(format!("{size:011o}\0").as_bytes());
-        header[136..148].copy_from_slice(b"00000000000\0");
-        header[156] = kind;
-        header[157..157 + link.len()].copy_from_slice(link.as_bytes());
-        header[257..263].copy_from_slice(b"ustar\0");
-        header[263..265].copy_from_slice(b"00");
-        header[148..156].copy_from_slice(b"        ");
-        let sum: u32 = header.iter().map(|&b| u32::from(b)).sum();
-        header[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
-        header
     }
 
     /// A tar archive of `entries`, written here since the system's tar refuses to make the harmful ones.
@@ -430,20 +320,19 @@ pub mod testing {
                 Entry::Link(name, target) => (*name, &[][..], b'2', *target, 0o777),
                 Entry::Hard(name, target) => (*name, &[][..], b'1', *target, 0o644),
             };
-            out.extend_from_slice(&header(name, data.len(), kind, link, mode));
-            out.extend_from_slice(data);
-            out.resize(out.len().div_ceil(BLOCK) * BLOCK, 0);
+            out.extend(testing::entry(name, kind, data, link, mode));
         }
-        out.extend_from_slice(&[0u8; 2 * BLOCK]);
+        out.extend(testing::end());
         out
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use ide_base::tar::testing::{entry, header};
 
-    use super::testing::{Entry, header, tar};
+    use super::testing::{Entry, tar};
+    use super::*;
 
     const LIMITS: Limits = Limits {
         bytes: 1024,
@@ -575,9 +464,7 @@ mod tests {
         let length = record.len() + 4;
         let pax = format!("{length} {record}");
         assert_eq!(pax.len(), length);
-        let mut bytes = header("PaxHeader", pax.len(), b'x', "", 0o644).to_vec();
-        bytes.extend_from_slice(pax.as_bytes());
-        bytes.resize(bytes.len().div_ceil(BLOCK) * BLOCK, 0);
+        let mut bytes = entry("PaxHeader", b'x', pax.as_bytes(), "", 0o644);
         bytes.extend(tar(&[Entry::File("short", b"long", 0o644)]));
         let dir = ide_core::testing::scratch("net-unpack-pax");
         unpack(

@@ -7,15 +7,17 @@
 //! accepted commit itself, so a branch moved since G2 changes nothing. The service calls go through `ide_ci` with the
 //! CI panel's remote and token for the folder (E77, E12). Everything reaching out waits until the folder is trusted.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use ide_factory::checks::Cause;
+use ide_factory::effect::PublishEffect;
 use ide_factory::event::{OpResult, TargetState};
 use ide_factory::fault::Fault;
 use ide_factory::gates::SecretScan;
+use ide_factory::ids::{BranchName, CommitHash, FrozenDir, Marker};
 use ide_factory::publish::ChangeRef;
-use ide_factory::{Effect, InputKind, OperationId, OrderId, RunId};
+use ide_factory::{InputKind, OperationId, OrderId, RunId};
 
 use super::delivery::{Delivery, RepositoryNews};
 use super::forge::{Forge, on_lane};
@@ -30,29 +32,23 @@ use crate::model::faults::{self, Stopped};
 /// How long what the app found of a folder's service holds before the order tab reads it again.
 const FORGE_EVERY: Duration = Duration::from_secs(60);
 
-/// Whether `effect` is publishing's, which [`Leitstand::publish_effect`] carries out.
-pub(super) fn handles(effect: &Effect) -> bool {
-    match effect {
-        Effect::ScanOutgoing { .. } | Effect::Push { .. } | Effect::OpenChange { .. } | Effect::CommentIssue { .. } => {
-            true
-        }
-        Effect::Verify { target, .. } => target.on_service(),
-        _ => false,
-    }
-}
-
 impl Leitstand {
     /// Carries out one of publishing's effects; its result comes back as an input of the order.
-    pub(super) fn publish_effect(&self, root: &Path, effect: Effect) {
+    pub(super) fn publish_effect(&self, root: &Path, effect: PublishEffect) {
         match effect {
-            Effect::ScanOutgoing { order, run_id, text } => self.scan_outgoing(root, order, run_id, text),
-            Effect::Push {
+            PublishEffect::ScanOutgoing {
+                order,
+                run_id,
+                text,
+                frozen,
+            } => self.scan_outgoing(root, order, run_id, text, frozen),
+            PublishEffect::Push {
                 order,
                 op,
                 branch,
                 commit,
             } => self.bridge.push(root, order, op, branch, commit),
-            Effect::OpenChange {
+            PublishEffect::OpenChange {
                 order,
                 op,
                 branch,
@@ -63,7 +59,7 @@ impl Leitstand {
             } => self.bridge.on_service(root, order, op, move |client| {
                 open_change(client, &branch, &base, &title, &body, &marker)
             }),
-            Effect::CommentIssue {
+            PublishEffect::CommentIssue {
                 order,
                 op,
                 issue,
@@ -72,23 +68,20 @@ impl Leitstand {
             } => self
                 .bridge
                 .on_service(root, order, op, move |client| comment(client, issue, &body, &marker)),
-            Effect::Verify { order, op, target, .. } => self.bridge.verify_on_service(root, order, op, target),
-            _ => {}
         }
     }
 
-    /// Scans everything that is to go out with the gitleaks rules frozen for the order (C52, F75).
-    fn scan_outgoing(&self, root: &Path, order: OrderId, run_id: RunId, text: String) {
-        let frozen = self
-            .with_order(root, &order, |o| o.work().frozen().map(PathBuf::from))
-            .flatten()
-            .unwrap_or_default();
+    /// Scans everything that is to go out with the gitleaks rules frozen for the order.
+    fn scan_outgoing(&self, root: &Path, order: OrderId, run_id: RunId, text: String, frozen: FrozenDir) {
         let id = order.clone();
         self.bridge.on_git(
             root,
             move |why| InputKind::Scanned(id, run_id, Err(NotRun::OutgoingScan(why.into()).into())),
             move |main, _| {
-                let scan = main.and_then(|main| main.git.scan_text_frozen(&text, &freeze::frozen_rules(&frozen)?));
+                let scan = main.and_then(|main| {
+                    main.git
+                        .scan_text_frozen(&text, &freeze::frozen_rules(frozen.as_path())?)
+                });
                 InputKind::Scanned(order.clone(), run_id, scanned(scan))
             },
         );
@@ -96,7 +89,7 @@ impl Leitstand {
 
     /// What the app knows of `root`'s service for the order tab, with the branch its remote's HEAD points at; read
     /// again on the CI lane once it is older than [`FORGE_EVERY`].
-    pub(super) fn forge_access(&self, root: &Path) -> (ForgeAccess, Option<String>) {
+    pub(super) fn forge_access(&self, root: &Path) -> (ForgeAccess, Option<BranchName>) {
         let (access, stale) = {
             let folders = self.folders.borrow();
             let Some(forge) = folders.get(root).map(|f| &f.forge) else {
@@ -125,7 +118,10 @@ impl Leitstand {
             &*services.clone(),
             move || (services.access(&folder), services.default_branch(&folder)),
             move |read| {
-                let (access, default) = read.unwrap_or_default();
+                let (access, default) = read.unwrap_or_else(|| {
+                    ide_core::diag::report("asking the service of a folder", "the call broke off");
+                    (ForgeAccess::Unknown, None)
+                });
                 back.deliver(Delivery::Repository(done_root, RepositoryNews::Forge(access, default)));
             },
         );
@@ -135,7 +131,7 @@ impl Leitstand {
     }
 
     /// What the CI lane found of `root`'s service; the views hear of it when it changed.
-    pub(super) fn forge_read(&self, root: &Path, access: ForgeAccess, default_branch: Option<String>) {
+    pub(super) fn forge_read(&self, root: &Path, access: ForgeAccess, default_branch: Option<BranchName>) {
         let changed = {
             let mut folders = self.folders.borrow_mut();
             let Some(folder) = folders.get_mut(root) else { return };
@@ -157,7 +153,7 @@ impl Leitstand {
 impl Bridge {
     /// Pushes `commit` as `branch` to the remote of the folder's service, on a thread of its own, since a push takes
     /// as long as the network does.
-    pub(super) fn push(&self, root: &Path, order: OrderId, op: OperationId, branch: String, commit: String) {
+    pub(super) fn push(&self, root: &Path, order: OrderId, op: OperationId, branch: BranchName, commit: CommitHash) {
         let (folder, services) = (root.to_path_buf(), self.services());
         let owed = {
             let (folder, lost) = (folder.clone(), super::owed::lost(&order, &op));
@@ -212,7 +208,7 @@ impl Bridge {
         }
     }
 
-    /// After a restart: whether a step of publishing happened, as the service tells (C66).
+    /// After a restart: whether a step of publishing happened, as the service tells.
     pub(super) fn verify_on_service(&self, root: &Path, order: OrderId, op: OperationId, target: TargetState) {
         let (folder, done_root, back, services) =
             (root.to_path_buf(), root.to_path_buf(), self.back(), self.services());
@@ -222,23 +218,18 @@ impl Bridge {
             &*services.clone(),
             move || {
                 if !trusted {
-                    return Err(None);
+                    return Err(Stopped::Untrusted.fault());
                 }
-                let client = services.client(&folder).map_err(Some)?;
-                reached(&client, &target).map_err(Some)
+                let client = services.client(&folder).map_err(|error| faults::of_ci(&error))?;
+                reached(&client, &target)
             },
             move |checked| {
-                let input = match checked {
-                    Some(Ok(reached)) => InputKind::Verified { order, op, reached },
-                    Some(Err(error)) => InputKind::Done {
+                let input = match checked.unwrap_or_else(|| Err(Stopped::Lost.fault())) {
+                    Ok(reached) => InputKind::Verified { order, op, reached },
+                    Err(fault) => InputKind::Done {
                         order,
                         op,
-                        result: error.as_ref().map_or_else(untrusted, failed),
-                    },
-                    None => InputKind::Done {
-                        order,
-                        op,
-                        result: step_not_run(),
+                        result: OpResult::Failed { fault },
                     },
                 };
                 back.deliver(Delivery::Input(done_root, Box::new(input)));
@@ -269,7 +260,7 @@ fn scanned(scan: ide_git::Result<ide_git::SecretScan>) -> Result<SecretScan, Cau
 }
 
 /// The push of `commit` as `branch` to the remote of the folder's service, as the user's own push.
-fn pushed(services: &dyn Services, root: &Path, branch: &str, commit: &str) -> OpResult {
+fn pushed(services: &dyn Services, root: &Path, branch: &BranchName, commit: &CommitHash) -> OpResult {
     if !services.is_trusted(root) {
         return untrusted();
     }
@@ -291,7 +282,7 @@ fn fault_of(result: &OpResult) -> Option<Fault> {
     }
 }
 
-fn push_once(git: &ide_git::Git, root: &Path, remote: &str, branch: &str, commit: &str) -> OpResult {
+fn push_once(git: &ide_git::Git, root: &Path, remote: &str, branch: &BranchName, commit: &CommitHash) -> OpResult {
     let repo = match git.discover(root, ide_git::Policy::Trusted) {
         Ok(repo) => repo,
         Err(error) => return super::git::failed(&error),
@@ -308,13 +299,20 @@ fn push_once(git: &ide_git::Git, root: &Path, remote: &str, branch: &str, commit
 }
 
 /// The merge request of `branch` with `marker`, opened unless the service has it already.
-fn open_change(client: &ide_ci::Client, branch: &str, base: &str, title: &str, body: &str, marker: &str) -> OpResult {
+fn open_change(
+    client: &ide_ci::Client,
+    branch: &BranchName,
+    base: &BranchName,
+    title: &str,
+    body: &str,
+    marker: &Marker,
+) -> OpResult {
     let change = |item: ide_ci::Item, reused| OpResult::ChangeOpened {
         change: ChangeRef::new(item.number, &item.url, reused),
     };
-    match client.find_change(branch, marker) {
+    match client.find_change(branch.as_str(), marker.as_str()) {
         Ok(Some(item)) => change(item, true),
-        Ok(None) => match client.open_change(branch, base, title, body) {
+        Ok(None) => match client.open_change(branch.as_str(), base.as_str(), title, body) {
             Ok(item) => change(item, false),
             Err(error) => failed(&error),
         },
@@ -323,8 +321,8 @@ fn open_change(client: &ide_ci::Client, branch: &str, base: &str, title: &str, b
 }
 
 /// The comment with `marker` on the issue, made unless the issue has it already.
-fn comment(client: &ide_ci::Client, issue: u64, body: &str, marker: &str) -> OpResult {
-    match client.find_comment(issue, marker) {
+fn comment(client: &ide_ci::Client, issue: u64, body: &str, marker: &Marker) -> OpResult {
+    match client.find_comment(issue, marker.as_str()) {
         Ok(Some(url)) => OpResult::Commented { url },
         Ok(None) => match client.comment_issue(issue, body) {
             Ok(url) => OpResult::Commented { url },
@@ -334,23 +332,29 @@ fn comment(client: &ide_ci::Client, issue: u64, body: &str, marker: &str) -> OpR
     }
 }
 
-/// What a step achieved if its target state holds on the service.
-fn reached(client: &ide_ci::Client, target: &TargetState) -> ide_ci::Result<Option<OpResult>> {
-    Ok(match target {
+/// What a step achieved if its target state holds on the service, or why nobody can tell.
+fn reached(client: &ide_ci::Client, target: &TargetState) -> Result<Option<OpResult>, Fault> {
+    let found = match target {
         TargetState::RemoteBranchAt { branch, commit } => client
-            .branch_head(branch)?
-            .filter(|head| head == commit)
-            .map(|_| OpResult::Pushed),
-        TargetState::ChangeFor { branch, marker } => {
-            client.find_change(branch, marker)?.map(|item| OpResult::ChangeOpened {
+            .branch_head(branch.as_str())
+            .map(|head| head.filter(|head| head == commit.as_str()).map(|_| OpResult::Pushed)),
+        TargetState::ChangeFor { branch, marker } => client.find_change(branch.as_str(), marker.as_str()).map(|item| {
+            item.map(|item| OpResult::ChangeOpened {
                 change: ChangeRef::new(item.number, &item.url, true),
             })
-        }
+        }),
         TargetState::IssueComment { issue, marker } => client
-            .find_comment(*issue, marker)?
-            .map(|url| OpResult::Commented { url }),
-        _ => None,
-    })
+            .find_comment(*issue, marker.as_str())
+            .map(|url| url.map(|url| OpResult::Commented { url })),
+        // Only the repository knows these; "not reached" would run the step a second time.
+        TargetState::WorktreeReady { .. }
+        | TargetState::HunksReversed { .. }
+        | TargetState::CommitWithTrailer { .. }
+        | TargetState::BranchContains { .. }
+        | TargetState::CheckpointsGone { .. }
+        | TargetState::WorktreeGone { .. } => return Err(Stopped::Lost.fault()),
+    };
+    found.map_err(|error| faults::of_ci(&error))
 }
 
 /// A service's refusal, such as a token without the scope `api`.

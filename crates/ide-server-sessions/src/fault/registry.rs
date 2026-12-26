@@ -41,7 +41,6 @@ fn reads(command: &Command) -> bool {
 }
 
 impl Registry {
-    /// The way to `session` and its number there now.
     fn link_to(&self, session: SessionId) -> (Arc<dyn Way>, u64) {
         let id = (self.agents.moved.borrow().get(&session).copied()).unwrap_or(session.get());
         (Arc::clone(&self.net) as Arc<dyn Way>, id)
@@ -65,7 +64,7 @@ impl Registry {
         }
     }
 
-    /// Sends `command` under `once` on `session`'s lane, asked after while the server still runs it (E424).
+    /// Sends `command` under `once` on `session`'s lane, asked after while the server still runs it.
     fn send(&self, session: SessionId, command: Command, once: Option<String>, done: Then<Result<Reply, Unreached>>) {
         let (way, id) = self.link_to(session);
         let agents = Rc::clone(&self.agents);
@@ -290,7 +289,7 @@ impl ide_agent_host::reach::Sessions for Registry {
     fn end(&self, session: SessionId) {
         let agents = &self.agents;
         agents.known.borrow_mut().insert(session);
-        // A session the server no longer runs is not ended there: its number may name another session now (C16).
+        // A session the server no longer runs is not ended there: its number may name another session now.
         let missing = agents.link_of(session) == Link::Missing;
         let (way, id) = self.link_to(session);
         agents.moved.borrow_mut().remove(&session);

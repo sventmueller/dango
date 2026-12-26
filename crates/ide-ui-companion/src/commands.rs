@@ -4,6 +4,7 @@
 //! only when it is carried out.
 
 use std::collections::HashSet;
+use std::rc::Rc;
 use std::time::Duration;
 
 use ide_cloud::{Push, Value};
@@ -31,11 +32,14 @@ mod taking;
 use images::carried;
 pub(crate) use opening::execute;
 
-use crate::answer::{Answer, Failed};
-use crate::back::{Back, on_main};
+use ide_ui_common::back::Back;
+
+use crate::answer::Answer;
+use crate::back::{on_main, with_state};
+use crate::failed::Failed;
 use crate::finding::{find_tab, find_workspace, no_workspace, not_trusted, runs};
 use crate::held::{Commands, millis_now};
-use crate::host::{extras_host, installed};
+use crate::host::extras_host;
 use crate::latency::latency;
 use crate::publishing::{heartbeat, publish};
 use crate::ran;
@@ -55,7 +59,7 @@ const POLL_OFTEN: Duration = Duration::from_millis(500);
 /// seconds when one comes to the front, which a query every [`POLL`] would take half a minute for.
 const HINT_IDLE: Duration = Duration::from_secs(5);
 
-/// How long after an iPhone was last in front the Mac stops reading the presence records between two queries (E280).
+/// How long after an iPhone was last in front the Mac stops reading the presence records between two queries.
 const HINT_STALE_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 
 /// How often the Mac queries the commands while the iPhone app is in front, since macOS holds a silent push back to a
@@ -64,7 +68,7 @@ const QUERY_OFTEN: Duration = Duration::from_secs(1);
 
 /// Starts receiving commands as the app launched: subscribes to them, registers for pushes, reads those that wait
 /// and every 30 seconds again.
-pub(crate) fn launched(cx: &State, mtm: MainThreadMarker) {
+pub(crate) fn launched(cx: &Rc<State>, mtm: MainThreadMarker) {
     let Some(link) = cx.link() else {
         return;
     };
@@ -76,22 +80,23 @@ pub(crate) fn launched(cx: &State, mtm: MainThreadMarker) {
             ide_core::diag::report("subscribing to the iPhone's commands", why);
         }
     });
-    crate::thread_records::sweep(link);
+    crate::thread_records::sweep(cx, link);
     crate::answering::sweep(cx);
     let round = cx.commands.polling.borrow_mut().start();
-    poll_soon(round);
+    poll_soon(cx, round);
 }
 
-fn poll_soon(round: Option<u64>) {
+fn poll_soon(cx: &Rc<State>, round: Option<u64>) {
     if let Some(round) = round {
-        main_soon(move || poll(Back, round));
+        let back = cx.back();
+        main_soon(move || poll(back, round));
     }
 }
 
 /// A tick of the poll's round `round`, which ends once it is not the current one: every [`POLL_OFTEN`] while the iPhone
 /// app is in front, else every [`HINT_IDLE`], each on its own clock, so a read under way delays no tick.
-fn poll(back: Back, round: u64) {
-    let next = back.with(|cx| {
+fn poll(back: Back<State>, round: u64) {
+    let next = with_state(&back, |cx| {
         let commands = &cx.commands;
         if !commands.polling.borrow().is_current(round) {
             return None;
@@ -130,7 +135,7 @@ fn poll(back: Back, round: u64) {
 }
 
 /// Notes that the iPhone app was seen at `seen`, and polls often at once when it was not before.
-fn seen(cx: &State, seen: f64) {
+fn seen(cx: &Rc<State>, seen: f64) {
     let commands = &cx.commands;
     let now = millis_now();
     let before = commands.often(now);
@@ -139,7 +144,7 @@ fn seen(cx: &State, seen: f64) {
         // Changes gathered for the longer window while no iPhone was in front go out now.
         publish(cx);
         let round = commands.polling.borrow_mut().restart();
-        poll_soon(round);
+        poll_soon(cx, round);
     }
 }
 
@@ -150,17 +155,15 @@ fn hold_awake(commands: &Commands, awake: bool) {
 
 /// A push about record `record` arrived; a command's has the Mac read the commands that wait, a presence record's
 /// too, as it says an iPhone came to the front or watches other threads.
-pub fn pushed(record: &str) {
+pub fn pushed(cx: &Rc<State>, record: &str) {
     latency(&format!("push {record}"));
-    if (record.starts_with("cmd-") || record.starts_with(HERE_PREFIX))
-        && let Some(host) = installed()
-    {
-        read(&host.state());
+    if record.starts_with("cmd-") || record.starts_with(HERE_PREFIX) {
+        read(cx);
     }
 }
 
 /// Queries the commands that wait; while a query is under way, one more follows it instead.
-fn read(cx: &State) {
+fn read(cx: &Rc<State>) {
     let Some(link) = cx.link() else {
         return;
     };
@@ -168,7 +171,7 @@ fn read(cx: &State) {
         return;
     };
     latency("query start");
-    let back = Back;
+    let back = cx.back();
     link.cloud
         .query(COMMAND_TYPE, &[COMMAND_FIELD, SEEN_FIELD], move |found| match found {
             Ok(records) => {
@@ -196,7 +199,9 @@ fn read(cx: &State) {
                     .into_iter()
                     .map(|(name, fields)| {
                         let command = fields.into_iter().find_map(|(key, value)| match value {
-                            value if key == COMMAND_FIELD => value.text().and_then(from_json::<Command>),
+                            value if key == COMMAND_FIELD => {
+                                value.text().and_then(|text| ide_companion::commands(text).pop())
+                            }
                             _ => None,
                         });
                         (name, command)
@@ -234,13 +239,13 @@ fn presence_of(name: &str, fields: &[(String, Value)]) -> Presence {
     let hinted = (fields.iter())
         .find(|(key, _)| key == COMMAND_FIELD)
         .and_then(|(_, value)| value.text())
-        .map(ide_companion::hinted)
+        .map(ide_companion::commands)
         .unwrap_or_default();
     (name.to_owned(), seen, hinted)
 }
 
 /// Takes in what the presence records say about who looks at this Mac; a change has the threads looked at again.
-fn take_presence(cx: &State, presence: Vec<Presence>) {
+fn take_presence(cx: &Rc<State>, presence: Vec<Presence>) {
     let Some(link) = cx.link() else {
         return;
     };
@@ -262,14 +267,14 @@ fn note_sealed(cx: &State, sealed: bool) {
     }
 }
 
-fn read_done(cx: &State, ticket: &Ticket<()>) {
+fn read_done(cx: &Rc<State>, ticket: &Ticket<()>) {
     let ended = cx.commands.reading.borrow_mut().end(ticket);
     if ended == (Ended::Current { again: true }) {
         read(cx);
     }
 }
 
-/// Writes that the app on this Mac answers as of `now`, which the iPhone shows and gives up waiting by (E261).
+/// Writes that the app on this Mac answers as of `now`, which the iPhone shows and gives up waiting by.
 fn alive(cx: &State, now: f64) {
     let Some(link) = cx.link() else {
         return;
@@ -288,7 +293,7 @@ fn alive(cx: &State, now: f64) {
 }
 
 /// Reads the iPhones' presence records and carries out the commands each sent last that are new since the launch.
-fn hints(cx: &State) {
+fn hints(cx: &Rc<State>) {
     let (Some(link), commands) = (cx.link(), &cx.commands) else {
         return;
     };
@@ -297,7 +302,7 @@ fn hints(cx: &State) {
         return;
     }
     let since = commands.launched.get();
-    let back = Back;
+    let back = cx.back();
     link.cloud
         .fetch_all(&names, &[COMMAND_FIELD, SEEN_FIELD], move |found| {
             let records = match found {
@@ -320,7 +325,7 @@ fn hints(cx: &State) {
                     value if key == COMMAND_FIELD => {
                         sealed |= value.is_sealed();
                         let now = millis_now();
-                        let hinted = ide_companion::hinted(value.text().unwrap_or_default()).into_iter();
+                        let hinted = ide_companion::commands(value.text().unwrap_or_default()).into_iter();
                         // An expired one stays in the presence record until the next command; the query refuses it.
                         let wanted = |c: &Command| c.sent >= since && !c.expired(now) && !is_watch(c);
                         for command in hinted.filter(wanted) {
@@ -344,7 +349,7 @@ fn hints(cx: &State) {
 
 /// Carries out the `commands` a query found, without those an earlier run of the app answered already: one sent
 /// before the launch may have run then and kept its record, if deleting it failed.
-fn carry_out_queried(cx: &State, commands: Vec<(String, Option<Command>)>) {
+fn carry_out_queried(cx: &Rc<State>, commands: Vec<(String, Option<Command>)>) {
     let Some(link) = cx.link() else {
         return;
     };
@@ -357,7 +362,7 @@ fn carry_out_queried(cx: &State, commands: Vec<(String, Option<Command>)>) {
     if receipts.is_empty() {
         return carry_out(cx, commands);
     }
-    let back = Back;
+    let back = cx.back();
     let asked = receipts.clone();
     link.cloud.fetch_all(&receipts, &[RECEIPT_FIELD], move |found| {
         // Unsure whether they ran, the commands wait for the next read instead.
@@ -395,8 +400,8 @@ fn earlier(commands: &[(String, Option<Command>)], prefix: &str, ran: &ran::Ran,
 }
 
 /// Carries out those of `commands` that are for this Mac and new, deleting each; one that ended already is answered
-/// again as it ended (E412).
-fn carry_out(cx: &State, commands: Vec<(String, Option<Command>)>) {
+/// again as it ended.
+fn carry_out(cx: &Rc<State>, commands: Vec<(String, Option<Command>)>) {
     let Some(link) = cx.link() else {
         return;
     };
@@ -414,7 +419,7 @@ fn carry_out(cx: &State, commands: Vec<(String, Option<Command>)>) {
             ran::Begun::New => {}
             ran::Begun::Busy => continue,
             ran::Begun::Ended(result) => {
-                Answer::new(&command.id).finish(result);
+                Answer::new(cx, &command.id).finish(result);
                 delete(cx, &record);
                 continue;
             }
@@ -432,14 +437,14 @@ fn carry_out(cx: &State, commands: Vec<(String, Option<Command>)>) {
 }
 
 /// Reads the commands file again where it could not be read before; the lasting commands wait in iCloud until it can.
-fn read_again(cx: &State) {
+fn read_again(cx: &Rc<State>) {
     let Some(file) = cx.commands.ran.borrow_mut().take_blind() else {
         return;
     };
-    let again = file.clone();
+    let (again, back) = (file.clone(), cx.back());
     let queued = ide_core::lane::DISK.try_run(move || {
         let kept = KeptCommands::read(file);
-        on_main(move |cx| keep_ran_in(cx, kept));
+        on_main(back, move |cx| keep_ran_in(cx, kept));
     });
     if queued.is_err() {
         let unread = KeptCommands(again, ran::Read::Unreadable);
@@ -448,13 +453,13 @@ fn read_again(cx: &State) {
 }
 
 /// Keeps the commands taken in the file of `kept` from now on, with those it held; one that ran when the app quit is
-/// answered unclear now (E412).
-pub(crate) fn keep_ran_in(cx: &State, kept: KeptCommands) {
+/// answered unclear now.
+pub(crate) fn keep_ran_in(cx: &Rc<State>, kept: KeptCommands) {
     let KeptCommands(file, read) = kept;
     let owed = cx.commands.ran.borrow_mut().keep_in(file, read, millis_now());
     keep_ran(cx, true);
     for id in owed {
-        Answer::new(&id).finish(Err(Failed::Unclear(ran::unknown())));
+        Answer::new(cx, &id).finish(Err(Failed::Unclear(ran::unknown())));
     }
 }
 
@@ -469,8 +474,7 @@ fn delete(cx: &State, record: &str) {
     });
 }
 
-/// Sends the iPhone's `text` with `attachments` to `tab`, answering once the session said whether it went out (E408,
-/// E430).
+/// Sends the iPhone's `text` with `attachments` to `tab`, answering once the session said whether it went out.
 pub fn prompt(tab: &ide_ui_agent::AgentTab, text: &str, attachments: Vec<Attachment>, answer: Answer) {
     let command = answer.command().map(str::to_owned);
     ide_ui_agent::send_remote_then(tab, text, attachments, command.as_deref(), move |sent| {
@@ -481,7 +485,7 @@ pub fn prompt(tab: &ide_ui_agent::AgentTab, text: &str, attachments: Vec<Attachm
 /// Carries out `action`, a command of the iPhone the server handed on with this app's ids and, where it named it, the
 /// iPhone's id `command`, and hands the answer to `done`.
 pub fn carry_out_forwarded(
-    cx: &State,
+    cx: &Rc<State>,
     action: &str,
     command: Option<String>,
     done: impl FnOnce(ide_companion::Forwarded) + Send + 'static,
@@ -491,14 +495,14 @@ pub fn carry_out_forwarded(
             "Die App auf dem Mac kennt diesen Befehl nicht.",
         )));
     };
-    let answer = Answer::forwarded(done, command);
+    let answer = Answer::forwarded(cx, done, command);
     match carried(&action) {
         Ok(images) => execute(cx, LOCAL, &action, images, answer),
         Err(why) => answer.done(Err(why)),
     }
 }
 
-fn execute_now(cx: &State, prefix: &str, action: &Action, attachments: Vec<Attachment>, answer: Answer) {
+fn execute_now(cx: &Rc<State>, prefix: &str, action: &Action, attachments: Vec<Attachment>, answer: Answer) {
     let gone = || Explained(t("Den Thread gibt es auf dem Mac nicht mehr.").to_owned());
     match action {
         Action::Prompt { session, text, .. } => match find_tab(cx, prefix, session) {
@@ -595,7 +599,7 @@ fn execute_now(cx: &State, prefix: &str, action: &Action, attachments: Vec<Attac
         Action::TypeKeys { .. } | Action::TypeText { .. } => crate::terminal::carry_out(cx, prefix, action, answer),
         // It only says what an iPhone watches, which its presence record already told; there is nothing to answer.
         Action::Watch { .. } => {}
-        Action::UseAccount { agent, account, .. } => accounts::use_account(agent, account, answer),
+        Action::UseAccount { agent, account, .. } => accounts::use_account(cx, agent, account, answer),
         Action::ReadUsage { .. } => accounts::read_usage(answer),
         other => extras_host().act(prefix, other, answer),
     }
@@ -613,7 +617,7 @@ fn close(cx: &State, prefix: &str, session: &str) {
     }
 }
 
-/// Opens a thread of `agent` in `workspace` and sends it `prompt` with `images`, only in a trusted folder (E22).
+/// Opens a thread of `agent` in `workspace` and sends it `prompt` with `images`, only in a trusted folder.
 fn new_thread(
     cx: &State,
     prefix: &str,
@@ -626,7 +630,7 @@ fn new_thread(
     if !runs(workspace) {
         return Err(Explained(not_trusted().to_owned()));
     }
-    let tab = ide_ui_agent::open_agent(&workspace, ide_ui_agent::Agent::of_thread(agent), None)
+    let tab = ide_ui_agent::open_agent(cx.agents(), &workspace, ide_ui_agent::Agent::of_thread(agent), None)
         .ok_or_else(|| Explained(t("Der Mac konnte den Thread nicht öffnen.").to_owned()))?;
     if let Some(command) = command {
         let thread = tab.view_snapshot().id().to_string();

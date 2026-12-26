@@ -96,7 +96,6 @@ fn a_start_and_a_prompt_sent_twice_under_one_id_run_once() {
     );
 }
 
-/// The one session's feed opened under `key`.
 fn opened(client: &Client, session: u64, key: &str) -> ide_session::OpenedFeed {
     match answered(client.command_once(session, key, &Command::Open(key.into()), WAIT)) {
         SessionReply::Opened(Some(opened)) => *opened,
@@ -178,7 +177,7 @@ fn a_sign_of_life_names_the_instance_and_a_call_the_server_cannot_read_is_answer
         }
     };
     assert!(matches!(read(), (1, Ok(_))));
-    // A sign of life may overtake the refusal (E471).
+    // A sign of life may overtake the refusal.
     let answers = [read(), read()];
     assert!(
         (answers.iter()).any(|(id, reply)| *id == 2 && matches!(reply, Err(why) if why.is(ide_wire::refusal::UNKNOWN)))

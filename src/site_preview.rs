@@ -3,6 +3,7 @@
 //! below it, and the server ends once no tab shows its pages.
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Duration;
 
 use ide_project::site::{Site, cookie_name};
@@ -29,7 +30,6 @@ impl ide_layout::Kind for KeptSite {
     const NAME: &'static str = "sitepreview";
 }
 
-/// Whether `path` is a page the preview opens.
 pub(crate) fn is_page(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
@@ -76,8 +76,9 @@ pub(crate) fn open(controller: &WindowController, page: &Path) {
     let Some((url, port, secret)) = serve(controller.context(), &root, page) else {
         return;
     };
+    let browser = Rc::clone(controller.context().browser());
     with_cookie(mtm, port, &secret, move || {
-        let _ = ide_ui_browser::open_tab(mtm, window, Some(&url));
+        let _ = ide_ui_browser::open_tab(&browser, mtm, window, Some(&url));
     });
 }
 
@@ -88,13 +89,10 @@ fn serve(cx: &AppContext, root: &Path, page: &Path) -> Option<(String, u16, Stri
         let mut sites = cx.site_previews().sites.borrow_mut();
         match sites.iter().position(|site| site.root() == real) {
             Some(index) => Ok(index),
-            None => secret()
-                .ok_or_else(|| std::io::Error::other("the system's random source gave nothing"))
-                .and_then(|secret| Site::start(root, secret))
-                .map(|site| {
-                    sites.push(site);
-                    sites.len() - 1
-                }),
+            None => secret().and_then(|secret| Site::start(root, secret)).map(|site| {
+                sites.push(site);
+                sites.len() - 1
+            }),
         }
     };
     let index = match started {
@@ -211,12 +209,12 @@ fn sweep_later(cx: &AppContext) {
     });
 }
 
-/// A value no other process of the Mac can guess, from the system's random source; `None` when it gave nothing.
-fn secret() -> Option<String> {
+/// A value no other process of the Mac can guess, from the system's random source.
+fn secret() -> std::io::Result<String> {
     let mut bytes = [0u8; 16];
-    let mut random = std::fs::File::open("/dev/urandom").ok()?;
-    std::io::Read::read_exact(&mut random, &mut bytes).ok()?;
-    Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
+    let mut random = std::fs::File::open("/dev/urandom")?;
+    std::io::Read::read_exact(&mut random, &mut bytes)?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 #[cfg(feature = "selftest")]

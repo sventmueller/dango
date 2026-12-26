@@ -22,7 +22,6 @@ use objc2::runtime::AnyObject;
 
 use crate::terminal_views::{DevServerBanner, DockProgress, HeldCover};
 
-/// The terminals of every window.
 #[derive(Default)]
 pub(crate) struct Terminals {
     pub(crate) views: Rc<ide_ui_terminal::State>,
@@ -41,7 +40,7 @@ pub(crate) struct Terminals {
     #[cfg(feature = "selftest")]
     pub(crate) answers: super::heard::Answers,
     pub(crate) allowances: Allowances,
-    /// What failed commands mark in the editor (E349).
+    /// What failed commands mark in the editor.
     pub(crate) problems: Marks,
     #[cfg(feature = "selftest")]
     pub(crate) heard: RefCell<Vec<super::heard::Heard>>,
@@ -60,7 +59,7 @@ pub(crate) enum Kept {
 /// What the app knows of one terminal view.
 pub(crate) struct Shell {
     pub(crate) tab: TabId,
-    /// Its tab does not open again after a restart, since it shows a command, not a shell of its own (G30).
+    /// Its tab does not open again after a restart, since it shows a command, not a shell of its own.
     pub(crate) passing: bool,
     pub(crate) banner: Weak<DevServerBanner>,
     /// What covers it while its shell waits for the server's tab.
@@ -71,7 +70,6 @@ pub(crate) struct Shell {
     pub(crate) running: Option<String>,
     pub(crate) previous: Option<String>,
     pub(crate) previous_exit: Option<i32>,
-    /// The progress its program reports.
     pub(crate) progress: Option<Progress>,
     /// Whether its tab shows the red dot for a bell or a notification the user has not seen yet.
     pub(crate) waits: bool,

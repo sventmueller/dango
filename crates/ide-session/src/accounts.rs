@@ -74,12 +74,10 @@ pub enum Kind {
     ApiKey,
 }
 
-/// An account sessions may run with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
     /// What the app knows it by; also names its configuration folder and its key in the keychain.
     pub id: String,
-    /// The name the user gave it.
     pub name: String,
     pub kind: Kind,
     /// The agent it belongs to.
@@ -257,6 +255,7 @@ fn keep_codex_key(folder: &Path, key: &str) -> io::Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
     let path = folder.join("auth.json");
     let text = json!({"auth_mode": "apikey", "OPENAI_API_KEY": key}).to_string();
+    // One that cannot be read is written anew.
     if std::fs::read_to_string(&path).is_ok_and(|kept| kept == text) {
         return Ok(());
     }
@@ -272,7 +271,7 @@ fn keep_codex_key(folder: &Path, key: &str) -> io::Result<()> {
 }
 
 /// The plan's usage windows of the Codex account `env` signs in with, read without opening a thread; blocks until
-/// Codex answered, so worker threads only. None where it cannot tell, such as for an API key.
+/// Codex answered, so worker threads only. None where it cannot tell, such as for an API key; a failure is reported.
 pub fn codex_usage_of(env: Vec<(String, String)>, cwd: &Path) -> Option<Vec<crate::UsageWindow>> {
     let launch = crate::prepare::codex_launch(&env, cwd)?;
     let limits = ide_codex::read_usage(
@@ -280,6 +279,7 @@ pub fn codex_usage_of(env: Vec<(String, String)>, cwd: &Path) -> Option<Vec<crat
         &launch,
         std::time::Duration::from_secs(30),
     )
+    .inspect_err(|error| ide_core::diag::report("asking for a Codex account's usage", error))
     .ok()?;
     let windows = limits.into_iter().map(|limit| crate::UsageWindow {
         name: limit.window,
@@ -290,20 +290,18 @@ pub fn codex_usage_of(env: Vec<(String, String)>, cwd: &Path) -> Option<Vec<crat
 }
 
 /// The plan's usage windows of the account `env` signs in with, which `claude` at `exe` reads without a prompt, so
-/// without cost; blocks until it answered, so worker threads only. None where it cannot tell, such as for an API key.
+/// without cost; blocks until it answered, so worker threads only. None where it cannot tell, such as for an API key;
+/// a failure is reported.
 pub fn usage_of(exe: &Path, env: Vec<(String, String)>, cwd: &Path) -> Option<Vec<crate::UsageWindow>> {
     let launch = ide_claude::Launch::new(exe, env, cwd);
     let thread = ide_thread::Thread::new(ide_thread::ThreadId::from("usage"), crate::agents::CLAUDE, cwd);
-    let session =
-        ide_claude::session::Session::start(ide_process::Supervisor::global(), &launch, thread, |_| {}).ok()?;
+    let failed = |error: &dyn std::fmt::Display| ide_core::diag::report("asking for a Claude account's usage", error);
+    let session = ide_claude::session::Session::start(ide_process::Supervisor::global(), &launch, thread, |_| {})
+        .inspect_err(|error| failed(error))
+        .ok()?;
     let report = session.usage().wait();
     session.close_input();
-    let windows = report.ok()?.windows.into_iter().map(|window| crate::UsageWindow {
-        name: window.name,
-        utilization: window.utilization,
-        resets_at: window.resets_at.as_deref().and_then(crate::iso::read),
-    });
-    Some(windows.collect())
+    Some(report.inspect_err(|error| failed(error)).ok()?.windows)
 }
 
 /// What a login account's folder never takes from the user's: the login `claude` keeps there on some systems.
@@ -342,11 +340,13 @@ pub fn state_file(base: &Path, home: &Path) -> PathBuf {
 
 /// Readies `folder`, an account's configuration folder of `harness`, to share everything of `base`, the user's, but
 /// the login: a link to each of its entries, and for Claude a copy of its `.claude.json` without the login, whose MCP
-/// servers follow the user's each time.
+/// servers follow the user's each time. A `.claude.json` that cannot be read ends it, as writing one anew would lose
+/// the account's login.
 pub fn share(harness: Harness, folder: &Path, base: &Path, home: &Path) -> io::Result<()> {
     std::fs::create_dir_all(folder)?;
     std::fs::create_dir_all(base)?;
-    for entry in std::fs::read_dir(base)?.flatten() {
+    for entry in std::fs::read_dir(base)? {
+        let entry = entry?;
         let name = entry.file_name();
         if own_only(harness, &name.to_string_lossy()) {
             continue;
@@ -359,9 +359,9 @@ pub fn share(harness: Harness, folder: &Path, base: &Path, home: &Path) -> io::R
     if harness == Harness::Codex {
         return Ok(());
     }
-    let theirs = read_object(&state_file(base, home));
+    let theirs = read_object(&state_file(base, home))?;
     let path = folder.join(".claude.json");
-    let mut ours = match read_object(&path) {
+    let mut ours = match read_object(&path)? {
         Some(ours) => ours,
         None => {
             let mut copy = theirs.clone().unwrap_or_default();
@@ -385,12 +385,15 @@ pub fn share(harness: Harness, folder: &Path, base: &Path, home: &Path) -> io::R
     std::fs::rename(&partial, &path)
 }
 
-fn read_object(path: &Path) -> Option<Map<String, Value>> {
-    let text = std::fs::read_to_string(path).ok()?;
-    match serde_json::from_str(&text).ok()? {
-        Value::Object(map) => Some(map),
-        _ => None,
-    }
+/// The object in the JSON file at `path`; `None` when there is no file yet or an empty one.
+fn read_object(path: &Path) -> io::Result<Option<Map<String, Value>>> {
+    let unreadable = |error: &dyn std::fmt::Display| io::Error::other(format!("{}: {error}", path.display()));
+    let Some(bytes) = ide_core::atomic_write::read(path).map_err(|error| unreadable(&error))? else {
+        return Ok(None);
+    };
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|error| unreadable(&error))
 }
 
 #[cfg(test)]
@@ -555,7 +558,7 @@ mod tests {
                 .is_symlink()
         );
         assert!(!folder.join(".credentials.json").exists());
-        let ours = read_object(&folder.join(".claude.json")).unwrap();
+        let ours = read_object(&folder.join(".claude.json")).unwrap().unwrap();
         assert!(!ours.contains_key("oauthAccount"));
         assert_eq!(ours["theme"], "dark");
         let mut ours = ours;
@@ -564,9 +567,18 @@ mod tests {
         let state = json!({"mcpServers": {"b": {}}});
         std::fs::write(home.join(".claude.json"), state.to_string()).unwrap();
         share(Harness::Claude, &folder, &base, &home).unwrap();
-        let ours = read_object(&folder.join(".claude.json")).unwrap();
+        let ours = read_object(&folder.join(".claude.json")).unwrap().unwrap();
         assert_eq!(ours["oauthAccount"]["email"], "y");
         assert_eq!(ours["mcpServers"], json!({"b": {}}));
+
+        std::fs::write(home.join(".claude.json"), json!({}).to_string()).unwrap();
+        std::fs::write(folder.join(".claude.json"), r#"{"oauthAccount": {"em"#).unwrap();
+        assert!(share(Harness::Claude, &folder, &base, &home).is_err());
+        let kept = std::fs::read_to_string(folder.join(".claude.json")).unwrap();
+        assert_eq!(
+            kept, r#"{"oauthAccount": {"em"#,
+            "a login that cannot be read is not written over"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }

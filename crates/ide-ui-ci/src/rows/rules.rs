@@ -36,7 +36,6 @@ pub(crate) fn run_meant(state: &PanelState, keys: &[Key], fallback: State) -> Op
     picked.or_else(|| state.runs.iter().map(|r| &r.run).find(fits)).cloned()
 }
 
-/// The job an action on `keys` means.
 pub(crate) fn job_meant(state: &PanelState, keys: &[Key]) -> Option<Job> {
     let found = keys.iter().find_map(|key| match *key {
         Key::Job(run, id) | Key::Step(run, id, _) => job(state, run, id),

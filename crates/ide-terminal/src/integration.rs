@@ -28,7 +28,7 @@ const FILES: &[(&str, &str)] = &[
 const REMOTE: &str = "ssh/remote";
 
 /// The command ssh runs on another machine for an interactive shell there with the shell integration, started in
-/// `folder` (from the home folder or absolute; empty for the home folder), for a terminal of a remote workspace (E25).
+/// `folder` (from the home folder or absolute; empty for the home folder), for a terminal of a remote workspace.
 pub fn remote_shell(folder: &str) -> String {
     let identity = ide_core::identity();
     remote::command_in(&identity.name, &identity.version, folder)

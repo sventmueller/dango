@@ -16,7 +16,7 @@ use crate::held::servers::{Absent, Follower, Slot, State};
 use crate::state::State as LspState;
 
 /// Has the package of `server` get it ready for `slot` in the window of `folder`; `follower` hears of it.
-pub(crate) fn find(state: &LspState, folder: &Path, slot: &Slot, server: &Arc<PackagedServer>, follower: Follower) {
+pub(crate) fn find(state: &LspState, folder: &Path, slot: &Slot, server: &Arc<PackagedServer>, follower: &Follower) {
     let cancel = Cancel::new();
     *slot.state.borrow_mut() = State::Finding(cancel.clone());
     let packaged = &state.packaged;
@@ -27,10 +27,11 @@ pub(crate) fn find(state: &LspState, folder: &Path, slot: &Slot, server: &Arc<Pa
     };
     let (at_work, server) = (packaged.engine.clone(), server.clone());
     let (folder, id) = (folder.to_path_buf(), slot.id);
+    let (way, follower) = (state.way(), follower.clone());
     let started = ide_ui_common::util::spawn("lsp-extension", move || {
         let extension = package.manifest().id.clone();
         at_work.unanswered().remove(&extension);
-        let extensions = engine::open(&at_work, follower);
+        let extensions = engine::open(&at_work, &follower);
         let found = extensions.and_then(|extensions| {
             let config = engine::config(&extensions, &package, &server, &folder)?;
             Ok((extensions, config))
@@ -43,12 +44,12 @@ pub(crate) fn find(state: &LspState, folder: &Path, slot: &Slot, server: &Arc<Pa
             }
         };
         if let Some(extensions) = &extensions {
-            engine::tell_rights(extensions, &extension);
+            engine::tell_rights(&way, extensions, &extension);
         }
-        let place = folder.clone();
+        let (place, theirs) = (folder.clone(), follower.clone());
         main_soon(move || {
             if !cancel.is_cancelled() {
-                follower.found(&place, id, found);
+                theirs.found(&place, id, found);
             }
         });
         let Some(extensions) = extensions else { return };
@@ -100,7 +101,6 @@ pub(crate) fn slots_of(state: &LspState, extension: &ExtensionId) -> Vec<Rc<Slot
         .collect()
 }
 
-/// Whether `language` is served by the extension `id`.
 pub(crate) fn is_from(language: &Language, id: &str) -> bool {
     matches!(language, Language::Packaged(server) if server.extension == id)
 }

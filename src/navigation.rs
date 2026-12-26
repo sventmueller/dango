@@ -60,7 +60,6 @@ fn place_of(view: &EditorTextView) -> Option<Place> {
     })
 }
 
-/// Whether `controller` has a place to go back, or forward, to.
 pub(crate) fn can_go(controller: &WindowController, back: bool) -> bool {
     with_history(controller, |history| history.can_go(back))
 }
@@ -98,7 +97,7 @@ fn show(controller: &WindowController, place: &Place) {
     controller.tabs().open_file(&place.path);
     let (target, anchor) = (place.offset, place.anchor);
     let expected = place.clone();
-    crate::editor::with_opened(controller, &place.path, move |view| {
+    crate::editor::with_opened(controller.context().editor(), controller, &place.path, move |view| {
         let Some(controller) = view.controller() else { return };
         let Some(previous) = with_history(&controller, |history| history.resume(&expected)) else {
             return;
@@ -229,7 +228,7 @@ pub(crate) fn toolbar_item(controller: &WindowController) -> Retained<NSToolbarI
 }
 
 /// Enables the toolbar's buttons of `controller`'s window as it has places to go to; only the window whose history
-/// changed, and only the buttons whose state changes, as a move of the cursor asks at every keystroke (SN-T6).
+/// changed, and only the buttons whose state changes, as a move of the cursor asks at every keystroke.
 fn refresh(controller: &WindowController) {
     let groups: Vec<Retained<NSToolbarItemGroup>> = {
         let mut groups = controller.context().navigation().groups.borrow_mut();

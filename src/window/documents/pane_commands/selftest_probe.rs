@@ -47,7 +47,6 @@ pub(crate) fn drop_tab_on_pane(controller: &WindowController, id: TabId, number:
     }
 }
 
-/// The number of the pane of the tab in front that holds `id`.
 pub(crate) fn pane_of(controller: &WindowController, id: TabId) -> Option<usize> {
     controller
         .tabs()

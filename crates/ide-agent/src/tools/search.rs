@@ -86,9 +86,10 @@ pub(super) fn glob(input: &Value, workspace: &Workspace) -> Result<Outcome, Tool
         .map_err(|e| ToolNote::Pattern(e.to_string()))?
         .compile_matcher();
     let secrets = workspace.secrets();
+    let mut unread = Vec::new();
     let mut found: Vec<(SystemTime, PathBuf)> = ignore::WalkBuilder::new(&base)
         .build()
-        .filter_map(Result::ok)
+        .filter_map(|entry| entry.map_err(|error| unread.push(error.to_string())).ok())
         .filter(|entry| entry.file_type().is_some_and(|t| t.is_file()))
         .filter(|entry| !crate::workspace::secret(entry.path(), &secrets))
         .filter(|entry| {
@@ -98,6 +99,7 @@ pub(super) fn glob(input: &Value, workspace: &Workspace) -> Result<Outcome, Tool
                 .is_ok_and(|relative| matcher.is_match(relative))
         })
         .map(|entry| {
+            // Only the order needs the time.
             let modified = entry
                 .metadata()
                 .ok()
@@ -108,10 +110,14 @@ pub(super) fn glob(input: &Value, workspace: &Workspace) -> Result<Outcome, Tool
         .collect();
     found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     let total = found.len();
+    let unread = match unread.as_slice() {
+        [] => String::new(),
+        [first, ..] => format!("\n({} places could not be read, such as {first})", unread.len()),
+    };
     if total == 0 {
         return Ok(Outcome {
             results: Some(0),
-            ..Outcome::quiet(super::NO_FILES)
+            ..Outcome::quiet(format!("{}{unread}", super::NO_FILES))
         });
     }
     let listed: Vec<String> = found
@@ -123,10 +129,32 @@ pub(super) fn glob(input: &Value, workspace: &Workspace) -> Result<Outcome, Tool
     if total > MAX_FILES {
         content.push_str(&format!("\n({} more files; narrow the pattern)", total - MAX_FILES));
     }
+    content.push_str(&unread);
     Ok(Outcome {
         content,
         output: Some(ToolOutput::Text(listed.join("\n"))),
         results: u64::try_from(total).ok(),
         ..Outcome::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::http::Http;
+
+    #[test]
+    fn a_folder_that_cannot_be_read_is_told_and_not_taken_for_an_empty_one() {
+        let dir = ide_core::testing::scratch("agent-glob");
+        std::fs::write(dir.join("a.rs"), "").unwrap();
+        let supervisor = ide_process::Supervisor::new();
+        let workspace = Workspace::new(dir.path(), Vec::new(), supervisor, Http::new()).unwrap();
+        let found = |input: Value| glob(&input, &workspace).unwrap().content;
+        assert_eq!(found(json!({"pattern": "*.rs"})), "a.rs");
+        assert_eq!(found(json!({"pattern": "*.py"})), super::super::NO_FILES);
+        let missing = found(json!({"pattern": "*.rs", "path": "gone"}));
+        assert!(missing.contains("could not be read"), "{missing}");
+    }
 }

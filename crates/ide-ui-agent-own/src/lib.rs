@@ -131,7 +131,6 @@ pub fn remove_endpoint(id: &str) {
     change_endpoint(id, None);
 }
 
-/// A new id for an endpoint the user adds.
 pub fn new_endpoint_id() -> String {
     let taken: Vec<String> = endpoints().into_iter().map(|e| e.id).collect();
     (1..)
@@ -158,7 +157,6 @@ pub fn secrets() -> Arc<dyn SecretStore> {
     })
 }
 
-/// The key kept for `endpoint`.
 pub fn key(endpoint: &Endpoint) -> Option<ApiKey> {
     ide_agent::keys::key_for(&*secrets(), endpoint).unwrap_or_else(|error| {
         ide_ui_common::diag::report("reading an agent key", error);
@@ -258,7 +256,6 @@ pub fn add_rule(root: &Path, rule: Rule) {
     change_rules(|all| keep_rule(all, &root.display().to_string(), rule));
 }
 
-/// Forgets `rule` of the project `project`.
 pub fn remove_rule(project: &str, rule: &Rule) {
     change_rules(|all| drop_rule(all, project, rule));
 }
@@ -286,7 +283,6 @@ fn change_rules(change: impl FnOnce(&mut BTreeMap<String, Vec<Rule>>)) {
     ide_ui_common::unsaved::kept("saving the agent's rules", settings.set(&RULES, &all));
 }
 
-/// Where a thread's conversation is kept.
 pub fn store_path(thread: &ThreadId) -> PathBuf {
     ide_core::paths::data_dir()
         .join("agent-threads")
@@ -304,7 +300,7 @@ fn allowed_folders(environment: &[(String, String)]) -> Vec<PathBuf> {
     folders
 }
 
-/// What a thread of `choice` in `root` starts with; `cancel` stops the folder's direnv or mise it may run (E376).
+/// What a thread of `choice` in `root` starts with; `cancel` stops the folder's direnv or mise it may run.
 pub fn config(
     thread: ThreadId,
     root: &Path,
@@ -350,7 +346,6 @@ pub fn config(
     })
 }
 
-/// The name of an endpoint's kind, for the user.
 pub fn kind_name(kind: ProviderKind) -> String {
     match kind.brand() {
         Some(brand) => brand.to_string(),

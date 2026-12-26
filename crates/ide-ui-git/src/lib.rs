@@ -89,11 +89,12 @@ use objc2_app_kit::NSView;
 
 pub use commands::menu;
 
-pub use host::{Host, State, Style, install};
+pub use host::{Host, Style, install};
 pub use ide_ui_common::alert::confirm_delete;
 pub use lines::choice::settings_changed;
 pub use lines::font_size_changed as diff_font_size_changed;
 pub use link::{Lines, copy_commit_link, copy_line_link};
+pub use panel::State;
 pub use reveal::{reveal_commit, show_commit_diff};
 pub use text::ago;
 pub use toolbar::toolbar_item;
@@ -103,14 +104,14 @@ pub use work::git;
 
 /// The view of the workspace's Git panel, built the first time it shows and again after it stayed out of view for a
 /// while, which lets it go; `None` once the workspace closed.
-pub fn panel_view(workspace: &(impl AsWorkspace + ?Sized)) -> Option<Retained<NSView>> {
+pub fn panel_view(state: &Rc<State>, workspace: &(impl AsWorkspace + ?Sized)) -> Option<Retained<NSView>> {
     let workspace = &workspace.as_workspace();
-    panel::GitPanel::attach(&host::state(), workspace).map(|panel| panel.built_ui().page.clone())
+    panel::GitPanel::attach(state, workspace).map(|panel| panel.built_ui().page.clone())
 }
 
 /// The buttons at the end of the title row of the workspace's Git panel, while [`panel_view`] has it built.
-pub fn panel_accessory(workspace: &(impl AsWorkspace + ?Sized)) -> Option<Retained<NSView>> {
-    let ui = host::of(workspace)?.ui()?;
+pub fn panel_accessory(state: &State, workspace: &(impl AsWorkspace + ?Sized)) -> Option<Retained<NSView>> {
+    let ui = state.panels.of(workspace.as_workspace())?.ui()?;
     Some(Retained::into_super(ui.header.clone()))
 }
 
@@ -135,14 +136,14 @@ pub fn detach(state: &State, workspace: &(impl AsWorkspace + ?Sized)) {
 
 /// Something changed below `root` on disk, in the working tree or in `.git`: the panels on view, or whose branch
 /// shows in a toolbar on screen, read git again; the others once they show.
-pub fn changed(root: &Path) {
-    for panel in host::for_root(root) {
+pub fn changed(state: &State, root: &Path) {
+    for panel in state.panels.for_root(root) {
         panel.watch().changed(&panel);
     }
 }
 
 /// Only `files` below `root` changed on disk, no folder and nothing in `.git`: the panels of `state` read the status of
-/// those files alone, as long as fewer than `ide_git::MOST_SCOPED_PATHS` gathered since their last read (E363).
+/// those files alone, as long as fewer than `ide_git::MOST_SCOPED_PATHS` gathered since their last read.
 pub fn files_changed(state: &State, root: &Path, files: &[std::path::PathBuf]) {
     for panel in state.panels.for_root(root) {
         panel.watch().files_changed(&panel, files);
@@ -151,14 +152,14 @@ pub fn files_changed(state: &State, root: &Path, files: &[std::path::PathBuf]) {
 
 /// The workspace's tab group came on screen with the branch in its toolbar: its panel reads git if something changed
 /// while it was away.
-pub fn shown(workspace: &(impl AsWorkspace + ?Sized)) {
-    if let Some(panel) = host::of(workspace) {
+pub fn shown(state: &State, workspace: &(impl AsWorkspace + ?Sized)) {
+    if let Some(panel) = state.panels.of(workspace.as_workspace()) {
         panel.watch().read_if_unread(&panel);
     }
 }
 
 /// Opens the row of the worktree at `tree` in the workspace's Git panel, so its changed files and their diffs are at
-/// hand, as the Leitstand's "Diff zeigen" asks (E175).
+/// hand, as the Leitstand's "Diff zeigen" asks.
 #[cfg(feature = "worktrees")]
 pub fn reveal_tree(state: &State, workspace: &(impl AsWorkspace + ?Sized), tree: &Path) {
     let Some(panel) = state.panels.of(workspace.as_workspace()) else {
@@ -173,7 +174,7 @@ pub fn reveal_tree(state: &State, workspace: &(impl AsWorkspace + ?Sized), tree:
 }
 
 /// Makes a worktree for a thread of the agent `agent` titled `title` in the workspace's repository and opens the thread
-/// there (I1).
+/// there.
 #[cfg(feature = "worktrees")]
 pub fn create_tree(state: &State, workspace: &(impl AsWorkspace + ?Sized), title: String, agent: String) {
     if let Some(panel) = state.panels.of(workspace.as_workspace()) {
@@ -214,14 +215,15 @@ pub fn summary(state: &State, workspace: &(impl AsWorkspace + ?Sized)) -> Option
     })
 }
 
-/// Where git runs for the repository at `root`: on this Mac, or on the server of a remote workspace (E212); on the main thread.
+/// Where git runs for the repository at `root`: on this Mac, or on the server of a remote workspace; on the main
+/// thread.
 pub fn place(root: &Path) -> ide_git::Where {
     host::installed().map_or(ide_git::Where::Here, |host| host.place(root))
 }
 
 /// Stages `path`, a file of the workspace's repository whose conflicts the user resolved in the editor or whose
-/// deletion settled them (E345), through the workspace's Git panel: `content`, the bytes the editor checked, as they
-/// are, whatever the file holds by now, else the file as it is.
+/// deletion settled them, through the workspace's Git panel: `content`, the bytes the editor checked, as they are,
+/// whatever the file holds by now, else the file as it is.
 pub fn stage_resolved(state: &State, workspace: &(impl AsWorkspace + ?Sized), path: &Path, content: Option<Vec<u8>>) {
     let Some(panel) = state.panels.of(workspace.as_workspace()) else {
         return;
@@ -236,7 +238,7 @@ pub fn stage_resolved(state: &State, workspace: &(impl AsWorkspace + ?Sized), pa
 }
 
 /// Whether [`show_file_history`] can show the commits that changed `file`: where the user trusts the workspace, its
-/// panel reads a repository, and the file lies in the workspace's folder, that repository or a worktree of it (E567).
+/// panel reads a repository, and the file lies in the workspace's folder, that repository or a worktree of it.
 pub fn offers_file_history(state: &State, workspace: &(impl AsWorkspace + ?Sized), file: &Path) -> bool {
     let panel = state.panels.of(workspace.as_workspace());
     panel.is_some_and(|panel| file_history::of_file(&panel, file).is_some())
@@ -253,22 +255,22 @@ pub fn show_file_history(state: &State, workspace: &(impl AsWorkspace + ?Sized),
 }
 
 /// Reads git again for the workspace's Git panel, as after a change it made.
-pub fn refresh(workspace: &(impl AsWorkspace + ?Sized)) {
-    if let Some(panel) = host::of(workspace) {
+pub fn refresh(state: &State, workspace: &(impl AsWorkspace + ?Sized)) {
+    if let Some(panel) = state.panels.of(workspace.as_workspace()) {
         panel.start_refresh();
     }
 }
 
 /// The user's trust in the workspace changed: its repository is found again under the new policy.
-pub fn trust_changed(workspace: &(impl AsWorkspace + ?Sized)) {
-    if let Some(panel) = host::of(workspace) {
+pub fn trust_changed(state: &State, workspace: &(impl AsWorkspace + ?Sized)) {
+    if let Some(panel) = state.panels.of(workspace.as_workspace()) {
         panel.trust_changed();
     }
 }
 
 /// The user's trust in the workspaces whose base path is `root` changed, as [`trust_changed`] says for one.
-pub fn trust_changed_in(root: &Path) {
-    for panel in host::for_root(root) {
+pub fn trust_changed_in(state: &State, root: &Path) {
+    for panel in state.panels.for_root(root) {
         panel.trust_changed();
     }
 }

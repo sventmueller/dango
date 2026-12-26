@@ -16,7 +16,6 @@ pub(super) struct Agent {
 }
 
 impl Agent {
-    /// The session `backend`, which reports to `reports`.
     pub(super) fn new(backend: Backend, reports: Arc<Inbox>) -> Agent {
         let seen = backend.snapshot();
         Agent { backend, reports, seen }

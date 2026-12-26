@@ -3,6 +3,7 @@
 //! cannot (E22).
 
 use std::cell::{OnceCell, RefCell};
+use std::rc::Rc;
 
 use ide_core::settings::Settings;
 use ide_lsp::CustomServer;
@@ -11,9 +12,7 @@ use ide_ui_common::source::TableRows;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
-use objc2_app_kit::{
-    NSButton, NSLayoutAttribute, NSStackView, NSTableView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
-};
+use objc2_app_kit::{NSButton, NSTableView, NSTextField, NSView};
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
@@ -21,6 +20,7 @@ use super::form;
 use crate::languages::Languages;
 use crate::model::servers::{custom_rows, custom_server, with_server};
 use crate::model::without;
+use crate::state::State;
 use ide_ui_common::list_bar;
 use ide_ui_common::util::{guarded, ns};
 use ide_ui_lsp::LANGUAGE_SERVERS;
@@ -63,9 +63,9 @@ define_class!(
 );
 
 impl ServersSettings {
-    pub(crate) fn new(mtm: MainThreadMarker) -> Retained<ServersSettings> {
+    pub(crate) fn new(state: &Rc<State>, mtm: MainThreadMarker) -> Retained<ServersSettings> {
         let this = Self::alloc(mtm).set_ivars(ServersIvars {
-            languages: Languages::new(mtm),
+            languages: Languages::new(state, mtm),
             custom: RefCell::new(Vec::new()),
             views: OnceCell::new(),
         });
@@ -93,7 +93,6 @@ impl ServersSettings {
         *self.ivars().custom.borrow_mut() = Settings::load_user().get(&LANGUAGE_SERVERS);
     }
 
-    /// The rows of the user's servers, as their table shows them.
     pub(crate) fn rows(&self) -> Vec<Vec<String>> {
         custom_rows(&self.ivars().custom.borrow())
     }
@@ -156,13 +155,10 @@ impl ServersSettings {
             field
         };
         let (name, extensions, command) = (field(t("Name")), field(t("Dateiendungen")), field(t("Befehl")));
-        let accessory = NSStackView::new(mtm);
-        accessory.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        accessory.setAlignment(NSLayoutAttribute::Leading);
-        accessory.setSpacing(ide_ui_common::style::space::M);
-        for view in [&name, &extensions, &command] {
-            accessory.addArrangedSubview(view);
-        }
+        let accessory =
+            ide_ui_common::build::column(mtm, ide_ui_common::style::space::M, &[&name, &extensions, &command]);
+        // The alert gives its accessory the frame it has.
+        accessory.setTranslatesAutoresizingMaskIntoConstraints(true);
         accessory.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(300.0, 88.0)));
         let this = self.retain();
         let informative = t(

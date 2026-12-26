@@ -15,7 +15,7 @@ use rows::{lines_of, rows_between};
 
 use crate::followers::Turn;
 use crate::util::{constant, guarded, ns};
-use crate::view::{EditorTextView, Follower};
+use crate::view::{EditorTextView, Follower, LineDots};
 use ide_ui_common::{ground, paint};
 
 /// Where the numbers begin, level with the left edge of the tab bar; diagnostic dots sit in the margin before.
@@ -33,7 +33,6 @@ const CHANGE_STRIP: f64 = 8.0;
 /// The width of the strip of fold triangles, between the numbers and the change marks.
 const FOLD_WIDTH: f64 = 12.0;
 
-/// The size of the numbers for an editor whose text has `font_size`.
 fn number_font(font_size: f64) -> Retained<NSFont> {
     NSFont::monospacedDigitSystemFontOfSize_weight(font_size * 0.85, constant!(objc2_app_kit::NSFontWeightRegular))
 }
@@ -95,7 +94,6 @@ impl Looks {
     }
 }
 
-/// The width of `number` written out in digits of the widths `digits`.
 fn number_width(number: usize, digits: &[f64; 10]) -> f64 {
     let mut rest = number;
     let mut width = 0.0;
@@ -406,8 +404,8 @@ impl LineNumbers {
         self.addTrackingArea(&area);
     }
 
-    /// Draws a diagnostic's dot in `row`.
-    fn mark(row: NSRect, severity: crate::lsp::Severity) {
+    /// Draws a dot of `color` in `row`.
+    fn mark(row: NSRect, color: &NSColor) {
         let size = 5.0;
         let dot = NSRect::new(
             NSPoint::new(
@@ -416,7 +414,7 @@ impl LineNumbers {
             ),
             NSSize::new(size, size),
         );
-        severity.color().setFill();
+        color.setFill();
         objc2_app_kit::NSBezierPath::bezierPathWithOvalInRect(dot).fill();
     }
 
@@ -521,13 +519,14 @@ impl LineNumbers {
         let editor: &EditorTextView = &editor;
         let shown = rows(editor);
         let dirty = rows_between(editor, rect.origin.y, rect.origin.y + rect.size.height);
+        let extras = editor.parts().extras();
         let marks = Marks {
             looks: self.looks(editor.ivars().font_size.get()),
-            diagnostics: crate::lsp::line_marks(editor),
+            dots: extras.iter().find_map(|extra| extra.line_dots(editor)),
             folds: crate::fold::gutter_within(editor, lines_of(&[&shown, &dirty])),
             debugger: crate::host::tools().line_marks(editor),
             coverage: crate::host::tools().coverage(editor),
-            bulb: crate::lsp::bulb_line(editor),
+            bulb: extras.iter().find_map(|extra| extra.bulb_line(editor)),
         };
         let mut tips = Vec::new();
         for row in &shown {
@@ -540,7 +539,9 @@ impl LineNumbers {
         }
         self.offer_tips(tips);
         let bulb = marks.bulb.and_then(|line| self.bulb_row(editor, line, &shown));
-        crate::lsp::place_bulb(editor, self, bulb);
+        for extra in extras {
+            extra.place_bulb(editor, self, bulb);
+        }
     }
 
     /// Where `row` lies across the column.
@@ -577,9 +578,9 @@ impl LineNumbers {
     ) {
         let line = row.line - 1;
         let margin = NSRect::new(band.origin, NSSize::new(self.ivars().margin.get(), row.height));
-        let diagnostic = marks.diagnostics.get(&line);
-        if let Some((_, message)) = diagnostic {
-            tips.push((margin, message.clone()));
+        let dot = marks.dots.as_deref().and_then(|dots| dots.at(line));
+        if let Some((_, message)) = &dot {
+            tips.push((margin, (*message).to_string()));
         }
         Self::change_mark(editor, line, band, number.is_some(), tips);
         let left = self.ivars().margin.get();
@@ -630,8 +631,8 @@ impl LineNumbers {
         } else if let Some(folded) = marks.folds.get(line) {
             self.fold_mark(fold_strip, folded, tagged);
         }
-        if let Some((severity, _)) = diagnostic {
-            Self::mark(margin, *severity);
+        if let Some((color, _)) = dot {
+            Self::mark(margin, &color);
         } else if let Some(mark) = crate::host::tools().test_mark(editor, line) {
             if self.ivars().margin.get() < TEST_MARGIN {
                 crate::columns::redraw_gutter(editor);
@@ -644,7 +645,7 @@ impl LineNumbers {
 /// What the column shows beside the lines on screen, gathered once per drawing.
 struct Marks {
     looks: std::rc::Rc<Looks>,
-    diagnostics: std::rc::Rc<std::collections::BTreeMap<usize, (crate::lsp::Severity, String)>>,
+    dots: Option<std::rc::Rc<dyn LineDots>>,
     folds: crate::fold::Gutter,
     debugger: Option<Box<dyn crate::host::LineMarks>>,
     coverage: Option<Box<dyn crate::host::LineCoverage>>,
@@ -675,14 +676,14 @@ pub(crate) fn column(
     scroll.setVerticalScrollElasticity(NSScrollElasticity::None);
     scroll.setHorizontalScrollElasticity(NSScrollElasticity::None);
     scroll.setAutomaticallyAdjustsContentInsets(false);
-    // The column fills it, and a second ground would add up with a translucent one (E542).
+    // The column fills it, and a second ground would add up with a translucent one.
     scroll.setDrawsBackground(false);
     scroll.setUserInterfaceLayoutDirection(NSUserInterfaceLayoutDirection::LeftToRight);
     scroll.setDocumentView(Some(&numbers));
     (scroll, numbers)
 }
 
-/// The symbol of a test at its line in the left margin, in its state's shape and colour (E111).
+/// The symbol of a test at its line in the left margin, in its state's shape and colour.
 fn draw_test_mark(row: NSRect, mark: &crate::host::TestMark) {
     let Some(image) = crate::util::symbol(mark.symbol, mark.description) else {
         return;

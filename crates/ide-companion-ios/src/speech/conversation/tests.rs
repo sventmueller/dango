@@ -349,6 +349,13 @@ fn a_mac_that_refuses_or_sleeps_is_reported_once_nothing_else_runs() {
 }
 
 #[test]
+fn an_answer_of_the_mac_that_cannot_be_read_is_reported_too() {
+    let mut scene = Scene::begun();
+    scene.conversation.mac_unheard();
+    assert_eq!(scene.short(), [OUTPUT, CREATE]);
+}
+
+#[test]
 fn an_answer_waits_a_while_for_a_sound_to_end() {
     let mut scene = Scene::begun();
     scene.hears(Event::SpeechStarted);

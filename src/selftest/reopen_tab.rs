@@ -12,6 +12,7 @@ use objc2_foundation::NSRange;
 
 use super::helpers::tab_of_file as tab_of;
 use super::{check, finish, helpers};
+use crate::selftest::helpers::editor_in;
 use crate::window::panes::Side;
 use crate::window::{TabId, WindowController};
 
@@ -80,8 +81,10 @@ fn tabs(controller: &WindowController) -> String {
 }
 
 fn closed(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
-    if let Some(view) = crate::editor::editor_for(&controller, &root.join("a.txt")) {
+    let Some(controller) = window_of(&root) else {
+        return helpers::gone();
+    };
+    if let Some(view) = editor_in(&controller, &root.join("a.txt")) {
         view.setSelectedRange(NSRange::new(start_of(CURSOR), 4));
         ide_ui_editor::probe::scroll_to_byte(&view, start_of(TOP));
     }
@@ -102,7 +105,7 @@ fn closed(root: PathBuf) {
     helpers::wait_until(
         move || {
             helpers::window_of(&at)
-                .and_then(|controller| crate::editor::editor_for(&controller, &file))
+                .and_then(|controller| editor_in(&controller, &file))
                 .is_some_and(|view| ide_ui_editor::top_byte(&view).is_some_and(|top| top > 0))
         },
         move |_| helpers::when_drawn(root, seen_again),
@@ -110,8 +113,10 @@ fn closed(root: PathBuf) {
 }
 
 fn seen_again(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
-    let seen = crate::editor::editor_for(&controller, &root.join("a.txt")).map(|view| {
+    let Some(controller) = window_of(&root) else {
+        return helpers::gone();
+    };
+    let seen = editor_in(&controller, &root.join("a.txt")).map(|view| {
         let selected = view.selectedRange();
         (selected.location, selected.length, ide_ui_editor::top_byte(&view))
     });
@@ -136,7 +141,9 @@ fn seen_again(root: PathBuf) {
 
 /// A document alone in its pane closes the split, which comes back with it.
 fn split(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return helpers::gone();
+    };
     crate::probe::split_pane(&controller, Side::Right);
     controller.tabs().open_file(&root.join("d.txt"));
     let before = crate::probe::pane_shape(&controller);
@@ -153,7 +160,9 @@ fn split(root: PathBuf) {
 }
 
 fn processes(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return helpers::gone();
+    };
     let folder = root.join("sub");
     crate::terminal::open_tab(&controller, Some(&folder));
     let shell = controller.tabs().selected();
@@ -172,11 +181,14 @@ fn processes(root: PathBuf) {
 }
 
 fn has_session(controller: &WindowController) -> bool {
-    (ide_ui_agent::of_workspace(controller).iter()).any(|tab| tab.session_id().as_deref() == Some(SESSION))
+    (ide_ui_agent::of_workspace(&ide_ui_agent::state(), controller).iter())
+        .any(|tab| tab.session_id().as_deref() == Some(SESSION))
 }
 
 fn processes_again(root: PathBuf, folder: PathBuf, shell: Option<TabId>, before: String, ended: bool) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return helpers::gone();
+    };
     reopen(&controller);
     let thread = has_session(&controller);
     reopen(&controller);

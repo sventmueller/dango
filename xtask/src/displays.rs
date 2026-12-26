@@ -232,7 +232,6 @@ pub(crate) fn window_infos(options: CGWindowListOption) -> Vec<Retained<NSDictio
         .collect()
 }
 
-/// The number under `key` in a window's description or bounds.
 pub(crate) fn info_number(info: &NSDictionary, key: &str) -> Option<Retained<NSNumber>> {
     info.objectForKey(&NSString::from_str(key))?.downcast::<NSNumber>().ok()
 }

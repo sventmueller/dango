@@ -7,22 +7,20 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::build;
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{guarded, label, ns, set_double_action, symbol};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBackingStoreType, NSBezelStyle, NSButton, NSFont, NSImageView, NSLayoutAttribute,
-    NSLineBreakMode, NSStackView, NSStackViewGravity, NSTableView, NSTextField, NSUserInterfaceLayoutOrientation,
-    NSView, NSWindow, NSWindowStyleMask,
+    NSAccessibility, NSBackingStoreType, NSButton, NSFont, NSImageView, NSLineBreakMode, NSStackView,
+    NSStackViewGravity, NSTableView, NSTextField, NSView, NSWindow, NSWindowStyleMask,
 };
-use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 use splat_i18n::t;
 
-/// The sheet's size.
 const SIZE: NSSize = NSSize::new(480.0, 380.0);
-/// How wide the field of a new folder's name is.
 const NAME_FIELD: NSSize = NSSize::new(260.0, 24.0);
 
 /// The folders inside one folder of the server's machine.
@@ -155,19 +153,12 @@ impl FolderBrowser {
         let choose = self.button(mtm, t("Anlegen"), sel!(ideBrowseChoose:));
         choose.setKeyEquivalent(&ns("\r"));
         let buttons = row(mtm, &[&new], &[&cancel, &choose]);
-        let stack = NSStackView::new(mtm);
-        stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        stack.setAlignment(NSLayoutAttribute::Leading);
-        stack.setSpacing(ide_ui_common::style::space::M);
-        stack.setEdgeInsets(NSEdgeInsets {
-            top: 20.0,
-            left: 20.0,
-            bottom: 20.0,
-            right: 20.0,
-        });
-        for view in [&*heading as &NSView, &place, &scroll, &buttons] {
-            stack.addArrangedSubview(view);
-        }
+        let stack = build::column(
+            mtm,
+            ide_ui_common::style::space::M,
+            &[&heading, &place, &scroll, &buttons],
+        );
+        stack.setEdgeInsets(build::even_insets(20.0));
         for view in [&*place as &NSView, &scroll, &buttons] {
             view.widthAnchor()
                 .constraintEqualToConstant(SIZE.width - 40.0)
@@ -187,11 +178,7 @@ impl FolderBrowser {
     }
 
     fn button(&self, mtm: MainThreadMarker, title: &str, action: objc2::runtime::Sel) -> Retained<NSButton> {
-        let me: &AnyObject = self.as_ref();
-        // SAFETY: The browser answers the action and lives as long as its sheet.
-        let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), Some(me), Some(action), mtm) };
-        button.setBezelStyle(NSBezelStyle::Push);
-        button
+        build::push_button(mtm, title, self, action)
     }
 
     #[expect(
@@ -202,7 +189,6 @@ impl FolderBrowser {
         self.ivars().ui.get().expect("the browser builds its views in `browse`")
     }
 
-    /// Shows the folders of `folders`.
     fn show(&self, folders: Folders) {
         let ui = self.ui();
         ui.path.setStringValue(&ns(&folders.shown));
@@ -224,7 +210,6 @@ impl FolderBrowser {
         );
     }
 
-    /// The folder of the selected row.
     fn selected(&self) -> Option<PathBuf> {
         let row = usize::try_from(self.ui().table.selectedRow()).ok()?;
         let current = self.ivars().current.borrow();
@@ -268,7 +253,6 @@ impl FolderBrowser {
         self.ivars().host.closed();
     }
 
-    /// The folders it shows.
     pub fn folders(&self) -> Folders {
         self.ivars().current.borrow().clone()
     }
@@ -280,11 +264,8 @@ fn new_folder(inside: &Path, name: &str) -> Option<PathBuf> {
     (!name.is_empty() && !name.contains('/')).then(|| inside.join(name))
 }
 
-/// A row of `leading` views at the start and `trailing` ones at the end.
 fn row(mtm: MainThreadMarker, leading: &[&NSView], trailing: &[&NSView]) -> Retained<NSStackView> {
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    row.setSpacing(ide_ui_common::style::space::S);
+    let row = build::row(mtm, ide_ui_common::style::space::S, &[]);
     for view in leading {
         row.addView_inGravity(view, NSStackViewGravity::Leading);
     }
@@ -301,6 +282,8 @@ fn cell(mtm: MainThreadMarker, name: &str) -> Retained<NSView> {
     let text = label(mtm, name);
     text.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
     let cell = row(mtm, &[&icon, &text], &[]);
+    // The table places its cells by their frames.
+    cell.setTranslatesAutoresizingMaskIntoConstraints(true);
     ide_ui_common::scale::follow(&cell);
     cell.setAccessibilityLabel(Some(&NSString::from_str(name)));
     Retained::into_super(cell)

@@ -62,7 +62,6 @@ pub(super) fn view(status: Status, requests: Vec<Request>) -> ThreadView {
     }
 }
 
-/// A feed that read `view`.
 pub(super) fn feed(view: ThreadView) -> Feed {
     let mut feed = Feed::default();
     feed.show(Some(view), NOW);

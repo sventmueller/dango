@@ -10,7 +10,6 @@ pub(super) const AHEAD: usize = 8;
 
 #[derive(Default)]
 pub(super) struct Deferred {
-    /// A turn is asked for.
     asked: Cell<bool>,
     /// The turn also builds a card ahead.
     ahead: Cell<bool>,

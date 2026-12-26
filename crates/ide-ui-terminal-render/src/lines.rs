@@ -16,7 +16,7 @@ struct Key {
     theme: Theme,
     width: u64,
     height: u64,
-    /// The registered glyphs, by address: a registration redraws every line (F221).
+    /// The registered glyphs, by address: a registration redraws every line.
     glyphs: usize,
 }
 
@@ -178,10 +178,8 @@ mod tests {
 
     #[test]
     fn only_lines_that_changed_are_painted_again_and_it_pays() {
-        let Some(gpu) = crate::gpu::shared() else { return };
-        let Some(mut sprites) = Sprites::new(gpu.device()) else {
-            return;
-        };
+        let gpu = crate::gpu::shared().expect("Metal draws on this Mac");
+        let mut sprites = Sprites::new(gpu.device()).expect("Metal holds the glyphs");
         let fonts = Fonts::new(13.0, 2.0);
         let theme = crate::palette::theme(true, false);
         let overlay = Overlay {

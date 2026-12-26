@@ -22,7 +22,6 @@ pub(crate) struct Form {
     /// The types of its values, null left out.
     #[serde(default, rename = "type", skip_serializing_if = "BTreeSet::is_empty")]
     pub(crate) kinds: BTreeSet<String>,
-    /// The largest number it takes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) largest: Option<u64>,
 }
@@ -44,7 +43,6 @@ pub(crate) type Reread<'a> = &'a dyn Fn(&Value) -> Option<Value>;
 /// What serde calls JSON that is passed on as it is.
 const RAW: &str = "$serde_json::private::RawValue";
 
-/// The shape of `value`.
 pub(crate) fn of<T: Serialize + DeserializeOwned>(value: &T) -> Shape {
     let written = serde_json::to_value(value).unwrap();
     forms(&noted(value), &written, &|json| {
@@ -140,7 +138,6 @@ const OPEN: [(&str, &str, &str); 5] = [
     ("", "/error/data", "Refusal"),
 ];
 
-/// The fields that hold an actor.
 const ACTORS: [&str; 3] = ["actor", "answered_by", "trusted_by"];
 
 /// The shape of what is open in the `message` of `method`, the actors inside it included, and of `fields`, the pointer to
@@ -179,7 +176,6 @@ fn below(place: &str, name: &str) -> String {
     format!("{place}/{}", name.replace('~', "~0").replace('/', "~1"))
 }
 
-/// Notes the fields of each actor inside `value`, which is at `place`.
 fn actors(value: &Value, place: &str, notes: &mut Vec<Note>) {
     match value {
         Value::Object(fields) => {
@@ -200,7 +196,6 @@ fn actors(value: &Value, place: &str, notes: &mut Vec<Note>) {
     }
 }
 
-/// Adds `more` to `shape`.
 pub(crate) fn join(shape: &mut Shape, more: Shape) {
     for (of, names) in more {
         let known = shape.entry(of).or_default();
@@ -412,7 +407,6 @@ impl ser::SerializeMap for Trace<'_> {
     }
 }
 
-/// The fields of the struct or variant `of`.
 pub(crate) struct Fields<'a> {
     trace: Trace<'a>,
     of: String,

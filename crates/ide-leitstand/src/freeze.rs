@@ -100,7 +100,7 @@ pub(super) fn clone(from: &Path, to: &Path) -> io::Result<()> {
 
 /// Clones the path `listed` of the worktree list `copy` from the working copy `root` into the worktree `into`, what is
 /// there already kept. A folder that holds files with credentials goes file by file without them, unless `copy` names
-/// them on their own, which needs their own confirmation (C50). A link that leads out of `root` or `into` is refused.
+/// them on their own, which needs their own confirmation. A link that leads out of `root` or `into` is refused.
 pub(super) fn copy_listed(root: &Path, into: &Path, listed: &str, copy: &[String]) -> io::Result<()> {
     let relative = Path::new(listed);
     let (from, target) = (root.join(relative), into.join(relative));
@@ -200,8 +200,8 @@ pub(super) fn freeze(root: &Path, patterns: &[String], into: &Path) -> io::Resul
     Ok(into.to_path_buf())
 }
 
-/// The frozen gitleaks rules of an order (C52): `.gitleaks.toml` and `.gitleaksignore` from its frozen folder, which has
-/// to be there, as gitleaks would check by its own rules without them.
+/// The frozen gitleaks rules of an order: `.gitleaks.toml` and `.gitleaksignore` from its frozen folder, which has to
+/// be there, as gitleaks would check by its own rules without them.
 pub(super) fn frozen_rules(frozen: &Path) -> io::Result<ide_git::FrozenRules> {
     std::fs::metadata(frozen)?;
     let file = |name: &str| {

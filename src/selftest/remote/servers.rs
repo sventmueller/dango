@@ -109,7 +109,6 @@ pub(super) fn run(controller: Retained<WindowController>, remote: Rc<Remote>, th
     });
 }
 
-/// What the part ends with.
 struct Ended {
     remote: Rc<Remote>,
     names: Rc<Names>,

@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 use ide_agent_core::json::read;
 use serde_json::{Value, json};
 
+use super::transport::report;
 use super::{After, Session, SessionError, Shared, reply};
 use crate::mapping::Stop;
 use crate::protocol::{Cursor, Page, method, text};
@@ -95,8 +96,10 @@ impl Shared {
             if self.launch.shared {
                 continue;
             }
-            if let Some(answer) = super::aside::decline(&request.method) {
-                drop(self.respond(request.id, answer));
+            if let Some(answer) = super::aside::decline(&request.method)
+                && let Err(error) = self.respond(request.id, answer)
+            {
+                report("declining a request of an unknown thread", &error);
             }
         }
     }
@@ -154,6 +157,7 @@ fn terminals(shared: &Arc<Shared>, thread: &str) -> bool {
         let parent = thread.to_string();
         let mut collected = all.clone();
         let after: After = Box::new(move |result, shared| {
+            // The caller below tells a failure.
             if let Ok(result) = result
                 && let Page {
                     data: Some(data),
@@ -185,7 +189,10 @@ fn terminals(shared: &Arc<Shared>, thread: &str) -> bool {
             Ok(result) => result,
             Err(SessionError::Closed) => return false,
             Err(error) if error.is_unsupported() => return false,
-            Err(_) => return true,
+            Err(error) => {
+                report("listing the background terminals", &error);
+                return true;
+            }
         };
         let page: Page = read(&result);
         let Some(data) = page.data else {

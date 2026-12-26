@@ -13,9 +13,9 @@ use objc2_foundation::{NSPoint, NSRange};
 use splat_i18n::{t, tf};
 
 use super::console::{ConsoleTab, Offered};
-use super::host::with_panel;
-use super::lists::row_of;
+use super::lists::RowKey;
 use super::panel::DebugPanel;
+use ide_ui_common::panel::KeyedTree;
 use ide_ui_common::util::{main_soon, ns, set_target};
 use ide_ui_common::workspace_host::Notices;
 
@@ -27,10 +27,10 @@ pub(crate) fn ask_set_value(debug: &DebugPanel, id: u64, frame: i64, target: Tar
     let Some(session) = debug.ivars().running.get(id) else {
         return;
     };
-    let panel = debug.id();
+    let panel = debug.handle();
     let reply = Box::new(move |answer: Result<ide_dap::Evaluation, Error>| {
         main_soon(move || {
-            with_panel(panel, |p| match answer {
+            panel.with(|p| match answer {
                 Ok(_) => {
                     let effects = p.model().value_set(generation);
                     p.apply_soon(effects, false);
@@ -96,11 +96,7 @@ impl DebugPanel {
     pub(crate) fn edit_clicked_value(&self) {
         let outline = self.ui().inspector.outline.clone();
         let row = outline.clickedRow();
-        let Some(Row::Node(path)) = (row >= 0)
-            .then(|| outline.itemAtRow(row))
-            .flatten()
-            .and_then(|item| row_of(&item))
-        else {
+        let Some(RowKey::Inspector(Row::Node(path))) = KeyedTree::key_at(&outline, row) else {
             return;
         };
         let (name, value) = {
@@ -124,7 +120,7 @@ impl DebugPanel {
         let Some(window) = self.controller().and_then(|c| c.window()) else {
             return;
         };
-        let panel = self.id();
+        let panel = self.handle();
         super::gutter::ask(
             &window,
             t("Wert ändern"),
@@ -134,7 +130,7 @@ impl DebugPanel {
             ),
             &value,
             move |text| {
-                with_panel(panel, |p| {
+                panel.with(|p| {
                     let effects = p.model().set_value(&path, &text);
                     p.apply(effects);
                 });
@@ -159,7 +155,7 @@ impl DebugPanel {
         let frame = super::asks::selected_frame(self, id);
         let asked = console.completing.get() + 1;
         console.completing.set(asked);
-        let (panel, tab) = (self.id(), console.tab);
+        let (panel, tab) = (self.handle(), console.tab);
         let column = u32::try_from(caret + 1).unwrap_or(u32::MAX);
         let asked_text = text.clone();
         session.completions(
@@ -169,7 +165,7 @@ impl DebugPanel {
             Box::new(move |answer| {
                 let Ok(completions) = answer else { return };
                 main_soon(move || {
-                    with_panel(panel, |p| {
+                    panel.with(|p| {
                         let Some(console) = tab.and_then(|tab| p.ivars().consoles.of_tab(tab)) else {
                             return;
                         };
@@ -188,10 +184,7 @@ impl DebugPanel {
 
     /// A completion of the menu below a console's field was chosen.
     pub(crate) fn completion_chosen(&self, sender: Option<&AnyObject>) {
-        let Some(index) = sender
-            .and_then(|s| s.downcast_ref::<objc2_app_kit::NSMenuItem>())
-            .and_then(|item| usize::try_from(item.tag()).ok())
-        else {
+        let Some(index) = ide_ui_common::build::place_of(sender) else {
             return;
         };
         for console in self.ivars().consoles.all() {

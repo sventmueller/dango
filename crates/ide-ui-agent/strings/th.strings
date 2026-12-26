@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "ยังไม่มีไฟล์นี้";
 "Die Eingabe des Modells war kein gültiges JSON." = "อินพุตของโมเดลไม่ใช่ JSON ที่ถูกต้อง";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "ขีดจำกัดความยาวของคำตอบตัดอินพุตออก จึงไม่มีสิ่งใดทำงาน";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "ข้อความไม่ได้ถูกส่งและกลับมาอยู่ในช่องป้อนข้อมูลแล้ว";
 "Die Regel ist leer." = "กฎว่างเปล่า";
 "Die Seite ließ sich nicht abrufen ({})." = "ไม่สามารถดึงหน้าเว็บได้ ({})";
 "Die Seite ließ sich nicht abrufen: {}" = "ไม่สามารถดึงหน้าเว็บได้: {}";

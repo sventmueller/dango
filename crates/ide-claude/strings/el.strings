@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "Μη αναμενόμενη απάντηση: {}";
 "{} wurde nicht gefunden." = "Το {} δεν βρέθηκε.";
 "Der Agent arbeitet noch." = "Ο πράκτορας εργάζεται ακόμη.";
+"Claude Code hat keinen Grund genannt." = "Το Claude Code δεν ανέφερε λόγο.";

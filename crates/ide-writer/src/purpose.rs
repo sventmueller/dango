@@ -16,7 +16,6 @@ pub struct Answer {
     pub ended: Ended,
 }
 
-/// How an answer came to its end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ended {
     /// The model said it is done.
@@ -57,7 +56,6 @@ pub struct Purpose {
 pub struct Words {
     /// The chosen provider is not set up any more.
     pub provider_gone: &'static str,
-    /// The chosen provider has no key.
     pub key_missing: &'static str,
     /// No model is chosen and `claude` is not installed.
     pub no_model: &'static str,
@@ -74,15 +72,12 @@ pub struct Writer {
 
 /// What the app knows of its providers and of this Mac.
 pub trait Surroundings {
-    /// The provider set up under `id`.
     fn endpoint(&self, id: &str) -> Option<Endpoint>;
-    /// The key kept for `endpoint`.
     fn key(&self, endpoint: &Endpoint) -> Option<ApiKey>;
     /// What a provider's error says, in the user's words.
     fn provider_error(&self, error: &ProviderError) -> String;
     /// The login shell's environment, empty until it is known.
     fn environment(&self) -> Vec<(String, String)>;
-    /// `claude` as `environment` finds it.
     fn claude_program(&self, environment: &[(String, String)]) -> Option<PathBuf>;
 }
 
@@ -92,7 +87,6 @@ impl Purpose {
         Settings::load_user().get(&self.consent).iter().any(|c| c == id)
     }
 
-    /// Keeps the user's consent for `id`.
     pub fn consent(&self, id: &str) -> io::Result<()> {
         let mut settings = Settings::load_user();
         let mut all = settings.get(&self.consent);

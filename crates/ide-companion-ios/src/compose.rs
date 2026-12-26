@@ -2,11 +2,10 @@
 //! a command that opens the thread there; from the same sheet a new order of the Software Factory (E254) and a new
 //! terminal (E259).
 
-use std::path::PathBuf;
 use std::ptr::NonNull;
 
 use block2::RcBlock;
-use ide_companion::{Action, Detail, TextTail, Workspace, jpegs};
+use ide_companion::{Action, Workspace};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadMarker, MainThreadOnly, Message};
@@ -17,25 +16,17 @@ use objc2_ui_kit::{
 use splat_i18n::{t, tf};
 
 use crate::appearance::ns;
+use crate::compose_model::{
+    Asked, Sheet, below_title, new_terminal, opened_terminal, terminal_place, unkept, waits_in_outbox,
+};
 use crate::deliver;
 use crate::outbox::Entry;
 use crate::prompts;
+use crate::sessions_model::unopened::Draft;
 use crate::{remote, ui_helpers, write_sheet};
 
-/// The agents offered when the workspace's Mac does not list its own yet.
-const AGENTS: [(&str, &str); 2] = [("claude", "Claude"), ("codex", "Codex")];
 /// How long after asking for a new thread the list is read again.
 const LIST_AGAIN: std::time::Duration = std::time::Duration::from_secs(2);
-
-/// The first message a new thread's dialog starts from.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Draft {
-    pub(crate) text: String,
-    /// The files of its images, with their names.
-    pub(crate) images: Vec<(PathBuf, Option<String>)>,
-    /// The command in the outbox whose prompt this is, and its row; both stay until the new one is kept in its place.
-    pub(crate) replaces: Option<(String, String)>,
-}
 
 /// The screen that new threads, orders and terminals are asked for from, which lists them.
 pub(crate) trait SessionList: Message + AsRef<UIViewController> + 'static {
@@ -47,7 +38,6 @@ pub(crate) trait SessionList: Message + AsRef<UIViewController> + 'static {
     fn opened(&self, id: &str);
     /// Row `id` goes, as its thread was not opened.
     fn not_opened(&self, id: &str);
-    /// Shows terminal `session`, titled `title`.
     fn show_terminal(&self, session: &str, title: &str, animated: bool);
     /// Whether the server of `workspace` trusts its folder when the iPhone asks.
     fn can_trust(&self, workspace: &str) -> bool;
@@ -62,20 +52,8 @@ pub(crate) fn offer<C: SessionList>(from: &C, item: &UIBarButtonItem, workspace:
         UIAlertControllerStyle::ActionSheet,
         mtm,
     );
-    // A Mac that says whether it takes orders lists its agents itself, even none.
-    let agents: Vec<(String, String)> = if workspace.agents.is_empty() && workspace.orders {
-        AGENTS
-            .iter()
-            .map(|(id, name)| (id.to_string(), name.to_string()))
-            .collect()
-    } else {
-        workspace
-            .agents
-            .iter()
-            .map(|a| (a.id.clone(), a.name.clone()))
-            .collect()
-    };
-    for (id, name) in agents {
+    let offered = Sheet::of(workspace, || from.can_trust(&workspace.id));
+    for (id, name) in offered.agents {
         let weak = Weak::from(from);
         let workspace = workspace.id.clone();
         let title = name.clone();
@@ -104,8 +82,10 @@ pub(crate) fn offer<C: SessionList>(from: &C, item: &UIBarButtonItem, workspace:
         Some(&order),
         mtm,
     );
-    new_order.setEnabled(workspace.trusted);
-    let orders = workspace.orders.then_some(new_order);
+    if let Some(enabled) = offered.order {
+        new_order.setEnabled(enabled);
+        sheet.addAction(&new_order);
+    }
     let weak = Weak::from(from);
     let workspace_id = workspace.id.clone();
     let remote = crate::direct::server_of(workspace);
@@ -120,17 +100,10 @@ pub(crate) fn offer<C: SessionList>(from: &C, item: &UIBarButtonItem, workspace:
         Some(&terminal),
         mtm,
     );
-    new_terminal.setEnabled(workspace.runs());
-    if !workspace.runs() {
-        sheet.setMessage(Some(&ns(t(
-            "Aufträge und Terminals gibt es nur in Ordnern, denen du vertraust.",
-        ))));
-    }
-    if let Some(new_order) = &orders {
-        sheet.addAction(new_order);
-    }
+    new_terminal.setEnabled(offered.terminal);
+    sheet.setMessage(offered.message.map(ns).as_deref());
     sheet.addAction(&new_terminal);
-    if !workspace.runs() && from.can_trust(&workspace.id) {
+    if offered.trust {
         let (weak, shown) = (Weak::from(from), workspace.clone());
         let trust = RcBlock::new(move |_: NonNull<UIAlertAction>| {
             if let Some(from) = weak.load() {
@@ -167,11 +140,7 @@ pub(crate) fn ask_prompt<C: SessionList>(
     let mtm = from.as_ref().mtm();
     let alert = UIAlertController::alertControllerWithTitle_message_preferredStyle(
         Some(&ns(t("Neuer AI-Thread"))),
-        Some(&ns(&match draft.images.len() {
-            0 => name.to_owned(),
-            1 => format!("{name}\n{}", t("1 Bild")),
-            n => format!("{name}\n{}", tf("{} Bilder", &[&n.to_string()])),
-        })),
+        Some(&ns(&below_title(name, draft.images.len()))),
         UIAlertControllerStyle::Alert,
         mtm,
     );
@@ -193,25 +162,17 @@ pub(crate) fn ask_prompt<C: SessionList>(
     let weak_from = Weak::from(from);
     let workspace = workspace.to_owned();
     let open = RcBlock::new(move |_: NonNull<UIAlertAction>| {
-        let prompt = weak_alert
+        let typed = weak_alert
             .load()
             .and_then(|a| a.textFields())
             .and_then(|fields| fields.firstObject())
             .and_then(|field| field.text())
-            .map(|text| text.to_string().trim().to_owned())
-            .filter(|text| !text.is_empty() || !images.is_empty());
-        let action = Action::NewThread {
-            workspace: workspace.clone(),
-            agent: agent.clone(),
-            images: jpegs(images.iter().map(|(_, name)| name.clone())),
-            prompt: prompt.clone(),
-        };
+            .map(|text| text.to_string());
         let Some(from) = weak_from.load() else { return };
-        let title = title(prompt.as_deref().unwrap_or_default(), &agent);
-        let row = from.opening(&title, &agent);
+        let asked = Asked::new((&workspace, &agent), typed.as_deref(), &images);
+        let row = from.opening(&asked.title, &agent);
         if !demo {
-            let files = images.iter().map(|(path, _)| path.clone()).collect();
-            send(&*from, (action, files), row, replaces.clone());
+            send(&*from, asked, row, replaces.clone());
         }
     });
     let confirm = UIAlertAction::actionWithTitle_style_handler(
@@ -227,22 +188,17 @@ pub(crate) fn ask_prompt<C: SessionList>(
         .presentViewController_animated_completion(&alert, true, None);
 }
 
-/// Has the Mac open the thread under a command the row hangs on (E417); a thread it did not open loses its row, and
-/// the iPhone tells why. One with a first prompt goes through the outbox (F8).
-fn send<C: SessionList>(
-    from: &C,
-    (action, images): (Action, Vec<PathBuf>),
-    row: String,
-    replaces: Option<(String, String)>,
-) {
+/// Has the Mac open the thread under a command the row hangs on; a thread it did not open loses its row, and the iPhone
+/// tells why. One with a first prompt goes through the outbox.
+fn send<C: SessionList>(from: &C, asked: Asked, row: String, replaces: Option<(String, String)>) {
     let back = Weak::from(from);
-    let command = crate::link::command(action);
+    let command = crate::link::command(asked.action);
     from.opening_sent(&row, &command.id);
     crate::diag::note(&command.id, "new-thread");
-    // A server that keeps its tabs lists the new one before it answered (E442), so the list is read again soon.
+    // A server that keeps its tabs lists the new one before it answered, so the list is read again soon.
     crate::later::after(from.as_ref().mtm(), LIST_AGAIN, |_| crate::signals::refresh_macs());
-    if matches!(&command.action, Action::NewThread { prompt: Some(_), .. }) {
-        return keep(from, Entry::new(command, images), row, replaces);
+    if waits_in_outbox(&command.action) {
+        return keep(from, Entry::new(command, asked.images), row, replaces);
     }
     if let Some((old, shown)) = replaces {
         crate::diag::note(&old, "its text was removed by the user");
@@ -267,17 +223,7 @@ fn send<C: SessionList>(
 /// server answered; the screen hears the answer. It takes the place of the prompt it `replaces`, if any, in one write. Where
 /// it cannot be kept, row `row` goes and the prompt returns as a draft.
 fn keep<C: SessionList>(from: &C, entry: Entry, row: String, replaces: Option<(String, String)>) {
-    let Action::NewThread {
-        workspace,
-        agent,
-        prompt: Some(prompt),
-        images,
-    } = entry.command.action.clone()
-    else {
-        return;
-    };
-    let names = images.into_iter().map(|image| image.name);
-    let images: Vec<(PathBuf, Option<String>)> = entry.images.iter().cloned().zip(names).collect();
+    let returned = unkept(&entry, replaces.clone());
     let back = Weak::from(from);
     let old = replaces.as_ref().map(|(old, _)| old.clone());
     prompts::keep_instead(from.as_ref().mtm(), old, entry, move |mtm, kept| {
@@ -293,12 +239,10 @@ fn keep<C: SessionList>(from: &C, entry: Entry, row: String, replaces: Option<(S
         };
         let Some(from) = from else { return };
         from.not_opened(&row);
-        let name = crate::appearance::agent_name(&agent);
-        let draft = Draft {
-            text: prompt,
-            images,
-            replaces,
+        let Some((workspace, agent, draft)) = returned else {
+            return;
         };
+        let name = crate::appearance::agent_name(&agent);
         let again = Box::new(move |from: &C| {
             ask_prompt(from, (&workspace, &agent, &name), false, draft.clone());
         });
@@ -328,7 +272,7 @@ fn ask_order<C: SessionList>(from: &C, workspace: &str, demo: bool, draft: Strin
             let back = Weak::from(&*from);
             remote::act(from.as_ref().mtm(), action, demo, move |_, done| {
                 if let (Some(from), Err(why)) = (back.load(), done) {
-                    refused(&*from, workspace, demo, text, &why);
+                    refused(&*from, workspace, demo, text, why.reason());
                 }
             });
         },
@@ -362,7 +306,7 @@ fn refused<C: SessionList>(from: &C, workspace: String, demo: bool, text: String
 }
 
 /// Asks on `front` for a command for a new terminal in `workspace`, which may stay empty, opens the terminal on the Mac, or on
-/// the server `remote` it runs on, and then shows it (E259).
+/// the server `remote` it runs on, and then shows it.
 pub(crate) fn ask_terminal<C: SessionList>(
     from: &C,
     front: &objc2_ui_kit::UIViewController,
@@ -375,50 +319,24 @@ pub(crate) fn ask_terminal<C: SessionList>(
     crate::ui_helpers::ask_line(
         front,
         t("Neues Terminal"),
-        &match remote {
-            Some(server) => tf("Öffnet sich auf {} im Ordner des Projekts.", &[server]),
-            None => t("Öffnet sich auf dem Mac im Ordner des Projekts.").to_owned(),
-        },
+        &terminal_place(remote),
         t("Befehl (optional)"),
         t("Öffnen"),
         move |line| {
             let Some(from) = weak.load() else { return };
-            let command = Some(line.trim().to_owned()).filter(|line| !line.is_empty());
-            let action = Action::NewTerminal {
-                workspace: workspace.clone(),
-                command,
-            };
+            let action = new_terminal(&workspace, &line);
             let (back, front) = (Weak::from(&*from), front_weak.clone());
             remote::ask(from.as_ref().mtm(), action, demo, move |_, answer| {
                 let (Some(from), Some(front)) = (back.load(), front.load()) else {
                     return;
                 };
-                match answer {
-                    Ok(Detail::Text(TextTail {
-                        session: Some(session),
-                        title,
-                        ..
-                    })) => {
-                        from.show_terminal(&session, &title, true);
-                    }
-                    Ok(_) => ui_helpers::alert(
-                        &front,
-                        t("Terminal nicht geöffnet"),
-                        t("Die Antwort des Macs ließ sich nicht lesen."),
-                    ),
-                    Err(why) => ui_helpers::alert(&front, t("Terminal nicht geöffnet"), &why),
+                match opened_terminal(answer) {
+                    Ok((session, title)) => from.show_terminal(&session, &title, true),
+                    Err(why) => ui_helpers::alert(&front, t("Terminal nicht geöffnet"), why.reason()),
                 }
             });
         },
     );
-}
-
-/// The title of a row for a new thread of `agent` whose first prompt is `text`, which images alone leave empty.
-pub(crate) fn title(text: &str, agent: &str) -> String {
-    match text.lines().next().filter(|line| !line.is_empty()) {
-        Some(line) => line.to_owned(),
-        None => tf("Neuer Thread mit {}", &[&crate::appearance::agent_name(agent)]),
-    }
 }
 
 /// Says on `from` that a new thread was not opened, as its prompt could not be kept for reason `why`, and offers to

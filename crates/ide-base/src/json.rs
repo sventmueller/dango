@@ -22,10 +22,8 @@ pub const LARGEST_NUMBER: u64 = (1 << 53) - 1;
 
 /// The form a [`Form::Plain`] has in JSON.
 pub trait Form {
-    /// The type of the field.
     type Plain;
 
-    /// Writes `plain` in this form.
     fn write<S: Serializer>(plain: &Self::Plain, serializer: S) -> Result<S::Ok, S::Error>;
 
     /// Reads this form or an older one.
@@ -36,7 +34,6 @@ pub trait Form {
 pub struct As<F>(PhantomData<F>);
 
 impl<F: Form> As<F> {
-    /// Writes `plain` in the form `F`.
     pub fn serialize<S: Serializer>(plain: &F::Plain, serializer: S) -> Result<S::Ok, S::Error> {
         F::write(plain, serializer)
     }
@@ -56,7 +53,6 @@ impl<F: Form> Serialize for Written<'_, F> {
     }
 }
 
-/// A value read from the form `F`.
 pub struct Came<F: Form>(pub F::Plain);
 
 impl<'de, F: Form> Deserialize<'de> for Came<F> {
@@ -164,7 +160,6 @@ impl<F: Form> Form for Readable<F> {
     }
 }
 
-/// A list of `F`s.
 pub struct List<F>(PhantomData<F>);
 
 impl<F: Form> Form for List<F> {
@@ -304,7 +299,6 @@ named_fields! {
 }
 
 named_fields! {
-    /// How many lines a change added and removed.
     pub LineCounts { added: usize, removed: usize }
 }
 

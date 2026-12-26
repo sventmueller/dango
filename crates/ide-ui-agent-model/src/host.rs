@@ -7,7 +7,7 @@ pub trait Host {
     /// The models the agent with the id `agent` offers, as its CLI just named them, for the settings.
     fn learned_models(&self, agent: &str, models: &[ModelChoice]);
     /// Shows `text` in the windows of the agent tabs on `session`, as for what its registry refused after the tab went
-    /// on (E430).
+    /// on.
     fn tell_tabs(&self, session: SessionId, text: &str);
 }
 

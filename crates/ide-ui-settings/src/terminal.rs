@@ -287,7 +287,6 @@ fn line_height(height: f64) -> String {
     model::line_height_text(height, &NSLocale::currentLocale().decimalSeparator().to_string())
 }
 
-/// The history's lengths `lengths` as its menu shows them.
 fn lengths_shown(lengths: &[usize]) -> Vec<String> {
     let separator = NSLocale::currentLocale().groupingSeparator().to_string();
     lengths.iter().map(|lines| model::grouped(*lines, &separator)).collect()

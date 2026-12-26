@@ -62,7 +62,9 @@ fn describe(wrap: Option<&Wrap>) -> String {
 pub(super) fn run(root: &Path) {
     let file = root.join("lang.md");
     let _ = std::fs::write(&file, format!("{}\n", SENTENCE.repeat(12)));
-    let Some(controller) = window_of(root) else { return };
+    let Some(controller) = window_of(root) else {
+        return crate::selftest::helpers::gone();
+    };
     controller.tabs().open_file(&file);
     let Some(view) = editor(&controller, "lang.md") else {
         return check(
@@ -120,7 +122,9 @@ fn focus(controller: &WindowController, view: &EditorTextView, kept: bool, bold:
         kept,
         format!("focus in the editor: {kept}"),
     );
-    let Some(window) = view.window() else { return };
+    let Some(window) = view.window() else {
+        return crate::selftest::helpers::gone();
+    };
     window.makeFirstResponder(None);
     let answers = controller.respondsToSelector(sel!(ideMarkdown:));
     // SAFETY: The window controller answers validateMenuItem: with a bool for the item, which lives for the call.

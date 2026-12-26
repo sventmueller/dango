@@ -7,6 +7,7 @@ use ide_thread::{Picture, ToolCall, ToolKind, ToolOutput, ToolPatch, ToolStatus,
 use serde_json::{Value, json};
 
 use crate::protocol::{CommandAction, ContentPart, FileChange, Item, text};
+use ide_agent_core::attach::in_data_uri;
 use ide_agent_core::diff;
 
 /// What a card shows of a tool item at one point of its life.
@@ -173,16 +174,11 @@ pub(super) fn command(
     };
     // Named as Claude Code names its tools, so the cards read the same for every agent.
     let mut card = Card::new("Bash", kind, command.to_string(), input, view, state);
-    card.output = output.map(|stdout| ToolOutput::Terminal {
-        stdout: stdout.as_str().into(),
-        stderr: String::new(),
-        interrupted: false,
-    });
+    card.output = output.map(ide_agent_core::mapping::terminal);
     card.elapsed = elapsed.map(Duration::from_millis);
     card
 }
 
-/// The card of a file change item with `changes`.
 pub(crate) fn file_change(changes: &[FileChange], state: &str) -> Card {
     let input = json!({"changes": changes.iter().map(|c| json!({"path": c.path, "kind": c.kind, "diff": c.diff}))
         .collect::<Vec<_>>()});
@@ -243,8 +239,8 @@ fn content_pictures(content: &[ContentPart]) -> Vec<Picture> {
     content
         .iter()
         .filter_map(|part| {
-            let uri = part.image_url.as_deref().and_then(|uri| uri.split_once(";base64,"));
-            Picture::decoded(part.data.as_deref().or(uri.map(|(_, data)| data))?)
+            let sent = part.data.as_deref();
+            Picture::decoded(sent.or_else(|| in_data_uri(part.image_url.as_deref()?))?)
         })
         .collect()
 }

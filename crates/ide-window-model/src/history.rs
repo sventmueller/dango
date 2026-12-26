@@ -16,8 +16,8 @@ pub struct Place {
     /// In UTF-16 code units, as the text view counts.
     pub offset: usize,
     pub line: usize,
-    /// The position in the document it was taken in, which follows the edits since (E366); the offset holds where
-    /// that document is gone.
+    /// The position in the document it was taken in, which follows the edits since; the offset holds where that
+    /// document is gone.
     pub anchor: Option<Anchor>,
 }
 
@@ -29,7 +29,6 @@ impl PartialEq for Place {
 
 impl Eq for Place {}
 
-/// The places of one window.
 #[derive(Default, Debug)]
 pub struct History {
     back: Vec<Place>,
@@ -137,7 +136,6 @@ impl History {
         files
     }
 
-    /// Whether there is a place to go back, or forward, to.
     pub fn can_go(&self, back: bool) -> bool {
         !(if back { &self.back } else { &self.forward }).is_empty()
     }

@@ -6,16 +6,18 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use ide_core::diag::unless_missing;
 use serde::Deserialize;
 
 use crate::changes::Changes;
 use crate::{Command, DebugTarget, Location, NoList, Report, Scope, State, Test, TestId, command, escaped};
 
-/// Dango's Vitest reporter.
 const VITEST_REPORTER: &str = include_str!("dango_vitest.mjs");
 
-/// Dango's Jest reporter.
 const JEST_REPORTER: &str = include_str!("dango_jest.cjs");
+
+/// What is reported when a project's tools cannot be told from its `package.json`.
+pub(crate) const PACKAGE: &str = "reading a project's package.json";
 
 #[derive(Deserialize)]
 struct Listed {
@@ -31,7 +33,7 @@ struct Place {
 }
 
 #[derive(Deserialize)]
-struct Event {
+pub(crate) struct Event {
     event: String,
     file: PathBuf,
     name: String,
@@ -41,6 +43,12 @@ struct Event {
     outcome: Option<String>,
     #[serde(default)]
     text: Option<String>,
+}
+
+/// The text of the `package.json` in `root`; `None` without one, and for one that cannot be read, which is reported.
+pub(crate) fn package_json(root: &Path) -> Option<String> {
+    let file = root.join("package.json");
+    unless_missing(PACKAGE, &file, std::fs::read_to_string(&file))
 }
 
 /// The runner's own program in the project, run with node so that its version is the project's.
@@ -99,7 +107,7 @@ pub(crate) fn jest_run(root: &Path, scope: &Scope, scratch: &Path) -> Command {
 }
 
 pub(crate) fn vitest_tests(output: &str) -> Result<Vec<Test>, NoList> {
-    let listed: Vec<Listed> = serde_json::from_str(output).map_err(NoList)?;
+    let listed: Vec<Listed> = serde_json::from_str(output).map_err(NoList::Unreadable)?;
     Ok(listed
         .into_iter()
         .map(|l| Test {
@@ -139,10 +147,7 @@ pub(crate) struct Lines {
 }
 
 impl Lines {
-    pub(crate) fn line(&mut self, line: &str, out: &mut Vec<Report>, changes: &mut Changes) {
-        let Ok(event) = serde_json::from_str::<Event>(line) else {
-            return;
-        };
+    pub(crate) fn event(&mut self, event: Event, out: &mut Vec<Report>, changes: &mut Changes) {
         let state = match (event.event.as_str(), event.outcome.as_deref()) {
             ("started", _) => State::Running,
             (_, Some("passed")) => State::Passed,

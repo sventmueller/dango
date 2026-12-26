@@ -19,7 +19,7 @@ pub struct LaunchConfig {
     /// What the user reads, such as in the menu of configurations.
     pub name: String,
     pub kind: AdapterKind,
-    /// Launch or attach, which decides who owns the program (Review C7).
+    /// Launch or attach, which decides who owns the program.
     pub request: Request,
     /// The arguments of `launch` or `attach`, in the adapter's terms, with every variable filled in.
     pub arguments: Map<String, Value>,
@@ -29,7 +29,6 @@ pub struct LaunchConfig {
 }
 
 impl LaunchConfig {
-    /// Attaching `kind`'s adapter to the running process `pid`.
     pub fn attach(kind: AdapterKind, pid: u32, name: &str) -> LaunchConfig {
         LaunchConfig {
             name: name.to_string(),
@@ -91,13 +90,11 @@ pub enum ConfigError {
     UnknownType(String),
     /// Its `request` is neither `launch` nor `attach`.
     UnknownRequest(Option<String>),
-    /// It is not an object.
     NotAnObject,
     /// A `${` without its `}`, in this text.
     UnclosedVariable(String),
     /// A variable that needs an open file, and none is.
     NeedsFile(String),
-    /// A variable the app does not fill in.
     Unsupported(String),
 }
 
@@ -129,7 +126,7 @@ impl From<VariableError> for ConfigError {
 /// Why `launch.json` could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LaunchError {
-    /// The folder is not trusted, so nothing it configures is read (E22).
+    /// The folder is not trusted, so nothing it configures is read.
     Untrusted,
     /// There is no `.vscode/launch.json`.
     Missing,
@@ -178,7 +175,6 @@ pub fn launch_configs(root: &Path, trusted: bool, variables: &Variables) -> Resu
     parse_launch_json(&text, variables)
 }
 
-/// The configurations in `text`, the content of a `launch.json`.
 pub(crate) fn parse_launch_json(text: &str, variables: &Variables) -> Result<Vec<Entry>, LaunchError> {
     let value: Value = serde_json::from_str(&jsonc::strip(text)).map_err(|e| LaunchError::Syntax(e.to_string()))?;
     let list = value
@@ -277,7 +273,6 @@ fn substitute(value: &mut Value, variables: &Variables, process_pick: &mut bool)
     Ok(())
 }
 
-/// `text` with its variables filled in.
 pub(crate) fn expand(text: &str, variables: &Variables) -> Result<String, ConfigError> {
     Ok(ide_project::variables::expand(text, variables)?)
 }

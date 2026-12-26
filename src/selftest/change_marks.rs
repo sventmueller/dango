@@ -13,9 +13,9 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSAlertSecondButtonReturn;
 use splat_i18n::t;
 
-use super::helpers::{self, wait_until};
+use super::helpers::{self, editor_in, wait_until};
 use super::{check, give_up, give_up_saying, snapshot};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
 use crate::util::main_soon;
 use crate::window::{self, WindowController};
 use ide_ui_editor::probe::ChangeMark as Mark;
@@ -41,7 +41,7 @@ fn project_window() -> Option<Retained<WindowController>> {
 }
 
 fn view(file: &str) -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*project_window()?, &root().join(file))
+    editor_in(&*project_window()?, &root().join(file))
 }
 
 fn text_of(file: &str) -> String {

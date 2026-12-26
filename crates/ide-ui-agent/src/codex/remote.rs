@@ -13,6 +13,7 @@ use splat_i18n::{t, tf};
 use crate::header::Remote;
 use crate::parts::codex_remote::{CodexRemote, Turning};
 use crate::tab::AgentTab;
+use crate::tab_ref::TabRef;
 use ide_ui_common::util::{main_soon, spawn};
 
 const PAIR: isize = 10;
@@ -74,11 +75,11 @@ impl CodexRemote {
         *self.turning.borrow_mut() = Some(Turning::On);
         tab.refresh_remote();
         let session = session.clone();
-        let key = tab.key;
+        let answered = TabRef::of(tab);
         if let Err(why) = spawn("codex-remote", move || {
             let started = session.start_remote();
             main_soon(move || {
-                if let Some(tab) = crate::tabs::get(key) {
+                if let Some(tab) = answered.get() {
                     tab.codex_remote.started(&tab, started);
                 }
             });
@@ -114,10 +115,10 @@ impl CodexRemote {
 
     fn off(&self, tab: &AgentTab, session: &Handle) {
         crate::choices::remember(tab.identity.agent().id(), |choice| choice.remote = Some(false));
-        let key = tab.key;
+        let answered = TabRef::of(tab);
         session.disable_remote(move |why| {
             main_soon(move || {
-                if let Some(tab) = crate::tabs::get(key) {
+                if let Some(tab) = answered.get() {
                     *tab.codex_remote.turning.borrow_mut() = Some(Turning::Failed(why));
                     tab.refresh_remote();
                 }
@@ -127,11 +128,11 @@ impl CodexRemote {
 
     fn pair(&self, tab: &AgentTab, session: &Handle) {
         let session = session.clone();
-        let key = tab.key;
+        let answered = TabRef::of(tab);
         if let Err(why) = spawn("codex-pair", move || {
             let paired = session.pair_phone();
             main_on_run_loop(move || {
-                if let Some(tab) = crate::tabs::get(key) {
+                if let Some(tab) = answered.get() {
                     let alert = match paired {
                         Ok(pairing) => Alert::new(tab.mtm, t("Handy koppeln")).informative(&tf(
                             "Gib den Code {} in Codex auf dem Handy ein. Er gilt bis {}.",

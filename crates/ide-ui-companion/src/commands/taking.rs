@@ -1,6 +1,8 @@
 //! Carrying out a command this Mac took: a lasting one only once the commands file says it runs (C17), and a prompt
 //! that ran when the app quit reconciled against its thread when the iPhone asks again, as the server does (F17).
 
+use std::rc::Rc;
+
 use ide_companion::{Action, Command};
 use ide_thread::{EntryKind, Lane, Thread};
 use splat_i18n::t;
@@ -8,11 +10,12 @@ use splat_i18n::t;
 use super::ran::{self, Noted};
 use super::{delete, execute, images, latency, millis_now};
 use crate::State;
-use crate::answer::{Answer, Failed};
+use crate::answer::Answer;
+use crate::failed::Failed;
 
 /// Carries out `command` of `record`, which this Mac took at `now` for its instance `prefix`: a prompt notes what its
 /// thread held before it, and a lasting command waits until the commands file says it runs.
-pub(super) fn take(cx: &State, prefix: &str, record: String, command: Command, now: f64) {
+pub(super) fn take(cx: &Rc<State>, prefix: &str, record: String, command: Command, now: f64) {
     if let Action::Prompt { session, text, .. } = &command.action
         && let Some((_, tab)) = super::find_tab(cx, prefix, session)
     {
@@ -57,7 +60,7 @@ pub(super) fn reconciled(now: usize, before: usize, empty: bool, busy: bool) -> 
 /// Reconciles `command` of `record`, a prompt that ran when the app quit, against its tab's thread as `noted`: one
 /// that arrived is answered done, one provably absent runs now, one the tab may still send waits for the next ask, and
 /// one the thread cannot tell about stays unclear.
-pub(super) fn reconcile(cx: &State, prefix: &str, record: String, command: Command, noted: &Noted) {
+pub(super) fn reconcile(cx: &Rc<State>, prefix: &str, record: String, command: Command, noted: &Noted) {
     let found = super::find_tab(cx, prefix, &noted.session).map(|(_, tab)| {
         let thread = tab.view_snapshot();
         let empty = thread.entries(&Lane::Main).is_empty();
@@ -74,7 +77,7 @@ pub(super) fn reconcile(cx: &State, prefix: &str, record: String, command: Comma
         Reconciled::Unknown => Err(Failed::Unclear(ran::unknown())),
     };
     crate::taken::ended(cx, &command.id, &result);
-    Answer::new(&command.id).finish(result);
+    Answer::new(cx, &command.id).finish(result);
     delete(cx, &record);
 }
 
@@ -88,8 +91,8 @@ fn with_text(thread: &Thread, text: &str) -> usize {
 /// Writes that the lasting `command` runs to the commands file before it runs, so a Mac that stops meanwhile answers
 /// it unclear instead of running it a second time; one that could not be written, as the disk lane was full or the
 /// write failed, or that came before the instance's commands file was known, does not run now and is taken again on
-/// a later read (C17).
-fn keep_then_run(cx: &State, record: String, command: Command) {
+/// a later read.
+fn keep_then_run(cx: &Rc<State>, record: String, command: Command) {
     let kept = cx.commands.ran.borrow().to_keep();
     let Some((file, kept)) = kept else {
         // No commands file yet to keep it in: it waits in iCloud for a read once there is one.
@@ -105,12 +108,12 @@ fn keep_then_run(cx: &State, record: String, command: Command) {
             false => not_kept(cx, &command.id),
         };
     }
-    let id = command.id.clone();
+    let (id, back) = (command.id.clone(), cx.back());
     let queued = ide_core::lane::DISK.ask(
         move || ide_core::atomic_write::write_json(&file, &kept),
         move |written| {
             let kept = matches!(written, Some(Ok(())));
-            crate::on_main(move |cx| match (kept, cx.link()) {
+            crate::back::on_main(back, move |cx| match (kept, cx.link()) {
                 (true, Some(link)) => {
                     let prefix = link.prefix.clone();
                     run_taken(cx, &prefix, record, command, millis_now());
@@ -136,7 +139,7 @@ fn not_kept(cx: &State, id: &str) {
 }
 
 /// Carries out `command` of `record`, which this Mac took at `now` for its instance `prefix`.
-fn run_taken(cx: &State, prefix: &str, record: String, command: Command, now: f64) {
+fn run_taken(cx: &Rc<State>, prefix: &str, record: String, command: Command, now: f64) {
     super::seen(cx, now);
     latency(&format!(
         "carry out {} sent {:.0} ms ago",
@@ -144,14 +147,14 @@ fn run_taken(cx: &State, prefix: &str, record: String, command: Command, now: f6
         now - command.sent
     ));
     if command.expired(now) {
-        Answer::new(&command.id).refuse(t("Der Befehl kam zu spät auf dem Mac an."));
+        Answer::new(cx, &command.id).refuse(t("Der Befehl kam zu spät auf dem Mac an."));
         delete(cx, &record);
         return;
     }
     match &command.action {
         action if !action.images().is_empty() => images::with_images(cx, record, command),
         action => {
-            execute(cx, prefix, action, Vec::new(), Answer::new(&command.id));
+            execute(cx, prefix, action, Vec::new(), Answer::new(cx, &command.id));
             delete(cx, &record);
         }
     }

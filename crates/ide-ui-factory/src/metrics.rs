@@ -5,6 +5,7 @@
 use std::cell::{Cell, OnceCell, RefCell};
 
 use ide_factory::metrics::Metrics;
+use ide_ui_common::build;
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::style::space;
 use ide_ui_common::util::{guarded, ns, set_label};
@@ -176,7 +177,7 @@ impl MetricsSection {
         } else {
             NSControlStateValueOff
         });
-        ui::clear(&ui.lines);
+        build::clear(&ui.lines);
         for line in view.lines() {
             ui.lines.addArrangedSubview(&ui::note(mtm, line, 640.0));
         }

@@ -4,7 +4,7 @@
 use crate::control::{Account, CommandInfo, InitializeResult, ModelInfo};
 use crate::protocol::Init;
 
-/// How firmly a feature is promised in the two-tier contract the unversioned protocol needs (R7).
+/// How firmly a feature is promised in the two-tier contract the unversioned protocol needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tier {
     /// Acceptance depends on it.
@@ -22,16 +22,13 @@ pub enum Feature {
     /// Permission requests, with the input editable before allowing.
     Permissions,
     Interrupt,
-    /// Changing model and permission mode.
     ModelAndMode,
-    /// Subagents and their tool calls.
     Subagents,
     /// Background tasks, their output and stopping them.
     BackgroundTasks,
     Compaction,
     RateLimits,
     Retries,
-    /// Resuming a session by id.
     Resume,
     /// The plan's usage bars from `get_usage`.
     Usage,
@@ -58,8 +55,8 @@ impl Feature {
     }
 }
 
-/// The newest Claude Code whose release notes were read for changes to this connection (E239); a newer one runs, and
-/// is reported to the diagnostics. Features are read from what the CLI reports, not from its version (E21).
+/// The newest Claude Code whose release notes were read for changes to this connection; a newer one runs, and is
+/// reported to the diagnostics. Features are read from what the CLI reports, not from its version.
 pub const NEWEST_CHECKED: ide_agent_core::Version = ide_agent_core::Version {
     major: 2,
     minor: 1,
@@ -71,7 +68,6 @@ pub const NEWEST_CHECKED: ide_agent_core::Version = ide_agent_core::Version {
 pub struct Capabilities {
     pub version: Option<String>,
     pub(crate) tools: Vec<String>,
-    /// The slash commands, by name.
     pub slash_commands: Vec<String>,
     /// The slash commands with descriptions, from `initialize`.
     pub commands: Vec<CommandInfo>,
@@ -81,12 +77,9 @@ pub struct Capabilities {
     pub(crate) mcp_servers: Vec<(String, String)>,
     /// The protocol capabilities, such as `interrupt_receipt_v1`.
     pub(crate) protocol: Vec<String>,
-    /// The models the session can use.
     pub models: Vec<ModelInfo>,
     pub account: Option<Account>,
-    /// The output style in effect.
     pub output_style: Option<String>,
-    /// The output styles the user can choose.
     pub output_styles: Vec<String>,
 }
 
@@ -158,8 +151,8 @@ impl Capabilities {
     }
 }
 
-/// The model a session runs with before its first turn names one (E407): `launched`, else the model the CLI's default
-/// entry stands for.
+/// The model a session runs with before its first turn names one: `launched`, else the model the CLI's default entry
+/// stands for.
 pub(crate) fn opening_model(result: &InitializeResult, launched: Option<&str>) -> Option<String> {
     if let Some(model) = launched.filter(|m| !m.is_empty()) {
         return Some(model.to_string());

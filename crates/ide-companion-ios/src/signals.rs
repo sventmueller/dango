@@ -3,6 +3,8 @@
 use ide_cloud::record_of_push;
 use objc2_foundation::{NSDictionary, NSNotificationCenter, NSString};
 
+use crate::arrivals::Pushed;
+
 /// The notification the screens reload on: a push, or the app coming to the front.
 pub(crate) const CHANGED: &str = "IDECompanionChanged";
 /// The scene came to the front, after which screens restart the polls they stopped while it was away.
@@ -32,13 +34,12 @@ pub(crate) fn refresh_macs() {
 /// its name, a thread record its screen; the notices and pings have their own ways, and a push of no record reloads
 /// all.
 pub(crate) fn pushed(user_info: &NSDictionary) {
-    match record_of_push(user_info) {
-        Some(record) if record.starts_with("mac-") => post_record(MAC_PUSHED, &record),
-        Some(record) if record.starts_with("thread-") || record.starts_with("tail-") => {
-            post_record(THREAD_PUSHED, &record);
-        }
-        Some(_) => {}
-        None => announce(),
+    let record = record_of_push(user_info);
+    match (Pushed::about(record.as_deref()), record) {
+        (Pushed::Mac, Some(record)) => post_record(MAC_PUSHED, &record),
+        (Pushed::Thread, Some(record)) => post_record(THREAD_PUSHED, &record),
+        (Pushed::All, _) => announce(),
+        (Pushed::Mac | Pushed::Thread | Pushed::Nothing, _) => {}
     }
 }
 

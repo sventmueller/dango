@@ -36,11 +36,11 @@ pub(crate) struct Threads {
     pub(crate) waits: RefCell<HashSet<String>>,
     /// The `Wait` records being saved.
     pub(crate) sending: RefCell<HashSet<String>>,
-    /// The `Wait` records held back beyond the notifications a minute (E275).
+    /// The `Wait` records held back beyond the notifications a minute.
     pub(crate) held: RefCell<HashSet<String>>,
     /// The record of the notification that says how many more wait.
     pub(crate) summary: RefCell<Option<String>>,
-    /// The records due for the iPhone, one request at a time (E278).
+    /// The records due for the iPhone, one request at a time.
     pub(crate) batch: RefCell<Batch>,
     /// A request of the batch waits for its gap to pass.
     pub(crate) flushing: Cell<bool>,
@@ -52,13 +52,10 @@ pub(crate) struct Written {
     pub(crate) key: Option<Key>,
     /// The hash of the thread's JSON as built.
     pub(crate) hash: u64,
-    /// The revision of the last write.
     pub(crate) revision: u64,
     /// The whole thread as last saved, with its revision.
     pub(crate) base: Option<(u64, Arc<ThreadView>)>,
-    /// When the record was last written.
     pub(crate) at: Instant,
-    /// A save of the record is under way.
     pub(crate) saving: bool,
     /// The agent still wrote a line when it was built.
     pub(crate) streaming: bool,

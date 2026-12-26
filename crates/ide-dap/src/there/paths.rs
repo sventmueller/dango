@@ -36,7 +36,6 @@ fn walk(value: &mut Value, map: &dyn Fn(&Path) -> Option<PathBuf>) {
     }
 }
 
-/// Translates the `path` of one source.
 fn translate(source: &mut Value, map: &dyn Fn(&Path) -> Option<PathBuf>) {
     let Some(Value::String(path)) = source.get_mut("path") else {
         return;

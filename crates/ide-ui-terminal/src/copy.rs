@@ -131,9 +131,9 @@ impl CopyState {
         view.addSubview(&copy.badge);
         let badge = copy.badge.clone();
         *self.on.borrow_mut() = Some(copy);
-        let id = view.id();
+        let handle = view.handle();
         ui_size::keep(&*badge, ui_size::Aspect::Layout, move |_| {
-            if let Some(view) = crate::find(id) {
+            if let Some(view) = handle.get() {
                 view.ivars().copy.follow(&view);
             }
         });

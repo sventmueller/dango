@@ -32,7 +32,7 @@ done
 pub(crate) fn run() {
     helpers::open_project(NAME, NAME, &[("editor.txt", "another tab\n")], |controller| {
         let root = helpers::root(NAME);
-        // A `claude` inside the workspace never runs (E22), so the stand-in lives beside it.
+        // A `claude` inside the workspace never runs, so the stand-in lives beside it.
         let program = ide_core::paths::home().join("agent-sleep-claude");
         if std::fs::write(&program, CLI)
             .and_then(|()| std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)))
@@ -41,7 +41,7 @@ pub(crate) fn run() {
             return give_up(NAME, "the stand-in is executable");
         }
         ide_ui_agent::probe::set_test_claude(program);
-        let Some(tab) = ide_ui_agent::open_agent(&*controller, Agent::Claude, None) else {
+        let Some(tab) = ide_ui_agent::open_agent(&ide_ui_agent::state(), &*controller, Agent::Claude, None) else {
             return give_up(NAME, "a Claude tab opens");
         };
         let key = tab.key;
@@ -99,7 +99,7 @@ fn park(root: PathBuf, key: AgentKey) {
     );
 }
 
-/// The process of the stand-in: in the app's supervisor, else below the server that runs the session (E289).
+/// The process of the stand-in: in the app's supervisor, else below the server that runs the session.
 fn stand_in(controller: &crate::window::WindowController) -> Option<u32> {
     let own = Supervisor::global()
         .running()
@@ -145,7 +145,7 @@ fn resume(root: PathBuf, key: AgentKey) {
             let resumed = std::fs::read_to_string(root.join("parking-args.txt")).is_ok_and(|args| {
                 args.lines().any(|arg| {
                     // The server resumes a conversation it finds a transcript of; the stand-in writes none, so
-                    // the server starts it again under the same id (E437).
+                    // the server starts it again under the same id.
                     arg == "--resume=00000000-0000-4000-8000-000000000091"
                         || arg == "--session-id=00000000-0000-4000-8000-000000000091"
                 })
@@ -243,8 +243,7 @@ fn agreed(root: PathBuf, key: AgentKey, started: usize) {
     );
 }
 
-/// A tab out of view whose session its server keeps asleep rests on it, and joins it again once something else woke it
-/// (E453).
+/// A tab out of view whose session its server keeps asleep rests on it, and joins it again once something else woke it.
 fn rest(root: PathBuf, key: AgentKey) {
     let (Some(controller), Some(tab)) = (helpers::window_of(&root), tab_of(key)) else {
         return give_up(NAME, "the window and Claude tab are still open");

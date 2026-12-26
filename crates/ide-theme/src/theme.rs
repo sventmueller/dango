@@ -59,7 +59,6 @@ impl Theme {
         }
     }
 
-    /// Gives `role` its own colour.
     pub fn set(&mut self, role: Role, colour: Rgba) {
         self.colors.insert(role as usize, colour);
     }

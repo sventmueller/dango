@@ -90,11 +90,11 @@ struct World {
     pump: Rc<Pump>,
     mac: Mac,
     agent: StandIn,
-    /// How many reads took the whole thread for a feed that had missed a batch (E427).
+    /// How many reads took the whole thread for a feed that had missed a batch.
     gaps: usize,
-    /// The reads that failed and go again after their pause, with the round they follow (E471).
+    /// The reads that failed and go again after their pause, with the round they follow.
     reads: Vec<(SessionId, Duration, u64)>,
-    /// The rejoins that failed and go again after their pause, with the round they follow (E456).
+    /// The rejoins that failed and go again after their pause, with the round they follow.
     retries: Vec<(SessionId, Duration, u64)>,
     /// How many agent tabs the Mac opened, which names their outbox files.
     opened: usize,
@@ -138,7 +138,6 @@ impl World {
         self.server.as_ref().expect("a server runs")
     }
 
-    /// The first agent tab.
     fn tab(&self) -> Rc<Headless> {
         self.agent_tabs().into_iter().next().expect("an agent tab")
     }
@@ -239,21 +238,20 @@ impl World {
         found
     }
 
-    /// The agent tabs on `session`.
     fn tabs_on(&self, session: SessionId) -> Vec<Rc<Headless>> {
         let on = |tab: &Rc<Headless>| tab.session() == Some(session);
         self.agent_tabs().into_iter().filter(on).collect()
     }
 
-    /// Reads what every session's feeds hold, as on the news of each (E430).
+    /// Reads what every session's feeds hold, as on the news of each.
     fn read_all(&mut self) {
         for session in self.mac.agents.mirrors.sessions(|_| true) {
             self.read(session);
         }
     }
 
-    /// Reads what `session`'s feeds hold, the whole thread for those that missed a batch (E427), and hands it to its
-    /// tabs, as `following::read` does; one that failed is noted for another (E471).
+    /// Reads what `session`'s feeds hold, the whole thread for those that missed a batch, and hands it to its tabs, as
+    /// `following::read` does; one that failed is noted for another.
     fn read(&mut self, session: SessionId) {
         let agents = Rc::clone(&self.mac.agents);
         let Some(feeds) = agents.mirrors.with(session, mirror::Mirror::begin_read).flatten() else {
@@ -299,7 +297,7 @@ impl World {
     }
 
     /// Joins `session` again with a whole snapshot, shows it missing, or leaves it asleep, as `following::rejoin`
-    /// does (E425, E426, E453); one that failed is noted for another (E456).
+    /// does; one that failed is noted for another.
     fn rejoin(&mut self, session: SessionId) {
         let agents = Rc::clone(&self.mac.agents);
         let Some(before) = agents.mirrors.with(session, mirror::Mirror::begin_rejoin).flatten() else {
@@ -389,7 +387,7 @@ impl World {
         self.runs += 1;
     }
 
-    /// Asks after the unclear prompts of every tab, as the heartbeat does (E424).
+    /// Asks after the unclear prompts of every tab, as the heartbeat does.
     fn heartbeat(&mut self) {
         for tab in self.agent_tabs() {
             tab.retry_unclear();
@@ -474,7 +472,7 @@ impl World {
         })
     }
 
-    /// The first tab's handle of its session, on the session's lane (E424).
+    /// The first tab's handle of its session, on the session's lane.
     fn handle(&self) -> super::handle::ServerHandle {
         let session = self.tab().session().expect("a session");
         self.mac
@@ -517,7 +515,6 @@ fn home() -> PathBuf {
     home
 }
 
-/// A message the user typed.
 fn message(text: &str, attachments: Vec<Attachment>) -> UserMessage {
     UserMessage {
         text: text.to_owned(),
@@ -527,7 +524,6 @@ fn message(text: &str, attachments: Vec<Attachment>) -> UserMessage {
     }
 }
 
-/// A picture to attach, of `bytes`.
 fn image(bytes: &[u8]) -> Attachment {
     Attachment::Image {
         name: None,

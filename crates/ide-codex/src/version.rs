@@ -32,13 +32,11 @@ pub enum Feature {
     ApprovalsReviewer,
 }
 
-/// The release each feature came with.
 pub const FEATURES: &[Since<Feature>] = &[Since {
     feature: Feature::ApprovalsReviewer,
     release: TESTED,
 }];
 
-/// Whether `found` offers `feature`.
 pub fn offers(feature: Feature, found: Version) -> bool {
     ide_agent_core::version::offers(FEATURES, &feature, found)
 }

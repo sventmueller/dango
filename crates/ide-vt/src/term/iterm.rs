@@ -62,7 +62,7 @@ impl Terminal {
         if arguments.get("inline").copied() != Some("1") {
             return;
         }
-        let Some(bytes) = super::perform::base64(data) else {
+        let Some(bytes) = ide_vt_shapes::base64(data) else {
             return;
         };
         let shown = Shown {

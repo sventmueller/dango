@@ -6,12 +6,11 @@ use std::rc::Rc;
 use ide_ui_common::text_view::EditorSerial;
 
 use crate::preview::Preview;
-use crate::{state, sync};
+use crate::{State, sync};
 
 /// Which Markdown preview the self-test means.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Which {
-    /// The one of a file.
     File(PathBuf),
     /// The one that follows an editor.
     Editor(EditorSerial),
@@ -36,9 +35,9 @@ impl From<EditorSerial> for Which {
 }
 
 /// The open preview the self-test means.
-fn find(which: impl Into<Which>) -> Option<Rc<Preview>> {
+fn find(state: &State, which: impl Into<Which>) -> Option<Rc<Preview>> {
     let which = which.into();
-    state()
+    state
         .open
         .borrow()
         .iter()
@@ -50,8 +49,8 @@ fn find(which: impl Into<Which>) -> Option<Rc<Preview>> {
 }
 
 /// The text the Markdown preview shows, its attachments as U+FFFC, and how many attachments it has.
-pub fn text(which: impl Into<Which>) -> Option<(String, usize)> {
-    let preview = find(which)?;
+pub fn text(state: &State, which: impl Into<Which>) -> Option<(String, usize)> {
+    let preview = find(state, which)?;
     let storage = &preview.views.storage;
     let text = storage.string().to_string();
     let mut attachments = 0;
@@ -66,8 +65,8 @@ pub fn text(which: impl Into<Which>) -> Option<(String, usize)> {
 }
 
 /// Whether the Markdown preview shows `needle`, asked without copying its text.
-pub fn shows(which: impl Into<Which>, needle: &str) -> bool {
-    find(which).is_some_and(|preview| {
+pub fn shows(state: &State, which: impl Into<Which>, needle: &str) -> bool {
+    find(state, which).is_some_and(|preview| {
         preview
             .views
             .storage
@@ -77,25 +76,24 @@ pub fn shows(which: impl Into<Which>, needle: &str) -> bool {
 }
 
 /// Whether the preview offers to load the pictures from the web.
-pub fn offers_web_pictures(which: impl Into<Which>) -> Option<bool> {
-    Some(find(which)?.views.offers_web_pictures())
+pub fn offers_web_pictures(state: &State, which: impl Into<Which>) -> Option<bool> {
+    Some(find(state, which)?.views.offers_web_pictures())
 }
 
 /// Presses the button of the offer.
-pub fn load_web_pictures(which: impl Into<Which>) {
-    if let Some(preview) = find(which) {
+pub fn load_web_pictures(state: &State, which: impl Into<Which>) {
+    if let Some(preview) = find(state, which) {
         preview.allow_web_pictures();
     }
 }
 
 /// The addresses from the web the preview reports to the render path as shown.
-pub fn web_pictures_shown(which: impl Into<Which>) -> Option<Vec<String>> {
-    Some(splat_render::Viewer::web_images_shown(&*find(which)?.viewer()))
+pub fn web_pictures_shown(state: &State, which: impl Into<Which>) -> Option<Vec<String>> {
+    Some(splat_render::Viewer::web_images_shown(&*find(state, which)?.viewer()))
 }
 
-/// The line of text at the top of what the preview shows.
-pub fn top_line(which: impl Into<Which>) -> Option<String> {
-    let preview = find(which)?;
+pub fn top_line(state: &State, which: impl Into<Which>) -> Option<String> {
+    let preview = find(state, which)?;
     let at = sync::char_at_top(&preview.views)?;
     let units: Vec<u16> = preview.views.storage.string().to_string().encode_utf16().collect();
     let start = units[..at.min(units.len())]
@@ -110,22 +108,22 @@ pub fn top_line(which: impl Into<Which>) -> Option<String> {
 }
 
 /// Scrolls the preview so that `y` of its view is at the top.
-pub fn scroll_to(which: impl Into<Which>, y: f64) {
-    if let Some(preview) = find(which) {
+pub fn scroll_to(state: &State, which: impl Into<Which>, y: f64) {
+    if let Some(preview) = find(state, which) {
         preview.views.text.scrollPoint(objc2_foundation::NSPoint::new(0.0, y));
     }
 }
 
 /// Lets the preview and its editor follow each other's scrolling now instead of on the run loop's next round.
-pub fn settle(which: impl Into<Which>) {
-    if let Some(preview) = find(which) {
+pub fn settle(state: &State, which: impl Into<Which>) {
+    if let Some(preview) = find(state, which) {
         sync::follow_due(&preview);
     }
 }
 
 /// The visible top of the preview, in its view's coordinates.
-pub fn scrolled(which: impl Into<Which>) -> Option<f64> {
-    Some(find(which)?.views.text.visibleRect().origin.y)
+pub fn scrolled(state: &State, which: impl Into<Which>) -> Option<f64> {
+    Some(find(state, which)?.views.text.visibleRect().origin.y)
 }
 
 /// The number of pages the PDF tab `view` shows.
@@ -133,7 +131,6 @@ pub fn page_count(view: &objc2_app_kit::NSView) -> usize {
     crate::pdf::page_count(view)
 }
 
-/// Whether `view` is a Quick Look view.
 pub fn is_quick_look(view: &objc2_app_kit::NSView) -> bool {
     crate::quick_look::shows(view)
 }

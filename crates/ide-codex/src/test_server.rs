@@ -549,7 +549,6 @@ pub fn run(input: impl BufRead, output: impl Write, scenario: &str, log: Option<
 }
 
 impl<W: Write> Server<W> {
-    /// A server that writes to `output`.
     fn new(output: W, scenario: &str) -> Server<W> {
         Server {
             out: output,

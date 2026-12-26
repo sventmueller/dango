@@ -49,7 +49,6 @@ pub struct UsageShown {
 }
 
 impl Accounts {
-    /// The target of the Mac whose ids start with `prefix`.
     pub fn target_of(prefix: &str) -> String {
         format!("{prefix}-{ACCOUNTS_TARGET}")
     }

@@ -25,9 +25,9 @@ pub(crate) struct Session {
 /// Where an item of the list came from.
 #[derive(Clone)]
 pub(crate) enum Origin {
-    /// The server of a slot, which resolves the item (E140).
+    /// The server of a slot, which resolves the item.
     Server(u64),
-    /// A snippet file (E544).
+    /// A snippet file.
     Snippet(Arc<Template>),
 }
 
@@ -60,7 +60,6 @@ impl Answer {
 pub(crate) struct ListIvars {
     pub(crate) panel: RefCell<Option<Retained<NSPanel>>>,
     pub(crate) table: RefCell<Option<Retained<NSTableView>>>,
-    /// The editor it completes in, by its serial.
     pub(crate) view: Cell<Option<EditorSerial>>,
     pub(crate) items: RefCell<Vec<CompletionItem>>,
     /// Where each item came from, by its place in `items`.
@@ -115,7 +114,6 @@ define_class!(
     }
 );
 
-/// The completion list on view.
 #[derive(Default)]
 pub(crate) struct Completion {
     pub(crate) list: RefCell<Option<Retained<CompletionList>>>,

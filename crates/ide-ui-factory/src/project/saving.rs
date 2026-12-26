@@ -3,12 +3,13 @@
 
 use ide_factory::workflow::WORKFLOW_FILE;
 use ide_ui_common::alert::{Alert, Role};
+use ide_ui_common::build;
 use ide_ui_common::util::ns;
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
     NSAccessibility, NSAlertSecondButtonReturn, NSAlertThirdButtonReturn, NSControl, NSControlSize,
-    NSProgressIndicator, NSProgressIndicatorStyle, NSView,
+    NSProgressIndicator, NSView,
 };
 use splat_i18n::{t, tf};
 
@@ -18,10 +19,7 @@ use crate::host::workflow_file::{OnChange, Unsaved};
 
 /// The indicator that turns while the file is being written, hidden until then.
 pub(super) fn progress(mtm: MainThreadMarker) -> Retained<NSProgressIndicator> {
-    let progress = NSProgressIndicator::new(mtm);
-    progress.setStyle(NSProgressIndicatorStyle::Spinning);
-    progress.setControlSize(NSControlSize::Small);
-    progress.setDisplayedWhenStopped(false);
+    let progress = build::spinner(mtm, NSControlSize::Small);
     progress.setAccessibilityLabel(Some(&ns(t("Sichern"))));
     progress
 }
@@ -83,8 +81,7 @@ impl ProjectSheet {
             control.setEnabled(false);
         }
         *self.ivars().paused.borrow_mut() = Some(controls);
-        // SAFETY: Starting the animation of an indicator on the main thread, with no sender.
-        unsafe { ui.progress.startAnimation(None) };
+        build::spin(&ui.progress, true);
     }
 
     fn resume(&self) {
@@ -92,8 +89,7 @@ impl ProjectSheet {
         for control in controls.unwrap_or_default() {
             control.setEnabled(true);
         }
-        // SAFETY: Stopping the animation of an indicator on the main thread, with no sender.
-        unsafe { self.ui().progress.stopAnimation(None) };
+        build::spin(&self.ui().progress, false);
     }
 
     fn saved(&self, saved: Result<(), Unsaved>) {

@@ -7,7 +7,6 @@ use objc2::DefinedClass;
 use super::FileTree;
 
 impl FileTree {
-    /// How many rows the tree shows.
     pub(crate) fn row_count(&self) -> isize {
         self.0.outline().map_or(0, |view| view.numberOfRows())
     }

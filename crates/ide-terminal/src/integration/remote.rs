@@ -178,6 +178,8 @@ mod tests {
         for login in ["/bin/csh", "/bin/zsh", "/opt/homebrew/bin/fish"] {
             if std::path::Path::new(login).exists() {
                 assert!(run_in(login, &bash).starts_with("--init-file\n"), "{login}");
+            } else {
+                eprintln!("skipped: no {login}");
             }
         }
     }

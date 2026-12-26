@@ -1,12 +1,14 @@
 //! What the iPhone fetches from this Mac on demand (E248): each [`Want`] goes to the module that knows its kind.
 
+use std::rc::Rc;
+
 use ide_companion::Want;
 use splat_i18n::t;
 
 use crate::answer::{Answer, Off};
 use crate::state::State;
 
-pub(super) fn fetch(cx: &State, prefix: &str, want: &Want, answer: Answer) {
+pub(super) fn fetch(cx: &Rc<State>, prefix: &str, want: &Want, answer: Answer) {
     match want {
         #[cfg(feature = "checkpoints")]
         Want::Changes { session } => crate::changes::changes(cx, prefix, session, answer),

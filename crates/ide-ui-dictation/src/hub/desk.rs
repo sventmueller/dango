@@ -30,7 +30,6 @@ pub(super) enum Act {
     Send(Target),
     Failed(Target, Failure),
     NoSpeech(Target),
-    /// The recording was too short to transcribe.
     TooShort(Target),
     LimitReached(Target),
     /// The dictation of the field ended, with text or without.

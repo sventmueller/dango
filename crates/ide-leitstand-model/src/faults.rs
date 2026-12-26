@@ -5,7 +5,7 @@
 use std::io;
 
 use ide_core::explain::Explain;
-use ide_factory::fault::{Fault, FaultKind};
+use ide_factory::fault::{Fault, FaultKind, NO_BASE, NOT_FROZEN, UNEXPECTED_RESULT};
 use splat_i18n::{t, tf};
 
 /// The code of git stopped at its time limit, which is tried again less often than the others.
@@ -23,6 +23,12 @@ pub enum Stopped {
     /// The worktree is on another commit than the step expects.
     OtherCommit,
     NoWorktree,
+    /// The order has no branch with a commit to start from.
+    NoBase,
+    /// The order's frozen agent configuration is missing.
+    NotFrozen,
+    /// A step came back with the result of another one.
+    UnexpectedResult,
     NotACommit,
     /// The order's branch is no longer at the accepted commit.
     BranchMoved,
@@ -64,6 +70,13 @@ impl Stopped {
                 "the worktree is not at the expected commit",
             ),
             Stopped::NoWorktree => plain(Permanent, "step.no_worktree", "the order's worktree is gone"),
+            Stopped::NoBase => plain(
+                NeedsUser,
+                NO_BASE,
+                "the order has no branch with a commit to start from",
+            ),
+            Stopped::NotFrozen => plain(NeedsUser, NOT_FROZEN, "the order's agent configuration is not frozen"),
+            Stopped::UnexpectedResult => plain(Permanent, UNEXPECTED_RESULT, "a step came back with another's result"),
             Stopped::NotACommit => plain(Permanent, "step.not_a_commit", "the accepted state is no commit"),
             Stopped::BranchMoved => plain(
                 NeedsUser,
@@ -88,6 +101,9 @@ impl Stopped {
             "branch_taken" => Stopped::BranchTaken(first()?),
             "other_commit" => Stopped::OtherCommit,
             "no_worktree" => Stopped::NoWorktree,
+            "no_base" => Stopped::NoBase,
+            "not_frozen" => Stopped::NotFrozen,
+            "unexpected_result" => Stopped::UnexpectedResult,
             "not_a_commit" => Stopped::NotACommit,
             "branch_moved" => Stopped::BranchMoved,
             "untrusted" => Stopped::Untrusted,
@@ -110,6 +126,9 @@ impl Stopped {
             Stopped::BranchTaken(branch) => tf("Der Branch „{}“ ist schon vergeben.", &[branch]),
             Stopped::OtherCommit => t("Der Worktree steht nicht mehr auf dem erwarteten Commit.").into(),
             Stopped::NoWorktree => t("Der Worktree des Auftrags ist nicht mehr da.").into(),
+            Stopped::NoBase => t("Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann.").into(),
+            Stopped::NotFrozen => t("Die eingefrorene Agenten-Konfiguration des Auftrags fehlt.").into(),
+            Stopped::UnexpectedResult => t("Der Schritt meldete ein Ergebnis, das nicht zu ihm passt.").into(),
             Stopped::NotACommit => t("Der abgenommene Stand ist kein Commit.").into(),
             Stopped::BranchMoved => t("Der Branch des Auftrags steht nicht mehr auf dem abgenommenen Stand.").into(),
             Stopped::Untrusted => t("Der Ordner ist nicht vertraut; nichts wurde gesendet.").into(),

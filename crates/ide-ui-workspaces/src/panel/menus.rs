@@ -15,7 +15,6 @@ use splat_i18n::{t, tf};
 
 use super::{Row, WorkspacesPanel};
 
-/// How wide the field of a new name is.
 const NAME_FIELD: NSSize = NSSize::new(260.0, 24.0);
 
 /// The menu of "+": the recent folders, choosing a folder, and a remote workspace.
@@ -143,7 +142,6 @@ pub(super) fn copy_text(text: &str) {
     pasteboard.setString_forType(&ns(text), ide_ui_common::constant!(NSPasteboardTypeString));
 }
 
-/// Lets the user pick a folder for a new workspace.
 pub fn choose_folder(mtm: MainThreadMarker) -> Option<PathBuf> {
     let panel = NSOpenPanel::openPanel(mtm);
     panel.setCanChooseDirectories(true);

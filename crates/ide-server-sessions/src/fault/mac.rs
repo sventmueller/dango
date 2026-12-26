@@ -65,7 +65,7 @@ impl Mac {
 }
 
 impl World {
-    /// The server keeps a workspace of `folder`, trusted or not, whose agent tabs open as the server's (E437).
+    /// The server keeps a workspace of `folder`, trusted or not, whose agent tabs open as the server's.
     pub(super) fn workspace(&mut self, folder: &Path, trust: bool) -> String {
         std::fs::create_dir_all(folder).expect("the workspace's folder");
         let id = self.server().workspace(folder, trust);
@@ -73,7 +73,6 @@ impl World {
         id
     }
 
-    /// Opens a terminal tab of `workspace` in `folder` through the server.
     pub(super) fn open_terminal(&mut self, workspace: &str, folder: &Path) -> u64 {
         let view = self.opened as u64 + 1000;
         self.opened += 1;
@@ -120,7 +119,7 @@ impl World {
         self.look();
     }
 
-    /// Takes in the server's generation (C16) and sends again the closes it has not taken (C11).
+    /// Takes in the server's generation and sends again the closes it has not taken.
     fn took_in(&mut self, client: &ide_server_client::Client, lists: &[TabList]) {
         let epoch = lists.first().map_or("", |list| list.epoch.as_str());
         let renewed = self.mac.tabs.kept_mut().new_epoch(None, epoch);
@@ -209,8 +208,8 @@ impl World {
     }
 
     /// Opens the server's tab `entry`, which the Mac does not show: an agent tab that joins its session where it runs,
-    /// else waits to continue its conversation until it comes to the front, locked where its folder is not trusted
-    /// (E441); a terminal that shows the server's.
+    /// else waits to continue its conversation until it comes to the front, locked where its folder is not trusted; a
+    /// terminal that shows the server's.
     fn open_entry(&mut self, workspace: &str, entry: &TabEntry) {
         if entry.kind == TabKind::Terminal {
             let view = self.opened as u64 + 1000;
@@ -246,7 +245,7 @@ impl World {
     }
 
     /// The user closes the Mac's tab `local`: the server's tab it showed closes on every device, the close kept on
-    /// disk until the server's list lacks it (E438, C11).
+    /// disk until the server's list lacks it.
     pub(super) fn close_tab(&mut self, local: &Local) {
         let at = (self.mac.windows.iter().position(|win| win.local == *local)).expect("the tab shows");
         let win = self.mac.windows.remove(at);

@@ -1,69 +1,43 @@
 //! The tabs a server keeps (docs/phase-30.md, E442): a thread asked for opens under its tab once the server lists it,
 //! a stopped tab opens to be started again by a prompt, and a tab in an untrusted folder says why nothing runs in it.
 
-use ide_companion::{Kind, Session, Status};
+use ide_companion::{Kind, Session};
 use objc2::{ClassType, DefinedClass};
 use splat_i18n::{t, tf};
 
 use super::SessionsController;
 use crate::appearance::agent_name;
-use crate::pending::MARK;
 use crate::screen;
-use crate::tab_state::{self, Standing};
+use crate::sessions_model::board::Tap;
 
 impl SessionsController {
     /// Opens what the row of `session` shows, or says why it does not open.
     pub(super) fn tapped(&self, session: &Session) {
-        if session.id.starts_with(MARK) {
-            return self.tapped_placeholder(session);
-        }
-        match tab_state::of(session, self.ivars().runs.get()) {
-            Standing::Locked => self.explain_locked(session),
-            standing if opens_at(session, standing) => self.push(session, true),
-            _ => {}
-        }
-    }
-
-    /// A thread asked for opens under its server tab once that is listed, else as soon as it is; a row that failed
-    /// says why.
-    fn tapped_placeholder(&self, session: &Session) {
-        if session.status == Status::Failed {
-            return self.tapped_failed(&session.id);
-        }
-        let bound = (self.ivars().pending.borrow().bound(&session.id)).map(str::to_owned);
-        match bound.and_then(|id| self.listed_session(&id)) {
-            Some(listed) => self.push(&listed, true),
-            None => *self.ivars().wanted.borrow_mut() = Some(session.id.clone()),
+        let tap = self.ivars().board.borrow_mut().tap(session);
+        match tap {
+            Some(Tap::Open(session)) => self.push(&session, true),
+            Some(Tap::Unopened(row)) => self.tapped_failed(&row),
+            Some(Tap::Locked(session)) => self.explain_locked(&session),
+            None => {}
         }
     }
 
-    /// Opens the thread of the row the user tapped while it waited, once `found` names its session.
-    pub(super) fn open_wanted(&self, found: &[(String, String)]) {
-        let Some(wanted) = self.ivars().wanted.borrow().clone() else {
-            return;
-        };
-        let Some((_, id)) = found.iter().find(|(row, _)| *row == wanted) else {
-            return;
-        };
-        *self.ivars().wanted.borrow_mut() = None;
+    /// Opens `session`, the thread of the row the user tapped while it waited, unless another screen came to the front
+    /// since.
+    pub(super) fn open_wanted(&self, session: Option<Session>) {
         let on_top = (self.navigationController())
             .and_then(|navigation| navigation.topViewController())
             .is_some_and(|top| top.downcast_ref::<Self>().is_some_and(|top| std::ptr::eq(top, self)));
-        if let Some(session) = self.listed_session(id).filter(|_| on_top) {
+        if let Some(session) = session.filter(|_| on_top) {
             self.push(&session, true);
         }
     }
 
     /// Row `id`'s command was carried out: the tab it stood for shows as itself.
     pub(super) fn opened(&self, id: &str) {
-        self.ivars().pending.borrow_mut().answered(id);
-        let found = (self.ivars().pending.borrow_mut()).settle(&self.ivars().listed.borrow());
+        let wanted = self.ivars().board.borrow_mut().opened(id);
         self.redraw();
-        self.open_wanted(&found);
-    }
-
-    fn listed_session(&self, id: &str) -> Option<Session> {
-        self.ivars().listed.borrow().iter().find(|s| s.id == id).cloned()
+        self.open_wanted(wanted);
     }
 
     /// Whether the server of `workspace` trusts its folder when the iPhone asks.
@@ -106,14 +80,5 @@ impl SessionsController {
                 }
             },
         );
-    }
-}
-
-/// Whether the row of `session`, standing as `standing`, opens a screen: a stopped terminal has none to show.
-pub(super) fn opens_at(session: &Session, standing: Standing) -> bool {
-    match standing {
-        Standing::Runs => true,
-        Standing::Stopped => session.kind != Kind::Terminal,
-        Standing::Locked => false,
     }
 }

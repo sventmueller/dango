@@ -424,3 +424,21 @@ fn beyond_the_total_a_tenth_of_it_is_freed() {
     assert_eq!(known, Some(left));
     assert!(left <= (all - 1) - (all - 1) / 10 && left > all / 2, "{left} of {all}");
 }
+
+#[test]
+fn a_version_whose_description_is_damaged_leaves_the_others_readable() {
+    let dir = scratch("history-damaged");
+    let history = History::new(dir.join("history"));
+    let path = dir.join("a.txt");
+    for n in 1..=2 {
+        history
+            .write(recent(&history, n), &version(&path, &format!("v{n}"), n))
+            .unwrap();
+    }
+    let folder = history.folder(&path);
+    let oldest = names(&folder).unwrap()[0];
+    fs::write(folder.join(format!("{}.{DESCRIPTION}", oldest.name())), "{ no JSON").unwrap();
+    let entries = history.versions(&path).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(history.read(&path, &entries[0].id).unwrap().text, "v2");
+}

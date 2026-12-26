@@ -45,7 +45,7 @@ impl Tabs<'_> {
                 controller.tabs().close_by(id, by);
             }
         });
-        match crate::editor::may_close(self.controller, id, &again) {
+        match self.editor_may_close(id, &again) {
             Answer::Yes => self.close_now_by(id, by),
             Answer::No => crate::diag::report("closing a tab", format!("the close of document {id:?} was refused")),
             Answer::Later => {}
@@ -110,7 +110,7 @@ impl Tabs<'_> {
     pub(super) fn forget(&self, tab: &TabWindow, id: TabId) {
         let controller = self.controller;
         controller.restoring().forget_editor(id);
-        crate::editor::closing(controller, id);
+        crate::editor::closing(controller.context().editor(), controller, id);
         ide_ui_preview::tab_closing(controller.context().previews(), controller.handle().id(), id);
         controller.context().beyond().documents.closing(controller, id);
         tab.remove(id);
@@ -137,12 +137,17 @@ impl Tabs<'_> {
         }
     }
 
+    /// Whether the editor in the document `id`, if it is one, may close now; for `Later`, `again` hears of its save.
+    pub(super) fn editor_may_close(&self, id: TabId, again: &Again) -> Answer {
+        crate::editor::may_close(self.controller.context().editor(), self.controller, id, again)
+    }
+
     /// Whether the documents `ids` may close now: no editor holds unsaved changes the user wants to keep. When one
     /// refuses, the tab stays, and editors whose text the user already gave up keep it after all, with their copies
     /// back; when one saves first, they are asked again once it is written, and `close` runs if they all agree.
     pub(in crate::window) fn may_close(&self, ids: &[TabId], close: Close) -> bool {
         let again = self.close_again(ids.to_vec(), close);
-        let answer = all_agree(ids.iter(), |id| crate::editor::may_close(self.controller, *id, &again));
+        let answer = all_agree(ids.iter(), |id| self.editor_may_close(*id, &again));
         if answer == Answer::No {
             self.controller.workspace().keep_texts();
         }

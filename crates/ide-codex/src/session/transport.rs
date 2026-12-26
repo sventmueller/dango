@@ -32,6 +32,13 @@ impl Pending {
     }
 }
 
+/// Reports that `what` failed with `error`, unless only the session is over, which its own end tells.
+pub(super) fn report(what: &str, error: &SessionError) {
+    if *error != SessionError::Closed {
+        ide_core::diag::report(&format!("codex: {what}"), error);
+    }
+}
+
 impl Shared {
     pub(super) fn write(&self, message: &Message) -> Result<(), SessionError> {
         let mut line = message.encode().into_bytes();
@@ -84,6 +91,16 @@ impl Shared {
         // The reply carries the refusal too.
         drop(submitted);
         reply
+    }
+
+    /// [`Shared::call`] for a request nobody waits for: a failure is reported as `what`.
+    pub(super) fn call_unwatched(self: &Arc<Self>, what: &'static str, method: &str, params: Value) {
+        let after: After = Box::new(move |result, _| {
+            if let Err(error) = result {
+                report(what, error);
+            }
+        });
+        drop(self.call(method, params, Some(after), reply::unit));
     }
 
     /// Registers a request that ends as timed out after `limit`; a response completes it before the waiting caller is

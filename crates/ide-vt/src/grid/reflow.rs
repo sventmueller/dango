@@ -56,12 +56,10 @@ impl Sink {
         self.len
     }
 
-    /// The newest row.
     pub(super) fn last_mut(&mut self) -> Option<&mut Row> {
         self.tail.back_mut()
     }
 
-    /// Adds `row` as the newest.
     pub(super) fn push(&mut self, row: Row, styles: &Styles) {
         self.len += 1;
         self.tail.push_back(row);

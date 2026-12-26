@@ -27,7 +27,7 @@ impl ide_ui_debug::Host for AppHost {
 
     fn front_editor(&self, window: WorkspaceId) -> Option<(Option<PathBuf>, Option<String>)> {
         let c = self.window(window)?;
-        let editor = crate::editor::editor_of_tab(&c, c.tabs().selected()?)?;
+        let editor = crate::editor::editor_of_tab(c.context().editor(), &c, c.tabs().selected()?)?;
         let document = editor.document();
         Some((
             document.path().map(Path::to_path_buf),
@@ -37,7 +37,7 @@ impl ide_ui_debug::Host for AppHost {
 
     fn caret_line(&self, window: WorkspaceId) -> Option<(PathBuf, usize)> {
         let c = self.window(window)?;
-        let editor = crate::editor::editor_of_tab(&c, c.tabs().selected()?)?;
+        let editor = crate::editor::editor_of_tab(c.context().editor(), &c, c.tabs().selected()?)?;
         let at = editor.selectedRange().location;
         let document = editor.document();
         let text = document.text();

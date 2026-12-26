@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, {} delle righe eseguite dai test";
 "{} misst keine Abdeckung." = "{} non misura la copertura.";
 "{} schrieb keinen Abdeckungsbericht." = "{} non ha scritto alcun report di copertura.";
+"„{}“ ließ sich nicht lesen: {}" = "Impossibile leggere “{}”: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "Impossibile leggere il rapporto di copertura di {}: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "L’output non contiene alcun elenco di test.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} non ha scritto alcun report di copertura; per farlo serve {}.";
 "ACP-Register" = "Registro ACP";
 "Adapter installieren …" = "Installa adattatore…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (disco ↔ editor)";
 "{} Dateien haben ungesicherte Änderungen." = "{} file hanno modifiche non salvate.";
 "{} Dokumente wiederhergestellt" = "{} documenti ripristinati";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "Impossibile leggere una copia di recupero";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "Impossibile leggere {} copie di recupero";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "Le modifiche non salvate che contenevano mancano nei documenti aperti. I file vengono conservati.";
 "Änderungen an „{}“ sichern?" = "Salvare le modifiche a “{}”?";
 "Überschreiben" = "Sovrascrivi";
 "„{}“ lässt sich nicht öffnen." = "Impossibile aprire “{}”.";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "Ricerca in corso…";
 "Keine Treffer" = "Nessun risultato";
 "1 Treffer in 1 Datei" = "1 risultato in 1 file";
+"1 Eintrag war nicht lesbar" = "Impossibile leggere 1 elemento";
+"{} Einträge waren nicht lesbar" = "Impossibile leggere {} elementi";
 "{} Treffer in 1 Datei" = "{} risultati in 1 file";
 "{} Treffer in {} Dateien" = "{} risultati in {} file";
 "Mehr als {} Treffer — Suche eingrenzen" = "Più di {} risultati — restringi la ricerca";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issue";
 "Job neu starten" = "Riesegui job";
 "Job starten" = "Avvia job";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "Impossibile leggere i workflow di questa versione: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "Nessun workflow di questo stato si può avviare manualmente (workflow_dispatch).";
 "Keine offenen Issues." = "Nessuna issue aperta.";
 "Keine offenen Merge Requests." = "Nessuna merge request aperta.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "Mostra/nascondi Inspector";
 "Keine Debug-Sitzung" = "Nessuna sessione di debug";
 "Keine Prozesse gefunden" = "Nessun processo trovato";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "Impossibile leggere i processi in esecuzione: {}";
 "Keine überwachten Ausdrücke" = "Nessuna espressione di controllo";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Fai clic accanto a un numero di riga per aggiungere un punto di interruzione.";
 "Logmeldung" = "Messaggio di log";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "In attesa dell’autorizzazione di macOS…";
 "Beenden, während Agenten noch arbeiten?" = "Uscire mentre gli agenti stanno ancora lavorando?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "Uscendo si interrompono i loro turni e i loro processi in background.";
+"Trotzdem beenden?" = "Uscire comunque?";
+"Trotzdem beenden" = "Esci comunque";
+"Fenster trotzdem schließen?" = "Chiudere comunque la finestra?";
+"Trotzdem schließen" = "Chiudi comunque";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "La verifica delle modifiche non salvate non è riuscita. Tutto ciò che non è salvato andrà perso.";
 "Beenden" = "Esci";
 "Gespeicherte Regeln von Claude" = "Regole salvate di Claude";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "Ciò che hai consentito a Claude con “Consenti sempre” per un progetto. I comandi Git distruttivi chiedono comunque ogni volta.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "Il progetto non ha ancora .dango/factory.toml; Salva lo crea.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git ignora .dango/factory.toml, quindi il team non riceve il file.";
 "„{}“ ist in der Datei keine Tabelle." = "Nel file “{}” non è una tabella.";
-"Bereit zur Abnahme" = "Pronto per l’accettazione";
 "Automatisch" = "Automatica";
 "Das Budget ist kein Betrag in Dollar." = "Il budget non è un importo in dollari.";
 "Agent hinzufügen" = "Aggiungi agente";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "Conferma";
 "Ersten Auftrag anlegen …" = "Crea il primo ordine di lavoro…";
 "Workflow-Datei: {}" = "File del workflow: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "Impossibile leggere il file del workflow: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "L’ordine di lavoro non ha alcun branch con un commit da cui partire.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "Manca la configurazione congelata dell’agente dell’ordine di lavoro.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "Il passaggio ha segnalato un risultato che non gli appartiene.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "Impossibile copiare “{}” nella bozza. Rimuovi il file o aggiungilo di nuovo in seguito.";
+"Arbeitskopie auf keinem Branch" = "Copia di lavoro su nessun branch";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "Il log dell’ordine di lavoro {} non è leggibile dalla riga {} in poi.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "Impossibile leggere il log dell’ordine di lavoro {}.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "sola lettura: continuato da una versione più recente";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git non ha risposto in tempo.";
 "Im Terminal läuft inzwischen etwas anderes." = "Nel terminale ora è in esecuzione qualcos’altro.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Nessun client Mac ha inviato le impostazioni dell’agente integrato.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "Nessun client Mac ha inviato l’account scelto per l’agente.";
 "Koppeln" = "Abbina";
 "Kopplungscode" = "Codice di abbinamento";
 "Netzwerk" = "Rete";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "Ancora nessuna voce.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "L’agente non ha ancora confermato la modifica";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "La coda è piena; il messaggio non è stato inviato";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Il messaggio non è stato inviato ed è di nuovo nel campo di inserimento.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "La connessione al server si è interrotta; l’app la sta ripristinando.";
 "Sitzung fehlt auf dem Server" = "Sessione mancante sul server";
 "Der Server führt diese Sitzung nicht mehr." = "Il server non esegue più questa sessione.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "Risolti i conflitti, non resta nulla di cui fare il commit. L’operazione è terminata.";
 "Die Datei ist neu und leer." = "Il file è nuovo e vuoto.";
 "Die gelöschte Datei war leer." = "Il file eliminato era vuoto.";
+"Claude Code hat keinen Grund genannt." = "Claude Code non ha indicato alcun motivo.";
+"Nicht auf dem neuesten Stand: {}" = "Non aggiornato: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "Il file è cambiato dopo la tua modifica. Se registri, viene sostituito con il tuo testo.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "Al momento non è possibile leggere i server abbinati: {}";
+"„{}“ nicht vergessen" = "“{}” non è stato dimenticato";
+"Verbrauch nicht gelesen" = "Consumo non letto";
+"Bild nicht angehängt" = "Immagine non allegata";
+"{} Bilder nicht angehängt" = "{} immagini non allegate";
+"Eine Nachricht nimmt höchstens {} Bilder." = "Un messaggio accetta al massimo {} immagini.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "L’iPhone non è riuscito a leggerla o a salvarla. Allegala di nuovo.";
+"Arbeitsbereiche nicht lesbar" = "Spazi di lavoro non leggibili";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "Un computer usa una versione più recente che questa app non può leggere. Aggiorna l’app su questo iPhone.";
+"Wartende Prompts nicht lesbar" = "Prompt in attesa non leggibili";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Non è stato più possibile leggere i prompt ancora in attesa di invio su questo iPhone. Controlla i tuoi thread e, se necessario, inviali di nuovo.";
+"Kopplungen nicht lesbar" = "Abbinamenti non leggibili";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Gli abbinamenti salvati erano danneggiati e non è stato possibile leggerli. Un server che manca qui deve essere abbinato di nuovo.";

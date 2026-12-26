@@ -1,20 +1,19 @@
 //! The self-test's hooks of `compare.rs`.
 
 use super::*;
+use crate::State;
 
 /// The text of the comparison tab for `path`, for the self-test.
-pub(crate) fn shown(path: &Path) -> Option<String> {
-    under(&format!("compare:{}", path.display()))
+pub(crate) fn shown(cx: &State, path: &Path) -> Option<String> {
+    under(cx, &format!("compare:{}", path.display()))
 }
 
-/// The text of the tab that compares the files `old` and `new`, for the self-test.
-pub(crate) fn shown_files(old: &Path, new: &Path) -> Option<String> {
-    under(&files::key(old, new))
+pub(crate) fn shown_files(cx: &State, old: &Path, new: &Path) -> Option<String> {
+    under(cx, &files::key(old, new))
 }
 
-fn under(key: &str) -> Option<String> {
-    crate::host::state()
-        .editor()
+fn under(cx: &State, key: &str) -> Option<String> {
+    cx.editor()
         .comparisons
         .shown
         .borrow()

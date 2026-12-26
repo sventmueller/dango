@@ -13,7 +13,7 @@ use ide_lsp::lsp_types::{Command, Location};
 use splat_i18n::tf;
 
 use crate::editor::{Editor, LensLine, LensPart, state_of};
-use crate::servers::{server_by_id, servers_of};
+use crate::servers::{server_by_id, servers_of, was_sent};
 use crate::{EditorSerial, LspState};
 use ide_ui_common::util::main_soon;
 
@@ -84,7 +84,7 @@ pub(crate) fn request_in(state: &LspState, view: &dyn Editor) {
     let resolves = server.resolves_code_lenses();
     let resolver = server.clone();
     let asked_uri = uri.clone();
-    let _ = server.code_lenses(&uri, move |answer| {
+    let sent = server.code_lenses(&uri, move |answer| {
         let Ok(lenses) = answer else { return };
         let question = Question {
             serial,
@@ -98,9 +98,9 @@ pub(crate) fn request_in(state: &LspState, view: &dyn Editor) {
             main_soon(move || arrived(question, &lenses));
         }
     });
+    was_sent("asking for code lenses", sent);
 }
 
-/// Which question an answer belongs to.
 #[derive(Clone, Copy)]
 struct Question {
     serial: EditorSerial,

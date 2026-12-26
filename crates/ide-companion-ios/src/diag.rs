@@ -30,10 +30,26 @@ pub(crate) fn note(id: &str, event: &'static str) {
     }
 }
 
+/// Notes that `what` failed, where nothing on the screen says so. `why` goes to the console only, as it may name content
+/// of the user's.
+pub(crate) fn failed(what: &'static str, why: &dyn std::fmt::Display) {
+    eprintln!("companion: {what} failed: {why}");
+    // The log is written on the main thread only, as two writers at once would lose lines.
+    #[cfg(target_os = "ios")]
+    dispatch2::DispatchQueue::main().exec_async(move || note(what, FAILED));
+}
+
+/// The event [`failed`] notes.
+const FAILED: &str = "failed";
+
 /// Appends `line` to the log at `path`, keeping its last `most` lines; the file is replaced whole, so a crash leaves
 /// the old one.
 fn append(path: &Path, line: &str, most: usize) -> std::io::Result<()> {
-    let old = std::fs::read_to_string(path).unwrap_or_default();
+    let old = match std::fs::read(path) {
+        Ok(old) => String::from_utf8_lossy(&old).into_owned(),
+        Err(why) if why.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(why) => return Err(why),
+    };
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;
     }
@@ -42,13 +58,24 @@ fn append(path: &Path, line: &str, most: usize) -> std::io::Result<()> {
     std::fs::rename(next, path)
 }
 
-/// `old` with `line` added, without the lines before the last `most`.
+/// `old` with `line` added, without the lines before the last `most`; a failure that repeats at every try takes the
+/// place of its last line, so it does not push out what else happened.
 fn appended(old: &str, line: &str, most: usize) -> String {
-    let lines: Vec<&str> = old.lines().chain(std::iter::once(line)).collect();
+    let mut lines: Vec<&str> = old.lines().collect();
+    if lines.last().is_some_and(|last| repeats(last, line)) {
+        lines.pop();
+    }
+    lines.push(line);
     let start = lines.len().saturating_sub(most);
     let mut text = lines[start..].join("\n");
     text.push('\n');
     text
+}
+
+/// Whether `line` notes the failure that `last` does, at another time.
+fn repeats(last: &str, line: &str) -> bool {
+    let noted = |line: &str| line.splitn(3, '\t').nth(2).map(str::to_owned);
+    line.ends_with(&format!("\t{FAILED}")) && noted(last) == noted(line)
 }
 
 /// `id` with nothing that could break a line or a column.
@@ -93,6 +120,18 @@ mod tests {
         assert_eq!(appended("", "a", 3), "a\n");
         assert_eq!(appended("a\nb\nc\n", "d", 3), "b\nc\nd\n");
         assert_eq!(appended("a\nb\nc\nd\ne\n", "f", 2), "e\nf\n");
+    }
+
+    #[test]
+    fn a_failure_that_repeats_keeps_one_line() {
+        let line = |at: u8, id: &str, event: &str| format!("{at}\t+0 ms\t{id}\t{event}");
+        let old = appended("", &line(1, "servers", FAILED), 9);
+        let again = appended(&old, &line(2, "servers", FAILED), 9);
+        assert_eq!(again, format!("{}\n", line(2, "servers", FAILED)));
+        let other = appended(&again, &line(3, "grants", FAILED), 9);
+        assert_eq!(other.lines().count(), 2);
+        let sent = appended(&appended("", &line(1, "c-1", "sent"), 9), &line(2, "c-1", "sent"), 9);
+        assert_eq!(sent.lines().count(), 2, "a command sent twice was sent twice");
     }
 
     #[test]

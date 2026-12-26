@@ -1,7 +1,7 @@
 //! Runs the chosen scenarios on virtual displays of their own, `LANES` beside each other and those that measure time
 //! alone, so that none of them shows on the user's screen; each one's output comes as a block once it ended.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write as _;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
@@ -43,15 +43,39 @@ struct Launcher<'a> {
     stage: Stage<'a>,
 }
 
-/// Runs `chosen` and returns the names of those that failed, in the order of `chosen`; a `release` without coverage holds
-/// its timings to frame budgets, which the load of the scenarios before would break, so it waits for an idle Mac.
+/// How the scenarios of a run ended, by name.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Tally {
+    ran: usize,
+    pub(super) failed: Vec<String>,
+    /// Those that failed beside the others and passed alone.
+    alone: Vec<String>,
+    /// Those that left a part out, with the reason they gave.
+    skipped: Vec<(String, String)>,
+}
+
+impl Tally {
+    /// What a green run would hide: what passed only alone and what checked less than it holds.
+    pub(super) fn lines(&self) -> Vec<String> {
+        let at_once = self.ran - self.failed.len() - self.alone.len();
+        let mut lines = vec![format!("selftest: {at_once} of {} passed at once", self.ran)];
+        if !self.alone.is_empty() {
+            lines.push(format!("  passed only alone: {}", self.alone.join(", ")));
+        }
+        lines.extend((self.skipped.iter()).map(|(name, why)| format!("  {name} skipped a part: {why}")));
+        lines
+    }
+}
+
+/// Runs `chosen` and tells how they ended, in the order of `chosen`; a `release` without coverage holds its timings to
+/// frame budgets, which the load of the scenarios before would break, so it waits for an idle Mac.
 pub(super) fn run_all(
     program: &Path,
     chosen: &[Listed],
     reports: &Path,
     env: &[(String, String)],
     release: bool,
-) -> Vec<String> {
+) -> Tally {
     let timed = release && std::env::var_os("LLVM_PROFILE_FILE").is_none();
     let lanes = u32::try_from(chosen.len()).unwrap_or(LANES).clamp(1, LANES);
     let made = match on_screen().map_or_else(|| Displays::make(lanes), Err) {
@@ -77,14 +101,10 @@ pub(super) fn run_all(
     };
     let (alone, beside): (Vec<&Listed>, Vec<&Listed>) = chosen.iter().partition(|s| s.alone);
     let waiting = Mutex::new(beside.into_iter().collect::<VecDeque<_>>());
-    let failed = Mutex::new(Vec::new());
+    let ended = Mutex::new(BTreeMap::new());
     let run = |listed: &Listed, stage: Stage| {
-        if !run_one(program, listed, reports, env, stage) {
-            failed
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(listed.name.clone());
-        }
+        let passed = run_one(program, listed, reports, env, stage);
+        (ended.lock().unwrap_or_else(PoisonError::into_inner)).insert(listed.name.clone(), passed);
     };
     std::thread::scope(|scope| {
         for stage in &stages {
@@ -104,37 +124,51 @@ pub(super) fn run_all(
     for listed in alone {
         run(listed, stages[0]);
     }
-    let failed = failed.into_inner().unwrap_or_else(PoisonError::into_inner);
-    let failed: Vec<&Listed> = chosen.iter().filter(|s| failed.contains(&s.name)).collect();
-    if chosen.len() < 2 || failed.is_empty() {
-        return failed.into_iter().map(|s| s.name.clone()).collect();
-    }
-    if timed {
+    let ended = ended.into_inner().unwrap_or_else(PoisonError::into_inner);
+    let settled = timed && chosen.len() > 1 && ended.values().any(Option::is_none);
+    if settled {
         crate::perf::settle();
     }
-    again_alone(&failed, |listed| run_one(program, listed, reports, env, stages[0]))
+    tally(chosen, ended, |listed| {
+        run_one(program, listed, reports, env, stages[0])
+    })
 }
 
-/// Runs each of `failed` once more on its own, as a scenario that failed only under the load of the others beside it
-/// passes then; returns the names of those that failed again.
-fn again_alone<'a>(failed: &[&'a Listed], mut run: impl FnMut(&'a Listed) -> bool) -> Vec<String> {
-    let mut still = Vec::new();
-    for listed in failed {
-        println!(
-            "selftest {}: failed beside the others, running it again alone",
-            listed.name
-        );
-        if run(listed) {
-            println!("selftest {}: passed alone, so it only fails under load", listed.name);
-        } else {
-            still.push(listed.name.clone());
+/// What a scenario that passed left out, with the reason it gave.
+type Skipped = Vec<String>;
+
+/// How `chosen` ended: `ended` holds what each that passed left out and none for one that failed. One that failed
+/// beside others `run`s once more on its own, as it passes then where only their load broke it.
+fn tally<'a>(
+    chosen: &'a [Listed],
+    mut ended: BTreeMap<String, Option<Skipped>>,
+    mut run: impl FnMut(&'a Listed) -> Option<Skipped>,
+) -> Tally {
+    let mut tally = Tally {
+        ran: chosen.len(),
+        ..Tally::default()
+    };
+    for listed in chosen {
+        let name = &listed.name;
+        let mut passed = ended.remove(name).flatten();
+        if passed.is_none() && chosen.len() > 1 {
+            println!("selftest {name}: failed beside the others, running it again alone");
+            passed = run(listed);
+            if passed.is_some() {
+                println!("selftest {name}: passed alone, so it only fails under load");
+                tally.alone.push(name.clone());
+            }
+        }
+        match passed {
+            Some(skipped) => (tally.skipped).extend(skipped.into_iter().map(|why| (name.clone(), why))),
+            None => tally.failed.push(name.clone()),
         }
     }
-    still
+    tally
 }
 
-/// Runs one scenario and prints what it did as one block; false if it failed.
-fn run_one(program: &Path, listed: &Listed, reports: &Path, env: &[(String, String)], stage: Stage) -> bool {
+/// Runs one scenario and prints what it did as one block; what it left out if it passed.
+fn run_one(program: &Path, listed: &Listed, reports: &Path, env: &[(String, String)], stage: Stage) -> Option<Skipped> {
     let name = listed.name.as_str();
     let started = Instant::now();
     let mut out = String::new();
@@ -145,30 +179,31 @@ fn run_one(program: &Path, listed: &Listed, reports: &Path, env: &[(String, Stri
         stage,
     };
     let outcome = run_scenario(&launcher, &reports.join(format!("{name}.json")), &mut out)
-        .and_then(|()| baseline::compare(name, reports, &mut out));
+        .and_then(|skipped| baseline::compare(name, reports, &mut out).map(|()| skipped));
     let took = started.elapsed().as_secs();
     let mut stdout = std::io::stdout().lock();
     let _ = write!(stdout, "selftest {name}\n{out}");
     match outcome {
-        Ok(()) => {
+        Ok(skipped) => {
             let _ = writeln!(stdout, "selftest {name}: passed in {took} s");
-            true
+            Some(skipped)
         }
         Err(e) => {
             drop(stdout);
             eprintln!("selftest {name} failed after {took} s: {e}");
-            false
+            None
         }
     }
 }
 
 /// Runs the app on one scenario with a home of its own, twice for a crashing one, and writes the checks it reports
-/// to `out`.
-fn run_scenario(launcher: &Launcher, report_file: &Path, out: &mut String) -> Result<(), String> {
+/// to `out`; gives what it left out.
+fn run_scenario(launcher: &Launcher, report_file: &Path, out: &mut String) -> Result<Skipped, String> {
     let listed = launcher.listed;
     let scenario = listed.name.as_str();
     let home = fresh_home(scenario)?;
     let mut problems = Vec::new();
+    let mut skipped = Skipped::new();
     for (launches, which, expected) in [
         (Launches::Quit, "quit", Ended::Exited(0)),
         (Launches::Crash, "crash", Ended::Signalled(SIGKILL)),
@@ -185,7 +220,7 @@ fn run_scenario(launcher: &Launcher, report_file: &Path, out: &mut String) -> Re
         let (ended, seen) = launcher.launch(&first, &home, Some(which), out)?;
         problems.extend(
             seen.into_iter()
-                .chain(judge(ended, expected, &first, scenario, out))
+                .chain(judge(ended, expected, &first, scenario, out, &mut skipped))
                 .map(|problem| format!("first launch: {problem}")),
         );
         if problems.is_empty() {
@@ -196,12 +231,12 @@ fn run_scenario(launcher: &Launcher, report_file: &Path, out: &mut String) -> Re
         let (ended, seen) = launcher.launch(report_file, &home, None, out)?;
         problems = seen
             .into_iter()
-            .chain(judge(ended, Ended::Exited(0), report_file, scenario, out))
+            .chain(judge(ended, Ended::Exited(0), report_file, scenario, out, &mut skipped))
             .collect();
     }
     if problems.is_empty() {
         let _ = std::fs::remove_dir_all(&home);
-        return Ok(());
+        return Ok(skipped);
     }
     Err(format!(
         "{}\n  report: {}\n  home, kept for a look: {}",
@@ -303,8 +338,15 @@ fn collect_errors(receiver: mpsc::Receiver<String>) -> Vec<String> {
 }
 
 /// Writes the checks of the report at `report` to `out` and says what failed, for a launch that should have ended as
-/// `expected`.
-fn judge(ended: Ended, expected: Ended, report: &Path, scenario: &str, out: &mut String) -> Vec<String> {
+/// `expected`; `skipped` gets why the scenario left its rest out.
+fn judge(
+    ended: Ended,
+    expected: Ended,
+    report: &Path,
+    scenario: &str,
+    out: &mut String,
+    skipped: &mut Skipped,
+) -> Vec<String> {
     let written = std::fs::read(report).ok();
     let report = parse_report(scenario, written.as_deref());
     if let Ok(report) = &report {
@@ -313,6 +355,7 @@ fn judge(ended: Ended, expected: Ended, report: &Path, scenario: &str, out: &mut
         }
         if let Ending::Skipped(why) = &report.ending {
             let _ = writeln!(out, "  skipped the rest: {why}");
+            skipped.push(why.clone());
         }
     }
     problems(ended, expected, &report)
@@ -372,20 +415,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_scenario_that_passes_alone_counts_as_passed_and_one_that_fails_again_stays_failed() {
+    fn a_scenario_that_passes_only_alone_or_skips_a_part_is_named_and_one_that_fails_again_stays_failed() {
         let row = |name: &str| {
             format!(
                 r#"{{"name": "{name}", "limit_secs": 120, "offline": true, "launches": "once", "arguments": [], "dictation": false}}"#
             )
         };
-        let table = parse_listing(&[row("flaky"), row("broken")].join("\n")).unwrap();
-        let failed: Vec<&Listed> = table.iter().collect();
+        let table = parse_listing(&[row("flaky"), row("broken"), row("short"), row("good")].join("\n")).unwrap();
+        let ended = BTreeMap::from([
+            ("flaky".to_owned(), None),
+            ("broken".to_owned(), None),
+            ("short".to_owned(), Some(vec!["no camera".to_owned()])),
+            ("good".to_owned(), Some(Vec::new())),
+        ]);
         let mut ran = Vec::new();
-        let still = again_alone(&failed, |listed| {
+        let tally = tally(&table, ended, |listed| {
             ran.push(listed.name.clone());
-            listed.name == "flaky"
+            (listed.name == "flaky").then(Vec::new)
         });
         assert_eq!(ran, ["flaky", "broken"]);
-        assert_eq!(still, ["broken"]);
+        assert_eq!(tally.failed, ["broken"]);
+        assert_eq!(
+            tally.lines(),
+            [
+                "selftest: 2 of 4 passed at once",
+                "  passed only alone: flaky",
+                "  short skipped a part: no camera",
+            ]
+        );
     }
 }

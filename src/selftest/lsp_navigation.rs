@@ -13,8 +13,9 @@ use objc2::rc::Retained;
 use objc2_foundation::NSRange;
 
 use super::{check, finish, give_up, give_up_saying, helpers, skip};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
 use crate::probe::search;
+use crate::selftest::helpers::{editor_in, servers};
 use crate::window::{self, WindowController};
 
 const SCENARIO: &str = "lsp-navigation";
@@ -47,7 +48,7 @@ fn controller() -> Option<Retained<WindowController>> {
 
 fn view(file: &str) -> Option<Retained<EditorTextView>> {
     let controller = controller()?;
-    editor::editor_for(&controller, &root().join(file))
+    editor_in(&controller, &root().join(file))
 }
 
 /// Calls `then` with whether `ready` held, as soon as it does or once `within` or the scenario's budget passed;
@@ -175,7 +176,7 @@ fn search_again() {
 
 fn symbol_found(ok: bool, took: Duration) {
     let said = SAID.lock_ignoring_poison().clone();
-    let held = ide_ui_lsp::probe::symbol_servers(&root());
+    let held = ide_ui_lsp::probe::symbol_servers(&servers(), &root());
     if !ok && held.iter().any(|(language, running, _)| language == "Rust" && !running) {
         return skip(
             SCENARIO,
@@ -251,25 +252,27 @@ fn opened_symbol() {
 
 /// Asks for the implementations of the trait `Positions`, unless the list of them is open.
 fn ask_implementations() {
-    let Some(view) = view(TRAIT_FILE) else { return };
+    let Some(view) = view(TRAIT_FILE) else {
+        return helpers::gone();
+    };
     let text = view.document().text().to_string();
     let Some(byte) = text.find("trait Positions") else {
-        return;
+        return helpers::gone();
     };
     let at = text[..byte].encode_utf16().count() + "trait Pos".len();
     view.setSelectedRange(NSRange::new(at, 0));
     // A new request cancels the one still waiting, so a server slower than `AGAIN` would never answer.
-    if ide_ui_lsp::probe::listed().is_empty() && !ide_ui_lsp::probe::searching() {
+    if ide_ui_lsp::probe::listed(&servers()).is_empty() && !ide_ui_lsp::probe::searching(&servers()) {
         ide_ui_lsp::go_to(&*view, ide_ui_lsp::Goto::Implementation);
     }
 }
 
 fn implementations_listed() -> bool {
-    ide_ui_lsp::probe::listed().len() >= 10
+    ide_ui_lsp::probe::listed(&servers()).len() >= 10
 }
 
 fn implementations(ok: bool, took: Duration) {
-    let listed = ide_ui_lsp::probe::listed();
+    let listed = ide_ui_lsp::probe::listed(&servers());
     let in_files = listed.iter().all(|line| {
         ["crates/ide-lsp/src/navigation.rs", "crates/ide-lsp/src/annotations.rs"]
             .iter()
@@ -287,7 +290,7 @@ fn implementations(ok: bool, took: Duration) {
         ),
     );
     helpers::picture_of(&root(), "lsp-navigation-implementations");
-    ide_ui_lsp::probe::close_list();
+    ide_ui_lsp::probe::close_list(&servers());
     poll(
         ANSWER,
         || level(0, "static_name") && level(1, "call"),
@@ -298,14 +301,16 @@ fn implementations(ok: bool, took: Duration) {
 
 /// Asks for the call hierarchy of the function `name` in `file`, which it opens first.
 fn ask_hierarchy(file: &str, name: &str) {
-    let Some(controller) = controller() else { return };
+    let Some(controller) = controller() else {
+        return helpers::gone();
+    };
     let Some(view) = view(file) else {
         controller.tabs().open_file(&root().join(file));
         return;
     };
     let text = view.document().text().to_string();
     let Some(byte) = text.find(&format!("fn {name}(")) else {
-        return;
+        return helpers::gone();
     };
     let at = text[..byte].encode_utf16().count() + "fn n".len();
     view.setSelectedRange(NSRange::new(at, 0));

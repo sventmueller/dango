@@ -25,7 +25,7 @@ pub(super) const READ: Duration = Duration::from_secs(5);
 /// How long a call made for the server's own questions may take.
 pub(super) const ASK: Duration = Duration::from_secs(2);
 /// How often a command or a start still running in the server is asked after under its id before it counts as
-/// unclear, which the heartbeat then asks after (E424).
+/// unclear, which the heartbeat then asks after.
 pub(super) const ASKS: usize = 3;
 /// The pause before a command the server still runs is asked after again.
 const RUNNING: Duration = Duration::from_millis(300);
@@ -53,8 +53,8 @@ pub(super) fn settled<T>(outcome: SessionOutcome<T>) -> Option<Result<T, Unreach
     }
 }
 
-/// Asks `ask` until it settles, at most `left` times, a pause apart on the lane that runs it (E430), then hands
-/// `done` the outcome; one that did not settle by then is unclear.
+/// Asks `ask` until it settles, at most `left` times, a pause apart on the lane that runs it, then hands `done` the
+/// outcome; one that did not settle by then is unclear.
 pub(super) fn asking<T: Send + 'static>(
     ask: impl FnMut() -> Option<Result<T, Unreached>> + Send + 'static,
     done: impl FnOnce(Result<T, Unreached>) + Send + 'static,
@@ -86,7 +86,7 @@ fn ask_again<T: Send + 'static>(
     went_out: bool,
 ) -> Step {
     match ask() {
-        // An earlier ask went out and may have run, so a connection that closed since leaves it unclear (E424).
+        // An earlier ask went out and may have run, so a connection that closed since leaves it unclear.
         Some(Err(Unreached::Unreachable)) if went_out => then(Err(Unreached::Unanswered)),
         Some(settled) => then(settled),
         None if left <= 1 => then(Err(Unreached::Unanswered)),
@@ -121,7 +121,7 @@ pub(super) fn running_then(
 const OPENS: usize = 5;
 
 /// Opens what `open` opens in `way`'s server, again after growing pauses while the server has no room for the thread
-/// now (E473), then goes on with `then`; opening again under the same key opens nothing twice.
+/// now, then goes on with `then`; opening again under the same key opens nothing twice.
 pub(super) fn opening<T: Send + 'static>(
     way: Arc<dyn Way>,
     open: impl FnMut(&dyn Way) -> Result<T, Unreached> + Send + 'static,
@@ -163,13 +163,12 @@ pub(super) fn command(
     }
 }
 
-/// Ends the feed `there` of session `id`, of that generation (E473).
 pub(super) fn leave(way: &dyn Way, id: u64, (subscriber, generation): (SubscriberId, u64)) -> Result<Reply, Unreached> {
     way.plain(id, &Command::Close { subscriber, generation }, COMMAND)
 }
 
-/// One ask of the handle's `call` on session `id` under `once`, so asking again runs it at most once (E424); `None`
-/// while the server still runs it or its answer did not come.
+/// One ask of the handle's `call` on session `id` under `once`, so asking again runs it at most once; `None` while the
+/// server still runs it or its answer did not come.
 pub(super) fn handle(
     way: &dyn Way,
     id: u64,
@@ -187,11 +186,10 @@ pub(super) fn handle(
 pub(super) enum Start {
     /// The server runs the session under this number.
     There(u64),
-    /// The agent did not start.
     Refused(LaunchError),
     /// The server did not take it, so the app's registry does.
     NotTaken,
-    /// Whether it started is unclear; the start is not made again, so no second agent runs (E428).
+    /// Whether it started is unclear; the start is not made again, so no second agent runs.
     Unclear,
     /// The server and the app did not understand each other.
     Mismatch,
@@ -217,7 +215,6 @@ pub(super) fn start(
     settled(client.start_once(key, launch, COMMAND))
 }
 
-/// What a start's outcome means.
 pub(super) fn started(outcome: Result<Result<u64, LaunchError>, Unreached>) -> Start {
     match outcome {
         Ok(Ok(id)) => Start::There(id),
@@ -229,12 +226,12 @@ pub(super) fn started(outcome: Result<Result<u64, LaunchError>, Unreached>) -> S
 }
 
 /// A new feed of session `id` under `key`, with its first batch, the whole thread, the offer, the settings and the
-/// flags (E462). A tab just opened waits for it, so its thread takes the next turn.
+/// flags. A tab just opened waits for it, so its thread takes the next turn.
 pub(super) fn open(way: &dyn Way, id: u64, key: &str) -> Result<Opening, Unreached> {
     open_in_turn(way, id, key, &Arc::new(true.into()))
 }
 
-/// [`open`] in the turn of the session that is on screen while `front` says so (E471).
+/// [`open`] in the turn of the session that is on screen while `front` says so.
 fn open_in_turn(way: &dyn Way, id: u64, key: &str, front: &Front) -> Result<Opening, Unreached> {
     let _turn = way.turn(front);
     let opened = way.plain(id, &Command::Open(key.to_owned()), READ);
@@ -261,9 +258,9 @@ pub(super) fn state(way: &dyn Way, id: u64) -> Result<SessionState, Unreached> {
     }
 }
 
-/// What each of `feeds` holds, by the tab's subscriber: the whole thread for those that missed a batch (E427); with the
-/// flags, and the offer and settings where the agent said they changed or a signal that may have said so was lost
-/// (C23). `Mismatch` where the answer could not be read, which asking again does not change (E471).
+/// What each of `feeds` holds, by the tab's subscriber: the whole thread for those that missed a batch; with the flags,
+/// and the offer and settings where the agent said they changed or a signal that may have said so was lost. `Mismatch`
+/// where the answer could not be read, which asking again does not change.
 pub(super) fn read(way: &dyn Way, id: u64, feeds: &[Asked]) -> Result<Read, Unreached> {
     let asks = (feeds.iter())
         .map(|feed| FeedAsk {
@@ -285,7 +282,7 @@ pub(super) fn read(way: &dyn Way, id: u64, feeds: &[Asked]) -> Result<Read, Unre
         }
         Err(Unreached::Gone) => HashMap::new(),
         Ok(_) | Err(Unreached::Mismatch) => return Err(Unreached::Mismatch),
-        // What the read drained there is lost with its answer, so every feed takes the whole thread next (F19).
+        // What the read drained there is lost with its answer, so every feed takes the whole thread next.
         Err(_) => {
             read.failed = feeds.iter().map(|feed| feed.tab).collect();
             return Ok(read);
@@ -306,7 +303,7 @@ pub(super) fn read(way: &dyn Way, id: u64, feeds: &[Asked]) -> Result<Read, Unre
 pub(super) enum Joined {
     /// Its number there and what its feeds start with.
     Again(u64, Box<Rejoined>),
-    /// It sleeps there under this number and this id of the agent's, and nothing woke it (E453).
+    /// It sleeps there under this number and this id of the agent's, and nothing woke it.
     Asleep(u64, String),
 }
 
@@ -360,7 +357,7 @@ fn rejoin(way: &dyn Way, id: u64, before: &Before) -> Result<(u64, Rejoined), Un
 }
 
 /// Whether session `id` there still holds the conversation `resume` the app knew it by; `Gone` where it names another,
-/// as a number a server that lost its state gave anew, so the app does not follow a stranger's conversation (C16).
+/// as a number a server that lost its state gave anew, so the app does not follow a stranger's conversation.
 fn same_conversation(way: &dyn Way, id: u64, resume: Option<&str>) -> Result<(), Unreached> {
     let Some(resume) = resume else {
         return Ok(());

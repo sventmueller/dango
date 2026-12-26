@@ -2,6 +2,7 @@
 //! it. Everything that acts on a Mac becomes the [`Action`] a tap would (E241). Answers by voice need the user's
 //! explicit yes (R103).
 
+use ide_companion::deliver::Failure;
 use ide_companion::{Action, Source, Status, ThreadView};
 use serde_json::{Value, json};
 
@@ -48,20 +49,26 @@ pub(crate) enum Task {
     List,
     /// Read the Macs' snapshots for [`orders::overview`].
     Overview,
-    /// Read a page of thread `session`.
-    Read { session: String, page: Page },
-    /// Send this action to its Mac.
+    Read {
+        session: String,
+        page: Page,
+    },
     Act(Action),
     /// Read the request's thread, then send what [`RequestAnswer::action`] makes of it and wait for the receipt.
     Answer(RequestAnswer),
     /// Read thread `session`, then send what [`configure`] makes of it.
-    Configure { session: String, wanted: Wanted },
-    /// Have the Mac tell of order `session`.
-    ReadOrder { session: String },
+    Configure {
+        session: String,
+        wanted: Wanted,
+    },
+    ReadOrder {
+        session: String,
+    },
     /// Have the Mac tell of the order, then send what [`OrderAnswer::action`] makes of it.
     AnswerOrder(OrderAnswer),
-    /// Have the Mac tell of the CI of `workspace`.
-    ReadCi { workspace: String },
+    ReadCi {
+        workspace: String,
+    },
 }
 
 impl Task {
@@ -75,7 +82,6 @@ pub(super) fn text(args: &Value, key: &str) -> Option<String> {
     args[key].as_str().filter(|s| !s.trim().is_empty()).map(str::to_owned)
 }
 
-/// What the app has to do for `call`.
 pub(crate) fn plan(call: &Call) -> Task {
     if call.name == "stay_silent" {
         return Task::Done(Outcome {
@@ -201,14 +207,14 @@ pub(crate) fn sent(sent: Result<String, impl std::fmt::Display>) -> Outcome {
 }
 
 /// What the model hears of the receipt of an answer: that it reached the agent, or the Mac's refusal.
-pub(crate) fn receipted(receipt: Result<(), String>) -> Outcome {
+pub(crate) fn receipted(receipt: Result<(), Failure>) -> Outcome {
     match receipt {
         Ok(()) => Outcome {
             carried: true,
             ..Outcome::result(json!({"answered": true, "note": "The answer reached the agent."}))
         },
         Err(why) => Outcome::result(json!({
-            "error": why,
+            "error": why.reason(),
             "note": "The answer did not reach the agent and the request still waits; tell the user why.",
         })),
     }
@@ -384,7 +390,7 @@ mod tests {
 
     #[test]
     fn a_refusal_or_timeout_hands_the_macs_reason_to_the_model() {
-        let outcome = receipted(Err("Die Anfrage wartet nicht mehr.".into()));
+        let outcome = receipted(Err(Failure::Refused("Die Anfrage wartet nicht mehr.".into())));
         assert!(!outcome.carried);
         assert!(outcome.command.is_none());
         assert_eq!(outcome.result["error"], "Die Anfrage wartet nicht mehr.");

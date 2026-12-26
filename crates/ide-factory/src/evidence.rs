@@ -7,19 +7,19 @@ use serde::{Deserialize, Serialize};
 use crate::budget::{Metering, Spend};
 use crate::gates::{CommandOutcome, GateFailure, GateStep, SecretScan};
 use crate::hash::hash_json;
+use crate::ids::{CommitHash, Fingerprint, RulesHash, TreeHash};
 use crate::routing::{Agent, RankEntry, Vendor};
 use crate::station::{Role, Station};
 use crate::verdict::Round;
 
-/// An input of the gates outside the repository's tree (C69).
+/// An input of the gates outside the repository's tree.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "input")]
 pub enum ManifestEntry {
-    /// A file copied into the worktree (E188), with the hash of its content.
+    /// A file copied into the worktree, with the hash of its content.
     Copied {
         /// The path relative to the repository.
         path: String,
-        /// The hash of its content.
         hash: String,
     },
     /// A path dependency outside the repository, such as `../splat`, with its state: commit and a hash of
@@ -54,19 +54,19 @@ impl Manifest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Bound {
     /// The tree of the evidence's commit.
-    pub tree: String,
-    /// The hash of the rule set (E190).
-    pub rules: String,
+    pub tree: TreeHash,
+    /// The hash of the rule set.
+    pub rules: RulesHash,
     /// The base commit.
-    pub base: String,
+    pub base: CommitHash,
     /// The other inputs.
     pub manifest: Manifest,
 }
 
 impl Bound {
     /// The fingerprint: SHA-256 over all four.
-    pub fn fingerprint(&self) -> String {
-        hash_json(self)
+    pub fn fingerprint(&self) -> Fingerprint {
+        Fingerprint::new(hash_json(self))
     }
 
     /// What differs from `now`, in the order tree, rules, base, manifest.
@@ -90,61 +90,61 @@ impl Bound {
 pub enum Invalidation {
     Tree,
     Rules,
-    /// The base changed (C56).
     Base,
-    /// An input of the manifest changed.
     Manifest,
-    /// The criteria changed (E184).
     Criteria,
-    /// The user worked by hand (E184).
     ByHand,
-    /// The user rejected hunks at G2 (C55).
+    /// The user rejected hunks at G2.
     PartialAcceptance,
 }
 
 /// A deviation, shown before everything else in the evidence; [`Deviation::rank`] is their order there, what weighs
-/// most first (E163).
+/// most first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "deviation")]
 pub enum Deviation {
-    /// gitleaks is missing, so secrets were not checked (F75).
+    /// gitleaks is missing, so secrets were not checked.
     SecretsNotChecked,
-    /// The diff changes agent or scanner configuration (E172).
-    AgentConfigChanged { paths: Vec<String> },
-    /// The diff changes existing tests or lint, CI or build configuration (E172).
-    ChecksChanged { paths: Vec<String> },
-    /// The reviewer is of a builder's vendor (E162).
+    /// The diff changes agent or scanner configuration.
+    AgentConfigChanged {
+        paths: Vec<String>,
+    },
+    /// The diff changes existing tests or lint, CI or build configuration.
+    ChecksChanged {
+        paths: Vec<String>,
+    },
+    /// The reviewer is of a builder's vendor.
     SameVendorReview,
-    /// Another entry of the role's list took over the station (E170).
+    /// Another entry of the role's list took over the station.
     AgentSwitched {
         role: Role,
-        /// The agent before.
         from: Agent,
-        /// The agent after.
         to: Agent,
     },
-    /// The user switched the model in the session (E184).
-    ModelSwitched { role: Role, model: String },
-    /// The user wrote into an order's session (E184).
-    Interventions { count: u32 },
-    /// The user worked on a station by hand (E184).
+    /// The user switched the model in the session.
+    ModelSwitched {
+        role: Role,
+        model: String,
+    },
+    /// The user wrote into an order's session.
+    Interventions {
+        count: u32,
+    },
+    /// The user worked on a station by hand.
     ByHand,
-    /// A path without a reliable figure, limited only by runtime and turns (E168).
+    /// A path without a reliable figure, limited only by runtime and turns.
     Unmetered,
-    /// A late usage report pushed a budget past its ceiling by one turn (C64).
+    /// A late usage report pushed a budget past its ceiling by one turn.
     BudgetOvershoot,
-    /// Routing chose an entry whose quota was unknown (E170).
     QuotaUnknown,
-    /// Files with credentials were copied into the worktree (C50).
+    /// Files with credentials were copied into the worktree.
     CredentialsCopied,
-    /// The base moved and the diff against it stayed byte for byte the same, so G2 stands (C56).
+    /// The base moved and the diff against it stayed byte for byte the same, so G2 stands.
     BaseUpdated,
-    /// Routing chose a later entry of the role's list over an equally ready one by its first-pass rate (E170, E180).
+    /// Routing chose a later entry of the role's list over an equally ready one by its first-pass rate.
     TieBreak {
         role: Role,
-        /// The entry chosen.
         chosen: RankEntry,
-        /// The entry passed over.
         over: RankEntry,
         /// The chosen entry's first-pass rate in percent.
         percent: u32,
@@ -175,13 +175,12 @@ impl Deviation {
     }
 }
 
-/// Sorts `deviations` into the evidence package's fixed order (E163) and drops repeats.
+/// Sorts `deviations` into the evidence package's fixed order and drops repeats.
 pub fn order_deviations(deviations: &mut Vec<Deviation>) {
     deviations.sort_by_key(Deviation::rank);
     deviations.dedup();
 }
 
-/// One gate's entry in the evidence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateRecord {
     pub step: GateStep,
@@ -196,23 +195,22 @@ pub struct GateRecord {
     pub command: Option<CommandOutcome>,
     /// What the scan found, for the secrets scan.
     pub scan: Option<SecretScan>,
-    /// Set when the step did not run, such as the path scope without a scope (F54).
+    /// Set when the step did not run, such as the path scope without a scope.
     pub skipped: bool,
 }
 
-/// Where one turn's work came from (E163).
+/// Where one turn's work came from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Provenance {
     pub role: Role,
     pub agent: Agent,
-    /// The model, when known.
     pub model: Option<String>,
     pub vendor: Vendor,
     /// The commit the factory made after the turn, when it changed anything.
-    pub commit: Option<String>,
+    pub commit: Option<CommitHash>,
 }
 
-/// Cost and runtime of a station (E163).
+/// Cost and runtime of a station.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct StationCost {
     pub station: Option<Station>,
@@ -225,8 +223,8 @@ pub struct StationCost {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Evidence {
     bound: Bound,
-    fingerprint: String,
-    commit: String,
+    fingerprint: Fingerprint,
+    commit: CommitHash,
     deviations: Vec<Deviation>,
     gates: Vec<GateRecord>,
     rounds: Vec<Round>,
@@ -238,13 +236,12 @@ pub struct Evidence {
 }
 
 impl Evidence {
-    /// The evidence for `commit`, bound to `bound`.
-    pub fn new(bound: Bound, commit: &str, mut deviations: Vec<Deviation>) -> Evidence {
+    pub fn new(bound: Bound, commit: CommitHash, mut deviations: Vec<Deviation>) -> Evidence {
         order_deviations(&mut deviations);
         Evidence {
             fingerprint: bound.fingerprint(),
             bound,
-            commit: commit.to_string(),
+            commit,
             deviations,
             gates: Vec::new(),
             rounds: Vec::new(),
@@ -278,7 +275,7 @@ impl Evidence {
         self
     }
 
-    pub fn fingerprint(&self) -> &str {
+    pub fn fingerprint(&self) -> &Fingerprint {
         &self.fingerprint
     }
 
@@ -286,12 +283,11 @@ impl Evidence {
         &self.bound
     }
 
-    /// The commit it is evidence for.
-    pub fn commit(&self) -> &str {
+    pub fn commit(&self) -> &CommitHash {
         &self.commit
     }
 
-    /// The deviations, in the evidence package's fixed order (E163).
+    /// The deviations, in the evidence package's fixed order.
     pub fn deviations(&self) -> &[Deviation] {
         &self.deviations
     }
@@ -310,7 +306,6 @@ impl Evidence {
         &self.rounds
     }
 
-    /// Cost and runtime per station.
     pub fn costs(&self) -> &[StationCost] {
         &self.costs
     }
@@ -320,7 +315,7 @@ impl Evidence {
         &self.provenance
     }
 
-    /// Pictures the gates wrote (C69).
+    /// Pictures the gates wrote.
     pub fn images(&self) -> &[String] {
         &self.images
     }
@@ -330,12 +325,10 @@ impl Evidence {
         self.metering
     }
 
-    /// Why it is invalid, if it is.
     pub fn invalid(&self) -> Option<Invalidation> {
         self.invalid
     }
 
-    /// Whether it is valid for `now`.
     pub fn valid_for(&self, now: &Bound) -> bool {
         self.invalid.is_none() && self.bound.changed(now).is_none()
     }
@@ -352,9 +345,9 @@ mod tests {
 
     fn bound() -> Bound {
         Bound {
-            tree: "t1".into(),
-            rules: "r1".into(),
-            base: "b1".into(),
+            tree: TreeHash::new("t1"),
+            rules: RulesHash::new("r1"),
+            base: CommitHash::new("b1"),
             manifest: Manifest::new(vec![
                 ManifestEntry::Dependency {
                     path: "../splat".into(),
@@ -370,13 +363,13 @@ mod tests {
 
     #[test]
     fn every_bound_input_changes_the_fingerprint_and_invalidates() {
-        let evidence = Evidence::new(bound(), "c1", Vec::new());
+        let evidence = Evidence::new(bound(), CommitHash::new("c1"), Vec::new());
         assert!(evidence.valid_for(&bound()));
         type Change = (fn(&mut Bound), Invalidation);
         let changes: [Change; 4] = [
-            (|b| b.tree = "t2".into(), Invalidation::Tree),
-            (|b| b.rules = "r2".into(), Invalidation::Rules),
-            (|b| b.base = "b2".into(), Invalidation::Base),
+            (|b| b.tree = TreeHash::new("t2"), Invalidation::Tree),
+            (|b| b.rules = RulesHash::new("r2"), Invalidation::Rules),
+            (|b| b.base = CommitHash::new("b2"), Invalidation::Base),
             (
                 |b| {
                     b.manifest = Manifest::new(vec![ManifestEntry::Dependency {
@@ -390,7 +383,7 @@ mod tests {
         for (change, why) in changes {
             let mut now = bound();
             change(&mut now);
-            assert_ne!(now.fingerprint(), evidence.fingerprint());
+            assert_ne!(&now.fingerprint(), evidence.fingerprint());
             assert!(!evidence.valid_for(&now));
             assert_eq!(evidence.bound().changed(&now), Some(why));
         }
@@ -409,7 +402,7 @@ mod tests {
     fn deviations_come_in_the_listed_order() {
         let mut evidence = Evidence::new(
             bound(),
-            "c1",
+            CommitHash::new("c1"),
             vec![Deviation::Unmetered, Deviation::SameVendorReview, Deviation::Unmetered],
         );
         evidence.deviate(Deviation::SecretsNotChecked);

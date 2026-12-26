@@ -15,22 +15,18 @@ pub(crate) type Read<T> = ide_agent_core::reply::Read<T, SessionError>;
 
 const CALLBACK: Callback = Callback::Thread("codex-reply");
 
-/// What answers a request, and its reply.
 pub(crate) fn pair<T>(read: Read<T>) -> (Answering<SessionError>, Reply<T>) {
     ide_agent_core::reply::pair(read, CALLBACK)
 }
 
-/// The result as the type `T` the protocol describes.
 pub(crate) fn typed<T: DeserializeOwned>(value: Value) -> Result<T, SessionError> {
     serde_json::from_value(value).map_err(|e| SessionError::Own(CodexError::Malformed(e.to_string())))
 }
 
-/// A result that carries nothing.
 pub(crate) fn unit(_: Value) -> Result<(), SessionError> {
     Ok(())
 }
 
-/// The result as it came.
 pub(crate) fn raw(value: Value) -> Result<Value, SessionError> {
     Ok(value)
 }

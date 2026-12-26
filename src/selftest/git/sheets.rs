@@ -109,7 +109,7 @@ fn sheet_picture(root: &Path, name: &str) {
         .firstObject()
         .map(|s| s.frame().size.height)
     else {
-        return;
+        return helpers::gone();
     };
     let frame = window.frame();
     let region = format!(

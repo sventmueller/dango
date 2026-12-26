@@ -10,15 +10,13 @@ use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSButton, NSControlStateValueOff,
-    NSControlStateValueOn, NSFont, NSLineBreakMode, NSStackView, NSTableCellView, NSUserInterfaceLayoutOrientation,
-    NSView,
+    NSAccessibility, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSControlStateValueOff,
+    NSControlStateValueOn, NSFont, NSLineBreakMode, NSTableCellView, NSView,
 };
 use objc2_foundation::NSArray;
 use splat_i18n::{t, tf};
 
 use super::cells::change_mark;
-use super::host::with_panel;
 use super::model::RowKey;
 use super::model::Task;
 use super::panel::GitPanel;
@@ -27,9 +25,10 @@ use super::text::Problem;
 use super::{sheets, work};
 use crate::worktrees::{TakeOver, ThreadTree, TreeState};
 use ide_ui_common::alert::{Alert, Role, first};
-use ide_ui_common::paint;
+use ide_ui_common::style::space;
 use ide_ui_common::ui_size::{self, font_like, scaled, system};
 use ide_ui_common::util::{activate, label, ns, symbol_at};
+use ide_ui_common::{build, paint};
 
 /// The menu of a worktree row; `ordered` when a work order owns the worktree.
 pub(crate) fn menu(keys: &[RowKey], ordered: bool) -> Vec<(&'static str, Option<Sel>)> {
@@ -77,19 +76,9 @@ pub(crate) fn cell(panel: &GitPanel, mtm: MainThreadMarker, state: &TreeState) -
     detail.setFont(Some(&font_like(&ide_ui_common::style::small_system())));
     detail.setTextColor(Some(&paint::text_muted()));
     detail.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
-    let lines = NSStackView::new(mtm);
-    lines.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    lines.setAlignment(objc2_app_kit::NSLayoutAttribute::Leading);
-    lines.setSpacing(scaled(ide_ui_common::style::space::HAIR));
-    lines.addArrangedSubview(&title);
-    lines.addArrangedSubview(&detail);
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    row.setSpacing(scaled(ide_ui_common::style::space::SNUG));
-    row.addArrangedSubview(&icon);
-    row.addArrangedSubview(&lines);
+    let lines = build::column(mtm, scaled(space::HAIR), &[&title, &detail]);
+    let row = build::row(mtm, scaled(space::SNUG), &[&icon, &lines]);
     cell.addSubview(&row);
-    row.setTranslatesAutoresizingMaskIntoConstraints(false);
     activate([
         row.leadingAnchor().constraintEqualToAnchor(&cell.leadingAnchor()),
         row.trailingAnchor()
@@ -101,7 +90,7 @@ pub(crate) fn cell(panel: &GitPanel, mtm: MainThreadMarker, state: &TreeState) -
     cell.setAccessibilityLabel(Some(&ns(&described)));
     let key = RowKey::Worktree(state.tree.path.clone());
     let custom = custom_actions(
-        panel.id(),
+        &panel.handle(),
         &key,
         &menu(std::slice::from_ref(&key), state.tree.order.is_some()),
     );
@@ -142,18 +131,9 @@ pub(crate) fn file_cell(
     folder.setFont(Some(&font_like(&ide_ui_common::style::small_system())));
     folder.setTextColor(Some(&paint::text_muted()));
     folder.setLineBreakMode(NSLineBreakMode::ByTruncatingHead);
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    row.setSpacing(scaled(ide_ui_common::style::space::SNUG));
-    for view in [&*letter as &NSView, &name, &folder] {
-        row.addArrangedSubview(view);
-    }
-    letter
-        .widthAnchor()
-        .constraintEqualToConstant(scaled(12.0))
-        .setActive(true);
+    let row = build::row(mtm, scaled(space::SNUG), &[&letter, &name, &folder]);
+    build::fixed_width(&letter, scaled(12.0));
     cell.addSubview(&row);
-    row.setTranslatesAutoresizingMaskIntoConstraints(false);
     activate([
         row.leadingAnchor().constraintEqualToAnchor(&cell.leadingAnchor()),
         row.trailingAnchor()
@@ -164,7 +144,7 @@ pub(crate) fn file_cell(
     cell.setToolTip(Some(&ns(&format!("{described}\n{}", tree.join(file).display()))));
     cell.setAccessibilityLabel(Some(&ns(&described)));
     let key = RowKey::WorktreeFile(tree.to_path_buf(), file.to_path_buf());
-    let custom = custom_actions(panel.id(), &key, &menu(std::slice::from_ref(&key), false));
+    let custom = custom_actions(&panel.handle(), &key, &menu(std::slice::from_ref(&key), false));
     cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
     // SAFETY: The label is a subview of the cell, which keeps it.
     unsafe { cell.setTextField(Some(&name)) };
@@ -179,7 +159,7 @@ impl GitPanel {
             return;
         };
         let into = self.read().branch.head.clone().unwrap_or_else(|| "HEAD".into());
-        let id = self.id();
+        let handle = self.handle();
         let informative = tf(
             "Die Arbeit von {} kommt nach {}. Was der Thread nicht committet hat, committet die App vorher auf seinem Branch. Konflikte löst du danach wie bei jedem Merge.",
             &[&state.tree.branch, &into],
@@ -197,7 +177,7 @@ impl GitPanel {
                 } else {
                     return;
                 };
-                with_panel(id, |panel| checked(panel, state.tree, Step::TakeOver(how)));
+                handle.with(|panel| checked(panel, state.tree, Step::TakeOver(how)));
             });
     }
 
@@ -212,7 +192,6 @@ impl GitPanel {
         crate::host::host().open_thread(controller.id(), &state.tree);
     }
 
-    /// Shows the work order that owns the row's worktree in the Leitstand.
     pub(crate) fn show_tree_order(&self, keys: &[RowKey]) {
         let Some(controller) = self.controller() else { return };
         if let Some(order) = tree_of(self, keys).and_then(|state| state.tree.order) {
@@ -231,7 +210,7 @@ impl GitPanel {
         checked(self, state.tree, Step::Keep);
     }
 
-    /// Asks before removing the worktree and perhaps its branch (E27), then does it.
+    /// Asks before removing the worktree and perhaps its branch, then does it.
     pub(crate) fn remove_tree(&self, keys: &[RowKey]) {
         let (Some(window), Some(state)) = (self.controller().and_then(|c| c.window()), thread_tree_of(self, keys))
         else {
@@ -240,22 +219,15 @@ impl GitPanel {
         if refuse_while_open(self, &state.tree) {
             return;
         }
-        // SAFETY: A checkbox without target and action only keeps its state, which the sheet reads at the end.
-        let branch = unsafe {
-            NSButton::checkboxWithTitle_target_action(
-                &ns(&tf("Auch den Branch {} löschen", &[&state.tree.branch])),
-                None,
-                None,
-                self.mtm(),
-            )
-        };
+        let branch =
+            ide_ui_common::build::checkbox(self.mtm(), &tf("Auch den Branch {} löschen", &[&state.tree.branch]));
         let merged = state.known && state.ahead == 0 && state.changed.is_empty();
         branch.setState(if merged {
             NSControlStateValueOn
         } else {
             NSControlStateValueOff
         });
-        let id = self.id();
+        let handle = self.handle();
         let informative = t(
             "Der Ordner des Worktrees wird gelöscht, mit allem, was der Thread darin nicht committet hat. Das lässt sich nicht widerrufen.",
         );
@@ -268,7 +240,7 @@ impl GitPanel {
             .sheet(&window, move |response| {
                 if first(response) {
                     let delete = branch.state() == NSControlStateValueOn;
-                    with_panel(id, |panel| removal_confirmed(panel, state.tree, delete));
+                    handle.with(|panel| removal_confirmed(panel, state.tree, delete));
                 }
             });
     }
@@ -292,7 +264,7 @@ pub(crate) fn run_action(panel: &GitPanel, action: Sel, keys: &[RowKey]) -> bool
     true
 }
 
-/// The worktree a row belongs to, unless a work order owns it, whose orchestrator alone changes it (F50).
+/// The worktree a row belongs to, unless a work order owns it, whose orchestrator alone changes it.
 fn thread_tree_of(panel: &GitPanel, keys: &[RowKey]) -> Option<TreeState> {
     tree_of(panel, keys).filter(|state| state.tree.order.is_none())
 }
@@ -308,22 +280,12 @@ pub(crate) fn tree_of(panel: &GitPanel, keys: &[RowKey]) -> Option<TreeState> {
 
 /// Shows the diff of a worktree's file against where its branch left the base.
 pub(crate) fn show_diff(panel: &GitPanel, tree: &Path, file: &Path, preview: bool) {
-    let (Some(controller), Some(state), Some(shared)) = (
-        panel.controller(),
-        panel.read().model.tree(tree).cloned(),
-        panel.shared(),
-    ) else {
+    let (Some(controller), Some(state), Some(app)) =
+        (panel.controller(), panel.read().model.tree(tree).cloned(), panel.app())
+    else {
         return;
     };
-    super::diff::show_since(
-        &shared,
-        &controller,
-        tree,
-        file,
-        &state.since,
-        &state.tree.title,
-        preview,
-    );
+    super::diff::show_since(&app, &controller, tree, file, &state.since, &state.tree.title, preview);
 }
 
 /// Opens worktree files in the editor, which marks their tabs as the thread's copy.
@@ -359,7 +321,7 @@ fn checked(panel: &GitPanel, tree: ThreadTree, step: Step) {
     if !panel.begin(Task::TakeOver, None) {
         return;
     }
-    let id = panel.id();
+    let handle = panel.handle();
     let scanned = tree.clone();
     work::long(
         move || {
@@ -367,15 +329,16 @@ fn checked(panel: &GitPanel, tree: ThreadTree, step: Step) {
             crate::worktrees::stage_pending(&git, &scanned)
         },
         move |scan| {
-            with_panel(id, |panel| {
+            handle.with(|panel| {
                 panel.end();
                 let action = match step {
                     Step::TakeOver(_) => t("Trotzdem übernehmen"),
                     Step::Keep => t("Trotzdem behalten"),
                 };
+                let handle = panel.handle();
                 let go_on = move |agreed: bool| {
                     if agreed {
-                        with_panel(id, |panel| carry_out(panel, tree, step));
+                        handle.with(|panel| carry_out(panel, tree, step));
                     }
                 };
                 let window = panel.controller().and_then(|c| c.window());
@@ -398,7 +361,7 @@ fn carry_out(panel: &GitPanel, tree: ThreadTree, step: Step) {
     if !panel.begin(Task::TakeOver, None) {
         return;
     }
-    let id = panel.id();
+    let handle = panel.handle();
     work::long(
         move || {
             let git = work::git().ok_or(ide_git::Error::GitMissing)?;
@@ -408,7 +371,7 @@ fn carry_out(panel: &GitPanel, tree: ThreadTree, step: Step) {
             }
         },
         move |result| {
-            with_panel(id, |panel| {
+            handle.with(|panel| {
                 panel.end();
                 panel.local_done(result);
             });
@@ -420,10 +383,10 @@ fn carry_out(panel: &GitPanel, tree: ThreadTree, step: Step) {
 pub(crate) fn create(panel: &GitPanel, title: String, agent: String) {
     let Some(repo) = panel.repo() else { return };
     let root = panel.root().to_path_buf();
-    let id = panel.id();
+    let handle = panel.handle();
     let queued = work::local(
         move || crate::worktrees::create(&repo, &root, &title, &agent),
-        move |made| with_panel(id, |panel| created(panel, made)),
+        move |made| handle.with(|panel| created(panel, made)),
     );
     if !queued {
         panel.set_problem(Some(Problem::plain(t(

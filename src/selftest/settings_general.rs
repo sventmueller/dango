@@ -136,7 +136,7 @@ pub(super) fn act(control: &NSControl) {
     }
 }
 
-/// The switch of workspaces shows them on and hides their symbol when off, which is what it stores (E202).
+/// The switch of workspaces shows them on and hides their symbol when off, which is what it stores.
 fn workspaces_switch(view: &NSView) {
     let hidden = || {
         ide_core::settings::Settings::load_user()

@@ -50,7 +50,7 @@ pub(crate) fn shown(controller: &WindowController) {
     ide_ui_containers::shown(controller.context().containers(), controller.handle());
 }
 
-/// The user let the remote workspace `root` run programs on its server: its panels read Docker there (E216).
+/// The user let the remote workspace `root` run programs on its server: its panels read Docker there.
 pub(crate) fn trust_changed(cx: &AppContext, root: &Path) {
     ide_ui_containers::trust_changed(cx.containers(), root);
 }
@@ -60,17 +60,15 @@ pub(crate) fn window_closed(controller: &WindowController) {
     ide_ui_containers::window_closed(controller.context().containers(), controller.handle());
 }
 
-/// The Containers menu between Debug and Window (E101).
+/// The Containers menu between Debug and Window.
 pub(crate) fn menu(mtm: MainThreadMarker) -> Retained<NSMenuItem> {
     ide_ui_containers::menu(mtm)
 }
 
-/// Whether the Containers menu's `item` applies in `controller`'s window.
 pub(crate) fn validate(controller: &WindowController, item: &NSMenuItem) -> bool {
     ide_ui_containers::validate(controller.context().containers(), controller.handle(), item)
 }
 
-/// Does the command of menu item `tag` in `controller`'s window.
 pub(crate) fn perform(controller: &WindowController, tag: isize) {
     ide_ui_containers::perform(controller.context().containers(), controller.handle(), tag);
 }

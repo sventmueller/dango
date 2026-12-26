@@ -368,7 +368,6 @@ impl Timeline {
         }
     }
 
-    /// Builds the card of entry `id` anew.
     pub(crate) fn reload_entry(&self, id: u64) {
         self.rebuild_pinned(Some(id));
         let row = self.entries.borrow().row_of_number(id);
@@ -416,7 +415,6 @@ impl Timeline {
         self.screen.follow_end(self.count());
     }
 
-    /// Lays the cards out anew after the width changed.
     pub(crate) fn width_changed(&self) {
         let width = self.screen.width();
         // `record_height` drops measurements half a point off the committed width, so a smaller change must commit.

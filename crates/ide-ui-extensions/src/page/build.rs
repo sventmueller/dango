@@ -6,16 +6,16 @@ use ide_ui_common::source::TableSource;
 use ide_ui_common::style::{self, space};
 use ide_ui_common::ui_size::{self, Aspect};
 use ide_ui_common::util::{activate, guarded, label, ns, pin_edges, set_action, set_label};
-use ide_ui_common::{list_bar, paint, scale};
+use ide_ui_common::{build, list_bar, paint, scale};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::Sel;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBox, NSBoxType, NSButton, NSColor, NSControlSize, NSLayoutAttribute, NSMenu, NSMenuItem, NSPopUpButton,
-    NSScrollView, NSSearchField, NSSegmentSwitchTracking, NSSegmentedControl, NSStackView, NSTableColumn, NSTableView,
-    NSTableViewStyle, NSTextField, NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
+    NSBox, NSButton, NSColor, NSControlSize, NSMenu, NSMenuItem, NSPopUpButton, NSScrollView, NSSearchField,
+    NSSegmentSwitchTracking, NSSegmentedControl, NSStackView, NSTableColumn, NSTableView, NSTableViewStyle,
+    NSTextField, NSView,
 };
-use objc2_foundation::{NSArray, NSObjectProtocol, NSPoint, NSSize};
+use objc2_foundation::{NSArray, NSObjectProtocol, NSPoint};
 use splat_i18n::{t, tf};
 
 use super::{ExtensionsPage, cells, kinds};
@@ -113,22 +113,19 @@ pub(super) fn build(page: &ExtensionsPage, width: f64) -> (Parts, Retained<NSVie
     set_label(&search, Some(t("Erweiterungen suchen")));
     set_action(&search, page, sel!(ideExtensionsQuery:));
     search.widthAnchor().constraintEqualToConstant(SEARCH).setActive(true);
-    let head = row(mtm, &[&tabs, &spacer(mtm), &kind, &search]);
+    let head = build::row(mtm, space::S, &[&tabs, &build::spacer(mtm), &kind, &search]);
     let (table, list) = list(page, width);
     let button = |title: &str, action: Sel| {
-        // SAFETY: As above.
-        let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
+        let button = build::button(mtm, title, page, action);
         button.setControlSize(NSControlSize::Small);
-        set_action(&button, page, action);
         button
     };
     let (title, text) = (label(mtm, ""), wrapping(mtm, width - 2.0 * space::M));
     title.setFont(Some(&style::medium(style::BODY)));
     text.setSelectable(true);
     let project = button(t("Projektseite öffnen"), sel!(ideExtensionsProject:));
-    let rights = column(mtm, &[]);
-    rights.setSpacing(space::XS);
-    let detail = column(mtm, &[&title, &text, &rights, &project]);
+    let rights = build::column(mtm, space::XS, &[]);
+    let detail = build::column(mtm, space::M, &[&title, &text, &rights, &project]);
     rights
         .widthAnchor()
         .constraintEqualToAnchor(&detail.widthAnchor())
@@ -139,7 +136,7 @@ pub(super) fn build(page: &ExtensionsPage, width: f64) -> (Parts, Retained<NSVie
     let remove = list_bar::button(mtm, false, t("Entfernen …"), page, sel!(ideExtensionsRemove:));
     let cancel_own = button(t("Installation abbrechen"), sel!(ideExtensionsCancelOwn:));
     let bar = list_bar::bar(mtm, &[&add, &remove], &[&cancel_own]);
-    let content = column(mtm, &[&head, &list, &bar, &trouble, &note, &detail]);
+    let content = build::column(mtm, space::M, &[&head, &list, &bar, &trouble, &note, &detail]);
     scale::set_room_after(&content, list_bar::UNDER, &list);
     for view in [&head, &detail] {
         view.widthAnchor().constraintEqualToConstant(width).setActive(true);
@@ -189,7 +186,6 @@ pub(super) fn offer_sources(page: &ExtensionsPage, button: &NSButton) {
     menu.popUpMenuPositioningItem_atLocation_inView(None, under, Some(button));
 }
 
-/// The list and the box it stands in.
 fn list(page: &ExtensionsPage, width: f64) -> (Retained<NSTableView>, Retained<NSBox>) {
     let mtm = page.mtm();
     let table = NSTableView::new(mtm);
@@ -208,13 +204,10 @@ fn list(page: &ExtensionsPage, width: f64) -> (Retained<NSTableView>, Retained<N
     scroll.setAutohidesScrollers(true);
     scroll.setDrawsBackground(false);
     scroll.setDocumentView(Some(&table));
-    let frame = NSBox::new(mtm);
-    frame.setBoxType(NSBoxType::Custom);
-    frame.setTitlePosition(NSTitlePosition::NoTitle);
+    let frame = build::bare_box(mtm);
     frame.setBorderWidth(0.0);
     frame.setCornerRadius(RADIUS);
     frame.setFillColor(&paint::fill());
-    frame.setContentViewMargins(NSSize::new(0.0, 0.0));
     frame.addSubview(&scroll);
     pin_edges(&scroll, &frame);
     activate([
@@ -224,37 +217,8 @@ fn list(page: &ExtensionsPage, width: f64) -> (Retained<NSTableView>, Retained<N
     (table, frame)
 }
 
-pub(super) fn row(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSStackView> {
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    row.setAlignment(NSLayoutAttribute::CenterY);
-    row.setSpacing(space::S);
-    for view in views {
-        row.addArrangedSubview(view);
-    }
-    row
-}
-
-fn column(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSStackView> {
-    let column = NSStackView::new(mtm);
-    column.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    column.setAlignment(NSLayoutAttribute::Leading);
-    column.setSpacing(space::M);
-    for view in views {
-        column.addArrangedSubview(view);
-    }
-    column
-}
-
-/// A view that takes the room its row has left.
-fn spacer(mtm: MainThreadMarker) -> Retained<NSView> {
-    let spacer = NSView::new(mtm);
-    spacer.setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Horizontal);
-    spacer
-}
-
 fn wrapping(mtm: MainThreadMarker, width: f64) -> Retained<NSTextField> {
-    let field = NSTextField::wrappingLabelWithString(&ns(""), mtm);
+    let field = build::wrapping(mtm, "");
     field.setFont(Some(&style::small_system()));
     field.setTextColor(Some(&paint::text_muted()));
     field.setPreferredMaxLayoutWidth(width);
@@ -348,9 +312,7 @@ impl Parts {
         if *self.shown_rights.borrow() == rights {
             return;
         }
-        for view in self.rights.arrangedSubviews().iter() {
-            view.removeFromSuperview();
-        }
+        build::clear(&self.rights);
         let mtm = page.mtm();
         for (at, right) in rights.iter().enumerate() {
             let words = label(mtm, &right.text);
@@ -362,17 +324,12 @@ impl Parts {
             } else {
                 t("Erneut fragen")
             };
-            // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-            let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
+            let button = build::button(mtm, title, page, sel!(ideExtensionsRevoke:));
             button.setControlSize(NSControlSize::Small);
             button.setTag(isize::try_from(at).unwrap_or(-1));
-            set_action(&button, page, sel!(ideExtensionsRevoke:));
             set_label(&button, Some(&format!("{title}: {}", right.text)));
-            let line = row(mtm, &[&words, &spacer(mtm), &button]);
-            self.rights.addArrangedSubview(&line);
-            line.widthAnchor()
-                .constraintEqualToAnchor(&self.rights.widthAnchor())
-                .setActive(true);
+            let line = build::row(mtm, space::S, &[&words, &build::spacer(mtm), &button]);
+            build::add_full_width(&self.rights, &line);
         }
         *self.shown_rights.borrow_mut() = rights.to_vec();
     }

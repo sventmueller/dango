@@ -137,7 +137,6 @@ impl Guard {
         Ok(Guard { listener, reader, seen })
     }
 
-    /// Guards the app in process `pid` from now on.
     pub(crate) fn guard(&self, pid: u32) {
         self.lock().guarded.push(pid);
     }

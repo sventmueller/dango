@@ -10,8 +10,8 @@ use crate::id::TurnId;
 use ide_agent_core::{Joined, PermissionAnswer};
 
 /// Why `always`, the suggestions of `asked` to keep as rules, may not be kept, with `edited` the input the user
-/// changed: a destructive git command and one that could not be understood are never allowed for good (E27, E33),
-/// and only offered suggestions are kept.
+/// changed: a destructive git command and one that could not be understood are never allowed for good, and only offered
+/// suggestions are kept.
 fn refused_rules(asked: &PermissionRequest, edited: Option<&Value>, always: &[usize]) -> Option<String> {
     if always.is_empty() {
         return None;
@@ -52,7 +52,7 @@ impl Driver {
     /// Hands `message` to the turn that runs, at once and without a checkpoint, as the user's messages reach a running
     /// Claude or Codex turn from an agent tab; the agent's id of the message where the path gives one. An order's session, and
     /// a path that is busy, has not opened the session or is asked to stop its turn, take it as a prompt that waits
-    /// instead (E184), with no id.
+    /// instead, with no id.
     pub fn steer(&mut self, message: UserMessage) -> Result<Option<String>, SendError> {
         self.outgoing.set_steered(None);
         if self.is_ended() {
@@ -106,8 +106,7 @@ impl Driver {
     }
 
     /// Answers the permission request `request` as the user does in an AI tab, with the input they edited and the
-    /// suggestions to keep as rules, which only Claude takes; keeping a rule for a destructive git command is refused
-    /// (E27, E33).
+    /// suggestions to keep as rules, which only Claude takes; keeping a rule for a destructive git command is refused.
     pub fn answer_permission_as(&mut self, request: &str, answer: PermissionAnswer) -> Result<(), AnswerError> {
         let Some(EntryKind::PermissionRequest(asked)) = pending(&self.agent, request) else {
             return Err(AnswerError::NoRequest(request.into()));
@@ -126,7 +125,7 @@ impl Driver {
 
 /// Whether `prompt` goes into the turn that runs: not past prompts that wait already, nor into one the user stopped,
 /// which an agent that does not react would take with it as it is ended, nor while a request waits
-/// for its answer or the agent compacts outside a turn (E286).
+/// for its answer or the agent compacts outside a turn.
 fn joins(driver: &Driver, prompt: &Prompt) -> bool {
     let thread = driver.agent.snapshot();
     driver.agent.joining().is_some()

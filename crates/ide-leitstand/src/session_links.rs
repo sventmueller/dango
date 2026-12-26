@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ide_factory::budget::UsageReport;
+use ide_factory::ids::{ResumeId, StartId};
 use ide_factory::routing::Agent;
 use ide_factory::{OrderId, PromptId, SessionKey};
 use ide_session::{Driver, Registry, SessionId, SubscriberId, TurnId};
@@ -18,8 +19,8 @@ pub(super) struct Link {
     pub(super) title: String,
     pub(super) key: SessionKey,
     pub(super) role: ide_factory::Role,
-    /// The routing entry's place the order waits for this session with; none for a session no factory asked for.
-    pub(super) index: Option<usize>,
+    /// The start it answers; none for a session no factory asked for.
+    pub(super) start: Option<StartId>,
     pub(super) agent: Agent,
     pub(super) subscriber: SubscriberId,
     /// The factory's prompt of each turn the driver took.
@@ -27,11 +28,11 @@ pub(super) struct Link {
     /// The requests left to the user, by the agent's id.
     pub(super) requests: BTreeMap<String, ide_session::RequestKind>,
     pub(super) started: bool,
-    pub(super) resume: Option<String>,
+    pub(super) resume: Option<ResumeId>,
     pub(super) activity: Option<Activity>,
     pub(super) usage: Option<UsageReport>,
     pub(super) limits: Vec<ide_thread::RateLimit>,
-    /// The last steps of its main timeline, for the order's tab (E223).
+    /// The last steps of its main timeline, for the order's tab.
     pub(super) now: Vec<crate::model::detail::NowStep>,
 }
 
@@ -66,7 +67,7 @@ impl Sessions {
         (link.role == ide_factory::Role::Builder).then(|| link.order.clone())
     }
 
-    /// The links of the sessions that work now, oldest first (C58).
+    /// The links of the sessions that work now, oldest first.
     pub(super) fn working(&self) -> Vec<&Link> {
         let Some(registry) = &self.registry else {
             return Vec::new();
@@ -104,7 +105,6 @@ impl Sessions {
         }
     }
 
-    /// Stops what `stop` says of the session `key`.
     pub(super) fn stop_session(&mut self, key: &SessionKey, stop: Stop) {
         let sessions = self;
         let Some(id) = sessions.find(key) else { return };

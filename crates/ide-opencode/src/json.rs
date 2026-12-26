@@ -6,10 +6,14 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-/// The payload `value` holds, read without copying it first; the default when it is no object.
+/// The payload `value` holds, read without copying it first; the default when it is no object, and when it does not
+/// read as one, which is reported.
 pub(crate) fn take<T: DeserializeOwned + Default>(value: Value) -> T {
     if value.is_object() {
-        T::deserialize(value).unwrap_or_default()
+        T::deserialize(value).unwrap_or_else(|error| {
+            ide_core::diag::report(&format!("reading OpenCode's {}", std::any::type_name::<T>()), error);
+            T::default()
+        })
     } else {
         T::default()
     }

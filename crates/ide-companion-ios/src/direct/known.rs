@@ -1,17 +1,21 @@
 //! The list of servers the iPhone knows, and what may change in it: a server is its certificate (docs/phase-32.md,
 //! E465), so a name, an address or the prefix of its ids never puts one in another's place.
 
+use std::io;
+
 use ide_companion::{Grant, KeyGrant, handed_only};
 #[cfg(not(target_os = "ios"))]
 use ide_wire_net::dial::Keyring;
 use ide_wire_net::{Credentials, Fingerprint, Key};
+use splat_i18n::{t, tf};
 
 use super::Server;
-use super::identity::Identity;
+use super::identity::{Identity, Standing};
+use crate::words::pairings_lost;
 
 /// `saved` with the servers of `grants`, the texts of the records in iCloud, that it lacks, at the addresses a hand-over
-/// may name. One it has takes over their addresses (E500), and their credentials only where it is among `refused` and a
-/// Mac registered this iPhone there anew.
+/// may name. One it has takes over their addresses, and their credentials only where it is among `refused` and a Mac
+/// registered this iPhone there anew.
 /// `None` when nothing is new; a text that is no grant is passed over.
 pub(super) fn with_grants(
     saved: &[Server],
@@ -139,6 +143,49 @@ pub(crate) fn title(server: &Server, servers: &[Server]) -> String {
         .cloned()
         .unwrap_or_else(fingerprint);
     format!("{} ({apart})", server.name)
+}
+
+/// Why paired servers are missing from the servers' sheet.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Missing<'a> {
+    /// The keychain does not tell them now.
+    Unread(&'a io::Error),
+    /// They were lost with damaged data.
+    Lost,
+}
+
+/// What the servers' sheet says: what it is for, why paired servers are missing from it, if any are, whether a Mac
+/// still has to let this iPhone in, and the code that Mac shows.
+pub(super) fn explanation(own: Option<&Standing>, missing: Option<Missing>) -> String {
+    let mut parts = vec![
+        t("Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud.").to_owned(),
+    ];
+    match missing {
+        Some(Missing::Unread(why)) => parts.push(tf(
+            "Die gekoppelten Server lassen sich gerade nicht lesen: {}",
+            &[&why.to_string()],
+        )),
+        Some(Missing::Lost) => parts.push(pairings_lost().to_owned()),
+        None => {}
+    }
+    if own.is_some_and(|own| own.waits) {
+        parts.push(
+            t("Dein Mac muss diesem iPhone den direkten Zugang noch erlauben. Bis dahin läuft alles über iCloud.")
+                .to_owned(),
+        );
+    }
+    if let Some(own) = own {
+        parts.push(tf("Code dieses iPhones: {}", &[&own.mark]));
+    }
+    parts.join("\n\n")
+}
+
+/// `servers` without the one with certificate `fingerprint`.
+pub(super) fn without(servers: &[Server], fingerprint: Fingerprint) -> Vec<Server> {
+    (servers.iter())
+        .filter(|known| known.fingerprint() != fingerprint)
+        .cloned()
+        .collect()
 }
 
 /// Credentials that stay as they are, for the tests on the Mac, which has no keychain of the iPhone's.

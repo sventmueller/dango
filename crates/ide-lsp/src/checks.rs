@@ -32,7 +32,6 @@ pub enum Linter {
 }
 
 impl Linter {
-    /// The one that checks files in `language`.
     pub fn of(language: &Language) -> Option<Linter> {
         Some(match language {
             Language::Swift => Linter::SwiftLint,
@@ -124,7 +123,6 @@ impl Linter {
         }
     }
 
-    /// The file that configures it in `dir`.
     fn config_in(self, dir: &Path) -> Option<PathBuf> {
         let file = self.configs().iter().map(|name| dir.join(name)).find(|f| f.is_file());
         if file.is_some() || self != Linter::Stylelint {
@@ -214,9 +212,7 @@ mod tests {
     fn project(files: &[(&str, &str)]) -> ide_core::testing::Scratch {
         let root = ide_core::testing::scratch("checks");
         for (path, text) in files {
-            let file = root.join(path);
-            fs::create_dir_all(file.parent().unwrap()).unwrap();
-            fs::write(file, text).unwrap();
+            ide_core::testing::write(root.join(path), text);
         }
         root
     }

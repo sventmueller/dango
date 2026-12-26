@@ -1,4 +1,4 @@
-//! The ratchets (E143) on the app's lookups of global state: the app context through `window::shell::app()`, `try_app()` and
+//! The ceilings (E143) on the app's lookups of global state: the app context through `window::shell::app()`, `try_app()` and
 //! `AppContext::get`/`of_delegate`, and a UI crate's state through its host's `state()`/`try_state()`. A lookup counts
 //! however it is named (an import, a rename, `Self::`), and so does every call of a funnel: a function of the same
 //! crate that hands a lookup out, returning it or passing it to its closure, itself or through another funnel, such as
@@ -10,7 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use syn::Expr;
 
-use crate::source::{Build, Cx, Hooks, Workspace, walk};
+use crate::ceilings::Places;
+use crate::source::{Build, Cx, Hooks, Workspace, line, walk};
 use flow::bound;
 
 /// The app crate, whose `window::shell` finds the app context.
@@ -30,11 +31,10 @@ const STATE_METHODS: [&str; 2] = ["state", "try_state"];
 /// The static that holds a UI crate's installed host.
 const HOOK: &str = "HOST";
 
-/// What a site reaches.
 #[derive(Clone, Debug, PartialEq)]
 enum Reach {
-    /// The app context directly, through the function `APP_PRIMITIVES` names by its last segments.
-    App(String),
+    /// The app context directly, through one of `APP_PRIMITIVES`.
+    App,
     /// A UI crate's state directly, through its host.
     State,
     /// A function of the same crate, by its path from `crate`, which is a lookup if it is a funnel.
@@ -44,31 +44,22 @@ enum Reach {
 #[derive(Debug)]
 struct Site {
     krate: String,
+    file: String,
+    line: usize,
     reach: Reach,
-    /// Whether the ratchet counts the site: production code of the app or a UI crate.
+    /// Whether the ceilings count the site: production code of the app or a UI crate.
     counted: bool,
 }
 
-/// The lookups the ratchets count, by kind.
+/// The lookups the ceilings count, through the functions that look up and through their funnels.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Lookups {
-    /// The app context's: the primitives by name and `funnels`, the calls of functions that reach them.
-    pub(super) app: BTreeMap<String, usize>,
-    /// A UI crate's state: `host` for the direct ones and `funnels`.
-    pub(super) state: BTreeMap<String, usize>,
+    pub(super) app: Places,
+    /// Those of a UI crate's state.
+    pub(super) state: Places,
 }
 
-impl Lookups {
-    pub(super) fn app_total(&self) -> usize {
-        self.app.values().sum()
-    }
-
-    pub(super) fn state_total(&self) -> usize {
-        self.state.values().sum()
-    }
-}
-
-/// Whether the ratchets count the code of the file at `relative`: the app's and the UI crates'.
+/// Whether the ceilings count the code of the file at `relative`: the app's and the UI crates'.
 fn in_scope(relative: &str) -> bool {
     relative.starts_with("src/") || super::in_app_ui_crate(relative)
 }
@@ -95,7 +86,7 @@ pub(super) fn count(ws: &Workspace) -> Lookups {
 type Handouts = BTreeMap<(String, Vec<String>), Vec<Reach>>;
 
 fn tally(sites: &[Site], handouts: &Handouts) -> Lookups {
-    let app = funnels(handouts, |reach| matches!(reach, Reach::App(_)));
+    let app = funnels(handouts, |reach| *reach == Reach::App);
     let state = funnels(handouts, |reach| *reach == Reach::State);
     let mut lookups = Lookups::default();
     for site in sites.iter().filter(|site| site.counted) {
@@ -103,16 +94,11 @@ fn tally(sites: &[Site], handouts: &Handouts) -> Lookups {
             Reach::Call(path) => funnels.contains(&(site.krate.clone(), path.clone())),
             _ => false,
         };
-        match &site.reach {
-            Reach::App(name) => *lookups.app.entry(name.clone()).or_default() += 1,
-            Reach::State => *lookups.state.entry("host".to_string()).or_default() += 1,
-            Reach::Call(_) => {}
+        if site.reach == Reach::App || is_funnel(&app) {
+            lookups.app.entry(site.file.clone()).or_default().push(site.line);
         }
-        if is_funnel(&app) {
-            *lookups.app.entry("funnels".to_string()).or_default() += 1;
-        }
-        if is_funnel(&state) {
-            *lookups.state.entry("funnels".to_string()).or_default() += 1;
+        if site.reach == Reach::State || is_funnel(&state) {
+            lookups.state.entry(site.file.clone()).or_default().push(site.line);
         }
     }
     lookups
@@ -182,15 +168,17 @@ struct Collect {
 }
 
 impl Collect {
-    fn push(&mut self, cx: &Cx, reach: Reach) {
+    fn push(&mut self, cx: &Cx, at: &syn::Ident, reach: Reach) {
         let Some(krate) = cx.krate() else { return };
-        if let (Reach::App(_), Some(function)) = (&reach, cx.function())
+        if let (Reach::App, Some(function)) = (&reach, cx.function())
             && is_app_primitive(krate, function)
         {
             return;
         }
         self.sites.push(Site {
             krate: krate.to_string(),
+            file: cx.source.relative.clone(),
+            line: line(at.span()),
             reach,
             counted: cx.build() == Build::Production && in_scope(&cx.source.relative),
         });
@@ -201,7 +189,7 @@ impl Collect {
         let resolved = cx.resolve(path);
         let krate = cx.krate()?;
         if is_app_primitive(krate, &resolved) {
-            return resolved.last().map(|name| Reach::App(name.clone()));
+            return Some(Reach::App);
         }
         (resolved.first().is_some_and(|first| first == "crate")).then_some(Reach::Call(resolved))
     }
@@ -258,7 +246,7 @@ impl Hooks for Collect {
         match expr {
             Expr::Path(path) if path.path.segments.len() > 1 => {
                 if let Some(reach) = Self::reach(cx, &path.path) {
-                    self.push(cx, reach);
+                    self.push(cx, &path.path.segments[0].ident, reach);
                 }
             }
             Expr::Call(call) => {
@@ -266,7 +254,7 @@ impl Hooks for Collect {
                     && path.path.segments.len() == 1
                     && let Some(reach) = Self::reach(cx, &path.path)
                 {
-                    self.push(cx, reach);
+                    self.push(cx, &path.path.segments[0].ident, reach);
                 }
             }
             Expr::MethodCall(call) => {
@@ -275,7 +263,7 @@ impl Hooks for Collect {
                     && call.args.is_empty()
                     && self.starts_at_host(cx, &call.receiver)
                 {
-                    self.push(cx, Reach::State);
+                    self.push(cx, &call.method, Reach::State);
                 } else if self.starts_at_host(cx, &call.receiver) {
                     for arg in &call.args {
                         if let Expr::Closure(closure) = arg {
@@ -315,19 +303,23 @@ mod tests {
          AppContext::of_delegate(m()) }\n",
     );
 
-    fn app_lookups(files: &[(&str, &str)]) -> BTreeMap<String, usize> {
+    /// The lines of `src/a.rs` and `src/b.rs` that look the app context up.
+    fn app_lookups(files: &[(&str, &str)]) -> Places {
         let mut all = vec![("src/main.rs", "mod context;\nmod a;\nmod b;\n"), CONTEXT];
         all.extend_from_slice(files);
         count(&snippets(&all)).app
     }
 
-    fn counts(pairs: &[(&str, usize)]) -> BTreeMap<String, usize> {
-        pairs.iter().map(|(name, n)| ((*name).to_string(), *n)).collect()
+    fn places(files: &[(&str, &[usize])]) -> Places {
+        files
+            .iter()
+            .map(|(file, lines)| ((*file).to_string(), lines.to_vec()))
+            .collect()
     }
 
     #[test]
     fn the_definitions_of_the_lookups_are_no_lookups() {
-        assert_eq!(app_lookups(&[]), BTreeMap::new());
+        assert_eq!(app_lookups(&[]), Places::new());
     }
 
     #[test]
@@ -338,7 +330,7 @@ mod tests {
                  fn h() { let my_app = 1; let x = my_app; }\n";
         assert_eq!(
             app_lookups(&[("src/a.rs", a)]),
-            counts(&[("app", 2), ("try_app", 1), ("get", 2)])
+            places(&[("src/a.rs", &[4, 4, 4, 5, 5])])
         );
     }
 
@@ -352,7 +344,7 @@ mod tests {
         let b = "use crate::a::*;\nfn elsewhere() { all_editors(); }\n";
         assert_eq!(
             app_lookups(&[("src/a.rs", a), ("src/b.rs", b)]),
-            counts(&[("app", 1), ("funnels", 4)])
+            places(&[("src/a.rs", &[1, 2, 3, 5]), ("src/b.rs", &[2])])
         );
     }
 
@@ -375,7 +367,14 @@ mod tests {
             ("crates/ide-ui-export/src/hub.rs", hub),
             ("crates/ide-ui-export/src/tabs.rs", tabs),
         ]);
-        assert_eq!(count(&ws).state, counts(&[("host", 4), ("funnels", 3)]));
+        assert_eq!(
+            count(&ws).state,
+            places(&[
+                ("crates/ide-ui-export/src/host.rs", &[4, 5, 6]),
+                ("crates/ide-ui-export/src/hub.rs", &[1, 2, 3]),
+                ("crates/ide-ui-export/src/tabs.rs", &[2]),
+            ])
+        );
     }
 
     #[test]
@@ -386,13 +385,16 @@ mod tests {
                  fn front() -> Option<W> { windows().into_iter().next() }\n\
                  fn with_window<R>(f: impl FnOnce(&W) -> R) -> Option<R> { let w = front()?; Some(f(&w)) }\n\
                  fn key() { with_window(|w| w.key()); }\n";
-        assert_eq!(app_lookups(&[("src/a.rs", a)]), counts(&[("app", 2), ("funnels", 3)]));
+        assert_eq!(
+            app_lookups(&[("src/a.rs", a)]),
+            places(&[("src/a.rs", &[1, 4, 5, 6, 7])])
+        );
     }
 
     #[test]
     fn a_method_that_shares_a_funnel_name_is_no_call_of_it() {
         let a = "fn state() -> u8 { crate::window::shell::app().n }\nimpl Panel { fn state(&self) -> u8 { self.n } }\n\
                  fn f(p: &Panel) { p.state(); Panel::state(p); }\n";
-        assert_eq!(app_lookups(&[("src/a.rs", a)]), counts(&[("app", 1)]));
+        assert_eq!(app_lookups(&[("src/a.rs", a)]), places(&[("src/a.rs", &[1])]));
     }
 }

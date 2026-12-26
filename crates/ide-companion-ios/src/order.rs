@@ -5,12 +5,11 @@
 mod cells;
 mod draft;
 
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::cell::RefCell;
 use std::ptr::NonNull;
 
 use block2::RcBlock;
-use ide_companion::{Action, Detail, DraftEdit, OrderAct, OrderAction, OrderView, Want};
+use ide_companion::{Action, OrderAct, OrderAction, Want};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
@@ -26,26 +25,16 @@ use objc2_ui_kit::{
 use splat_i18n::{t, tf};
 
 use crate::appearance::{guarded, ns};
-use crate::order_model::{Part, adopt, can_accept, others, parts, primary};
+use crate::order_model::state::{Cover, Order, Step, Tap, answer};
+use crate::order_model::{Part, header, others};
 use crate::{remote, ui_helpers, write_sheet};
 
 pub(crate) struct Ivars {
     session: String,
     demo: bool,
-    view: RefCell<Option<OrderView>>,
-    /// Why the order could not be read, while there is no view.
-    error: RefCell<Option<String>>,
-    parts: RefCell<Vec<Part>>,
-    /// A command is on its way to the Mac.
-    busy: Cell<bool>,
-    /// The user opened a file's diff on this screen.
-    diff_opened: Cell<bool>,
-    /// What the user typed as answers, by request.
-    drafts: RefCell<HashMap<String, String>>,
+    order: RefCell<Order>,
     /// The description's text and its set view, so scrolling it back in does not set the markdown again.
     description: RefCell<Option<(String, Retained<UIView>)>>,
-    /// A draft as the user edits it, which differs from the Mac's until it is saved.
-    form: RefCell<Option<DraftEdit>>,
     /// A draft's start button, enabled as the edits go.
     start: RefCell<Option<Weak<UIButton>>>,
 }
@@ -90,12 +79,12 @@ define_class!(
     unsafe impl UITableViewDataSource for OrderController {
         #[unsafe(method(numberOfSectionsInTableView:))]
         fn section_count(&self, _table: &UITableView) -> NSInteger {
-            guarded(0, || count(self.ivars().parts.borrow().len()))
+            guarded(0, || count(self.ivars().order.borrow().sections()))
         }
 
         #[unsafe(method(tableView:numberOfRowsInSection:))]
         fn row_count(&self, _table: &UITableView, section: NSInteger) -> NSInteger {
-            guarded(0, || count(self.part(section).map_or(0, |p| self.rows_of(p))))
+            guarded(0, || count(self.ivars().order.borrow().rows(index(section))))
         }
 
         #[unsafe(method_id(tableView:titleForHeaderInSection:))]
@@ -105,7 +94,7 @@ define_class!(
 
         #[unsafe(method_id(tableView:titleForFooterInSection:))]
         fn footer(&self, _table: &UITableView, section: NSInteger) -> Option<Retained<NSString>> {
-            guarded(None, || self.part(section).and_then(|p| self.footer_of(p)).map(|f| ns(&f)))
+            guarded(None, || self.ivars().order.borrow().footer(index(section)).map(|f| ns(&f)))
         }
 
         #[unsafe(method_id(tableView:cellForRowAtIndexPath:))]
@@ -118,12 +107,7 @@ define_class!(
     unsafe impl UITableViewDelegate for OrderController {
         #[unsafe(method(tableView:shouldHighlightRowAtIndexPath:))]
         fn highlights(&self, _table: &UITableView, path: &NSIndexPath) -> bool {
-            guarded(false, || match self.part(path.section()) {
-                Some(Part::Files) => true,
-                Some(Part::Actions) => !self.ivars().busy.get(),
-                Some(part) => self.draft_highlights(part, path),
-                None => false,
-            })
+            guarded(false, || self.tap(path).is_some())
         }
 
         #[unsafe(method(tableView:didSelectRowAtIndexPath:))]
@@ -145,31 +129,8 @@ fn count(n: usize) -> NSInteger {
     NSInteger::try_from(n).unwrap_or(NSInteger::MAX)
 }
 
-fn header(part: Part) -> Option<&'static str> {
-    Some(match part {
-        Part::State | Part::Primary | Part::Actions | Part::DraftStart | Part::DraftDiscard => return None,
-        Part::Requests => t("Rückfragen"),
-        Part::Description | Part::DraftDescription => t("Beschreibung"),
-        Part::Criteria | Part::DraftCriteria => t("Kriterien"),
-        Part::Checks => t("Prüfungen"),
-        Part::Files => t("Geänderte Dateien"),
-        Part::DraftTitle => t("Titel"),
-        Part::DraftCourse => t("Ablauf"),
-        Part::DraftFiles => t("Anhänge"),
-    })
-}
-
-/// What the row of `action` says.
-pub(crate) fn action_title(action: OrderAction) -> &'static str {
-    match action {
-        OrderAction::Approve => t("Spezifikation freigeben"),
-        OrderAction::Comment => t("Kommentieren …"),
-        OrderAction::Back => t("Zurück an den Builder …"),
-        OrderAction::Accept => t("Abnehmen"),
-        OrderAction::Continue => t("Fortsetzen"),
-        OrderAction::Resume => t("Wieder aufnehmen"),
-        OrderAction::Abort => t("Auftrag abbrechen …"),
-    }
+fn index(n: NSInteger) -> usize {
+    usize::try_from(n).unwrap_or(usize::MAX)
 }
 
 impl OrderController {
@@ -178,14 +139,8 @@ impl OrderController {
         let this = Self::alloc(mtm).set_ivars(Ivars {
             session: session.to_owned(),
             demo,
-            view: RefCell::new(None),
-            error: RefCell::new(None),
-            parts: RefCell::new(Vec::new()),
-            busy: Cell::new(false),
-            diff_opened: Cell::new(false),
-            drafts: RefCell::new(HashMap::new()),
+            order: RefCell::default(),
             description: RefCell::new(None),
-            form: RefCell::new(None),
             start: RefCell::new(None),
         });
         // SAFETY: `initWithStyle:` is UITableViewController's designated initializer and the ivars are set.
@@ -222,37 +177,24 @@ impl OrderController {
                 if let Some(control) = this.refreshControl() {
                     control.endRefreshing();
                 }
-                match found {
-                    Ok(Detail::Order(view)) => this.show_order(view),
-                    Ok(_) => *this.ivars().error.borrow_mut() = Some(t("Die Antwort des Macs passt nicht.").to_owned()),
-                    Err(why) => *this.ivars().error.borrow_mut() = Some(why),
-                }
+                this.ivars().order.borrow_mut().arrived(found);
+                this.show_title();
                 this.redraw();
             },
         );
     }
 
-    /// Takes `view` as the order to show, keeping a draft's unsaved edits.
-    fn show_order(&self, view: OrderView) {
-        let before = self.ivars().view.borrow_mut().take();
-        let form = self.ivars().form.take();
-        *self.ivars().form.borrow_mut() = adopt(form, before.as_ref(), &view);
-        if view.draft.is_some() {
-            self.setTitle(Some(&ns(t("Entwurf"))));
-            if let Some(table) = self.tableView() {
-                table.setKeyboardDismissMode(UIScrollViewKeyboardDismissMode::Interactive);
-            }
-        } else {
-            self.setTitle(Some(&ns(&view.title)));
+    fn show_title(&self) {
+        let order = self.ivars().order.borrow();
+        let Some(title) = order.title() else { return };
+        self.setTitle(Some(&ns(title)));
+        if let (Some(_), Some(table)) = (order.form(), self.tableView()) {
+            table.setKeyboardDismissMode(UIScrollViewKeyboardDismissMode::Interactive);
         }
-        *self.ivars().view.borrow_mut() = Some(view);
-        *self.ivars().error.borrow_mut() = None;
     }
 
     fn redraw(&self) {
-        let view = self.ivars().view.borrow().clone();
-        *self.ivars().parts.borrow_mut() = view.as_ref().map(parts).unwrap_or_default();
-        self.show_state(view.is_some());
+        self.show_cover();
         self.show_busy();
         if let Some(table) = self.tableView() {
             table.reloadData();
@@ -260,13 +202,13 @@ impl OrderController {
     }
 
     /// The loading or error state while there is no order to show.
-    fn show_state(&self, shown: bool) {
+    fn show_cover(&self) {
         let mtm = self.mtm();
-        let error = self.ivars().error.borrow().clone();
-        let state = match (shown, error) {
-            (true, _) => None,
-            (false, None) => Some(UIContentUnavailableConfiguration::loadingConfiguration(mtm)),
-            (false, Some(why)) => {
+        let cover = self.ivars().order.borrow().cover();
+        let state = match cover {
+            None => None,
+            Some(Cover::Loading) => Some(UIContentUnavailableConfiguration::loadingConfiguration(mtm)),
+            Some(Cover::Failed(why)) => {
                 let empty = UIContentUnavailableConfiguration::emptyConfiguration(mtm);
                 empty.setImage(UIImage::systemImageNamed(&ns("exclamationmark.triangle")).as_deref());
                 empty.setText(Some(&ns(t("Auftrag nicht geladen"))));
@@ -275,7 +217,7 @@ impl OrderController {
                 button.setTitle(Some(&ns(t("Erneut versuchen"))));
                 empty.setButton(&button);
                 let retry = ui_helpers::action(self, |this: &Self| {
-                    *this.ivars().error.borrow_mut() = None;
+                    this.ivars().order.borrow_mut().retry();
                     this.redraw();
                     this.load();
                 });
@@ -288,7 +230,7 @@ impl OrderController {
 
     /// A spinner in the navigation bar while a command is on its way.
     fn show_busy(&self) {
-        let item = if self.ivars().busy.get() {
+        let item = if self.ivars().order.borrow().busy() {
             let spinner = UIActivityIndicatorView::initWithActivityIndicatorStyle(
                 UIActivityIndicatorView::alloc(self.mtm()),
                 UIActivityIndicatorViewStyle::Medium,
@@ -305,62 +247,26 @@ impl OrderController {
     }
 
     fn part(&self, section: NSInteger) -> Option<Part> {
-        self.ivars().parts.borrow().get(usize::try_from(section).ok()?).copied()
+        self.ivars().order.borrow().part(index(section))
     }
 
-    fn rows_of(&self, part: Part) -> usize {
-        let view = self.ivars().view.borrow();
-        let Some(view) = view.as_ref() else { return 0 };
-        match part {
-            Part::State | Part::Description | Part::Primary => 1,
-            Part::Criteria => view.criteria.len(),
-            Part::Requests => view.requests.len(),
-            Part::Checks => view.checks.len(),
-            Part::Files => view.files.len(),
-            Part::Actions => others(view).len(),
-            _ => self.draft_rows(part, view),
-        }
-    }
-
-    fn footer_of(&self, part: Part) -> Option<String> {
-        let view = self.ivars().view.borrow();
-        let view = view.as_ref()?;
-        match part {
-            Part::Primary if primary(view) == Some(OrderAction::Accept) && view.fingerprint.is_none() => {
-                Some(t("Das Ergebnis hat noch keinen Fingerabdruck; lade neu.").to_owned())
-            }
-            Part::Primary
-                if primary(view) == Some(OrderAction::Accept) && !can_accept(view, self.ivars().diff_opened.get()) =>
-            {
-                Some(t("Öffne vor der Abnahme den Diff einer geänderten Datei.").to_owned())
-            }
-            Part::Files => Some(t("Tippe auf eine Datei, um ihren Diff zu sehen.").to_owned()),
-            _ => draft::footer(part, view),
-        }
+    fn tap(&self, path: &NSIndexPath) -> Option<Tap> {
+        (self.ivars().order.borrow()).tap(index(path.section()), index(path.row()))
     }
 
     fn cell(&self, table: &UITableView, path: &NSIndexPath, mtm: MainThreadMarker) -> Retained<UITableViewCell> {
-        let view = self.ivars().view.borrow();
-        let (Some(view), Some(part)) = (view.as_ref(), self.part(path.section())) else {
+        let order = self.ivars().order.borrow();
+        let (Some(view), Some(part)) = (order.view(), order.part(index(path.section()))) else {
             return UITableViewCell::new(mtm);
         };
-        let row = usize::try_from(path.row()).unwrap_or(0);
-        let busy = self.ivars().busy.get();
+        let row = index(path.row());
+        let busy = order.busy();
         match part {
             Part::State => cells::state(table, view, mtm),
             Part::Description => cells::description(&self.ivars().description, &view.description, mtm),
             Part::Criteria => cells::criterion(table, view.criteria.get(row).map_or("", String::as_str), mtm),
             Part::Requests => match view.requests.get(row) {
-                Some(request) => {
-                    let draft = self
-                        .ivars()
-                        .drafts
-                        .borrow()
-                        .get(&request.id)
-                        .cloned()
-                        .unwrap_or_default();
-                    cells::request(self, request, &draft, busy)
-                }
+                Some(request) => cells::request(self, request, order.typed(&request.id), busy),
                 None => UITableViewCell::new(mtm),
             },
             Part::Checks => match view.checks.get(row) {
@@ -371,84 +277,67 @@ impl OrderController {
                 Some(file) => cells::file(table, file, mtm),
                 None => UITableViewCell::new(mtm),
             },
-            Part::Primary => match primary(view) {
-                Some(action) => {
-                    let enabled =
-                        !busy && (action != OrderAction::Accept || can_accept(view, self.ivars().diff_opened.get()));
-                    cells::primary(self, action, enabled)
-                }
+            Part::Primary => match order.primary() {
+                Some((action, enabled)) => cells::primary(self, action, enabled),
                 None => UITableViewCell::new(mtm),
             },
             Part::Actions => match others(view).get(row) {
                 Some(action) => cells::action_row(table, *action, busy, mtm),
                 None => UITableViewCell::new(mtm),
             },
-            _ => self.draft_cell(table, view, part, row),
+            _ => self.draft_cell(table, &order, part, row),
         }
     }
 
     fn selected(&self, path: &NSIndexPath) {
-        let view = self.ivars().view.borrow().clone();
-        let Some(view) = view else { return };
-        let row = usize::try_from(path.row()).unwrap_or(0);
-        match self.part(path.section()) {
-            Some(Part::Files) => {
-                if let Some(file) = view.files.get(row) {
-                    self.open_diff(&file.path);
-                }
-            }
-            Some(Part::Actions) if !self.ivars().busy.get() => {
-                if let Some(action) = others(&view).get(row) {
-                    self.perform(*action);
-                }
-            }
-            Some(part) if !self.ivars().busy.get() => self.draft_selected(part, row, &view),
-            _ => {}
+        match self.tap(path) {
+            Some(Tap::Diff(file)) => self.open_diff(&file),
+            Some(Tap::Do(action)) => self.perform(action),
+            Some(Tap::AddCriterion) => self.add_criterion(),
+            Some(Tap::Discard(title)) => self.confirm_discard(&title),
+            None => {}
         }
     }
 
     /// Does `action`, asking first for its text or, for aborting, for a confirmation.
     pub(crate) fn perform(&self, action: OrderAction) {
-        let view = self.ivars().view.borrow().clone();
-        let Some(view) = view else { return };
-        let me: &UIViewController = self.as_super().as_super();
-        match action {
-            OrderAction::Approve => self.send(OrderAct::Approve),
-            OrderAction::Continue => self.send(OrderAct::Continue),
-            OrderAction::Resume => self.send(OrderAct::Resume),
-            OrderAction::Comment => self.write(
-                t("Kommentar"),
-                t("Was soll an der Spezifikation anders werden? Der Kommentar geht an den Spezifizierer."),
-                OrderAct::Comment,
-            ),
-            OrderAction::Back => self.write(
+        let step = self.ivars().order.borrow().step(action);
+        match step {
+            Some(Step::Send(act)) => self.send(act),
+            Some(Step::Write(text)) if action == OrderAction::Back => self.write(
                 t("Zurück an den Builder"),
                 t("Was soll der Builder ändern? Der Auftrag geht mit diesem Text zurück in den Bau."),
+                &text,
                 OrderAct::Back,
             ),
-            OrderAction::Accept => match &view.fingerprint {
-                Some(fingerprint) if can_accept(&view, self.ivars().diff_opened.get()) => {
-                    self.send(OrderAct::Accept {
-                        fingerprint: fingerprint.clone(),
-                    });
-                }
-                _ => ui_helpers::alert(
-                    me,
-                    t("Noch nicht abnehmbar"),
-                    t("Öffne vor der Abnahme den Diff einer geänderten Datei."),
-                ),
-            },
-            OrderAction::Abort => self.confirm_abort(&view.title),
+            Some(Step::Write(text)) => self.write(
+                t("Kommentar"),
+                t("Was soll an der Spezifikation anders werden? Der Kommentar geht an den Spezifizierer."),
+                &text,
+                OrderAct::Comment,
+            ),
+            Some(Step::Unseen) => ui_helpers::alert(
+                self.as_super().as_super(),
+                t("Noch nicht abnehmbar"),
+                t("Öffne vor der Abnahme den Diff einer geänderten Datei."),
+            ),
+            Some(Step::Confirm(title)) => self.confirm_abort(&title),
+            None => {}
         }
     }
 
-    fn write(&self, title: &str, hint: &str, act: fn(String) -> OrderAct) {
+    fn write(&self, title: &str, hint: &str, draft: &str, act: fn(String) -> OrderAct) {
         let weak = Weak::from(self);
-        write_sheet::present(self.as_super().as_super(), title, hint, t("Senden"), move |text| {
-            if let Some(this) = weak.load() {
-                this.send(act(text));
-            }
-        });
+        write_sheet::present_draft(
+            self.as_super().as_super(),
+            (title, hint, t("Senden")),
+            draft,
+            move |text| {
+                if let Some(this) = weak.load() {
+                    this.send(act(text));
+                }
+            },
+        );
     }
 
     fn confirm_abort(&self, title: &str) {
@@ -488,18 +377,11 @@ impl OrderController {
 
     /// Answers question `request` with what the user typed.
     pub(crate) fn answer(&self, request: &str, text: &str) {
-        let text = text.trim();
-        if text.is_empty() {
-            return;
+        if let Some(act) = answer(request, text) {
+            self.send(act);
         }
-        self.ivars().drafts.borrow_mut().remove(request);
-        self.send(OrderAct::Answer {
-            request: request.to_owned(),
-            text: text.to_owned(),
-        });
     }
 
-    /// Allows or refuses request `request`.
     pub(crate) fn decide(&self, request: &str, allow: bool) {
         self.send(OrderAct::Decide {
             request: request.to_owned(),
@@ -509,7 +391,7 @@ impl OrderController {
 
     /// Keeps what the user typed as the answer to `request`, so a redraw does not lose it.
     pub(crate) fn draft(&self, request: &str, text: String) {
-        self.ivars().drafts.borrow_mut().insert(request.to_owned(), text);
+        self.ivars().order.borrow_mut().type_answer(request, text);
     }
 
     /// Sends `act`, shows a refusal and reads the order again.
@@ -519,12 +401,12 @@ impl OrderController {
 
     /// Sends `act`, shows a refusal and hands whether the Mac carried it out to `then`.
     fn send_then(&self, act: OrderAct, then: impl FnOnce(&Self, bool) + 'static) {
-        self.ivars().busy.set(true);
+        self.ivars().order.borrow_mut().sent();
         self.redraw();
         let weak = Weak::from(self);
         let action = Action::Order {
             session: self.ivars().session.clone(),
-            act,
+            act: act.clone(),
         };
         remote::act_while(
             self.mtm(),
@@ -533,16 +415,12 @@ impl OrderController {
             remote::watch(self),
             move |_, done| {
                 let Some(this) = weak.load() else { return };
-                this.ivars().busy.set(false);
-                let done = match done {
-                    Ok(()) => true,
-                    Err(why) => {
-                        ui_helpers::alert(&this.presenter(), t("Nicht ausgeführt"), &why);
-                        false
-                    }
-                };
+                this.ivars().order.borrow_mut().settled(&act, done.is_ok());
+                if let Err(why) = &done {
+                    ui_helpers::alert(&this.presenter(), t("Nicht ausgeführt"), why.reason());
+                }
                 this.redraw();
-                then(&this, done);
+                then(&this, done.is_ok());
             },
         );
     }
@@ -575,8 +453,7 @@ impl OrderController {
     }
 
     fn diff_seen(&self) {
-        let needs = self.ivars().view.borrow().as_ref().is_some_and(|v| v.needs_diff);
-        if self.ivars().diff_opened.replace(true) || !needs {
+        if !self.ivars().order.borrow_mut().diff_seen() {
             return;
         }
         let weak = Weak::from(self);
@@ -592,8 +469,8 @@ impl OrderController {
             move |_, done| {
                 let Some(this) = weak.load() else { return };
                 if let Err(why) = done {
-                    this.ivars().diff_opened.set(false);
-                    ui_helpers::alert(&this.presenter(), t("Nicht ausgeführt"), &why);
+                    this.ivars().order.borrow_mut().diff_unheard();
+                    ui_helpers::alert(&this.presenter(), t("Nicht ausgeführt"), why.reason());
                 }
                 this.redraw();
             },

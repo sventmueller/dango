@@ -5,10 +5,9 @@ use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker};
 use objc2_app_kit::{NSScrollView, NSSplitView, NSSplitViewDividerStyle, NSView};
 
-use crate::lsp::status;
 use crate::util::{activate, auto_layout, pin_sides};
 use crate::view::EditorTextView;
-use crate::{blame_column, minimap, ruler, sticky};
+use crate::{ruler, status};
 
 /// The scroll view with the columns beside it, the bars above and the status bar below.
 pub(super) fn editor_container(
@@ -24,9 +23,10 @@ pub(super) fn editor_container(
         .then(|| own_parts(mtm, view, &container));
     let body = own.as_ref().map_or(&container, |(_, body, _)| body);
     let (column, gutter) = ruler::column(mtm, view);
-    let blame = blame_column::column(mtm, scroll, view);
-    let map = minimap::column(mtm, scroll, view);
-    for part in [map.as_deref(), blame.as_deref(), Some(&*column), Some(scroll)]
+    let extras = view.parts().extras();
+    let before = extras.iter().find_map(|extra| extra.left_column(scroll, view));
+    let after = extras.iter().find_map(|extra| extra.right_column(scroll, view));
+    for part in [after.as_deref(), before.as_deref(), Some(&*column), Some(scroll)]
         .into_iter()
         .flatten()
     {
@@ -34,14 +34,15 @@ pub(super) fn editor_container(
     }
     container.addSubview(&status);
     container.addSubview(bar.view());
-    let sticky = sticky::attach(mtm, scroll, view);
-    if let Some(sticky) = &sticky {
-        body.addSubview(sticky);
+    let top_lines = extras.iter().find_map(|extra| extra.top_lines(scroll, view));
+    if let Some(top_lines) = &top_lines {
+        body.addSubview(top_lines);
     }
     crate::scrolling::follow(scroll, view);
+    #[cfg(feature = "syntax")]
     crate::structure::follow_theme(view);
     auto_layout(&[bar.view(), &column, scroll, &status]);
-    for part in [&blame, &map, &sticky].into_iter().flatten() {
+    for part in [&before, &after, &top_lines].into_iter().flatten() {
         auto_layout(&[part]);
     }
     pin_sides(bar.view(), &container, 0.0);
@@ -59,8 +60,8 @@ pub(super) fn editor_container(
         activate([bar.view().topAnchor().constraintEqualToAnchor(&container.topAnchor())]);
         (bar.view().bottomAnchor(), status.topAnchor())
     };
-    // Code and its line numbers stay left to right in a right-to-left interface (E3); the bars around follow it.
-    let row: Vec<&NSView> = [blame.as_deref(), Some(&*column), Some(scroll), map.as_deref()]
+    // Code and its line numbers stay left to right in a right-to-left interface; the bars around follow it.
+    let row: Vec<&NSView> = [before.as_deref(), Some(&*column), Some(scroll), after.as_deref()]
         .into_iter()
         .flatten()
         .collect();
@@ -74,14 +75,16 @@ pub(super) fn editor_container(
         left = part.rightAnchor();
     }
     activate([left.constraintEqualToAnchor(&body.rightAnchor())]);
-    if let Some(sticky) = &sticky {
+    if let Some(top_lines) = &top_lines {
         activate([
-            sticky.leftAnchor().constraintEqualToAnchor(&body.leftAnchor()),
-            sticky.rightAnchor().constraintEqualToAnchor(&scroll.rightAnchor()),
-            sticky.topAnchor().constraintEqualToAnchor(&top),
+            top_lines.leftAnchor().constraintEqualToAnchor(&body.leftAnchor()),
+            top_lines.rightAnchor().constraintEqualToAnchor(&scroll.rightAnchor()),
+            top_lines.topAnchor().constraintEqualToAnchor(&top),
         ]);
     }
-    status::hold_height(&status);
+    let height = status.heightAnchor().constraintEqualToConstant(status::HEIGHT);
+    ide_ui_common::ui_size::follow_length(&height, status::HEIGHT);
+    height.setActive(true);
     let width = column.widthAnchor().constraintEqualToConstant(0.0);
     width.setActive(true);
     gutter.set_width_constraint(width);

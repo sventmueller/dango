@@ -10,6 +10,7 @@
 mod support;
 
 use ide_factory::effect::Effect;
+use ide_factory::effect::{OperationEffect, PublishEffect};
 use ide_factory::event::{OpResult, Phase};
 use ide_factory::fault::Fault;
 use ide_factory::gates::SecretScan;
@@ -66,16 +67,16 @@ fn accept_as_change(app: &mut App, id: &OrderId) {
 
 fn done(app: &mut App, effect: &Effect, result: OpResult) {
     let (order, op) = match effect {
-        Effect::Push { order, op, .. }
-        | Effect::OpenChange { order, op, .. }
-        | Effect::CommentIssue { order, op, .. } => (order.clone(), op.clone()),
+        Effect::Publish(PublishEffect::Push { order, op, .. })
+        | Effect::Publish(PublishEffect::OpenChange { order, op, .. })
+        | Effect::Publish(PublishEffect::CommentIssue { order, op, .. }) => (order.clone(), op.clone()),
         other => panic!("not a publishing step: {other:?}"),
     };
     app.send(InputKind::Done { order, op, result });
 }
 
 fn scanned(app: &mut App, id: &OrderId, scan: SecretScan) {
-    let Some(Effect::ScanOutgoing { run_id, .. }) = app.take("scan_outgoing") else {
+    let Some(Effect::Publish(PublishEffect::ScanOutgoing { run_id, .. })) = app.take("scan_outgoing") else {
         panic!("the outgoing text is scanned first")
     };
     app.send(InputKind::Scanned(id.clone(), run_id, Ok(scan)));
@@ -91,14 +92,14 @@ fn change() -> OpResult {
 fn accepting_as_a_merge_request_scans_pushes_opens_and_comments_the_issue() {
     let mut app = app();
     let id = from_issue(&mut app);
-    let accepted = app.get(&id).review().evidence().unwrap().commit().to_string();
+    let accepted = app.get(&id).review().evidence().unwrap().commit().clone();
     accept_as_change(&mut app, &id);
     assert_eq!(app.station(&id), Station::Done);
     assert!(app.get(&id).work().branch_kept() && !app.get(&id).work().taken_over());
-    let Some(Effect::ScanOutgoing { text, .. }) = app
+    let Some(Effect::Publish(PublishEffect::ScanOutgoing { text, .. })) = app
         .pending
         .iter()
-        .find(|e| matches!(e, Effect::ScanOutgoing { .. }))
+        .find(|e| matches!(e, Effect::Publish(PublishEffect::ScanOutgoing { .. })))
         .cloned()
     else {
         panic!("no scan of the outgoing text: {:?}", app.pending);
@@ -107,27 +108,30 @@ fn accepting_as_a_merge_request_scans_pushes_opens_and_comments_the_issue() {
         text.contains("Crash on an empty file") && text.contains("Goal and evidence"),
         "{text}"
     );
-    assert!(text.contains(&marker(&id)), "the marker is scanned with the rest");
+    assert!(
+        text.contains(marker(&id).as_str()),
+        "the marker is scanned with the rest"
+    );
     scanned(&mut app, &id, SecretScan::Clean);
     let push = app.take("push").expect("the push");
-    let Effect::Push { branch, commit, .. } = &push else {
+    let Effect::Publish(PublishEffect::Push { branch, commit, .. }) = &push else {
         unreachable!()
     };
     assert_eq!((branch.as_str(), commit.as_str()), ("order/o1", accepted.as_str()));
     assert!(app.get(&id).publishing());
     done(&mut app, &push, OpResult::Pushed);
     let open = app.take("open_change").expect("the merge request");
-    let Effect::OpenChange { base, title, body, .. } = &open else {
+    let Effect::Publish(PublishEffect::OpenChange { base, title, body, .. }) = &open else {
         unreachable!()
     };
     assert_eq!((base.as_str(), title.as_str()), ("main", "Crash on an empty file"));
     assert!(
-        body.starts_with("Goal and evidence") && body.ends_with(&marker(&id)),
+        body.starts_with("Goal and evidence") && body.ends_with(marker(&id).as_str()),
         "{body}"
     );
     done(&mut app, &open, change());
     let comment = app.take("comment_issue").expect("the issue's comment");
-    let Effect::CommentIssue { issue, body, .. } = &comment else {
+    let Effect::Publish(PublishEffect::CommentIssue { issue, body, .. }) = &comment else {
         unreachable!()
     };
     assert_eq!(*issue, 3);
@@ -135,7 +139,7 @@ fn accepting_as_a_merge_request_scans_pushes_opens_and_comments_the_issue() {
         body.starts_with(&format!("Accepted, as merge request {PAGE}")),
         "{body}"
     );
-    assert!(body.ends_with(&marker(&id)));
+    assert!(body.ends_with(marker(&id).as_str()));
     done(
         &mut app,
         &comment,
@@ -278,18 +282,15 @@ fn a_restart_verifies_a_begun_step_and_sends_nothing_until_the_next_click() {
     let logs: Vec<String> = app.logs.values().cloned().collect();
     let restored = Factory::restore(Stage::One, rules(WORKFLOW), &logs, Stamp::new(5, app.wall + 1000));
     let verify = restored.step.effects.iter().find_map(|e| match e {
-        Effect::Verify { op, target, .. } => Some((op.clone(), target.clone())),
+        Effect::Operation(OperationEffect::Verify { op, target, .. }) => Some((op.clone(), target.clone())),
         _ => None,
     });
     let (op, target) = verify.expect("the merge request is verified, not opened again");
     assert!(target.on_service());
-    assert!(
-        !restored
-            .step
-            .effects
-            .iter()
-            .any(|e| matches!(e, Effect::OpenChange { .. } | Effect::ScanOutgoing { .. }))
-    );
+    assert!(!restored.step.effects.iter().any(|e| matches!(
+        e,
+        Effect::Publish(PublishEffect::OpenChange { .. }) | Effect::Publish(PublishEffect::ScanOutgoing { .. })
+    )));
     let mut next = App::with(restored.factory);
     next.hold.extend(PUBLISHING);
     next.wall = app.wall + 2000;
@@ -366,9 +367,9 @@ fn keeping_the_branch_with_a_section_rejected_reviews_what_is_left_first() {
     assert!(app.get(&id).work().branch_kept() && !app.get(&id).work().taken_over());
     assert_eq!(app.asked("reject_hunks"), 1);
     assert_eq!(app.asked("run_gate"), 2, "the gates ran for what is left");
-    let sealed = app.get(&id).review().evidence().unwrap().fingerprint().to_string();
+    let sealed = app.fingerprint(&id);
     assert_ne!(sealed, fingerprint);
-    assert_eq!(app.get(&id).acceptance().accepted(), Some(sealed.as_str()));
+    assert_eq!(app.get(&id).acceptance().accepted(), Some(&sealed));
 }
 
 #[test]
@@ -386,9 +387,9 @@ fn accepting_as_a_merge_request_with_a_section_rejected_publishes_what_is_left()
     app.settle();
     assert_eq!(app.station(&id), Station::Done);
     assert_eq!(app.asked("reject_hunks"), 1);
-    let accepted = app.get(&id).review().evidence().unwrap().commit().to_string();
+    let accepted = app.get(&id).review().evidence().unwrap().commit().clone();
     scanned(&mut app, &id, SecretScan::Clean);
-    let Some(Effect::Push { commit, .. }) = app.take("push") else {
+    let Some(Effect::Publish(PublishEffect::Push { commit, .. })) = app.take("push") else {
         panic!("no push");
     };
     assert_eq!(commit, accepted, "the commit without the rejected section goes out");

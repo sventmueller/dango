@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "Không tìm thấy Claude Code";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "Claude Code gửi đến Anthropic: mô tả của bạn, toàn bộ cuộc hội thoại của phiên này cùng các đường dẫn trong đó, và nhật ký lỗi đã được làm sạch. Nếu không có tài khoản Anthropic, thay vào đó nó sẽ lưu báo cáo dưới dạng ZIP trên máy Mac này.";
 "Codex hat keine Ausgabestile mehr." = "Codex không còn kiểu đầu ra nữa.";
-"Codex hat keine Verbindung zu OpenAI" = "Codex không có kết nối với OpenAI";
 "Codex installiert Plugins nur für alle deine Projekte." = "Codex chỉ cài đặt plugin cho tất cả các dự án của bạn.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "Codex dùng hồ sơ quyền thay vì từng quy tắc riêng; hồ sơ nằm trong /config.";
 "Codex kennt das Plugin „{}“ nicht." = "Codex không biết plugin “{}”.";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "Báo cáo nằm trên máy Mac này tại {}; chưa có gì được gửi.";
 "Der Bericht ließ sich nicht senden." = "Không thể gửi báo cáo.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "Ứng dụng hiện đang bận. Hãy thử lại sau giây lát.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ứng dụng ChatGPT hoặc một máy khách Codex khác đã dùng Remote Control trên máy Mac này";
 "Die Frage wurde abgebrochen." = "Câu hỏi đã bị hủy.";
 "Die Sitzung läuft nicht." = "Phiên không chạy.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "Câu trả lời này đến từ Claude Code, không phải từ mô hình.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "Tác nhân không báo cáo";
 "{},{} Mio." = "{},{} Tr";
 "{},{} Mrd." = "{},{} T";
+"„{}“ ließ sich nicht lesen: {}" = "Không thể đọc “{}”: {}";

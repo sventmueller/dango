@@ -8,7 +8,7 @@ use std::hash::Hash;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{ClassType, MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSOutlineView, NSView};
+use objc2_app_kit::{NSOutlineView, NSTableViewAnimationOptions, NSView};
 use objc2_foundation::{NSMutableIndexSet, NSNotification};
 
 use super::{KeptCells, RowItem, RowItems};
@@ -83,7 +83,6 @@ impl<K: Clone + Eq + Hash + 'static> KeyedTree<K> {
         self.items.item(mtm, key)
     }
 
-    /// The key `item` stands for.
     pub fn key_of(item: &AnyObject) -> Option<K> {
         RowItems::<K>::key_of(item)
     }
@@ -115,7 +114,6 @@ impl<K: Clone + Eq + Hash + 'static> KeyedTree<K> {
         super::reload(outline);
     }
 
-    /// Builds the row of `key` anew where `outline` shows it.
     pub fn reload_row(&self, outline: &NSOutlineView, key: &K) {
         if let Some(item) = self.items.get(key) {
             // SAFETY: The item is the one the data source hands to this view for the key.
@@ -160,6 +158,45 @@ impl<K: Clone + Eq + Hash + 'static> KeyedTree<K> {
         }
     }
 
+    /// Whether the row of `key` stands open in `outline`.
+    pub fn is_open(&self, outline: &NSOutlineView, key: &K) -> bool {
+        self.items.get(key).is_some_and(|item| {
+            // SAFETY: The item is the one the data source hands to this view for the key.
+            unsafe { outline.isItemExpanded(Some(&item)) }
+        })
+    }
+
+    /// Takes the rows at the places `removed` below `parent`, or the top ones for none, out of `outline`, then puts in
+    /// those that are at the places `inserted` now; the others stay as they stand.
+    pub fn move_rows(&self, outline: &NSOutlineView, parent: Option<&K>, removed: &[usize], inserted: &[usize]) {
+        let item = match parent.map(|key| self.items.get(key)) {
+            None => None,
+            Some(Some(item)) => Some(item),
+            Some(None) => return,
+        };
+        let item: Option<&AnyObject> = item.as_deref().map(AsRef::as_ref);
+        let places = |rows: &[usize]| {
+            let set = NSMutableIndexSet::new();
+            for row in rows {
+                set.addIndex(*row);
+            }
+            set
+        };
+        let none = NSTableViewAnimationOptions::empty();
+        outline.beginUpdates();
+        // SAFETY: The parent is nil for the top level or the item the data source handed to this view, and the caller
+        // gives the places of rows it showed before and shows now.
+        unsafe {
+            if !removed.is_empty() {
+                outline.removeItemsAtIndexes_inParent_withAnimation(&places(removed), item, none);
+            }
+            if !inserted.is_empty() {
+                outline.insertItemsAtIndexes_inParent_withAnimation(&places(inserted), item, none);
+            }
+        }
+        outline.endUpdates();
+    }
+
     /// What the tree does to its outline view until the guard drops does not count as the user's doing.
     pub fn arrange(&self) -> FlagGuard<'_> {
         FlagGuard::raise(&self.arranging)
@@ -180,7 +217,6 @@ impl<K: Clone + Eq + Hash + 'static> KeyedTree<K> {
         })
     }
 
-    /// The key of the row at `row` of `outline`.
     pub fn key_at(outline: &NSOutlineView, row: isize) -> Option<K> {
         let item = (row >= 0).then(|| outline.itemAtRow(row)).flatten()?;
         Self::key_of(&item)
@@ -241,30 +277,39 @@ pub trait TreeOwner: MainThreadOnly + ClassType + Sized + 'static {
     /// Runs `read` with the rows below `parent`, or the top ones for none.
     fn with_children<R>(&self, parent: Option<&Self::Key>, read: impl FnOnce(&[Self::Key]) -> R) -> R;
 
-    /// The cell of `key`'s row.
     fn cell(&self, key: &Self::Key) -> Option<Retained<NSView>>;
 
-    /// How the row of `key`, the `place`th below its parent, stands after a reload; asked only for rows with others
-    /// below them.
+    /// Whether the row of `key` can open: while others are below it, unless the owner reads them only as it opens.
+    fn expandable(&self, key: &Self::Key) -> bool {
+        self.with_children(Some(key), |children| !children.is_empty())
+    }
+
+    /// How the row of `key`, the `place`th below its parent, stands after a reload; asked only for rows that can open.
     fn fold(&self, key: &Self::Key, place: usize) -> Fold;
 
-    /// The user opened or closed the row of `key`.
     fn user_toggled(&self, key: Self::Key, open: bool);
+
+    /// A row opened or closed; an owner that also follows what the tree did itself answers this too.
+    fn toggled(&self, toggled: Toggled<Self::Key>) {
+        if toggled.by_user {
+            self.user_toggled(toggled.key, toggled.open);
+        }
+    }
 
     /// Opens and closes the rows of `outline` below `parent`, or all of them, as [`TreeOwner::fold`] says.
     fn unfold(&self, outline: &NSOutlineView, parent: Option<&Self::Key>) {
         let children = |parent: Option<&Self::Key>| self.with_children(parent, <[Self::Key]>::to_vec);
         self.tree().unfold(outline, parent, children, |key, place| {
-            if self.with_children(Some(key), <[Self::Key]>::is_empty) {
-                Fold::Leaf
-            } else {
+            if self.expandable(key) {
                 self.fold(key, place)
+            } else {
+                Fold::Leaf
             }
         });
     }
 }
 
-/// The rows of the outline view of a [`TreeOwner`]; a row opens while others are below it.
+/// The rows of the outline view of a [`TreeOwner`]; a row opens as [`TreeOwner::expandable`] says.
 pub fn tree_rows<O: TreeOwner>() -> OutlineRows<O> {
     fn key_of<O: TreeOwner>(item: &AnyObject) -> Option<O::Key> {
         KeyedTree::<O::Key>::key_of(item)
@@ -286,16 +331,12 @@ pub fn tree_rows<O: TreeOwner>() -> OutlineRows<O> {
             let key = owner.with_children(parent.as_ref(), |children| children.get(index).cloned())?;
             Some(owner.tree().item(owner.mtm(), &key).into())
         },
-        |owner, _, item| count(owner, Some(item)) > 0,
+        |owner, _, item| key_of::<O>(item).is_some_and(|key| owner.expandable(&key)),
         |owner, _, item| owner.cell(&key_of::<O>(item)?),
     )
     .on_expansion(|owner, notification, open| {
-        if let Some(toggled) = owner
-            .tree()
-            .toggled(notification, open)
-            .filter(|toggled| toggled.by_user)
-        {
-            owner.user_toggled(toggled.key, toggled.open);
+        if let Some(toggled) = owner.tree().toggled(notification, open) {
+            owner.toggled(toggled);
         }
     })
 }

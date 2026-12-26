@@ -12,21 +12,21 @@ use ide_wire::{Call, Content, Refusal, Reply as WireReply, SessionEntry, refusal
 pub trait Way: Send + Sync {
     /// The reply to `command` on session `id`, sent without an id.
     fn plain(&self, id: u64, command: &Command, wait: Duration) -> Result<Reply, Unreached>;
-    /// The outcome of `command` on session `id` under `once`, which the other side runs at most once (E424); `None`
-    /// where it does not, as for a command of the factory's registry that only reads.
+    /// The outcome of `command` on session `id` under `once`, which the other side runs at most once; `None` where it
+    /// does not, as for a command of the factory's registry that only reads.
     fn once(&self, id: u64, once: &str, command: &Command, wait: Duration) -> Option<SessionOutcome<Reply>>;
-    /// Whether the other side runs a command sent again under its id at most once (E424).
+    /// Whether the other side runs a command sent again under its id at most once.
     fn runs_once(&self) -> bool {
         false
     }
-    /// How long the other side is asked after an id, well inside the time it remembers one (F12).
+    /// How long the other side is asked after an id, well inside the time it remembers one.
     fn asks_within(&self) -> Duration {
         ide_agent_host::reach::ASK_WITHIN
     }
     /// The answer to the handle's `call` on session `id`; `None` where none came.
     fn handle(&self, id: u64, call: &HandleCall, wait: Duration) -> Option<HandleReply>;
-    /// The outcome of the handle's `call` on session `id` under `once`, which the other side runs at most once
-    /// (E424); `None` where it does not.
+    /// The outcome of the handle's `call` on session `id` under `once`, which the other side runs at most once; `None`
+    /// where it does not.
     fn handle_once(
         &self,
         _id: u64,
@@ -49,10 +49,9 @@ pub trait Way: Send + Sync {
     fn sessions(&self, _wait: Duration) -> Option<Vec<SessionEntry>> {
         None
     }
-    /// Ends session `id` there.
     fn end(&self, id: u64, wait: Duration);
-    /// Waits for the turn of a session, on screen or not, to have a whole thread sent on the way's connection (E471);
-    /// `None` where threads take no turns.
+    /// Waits for the turn of a session, on screen or not, to have a whole thread sent on the way's connection; `None`
+    /// where threads take no turns.
     fn turn(&self, _front: &Front) -> Option<Turn> {
         None
     }
@@ -71,7 +70,7 @@ pub(super) fn unreached(error: &AskError) -> Unreached {
     match error {
         AskError::NotSent => Unreached::Unreachable,
         AskError::Closed | AskError::Expired => Unreached::Unanswered,
-        // It did not run now, which says nothing of the session (E473).
+        // It did not run now, which says nothing of the session.
         AskError::Refused(why) if why.passing => Unreached::Unreachable,
         AskError::Refused(_) => Unreached::Gone,
         AskError::Unsupported(why) => not_taken(why),
@@ -79,8 +78,8 @@ pub(super) fn unreached(error: &AskError) -> Unreached {
     }
 }
 
-/// What a call the server does not take for `why` means: one it does not know fails alone (E486), one it could not read
-/// says that the two do not understand each other.
+/// What a call the server does not take for `why` means: one it does not know fails alone, one it could not read says
+/// that the two do not understand each other.
 pub(super) fn not_taken(why: &Refusal) -> Unreached {
     if why.is(refusal::UNKNOWN) {
         Unreached::Unsupported

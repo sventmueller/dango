@@ -100,10 +100,10 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
   toolchain                        fail when rustc is not the version rust-toolchain.toml pins or a package's
                                    rust-version is not its minor version
   structure [--cycles]             fail for a Rust file over 1000 lines, a model.rs or flow.rs that uses objc2 (E98,
-                                   E525), modules in dependency cycles (E523), a type over 100 methods or 30 fields or a dependency no
-                                   code uses past their ratchets, a shared crate that reaches ide-product, an app's
-                                   name or an unshared crate, and any member that depends on a crate of ../tapa;
-                                   --cycles prints every cycle with its edges and the places to cut instead
+                                   E525), modules in dependency cycles (E523), a type over 100 methods or 30 fields, a
+                                   dependency no code uses, a shared crate that reaches ide-product, an app's name or an
+                                   unshared crate, and any member that depends on a crate of ../tapa; --cycles prints
+                                   every cycle with its edges and the places to cut instead
   sweep [--dry-run]                remove from the build folders cargo's build-dir shares between all workspaces what no
                                    build read lately: every unit of a worktree that is gone, a unit its workspace's
                                    builds have not read for 7 days, every unit of a workspace unread for 30 days, then
@@ -125,13 +125,14 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
   remote-testbed up|down           make or remove the folder remote workspaces are tested against (E218), on the machine
                                    IDE_REMOTE_TESTBED names as <host>:/opt/<name>; up changes nothing that is there
                                    already, down removes only a folder with the testbed's marker
-  rules [--swallowed]              fail for unlisted stateful statics, mem::forget, unguarded blocks, literal sizes,
-                                   unseen thread failures, errors as String, and lookups of global state, calls into
-                                   std::fs and .recv() calls past their ratchets in the app's AppKit code, for a
-                                   discarded spawn anywhere, for a self-test scenario that ends early without give_up
-                                   or skip, for a write over a file past the safe writers (E527), for more errors dropped
-                                   unseen (E508, E530), and for a citation in the docs whose file or symbol is gone
-                                   (E342); --swallowed prints every dropped error by form, file and line
+  rules [--places|--lower]         fail for state in unlisted statics, system callbacks outside guarded, literal sizes,
+                                   unseen thread failures, scenarios that end early without give_up or skip, writes past
+                                   the safe writers (E527), citations in the docs that no longer hold (E342) and what
+                                   else xtask/src/rules.rs lists, and for more of what it counts, such as lookups of
+                                   global state and errors dropped unseen, than xtask/ceilings.toml allows, naming the
+                                   files that grew since the last commit; --places prints every counted place by
+                                   ceiling, file and line, --lower lowers the ceilings to the present counts and
+                                   takes out the rows of thread-locals.md whose static is gone
   compat [<tag>]                   this build's server and client against those of a release, both ways, as they are and
                                    with each optional name and each method taken away once; the newest release and the
                                    oldest one of the last 12 months unless <tag> names a revision, and this build itself

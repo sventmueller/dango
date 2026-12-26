@@ -23,6 +23,7 @@ pub mod fuzzing;
 pub mod gate;
 mod kind;
 pub mod leftovers;
+pub mod login_env;
 pub mod order_env;
 pub mod pipes;
 mod priority;

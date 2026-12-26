@@ -44,7 +44,7 @@ pub fn start_scripted(
         title: title.to_string(),
         key: SessionKey(format!("selftest-{id}")),
         role: ide_factory::Role::Builder,
-        index: None,
+        start: None,
         agent: Agent::Claude,
         subscriber,
         prompts: BTreeMap::new(),

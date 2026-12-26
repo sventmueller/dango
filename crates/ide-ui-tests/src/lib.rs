@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use ide_test::{Scope, TestId, Tool};
+use ide_ui_common::panel::PanelFolder;
 use ide_ui_common::workbench::{Panel, Panels, window_of};
 use ide_ui_common::workspace_host::Workspace;
 use objc2::MainThreadMarker;
@@ -26,23 +27,37 @@ use objc2_app_kit::NSMenuItem;
 use splat_i18n::t;
 
 use flow::Event;
-use host::{of, with_panel};
+use host::of;
 
 pub use gutter::{SOURCE, coverage_marks, gutter_click, gutter_items, gutter_mark, has_marks};
 pub use host::{Host, State, TrustHost, install};
 pub use panel::{TestsPanel, state_symbol};
 
 /// The window shows the folder `root`, the copy of `remote` for a remote workspace: its panel lists the tests, those
-/// of tools that list by building from the sources, once it shows or an editor's gutter needs them.
-pub fn attach(state: &State, window: Workspace, root: PathBuf, remote: Option<Rc<ide_ui_remote::Remote>>) {
+/// of tools that list by building from the sources, once it shows or an editor's gutter needs them. Its tests are
+/// debugged by the window's panel among those of `debugger`.
+pub fn attach(
+    state: &State,
+    debugger: &Rc<ide_ui_debug::State>,
+    editor: &ide_ui_editor::State,
+    window: Workspace,
+    root: PathBuf,
+    remote: Option<Rc<ide_ui_remote::Remote>>,
+) {
     window_closed(state, window);
-    let id = state.panels.next_id();
-    let panel = TestsPanel::new(window.mtm(), id, window_of(window.id()), root, remote);
+    let folder = PanelFolder {
+        id: state.panels.next_id(),
+        window: window_of(window.id()),
+        root,
+        remote,
+    };
+    let panel = TestsPanel::new(window.mtm(), &state.panels, debugger, editor, folder);
     let (page, header) = panel.build();
     window.set_panel_page(Panel::Tests, &page);
     window.set_panel_accessory(Panel::Tests, &header);
-    state.panels.insert(id, panel);
-    ide_ui_common::panel::watch_view(&page, move || with_panel(id, |panel| panel.tell(Event::Needed)), None);
+    let handle = panel.handle();
+    state.panels.insert(handle.id(), panel);
+    ide_ui_common::panel::watch_view(&page, move || handle.with(|panel| panel.tell(Event::Needed)), None);
 }
 
 /// The user trusts `root` now: its panels list their tests, if they were needed already.
@@ -64,7 +79,7 @@ pub fn window_closed(state: &State, window: Workspace) {
 fn at_cursor(state: &State, window: Workspace) -> Option<(Retained<TestsPanel>, Tool, TestId)> {
     window.parts_ready();
     let panel = of(state, window)?;
-    let editor = ide_ui_editor::focused_editor(&window)?;
+    let editor = ide_ui_editor::focused_editor(panel.editor(), &window)?;
     let path = editor.document().path()?.to_path_buf();
     let line = gutter::caret_line(&editor);
     panel.tell(Event::Needed);
@@ -105,8 +120,8 @@ pub fn run_all(state: &State, window: Workspace) {
     }
 }
 
-/// The Debug menu with its Tests section (E111): run and debug the test at the caret, run the last run again and every
-/// test; the shortcuts are Xcode's, ⌘U stays Underline (HIG).
+/// The Debug menu with its Tests section: run and debug the test at the caret, run the last run again and every test;
+/// the shortcuts are Xcode's, ⌘U stays Underline (HIG).
 pub fn with_menu_items(
     mtm: MainThreadMarker,
     debug_menu: Retained<NSMenuItem>,

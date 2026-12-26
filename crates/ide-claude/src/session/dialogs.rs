@@ -30,12 +30,10 @@ impl Session {
         self.dialog(DialogRequest::McpReconnect(server.to_string()))
     }
 
-    /// Starts the sign-in of the MCP server `server`.
     pub fn mcp_sign_in(&self, server: &str) -> Reply<McpSignIn> {
         self.dialog(DialogRequest::McpAuthenticate(server.to_string()))
     }
 
-    /// Forgets the sign-in of the MCP server `server`.
     pub fn mcp_sign_out(&self, server: &str) -> Reply<()> {
         self.dialog(DialogRequest::McpClearAuth(server.to_string()))
     }

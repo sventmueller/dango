@@ -16,15 +16,13 @@ const MOST_FILES: usize = 1000;
 /// A group of rows in the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Section {
-    /// Files with merge conflicts.
     Conflicts,
     /// What the next commit takes.
     Staged,
     /// Changes not staged and untracked files.
     Changes,
-    /// The entries of the stash (E87).
     Stashes,
-    /// Threads that work in worktrees of their own (I1).
+    /// Threads that work in worktrees of their own.
     Worktrees,
     /// The history as a graph: of HEAD and its upstream, or of every branch.
     Commits,
@@ -41,7 +39,6 @@ impl Section {
         Section::Commits,
     ];
 
-    /// The section's heading.
     pub fn title(self) -> &'static str {
         match self {
             Section::Conflicts => t("Konflikte"),
@@ -113,10 +110,8 @@ impl Mark {
     }
 }
 
-/// A file in one section.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileRow {
-    /// The file as git status reported it.
     pub entry: StatusEntry,
     /// What happened to it in this section.
     pub mark: Mark,
@@ -136,7 +131,6 @@ impl FileRow {
         }
     }
 
-    /// Whether git does not track the file.
     pub fn untracked(&self) -> bool {
         self.mark == Mark::Untracked
     }
@@ -170,7 +164,6 @@ pub struct Model {
     pub stashes: Vec<Stash>,
     /// The history read, children before parents.
     pub commits: Vec<Commit>,
-    /// The graph's row of each commit.
     pub graph: Vec<GraphRow>,
     /// Whether the history goes on past the commits read.
     pub more: bool,
@@ -293,7 +286,6 @@ impl Model {
         }
     }
 
-    /// The keys of the rows in `section`.
     pub fn keys(&self, section: Section) -> Vec<RowKey> {
         match section {
             Section::Commits => self
@@ -317,7 +309,6 @@ impl Model {
         }
     }
 
-    /// The file at `path` in `section`.
     pub fn file(&self, section: Section, path: &Path) -> Option<&FileRow> {
         self.files(section).iter().find(|f| f.path() == path)
     }
@@ -337,7 +328,6 @@ impl Model {
         graph::in_head(&self.commits).contains(hash)
     }
 
-    /// The commit `hash` with its row of the graph.
     pub fn commit_row(&self, hash: &CommitId) -> Option<(&Commit, &GraphRow)> {
         let index = self.commits.iter().position(|c| c.hash == *hash)?;
         Some((&self.commits[index], self.graph.get(index)?))
@@ -371,7 +361,6 @@ impl Model {
 /// Names a row across refreshes, so the list keeps what was open and selected.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RowKey {
-    /// A section's heading.
     Section(Section),
     /// A file of a section, relative to the repository's root.
     File(Section, PathBuf),

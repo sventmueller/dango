@@ -44,12 +44,7 @@ worktrees = ["secrets", "ide-git/orders"]
 # What the self-test reads of the panel and the diff tab and does with them.
 selftest = ["ide-git/selftest"]
 
-# The tabs hold views, which belong to the main thread, and the test harness never runs a test on it.
-[[test]]
-name = "host_defaults"
-harness = false
-
-# The review and the panel are views as well, driven by the messages AppKit sends them.
+# The review and the panel are views, made on the main thread alone, driven by the messages AppKit sends them.
 [[test]]
 name = "views"
 path = "tests/views/main.rs"

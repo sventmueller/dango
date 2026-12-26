@@ -22,14 +22,14 @@ pub struct Agents {
     pub(super) lanes: Lanes,
     /// The sessions the app's server runs by the agent's id of each.
     pub(super) index: Index,
-    /// The sessions tabs rest on while they sleep in their server (E453).
+    /// The sessions tabs rest on while they sleep in their server.
     pub(super) asleep: Asleep,
     /// The server's sessions this app run started, joined or ended; a start joins only one that outlived an earlier
     /// run, since another tab may follow the same agent session and an ended one may not have stopped yet.
     pub(super) known: RefCell<HashSet<SessionId>>,
-    /// The sessions in the app's registry because no server took them (E434).
+    /// The sessions in the app's registry because no server took them.
     pub(super) fallback: RefCell<HashSet<SessionId>>,
-    /// The app's server's number of a session that changed it as the server started again (E426).
+    /// The app's server's number of a session that changed it as the server started again.
     pub(super) moved: RefCell<HashMap<SessionId, u64>>,
     /// The servers of remote workspaces' machines and their sessions.
     pub(super) hosts: Hosts,
@@ -41,7 +41,7 @@ pub(super) fn on_server(session: SessionId) -> bool {
     session.get() > SERVER_SESSIONS
 }
 
-/// Whether `session` runs in the app's own server: one of its agent sessions or of its factory's (E289).
+/// Whether `session` runs in the app's own server: one of its agent sessions or of its factory's.
 pub(super) fn of_own_server(session: SessionId) -> bool {
     let factory = numbers::is_factory(session) && !numbers::is_host_factory(session);
     (on_server(session) && !is_remote(session)) || factory

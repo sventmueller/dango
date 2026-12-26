@@ -47,12 +47,16 @@ impl Positions for Lens {
 impl Lens {
     /// A lens as a server words it, positions in UTF-16; `None` if it has no range.
     pub fn from_raw(raw: Value) -> Option<Lens> {
-        let range: Range = serde_json::from_value(raw.get("range")?.clone()).ok()?;
-        let command = raw
-            .get("command")
-            .and_then(|command| serde_json::from_value(command.clone()).ok());
+        let range = part(raw.get("range")?)?;
+        let command = raw.get("command").filter(|command| !command.is_null()).and_then(part);
         Some(Lens { range, command, raw })
     }
+}
+
+fn part<T: serde::de::DeserializeOwned>(value: &Value) -> Option<T> {
+    T::deserialize(value)
+        .inspect_err(|error| ide_core::diag::report("lsp: unreadable code lens", error))
+        .ok()
 }
 
 fn lens(raw: Value) -> Option<Lens> {

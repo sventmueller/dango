@@ -51,7 +51,7 @@ impl Folder<'_> {
         true
     }
 
-    /// Shows `hierarchy` in the search panel in place of the text search (E85).
+    /// Shows `hierarchy` in the search panel in place of the text search.
     pub(crate) fn show_hierarchy(&self, hierarchy: ide_ui_lsp::Hierarchy) {
         self.when_ready(move |controller| controller.folder().open_hierarchy(hierarchy));
     }

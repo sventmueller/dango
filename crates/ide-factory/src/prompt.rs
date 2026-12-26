@@ -21,7 +21,6 @@ pub fn template_file(kind: PromptKind) -> &'static str {
     }
 }
 
-/// The built-in template for `kind`.
 pub fn default_template(kind: PromptKind) -> &'static str {
     match kind {
         PromptKind::Plan => {

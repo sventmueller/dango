@@ -29,7 +29,6 @@ impl Dialed {
         crate::exporter(&self.stream.conn, label).map_err(io::Error::other)
     }
 
-    /// Sends `opening` and gives the server's answer.
     fn ask(&mut self, opening: &Opening) -> io::Result<Answer> {
         write_frame(&mut self.stream, &opening.to_body())?;
         answer(&mut self.stream)
@@ -152,7 +151,7 @@ pub fn open(address: &str, credentials: &Credentials, timeout: Duration) -> io::
 }
 
 /// [`open`] with the credentials `kept`, which move to a new key pair on the way where the key is due for it at `now`,
-/// in seconds since 1970 (docs/phase-32.md, E466).
+/// in seconds since 1970.
 ///
 /// The new pair is kept before the server hears of it. A shared key gives way in one connection, which shows the new
 /// pair's certificate and proves the shared key; a pair that grew old names the new one in its own connection, and

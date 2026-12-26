@@ -48,7 +48,6 @@ impl Default for Sidebar {
     }
 }
 
-/// What a save keeps of a window.
 struct Saved<'a> {
     window: &'a NSWindow,
     panel: Option<Panel>,
@@ -61,7 +60,6 @@ struct Saved<'a> {
 
 /// The values kept for the window of one folder.
 pub(super) struct Kept {
-    /// The name they are kept under.
     name: String,
 }
 

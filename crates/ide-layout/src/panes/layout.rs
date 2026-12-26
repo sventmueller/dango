@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Documents behind one another in a part of a tab, one of them in front (E145).
+/// Documents behind one another in a part of a tab, one of them in front.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Pane<T> {
     /// The documents, in the order of the pane's tab bar.
@@ -29,7 +29,6 @@ pub enum Node<T> {
 }
 
 impl<T> Node<T> {
-    /// A pane holding the one document `document`.
     pub fn single(document: T) -> Node<T> {
         Node::Pane(Pane {
             documents: vec![document],
@@ -113,7 +112,6 @@ pub struct WindowTab<T> {
 }
 
 impl<T> WindowTab<T> {
-    /// A window tab with the one document `document`.
     pub fn single(document: T) -> WindowTab<T> {
         WindowTab {
             root: Node::single(document),

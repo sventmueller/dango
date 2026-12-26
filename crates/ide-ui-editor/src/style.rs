@@ -64,7 +64,6 @@ pub(crate) fn styled_code_font(size: f64, emphasis: Emphasis) -> Retained<NSFont
     })
 }
 
-/// Whether `appearance` is one of increased contrast.
 #[cfg(feature = "lsp")]
 pub(super) fn increased_contrast(appearance: &objc2_app_kit::NSAppearance) -> bool {
     use splat_markdown::palette::Appearance;

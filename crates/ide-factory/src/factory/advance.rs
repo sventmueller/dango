@@ -4,11 +4,11 @@
 use super::ledger::{Ledger, Pace, Relay};
 use super::{Cx, Factory};
 use crate::criteria::Criterion;
-use crate::effect::{Effect, SandboxRun, ScanRange};
+use crate::effect::{AppEffect, CheckEffect, OperationEffect, SandboxRun, ScanRange};
 use crate::event::{Action, Event, Phase, PromptKind, SkipWhy};
 use crate::gates::scopes_overlap;
 use crate::ids::{OperationId, OrderId};
-use crate::order::Order;
+use crate::order::{Ground, Order};
 use crate::relevance::AGENT_CONFIG;
 use crate::station::{Condition, FailReason, PauseReason, RiskClass, Role, Station, WaitReason};
 use crate::workflow::rules::Rules;
@@ -46,7 +46,7 @@ impl Factory {
         }
     }
 
-    /// Enters the build, or holds `id` in its slot while it may not build yet (E174).
+    /// Enters the build, or holds `id` in its slot while it may not build yet.
     fn enter_build(&mut self, cx: &mut Cx, id: &OrderId) {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
@@ -81,7 +81,7 @@ impl Factory {
                     risk: None,
                 },
             );
-            cx.effect(Effect::WriteSpec {
+            cx.effect(AppEffect::WriteSpec {
                 order: id.clone(),
                 markdown,
             });
@@ -157,7 +157,7 @@ impl Factory {
                 risk: spec.risk,
             },
         );
-        cx.effect(Effect::WriteSpec {
+        cx.effect(AppEffect::WriteSpec {
             order: id.clone(),
             markdown: answer.to_string(),
         });
@@ -246,7 +246,7 @@ impl Factory {
     }
 
     /// After a successful turn of the builder: its word on the criteria where the turn asked for it, then its changes;
-    /// an objection lets the order wait for the user instead (E178).
+    /// an objection lets the order wait for the user instead.
     pub(super) fn built(&mut self, cx: &mut Cx, id: &OrderId, answer: Option<&str>) {
         if self.ledger.orders.get(id).is_some_and(Order::contract_due) {
             let reply = crate::contract::read_reply(answer);
@@ -260,7 +260,7 @@ impl Factory {
         self.ledger.after_turn(cx, id);
     }
 
-    /// After the commit: the ref watch for turns of the builder (E173), then on to the review.
+    /// After the commit: the ref watch for turns of the builder, then on to the review.
     pub(super) fn after_commit(&mut self, cx: &mut Cx, id: &OrderId) {
         if !self.ledger.moves(id) {
             self.ledger.set_phase(cx, id, Phase::Refs);
@@ -271,7 +271,7 @@ impl Factory {
         };
         if order.station() == Station::Build {
             self.ledger.set_phase(cx, id, Phase::Refs);
-            cx.effect(Effect::CompareRefs { order: id.clone() });
+            cx.effect(CheckEffect::CompareRefs { order: id.clone() });
         } else {
             self.leave_build(cx, id);
         }
@@ -296,7 +296,7 @@ impl Factory {
     }
 
     /// Picks up order `id` where it stopped, after a pause or a restart: what was in flight is asked for again, an
-    /// operation whose result never came is verified first (E167).
+    /// operation whose result never came is verified first.
     pub(super) fn redo(&mut self, cx: &mut Cx, id: &OrderId) {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
@@ -314,7 +314,7 @@ impl Factory {
                 Some(action) => {
                     let target = action.target(&op);
                     self.ledger.set_phase(cx, id, Phase::Verifying { op: op.clone() });
-                    cx.effect(Effect::Verify {
+                    cx.effect(OperationEffect::Verify {
                         order: id.clone(),
                         op,
                         action,
@@ -341,7 +341,7 @@ impl Factory {
                 self.advance(cx, id);
             }
             Phase::Gate { .. } => {
-                cx.effect(Effect::StopGate { order: id.clone() });
+                cx.effect(CheckEffect::StopGate { order: id.clone() });
                 self.ledger.set_phase(cx, id, Phase::Idle);
                 self.advance(cx, id);
             }
@@ -374,7 +374,7 @@ impl Factory {
             Some((op, action)) => {
                 let target = action.target(&op);
                 self.ledger.set_phase(cx, id, Phase::Verifying { op: op.clone() });
-                cx.effect(Effect::Verify {
+                cx.effect(OperationEffect::Verify {
                     order: id.clone(),
                     op,
                     action,
@@ -390,13 +390,13 @@ impl Factory {
 }
 
 impl Ledger {
-    /// Whether `order` may leave intake now: fewer orders run than may run at once (E168, R68).
+    /// Whether `order` may leave intake now: fewer orders run than may run at once.
     pub(super) fn slot_free(&self, parallel: u32) -> bool {
         self.running() < usize::try_from(parallel).unwrap_or(usize::MAX)
     }
 
-    /// Whether `order` may begin to build now: as many orders as may run at once, and none of them in its path scope
-    /// (E168, E174). Orders that build already count; `order` itself does not.
+    /// Whether `order` may begin to build now: as many orders as may run at once, and none of them in its path scope.
+    /// Orders that build already count; `order` itself does not.
     pub(super) fn build_free(&self, order: &Order, parallel: u32) -> bool {
         let limit = usize::try_from(parallel).unwrap_or(usize::MAX);
         let building = self
@@ -413,7 +413,7 @@ impl Ledger {
     }
 
     /// Whether the worktree and the frozen configuration are there; asks for what is missing. A setup command is part
-    /// of the gate set, so it waits for the set's confirmation like the gates (E190).
+    /// of the gate set, so it waits for the set's confirmation like the gates.
     pub(super) fn ready(&mut self, cx: &mut Cx, rules: &Rules, id: &OrderId) -> bool {
         let Some(order) = self.orders.get(id) else { return false };
         if order.work().worktree().is_none() && rules.setup().is_some() && !rules.gates_confirmed() {
@@ -421,7 +421,13 @@ impl Ledger {
             return false;
         }
         if order.work().worktree().is_none() {
-            let base = order.base().commit.clone();
+            let (target, base) = match order.starting_point() {
+                Ok(start) => start,
+                Err(missing) => {
+                    self.fail(cx, id, missing.reason());
+                    return false;
+                }
+            };
             let action = Action::PrepareWorktree {
                 branch: id.branch(),
                 base: base.clone(),
@@ -438,11 +444,12 @@ impl Ledger {
                 output_limit: rules.limits().gate_output_bytes(),
             });
             if let Some(op) = self.begin(cx, id, action, |op| Phase::Preparing { op }) {
-                cx.effect(Effect::PrepareWorktree {
+                cx.effect(OperationEffect::PrepareWorktree {
                     order: id.clone(),
                     op,
                     branch: id.branch(),
                     base,
+                    target,
                     location: rules.location(),
                     copy: rules.copy().to_vec(),
                     setup,
@@ -452,7 +459,7 @@ impl Ledger {
         }
         if order.work().frozen().is_none() {
             self.set_phase(cx, id, Phase::Freezing);
-            cx.effect(Effect::FreezeConfig {
+            cx.effect(CheckEffect::FreezeConfig {
                 order: id.clone(),
                 paths: AGENT_CONFIG.iter().map(|p| p.to_string()).collect(),
             });
@@ -486,51 +493,57 @@ impl Ledger {
         Some(op)
     }
 
-    /// After a successful turn of the builder, or the user's work by hand: scan the changes before committing them
-    /// (E163).
+    /// After a successful turn of the builder, or the user's work by hand: scan the changes before committing them.
     pub(super) fn after_turn(&mut self, cx: &mut Cx, id: &OrderId) {
         self.set_phase(cx, id, Phase::TurnScan);
         if !self.moves(id) {
             return;
         }
+        let Some(Ground { worktree, frozen, .. }) = self.ground(cx, id) else {
+            return;
+        };
         let run_id = self.start_run(id);
-        cx.effect(Effect::ScanSecrets {
+        cx.effect(CheckEffect::ScanSecrets {
             order: id.clone(),
             run_id,
             range: ScanRange::Pending,
+            worktree,
+            frozen,
         });
     }
 
-    /// Commits the worktree's changes, the operation named in the commit's trailer (E163, E192).
+    /// Commits the worktree's changes, the operation named in the commit's trailer.
     pub(super) fn commit(&mut self, cx: &mut Cx, id: &OrderId, message: String) {
         if !self.moves(id) {
             self.set_phase(cx, id, Phase::TurnScan);
             return;
         }
-        let Some(order) = self.orders.get(id) else { return };
-        let parent = order
-            .work()
-            .head()
-            .map_or_else(|| order.base().commit.clone(), |(c, _)| c.to_string());
+        let Some(Ground {
+            worktree, head: parent, ..
+        }) = self.ground(cx, id)
+        else {
+            return;
+        };
         let action = Action::Commit {
             branch: id.branch(),
             parent: parent.clone(),
         };
         if let Some(op) = self.begin(cx, id, action, |op| Phase::Committing { op }) {
-            cx.effect(Effect::Commit {
+            cx.effect(OperationEffect::Commit {
                 order: id.clone(),
                 op,
                 message,
                 parent,
+                worktree,
             });
         }
     }
 }
 
 /// The first other order of `orders` that `order` must not build beside: one that builds, is reviewed or is taken
-/// over, in any condition, and whose path scope may touch the same files (E174). Without a scope an order overlaps
-/// every other. An order that waits for acceptance holds no scope: its diff is done, and the take-over queue checks
-/// again against what was taken over before it (B45a).
+/// over, in any condition, and whose path scope may touch the same files. Without a scope an order overlaps every
+/// other. An order that waits for acceptance holds no scope: its diff is done, and the take-over queue checks again
+/// against what was taken over before it.
 pub(crate) fn overlapping<'a>(orders: impl IntoIterator<Item = &'a Order>, order: &Order) -> Option<&'a Order> {
     let scope = |o: &Order| (!o.options().scope.is_empty()).then(|| o.options().scope.clone());
     let mine = scope(order);

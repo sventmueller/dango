@@ -5,3 +5,15 @@ allow-unwrap-in-tests = true
 allow-indexing-slicing-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
+
+# Calls no code of the workspace makes, tests included; a place that has to says why with an `expect`. A ban on the app's
+# code alone, or on a pattern of names, is a rule of `cargo xtask rules` instead.
+disallowed-methods = [
+    { path = "std::mem::forget", reason = "it leaks; keep the value where its owner drops it" },
+    # `allow-invalid` is for xtask, which builds the AppKit bindings without these classes.
+    { path = "objc2_app_kit::NSStackView::new", reason = "build views from `ide_ui_common::build`", allow-invalid = true },
+    { path = "objc2_app_kit::NSStackView::stackViewWithViews", reason = "build views from `ide_ui_common::build`", allow-invalid = true },
+    { path = "objc2_app_kit::NSButton::buttonWithTitle_target_action", reason = "build views from `ide_ui_common::build`", allow-invalid = true },
+    { path = "objc2_app_kit::NSTextField::wrappingLabelWithString", reason = "build views from `ide_ui_common::build`", allow-invalid = true },
+    { path = "objc2_app_kit::NSTextField::labelWithString", reason = "build views from `ide_ui_common::build`", allow-invalid = true },
+]

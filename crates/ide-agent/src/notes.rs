@@ -12,7 +12,6 @@ use crate::workspace::Severity;
 /// A notice the agent puts into the thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Note {
-    /// The answer reached its length limit.
     LengthLimit,
     /// The model declined to answer; the provider's category, where it names one.
     Refused(Option<String>),
@@ -27,7 +26,6 @@ pub enum Note {
     Failed(ProviderError),
     /// Compacting the conversation failed; the turn goes on with the conversation as it was.
     CompactionFailed(ProviderError),
-    /// There was nothing to compact yet.
     NothingToCompact,
     /// The attached file with this path, as the user reads it, could not be read as text.
     Unreadable(String),
@@ -47,7 +45,6 @@ pub enum ToolNote {
     /// The answer's length limit cut the call's input off, so nothing ran.
     CutOff,
     MissingField(String),
-    /// There is no tool by this name.
     UnknownTool(String),
     Refused(Refusal),
     Declined,
@@ -62,7 +59,6 @@ pub enum ToolNote {
     },
     /// The path names a folder where a file is needed.
     Folder(String),
-    /// The file is too large to read.
     TooLarge {
         /// The path as the user reads it.
         path: String,
@@ -111,7 +107,6 @@ pub enum ToolNote {
     Diagnostics(Vec<Problem>),
     /// The language servers report no problems.
     NoProblems,
-    /// No language server reports on the project.
     NoLanguageServer,
     EmptyFile(String),
     /// The file ends before the line the call asked for.
@@ -154,7 +149,6 @@ pub struct Problem {
 }
 
 impl ToolNote {
-    /// What the model reads.
     pub(crate) fn for_model(&self) -> String {
         match self {
             ToolNote::Cancelled => "The user cancelled before this call ran.".into(),

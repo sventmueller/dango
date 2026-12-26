@@ -28,7 +28,7 @@ pub(crate) fn slot_at(
     workspace: &Rc<Workspace>,
     language: &Language,
     root: PathBuf,
-    follower: Follower,
+    follower: &Follower,
 ) -> (Rc<Slot>, bool) {
     if let Some(found) = workspace
         .slots
@@ -51,22 +51,21 @@ pub(crate) fn slot_at(
         timer: Cell::new(false),
     });
     workspace.slots.borrow_mut().push(slot.clone());
-    find(&workspace.root, &slot, follower);
+    find(state, &workspace.root, &slot, follower);
     (slot, true)
 }
 
 /// Whether the server of `language` checks as the user chose: on a remote workspace's `copy` only the shell's, since the
-/// others have no checks there that the choice could name (E553).
+/// others have no checks there that the choice could name.
 pub(crate) fn follows_checker(copy: bool, language: &Language) -> bool {
     !copy || *language == Language::Shell
 }
 
 /// Looks for the slot's server off the main thread and starts it when found; in a remote workspace's copy only one of
-/// the app's tools folder, whose program alone the supervisor then lets through the copy's fence (E213, E215).
-pub(crate) fn find(folder: &Path, slot: &Slot, follower: Follower) {
-    let state = host::state();
+/// the app's tools folder, whose program alone the supervisor then lets through the copy's fence.
+pub(crate) fn find(state: &LspState, folder: &Path, slot: &Slot, follower: &Follower) {
     if let Language::Packaged(server) = &slot.language {
-        return packaged::find(&state, folder, slot, server, follower);
+        return packaged::find(state, folder, slot, server, follower);
     }
     let (folder, id, language, root) = (folder.to_path_buf(), slot.id, slot.language.clone(), slot.root.clone());
     let copy = host::copy_of(&folder);
@@ -80,6 +79,7 @@ pub(crate) fn find(folder: &Path, slot: &Slot, follower: Follower) {
     };
     let plugins = language == Language::TypeScript && state.packaged.extras.borrow().contains_key(&folder);
     let cancel = ide_lsp::Cancel::new();
+    let follower = follower.clone();
     *slot.state.borrow_mut() = State::Finding(cancel.clone());
     if let Err(why) = ide_ui_common::util::spawn("lsp-find", move || {
         let registry = registry();
@@ -139,7 +139,7 @@ pub(crate) fn found_server(
     folder: &Path,
     id: u64,
     found: Result<ServerConfig, Absent>,
-    follower: Follower,
+    follower: &Follower,
 ) -> bool {
     let Some(slot) = slot(lsp, folder, id) else {
         return false;
@@ -156,9 +156,9 @@ pub(crate) fn found_server(
             }
             config.client_watches_files = true;
             let label = config.label.clone();
-            let root = folder.to_path_buf();
+            let (root, follower) = (folder.to_path_buf(), follower.clone());
             let sink = move |event: Event| {
-                let root = root.clone();
+                let (root, follower) = (root.clone(), follower.clone());
                 main_soon(move || follower.reported(root, id, event));
             };
             match Server::start(Supervisor::global(), config, sink) {
@@ -207,20 +207,21 @@ pub(crate) fn end(state: &LspState, slot: &Slot) {
 }
 
 /// Looks, once the lease and the grace after the last editor run out, whether the slot should end.
-pub(crate) fn end_later(folder: &Path, slot: &Slot) {
+pub(crate) fn end_later(state: &LspState, folder: &Path, slot: &Slot) {
     if slot.timer.replace(true) {
         return;
     }
     let now = std::time::Instant::now();
     let wait = slot.hold.get().next_check(now).saturating_duration_since(now);
-    let (folder, id) = (folder.to_path_buf(), slot.id);
-    main_after(wait, move || end_if_unused(&folder, id));
+    let (way, folder, id) = (state.way(), folder.to_path_buf(), slot.id);
+    main_after(wait, move || {
+        way.with(|state| end_if_unused(state, &folder, id));
+    });
 }
 
 /// Ends slot `id` of the window of `folder` unless an editor or a lease holds it.
-pub(crate) fn end_if_unused(folder: &Path, id: u64) {
-    let state = host::state();
-    let (Some(workspace), Some(slot)) = (workspace(&state, folder), slot(&state, folder, id)) else {
+pub(crate) fn end_if_unused(state: &LspState, folder: &Path, id: u64) {
+    let (Some(workspace), Some(slot)) = (workspace(state, folder), slot(state, folder, id)) else {
         return;
     };
     slot.timer.set(false);
@@ -229,10 +230,10 @@ pub(crate) fn end_if_unused(folder: &Path, id: u64) {
         return;
     }
     if !slot.hold.get().due(std::time::Instant::now(), editors) {
-        end_later(folder, &slot);
+        end_later(state, folder, &slot);
         return;
     }
-    end(&state, &slot);
+    end(state, &slot);
     workspace.slots.borrow_mut().retain(|s| s.id != id);
 }
 
@@ -244,7 +245,7 @@ pub(crate) fn open_beside(
     workspace: &Rc<Workspace>,
     path: &Path,
     language: (&Language, &str),
-    follower: Follower,
+    follower: &Follower,
 ) {
     let (language, language_id) = language;
     let root = ide_lsp::root(language, path, &workspace.root);
@@ -266,7 +267,7 @@ pub(crate) fn taught(
     folder: &Path,
     server: &PackagedServer,
     extra: Option<Extra>,
-    follower: Follower,
+    follower: &Follower,
 ) -> Vec<u64> {
     let Some(workspace) = workspace(state, folder) else {
         return Vec::new();
@@ -298,20 +299,20 @@ pub(crate) fn taught(
 }
 
 /// The TypeScript servers of `workspace` start anew, with what packages want them to be told now; their slots.
-pub(crate) fn renew_typescript(state: &LspState, workspace: &Workspace, follower: Follower) -> Vec<u64> {
+pub(crate) fn renew_typescript(state: &LspState, workspace: &Workspace, follower: &Follower) -> Vec<u64> {
     let slots: Vec<Rc<Slot>> = workspace.slots.borrow().clone();
     let typescript = slots.iter().filter(|slot| slot.language == Language::TypeScript);
     typescript
         .map(|slot| {
             end(state, slot);
-            find(&workspace.root, slot, follower);
+            find(state, &workspace.root, slot, follower);
             slot.id
         })
         .collect()
 }
 
 /// Opens `view` on TypeScript's server if a package taught it the language there and it is not open on it.
-fn open_taught(state: &LspState, view: &dyn Editor, workspace: &Rc<Workspace>, follower: Follower) {
+fn open_taught(state: &LspState, view: &dyn Editor, workspace: &Rc<Workspace>, follower: &Follower) {
     let Some((Language::Packaged(_), language_id)) = language_in(state, view) else {
         return;
     };

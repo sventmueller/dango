@@ -15,8 +15,8 @@ use super::reads::{Found, Reads};
 use super::rejoins::{Follows, Rejoins};
 
 /// One tab's feed of the session: its subscriber as the tab knows it, the one in the server now, which a new
-/// connection changes (E426), the key it opens under, so asking again adds no second subscriber (E428), the
-/// copy of the thread the server's batches lay onto, and what waits for the tab.
+/// connection changes, the key it opens under, so asking again adds no second subscriber, the copy of the thread the
+/// server's batches lay onto, and what waits for the tab.
 struct Feed {
     tab: SubscriberId,
     there: SubscriberId,
@@ -26,7 +26,7 @@ struct Feed {
 }
 
 impl Feed {
-    /// The generation the number in the server comes from (E473), which the first batch told.
+    /// The generation the number in the server comes from, which the first batch told.
     fn generation(&self) -> u64 {
         self.copy.at().map_or(0, |(generation, _)| generation)
     }
@@ -40,33 +40,29 @@ pub(super) struct Mirror {
     pub(super) settings: Option<Capabilities>,
     pub(super) thread: Option<Arc<Thread>>,
     pub(super) link: Link,
-    /// When the session is joined again (E456).
+    /// When the session is joined again.
     pub(super) rejoins: Rejoins,
     /// Whether a tab on the session is on screen, which decides whose whole thread comes first.
     pub(super) front: ide_server_client::Front,
     /// What the session's handle read last (`handle`).
     pub(super) kept: Arc<std::sync::Mutex<Kept>>,
-    /// The own agent's policy as the session's last reply to a command for it said (E430).
+    /// The own agent's policy as the session's last reply to a command for it said.
     pub(super) policy: Option<ide_session::Reply>,
-    /// Whether the policy is being asked for.
     pub(super) policy_asking: bool,
     /// A subscription made with the start, which the tab that started the session claims.
     prepared: Option<(SubscriberId, ide_session::PathKind)>,
     feeds: Vec<Feed>,
-    /// When the feeds are read (E471).
     reads: Reads,
 }
 
-/// A feed as a read asks for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Asked {
-    /// The subscriber as the tab knows it.
     pub(super) tab: SubscriberId,
     /// The one in the server now.
     pub(super) there: SubscriberId,
-    /// The generation the number there comes from (E473).
+    /// The generation the number there comes from.
     pub(super) generation: u64,
-    /// Whether it takes the whole thread, as it missed a batch (E427).
+    /// Whether it takes the whole thread, as it missed a batch.
     pub(super) whole: bool,
 }
 
@@ -75,19 +71,18 @@ pub(super) struct Asked {
 pub(super) struct Read {
     /// Each feed's news by the tab's subscriber; `None` for a subscriber the server no longer knows.
     pub(super) feeds: Vec<(SubscriberId, Option<Box<Marked>>)>,
-    /// The feeds whose take got no answer, which may have drained the feed there (F19).
+    /// The feeds whose take got no answer, which may have drained the feed there.
     pub(super) failed: Vec<SubscriberId>,
     pub(super) state: Option<SessionState>,
     /// The offer and settings, read again when the agent said they changed.
     pub(super) learned: Option<(Option<Offer>, Option<Capabilities>)>,
 }
 
-/// What a read's end asks for next.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Next {
     /// A feed the server no longer knows, so the session is to be joined again in place of what follows.
     pub(super) unknown: bool,
-    /// A feed dropped signals, so what they said, such as that a prompt went out, is asked for (C23).
+    /// A feed dropped signals, so what they said, such as that a prompt went out, is asked for.
     pub(super) lost: bool,
     /// The read after this one.
     pub(super) follows: Follows,
@@ -115,7 +110,7 @@ pub(super) struct Before {
     pub(super) front: ide_server_client::Front,
 }
 
-/// The session found again after the connection was new, with a whole snapshot for each feed (E425, E426).
+/// The session found again after the connection was new, with a whole snapshot for each feed.
 pub(super) struct Rejoined {
     pub(super) feeds: Vec<(SubscriberId, Opened)>,
     pub(super) state: SessionState,
@@ -232,7 +227,7 @@ impl Mirror {
     }
 
     /// Starts joining the session again, which its tabs show: what is known of it; `None` where a rejoin runs, after
-    /// which another follows (E456).
+    /// which another follows.
     pub(super) fn begin_rejoin(&mut self) -> Option<Before> {
         if !self.rejoins.begin() {
             return None;
@@ -246,7 +241,7 @@ impl Mirror {
     }
 
     /// The rejoin under way failed for `why` while its connection holds or not: the session shows as missing where the
-    /// server runs it no more, else as out of reach (E425, E426); what follows.
+    /// server runs it no more, else as out of reach; what follows.
     pub(super) fn not_rejoined(&mut self, why: Unreached, connected: bool) -> Follows {
         use super::rejoins::Went;
         match why {
@@ -266,7 +261,7 @@ impl Mirror {
         self.link == Link::Lost && self.rejoins.is_due(round)
     }
 
-    /// Whether a change the session's handle made is still to be asked after there (E424).
+    /// Whether a change the session's handle made is still to be asked after there.
     pub(super) fn holds_unclear(&self) -> bool {
         Kept::holds_unclear(&self.kept)
     }
@@ -374,7 +369,7 @@ impl Mirror {
     }
 
     /// Takes in the session found again on a new connection: each feed's subscriber there and a whole snapshot in
-    /// place of what waited (E426).
+    /// place of what waited.
     pub(super) fn rejoined(&mut self, rejoined: Rejoined) {
         self.state = Some(rejoined.state);
         if let Some((offer, settings)) = rejoined.offered {

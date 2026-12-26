@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "Claude Code nu a fost găsit";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "Claude Code trimite la Anthropic: descrierea dvs., întreaga discuție a acestei sesiuni cu căile din ea și jurnalul său de erori curățat. Fără cont Anthropic, salvează în schimb raportul ca ZIP pe acest Mac.";
 "Codex hat keine Ausgabestile mehr." = "Codex nu mai are stiluri de ieșire.";
-"Codex hat keine Verbindung zu OpenAI" = "Codex nu are conexiune la OpenAI";
 "Codex installiert Plugins nur für alle deine Projekte." = "Codex instalează pluginuri doar pentru toate proiectele dvs.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "Codex folosește profiluri de permisiuni în loc de reguli individuale; profilul se află sub /config.";
 "Codex kennt das Plugin „{}“ nicht." = "Codex nu cunoaște pluginul „{}”.";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "Raportul se află pe acest Mac la {}; nu s-a trimis nimic.";
 "Der Bericht ließ sich nicht senden." = "Raportul nu a putut fi trimis.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "Aplicația este ocupată acum. Încercați din nou imediat.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "aplicația ChatGPT sau alt client Codex folosește deja Remote Control pe acest Mac";
 "Die Frage wurde abgebrochen." = "Întrebarea a fost anulată.";
 "Die Sitzung läuft nicht." = "Sesiunea nu rulează.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "Acest răspuns a venit de la Claude Code, nu de la model.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "Neraportat de agent";
 "{},{} Mio." = "{},{} mil.";
 "{},{} Mrd." = "{},{} mld.";
+"„{}“ ließ sich nicht lesen: {}" = "„{}” nu a putut fi citit: {}";

@@ -30,7 +30,6 @@ pub enum Origin {
 pub struct Launch {
     /// The register's id, which threads name as their agent.
     pub agent: String,
-    /// The name shown.
     pub name: String,
     pub program: PathBuf,
     pub args: Vec<String>,
@@ -47,7 +46,7 @@ pub struct Launch {
     pub origin: Origin,
     /// The MCP servers handed over when the session opens, only in a trusted workspace.
     pub mcp_servers: Vec<crate::mcp::McpServerSpec>,
-    /// Whether the workspace is trusted; until it is, nothing the project configures runs (E22).
+    /// Whether the workspace is trusted; until it is, nothing the project configures runs.
     pub trusted: bool,
     /// How the agent starts when the workspace is not trusted.
     pub untrusted: Untrusted,
@@ -81,7 +80,7 @@ impl Launch {
     }
 
     /// How `preset` starts in the workspace `cwd`: its own command on the login shell's PATH, else the version the
-    /// app installed, never a program inside `cwd` (E22); nothing when it is neither.
+    /// app installed, never a program inside `cwd`; nothing when it is neither.
     pub fn of_preset(
         preset: &Preset,
         installs: &Installs,
@@ -165,7 +164,6 @@ impl Launch {
         env
     }
 
-    /// The same launch with `sandbox` switched on.
     pub fn sandboxed(mut self, sandbox: &Sandbox) -> Launch {
         self.args.extend(sandbox.args());
         for (key, value) in sandbox.env() {

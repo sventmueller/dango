@@ -12,7 +12,7 @@ use objc2_app_kit::{NSButton, NSScrollView, NSView};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-use super::helpers::{self, alert_texts, wait_within};
+use super::helpers::{self, alert_texts, servers, wait_within};
 use super::{check, finish, snapshot};
 use crate::window;
 
@@ -22,7 +22,6 @@ const PROJECT: &str = "extension-languages-project";
 struct Case {
     id: &'static str,
     version: &'static str,
-    /// The package's name.
     name: &'static str,
     language: &'static str,
     file: &'static str,
@@ -222,7 +221,7 @@ fn pictured(case: &'static Case, rest: &'static [Case]) {
 }
 
 fn standing(case: &Case) -> Option<PackagedStanding> {
-    let languages = ide_ui_lsp::packaged_languages();
+    let languages = ide_ui_lsp::packaged_languages(&servers());
     let language = languages.into_iter().find(|language| language.name == case.language)?;
     Some(language.standing)
 }

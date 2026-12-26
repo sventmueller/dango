@@ -1,7 +1,7 @@
 //! Changes on disk below a project folder, from one FSEvents stream for the whole tree, gathered for about 50 ms and
 //! reported per folder.
 
-use std::io;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -232,6 +232,11 @@ impl Batch {
                     if *change == FileChange::Deleted {
                         *change = FileChange::Changed;
                     }
+                    true
+                }
+                // A file whose folder cannot be read may still be there, so it only counts as changed.
+                Err(error) if !matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+                    *change = FileChange::Changed;
                     true
                 }
                 Err(_) => {

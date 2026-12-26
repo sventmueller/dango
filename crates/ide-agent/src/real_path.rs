@@ -38,7 +38,8 @@ pub(crate) fn real(path: &Path) -> PathBuf {
     PathBuf::new()
 }
 
-/// Where the link at `link`, which does not resolve, points: its target against the real folder it lies in.
+/// Where the link at `link`, which does not resolve, points: its target against the real folder it lies in; `None`
+/// where it is no link.
 fn dangling_target(link: &Path) -> Option<PathBuf> {
     let target = std::fs::read_link(link).ok()?;
     let folder = link.parent()?.canonicalize().ok()?;

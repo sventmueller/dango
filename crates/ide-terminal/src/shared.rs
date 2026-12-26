@@ -84,7 +84,9 @@ impl Shared {
             .set_cell_pixels(u32::from(size.cell_width), u32::from(size.cell_height));
         *self.size.lock_ignoring_poison() = size;
         drop(own);
-        let _ = sys::set_window_size(master, &size.winsize());
+        if let Err(error) = sys::set_window_size(master, &size.winsize()) {
+            ide_core::diag::report("telling a terminal's program its size", error);
+        }
     }
 
     /// Makes the input modes of `own`, the locked screen, those keys and the mouse read.

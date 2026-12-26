@@ -1,11 +1,12 @@
 use objc2::{DefinedClass, MainThreadOnly};
 
-use crate::editor::Editor;
+use crate::LspState;
+use crate::editor::{Editor, state_of};
 use crate::held::completion::{Answer, Origin};
 
 /// The labels the list shows for `view`, best first; empty when it is closed.
 pub fn shown(view: &dyn Editor) -> Vec<String> {
-    let Some(list) = crate::complete::open_for(&crate::host::state().completion, view) else {
+    let Some(list) = crate::complete::open_for(&state_of(view).completion, view) else {
         return vec![];
     };
     let items = list.ivars().items.borrow();
@@ -19,7 +20,7 @@ pub fn shown(view: &dyn Editor) -> Vec<String> {
 
 /// Selects the first item whose label starts with `label` and accepts it as Return does.
 pub fn accept(view: &dyn Editor, label: &str) -> bool {
-    let state = crate::host::state();
+    let state = state_of(view);
     let Some(list) = crate::complete::open_for(&state.completion, view) else {
         return false;
     };
@@ -54,7 +55,7 @@ fn completions(labels: &[&str]) -> ide_lsp::Completions {
 
 /// Opens the list for `view` with items of `labels`, as an answer of its server would.
 pub fn show(view: &dyn Editor, labels: &[&str]) {
-    crate::complete::list(&crate::host::state().completion, view.mtm()).show(
+    crate::complete::list(&state_of(view).completion, view.mtm()).show(
         view,
         Answer::of_server(
             &Origin::Server(crate::selftest_probe::main_slot(view)),
@@ -65,7 +66,7 @@ pub fn show(view: &dyn Editor, labels: &[&str]) {
 
 /// Opens the list for `view` as the servers of a file answer one request, each with its labels in `answers`.
 pub fn answers(view: &dyn Editor, answers: &[&[&str]]) {
-    let list = crate::complete::list(&crate::host::state().completion, view.mtm());
+    let list = crate::complete::list(&state_of(view).completion, view.mtm());
     let asked = list.ivars().asked.get() + 1;
     list.ivars().asked.set(asked);
     for (origin, labels) in (1..).zip(answers) {
@@ -79,7 +80,7 @@ pub fn answers(view: &dyn Editor, answers: &[&[&str]]) {
 
 /// Adds items of `labels` to the list of `view`, as a server that answers after the snippets does.
 pub fn join(view: &dyn Editor, labels: &[&str]) {
-    let list = crate::complete::list(&crate::host::state().completion, view.mtm());
+    let list = crate::complete::list(&state_of(view).completion, view.mtm());
     let answer = Answer::of_server(&Origin::Server(1), completions(labels));
     list.show_from(view, list.ivars().asked.get(), answer);
 }
@@ -92,8 +93,8 @@ pub fn snippet(view: &dyn Editor, stops: Vec<std::ops::Range<usize>>) {
 }
 
 /// The completion panel, for a picture.
-pub fn panel() -> Option<objc2::rc::Retained<objc2_app_kit::NSPanel>> {
-    crate::host::state()
+pub fn panel(state: &LspState) -> Option<objc2::rc::Retained<objc2_app_kit::NSPanel>> {
+    state
         .completion
         .list
         .borrow()

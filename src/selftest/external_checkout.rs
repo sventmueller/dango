@@ -14,10 +14,10 @@ use objc2::rc::Retained;
 use objc2_foundation::NSRange;
 use splat_i18n::tf;
 
-use super::helpers::{self, text_of, type_at, wait_within, window_of};
+use super::helpers::{self, editor_in, text_of, type_at, wait_within, window_of};
 use super::snappy::{measure, measured_within};
 use super::{check, finish, give_up, give_up_saying, snapshot};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
 
 const SCENARIO: &str = "external-checkout";
 const PROJECT: &str = "external-checkout-project";
@@ -88,7 +88,7 @@ fn path(n: usize) -> PathBuf {
 }
 
 fn open(n: usize) -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*window_of(&root())?, &path(n))
+    editor_in(&*window_of(&root())?, &path(n))
 }
 
 pub(crate) fn run() {

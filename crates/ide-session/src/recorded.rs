@@ -31,29 +31,35 @@ pub(crate) fn transcript_in(config: &Path, cwd: &Path, session: &str) -> Option<
     path.is_file().then_some(path)
 }
 
+/// Whether a transcript of the folder names the message `id`; `None` when nothing proves either, also because one could
+/// not be read, which is reported.
 pub(crate) fn find(config: &Path, cwd: &Path, session: &str, id: &str, since: SystemTime) -> Option<bool> {
+    let folder = config.join("projects").join(ide_claude::history::project_folder(cwd));
     let saved = transcript_in(config, cwd, session);
-    let mut sure = match &saved {
-        Some(saved) => match told(saved, id).ok()? {
-            Told::Named => return Some(true),
+    let found = search(&folder, saved.as_deref(), id, since);
+    ide_core::diag::unless_missing("looking for a prompt in Claude Code's transcripts", &folder, found).flatten()
+}
+
+fn search(folder: &Path, saved: Option<&Path>, id: &str, since: SystemTime) -> std::io::Result<Option<bool>> {
+    let mut sure = match saved {
+        Some(saved) => match told(saved, id)? {
+            Told::Named => return Ok(Some(true)),
             told => told == Told::Absent,
         },
         None => false,
     };
-    let folder = config.join("projects").join(ide_claude::history::project_folder(cwd));
-    for entry in std::fs::read_dir(folder).ok()? {
-        let path = entry.ok()?.path();
-        let branch = path.extension().is_some_and(|kind| kind == "jsonl") && Some(&path) != saved.as_ref();
-        let changed = || path.metadata().and_then(|meta| meta.modified());
-        if branch && changed().ok()? + CLOCKS >= since {
-            match told(&path, id).ok()? {
-                Told::Named => return Some(true),
+    for entry in std::fs::read_dir(folder)? {
+        let path = entry?.path();
+        let branch = path.extension().is_some_and(|kind| kind == "jsonl") && Some(&*path) != saved;
+        if branch && path.metadata()?.modified()? + CLOCKS >= since {
+            match told(&path, id)? {
+                Told::Named => return Ok(Some(true)),
                 Told::Absent => {}
                 Told::Unsure => sure = false,
             }
         }
     }
-    sure.then_some(false)
+    Ok(sure.then_some(false))
 }
 
 /// What the transcript at `path` tells of the message `id`, read line by line as it may be large.

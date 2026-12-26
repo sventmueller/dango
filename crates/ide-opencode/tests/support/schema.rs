@@ -152,7 +152,6 @@ impl Spec {
         self.check(self.event_schema(kind), event, kind)
     }
 
-    /// The operation for `method` on `path`.
     pub(crate) fn operation(&self, method: &str, path: &str) -> Option<Operation<'_>> {
         let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
         let paths = self.root["paths"].as_object()?;

@@ -92,11 +92,11 @@ impl Views {
         let Outside { target, root, dictated } = outside;
         let cwd = identity.cwd().to_path_buf();
         let abilities = Abilities::of(identity.agent(), follows);
-        let figures = agents.kit.figures();
-        let timeline = Timeline::new(mtm, &target, thread, cwd.clone(), abilities, figures);
+        let timeline = Timeline::new(mtm, &target, thread, cwd.clone(), abilities, agents.kit());
         let field = ComposeField::build(
             mtm,
             ComposerSetup {
+                kit: agents.kit(),
                 cwd,
                 workspace: Some(workspace.id()),
                 return_sends: true,
@@ -173,7 +173,6 @@ impl Views {
         self.root.window()
     }
 
-    /// Whether the tab is the one showing in its window.
     pub(crate) fn is_shown(&self) -> bool {
         self.root.window().is_some_and(|w| crate::in_view::in_front(&w)) && !self.root.isHiddenOrHasHiddenAncestor()
     }

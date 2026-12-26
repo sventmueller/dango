@@ -93,7 +93,7 @@ fn show(tab: &AgentTab, open: &Open, servers: &[McpServer], caps: &McpCaps) {
     rows::block(&add, caps.add);
     let restart = rows::button(mtm, open, t("Sitzung neu starten"), |tab| tab.restart_session());
     rows::block(&restart, caps.restart);
-    open.frame.set_buttons(&[ui::view(&restart), ui::view(&add)]);
+    open.frame.set_buttons(&[&restart, &add]);
 }
 
 fn server_row(tab: &AgentTab, open: &Open, server: &McpServer, caps: &McpCaps) -> Retained<NSView> {
@@ -129,7 +129,7 @@ fn server_row(tab: &AgentTab, open: &Open, server: &McpServer, caps: &McpCaps) -
         super::change(tab, |backend, done| backend.mcp_reconnect(&named, done));
     });
     rows::block(&reconnect, caps.reconnect);
-    let mut controls: Vec<Retained<NSView>> = vec![ui::view(&reconnect)];
+    let mut controls: Vec<Retained<NSView>> = vec![reconnect.into_super().into_super()];
     if let Some(page) = server.connected_on() {
         controls.extend((server.state != McpState::Connected).then(|| connect_button(tab, open, page)));
     } else if server.remote {
@@ -145,13 +145,13 @@ fn server_row(tab: &AgentTab, open: &Open, server: &McpServer, caps: &McpCaps) -
         });
         let foreign = (!caps.scopes.contains(&scope)).then(|| t("Dieser Agent kann das hier nicht."));
         rows::block(&remove, caps.remove.or(foreign));
-        controls.push(ui::view(&remove));
+        controls.push(remove.into_super().into_super());
     }
     let buttons: Vec<&NSView> = controls.iter().map(|c| &**c).collect();
     let actions = ui::row(mtm, 6.0, &buttons);
     let column = ui::column(mtm, 4.0, &[&head, &detail, &actions]);
     column.setEdgeInsets(ui::chat_insets(ui::insets(4.0, 0.0, 6.0, 0.0)));
-    ui::view(&column)
+    column.into_super()
 }
 
 /// Opens `page`, where the user connects a server of their claude.ai account; the session takes it with "Neu verbinden".
@@ -166,7 +166,7 @@ fn connect_button(tab: &AgentTab, open: &Open, page: &'static str) -> Retained<N
             )));
         }
     });
-    ui::view(&button)
+    button.into_super().into_super()
 }
 
 /// "Anmelden" for a server that waits for it, else "Abmelden".
@@ -180,7 +180,7 @@ fn sign_button(tab: &AgentTab, open: &Open, server: &McpServer, caps: &McpCaps) 
         })
     };
     rows::block(&button, caps.sign_in);
-    ui::view(&button)
+    button.into_super().into_super()
 }
 
 /// Starts the sign-in to the server `name`: the browser opens at the agent's address, and a field takes the address
@@ -223,7 +223,7 @@ fn show_callback(tab: &AgentTab, open: &Open, name: &str) {
         super::change(tab, move |backend, done| backend.mcp_sign_in_answer(&named, &url, done));
     });
     let done = rows::button(mtm, open, t("Fertig"), |tab| tab.overlays.refill(tab));
-    open.frame.set_buttons(&[ui::view(&done), ui::view(&take)]);
+    open.frame.set_buttons(&[&done, &take]);
 }
 
 fn show_form(tab: &AgentTab, open: &Open, caps: &McpCaps) {
@@ -284,7 +284,7 @@ fn show_form(tab: &AgentTab, open: &Open, caps: &McpCaps) {
         }
     });
     rows::confirms(&add);
-    open.frame.set_buttons(&[ui::view(&cancel), ui::view(&add)]);
+    open.frame.set_buttons(&[&cancel, &add]);
 }
 
 fn transport_name(transport: Transport) -> &'static str {

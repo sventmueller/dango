@@ -48,7 +48,7 @@ pub(super) fn run<R: Send + 'static>(
     run_job(cx, session, job, then);
 }
 
-/// As [`run`] for `open`, which opens a feed and goes again while the server has no room for the thread now (E473).
+/// As [`run`] for `open`, which opens a feed and goes again while the server has no room for the thread now.
 pub(super) fn run_opening<R: Send + 'static>(
     cx: &dyn Host,
     session: SessionId,
@@ -69,7 +69,7 @@ pub(super) fn run_opening<R: Send + 'static>(
 }
 
 /// As [`run`] for `ask`, which is asked again a pause apart while it does not settle, at most [`calls::ASKS`] times,
-/// the calls after it waiting (E424).
+/// the calls after it waiting.
 pub(super) fn run_asking<R: Send + 'static>(
     cx: &dyn Host,
     session: SessionId,
@@ -117,7 +117,7 @@ fn run_job<R: Send + 'static>(
     }
 }
 
-/// The server could not read the app's message about `session`, or the app the server's: the tabs show it (E434).
+/// The server could not read the app's message about `session`, or the app the server's: the tabs show it.
 fn misunderstood(cx: &dyn Host, session: SessionId) {
     let why = ide_agent_host::reach::mismatch();
     let changed = (cx.server_agents().mirrors)

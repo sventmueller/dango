@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 
 use splat_editor_state::links::{LinkTarget, classify};
 
-/// What a click on a link does.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Click {
     /// Left to AppKit, which opens web addresses and those of other apps.

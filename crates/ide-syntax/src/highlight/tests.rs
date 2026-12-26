@@ -6,7 +6,6 @@ use ide_theme::Code;
 use super::{LONGEST_LINE, queries};
 use crate::{Grammar, Span, Syntax};
 
-/// `text` in `grammar` with the colours of all its lines.
 fn coloured(grammar: Grammar, text: &str) -> (Document, Syntax) {
     showing(grammar, text, 0..200)
 }
@@ -74,7 +73,6 @@ fn check_spans(text: &str, syntax: &Syntax) {
     }
 }
 
-/// A word on a line and what it is.
 type Word = (usize, &'static str, Code);
 
 /// A small text in each language and what some of its words are.

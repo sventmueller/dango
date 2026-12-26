@@ -19,7 +19,6 @@ const STAGING: &str = ".staging-";
 /// How old a folder of an installation is that nothing works in any more.
 const ABANDONED: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// An installation of a tool.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Installed {
     /// `None` for one from before tools were pinned.
@@ -49,7 +48,7 @@ pub(crate) fn program_in(folder: &Path, tool: Tool, name: Option<&str>) -> Optio
         return ready(tool, &program).then_some(program);
     }
     // The launcher's file name carries a version of its own.
-    known(fs::read_dir(program.parent()?))?.flatten().find_map(|entry| {
+    entries(program.parent()?).into_iter().find_map(|entry| {
         let name = entry.file_name();
         let name = name.to_str()?;
         (name.starts_with("org.eclipse.equinox.launcher_") && name.ends_with(".jar")).then(|| entry.path())
@@ -96,10 +95,8 @@ pub fn installed_program(tools: &Path, tool: Tool) -> Option<PathBuf> {
 
 /// The installations of `tool`: version, toolchain and folder.
 fn versions(tools: &Path, tool: Tool) -> Vec<(String, Option<String>, PathBuf)> {
-    fs::read_dir(tools.join(tool.pin().id))
+    entries(&tools.join(tool.pin().id))
         .into_iter()
-        .flatten()
-        .flatten()
         .filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;
             let (version, variant) = match name.split_once('@') {
@@ -201,12 +198,7 @@ fn walk(path: &Path) -> u64 {
     if !meta.is_dir() {
         return meta.len();
     }
-    fs::read_dir(path)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| walk(&entry.path()))
-        .sum()
+    entries(path).iter().map(|entry| walk(&entry.path())).sum()
 }
 
 /// Removes every installation of `tool`, and of the tool only it needs; one from before tools were pinned only when it
@@ -264,13 +256,22 @@ pub fn sweep(tools: &Path) {
             report(gone(&tools.join(shared)));
         }
     }
-    for entry in fs::read_dir(tools).into_iter().flatten().flatten() {
+    for entry in entries(tools) {
         let old = known(entry.metadata().and_then(|meta| meta.modified()))
             .is_some_and(|at| at.elapsed().is_ok_and(|age| age > ABANDONED));
         if old && entry.file_name().to_string_lossy().starts_with(STAGING) {
             report(gone(&entry.path()));
         }
     }
+}
+
+/// What is in `folder`, as far as the disk tells.
+fn entries(folder: &Path) -> Vec<fs::DirEntry> {
+    known(fs::read_dir(folder))
+        .into_iter()
+        .flatten()
+        .filter_map(known)
+        .collect()
 }
 
 /// What the disk said about a file or folder; `None` where there is none, and for a failure, which is reported.

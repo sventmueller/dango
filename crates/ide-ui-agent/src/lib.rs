@@ -164,7 +164,6 @@ pub use installing::install;
 pub use key::{AgentKey, KeptSession};
 pub use look::AgentLook;
 pub use model::outbox::ASK_WITHIN;
-pub(crate) use opening::open_agent_with;
 #[cfg(feature = "own-agent")]
 pub use opening::open_own;
 pub use opening::{open_agent, open_agent_in, open_preset, open_tab, restore_agent};
@@ -187,7 +186,7 @@ pub use tabs::{all, holds_prompts, of_workspace, running, running_in, working_in
 pub use text_size::{CHAT_FONT_MAX, CHAT_FONT_MIN, CHAT_FONT_SIZE, current as text_size, set_text_size};
 pub use ui::{framed, icon, insets, separator};
 pub use usage::Window as UsageWindowShare;
-pub use usage_asking::{account_usage, ask_usage, learn_usage, learn_usage_soon};
+pub use usage_asking::{account_usage, ask_usage, learn_usage};
 pub use workspace::{came_to_front, can_show_work, resume_in, show_pending, show_work, toggle_focus, trust_changed};
 
 #[cfg(feature = "selftest")]

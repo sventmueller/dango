@@ -7,7 +7,6 @@ use objc2::MainThreadMarker;
 
 use crate::appearance::guarded;
 
-/// Runs `f` on the main thread after `delay`.
 pub(crate) fn after(mtm: MainThreadMarker, delay: Duration, f: impl FnOnce(MainThreadMarker) + 'static) {
     let f = MainThreadBound::new(f, mtm);
     let when = DispatchTime::try_from(delay).unwrap_or(DispatchTime::NOW);

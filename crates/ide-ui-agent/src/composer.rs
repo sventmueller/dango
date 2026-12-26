@@ -16,6 +16,7 @@ use splat_i18n::{t, tf};
 use super::field::{ComposeField, Shape};
 use super::style;
 use super::ui;
+use ide_ui_common::build;
 use ide_ui_common::constant;
 use ide_ui_common::paint;
 use ide_ui_common::util::{ns, symbol};
@@ -85,9 +86,7 @@ fn card(mtm: MainThreadMarker, column: &NSView) -> Retained<NSBox> {
 
 /// A borderless button with a title and a chevron, as the pills of the composer read.
 fn pill(mtm: MainThreadMarker, target: &AnyObject, action: objc2::runtime::Sel, label: &str) -> Retained<NSButton> {
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(""), None, None, mtm) };
-    ide_ui_common::util::set_action(&button, target, action);
+    let button = build::button(mtm, "", target, action);
     button.setBordered(false);
     button.setFont(Some(&style::chat_small()));
     button.setContentTintColor(Some(&paint::text_muted()));
@@ -145,7 +144,6 @@ impl Composer {
         &self.card
     }
 
-    /// Whether `event` happened on the card.
     pub(crate) fn is_hit(&self, event: &NSEvent) -> bool {
         let inside = self.card.convertPoint_fromView(event.locationInWindow(), None);
         objc2_foundation::NSPointInRect(inside, self.card.bounds())
@@ -247,7 +245,6 @@ impl Composer {
     }
 }
 
-/// The controls of the composer's footer.
 struct Footer {
     attach: Retained<NSButton>,
     slash: Retained<NSButton>,

@@ -11,7 +11,6 @@ use super::{Answer, ControlError};
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum DialogRequest {
-    /// The MCP servers and their state.
     McpStatus,
     /// Turns the MCP server on or off for the session.
     McpToggle {
@@ -178,7 +177,6 @@ pub struct McpSignIn {
     pub error: Option<String>,
 }
 
-/// One settings file's own settings.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct SettingsSource {
@@ -191,7 +189,6 @@ pub struct SettingsSource {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct SettingsReport {
-    /// The settings as they apply.
     pub effective: Map<String, Value>,
     /// Each file's own, lowest priority first.
     pub sources: Vec<SettingsSource>,
@@ -207,7 +204,6 @@ pub struct RuleWording {
     pub emphasis: String,
 }
 
-/// A permission rule in effect.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct PermissionRuleRow {
@@ -217,7 +213,6 @@ pub struct PermissionRuleRow {
     pub source: String,
     /// The rule, such as `Bash(git push *)`.
     pub rule: String,
-    /// The CLI's wording of it.
     pub description: Option<RuleWording>,
     /// `persistent` for a rule in a file the user may change; anything else is read only.
     pub editability: String,
@@ -249,7 +244,6 @@ pub struct PermissionRules {
     pub state: PermissionState,
 }
 
-/// A hook event the CLI knows.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct HookEvent {
@@ -282,7 +276,6 @@ pub struct HookRow {
     /// `command`, `prompt`, `agent`, `http`, `mcp_tool`, …
     #[serde(rename = "type")]
     pub kind: String,
-    /// What the list row shows.
     pub display_text: String,
     /// What runs.
     pub command_text: String,
@@ -348,7 +341,6 @@ pub struct MemoryDialog {
 pub struct SkillRow {
     /// Its name, the key of its setting.
     pub name: String,
-    /// The name shown.
     pub display_name: String,
     pub description: String,
     /// `user`, `project`, `plugin`, `built-in`, …
@@ -374,7 +366,6 @@ pub struct SkillsDialog {
 pub struct StatusRow {
     /// Its name; none for a row that is a sentence on its own.
     pub label: Option<String>,
-    /// Its value as text.
     pub value: String,
 }
 
@@ -407,9 +398,7 @@ pub struct ExportedConversation {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct RefusalFallback {
-    /// The model that refused.
     pub original_model: String,
-    /// The model that answered.
     pub fallback_model: String,
     /// The notice to show with the answer.
     pub content: String,

@@ -1,5 +1,5 @@
 //! Differential fuzzing against libghostty-vt (E11.3): generated output must leave the same text, cursor and core
-//! attributes on the screen of `ide-vt` as on Ghostty's; skipped where the library is not built.
+//! attributes on the screen of `ide-vt` as on Ghostty's; ignored where the library is not built.
 
 use ide_terminal_fuzz::ghostty::{self, Cell, Screen};
 use ide_terminal_fuzz::{config, ghostty_output};
@@ -139,11 +139,8 @@ fn visible(mut screen: Screen) -> Screen {
 }
 
 #[test]
-fn ghostty_is_linked_or_says_why_not() {
-    if !ghostty::AVAILABLE {
-        eprintln!("libghostty-vt is not built; `make ghostty-vt` builds it. The comparison with Ghostty is skipped.");
-        return;
-    }
+#[cfg_attr(not(ghostty), ignore = "libghostty-vt is not built; `make ghostty-vt` builds it")]
+fn ghostty_draws_what_the_own_core_draws() {
     let screen = ghostty::screen(b"\x1b[1mab\x1b[0m\r\n\xe6\xbc\xa2", 6, 2).expect("Ghostty makes a terminal");
     assert_eq!(screen.render(), own(b"\x1b[1mab\x1b[0m\r\n\xe6\xbc\xa2", 6, 2).render());
 }
@@ -161,13 +158,13 @@ proptest! {
     #![proptest_config(settings())]
 
     #[test]
+    #[cfg_attr(not(ghostty), ignore = "libghostty-vt is not built; `make ghostty-vt` builds it")]
     fn ghostty_and_the_own_core_leave_the_same_screen(output in ghostty_output(), columns in 4u16..20, lines in 2u16..8) {
         prop_assume!(known_difference(&output).is_none());
-        if let Some(ghostty) = ghostty::screen(&output, columns, lines) {
-            let (own, ghostty) = (visible(own(&output, columns, lines)).render(), visible(ghostty).render());
-            let first = own.lines().zip(ghostty.lines()).find(|(a, b)| a != b);
-            prop_assert!(own == ghostty, "own {:?} where Ghostty has {:?} after {:?}", first.map(|f| f.0), first.map(|f| f.1), String::from_utf8_lossy(&output));
-        }
+        let ghostty = ghostty::screen(&output, columns, lines).expect("Ghostty makes a terminal");
+        let (own, ghostty) = (visible(own(&output, columns, lines)).render(), visible(ghostty).render());
+        let first = own.lines().zip(ghostty.lines()).find(|(a, b)| a != b);
+        prop_assert!(own == ghostty, "own {:?} where Ghostty has {:?} after {:?}", first.map(|f| f.0), first.map(|f| f.1), String::from_utf8_lossy(&output));
     }
 }
 

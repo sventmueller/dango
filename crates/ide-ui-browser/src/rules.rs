@@ -23,12 +23,10 @@ impl Default for Keys {
     }
 }
 
-/// The files a file page may read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FilesRead {
     /// Those in the folder it sits in.
     OwnFolder,
-    /// Those of the whole workspace.
     Workspace,
 }
 

@@ -11,8 +11,8 @@ use ide_thread::Change;
 
 use crate::id::SessionId;
 
-/// The app's hop onto the main thread (E142): asked from any thread, it has `Registry::flush` run for `session`
-/// on the main thread soon after, and once is enough until that flush ran.
+/// The app's hop onto the main thread: asked from any thread, it has `Registry::flush` run for `session` on the main
+/// thread soon after, and once is enough until that flush ran.
 pub trait Wake: Send + Sync {
     /// Asks for a flush of `session` on the main thread.
     fn wake(&self, session: SessionId);
@@ -24,7 +24,7 @@ impl<F: Fn(SessionId) + Send + Sync> Wake for F {
     }
 }
 
-/// Above this many distinct invalidations a view redraws from the snapshot instead (C71).
+/// Above this many distinct invalidations a view redraws from the snapshot instead.
 pub(crate) const MAX_CHANGES: usize = 4096;
 
 /// Invalidations, each once; past `MAX_CHANGES` or after a `Cleared`, only `Cleared`.
@@ -109,18 +109,18 @@ pub(crate) enum Inbound {
     RuleAdded(ide_agent::Rule),
 }
 
-/// What a worker reports of a checkpoint.
 #[cfg(feature = "checkpoints")]
 #[derive(Debug)]
 pub(crate) enum Report {
     /// The checkpoint before the prompt of `turn` was taken, or not.
     Taken {
         turn: crate::id::TurnId,
-        /// The checkpoint, or why there is none.
         result: ide_git::Result<ide_git::Checkpoint>,
     },
-    /// Recording the end of `turn` in its checkpoint failed.
-    FinishFailed { turn: crate::id::TurnId, message: String },
+    FinishFailed {
+        turn: crate::id::TurnId,
+        message: String,
+    },
     /// The end of `turn` is recorded in its checkpoint.
     Finished {
         turn: crate::id::TurnId,

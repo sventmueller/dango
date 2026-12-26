@@ -10,6 +10,7 @@ use ide_companion::{
     relative_path,
 };
 use ide_core::explain::Explained;
+use ide_factory::ids::{ConfirmationHash, Fingerprint};
 use ide_factory::options::Flow;
 use ide_factory::panel::Row;
 use ide_factory::{Condition, Order, OrderId, RequestId, Station, WaitReason};
@@ -19,7 +20,7 @@ use ide_leitstand::model::words;
 use ide_leitstand::{Command, Host, Leitstand};
 use splat_i18n::t;
 
-/// The request id of the planner's questions, which one answer covers (E221).
+/// The request id of the planner's questions, which one answer covers.
 const QUESTIONS: &str = "questions";
 
 pub fn gone() -> String {
@@ -192,7 +193,6 @@ fn session(row: &Row, workspace: &str) -> Option<Session> {
     })
 }
 
-/// What order `o` asks of the user.
 fn requests_of(o: &Order) -> Vec<OrderRequest> {
     match o.condition() {
         Condition::Waiting(WaitReason::Question { request, asked }) => vec![OrderRequest {
@@ -213,7 +213,6 @@ fn requests_of(o: &Order) -> Vec<OrderRequest> {
     }
 }
 
-/// What the user can do with the order in the state `tab` shows.
 fn actions_of(tab: &Tab) -> Vec<OrderAction> {
     [
         (Can::Approve, OrderAction::Approve),
@@ -272,7 +271,7 @@ pub fn view(leitstand: &Leitstand, root: &Path, id: &OrderId) -> Result<Detail, 
             })
             .collect(),
         files,
-        fingerprint: o.review().evidence().map(|e| e.fingerprint().to_owned()),
+        fingerprint: o.review().evidence().map(|e| e.fingerprint().as_str().to_owned()),
         needs_diff: tab.accept_block() == Some(AcceptBlock::OpenDiffFirst),
         actions: actions_of(&tab),
         draft: None,
@@ -317,7 +316,7 @@ pub fn act(cx: &dyn Host, root: &Path, id: &OrderId, act: &OrderAct) -> Result<(
 
 /// The Leitstand's command for `act` on order `o`, as the Mac's order tab sends it; `gates` is the folder's gate
 /// command set and whether it is confirmed.
-fn command_of(o: &Order, act: &OrderAct, gates: Option<(String, bool)>) -> Result<Command, Explained> {
+fn command_of(o: &Order, act: &OrderAct, gates: Option<(ConfirmationHash, bool)>) -> Result<Command, Explained> {
     let id = o.id().clone();
     Ok(match act {
         OrderAct::Approve => Command::Approve(id),
@@ -332,7 +331,7 @@ fn command_of(o: &Order, act: &OrderAct, gates: Option<(String, bool)>) -> Resul
         OrderAct::DiffOpened => Command::DiffOpened(id),
         OrderAct::Accept { fingerprint } => Command::Accept {
             order: id,
-            fingerprint: fingerprint.clone(),
+            fingerprint: Fingerprint::new(fingerprint),
             rejected: Vec::new(),
         },
         OrderAct::Continue => match gates {
@@ -420,6 +419,7 @@ pub fn new_order(cx: &dyn Host, root: &Path, text: &str) -> Result<(), Explained
 #[cfg(test)]
 mod tests {
     use ide_factory::event::{BaseRef, Event};
+    use ide_factory::ids::{BranchName, CommitHash};
     use ide_factory::log::{LOG_VERSION, LogEntry};
     use ide_factory::{Asked, Stamp};
 
@@ -433,8 +433,8 @@ mod tests {
             criteria: Vec::new(),
             options: Default::default(),
             base: BaseRef {
-                branch: "main".into(),
-                commit: "abc".into(),
+                branch: Some(BranchName::new("main")),
+                commit: Some(CommitHash::new("abc")),
             },
             stage: Default::default(),
         };
@@ -604,7 +604,7 @@ mod tests {
                 },
                 Command::Accept {
                     order: id(),
-                    fingerprint: "f".into(),
+                    fingerprint: Fingerprint::new("f"),
                     rejected: Vec::new(),
                 },
             ),
@@ -634,16 +634,26 @@ mod tests {
     fn continuing_after_changed_gate_commands_confirms_them_once() {
         let changed = waiting(WaitReason::GateCommandsChanged);
         assert_eq!(
-            command_of(&changed, &OrderAct::Continue, Some(("h1".into(), false))).ok(),
-            Some(Command::ConfirmGates("h1".into()))
+            command_of(
+                &changed,
+                &OrderAct::Continue,
+                Some((ConfirmationHash::new("h1"), false))
+            )
+            .ok(),
+            Some(Command::ConfirmGates(ConfirmationHash::new("h1")))
         );
         assert_eq!(
-            command_of(&changed, &OrderAct::Continue, Some(("h1".into(), true))).ok(),
+            command_of(&changed, &OrderAct::Continue, Some((ConfirmationHash::new("h1"), true))).ok(),
             Some(Command::Continue(id())),
             "confirmed gates need no second confirmation"
         );
         assert_eq!(
-            command_of(&order(Vec::new()), &OrderAct::Continue, Some(("h1".into(), false))).ok(),
+            command_of(
+                &order(Vec::new()),
+                &OrderAct::Continue,
+                Some((ConfirmationHash::new("h1"), false))
+            )
+            .ok(),
             Some(Command::Continue(id())),
             "an order that waits for something else just goes on"
         );

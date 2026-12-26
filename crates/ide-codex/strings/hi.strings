@@ -19,3 +19,5 @@
 "Die Antwort auf {} passt nicht zum Formular." = "{} का जवाब फ़ॉर्म से मेल नहीं खाता।";
 "Der Befehl ließ sich nicht vollständig lesen" = "कमांड पूरी तरह पढ़ी नहीं जा सकी";
 "Die Freigabeanfrage ließ sich nicht vollständig lesen" = "अनुमति का अनुरोध पूरी तरह पढ़ा नहीं जा सका";
+"Codex hat keine Verbindung zu OpenAI" = "Codex का OpenAI से कनेक्शन नहीं है";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ChatGPT ऐप या कोई दूसरा Codex क्लाइंट इस Mac पर पहले से Remote Control इस्तेमाल कर रहा है";

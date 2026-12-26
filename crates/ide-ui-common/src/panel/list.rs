@@ -86,8 +86,7 @@ fn scroll(mtm: MainThreadMarker, list: &NSView) -> Retained<NSScrollView> {
 
 /// `view` in a row that keeps [`MARGIN`] from the sidebar's edges, for a panel's page beside its list.
 pub fn padded(mtm: MainThreadMarker, view: &NSView) -> Retained<NSStackView> {
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    let row = crate::build::plain_stack(mtm, NSUserInterfaceLayoutOrientation::Horizontal);
     row.setEdgeInsets(NSEdgeInsets {
         top: 0.0,
         left: MARGIN,
@@ -130,8 +129,7 @@ pub fn section_cell(mtm: MainThreadMarker, title: &str) -> Retained<NSTableCellV
 
 /// A panel's page: a vertical stack with the margins of [`PAGE_INSETS`].
 pub fn panel_page(mtm: MainThreadMarker) -> Retained<NSStackView> {
-    let page = NSStackView::new(mtm);
-    page.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+    let page = crate::build::plain_stack(mtm, NSUserInterfaceLayoutOrientation::Vertical);
     crate::ui_size::follow_insets(&page, PAGE_INSETS);
     page
 }
@@ -152,8 +150,7 @@ pub fn icon_row(
     let text = label(mtm, text);
     crate::ui_size::set_system_font(&text, crate::style::BODY);
     text.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    let row = crate::build::plain_stack(mtm, NSUserInterfaceLayoutOrientation::Horizontal);
     crate::ui_size::follow_spacing(&row, space::S);
     crate::ui_size::keep(&*row, crate::ui_size::Aspect::Insets, move |row| {
         row.setEdgeInsets(NSEdgeInsets {
@@ -171,7 +168,6 @@ pub fn icon_row(
     (row, text)
 }
 
-/// Where a row `level` deep begins.
 #[expect(clippy::cast_precision_loss, reason = "a nesting level of a few at most")]
 fn row_indent(level: usize) -> f64 {
     ROW_INSET + level as f64 * crate::ui_size::scaled(INDENT)

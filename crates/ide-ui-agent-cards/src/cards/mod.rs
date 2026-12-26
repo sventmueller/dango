@@ -18,6 +18,7 @@ pub use turn::streaming_text;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
 use ide_thread::{
@@ -41,13 +42,11 @@ use super::ui;
 /// The parts of a card that open and close.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Part {
-    /// A thought's text.
     Thought = 1,
     /// A tool call's input.
     Input = 2,
     /// A tool call's output.
     Output = 3,
-    /// What a subagent did.
     Subagent = 4,
     /// A plan to approve.
     Plan = 5,
@@ -161,6 +160,8 @@ pub struct Ctx<'a> {
     pub target: &'a AnyObject,
     pub cwd: &'a Path,
     pub inputs: &'a RefCell<Inputs>,
+    /// The kit's state, with the figures the answers asked for and the picture shown large.
+    pub kit: &'a Rc<ide_ui_agent_kit::State>,
     pub live: &'a RefCell<Vec<Live>>,
     /// Whether the session can move a running tool call to the background.
     pub backgrounds: bool,
@@ -230,7 +231,14 @@ pub fn build(ctx: &Ctx<'_>, entry: &Entry) -> Retained<NSView> {
 
 /// Markdown in a text view as wide as the context.
 pub fn markdown_text(ctx: &Ctx<'_>, markdown: &str, tone: Tone) -> Retained<CardText> {
-    let text = markdown::render_with_figures(ctx.mtm, markdown, style::chat(style::BODY), tone, ctx.width);
+    let text = markdown::render_with_figures(
+        ctx.mtm,
+        &ctx.kit.figures(),
+        markdown,
+        style::chat(style::BODY),
+        tone,
+        ctx.width,
+    );
     CardText::new(ctx.mtm, &text, ctx.width, true)
 }
 
@@ -438,7 +446,6 @@ pub fn is_auth(notice: &Notice) -> bool {
     )
 }
 
-/// The lines of a tool's output, as text.
 pub fn output_text(output: &ToolOutput) -> String {
     output_str(output).into_owned()
 }

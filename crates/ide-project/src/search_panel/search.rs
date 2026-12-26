@@ -86,7 +86,6 @@ impl Search {
         }
     }
 
-    /// The run ended with `outcome`.
     pub(super) fn end(&mut self, outcome: Outcome) {
         self.stage = Stage::Ended(outcome);
     }

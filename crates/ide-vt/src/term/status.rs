@@ -92,7 +92,6 @@ pub fn app_of<'a>(records: &'a [Record], record: &'a Record) -> Option<&'a str> 
     }
 }
 
-/// What a report asks for.
 enum Report {
     Set(Record),
     /// Removes the record and those beneath it, or with none every record.
@@ -229,7 +228,7 @@ fn text(encoded: Option<&str>, most_encoded: usize, most: usize) -> Option<Optio
     if encoded.len() > most_encoded {
         return None;
     }
-    let bytes = super::perform::base64(encoded.as_bytes())?;
+    let bytes = ide_vt_shapes::base64(encoded.as_bytes())?;
     if bytes.len() > most {
         return None;
     }

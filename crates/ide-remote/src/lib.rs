@@ -29,5 +29,5 @@ pub use script::{FIND_SERVER, agent_script, through_any_shell, through_server, w
 pub use target::Target;
 pub use transcript::{claude_transcript, claude_transcript_through};
 
-/// The OpenSSH client of macOS, which reads the user's `~/.ssh/config`, keys and agent (A6).
+/// The OpenSSH client of macOS, which reads the user's `~/.ssh/config`, keys and agent.
 pub const SSH: &str = "/usr/bin/ssh";

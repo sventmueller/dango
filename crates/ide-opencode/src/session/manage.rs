@@ -101,7 +101,6 @@ impl Session {
         self.shared.call("GET", target, None, Some(after), providers)
     }
 
-    /// The MCP servers with their state.
     pub fn mcp_servers(&self) -> Reply<Vec<McpServer>> {
         let target = format!("/api/mcp?{}", self.shared.location());
         self.shared.call("GET", target, None, None, manage::mcp_servers)
@@ -170,7 +169,6 @@ impl Session {
         self.session_call("POST", "/revert/commit", None, unit)
     }
 
-    /// Drops the staged revert.
     pub fn revert_clear(&self) -> Reply<()> {
         self.session_call("DELETE", "/revert", None, unit)
     }

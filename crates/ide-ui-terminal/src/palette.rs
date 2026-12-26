@@ -17,12 +17,12 @@ use objc2::runtime::{ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::NSSearchFieldDelegate;
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSBoxType, NSColor, NSControl, NSControlTextEditingDelegate, NSEvent, NSFocusRingType,
-    NSFont, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSTextField,
-    NSTextFieldDelegate, NSTextView, NSUserInterfaceLayoutOrientation, NSView, NSVisualEffectBlendingMode,
-    NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindow, NSWorkspace,
+    NSAccessibility, NSColor, NSControl, NSControlTextEditingDelegate, NSEvent, NSFocusRingType, NSFont, NSImageView,
+    NSLayoutAttribute, NSLayoutConstraintOrientation, NSLineBreakMode, NSTextField, NSTextFieldDelegate, NSTextView,
+    NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindow,
+    NSWorkspace,
 };
-use objc2_foundation::{NSEdgeInsets, NSNotification, NSObject, NSObjectProtocol, NSRect};
+use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSRect};
 use splat_i18n::t;
 
 pub use crate::held::palette::{Entry, ResultIcon};
@@ -30,7 +30,9 @@ use crate::held::palette::{Grouped, Palette, Row};
 pub(crate) use model::first_shown;
 pub use model::{RankQuery, RankText, glyphs, rank};
 
+use ide_ui_common::build;
 use ide_ui_common::paint;
+use ide_ui_common::style::space;
 use ide_ui_common::ui_size;
 use ide_ui_common::util::{activate, guarded, label, ns};
 
@@ -85,7 +87,7 @@ define_class!(
 
         #[unsafe(method(controlTextDidEndEditing:))]
         fn ended(&self, _notification: &NSNotification) {
-            guarded((), || self.ivars().upgrade().map_or((), |state| close_in(&state)));
+            guarded((), || self.ivars().upgrade().map_or((), |state| close(&state)));
         }
     }
 );
@@ -162,20 +164,9 @@ fn row(mtm: MainThreadMarker, state: &Rc<crate::State>, index: usize, grouped: b
     let shortcut = label(mtm, "");
     shortcut.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::LABEL)));
     shortcut.setTextColor(Some(&paint::text_muted()));
-    let line = NSStackView::new(mtm);
-    line.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    line.setAlignment(NSLayoutAttribute::CenterY);
-    if grouped {
-        line.setSpacing(ide_ui_common::style::space::S);
-    }
-    line.setEdgeInsets(NSEdgeInsets {
-        top: 0.0,
-        left: if grouped { 12.0 } else { 8.0 },
-        bottom: 0.0,
-        right: 8.0,
-    });
-    let spacer = NSView::new(mtm);
-    spacer.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
+    let (gap, left) = if grouped { (space::S, 12.0) } else { (space::M, 8.0) };
+    let line = build::row(mtm, gap, &[]);
+    line.setEdgeInsets(build::insets(0.0, left, 0.0, 8.0));
     let icon = grouped.then(|| {
         let view = NSImageView::new(mtm);
         view.setImageScaling(objc2_app_kit::NSImageScaling::ScaleNone);
@@ -187,7 +178,8 @@ fn row(mtm: MainThreadMarker, state: &Rc<crate::State>, index: usize, grouped: b
         ]);
         view
     });
-    for part in [&*title, &*spacer, &*shortcut] {
+    let parts: [&NSView; 3] = [&title, &build::spacer(mtm), &shortcut];
+    for part in parts {
         line.addArrangedSubview(part);
     }
     view.addSubview(&line);
@@ -222,16 +214,8 @@ fn search_line(mtm: MainThreadMarker, placeholder: &str) -> (Retained<NSView>, R
     }
     let glass = ide_ui_common::util::symbol_at("magnifyingglass", "", GLASS)
         .map(|image| NSImageView::imageViewWithImage(&image, mtm));
-    let line = NSStackView::new(mtm);
-    line.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    line.setAlignment(NSLayoutAttribute::CenterY);
-    line.setSpacing(ide_ui_common::style::space::M);
-    line.setEdgeInsets(NSEdgeInsets {
-        top: 12.0,
-        left: 14.0,
-        bottom: 12.0,
-        right: 14.0,
-    });
+    let line = build::row(mtm, space::M, &[]);
+    line.setEdgeInsets(build::insets(12.0, 14.0, 12.0, 14.0));
     if let Some(glass) = glass {
         ui_size::follow_image_symbol(&glass, GLASS);
         glass.setContentTintColor(Some(&paint::text_muted()));
@@ -274,17 +258,10 @@ fn assemble(
             layer.setBackgroundColor(Some(&paint::editor().CGColor()));
         }
     }
-    let divider = NSBox::new(mtm);
-    divider.setBoxType(NSBoxType::Separator);
-    let list = NSStackView::new(mtm);
-    list.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    list.setSpacing(ide_ui_common::style::space::NONE);
-    list.setEdgeInsets(NSEdgeInsets {
-        top: 6.0,
-        left: if grouped { 10.0 } else { 6.0 },
-        bottom: 6.0,
-        right: 6.0,
-    });
+    let divider = build::line(mtm);
+    let list = build::column(mtm, space::NONE, &[]);
+    list.setAlignment(NSLayoutAttribute::CenterX);
+    list.setEdgeInsets(build::insets(6.0, if grouped { 10.0 } else { 6.0 }, 6.0, 6.0));
     for row in rows {
         list.addArrangedSubview(&row.heading);
         ide_ui_common::util::pin_sides(&row.heading, &list, 14.0);
@@ -292,9 +269,8 @@ fn assemble(
         ide_ui_common::util::pin_sides(&row.view, &list, 6.0);
     }
     list.addArrangedSubview(nothing);
-    let column = NSStackView::new(mtm);
-    column.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    column.setSpacing(ide_ui_common::style::space::NONE);
+    let column = build::column(mtm, space::NONE, &[]);
+    column.setAlignment(NSLayoutAttribute::CenterX);
     let parts: &[&NSView] = if grouped {
         &[search, &list]
     } else {
@@ -323,38 +299,54 @@ fn assemble(
     shadowed
 }
 
-/// Opens the palette over `window` with `entries`; `chosen` runs with the tag of the entry chosen, once the palette
+/// Opens the palette of `state` over `window` with `entries`; `chosen` runs with the tag of the entry chosen, once the palette
 /// closed and the keyboard is back where it was. A palette already open over this window closes instead.
-pub fn open(window: &NSWindow, entries: Vec<Entry>, chosen: fn(usize)) {
-    open_with(window, t("Aktion suchen"), entries, chosen);
+pub fn open(state: &Rc<crate::State>, window: &NSWindow, entries: Vec<Entry>, chosen: fn(usize)) {
+    open_with(state, window, t("Aktion suchen"), entries, chosen);
 }
 
 /// Opens the palette as `open` does, with `placeholder` in its empty field.
-pub fn open_with(window: &NSWindow, placeholder: &str, entries: Vec<Entry>, chosen: fn(usize)) {
+pub fn open_with(
+    state: &Rc<crate::State>,
+    window: &NSWindow,
+    placeholder: &str,
+    entries: Vec<Entry>,
+    chosen: fn(usize),
+) {
     if let Some(content) = window.contentView() {
-        open_over_with(&content, placeholder, entries, chosen);
+        open_over_with(state, &content, placeholder, entries, chosen);
     }
 }
 
 /// Opens the palette as `open` does, over `view` rather than its window's whole content: a split view as the content
 /// view keeps its panes in front of any other view it holds. One open over another view, such as a tab behind, moves
 /// here.
-pub fn open_over(view: &NSView, entries: Vec<Entry>, chosen: fn(usize)) {
-    open_over_with(view, t("Aktion suchen"), entries, chosen);
+pub fn open_over(state: &Rc<crate::State>, view: &NSView, entries: Vec<Entry>, chosen: fn(usize)) {
+    open_over_with(state, view, t("Aktion suchen"), entries, chosen);
 }
 
 /// Opens the palette as `open_over` does, with `placeholder` in its empty field.
-pub fn open_over_with(view: &NSView, placeholder: &str, entries: Vec<Entry>, chosen: fn(usize)) {
-    let state = crate::host::state();
-    open_inner(&state, view, placeholder, entries, Rc::new(chosen), None);
+pub fn open_over_with(
+    state: &Rc<crate::State>,
+    view: &NSView,
+    placeholder: &str,
+    entries: Vec<Entry>,
+    chosen: fn(usize),
+) {
+    open_inner(state, view, placeholder, entries, Rc::new(chosen), None);
 }
 
 /// Opens a grouped palette driven by a background search. Closing the palette cancels its search.
-pub fn open_grouped(window: &NSWindow, placeholder: &str, cancel: Cancel, search: Rc<dyn Fn(String)>) {
-    let state = crate::host::state();
+pub fn open_grouped(
+    state: &Rc<crate::State>,
+    window: &NSWindow,
+    placeholder: &str,
+    cancel: Cancel,
+    search: Rc<dyn Fn(String)>,
+) {
     let Some(content) = window.contentView() else { return };
     if open_inner(
-        &state,
+        state,
         &content,
         placeholder,
         Vec::new(),
@@ -368,7 +360,7 @@ pub fn open_grouped(window: &NSWindow, placeholder: &str, cancel: Cancel, search
             choose_when_ready: false,
         }),
     ) {
-        filter(&state);
+        filter(state);
     }
 }
 
@@ -389,7 +381,7 @@ fn open_inner(
         .as_ref()
         .map(|palette| !palette.root.isDescendantOf(content));
     if let Some(elsewhere) = open_elsewhere {
-        close_in(state);
+        close(state);
         // One left open over a tab behind this one moves here instead of closing out of sight.
         if !elsewhere {
             return false;
@@ -466,16 +458,12 @@ fn open_inner(
     true
 }
 
-pub fn is_open() -> bool {
-    crate::host::state().palette.borrow().is_some()
+pub fn is_open(state: &crate::State) -> bool {
+    state.palette.borrow().is_some()
 }
 
 /// Closes the palette and gives the keyboard back.
-pub fn close() {
-    close_in(&crate::host::state());
-}
-
-fn close_in(state: &crate::State) {
+pub fn close(state: &crate::State) {
     let Some(palette) = state.palette.borrow_mut().take() else {
         return;
     };
@@ -498,12 +486,11 @@ fn choose(state: &crate::State, index: usize) {
     .flatten() else {
         return;
     };
-    close_in(state);
+    close(state);
     // The handler is local to AppKit and may own the results it will open.
     ide_core::main_thread::after_frame(move || chosen(tag));
 }
 
-/// Runs the entry in row `row` of the list.
 fn choose_row(state: &crate::State, row: usize) {
     if let Some(index) = with_open(state, |palette| palette.first + row) {
         choose(state, index);
@@ -536,7 +523,7 @@ fn command_key(state: &crate::State, command: Sel) -> bool {
         confirm_selection(state);
         return true;
     } else if command == sel!(cancelOperation:) {
-        close_in(state);
+        close(state);
         return true;
     } else {
         return false;
@@ -581,9 +568,9 @@ fn filter(state: &crate::State) {
 }
 
 /// Refreshes the query of an open grouped palette when its background index changes.
-pub fn refresh_grouped(cancel: &Cancel) {
+pub fn refresh_grouped(state: &crate::State, cancel: &Cancel) {
     if !cancel.is_cancelled() {
-        let request = with_open(&crate::host::state(), |palette| {
+        let request = with_open(state, |palette| {
             let grouped = palette.grouped.as_ref()?;
             let query = grouped.query.as_ref().filter(|query| !query.trim().is_empty())?;
             Some((grouped.search.clone(), query.clone()))
@@ -596,6 +583,7 @@ pub fn refresh_grouped(cancel: &Cancel) {
 
 /// Displays the groups from a background search if its palette and query are still current.
 pub fn show_grouped(
+    state: &crate::State,
     cancel: &Cancel,
     query: &str,
     groups: Vec<Group>,
@@ -606,8 +594,7 @@ pub fn show_grouped(
     if cancel.is_cancelled() || query.trim().is_empty() {
         return;
     }
-    let state = crate::host::state();
-    let confirm = with_open(&state, |palette| {
+    let confirm = with_open(state, |palette| {
         let Some(grouped) = &mut palette.grouped else {
             return false;
         };
@@ -634,9 +621,9 @@ pub fn show_grouped(
         }
         confirm
     });
-    show(&state);
+    show(state);
     if confirm == Some(true) {
-        confirm_selection(&state);
+        confirm_selection(state);
     }
 }
 

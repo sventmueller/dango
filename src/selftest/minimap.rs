@@ -11,9 +11,9 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSApplication;
 use objc2_foundation::{NSRect, NSSize};
 
-use super::helpers::{self, wait_until};
+use super::helpers::{self, editor_in, editors, wait_until};
 use super::{check, finish, give_up, give_up_saying};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
 use crate::window;
 
 const SCENARIO: &str = "editor-minimap";
@@ -29,7 +29,7 @@ fn root() -> PathBuf {
 }
 
 fn view() -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*window::for_project(&root())?, &root().join(FILE))
+    editor_in(&*window::for_project(&root())?, &root().join(FILE))
 }
 
 /// A file far longer than the minimap is high, its functions each four lines long.
@@ -214,8 +214,8 @@ fn narrow(editor: &EditorTextView) {
     );
 }
 
-/// The keystroke budget (E25) with the minimap on: a keystroke in a file of 10 000 lines stays within
-/// `insets::keystroke()`, edit, layout and drawing of the minimap together.
+/// The keystroke budget with the minimap on: a keystroke in a file of 10 000 lines stays within `insets::keystroke()`,
+/// edit, layout and drawing of the minimap together.
 fn budget() {
     let big: String = (0..10_000)
         .map(|n| format!("    let value_{n} = compute({n}, other_{n});\n"))
@@ -229,7 +229,7 @@ fn budget() {
     };
     controller.tabs().open_file(&path);
     let opened = path.clone();
-    let big_view = move || window::for_project(&root()).and_then(|c| editor::editor_for(&c, &opened));
+    let big_view = move || window::for_project(&root()).and_then(|c| editor_in(&c, &opened));
     let ready = big_view.clone();
     wait_until(
         move || ready().is_some_and(|v| v.line_start(9_999).is_some()),
@@ -249,7 +249,7 @@ fn budget() {
                 format!("minimap {width} wide, median {median:?}, slowest {slowest:?}"),
             );
             toggle(&view);
-            let _ = ide_ui_editor::probe::save_all();
+            let _ = ide_ui_editor::probe::save_all(&editors());
             finish(SCENARIO);
         },
     );

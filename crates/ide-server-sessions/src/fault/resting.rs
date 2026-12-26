@@ -9,7 +9,6 @@ use super::super::{asleep, mirror};
 use super::*;
 
 impl World {
-    /// Whether the session of the server's tab `entry` sleeps there.
     pub(super) fn sleeps(&self, entry: &TabEntry) -> bool {
         (entry.session).is_some_and(|there| self.mac.agents.asleep.sleeps(&None, there))
     }
@@ -76,7 +75,6 @@ impl World {
         self.reconnect();
     }
 
-    /// Whether `tab` shows the prompt `text`.
     fn shows(tab: &Headless, text: &str) -> bool {
         format!("{:?}", entries(&tab.thread())).contains(text)
     }

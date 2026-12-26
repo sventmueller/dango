@@ -42,9 +42,8 @@ pub(super) fn replay_agent(controller: &WindowController, session: &str) -> bool
     true
 }
 
-/// Whether an AI tab of the window shows the session `session`.
 fn has_session(controller: &WindowController, session: &str) -> bool {
-    ide_ui_agent::of_workspace(controller)
+    ide_ui_agent::of_workspace(&ide_ui_agent::state(), controller)
         .iter()
         .any(|tab| tab.session_id().as_deref() == Some(session))
 }
@@ -68,7 +67,6 @@ fn select(controller: &WindowController, tab: Option<TabId>) {
     }
 }
 
-/// Whether the sidebar is in the window of the tab in front.
 fn sidebar_in_front(controller: &WindowController) -> bool {
     match (crate::probe::sidebar_window(controller), controller.window()) {
         (Some(sidebar), Some(front)) => std::ptr::eq(&*sidebar, &*front),
@@ -185,7 +183,9 @@ fn switching(root: PathBuf) {
 fn dragged_out(controller: &WindowController, root: &Path) {
     let c = tab_of(controller, root, "c.rs");
     select(controller, c);
-    let Some(window) = controller.window() else { return };
+    let Some(window) = controller.window() else {
+        return helpers::gone();
+    };
     window.moveTabToNewWindow(None);
     let alone = window.tabbedWindows().is_none_or(|tabbed| tabbed.count() == 1);
     let a = tab_of(controller, root, "a.rs");

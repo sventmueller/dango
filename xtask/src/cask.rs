@@ -24,7 +24,6 @@ pub(crate) fn file_name() -> String {
     format!("{CASK}.rb")
 }
 
-/// What the Cask of a release says.
 pub(crate) struct Release<'a> {
     pub(crate) version: &'a str,
     /// The SHA-256 checksum of the disk image for Apple Silicon.

@@ -19,3 +19,5 @@
 "Die Antwort auf {} passt nicht zum Formular." = "Jawapan untuk {} tidak sepadan dengan borang.";
 "Der Befehl ließ sich nicht vollständig lesen" = "Perintah tidak dapat dibaca sepenuhnya";
 "Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Permintaan keizinan tidak dapat dibaca sepenuhnya";
+"Codex hat keine Verbindung zu OpenAI" = "Codex tiada sambungan ke OpenAI";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "app ChatGPT atau klien Codex lain sudah menggunakan Remote Control pada Mac ini";

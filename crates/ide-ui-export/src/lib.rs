@@ -36,16 +36,16 @@ use splat_render::remote;
 
 use ide_ui_common::util::{main_after, main_soon, ns};
 
-use run::{Job, Run, find, finish, next_number, sheet_button, state};
+use run::{Handle, Job, Run};
 use sheet::Sheet;
 
-pub use run::{Host, Kind, Outcome, Source, State, cancel, install};
+pub use run::{Kind, Outcome, Source, State, cancel};
 
 /// How long an export waits for formulas and diagrams; what is not drawn by then goes in as its source.
 const FIGURE_WAIT: Duration = Duration::from_secs(20);
 
 /// Asks where `source` goes as `kind`, then writes it there, with a sheet on `window` while it runs.
-pub fn ask(mtm: MainThreadMarker, window: Option<&NSWindow>, source: Source, kind: Kind) {
+pub fn ask(state: &Rc<State>, mtm: MainThreadMarker, window: Option<&NSWindow>, source: Source, kind: Kind) {
     let panel = NSSavePanel::savePanel(mtm);
     panel.setNameFieldStringValue(&ns(&format!("{}.{}", source.title, kind.extension())));
     panel.setCanCreateDirectories(true);
@@ -65,20 +65,21 @@ pub fn ask(mtm: MainThreadMarker, window: Option<&NSWindow>, source: Source, kin
     else {
         return;
     };
-    start(source, kind, path, window, |_| {});
+    start(state, mtm, source, kind, path, window, |_| {});
 }
 
 /// Writes `source` as `kind` to `path`, with a sheet on `window` while it runs; `done` hears how it ended, an error
 /// also stands in the sheet. The number names the export, for `cancel`.
 pub fn start(
+    state: &Rc<State>,
+    mtm: MainThreadMarker,
     source: Source,
     kind: Kind,
     path: PathBuf,
     window: Option<&NSWindow>,
     done: impl FnOnce(Outcome) + 'static,
 ) -> u64 {
-    let state = state();
-    let number = next_number(&state);
+    let export = Handle::next(state, mtm);
     let what = match kind {
         Kind::Pdf => tf("„{}“ wird als PDF exportiert …", &[&source.title]),
         Kind::Html => tf("„{}“ wird als HTML exportiert …", &[&source.title]),
@@ -86,7 +87,6 @@ pub fn start(
     };
     let keys = figures(&source.text);
     let run = Rc::new(Run {
-        number,
         cancelled: Arc::new(AtomicBool::new(false)),
         kind,
         path,
@@ -95,28 +95,31 @@ pub fn start(
         viewer: OnceCell::new(),
         started: Cell::new(false),
         pdf: RefCell::new(None),
-        sheet: RefCell::new(window.map(|window| Sheet::show(window, &what, number, sheet_button))),
+        sheet: RefCell::new(window.map(|window| {
+            let export = export.clone();
+            Sheet::show(window, &what, move |failed| export.sheet_button(failed))
+        })),
         done: RefCell::new(Some(Box::new(done))),
+        handle: export.clone(),
     });
     let viewer: Rc<dyn Viewer> = Rc::new(Drawing(Rc::downgrade(&run)));
     let _ = run.viewer.set(viewer.clone());
+    let number = export.number();
     state.runs.borrow_mut().push(run);
     if keys.iter().all(drawn) {
-        main_soon(move || go(number));
+        main_soon(move || go(&export));
         return number;
     }
-    if let Some(mtm) = objc2::MainThreadMarker::new() {
-        let renderer = js::renderer(mtm);
-        let owner = renderer.listen(&viewer);
-        renderer.request(owner, keys);
-    }
-    main_after(FIGURE_WAIT, move || go(number));
+    let renderer = js::renderer(mtm);
+    let owner = renderer.listen(&viewer);
+    renderer.request(owner, keys);
+    main_after(FIGURE_WAIT, move || go(&export));
     number
 }
 
-/// Starts building the file of the export `number`, once.
-fn go(number: u64) {
-    let Some(run) = find(&state(), number) else { return };
+/// Starts building the file of `export`, once.
+fn go(export: &Handle) {
+    let Some(run) = export.run() else { return };
     if run.started.replace(true) {
         return;
     }
@@ -130,18 +133,16 @@ fn go(number: u64) {
         cancelled: run.cancelled.clone(),
     };
     if run.kind == Kind::Pdf {
-        pdf::start(number, job);
+        pdf::start(export, job);
         return;
     }
+    let written = export.clone();
     let spawned = ide_ui_common::util::spawn("export", move || {
         let outcome = job.write();
-        main_soon(move || finish(number, outcome));
+        main_soon(move || written.finish(outcome));
     });
     if spawned.is_err() {
-        finish(
-            number,
-            Outcome::Failed(t("Der Export ließ sich nicht starten.").to_string()),
-        );
+        export.finish(Outcome::Failed(t("Der Export ließ sich nicht starten.").to_string()));
     }
 }
 
@@ -192,8 +193,8 @@ impl Viewer for Drawing {
     fn renders_arrived(&self) {
         let Some(run) = self.0.upgrade() else { return };
         if !run.started.get() && run.keys.iter().all(drawn) {
-            let number = run.number;
-            main_soon(move || go(number));
+            let export = run.handle.clone();
+            main_soon(move || go(&export));
         }
     }
 

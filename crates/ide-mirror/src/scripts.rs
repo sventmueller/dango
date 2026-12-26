@@ -3,7 +3,6 @@
 
 /// The exit code of a script whose folder there is gone.
 pub(crate) const NO_FOLDER: i32 = 4;
-/// The exit code of a listing that could not list.
 pub(crate) const NO_LIST: i32 = 3;
 
 pub(crate) use ide_core::shell_quote::quote;
@@ -29,7 +28,7 @@ fn cd_or(folder: &str, otherwise: &str) -> String {
 }
 
 /// What the probe asks: the home folder, the folder there with its links resolved, the system and processor, how `stat`
-/// speaks, the programs a copy needs and the `PATH` of the user's login shell, which later channels keep (E208).
+/// speaks, the programs a copy needs and the `PATH` of the user's login shell, which later channels keep.
 pub(crate) fn probe(folder: &str) -> String {
     let mut script = String::from(concat!(
         r#"p=$("${SHELL:-/bin/sh}" -lc 'printf %s "$PATH"' </dev/null 2>/dev/null);"#,
@@ -48,7 +47,6 @@ pub(crate) fn probe(folder: &str) -> String {
 /// How `stat` there speaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Flavour {
-    /// GNU coreutils.
     #[default]
     Gnu,
     /// GNU coreutils whose `stat` gives the change time to the nanosecond.
@@ -93,8 +91,8 @@ impl Flavour {
 /// How the files there are found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Listing {
-    /// `find`, with no program of the project's: before the user lets the workspace run anything there (E209), as
-    /// Git would run what `.git/config` names (`core.fsmonitor`).
+    /// `find`, with no program of the project's: before the user lets the workspace run anything there, as Git would
+    /// run what `.git/config` names (`core.fsmonitor`).
     #[default]
     Find,
     /// `git ls-files -co --exclude-standard`, once the user lets it run there.
@@ -107,7 +105,7 @@ const FIND: &str = concat!(
     "-o \\( -type f -o -type l \\) -print0"
 );
 
-/// The type declarations and package files in `node_modules`, which Git ignores and TypeScript needs (E210).
+/// The type declarations and package files in `node_modules`, which Git ignores and TypeScript needs.
 const MODULES: &str = concat!(
     "find . -name .git -prune -o -path '*/node_modules/*' \\( -name package.json -o -name '*.d.ts' \\) ",
     "\\( -type f -o -type l \\) -print0"
@@ -163,7 +161,7 @@ pub(crate) const GONE: i32 = 13;
 /// The exit code of a script that found something else than it was sent for at its path.
 pub(crate) const OTHER: i32 = 14;
 
-/// The function `h` that prints the SHA-256 of a file in hex, with whichever program the machine has (A26).
+/// The function `h` that prints the SHA-256 of a file in hex, with whichever program the machine has.
 const CHECKSUM: &str = "if command -v sha256sum >/dev/null 2>&1;then h(){ sha256sum <\"$1\"|cut -c1-64;};\
                         else h(){ shasum -a 256 <\"$1\"|cut -c1-64;};fi";
 
@@ -191,13 +189,13 @@ pub(crate) fn check(folder: &str, rel: &str, flavour: Flavour) -> String {
     )
 }
 
-/// The write of the job's input as the file `rel` of `folder` there (E211). The file's links are followed to their
-/// end; a file that already holds the bytes whose checksum is `new` counts as written, which settles a write whose
-/// answer was lost; one that holds neither them nor the bytes `expected` sums to stays and the script prints
-/// `changed`. Otherwise the bytes go to a file beside it named after their checksum, which takes the mode, group and
-/// times of the old one, and is renamed over it, so an abort at any step leaves the old content or the new one. A file
-/// with further hard links or of another owner is written in place, as a save on this Mac does. It prints `same`,
-/// `written` or `changed`, then what `report` says of the file.
+/// The write of the job's input as the file `rel` of `folder` there. The file's links are followed to their end; a file
+/// that already holds the bytes whose checksum is `new` counts as written, which settles a write whose answer was lost;
+/// one that holds neither them nor the bytes `expected` sums to stays and the script prints `changed`. Otherwise the
+/// bytes go to a file beside it named after their checksum, which takes the mode, group and times of the old one, and
+/// is renamed over it, so an abort at any step leaves the old content or the new one. A file with further hard links or
+/// of another owner is written in place, as a save on this Mac does. It prints `same`, `written` or `changed`, then
+/// what `report` says of the file.
 pub(crate) fn write(folder: &str, rel: &str, expected: Option<&str>, new: &str, flavour: Flavour) -> String {
     format!(
         "{cd};{CHECKSUM}\n\

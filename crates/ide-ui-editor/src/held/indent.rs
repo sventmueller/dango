@@ -16,7 +16,6 @@ pub(crate) struct Format {
     pub(crate) tabs: bool,
     /// The columns of a level indented with spaces.
     pub(crate) size: usize,
-    /// The columns a tab shows as.
     pub(crate) tab_width: usize,
     /// The break new lines get in a file that had none when it was opened.
     pub(crate) newline: Option<LineEnding>,
@@ -105,7 +104,6 @@ pub(crate) fn fits(charset: Charset, (encoding, bom): (Encoding, bool)) -> bool 
     }
 }
 
-/// The state of one editor: its format and the status bar's controls.
 #[derive(Default)]
 pub(crate) struct State {
     pub(crate) format: Format,

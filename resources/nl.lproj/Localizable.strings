@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, {} van de regels door tests uitgevoerd";
 "{} misst keine Abdeckung." = "{} meet geen dekking.";
 "{} schrieb keinen Abdeckungsbericht." = "{} schreef geen dekkingsrapport.";
+"„{}“ ließ sich nicht lesen: {}" = "'{}' kon niet worden gelezen: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "Het dekkingsrapport van {} kon niet worden gelezen: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "De uitvoer bevat geen lijst met tests.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} schreef geen dekkingsrapport; daarvoor is {} nodig.";
 "ACP-Register" = "ACP-register";
 "Adapter installieren …" = "Installeer adapter…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (schijf ↔ editor)";
 "{} Dateien haben ungesicherte Änderungen." = "{} bestanden hebben niet-bewaarde wijzigingen.";
 "{} Dokumente wiederhergestellt" = "{} documenten hersteld";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "Een herstelkopie kon niet worden gelezen";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "{} herstelkopieën konden niet worden gelezen";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "Niet-bewaarde wijzigingen daaruit ontbreken in de geopende documenten. De bestanden blijven behouden.";
 "Änderungen an „{}“ sichern?" = "Wijzigingen in '{}' bewaren?";
 "Überschreiben" = "Overschrijf";
 "„{}“ lässt sich nicht öffnen." = "'{}' kan niet worden geopend.";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "Zoeken…";
 "Keine Treffer" = "Niets gevonden";
 "1 Treffer in 1 Datei" = "1 resultaat in 1 bestand";
+"1 Eintrag war nicht lesbar" = "1 onderdeel kon niet worden gelezen";
+"{} Einträge waren nicht lesbar" = "{} onderdelen konden niet worden gelezen";
 "{} Treffer in 1 Datei" = "{} resultaten in 1 bestand";
 "{} Treffer in {} Dateien" = "{} resultaten in {} bestanden";
 "Mehr als {} Treffer — Suche eingrenzen" = "Meer dan {} resultaten — verfijn de zoekopdracht";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issues";
 "Job neu starten" = "Voer job opnieuw uit";
 "Job starten" = "Start job";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "De workflows van deze versie konden niet worden gelezen: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "Geen workflow van deze stand kan handmatig worden gestart (workflow_dispatch).";
 "Keine offenen Issues." = "Geen open issues.";
 "Keine offenen Merge Requests." = "Geen open merge requests.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "Toon/verberg inspecteur";
 "Keine Debug-Sitzung" = "Geen debugsessie";
 "Keine Prozesse gefunden" = "Geen processen gevonden";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "De actieve processen konden niet worden gelezen: {}";
 "Keine überwachten Ausdrücke" = "Geen bewaakte expressies";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Klik naast een regelnummer om een breakpoint toe te voegen.";
 "Logmeldung" = "Logbericht";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "Wachten op toestemming van macOS…";
 "Beenden, während Agenten noch arbeiten?" = "Stoppen terwijl agents nog bezig zijn?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "Stoppen beëindigt hun beurten en achtergrondprocessen.";
+"Trotzdem beenden?" = "Toch stoppen?";
+"Trotzdem beenden" = "Stop toch";
+"Fenster trotzdem schließen?" = "Venster toch sluiten?";
+"Trotzdem schließen" = "Sluit toch";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "De controle op niet-bewaarde wijzigingen is mislukt. Alles wat niet is bewaard, gaat verloren.";
 "Beenden" = "Stop";
 "Gespeicherte Regeln von Claude" = "Bewaarde regels van Claude";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "Wat je Claude met 'Sta altijd toe' voor een project hebt toegestaan. Destructieve Git-commando's vragen toch elke keer.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "Het project heeft nog geen .dango/factory.toml; 'Bewaar' maakt het aan.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git negeert .dango/factory.toml, dus het team krijgt het bestand niet.";
 "„{}“ ist in der Datei keine Tabelle." = "'{}' is in het bestand geen tabel.";
-"Bereit zur Abnahme" = "Gereed voor acceptatie";
 "Automatisch" = "Automatisch";
 "Das Budget ist kein Betrag in Dollar." = "Het budget is geen bedrag in dollars.";
 "Agent hinzufügen" = "Voeg agent toe";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "Bevestig";
 "Ersten Auftrag anlegen …" = "Maak eerste werkorder aan…";
 "Workflow-Datei: {}" = "Workflowbestand: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "Het workflowbestand kan niet worden gelezen: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "De werkorder heeft geen branch met een commit waarvan kan worden uitgegaan.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "De bevroren agentconfiguratie van de werkorder ontbreekt.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "De stap meldde een resultaat dat er niet bij hoort.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "'{}' kon niet naar het concept worden gekopieerd. Verwijder het bestand of voeg het daarna opnieuw toe.";
+"Arbeitskopie auf keinem Branch" = "Werkkopie op geen enkele branch";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "De log van werkorder {} is vanaf regel {} onleesbaar.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "De log van werkorder {} kon niet worden gelezen.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "alleen-lezen: voortgezet door een nieuwere versie";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git heeft niet op tijd geantwoord.";
 "Im Terminal läuft inzwischen etwas anderes." = "In de terminal draait inmiddels iets anders.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Geen Mac-client heeft de instellingen van de ingebouwde agent gestuurd.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "Geen Mac-client heeft de gekozen account van de agent gestuurd.";
 "Koppeln" = "Koppel";
 "Kopplungscode" = "Koppelcode";
 "Netzwerk" = "Netwerk";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "Nog geen items.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "De agent heeft de wijziging nog niet bevestigd";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "De wachtrij is vol; het bericht is niet verstuurd";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Het bericht is niet verstuurd en staat weer in het invoerveld.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "De verbinding met de server is onderbroken; de app herstelt haar.";
 "Sitzung fehlt auf dem Server" = "Sessie ontbreekt op de server";
 "Der Server führt diese Sitzung nicht mehr." = "De server voert deze sessie niet meer uit.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "Na het oplossen van de conflicten is er niets meer om te committen. De bewerking is beëindigd.";
 "Die Datei ist neu und leer." = "Het bestand is nieuw en leeg.";
 "Die gelöschte Datei war leer." = "Het verwijderde bestand was leeg.";
+"Claude Code hat keinen Grund genannt." = "Claude Code heeft geen reden opgegeven.";
+"Nicht auf dem neuesten Stand: {}" = "Niet bijgewerkt: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "Het bestand is gewijzigd sinds je bewerking. Bij bewaren wordt het vervangen door jouw tekst.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "De gekoppelde servers kunnen nu niet worden gelezen: {}";
+"„{}“ nicht vergessen" = "'{}' is niet vergeten";
+"Verbrauch nicht gelesen" = "Verbruik niet gelezen";
+"Bild nicht angehängt" = "Afbeelding niet bijgevoegd";
+"{} Bilder nicht angehängt" = "{} afbeeldingen niet bijgevoegd";
+"Eine Nachricht nimmt höchstens {} Bilder." = "Een bericht kan maximaal {} afbeeldingen bevatten.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "De iPhone kon de afbeelding niet lezen of bewaren. Voeg deze opnieuw bij.";
+"Arbeitsbereiche nicht lesbar" = "Werkruimtes niet leesbaar";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "Een computer gebruikt een nieuwere versie die deze app niet kan lezen. Werk de app op deze iPhone bij.";
+"Wartende Prompts nicht lesbar" = "Wachtende prompts niet leesbaar";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Prompts die op deze iPhone nog wachtten om verstuurd te worden, konden niet meer worden gelezen. Controleer je threads en verstuur ze zo nodig opnieuw.";
+"Kopplungen nicht lesbar" = "Koppelingen niet leesbaar";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "De bewaarde koppelingen waren beschadigd en konden niet worden gelezen. Een server die hier ontbreekt, moet opnieuw worden gekoppeld.";

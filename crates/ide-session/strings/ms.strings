@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "Claude Code Tidak Ditemui";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "Claude Code menghantar kepada Anthropic: penerangan anda, seluruh perbualan sesi ini dengan laluan di dalamnya, dan log ralatnya yang telah dibersihkan. Tanpa akaun Anthropic, ia menyimpan laporan sebagai ZIP pada Mac ini.";
 "Codex hat keine Ausgabestile mehr." = "Codex tidak lagi mempunyai gaya output.";
-"Codex hat keine Verbindung zu OpenAI" = "Codex tiada sambungan ke OpenAI";
 "Codex installiert Plugins nur für alle deine Projekte." = "Codex memasang plugin hanya untuk semua projek anda.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "Codex menggunakan profil keizinan dan bukannya peraturan satu per satu; profil terdapat di bawah /config.";
 "Codex kennt das Plugin „{}“ nicht." = "Codex tidak mengenali plugin “{}”.";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "Laporan berada pada Mac ini di {}; tiada apa-apa yang dihantar.";
 "Der Bericht ließ sich nicht senden." = "Laporan tidak dapat dihantar.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "App sedang sibuk. Cuba lagi sebentar lagi.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "app ChatGPT atau klien Codex lain sudah menggunakan Remote Control pada Mac ini";
 "Die Frage wurde abgebrochen." = "Soalan telah dibatalkan.";
 "Die Sitzung läuft nicht." = "Sesi tidak berjalan.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "Jawapan ini datang daripada Claude Code, bukan daripada model.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "Tidak dilaporkan oleh ejen";
 "{},{} Mio." = "{}.{} juta";
 "{},{} Mrd." = "{}.{} bilion";
+"„{}“ ließ sich nicht lesen: {}" = "“{}” tidak dapat dibaca: {}";

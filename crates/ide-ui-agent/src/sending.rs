@@ -36,7 +36,7 @@ pub(crate) fn send_queued(tab: &AgentTab) {
     let Some(next) = tab.state.borrow_mut().next_queued() else {
         return;
     };
-    // The prompt is on its way before the outbox is saved again, so one write takes it from waiting to sending (E475).
+    // The prompt is on its way before the outbox is saved again, so one write takes it from waiting to sending.
     send_message(tab, next);
     tab.refresh_queue();
 }
@@ -56,7 +56,7 @@ fn deliver(tab: &AgentTab, message: UserMessage) {
 
 /// Hands `message` to the tab's own session in the registry, which takes the checkpoint before it where the app
 /// takes them and tells with `Signal::Delivered` that it went out; the session's answer comes after the commands
-/// before it, off the main thread where a server runs it (E430).
+/// before it, off the main thread where a server runs it.
 fn hand_over(tab: &AgentTab, driven: &crate::driven::Driven, mut message: UserMessage) {
     if app_ids(tab.identity.agent()) && message.message_id.is_none() {
         message.message_id = Some(format!("app-{}", ide_thread::ThreadId::new()));
@@ -82,7 +82,7 @@ pub(crate) fn give_back(tab: &AgentTab, message: &UserMessage) {
     tab.refresh_chips();
 }
 
-/// Whether `message` fits into the outbox; if not, it goes back to the composer and the window says why (E435).
+/// Whether `message` fits into the outbox; if not, it goes back to the composer and the window says why.
 fn makes_room(tab: &AgentTab, message: &UserMessage) -> bool {
     if tab.state.borrow().has_room(message) {
         return true;

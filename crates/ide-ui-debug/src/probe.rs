@@ -14,6 +14,7 @@ pub use crate::model::Command;
 use crate::model::breakpoints::Look;
 use crate::model::variables::Path as VariablePath;
 use crate::panel::DebugPanel;
+use ide_ui_common::panel::TreeOwner;
 use ide_ui_common::workspace_host::AsWorkspace;
 
 /// What the debugger of a window shows.
@@ -45,7 +46,7 @@ pub struct Seen {
 
 /// The debugger of `controller`'s window, showing everything its model holds.
 pub(crate) fn of(controller: &(impl AsWorkspace + ?Sized)) -> Option<Retained<DebugPanel>> {
-    let panel = crate::host::state().panels.of(controller.as_workspace())?;
+    let panel = crate::host::host().state().panels.of(controller.as_workspace())?;
     panel.flush();
     Some(panel)
 }
@@ -173,9 +174,12 @@ pub fn open_variable(controller: &(impl AsWorkspace + ?Sized), name: &str) {
         .and_then(|s| s.first().map(|s| s.name.clone()));
     let Some(scope) = scope else { return };
     let path = VariablePath::Scope(vec![scope, name.to_string()]);
-    let item = panel.item_for(&RowKey::Inspector(crate::model::variables::Row::Node(path)));
-    // SAFETY: The item is one of the panel's row objects, which the inspector's list knows.
-    unsafe { panel.ui().inspector.outline.expandItem(Some(&item)) };
+    let outline = &panel.ui().inspector.outline;
+    let key = RowKey::Inspector(crate::model::variables::Row::Node(path));
+    let row = panel.lists().inspector.tree().row_of(outline, &key);
+    let item = row.and_then(|row| outline.itemAtRow(row.cast_signed()));
+    // SAFETY: The item came from this outline view, which knows it.
+    unsafe { outline.expandItem(item.as_deref()) };
 }
 
 /// The children of the innermost scope's variable `name`, once they came.
@@ -279,7 +283,6 @@ pub fn inspector_place(controller: &(impl AsWorkspace + ?Sized)) -> Option<(Opti
     Some((page.window(), page.convertRect_toView(page.bounds(), None)))
 }
 
-/// Whether `look` is drawn filled or outlined.
 pub fn is_outlined(look: Option<Look>) -> bool {
     look == Some(Look::Disabled)
 }
@@ -349,32 +352,30 @@ pub fn filters(controller: &(impl AsWorkspace + ?Sized)) -> Vec<(String, bool)> 
     })
 }
 
-/// The row of `list` that shows `key`, once the list holds it.
-fn row_in(list: &objc2_app_kit::NSOutlineView, panel: &DebugPanel, key: &RowKey) -> Option<isize> {
-    let item = panel.item_for(key);
-    // SAFETY: The item is one of the panel's row objects.
-    let row = unsafe { list.rowForItem(Some(&item)) };
-    (row >= 0).then_some(row)
+/// The inspector's row that shows `row`, once the list holds it.
+fn inspector_row(panel: &DebugPanel, row: crate::model::variables::Row) -> Option<isize> {
+    let shown = panel.lists().inspector.tree();
+    let row = shown.row_of(&panel.ui().inspector.outline, &RowKey::Inspector(row))?;
+    Some(row.cast_signed())
 }
 
 /// The row of the panel's list that shows `key`, once the list holds it.
 fn row(panel: &DebugPanel, key: &crate::model::rows::Key) -> Option<isize> {
-    row_in(&panel.ui().outline, panel, &RowKey::Panel(key.clone()))
+    let shown = panel.lists().panel.tree();
+    let row = shown.row_of(&panel.ui().outline, &RowKey::Panel(key.clone()))?;
+    Some(row.cast_signed())
 }
 
-/// The row of the breakpoint at `line` of `path` in the panel's list.
 pub fn breakpoint_row(controller: &(impl AsWorkspace + ?Sized), path: &Path, line: usize) -> Option<isize> {
     let panel = of(controller)?;
     row(&panel, &crate::model::rows::Key::Breakpoint(path.to_path_buf(), line))
 }
 
-/// The row of the exception filter `id` in the panel's list.
 pub fn filter_row(controller: &(impl AsWorkspace + ?Sized), id: &str) -> Option<isize> {
     let panel = of(controller)?;
     row(&panel, &crate::model::rows::Key::Filter(id.to_string()))
 }
 
-/// The row of the breakpoints' section heading.
 pub fn breakpoints_section_row(controller: &(impl AsWorkspace + ?Sized)) -> Option<isize> {
     let key = crate::model::rows::Key::Section(crate::model::rows::Section::Breakpoints);
     let panel = of(controller)?;
@@ -406,7 +407,6 @@ pub fn click_switch(controller: &(impl AsWorkspace + ?Sized), row: isize) -> boo
     }
 }
 
-/// Whether row `row` of the panel's list stands open.
 pub fn is_open(controller: &(impl AsWorkspace + ?Sized), row: isize) -> bool {
     let Some(panel) = of(controller) else { return false };
     let outline = &panel.ui().outline;
@@ -447,17 +447,10 @@ pub fn delete_row(controller: &(impl AsWorkspace + ?Sized), inspector: bool, row
     panel.delete_in(&view, row)
 }
 
-/// The row of watch expression `index` in the inspector.
 pub fn watch_row(controller: &(impl AsWorkspace + ?Sized), index: usize) -> Option<isize> {
     let panel = of(controller)?;
-    row_in(
-        &panel.ui().inspector.outline,
-        &panel,
-        &RowKey::Inspector(crate::model::variables::Row::Node(VariablePath::Watch(
-            index,
-            Vec::new(),
-        ))),
-    )
+    let path = VariablePath::Watch(index, Vec::new());
+    inspector_row(&panel, crate::model::variables::Row::Node(path))
 }
 
 /// Types `expression` into the inspector's field and sends its action, as Return does.
@@ -609,11 +602,7 @@ pub fn variable_row(controller: &(impl AsWorkspace + ?Sized), names: &[&str]) ->
     let path = std::iter::once(scope)
         .chain(names.iter().map(|name| (*name).to_string()))
         .collect();
-    row_in(
-        &panel.ui().inspector.outline,
-        &panel,
-        &RowKey::Inspector(crate::model::variables::Row::Node(VariablePath::Scope(path))),
-    )
+    inspector_row(&panel, crate::model::variables::Row::Node(VariablePath::Scope(path)))
 }
 
 /// A double click on row `row` of the inspector: the list notes the clicked row and sends its double action, which

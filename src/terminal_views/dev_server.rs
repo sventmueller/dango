@@ -7,13 +7,14 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBox, NSBoxType, NSButton, NSControlSize, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation,
-    NSLineBreakMode, NSStackView, NSTextField, NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
+    NSBox, NSBoxType, NSControlSize, NSImageView, NSLayoutConstraintOrientation, NSLineBreakMode, NSTextField,
+    NSTitlePosition, NSView,
 };
-use objc2_foundation::{NSEdgeInsets, NSRect, NSSize};
+use objc2_foundation::{NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-use crate::util::{guarded, label, ns, pin_edges, set_action};
+use crate::util::{guarded, label, ns, pin_edges};
+use ide_ui_common::build;
 use ide_ui_common::{paint, ui_size};
 
 /// The size of the close button's symbol, in points.
@@ -25,7 +26,6 @@ pub(crate) trait OpensPage {
 }
 
 pub(crate) struct Ivars {
-    /// What the button opens the address with.
     pages: Box<dyn OpensPage>,
     message: Retained<NSTextField>,
     /// The address shown now.
@@ -85,16 +85,8 @@ impl DevServerBanner {
         background.setCornerRadius(0.0);
         background.setContentViewMargins(NSSize::new(0.0, 0.0));
         background.setFillColor(&tint);
-        let row = NSStackView::new(mtm);
-        row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        row.setAlignment(NSLayoutAttribute::CenterY);
-        row.setSpacing(ide_ui_common::style::space::M);
-        row.setEdgeInsets(NSEdgeInsets {
-            top: 5.0,
-            left: 10.0,
-            bottom: 5.0,
-            right: 8.0,
-        });
+        let row = build::row(mtm, ide_ui_common::style::space::M, &[]);
+        row.setEdgeInsets(build::insets(5.0, 10.0, 5.0, 8.0));
         let icon = NSImageView::new(mtm);
         ui_size::follow_symbol_image(&icon, "network", "");
         icon.setContentTintColor(Some(&paint::text_muted()));
@@ -104,10 +96,7 @@ impl DevServerBanner {
         spacer.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
         row.addArrangedSubview(&spacer);
         let target: &AnyObject = self;
-        // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-        let button =
-            unsafe { NSButton::buttonWithTitle_target_action(&ns(t("Im Browser-Tab öffnen")), None, None, mtm) };
-        set_action(&button, target, sel!(ideOpenDevServer:));
+        let button = build::button(mtm, t("Im Browser-Tab öffnen"), target, sel!(ideOpenDevServer:));
         button.setControlSize(NSControlSize::Small);
         row.addArrangedSubview(&button);
         let dismiss = ui_size::symbol_button(
@@ -153,10 +142,8 @@ impl DevServerBanner {
 
 /// The banner above `root`, what a terminal's pane shows, in a column with it.
 pub(crate) fn above(mtm: MainThreadMarker, banner: &DevServerBanner, root: &NSView) -> Retained<NSView> {
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+    let stack = build::column(mtm, ide_ui_common::style::space::NONE, &[]);
     stack.setDistribution(objc2_app_kit::NSStackViewDistribution::Fill);
-    stack.setSpacing(ide_ui_common::style::space::NONE);
     for view in [&**banner, root] {
         stack.addArrangedSubview(view);
         crate::util::pin_sides(view, &stack, 0.0);

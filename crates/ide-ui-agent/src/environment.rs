@@ -9,8 +9,8 @@ pub(crate) fn environment_for(folder: &Path, wait: Duration) -> Vec<(String, Str
     ide_remote::registry::environment(folder, ide_ui_common::workspace_host::environment(wait))
 }
 
-/// `environment_for` with what the folder's direnv or mise files add (E376), for the agent a session starts; may run
-/// those tools, so only off the main thread; `cancel` stops them, as when the tab closes before its session starts.
+/// `environment_for` with what the folder's direnv or mise files add, for the agent a session starts; may run those
+/// tools, so only off the main thread; `cancel` stops them, as when the tab closes before its session starts.
 pub(crate) fn session_environment(folder: &Path, wait: Duration, cancel: &ide_core::Cancel) -> Vec<(String, String)> {
     ide_remote::registry::environment(
         folder,

@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, {} riadkov spustených testami";
 "{} misst keine Abdeckung." = "{} nemeria pokrytie.";
 "{} schrieb keinen Abdeckungsbericht." = "{} nezapísal žiadnu správu o pokrytí.";
+"„{}“ ließ sich nicht lesen: {}" = "„{}“ sa nepodarilo prečítať: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "Správu o pokrytí z {} sa nepodarilo prečítať: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "Výstup neobsahuje žiadny zoznam testov.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} nezapísal žiadnu správu o pokrytí; potrebuje na to {}.";
 "ACP-Register" = "Register ACP";
 "Adapter installieren …" = "Inštalovať adaptér…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (disk ↔ editor)";
 "{} Dateien haben ungesicherte Änderungen." = "Súbory s neuloženými zmenami: {}.";
 "{} Dokumente wiederhergestellt" = "Obnovené dokumenty: {}";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "Kópiu na obnovenie sa nepodarilo prečítať";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "Kópie na obnovenie, ktoré sa nepodarilo prečítať: {}";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "Neuložené zmeny z nich v otvorených dokumentoch chýbajú. Súbory zostanú zachované.";
 "Änderungen an „{}“ sichern?" = "Uložiť zmeny v „{}“?";
 "Überschreiben" = "Prepísať";
 "„{}“ lässt sich nicht öffnen." = "„{}“ sa nedá otvoriť.";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "Vyhľadávanie…";
 "Keine Treffer" = "Žiadne výsledky";
 "1 Treffer in 1 Datei" = "1 výsledok v 1 súbore";
+"1 Eintrag war nicht lesbar" = "1 položku sa nepodarilo prečítať";
+"{} Einträge waren nicht lesbar" = "Neprečítané položky: {}";
 "{} Treffer in 1 Datei" = "Výsledky v 1 súbore: {}";
 "{} Treffer in {} Dateien" = "Výsledky: {} · súbory: {}";
 "Mehr als {} Treffer — Suche eingrenzen" = "Výsledky: viac ako {} — zúžte vyhľadávanie";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issues";
 "Job neu starten" = "Znova spustiť job";
 "Job starten" = "Spustiť job";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "Pracovné postupy tejto verzie sa nepodarilo prečítať: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "Žiadny workflow tohto stavu sa nedá spustiť ručne (workflow_dispatch).";
 "Keine offenen Issues." = "Žiadne otvorené issues.";
 "Keine offenen Merge Requests." = "Žiadne otvorené merge requesty.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "Zobraziť/skryť inšpektor";
 "Keine Debug-Sitzung" = "Žiadna ladiaca relácia";
 "Keine Prozesse gefunden" = "Nenašli sa žiadne procesy";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "Spustené procesy sa nepodarilo prečítať: {}";
 "Keine überwachten Ausdrücke" = "Žiadne sledované výrazy";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Kliknite vedľa čísla riadka a pridajte bod prerušenia.";
 "Logmeldung" = "Správa záznamu";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "Čaká sa na povolenie systému macOS…";
 "Beenden, während Agenten noch arbeiten?" = "Ukončiť, aj keď agenti ešte pracujú?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "Ukončenie zastaví ich kolá aj procesy na pozadí.";
+"Trotzdem beenden?" = "Napriek tomu ukončiť?";
+"Trotzdem beenden" = "Napriek tomu ukončiť";
+"Fenster trotzdem schließen?" = "Napriek tomu zatvoriť okno?";
+"Trotzdem schließen" = "Napriek tomu zatvoriť";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "Kontrola neuložených zmien zlyhala. Všetko, čo nie je uložené, sa stratí.";
 "Beenden" = "Ukončiť";
 "Gespeicherte Regeln von Claude" = "Uložené pravidlá Claude";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "Čo ste Claude pre projekt povolili pomocou „Vždy povoliť“. Deštruktívne príkazy Gitu sa aj tak pýtajú zakaždým.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "Projekt zatiaľ nemá .dango/factory.toml; Uložiť ho vytvorí.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git ignoruje .dango/factory.toml, takže tím súbor nedostane.";
 "„{}“ ist in der Datei keine Tabelle." = "„{}“ nie je v súbore tabuľka.";
-"Bereit zur Abnahme" = "Pripravené na prijatie";
 "Automatisch" = "Automaticky";
 "Das Budget ist kein Betrag in Dollar." = "Rozpočet nie je suma v dolároch.";
 "Agent hinzufügen" = "Pridať agenta";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "Potvrdiť";
 "Ersten Auftrag anlegen …" = "Vytvoriť prvú zákazku…";
 "Workflow-Datei: {}" = "Súbor pracovného postupu: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "Súbor pracovného postupu sa nedá prečítať: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "Zákazka nemá žiadnu vetvu s commitom, z ktorého by mohla vychádzať.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "Zmrazená konfigurácia agenta tejto zákazky chýba.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "Krok ohlásil výsledok, ktorý k nemu nepatrí.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "„{}“ sa nepodarilo skopírovať do konceptu. Odstráňte súbor alebo ho potom pridajte znova.";
+"Arbeitskopie auf keinem Branch" = "Pracovná kópia nie je na žiadnej vetve";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "Log zákazky {} nemožno od riadka {} prečítať.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "Log zákazky {} sa nepodarilo prečítať.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "len na čítanie: pokračovala v nej novšia verzia";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git neodpovedal včas.";
 "Im Terminal läuft inzwischen etwas anderes." = "V termináli medzitým beží niečo iné.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Žiadny klient na Macu neposlal nastavenia vlastného agenta.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "Žiadny klient na Macu neposlal zvolený účet agenta.";
 "Koppeln" = "Spárovať";
 "Kopplungscode" = "Kód na spárovanie";
 "Netzwerk" = "Sieť";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "Zatiaľ žiadny záznam.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Agent zmenu zatiaľ nepotvrdil";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "Front je plný; správa nebola odoslaná";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Správa nebola odoslaná a je späť vo vstupnom poli.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "Spojenie so serverom je prerušené; aplikácia ho obnovuje.";
 "Sitzung fehlt auf dem Server" = "Relácia na serveri chýba";
 "Der Server führt diese Sitzung nicht mehr." = "Server už túto reláciu nespúšťa.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "Po vyriešení konfliktov nezostáva nič na commit. Operácia je ukončená.";
 "Die Datei ist neu und leer." = "Súbor je nový a prázdny.";
 "Die gelöschte Datei war leer." = "Vymazaný súbor bol prázdny.";
+"Claude Code hat keinen Grund genannt." = "Claude Code neuviedol žiadny dôvod.";
+"Nicht auf dem neuesten Stand: {}" = "Nie je aktuálne: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "Súbor sa od vašej úpravy zmenil. Uložením ho nahradíte svojím textom.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "Spárované servery sa teraz nedajú prečítať: {}";
+"„{}“ nicht vergessen" = "Server „{}“ nebol zabudnutý";
+"Verbrauch nicht gelesen" = "Spotreba nebola načítaná";
+"Bild nicht angehängt" = "Obrázok nebol priložený";
+"{} Bilder nicht angehängt" = "Nepriložené obrázky: {}";
+"Eine Nachricht nimmt höchstens {} Bilder." = "Maximálny počet obrázkov v jednej správe: {}.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "iPhone ho nedokázal prečítať alebo uložiť. Priložte ho znova.";
+"Arbeitsbereiche nicht lesbar" = "Pracovné priestory sa nedajú prečítať";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "Niektorý počítač používa novšiu verziu, ktorú táto aplikácia nedokáže prečítať. Aktualizujte aplikáciu v tomto iPhone.";
+"Wartende Prompts nicht lesbar" = "Čakajúce prompty sa nedajú prečítať";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Prompty, ktoré v tomto iPhone ešte čakali na odoslanie, sa už nepodarilo prečítať. Skontrolujte svoje vlákna a v prípade potreby ich odošlite znova.";
+"Kopplungen nicht lesbar" = "Spárovania sa nedajú prečítať";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Uložené spárovania boli poškodené a nepodarilo sa ich prečítať. Server, ktorý tu chýba, treba znova spárovať.";

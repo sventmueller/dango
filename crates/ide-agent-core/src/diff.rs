@@ -44,7 +44,6 @@ pub fn unified(diff: &str) -> Vec<Hunk> {
     hunks
 }
 
-/// `content` as one hunk of lines that were added, or with `removed`, deleted.
 pub fn whole(content: &str, removed: bool) -> Vec<Hunk> {
     let lines: Vec<String> = content
         .lines()

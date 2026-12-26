@@ -8,7 +8,11 @@
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
+use ide_core::diag::unless_missing;
+
 use crate::{Location, Test, TestId, Tool};
+
+const FINDING: &str = "finding the tests in the sources";
 
 /// What a test program is built from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,7 +109,7 @@ fn walk(
     if !seen.insert(file.to_path_buf()) {
         return;
     }
-    let Ok(text) = std::fs::read_to_string(file) else {
+    let Some(text) = unless_missing(FINDING, file, std::fs::read_to_string(file)) else {
         return;
     };
     let found = scan(&text);
@@ -342,9 +346,8 @@ fn matches(pattern: &str, name: &str) -> bool {
 }
 
 fn listed(dir: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = std::fs::read_dir(dir)
-        .map(|entries| entries.flatten().map(|e| e.path()).collect())
-        .unwrap_or_default();
+    let entries = unless_missing(FINDING, dir, std::fs::read_dir(dir));
+    let mut out: Vec<PathBuf> = entries.into_iter().flatten().flatten().map(|e| e.path()).collect();
     out.sort();
     out
 }
@@ -397,7 +400,8 @@ fn package_of(tool: Tool, package: &str, manifest: &Manifest, target: &Target) -
 
 impl Manifest {
     fn read(dir: &Path) -> Option<Manifest> {
-        let text = std::fs::read_to_string(dir.join("Cargo.toml")).ok()?;
+        let file = dir.join("Cargo.toml");
+        let text = unless_missing(FINDING, &file, std::fs::read_to_string(&file))?;
         Some(Manifest::parse(&text))
     }
 

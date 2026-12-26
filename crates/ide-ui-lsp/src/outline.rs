@@ -12,6 +12,7 @@ use crate::editor::Editor;
 use crate::held::marks::follow;
 use crate::held::outline::Crumb;
 use crate::host as editor;
+use crate::servers::was_sent;
 use crate::state::ViewState;
 use ide_ui_common::util::main_soon;
 
@@ -35,7 +36,7 @@ fn flatten(view: &dyn Editor, symbols: &[DocumentSymbol], out: &mut Vec<Crumb>) 
 pub(crate) fn refresh(view: &dyn Editor, server: &Server, uri: &Uri) {
     let serial = view.lsp().borrow().serial;
     let revision = view.document().revision();
-    let _ = server.document_symbols(uri, move |answer| {
+    let sent = server.document_symbols(uri, move |answer| {
         let Ok(symbols) = answer else { return };
         main_soon(move || {
             let Some(view) = editor::find_editor(serial) else {
@@ -57,6 +58,7 @@ pub(crate) fn refresh(view: &dyn Editor, server: &Server, uri: &Uri) {
             view.redraw_gutter();
         });
     });
+    was_sent("asking for the symbols of a document", sent);
     let started = server.folding_ranges(uri, move |answer| {
         let Ok(ranges) = answer else { return };
         main_soon(move || {
@@ -75,7 +77,7 @@ pub(crate) fn refresh(view: &dyn Editor, server: &Server, uri: &Uri) {
     }
 }
 
-/// Takes the symbols of the editor's own parse (E233), each as its range, the range of its name and its name in UTF-16
+/// Takes the symbols of the editor's own parse, each as its range, the range of its name and its name in UTF-16
 /// code units, in place of the server's while the server sent none; the breadcrumbs and Sticky Scroll show them.
 pub fn take_parsed(view: &dyn Editor, symbols: Vec<(Range<usize>, Range<usize>, String)>) {
     {

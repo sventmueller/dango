@@ -54,8 +54,8 @@ type Done = Box<dyn FnOnce(Option<HandleReply>) + Send>;
 
 impl ServerHandle {
     /// Runs `call`, which changes the session, under `once` on `lane`, after the calls before it; an answer that does
-    /// not come is asked after under that id, and a call still unclear then is kept for the next heartbeat (E424).
-    /// `done` hears the answer, `None` while it stays unclear.
+    /// not come is asked after under that id, and a call still unclear then is kept for the next heartbeat. `done`
+    /// hears the answer, `None` while it stays unclear.
     fn send_once(&self, lane: &Serial, asked: (String, HandleCall, Instant), wait: Duration, done: Done) {
         let done = Arc::new(Mutex::new(Some(done)));
         let job = self.once_job(asked, wait, Arc::clone(&done));
@@ -68,7 +68,7 @@ impl ServerHandle {
     }
 
     /// The job that asks the call `asked` made under its id at its time until it settles, for `done`; one the server
-    /// says stays unclear for good is asked after no more (F12).
+    /// says stays unclear for good is asked after no more.
     fn once_job(
         &self,
         asked: (String, HandleCall, Instant),
@@ -94,7 +94,7 @@ impl ServerHandle {
         })
     }
 
-    /// Asks again under its id each call whose outcome stayed unclear, on the session's lane (E424).
+    /// Asks again under its id each call whose outcome stayed unclear, on the session's lane.
     pub(super) fn ask_after_unclear(&self) {
         let unclear = Kept::lock(&self.kept).take_unclear(Instant::now(), self.way.asks_within());
         for asked in unclear {

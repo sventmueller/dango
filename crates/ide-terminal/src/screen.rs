@@ -36,13 +36,12 @@ pub(crate) struct Own {
     pub(crate) selection: Option<Selection>,
     /// When the program began a synchronized update (mode 2026) that has not ended.
     pub(crate) sync_since: Option<std::time::Instant>,
-    /// The search the user runs.
     pub(crate) find: search::Find,
     /// Counts the changes of size, after each of which a row may have another number.
     pub(crate) resizes: u64,
     /// The command blocks and which of them are collapsed.
     pub(crate) blocks: blocks::Blocks,
-    /// The input field stands in for the live prompt, which the view then leaves out (E7).
+    /// The input field stands in for the live prompt, which the view then leaves out.
     pub(crate) hide_prompt: bool,
     /// The rows of the last snapshot, for the next to share.
     drawn: drawn::Drawn,
@@ -250,7 +249,6 @@ impl Own {
         }
     }
 
-    /// The anchor of view point `point`.
     fn anchor(&self, point: Point) -> Anchor {
         let grid = self.terminal.grid();
         Anchor {

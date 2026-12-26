@@ -60,7 +60,7 @@ impl App {
         app
     }
 
-    /// Opens the folder and confirms its gate command, as a project file's commands run only once confirmed (E190).
+    /// Opens the folder and confirms its gate command, as a project file's commands run only once confirmed.
     fn confirm_gates(&self) {
         self.leitstand().attached(&*self.host, &self.root);
         self.until("the factory reads the workflow file", || {
@@ -91,7 +91,7 @@ impl App {
     #[track_caller]
     pub(crate) fn accept(&self, id: &OrderId, rejected: Vec<ide_factory::HunkId>) {
         let fingerprint = self
-            .order(id, |o| o.review().evidence().map(|e| e.fingerprint().to_string()))
+            .order(id, |o| o.review().evidence().map(|e| e.fingerprint().clone()))
             .flatten();
         let fingerprint = fingerprint.unwrap_or_else(|| panic!("no evidence to accept: {}", self.states()));
         self.command(Command::Accept {

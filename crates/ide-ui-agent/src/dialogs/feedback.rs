@@ -60,7 +60,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
             send_report(tab, kind, &title, &description);
         });
     });
-    open.frame.set_buttons(&[ui::view(&send)]);
+    open.frame.set_buttons(&[&send]);
 }
 
 fn send_report(tab: &AgentTab, kind: FeedbackKind, title: &str, description: &str) {

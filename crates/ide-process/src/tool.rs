@@ -43,14 +43,11 @@ impl Output {
     }
 }
 
-/// Why a helper has no output.
 #[derive(Debug)]
 pub enum RunError {
-    /// It could not be started.
     Start(io::Error),
     /// It ran longer than its time limit and was stopped.
     Timeout,
-    /// It was cancelled and stopped.
     Cancelled,
 }
 
@@ -83,17 +80,15 @@ impl From<RunError> for io::Error {
     }
 }
 
-/// How helpers are run: through `supervisor`, with `env` only, the login shell's environment (E10, E23), for at most
-/// `timeout`, and stopped once `cancel` is.
+/// How helpers are run: through `supervisor`, with `env` only, the login shell's environment, for at most `timeout`,
+/// and stopped once `cancel` is.
 #[derive(Clone, Copy)]
 pub struct Helper<'a> {
-    /// The supervisor every helper runs under.
     pub supervisor: &'a Supervisor,
     /// The whole environment of a helper; a later entry of a name wins, as for [`Command::envs`].
     pub env: &'a [(String, String)],
     /// How long a helper may run.
     pub timeout: Duration,
-    /// What stops a helper early.
     pub cancel: Option<&'a Cancel>,
 }
 
@@ -273,13 +268,13 @@ pub fn which(name: &str, path: Option<&str>) -> Option<PathBuf> {
 }
 
 /// The first executable called `name` in the absolute folders of `path` that do not lie in `base`, such as a
-/// project's `node_modules/.bin`, since nothing from a project folder runs (E16).
+/// project's `node_modules/.bin`, since nothing from a project folder runs.
 pub fn which_outside(name: &str, path: Option<&str>, base: &Path) -> Option<PathBuf> {
     found(name, path, |dir| !lies_in(dir, base))
 }
 
-/// Whether `path` lies in the workspace folder `base`, from which nothing runs (E16); never when `base` is the home
-/// folder, which holds the user's own programs and is no project.
+/// Whether `path` lies in the workspace folder `base`, from which nothing runs; never when `base` is the home folder,
+/// which holds the user's own programs and is no project.
 pub fn lies_in(path: &Path, base: &Path) -> bool {
     let home = ide_core::home();
     let resolved = std::fs::canonicalize(base).ok();

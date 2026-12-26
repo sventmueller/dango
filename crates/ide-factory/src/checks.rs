@@ -12,13 +12,11 @@ use crate::fault::Fault;
 
 /// Listing and classifying the changed files.
 pub const CHANGED_FILES: &str = "changed files";
-/// Judging the changed files by the order's path scope.
 pub const PATH_SCOPE: &str = "path scope";
 /// The secrets scan of a turn's changes or of the review.
 pub const SECRETS_SCAN: &str = "secrets scan";
 /// Watching the repository's refs during a turn.
 pub const REF_WATCH: &str = "ref watch";
-/// Running a gate command.
 pub const GATE: &str = "gate";
 /// Collecting what the reviewer reads.
 pub const REVIEW_INPUT: &str = "review input";
@@ -61,7 +59,6 @@ impl Cause {
         self.0.fault()
     }
 
-    /// The error itself.
     pub fn source(&self) -> &(dyn Error + 'static) {
         self.0.as_error()
     }

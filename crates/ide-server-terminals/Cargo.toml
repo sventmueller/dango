@@ -1,0 +1,29 @@
+[package]
+name = "ide-server-terminals"
+version.workspace = true
+description = "The terminals Dango's server holds: each a PTY with its own emulator, the views attached to it, the size that counts and the list its clients read"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# A server of terminals alone and other hooks for the tests of the crates above.
+testing = []
+
+[dependencies]
+ide-core.workspace = true
+ide-process.workspace = true
+ide-server-common.workspace = true
+ide-server-tabs.workspace = true
+ide-terminal.workspace = true
+ide-thread.workspace = true
+ide-wire.workspace = true
+serde_json.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }

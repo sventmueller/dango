@@ -41,7 +41,6 @@ mod stand_in {
     unsafe impl<T> Sync for MainBound<T> {}
 
     impl<T> MainBound<T> {
-        /// Binds `value` to the stand-in main thread.
         pub fn new(value: T, _: MainThread) -> MainBound<T> {
             MainBound(ManuallyDrop::new(value))
         }

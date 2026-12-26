@@ -8,7 +8,6 @@ use serde::Deserialize;
 use crate::error::Error;
 use crate::files;
 
-/// A language a package describes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Language {
     pub name: String,
@@ -21,7 +20,6 @@ pub struct Language {
     /// What begins a comment to the end of the line, the one to insert first.
     pub line_comments: Vec<String>,
     pub tab_size: Option<u32>,
-    /// Whether it is indented with tabs.
     pub hard_tabs: Option<bool>,
     /// Its folder with the query files, as `highlights.scm`.
     pub folder: PathBuf,
@@ -40,7 +38,6 @@ struct Raw {
     hard_tabs: Option<bool>,
 }
 
-/// The language in the folder `relative` of the package in `root`.
 pub(crate) fn read(root: &Path, relative: &Path) -> Result<Language, Error> {
     let text = files::read_text(root, &relative.join("config.toml"))?;
     let raw: Raw = toml::from_str(&text).map_err(|error| Error::Manifest(error.to_string()))?;

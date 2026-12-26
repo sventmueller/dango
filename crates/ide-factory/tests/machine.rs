@@ -6,9 +6,11 @@ mod support;
 
 use ide_factory::budget::{Budget, Unit, UsageReport};
 use ide_factory::effect::Effect;
+use ide_factory::effect::{AppEffect, CheckEffect, OperationEffect, SessionEffect};
 use ide_factory::event::{Event, OpResult, Phase, TurnOutcome};
 use ide_factory::fault::Fault;
 use ide_factory::gates::{CommandOutcome, TestCount};
+use ide_factory::ids::{BranchName, CommitHash, ConfirmationHash, Fingerprint, TreeHash};
 use ide_factory::input::{RefChange, RequestKind};
 use ide_factory::log::read;
 use ide_factory::options::{ChangeRefusal, OptionChange, RiskChoice};
@@ -41,16 +43,20 @@ fn an_order_runs_through_every_station_to_done() {
         [Station::Intake, Station::Build, Station::Review, Station::Acceptance]
     );
     let evidence = app.get(&id).review().evidence().expect("sealed");
-    assert_eq!(evidence.commit(), "c1");
-    assert_eq!(evidence.bound().tree, "t1");
-    assert!(!evidence.fingerprint().is_empty() && evidence.invalid().is_none());
+    assert_eq!(evidence.commit().as_str(), "c1");
+    assert_eq!(evidence.bound().tree, TreeHash::new("t1"));
+    assert!(!evidence.fingerprint().as_str().is_empty() && evidence.invalid().is_none());
     assert!(
         evidence
             .gates()
             .iter()
             .any(|g| g.name == "check" && g.failure.is_none())
     );
-    assert!(app.effects.iter().any(|e| matches!(e, Effect::Notify { .. })));
+    assert!(
+        app.effects
+            .iter()
+            .any(|e| matches!(e, Effect::App(AppEffect::Notify { .. })))
+    );
     assert!(!app.factory.holds_wake_lock(), "nothing runs while the order waits");
     app.accept(&id);
     app.settle();
@@ -65,7 +71,13 @@ fn an_order_runs_through_every_station_to_done() {
     let removals: Vec<String> = app
         .effects
         .iter()
-        .filter(|e| matches!(e, Effect::RemoveCheckpoints { .. } | Effect::RemoveWorktree { .. }))
+        .filter(|e| {
+            matches!(
+                e,
+                Effect::Operation(OperationEffect::RemoveCheckpoints { .. })
+                    | Effect::Operation(OperationEffect::RemoveWorktree { .. })
+            )
+        })
         .map(support::kind)
         .collect();
     assert_eq!(
@@ -179,7 +191,9 @@ fn a_failing_gate_goes_back_to_the_builder_with_its_log_and_three_rounds_go_to_t
         .effects
         .iter()
         .filter_map(|e| match e {
-            Effect::SendPrompt { text, .. } if text.contains("comes back to you") => Some(text.clone()),
+            Effect::Session(SessionEffect::SendPrompt { text, .. }) if text.contains("comes back to you") => {
+                Some(text.clone())
+            }
             _ => None,
         })
         .collect();
@@ -266,20 +280,20 @@ fn other_refs_moving_during_a_turn_let_the_order_go_on() {
     app.refs.push_back(vec![
         RefChange {
             name: "refs/heads/main".into(),
-            before: Some("a".into()),
-            after: Some("b".into()),
+            before: Some(CommitHash::new("a")),
+            after: Some(CommitHash::new("b")),
             by_dango: false,
         },
         RefChange {
             name: "refs/tags/v1".into(),
             before: None,
-            after: Some("b".into()),
+            after: Some(CommitHash::new("b")),
             by_dango: false,
         },
         RefChange {
             name: "refs/heads/order/o1".into(),
             before: None,
-            after: Some("c1".into()),
+            after: Some(CommitHash::new("c1")),
             by_dango: false,
         },
     ]);
@@ -294,7 +308,7 @@ fn the_orders_branch_moved_elsewhere_waits_for_the_user() {
     app.refs.push_back(vec![RefChange {
         name: "refs/heads/order/o1".into(),
         before: None,
-        after: Some("elsewhere".into()),
+        after: Some(CommitHash::new("elsewhere")),
         by_dango: false,
     }]);
     let id = app.order("o1");
@@ -317,7 +331,7 @@ fn stale_evidence_is_not_accepted() {
     app.settle();
     app.send(InputKind::Accept {
         order: id.clone(),
-        fingerprint: "old".into(),
+        fingerprint: Fingerprint::new("old"),
         rejected: Vec::new(),
     });
     assert!(matches!(
@@ -342,7 +356,7 @@ fn partial_acceptance_commits_the_new_state_reruns_the_gates_and_closes_g2_for_i
     assert_eq!(app.station(&id), Station::Done);
     assert_eq!(app.asked("reject_hunks"), 1);
     assert_eq!(app.asked("run_gate"), 2, "the gates ran for the new state");
-    let accepted: Vec<String> = events(&app, &id)
+    let accepted: Vec<Fingerprint> = events(&app, &id)
         .into_iter()
         .filter_map(|e| match e {
             Event::Accepted { fingerprint, .. } => Some(fingerprint),
@@ -359,9 +373,9 @@ fn a_moved_base_with_the_same_diff_keeps_g2_but_reruns_the_gates() {
     let id = app.order("o1");
     app.settle();
     app.merges.push_back(OpResult::Merged {
-        head: "m1".into(),
-        tree: "tm1".into(),
-        base: "base1".into(),
+        head: CommitHash::new("m1"),
+        tree: TreeHash::new("tm1"),
+        base: CommitHash::new("base1"),
         moved: true,
     });
     app.identical = true;
@@ -385,16 +399,16 @@ fn a_moved_base_with_another_diff_repeats_g2() {
     let id = app.order("o1");
     app.settle();
     app.merges.push_back(OpResult::Merged {
-        head: "m1".into(),
-        tree: "tm1".into(),
-        base: "base1".into(),
+        head: CommitHash::new("m1"),
+        tree: TreeHash::new("tm1"),
+        base: CommitHash::new("base1"),
         moved: true,
     });
     app.identical = false;
     app.accept(&id);
     app.settle();
     assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::Acceptance));
-    assert_eq!(app.get(&id).base().commit, "base1");
+    assert_eq!(app.get(&id).base().commit, Some(CommitHash::new("base1")));
     app.accept(&id);
     app.settle();
     assert_eq!(app.station(&id), Station::Done);
@@ -412,9 +426,9 @@ fn a_conflict_with_the_target_goes_back_to_the_builder() {
     app.settle();
     assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::Acceptance));
     assert!(
-        app.effects
-            .iter()
-            .any(|e| matches!(e, Effect::SendPrompt { text, .. } if text.contains("conflicts")))
+        app.effects.iter().any(
+            |e| matches!(e, Effect::Session(SessionEffect::SendPrompt { text, .. }) if text.contains("conflicts"))
+        )
     );
     assert_eq!(app.get(&id).acceptance().accepted(), None, "G2 is asked again");
 }
@@ -425,14 +439,14 @@ fn a_take_over_onto_a_working_copy_elsewhere_waits_and_goes_on_when_told() {
     let id = app.order("o1");
     app.settle();
     app.takeovers.push_back(OpResult::Blocked {
-        blocker: TakeOverBlocker::OtherBranch("feature".into()),
+        blocker: TakeOverBlocker::OtherBranch(Some(BranchName::new("feature"))),
     });
     app.accept(&id);
     app.settle();
     assert_eq!(
         app.condition(&id),
         Condition::Waiting(WaitReason::TakeOverBlocked {
-            blocker: TakeOverBlocker::OtherBranch("feature".into())
+            blocker: TakeOverBlocker::OtherBranch(Some(BranchName::new("feature")))
         })
     );
     app.send(InputKind::Continue(id.clone()));
@@ -494,7 +508,11 @@ fn a_free_text_question_waits_and_its_answer_goes_on() {
     });
     assert_eq!(app.condition(&id), Condition::Running);
     assert!(matches!(app.get(&id).phase(), Phase::Turn { .. }));
-    assert!(app.effects.iter().any(|e| matches!(e, Effect::AnswerRequest { .. })));
+    assert!(
+        app.effects
+            .iter()
+            .any(|e| matches!(e, Effect::Session(SessionEffect::AnswerRequest { .. })))
+    );
 }
 
 #[test]
@@ -516,10 +534,10 @@ fn a_plan_request_is_refused() {
     assert_eq!(app.condition(&id), Condition::Running);
     assert!(app.effects.iter().any(|e| matches!(
         e,
-        Effect::AnswerRequest {
+        Effect::Session(SessionEffect::AnswerRequest {
             answer: ide_factory::effect::Answer::Refuse(_),
             ..
-        }
+        })
     )));
 }
 
@@ -621,7 +639,7 @@ fn a_preparation_stopped_by_an_abort_leaves_the_cleanup_where_it_is() {
     app.hold.insert("prepare_worktree");
     let id = app.order("o1");
     app.settle();
-    let Some(Effect::PrepareWorktree { op, .. }) = app.take("prepare_worktree") else {
+    let Some(Effect::Operation(OperationEffect::PrepareWorktree { op, .. })) = app.take("prepare_worktree") else {
         panic!("the worktree is asked for")
     };
     app.hold.insert("remove_checkpoints");
@@ -650,7 +668,7 @@ fn a_preparation_stopped_by_a_pause_is_made_again_on_resuming() {
     app.hold.insert("prepare_worktree");
     let id = app.order("o1");
     app.settle();
-    let Some(Effect::PrepareWorktree { op, .. }) = app.take("prepare_worktree") else {
+    let Some(Effect::Operation(OperationEffect::PrepareWorktree { op, .. })) = app.take("prepare_worktree") else {
         panic!("the worktree is asked for")
     };
     app.send(InputKind::Windows(false));
@@ -756,7 +774,7 @@ fn a_gate_result_from_before_a_pause_is_not_taken_for_the_run_that_replaced_it()
     app.hold.insert("run_gate");
     let id = app.order("o1");
     app.settle();
-    let Some(Effect::RunGate { run_id: old, index, .. }) = app.take("run_gate") else {
+    let Some(Effect::Check(CheckEffect::RunGate { run_id: old, index, .. })) = app.take("run_gate") else {
         panic!("the gate runs")
     };
     app.send(InputKind::Quit);
@@ -766,7 +784,7 @@ fn a_gate_result_from_before_a_pause_is_not_taken_for_the_run_that_replaced_it()
         1,
         "the gate still running from before is stopped"
     );
-    let Some(Effect::RunGate { run_id: new, .. }) = app.take("run_gate") else {
+    let Some(Effect::Check(CheckEffect::RunGate { run_id: new, .. })) = app.take("run_gate") else {
         panic!("the gate runs again")
     };
     assert_ne!(old, new);
@@ -803,7 +821,7 @@ fn a_failed_side_effect_fails_the_station_and_continue_tries_again() {
     app.hold.insert("prepare_worktree");
     let id = app.order("o1");
     app.settle();
-    let Some(Effect::PrepareWorktree { op, .. }) = app.take("prepare_worktree") else {
+    let Some(Effect::Operation(OperationEffect::PrepareWorktree { op, .. })) = app.take("prepare_worktree") else {
         panic!("the worktree is asked for")
     };
     app.send(InputKind::Done {
@@ -840,18 +858,18 @@ fn changed_gate_commands_wait_for_a_confirmation() {
         Some(&workflow),
         &ide_factory::workflow::rules::Confirmations::default(),
     );
-    let hash = unconfirmed.gate_hash().to_string();
+    let hash = unconfirmed.gate_hash().unwrap().clone();
     let mut app = App::new(Stage::One, unconfirmed);
     let id = app.order("o1");
     app.settle();
     assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::GateCommandsChanged));
-    app.send(InputKind::ConfirmGates("other".into()));
+    app.send(InputKind::ConfirmGates(ConfirmationHash::new("other")));
     assert!(matches!(
         app.refusals.last().map(|r| &r.why),
         Some(Refused::StaleConfirmation)
     ));
     app.send(InputKind::ConfirmGates(hash.clone()));
-    assert!(app.effects.contains(&Effect::Confirm { hash }));
+    assert!(app.effects.contains(&Effect::App(AppEffect::Confirm { hash })));
     app.settle();
     assert_eq!(app.station(&id), Station::Acceptance);
 }

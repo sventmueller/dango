@@ -413,7 +413,6 @@ fn spot_ref(item: &AnyObject) -> Option<&Spot> {
     item.downcast_ref::<RowItem>()?.ivars().downcast_ref::<Spot>()
 }
 
-/// Where `item`, an outline item of a search panel, points.
 pub(super) fn spot_of(item: &AnyObject) -> Option<Spot> {
     spot_ref(item).cloned()
 }

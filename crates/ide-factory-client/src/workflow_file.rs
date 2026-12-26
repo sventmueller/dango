@@ -17,19 +17,34 @@ use crate::{Then, lane};
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Opened {
     text: Option<String>,
-    /// What the file held; `None` where there was none or it is no text, which saving then does not replace unasked.
+    /// What the file held; `None` where there was none or it could not be read.
     held: Option<Checksum>,
+    /// Why the file that is there could not be read, which saving then leaves as it is.
+    unread: Option<Explained>,
 }
 
 impl Opened {
-    /// The workflow file of the project at `root` as it reads now.
     pub fn read(root: &Path) -> Opened {
-        let text = std::fs::read_to_string(root.join(WORKFLOW_FILE)).ok();
-        let held = text.as_ref().map(|text| Checksum::of(text.as_bytes()));
-        Opened { text, held }
+        match std::fs::read_to_string(root.join(WORKFLOW_FILE)) {
+            Ok(text) => Opened {
+                held: Some(Checksum::of(text.as_bytes())),
+                text: Some(text),
+                unread: None,
+            },
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Opened::default(),
+            Err(error) => Opened {
+                unread: Some(Explained::of(&error)),
+                ..Opened::default()
+            },
+        }
     }
 
-    /// The file's text; `None` where the project has none.
+    /// Why the file that is there could not be read.
+    pub fn unread(&self) -> Option<&Explained> {
+        self.unread.as_ref()
+    }
+
+    /// The file's text; `None` where the project has none or it could not be read.
     pub fn text(&self) -> Option<&str> {
         self.text.as_deref()
     }
@@ -63,9 +78,10 @@ pub fn save(
 ) {
     let path = root.join(WORKFLOW_FILE);
     let theirs = store.clone();
-    let work = move || match theirs {
-        Some(store) => write_there(&*store, &path, text.as_bytes(), &opened, on_change),
-        None => write_here(&path, text.as_bytes(), &opened, on_change),
+    let work = move || match (opened.unread(), theirs) {
+        (Some(why), _) => Err(Unsaved::Failed(why.clone())),
+        (None, Some(store)) => write_there(&*store, &path, text.as_bytes(), &opened, on_change),
+        (None, None) => write_here(&path, text.as_bytes(), &opened, on_change),
     };
     lane::run(store.as_ref(), work, not_run, mtm, then);
 }

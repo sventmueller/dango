@@ -36,7 +36,6 @@ pub struct Request {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Wanted {
-    /// Files to open.
     Files(Vec<PathBuf>),
     /// Two files to compare, the old one first.
     Comparison([PathBuf; 2]),

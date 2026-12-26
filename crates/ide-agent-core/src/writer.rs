@@ -11,7 +11,6 @@ use ide_core::LockIgnoringPoison;
 pub enum WriteError {
     /// Too much waits for the agent to read it.
     Congested,
-    /// The input is closed.
     Closed,
 }
 

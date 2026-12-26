@@ -50,7 +50,7 @@ impl DeviceFile {
     }
 }
 
-/// The settings' field that stays on each Mac although its setting is synced: the microphone of dictation (E103).
+/// The settings' field that stays on each Mac although its setting is synced: the microphone of dictation.
 const LOCAL_FIELDS: &[(&str, &str)] = &[("dictation", "microphone")];
 
 /// `value` of the setting `name` without its fields that stay on each Mac.
@@ -82,7 +82,6 @@ fn with_local_part(name: &str, imported: &Value, local: Option<&Value>) -> Value
     value
 }
 
-/// What a sync round decided.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Round {
     /// This Mac's file as it is to be written.
@@ -111,7 +110,6 @@ impl Round {
 pub struct Inputs<'a> {
     /// This Mac's id.
     pub device: &'a str,
-    /// The files of the other Macs.
     pub others: &'a [DeviceFile],
     /// The values of this Mac's settings file.
     pub local: &'a Map<String, Value>,
@@ -294,7 +292,6 @@ mod tests {
         round(own, &inputs)
     }
 
-    /// Applies what a round decided to `local`.
     fn applied(mut local: Map<String, Value>, round: &Round) -> Map<String, Value> {
         for (name, value) in &round.apply {
             match value {

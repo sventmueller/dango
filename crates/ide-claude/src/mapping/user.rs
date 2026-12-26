@@ -273,12 +273,15 @@ impl Mapper {
 pub(crate) fn image(source: &ImageSource) -> Option<ide_thread::Attachment> {
     use base64::Engine;
     (source.kind == "base64").then_some(())?;
-    Some(ide_thread::Attachment::Image {
-        name: None,
-        media_type: source.media_type.clone(),
-        data: base64::engine::general_purpose::STANDARD
-            .decode(&source.data)
-            .ok()?
-            .into(),
-    })
+    match base64::engine::general_purpose::STANDARD.decode(&source.data) {
+        Ok(data) => Some(ide_thread::Attachment::Image {
+            name: None,
+            media_type: source.media_type.clone(),
+            data: data.into(),
+        }),
+        Err(error) => {
+            ide_core::diag::report("claude: reading a message's picture", error);
+            None
+        }
+    }
 }

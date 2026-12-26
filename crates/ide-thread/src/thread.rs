@@ -132,7 +132,6 @@ impl<'de> Deserialize<'de> for Thread {
 }
 
 impl Thread {
-    /// An empty thread with `agent` in `cwd`.
     pub fn new(id: crate::model::ThreadId, agent: impl Into<String>, cwd: impl Into<PathBuf>) -> Thread {
         Thread {
             id,
@@ -250,7 +249,6 @@ impl Thread {
         self.entry(*self.keys.get(key)?)
     }
 
-    /// The lane and position of the entry with `id`.
     pub fn place(&self, id: EntryId) -> Option<(&Lane, usize)> {
         self.places.get(&id).map(|(lane, index)| (lane, *index))
     }
@@ -295,7 +293,7 @@ impl Thread {
     }
 
     /// Permission requests, questions and plan approvals that wait for the user, in all lanes; a question or plan
-    /// the agent has not asked with its own id yet is shown but waits for nothing (E282). Oldest first.
+    /// the agent has not asked with its own id yet is shown but waits for nothing. Oldest first.
     pub fn pending_requests(&self) -> Vec<&Entry> {
         let mut waiting: Vec<&Entry> = self.requests().filter(|e| e.kind.waits_for_answer()).collect();
         waiting.sort_by_key(|e| e.id);
@@ -592,6 +590,9 @@ impl Thread {
             if let Some(input) = patch.input {
                 changed |= replace(&mut call.input, input);
             }
+            if let Some(kind) = patch.kind {
+                changed |= replace(&mut call.kind, kind);
+            }
             if let Some(title) = patch.title {
                 changed |= replace(&mut call.title, title);
             }
@@ -883,7 +884,6 @@ fn set<T: PartialEq>(slot: &mut T, value: T, field: Field, changes: &mut Vec<Cha
     }
 }
 
-/// Puts `value` into `slot` and tells whether that changed it.
 fn replace<T: PartialEq>(slot: &mut T, value: T) -> bool {
     if *slot == value {
         false

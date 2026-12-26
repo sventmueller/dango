@@ -7,7 +7,6 @@ use ide_ui_common::workspace_host::Notices;
 use crate::{AgentKey, State};
 use ide_ui_agent_composer::DictatedField;
 
-/// The composer of the agent tab `key`.
 pub(crate) struct TabComposer {
     tabs: Weak<State>,
     key: AgentKey,

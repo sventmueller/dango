@@ -246,6 +246,7 @@ fn greeted(origin: Origin, hello: Hello) -> (Arc<Connection>, BufReader<UnixStre
         }
     ));
     // The hub must outlive the test's calls, which the connection alone does not see to.
+    #[expect(clippy::disallowed_methods, reason = "the hub outlives the test's calls")]
     std::mem::forget(hub);
     (connection, reader, client)
 }

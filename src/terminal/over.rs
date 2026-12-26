@@ -5,7 +5,6 @@ use objc2::rc::Weak;
 use crate::terminal_views::{AllowsShell, OpensPage};
 use crate::window::WindowController;
 
-/// The window of a terminal.
 pub(super) struct OfWindow(Weak<WindowController>);
 
 impl OfWindow {

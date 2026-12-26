@@ -29,7 +29,6 @@ pub(crate) struct Layout {
 }
 
 impl Layout {
-    /// The stroke that types `c`.
     pub(crate) fn stroke(&self, c: char) -> Result<Stroke, String> {
         self.strokes
             .get(&c)

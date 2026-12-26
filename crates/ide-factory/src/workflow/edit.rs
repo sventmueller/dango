@@ -10,7 +10,6 @@ pub enum EditValue {
     Switch(bool),
     /// A whole number.
     Count(u64),
-    /// A number.
     Number(f64),
     Text(String),
     Texts(Vec<String>),
@@ -108,8 +107,8 @@ pub fn set(text: &str, key: &[&str], value: EditValue) -> Result<String, EditErr
     Ok(doc.to_string())
 }
 
-/// Whether `text` sets a value at `key`, which the project dialog shows as coming from the file (E183); `false` for a
-/// text that is no valid TOML.
+/// Whether `text` sets a value at `key`, which the project dialog shows as coming from the file; `false` for a text
+/// that is no valid TOML.
 pub fn has(text: &str, key: &[&str]) -> bool {
     let Ok(doc) = text.parse::<DocumentMut>() else {
         return false;

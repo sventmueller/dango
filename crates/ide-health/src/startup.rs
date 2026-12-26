@@ -65,6 +65,7 @@ mod tests {
     #[test]
     fn without_the_launchers_moment_nothing_is_marked() {
         if launched().is_some() {
+            eprintln!("skipped: {VARIABLE} is set where the tests run");
             return;
         }
         let once = AtomicBool::new(false);

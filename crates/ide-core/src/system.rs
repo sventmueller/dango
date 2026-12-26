@@ -59,7 +59,6 @@ fn named(signal: libc::c_int) -> Result<Option<Signal>, Errno> {
     }
 }
 
-/// The user id the app runs as.
 pub fn user_id() -> libc::uid_t {
     rustix::process::getuid().as_raw()
 }
@@ -126,7 +125,6 @@ pub fn signal_group(group: i32, signal: i32) {
     };
 }
 
-/// Whether nothing is left in process group `group` within `timeout`.
 pub fn group_ends_within(group: i32, timeout: std::time::Duration) -> bool {
     let deadline = std::time::Instant::now() + timeout;
     loop {

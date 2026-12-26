@@ -22,7 +22,6 @@ pub const COMMAND_OUTPUT: &str = "a.txt\nb.txt";
 /// What the agent writes on stderr before it exits mid-turn.
 pub const CRASH: &str = "the model crashed";
 
-/// The request id of the permission request.
 const PERMISSION_ID: u64 = 900;
 
 /// The request id of the file read the client must refuse.

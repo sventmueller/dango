@@ -12,6 +12,7 @@ use splat_i18n::{t, tf};
 
 use super::ComposeField;
 use crate::{format, style, ui};
+use ide_ui_common::build;
 use ide_ui_common::paint;
 
 /// An attachment's name and symbol, whether it is outside text, and its picture.
@@ -21,10 +22,7 @@ impl ComposeField {
     /// Shows the attachments as they are now.
     pub fn refresh_chips(&self) {
         let chips = &self.chips;
-        for view in chips.arrangedSubviews().iter() {
-            chips.removeArrangedSubview(&view);
-            view.removeFromSuperview();
-        }
+        build::clear(chips);
         let (names, arriving) = {
             let attached = self.attached.borrow();
             let names: Vec<Chip> = attached
@@ -60,6 +58,7 @@ impl ComposeField {
                 );
                 chips.addArrangedSubview(&ui::picture_tile(
                     self.mtm,
+                    &self.setup.kit,
                     picture,
                     name,
                     Some(&remove),

@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, {} af linjerne kørt af test";
 "{} misst keine Abdeckung." = "{} måler ikke dækning.";
 "{} schrieb keinen Abdeckungsbericht." = "{} skrev ingen dækningsrapport.";
+"„{}“ ließ sich nicht lesen: {}" = "“{}” kunne ikke læses: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "Dækningsrapporten fra {} kunne ikke læses: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "Outputtet indeholder ingen liste over tests.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} skrev ingen dækningsrapport; det kræver {}.";
 "ACP-Register" = "ACP-register";
 "Adapter installieren …" = "Installer adapter…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (disk ↔ editor)";
 "{} Dateien haben ungesicherte Änderungen." = "{} arkiver har ikke-gemte ændringer.";
 "{} Dokumente wiederhergestellt" = "{} dokumenter gendannet";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "En gendannelseskopi kunne ikke læses";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "{} gendannelseskopier kunne ikke læses";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "Ikke-arkiverede ændringer fra dem mangler i de åbne dokumenter. Arkiverne bevares.";
 "Änderungen an „{}“ sichern?" = "Vil du gemme ændringerne i “{}”?";
 "Überschreiben" = "Overskriv";
 "„{}“ lässt sich nicht öffnen." = "“{}” kan ikke åbnes.";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "Søger…";
 "Keine Treffer" = "Ingen resultater";
 "1 Treffer in 1 Datei" = "1 resultat i 1 arkiv";
+"1 Eintrag war nicht lesbar" = "1 emne kunne ikke læses";
+"{} Einträge waren nicht lesbar" = "{} emner kunne ikke læses";
 "{} Treffer in 1 Datei" = "{} resultater i 1 arkiv";
 "{} Treffer in {} Dateien" = "{} resultater i {} arkiver";
 "Mehr als {} Treffer — Suche eingrenzen" = "Over {} resultater – indsnævr søgningen";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issues";
 "Job neu starten" = "Kør job igen";
 "Job starten" = "Start job";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "Workflows i denne version kunne ikke læses: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "Intet workflow i denne tilstand kan startes manuelt (workflow_dispatch).";
 "Keine offenen Issues." = "Ingen åbne issues.";
 "Keine offenen Merge Requests." = "Ingen åbne merge requests.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "Vis/skjul inspektør";
 "Keine Debug-Sitzung" = "Ingen fejlfindingssession";
 "Keine Prozesse gefunden" = "Der blev ikke fundet nogen processer";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "De kørende processer kunne ikke læses: {}";
 "Keine überwachten Ausdrücke" = "Ingen overvågede udtryk";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Klik ved siden af et linjenummer for at tilføje et brudpunkt.";
 "Logmeldung" = "Logmeddelelse";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "Venter på, at macOS giver adgang…";
 "Beenden, während Agenten noch arbeiten?" = "Slut, mens agenter stadig arbejder?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "Når du slutter, stoppes deres runder og baggrundsprocesser.";
+"Trotzdem beenden?" = "Slut alligevel?";
+"Trotzdem beenden" = "Slut alligevel";
+"Fenster trotzdem schließen?" = "Luk vinduet alligevel?";
+"Trotzdem schließen" = "Luk alligevel";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "Kontrollen af ikke-gemte ændringer mislykkedes. Alt, der ikke er gemt, går tabt.";
 "Beenden" = "Slut";
 "Gespeicherte Regeln von Claude" = "Claudes gemte regler";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "Det, du har tilladt Claude med “Tillad altid” for et projekt. Destruktive Git-kommandoer spørger alligevel hver gang.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "Projektet har endnu ingen .dango/factory.toml; “Gem” opretter den.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git ignorerer .dango/factory.toml, så teamet får ikke arkivet.";
 "„{}“ ist in der Datei keine Tabelle." = "“{}” er ikke en tabel i arkivet.";
-"Bereit zur Abnahme" = "Klar til accept";
 "Automatisch" = "Automatisk";
 "Das Budget ist kein Betrag in Dollar." = "Budgettet er ikke et beløb i dollar.";
 "Agent hinzufügen" = "Tilføj agent";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "Bekræft";
 "Ersten Auftrag anlegen …" = "Opret den første arbejdsordre…";
 "Workflow-Datei: {}" = "Workflow-arkiv: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "Workflow-arkivet kan ikke læses: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "Arbejdsordren har ingen branch med en commit, den kan gå ud fra.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "Arbejdsordrens fastfrosne agentkonfiguration mangler.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "Trinnet meldte et resultat, der ikke hører til det.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "“{}” kunne ikke kopieres til kladden. Fjern arkivet, eller tilføj det igen bagefter.";
+"Arbeitskopie auf keinem Branch" = "Arbejdskopi på ingen branch";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "Loggen for arbejdsordre {} kan ikke læses fra linje {}.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "Loggen for arbejdsordre {} kunne ikke læses.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "skrivebeskyttet: fortsat af en nyere version";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git svarede ikke i tide.";
 "Im Terminal läuft inzwischen etwas anderes." = "Der kører nu noget andet i terminalen.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Ingen Mac-klient har sendt indstillingerne for appens egen agent.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "Ingen Mac-klient har sendt agentens valgte konto.";
 "Koppeln" = "Par";
 "Kopplungscode" = "Parringskode";
 "Netzwerk" = "Netværk";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "Ingen poster endnu.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Agenten har endnu ikke bekræftet ændringen";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "Køen er fuld; beskeden blev ikke sendt";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Beskeden blev ikke sendt og er tilbage i indtastningsfeltet.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "Forbindelsen til serveren er afbrudt; appen genopretter den.";
 "Sitzung fehlt auf dem Server" = "Sessionen mangler på serveren";
 "Der Server führt diese Sitzung nicht mehr." = "Serveren kører ikke længere denne session.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "Efter løsning af konflikterne er der intet tilbage at committe. Handlingen er afsluttet.";
 "Die Datei ist neu und leer." = "Arkivet er nyt og tomt.";
 "Die gelöschte Datei war leer." = "Det slettede arkiv var tomt.";
+"Claude Code hat keinen Grund genannt." = "Claude Code angav ingen årsag.";
+"Nicht auf dem neuesten Stand: {}" = "Ikke opdateret: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "Arkivet er ændret siden din ændring. Arkivering erstatter det med din tekst.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "De parrede servere kan ikke læses lige nu: {}";
+"„{}“ nicht vergessen" = "“{}” er ikke glemt";
+"Verbrauch nicht gelesen" = "Forbrug ikke læst";
+"Bild nicht angehängt" = "Billede ikke vedhæftet";
+"{} Bilder nicht angehängt" = "{} billeder ikke vedhæftet";
+"Eine Nachricht nimmt höchstens {} Bilder." = "En besked kan højst indeholde {} billeder.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "iPhone kunne ikke læse eller arkivere det. Vedhæft det igen.";
+"Arbeitsbereiche nicht lesbar" = "Arbejdsområder kan ikke læses";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "En computer bruger en nyere version, som denne app ikke kan læse. Opdater appen på denne iPhone.";
+"Wartende Prompts nicht lesbar" = "Ventende prompts kan ikke læses";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Prompts, der stadig ventede på at blive sendt på denne iPhone, kunne ikke længere læses. Tjek dine tråde, og send dem igen, hvis det er nødvendigt.";
+"Kopplungen nicht lesbar" = "Parringer kan ikke læses";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "De gemte parringer var beskadiget og kunne ikke læses. En server, der mangler her, skal parres igen.";

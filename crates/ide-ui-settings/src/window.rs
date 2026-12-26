@@ -283,7 +283,6 @@ const SIDEBAR_ROW: f64 = 28.0;
 
 type Build = Box<dyn FnOnce() -> Option<Retained<NSView>>>;
 
-/// A page of the settings window.
 pub(crate) struct Page {
     title: &'static str,
     image: &'static str,

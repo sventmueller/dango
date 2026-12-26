@@ -33,8 +33,8 @@ pub const REPOSITORY: &str = "https://github.com/sventmueller/dango";
 pub const CASK: &str = "dango";
 
 /// The public half of the product's own EdDSA key, separate from the sibling apps', which every update Sparkle installs
-/// must be signed with (E51); its private half stays in the owner's login keychain under the account `BUNDLE_ID`,
-/// created with Sparkle's `generate_keys --account <BUNDLE_ID>`. A notarized release requires that key to match.
+/// must be signed with; its private half stays in the owner's login keychain under the account `BUNDLE_ID`, created
+/// with Sparkle's `generate_keys --account <BUNDLE_ID>`. A notarized release requires that key to match.
 pub const UPDATE_PUBLIC_KEY: &str = "7e5k+u8650uRidvnUWbtJTItzpDfrOVAubE+74OCEM8=";
 
 /// The folder in a project that holds its settings for this app.
@@ -47,11 +47,10 @@ pub const PREVIOUS_PROJECT_DIRS: &[&str] = &[".vibeedit"];
 /// Client ids are public. Empty until the app is registered, which leaves the browser login off.
 pub const GITHUB_OAUTH_CLIENT_ID: &str = "";
 
-/// The bundle id of the companion app on the iPhone.
 pub const COMPANION_BUNDLE_ID: &str = "app.dango.companion";
 
-/// The bundle id of the server app, a background app inside the Mac app's bundle (E288); debug and selftest builds
-/// add their variant.
+/// The bundle id of the server app, a background app inside the Mac app's bundle; debug and selftest builds add their
+/// variant.
 pub const SERVER_BUNDLE_ID: &str = "app.dango.server";
 
 /// The owner's team at Apple, whose App IDs carry the iCloud container.

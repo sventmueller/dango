@@ -7,6 +7,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use ide_core::diag::report;
 use ide_process::Supervisor;
 
 use crate::adapter::{Adapter, AdapterKind, free_port};
@@ -15,6 +16,9 @@ use ide_process::tool::{self, Helper};
 
 /// How long a helper such as `xcrun --find` or `go env` may take.
 const HELPER_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// What is reported when a program a debug adapter is found through could not be asked.
+const LOOKING: &str = "looking for a debug adapter";
 
 /// What the app can install itself when an adapter is missing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,12 +54,38 @@ impl fmt::Display for Missing {
     }
 }
 
+/// Why there is no adapter to start.
+#[derive(Debug)]
+pub enum FindError {
+    Missing(Missing),
+    /// The Mac had no port for the adapter to listen on.
+    Io(std::io::Error),
+}
+
+impl fmt::Display for FindError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FindError::Missing(missing) => missing.fmt(f),
+            FindError::Io(error) => write!(f, "no port for the debug adapter: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for FindError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            FindError::Missing(_) => None,
+            FindError::Io(error) => Some(error),
+        }
+    }
+}
+
 /// Finds and installs adapters with the login shell's environment, never the app's own.
 pub struct Adapters {
     supervisor: Supervisor,
     env: Vec<(String, String)>,
     tools: PathBuf,
-    /// The node js-debug runs with: the login shell's, or the one the app downloaded (E375).
+    /// The node js-debug runs with: the login shell's, or the one the app downloaded.
     node: ide_net::node::Resolver,
 }
 
@@ -80,7 +110,6 @@ impl Adapters {
         &self.env
     }
 
-    /// The supervisor that starts them.
     pub fn supervisor(&self) -> &Supervisor {
         &self.supervisor
     }
@@ -91,7 +120,7 @@ impl Adapters {
 
     /// The adapter of `kind` for the project at `root`, ready to start; blocks while helpers run, so call it off
     /// the main thread. The caller has decided that `root` is trusted.
-    pub fn find(&self, kind: AdapterKind, root: &Path) -> Result<Adapter, Missing> {
+    pub fn find(&self, kind: AdapterKind, root: &Path) -> Result<Adapter, FindError> {
         match kind {
             AdapterKind::Lldb => self.lldb(root),
             AdapterKind::Go => self.delve(root),
@@ -131,20 +160,22 @@ impl Adapters {
         tool::var(&self.env, "HOME").map_or_else(ide_core::paths::home, PathBuf::from)
     }
 
-    /// lldb-dap of the selected developer tools; `/usr/bin` only holds stand-ins that offer to install them.
-    fn lldb(&self, root: &Path) -> Result<Adapter, Missing> {
-        let home = self.home();
-        let found = self
-            .helper()
-            .run(Path::new("/usr/bin/xcode-select"), &["-p"], &home, &mut |_| {})
+    /// What `program` answers to `args` in `dir`, if it ends well; one that could not be asked is reported, so that an
+    /// adapter called missing for that reason leaves a trace.
+    fn asked(&self, program: &Path, args: &[&str], dir: &Path) -> Option<tool::Output> {
+        self.helper()
+            .run(program, args, dir, &mut |_| {})
+            .inspect_err(|error| report(LOOKING, format_args!("{}: {error}", program.display())))
             .ok()
             .filter(tool::Output::succeeded)
-            .and_then(|_| {
-                self.helper()
-                    .run(Path::new("/usr/bin/xcrun"), &["--find", "lldb-dap"], &home, &mut |_| {})
-                    .ok()
-            })
-            .filter(tool::Output::succeeded)
+    }
+
+    /// lldb-dap of the selected developer tools; `/usr/bin` only holds stand-ins that offer to install them.
+    fn lldb(&self, root: &Path) -> Result<Adapter, FindError> {
+        let home = self.home();
+        let found = self
+            .asked(Path::new("/usr/bin/xcode-select"), &["-p"], &home)
+            .and_then(|_| self.asked(Path::new("/usr/bin/xcrun"), &["--find", "lldb-dap"], &home))
             .map(|output| PathBuf::from(output.stdout.trim()))
             .filter(|program| !program.starts_with("/usr/bin") && tool::is_executable(program));
         match found {
@@ -155,37 +186,36 @@ impl Adapters {
                 self.env.clone(),
                 root,
             )),
-            None => Err(Missing {
+            None => Err(FindError::Missing(Missing {
                 kind: AdapterKind::Lldb,
                 program: "lldb-dap",
                 needs: None,
                 install: None,
                 command: Some("xcode-select --install".into()),
-            }),
+            })),
         }
     }
 
     /// `dlv` on the PATH or in Go's bin folder, listening for the session on a port of its own.
-    fn delve(&self, root: &Path) -> Result<Adapter, Missing> {
+    fn delve(&self, root: &Path) -> Result<Adapter, FindError> {
         let program = tool::which("dlv", self.path()).or_else(|| {
             let go = tool::which("go", self.path())?;
-            let output = self
-                .helper()
-                .run(&go, &["env", "GOPATH"], &self.home(), &mut |_| {})
-                .ok()?;
+            let output = self.asked(&go, &["env", "GOPATH"], &self.home())?;
             let first = output.stdout.trim().split(':').next()?.to_string();
             let dlv = Path::new(&first).join("bin/dlv");
             tool::is_executable(&dlv).then_some(dlv)
         });
-        let missing = || Missing {
-            kind: AdapterKind::Go,
-            program: "dlv",
-            needs: tool::which("go", self.path()).is_none().then_some("go"),
-            install: None,
-            command: Some("go install github.com/go-delve/delve/cmd/dlv@latest".into()),
+        let missing = || {
+            FindError::Missing(Missing {
+                kind: AdapterKind::Go,
+                program: "dlv",
+                needs: tool::which("go", self.path()).is_none().then_some("go"),
+                install: None,
+                command: Some("go install github.com/go-delve/delve/cmd/dlv@latest".into()),
+            })
         };
         let program = program.ok_or_else(missing)?;
-        let port = free_port().map_err(|_| missing())?;
+        let port = free_port().map_err(FindError::Io)?;
         let args = vec!["dap".to_string(), format!("--listen=127.0.0.1:{port}")];
         Ok(Adapter::listening(
             AdapterKind::Go,
@@ -198,15 +228,17 @@ impl Adapters {
     }
 
     /// js-debug's DAP server from the tools folder, run by Node, listening on a port of its own.
-    fn js_debug(&self, root: &Path) -> Result<Adapter, Missing> {
+    fn js_debug(&self, root: &Path) -> Result<Adapter, FindError> {
         let node = self.node.find(&self.env);
         let server = js_debug_server(&self.tools);
-        let missing = |needs| Missing {
-            kind: AdapterKind::JsDebug,
-            program: "js-debug",
-            needs,
-            install: Some(Install::JsDebug),
-            command: None,
+        let missing = |needs| {
+            FindError::Missing(Missing {
+                kind: AdapterKind::JsDebug,
+                program: "js-debug",
+                needs,
+                install: Some(Install::JsDebug),
+                command: None,
+            })
         };
         let Some(node) = node else {
             return Err(missing(Some("node")));
@@ -214,7 +246,7 @@ impl Adapters {
         if !server.is_file() {
             return Err(missing(None));
         }
-        let port = free_port().map_err(|_| missing(None))?;
+        let port = free_port().map_err(FindError::Io)?;
         let args = vec![server.display().to_string(), port.to_string(), "127.0.0.1".to_string()];
         let env = node.env(&self.env);
         let mut adapter = Adapter::listening(AdapterKind::JsDebug, &node.node, &args, env, root, port);
@@ -223,29 +255,26 @@ impl Adapters {
     }
 
     /// debugpy's adapter in the project's Python.
-    fn debugpy(&self, root: &Path) -> Result<Adapter, Missing> {
+    fn debugpy(&self, root: &Path) -> Result<Adapter, FindError> {
         let python = self.python(root);
         let Some(python) = python else {
-            return Err(Missing {
+            return Err(FindError::Missing(Missing {
                 kind: AdapterKind::Python,
                 program: "debugpy",
                 needs: Some("python3"),
                 install: None,
                 command: None,
-            });
+            }));
         };
-        let has = self
-            .helper()
-            .run(&python, &["-c", "import debugpy"], root, &mut |_| {})
-            .is_ok_and(|o| o.succeeded());
-        if !has {
-            return Err(Missing {
+        let has = self.asked(&python, &["-c", "import debugpy"], root);
+        if has.is_none() {
+            return Err(FindError::Missing(Missing {
                 kind: AdapterKind::Python,
                 program: "debugpy",
                 needs: None,
                 install: None,
                 command: Some(self.debugpy_command(&python, root)),
-            });
+            }));
         }
         let args = vec!["-m".to_string(), "debugpy.adapter".to_string()];
         Ok(Adapter::command(
@@ -260,11 +289,7 @@ impl Adapters {
     /// How to install debugpy for `python`: with pip, or into a new virtual environment of the project when the
     /// interpreter refuses pip's packages (PEP 668), as Homebrew's does.
     fn debugpy_command(&self, python: &Path, root: &Path) -> String {
-        let managed = self
-            .helper()
-            .run(python, &["-c", EXTERNALLY_MANAGED], root, &mut |_| {})
-            .is_ok_and(|o| o.succeeded());
-        if !managed {
+        if self.asked(python, &["-c", EXTERNALLY_MANAGED], root).is_none() {
             return format!("{} -m pip install debugpy", quoted(python));
         }
         let venv = root.join(".venv");
@@ -289,9 +314,8 @@ impl Adapters {
     }
 
     fn has_developer_tools(&self) -> bool {
-        self.helper()
-            .run(Path::new("/usr/bin/xcode-select"), &["-p"], &self.home(), &mut |_| {})
-            .is_ok_and(|o| o.succeeded())
+        self.asked(Path::new("/usr/bin/xcode-select"), &["-p"], &self.home())
+            .is_some()
     }
 }
 
@@ -321,16 +345,21 @@ mod tests {
         let dir = ide_core::testing::scratch("dap-tools");
         for file in files {
             let path = dir.join(file);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             let body = if path.ends_with("node") {
                 "#!/bin/sh\necho v22.0.0\n"
             } else {
                 "#!/bin/sh\n"
             };
-            std::fs::write(&path, body).unwrap();
-            std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+            ide_core::testing::executable(&path, body);
         }
         dir
+    }
+
+    fn lacks(found: Result<Adapter, FindError>) -> Missing {
+        match found {
+            Err(FindError::Missing(missing)) => missing,
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]
@@ -341,18 +370,18 @@ mod tests {
             vec![("PATH".into(), String::new())],
             empty.to_path_buf(),
         );
-        let missing = adapters.find(AdapterKind::JsDebug, &empty).unwrap_err();
+        let missing = lacks(adapters.find(AdapterKind::JsDebug, &empty));
         assert_eq!((missing.needs, missing.install), (Some("node"), Some(Install::JsDebug)));
         let with_node = tools(&["bin/node"]);
         let path = with_node.join("bin").display().to_string();
         let adapters = Adapters::with_tools(&Supervisor::new(), vec![("PATH".into(), path)], with_node.to_path_buf());
-        let missing = adapters.find(AdapterKind::JsDebug, &with_node).unwrap_err();
+        let missing = lacks(adapters.find(AdapterKind::JsDebug, &with_node));
         assert_eq!((missing.needs, missing.install), (None, Some(Install::JsDebug)));
         let old = tools(&[]);
         crate::stub_tests::script(&old.join("bin/node"), "echo v18.20.4");
         let path = old.join("bin").display().to_string();
         let adapters = Adapters::with_tools(&Supervisor::new(), vec![("PATH".into(), path)], old.to_path_buf());
-        let missing = adapters.find(AdapterKind::JsDebug, &old).unwrap_err();
+        let missing = lacks(adapters.find(AdapterKind::JsDebug, &old));
         assert_eq!(missing.needs, Some("node"), "Node.js before 20 does not count");
     }
 
@@ -369,7 +398,7 @@ mod tests {
             vec![("PATH".into(), String::new())],
             dir.to_path_buf(),
         );
-        let missing = none.find(AdapterKind::Go, &dir).unwrap_err();
+        let missing = lacks(none.find(AdapterKind::Go, &dir));
         assert_eq!(missing.needs, Some("go"));
         assert!(missing.command.unwrap().contains("go-delve/delve/cmd/dlv"));
     }
@@ -409,9 +438,7 @@ mod tests {
         let dir = tools(&["gopath/bin/dlv"]);
         let gopath = dir.join("gopath").display().to_string();
         let go = dir.join("bin/go");
-        std::fs::create_dir_all(go.parent().unwrap()).unwrap();
-        std::fs::write(&go, format!("#!/bin/sh\necho '{gopath}:/elsewhere'\n")).unwrap();
-        std::fs::set_permissions(&go, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        ide_core::testing::executable(&go, format!("#!/bin/sh\necho '{gopath}:/elsewhere'\n"));
         let path = dir.join("bin").display().to_string();
         let adapters = Adapters::with_tools(&Supervisor::new(), vec![("PATH".into(), path)], dir.to_path_buf());
         let adapter = adapters.find(AdapterKind::Go, &dir).unwrap();
@@ -429,7 +456,7 @@ mod tests {
             vec![("PATH".into(), String::new())],
             dir.to_path_buf(),
         );
-        let missing = adapters.find(AdapterKind::Python, &dir).unwrap_err();
+        let missing = lacks(adapters.find(AdapterKind::Python, &dir));
         assert_eq!(
             missing.command,
             Some(format!("{} -m pip install debugpy", quoted(&python)))
@@ -449,7 +476,7 @@ mod tests {
         assert_eq!(adapter.args(), ["-m", "debugpy.adapter"]);
 
         let elsewhere = tools(&[]);
-        let none = adapters.find(AdapterKind::Python, &elsewhere).unwrap_err();
+        let none = lacks(adapters.find(AdapterKind::Python, &elsewhere));
         assert_eq!((none.program, none.needs), ("debugpy", Some("python3")));
         assert_eq!(none.to_string(), "debugpy is not installed; it needs python3");
     }
@@ -463,7 +490,7 @@ mod tests {
         let adapters = Adapters::with_tools(&Supervisor::new(), vec![("PATH".into(), path)], dir.to_path_buf());
         let root = dir.join("my project");
         std::fs::create_dir_all(&root).unwrap();
-        let missing = adapters.find(AdapterKind::Python, &root).unwrap_err();
+        let missing = lacks(adapters.find(AdapterKind::Python, &root));
         let venv = format!("'{}/.venv", root.display());
         assert_eq!(
             missing.command,
@@ -487,8 +514,7 @@ mod tests {
     fn an_installed_js_debug_runs_under_node_on_a_port_of_its_own() {
         let dir = tools(&["bin/node"]);
         let server = js_debug_server(&dir);
-        std::fs::create_dir_all(server.parent().unwrap()).unwrap();
-        std::fs::write(&server, "").unwrap();
+        ide_core::testing::write(&server, "");
         let path = dir.join("bin").display().to_string();
         let adapters = Adapters::with_tools(
             &Supervisor::new(),
@@ -517,7 +543,8 @@ mod tests {
                 );
                 assert_eq!(adapter.kind, AdapterKind::Lldb);
             }
-            Err(missing) => {
+            Err(error) => {
+                let missing = lacks(Err(error));
                 assert_eq!(missing.command.as_deref(), Some("xcode-select --install"));
                 assert_eq!(
                     missing.to_string(),

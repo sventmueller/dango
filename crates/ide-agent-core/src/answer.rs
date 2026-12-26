@@ -48,7 +48,7 @@ impl PermissionAnswer {
     /// The option of `request` this answer picks on a path that only takes one of the request's options: allowing
     /// once, or refusing this once; an answer that changes the input or keeps a rule is not one of them. A refusal
     /// never picks an option that refuses from now on, and without an option to refuse once it dismisses the request,
-    /// which stops the turn, only when the answer stops it anyway (E284).
+    /// which stops the turn, only when the answer stops it anyway.
     pub fn choice(&self, request: &PermissionRequest) -> Result<Choice, AgentError> {
         let (allow, interrupt) = match self {
             PermissionAnswer::Allow { updated_input, always } if updated_input.is_none() && always.is_empty() => {
@@ -78,7 +78,7 @@ impl PermissionAnswer {
 }
 
 /// Whether `request` can be refused this once without stopping the turn, which it can only by an option that does
-/// so; without one, dismissing it stops the turn, so the UI offers no way to decline it (E284).
+/// so; without one, dismissing it stops the turn, so the UI offers no way to decline it.
 pub fn can_decline(request: &PermissionRequest) -> bool {
     request.options.contains(&PermissionOption::Deny)
 }

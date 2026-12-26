@@ -47,7 +47,6 @@ impl Way {
         }
     }
 
-    /// Whether it leads to the remote server called `name`.
     pub fn leads_to(&self, name: &str) -> bool {
         matches!(self, Way::Remote { own, .. } if own.name == name)
     }

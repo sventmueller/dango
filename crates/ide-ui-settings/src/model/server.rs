@@ -30,7 +30,6 @@ impl ServerView {
         self.started
     }
 
-    /// The line of the page's connections.
     pub fn connections(&self) -> String {
         connections(&self.clients)
     }
@@ -45,7 +44,6 @@ fn connections(clients: &[String]) -> String {
     }
 }
 
-/// The server's network listener as the page shows it (E293).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct NetworkView {
     allowed: bool,
@@ -59,7 +57,6 @@ pub struct NetworkView {
 }
 
 impl NetworkView {
-    /// The listener of a server that offers none.
     pub fn not_offered() -> Self {
         NetworkView::default()
     }
@@ -91,7 +88,6 @@ impl NetworkView {
         self.offered
     }
 
-    /// Whether a device can be paired now.
     pub fn can_pair(&self) -> bool {
         self.offered && self.allowed && self.pairs
     }

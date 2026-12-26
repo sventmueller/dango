@@ -159,7 +159,7 @@ fn sections(mtm: MainThreadMarker, source: &Rc<dyn AccountSource>) -> Vec<Sectio
     ]
 }
 
-/// Opens the share sheet with the diagnostic log (E422), or says there is none yet.
+/// Opens the share sheet with the diagnostic log, or says there is none yet.
 fn share_log(list: &ListController) {
     let mtm = list.mtm();
     let Some(path) = crate::diag::path().filter(|path| path.exists()) else {

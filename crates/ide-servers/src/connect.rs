@@ -160,7 +160,6 @@ pub fn listen(client: &Client, tell: impl Fn(Heard) + Send + Sync + 'static) {
     });
 }
 
-/// The list `client`'s server gives.
 pub fn listed(client: &Client) -> Option<WorkspaceList> {
     match client.call(Call::Workspaces, ASK) {
         Ok(Reply::Workspaces(list)) => Some(list),

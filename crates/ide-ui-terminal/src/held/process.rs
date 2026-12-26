@@ -15,7 +15,7 @@ pub(crate) struct Process {
     /// What runs instead of the login shell, as a profile or `open -a` with a command asks.
     pub(crate) program: RefCell<Option<Program>>,
     /// The session runs elsewhere, as in a remote workspace, so a program in it may not name files of this Mac
-    /// for the graphics protocols (R31).
+    /// for the graphics protocols.
     pub(crate) remote: Cell<bool>,
     /// The working directory the shell last reported, else the one it started in.
     pub(crate) cwd: RefCell<PathBuf>,

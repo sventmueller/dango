@@ -41,7 +41,6 @@ pub use ide_session::stand_in::{
     set_test_codex, set_test_launch, set_test_opencode, set_test_program as set_test_claude, set_test_register,
 };
 pub use ide_ui_agent_kit::figures::is_dark;
-pub use ide_ui_agent_kit::probe::asked_for_figure;
 
 /// The Agents panel of a workspace's window.
 pub mod panel {
@@ -54,6 +53,11 @@ pub mod panel {
 /// Plans in their cards and documents, their comment popover and specifications.
 pub mod plan {
     pub use crate::plan::selftest_probe::*;
+}
+
+/// Whether the answers asked for the figure `key`.
+pub fn asked_for_figure(key: &splat_render::js::Key) -> bool {
+    ide_ui_agent_kit::probe::asked_for_figure(&crate::host::state().kit, key)
 }
 
 /// What the self-test reads from `tab` and does with it.

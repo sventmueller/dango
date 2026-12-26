@@ -26,7 +26,12 @@ impl Engines {
         if let Some(folder) = cache {
             let mut places = CacheConfig::new();
             places.with_directory(folder);
-            config.cache(Cache::new(places).ok());
+            match Cache::new(places) {
+                Ok(cache) => {
+                    config.cache(Some(cache));
+                }
+                Err(error) => eprintln!("compiled code is not kept: {error}"),
+            }
         }
         let grammars = Engine::new(&config)?;
         config.epoch_interruption(true);

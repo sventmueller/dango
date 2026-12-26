@@ -25,7 +25,6 @@ enum Seen {
     Shared,
 }
 
-/// The modules of every crate by crate root and module path.
 #[derive(Default)]
 pub(crate) struct Index {
     modules: HashMap<(String, Vec<String>), Module>,

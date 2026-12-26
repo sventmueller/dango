@@ -1,12 +1,6 @@
 //! What the self-test reads from and does with the parts of `lib.rs`, kept out of its production code.
 
-#[expect(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
-use super::*;
-
-pub use super::dialogs::answer_asking;
+use super::State;
 
 pub use super::tabs::{
     Seen, address, address_command, discard_now, discarded, edit_address, fill_login, inspect, press, proceed,
@@ -14,3 +8,8 @@ pub use super::tabs::{
 };
 
 pub use super::web::open_popups_unasked;
+
+/// Fills the fields of the panel that asks with `texts` and closes it with its first button; whether one was asking.
+pub fn answer_asking(state: &State, texts: &[&str]) -> bool {
+    state.dialogs.answer(texts)
+}

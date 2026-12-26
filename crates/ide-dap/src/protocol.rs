@@ -24,7 +24,6 @@ pub enum Message {
         request_seq: i64,
         /// Whether the request succeeded.
         success: bool,
-        /// The request's command.
         command: String,
         /// Why it failed, in the adapter's words; for some failures a short code such as `cancelled`.
         message: Option<String>,
@@ -42,12 +41,9 @@ pub enum Message {
     },
 }
 
-/// What is wrong with a message body.
 #[derive(Debug)]
 pub(crate) enum ParseError {
-    /// It is not JSON.
     Json(serde_json::Error),
-    /// It is JSON, but not an object.
     NotAnObject,
     /// A field the message's type needs is missing, such as a request's `command`.
     Missing {
@@ -55,7 +51,6 @@ pub(crate) enum ParseError {
         kind: &'static str,
         field: &'static str,
     },
-    /// Its `type` is none the protocol knows.
     UnknownType(String),
 }
 
@@ -83,7 +78,6 @@ fn missing(kind: &'static str, field: &'static str) -> ParseError {
     ParseError::Missing { kind, field }
 }
 
-/// Reads one message body; an error says what is wrong with it.
 pub(crate) fn parse(body: &[u8]) -> Result<Message, ParseError> {
     let Value::Object(mut object) = serde_json::from_slice::<Value>(body).map_err(ParseError::Json)? else {
         return Err(ParseError::NotAnObject);
@@ -117,7 +111,6 @@ pub(crate) fn parse(body: &[u8]) -> Result<Message, ParseError> {
 }
 
 impl Message {
-    /// The message as JSON, ready to frame.
     pub(crate) fn to_json(&self) -> Value {
         match self {
             Message::Request {
@@ -165,7 +158,6 @@ impl Message {
         }
     }
 
-    /// The message framed for the wire.
     pub(crate) fn to_frame(&self) -> Vec<u8> {
         let body = serde_json::to_vec(&self.to_json()).unwrap_or_default();
         ide_process::framing::frame(&body)

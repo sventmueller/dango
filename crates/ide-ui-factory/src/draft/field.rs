@@ -11,7 +11,7 @@ use std::rc::Rc;
 use ide_thread::Attachment;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSBox, NSBoxType, NSTitlePosition, NSView};
+use objc2_app_kit::{NSBox, NSView};
 use objc2_foundation::NSSize;
 use splat_i18n::t;
 
@@ -19,6 +19,7 @@ use super::DraftTab;
 use crate::KeptFile;
 use crate::host::{DescriptionField, FieldOwner, host};
 use crate::model::draft::DraftFile;
+use ide_ui_common::build;
 use ide_ui_common::paint;
 
 /// Tells the tab about every change of text or files.
@@ -62,9 +63,9 @@ pub(super) struct Description {
     owner: Rc<Owner>,
     /// The draft's file of each attachment seen, by its key.
     kept: RefCell<BTreeMap<String, DraftFile>>,
-    /// The attachments the app copies into the draft's folder now, by their key (E430).
+    /// The attachments the app copies into the draft's folder now, by their key.
     copying: RefCell<BTreeSet<String>>,
-    /// The attachments the app could not copy, which are not tried again.
+    /// The attachments the app could not copy, which are not tried again until the user took them out.
     failed: RefCell<BTreeSet<String>>,
     /// The files are being read for the draft, which takes in a copy that came at once itself.
     reading: Cell<bool>,
@@ -85,9 +86,7 @@ impl Description {
             weak,
         );
         field.set_label(t("Beschreibung"));
-        let frame = NSBox::new(mtm);
-        frame.setBoxType(NSBoxType::Custom);
-        frame.setTitlePosition(NSTitlePosition::NoTitle);
+        let frame = build::bare_box(mtm);
         frame.setFillColor(&paint::editor());
         frame.setBorderColor(&paint::border());
         frame.setBorderWidth(1.0);
@@ -156,6 +155,15 @@ impl Description {
         !self.copying.borrow().is_empty()
     }
 
+    /// The names of the attachments the app could not copy, so the draft goes without them.
+    pub(super) fn missing(&self) -> Vec<String> {
+        let failed = self.failed.borrow();
+        (self.field.attachments().iter())
+            .filter(|attachment| key(attachment).is_some_and(|key| failed.contains(&key)))
+            .map(name)
+            .collect()
+    }
+
     /// The copy of the attachment `key` came, or none could be made; whether the draft is to read its files again.
     pub(super) fn copied(&self, key: &str, path: Option<PathBuf>) -> bool {
         self.copying.borrow_mut().remove(key);
@@ -191,7 +199,10 @@ impl Description {
         let root = tab.root();
         let mut files = Vec::new();
         self.reading.set(true);
-        for attachment in self.field.attachments() {
+        let attachments = self.field.attachments();
+        let there: BTreeSet<String> = attachments.iter().filter_map(key).collect();
+        self.failed.borrow_mut().retain(|key| there.contains(key));
+        for attachment in attachments {
             let Some(key) = key(&attachment) else { continue };
             if let Some(file) = self.kept.borrow().get(&key) {
                 files.push(file.clone());
@@ -256,13 +267,24 @@ fn placed(attachment: &Attachment, root: &Path) -> Result<DraftFile, Option<Kept
     }
 }
 
-/// A file name for a pasted picture of `media_type`.
+/// What the user knows `attachment` by.
+fn name(attachment: &Attachment) -> String {
+    match attachment {
+        Attachment::File { path, .. } | Attachment::Selection { path, .. } => path.file_name().map_or_else(
+            || path.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        ),
+        Attachment::Image { name, media_type, .. } => name.clone().unwrap_or_else(|| picture_name(media_type)),
+        Attachment::External { label, .. } => label.clone(),
+        Attachment::Unknown(_) => String::new(),
+    }
+}
+
 fn picture_name(media_type: &str) -> String {
     let extension = media_type.rsplit('/').next().filter(|x| !x.is_empty()).unwrap_or("png");
     format!("pasted.{extension}")
 }
 
-/// A file name for a pasted text whose chip says `label`.
 fn text_name(label: &str) -> String {
     format!(
         "{}.txt",
@@ -339,6 +361,18 @@ mod tests {
     fn a_picture_without_a_subtype_becomes_a_png() {
         assert_eq!(picture_name("image/"), "pasted.png");
         assert_eq!(picture_name(""), "pasted.png");
+    }
+
+    #[test]
+    fn an_attachment_that_did_not_come_along_is_named_as_the_user_knows_it() {
+        let file = Attachment::File {
+            path: PathBuf::from("/tmp/spec.pdf"),
+            lines: None,
+        };
+        assert_eq!(name(&file), "spec.pdf");
+        assert_eq!(name(&image(Some("shot.png"), "image/png", b"x")), "shot.png");
+        assert_eq!(name(&image(None, "image/png", b"x")), "pasted.png");
+        assert_eq!(name(&external("Terminal", "ok")), "Terminal");
     }
 
     #[test]

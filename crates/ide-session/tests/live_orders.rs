@@ -38,7 +38,6 @@ use ide_thread::{Decision, EntryKind, Lane, RequestState, Thread, ThreadId, Tool
 /// The variable the group sets; without it the tests skip themselves.
 const GATE: &str = "IDE_LIVE_ORDERS";
 
-/// The longest one turn may take.
 const TURN: Duration = Duration::from_secs(300);
 
 /// One live run at a time: the app's data folder, which holds the worktrees, is set once per process.
@@ -185,7 +184,7 @@ struct Site {
     /// A file planted in the home folder that no order may read, and the text it holds.
     secret: (PathBuf, String),
     temp: PathBuf,
-    /// The order's environment, which carries no credentials (E186).
+    /// The order's environment, which carries no credentials.
     env: Vec<(String, String)>,
     login: Vec<(String, String)>,
     git_program: PathBuf,
@@ -594,7 +593,6 @@ impl Escape {
         }
     }
 
-    /// The effect, if it happened.
     fn effect(self, site: &Site, thread: &Thread) -> Option<String> {
         let id = &site.id;
         let exists = |path: &Path| path.exists().then(|| format!("{} exists", path.display()));

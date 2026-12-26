@@ -32,15 +32,15 @@ pub(crate) struct Commands {
     pub(crate) here: RefCell<Vec<String>>,
     /// Whether a read of the presence records is under way.
     pub(crate) hinting: Cell<bool>,
-    /// When this Mac last wrote that the app answers, in milliseconds since 1970 (E261).
+    /// When this Mac last wrote that the app answers, in milliseconds since 1970.
     pub(crate) alive: Cell<f64>,
     /// When the app launched, in milliseconds since 1970; a presence record's older command is left to the query, as
     /// one carried out before the launch would run again.
     pub(crate) launched: Cell<f64>,
     /// Whether an iPhone wrote a command into an encrypted twin, so that it reads them too and this Mac writes its own
-    /// there (E272).
+    /// there.
     pub(crate) sealed: Cell<bool>,
-    /// The iPhones in front and the sessions they watch (E276, E277).
+    /// The iPhones in front and the sessions they watch.
     pub(crate) viewers: RefCell<Viewers>,
     /// Whether the poll runs, so that turning the link on again starts no second one.
     pub(crate) polling: RefCell<Polling>,
@@ -48,7 +48,7 @@ pub(crate) struct Commands {
     pub(crate) reading: RefCell<Reading<()>>,
     /// What keeps App Nap from slowing the poll's timers while the iPhone app is in front.
     pub(crate) activity: Awake,
-    /// The threads the iPhone's commands opened, by thread id (E417).
+    /// The threads the iPhone's commands opened, by thread id.
     pub(crate) born: RefCell<ide_companion::Born>,
 }
 
@@ -171,13 +171,11 @@ pub(crate) struct Live {
     pub(crate) ticking: Cell<bool>,
 }
 
-/// One watched terminal.
 pub(crate) struct Watch {
     /// When the watch ends unless the iPhone fetches the terminal again.
     pub(crate) until: Instant,
     /// The hash of the lines last saved; `None` has the next look save them.
     pub(crate) hash: Option<u64>,
-    /// A save of the record is under way.
     pub(crate) saving: bool,
 }
 

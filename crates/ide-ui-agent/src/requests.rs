@@ -43,12 +43,11 @@ pub(crate) struct RequestCard<'a> {
     tab: &'a AgentTab,
     id: u64,
     /// The answer comes from outside the tab, such as the iPhone: it answers what the agent asked, not what the user
-    /// edited or noted in the card on the Mac (E284).
+    /// edited or noted in the card on the Mac.
     remote: bool,
 }
 
 impl AgentTab {
-    /// The card of entry `id`, to answer.
     pub(crate) fn request(&self, id: u64) -> RequestCard<'_> {
         RequestCard {
             tab: self,
@@ -66,7 +65,6 @@ impl AgentTab {
         }
     }
 
-    /// Stops a subagent or background task by its task id.
     pub fn stop_task(&self, task: &str) {
         self.state.borrow().source().stop_task(task);
     }
@@ -281,8 +279,8 @@ impl RequestCard<'_> {
         self.send_answers()?.then_some(()).ok_or(Refused::Unfit)
     }
 
-    /// Declines request `id` so that the agent's turn goes on (E284): a question as unanswered, a permission with
-    /// its refusing option, a plan sent back to plan on; refused where the agent could only stop.
+    /// Declines request `id` so that the agent's turn goes on: a question as unanswered, a permission with its refusing
+    /// option, a plan sent back to plan on; refused where the agent could only stop.
     pub(crate) fn decline(&self) -> Result<(), Refused> {
         let entry = self.tab.entry(self.id).ok_or(Refused::NotWaiting)?;
         if !entry.kind.waits_for_answer() {
@@ -497,7 +495,7 @@ impl RequestCard<'_> {
     pub(super) fn acp_permission(&self, what: u8, rule: Option<usize>) -> Result<(), Refused> {
         let (_, request) = waiting_permission(self.tab, self.id)?;
         // An ACP agent takes no answer but one of its options; without one it would hear a cancellation, which stops
-        // its turn (E284).
+        // its turn.
         let index = acp_option(&request.options, what, rule).ok_or(Refused::Unfit)?;
         let result = self
             .tab

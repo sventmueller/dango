@@ -36,7 +36,7 @@ pub use control::{
     IMAGES_MARK, Image, Line, MAX_IMAGES, ModeChoice, Notice, Offered, Pictured, Request, RequestKind, Role,
     SEEN_FIELD, Setting, Step, TEXT_CHOICE, THREAD_BYTES, THREAD_FIELD, THREAD_TYPE, Task, TaskKind, TaskState,
     ThreadView, TypedKey, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, WATCH_EVERY_MS, WATCH_LIFETIME_MS,
-    WATCH_MOST, command_record, fit, from_json, hint_json, hinted, image_field, jpegs, mac_prefix, request_token,
+    WATCH_MOST, command_record, commands, fit, from_json, hint_json, image_field, jpegs, mac_prefix, request_token,
     thread_record, to_json, wait_record, with_images, without_images,
 };
 pub use demo::Demo;
@@ -81,7 +81,7 @@ pub struct Workspace {
     /// The agents a new thread in it can run, as the Mac's menu offers them; empty from a Mac before this field.
     #[serde(default, deserialize_with = "lenient::entries")]
     pub agents: Vec<AgentOffer>,
-    /// The user trusts its folder, so commits, pushes, orders and new threads may run there (E22).
+    /// The user trusts its folder, so commits, pushes, orders and new threads may run there.
     #[serde(default)]
     pub trusted: bool,
     /// New threads and terminals start in it without trust too, in an app whose trust only decides whether the
@@ -217,7 +217,7 @@ pub struct Session {
     /// agent in front, which only a server names.
     pub agent: Option<String>,
     /// How often the agent session has finished since the Mac opened it, counted only once its turn, subagents and
-    /// background work rested long enough (E285); the iPhone tells the user it is done when this grows.
+    /// background work rested long enough; the iPhone tells the user it is done when this grows.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub finished: u64,
     /// The id of an agent thread's conversation, which stays when the session behind it, and with it [`Self::id`],
@@ -225,11 +225,11 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thread: Option<String>,
     /// The id of the iPhone's command that opened the session, for as long as [`Born`] keeps it; the iPhone's row for
-    /// the thread it asked for gives way to the session that names its command (E417).
+    /// the thread it asked for gives way to the session that names its command.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
-    /// The server's id of the tab, for an agent or terminal tab its server keeps (docs/phase-30.md, E442); it stays
-    /// while the session behind the tab changes.
+    /// The server's id of the tab, for an agent or terminal tab its server keeps; it stays while the session behind the
+    /// tab changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tab: Option<String>,
 }
@@ -319,7 +319,6 @@ pub fn agent_colour(id: &str) -> Option<(u8, u8, u8)> {
     }
 }
 
-/// How many sessions of `sessions` wait for the user.
 pub fn waiting(sessions: &[Session]) -> usize {
     sessions.iter().filter(|s| s.status == Status::Waiting).count()
 }

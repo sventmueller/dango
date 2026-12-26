@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::time::{MINUTE, Millis, SECOND};
 
-/// The limits an order runs under; a project can only tighten the defaults (E168, E190).
+/// The limits an order runs under; a project can only tighten the defaults.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Limits {
@@ -51,31 +51,23 @@ impl Default for Limits {
 pub enum Limit {
     /// Minutes without an event before a running turn hangs.
     StallMinutes,
-    /// Minutes a single tool call may run.
     ToolCallMinutes,
     /// Minutes after waking in which failures do not count as attempts.
     WakeGraceMinutes,
-    /// Minutes a turn may take.
     TurnMinutes,
-    /// Turns a station may take.
     TurnsPerStation,
-    /// Review rounds an order may take.
     ReviewRounds,
-    /// Minutes a gate command may take.
     GateMinutes,
-    /// Minutes the setup command may take.
     SetupMinutes,
     /// MiB of output a gate or setup command may print.
     GateOutputMib,
     /// Seconds before the first retry.
     RetryBaseSeconds,
-    /// Seconds a retry waits at most.
     RetryCapSeconds,
     /// Attempts per station run.
     Attempts,
     /// Window utilisation in percent above which no station starts.
     WindowStartPercent,
-    /// Orders that run at once.
     ParallelOrders,
 }
 
@@ -165,8 +157,8 @@ impl Limits {
         self
     }
 
-    /// The stricter of `self` and `other` for every limit (E190): the smaller value, as every limit is a ceiling and
-    /// a shorter grace after waking forgives fewer failures.
+    /// The stricter of `self` and `other` for every limit: the smaller value, as every limit is a ceiling and a shorter
+    /// grace after waking forgives fewer failures.
     pub fn tighten(&self, other: &Limits) -> Limits {
         Limit::ALL.into_iter().fold(self.clone(), |limits, limit| {
             limits.with(limit, self.get(limit).min(other.get(limit)))
@@ -186,7 +178,6 @@ impl Limits {
         self.stall_minutes * MINUTE
     }
 
-    /// Milliseconds a tool call may run.
     pub fn tool_call_ms(&self) -> u64 {
         self.tool_call_minutes * MINUTE
     }
@@ -196,17 +187,14 @@ impl Limits {
         self.wake_grace_minutes * MINUTE
     }
 
-    /// Milliseconds a turn may take.
     pub fn turn_ms(&self) -> u64 {
         self.turn_minutes * MINUTE
     }
 
-    /// Turns a station may take.
     pub fn turns_per_station(&self) -> u32 {
         self.turns_per_station
     }
 
-    /// Review rounds an order may take.
     pub fn review_rounds(&self) -> u32 {
         self.review_rounds
     }
@@ -231,7 +219,7 @@ impl Limits {
         self.attempts
     }
 
-    /// The window utilisation, from 0 to 1, at and above which no station starts (R11).
+    /// The window utilisation, from 0 to 1, at and above which no station starts.
     pub fn window_start_share(&self) -> f64 {
         f64::from(self.window_start_percent) / 100.0
     }
@@ -241,7 +229,7 @@ impl Limits {
         self.parallel_orders
     }
 
-    /// The wait before retry `n`, counted from one: 10 s · 2^(n−1), at most the cap (E168).
+    /// The wait before retry `n`, counted from one: 10 s · 2^(n−1), at most the cap.
     pub fn retry_delay_ms(&self, n: u32) -> u64 {
         let base = self.retry_base_seconds * SECOND;
         let cap = self.retry_cap_seconds * SECOND;
@@ -270,14 +258,11 @@ pub struct TurnWatch {
 pub enum Overdue {
     /// Running, but no event for the stall time and nothing that could explain the silence.
     Stalled,
-    /// A tool call ran longer than its own limit.
     ToolCall,
-    /// The turn took longer than a turn may.
     Turn,
 }
 
 impl TurnWatch {
-    /// The watch of a turn started at `now`.
     pub fn start(now: Millis) -> TurnWatch {
         TurnWatch {
             started: now,
@@ -324,18 +309,18 @@ impl TurnWatch {
         self.tool_since = self.tool_since.map(|at| at.max(now));
     }
 
-    /// Whether subagents run, which keeps a turn from ending (E189).
+    /// Whether subagents run, which keeps a turn from ending.
     pub fn subagents(&self) -> u32 {
         self.subagents
     }
 
-    /// Whether background entries run, which are stopped before the gate (E189).
+    /// Whether background entries run, which are stopped before the gate.
     pub fn background(&self) -> u32 {
         self.background
     }
 
     /// Whether the turn is overdue at `now`, and why; the turn limit comes first, then a long tool call, then
-    /// silence (F57).
+    /// silence.
     pub fn overdue(&self, now: Millis, limits: &Limits) -> Option<Overdue> {
         if now.since(self.started) > limits.turn_ms() {
             return Some(Overdue::Turn);

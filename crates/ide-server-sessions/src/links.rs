@@ -19,12 +19,12 @@ pub fn listed(cx: &dyn Host, bin: Option<&Path>, entries: &[ide_wire::SessionEnt
     (cx.server_agents().asleep).listed(&bin.map(Path::to_path_buf), entries);
 }
 
-/// Whether session `there` of that server was asleep when it listed its sessions last (E453).
+/// Whether session `there` of that server was asleep when it listed its sessions last.
 pub fn sleeps(cx: &dyn Host, bin: Option<&Path>, there: u64) -> bool {
     (cx.server_agents().asleep).sleeps(&bin.map(Path::to_path_buf), there)
 }
 
-/// The app found its server again: every session the tabs follow there is joined again (E426).
+/// The app found its server again: every session the tabs follow there is joined again.
 pub fn connected(cx: &dyn Host) {
     let agents = cx.server_agents();
     agents.index.reset();
@@ -71,12 +71,11 @@ pub fn factory_connected(cx: &dyn Host, of: impl Fn(SessionId) -> bool) {
     rejoin_all(cx, cx.server_agents().mirrors.sessions(of));
 }
 
-/// Whether tabs follow one of the sessions `of` says.
 pub fn follows(cx: &dyn Host, of: impl Fn(SessionId) -> bool) -> bool {
     !cx.server_agents().mirrors.sessions(of).is_empty()
 }
 
-/// The app found no server to talk to: the tabs on its sessions show that, or that it speaks another protocol (E434).
+/// The app found no server to talk to: the tabs on its sessions show that, or that it speaks another protocol.
 pub fn unreachable(cx: &dyn Host, mismatch: Option<Explained>) {
     relink(cx, of_own_server, |link| match (&mismatch, link) {
         (_, Link::Missing) => Link::Missing,
@@ -94,7 +93,6 @@ fn relink(cx: &dyn Host, of: impl Fn(SessionId) -> bool, to: impl Fn(&Link) -> L
     }
 }
 
-/// Whether tabs wait for the app's server to answer again.
 pub(super) fn waits_for_server(cx: &dyn Host) -> bool {
     let agents = cx.server_agents();
     let waiting = |session: SessionId| {
@@ -114,7 +112,7 @@ pub fn sessions_changed(cx: &dyn Host, revision: u64) {
     cx.server_agents().index.heard(revision);
 }
 
-/// Runs `then` once the app knows the sessions its server runs, read off the main thread (E430).
+/// Runs `then` once the app knows the sessions its server runs, read off the main thread.
 pub(super) fn ready(cx: &dyn Host, then: Box<dyn FnOnce()>) {
     let Some(client) = cx.client() else {
         return then();

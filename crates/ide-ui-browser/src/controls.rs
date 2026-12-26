@@ -6,13 +6,12 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSControlSize, NSLayoutAttribute, NSLayoutConstraintOrientation, NSLineBreakMode,
-    NSProgressIndicator, NSProgressIndicatorStyle, NSStackView, NSTextField, NSTextFieldDelegate,
-    NSUserInterfaceLayoutOrientation, NSWritingDirection,
+    NSAccessibility, NSButton, NSControlSize, NSLayoutConstraintOrientation, NSLineBreakMode, NSProgressIndicator,
+    NSStackView, NSTextField, NSTextFieldDelegate, NSWritingDirection,
 };
-use objc2_foundation::NSEdgeInsets;
 use splat_i18n::t;
 
+use ide_ui_common::build;
 use ide_ui_common::scale;
 use ide_ui_common::ui_size::{follow_symbol, symbol_button};
 use ide_ui_common::util::ns;
@@ -61,33 +60,15 @@ impl Controls {
         );
         let field = address_field(mtm, delegate);
         let frame = ide_ui_common::util::framed_field(&field, 6.0);
-        let spinner = NSProgressIndicator::new(mtm);
-        spinner.setStyle(NSProgressIndicatorStyle::Spinning);
-        spinner.setControlSize(NSControlSize::Small);
-        spinner.setDisplayedWhenStopped(false);
+        let spinner = build::spinner(mtm, NSControlSize::Small);
         spinner.setAccessibilityLabel(Some(&ns(t("Seite lädt"))));
-        let row = NSStackView::new(mtm);
-        row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        row.setAlignment(NSLayoutAttribute::CenterY);
-        row.setSpacing(ide_ui_common::style::space::XXS);
-        row.setEdgeInsets(NSEdgeInsets {
-            top: 5.0,
-            left: leading_inset,
-            bottom: 5.0,
-            right: 8.0,
-        });
+        let row = build::row(
+            mtm,
+            ide_ui_common::style::space::XXS,
+            &[&back, &forward, &reload, &frame, &spinner, &login, &external],
+        );
+        row.setEdgeInsets(build::insets(5.0, leading_inset, 5.0, 8.0));
         row.setAccessibilityLabel(Some(&ns(t("Navigation"))));
-        for view in [
-            &*back as &objc2_app_kit::NSView,
-            &forward,
-            &reload,
-            &frame,
-            &spinner,
-            &login,
-            &external,
-        ] {
-            row.addArrangedSubview(view);
-        }
         scale::set_room_after(&row, ide_ui_common::style::space::M, &reload);
         scale::set_room_after(&row, ide_ui_common::style::space::S, &frame);
         scale::set_room_after(&row, ide_ui_common::style::space::S, &spinner);
@@ -114,14 +95,7 @@ impl Controls {
         follow_symbol(&self.reload, name, description, ide_ui_common::style::symbol::MEDIUM);
         self.reload.setToolTip(Some(&ns(description)));
         ide_ui_common::util::set_label(&self.reload, Some(description));
-        // SAFETY: The indicator is in the view hierarchy on the main thread; a nil sender is allowed.
-        unsafe {
-            if loading {
-                self.spinner.startAnimation(None);
-            } else {
-                self.spinner.stopAnimation(None);
-            }
-        }
+        build::spin(&self.spinner, loading);
     }
 }
 

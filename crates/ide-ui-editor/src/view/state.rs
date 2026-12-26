@@ -1,12 +1,14 @@
-//! What the editors of an app share: the list of them, and what they hold in common beside it.
+//! What the editors of an app share: the list of them, what they hold in common beside it, and the states of the parts
+//! they show.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
+use ide_ui_common::back;
 use ide_ui_common::registry::Registry;
 use ide_ui_common::text_view::EditorSerial;
-use ide_ui_common::workspace_host::{TabId, Tabs, Workspace, WorkspaceId};
+use ide_ui_common::workspace_host::{AsWorkspace, TabId, WorkspaceId};
 use objc2::DefinedClass;
 use objc2::rc::{Retained, Weak};
 
@@ -16,25 +18,49 @@ use crate::held::shared::{Comparisons, Found, Shared, UserChoice};
 #[cfg(feature = "prediction")]
 use crate::prediction::Predictions;
 
-/// What the editors of an app share; the app holds it and gives it to the crate through [`StateHost::state`].
+/// The editors' state; the app makes it, every editor holds it, and work on other threads finds it by its [`Way`].
+pub type State = back::Shared<Kept>;
+
+/// The way back to the editors' state from another thread.
+pub(crate) type Way = back::Way<Kept>;
+
+/// The states of the parts an editor shows, which the app owns and other parts of it use too.
 #[derive(Default)]
-pub struct State {
+pub struct Neighbours {
+    pub git: Rc<ide_ui_git::State>,
+    #[cfg(feature = "lsp")]
+    pub servers: ide_ui_lsp::LspState,
+    #[cfg(feature = "export")]
+    pub exports: Rc<ide_ui_export::State>,
+    #[cfg(feature = "dictation")]
+    pub dictation: Rc<ide_ui_dictation::State>,
+}
+
+/// What the editors of an app share.
+#[derive(Default)]
+pub struct Kept {
+    pub(crate) neighbours: Neighbours,
     pub(crate) editors: Registry<Weak<EditorTextView>>,
     pub(crate) editor: EditorState,
     #[cfg(feature = "prediction")]
     pub(crate) predictions: Predictions,
-    /// Each workspace's editor tab that the next file opened as a preview replaces, with its key, where the app has no
-    /// preview tabs of its own.
-    pub(crate) previews: RefCell<HashMap<WorkspaceId, (TabId, String)>>,
 }
 
-impl State {
+impl Kept {
+    /// What editors share that show the parts of `neighbours`.
+    pub fn beside(neighbours: Neighbours) -> Kept {
+        Kept {
+            neighbours,
+            ..Kept::default()
+        }
+    }
+
     /// The editors still open, in every workspace.
     pub fn editors(&self) -> &Registry<Weak<EditorTextView>> {
         &self.editors
     }
 
-    /// The local history of the session (E347), which `make` gives the first time, for the app's [`CopiesHost::history`].
+    /// The local history of the session, which `make` gives the first time, for the app's [`CopiesHost::history`].
     pub fn local_history(
         &self,
         make: impl FnOnce() -> ide_document::history::History,
@@ -47,6 +73,11 @@ impl State {
         &self.editor
     }
 
+    /// The copies of unsaved text that are due, and where they go.
+    pub(crate) fn copies(&self) -> &RecoveryCopies {
+        &self.editor.recovery_copies
+    }
+
     /// The providers of edit prediction and what the editors asked them.
     #[cfg(feature = "prediction")]
     pub fn predictions(&self) -> &Predictions {
@@ -57,7 +88,6 @@ impl State {
 /// The state of the editors beside the list of them.
 #[derive(Default)]
 pub(crate) struct EditorState {
-    /// Whether editors show the minimap.
     #[cfg(feature = "minimap")]
     pub(crate) minimap: UserChoice<bool>,
     /// How many header lines editors hold at most, 0 while Sticky Scroll is off.
@@ -66,11 +96,13 @@ pub(crate) struct EditorState {
     /// Whether editors show diagnostics at the end of their lines.
     #[cfg(feature = "lsp")]
     pub(crate) line_diagnostics: UserChoice<bool>,
+    /// Whether editors show the blame of the cursor's line at its end.
+    #[cfg(feature = "blame")]
+    pub(crate) blame_at_line_end: UserChoice<bool>,
     /// Whether editors use Vim's keys.
     pub(crate) vim: UserChoice<bool>,
     /// Whether new editors wrap long lines.
     pub(crate) wrap: UserChoice<bool>,
-    /// Whether editors show their whitespace.
     pub(crate) whitespace: UserChoice<bool>,
     /// When editors save without being asked to.
     pub(crate) auto_save: UserChoice<ide_document::auto_save::AutoSave>,
@@ -79,6 +111,8 @@ pub(crate) struct EditorState {
     pub(crate) local_history: Shared,
     pub(crate) reads: Reads,
     pub(crate) disk_found: Found,
+    /// The target of the menu items that open a document in Splat.
+    pub(crate) splat_target: std::cell::OnceCell<Retained<objc2::runtime::NSObject>>,
     /// Whether editors draw as with increased contrast.
     #[cfg(all(feature = "selftest", feature = "lsp"))]
     pub(crate) forced_contrast: std::cell::Cell<bool>,
@@ -88,17 +122,23 @@ pub(crate) struct EditorState {
 }
 
 /// The open editor of `cx` with `serial`, the number that other threads hold instead of the view.
-pub fn find_editor_in(cx: &State, serial: EditorSerial) -> Option<Retained<EditorTextView>> {
+pub fn find_editor(cx: &State, serial: EditorSerial) -> Option<Retained<EditorTextView>> {
     cx.editors().live().into_iter().find(|v| v.ivars().serial == serial)
 }
 
-pub(crate) fn tab_editor(cx: &State, workspace: &Workspace, tab: TabId) -> Option<Retained<EditorTextView>> {
+/// The editor in tab `tab` of `workspace`, if that tab is one.
+pub fn editor_of_tab(
+    cx: &State,
+    workspace: &(impl AsWorkspace + ?Sized),
+    tab: TabId,
+) -> Option<Retained<EditorTextView>> {
     editors_in(cx, workspace)
         .into_iter()
         .find(|view| view.ivars().tab.get() == Some(tab))
 }
 
-pub(crate) fn editors_in(cx: &State, workspace: &Workspace) -> Vec<Retained<EditorTextView>> {
+pub(crate) fn editors_in(cx: &State, workspace: &(impl AsWorkspace + ?Sized)) -> Vec<Retained<EditorTextView>> {
+    let workspace = workspace.as_workspace();
     cx.editors()
         .live()
         .into_iter()
@@ -175,33 +215,8 @@ impl Reads {
 /// What wants the editor of a file that is still being read.
 pub type Then = Box<dyn FnOnce(&EditorTextView)>;
 
-/// The preview tab of `workspace` that a new preview replaces: one the user did not edit and that is still open.
-pub(crate) fn take_preview(cx: &State, workspace: &Workspace) -> Option<TabId> {
-    let (tab, key) = cx.previews.borrow_mut().remove(&workspace.id())?;
-    let edited = tab_editor(cx, workspace, tab).is_some_and(|view| view.document().is_dirty());
-    (workspace.tab_with_key(&key) == Some(tab) && !edited).then_some(tab)
-}
-
-/// The preview tab of `workspace` with key `key` becomes a tab of its own.
-pub(crate) fn keep_preview_of(cx: &State, workspace: WorkspaceId, key: &str) {
-    let mut previews = cx.previews.borrow_mut();
-    if previews.get(&workspace).is_some_and(|(_, shown)| shown == key) {
-        previews.remove(&workspace);
-    }
-}
-
-/// `tab` of `workspace` becomes a tab of its own if it was the preview, as after an edit.
-pub(crate) fn keep_if_preview(cx: &State, workspace: WorkspaceId, tab: TabId) {
-    let mut previews = cx.previews.borrow_mut();
-    if previews.get(&workspace).is_some_and(|(shown, _)| *shown == tab) {
-        previews.remove(&workspace);
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use std::rc::Rc;
-
     use super::*;
 
     fn then() -> Then {

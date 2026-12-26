@@ -57,8 +57,7 @@ fn show(tab: &AgentTab, open: &Open, exported: Exported) {
         pasteboard.setString_forType(&ns(&text), constant!(NSPasteboardTypeString));
     });
     let save = rows::button(mtm, open, t("Sichern …"), move |tab| save_as(tab, &exported));
-    open.frame
-        .set_buttons(&[crate::ui::view(&copy), crate::ui::view(&save)]);
+    open.frame.set_buttons(&[&copy, &save]);
 }
 
 /// Asks where to save the conversation, then writes it there on the disk lane.

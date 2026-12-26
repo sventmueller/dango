@@ -139,7 +139,6 @@ enum Event {
     Ask(u64, HostCall, Vec<u8>),
 }
 
-/// What the app answers an extension with.
 pub(crate) type Answered = (HostAnswer, Vec<u8>);
 
 impl Link {
@@ -192,7 +191,6 @@ impl Link {
         Ok(link)
     }
 
-    /// Why and when it ended, if it did.
     pub(crate) fn ended(&self) -> Option<(Ended, Instant)> {
         self.state.lock_ignoring_poison().ended
     }
@@ -314,7 +312,6 @@ impl Link {
         }
     }
 
-    /// Call `id` is over.
     fn finish(&self, id: u64) -> Option<Sender<Event>> {
         let mut state = self.state.lock_ignoring_poison();
         let running = state.calls.remove(&id)?;

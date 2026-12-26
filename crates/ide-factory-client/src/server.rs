@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use ide_agent_host::reach::Unreached;
 use ide_factory::metrics::Metrics;
 use ide_factory::options::NewOrder;
 use ide_factory::panel::{Board, Fleet, Panel};
@@ -11,6 +12,7 @@ use ide_leitstand::Command;
 use ide_leitstand::model::detail::Detail;
 use ide_leitstand::model::draft::{Draft, DraftContext, KeptFile};
 use ide_leitstand::model::setup::Setup;
+use ide_leitstand::model::words;
 use ide_leitstand::wire::{Call, FoundSession, Kept, Notices, Ordered, ReviewFiles, Working, not_now};
 use ide_wire::capability;
 use serde::de::DeserializeOwned;
@@ -21,8 +23,8 @@ use crate::{
     Back, Commands, Drafts, FolderNotices, Host, Lifecycle, OrderTab, Orders, Sessions, SetupSteps, Then, calls, new_id,
 };
 
-/// The factory of a folder in a server. A read hands out the last answer and asks again off the main thread (E430); a
-/// command goes out after those before it, and one that finds no server is refused as not now.
+/// The factory of a folder in a server. A read hands out the last answer and asks again off the main thread; a command
+/// goes out after those before it, and one that finds no server is refused as not now.
 pub struct Server {
     back: Back,
     root: PathBuf,
@@ -57,11 +59,13 @@ impl Server {
         let mut then = Some(then);
         self.back.with(|cx| {
             let Some(then) = then.take() else { return };
+            let name = call.name();
             calls::call_then(cx, &self.root, call, move |cx, answer| {
-                then(
-                    Some(cx),
-                    answer.ok().and_then(|value| serde_json::from_value(value).ok()),
-                );
+                let answer = answer
+                    .map_err(|why| calls::unanswered(&name, why))
+                    .ok()
+                    .and_then(|value| calls::readable(&name, value));
+                then(Some(cx), answer);
             });
         });
         if let Some(then) = then {
@@ -102,6 +106,17 @@ impl Server {
     }
 }
 
+/// What the tab of a draft says when the server did not take its start.
+fn not_started(why: Unreached) -> String {
+    match why {
+        Unreached::Unreachable => t("Der Server ist nicht erreichbar.").to_owned(),
+        Unreached::Unanswered | Unreached::Unknowable => t("Der Server hat zu lange nicht geantwortet.").to_owned(),
+        Unreached::Gone | Unreached::Mismatch | Unreached::Unsupported => {
+            not_now().iter().map(words::refusal).collect()
+        }
+    }
+}
+
 impl From<Notices> for FolderNotices {
     fn from(notices: Notices) -> FolderNotices {
         FolderNotices {
@@ -128,7 +143,7 @@ impl Lifecycle for Server {
         self.tell(Call::TrustChanged(self.root()));
     }
 
-    /// In the server the orders run on without a window (E289).
+    /// In the server the orders run on without a window.
     fn folder_closed(&self, _shown_elsewhere: bool) {}
 
     fn would_pause(&self, _shown_elsewhere: bool) -> Vec<String> {
@@ -240,10 +255,8 @@ impl Drafts for Server {
         self.answer(&Call::Drafts(self.root()))
     }
 
-    fn new_draft_id(&self, then: Then<String>) {
-        self.ask(Call::DraftId(self.root()), |_, id: Option<String>| {
-            then(id.unwrap_or_default());
-        });
+    fn new_draft_id(&self, then: Then<Option<String>>) {
+        self.ask(Call::DraftId(self.root()), |_, id| then(id));
     }
 
     fn save_draft(&self, draft: Draft) {
@@ -272,10 +285,21 @@ impl Drafts for Server {
     }
 
     fn start_draft(&self, draft: Draft) {
-        self.tell(Call::StartDraft {
+        let (root, id) = (self.root(), draft.id().to_owned());
+        let call = Call::StartDraft {
             root: self.root(),
             draft,
             once: new_id(),
+        };
+        self.back.with(|cx| {
+            cx.factory_calls().outdate();
+            let name = call.name();
+            calls::call_then(cx, &self.root, call, move |cx, answer| {
+                if let Err(why) = answer {
+                    calls::unanswered(&name, why);
+                    cx.draft_started(&root, &id, Err(vec![not_started(why)]));
+                }
+            });
         });
     }
 }

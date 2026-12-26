@@ -56,7 +56,7 @@ impl ThreadController {
         eprintln!("companion: the thread {} is now {next}", self.session());
         let old = self.ivars().session.replace(next.to_owned());
         let mtm = self.mtm();
-        // The prompts that wait for the old id go to the new one, and their rows stay (C10).
+        // The prompts that wait for the old id go to the new one, and their rows stay.
         crate::prompts::rebind(mtm, &old, next);
         crate::voice::rebind_dictation(mtm, &old, next);
         Composer::restore(self);

@@ -57,7 +57,7 @@ pub fn choose_version(controller: &(impl AsWorkspace + ?Sized), path: &Path, row
 }
 
 fn find(controller: &Workspace, path: &Path) -> Option<Retained<HistoryTab>> {
-    host::state().shared.history_tabs.live().into_iter().find(|tab| {
+    host::host().state().shared.history_tabs.live().into_iter().find(|tab| {
         let ivars = tab.ivars();
         ivars.controller == *controller && ivars.file.ends_with(path)
     })

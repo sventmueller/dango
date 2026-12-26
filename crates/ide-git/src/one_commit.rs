@@ -16,11 +16,9 @@ use crate::repo::Repository;
 /// How making a tag ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tagged {
-    /// The tag is there.
     Made,
     /// There is a tag of that name already, which stays as it is.
     Taken,
-    /// git takes no such name for a tag.
     InvalidName,
 }
 
@@ -32,7 +30,6 @@ pub struct OneCommit<'a> {
 }
 
 impl Repository {
-    /// The commit `commit` of the repository.
     pub fn one_commit<'a>(&'a self, commit: &'a CommitId) -> OneCommit<'a> {
         OneCommit { repo: self, commit }
     }

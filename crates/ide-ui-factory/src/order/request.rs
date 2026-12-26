@@ -20,7 +20,7 @@ pub(super) struct RequestUi {
     /// What to do, or where to read the request when the log does not hold its text.
     pub(super) note: Retained<NSTextField>,
     pub(super) question: Retained<NSTextField>,
-    /// What the tool would run on, left to right (E3).
+    /// What the tool would run on, left to right.
     pub(super) command: Retained<NSTextField>,
     pub(super) answer_line: Retained<NSStackView>,
     pub(super) answer: Retained<NSTextField>,
@@ -28,7 +28,6 @@ pub(super) struct RequestUi {
 }
 
 pub(super) fn request_card(mtm: MainThreadMarker, me: &AnyObject) -> RequestUi {
-    let card = ui::titled_box(mtm);
     let column = ui::column(mtm, space::S);
     let question = ui::text(mtm, "", WIDTH);
     let command = ui::code(mtm, "", WIDTH);
@@ -49,7 +48,7 @@ pub(super) fn request_card(mtm: MainThreadMarker, me: &AnyObject) -> RequestUi {
     for view in [&*question as &NSView, &command, &note, &answer_line, &permission] {
         column.addArrangedSubview(view);
     }
-    card.setContentView(Some(&column));
+    let card = ui::titled_box(mtm, &column);
     card.setHidden(true);
     RequestUi {
         card,

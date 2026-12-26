@@ -48,7 +48,6 @@ fn output(program: &str, args: &[&str]) -> String {
     crate::stdout(Command::new(program).args(args)).map_or_else(|_| "?".into(), |out| out.trim().to_string())
 }
 
-/// The version an app's bundle declares.
 fn version(app: App) -> String {
     let plist = app.bundle().join("Contents/Info.plist");
     output(
@@ -331,7 +330,6 @@ fn machine(options: &Options, layout: &Layout) -> Machine {
     }
 }
 
-/// The apps of `options` that are not installed.
 fn absent(options: &Options) -> Vec<String> {
     options
         .apps

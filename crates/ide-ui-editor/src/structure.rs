@@ -248,7 +248,7 @@ pub(crate) fn symbol_rows(view: &EditorTextView) -> Vec<ide_ui_lsp::SymbolRow> {
         .collect()
 }
 
-/// The text objects of the parse as the Vim mode reads them (E373), if they belong to the document's current text.
+/// The text objects of the parse as the Vim mode reads them, if they belong to the document's current text.
 pub(crate) fn vim_objects(view: &EditorTextView) -> Option<Vec<ide_vim::Object>> {
     let parse = view.ivars().parse.borrow();
     if !parse.syntax.is_current(view.document().revision()) {
@@ -291,7 +291,6 @@ pub(crate) fn has_symbols(view: &EditorTextView) -> bool {
         .is_some_and(|structure| !structure.outline.is_empty())
 }
 
-/// The language server's kind for `kind`.
 fn symbol_kind(kind: Kind) -> SymbolKind {
     match kind {
         Kind::Function => SymbolKind::FUNCTION,

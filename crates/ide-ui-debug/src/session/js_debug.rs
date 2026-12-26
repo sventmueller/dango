@@ -7,31 +7,31 @@ use ide_ui_common::util::main_soon;
 use objc2::MainThreadOnly;
 use splat_i18n::{t, tf};
 
-use crate::host::with_panel;
 use crate::panel::DebugPanel;
 use crate::start::ENVIRONMENT_WAIT;
 
-/// Asks whether to install vscode-js-debug, which the app installs in its pinned version on request (E93), and
-/// with it Node.js when the login shell has no compatible `node` (E375).
+/// Asks whether to install vscode-js-debug, which the app installs in its pinned version on request, and with it
+/// Node.js when the login shell has no compatible `node`.
 pub(super) fn offer_js_debug(debug: &DebugPanel, node: bool) {
     let Some(window) = debug.controller().and_then(|c| c.window()) else {
         return;
     };
-    let panel = debug.id();
+    let panel = debug.handle();
     Alert::new(debug.mtm(), t("vscode-js-debug installieren?"))
         .informative(informative(node))
         .button(t("Installieren"), Role::Plain)
         .button(t("Abbrechen"), Role::Plain)
         .sheet(&window, move |response| {
             if first(response) {
+                let told = panel.clone();
                 let installing = ide_ui_common::util::spawn("debug-install", move || {
                     let env = ide_ui_common::workspace_host::environment(ENVIRONMENT_WAIT);
                     let adapters = Adapters::new(Supervisor::global(), env);
                     let words = install(&adapters, &ide_net::Http::new("debug adapter installer"), node);
-                    main_soon(move || with_panel(panel, |p| p.tell(&words)));
+                    main_soon(move || told.with(|p| p.tell(&words)));
                 });
                 if let Err(why) = installing {
-                    with_panel(panel, |p| p.tell(&why.0));
+                    panel.with(|p| p.tell(&why.0));
                 }
             }
         });

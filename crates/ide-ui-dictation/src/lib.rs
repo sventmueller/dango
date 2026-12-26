@@ -23,10 +23,9 @@ pub use hub::*;
 pub trait DictationField {
     /// Shows `text` in the window the field was in, for a dictation whose field closed; whether there was one.
     fn notice(&self, text: &str) -> bool;
-    /// Whether the field is still open though no window shows it, as that of a tab behind another one.
-    fn is_open(&self) -> bool {
-        false
-    }
+    /// Whether the field takes text though no window shows it, as that of a tab behind another one; the text of a
+    /// dictation goes to the clipboard where it does not.
+    fn is_open(&self) -> bool;
     /// A dictation into the field began or ended.
     fn changed(&self) {}
     /// Sends what the field holds, once the text of a dictation ended by [`send_in`](crate::send_in) is in it.

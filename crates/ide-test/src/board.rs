@@ -11,9 +11,7 @@ use crate::{Location, Report, Scope, State, Test, TestId, Tool};
 /// One test the panel knows, with what its last run said.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    /// The tool that runs it.
     pub tool: Tool,
-    /// Who and where it is.
     pub test: Test,
     /// What became of it.
     pub state: State,
@@ -40,15 +38,12 @@ impl Entry {
 /// What a row of the tree is.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Node {
-    /// A package with its tool.
     Package(Tool, String),
-    /// A file of a package.
     File(Tool, String, PathBuf),
     /// A test, by its index in [`Board::entries`].
     Test(usize),
 }
 
-/// One row of the tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     /// How deep it is, 0 for packages.
@@ -65,7 +60,6 @@ pub struct Row {
 #[derive(Debug, Clone, Default)]
 pub struct Board {
     entries: Vec<Entry>,
-    /// Only failed tests show.
     pub failed_only: bool,
     /// The packages and files shown open; all others are closed.
     pub(crate) open: std::collections::HashSet<Node>,
@@ -466,7 +460,6 @@ impl Board {
         }
     }
 
-    /// The scope that runs the entry at `index`.
     pub fn scope_of(&self, index: usize) -> Option<(Tool, Scope)> {
         let entry = self.entries.get(index)?;
         if entry.test.id.name.is_empty() {

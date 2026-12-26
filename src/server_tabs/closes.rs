@@ -98,7 +98,7 @@ fn edits(cx: &AppContext, windows: &HashSet<WindowId>) -> Revisions {
             .tabs()
             .ids()
             .into_iter()
-            .filter_map(|tab| crate::editor::editor_of_tab(&*window, tab))
+            .filter_map(|tab| crate::editor::editor_of_tab(cx.editor(), &*window, tab))
         {
             let document = view.document();
             if document.is_dirty() {
@@ -111,7 +111,7 @@ fn edits(cx: &AppContext, windows: &HashSet<WindowId>) -> Revisions {
 
 fn keep_copies(cx: &AppContext, windows: &HashSet<WindowId>) {
     for window in windows.iter().filter_map(|id| cx.windows().get(id.get())) {
-        crate::editor::store_copies(&*window);
+        crate::editor::store_copies(cx.editor(), &*window);
     }
 }
 

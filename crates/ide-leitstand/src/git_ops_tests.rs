@@ -2,18 +2,25 @@
 //! take-over with what refuses it (B45a), the checks a restart makes for them (C66), the reviewer's input and the
 //! refusals of a worktree that cannot be made.
 
+use ide_factory::ids::Revision;
+
 use super::*;
 
 /// The worktree of `order` on `order/<order>` from `main`, with `file` written and committed there; the parent and
 /// the commit.
-fn committed(repos: &Repos, root: &Path, order: &OrderId, file: &str, text: &str) -> (ThreadTree, String, String) {
-    let branch = format!("order/{}", order.0);
-    let tree = make_worktree(repos, root, order, &branch, &tip(repos), "main").unwrap();
+fn committed(
+    repos: &Repos,
+    root: &Path,
+    order: &OrderId,
+    file: &str,
+    text: &str,
+) -> (ThreadTree, CommitHash, CommitHash) {
+    let tree = worktree(repos, root, order);
     std::fs::write(tree.path.join(file), text).unwrap();
     let copy = open_in(repos, &tree.path).unwrap();
-    let parent = copy.head().unwrap().unwrap().to_string();
+    let parent = at(&copy);
     let op = OperationId("op-1".into());
-    let OpResult::Committed { commit: made, .. } = commit(&copy, &branch, &op, "Turn 1", &parent) else {
+    let OpResult::Committed { commit: made, .. } = commit(&copy, &order.branch(), &op, "Turn 1", &parent) else {
         panic!("a commit");
     };
     (tree, parent, made)
@@ -25,23 +32,27 @@ fn commit_in_main(root: &Path, file: &str, text: &str) {
     raw(root, &["commit", "--quiet", "-m", "on main"]);
 }
 
-fn take_over_action(head: &str) -> Action {
+fn take_over_action(head: &CommitHash) -> Action {
     Action::TakeOver {
-        target: "main".into(),
-        head: head.into(),
-        expected: String::new(),
+        target: main_branch(),
+        head: head.clone(),
+        expected: CommitHash::new("0"),
     }
 }
 
 #[test]
 fn a_worktree_is_not_made_from_a_missing_base_nor_on_a_branch_another_has() {
     let (_scratch, root, repos) = repository("refused-tree");
-    let missing = make_worktree(&repos, &root, &OrderId("o-1".into()), "order/o-1", &tip(&repos), "nope");
+    let make = |order: &str, branch: &BranchName, target: &str| {
+        let order = OrderId(order.into());
+        make_worktree(&repos, &root, &order, branch, &at(&repos), &BranchName::new(target))
+    };
+    let missing = make("o-1", &OrderId("o-1".into()).branch(), "nope");
     assert_eq!(
         missing.map(|t| t.branch),
         Err(Box::new(stopped(Stopped::NoBranch("nope".into()))))
     );
-    let taken = make_worktree(&repos, &root, &OrderId("o-2".into()), "custom", &tip(&repos), "main");
+    let taken = make("o-2", &BranchName::new("custom"), "main");
     assert_eq!(
         taken.map(|t| t.branch),
         Err(Box::new(stopped(Stopped::BranchTaken("custom".into()))))
@@ -52,11 +63,12 @@ fn a_worktree_is_not_made_from_a_missing_base_nor_on_a_branch_another_has() {
 #[test]
 fn a_commit_without_changes_is_nothing_to_commit() {
     let (_scratch, root, repos) = repository("nothing");
-    let (tree, _, made) = committed(&repos, &root, &OrderId("o-1".into()), "b.txt", "b\n");
+    let order = OrderId("o-1".into());
+    let (tree, _, made) = committed(&repos, &root, &order, "b.txt", "b\n");
     let copy = open_in(&repos, &tree.path).unwrap();
     let op = OperationId("op-2".into());
     assert_eq!(
-        commit(&copy, "refs/heads/order/o-1", &op, "Turn 2", &made),
+        commit(&copy, &order.branch(), &op, "Turn 2", &made),
         OpResult::NothingToCommit
     );
 }
@@ -66,31 +78,28 @@ fn the_base_merges_into_the_order_once_and_then_finds_it_up_to_date() {
     let (_scratch, root, repos) = repository("merge");
     let (tree, _, made) = committed(&repos, &root, &OrderId("o-1".into()), "b.txt", "b\n");
     commit_in_main(&root, "c.txt", "c\n");
-    let main_tip = repos.head().unwrap().unwrap().to_string();
+    let main_tip = at(&repos);
     assert_eq!(
-        take_over(&repos, &tree, &made),
+        take_over(&repos, &tree, &made, &main_branch()),
         OpResult::TargetMoved,
         "the base has commits the order lacks"
     );
-    let OpResult::Merged { head, base, moved, .. } = merge_target(&repos, &tree) else {
+    let OpResult::Merged { head, base, moved, .. } = merge_target(&repos, &tree, &main_branch()) else {
         panic!("a merge");
     };
-    assert_eq!((base.as_str(), moved), (main_tip.as_str(), true));
+    assert_eq!((&base, moved), (&main_tip, true));
     assert!(tree.path.join("c.txt").exists(), "the base's file came in");
     assert!(matches!(
-        merge_target(&repos, &tree),
+        merge_target(&repos, &tree, &main_branch()),
         OpResult::Merged { head: ref again, moved: false, .. } if *again == head
     ));
+    let order = OrderId("o-1".into());
     let contains = TargetState::BranchContains {
-        branch: "order/o-1".into(),
-        other: main_tip.clone(),
-    };
-    let merge = Action::Commit {
-        branch: "order/o-1".into(),
-        parent: String::new(),
+        branch: order.branch(),
+        other: Revision::from(main_tip.clone()),
     };
     assert!(matches!(
-        verify(&repos, &root, &OrderId("o-1".into()), &merge, &contains).unwrap(),
+        verify(&repos, &root, &order, &any_action(&order), &contains).unwrap(),
         Some(OpResult::Merged { head: ref tip, ref base, moved: true, .. }) if *tip == head && *base == main_tip
     ));
 }
@@ -101,7 +110,7 @@ fn a_conflicting_base_is_undone_and_names_its_files() {
     let (tree, _, _) = committed(&repos, &root, &OrderId("o-1".into()), "a.txt", "from the order\n");
     commit_in_main(&root, "a.txt", "from main\n");
     assert_eq!(
-        merge_target(&repos, &tree),
+        merge_target(&repos, &tree, &main_branch()),
         OpResult::Conflict {
             paths: vec!["a.txt".into()]
         }
@@ -116,7 +125,10 @@ fn a_conflicting_base_is_undone_and_names_its_files() {
         path: PathBuf::from("/no/such/worktree"),
         ..tree
     };
-    assert!(matches!(merge_target(&repos, &gone), OpResult::Failed { .. }));
+    assert!(matches!(
+        merge_target(&repos, &gone, &main_branch()),
+        OpResult::Failed { .. }
+    ));
 }
 
 #[test]
@@ -124,11 +136,17 @@ fn a_take_over_waits_for_a_clean_base_and_the_accepted_commit_then_merges_it() {
     let (_scratch, root, repos) = repository("take-over");
     let order = OrderId("o-1".into());
     let (tree, parent, made) = committed(&repos, &root, &order, "b.txt", "b\n");
-    assert_eq!(take_over(&repos, &tree, "not a commit"), stopped(Stopped::NotACommit));
-    assert_eq!(take_over(&repos, &tree, &parent), stopped(Stopped::BranchMoved));
+    assert_eq!(
+        take_over(&repos, &tree, &CommitHash::new("not a commit"), &main_branch()),
+        stopped(Stopped::NotACommit)
+    );
+    assert_eq!(
+        take_over(&repos, &tree, &parent, &main_branch()),
+        stopped(Stopped::BranchMoved)
+    );
     std::fs::write(root.join("a.txt"), "changed by the user\n").unwrap();
     assert_eq!(
-        take_over(&repos, &tree, &made),
+        take_over(&repos, &tree, &made, &main_branch()),
         OpResult::Blocked {
             blocker: TakeOverBlocker::Dirty
         }
@@ -136,9 +154,9 @@ fn a_take_over_waits_for_a_clean_base_and_the_accepted_commit_then_merges_it() {
     raw(&root, &["checkout", "--quiet", "--", "a.txt"]);
     raw(&root, &["checkout", "--quiet", "-b", "side"]);
     assert_eq!(
-        take_over(&repos, &tree, &made),
+        take_over(&repos, &tree, &made, &main_branch()),
         OpResult::Blocked {
-            blocker: TakeOverBlocker::OtherBranch("side".into())
+            blocker: TakeOverBlocker::OtherBranch(Some(BranchName::new("side")))
         }
     );
     let action = take_over_action(&made);
@@ -155,7 +173,7 @@ fn a_take_over_waits_for_a_clean_base_and_the_accepted_commit_then_merges_it() {
         "main does not hold the order yet"
     );
     raw(&root, &["checkout", "--quiet", "main"]);
-    let OpResult::TakenOver { commit: merged } = take_over(&repos, &tree, &made) else {
+    let OpResult::TakenOver { commit: merged } = take_over(&repos, &tree, &made, &main_branch()) else {
         panic!("a take-over");
     };
     assert!(root.join("b.txt").exists(), "the order's file is in the working copy");
@@ -171,13 +189,13 @@ fn a_take_over_waits_for_a_clean_base_and_the_accepted_commit_then_merges_it() {
         Some(OpResult::TakenOver { commit: merged })
     );
     let nowhere = TargetState::BranchContains {
-        branch: "nope".into(),
-        other: made.clone(),
+        branch: BranchName::new("nope"),
+        other: Revision::from(made.clone()),
     };
     assert_eq!(verify(&repos, &root, &order, &action, &nowhere).unwrap(), None);
     let unknown = TargetState::BranchContains {
-        branch: "main".into(),
-        other: "refs/heads/nope".into(),
+        branch: main_branch(),
+        other: Revision::new("refs/heads/nope"),
     };
     assert_eq!(verify(&repos, &root, &order, &action, &unknown).unwrap(), None);
 }
@@ -187,9 +205,14 @@ fn checkpoints_without_any_count_as_removed_and_publishing_is_not_the_repository
     let (_scratch, root, repos) = repository("checkpoints");
     let order = OrderId("o-1".into());
     let (tree, _, made) = committed(&repos, &root, &order, "b.txt", "b\n");
-    let names = vec!["t-1".to_string(), "not a name".to_string()];
+    let names = vec![order.checkpoint_thread(ide_factory::Role::Builder)];
     assert_eq!(remove_checkpoints(&repos, Some(&tree.path), &names), OpResult::Removed);
     assert_eq!(remove_checkpoints(&repos, None, &names), OpResult::Removed);
+    let nameless = [CheckpointThreadName::new("not a name")];
+    assert!(matches!(
+        remove_checkpoints(&repos, None, &nameless),
+        OpResult::Failed { .. }
+    ));
     let action = take_over_action(&made);
     let gone = TargetState::CheckpointsGone { threads: names };
     assert_eq!(
@@ -197,7 +220,7 @@ fn checkpoints_without_any_count_as_removed_and_publishing_is_not_the_repository
         Some(OpResult::Removed)
     );
     let remote = TargetState::RemoteBranchAt {
-        branch: "order/o-1".into(),
+        branch: order.branch(),
         commit: made,
     };
     assert!(matches!(
@@ -211,12 +234,19 @@ fn the_reviewer_reads_the_diff_and_the_messages_without_the_operation_trailer() 
     let (_scratch, root, repos) = repository("review");
     let (tree, parent, made) = committed(&repos, &root, &OrderId("o-1".into()), "b.txt", "from the builder\n");
     let copy = open_in(&repos, &tree.path).unwrap();
-    let (diff, messages) = review_input(&copy, &parent, &made).unwrap();
+    let ReviewInput {
+        diff,
+        commits: messages,
+    } = review_input(&copy, &parent, &made).unwrap();
     assert!(diff.contains("+from the builder"), "{diff}");
     assert!(messages.starts_with("Turn 1"), "{messages}");
     assert!(!messages.contains(OPERATION_TRAILER), "{messages}");
-    assert!(same_diff(&copy, (&parent, &made), (&parent, &made)).unwrap());
-    assert!(!same_diff(&copy, (&parent, &made), (&made, &made)).unwrap());
+    let span = |base: &CommitHash| Span {
+        base: base.clone(),
+        head: made.clone(),
+    };
+    assert!(same_diff(&copy, &span(&parent), &span(&parent)).unwrap());
+    assert!(!same_diff(&copy, &span(&parent), &span(&made)).unwrap());
     assert!(matches!(
         failed(&ide_git::Error::NothingToCommit),
         OpResult::Failed { .. }
@@ -227,14 +257,14 @@ fn the_reviewer_reads_the_diff_and_the_messages_without_the_operation_trailer() 
 fn a_commit_waits_for_a_lock_another_git_holds() {
     let (_scratch, root, repos) = repository("held-lock");
     let order = OrderId("o-1".into());
-    let tree = make_worktree(&repos, &root, &order, "order/o-1", &tip(&repos), "main").unwrap();
+    let tree = worktree(&repos, &root, &order);
     let copy = open_in(&repos, &tree.path).unwrap();
-    let parent = copy.head().unwrap().unwrap().to_string();
+    let parent = at(&copy);
     std::fs::write(tree.path.join("b.txt"), "b\n").unwrap();
     let lock = copy.git_dir().join("index.lock");
     std::fs::write(&lock, "").unwrap();
     let op = OperationId("op-1".into());
-    let failed = commit(&copy, "order/o-1", &op, "Add b", &parent);
+    let failed = commit(&copy, &order.branch(), &op, "Add b", &parent);
     let fault = |result: &OpResult| match result {
         OpResult::Failed { fault } => Some(fault.clone()),
         _ => None,
@@ -250,7 +280,7 @@ fn a_commit_waits_for_a_lock_another_git_holds() {
             if again {
                 let _ = std::fs::remove_file(&lock);
             }
-            commit(&copy, "order/o-1", &op, "Add b", &parent)
+            commit(&copy, &order.branch(), &op, "Add b", &parent)
         },
         fault,
     );

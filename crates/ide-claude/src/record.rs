@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ide_core::LockIgnoringPoison;
+use ide_core::diag::unless_missing;
 
 /// The recordings' folder in the log folder.
 pub const FOLDER: &str = "agent-traffic";
@@ -98,7 +99,9 @@ impl Recorder {
         };
         if *written + line.len() as u64 > *most {
             let marker = serde_json::json!({ "at": at, "capped": *most }).to_string();
-            let _ = writing.write_all(format!("{marker}\n").as_bytes());
+            if let Err(error) = writing.write_all(format!("{marker}\n").as_bytes()) {
+                ide_core::diag::report("claude: ending the traffic recording at its limit", error);
+            }
             *file = None;
             return;
         }
@@ -112,23 +115,30 @@ impl Recorder {
     }
 }
 
+/// What a report of a failed pruning names.
+const PRUNING: &str = "claude: removing old traffic recordings";
+
 /// Removes the recordings in `dir` older than a week.
 pub fn prune(dir: &Path) {
     prune_at(dir, SystemTime::now(), KEPT);
 }
 
 fn prune_at(dir: &Path, now: SystemTime, kept: Duration) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Some(entries) = unless_missing(PRUNING, dir, std::fs::read_dir(dir)) else {
         return;
     };
-    for entry in entries.flatten() {
+    for entry in entries {
+        let Some(entry) = unless_missing(PRUNING, dir, entry) else {
+            continue;
+        };
         let path = entry.path();
         if path.extension().is_none_or(|ext| ext != "ndjson") {
             continue;
         }
         let modified = entry.metadata().and_then(|meta| meta.modified());
-        if modified.is_ok_and(|at| now.duration_since(at).is_ok_and(|age| age > kept)) {
-            let _ = std::fs::remove_file(path);
+        let modified = unless_missing(PRUNING, &path, modified);
+        if modified.is_some_and(|at| now.duration_since(at).is_ok_and(|age| age > kept)) {
+            unless_missing(PRUNING, &path, std::fs::remove_file(&path));
         }
     }
 }

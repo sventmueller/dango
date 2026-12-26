@@ -401,7 +401,6 @@ fn crosses(parsed: &Parsed, window: &Range<splat_markdown::text::Byte>) -> bool 
     across(window.start) || across(window.end)
 }
 
-/// The stretches of line `n` in the parse.
 fn line_styles(parsed: &Parsed, text: &Text, n: usize) -> Box<[Styled]> {
     let (Some(bytes), Some(content)) = (text.line_content(n), text.line(n)) else {
         return Box::default();

@@ -24,7 +24,6 @@ pub struct Block {
     /// The number of its prompt's mark, which names the block while the history drops older ones.
     pub id: u64,
     pub prompt: u64,
-    /// Where the user's input begins.
     pub input: Option<(u64, usize)>,
     /// The line the output begins on.
     pub output: Option<u64>,
@@ -36,7 +35,6 @@ pub struct Block {
     /// The exit code, once the command ended and the shell reported one.
     pub exit_code: Option<i32>,
     pub state: BlockState,
-    /// When the command started.
     pub started: Option<SystemTime>,
     pub finished: Option<SystemTime>,
     /// The working directory at the prompt.
@@ -183,8 +181,8 @@ impl Shell<'_> {
     }
 
     /// How many characters the shell's cursor has to move, right when positive, to reach the cell at global line
-    /// `line` and `column` of the line being typed at the prompt (F83); none unless the shell waits at a prompt for
-    /// input and the cell is on that line.
+    /// `line` and `column` of the line being typed at the prompt; none unless the shell waits at a prompt for input and
+    /// the cell is on that line.
     pub fn prompt_cursor_steps(&self, line: u64, column: usize) -> Option<isize> {
         if self.alternate {
             return None;

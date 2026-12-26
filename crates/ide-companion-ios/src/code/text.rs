@@ -3,7 +3,6 @@
 
 use std::cell::RefCell;
 
-use ide_companion::DiffKind;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{AnyThread, MainThreadMarker};
@@ -14,8 +13,8 @@ use objc2_ui_kit::{
     UIColor, UIEdgeInsets, UIFont, UITextView, UIView,
 };
 
-use super::Body;
 use crate::appearance::ns;
+use crate::code_model::{Shown, Tint, bands, lines};
 use crate::view_kit::Text;
 
 /// Room around the text.
@@ -23,37 +22,17 @@ const PAD: f64 = 12.0;
 /// How wide the text may grow; TextKit lays out within it, so it only must exceed every line.
 const UNBOUNDED: f64 = 1.0e7;
 
-/// The band behind a diff line.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Tint {
-    Hunk,
-    Added,
-    Removed,
-}
-
-impl Tint {
-    fn colour(self) -> Retained<UIColor> {
-        match self {
-            Tint::Hunk => UIColor::tertiarySystemFillColor(),
-            Tint::Added => UIColor::systemGreenColor().colorWithAlphaComponent(0.18),
-            Tint::Removed => UIColor::systemRedColor().colorWithAlphaComponent(0.18),
-        }
+fn colour(tint: Tint) -> Retained<UIColor> {
+    match tint {
+        Tint::Hunk => UIColor::tertiarySystemFillColor(),
+        Tint::Added => UIColor::systemGreenColor().colorWithAlphaComponent(0.18),
+        Tint::Removed => UIColor::systemRedColor().colorWithAlphaComponent(0.18),
     }
-}
-
-/// A line to set: its text, whether it is dimmed, and the band behind it.
-struct Line {
-    text: String,
-    dim: bool,
-    tint: Option<Tint>,
 }
 
 /// What to set, with the fonts and colours made on the main thread.
 pub(super) struct Job {
-    pub(super) body: Body,
-    pub(super) note: Option<&'static str>,
-    /// The note goes above the text instead of below.
-    pub(super) note_first: bool,
+    shown: Shown,
     mono: Retained<UIFont>,
     footnote: Retained<UIFont>,
     label: Retained<UIColor>,
@@ -61,11 +40,9 @@ pub(super) struct Job {
 }
 
 impl Job {
-    pub(super) fn new(body: Body, note: Option<&'static str>, note_first: bool) -> Self {
+    pub(super) fn new(shown: Shown) -> Self {
         Job {
-            body,
-            note,
-            note_first,
+            shown,
             mono: Text::Footnote.mono(),
             footnote: Text::Footnote.font(),
             label: UIColor::labelColor(),
@@ -100,12 +77,11 @@ pub(super) fn build(job: &Job) -> Built {
     style.setLineBreakMode(NSLineBreakMode::ByClipping);
     style.setMinimumLineHeight(line);
     style.setMaximumLineHeight(line);
-    let lines = lines(&job.body);
+    let Shown { body, note, tail } = &job.shown;
+    let lines = lines(body);
     let mut whole = Utf16Text::default();
     let mut note_range = None;
-    if job.note_first
-        && let Some(note) = job.note
-    {
+    if *tail && let Some(note) = note {
         note_range = Some(whole.push(note));
         whole.push("\n\n");
     }
@@ -120,9 +96,7 @@ pub(super) fn build(job: &Job) -> Built {
             dimmed.push(range);
         }
     }
-    if !job.note_first
-        && let Some(note) = job.note
-    {
+    if !*tail && let Some(note) = note {
         whole.push("\n\n");
         note_range = Some(whole.push(note));
     }
@@ -169,7 +143,6 @@ struct Utf16Text {
 }
 
 impl Utf16Text {
-    /// Appends `piece`, giving its range.
     fn push(&mut self, piece: &str) -> NSRange {
         let length = piece.encode_utf16().count();
         let range = NSRange::new(self.at, length);
@@ -222,7 +195,7 @@ impl Mono {
         }
         for &(from, count, tint) in &built.bands {
             let band = UIView::new(mtm);
-            band.setBackgroundColor(Some(&tint.colour()));
+            band.setBackgroundColor(Some(&colour(tint)));
             band.setFrame(CGRect {
                 origin: CGPoint {
                     x: 0.0,
@@ -257,19 +230,6 @@ impl Mono {
     }
 }
 
-/// The runs of lines with the same band: the first line's number, how many lines, and the band.
-fn bands(lines: &[Line]) -> Vec<(usize, usize, Tint)> {
-    let mut bands: Vec<(usize, usize, Tint)> = Vec::new();
-    for (n, line) in lines.iter().enumerate() {
-        let Some(tint) = line.tint else { continue };
-        match bands.last_mut() {
-            Some((from, count, last)) if *last == tint && *from + *count == n => *count += 1,
-            _ => bands.push((n, 1, tint)),
-        }
-    }
-    bands
-}
-
 fn measure(text: &NSAttributedString) -> CGSize {
     text.boundingRectWithSize_options_context(
         CGSize {
@@ -282,32 +242,6 @@ fn measure(text: &NSAttributedString) -> CGSize {
     .size
 }
 
-/// The lines of `body`, a diff's with the sign git gives them.
-fn lines(body: &Body) -> Vec<Line> {
-    let line = |text: String, dim: bool, tint: Option<Tint>| Line {
-        text: text.replace('\t', "    "),
-        dim,
-        tint,
-    };
-    match body {
-        Body::Lines(lines) => lines.iter().map(|l| line(l.clone(), false, None)).collect(),
-        Body::Markdown(text) => text.lines().map(|l| line(l.to_owned(), false, None)).collect(),
-        Body::Diff(lines) => lines
-            .iter()
-            .map(|diff| {
-                let text = &diff.text;
-                match diff.kind {
-                    DiffKind::Hunk => line(text.clone(), true, Some(Tint::Hunk)),
-                    DiffKind::Context => line(format!(" {text}"), false, None),
-                    DiffKind::Added => line(format!("+{text}"), false, Some(Tint::Added)),
-                    DiffKind::Removed => line(format!("-{text}"), false, Some(Tint::Removed)),
-                }
-            })
-            .collect(),
-    }
-}
-
-/// `text` in `font` and `colour` with paragraph style `style` throughout, as one attributed string.
 fn attributed(
     text: &str,
     font: &UIFont,

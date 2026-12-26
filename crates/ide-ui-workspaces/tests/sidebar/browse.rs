@@ -19,7 +19,6 @@ use objc2_foundation::{NSIndexSet, NSPoint, NSRect, NSSize};
 
 use crate::fixture::{button, click, find, texts};
 
-/// What the sheet asked of the app.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Asked {
     Load(Option<PathBuf>),
@@ -96,7 +95,6 @@ impl Sheet {
             .selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(row), false);
     }
 
-    /// The names its rows show.
     fn rows(&self) -> Vec<String> {
         (0..self.table.numberOfRows())
             .filter_map(|row| self.table.viewAtColumn_row_makeIfNecessary(0, row, true))

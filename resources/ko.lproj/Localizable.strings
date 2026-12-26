@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, 행의 {}을(를) 테스트가 실행함";
 "{} misst keine Abdeckung." = "{}은(는) 커버리지를 측정하지 않습니다.";
 "{} schrieb keinen Abdeckungsbericht." = "{}이(가) 커버리지 보고서를 작성하지 않았습니다.";
+"„{}“ ließ sich nicht lesen: {}" = "‘{}’을(를) 읽을 수 없습니다: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "{}의 커버리지 보고서를 읽을 수 없습니다: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "출력에 테스트 목록이 없습니다.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{}이(가) 커버리지 보고서를 작성하지 않았습니다. 이를 위해 {}이(가) 필요합니다.";
 "ACP-Register" = "ACP 레지스트리";
 "Adapter installieren …" = "어댑터 설치…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{}(디스크 ↔ 편집기)";
 "{} Dateien haben ungesicherte Änderungen." = "파일 {}개에 저장되지 않은 변경 사항이 있습니다.";
 "{} Dokumente wiederhergestellt" = "문서 {}개 복원됨";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "복구 사본을 읽을 수 없습니다";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "복구 사본 {}개를 읽을 수 없습니다";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "그 안의 저장되지 않은 변경 사항은 열린 문서에 없습니다. 파일은 유지됩니다.";
 "Änderungen an „{}“ sichern?" = "‘{}’의 변경 사항을 저장하겠습니까?";
 "Überschreiben" = "덮어쓰기";
 "„{}“ lässt sich nicht öffnen." = "‘{}’을(를) 열 수 없습니다.";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "검색 중…";
 "Keine Treffer" = "결과 없음";
 "1 Treffer in 1 Datei" = "파일 1개에서 결과 1개";
+"1 Eintrag war nicht lesbar" = "항목 1개를 읽을 수 없음";
+"{} Einträge waren nicht lesbar" = "항목 {}개를 읽을 수 없음";
 "{} Treffer in 1 Datei" = "파일 1개에서 결과 {}개";
 "{} Treffer in {} Dateien" = "결과 {}개, 파일 {}개";
 "Mehr als {} Treffer — Suche eingrenzen" = "결과가 {}개를 초과함 — 검색 범위를 좁히십시오";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issue";
 "Job neu starten" = "잡 재실행";
 "Job starten" = "잡 시작";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "이 버전의 워크플로를 읽을 수 없습니다: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "이 상태에는 수동으로 시작할 수 있는 워크플로(workflow_dispatch)가 없습니다.";
 "Keine offenen Issues." = "열린 Issue가 없습니다.";
 "Keine offenen Merge Requests." = "열린 Merge Request가 없습니다.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "인스펙터 보기/가리기";
 "Keine Debug-Sitzung" = "디버그 세션 없음";
 "Keine Prozesse gefunden" = "프로세스를 찾을 수 없음";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "실행 중인 프로세스를 읽을 수 없습니다: {}";
 "Keine überwachten Ausdrücke" = "감시식 없음";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "줄 번호 옆을 클릭하여 중단점을 추가하십시오.";
 "Logmeldung" = "로그 메시지";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "macOS의 접근 허용을 기다리는 중…";
 "Beenden, während Agenten noch arbeiten?" = "에이전트가 아직 작업 중인데 종료하겠습니까?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "종료하면 에이전트의 턴과 백그라운드 프로세스가 중지됩니다.";
+"Trotzdem beenden?" = "그래도 종료하겠습니까?";
+"Trotzdem beenden" = "그래도 종료";
+"Fenster trotzdem schließen?" = "그래도 윈도우를 닫겠습니까?";
+"Trotzdem schließen" = "그래도 닫기";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "저장되지 않은 변경 사항을 확인하지 못했습니다. 저장되지 않은 내용은 손실됩니다.";
 "Beenden" = "종료";
 "Gespeicherte Regeln von Claude" = "Claude의 저장된 규칙";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "프로젝트에서 ‘항상 허용’으로 Claude에 허용한 항목. 파괴적인 Git 명령은 그래도 매번 묻습니다.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "프로젝트에 아직 .dango/factory.toml이 없습니다. 저장하면 파일이 생성됩니다.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git이 .dango/factory.toml을 무시하므로 팀이 이 파일을 받을 수 없습니다.";
 "„{}“ ist in der Datei keine Tabelle." = "파일에서 ‘{}’은(는) 테이블이 아닙니다.";
-"Bereit zur Abnahme" = "검수 준비됨";
 "Automatisch" = "자동";
 "Das Budget ist kein Betrag in Dollar." = "예산이 달러 금액이 아닙니다.";
 "Agent hinzufügen" = "에이전트 추가";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "확인";
 "Ersten Auftrag anlegen …" = "첫 번째 작업 주문 생성…";
 "Workflow-Datei: {}" = "워크플로 파일: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "워크플로 파일을 읽을 수 없습니다: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "작업 주문에 시작점이 될 커밋이 있는 브랜치가 없습니다.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "작업 주문의 고정된 에이전트 구성이 없습니다.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "단계가 자신에게 속하지 않는 결과를 보고했습니다.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "‘{}’을(를) 초안으로 복사할 수 없습니다. 파일을 제거하거나 이후에 다시 추가하십시오.";
+"Arbeitskopie auf keinem Branch" = "작업 트리가 어떤 브랜치에도 없음";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "작업 주문 {}의 로그를 {}행부터 읽을 수 없습니다.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "작업 주문 {}의 로그를 읽을 수 없습니다.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "읽기 전용: 최신 버전에서 계속됨";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git이 제시간에 응답하지 않았습니다.";
 "Im Terminal läuft inzwischen etwas anderes." = "터미널에서 이제 다른 것이 실행 중입니다.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "내장 에이전트의 설정을 보낸 Mac 클라이언트가 없습니다.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "선택한 에이전트 계정을 보낸 Mac 클라이언트가 없습니다.";
 "Koppeln" = "페어링";
 "Kopplungscode" = "페어링 코드";
 "Netzwerk" = "네트워크";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "아직 항목이 없습니다.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "에이전트가 아직 변경을 확인하지 않았습니다";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "대기열이 가득 찼습니다. 메시지를 보내지 않았습니다";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "메시지를 보내지 않았으며 입력 필드로 되돌렸습니다.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "서버와의 연결이 끊어졌습니다. 앱이 다시 연결하고 있습니다.";
 "Sitzung fehlt auf dem Server" = "서버에 세션이 없음";
 "Der Server führt diese Sitzung nicht mehr." = "서버가 더 이상 이 세션을 실행하지 않습니다.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "충돌을 해결한 뒤 커밋할 내용이 남지 않았습니다. 작업이 종료되었습니다.";
 "Die Datei ist neu und leer." = "새 파일이며 비어 있습니다.";
 "Die gelöschte Datei war leer." = "삭제된 파일은 비어 있었습니다.";
+"Claude Code hat keinen Grund genannt." = "Claude Code가 이유를 알려 주지 않았습니다.";
+"Nicht auf dem neuesten Stand: {}" = "최신 상태가 아님: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "편집한 이후 파일이 변경되었습니다. 저장하면 사용자의 텍스트로 대치됩니다.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "지금은 페어링된 서버를 읽을 수 없습니다: {}";
+"„{}“ nicht vergessen" = "‘{}’을(를) 지우지 못함";
+"Verbrauch nicht gelesen" = "사용량을 읽지 못함";
+"Bild nicht angehängt" = "이미지가 첨부되지 않음";
+"{} Bilder nicht angehängt" = "이미지 {}개가 첨부되지 않음";
+"Eine Nachricht nimmt höchstens {} Bilder." = "메시지 하나에 이미지를 최대 {}개까지 첨부할 수 있습니다.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "iPhone에서 이미지를 읽거나 저장할 수 없습니다. 다시 첨부하십시오.";
+"Arbeitsbereiche nicht lesbar" = "작업 공간을 읽을 수 없음";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "이 앱에서 읽을 수 없는 최신 버전을 사용하는 컴퓨터가 있습니다. 이 iPhone의 앱을 업데이트하십시오.";
+"Wartende Prompts nicht lesbar" = "대기 중인 프롬프트를 읽을 수 없음";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "이 iPhone에서 보내기를 기다리던 프롬프트를 더 이상 읽을 수 없습니다. 스레드를 확인하고 필요하면 다시 보내십시오.";
+"Kopplungen nicht lesbar" = "페어링을 읽을 수 없음";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "저장된 페어링이 손상되어 읽을 수 없습니다. 여기에 없는 서버는 다시 페어링해야 합니다.";

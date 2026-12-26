@@ -17,7 +17,6 @@ pub(crate) mod selftest_probe;
 
 /// What a part of a window does when its folder opens, becomes trusted or closes.
 pub(crate) struct Part {
-    /// The panel it builds, if it builds one.
     pub(crate) panel: Option<Panel>,
     /// The window shows a folder now, a new one or the first.
     pub(crate) attached: Option<fn(&WindowController)>,
@@ -28,11 +27,11 @@ pub(crate) struct Part {
     pub(crate) shown: Option<fn(&WindowController)>,
     /// Lets go of a panel that attaches again without a loss once the window comes forward.
     pub(crate) released: Option<fn(&WindowController)>,
-    /// The user trusts `root` now (E22).
+    /// The user trusts `root` now.
     pub(crate) trust_changed: fn(&Rc<AppContext>, &Path),
     /// The window's folder closes, because the window closes or shows another folder; it still reports the old root.
     pub(crate) closed: fn(&WindowController),
-    /// Whether it attaches to a remote workspace, which has no files on this Mac yet (E215).
+    /// Whether it attaches to a remote workspace, which has no files on this Mac yet.
     pub(crate) remote: bool,
 }
 
@@ -83,7 +82,6 @@ impl Attachments {
         self.waiting.get() & (1 << at) != 0
     }
 
-    /// The part at `at` attaches now.
     fn attached(&self, at: usize) {
         self.waiting.set(self.waiting.get() & !(1 << at));
     }
@@ -152,7 +150,6 @@ impl Folder<'_> {
         }
     }
 
-    /// Attaches those of `wanted` that still wait.
     fn attach_now(&self, wanted: u32) {
         for (at, part) in self.parts().iter().enumerate() {
             if wanted & (1 << at) != 0 && self.state.attachments.waits(at) {
@@ -186,7 +183,6 @@ impl Folder<'_> {
         }
     }
 
-    /// Attaches the waiting `part`, the one at `at` in the list of parts.
     fn attach_part(&self, at: usize, part: &Part) {
         self.state.attachments.attached(at);
         if let Some(attach) = part.attached
@@ -212,10 +208,10 @@ pub(crate) fn trust_changed(cx: &Rc<AppContext>, root: &Path) {
 /// takes it up, and what runs only in a `trusted` folder starts.
 pub(super) fn came_late(controller: &WindowController, root: &Path, trusted: bool) {
     ide_ui_lsp::trust_changed(root);
-    crate::editor::git_changed(root);
+    crate::editor::git_changed(controller.context().editor(), root);
     if trusted {
-        ide_ui_agent::trust_changed(&controller.handle());
         let cx = controller.context();
+        ide_ui_agent::trust_changed(cx.agent(), &controller.handle());
         cx.beyond().terminals.trust_changed(cx, root);
     }
 }

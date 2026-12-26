@@ -37,11 +37,9 @@ pub struct Manifest {
     pub snippets: Vec<String>,
     /// The folders of languages, as `themes`.
     pub languages: Vec<String>,
-    /// The grammars by name.
     pub grammars: BTreeMap<String, Grammar>,
     /// The language servers its code finds or loads, by name.
     pub language_servers: BTreeMap<String, LanguageServer>,
-    /// What the manifest says of the package's code, if anything.
     pub code: Option<Code>,
     /// What it brings beside these that no app uses, such as context servers.
     pub others: BTreeSet<Kind>,
@@ -54,7 +52,6 @@ pub struct Grammar {
     pub revision: String,
 }
 
-/// A language server and the languages it serves.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LanguageServer {
     pub languages: Vec<String>,
@@ -62,7 +59,6 @@ pub struct LanguageServer {
     pub language_ids: BTreeMap<String, String>,
 }
 
-/// The package's code.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Code {
     /// The version of the interface it was built for.
@@ -83,7 +79,6 @@ impl Manifest {
         Manifest::from_value(&value, known)
     }
 
-    /// Whether `root` holds a manifest.
     pub(crate) fn is_in(root: &Path) -> bool {
         ["extension.toml", "extension.json"]
             .iter()
@@ -156,7 +151,6 @@ impl Manifest {
     }
 }
 
-/// The text of `name` in `root`; none if there is no such file.
 fn text_of(root: &Path, name: &str) -> Result<Option<String>, Error> {
     match files::read_text(root, Path::new(name)) {
         Ok(text) => Ok(Some(text)),

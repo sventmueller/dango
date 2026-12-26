@@ -54,7 +54,7 @@ fn show(cx: &AppContext, view: u64, files: &[PathBuf]) {
     if files.is_empty() {
         return;
     }
-    for editor in ide_ui_editor::all_editors() {
+    for editor in cx.editors().live() {
         let Some(path) = editor.document().path().map(Path::to_path_buf) else {
             continue;
         };
@@ -87,7 +87,6 @@ fn report_of(finished: Finished) -> Report {
     }
 }
 
-/// What view `view` marks in `path`, as the editors show it.
 fn reported(cx: &AppContext, view: u64, path: &Path) -> Vec<Reported> {
     (cx.terminals().problems().marks(view, path).into_iter())
         .map(|mark| Reported {

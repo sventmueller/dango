@@ -5,13 +5,13 @@ use std::rc::Rc;
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
-use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{NSMenuItem, NSWorkspace, NSWorkspaceOpenConfiguration};
 use objc2_foundation::{NSArray, NSObjectProtocol, NSString, NSURL};
 use splat_i18n::t;
 
 use crate::util::{guarded, item, ns, set_target};
-use crate::view::State;
+use crate::view::{State, Way};
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -28,7 +28,7 @@ pub(crate) fn location() -> Option<Retained<NSURL>> {
 
 /// Opens the file at `path` in Splat, after an editor that has it open saved what it holds; a document that does
 /// not save stays here.
-pub(crate) fn open(cx: &std::rc::Rc<crate::view::State>, path: &Path) {
+pub(crate) fn open(cx: &State, path: &Path) {
     if location().is_none() {
         return;
     }
@@ -58,7 +58,7 @@ fn open_saved(path: &Path) {
 
 /// Saves every editor of `path` with unsaved changes and calls `then` once the writes are over, with whether none is
 /// left unsaved.
-pub(crate) fn saved(cx: &Rc<State>, path: &Path, then: Box<dyn FnOnce(bool)>) {
+pub(crate) fn saved(cx: &State, path: &Path, then: Box<dyn FnOnce(bool)>) {
     let unsaved = cx
         .editors()
         .live()
@@ -67,7 +67,7 @@ pub(crate) fn saved(cx: &Rc<State>, path: &Path, then: Box<dyn FnOnce(bool)>) {
         .collect::<Vec<_>>();
     let path = path.to_path_buf();
     let then = std::cell::Cell::new(Some(then));
-    let cx = Rc::clone(cx);
+    let cx = cx.clone();
     let done: crate::Again = Rc::new(move |_| {
         let left = cx
             .editors()
@@ -84,14 +84,19 @@ pub(crate) fn saved(cx: &Rc<State>, path: &Path, then: Box<dyn FnOnce(bool)>) {
 }
 
 /// "In Splat öffnen" for a context menu, when `path` is a Markdown file and Splat is installed.
-pub fn open_in_splat_item(mtm: MainThreadMarker, path: &Path) -> Option<Retained<NSMenuItem>> {
+pub fn open_in_splat_item(cx: &State, mtm: MainThreadMarker, path: &Path) -> Option<Retained<NSMenuItem>> {
     if !super::is_markdown_path(path) || location().is_none() {
         return None;
     }
     let entry = item(mtm, t("In Splat öffnen"), Some(sel!(ideOpenInSplat:)), "");
     // SAFETY: An NSString, which the target reads back as the path.
     unsafe { entry.setRepresentedObject(Some(&ns(&path.to_string_lossy()))) };
-    set_target(&entry, &target(mtm));
+    // Menu items hold their target weakly, so the one of them all lives in the editors' state.
+    let target = cx
+        .editor()
+        .splat_target
+        .get_or_init(|| OpenTarget::new(cx, mtm).into_super());
+    set_target(&entry, target);
     Some(entry)
 }
 
@@ -100,7 +105,7 @@ define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "IDEOpenInSplatTarget"]
-    #[ivars = ()]
+    #[ivars = Way]
     struct OpenTarget;
 
     unsafe impl NSObjectProtocol for OpenTarget {}
@@ -115,25 +120,17 @@ define_class!(
                     .and_then(|object| object.downcast::<NSString>().ok())
                     .map(|path| PathBuf::from(path.to_string()));
                 if let Some(path) = path {
-                    open(&crate::host::state(), &path);
+                    self.ivars().with(|cx| open(cx, &path));
                 }
             });
         }
     }
 );
 
-thread_local! {
-    /// Menu items hold their target weakly, so one target lives as long as the app.
-    static TARGET: std::cell::OnceCell<Retained<OpenTarget>> = const { std::cell::OnceCell::new() };
-}
-
-fn target(mtm: MainThreadMarker) -> Retained<OpenTarget> {
-    TARGET.with(|cell| {
-        cell.get_or_init(|| {
-            let this = OpenTarget::alloc(mtm).set_ivars(());
-            // SAFETY: NSObject's initializer, called once on the newly allocated object.
-            unsafe { msg_send![super(this), init] }
-        })
-        .clone()
-    })
+impl OpenTarget {
+    fn new(cx: &State, mtm: MainThreadMarker) -> Retained<OpenTarget> {
+        let this = OpenTarget::alloc(mtm).set_ivars(cx.way());
+        // SAFETY: NSObject's initializer, called once on the newly allocated object.
+        unsafe { msg_send![super(this), init] }
+    }
 }

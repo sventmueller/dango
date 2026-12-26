@@ -62,7 +62,6 @@ impl Build {
         }
     }
 
-    /// The cargo features the build turns on.
     pub(crate) fn features(self) -> Vec<&'static str> {
         [(self.selftest(), "selftest"), (self.dictation(), "dictation")]
             .into_iter()

@@ -21,6 +21,16 @@ pub enum ClaudeError {
     Control(ControlError),
 }
 
+/// Reports that `what` failed with `error`, unless only the session is over, which its own end tells.
+pub(super) fn report(what: &str, error: &SessionError) {
+    if !matches!(
+        error,
+        SessionError::Closed | SessionError::Own(ClaudeError::Control(ControlError::Closed))
+    ) {
+        ide_core::diag::report(&format!("claude: {what}"), error);
+    }
+}
+
 impl PathFailure for ClaudeError {
     fn describe(error: &SessionError, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match error {

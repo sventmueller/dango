@@ -12,7 +12,7 @@ use objc2_foundation::NSNotificationCenter;
 use splat_i18n::t;
 
 use super::check;
-use super::helpers::{after, stays, wait_until};
+use super::helpers::{after, dictations, stays, wait_until};
 use crate::util::constant;
 use ide_ui_dictation::probe::{self as dictation, Answer, Pressed};
 
@@ -43,7 +43,7 @@ pub(crate) fn run(target: Target, then: fn()) {
 }
 
 pub(super) fn view(target: Target) -> Option<Retained<NSTextView>> {
-    dictation::view_of(target)
+    dictation::view_of(&dictations(), target)
 }
 
 pub(super) fn text(target: Target) -> String {
@@ -65,12 +65,12 @@ pub(super) fn unfocus(target: Target) {
 }
 
 pub(super) fn idle(target: Target) -> bool {
-    let seen = dictation::seen(target);
+    let seen = dictation::seen(&dictations(), target);
     !seen.recording && !seen.transcribing
 }
 
 pub(super) fn press(key: Pressed) {
-    dictation::fn_key(key);
+    dictation::fn_key(&dictations(), key);
 }
 
 pub(super) const FN_DOWN: Pressed = Pressed::FnDown { shift: false };
@@ -80,9 +80,9 @@ pub(super) const FN_DOWN: Pressed = Pressed::FnDown { shift: false };
 fn menu_bar(target: Target, then: fn()) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     focus(target);
-    let enabled = dictation::choose_menu_item(mtm);
+    let enabled = dictation::choose_menu_item(&dictations(), mtm);
     wait_until(
-        move || dictation::seen(target).listening,
+        move || dictation::seen(&dictations(), target).listening,
         move |ok| {
             let Some(mtm) = MainThreadMarker::new() else { return };
             check(
@@ -91,12 +91,12 @@ fn menu_bar(target: Target, then: fn()) {
                 "",
             );
             unfocus(target);
-            let enabled = dictation::choose_menu_item(mtm);
+            let enabled = dictation::choose_menu_item(&dictations(), mtm);
             wait_until(
-                move || idle(target) && !dictation::seen(target).line.is_empty(),
+                move || idle(target) && !dictation::seen(&dictations(), target).line.is_empty(),
                 move |ok| {
                     let Some(mtm) = MainThreadMarker::new() else { return };
-                    let seen = dictation::seen(target);
+                    let seen = dictation::seen(&dictations(), target);
                     check(
                         "without a field with the focus, the menu item ends the recording that runs",
                         enabled && ok,
@@ -107,11 +107,11 @@ fn menu_bar(target: Target, then: fn()) {
                         seen.line == t("Keine Sprache erkannt"),
                         format!("{seen:?}"),
                     );
-                    let enabled = dictation::choose_menu_item(mtm);
+                    let enabled = dictation::choose_menu_item(&dictations(), mtm);
                     check(
                         "with no field and no recording the menu item does not apply and starts nothing",
                         !enabled && idle(target),
-                        format!("{:?}", dictation::seen(target)),
+                        format!("{:?}", dictation::seen(&dictations(), target)),
                     );
                     button(target, then);
                 },
@@ -122,9 +122,9 @@ fn menu_bar(target: Target, then: fn()) {
 
 /// The microphone button's own click starts a dictation and gives its field the focus.
 fn button(target: Target, then: fn()) {
-    dictation::click_button(target);
+    dictation::click_button(&dictations(), target);
     wait_until(
-        move || dictation::seen(target).listening,
+        move || dictation::seen(&dictations(), target).listening,
         move |ok| {
             let focused = view(target).is_some_and(|v| {
                 v.window()
@@ -136,7 +136,7 @@ fn button(target: Target, then: fn()) {
                 ok && focused,
                 "",
             );
-            dictation::click_button(target);
+            dictation::click_button(&dictations(), target);
             wait_until(move || idle(target), move |_| fn_held(target, then));
         },
     );
@@ -151,11 +151,11 @@ fn fn_held(target: Target, then: fn()) {
     }]);
     press(FN_DOWN);
     wait_until(
-        move || dictation::seen(target).listening,
+        move || dictation::seen(&dictations(), target).listening,
         move |listening| {
             // How long fn is held is what tells a held dictation from a tap, so the hold has to last.
             after(FN_HELD, move || {
-                let still = dictation::seen(target).listening;
+                let still = dictation::seen(&dictations(), target).listening;
                 press(Pressed::FnUp);
                 wait_until(
                     move || text(target).contains("per fn"),
@@ -185,7 +185,7 @@ fn fn_double_tap(target: Target, then: fn()) {
                 press(Pressed::FnUp);
                 stays(
                     PAST_DOUBLE_TAP,
-                    move || dictation::seen(target).recording,
+                    move || dictation::seen(&dictations(), target).recording,
                     move |locked| {
                         press(FN_DOWN);
                         press(Pressed::FnUp);
@@ -195,7 +195,7 @@ fn fn_double_tap(target: Target, then: fn()) {
                                 check(
                                     "a double tap of fn records hands-free until fn goes down again",
                                     locked && stopped,
-                                    format!("{:?}", dictation::seen(target)),
+                                    format!("{:?}", dictation::seen(&dictations(), target)),
                                 );
                                 fn_single_tap(target, then);
                             },
@@ -210,18 +210,18 @@ fn fn_double_tap(target: Target, then: fn()) {
 /// A single short tap of fn ends its recording once no second tap follows.
 fn fn_single_tap(target: Target, then: fn()) {
     press(FN_DOWN);
-    let started = dictation::seen(target).recording;
+    let started = dictation::seen(&dictations(), target).recording;
     // A tap's length is what tells it from a held fn, so it has to last.
     after(TAP, move || {
         press(Pressed::FnUp);
-        let waits = dictation::seen(target).recording;
+        let waits = dictation::seen(&dictations(), target).recording;
         wait_until(
-            move || !dictation::seen(target).recording,
+            move || !dictation::seen(&dictations(), target).recording,
             move |ended| {
                 check(
                     "a single tap of fn ends its recording when no second tap follows",
                     started && waits && ended,
-                    format!("{:?}", dictation::seen(target)),
+                    format!("{:?}", dictation::seen(&dictations(), target)),
                 );
                 wait_until(move || idle(target), move |_| fn_shift(target, then));
             },
@@ -237,7 +237,7 @@ fn fn_shift(target: Target, then: fn()) {
         press(Pressed::FnUp);
         stays(
             STAYS_LOCKED,
-            move || dictation::seen(target).recording,
+            move || dictation::seen(&dictations(), target).recording,
             move |locked| {
                 press(Pressed::ShiftDown);
                 wait_until(
@@ -246,7 +246,7 @@ fn fn_shift(target: Target, then: fn()) {
                         check(
                             "fn with shift records hands-free after fn comes up, and shift ends it",
                             locked && stopped,
-                            format!("{:?}", dictation::seen(target)),
+                            format!("{:?}", dictation::seen(&dictations(), target)),
                         );
                         fn_then_button(target, then);
                     },
@@ -259,16 +259,16 @@ fn fn_shift(target: Target, then: fn()) {
 /// A recording fn started and the button ended is over for fn too.
 fn fn_then_button(target: Target, then: fn()) {
     press(FN_DOWN);
-    let started = dictation::seen(target).recording;
-    dictation::click(target);
+    let started = dictation::seen(&dictations(), target).recording;
+    dictation::click(&dictations(), target);
     press(Pressed::FnUp);
-    let stopped = move || !dictation::seen(target).recording;
+    let stopped = move || !dictation::seen(&dictations(), target).recording;
     wait_until(stopped, move |ended| {
         stays(NOTHING_STARTS, stopped, move |nothing| {
             check(
                 "a recording fn started ends with a click, and fn coming up then starts nothing",
                 started && ended && nothing,
-                format!("{:?}", dictation::seen(target)),
+                format!("{:?}", dictation::seen(&dictations(), target)),
             );
             wait_until(move || idle(target), move |_| fn_elsewhere(target, then));
         });
@@ -279,12 +279,12 @@ fn fn_then_button(target: Target, then: fn()) {
 fn fn_elsewhere(target: Target, then: fn()) {
     unfocus(target);
     press(FN_DOWN);
-    let recording = dictation::seen(target).recording;
+    let recording = dictation::seen(&dictations(), target).recording;
     press(Pressed::FnUp);
     check("fn outside a field with a microphone starts nothing", !recording, "");
     focus(target);
     press(FN_DOWN);
-    let started = dictation::seen(target).recording;
+    let started = dictation::seen(&dictations(), target).recording;
     let Some(mtm) = MainThreadMarker::new() else { return };
     let app = NSApplication::sharedApplication(mtm);
     let center = NSNotificationCenter::defaultCenter();
@@ -309,11 +309,11 @@ fn fn_elsewhere(target: Target, then: fn()) {
             check(
                 "a recording fn holds ends when the app goes to the background",
                 started && ended,
-                format!("{:?}", dictation::seen(target)),
+                format!("{:?}", dictation::seen(&dictations(), target)),
             );
             stays(
                 NOTHING_STARTS,
-                move || !dictation::seen(target).recording,
+                move || !dictation::seen(&dictations(), target).recording,
                 move |nothing| {
                     check("fn coming up after the app came back starts nothing", nothing, "");
                     super::dictation_failures::fn_settings(target, then);

@@ -13,6 +13,7 @@ use objc2_app_kit::{
 };
 
 use super::{check, helpers};
+use crate::selftest::helpers::editor_in;
 use crate::window::{Panel, WindowController};
 
 /// The interface size the step sets.
@@ -32,7 +33,7 @@ struct Seen {
 }
 
 fn seen(controller: &WindowController, file: &Path) -> Seen {
-    let points = crate::editor::editor_for(controller, file)
+    let points = editor_in(controller, file)
         .map(|view| ide_ui_lsp::probe::status::text_points(&*view))
         .unwrap_or_default();
     Seen {
@@ -43,7 +44,7 @@ fn seen(controller: &WindowController, file: &Path) -> Seen {
         row: crate::probe::file_tree_outline(controller).map_or(0.0, |outline| outline.rowHeight()),
         sidebar: crate::probe::inspect(controller).sidebar_width,
         title: crate::probe::tab_title_points(controller),
-        editor: crate::editor::editor_for(controller, file).map_or(0.0, |view| view.font_size()),
+        editor: editor_in(controller, file).map_or(0.0, |view| view.font_size()),
     }
 }
 
@@ -155,7 +156,9 @@ fn drawn(root: &Path, then: impl FnOnce() + 'static) {
 }
 
 fn every_text_grew(root: &Path, before: &BTreeMap<(String, String), f64>) {
-    let Some(controller) = window_of(root) else { return };
+    let Some(controller) = window_of(root) else {
+        return helpers::gone();
+    };
     let after = texts(&controller);
     let factor = LARGE / ui_size::DEFAULT;
     let compared: Vec<_> = before

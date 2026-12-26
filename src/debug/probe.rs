@@ -15,7 +15,6 @@ pub(crate) fn gutter(editor: &EditorTextView, line: usize) -> (Option<Look>, boo
     super::editor::gutter_mark(editor, line)
 }
 
-/// The values at the line ends of `editor`.
 pub(crate) fn inline_values(editor: &EditorTextView) -> Vec<String> {
     crate::editor::insets::of(editor, crate::editor::insets::Layer::Debug)
         .into_iter()

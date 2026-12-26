@@ -207,6 +207,27 @@ fn pytest_reads_collection_starts_and_results_from_dangos_plugin_with_pytest_9_2
 }
 
 #[test]
+fn an_output_that_is_no_list_is_told_from_a_project_without_tests() {
+    let root = Path::new("/tmp/project");
+    assert!(matches!(
+        Tool::Nextest.listed(root, "    Finished `test` profile\n"),
+        Err(NoList::Missing)
+    ));
+    assert!(matches!(
+        Tool::Nextest.listed(root, "{\"rust-suites\":\n"),
+        Err(NoList::Unreadable(_))
+    ));
+    assert_eq!(Tool::Nextest.listed(root, "{\"rust-suites\":{}}\n").unwrap(), []);
+    for tool in [Tool::Go, Tool::Pytest] {
+        assert!(matches!(
+            tool.listed(root, "{\"other\":1}\n"),
+            Err(NoList::Unreadable(_))
+        ));
+        assert_eq!(tool.listed(root, "no packages to test\n").unwrap(), []);
+    }
+}
+
+#[test]
 fn vitest_lists_tests_with_their_place_and_reads_dangos_reporter_with_5_1() {
     let root = sample("vitest");
     assert!(

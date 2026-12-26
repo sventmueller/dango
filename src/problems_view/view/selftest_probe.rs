@@ -15,7 +15,6 @@ pub(crate) struct ProblemsShown {
     pub(crate) counts: Vec<String>,
 }
 
-/// What the Problems panel of `controller`'s window lists.
 pub(crate) fn problems_shown(controller: &WindowController) -> Option<ProblemsShown> {
     let panel = crate::problems::panel_of(controller.context(), controller.id())?;
     let views = panel.ivars().views.get()?;

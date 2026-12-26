@@ -104,7 +104,6 @@ fn run_into(cmd: &mut Command, limit: Duration, progress: &Arc<Mutex<Progress>>)
     }
 }
 
-/// How a run ended.
 enum Ended {
     Exited(ExitStatus),
     Limit,
@@ -182,7 +181,6 @@ fn pass(mut pipe: Box<dyn Read + Send>, stream: Stream, progress: &Mutex<Progres
     }
 }
 
-/// The output stream of a run.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Stream {
     Out,
@@ -207,7 +205,6 @@ pub(crate) struct Progress {
 }
 
 impl Progress {
-    /// Takes the next `bytes` of `stream`.
     pub(crate) fn feed(&mut self, stream: Stream, bytes: &[u8]) {
         let at = stream as usize;
         self.partial[at].extend_from_slice(bytes);

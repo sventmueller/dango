@@ -13,7 +13,6 @@ pub(crate) struct Row {
     pub(crate) parts: Vec<Part>,
 }
 
-/// The lenses of one editor.
 #[derive(Default)]
 pub(crate) struct Lenses {
     /// By line.

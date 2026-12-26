@@ -1,25 +1,28 @@
 //! The languages of installed extensions below the built-in ones (E549), each with a button that removes its extension.
 
 use std::cell::{OnceCell, RefCell};
+use std::rc::{self, Rc};
 
 use ide_core::settings::SetError;
+use ide_ui_common::build;
 use ide_ui_common::paint;
-use ide_ui_common::util::{Observation, guarded, label, ns, set_action};
+use ide_ui_common::util::{Observation, guarded, label, ns};
 use ide_ui_lsp::{LanguageUse, PackagedLanguage};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{
-    NSAccessibility, NSBox, NSButton, NSControl, NSControlSize, NSPopUpButton, NSStackView, NSTextField, NSView,
-};
+use objc2_app_kit::{NSAccessibility, NSBox, NSButton, NSControlSize, NSPopUpButton, NSStackView, NSTextField, NSView};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
 use crate::form::{self, Row};
+use crate::host::host;
 use crate::model::extension_languages::{detail, has_failed, precedence_menu, server_menu};
 use crate::model::language_choices::Menu;
+use crate::state::State;
 
 pub(crate) struct Ivars {
+    state: rc::Weak<State>,
     languages: RefCell<Vec<PackagedLanguage>>,
     views: OnceCell<Views>,
     watch: OnceCell<Observation>,
@@ -46,7 +49,7 @@ define_class!(
         fn first_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let (Some(language), Some(place)) = (self.language_of(sender), form::chosen(sender)) else { return };
-                self.took(ide_ui_lsp::use_language(&language.name, LanguageUse::First(place == 1)));
+                self.took(ide_ui_lsp::use_language(&host().language_servers(), &language.name, LanguageUse::First(place == 1)));
             });
         }
 
@@ -56,7 +59,7 @@ define_class!(
                 let (Some(language), Some(place)) = (self.language_of(sender), form::chosen(sender)) else { return };
                 let server = place.checked_sub(1).and_then(|place| language.servers.get(place));
                 let server = server.map(String::as_str);
-                self.took(ide_ui_lsp::use_language(&language.name, LanguageUse::Server(server)));
+                self.took(ide_ui_lsp::use_language(&host().language_servers(), &language.name, LanguageUse::Server(server)));
             });
         }
 
@@ -65,8 +68,8 @@ define_class!(
             guarded((), || {
                 let button = sender.and_then(|sender| sender.downcast_ref::<NSButton>());
                 let window = button.and_then(|button| button.window());
-                if let (Some(language), Some(window)) = (self.language_of(sender), window) {
-                    let state = crate::host::host().state();
+                let state = self.ivars().state.upgrade();
+                if let (Some(language), Some(window), Some(state)) = (self.language_of(sender), window, state) {
                     ide_ui_extensions::ask_to_remove(state.extensions(), &language.extension, &window);
                 }
             });
@@ -75,8 +78,9 @@ define_class!(
 );
 
 impl Packaged {
-    pub(crate) fn new(mtm: MainThreadMarker) -> Retained<Packaged> {
+    pub(crate) fn new(state: &Rc<State>, mtm: MainThreadMarker) -> Retained<Packaged> {
         let this = Self::alloc(mtm).set_ivars(Ivars {
+            state: Rc::downgrade(state),
             languages: RefCell::default(),
             views: OnceCell::new(),
             watch: OnceCell::new(),
@@ -87,7 +91,7 @@ impl Packaged {
 
     /// The language whose row holds the control `sender`.
     fn language_of(&self, sender: Option<&AnyObject>) -> Option<PackagedLanguage> {
-        let at = usize::try_from(sender?.downcast_ref::<NSControl>()?.tag()).ok()?;
+        let at = build::place_of(sender)?;
         self.ivars().languages.borrow().get(at).cloned()
     }
 
@@ -120,15 +124,13 @@ impl Packaged {
     /// Shows the languages as they stand now.
     pub(crate) fn refresh(&self) {
         let Some(views) = self.ivars().views.get() else { return };
-        let languages = ide_ui_lsp::packaged_languages();
+        let languages = ide_ui_lsp::packaged_languages(&host().language_servers());
         form::show(&views.title, !languages.is_empty());
         form::show(&views.frame, !languages.is_empty());
         if *self.ivars().languages.borrow() == languages {
             return;
         }
-        for view in views.rows.arrangedSubviews().iter() {
-            view.removeFromSuperview();
-        }
+        build::clear(&views.rows);
         let rows: Vec<Row> = languages
             .iter()
             .enumerate()
@@ -141,11 +143,9 @@ impl Packaged {
 
     fn row(&self, at: usize, language: &PackagedLanguage) -> Row {
         let mtm = self.mtm();
-        // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-        let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(t("Entfernen …")), None, None, mtm) };
+        let button = build::button(mtm, t("Entfernen …"), self, sel!(ideLanguagesRemoveExtension:));
         button.setControlSize(NSControlSize::Small);
         button.setTag(isize::try_from(at).unwrap_or(-1));
-        set_action(&button, self, sel!(ideLanguagesRemoveExtension:));
         let mut menus: Vec<Retained<NSPopUpButton>> = Vec::new();
         let mut add = |menu: Menu, label: &str, action: Sel| {
             let popup = form::popup(mtm, (self, action), menu.items(), menu.chosen());

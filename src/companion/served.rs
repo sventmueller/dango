@@ -17,7 +17,7 @@ use crate::window::AppContext;
 const ASK: Duration = Duration::from_secs(20);
 
 /// The connection of `remote` was made, or it was looked up whether it may run programs there: its host's server lists
-/// it, trusted there once this Mac's user let it (E209).
+/// it, trusted there once this Mac's user let it.
 pub(crate) fn connected(cx: &AppContext, remote: &Rc<Remote>) {
     let Some(bin) = ide_remote::registry::bin_for(&remote.base) else {
         return;
@@ -76,14 +76,16 @@ pub(crate) fn connected(cx: &AppContext, remote: &Rc<Remote>) {
         if arrived {
             ide_core::main_thread::main_soon(move || keep_given(&mut State::load_user(), &place, Some(certificate)));
         }
-        // A server never counts a whole home folder as trusted, though it runs what the user let it (E209).
+        // A server never counts a whole home folder as trusted, though it runs what the user let it.
         let whole_home = home.is_some_and(|home| ide_project::trust::too_broad(&entry.folder, Path::new(&home)));
         if runs && (arrived || entry.trusted || whole_home) {
-            // Tabs there that waited for it start now (E441).
+            // Tabs there that waited for it start now.
             let (back, base) = (back.clone(), base.clone());
             ide_core::main_thread::main_soon(move || {
-                let _ = back.with(|cx| crate::server_tabs::trust_changed(cx, &base));
-                ide_ui_agent::resume_in(&base);
+                back.with(|cx| {
+                    crate::server_tabs::trust_changed(cx, &base);
+                    ide_ui_agent::resume_in(cx.agent(), &base);
+                });
             });
         }
         if !iphone {
@@ -100,7 +102,10 @@ pub(crate) fn connected(cx: &AppContext, remote: &Rc<Remote>) {
         let own = super::grant::Own::of(&client, called, pinned);
         drop(client);
         if let Some(id) = id {
-            ide_core::main_thread::main_soon(move || served(&base, id));
+            let back = back.clone();
+            ide_core::main_thread::main_soon(move || {
+                back.with(|cx| served(cx, &base, id));
+            });
         }
         if let Some(own) = own {
             super::grant::remote(&back, &connection, own);
@@ -108,12 +113,12 @@ pub(crate) fn connected(cx: &AppContext, remote: &Rc<Remote>) {
     });
 }
 
-fn served(base: &Path, id: Option<String>) {
+fn served(cx: &AppContext, base: &Path, id: Option<String>) {
     if let Some(remote) = ide_ui_remote::remote_of(base)
         && remote.served() != id
     {
         remote.set_served(id);
-        ide_ui_companion::changed();
+        ide_ui_companion::changed(cx.companion());
     }
 }
 

@@ -169,8 +169,8 @@ fn front_url() -> String {
 /// What the browser tab in front shows, told apart from the others by its address field.
 fn front_seen() -> Option<ide_ui_browser::probe::Seen> {
     let window = window_id();
-    let field = ide_ui_browser::probe::address(window)?;
-    ide_ui_browser::probe::inspect(window)
+    let field = ide_ui_browser::probe::address(crate::window::app().browser(), window)?;
+    ide_ui_browser::probe::inspect(crate::window::app().browser(), window)
         .into_iter()
         .find(|seen| seen.address == field)
 }
@@ -181,15 +181,15 @@ fn shows(path: &'static str) -> impl Fn() -> bool + Send + 'static {
 
 /// Sends `action` to the browser tab in front, as its button does.
 fn press(action: Sel) {
-    ide_ui_browser::probe::press(window_id(), action);
+    ide_ui_browser::probe::press(crate::window::app().browser(), window_id(), action);
 }
 
 /// Types `text` into the address field of the tab in front and presses Return, through the field editor.
 fn enter(text: &str) {
     let window = window_id();
-    ide_ui_browser::perform(window, sel!(ideBrowserFocusAddress:));
-    if ide_ui_browser::probe::edit_address(window, text) {
-        ide_ui_browser::probe::address_command(window, sel!(insertNewline:));
+    ide_ui_browser::perform(crate::window::app().browser(), window, sel!(ideBrowserFocusAddress:));
+    if ide_ui_browser::probe::edit_address(crate::window::app().browser(), window, text) {
+        ide_ui_browser::probe::address_command(crate::window::app().browser(), window, sel!(insertNewline:));
     }
 }
 
@@ -208,7 +208,7 @@ pub(crate) fn run() {
     wait(20, shows("/a"), |opened| {
         check("the first page opens in a browser tab", opened, front_url());
         let window = window_id();
-        ide_ui_browser::perform(window, sel!(ideBrowserFocusAddress:));
+        ide_ui_browser::perform(crate::window::app().browser(), window, sel!(ideBrowserFocusAddress:));
         let editing = front_seen().is_some_and(|seen| seen.editing);
         enter(&url("/b"));
         wait(10, shows("/b"), move |went| {
@@ -225,9 +225,10 @@ pub(crate) fn run() {
 /// An arrow key in the address field moves in the field and leaves the address as it is.
 fn arrow_in_field() {
     let window = window_id();
-    ide_ui_browser::perform(window, sel!(ideBrowserFocusAddress:));
-    let edited = ide_ui_browser::probe::address_command(window, sel!(moveUp:));
-    let kept = ide_ui_browser::probe::address(window).is_some_and(|address| address == url("/b"));
+    ide_ui_browser::perform(crate::window::app().browser(), window, sel!(ideBrowserFocusAddress:));
+    let edited = ide_ui_browser::probe::address_command(crate::window::app().browser(), window, sel!(moveUp:));
+    let kept = ide_ui_browser::probe::address(crate::window::app().browser(), window)
+        .is_some_and(|address| address == url("/b"));
     check(
         "an arrow key in the address field stays in the field",
         edited && kept && front_seen().is_some_and(|seen| seen.editing),
@@ -245,8 +246,8 @@ fn history() {
         .map(|action| ide_ui_browser::validate(cx.browser(), window, action));
     press(sel!(ideBrowserBack:));
     press(sel!(ideBrowserForward:));
-    ide_ui_browser::perform(window, sel!(ideBrowserBack:));
-    ide_ui_browser::perform(window, sel!(ideBrowserForward:));
+    ide_ui_browser::perform(crate::window::app().browser(), window, sel!(ideBrowserBack:));
+    ide_ui_browser::perform(crate::window::app().browser(), window, sel!(ideBrowserForward:));
     helpers::stays(
         LEAVES_PAGE,
         || front_url() == url("/b"),
@@ -273,7 +274,7 @@ fn reloads() {
         || press(sel!(ideBrowserReloadOrStop:)),
         |button| {
             reloaded(
-                || ide_ui_browser::perform(window_id(), sel!(ideBrowserReload:)),
+                || ide_ui_browser::perform(crate::window::app().browser(), window_id(), sel!(ideBrowserReload:)),
                 move |menu| {
                     reloaded(
                         || ide_ui_browser::reload_matching(crate::window::app().browser(), window_id(), &url("")),
@@ -342,7 +343,6 @@ fn unsupported() {
     );
 }
 
-/// The texts of the sheet on the window, if one shows.
 fn sheet_texts() -> Option<Vec<String>> {
     fn collect(view: &NSView, out: &mut Vec<String>) {
         if let Some(field) = view.downcast_ref::<NSTextField>() {
@@ -366,7 +366,7 @@ fn sheet_says(text: &'static str) -> impl Fn() -> bool + Send + 'static {
 /// Ends the sheet on the window with its first button.
 fn answer_sheet() {
     let Some(window) = first_window().and_then(|controller| controller.window()) else {
-        return;
+        return helpers::gone();
     };
     if let Some(sheet) = window.attachedSheet() {
         window.endSheet_returnCode(&sheet, NSAlertFirstButtonReturn);
@@ -401,7 +401,7 @@ fn tab_ids() -> Vec<crate::window::TabId> {
 }
 
 fn popup_open() -> bool {
-    ide_ui_browser::probe::inspect(window_id())
+    ide_ui_browser::probe::inspect(crate::window::app().browser(), window_id())
         .iter()
         .any(|seen| seen.url.as_deref() == Some(url("/child").as_str()))
 }

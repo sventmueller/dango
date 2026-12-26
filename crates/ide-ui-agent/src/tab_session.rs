@@ -16,8 +16,8 @@ use super::source::Problem;
 use super::tab::AgentTab;
 use ide_ui_common::util::main_soon;
 
-/// The user default that records a Claude session's traffic with the CLI in the log folder (E300), off unless set
-/// with `defaults write`.
+/// The user default that records a Claude session's traffic with the CLI in the log folder, off unless set with
+/// `defaults write`.
 const RECORD_TRAFFIC: &str = "RecordAgentTraffic";
 
 impl Launcher {
@@ -33,7 +33,7 @@ impl Launcher {
 
 impl Launcher {
     /// Looks for the agent's program and the login shell's environment on a worker thread, then starts the session;
-    /// in a workspace the user does not trust, without the project's configuration (E16).
+    /// in a workspace the user does not trust, without the project's configuration.
     pub(crate) fn start(&self, tab: &AgentTab) {
         tab.parking.resting.borrow_mut().start_asked();
         if tab.is_driven() {
@@ -58,7 +58,9 @@ impl Launcher {
         }
         if tab.identity.agent().is_acp() {
             // The agent may just have been installed from this tab, which the menus of new tabs then offer.
-            crate::agent_search::agents_changed();
+            if let Some(agents) = tab.agents() {
+                crate::agent_search::agents_changed(&agents);
+            }
             let thread = tab.state.borrow().thread().as_ref().clone();
             tab.launcher.start_acp(tab, thread, cancel);
             return;
@@ -114,7 +116,7 @@ impl Launcher {
         }
     }
 
-    /// Starts the tab's Claude session in the app's registry; a `claude` inside the workspace never runs (E16).
+    /// Starts the tab's Claude session in the app's registry; a `claude` inside the workspace never runs.
     pub(super) fn launch(
         &self,
         tab: &AgentTab,
@@ -158,7 +160,7 @@ impl Launcher {
 
     /// Runs `driven`, the tab's own session the registry started, on any path; one a start that overtook this one
     /// began ends. The prompts whose outcome stayed unclear are asked after in it under their ids, as after the server
-    /// that ran the session before started again (F1).
+    /// that ran the session before started again.
     pub(super) fn run(&self, tab: &AgentTab, driven: Driven) {
         let claude = driven.kind().traits().claude_code;
         crate::flow::run(tab, driven);

@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "फ़ाइल अभी मौजूद नहीं है।";
 "Die Eingabe des Modells war kein gültiges JSON." = "मॉडल का इनपुट मान्य JSON नहीं था।";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "जवाब की लंबाई की सीमा के कारण इनपुट कट गया; कुछ नहीं चला।";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "संदेश नहीं भेजा गया और वापस इनपुट फ़ील्ड में है।";
 "Die Regel ist leer." = "नियम खाली है।";
 "Die Seite ließ sich nicht abrufen ({})." = "पेज प्राप्त नहीं किया जा सका ({})।";
 "Die Seite ließ sich nicht abrufen: {}" = "पेज प्राप्त नहीं किया जा सका : {}";

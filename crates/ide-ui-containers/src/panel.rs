@@ -30,7 +30,7 @@ use crate::model::{Listing, Origin, Reach, RowKey, section_title};
 use ide_ui_common::util::{guarded, label, ns, set_action};
 
 pub(crate) struct PanelIvars {
-    /// The panel's window and folder; the `docker` of a remote workspace runs on its server (E216).
+    /// The panel's window and folder; the `docker` of a remote workspace runs on its server.
     pub(crate) folder: PanelFolder<Remote>,
     pub(crate) flow: RefCell<Flow>,
     pub(crate) listing: RefCell<Listing>,
@@ -292,7 +292,7 @@ fn look_of(row: &Row) -> u64 {
     hasher.finish()
 }
 
-/// The symbol, its description and colour for a row; the shapes differ, so the state reads without colour (E101).
+/// The symbol, its description and colour for a row; the shapes differ, so the state reads without colour.
 fn look_symbol(row: &Row) -> (&'static str, String, Retained<NSColor>) {
     match (&row.node, row.look) {
         (Node::Section(_), _) => ("", String::new(), paint::text_muted()),

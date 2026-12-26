@@ -3,7 +3,6 @@
 use ide_core::unknown::reads_unknown_as;
 use serde::{Deserialize, Serialize};
 
-/// What kind of failure an [`AgentError`](crate::AgentError) is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", remote = "Self")]
 pub enum ErrorKind {

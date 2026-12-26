@@ -16,7 +16,7 @@ use crate::util::{item, ns, separator, set_target};
 
 /// Adds an item for each of `folders` to the end of `menu`, which sends `action` to `target` with the folder as its
 /// represented object, and a separator after them. The menu shows them all at once; those that are gone leave it once
-/// the disk said so, which on a network volume may take a while (E513).
+/// the disk said so, which on a network volume may take a while.
 pub fn add_folders(mtm: MainThreadMarker, menu: &NSMenu, folders: Vec<PathBuf>, action: Sel, target: &AnyObject) {
     if folders.is_empty() {
         return;

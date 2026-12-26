@@ -5,7 +5,7 @@ use super::parts::Families;
 use super::{Cx, Factory};
 use crate::budget::{BudgetScope, DailyAccount};
 use crate::checks::{self, Cause};
-use crate::effect::Effect;
+use crate::effect::AppEffect;
 use crate::fault::Fault;
 use crate::ids::OrderId;
 use crate::order::Order;
@@ -34,7 +34,7 @@ impl Factory {
     }
 
     /// Starts the day afresh once the account's day is over on the wall clock, even while nothing spends, and lets
-    /// orders paused for the old day's budgets go on (E168).
+    /// orders paused for the old day's budgets go on.
     pub(super) fn roll_day(&mut self, cx: &mut Cx) {
         if self.supply.day.current(cx.now.wall) {
             return;
@@ -120,7 +120,7 @@ pub(super) fn day_unknown(factory: &mut Factory, cx: &mut Cx, id: &OrderId) -> b
 /// else once the app has read it again or set it aside.
 pub(super) fn continue_without_day(factory: &mut Factory, cx: &mut Cx, id: &OrderId) {
     if factory.supply.day_unread() {
-        cx.effect(Effect::ReadDay { order: id.clone() });
+        cx.effect(AppEffect::ReadDay { order: id.clone() });
     } else {
         factory.resume(cx, id);
     }

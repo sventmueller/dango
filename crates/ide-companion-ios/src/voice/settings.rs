@@ -4,12 +4,7 @@
 /// Where OpenAI lets a signed-in user create an API key.
 const KEYS_PAGE: &str = "https://platform.openai.com/api-keys";
 
-/// The sections of the form; the last shows only while a key is stored.
-const FIELD: NSInteger = 0;
-const LINK: NSInteger = 1;
-const DELETE: NSInteger = 2;
-
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
@@ -22,18 +17,17 @@ use objc2_ui_kit::{
     UITableViewDelegate, UITableViewStyle, UITextField, UITextFieldViewMode, UITextInputTraits, UIView,
     UIViewController,
 };
-use splat_i18n::{t, tf};
+use splat_i18n::t;
 
 use super::key;
 use crate::appearance::{cell, guarded, ns};
 use crate::cost;
+use crate::speech::key_form::{KeyForm, Section};
 use crate::view_kit::activate;
 
 pub(crate) struct Ivars {
     field: Retained<UITextField>,
-    stored: Cell<bool>,
-    /// Why the keychain refused the last change, shown below the field.
-    refused: RefCell<Option<String>>,
+    form: RefCell<KeyForm>,
     /// Runs after a key was saved or deleted, so the screen below shows it.
     changed: Box<dyn Fn()>,
 }
@@ -65,7 +59,7 @@ define_class!(
     unsafe impl UITableViewDataSource for KeyController {
         #[unsafe(method(numberOfSectionsInTableView:))]
         fn section_count(&self, _table: &UITableView) -> NSInteger {
-            if self.ivars().stored.get() { DELETE + 1 } else { DELETE }
+            self.ivars().form.borrow().sections().len().cast_signed()
         }
 
         #[unsafe(method(tableView:numberOfRowsInSection:))]
@@ -75,30 +69,33 @@ define_class!(
 
         #[unsafe(method_id(tableView:titleForFooterInSection:))]
         fn footer(&self, _table: &UITableView, section: NSInteger) -> Option<Retained<NSString>> {
-            guarded(None, || self.footer_text(section).map(|text| ns(&text)))
+            guarded(None, || {
+                let footer = self.ivars().form.borrow().footer(self.section(section)?, cost::last());
+                footer.map(|text| ns(&text))
+            })
         }
 
         #[unsafe(method_id(tableView:cellForRowAtIndexPath:))]
         fn cell_at(&self, table: &UITableView, path: &NSIndexPath) -> Retained<UITableViewCell> {
             let mtm = self.mtm();
-            guarded(UITableViewCell::new(mtm), || self.cell(table, path.section(), mtm))
+            guarded(UITableViewCell::new(mtm), || self.cell(table, self.section(path.section()), mtm))
         }
     }
 
     unsafe impl UITableViewDelegate for KeyController {
         #[unsafe(method(tableView:shouldHighlightRowAtIndexPath:))]
         fn highlights(&self, _table: &UITableView, path: &NSIndexPath) -> bool {
-            path.section() != FIELD
+            guarded(false, || self.section(path.section()) != Some(Section::Field))
         }
 
         #[unsafe(method(tableView:didSelectRowAtIndexPath:))]
         fn select(&self, table: &UITableView, path: &NSIndexPath) {
             guarded((), || {
                 table.deselectRowAtIndexPath_animated(path, true);
-                match path.section() {
-                    LINK => open_keys_page(self.mtm()),
-                    DELETE => self.forget(),
-                    _ => {}
+                match self.section(path.section()) {
+                    Some(Section::Create) => open_keys_page(self.mtm()),
+                    Some(Section::Delete) => self.forget(),
+                    Some(Section::Field) | None => {}
                 }
             });
         }
@@ -122,8 +119,7 @@ fn controller(mtm: MainThreadMarker, changed: Box<dyn Fn()>) -> Retained<KeyCont
     field.setClearButtonMode(UITextFieldViewMode::WhileEditing);
     let this = KeyController::alloc(mtm).set_ivars(Ivars {
         field,
-        stored: Cell::new(key_stored()),
-        refused: RefCell::new(None),
+        form: RefCell::new(KeyForm::new(key::read())),
         changed,
     });
     // SAFETY: `initWithStyle:` is UITableViewController's designated initializer and the ivars are set.
@@ -174,15 +170,18 @@ fn open_keys_page(mtm: MainThreadMarker) {
 }
 
 impl KeyController {
-    fn cell(&self, table: &UITableView, section: NSInteger, mtm: MainThreadMarker) -> Retained<UITableViewCell> {
-        if section == FIELD {
-            return self.field_cell(mtm);
-        }
+    fn section(&self, at: NSInteger) -> Option<Section> {
+        let form = self.ivars().form.borrow();
+        form.sections().get(usize::try_from(at).ok()?).copied()
+    }
+
+    fn cell(&self, table: &UITableView, section: Option<Section>, mtm: MainThreadMarker) -> Retained<UITableViewCell> {
         let content = UIListContentConfiguration::cellConfiguration(mtm);
-        let (text, colour) = if section == LINK {
-            (t("Schlüssel bei OpenAI erstellen"), UIColor::systemBlueColor())
-        } else {
-            (t("Schlüssel löschen"), UIColor::systemRedColor())
+        let (text, colour) = match section {
+            Some(Section::Field) => return self.field_cell(mtm),
+            Some(Section::Create) => (t("Schlüssel bei OpenAI erstellen"), UIColor::systemBlueColor()),
+            Some(Section::Delete) => (t("Schlüssel löschen"), UIColor::systemRedColor()),
+            None => return UITableViewCell::new(mtm),
         };
         content.setText(Some(&ns(text)));
         content.textProperties().setColor(&colour);
@@ -215,77 +214,31 @@ impl KeyController {
         cell
     }
 
-    fn footer_text(&self, section: NSInteger) -> Option<String> {
-        match section {
-            FIELD => {
-                let state = match &*self.ivars().refused.borrow() {
-                    Some(why) => format!("{} {why}", t("Der Schlüsselbund lehnte ab:")),
-                    None if self.ivars().stored.get() => {
-                        t("Ein Schlüssel ist gespeichert. Ein neuer ersetzt ihn.").to_owned()
-                    }
-                    None => t("Noch kein Schlüssel gespeichert.").to_owned(),
-                };
-                let steps = t(
-                    "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn \
-                     hier ein. Er beginnt mit „sk-“.",
-                );
-                Some(format!("{state}\n\n{steps}"))
-            }
-            LINK => {
-                let purpose = t(
-                    "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit \
-                     allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht.",
-                );
-                let about = t(
-                    "Gespräche laufen mit deinem eigenen Schlüssel direkt vom iPhone zu OpenAI. Jede \
-                     Gesprächsminute kostet etwa 2 bis 5 Cent; nach 2 Minuten Stille endet ein Gespräch von selbst. \
-                     Der Schlüssel bleibt im Schlüsselbund dieses iPhones.",
-                );
-                let mut text = format!("{purpose}\n\n{about}");
-                if let Some(cents) = cost::last() {
-                    text = format!(
-                        "{text} {}",
-                        tf("Das letzte Gespräch kostete etwa {} US-Cent.", &[&cents])
-                    );
-                }
-                Some(text)
-            }
-            _ => None,
-        }
-    }
-
     fn store(&self) {
         let field = &self.ivars().field;
         let text = field.text().map(|s| s.to_string()).unwrap_or_default();
-        let secret = text.trim();
-        if secret.is_empty() {
-            return;
-        }
+        let Some(secret) = KeyForm::typed(&text) else { return };
         match key::save(secret) {
             Ok(()) => {
                 field.setText(None);
-                self.ivars().stored.set(true);
+                self.ivars().form.replace(KeyForm::new(key::read()));
                 (self.ivars().changed)();
                 self.close();
             }
-            Err(why) => self.refuse(why),
+            Err(why) => {
+                self.ivars().form.borrow_mut().not_saved(why, key::read());
+                self.redraw();
+            }
         }
     }
 
     fn forget(&self) {
-        match key::delete() {
-            Ok(()) => {
-                self.ivars().stored.set(false);
-                *self.ivars().refused.borrow_mut() = None;
-                (self.ivars().changed)();
-                self.redraw();
-            }
-            Err(why) => self.refuse(why),
+        let done = key::delete();
+        let gone = done.is_ok();
+        self.ivars().form.borrow_mut().deleted(done);
+        if gone {
+            (self.ivars().changed)();
         }
-    }
-
-    fn refuse(&self, why: String) {
-        *self.ivars().refused.borrow_mut() = Some(why);
         self.redraw();
     }
 

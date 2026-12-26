@@ -34,7 +34,6 @@ const DIGESTS: &[(&str, &str)] = &[
     ),
 ];
 
-/// The largest archive that is downloaded.
 const DOWNLOAD_LIMIT: u64 = 200 * 1024 * 1024;
 
 const UNPACK_LIMITS: unpack::Limits = unpack::Limits {
@@ -84,7 +83,6 @@ impl Node {
     }
 }
 
-/// A release of Node.js for one processor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Release {
     pub(crate) version: String,
@@ -109,7 +107,6 @@ impl Release {
         })
     }
 
-    /// The folder at the top of the archive.
     fn top(&self) -> String {
         format!("node-{}-darwin-{}", self.version, self.arch)
     }
@@ -124,7 +121,6 @@ fn this_arch() -> &'static str {
     }
 }
 
-/// Where the pinned release lies in the tools folder `tools`.
 pub fn folder(tools: &Path) -> PathBuf {
     tools.join(format!("node-{VERSION}"))
 }
@@ -143,7 +139,6 @@ pub struct Resolver {
 }
 
 impl Resolver {
-    /// A resolver for the app's tools folder `tools`.
     pub fn new(supervisor: &Supervisor, tools: PathBuf) -> Resolver {
         Resolver {
             supervisor: supervisor.clone(),

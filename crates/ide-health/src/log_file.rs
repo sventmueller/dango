@@ -14,7 +14,12 @@ pub fn append(path: &Path, line: &str, most: u64) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    if let Ok(log) = std::fs::metadata(path) {
+    let log = match std::fs::metadata(path) {
+        Ok(log) => Some(log),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    if let Some(log) = log {
         if log.permissions().mode() & 0o077 != 0 {
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(MODE))?;
         }

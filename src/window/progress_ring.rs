@@ -6,13 +6,12 @@ use std::cell::Cell;
 
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{
-    NSAccessibility, NSBezierPath, NSControlSize, NSLineCapStyle, NSProgressIndicator, NSProgressIndicatorStyle, NSView,
-};
+use objc2_app_kit::{NSAccessibility, NSBezierPath, NSControlSize, NSLineCapStyle, NSProgressIndicator, NSView};
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect};
 
 use crate::terminal_views::tone_color;
 use crate::util::{constant, guarded, ns, pin_edges};
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::ui_size;
 use ide_window_model::terminals::progress::Ring;
@@ -47,11 +46,7 @@ define_class!(
 
 impl ProgressRing {
     pub(crate) fn new(mtm: MainThreadMarker) -> Retained<ProgressRing> {
-        let spinner = NSProgressIndicator::new(mtm);
-        spinner.setStyle(NSProgressIndicatorStyle::Spinning);
-        spinner.setControlSize(NSControlSize::Small);
-        spinner.setIndeterminate(true);
-        spinner.setDisplayedWhenStopped(false);
+        let spinner = build::spinner(mtm, NSControlSize::Small);
         spinner.setHidden(true);
         spinner.setAccessibilityElement(false);
         let this = Self::alloc(mtm).set_ivars(Ivars {
@@ -80,14 +75,7 @@ impl ProgressRing {
         let spinner = &self.ivars().spinner;
         let turning = ring.filled.is_none();
         spinner.setHidden(!turning);
-        // SAFETY: A nil sender is what AppKit's own callers pass.
-        unsafe {
-            if turning {
-                spinner.startAnimation(None);
-            } else {
-                spinner.stopAnimation(None);
-            }
-        }
+        build::spin(spinner, turning);
         let words = ns(&ring.spoken());
         self.setAccessibilityLabel(Some(&words));
         self.setToolTip(Some(&words));
@@ -97,8 +85,7 @@ impl ProgressRing {
     /// Shows nothing until the next ring, for a tab that no longer shows it.
     pub(crate) fn clear(&self) {
         self.ivars().shown.set(None);
-        // SAFETY: A nil sender is what AppKit's own callers pass.
-        unsafe { self.ivars().spinner.stopAnimation(None) };
+        build::spin(&self.ivars().spinner, false);
     }
 
     fn draw(&self) {

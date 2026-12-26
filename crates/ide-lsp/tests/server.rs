@@ -415,6 +415,26 @@ fn a_server_that_keeps_crashing_is_given_up_on_until_restarted_by_hand() {
 }
 
 #[test]
+fn a_server_that_refuses_to_start_says_why_in_its_log() {
+    let supervisor = Supervisor::new();
+    let root = root("refuses");
+    let env = vec![("FAKE_REFUSES".to_string(), "1".to_string())];
+    let mut config = ServerConfig::new("fake", Path::new(env!("CARGO_BIN_EXE_ide-lsp-fake-server")), &root, env);
+    config.restart.max_restarts = 0;
+    let (tx, logged) = channel();
+    let tx = Mutex::new(tx);
+    let server = Server::start(&supervisor, config, move |event| {
+        if let Event::Log { message, .. } = event {
+            let _ = tx.lock().unwrap().send(message);
+        }
+    })
+    .unwrap();
+    assert!(server.wait_for(WAIT, |s| s == Status::Failed));
+    let line = logged.recv_timeout(WAIT).unwrap();
+    assert!(line.contains("did not start") && line.contains("no licence"), "{line}");
+}
+
+#[test]
 fn stopping_asks_for_shutdown_then_exit_and_the_server_ends_by_itself() {
     let scratch_dir = root("stoplog");
     let log = scratch_dir.join("log");
@@ -827,6 +847,7 @@ fn the_server_learns_its_folder_and_requests_of_the_wrong_shape_are_refused() {
         json!({"method": "textDocument/publishDiagnostics", "params": {"uri": 3}}),
     )
     .unwrap();
+    f.expect(|s| matches!(s, Seen::Log(line) if line.contains("textDocument/publishDiagnostics not read")));
     f.ask(
         "fake/notify",
         json!({"method": "$/logTrace", "params": {"message": "traced"}}),

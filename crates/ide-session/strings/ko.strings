@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "Claude Code를 찾을 수 없음";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "Claude Code가 Anthropic에 다음을 보냅니다: 사용자의 설명, 이 세션의 전체 대화와 그 안의 경로, 민감한 정보를 지운 오류 로그. Anthropic 계정이 없으면 대신 보고서를 이 Mac에 ZIP으로 저장합니다.";
 "Codex hat keine Ausgabestile mehr." = "Codex에는 더 이상 출력 스타일이 없습니다.";
-"Codex hat keine Verbindung zu OpenAI" = "Codex가 OpenAI에 연결되어 있지 않습니다";
 "Codex installiert Plugins nur für alle deine Projekte." = "Codex는 플러그인을 모든 프로젝트에 대해서만 설치합니다.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "Codex는 개별 규칙 대신 권한 프로필을 사용합니다. 프로필은 /config에 있습니다.";
 "Codex kennt das Plugin „{}“ nicht." = "Codex가 ‘{}’ 플러그인을 알지 못합니다.";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "보고서는 이 Mac의 {}에 있습니다. 아무것도 보내지 않았습니다.";
 "Der Bericht ließ sich nicht senden." = "보고서를 보낼 수 없습니다.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "앱이 현재 사용 중입니다. 잠시 후 다시 시도하십시오.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ChatGPT 앱 또는 다른 Codex 클라이언트가 이 Mac에서 이미 Remote Control을 사용 중입니다";
 "Die Frage wurde abgebrochen." = "질문이 취소되었습니다.";
 "Die Sitzung läuft nicht." = "세션이 실행 중이 아닙니다.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "이 응답은 모델이 아니라 Claude Code에서 온 것입니다.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "에이전트가 보고하지 않음";
 "{},{} Mio." = "{}.{}M";
 "{},{} Mrd." = "{}.{}B";
+"„{}“ ließ sich nicht lesen: {}" = "‘{}’을(를) 읽을 수 없습니다: {}";

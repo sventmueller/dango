@@ -51,7 +51,6 @@ fn questions(input: &Value) -> Vec<QuestionItem> {
 }
 
 impl Mapper {
-    /// The updates for a permission request of the CLI.
     pub(crate) fn permission(&mut self, request_id: &str, ask: Box<PermissionAsk>, now: SystemTime) -> Vec<Update> {
         let lane = ask
             .agent_id
@@ -111,7 +110,6 @@ impl Mapper {
         out
     }
 
-    /// The updates for the user's decision on the CLI's request `request_id`.
     pub(crate) fn decided(&mut self, request_id: &str, decision: Decision) -> Vec<Update> {
         let Some(Asked { key, ask }) = self.asks.take(request_id) else {
             return Vec::new();
@@ -144,7 +142,6 @@ impl Mapper {
         out
     }
 
-    /// The updates when the CLI withdraws its request `request_id`.
     pub(crate) fn withdrawn(&mut self, request_id: &str) -> Vec<Update> {
         let Some(Asked { key, .. }) = self.asks.take(request_id) else {
             return Vec::new();
@@ -161,7 +158,6 @@ impl Mapper {
         self.asks.get(request_id).map(|asked| &*asked.ask)
     }
 
-    /// Whether a request of the CLI waits for the user.
     pub(crate) fn waits_for_user(&self) -> bool {
         !self.asks.is_empty()
     }

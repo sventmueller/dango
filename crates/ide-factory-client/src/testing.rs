@@ -65,8 +65,8 @@ impl Host for TestHost {
     fn local_sessions(&self) -> Rc<dyn Sessions> {
         Rc::new(NoSessions)
     }
-    fn served_session(&self, _route: &Route, number: u64) -> (SessionId, Rc<dyn Sessions>) {
-        (SessionId::new(number), Rc::new(NoSessions))
+    fn served_session(&self, _route: &Route, there: SessionId) -> (SessionId, Rc<dyn Sessions>) {
+        (there, Rc::new(NoSessions))
     }
 }
 
@@ -90,7 +90,6 @@ pub(crate) fn client(name: &str) -> (Scratch, Arc<Client>) {
     served(name, None)
 }
 
-/// A client of a served hub with `factory`.
 pub(crate) fn factory_client(name: &str, factory: Arc<dyn Factory>) -> (Scratch, Arc<Client>) {
     served(name, Some(factory))
 }

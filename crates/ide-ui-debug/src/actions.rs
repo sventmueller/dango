@@ -1,5 +1,6 @@
 //! What the panel's controls, checkboxes, menus and fields do, and how the panel shows the model again afterwards.
 
+use ide_ui_common::panel::TreeOwner;
 use ide_ui_common::workspace_host::Notices;
 use std::path::Path;
 
@@ -13,7 +14,7 @@ use super::model::breakpoints::Edit;
 use super::model::rows::Key;
 use super::model::variables::{Part, Row};
 use super::panel::DebugPanel;
-use super::rows::tag_of;
+use ide_ui_common::build::place_of;
 
 impl DebugPanel {
     /// Runs a control's or the Debug menu's command on the current session.
@@ -61,7 +62,7 @@ impl DebugPanel {
     }
 
     pub(super) fn breakpoint_switched(&self, sender: Option<&AnyObject>) {
-        let Some(index) = tag_of(sender) else { return };
+        let Some(index) = place_of(sender) else { return };
         let on = sender
             .and_then(|s| s.downcast_ref::<NSButton>())
             .is_some_and(|b| b.state() == NSControlStateValueOn);
@@ -77,7 +78,7 @@ impl DebugPanel {
     }
 
     pub(super) fn filter_switched(&self, sender: Option<&AnyObject>) {
-        let Some(index) = tag_of(sender) else { return };
+        let Some(index) = place_of(sender) else { return };
         let on = sender
             .and_then(|s| s.downcast_ref::<NSButton>())
             .is_some_and(|b| b.state() == NSControlStateValueOn);
@@ -104,7 +105,7 @@ impl DebugPanel {
     }
 
     pub(super) fn remove_watch_of(&self, sender: Option<&AnyObject>) {
-        if let Some(index) = tag_of(sender) {
+        if let Some(index) = place_of(sender) {
             let effects = self.model().remove_watch(index);
             self.apply(effects);
         }
@@ -134,9 +135,9 @@ impl DebugPanel {
     /// with `panel`; for what an adapter says, which comes in bursts.
     pub(crate) fn refresh_soon(&self, panel: bool) {
         if self.ivars().redraw.later(panel) {
-            let id = self.id();
+            let handle = self.handle();
             ide_ui_common::util::main_soon(move || {
-                super::host::with_panel(id, |panel| {
+                handle.with(|panel| {
                     panel.ivars().redraw.turn_came();
                     panel.flush();
                 });
@@ -168,21 +169,24 @@ impl DebugPanel {
         );
         let open = model.open_rows();
         drop(model);
-        let lists = &self.ivars().lists;
-        lists.tree().drop_hidden_cells();
+        let lists = self.lists();
+        for list in lists.both() {
+            list.tree().drop_hidden_cells();
+        }
         if panel {
             let open: Vec<RowKey> = open.into_iter().map(RowKey::Panel).collect();
-            lists.reload(&ui.outline, &open, |item| self.expands(&ui.outline, item));
+            lists.panel.reload(&ui.outline, &open);
         }
         let mut parts = vec![Row::Part(Part::Variables), Row::Part(Part::Watches)];
         // The innermost scope stands open, as its variables are what the user wants to see first.
         if let Some(first) = self.read().variables.children(None).into_iter().next() {
             parts.push(Row::Node(first));
         }
-        let inspector = &ui.inspector.outline;
         let parts: Vec<RowKey> = parts.into_iter().map(RowKey::Inspector).collect();
-        lists.reload(inspector, &parts, |item| self.expands(inspector, item));
-        lists.forget_gone(&self.read());
+        lists.inspector.reload(&ui.inspector.outline, &parts);
+        for list in lists.both() {
+            list.forget_gone(&self.read());
+        }
         if let Some(window) = self.controller() {
             crate::host::host().refresh_editors(window.id());
         }
@@ -197,6 +201,6 @@ impl DebugPanel {
         let Some(selection) = selection else { return };
         let Some(thread) = selection.thread else { return };
         let frame = Key::Frame(selection.session, thread, selection.frame);
-        self.ivars().lists.show(&self.ui().outline, RowKey::Panel(frame));
+        self.lists().panel.show(&self.ui().outline, RowKey::Panel(frame));
     }
 }

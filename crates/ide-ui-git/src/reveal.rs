@@ -2,14 +2,14 @@
 //! page when it is older than what the panel shows, and what it changed in one file.
 
 use std::path::Path;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use ide_git::CommitId;
 use objc2_foundation::NSIndexSet;
 
-use super::host::with_panel;
 use super::model::{RowKey, Section};
-use super::panel::GitPanel;
+use super::panel::{GitPanel, PanelHandle, State};
 use ide_ui_common::util::main_after;
 use ide_ui_common::workspace_host::AsWorkspace;
 
@@ -20,18 +20,24 @@ const PAGE_WAIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(150);
 
 /// Opens the Git panel of `controller` with the commit `hash` selected in its history.
-pub fn reveal_commit(controller: &(impl AsWorkspace + ?Sized), hash: &CommitId) {
+pub fn reveal_commit(state: &Rc<State>, controller: &(impl AsWorkspace + ?Sized), hash: &CommitId) {
     let controller = &controller.as_workspace();
     crate::host::host().show_panel(controller.id());
-    if let Some(panel) = GitPanel::attach(&crate::host::state(), controller) {
+    if let Some(panel) = GitPanel::attach(state, controller) {
         reveal(&panel, hash.clone(), 0);
     }
 }
 
 /// Shows what the commit `hash` changed in `path`, relative to the repository's root `repo_root`, in a diff tab.
-pub fn show_commit_diff(controller: &(impl AsWorkspace + ?Sized), repo_root: &Path, hash: &CommitId, path: &Path) {
+pub fn show_commit_diff(
+    state: &State,
+    controller: &(impl AsWorkspace + ?Sized),
+    repo_root: &Path,
+    hash: &CommitId,
+    path: &Path,
+) {
     let controller = &controller.as_workspace();
-    super::diff::show_commit(&crate::host::state().shared, controller, repo_root, hash, path, false);
+    super::diff::show_commit(state, controller, repo_root, hash, path, false);
 }
 
 fn reveal(panel: &GitPanel, hash: CommitId, pages: usize) {
@@ -45,17 +51,17 @@ fn reveal(panel: &GitPanel, hash: CommitId, pages: usize) {
         return;
     }
     panel.history().read_more(panel);
-    wait(panel.id(), hash, pages + 1, shown, Instant::now() + PAGE_WAIT);
+    wait(panel.handle(), hash, pages + 1, shown, Instant::now() + PAGE_WAIT);
 }
 
 /// Waits for the next page of history to arrive, then looks for the commit again.
-fn wait(id: u64, hash: CommitId, pages: usize, before: usize, until: Instant) {
+fn wait(handle: PanelHandle, hash: CommitId, pages: usize, before: usize, until: Instant) {
     main_after(POLL, move || {
-        with_panel(id, |panel| {
+        handle.with(|panel| {
             if panel.read().model.commits.len() > before || Instant::now() > until {
                 reveal(panel, hash, pages);
             } else {
-                wait(id, hash, pages, before, until);
+                wait(panel.handle(), hash, pages, before, until);
             }
         });
     });

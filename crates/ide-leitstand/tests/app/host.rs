@@ -70,6 +70,13 @@ impl ide_leitstand::LoginHost for Services {
     fn git(&self) -> Option<ide_git::Git> {
         None
     }
+
+    fn agent_account(
+        &self,
+        _: ide_session::accounts::Harness,
+    ) -> Result<Option<ide_session::accounts::Chosen>, Explained> {
+        Ok(None)
+    }
 }
 
 impl ide_leitstand::TrustHost for Services {
@@ -97,7 +104,7 @@ impl ide_leitstand::ForgeHost for Services {
     fn access(&self, _root: &Path) -> ForgeAccess {
         ForgeAccess::NoRemote
     }
-    fn default_branch(&self, _root: &Path) -> Option<String> {
+    fn default_branch(&self, _root: &Path) -> Option<ide_factory::ids::BranchName> {
         None
     }
 }

@@ -5,6 +5,11 @@ use ide_core::explain::Explained;
 use ide_thread::{Category, ConfigOption, OptionValue};
 use splat_i18n::{t, tf};
 
+/// What a question the agent cannot answer gets.
+pub fn unavailable() -> Explained {
+    Explained(t("Dieser Agent kann das hier nicht.").to_string())
+}
+
 /// Why a call did not reach the session: it has ended.
 pub fn gone() -> Explained {
     Explained::of(&ide_claude::SessionError::Closed)
@@ -35,12 +40,11 @@ pub(crate) fn agent_ended(goes_on: bool) -> &'static str {
     }
 }
 
-/// That nobody can tell whether the agent took a prompt, so the user decides whether it goes again (E474).
+/// That nobody can tell whether the agent took a prompt, so the user decides whether it goes again.
 pub fn unclear_prompt() -> &'static str {
     ide_agent_core::acceptance::unclear_words()
 }
 
-/// That the agent did not take a prompt.
 pub fn refused_prompt() -> &'static str {
     t("Der Agent hat die Nachricht nicht angenommen.")
 }

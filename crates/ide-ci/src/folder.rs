@@ -20,6 +20,8 @@ pub enum Unavailable {
         /// Whether it refused a token.
         refused: bool,
     },
+    /// The run or job is not among those of HEAD any more; what was asked for.
+    Gone(String),
     /// The service could not be read.
     Failed(Error),
 }
@@ -38,6 +40,7 @@ impl std::fmt::Display for Unavailable {
                 sign_in,
                 refused: false,
             } => write!(f, "{sign_in}"),
+            Unavailable::Gone(what) => write!(f, "not found: {what}"),
             Unavailable::Failed(error) => write!(f, "{error}"),
         }
     }
@@ -58,7 +61,8 @@ pub struct LogTail {
 pub struct FolderCi {
     client: Client,
     source: Option<Source>,
-    had_token: bool,
+    /// Whether it was opened with a token; `None` when the caller brought the client and signs in its own way.
+    had_token: Option<bool>,
     branch: Option<String>,
     sha: String,
 }
@@ -84,12 +88,24 @@ impl FolderCi {
         let forge = crate::locate(&candidates, token.as_deref(), transport.clone())
             .map_err(|error| refused(error, &SignIn::of(first), token.is_some()))?;
         Ok(FolderCi {
-            had_token: token.is_some(),
+            had_token: Some(token.is_some()),
             client: Client::new(forge, token, transport),
             source: credential.map(|c| c.source),
             branch: branch.map(str::to_string),
             sha: sha.to_string(),
         })
+    }
+
+    /// The CI the caller reads with `client` already, for the commit `sha` on `branch`; what the service refuses stays
+    /// [`Unavailable::Failed`], without a way to sign in.
+    pub fn with(client: Client, branch: Option<String>, sha: String) -> FolderCi {
+        FolderCi {
+            client,
+            source: None,
+            had_token: None,
+            branch,
+            sha,
+        }
     }
 
     /// The client, for what this type does not wrap.
@@ -135,30 +151,30 @@ impl FolderCi {
             .collect())
     }
 
-    /// Run `run` of HEAD and its job `job`, when one is named.
-    pub fn find(&self, run: u64, job: Option<u64>) -> Result<(Run, Option<Job>), Unavailable> {
-        let run = self
-            .runs()?
+    /// Run `run` of HEAD.
+    fn run(&self, run: u64) -> Result<Run, Unavailable> {
+        self.runs()?
             .into_iter()
             .find(|r| r.id == run)
-            .ok_or_else(|| gone(format!("run {run}")))?;
-        let Some(job) = job else {
-            return Ok((run, None));
-        };
+            .ok_or_else(|| Unavailable::Gone(format!("run {run}")))
+    }
+
+    /// Run `run` of HEAD and its job `job`.
+    pub fn find(&self, run: u64, job: u64) -> Result<(Run, Job), Unavailable> {
+        let run = self.run(run)?;
         let found = self
             .client
             .jobs(&run)
             .map_err(|error| self.refused(error))?
             .into_iter()
             .find(|j| j.id == job)
-            .ok_or_else(|| gone(format!("job {job}")))?;
-        Ok((run, Some(found)))
+            .ok_or_else(|| Unavailable::Gone(format!("job {job}")))?;
+        Ok((run, found))
     }
 
     /// Job `job` of run `run` and up to `max` lines of its log around the failure, as the Mac sends them to the iPhone.
     pub fn log(&self, run: u64, job: u64, max: usize) -> Result<(Job, LogTail), Unavailable> {
-        let (_, job) = self.find(run, Some(job))?;
-        let job = job.ok_or_else(|| gone(format!("job of run {run}")))?;
+        let (_, job) = self.find(run, job)?;
         let raw = self.client.log(&job).map_err(|error| self.refused(error))?;
         let all = crate::log::lines(&raw);
         let mut lines = crate::log::excerpt(&all, max)
@@ -175,12 +191,15 @@ impl FolderCi {
 
     /// Re-runs the failed jobs of run `run` of HEAD.
     pub fn rerun(&self, run: u64) -> Result<(), Unavailable> {
-        let (run, _) = self.find(run, None)?;
+        let run = self.run(run)?;
         self.client.rerun_failed(&run).map_err(|error| self.refused(error))
     }
 
     fn refused(&self, error: Error) -> Unavailable {
-        refused(error, &SignIn::of(self.client.forge()), self.had_token)
+        match self.had_token {
+            Some(had_token) => refused(error, &SignIn::of(self.client.forge()), had_token),
+            None => Unavailable::Failed(error),
+        }
     }
 }
 
@@ -197,10 +216,6 @@ fn refused(error: Error, sign_in: &SignIn, had_token: bool) -> Unavailable {
         },
         other => Unavailable::Failed(other),
     }
-}
-
-fn gone(what: String) -> Unavailable {
-    Unavailable::Failed(Error::NotFound { what })
 }
 
 #[cfg(test)]
@@ -265,11 +280,51 @@ mod tests {
             .map(|(run, jobs)| (run.id, jobs.as_ref().map(Vec::len).ok()))
             .collect();
         assert_eq!(ids, [(8, Some(0)), (7, Some(1))]);
-        let (run, job) = ci.find(7, Some(42)).unwrap();
-        assert_eq!((run.id, job.map(|j| j.name)), (7, Some("test".into())));
+        let (run, job) = ci.find(7, 42).unwrap();
+        assert_eq!((run.id, job.name.as_str()), (7, "test"));
+        assert_eq!(ci.find(9, 42).unwrap_err(), Unavailable::Gone("run 9".into()));
+        assert_eq!(ci.find(7, 99).unwrap_err().to_string(), "not found: job 99");
+    }
+
+    #[test]
+    fn runs_of_the_same_time_come_by_their_id() {
+        let runs = r#"{"workflow_runs":[
+            {"id":1,"name":"CI","status":"completed","conclusion":"success","html_url":"u","head_branch":"main",
+             "head_sha":"abc","run_number":1,"created_at":"2026-01-03T00:00:00Z"},
+            {"id":2,"name":"CI","status":"completed","conclusion":"success","html_url":"u","head_branch":"main",
+             "head_sha":"abc","run_number":2,"created_at":"2026-01-01T00:00:00Z"},
+            {"id":3,"name":"CI","status":"completed","conclusion":"success","html_url":"u","head_branch":"main",
+             "head_sha":"abc","run_number":3,"created_at":"2026-01-03T00:00:00Z"}]}"#;
+        let transport = Recorded::new().answer(Method::Get, RUNS, 200, runs, &[]);
+        let runs = open(transport, &[("GH_TOKEN", "t")]).unwrap().runs().unwrap();
+        assert_eq!(runs.iter().map(|run| run.id).collect::<Vec<_>>(), [3, 1, 2]);
+    }
+
+    #[test]
+    fn a_commit_without_runs_shows_the_branchs_latest() {
+        let by_branch = "https://api.github.com/repos/acme/widget/actions/runs?branch=main&per_page=10";
+        let latest = r#"{"workflow_runs":[{"id":5,"name":"CI","status":"completed","conclusion":"failure",
+             "html_url":"u","head_branch":"main","head_sha":"older","run_number":9}]}"#;
+        let transport = Recorded::new()
+            .answer(Method::Get, RUNS, 200, r#"{"workflow_runs":[]}"#, &[])
+            .answer(Method::Get, by_branch, 200, latest, &[]);
+        let runs = open(transport, &[("GH_TOKEN", "t")]).unwrap().runs().unwrap();
+        assert_eq!(
+            runs.iter().map(|run| (run.id, run.number)).collect::<Vec<_>>(),
+            [(5, 9)]
+        );
+    }
+
+    #[test]
+    fn a_client_the_caller_brought_gets_the_services_refusal_instead_of_a_way_to_sign_in() {
+        let forge = crate::candidates("git@github.com:acme/widget.git", &[]).remove(0);
+        let transport = Recorded::new().answer(Method::Get, RUNS, 401, "{}", &[]);
+        let client = Client::new(forge, None, Arc::new(transport));
+        let ci = FolderCi::with(client, Some("main".into()), "abc".into());
+        assert_eq!(ci.branch(), Some("main"));
         assert!(matches!(
-            ci.find(9, None),
-            Err(Unavailable::Failed(Error::NotFound { .. }))
+            ci.runs(),
+            Err(Unavailable::Failed(Error::Unauthorized { .. }))
         ));
     }
 

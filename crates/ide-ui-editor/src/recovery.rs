@@ -23,47 +23,48 @@ mod tests;
 /// How long a removal the copies' lane refused waits before it asks again.
 const RETRY: Duration = Duration::from_millis(500);
 
-/// Why no copy can be written now.
-#[derive(Debug, PartialEq, Eq)]
-enum Unsealed {
+/// Whether copies can be written now.
+enum Sealing {
+    /// They go there.
+    At(Recovery),
     /// The key has not come yet.
     Waiting,
-    /// There is none for the session.
+    /// There is none for the session, for the reason in the log.
     Never,
 }
 
 /// Where the copies go and how they are sealed; `None` while the key has not come, and for the session once there is
 /// none.
 pub(crate) fn place(cx: &State) -> Option<Recovery> {
-    sealing(&cx.editor().recovery_copies).ok()
+    match sealing(cx.copies()) {
+        Sealing::At(place) => Some(place),
+        Sealing::Waiting | Sealing::Never => None,
+    }
 }
 
-fn sealing(copies: &RecoveryCopies) -> Result<Recovery, Unsealed> {
+fn sealing(copies: &RecoveryCopies) -> Sealing {
     settle(&copies.place, || crate::host::copies_host().copies())
 }
 
 /// What `place` knows, asking `ask` while it knows nothing; every answer but `Waiting` stays for the session, so a
 /// keychain that refused is not asked on every save again.
-fn settle(
-    place: &OnceCell<Option<Recovery>>,
-    ask: impl FnOnce() -> Result<Recovery, NoCopies>,
-) -> Result<Recovery, Unsealed> {
+fn settle(place: &OnceCell<Option<Recovery>>, ask: impl FnOnce() -> Result<Recovery, NoCopies>) -> Sealing {
     if let Some(known) = place.get() {
-        return known.clone().ok_or(Unsealed::Never);
+        return known.clone().map_or(Sealing::Never, Sealing::At);
     }
     match ask() {
         Ok(found) => {
             let _ = place.set(Some(found.clone()));
-            Ok(found)
+            Sealing::At(found)
         }
-        Err(NoCopies::Waiting) => Err(Unsealed::Waiting),
+        Err(NoCopies::Waiting) => Sealing::Waiting,
         Err(NoCopies::Never(why)) => {
             ide_core::diag::report(
                 "the place of the editors' copies",
                 format!("{why}; no copies this session"),
             );
             let _ = place.set(None);
-            Err(Unsealed::Never)
+            Sealing::Never
         }
     }
 }
@@ -79,28 +80,28 @@ pub(crate) const CRASH_COPY: Follower = Follower::once(
 /// The text of `view`, an editor of `cx`, changed; its copy is written once the change is due.
 pub(crate) fn changed(cx: &State, view: &EditorTextView) {
     let now = Instant::now();
-    let copies = &cx.editor().recovery_copies;
-    copies.due.borrow_mut().changed(&view.ivars().file.recovery, now);
-    arm(copies);
+    cx.copies().due.borrow_mut().changed(&view.ivars().file.recovery, now);
+    arm(cx);
 }
 
 /// A save of `view`, an editor of `cx`, ended: its copy goes once the text is saved, and otherwise the text typed
 /// meanwhile is copied anew with the text just written as its base.
 pub(crate) fn saved(cx: &State, view: &EditorTextView) {
     let dirty = view.document().is_dirty();
-    after_save(&cx.editor().recovery_copies, &view.ivars().file.recovery, dirty);
+    after_save(cx, &view.ivars().file.recovery, dirty);
 }
 
-fn after_save(copies: &RecoveryCopies, id: &RecoveryId, dirty: bool) {
+fn after_save(cx: &State, id: &RecoveryId, dirty: bool) {
     if dirty {
-        copies.due.borrow_mut().changed(id, Instant::now());
-        arm(copies);
+        cx.copies().due.borrow_mut().changed(id, Instant::now());
+        arm(cx);
     } else {
-        drop_copy(copies, id.clone());
+        drop_copy(cx, id.clone());
     }
 }
 
-fn arm(copies: &RecoveryCopies) {
+fn arm(cx: &State) {
+    let copies = cx.copies();
     let retry = (!copies.removals.borrow().is_empty()).then(|| Instant::now() + RETRY);
     let Some(next) = copies.due.borrow().next_due().into_iter().chain(retry).min() else {
         return;
@@ -109,40 +110,41 @@ fn arm(copies: &RecoveryCopies) {
         return;
     }
     copies.timer.set(Some(next));
-    main_after(next.saturating_duration_since(Instant::now()), fire);
+    let way = cx.way();
+    main_after(next.saturating_duration_since(Instant::now()), move || {
+        way.with(fire);
+    });
 }
 
-fn fire() {
-    let cx = crate::host::state();
-    let copies = &cx.editor().recovery_copies;
+fn fire(cx: &State) {
+    let copies = cx.copies();
     copies.timer.set(None);
     let removals = std::mem::take(&mut *copies.removals.borrow_mut());
     for id in removals {
-        drop_copy(copies, id);
+        drop_copy(cx, id);
     }
     let due = copies.due.borrow_mut().due(Instant::now());
     if !due.is_empty() {
         for view in cx.editors().live() {
             if due.contains(&view.ivars().file.recovery) {
-                store(&cx, &view);
+                store(cx, &view);
             }
         }
     }
-    arm(copies);
+    arm(cx);
 }
 
 /// Writes a copy of the text of `view`, an editor of `cx`, if it has unsaved changes, else drops the copy; the writing
 /// happens on the copies' lane, in the order asked for.
 pub(crate) fn store(cx: &State, view: &EditorTextView) {
     let id = view.ivars().file.recovery.clone();
-    let copies = &cx.editor().recovery_copies;
     let document = view.document();
     if !document.is_dirty() {
         drop(document);
-        drop_copy(copies, id);
+        drop_copy(cx, id);
         return;
     }
-    let Some(place) = place_or_wait(copies, &id) else {
+    let Some(place) = place_or_wait(cx, &id) else {
         return;
     };
     let snapshot = document.snapshot();
@@ -154,44 +156,47 @@ pub(crate) fn store(cx: &State, view: &EditorTextView) {
         title,
         project,
     };
-    write_copy(copies, place, id, content);
+    write_copy(cx, place, id, content);
 }
 
 /// Where the copies go; `None` without a place, then waiting for the key with the copy `id` due again.
-fn place_or_wait(copies: &RecoveryCopies, id: &RecoveryId) -> Option<Recovery> {
+fn place_or_wait(cx: &State, id: &RecoveryId) -> Option<Recovery> {
+    let copies = cx.copies();
     match sealing(copies) {
-        Ok(place) => Some(place),
-        Err(Unsealed::Waiting) => {
+        Sealing::At(place) => Some(place),
+        Sealing::Waiting => {
             if !copies.waiting_told.replace(true) {
                 ide_core::diag::report("recovery copy", "waiting for the key");
             }
             copies.due.borrow_mut().changed(id, Instant::now());
-            arm(copies);
+            arm(cx);
             None
         }
-        Err(Unsealed::Never) => None,
+        Sealing::Never => None,
     }
 }
 
-fn write_copy(copies: &RecoveryCopies, place: Recovery, id: RecoveryId, content: Content) {
+fn write_copy(cx: &State, place: Recovery, id: RecoveryId, content: Content) {
+    let copies = cx.copies();
     copies.removals.borrow_mut().remove(&id);
-    if submit(copies, place, id.clone(), Act::Store(content)).is_err() {
+    if let Err(Refused::Full | Refused::Stopped) = submit(copies, place, id.clone(), Act::Store(content)) {
         copies.due.borrow_mut().changed(&id, Instant::now());
-        arm(copies);
+        arm(cx);
     }
 }
 
 /// Drops the copy of `view`, an editor of `cx` that was saved or closed.
 pub(crate) fn discard(cx: &State, view: &EditorTextView) {
-    drop_copy(&cx.editor().recovery_copies, view.ivars().file.recovery.clone());
+    drop_copy(cx, view.ivars().file.recovery.clone());
 }
 
-fn drop_copy(copies: &RecoveryCopies, id: RecoveryId) {
+fn drop_copy(cx: &State, id: RecoveryId) {
+    let copies = cx.copies();
     copies.due.borrow_mut().forget(&id);
-    let Ok(place) = sealing(copies) else { return };
-    if submit(copies, place, id.clone(), Act::Discard).is_err() {
+    let Some(place) = place(cx) else { return };
+    if let Err(Refused::Full | Refused::Stopped) = submit(copies, place, id.clone(), Act::Discard) {
         copies.removals.borrow_mut().insert(id);
-        arm(copies);
+        arm(cx);
     }
 }
 
@@ -222,12 +227,11 @@ pub(crate) fn quit(cx: &State) -> QuitCopies {
         .iter()
         .map(|view| view.ivars().file.recovery.clone())
         .collect();
-    let copies = &cx.editor().recovery_copies;
     for id in &ids {
-        drop_copy(copies, id.clone());
+        drop_copy(cx, id.clone());
     }
     let (done, finished) = mpsc::channel();
-    let queued = (copies.lane)(Box::new(move || {
+    let queued = (cx.copies().lane)(Box::new(move || {
         let _ = done.send(());
     }));
     QuitCopies {

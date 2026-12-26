@@ -73,7 +73,6 @@ impl Colours {
     }
 }
 
-/// The UTF-16 offset of byte `byte` in `text`.
 fn utf16_at(text: &str, byte: usize) -> usize {
     text.get(..byte).map_or(0, |head| head.encode_utf16().count())
 }

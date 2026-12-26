@@ -30,13 +30,10 @@ pub struct Anchor {
     pub column: usize,
 }
 
-/// A selection between two anchors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Selection {
     pub kind: Kind,
-    /// Where it started.
     pub start: (Anchor, Side),
-    /// Where it ends now.
     pub end: (Anchor, Side),
 }
 

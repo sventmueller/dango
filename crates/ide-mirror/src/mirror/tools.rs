@@ -103,7 +103,7 @@ impl Mirror {
     }
 
     /// Starts `start` there as `kind`, named `label` in the activity view, once the user let the workspace run programs
-    /// there (E209).
+    /// there.
     pub fn start_there(&self, start: &Start, kind: Kind, label: &str) -> io::Result<Started> {
         let inner = &self.inner;
         inner.ready()?;
@@ -140,8 +140,8 @@ impl Mirror {
         })
     }
 
-    /// Has a free port of this Mac's loopback reach the port `there` of the loopback there (E216): the same number
-    /// where it is free here, else one the system picks. Only 127.0.0.1 listens, so no other machine reaches it.
+    /// Has a free port of this Mac's loopback reach the port `there` of the loopback there: the same number where it is
+    /// free here, else one the system picks. Only 127.0.0.1 listens, so no other machine reaches it.
     pub fn forward_port(&self, there: u16) -> io::Result<u16> {
         if self.inner.control().runs_there() != Some(true) {
             return Err(io::Error::new(
@@ -154,7 +154,6 @@ impl Mirror {
         Ok(local)
     }
 
-    /// Stops forwarding the port `local` of this Mac to `there`.
     pub fn unforward_port(&self, local: u16, there: u16) -> io::Result<()> {
         self.inner.transport.forward_port(local, there, true)
     }

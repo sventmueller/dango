@@ -14,7 +14,6 @@ pub(super) fn record_id(name: &str) -> Retained<CKRecordID> {
     CKRecordID::initWithRecordName(CKRecordID::alloc(), &NSString::from_str(name))
 }
 
-/// The name of the record `id` identifies.
 pub(super) fn name_of(id: &CKRecordID) -> String {
     id.recordName().to_string()
 }

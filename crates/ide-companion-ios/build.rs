@@ -10,11 +10,8 @@ use std::process::{Command, ExitCode};
 enum Failure {
     /// Cargo left out a variable it sets for build scripts.
     Variable(env::VarError),
-    /// A tool could not be started.
     Start(&'static str, std::io::Error),
-    /// A tool ran and failed.
     Failed(&'static str),
-    /// A tool printed what is no UTF-8.
     Output(std::string::FromUtf8Error),
 }
 

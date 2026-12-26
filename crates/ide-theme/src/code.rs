@@ -1,7 +1,6 @@
 //! The kinds of code a theme may colour apart (E540): one vocabulary for the lexer, the syntax trees' captures and the
 //! language servers' tokens, each kind with the dotted name theme files use.
 
-/// What a piece of code is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Code {
     Attribute,

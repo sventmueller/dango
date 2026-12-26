@@ -39,7 +39,7 @@ impl Clock {
     }
 }
 
-/// The local day of `wall`, such as `2026-11-16`, and the wall clock of its start, in the user's time zone (E168).
+/// The local day of `wall`, such as `2026-11-16`, and the wall clock of its start, in the user's time zone.
 pub(super) fn local_day(wall: u64) -> (String, u64) {
     let Some(mut tm) = ide_core::clock::local_tm(wall / 1000) else {
         return ("1970-01-01".into(), 0);
@@ -54,7 +54,7 @@ pub(super) fn local_day(wall: u64) -> (String, u64) {
 }
 
 /// `account` if it is of the local day of `wall`, else a new, empty one for that day; either way with when the day
-/// ends, so a folder's factory starts the next day by itself (E168).
+/// ends, so a folder's factory starts the next day by itself.
 pub(super) fn today(account: &DailyAccount, wall: u64) -> DailyAccount {
     let (day, start) = local_day(wall);
     let (_, ends) = local_day(start + 26 * 60 * 60 * 1000);

@@ -12,7 +12,6 @@ use crate::run::{Cancel, Output};
 pub struct Remote {
     /// Its name, such as `origin`.
     pub name: String,
-    /// Where fetches go.
     pub fetch_url: Option<String>,
     /// Where pushes go; the fetch URL unless a push URL is set.
     pub push_urls: Vec<String>,
@@ -33,7 +32,6 @@ pub struct Progress {
     pub(crate) remote: bool,
 }
 
-/// What to fetch.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FetchOptions {
     /// The remote; `None` for the current branch's, else `origin`.
@@ -56,7 +54,6 @@ pub enum PullMode {
     Merge,
 }
 
-/// What to pull.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PullOptions {
     pub mode: PullMode,
@@ -66,7 +63,6 @@ pub struct PullOptions {
     pub branch: Option<String>,
 }
 
-/// What to push.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PushOptions {
     /// The remote; `None` for the branch's push remote.
@@ -77,7 +73,6 @@ pub struct PushOptions {
     pub set_upstream: bool,
 }
 
-/// What a push did.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PushOutcome {
     /// Every ref the push touched.
@@ -92,7 +87,6 @@ impl Repository {
         Ok(parse_remotes(&String::from_utf8_lossy(&output.stdout)))
     }
 
-    /// Fetches, reporting progress to `progress` until done or `cancel` is requested.
     pub fn fetch(&self, options: &FetchOptions, progress: &mut dyn FnMut(&Progress), cancel: &Cancel) -> Result<()> {
         with_credentials(self, fetch_with(self, options, progress, cancel))
     }
@@ -191,7 +185,7 @@ impl Repository {
     }
 }
 
-/// `result` with a refused sign-in of a git there named as the server's missing credentials (E212).
+/// `result` with a refused sign-in of a git there named as the server's missing credentials.
 fn with_credentials<T>(repo: &Repository, result: Result<T>) -> Result<T> {
     match result {
         Err(Error::AuthFailed { output }) if repo.git().is_there() => Err(Error::NoCredentialsThere { output }),

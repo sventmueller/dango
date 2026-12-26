@@ -36,7 +36,7 @@ pub struct Request {
     pub language: String,
     /// The document's text as the editor holds it, saved or not.
     pub text: String,
-    /// The document's revision the text belongs to (E24).
+    /// The document's revision the text belongs to.
     pub revision: u64,
     /// The caret, or the selection, in bytes of `text`.
     pub selection: Range<usize>,
@@ -44,12 +44,10 @@ pub struct Request {
     pub indent: Indent,
 }
 
-/// How the document indents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Indent {
     /// Spaces, this many per level.
     Spaces(u8),
-    /// One tab per level.
     Tabs,
 }
 

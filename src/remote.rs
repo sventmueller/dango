@@ -17,8 +17,8 @@ mod tools;
 pub(crate) use tools::{open_page, prettier_there, runs_there_changed};
 
 /// Opens `path` with `open` in `controller`'s window: in a remote workspace the file of its copy that a path from
-/// there or of the copy names, after fetching one the copy left out (E214, E210), and elsewhere `path` itself. A path
-/// outside the folder there opens nothing, as no file of this Mac stands for it (E209).
+/// there or of the copy names, after fetching one the copy left out, and elsewhere `path` itself. A path outside the
+/// folder there opens nothing, as no file of this Mac stands for it.
 pub(crate) fn open_via_copy(
     controller: &WindowController,
     path: &Path,
@@ -49,7 +49,7 @@ pub(crate) fn terminal_program(remote: &Remote, name: u64, folder: &str) -> Prog
 }
 
 /// The program that joins the terminal `id` of the server on `remote`'s host, as one of its tabs runs it; it ends with
-/// a word why where that terminal does not run (docs/phase-30.md, E440).
+/// a word why where that terminal does not run.
 pub(crate) fn attach_program(remote: &Remote, id: u64) -> Program {
     let script = ide_remote::with_server(&format!(r#"exec "$_ide_server" run --id {id}"#));
     let (program, args) = remote.terminal_program(&script);

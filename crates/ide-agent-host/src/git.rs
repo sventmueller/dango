@@ -23,7 +23,7 @@ pub enum Here {
 }
 
 impl Here {
-    /// Why a command that names a state the iPhone saw was refused (E249).
+    /// Why a command that names a state the iPhone saw was refused.
     pub fn stale(self) -> &'static str {
         match self {
             Here::Mac => t("Der Stand hat sich auf dem Mac geändert. Bitte neu laden."),
@@ -62,8 +62,9 @@ impl Here {
 }
 
 /// The HEAD commit of `repo`, `""` before the first commit.
-pub fn head_of(repo: &Repository) -> String {
-    repo.head().ok().flatten().map(|c| c.to_string()).unwrap_or_default()
+pub fn head_of(repo: &Repository) -> Result<String, Explained> {
+    let head = repo.head().map_err(|e| Explained::of(&e))?;
+    Ok(head.map(|c| c.to_string()).unwrap_or_default())
 }
 
 /// The branch and working copy of `repo`, which the user trusts or not, shown as `repository`; `repo` is the reason
@@ -99,13 +100,15 @@ pub fn status(repo: Result<Repository, Explained>, trusted: bool, repository: Op
     }
 }
 
-/// The branch line of `repo` as a workspace in the iPhone's list shows it, with the lines changed while few files did.
+/// The branch line of `repo` as a workspace in the iPhone's list shows it, with the lines changed while few files did;
+/// `None`, reported, when git could not tell.
 pub fn summary(repo: &Repository) -> Option<GitSummary> {
     let status = repo
         .status(StatusOptions {
             untracked: Untracked::All,
             ignored: false,
         })
+        .inspect_err(|error| ide_core::diag::report("reading a workspace's git status for the iPhone", error))
         .ok()?;
     let (ahead, behind) = status.branch.ahead_behind.unwrap_or((0, 0));
     let files = files_of(repo, &status.entries);
@@ -142,14 +145,20 @@ fn files_of(repo: &Repository, entries: &[StatusEntry]) -> Vec<FileChange> {
             removed: None,
         })
         .collect();
-    if files.len() <= COUNTED_FILES
-        && let Ok(diffs) = repo.diff::<&Path>(ide_git::DiffSource::AgainstHead, &[])
-    {
-        for counted in diffs.iter().map(diff::change_of) {
-            if let Some(file) = files.iter_mut().find(|f| f.path == counted.path) {
-                file.added = counted.added;
-                file.removed = counted.removed;
-            }
+    if files.len() > COUNTED_FILES {
+        return files;
+    }
+    let diffs = match repo.diff::<&Path>(ide_git::DiffSource::AgainstHead, &[]) {
+        Ok(diffs) => diffs,
+        Err(error) => {
+            ide_core::diag::report("counting the changed lines for the iPhone", error);
+            return files;
+        }
+    };
+    for counted in diffs.iter().map(diff::change_of) {
+        if let Some(file) = files.iter_mut().find(|f| f.path == counted.path) {
+            file.added = counted.added;
+            file.removed = counted.removed;
         }
     }
     files
@@ -191,7 +200,7 @@ pub fn file_diff(repo: &Repository, path: &str) -> Result<Detail, Explained> {
 /// Stages every change and commits it with `message` once HEAD is still `head` and the secrets check found nothing;
 /// an index the user prepared is left alone.
 pub fn commit(repo: &Repository, message: &str, head: &str, here: Here) -> Result<(), Explained> {
-    if head_of(repo) != head {
+    if head_of(repo)? != head {
         return Err(Explained(here.stale().to_owned()));
     }
     let status = repo
@@ -205,7 +214,9 @@ pub fn commit(repo: &Repository, message: &str, head: &str, here: Here) -> Resul
     }
     repo.stage_all().map_err(|e| Explained::of(&e))?;
     if let Err(why) = checked(repo, here) {
-        let _ = repo.unstage_all();
+        if let Err(error) = repo.unstage_all() {
+            ide_core::diag::report("unstaging what the iPhone's refused commit had staged", error);
+        }
         return Err(why);
     }
     repo.commit(message, ide_git::CommitOptions::default())
@@ -258,7 +269,7 @@ fn scanned(scan: ide_git::Result<SecretScan>, here: Here) -> Result<bool, Explai
 /// Pushes the branch once HEAD is still `head` and the commits it sends passed the secrets check; one without an
 /// upstream goes to `origin`, or the only remote, and gets it as its upstream, as the Git panel pushes.
 pub fn push(repo: &Repository, head: &str, here: Here) -> Result<(), Explained> {
-    if head_of(repo) != head {
+    if head_of(repo)? != head {
         return Err(Explained(here.stale().to_owned()));
     }
     #[cfg(feature = "secrets")]

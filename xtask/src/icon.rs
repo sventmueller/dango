@@ -52,7 +52,6 @@ pub(crate) fn compile_icon() -> Result<(), String> {
     compile_icon_in(&mut System, &root(), &target_dir().join("icon"))
 }
 
-/// `compile_icon` for the workspace at `root`, compiling into `out`.
 fn compile_icon_in(sh: &mut dyn Shell, root: &Path, out: &Path) -> Result<(), String> {
     for catalog in &CATALOGS {
         let out = out.join(catalog.platform);
@@ -87,7 +86,6 @@ fn compile_icon_in(sh: &mut dyn Shell, root: &Path, out: &Path) -> Result<(), St
     Ok(())
 }
 
-/// Copies the compiled icon from `assets/` into a bundle's resources.
 pub(crate) fn copy_icon(resources: &Path) -> Result<(), String> {
     copy_icon_from(&root().join("assets"), resources)
 }

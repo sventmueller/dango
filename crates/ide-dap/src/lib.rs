@@ -64,7 +64,7 @@ mod types;
 pub use adapter::{Adapter, AdapterKind, free_port};
 pub(crate) use current::CurrentError;
 pub use current::{TestProgram, current_program, test_program};
-pub use discover::{Adapters, Install, Missing};
+pub use discover::{Adapters, FindError, Install, Missing};
 pub use error::{Error, Refusal};
 pub use filters::{Languages, offered as offered_filters};
 pub(crate) use filters::{RUST_PANIC, rust_panic};

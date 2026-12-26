@@ -13,16 +13,16 @@ use super::EditorTextView;
 /// The part of the app an inset belongs to; each sets and clears its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Layer {
-    /// What edit prediction proposes to write at the caret, and where a proposal elsewhere waits (E92); first in a gap
+    /// What edit prediction proposes to write at the caret, and where a proposal elsewhere waits; first in a gap
     /// and at a line's end, right where the caret is.
     Prediction,
-    /// The language server's inlay hints (E83).
+    /// The language server's inlay hints.
     Inlay,
-    /// The values of the paused frame's variables at the ends of the lines that use them (E94).
+    /// The values of the paused frame's variables at the ends of the lines that use them.
     Debug,
-    /// The most serious diagnostic of a line (E130).
+    /// The most serious diagnostic of a line.
     Diagnostics,
-    /// Who changed the cursor's line last (E86); at a line's end the first to give way when room runs out.
+    /// Who changed the cursor's line last; at a line's end the first to give way when room runs out.
     Blame,
 }
 

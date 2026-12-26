@@ -61,6 +61,7 @@ impl Replay {
     pub fn feed(&mut self, line: &str) -> Vec<Change> {
         let now = self.clock;
         self.clock += self.step;
+        // A recording may hold blank lines and notes beside its frames.
         let updates = match line.strip_prefix(SENT) {
             Some(frame) => serde_json::from_str::<Value>(frame).map_or_else(|_| Vec::new(), |v| self.sent(&v, now)),
             None => match protocol::parse(line) {
@@ -84,7 +85,6 @@ impl Replay {
         &self.thread
     }
 
-    /// The thread, once the replay is done.
     pub fn into_thread(self) -> Thread {
         self.thread
     }
@@ -190,6 +190,7 @@ impl Replay {
                         })
                         .unwrap_or_default(),
                     Some("get_usage") => {
+                        // An answer the session could not read changed nothing in it either.
                         if let Ok(report) = UsageReport::read(payload) {
                             let prompts = request.get(PROMPTS).and_then(Value::as_u64).unwrap_or_default();
                             self.mapper.baseline(&report, prompts);
@@ -207,7 +208,6 @@ impl Replay {
     }
 }
 
-/// The decision an answer to `ask` stands for.
 fn decision(ask: &PermissionAsk, response: &Value) -> Decision {
     let allowed = response.get("behavior").and_then(Value::as_str) == Some("allow");
     let message = response.get("message").and_then(Value::as_str).map(str::to_string);

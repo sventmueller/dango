@@ -1,4 +1,5 @@
 /* Vietnamese interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "Không thể đọc 1 mục";
 "1 Treffer ersetzt" = "Đã thay thế 1 kết quả";
 "1 Treffer in 1 Datei" = "1 kết quả trong 1 tệp";
 "1 Treffer in 1 Datei ersetzen?" = "Thay thế 1 kết quả trong 1 tệp?";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "Mẫu tệp không hợp lệ: {}";
 "Ungültiges Suchmuster: {}" = "Mẫu tìm kiếm không hợp lệ: {}";
 "Verlauf der Datei" = "Lịch sử tệp";
+"{} Einträge waren nicht lesbar" = "Không thể đọc {} mục";
 "{} Treffer in 1 Datei" = "{} kết quả trong 1 tệp";
 "{} Treffer in 1 Datei ersetzen?" = "Thay thế {} kết quả trong 1 tệp?";
 "{} Treffer in 1 Datei ersetzt" = "Đã thay thế {} kết quả trong 1 tệp";

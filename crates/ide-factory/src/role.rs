@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// A role an agent takes in an order (E162).
+/// A role an agent takes in an order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
@@ -33,7 +33,6 @@ impl Role {
         Role::ALL.into_iter().find(|role| role.key() == key)
     }
 
-    /// Whether the role only reads (E173).
     pub fn reads_only(self) -> bool {
         self != Role::Builder
     }

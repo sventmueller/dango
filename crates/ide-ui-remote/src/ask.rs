@@ -12,11 +12,11 @@ use ide_core::explain::Explained;
 use ide_core::lane::{Answer, Lane};
 use ide_remote::askpass::{Kind, Question};
 use ide_ui_common::alert::{Alert, Role};
+use ide_ui_common::build;
 use ide_ui_common::ui_size::scaled;
-use ide_ui_common::util::ns;
 use objc2::MainThreadOnly;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSButton, NSSecureTextField, NSTextField, NSView};
+use objc2_app_kit::{NSSecureTextField, NSTextField, NSView};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
@@ -36,7 +36,6 @@ const KEPT_WAIT: Duration = Duration::from_secs(5);
 /// How long keeping a password holds up the main thread before the keychain's lane goes on with it alone.
 pub(crate) const KEEP_WAIT: Duration = Duration::from_millis(500);
 
-/// A sheet that asks and its field, if it has one.
 #[cfg(feature = "selftest")]
 pub(crate) type Asking = (Retained<objc2_app_kit::NSAlert>, Option<Retained<NSTextField>>);
 
@@ -66,11 +65,12 @@ pub(crate) fn answer(question: Question) {
     ask_user(&remote, kind, question);
 }
 
-/// Answers `question` of a server connection without a workspace with the password kept for its machine, else not:
+/// Answers `question` of a server connection without a workspace once with the password kept for its machine, else not:
 /// such a connection has no window to ask in, so an unknown host key is never taken.
 fn answer_for_server(question: Question) {
-    let target = remotes_host().server_by_token(&question.token);
-    let Some(target) = target.filter(|_| ide_remote::askpass::kind(&question.prompt) == Kind::Secret) else {
+    let secret = ide_remote::askpass::kind(&question.prompt) == Kind::Secret;
+    let target = secret.then(|| remotes_host().take_server(&question.token));
+    let Some(target) = target.flatten() else {
         question.answer(None);
         return;
     };
@@ -222,10 +222,7 @@ fn ask_user(remote: &Rc<Remote>, kind: Kind, question: Question) {
         Kind::Secret => {
             let field: Retained<NSTextField> =
                 NSSecureTextField::initWithFrame(NSSecureTextField::alloc(mtm), frame()).into_super();
-            // SAFETY: Without a target and an action the checkbox only keeps its state, which the answer reads.
-            let keep = unsafe {
-                NSButton::checkboxWithTitle_target_action(&ns(t("Im Schlüsselbund sichern")), None, None, mtm)
-            };
+            let keep = build::checkbox(mtm, t("Im Schlüsselbund sichern"));
             (tf("Passwort für {}", &[&place]), Some(field), Some(keep))
         }
         Kind::HostKey => (tf("Unbekannter Host-Schlüssel bei {}", &[&place]), None, None),
@@ -458,6 +455,32 @@ mod tests {
         super::answer(question);
         assert_eq!(said(&answer), None);
         assert!(bench.remote.tried_password.get(), "the opening tried its password");
+    }
+
+    #[test]
+    fn a_server_without_a_workspace_gets_its_kept_password_once_and_no_other_answer() {
+        let _bench = Bench::new("ask-server", "elsewhere", "app");
+        let target = Target {
+            host: "served".to_string(),
+            user: Some("me".to_string()),
+            ..Target::default()
+        };
+        KEYCHAIN.set(&account(&target), "kept").unwrap();
+        let token = crate::testing::server_token(&target);
+        let ssh = Ssh::new("ask-server-ssh");
+        for (prompt, expected) in [
+            (
+                "Are you sure you want to continue connecting (yes/no/[fingerprint])? ",
+                None,
+            ),
+            ("Verification code: ", None),
+            ("me@served's password: ", Some("kept")),
+            ("me@served's password: ", None),
+        ] {
+            let (question, answer) = ssh.ask(&token, prompt);
+            super::answer(question);
+            assert_eq!(said(&answer).as_deref(), expected, "{prompt}");
+        }
     }
 
     #[test]

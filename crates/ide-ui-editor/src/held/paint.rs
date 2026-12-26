@@ -39,7 +39,6 @@ impl Unpainted {
         self.add(first..new_end + 1);
     }
 
-    /// Takes out the lines of `lines` and returns them.
     pub(crate) fn take_in(&mut self, lines: &Range<usize>) -> Vec<Range<usize>> {
         let mut taken = Vec::new();
         let mut kept = Vec::with_capacity(self.0.len() + 1);
@@ -71,7 +70,6 @@ impl Unpainted {
     }
 }
 
-/// What an editor still has to paint.
 #[derive(Default)]
 pub(crate) struct Paint {
     /// The lines whose colours wait to be painted.

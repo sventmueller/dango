@@ -56,7 +56,6 @@ fn laid_out(mtm: MainThreadMarker, row: &ide_ui_extensions::Row) -> Row {
     }
 }
 
-/// How the windows should look, as `settings` hold it.
 pub fn wish(settings: &Settings) -> Wish {
     Wish {
         dark: settings.get(&APPEARANCE).dark(),

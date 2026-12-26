@@ -5,9 +5,11 @@
 
 mod ips;
 
+use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use ide_core::diag::unless_missing;
 use ide_core::small_file::{self, Links};
 
 /// The marks' folder in the data folder.
@@ -24,7 +26,6 @@ pub struct Run {
 }
 
 impl Run {
-    /// This run.
     pub fn me() -> Option<Run> {
         let pid = std::process::id();
         Some(Run {
@@ -33,7 +34,6 @@ impl Run {
         })
     }
 
-    /// Whether the run's process still runs.
     pub fn alive(self) -> bool {
         ide_core::system::start_time(self.pid) == Some(self.started)
     }
@@ -55,7 +55,6 @@ impl Run {
     }
 }
 
-/// The marks' folder of this app.
 pub fn folder() -> PathBuf {
     ide_core::paths::data_dir().join(FOLDER)
 }
@@ -65,12 +64,15 @@ pub fn begin(folder: &Path, me: Run) -> io::Result<Vec<Run>> {
     begin_with(folder, me, Run::alive)
 }
 
+/// What is reported when the mark of a run that is gone stays, so that its end is told late or again.
+const TAKING: &str = "taking the mark of an earlier run";
+
 fn begin_with(folder: &Path, me: Run, alive: impl Fn(Run) -> bool) -> io::Result<Vec<Run>> {
     std::fs::create_dir_all(folder)?;
     std::fs::write(folder.join(me.file_name()), b"")?;
     let mut left = Vec::new();
-    for entry in std::fs::read_dir(folder)?.flatten() {
-        let Some(run) = entry.file_name().to_str().and_then(Run::from_file_name) else {
+    for mark in ide_core::atomic_write::entries(folder)? {
+        let Some(run) = mark.file_name().and_then(OsStr::to_str).and_then(Run::from_file_name) else {
             continue;
         };
         if run == me || alive(run) {
@@ -78,8 +80,8 @@ fn begin_with(folder: &Path, me: Run, alive: impl Fn(Run) -> bool) -> io::Result
         }
         // Renaming is atomic, so of two launches that find the same mark only one takes it.
         let taken = folder.join(format!("{}.taken-{}", run.file_name(), me.pid));
-        if std::fs::rename(entry.path(), &taken).is_ok() {
-            let _ = std::fs::remove_file(&taken);
+        if unless_missing(TAKING, &mark, std::fs::rename(&mark, &taken)).is_some() {
+            unless_missing(TAKING, &taken, std::fs::remove_file(&taken));
             left.push(run);
         }
     }
@@ -115,7 +117,6 @@ pub struct Sources {
 }
 
 impl Sources {
-    /// The places of this app and user.
     pub fn of_app() -> Sources {
         let home = ide_core::paths::home();
         let program = std::env::current_exe()
@@ -170,8 +171,11 @@ fn last_panic(logs: &Path, run: Run) -> Option<String> {
     let older = logs.join(format!("{}.1", crate::app_log::NAME));
     let newer = logs.join(crate::app_log::NAME);
     [newer, older].iter().find_map(|log| {
-        let text = small_file::read_to_string(log, MOST, Links::Refuse).ok()?;
-        last_panic_in(&text, run)
+        let text = small_file::read_to_string(log, MOST, Links::Refuse);
+        last_panic_in(
+            &unless_missing("looking for the panic of an earlier run", log, text)?,
+            run,
+        )
     })
 }
 
@@ -222,6 +226,9 @@ fn days_since_1970(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + of_cycle - 719_468
 }
 
+/// What is reported when a crash report of macOS cannot be looked at.
+const REPORTS: &str = "looking for a crash report";
+
 /// The name and excerpt of the crash report macOS wrote for `run`, if there is one.
 fn crash_report(sources: &Sources, run: Run) -> Option<(String, String)> {
     if sources.program.is_empty() {
@@ -229,21 +236,27 @@ fn crash_report(sources: &Sources, run: Run) -> Option<(String, String)> {
     }
     let prefix = format!("{}-", sources.program);
     let since = std::time::UNIX_EPOCH + std::time::Duration::from_secs(run.started / 1_000_000);
-    let mut candidates: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(&sources.crash_reports)
-        .ok()?
-        .flatten()
-        .filter(|entry| {
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            name.starts_with(&prefix) && name.ends_with(".ips")
-        })
-        .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
-        .filter(|(modified, _)| *modified >= since)
-        .collect();
+    let reports = ide_core::atomic_write::entries(&sources.crash_reports);
+    let mut candidates: Vec<(std::time::SystemTime, PathBuf)> =
+        unless_missing(REPORTS, &sources.crash_reports, reports)?
+            .into_iter()
+            .filter(|path| {
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                name.starts_with(&prefix) && name.ends_with(".ips")
+            })
+            .filter_map(|path| {
+                let modified = path.symlink_metadata().and_then(|meta| meta.modified());
+                Some((unless_missing(REPORTS, &path, modified)?, path))
+            })
+            .filter(|(modified, _)| *modified >= since)
+            .collect();
     candidates.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
     candidates.into_iter().find_map(|(_, path)| {
-        let text = small_file::read_to_string(&path, MOST, Links::Refuse).ok()?;
-        let excerpt = ips::excerpt(&text, run.pid)?;
+        let text = small_file::read_to_string(&path, MOST, Links::Refuse);
+        let excerpt = ips::excerpt(&unless_missing(REPORTS, &path, text)?, run.pid).unwrap_or_else(|error| {
+            ide_core::diag::report(REPORTS, format_args!("{}: {error}", path.display()));
+            None
+        })?;
         let name = path.file_name()?.to_string_lossy().into_owned();
         Some((name, excerpt))
     })

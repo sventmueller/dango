@@ -9,7 +9,6 @@ use crate::policy::{LastTab, Policy};
 pub enum Active {
     /// The active pane, by its session, as other panes stay.
     Pane(u64),
-    /// The whole tab.
     Tab,
 }
 
@@ -21,7 +20,6 @@ pub fn active(panes: usize, focused: Option<u64>) -> Active {
     }
 }
 
-/// What closing a window does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Window {
     /// The quick terminal closes with all it shows once the user agreed.
@@ -51,7 +49,6 @@ pub fn closes_whole_window(away: bool, others: usize, quits: bool) -> bool {
     (!away && others > 0) || quits
 }
 
-/// What closing a workspace's last tab does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LastTabClosed {
     /// The workspace gives its place to the first one with tabs.

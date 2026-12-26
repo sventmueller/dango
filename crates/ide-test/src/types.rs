@@ -2,7 +2,6 @@
 
 use std::path::{Path, PathBuf};
 
-/// A tool that runs tests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tool {
     /// `cargo test`, read from libtest's text.
@@ -41,7 +40,6 @@ pub struct Location {
     pub line: u32,
 }
 
-/// A test the tool lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Test {
     pub id: TestId,
@@ -49,18 +47,13 @@ pub struct Test {
     pub location: Option<Location>,
 }
 
-/// What became of a test.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum State {
-    /// It did not run yet.
     NotRun,
     /// It runs; only tools that report starts say so.
     Running,
-    /// It passed.
     Passed,
-    /// It failed.
     Failed,
-    /// It was skipped or ignored.
     Skipped,
 }
 
@@ -88,11 +81,8 @@ impl Report {
 pub enum Scope {
     /// Every test.
     All,
-    /// The tests of a package.
     Package(String),
-    /// The tests of a file.
     File(PathBuf),
-    /// One test.
     Test(TestId),
 }
 
@@ -116,7 +106,6 @@ pub struct Command {
 pub enum DebugTarget {
     /// A Rust test program, built with `build` (whose JSON names the executable), run with `args`.
     Native {
-        /// The command that builds the test program.
         build: Command,
         /// The name of the test program's Cargo target; empty where any will do.
         target: String,
@@ -127,7 +116,6 @@ pub enum DebugTarget {
     Go {
         /// The package's folder.
         package: PathBuf,
-        /// The test binary's arguments.
         args: Vec<String>,
     },
     /// A Python module through debugpy, such as `pytest` with the test's node id.
@@ -195,16 +183,44 @@ pub(crate) fn escaped(text: &str) -> String {
 
 /// Why an output is no list of tests.
 #[derive(Debug)]
-pub struct NoList(pub(crate) serde_json::Error);
+pub enum NoList {
+    /// What should be the list, or a part of it, does not read as one.
+    Unreadable(serde_json::Error),
+    /// No list is among what the tool printed.
+    Missing,
+}
 
 impl std::fmt::Display for NoList {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.fmt(f)
+        match self {
+            NoList::Unreadable(error) => error.fmt(f),
+            NoList::Missing => f.write_str("the output holds no list of tests"),
+        }
     }
 }
 
 impl std::error::Error for NoList {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(&self.0)
+        match self {
+            NoList::Unreadable(error) => Some(error),
+            NoList::Missing => None,
+        }
     }
+}
+
+/// The event on `line` of a tool's output; `None` for the text tools print among their events.
+pub(crate) fn event<T: serde::de::DeserializeOwned>(line: &str) -> Result<Option<T>, serde_json::Error> {
+    if !line.starts_with('{') {
+        return Ok(None);
+    }
+    serde_json::from_str(line).map(Some)
+}
+
+/// Every event of a listing's `output`.
+pub(crate) fn events<T: serde::de::DeserializeOwned>(output: &str) -> Result<Vec<T>, NoList> {
+    output
+        .lines()
+        .filter_map(|line| event(line).transpose())
+        .collect::<Result<_, _>>()
+        .map_err(NoList::Unreadable)
 }

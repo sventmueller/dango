@@ -91,7 +91,6 @@ impl Finished {
 /// Why a run gave no output.
 #[derive(Debug)]
 pub enum Failure {
-    /// The program could not be started.
     Start(io::Error),
     /// Its input could not be written in full; `UnexpectedEof` when the program ended without taking all of it.
     Input(io::Error),
@@ -99,12 +98,10 @@ pub enum Failure {
     Output(io::Error),
     /// Its standard output outgrew `limit` bytes, and it was stopped.
     TooLarge {
-        /// The limit it outgrew.
         limit: usize,
     },
     /// It, or a pipe of it, was still open at the deadline, and it was stopped.
     Timeout,
-    /// The run was cancelled, and it was stopped.
     Cancelled,
 }
 
@@ -132,7 +129,6 @@ impl std::error::Error for Failure {
 
 /// A program already started through the supervisor, such as one on a remote workspace's server.
 pub struct Started {
-    /// Its id in the supervisor.
     pub id: ProcessId,
     /// Its process group, which is ended once it ended; `None` when that group is not this run's to end.
     pub group: Option<u32>,
@@ -145,11 +141,9 @@ pub struct Started {
 /// How programs are run to their end: through `supervisor`, within `limits`, stopped once `cancel` is.
 #[derive(Clone, Copy)]
 pub struct Run<'a> {
-    /// The supervisor the programs run under.
     pub supervisor: &'a Supervisor,
     /// How far each run may go.
     pub limits: Limits,
-    /// What stops a run early.
     pub cancel: Option<&'a Cancel>,
 }
 
@@ -248,7 +242,6 @@ impl Run<'_> {
     }
 }
 
-/// One run while its program runs.
 struct Serving<'r, 'a> {
     run: &'r Run<'a>,
     id: ProcessId,

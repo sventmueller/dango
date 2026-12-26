@@ -9,7 +9,6 @@ use ide_companion::{Action, Command, Session, jpegs};
 
 use crate::feed::{Feed, Sending};
 
-/// The action that sends `text` with images of these `names` to thread `session`.
 pub(crate) fn prompt(session: String, text: String, names: impl Iterator<Item = Option<String>>) -> Action {
     Action::Prompt {
         session,

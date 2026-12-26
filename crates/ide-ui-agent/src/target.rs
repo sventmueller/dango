@@ -15,7 +15,6 @@ use ide_ui_common::util::guarded;
 
 pub(crate) struct TargetIvars {
     key: AgentKey,
-    /// The state that holds the agent tabs.
     agents: std::rc::Weak<crate::State>,
 }
 

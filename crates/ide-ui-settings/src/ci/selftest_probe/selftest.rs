@@ -83,7 +83,6 @@ pub(crate) fn fill_add(owner: &CiSettings, (place, api): (&str, &str), service: 
     offered
 }
 
-/// The problem the tab shows, if any.
 pub(crate) fn problem(owner: &CiSettings) -> Option<String> {
     let views = owner.ivars().views.get()?;
     (!views.problem.isHidden()).then(|| views.problem.stringValue().to_string())

@@ -69,13 +69,11 @@ pub(super) fn switch(mtm: MainThreadMarker, target: &NSView) -> Retained<NSSegme
     control
 }
 
-/// Has `switch` show `columns` as the choice.
 pub(super) fn show(switch: &NSSegmentedControl, columns: Columns) {
     let segment = SEGMENTS.iter().position(|c| *c == columns).unwrap_or(0);
     switch.setSelectedSegment(segment.cast_signed());
 }
 
-/// Takes the choice from `sender`, the switch the user clicked.
 pub(crate) fn switched(sender: Option<&AnyObject>) {
     let segment = sender
         .and_then(|s| s.downcast_ref::<NSSegmentedControl>())

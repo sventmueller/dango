@@ -65,6 +65,7 @@ fn a_prompt_waits_in_the_file_until_its_receipt_and_shows_once_it_can_no_longer_
     assert!(!read.remove(&["a".into()]));
     write_atomic(&path, &read.encode()).unwrap();
     assert!(!path.exists(), "an empty outbox leaves no file");
+    assert!(Outbox::load(&path, 0.0).unwrap().is_empty());
     assert!(Outbox::load(&path, 0.0).unwrap().queues(0.0).is_empty());
     let _ = std::fs::remove_dir_all(folder);
 }
@@ -79,6 +80,9 @@ fn a_file_that_does_not_parse_is_moved_aside_rather_than_overwritten() {
     assert!(!path.exists());
     let aside = folder.join("outbox.json.unreadable-5000");
     assert_eq!(std::fs::read(&aside).unwrap(), b"{\"entries\": [tru");
+    std::fs::write(folder.join("outbox.json.unreadable-4000.told"), b"{").unwrap();
+    assert_eq!(asides(&path).unwrap(), [aside]);
+    assert!(asides(&folder.join("gone/outbox.json")).unwrap().is_empty());
     assert!(!folder.join("outbox.json.new").exists());
     let _ = std::fs::remove_dir_all(folder);
 }

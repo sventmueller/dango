@@ -9,7 +9,6 @@ use super::model::Account;
 use super::{Open, answer, rows};
 use crate::source::Problem;
 use crate::tab::AgentTab;
-use crate::ui;
 use ide_core::explain::Explained;
 
 pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
@@ -50,7 +49,7 @@ fn show(tab: &AgentTab, open: &Open, account: &Account) {
         crate::confirm::confirm(tab, &question, t("Abmelden"), sign_out);
     });
     rows::block(&leave, (!account.signed_in).then(|| t("Niemand ist angemeldet.")));
-    open.frame.set_buttons(&[ui::view(&leave)]);
+    open.frame.set_buttons(&[&leave]);
 }
 
 /// Ends the sessions of `agent` in every tab, whose credentials are gone now.

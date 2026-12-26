@@ -61,7 +61,7 @@ pub fn given(place: &str) -> Option<String> {
 
 /// Whether the server with `certificate` still has to hear the user's yes, where this Mac `runs` programs there and the
 /// one with the certificate `given` heard it. It hears it once, so a trust the user took back on the iPhone stays
-/// taken back (R141).
+/// taken back.
 pub fn is_unsent(runs: bool, given: Option<&str>, certificate: &str) -> bool {
     runs && given.is_none_or(|given| !given.is_empty() && !certificate.is_empty() && given != certificate)
 }

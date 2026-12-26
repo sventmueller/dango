@@ -49,7 +49,6 @@ pub(crate) trait HearsServer<C> {
     fn disconnected(&self, cx: &C);
 }
 
-/// The first look for the server at launch.
 pub(crate) enum FirstLook<C> {
     /// It is not over yet; what waits for that, such as the terminals the window restores.
     Runs(Vec<Settled<C>>),
@@ -69,7 +68,6 @@ pub(crate) struct Link<C: 'static> {
     pub(crate) restart: RefCell<Restart>,
     /// Counts the connections, so the end of one the app already gave up on leaves the next alone.
     pub(crate) generation: Cell<u64>,
-    /// A look for the server is under way.
     pub(crate) looking: Cell<bool>,
     pub(crate) reconnects: Reconnects,
 }
@@ -102,18 +100,17 @@ pub(crate) struct ServerTabs {
     pub(crate) reading: RefCell<Reading<u64>>,
     /// Counts the reads of the remote workspaces' lists.
     pub(crate) turns: Cell<u64>,
-    /// The workspaces whose window opens behind the others now (R161).
+    /// The workspaces whose window opens behind the others now.
     pub(crate) opening: RefCell<HashSet<String>>,
     /// Each remote workspace on its machine's server, by the stand-ins folder.
     pub(crate) there: RefCell<HashMap<PathBuf, There>>,
     pub(crate) starts: TerminalStarts,
     /// The key under which each terminal view without a tab opens its terminal, until the server told what came of it.
     pub(crate) apart: RefCell<HashMap<u64, String>>,
-    /// Whether the closes kept on disk were read (C11).
+    /// Whether the closes kept on disk were read.
     pub(crate) closes_loaded: Cell<bool>,
     /// A read of the close journal or its retry is on the way.
     pub(crate) closes_reading: Cell<bool>,
-    /// The closes on their way to a server.
     pub(crate) closes_sending: RefCell<HashSet<Closing>>,
 }
 

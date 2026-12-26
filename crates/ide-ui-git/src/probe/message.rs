@@ -11,7 +11,6 @@ use ide_ui_common::workspace_host::AsWorkspace;
 #[derive(Debug, Clone, Default)]
 pub struct MessageSeen {
     pub text: String,
-    /// Whether the user can edit the message.
     pub editable: bool,
     /// Whether "Von AI erstellt, bitte prüfen" shows.
     pub written: bool,
@@ -23,7 +22,6 @@ pub struct MessageSeen {
     pub tip: String,
     /// Whether an agent is writing the message.
     pub running: bool,
-    /// What the progress label says.
     pub progress: String,
 }
 

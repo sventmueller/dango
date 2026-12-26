@@ -10,7 +10,6 @@ pub mod source;
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 use ide_core::explain::Explained;
 use ide_ui_common::panel::announce;
@@ -20,7 +19,7 @@ use ide_writer::{Source, Writer};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{DefinedClass, MainThreadOnly, sel};
-use objc2_app_kit::{NSBeep, NSControl, NSMenuItem, NSScrollView, NSView};
+use objc2_app_kit::{NSBeep, NSMenuItem, NSScrollView, NSView};
 use objc2_foundation::{NSPoint, NSRange, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
@@ -33,7 +32,7 @@ use crate::held::rewrite::panel::{Command, MARK, Panel};
 use crate::held::rewrite::place::{self, MARGIN, Side};
 use crate::held::rewrite::{Moved, Passage, Session};
 use crate::util::{constant, ns};
-use crate::view::{EditorTextView, Follower, find_editor_in};
+use crate::view::{EditorTextView, Follower, find_editor};
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
 
@@ -183,10 +182,7 @@ fn short_enough(view: &EditorTextView, range: &Range<usize>) -> Result<Range<usi
 
 /// A button of the panel, or the key that stands for it, was used in `view`.
 pub(crate) fn perform(view: &EditorTextView, sender: Option<&AnyObject>) {
-    let tag = sender
-        .and_then(|sender| sender.downcast_ref::<NSControl>())
-        .map(|c| c.tag());
-    match tag.and_then(Command::of) {
+    match Command::of(ide_ui_common::build::tag_of(sender)) {
         Some(Command::Send) => send(view),
         Some(Command::Stop) => stop(view),
         Some(Command::Accept) => accept(view),
@@ -222,10 +218,10 @@ fn send(view: &EditorTextView) {
         return start(view, source);
     };
     let Some(window) = view.window() else { return };
-    let (cx, serial) = (Rc::clone(view.cx()), view.serial());
+    let (cx, serial) = (view.cx().clone(), view.serial());
     source::ask_consent(&window, &source.name(), move || {
         let kept = ide_ui_common::unsaved::kept("saving the consent for rewriting", PURPOSE.consent(&id));
-        if let Some(view) = find_editor_in(&cx, serial).filter(|_| kept) {
+        if let Some(view) = find_editor(&cx, serial).filter(|_| kept) {
             start(&view, source);
         }
     });
@@ -311,7 +307,6 @@ fn piece(view: &EditorTextView, run: u64, sheet: Sheet) {
     }
 }
 
-/// The request `run` of `view` ended with `outcome`.
 fn finished(view: &EditorTextView, run: u64, outcome: Outcome) {
     let Some(instruction) = with(view, |session| session.flow.finish(run, outcome)).flatten() else {
         return;
@@ -426,7 +421,6 @@ fn say(view: &EditorTextView) {
     }
 }
 
-/// The passage of a rewriting follows the text.
 pub(crate) const PASSAGE: Follower =
     Follower::once(ide_core::signpost::name!("edit: rewrite"), Turn::Track, |view, _| {
         text_changed(view);
@@ -482,7 +476,6 @@ pub(crate) fn follow(view: &EditorTextView) {
     }
 }
 
-/// The text of `view` scrolled.
 pub(crate) fn scrolled(view: &EditorTextView) {
     arrange(view);
 }
@@ -495,7 +488,6 @@ pub(crate) fn font_changed(view: &EditorTextView) {
     }
 }
 
-/// Whether `responder` is in the panel of `view`.
 pub(crate) fn holds(view: &EditorTextView, responder: &NSView) -> bool {
     panel(view).is_some_and(|panel| responder.isDescendantOf(&panel))
 }

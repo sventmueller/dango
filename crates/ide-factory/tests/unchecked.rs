@@ -5,6 +5,7 @@ mod support;
 
 use ide_factory::budget::DailyAccount;
 use ide_factory::effect::Effect;
+use ide_factory::effect::{PublishEffect, SessionEffect};
 use ide_factory::event::Phase;
 use ide_factory::evidence::Deviation;
 use ide_factory::fault::Fault;
@@ -94,7 +95,7 @@ fn the_reviewer_gets_no_empty_diff_when_its_input_could_not_be_read() {
     app.send(InputKind::Continue(id.clone()));
     app.settle();
     assert_eq!(app.asked("send_prompt"), prompts + 1);
-    let Some(Effect::SendPrompt { text, .. }) = app.take("send_prompt") else {
+    let Some(Effect::Session(SessionEffect::SendPrompt { text, .. })) = app.take("send_prompt") else {
         panic!("the reviewer is prompted")
     };
     assert!(text.contains("+fn csv() {}"), "{text}");
@@ -232,7 +233,7 @@ fn an_outgoing_text_whose_scan_could_not_run_sends_nothing_and_can_be_sent_again
     };
     app.send(publish(Some(fingerprint)));
     app.settle();
-    let Some(Effect::ScanOutgoing { run_id, .. }) = app.take("scan_outgoing") else {
+    let Some(Effect::Publish(PublishEffect::ScanOutgoing { run_id, .. })) = app.take("scan_outgoing") else {
         panic!("the outgoing text is scanned first")
     };
     app.send(InputKind::Scanned(id.clone(), run_id, Err(cause(BROKEN))));

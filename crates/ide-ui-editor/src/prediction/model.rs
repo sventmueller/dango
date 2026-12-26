@@ -20,7 +20,6 @@ pub enum Choice {
     Copilot,
     /// A model of Ollama on this Mac or a server.
     Ollama,
-    /// A model of LM Studio.
     LmStudio,
 }
 
@@ -53,7 +52,6 @@ impl Local {
     }
 }
 
-/// The provider the user chose.
 pub const PROVIDER: Key<Choice> = Key::user("editPrediction", ide_core::settings::Sharing::Shared, Choice::default);
 /// The languages, by language id, that get no proposals.
 pub const OFF_FOR: Key<Vec<String>> = Key::user("editPredictionOffFor", ide_core::settings::Sharing::Shared, Vec::new);
@@ -77,7 +75,7 @@ pub const LM_STUDIO: Key<Local> = Key::user("editPredictionLmStudio", ide_core::
 });
 /// The providers outside the Mac the user allowed to get the text, by [`consent_id`].
 pub const CONSENT: Key<Vec<String>> = Key::user("editPredictionConsent", ide_core::settings::Sharing::PerMac, Vec::new);
-/// Whether the user chose to send text to a provider outside the Mac unchecked while gitleaks is missing (B104).
+/// Whether the user chose to send text to a provider outside the Mac unchecked while gitleaks is missing.
 pub const UNCHECKED: Key<bool> = Key::user("editPredictionUnchecked", ide_core::settings::Sharing::PerMac, || false);
 
 /// The patterns no file matching goes to a provider by, unless the user changes them: secrets and keys.
@@ -147,7 +145,7 @@ pub fn loopback(url: &str) -> bool {
         || host.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| ip.is_loopback())
 }
 
-/// The name a provider's consent is kept under; `None` for a model on this Mac, which needs none (E101).
+/// The name a provider's consent is kept under; `None` for a model on this Mac, which needs none.
 pub(crate) fn consent_id(choice: Choice, local: Option<&Local>) -> Option<String> {
     match (choice, local) {
         (Choice::Off, _) => None,
@@ -172,7 +170,7 @@ pub enum Kind {
 /// A provider's proposal, bound to the text it was made for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Proposal {
-    /// The revision of the document the text belongs to (E24).
+    /// The revision of the document the text belongs to.
     pub(crate) revision: Revision,
     /// The selection it was made for, in bytes.
     pub(crate) selection: Range<usize>,

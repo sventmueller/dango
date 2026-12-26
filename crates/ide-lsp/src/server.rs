@@ -311,7 +311,6 @@ impl Server {
         Ok(())
     }
 
-    /// Tells the server `uri` was saved.
     pub fn save(&self, uri: &Uri) {
         let uri = uri::normalize(uri);
         let state = self.inner().lock();

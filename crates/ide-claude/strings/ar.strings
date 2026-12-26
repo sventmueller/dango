@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "رد غير متوقع: {}";
 "{} wurde nicht gefunden." = "لم يتم العثور على {}.";
 "Der Agent arbeitet noch." = "الوكيل لا يزال يعمل.";
+"Claude Code hat keinen Grund genannt." = "لم يذكر Claude Code أي سبب.";

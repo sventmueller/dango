@@ -471,7 +471,6 @@ impl Sidebar {
         }
     }
 
-    /// The items of a remote workspace's connection, for workspace `id`.
     fn add_connection_items(&self, menu: &NSMenu, id: u64) {
         let mtm = self.mtm();
         for (title, action) in [

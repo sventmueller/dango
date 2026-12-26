@@ -6,10 +6,10 @@ use std::ptr::NonNull;
 use block2::RcBlock;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::Sel;
-use objc2::{MainThreadOnly, Message, sel};
+use objc2::{MainThreadMarker, MainThreadOnly, Message, sel};
 use objc2_ui_kit::{
-    UIAction, UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlertControllerStyle,
-    UITextAutocapitalizationType, UITextAutocorrectionType, UITextField, UIViewController,
+    UIAction, UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlertControllerStyle, UIApplication,
+    UITextAutocapitalizationType, UITextAutocorrectionType, UITextField, UIViewController, UIWindowScene,
 };
 use splat_i18n::t;
 
@@ -28,6 +28,19 @@ pub(crate) fn action<T: Message + MainThreadOnly + 'static>(
     });
     // SAFETY: the action copies the block, which holds the object weakly.
     unsafe { UIAction::actionWithHandler(RcBlock::as_ptr(&block), object.mtm()) }
+}
+
+/// The controller the app shows on top; `None` while it has no window.
+pub(crate) fn front(mtm: MainThreadMarker) -> Option<Retained<UIViewController>> {
+    let scenes = UIApplication::sharedApplication(mtm).connectedScenes();
+    let mut top = (scenes.iter())
+        .filter_map(|scene| scene.downcast::<UIWindowScene>().ok())
+        .flat_map(|scene| scene.windows().to_vec())
+        .find_map(|window| window.rootViewController())?;
+    while let Some(next) = top.presentedViewController() {
+        top = next;
+    }
+    Some(top)
 }
 
 /// Shows an alert titled `title` saying `message` with an OK button over `from`.

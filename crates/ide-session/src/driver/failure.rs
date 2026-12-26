@@ -12,11 +12,10 @@ use crate::path::PathKind;
 pub enum SendError {
     /// The session has ended or is being stopped.
     Ended,
-    /// The path takes no schema for an answer.
     NoSchema(PathKind),
     /// The path refused the message, in its own words.
     Refused(String),
-    /// Too many prompts wait already (E435).
+    /// Too many prompts wait already.
     Full,
 }
 

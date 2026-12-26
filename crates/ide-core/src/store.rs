@@ -20,14 +20,20 @@ use crate::atomic_write;
 use crate::lane::Lane;
 use crate::locked::StaysLocked;
 use crate::stamp::Stamp;
-use crate::sync::LockIgnoringPoison;
+use crate::sync::{LockIgnoringPoison, LockRepairing};
 
 pub use crate::locked::Locked;
 
 pub const VERSION_FIELD: &str = "version";
 
-/// Held while a file is written, so two writers of one file never interleave.
-static WRITING: Mutex<()> = Mutex::new(());
+/// The lock of each file, held while it is written, so two writers of one file never interleave and a slow disk under
+/// one holds up no other.
+static WRITING: Mutex<BTreeMap<PathBuf, Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new());
+
+fn writing(path: &Path) -> Arc<Mutex<()>> {
+    let mut files = WRITING.lock_or_reset("the files being written");
+    Arc::clone(files.entry(path.to_path_buf()).or_default())
+}
 
 /// Held while a store reads what a file holds, changes it and puts the result in place as the file's snapshot.
 static CHANGING: Mutex<()> = Mutex::new(());
@@ -169,7 +175,6 @@ pub struct Store {
     behind: Option<Behind>,
 }
 
-/// What writes the changes of a store written behind.
 #[derive(Debug, Clone)]
 enum Behind {
     Lane(&'static Lane),
@@ -314,7 +319,8 @@ impl Store {
             schedule(&self.path, behind);
             return Ok(());
         }
-        let _writing = WRITING.lock_ignoring_poison();
+        let file = writing(&self.path);
+        let _writing = file.lock_ignoring_poison();
         let pending = self.stage(migrations, &change)?;
         let written = write(&self.path, &pending.values);
         if let Some(values) = settle(&self.path, written.is_ok()) {
@@ -465,7 +471,7 @@ fn current(path: &Path, migrations: &[Migration]) -> Arc<Values> {
     }
 }
 
-/// Writes `path`'s snapshot if it has changes the file lacks, for a store written behind; the caller holds `WRITING`.
+/// Writes `path`'s snapshot if it has changes the file lacks, for a store written behind; the caller holds its lock of [`writing`].
 fn write_out(path: &Path) -> io::Result<()> {
     let pending = with_files(|files| {
         files
@@ -537,7 +543,8 @@ fn write_behind(path: &Path) {
             entry.scheduled = false;
         }
     });
-    let _writing = WRITING.lock_ignoring_poison();
+    let file = writing(path);
+    let _writing = file.lock_ignoring_poison();
     let snapshot = with_files(|files| files.get(path).map(|entry| entry.values.clone()));
     if let Err(error) = write_out(path) {
         crate::diag::report(&format!("writing {}", path.display()), &error);
@@ -563,7 +570,6 @@ fn current_version(migrations: &[Migration]) -> u64 {
     1 + migrations.len() as u64
 }
 
-/// Brings `values` of version `found` to the version `migrations` lead to.
 pub(crate) fn migrate_from(values: &mut Map<String, Value>, found: u64, migrations: &[Migration]) {
     migrate(values, found, migrations);
 }

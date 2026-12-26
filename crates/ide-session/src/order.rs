@@ -25,7 +25,6 @@ build folder or network. Carry on within those bounds, or say in your answer wha
 pub const NO_PLANS: &str = "A work order approves no plans. Carry on with the order and its acceptance criteria \
 without leaving plan mode.";
 
-/// The roles of a work order (E162).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Role {
     /// Writes the specification; only reads.
@@ -39,7 +38,7 @@ pub enum Role {
 }
 
 impl Role {
-    /// Whether the role writes; every other role only reads, on paths that block writing (C48).
+    /// Whether the role writes; every other role only reads, on paths that block writing.
     pub fn builds(self) -> bool {
         self == Role::Builder
     }
@@ -55,14 +54,13 @@ impl Role {
     }
 }
 
-/// The bounds a work order's session runs in (E173): its worktree, its build folder, what it may read and reach.
+/// The bounds a work order's session runs in: its worktree, its build folder, what it may read and reach.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Order {
     pub order: String,
     pub role: Role,
     /// The order's worktree, which is the session's folder.
     pub worktree: PathBuf,
-    /// The order's build folder.
     pub build_dir: Option<PathBuf>,
     /// Folders that may be read besides the worktree and the build folder, such as toolchains, where the path can
     /// keep reads to named folders.
@@ -70,21 +68,21 @@ pub struct Order {
     /// The domains commands may reach; none means no network.
     pub allowed_domains: Vec<String>,
     /// Whether requests outside the bounds are refused and the agent told why; where they are not, they go to the user
-    /// instead (C72). With it, git that discards only the worktree's own work runs without asking, since the checkpoint
-    /// before each turn brings it back (E173, C47).
+    /// instead. With it, git that discards only the worktree's own work runs without asking, since the checkpoint
+    /// before each turn brings it back.
     pub refuse_outside: bool,
-    /// The agent configuration frozen from the user's working copy (E172): the project settings and instruction files
-    /// the session loads instead of the worktree's.
+    /// The agent configuration frozen from the user's working copy: the project settings and instruction files the
+    /// session loads instead of the worktree's.
     pub frozen: Option<PathBuf>,
     /// The user's working copy the worktree belongs to, whose trust a path may hand on to the worktree.
     pub repository: Option<PathBuf>,
-    /// The MCP servers the path's own configuration would start, each switched off by name (E191).
+    /// The MCP servers the path's own configuration would start, each switched off by name.
     pub mcp_servers: Vec<String>,
 }
 
 impl Order {
-    /// The name of the checkpoint thread of this order and role (F67): the order's id, with what a ref name cannot
-    /// hold replaced, and the role.
+    /// The name of the checkpoint thread of this order and role: the order's id, with what a ref name cannot hold
+    /// replaced, and the role.
     pub fn checkpoint_thread(&self) -> String {
         let id: String = self
             .order
@@ -101,9 +99,9 @@ impl Order {
     }
 }
 
-/// The rule of a work order (E173, E189): the path's bounds let through what lies inside them, so a permission request
-/// that still comes reaches beyond them and is refused with a reason, or goes to the user where orders may not refuse
-/// by themselves (C72). Questions always wait for the user, plans are refused.
+/// The rule of a work order: the path's bounds let through what lies inside them, so a permission request that still
+/// comes reaches beyond them and is refused with a reason, or goes to the user where orders may not refuse by
+/// themselves. Questions always wait for the user, plans are refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OrderRule {
     /// Whether requests outside the bounds are refused rather than left to the user.

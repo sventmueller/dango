@@ -73,7 +73,6 @@ impl<S: SessionState> Held<S> {
         result
     }
 
-    /// [`Held::change`] for a change that gives nothing back.
     pub fn update(&self, change: impl FnOnce(&mut S) -> Vec<Update>) {
         self.change(|state| (change(state), ()));
     }
@@ -91,13 +90,11 @@ impl<S: SessionState> Held<S> {
         Arc::clone(self.state().thread())
     }
 
-    /// Reads the thread without copying it.
     pub fn with_thread<R>(&self, read: impl FnOnce(&Thread) -> R) -> R {
         read(self.state().thread())
     }
 }
 
-/// Applies `updates` to the thread of `state`; what changed.
 pub(crate) fn applied<S: SessionState>(state: &mut S, updates: Vec<Update>) -> Vec<Change> {
     if updates.is_empty() {
         return Vec::new();

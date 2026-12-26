@@ -1,11 +1,12 @@
 use objc2_app_kit::NSAccessibility;
 
-use crate::editor::Editor;
+use crate::LspState;
+use crate::editor::{Editor, state_of};
 
 /// The titles of the menu of actions on screen for `view`, in order.
 pub fn shown(view: &dyn Editor) -> Option<Vec<String>> {
     let serial = view.lsp().borrow().serial;
-    let state = crate::host::state();
+    let state = state_of(view);
     let shown = state.code_actions.shown.borrow();
     let shown = shown.as_ref().filter(|s| s.serial == serial)?;
     Some(
@@ -19,8 +20,7 @@ pub fn shown(view: &dyn Editor) -> Option<Vec<String>> {
 }
 
 /// Closes the menu on screen and chooses its first item whose title starts with `title`, as a click does.
-pub fn choose(title: &str) -> bool {
-    let state = crate::host::state();
+pub fn choose(state: &LspState, title: &str) -> bool {
     let found = state.code_actions.shown.borrow().as_ref().and_then(|shown| {
         shown.menu.cancelTrackingWithoutAnimation();
         shown
@@ -29,15 +29,15 @@ pub fn choose(title: &str) -> bool {
             .position(|action| crate::actions::title(action).starts_with(title))
     });
     found.is_some_and(|index| {
-        crate::actions::choose(&state, index);
+        crate::actions::choose(state, index);
         true
     })
 }
 
 /// Clicks the first item of the menu on screen whose title starts with `title`, which sends its action to the
 /// menu's chooser as a click does; whether there was one.
-pub fn click(title: &str) -> bool {
-    let menu = crate::host::state()
+pub fn click(state: &LspState, title: &str) -> bool {
+    let menu = state
         .code_actions
         .shown
         .borrow()
@@ -73,8 +73,8 @@ pub fn press_bulb(view: &dyn Editor) -> bool {
 }
 
 /// Forgets the menu shown, so the next one is told apart.
-pub fn forget() {
-    if let Some(shown) = crate::host::state().code_actions.shown.borrow_mut().take() {
+pub fn forget(state: &LspState) {
+    if let Some(shown) = state.code_actions.shown.borrow_mut().take() {
         shown.menu.cancelTrackingWithoutAnimation();
     }
 }

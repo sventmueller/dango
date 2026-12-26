@@ -9,7 +9,7 @@ use ide_agent_core::unreadable::{self, Unreadable};
 use ide_thread::{EntryKind, PermissionOption, PermissionRequest, RequestState, RuleScope, Status, Update};
 use serde_json::Value;
 
-use super::Mapper;
+use super::{Mapper, Tool};
 
 /// The thread model's options for the agent's: allowing once or always, refusing once or from now on; the agent's
 /// own names are kept in the order given, by which the user's answer names one. A kind this build does not know counts as
@@ -31,9 +31,9 @@ fn permission_options(options: &[acp::PermissionOption]) -> Vec<PermissionOption
         .collect()
 }
 
-/// Whether a tool call titled `title` with `input` needs a question every time: it runs a git command that destroys work
-/// (E27) or a command that could not be understood. Agents name the command in the input or, without one, in the
-/// title, which may also be prose and so counts only for what is found in it.
+/// Whether a tool call titled `title` with `input` needs a question every time: it runs a git command that destroys
+/// work or a command that could not be understood. Agents name the command in the input or, without one, in the title,
+/// which may also be prose and so counts only for what is found in it.
 fn always_asks(title: &str, input: &Value) -> bool {
     ide_thread::shell::always_asks_input(input).is_some()
         || (ide_thread::shell::command_of(input).is_none() && ide_thread::shell::destructive_git(title).is_some())
@@ -42,13 +42,13 @@ fn always_asks(title: &str, input: &Value) -> bool {
 /// What of the request about a tool call titled `title` with `input` is unreadable: a command the input names but not
 /// as text, or everything where neither input nor title say what is to be allowed. Some agents name the command only
 /// in the title.
-fn unreadable(title: &str, kind: Option<acp::ToolKind>, input: &Value) -> Option<Unreadable> {
+fn unreadable(title: &str, kind: acp::ToolKind, input: &Value) -> Option<Unreadable> {
     if input.get("command").is_some() {
         return unreadable::command(input).err();
     }
     let untitled = title.trim().is_empty();
     untitled.then_some(match kind {
-        Some(acp::ToolKind::Execute) => Unreadable::Command,
+        acp::ToolKind::Execute => Unreadable::Command,
         _ => Unreadable::Request,
     })
 }
@@ -65,11 +65,16 @@ impl Mapper {
         let call = &asked.tool_call;
         let mut out = self.tool_update(call, at);
         let id = call.tool_call_id.0.to_string();
-        let (name, title, mut input) = self.tools.get(&id).cloned().unwrap_or_default();
+        let Tool {
+            name,
+            title,
+            kind,
+            mut input,
+        } = self.tools.get(&id).cloned().unwrap_or_default();
         if let Some(given) = &call.fields.raw_input {
             input.clone_from(given);
         }
-        let unreadable = unreadable(&title, call.fields.kind, &input);
+        let unreadable = unreadable(&title, kind, &input);
         let once = unreadable.is_some() || always_asks(&title, &input);
         let mut options = asked.options.clone();
         options.retain(|option| !once || option.kind != acp::PermissionOptionKind::AllowAlways);

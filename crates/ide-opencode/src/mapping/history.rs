@@ -3,6 +3,7 @@
 use std::time::SystemTime;
 
 use ide_agent_core::json::read;
+use ide_agent_core::mapping::{failure, terminal};
 use ide_thread::{AgentMessage, EntryKind, ErrorKind, Notice, Thought, ToolCall, ToolStatus, Update, UserMessage};
 use serde_json::Value;
 
@@ -141,14 +142,7 @@ impl Mapper {
             cards::output(name, &input, &state.content, &state.metadata)
         };
         if name == "todowrite" {
-            return cards::todos(&input)
-                .map(|list| {
-                    vec![
-                        Update::Todos(list.clone()),
-                        put(format!("todos:{key}"), created, EntryKind::Todos(list)),
-                    ]
-                })
-                .unwrap_or_default();
+            return cards::todos(&input).map_or_else(Vec::new, |list| super::todos(&key, list, created));
         }
         call.input = input;
         vec![put(key, call.started.unwrap_or(created), EntryKind::ToolCall(call))]
@@ -164,9 +158,7 @@ fn idle(message: &StoredMessage, id: &str, created: SystemTime) -> Vec<Update> {
         )],
         Some("failed") => {
             let error = message.error.as_ref();
-            let text = Some(error.map(|e| e.error.text()).unwrap_or_default())
-                .filter(|m| !m.is_empty())
-                .unwrap_or_else(|| "failed".into());
+            let text = failure(error.map(|e| e.error.text()).unwrap_or_default());
             let notice = Notice::Error {
                 kind: error.map_or(ErrorKind::Turn, |e| e.error.kind()),
                 message: text,
@@ -190,15 +182,7 @@ fn shell(message: &StoredMessage, id: &str, created: SystemTime) -> Update {
         Some("running") => ToolStatus::InProgress,
         _ => ToolStatus::Failed,
     };
-    call.output = message
-        .output
-        .output
-        .as_deref()
-        .map(|stdout| ide_thread::ToolOutput::Terminal {
-            stdout: stdout.into(),
-            stderr: String::new(),
-            interrupted: false,
-        });
+    call.output = message.output.output.as_deref().map(terminal);
     call.started = Some(created);
     put(format!("shell:{id}"), created, EntryKind::ToolCall(call))
 }

@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "‏{}، {} من الأسطر شغّلتها الاختبارات";
 "{} misst keine Abdeckung." = "‏{} لا يقيس التغطية.";
 "{} schrieb keinen Abdeckungsbericht." = "‏{} لم يكتب تقرير تغطية.";
+"„{}“ ließ sich nicht lesen: {}" = "تعذّرت قراءة “{}”: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "تعذّرت قراءة تقرير التغطية من {}: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "لا يحتوي الإخراج على قائمة اختبارات.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "‏{} لم يكتب تقرير تغطية؛ يحتاج لذلك إلى {}.";
 "ACP-Register" = "فهرس ACP";
 "Adapter installieren …" = "تثبيت المحوّل…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "‏{} (القرص ↔ المحرر)";
 "{} Dateien haben ungesicherte Änderungen." = "عدد الملفات التي بها تغييرات غير محفوظة: {}.";
 "{} Dokumente wiederhergestellt" = "المستندات المستعادة: {}";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "تعذّرت قراءة نسخة استرداد";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "نسخ الاسترداد التي تعذّرت قراءتها: {}";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "التغييرات غير المحفوظة فيها غير موجودة في المستندات المفتوحة. يتم الاحتفاظ بالملفات.";
 "Änderungen an „{}“ sichern?" = "هل تريد حفظ التغييرات في “{}”؟";
 "Überschreiben" = "استبدال";
 "„{}“ lässt sich nicht öffnen." = "يتعذّر فتح “{}”.";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "يجري البحث…";
 "Keine Treffer" = "لا توجد نتائج";
 "1 Treffer in 1 Datei" = "نتيجة واحدة في ملف واحد";
+"1 Eintrag war nicht lesbar" = "تعذّرت قراءة عنصر واحد";
+"{} Einträge waren nicht lesbar" = "العناصر التي تعذّرت قراءتها: {}";
 "{} Treffer in 1 Datei" = "{} نتيجة في ملف واحد";
 "{} Treffer in {} Dateien" = "{} نتيجة في {} من الملفات";
 "Mehr als {} Treffer — Suche eingrenzen" = "أكثر من {} نتيجة — ضيّق نطاق البحث";
@@ -1388,6 +1396,7 @@
 "Issues" = "‏Issues";
 "Job neu starten" = "إعادة تشغيل الوظيفة";
 "Job starten" = "بدء الوظيفة";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "تعذّرت قراءة مسارات العمل في هذه النسخة: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "لا يوجد Workflow في هذه الحالة يمكن بدؤه يدويًا (workflow_dispatch).";
 "Keine offenen Issues." = "لا توجد Issues مفتوحة.";
 "Keine offenen Merge Requests." = "لا توجد Merge Requests مفتوحة.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "إظهار/إخفاء المفتش";
 "Keine Debug-Sitzung" = "لا توجد جلسة تصحيح";
 "Keine Prozesse gefunden" = "لم يتم العثور على عمليات";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "تعذّرت قراءة العمليات الجارية: {}";
 "Keine überwachten Ausdrücke" = "لا توجد تعبيرات مراقَبة";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "انقر بجانب رقم سطر لإضافة نقطة توقف.";
 "Logmeldung" = "رسالة التسجيل";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "في انتظار سماح macOS بالوصول…";
 "Beenden, während Agenten noch arbeiten?" = "هل تريد الإنهاء بينما لا يزال الوكلاء يعملون؟";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "يؤدي الإنهاء إلى إيقاف أدوارهم وعملياتهم في الخلفية.";
+"Trotzdem beenden?" = "هل تريد الإنهاء على أي حال؟";
+"Trotzdem beenden" = "إنهاء على أي حال";
+"Fenster trotzdem schließen?" = "هل تريد إغلاق النافذة على أي حال؟";
+"Trotzdem schließen" = "إغلاق على أي حال";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "فشل التحقق من التغييرات غير المحفوظة. سيُفقد كل ما لم يُحفظ.";
 "Beenden" = "إنهاء";
 "Gespeicherte Regeln von Claude" = "قواعد Claude المحفوظة";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "ما سمحت به لـ Claude عبر “السماح دائمًا” لمشروع ما. ومع ذلك تسأل أوامر Git المدمِّرة في كل مرة.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "لا يوجد في المشروع ‎.dango/factory.toml بعد؛ يُنشئه “حفظ”.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "يتجاهل Git الملف ‎.dango/factory.toml، لذا لا يحصل الفريق عليه.";
 "„{}“ ist in der Datei keine Tabelle." = "ليس “{}” جدولًا في الملف.";
-"Bereit zur Abnahme" = "جاهز للقبول";
 "Automatisch" = "تلقائي";
 "Das Budget ist kein Betrag in Dollar." = "الميزانية ليست مبلغًا بالدولار.";
 "Agent hinzufügen" = "إضافة وكيل";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "تأكيد";
 "Ersten Auftrag anlegen …" = "إنشاء أول أمر عمل…";
 "Workflow-Datei: {}" = "ملف سير العمل: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "لا يمكن قراءة ملف سير العمل: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "ليس لأمر العمل فرع يحتوي على Commit يمكن البدء منه.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "إعدادات الوكيل المجمّدة لأمر العمل مفقودة.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "أبلغت الخطوة عن نتيجة لا تخصها.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "تعذّر نسخ “{}” إلى المسودة. أزِل الملف أو أضِفه مرة أخرى بعد ذلك.";
+"Arbeitskopie auf keinem Branch" = "نسخة العمل ليست على أي فرع";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "سجل أمر العمل {} غير قابل للقراءة بدءًا من السطر {}.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "تعذّرت قراءة سجل أمر العمل {}.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "للقراءة فقط: تابعه إصدار أحدث";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "لم يستجب Git في الوقت المناسب.";
 "Im Terminal läuft inzwischen etwas anderes." = "يعمل شيء آخر في الطرفية الآن.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "لم يرسل أي عميل Mac إعدادات الوكيل المدمج.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "لم يرسل أي عميل Mac الحساب المختار للوكيل.";
 "Koppeln" = "إقران";
 "Kopplungscode" = "رمز الإقران";
 "Netzwerk" = "الشبكة";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "لا توجد إدخالات بعد.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "لم يؤكد الوكيل التغيير بعد";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "قائمة الانتظار ممتلئة؛ لم تُرسل الرسالة";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "لم تُرسل الرسالة وعادت إلى حقل الإدخال.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "انقطع الاتصال بالخادم؛ يعيد التطبيق إنشاءه.";
 "Sitzung fehlt auf dem Server" = "الجلسة غير موجودة على الخادم";
 "Der Server führt diese Sitzung nicht mehr." = "لم يعد الخادم يشغّل هذه الجلسة.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "بعد حل التعارضات لم يبقَ شيء لعمل commit له. انتهت العملية.";
 "Die Datei ist neu und leer." = "الملف جديد وفارغ.";
 "Die gelöschte Datei war leer." = "كان الملف المحذوف فارغًا.";
+"Claude Code hat keinen Grund genannt." = "لم يذكر Claude Code أي سبب.";
+"Nicht auf dem neuesten Stand: {}" = "غير محدّث: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "تغيّر الملف منذ تعديلك. يؤدي الحفظ إلى استبداله بنصك.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "لا يمكن قراءة الخوادم المقترنة حاليًا: {}";
+"„{}“ nicht vergessen" = "لم يتم نسيان “{}”";
+"Verbrauch nicht gelesen" = "لم تتم قراءة الاستهلاك";
+"Bild nicht angehängt" = "لم يتم إرفاق الصورة";
+"{} Bilder nicht angehängt" = "الصور التي لم يتم إرفاقها: {}";
+"Eine Nachricht nimmt höchstens {} Bilder." = "الحد الأقصى للصور في الرسالة الواحدة: {}.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "تعذّر على iPhone قراءتها أو حفظها. أرفقها مرة أخرى.";
+"Arbeitsbereiche nicht lesbar" = "تعذّرت قراءة مساحات العمل";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "يستخدم أحد أجهزة الكمبيوتر إصدارًا أحدث لا يستطيع هذا التطبيق قراءته. حدّث التطبيق على هذا iPhone.";
+"Wartende Prompts nicht lesbar" = "تعذّرت قراءة الموجّهات المنتظرة";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "لم تعد قراءة الموجّهات التي كانت تنتظر الإرسال على هذا iPhone ممكنة. راجع سلاسلك وأرسلها مرة أخرى عند الحاجة.";
+"Kopplungen nicht lesbar" = "تعذّرت قراءة الاقترانات";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "كانت الاقترانات المحفوظة تالفة وتعذّرت قراءتها. يجب إقران أي خادم غير موجود هنا من جديد.";

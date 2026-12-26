@@ -34,7 +34,7 @@ pub mod insets {
 #[cfg(feature = "prediction")]
 pub mod predict {
     pub use crate::predict::provider::selftest_probe::*;
-    pub use crate::predict::provider::{chosen, settings_changed};
+    pub use crate::predict::provider::settings_changed;
     pub use crate::predict::selftest_probe::*;
 }
 

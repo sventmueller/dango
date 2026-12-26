@@ -9,17 +9,13 @@ pub use super::rotor::rotor_items;
 
 pub use super::rotor::rotor_step;
 
-pub(super) fn with_forced_contrast<R>(f: impl FnOnce(&std::cell::Cell<bool>) -> R) -> R {
-    f(&crate::host::state().editor().forced_contrast)
+/// Draws the insets of the editors of `cx` as with increased contrast, which AppKit gives a window only through the system setting, for the self-test.
+pub fn force_increased_contrast(cx: &crate::State, on: bool) {
+    cx.editor().forced_contrast.set(on);
 }
 
-/// Draws as with increased contrast, which AppKit gives a window only through the system setting, for the self-test.
-pub fn force_increased_contrast(on: bool) {
-    with_forced_contrast(|forced| forced.set(on));
-}
-
-pub(super) fn forced_contrast() -> bool {
-    with_forced_contrast(std::cell::Cell::get)
+pub(super) fn forced_contrast(view: &EditorTextView) -> bool {
+    view.cx().editor().forced_contrast.get()
 }
 
 pub(super) fn kern_at(storage: &NSTextStorage, at: usize) -> Option<f64> {

@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, {} of lines run by tests";
 "{} misst keine Abdeckung." = "{} does not measure coverage.";
 "{} schrieb keinen Abdeckungsbericht." = "{} wrote no coverage report.";
+"„{}“ ließ sich nicht lesen: {}" = "“{}” could not be read: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "The coverage report of {} could not be read: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "The output contains no list of tests.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} wrote no coverage report; it needs {}.";
 "ACP-Register" = "ACP Registry";
 "Adapter installieren …" = "Install Adapter…";
@@ -461,6 +464,9 @@
 "{} (Platte ↔ Editor)" = "{} (Disk ↔ Editor)";
 "{} Dateien haben ungesicherte Änderungen." = "{} files have unsaved changes.";
 "{} Dokumente wiederhergestellt" = "{} documents restored";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "A recovery copy could not be read";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "{} recovery copies could not be read";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "Unsaved changes in them are missing from the open documents. The files are kept.";
 "Änderungen an „{}“ sichern?" = "Save changes to “{}”?";
 "Überschreiben" = "Overwrite";
 "„{}“ lässt sich nicht öffnen." = "“{}” can’t be opened.";
@@ -960,6 +966,8 @@
 "Suche läuft …" = "Searching…";
 "Keine Treffer" = "No matches";
 "1 Treffer in 1 Datei" = "1 match in 1 file";
+"1 Eintrag war nicht lesbar" = "1 item could not be read";
+"{} Einträge waren nicht lesbar" = "{} items could not be read";
 "{} Treffer in 1 Datei" = "{} matches in 1 file";
 "{} Treffer in {} Dateien" = "{} matches in {} files";
 "Mehr als {} Treffer — Suche eingrenzen" = "More than {} matches — narrow the search";
@@ -1446,6 +1454,7 @@
 "Issues" = "Issues";
 "Job neu starten" = "Re-run Job";
 "Job starten" = "Start Job";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "The workflows of this checkout could not be read: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "No workflow of this checkout can be started by hand (workflow_dispatch).";
 "Keine offenen Issues." = "No open issues.";
 "Keine offenen Merge Requests." = "No open merge requests.";
@@ -1721,6 +1730,7 @@
 "Inspektor ein-/ausblenden" = "Toggle Inspector";
 "Keine Debug-Sitzung" = "No debug session";
 "Keine Prozesse gefunden" = "No processes found";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "The running processes could not be read: {}";
 "Keine überwachten Ausdrücke" = "No watch expressions";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Click a line number to add a breakpoint.";
 "Logmeldung" = "Log Message";
@@ -1768,6 +1778,11 @@
 "Wartet auf Freigabe durch macOS …" = "Waiting for macOS to allow access…";
 "Beenden, während Agenten noch arbeiten?" = "Quit while agents are still working?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "Quitting stops their turns and background processes.";
+"Trotzdem beenden?" = "Quit Anyway?";
+"Trotzdem beenden" = "Quit Anyway";
+"Fenster trotzdem schließen?" = "Close the Window Anyway?";
+"Trotzdem schließen" = "Close Anyway";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "The check for unsaved changes failed. Anything unsaved will be lost.";
 "Beenden" = "Quit";
 "Server neu starten, während Agenten noch arbeiten?" = "Restart the server while agents are still working?";
 "Neu starten stoppt ihre Züge und Hintergrundprozesse." = "Restarting stops their turns and background processes.";
@@ -2434,7 +2449,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "The project has no .dango/factory.toml yet; Save creates it.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git ignores .dango/factory.toml, so the team does not get the file.";
 "„{}“ ist in der Datei keine Tabelle." = "“{}” is not a table in the file.";
-"Bereit zur Abnahme" = "Ready for acceptance";
 "Automatisch" = "Automatic";
 "Das Budget ist kein Betrag in Dollar." = "The budget is not an amount in dollars.";
 "Agent hinzufügen" = "Add Agent";
@@ -2479,6 +2493,12 @@
 "Bestätigen" = "Confirm";
 "Ersten Auftrag anlegen …" = "Create the First Work Order…";
 "Workflow-Datei: {}" = "Workflow file: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "The workflow file cannot be read: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "The work order has no branch with a commit it could start from.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "The frozen agent configuration of the work order is missing.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "The step reported a result that does not belong to it.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "“{}” could not be copied into the draft. Remove the file, or add it again after that.";
+"Arbeitskopie auf keinem Branch" = "Working copy on no branch";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "The log of work order {} cannot be read from line {} on.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "The log of work order {} could not be read.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "read-only: continued by a newer version";
@@ -3416,6 +3436,7 @@
 "macOS lässt {} nicht im Hintergrund laufen. Erlaube es in den Systemeinstellungen unter Allgemein > Anmeldeobjekte & Erweiterungen und schalte die Option dann wieder ein." = "macOS does not let {} run in the background. Allow it in System Settings under General > Login Items & Extensions, then turn the option on again.";
 "Der Server ist nicht erreichbar. Die Aufträge laufen dort weiter und erscheinen, sobald er wieder antwortet." = "The server cannot be reached. The orders keep running there and appear as soon as it answers again.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "No Mac client sent the settings of the own agent.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "No Mac client sent the agent’s chosen account.";
 "Diese Sitzung kann nicht im Server laufen." = "This session cannot run in the server.";
 "Der Server ist nicht erreichbar." = "The server cannot be reached.";
 "Dafür muss Dango auf dem Mac geöffnet sein." = "Dango has to be open on the Mac for that.";
@@ -3693,6 +3714,7 @@
 "Noch kein Eintrag." = "No entries yet.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "The agent has not confirmed the change yet";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "The queue is full; the message was not sent";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "The message was not sent and is back in the input field.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "The connection to the server is interrupted; the app is restoring it.";
 "Sitzung fehlt auf dem Server" = "Session missing on the server";
 "Der Server führt diese Sitzung nicht mehr." = "The server no longer runs this session.";
@@ -3973,3 +3995,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "After resolving the conflicts, there is nothing left to commit. The operation is over.";
 "Die Datei ist neu und leer." = "The file is new and empty.";
 "Die gelöschte Datei war leer." = "The deleted file was empty.";
+"Claude Code hat keinen Grund genannt." = "Claude Code gave no reason.";
+"Nicht auf dem neuesten Stand: {}" = "Not up to date: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "The file has changed since your edit. Saving replaces it with your text.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "The paired servers cannot be read right now: {}";
+"„{}“ nicht vergessen" = "“{}” Not Forgotten";
+"Verbrauch nicht gelesen" = "Usage not read";
+"Bild nicht angehängt" = "Image Not Attached";
+"{} Bilder nicht angehängt" = "{} Images Not Attached";
+"Eine Nachricht nimmt höchstens {} Bilder." = "A message takes at most {} images.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "The iPhone could not read or save it. Attach it again.";
+"Arbeitsbereiche nicht lesbar" = "Workspaces Not Readable";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "A computer uses a newer version that this app cannot read. Update the app on this iPhone.";
+"Wartende Prompts nicht lesbar" = "Waiting Prompts Not Readable";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Prompts still waiting to be sent on this iPhone could no longer be read. Check your threads and send them again if needed.";
+"Kopplungen nicht lesbar" = "Pairings Not Readable";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "The saved pairings were damaged and could not be read. A server missing here has to be paired again.";

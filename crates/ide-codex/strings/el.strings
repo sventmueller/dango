@@ -19,3 +19,5 @@
 "Die Antwort auf {} passt nicht zum Formular." = "Η απάντηση για {} δεν ταιριάζει στη φόρμα.";
 "Der Befehl ließ sich nicht vollständig lesen" = "Δεν ήταν δυνατή η πλήρης ανάγνωση της εντολής";
 "Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Δεν ήταν δυνατή η πλήρης ανάγνωση του αιτήματος άδειας";
+"Codex hat keine Verbindung zu OpenAI" = "Το Codex δεν έχει σύνδεση με το OpenAI";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "η εφαρμογή ChatGPT ή άλλο πρόγραμμα-πελάτης Codex χρησιμοποιεί ήδη το Remote Control σε αυτό το Mac";

@@ -4,7 +4,8 @@
 use std::cell::{OnceCell, RefCell};
 
 use ide_ui_common::alert::{Alert, Role};
-use ide_ui_common::util::{guarded, ns, set_action};
+use ide_ui_common::build;
+use ide_ui_common::util::{guarded, ns};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -59,7 +60,7 @@ define_class!(
         #[unsafe(method(ideServerRevoke:))]
         fn revoke(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let device = row_of(sender).and_then(|index| self.ivars().devices.borrow().get(index).cloned());
+                let device = build::place_of(sender).and_then(|index| self.ivars().devices.borrow().get(index).cloned());
                 if let Some(device) = device {
                     self.confirm_revoke(&device);
                 }
@@ -69,7 +70,7 @@ define_class!(
         #[unsafe(method(ideServerAllowDevice:))]
         fn allow(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let refused = row_of(sender).and_then(|index| self.ivars().refused.borrow().get(index).cloned());
+                let refused = build::place_of(sender).and_then(|index| self.ivars().refused.borrow().get(index).cloned());
                 if let Some(refused) = refused {
                     crate::host::host().allow_device(refused.id());
                 }
@@ -97,7 +98,7 @@ impl NetworkSection {
             local: form::switch(mtm, self, sel!(ideServerAllowLocalNetwork:), false),
             listening: form::value(mtm, ""),
             code: form::value(mtm, ""),
-            pair: button(mtm, t("Gerät koppeln"), self, sel!(ideServerPair:)),
+            pair: build::button(mtm, t("Gerät koppeln"), self, sel!(ideServerPair:)),
             devices: form::rows_stack(mtm),
         };
         let explanation = t(
@@ -153,11 +154,9 @@ impl NetworkSection {
 
     fn show_devices(&self, group: &NSStackView, network: &NetworkView) {
         let mtm = self.mtm();
-        for view in group.arrangedSubviews().iter() {
-            view.removeFromSuperview();
-        }
+        build::clear(group);
         let devices = network.devices().iter().enumerate().map(|(index, device)| {
-            let remove = button(mtm, t("Entfernen"), self, sel!(ideServerRevoke:));
+            let remove = build::button(mtm, t("Entfernen"), self, sel!(ideServerRevoke:));
             remove.setTag(isize::try_from(index).unwrap_or(-1));
             let seen = match device.seen() {
                 _ if device.has_lapsed() => {
@@ -169,7 +168,7 @@ impl NetworkSection {
             Row::new(mtm, device.name(), &remove).detail(mtm, &seen)
         });
         let refused = network.refused().iter().enumerate().map(|(index, refused)| {
-            let allow = button(mtm, t("Erlauben"), self, sel!(ideServerAllowDevice:));
+            let allow = build::button(mtm, t("Erlauben"), self, sel!(ideServerAllowDevice:));
             allow.setTag(isize::try_from(index).unwrap_or(-1));
             Row::new(mtm, refused.name(), &allow).detail(mtm, &tf("Nicht erlaubt · Code {}", &[refused.mark()]))
         });
@@ -204,12 +203,6 @@ impl NetworkSection {
     }
 }
 
-/// Which row the button `sender` stands in, among those of its kind.
-fn row_of(sender: Option<&AnyObject>) -> Option<usize> {
-    let button = sender?.downcast_ref::<NSButton>()?;
-    usize::try_from(button.tag()).ok()
-}
-
 /// `seconds` since 1970 as the user's locale writes a time of day.
 fn time(seconds: u64) -> String {
     written(seconds, NSDateFormatterStyle::NoStyle)
@@ -228,16 +221,4 @@ fn written(seconds: u64, day: NSDateFormatterStyle) -> String {
     let date = NSDate::dateWithTimeIntervalSince1970(seconds as f64);
     NSDateFormatter::localizedStringFromDate_dateStyle_timeStyle(&date, day, NSDateFormatterStyle::ShortStyle)
         .to_string()
-}
-
-fn button(
-    mtm: MainThreadMarker,
-    title: &str,
-    target: &NetworkSection,
-    action: objc2::runtime::Sel,
-) -> Retained<NSButton> {
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-    set_action(&button, target, action);
-    button
 }

@@ -8,7 +8,6 @@ use serde_json::{Value, json};
 pub enum GoalStatus {
     /// Codex works towards it.
     Active,
-    /// The user paused it.
     Paused,
     /// Codex cannot go on without the user.
     Blocked,
@@ -45,12 +44,9 @@ pub struct Goal {
     pub thread_id: String,
     pub objective: String,
     pub status: GoalStatus,
-    /// The most tokens it may take.
     #[serde(default)]
     pub token_budget: Option<u64>,
-    /// The tokens it took so far.
     pub tokens_used: u64,
-    /// The time it took so far, in seconds.
     pub time_used_seconds: u64,
     /// When it was set, in seconds since 1970.
     pub created_at: i64,

@@ -2,10 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
+use ide_core::diag::unless_missing;
 use ide_git_files as git_files;
 
-/// Where an unattended git finds repositories (E192): a working copy and its git folders, read from that copy, never
-/// from a worktree's `.git` file, which a builder or a gate could point at a configuration of its own.
+/// Where an unattended git finds repositories: a working copy and its git folders, read from that copy, never from a
+/// worktree's `.git` file, which a builder or a gate could point at a configuration of its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Anchor {
     pub(crate) root: PathBuf,
@@ -25,10 +26,9 @@ impl Anchor {
         let dot_git = root.join(".git");
         let git_dir = match std::fs::symlink_metadata(&dot_git) {
             Ok(meta) if meta.is_dir() => dot_git.canonicalize().ok(),
-            Ok(meta) if meta.is_file() => git_files::pointer(&dot_git)
-                .ok()
-                .flatten()
-                .and_then(|text| pointed(&root, &text)),
+            Ok(meta) if meta.is_file() => {
+                git_files::unless_unread(&dot_git, git_files::pointer(&dot_git)).and_then(|text| pointed(&root, &text))
+            }
             _ => None,
         };
         let common_dir = git_dir.as_deref().and_then(common_of);
@@ -64,10 +64,11 @@ impl Anchor {
         if root == self.root {
             return Some(self.git_dir.clone());
         }
-        let entries = std::fs::read_dir(self.common_dir.join("worktrees")).ok()?;
+        let folder = self.common_dir.join("worktrees");
+        let entries = unless_missing("listing a repository's worktrees", &folder, std::fs::read_dir(&folder))?;
         entries.flatten().map(|entry| entry.path()).find(|admin| {
-            std::fs::read_to_string(admin.join("gitdir"))
-                .ok()
+            let record = admin.join("gitdir");
+            git_files::unless_unread(&record, git_files::pointer(&record))
                 .and_then(|text| {
                     // git writes the path relative to this folder when `worktree.useRelativePaths` is set.
                     let dot_git = git_files::relative_to(admin, git_files::git_path(&text));
@@ -109,19 +110,56 @@ fn real(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 
-/// The folder a `.git` file in `root` points at with `text`.
 fn pointed(root: &Path, text: &str) -> Option<PathBuf> {
     git_files::relative_to(root, git_files::gitdir_of(text)?)
         .canonicalize()
         .ok()
 }
 
-/// The shared git folder of `git_dir`: the one its `commondir` file names, or itself.
+/// The shared git folder of `git_dir`: the one its `commondir` file names, or itself; `None` where that file cannot be
+/// read, as `git_dir` would then pass for a repository of its own.
 fn common_of(git_dir: &Path) -> Option<PathBuf> {
-    match std::fs::read_to_string(git_dir.join("commondir")) {
-        Ok(text) => git_files::relative_to(git_dir, git_files::git_path(&text))
+    let file = git_dir.join("commondir");
+    match git_files::pointer(&file) {
+        Ok(Some(text)) => git_files::relative_to(git_dir, git_files::git_path(&text))
             .canonicalize()
             .ok(),
-        Err(_) => Some(git_dir.to_path_buf()),
+        Ok(None) => Some(git_dir.to_path_buf()),
+        Err(error) => {
+            ide_core::diag::report(
+                "reading where a worktree's repository is",
+                format!("{}: {error}", file.display()),
+            );
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ide_core::testing::{scratch, write};
+
+    use super::*;
+
+    #[test]
+    fn a_worktree_whose_record_of_its_repository_cannot_be_read_is_anchored_nowhere() {
+        let dir = scratch("anchor-commondir");
+        let admin = dir.join("main/.git/worktrees/wt");
+        write(dir.join("wt/.git"), "gitdir: ../main/.git/worktrees/wt\n");
+        write(admin.join("commondir"), "../..\n");
+        let found = Anchor::at(&dir.join("wt"));
+        assert_eq!(found.git_dir, admin);
+        assert_eq!(found.common_dir, dir.join("main/.git"));
+
+        std::fs::remove_file(admin.join("commondir")).unwrap();
+        assert_eq!(
+            Anchor::at(&dir.join("wt")).common_dir,
+            admin,
+            "a git folder without the record is a repository of its own"
+        );
+
+        std::fs::create_dir(admin.join("commondir")).unwrap();
+        let unread = Anchor::at(&dir.join("wt"));
+        assert_eq!((unread.git_dir, unread.common_dir), (PathBuf::new(), PathBuf::new()));
     }
 }

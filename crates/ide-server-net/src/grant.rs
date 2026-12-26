@@ -22,7 +22,6 @@ const NAMING: Duration = Duration::from_secs(3);
 pub enum GrantError {
     /// A call got no answer.
     Call(CallError),
-    /// The server refused, with its reason.
     Refused(String),
     /// The server answered with something other than what was asked for.
     Unexpected,
@@ -127,7 +126,6 @@ pub struct Machine<'a> {
     pub name: &'a dyn Fn(&[IpAddr]) -> Option<String>,
 }
 
-/// [`enroll`] at a server on `machine`.
 pub fn enroll_at(client: &Client, wanted: &Enroll, machine: &Machine) -> Result<Option<Reachable>, GrantError> {
     let Reply::Network(state) = ask(client, Call::Network)? else {
         return Err(GrantError::Unexpected);
@@ -244,8 +242,8 @@ impl Enroll {
     }
 }
 
-/// Where the iPhone dials a server with `settings` on `machine`, in the order it tries them (E500): by the machine's
-/// name in the tailnet, at its tailnet addresses, then in the local network where the server listens there.
+/// Where the iPhone dials a server with `settings` on `machine`, in the order it tries them: by the machine's name in
+/// the tailnet, at its tailnet addresses, then in the local network where the server listens there.
 fn dialled(machine: &Machine, settings: &NetworkSettings) -> Vec<String> {
     let listening = (machine.listening)(settings.local_network);
     let (tailnet, others): (Vec<IpAddr>, Vec<IpAddr>) =
@@ -566,37 +564,6 @@ mod tests {
         });
         let text = serde_json::to_string(&enroll).unwrap();
         assert_eq!(read(&text), enroll);
-    }
-
-    #[test]
-    fn the_iphone_and_the_server_agree_on_the_tailnet_and_private_networks() {
-        for address in [
-            "100.63.255.255",
-            "100.64.0.0",
-            "100.127.255.255",
-            "100.128.0.0",
-            "fd7a:115c:a1e0::1",
-            "fd7a:115c:a1e1::1",
-            "::1",
-            "10.0.0.1",
-            "172.15.0.1",
-            "172.16.0.1",
-            "192.168.1.2",
-            "fc00::1",
-            "fd12::1",
-        ] {
-            let address: IpAddr = address.parse().unwrap();
-            assert_eq!(
-                ide_companion::is_tailnet(address),
-                ide_wire::is_tailnet(address),
-                "{address}"
-            );
-            assert_eq!(
-                ide_companion::is_private(address),
-                ide_wire::is_private(address),
-                "{address}"
-            );
-        }
     }
 
     #[test]

@@ -21,7 +21,6 @@ use splat_i18n::{t, tf};
 
 use self::source::{PURPOSE, Providers};
 use super::draft::{self, Ending};
-use super::host::with_panel;
 use super::model::{Phase, Task};
 use super::panel::GitPanel;
 use super::parts::Writer;
@@ -66,12 +65,12 @@ impl Writer {
                 let Some(window) = panel.controller().and_then(|c| c.window()) else {
                     return;
                 };
-                let id = panel.id();
+                let handle = panel.handle();
                 let name = source.name();
                 sheets::consent(&window, &name, move || {
                     if ide_ui_common::unsaved::kept("saving the consent for commit messages", PURPOSE.consent(&consent))
                     {
-                        with_panel(id, |panel| panel.writer().start(panel, source));
+                        handle.with(|panel| panel.writer().start(panel, source));
                     }
                 });
             }
@@ -80,13 +79,13 @@ impl Writer {
     }
 
     fn start(&self, panel: &GitPanel, source: Source) {
-        let (Some(repo), Some(shared)) = (panel.repo(), panel.shared()) else {
+        let (Some(repo), Some(app)) = (panel.repo(), panel.app()) else {
             return;
         };
         if !panel.begin(Task::Message, Some(ide_git::Cancel::new())) {
             return;
         }
-        let run = shared.message_runs.next();
+        let run = app.shared.message_runs.next();
         let files = {
             let state = panel.read();
             if state.model.staged.is_empty() {
@@ -107,13 +106,13 @@ impl Writer {
                 n => tf("Prüft {} geänderte Dateien auf Secrets …", &[&n.to_string()]),
             },
         );
-        let id = panel.id();
+        let handle = panel.handle();
         work::long(
             move || {
                 let request = repo.message_request()?;
                 repo.scan_request(request)
             },
-            move |scan| with_panel(id, |panel| panel.writer().checked(panel, run, source, scan)),
+            move |scan| handle.with(|panel| panel.writer().checked(panel, run, source, scan)),
         );
     }
 
@@ -147,14 +146,14 @@ impl Writer {
             },
         );
         self.show_text(panel, "");
-        let id = panel.id();
+        let handle = panel.handle();
         let spawned = ide_ui_common::util::spawn("commit-message", move || {
             let mut forward = |piece: &str| {
-                let piece = piece.to_string();
-                main_soon(move || with_panel(id, |panel| panel.writer().piece(panel, run, &piece)));
+                let (handle, piece) = (handle.clone(), piece.to_string());
+                main_soon(move || handle.with(|panel| panel.writer().piece(panel, run, &piece)));
             };
             let result = source.send(&PURPOSE, &Providers, checked.text(), &cancel, &mut forward);
-            main_soon(move || with_panel(id, |panel| panel.writer().done(panel, run, result)));
+            main_soon(move || handle.with(|panel| panel.writer().done(panel, run, result)));
         });
         if let Err(error) = spawned {
             self.done(panel, run, Err(Failure::Failed(error.to_string())));

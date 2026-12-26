@@ -202,7 +202,7 @@ impl Syntax {
         }
     }
 
-    /// The syntax of a document of `line_count` lines that is never lexed, folded or styled, as a large file (E235).
+    /// The syntax of a document of `line_count` lines that is never lexed, folded or styled, as a large file.
     pub(crate) fn off(line_count: usize) -> Syntax {
         Syntax {
             off: Some(line_count),
@@ -427,7 +427,6 @@ impl Syntax {
         self.depths.depths(&self.lines, lines, self.frontier)
     }
 
-    /// Whether line `n` is lexed from `state`.
     fn lexed_from(&self, n: usize, state: &State) -> bool {
         self.lines[n].as_ref().is_some_and(|line| line.start == *state)
     }

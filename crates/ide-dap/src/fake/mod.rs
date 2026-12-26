@@ -31,9 +31,7 @@ pub struct Script {
     pub path: PathBuf,
     /// The lines it runs, in order; only these take breakpoints.
     pub lines: Vec<u32>,
-    /// Whether the adapter offers `restart`.
     pub restart: bool,
-    /// Whether the adapter offers `terminate`.
     pub terminate: bool,
     /// Whether the program panics after its last line, which stops it when the `panic` filter is on.
     pub panics: bool,
@@ -63,7 +61,6 @@ impl Default for Script {
 }
 
 impl Script {
-    /// A launch configuration for this script.
     pub fn launch_config(&self) -> LaunchConfig {
         let mut arguments = Map::new();
         arguments.insert("program".into(), json!(self.path));
@@ -76,7 +73,6 @@ impl Script {
         }
     }
 
-    /// A configuration that attaches to `pid`.
     pub fn attach_config(&self, pid: u32) -> LaunchConfig {
         LaunchConfig::attach(AdapterKind::Fake, pid, "fake (attached)")
     }

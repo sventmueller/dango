@@ -64,7 +64,6 @@ impl Colours {
         self.lines.splice(first..=old_end, fresh);
     }
 
-    /// Marks `lines` due.
     pub(crate) fn stale(&mut self, lines: &Range<usize>) {
         let end = lines.end.min(self.lines.len());
         for line in &mut self.lines[lines.start.min(end)..end] {
@@ -132,7 +131,6 @@ fn column(utf16: usize) -> u32 {
     u32::try_from(utf16).unwrap_or(u32::MAX)
 }
 
-/// `spans` up to the column `end`.
 pub(crate) fn before(spans: &[Span], end: u32) -> Box<[Span]> {
     spans
         .iter()

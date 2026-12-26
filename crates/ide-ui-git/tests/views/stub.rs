@@ -89,6 +89,19 @@ impl TabsHost for Stub {
         Some(id)
     }
 
+    fn add_preview_tab(
+        &self,
+        workspace: WorkspaceId,
+        kind: TabKind,
+        key: Option<String>,
+        title: &str,
+        view: Retained<NSView>,
+    ) -> Option<TabId> {
+        self.add_tab(workspace, kind, key, title, view)
+    }
+
+    fn keep_tab(&self, _workspace: WorkspaceId, _tab: TabId) {}
+
     fn select_tab_with_key(&self, workspace: WorkspaceId, key: &str) -> bool {
         self.tab_with_key(workspace, key).is_some()
     }
@@ -179,6 +192,26 @@ impl Host for Stub {
 
     fn check_disk_below(&self, _root: &Path) {}
 
+    fn panel_ready(&self, _workspace: WorkspaceId) {}
+
+    fn place(&self, _root: &Path) -> ide_git::Where {
+        ide_git::Where::Here
+    }
+
+    fn head_moved(&self, _root: &Path) {}
+
+    fn askpass_program(&self) -> Option<PathBuf> {
+        None
+    }
+
+    fn kept_password(&self, _account: &str, then: Box<dyn FnOnce(Option<String>) + Send>) {
+        then(None);
+    }
+
+    fn keep_password(&self, _account: &str, _password: Option<String>) {}
+
+    fn open_workspace(&self, _path: &Path) {}
+
     fn show_panel(&self, _workspace: WorkspaceId) {}
 
     fn ask_run_there(&self, _root: &Path) {
@@ -199,6 +232,12 @@ impl Host for Stub {
 
     #[cfg(feature = "worktrees")]
     fn open_thread(&self, _window: WorkspaceId, _tree: &ide_git::ThreadTree) {}
+
+    #[cfg(feature = "worktrees")]
+    fn set_up_tree(&self, _window: WorkspaceId, _root: &Path, _tree: &ide_git::ThreadTree) {}
+
+    #[cfg(feature = "worktrees")]
+    fn show_order(&self, _window: WorkspaceId, _order: &str) {}
 
     #[cfg(feature = "messages")]
     fn claude_program(&self, _env: &[(String, String)]) -> Option<PathBuf> {

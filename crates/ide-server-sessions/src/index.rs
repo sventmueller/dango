@@ -25,7 +25,7 @@ enum Known {
 #[derive(Default)]
 pub(super) struct Index {
     known: RefCell<Known>,
-    /// The revision the server last told of, which an older list no longer shows (E453).
+    /// The revision the server last told of, which an older list no longer shows.
     heard: Cell<u64>,
 }
 

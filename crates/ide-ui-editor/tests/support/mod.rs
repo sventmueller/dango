@@ -2,11 +2,12 @@
 //! the test harness never runs a test on, so each has a `main` of its own.
 
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use ide_core::LockIgnoringPoison;
 use ide_document::recovery::Recovery;
+use ide_ui_common::previews::Previews;
+use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::workspace_host::{
     AgentStatus, AppEnvHost, FilesHost, IdentityHost, NoticesHost, TabDecorHost, TabId, TabKind, TabsHost, TrustHost,
     Workspace, WorkspaceId,
@@ -32,9 +33,13 @@ pub(crate) struct Stub {
 }
 
 thread_local! {
-    static STATE: Rc<State> = Rc::new(State::default());
-    #[cfg(feature = "lsp")]
-    static LSP: Rc<ide_ui_lsp::LspState> = Rc::new(ide_ui_lsp::LspState::default());
+    static STATE: State = State::default();
+    static PREVIEWS: Previews = Previews::default();
+}
+
+/// The state of the test's editors.
+pub(crate) fn state() -> State {
+    STATE.with(State::clone)
 }
 
 impl IdentityHost for Stub {
@@ -77,6 +82,21 @@ impl TabsHost for Stub {
         let id = TabId::new(tabs.next);
         tabs.open.push((id, key));
         Some(id)
+    }
+
+    fn add_preview_tab(
+        &self,
+        workspace: WorkspaceId,
+        kind: TabKind,
+        key: Option<String>,
+        title: &str,
+        view: Retained<NSView>,
+    ) -> Option<TabId> {
+        PREVIEWS.with(|previews| previews.add(self, workspace, (kind, key), title, view))
+    }
+
+    fn keep_tab(&self, workspace: WorkspaceId, tab: TabId) {
+        PREVIEWS.with(|previews| previews.keep(workspace, tab));
     }
 
     fn select_tab_with_key(&self, workspace: WorkspaceId, key: &str) -> bool {
@@ -133,19 +153,13 @@ impl NoticesHost for Stub {
 
 impl FilesHost for Stub {
     fn open_file(&self, workspace: WorkspaceId, path: &Path) {
-        ide_ui_editor::open_tab(&Workspace::new(workspace), path, 13.0, false);
+        ide_ui_editor::open_tab(&state(), &Workspace::new(workspace), path, 13.0, false);
     }
 }
 
 impl AppEnvHost for Stub {
     fn environment(&self, _wait: std::time::Duration) -> Option<Vec<(String, String)>> {
         None
-    }
-}
-
-impl ide_ui_editor::StateHost for Stub {
-    fn state(&self) -> Rc<State> {
-        STATE.with(Rc::clone)
     }
 }
 
@@ -175,14 +189,51 @@ impl ide_ui_editor::CopiesHost for Stub {
     fn copies(&self) -> Result<Recovery, NoCopies> {
         Err(NoCopies::Never("no copies in this test".into()))
     }
+
+    fn history(&self) -> Option<ide_document::history::History> {
+        None
+    }
 }
 
-impl ide_ui_editor::DiskHost for Stub {}
+impl ide_ui_editor::DiskHost for Stub {
+    fn store(&self, _path: &Path) -> Option<Arc<dyn ide_document::Store>> {
+        None
+    }
+
+    fn charset(&self, _path: &Path) -> Option<ide_document::Charset> {
+        None
+    }
+
+    fn set_charset(&self, _path: &Path, _charset: Option<ide_document::Charset>) {}
+}
 
 impl ide_ui_editor::EventsHost for Stub {
     fn set_tab_dirty(&self, _workspace: WorkspaceId, _tab: TabId, _dirty: bool) {}
 
     fn saved(&self, _workspace: WorkspaceId, _path: &Path, _renamed: bool) {}
+
+    fn opened(&self, _workspace: WorkspaceId, _editor: EditorSerial, _path: &Path) {}
+
+    fn edited(&self, _editor: EditorSerial, _path: Option<&Path>) {}
+
+    fn closing(&self, _editor: EditorSerial) {}
+
+    fn stage_resolved(&self, _workspace: WorkspaceId, _path: &Path, _content: Option<Vec<u8>>) {}
+}
+
+#[cfg(feature = "prediction")]
+impl ide_ui_editor::PredictionHost for Stub {
+    fn is_trusted(&self, _root: &Path) -> bool {
+        false
+    }
+
+    fn prediction_changed(&self) {}
+
+    fn show_prediction_settings(&self) {}
+
+    fn settings_window(&self) -> Option<Retained<NSWindow>> {
+        None
+    }
 }
 
 impl ide_ui_editor::PreviewsHost for Stub {}
@@ -191,18 +242,13 @@ impl ide_ui_editor::ToolsHost for Stub {}
 
 #[cfg(feature = "lsp")]
 impl ide_ui_lsp::EditorsHost for Stub {
-    fn find_editor(
-        &self,
-        serial: ide_ui_common::text_view::EditorSerial,
-    ) -> Option<Box<dyn ide_ui_lsp::editor::Editor>> {
-        ide_ui_editor::find_editor(serial).map(ide_ui_editor::lsp_editor)
+    fn find_editor(&self, serial: EditorSerial) -> Option<Box<dyn ide_ui_lsp::editor::Editor>> {
+        ide_ui_editor::find_editor(&state(), serial).map(ide_ui_editor::lsp_editor)
     }
 
     fn all_editors(&self) -> Vec<Box<dyn ide_ui_lsp::editor::Editor>> {
-        ide_ui_editor::all_editors()
-            .into_iter()
-            .map(ide_ui_editor::lsp_editor)
-            .collect()
+        let open = state().editors().live();
+        open.into_iter().map(ide_ui_editor::lsp_editor).collect()
     }
 
     fn editor_in(&self, _window: WorkspaceId, _path: &Path) -> Option<Box<dyn ide_ui_lsp::editor::Editor>> {
@@ -222,18 +268,48 @@ impl ide_ui_lsp::AppearanceHost for Stub {
 }
 
 #[cfg(feature = "lsp")]
-impl ide_ui_lsp::CopyHost for Stub {}
+impl ide_ui_lsp::CopyHost for Stub {
+    fn store(&self, _path: &Path) -> Option<Arc<dyn ide_document::Store>> {
+        None
+    }
+
+    fn copy_of(&self, _folder: &Path) -> Option<ide_lsp::InCopy> {
+        None
+    }
+
+    fn is_copy(&self, _folder: &Path) -> bool {
+        false
+    }
+
+    fn prettier_there(&self, _root: &Path) -> Option<Arc<dyn ide_ui_lsp::FormatThere>> {
+        None
+    }
+}
 
 #[cfg(feature = "lsp")]
 impl ide_ui_lsp::Host for Stub {
-    fn state(&self) -> Rc<ide_ui_lsp::LspState> {
-        LSP.with(Rc::clone)
-    }
-
     fn show_hierarchy(&self, _window: WorkspaceId, _hierarchy: ide_ui_lsp::Hierarchy) {}
 
     fn is_trusted(&self, _folder: &Path) -> bool {
         false
+    }
+
+    fn license_dialog(&self) -> Option<ide_ui_lsp::LicenseDialog> {
+        None
+    }
+
+    fn secrets(&self) -> Option<Arc<dyn ide_ui_lsp::SecretStore>> {
+        None
+    }
+
+    fn show_tools_page(&self) {}
+
+    fn tools_changed(&self) {}
+
+    fn extensions_changed(&self) {}
+
+    fn defer(&self, _key: ide_ui_common::defer::Key, job: Box<dyn FnOnce()>) {
+        job();
     }
 }
 

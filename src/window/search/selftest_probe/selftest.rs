@@ -13,7 +13,6 @@ pub(crate) struct Seen {
     pub(crate) settled: bool,
     /// The files with their match counts, in the order shown.
     pub(crate) files: Vec<(String, usize)>,
-    /// The rows of the outline.
     pub(crate) rows: isize,
     pub(crate) status: String,
     pub(crate) results_shown: bool,
@@ -51,7 +50,6 @@ pub(crate) fn row_pitch(panel: &SearchPanel) -> Option<f64> {
     (outline.numberOfRows() > 1).then(|| outline.rectOfRow(1).origin.y - outline.rectOfRow(0).origin.y)
 }
 
-/// The chevron that opens the replace field.
 pub(crate) fn replace_chevron(panel: &SearchPanel) -> Option<objc2::rc::Retained<objc2_app_kit::NSButton>> {
     panel.ivars().views.get().map(|views| views.replace_toggle.clone())
 }
@@ -198,7 +196,6 @@ pub(crate) fn hierarchy_direction(panel: &SearchPanel, segment: isize) {
     }
 }
 
-/// The titles of the hierarchy's menu of earlier searches.
 pub(crate) fn hierarchy_history(panel: &SearchPanel) -> Vec<String> {
     panel
         .ivars()

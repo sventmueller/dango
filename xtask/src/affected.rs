@@ -21,7 +21,6 @@ const EVERYTHING: &[&str] = &[
     ".config/",
 ];
 
-/// A crate built from a folder, with the crates it depends on.
 #[derive(Debug, Clone)]
 pub(crate) struct Package {
     pub(crate) name: String,
@@ -70,7 +69,7 @@ pub(crate) fn test_affected(args: &[String]) -> Result<(), String> {
 }
 
 /// What each `cargo test` of `plan` selects. The service for extensions gets a run of its own, since cargo builds
-/// Tree-sitter with Wasmtime for every crate of a run that has it in (E548).
+/// Tree-sitter with Wasmtime for every crate of a run that has it in.
 fn runs(plan: &Plan) -> Vec<Vec<&str>> {
     let service = vec!["--package", EXTENSION_SERVICE];
     match plan {

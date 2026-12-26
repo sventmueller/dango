@@ -16,7 +16,6 @@ pub enum TaskStatus {
     Paused,
     Completed,
     Failed,
-    /// Stopped before it finished.
     Stopped,
 }
 
@@ -64,7 +63,6 @@ pub struct Subagent {
     /// Whether it can be stopped on its own.
     pub cancellable: bool,
     pub backgrounded: bool,
-    /// The key of the subagent that started it.
     pub parent: Option<String>,
 }
 
@@ -91,7 +89,6 @@ pub struct OutputTail {
     pub path: Option<String>,
     /// The end of the output as last fetched.
     pub text: Option<crate::Text>,
-    /// The size of the whole output in bytes.
     pub total_bytes: Option<u64>,
     /// Whether `text` holds only the end of it.
     pub truncated: bool,
@@ -109,19 +106,14 @@ pub struct BackgroundItem {
     pub label: String,
     #[serde(deserialize_with = "running_unless_known")]
     pub status: TaskStatus,
-    /// When it started, when known.
     #[serde(rename = "started_ms", alias = "started", default, with = "As::<Maybe<Time>>")]
     pub started: Option<SystemTime>,
-    /// When it ended, when known.
     #[serde(rename = "ended_ms", alias = "ended", default, with = "As::<Maybe<Time>>")]
     pub ended: Option<SystemTime>,
-    /// The tool call that started it.
     pub tool_call: Option<String>,
     /// The task id of the subagent that started it.
     pub parent: Option<String>,
-    /// Its latest output.
     pub output: OutputTail,
-    /// Whether it was moved to or started in the background.
     #[serde(rename = "backgrounded", alias = "is_backgrounded")]
     pub is_backgrounded: bool,
     /// Whether it is housekeeping that activity indicators leave out.

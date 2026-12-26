@@ -260,7 +260,7 @@ proptest! {
     #![proptest_config(config())]
 
     /// An anchor resolves where `Change::carry` moves an empty range at it, one edit after the other, and a pair of anchors where it moves their
-    /// range, touched alike (E366); `Right` differs only where text is inserted exactly at it.
+    /// range, touched alike; `Right` differs only where text is inserted exactly at it.
     #[test]
     fn anchors_resolve_where_carry_moves_their_ranges(
         start in text(),

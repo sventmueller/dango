@@ -32,7 +32,6 @@ impl<S> Ticket<S> {
     }
 }
 
-/// What the end of a read means.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ended {
     /// The source changed or the read was given up meanwhile: its answer is dropped.

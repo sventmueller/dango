@@ -25,7 +25,6 @@ pub enum Status {
         attempt: u32,
         delay: Duration,
     },
-    /// Asked to stop and not yet gone.
     Stopping,
     /// Stopped on request.
     Stopped,
@@ -36,7 +35,6 @@ pub enum Status {
 /// What a server reported or asks of the app; delivered on a background thread.
 #[derive(Debug)]
 pub enum Event {
-    /// The server's status changed.
     Status(Status),
     /// The process ended without being asked to.
     Crashed {
@@ -44,7 +42,6 @@ pub enum Event {
         ending: Option<Ending>,
         /// The end of what it wrote to standard error.
         stderr: String,
-        /// Whether a restart follows.
         restarting: bool,
     },
     /// The diagnostics of a document, replacing earlier ones.
@@ -63,9 +60,15 @@ pub enum Event {
         progress: WorkDoneProgress,
     },
     /// A line for the server's log.
-    Log { level: MessageType, message: String },
+    Log {
+        level: MessageType,
+        message: String,
+    },
     /// A message to show the user.
-    Message { level: MessageType, message: String },
+    Message {
+        level: MessageType,
+        message: String,
+    },
     /// A message to show the user with buttons; the reply is the chosen one, or `None` when dismissed.
     MessageRequest {
         level: MessageType,
@@ -90,7 +93,6 @@ pub enum Event {
         uri: Uri,
         /// Whether it is meant for the system's browser.
         external: bool,
-        /// Whether the editor should take focus.
         take_focus: bool,
         /// What to select, with UTF-16 columns.
         selection: Option<Range>,
@@ -103,7 +105,10 @@ pub enum Event {
     Refresh(Refresh),
     /// A request or notification of the server's own beyond the protocol, such as ESLint's `eslint/noLibrary`,
     /// already answered; the app shows what it says.
-    Notice { method: String, params: serde_json::Value },
+    Notice {
+        method: String,
+        params: serde_json::Value,
+    },
 }
 
 /// A kind of result the server declared out of date.
@@ -130,7 +135,6 @@ impl<T: Serialize> Reply<T> {
         }
     }
 
-    /// Answers with `answer`.
     pub fn send(mut self, answer: T) {
         if let Some(responder) = self.responder.take() {
             responder.ok(serde_json::to_value(answer).unwrap_or(Value::Null));

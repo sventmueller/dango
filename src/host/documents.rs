@@ -91,7 +91,7 @@ fn kept_order(key: &str) -> Option<Tab> {
     })
 }
 
-/// Opens a tab of the Leitstand, which only shows what the factory knows; orders come back paused on their own (E167).
+/// Opens a tab of the Leitstand, which only shows what the factory knows; orders come back paused on their own.
 fn reopen_order(controller: &WindowController, tab: &Tab) -> Option<bool> {
     let attach = || controller.folder().attach_panel(Panel::Leitstand);
     if tab.is::<ide_ui_factory::KeptLeitstand>() {
@@ -107,7 +107,7 @@ fn reopen_order(controller: &WindowController, tab: &Tab) -> Option<bool> {
     Some(crate::leitstand_ui::reopen_draft(controller, &draft))
 }
 
-/// Opens a debug console with its history; no session starts or attaches (Review C18).
+/// Opens a debug console with its history; no session starts or attaches.
 fn reopen_console(controller: &WindowController, tab: &Tab) -> Option<bool> {
     let crate::debug::KeptConsole { title, history } = tab.read()?;
     controller.folder().attach_panel(Panel::Debug);

@@ -44,10 +44,12 @@ pub trait ComposerOwner {
 }
 
 /// How a compose field behaves.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ComposerSetup {
     /// The project's folder, which decides what lies outside it and where the open panel starts.
     pub cwd: PathBuf,
+    /// The kit's state, which holds the picture shown large.
+    pub kit: Rc<ide_ui_agent_kit::State>,
     /// The workspace whose files `@` completes; none completes no files.
     pub workspace: Option<WorkspaceId>,
     /// Whether Return submits; otherwise it starts a new line and only ⌘Return submits.

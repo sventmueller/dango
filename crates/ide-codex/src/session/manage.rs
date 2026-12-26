@@ -100,7 +100,6 @@ impl Session {
         self.shared.call(method::CONFIG_BATCH_WRITE, params, None, reply::typed)
     }
 
-    /// The MCP servers with their sign-in state and tools.
     pub fn mcp_servers(&self) -> Reply<Vec<McpServer>> {
         let mut params = json!({});
         if let Some(thread) = self.session_id() {

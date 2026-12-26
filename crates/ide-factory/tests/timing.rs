@@ -5,9 +5,11 @@
 mod support;
 
 use ide_factory::budget::{Budget, BudgetScope, UsageReport};
+use ide_factory::effect::{AppEffect, SessionEffect};
 use ide_factory::effect::{Effect, Notice};
 use ide_factory::event::{Event, Phase, TurnOutcome};
 use ide_factory::evidence::Deviation;
+use ide_factory::ids::StartId;
 use ide_factory::input::RequestKind;
 use ide_factory::limits::Overdue;
 use ide_factory::log::read;
@@ -149,10 +151,10 @@ fn retries_wait_ten_then_twenty_seconds_and_the_third_failure_fails_the_station(
     assert_eq!(app.condition(&id), Condition::Failed(FailReason::AttemptsSpent));
     assert!(app.effects.iter().any(|e| matches!(
         e,
-        Effect::Notify {
+        Effect::App(AppEffect::Notify {
             notice: Notice::Failed,
             ..
-        }
+        })
     )));
 }
 
@@ -277,12 +279,16 @@ fn a_reached_budget_pauses_before_the_next_turn_with_a_notification() {
     );
     assert!(app.effects.iter().any(|e| matches!(
         e,
-        Effect::Notify {
+        Effect::App(AppEffect::Notify {
             notice: Notice::BudgetSpent,
             ..
-        }
+        })
     )));
-    assert!(app.effects.iter().any(|e| matches!(e, Effect::AddToDay { .. })));
+    assert!(
+        app.effects
+            .iter()
+            .any(|e| matches!(e, Effect::App(AppEffect::AddToDay { .. })))
+    );
     app.usage = None;
     app.send(InputKind::ChangeOption(
         id.clone(),
@@ -386,7 +392,7 @@ fn a_quota_spent_mid_station_hands_the_station_to_the_next_entry() {
     app.send(InputKind::Quota(observation));
     let prompt = app.take("send_prompt").unwrap();
     app.hold.clear();
-    let Effect::SendPrompt { prompt: p, session, .. } = prompt else {
+    let Effect::Session(SessionEffect::SendPrompt { prompt: p, session, .. }) = prompt else {
         unreachable!()
     };
     app.send(InputKind::Session(
@@ -401,8 +407,12 @@ fn a_quota_spent_mid_station_hands_the_station_to_the_next_entry() {
     app.settle();
     let builder = app.get(&id).crew().session(ide_factory::Role::Builder).unwrap();
     assert_eq!(builder.entry().agent, Agent::Codex);
-    assert!(app.effects.iter().any(|e| matches!(e, Effect::SendPrompt { text, .. }
-                if text.contains("take over") && text.contains("Do not commit"))));
+    assert!(
+        app.effects
+            .iter()
+            .any(|e| matches!(e, Effect::Session(SessionEffect::SendPrompt { text, .. })
+                if text.contains("take over") && text.contains("Do not commit")))
+    );
     assert!(app.get(&id).crew().switched());
     assert_eq!(app.get(&id).crew().attempts(), 0, "the switch is no failed attempt");
 }
@@ -416,7 +426,7 @@ fn a_start_failure_passes_to_the_next_entry() {
     app.take("start_session").unwrap();
     app.send(InputKind::SessionFailed {
         order: id.clone(),
-        role: ide_factory::Role::Builder,
+        start: app.get(&id).awaited_start().unwrap(),
         readiness: ide_factory::routing::Readiness::SignInFailed("expired".into()),
     });
     app.hold.clear();
@@ -431,6 +441,70 @@ fn a_start_failure_passes_to_the_next_entry() {
         Agent::Codex
     );
     assert_eq!(app.station(&id), Station::Acceptance);
+}
+
+/// An app whose order asked for its session, was paused and asked again, with the two starts, the old one unanswered.
+fn asked_twice() -> (App, ide_factory::OrderId, StartId, StartId) {
+    let mut app = app();
+    app.hold.insert("start_session");
+    let id = app.order("o1");
+    app.settle();
+    let awaited = |app: &App| match app.get(&id).awaited_start() {
+        Some(start) => start,
+        None => unreachable!("a start is awaited"),
+    };
+    let old = awaited(&app);
+    app.send(InputKind::Quit);
+    app.send(InputKind::Resume(Some(id.clone())));
+    app.settle();
+    let new = awaited(&app);
+    assert_ne!(old, new);
+    (app, id, old, new)
+}
+
+#[test]
+fn a_late_failure_of_an_old_start_leaves_the_new_one_alone() {
+    let (mut app, id, old, new) = asked_twice();
+    let phase = app.get(&id).phase();
+    let asked = app.asked("start_session");
+    app.send(InputKind::SessionFailed {
+        order: id.clone(),
+        start: old,
+        readiness: ide_factory::routing::Readiness::SignInFailed("expired".into()),
+    });
+    app.settle();
+    assert_eq!((app.get(&id).phase(), app.get(&id).awaited_start()), (phase, Some(new)));
+    assert_eq!(
+        app.asked("start_session"),
+        asked,
+        "routing does not pass to the next entry"
+    );
+    app.send(InputKind::SessionStarted {
+        order: id.clone(),
+        start: new,
+        session: ide_factory::SessionKey("s-new".into()),
+        resume: None,
+    });
+    let builder = app.get(&id).crew().session(ide_factory::Role::Builder).unwrap();
+    assert_eq!(
+        (builder.session().0.as_str(), &builder.entry().agent),
+        ("s-new", &Agent::Claude)
+    );
+    app.assert_replays();
+}
+
+#[test]
+fn a_session_that_comes_up_late_for_an_old_start_is_not_taken_for_the_new_one() {
+    let (mut app, id, old, new) = asked_twice();
+    app.send(InputKind::SessionStarted {
+        order: id.clone(),
+        start: old,
+        session: ide_factory::SessionKey("s-old".into()),
+        resume: None,
+    });
+    assert_eq!(app.get(&id).awaited_start(), Some(new));
+    assert!(app.get(&id).crew().session(ide_factory::Role::Builder).is_none());
+    app.assert_replays();
 }
 
 #[test]

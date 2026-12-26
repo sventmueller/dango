@@ -50,16 +50,16 @@ pub(crate) struct Around {
     /// The line number column, redrawn when lines change.
     pub(crate) gutter: Slot,
     pub(crate) whitespace: Slot,
-    /// The column of who changed which line last, which `blame.column` shows and hides (E86).
+    /// The column of who changed which line last, which `blame.column` shows and hides.
     #[cfg(feature = "blame")]
     pub(crate) blame: Slot,
-    /// The minimap beside it (E107).
+    /// The minimap beside it.
     #[cfg(feature = "minimap")]
     pub(crate) minimap: Slot,
-    /// The rewriting of its selection with a model, whose panel lies over the text (E571).
+    /// The rewriting of its selection with a model, whose panel lies over the text.
     #[cfg(feature = "rewrite")]
     pub(crate) rewrite: RefCell<crate::held::rewrite::State>,
-    /// The header lines held at its top (E108).
+    /// The header lines held at its top.
     #[cfg(feature = "sticky")]
     pub(crate) sticky: Slot,
     /// What is drawn over the text: fold placeholders and the further carets.

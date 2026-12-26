@@ -98,6 +98,7 @@ impl<S: SecretStore> SecretStore for Remembered<S> {
         let _writing = self.writing.lock_ignoring_poison();
         let unsure = Unsure(self, account);
         let result = self.store.set(account, secret);
+        #[expect(clippy::disallowed_methods, reason = "only a panic of the store needs the drop")]
         std::mem::forget(unsure);
         self.changed(account, result.is_ok().then_some(true));
         result
@@ -107,6 +108,7 @@ impl<S: SecretStore> SecretStore for Remembered<S> {
         let _writing = self.writing.lock_ignoring_poison();
         let unsure = Unsure(self, account);
         let result = self.store.delete(account);
+        #[expect(clippy::disallowed_methods, reason = "only a panic of the store needs the drop")]
         std::mem::forget(unsure);
         self.changed(account, result.is_ok().then_some(false));
         result

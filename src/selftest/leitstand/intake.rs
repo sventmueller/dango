@@ -140,7 +140,7 @@ fn confirm(flow: Flow) {
     let Some(intake) = intake else {
         return give_up(SCENARIO, "the workflow file asks for intake from issues");
     };
-    factory.confirm_loosening(&intake);
+    factory.confirm_loosening(&intake, Box::new(drop));
     let probe = flow.root.clone();
     wait_within(
         SHORT,

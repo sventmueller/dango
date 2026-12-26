@@ -93,7 +93,6 @@ pub(crate) struct Field {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum AskKind {
     Permission,
-    /// A form, with its fields.
     Form(Vec<Field>),
 }
 

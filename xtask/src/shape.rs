@@ -2,8 +2,7 @@
 //! not pass a number of methods, counted over its whole crate, nor a struct a number of fields. Both only stop a type
 //! that has long been too large; keeping the bound says nothing about its design, which `crate::cycles` measures and
 //! a split by responsibility improves. Methods inside `define_class!` stay out of the count, as AppKit needs them on
-//! the class itself. Both are read from the syntax tree (`crate::source`), so strings and comments do not count. The
-//! types over the bounds when the rule came over are a ratchet in `KNOWN`.
+//! the class itself. Both are read from the syntax tree (`crate::source`), so strings and comments do not count.
 
 use std::collections::BTreeMap;
 
@@ -16,29 +15,6 @@ pub(crate) const MOST_METHODS: usize = 100;
 
 /// The most named fields a struct may have: an emergency brake like `MOST_METHODS`.
 pub(crate) const MOST_FIELDS: usize = 30;
-
-/// What a bound limits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Kind {
-    Methods,
-    Fields,
-}
-
-/// The types over a bound when the rule came over, by crate, type and what it counts, with the count then; a
-/// ratchet held exactly like `MODEL_PUB_FIELDS`: a count may only fall, and an entry goes once its type keeps the
-/// bound.
-const KNOWN: &[(&str, &str, Kind, usize)] = &[];
-
-/// A type over one of the bounds.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Breach {
-    pub(crate) krate: String,
-    pub(crate) name: String,
-    pub(crate) kind: Kind,
-    pub(crate) count: usize,
-    /// Where it was found, for the report: the crate, or the file and line of the struct.
-    pub(crate) at: String,
-}
 
 /// The crate the file at `relative` belongs to: the folder below `crates/`, else the top folder (`src` for the app).
 pub(crate) fn crate_of(relative: &str) -> String {
@@ -108,85 +84,32 @@ fn count(source: &Source) -> Shape {
     shape
 }
 
-/// Every type in `files` (path from the workspace root and content) with more than `MOST_METHODS` inherent methods
-/// in its crate or more than `MOST_FIELDS` fields.
-pub(crate) fn breaches(files: &[&Source]) -> Vec<Breach> {
+/// The types in `files` with more than `MOST_METHODS` inherent methods in their crate or more than `MOST_FIELDS` fields.
+pub(crate) fn check(files: &[&Source]) -> Vec<String> {
     let mut methods: BTreeMap<(String, String), usize> = BTreeMap::new();
-    let mut breaches = Vec::new();
+    let mut problems = Vec::new();
+    let too_large = |at: &str, name: &str, count: usize, what: &str, most: usize| {
+        format!("{at}: {name} has {count} {what}, at most {most}; give its parts types of their own")
+    };
     for source in files {
         let relative = &source.relative;
-        let krate = crate_of(relative);
         let Shape { methods: counted, wide } = count(source);
         for (name, fields, line) in wide {
-            breaches.push(Breach {
-                krate: krate.clone(),
-                name,
-                kind: Kind::Fields,
-                count: fields,
-                at: format!("{relative}:{line}"),
-            });
-        }
-        for (name, n) in counted {
-            *methods.entry((krate.clone(), name)).or_default() += n;
-        }
-    }
-    for ((krate, name), n) in methods {
-        if n > MOST_METHODS {
-            breaches.push(Breach {
-                at: krate.clone(),
-                krate,
-                name,
-                kind: Kind::Methods,
-                count: n,
-            });
-        }
-    }
-    breaches
-}
-
-/// What is wrong between the `breaches` found and the `known` ones of the ratchet.
-pub(crate) fn review(breaches: &[Breach], known: &[(&str, &str, Kind, usize)]) -> Vec<String> {
-    let mut problems = Vec::new();
-    for breach in breaches {
-        let (what, most) = match breach.kind {
-            Kind::Methods => ("inherent methods", MOST_METHODS),
-            Kind::Fields => ("fields", MOST_FIELDS),
-        };
-        let entry = known
-            .iter()
-            .find(|(krate, name, kind, _)| *krate == breach.krate && *name == breach.name && *kind == breach.kind);
-        let Breach { at, name, count, .. } = breach;
-        match entry {
-            None => problems.push(format!(
-                "{at}: {name} has {count} {what}, at most {most}; give its parts types of their own"
-            )),
-            Some((_, _, _, before)) if count > before => problems.push(format!(
-                "{at}: {name} has {count} {what}, more than the {before} it had; move some into a type of its own"
-            )),
-            Some((_, _, _, before)) if count < before => problems.push(format!(
-                "{at}: {name} has {count} {what}, fewer than {before}: lower its entry in KNOWN in xtask/src/shape.rs \
-                 to {count}, so the count cannot rise again"
-            )),
-            Some(_) => {}
-        }
-    }
-    for (krate, name, kind, _) in known {
-        let found = breaches
-            .iter()
-            .any(|b| b.krate == *krate && b.name == *name && b.kind == *kind);
-        if !found {
-            problems.push(format!(
-                "{krate}: {name} keeps its bound now: remove its {kind:?} entry from KNOWN in xtask/src/shape.rs"
+            problems.push(too_large(
+                &format!("{relative}:{line}"),
+                &name,
+                fields,
+                "fields",
+                MOST_FIELDS,
             ));
         }
+        for (name, n) in counted {
+            *methods.entry((crate_of(relative), name)).or_default() += n;
+        }
     }
+    let over = methods.into_iter().filter(|(_, n)| *n > MOST_METHODS);
+    problems.extend(over.map(|((krate, name), n)| too_large(&krate, &name, n, "inherent methods", MOST_METHODS)));
     problems
-}
-
-/// The problems of the types in `files` against the ratchet, and how many are known breaches.
-pub(crate) fn check(files: &[&Source]) -> (usize, Vec<String>) {
-    let breaches = breaches(files);
-    (breaches.len(), review(&breaches, KNOWN))
 }
 
 #[cfg(test)]
@@ -346,32 +269,20 @@ impl Fake {
         let files: Vec<(&str, &str)> = files.iter().map(|(p, t)| (p.as_str(), t.as_str())).collect();
         let ws = snippets(&files);
         let sources: Vec<&Source> = ws.files.iter().collect();
-        let found = breaches(&sources);
-        assert_eq!(found.len(), 1);
-        assert_eq!((found[0].krate.as_str(), found[0].name.as_str()), ("ide-x", "Big"));
-        assert_eq!((found[0].kind, found[0].count), (Kind::Methods, MOST_METHODS + 1));
-        assert!(breaches(&sources[1..]).is_empty());
+        assert_eq!(
+            check(&sources),
+            ["ide-x: Big has 101 inherent methods, at most 100; give its parts types of their own"]
+        );
+        assert!(check(&sources[1..]).is_empty());
     }
 
     #[test]
-    fn the_ratchet_holds_known_breaches_exactly_and_fails_both_ways() {
-        let text = wide(MOST_FIELDS + 2);
+    fn a_struct_over_the_bound_is_refused_where_it_stands() {
+        let text = wide(MOST_FIELDS + 1);
         let ws = snippets(&[("src/a.rs", text.as_str())]);
-        let found = breaches(&[&ws.files[0]]);
-        let new = review(&found, &[]);
-        assert!(
-            new[0].starts_with("src/a.rs:1: Wide has 32 fields, at most 30"),
-            "{new:?}"
+        assert_eq!(
+            check(&[&ws.files[0]]),
+            ["src/a.rs:1: Wide has 31 fields, at most 30; give its parts types of their own"]
         );
-        assert!(review(&found, &[("src", "Wide", Kind::Fields, 32)]).is_empty());
-        let rose = review(&found, &[("src", "Wide", Kind::Fields, 31)]);
-        assert!(rose[0].contains("more than the 31 it had"), "{rose:?}");
-        let fell = review(&found, &[("src", "Wide", Kind::Fields, 33)]);
-        assert!(
-            fell[0].contains("lower its entry in KNOWN in xtask/src/shape.rs to 32"),
-            "{fell:?}"
-        );
-        let gone = review(&[], &[("src", "Wide", Kind::Fields, 32)]);
-        assert!(gone[0].contains("remove its Fields entry"), "{gone:?}");
     }
 }

@@ -33,11 +33,10 @@ pub fn stashes(controller: &(impl AsWorkspace + ?Sized)) -> Vec<StashSeen> {
 pub fn stash_pill(controller: &(impl AsWorkspace + ?Sized)) -> Option<String> {
     let controller = &controller.as_workspace();
     let panel = host::of(controller)?;
-    let item = panel.item_for(&RowKey::Section(crate::model::Section::Stashes));
     let outline = &panel.built_ui().outline;
-    // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-    let row = unsafe { outline.rowForItem(Some(&item)) };
-    let view = outline.viewAtColumn_row_makeIfNecessary(0, row, true)?;
+    let section = RowKey::Section(crate::model::Section::Stashes);
+    let row = panel.list().tree().row_of(outline, &section)?;
+    let view = outline.viewAtColumn_row_makeIfNecessary(0, row.cast_signed(), true)?;
     Some(view.accessibilityLabel()?.to_string())
 }
 
@@ -78,7 +77,6 @@ pub fn stash_staged(controller: &(impl AsWorkspace + ?Sized)) {
     }
 }
 
-/// What a stash row offers.
 #[derive(Debug, Clone, Copy)]
 pub enum StashAction {
     Apply,
@@ -115,10 +113,9 @@ pub fn end_conflict(controller: &(impl AsWorkspace + ?Sized), finish: bool) {
 pub fn open_stash(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::CommitId) {
     let controller = &controller.as_workspace();
     let Some(panel) = host::of(controller) else { return };
-    let item = panel.item_for(&RowKey::Stash(hash.clone()));
-    // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-    let row = unsafe { panel.built_ui().outline.rowForItem(Some(&item)) };
-    panel.list().preview(&panel, row);
+    let key = RowKey::Stash(hash.clone());
+    let row = panel.list().tree().row_of(&panel.built_ui().outline, &key);
+    panel.list().preview(&panel, row.map_or(-1, usize::cast_signed));
 }
 
 /// Selects the row of the stash entry `hash`, and only it.
@@ -126,9 +123,7 @@ pub fn select_stash(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::Co
     let controller = &controller.as_workspace();
     let Some(panel) = host::of(controller) else { return };
     let outline = &panel.built_ui().outline;
-    // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-    let row = unsafe { outline.rowForItem(Some(&panel.item_for(&RowKey::Stash(hash.clone())))) };
-    if let Ok(row) = usize::try_from(row) {
+    if let Some(row) = panel.list().tree().row_of(outline, &RowKey::Stash(hash.clone())) {
         outline.selectRowIndexes_byExtendingSelection(&objc2_foundation::NSIndexSet::indexSetWithIndex(row), false);
     }
 }

@@ -51,7 +51,7 @@ pub fn revoke_all() {
     ide_ui_common::unsaved::kept("taking back the consent for rewriting", PURPOSE.revoke_all());
 }
 
-/// Asks once whether `provider` outside the Mac may get text to rewrite, naming what goes there (E101); `then` runs when
+/// Asks once whether `provider` outside the Mac may get text to rewrite, naming what goes there; `then` runs when
 /// the user allows it.
 pub(super) fn ask_consent(window: &NSWindow, provider: &str, then: impl FnOnce() + 'static) {
     Alert::new(window.mtm(), &tf("Text zum Umschreiben an {} senden?", &[provider]))

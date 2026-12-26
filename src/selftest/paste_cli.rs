@@ -25,7 +25,7 @@ use crate::window::WindowController;
 
 const NAME: &str = "paste-cli";
 
-/// The agents whose CLI reads a pasted image itself (E9), by their command; Gemini is no longer offered (E67).
+/// The agents whose CLI reads a pasted image itself, by their command; Gemini is no longer offered.
 const AGENTS: [&str; 3] = ["claude", "codex", "agy"];
 
 /// How long the CLIs get to start and settle, together.
@@ -107,7 +107,6 @@ impl Drop for Restore {
 /// Where a CLI is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Phase {
-    /// The shell starts.
     Shell,
     /// The CLI starts; once its screen settles it waits for input.
     Starting,

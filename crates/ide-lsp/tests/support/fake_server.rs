@@ -5,7 +5,7 @@
 //! method it receives to, `FAKE_EXIT_AT_START` makes it exit at once with code 7, and `FAKE_SYNC` is the JSON of the
 //! `textDocumentSync` capability it announces in place of incremental changes with saved texts. `FAKE_SHAPES` makes
 //! it also format and give inlay hints, and answer completion and document symbols in their other, plain shapes.
-//! `FAKE_HOVER_MS` holds each hover's answer back for that many milliseconds.
+//! `FAKE_REFUSES` makes it answer `initialize` with an error. `FAKE_HOVER_MS` holds each hover's answer back for that many milliseconds.
 
 use ide_core::LockIgnoringPoison;
 use std::collections::{HashMap, HashSet};
@@ -45,6 +45,12 @@ fn main() {
     std::process::exit(if server.shutdown { 0 } else { 1 });
 }
 
+/// Ends the server loudly over what a test gave it, instead of doing something else than the test asked for.
+fn give_up(what: &str, error: &serde_json::Error) -> ! {
+    eprintln!("fake server: {what}: {error}");
+    std::process::exit(2);
+}
+
 fn read_all(tx: &Sender<Value>) {
     let mut input = BufReader::new(io::stdin());
     loop {
@@ -66,9 +72,8 @@ fn read_all(tx: &Sender<Value>) {
         if input.read_exact(&mut body).is_err() {
             return;
         }
-        if let Ok(message) = serde_json::from_slice(&body)
-            && tx.send(message).is_err()
-        {
+        let message = serde_json::from_slice(&body).unwrap_or_else(|error| give_up("the client's message", &error));
+        if tx.send(message).is_err() {
             return;
         }
     }
@@ -108,6 +113,9 @@ impl Fake {
         let id = message.get("id").cloned();
         let params = message.get("params").cloned().unwrap_or(Value::Null);
         match (method, id) {
+            (Some("initialize"), Some(id)) if std::env::var_os("FAKE_REFUSES").is_some() => {
+                self.fail(&id, -32603, "no licence");
+            }
             (Some(method), Some(id)) => {
                 self.note(method);
                 self.request(method, id, &params);
@@ -337,10 +345,10 @@ impl Fake {
         } else {
             "utf-16".into()
         };
-        let sync = std::env::var("FAKE_SYNC")
-            .ok()
-            .and_then(|sync| serde_json::from_str(&sync).ok())
-            .unwrap_or_else(|| json!({"openClose": true, "change": 2, "save": {"includeText": true}}));
+        let sync = std::env::var("FAKE_SYNC").map_or_else(
+            |_| json!({"openClose": true, "change": 2, "save": {"includeText": true}}),
+            |sync| serde_json::from_str(&sync).unwrap_or_else(|error| give_up("FAKE_SYNC", &error)),
+        );
         let shapes = std::env::var_os("FAKE_SHAPES").is_some();
         let diagnostics = std::env::var_os("FAKE_DIAGNOSTICS_REGISTERED_LATER")
             .is_none()
@@ -629,7 +637,6 @@ fn span(line: usize, start: u64, end: u64) -> Value {
     json!({"start": {"line": line, "character": start}, "end": {"line": line, "character": end}})
 }
 
-/// The column of byte `byte` in `line`, counted in `encoding`.
 fn column(line: &str, byte: usize, encoding: &str) -> u64 {
     let prefix = &line[..byte];
     let count = match encoding {
@@ -640,7 +647,6 @@ fn column(line: &str, byte: usize, encoding: &str) -> u64 {
     count as u64
 }
 
-/// The byte offset of `column`, counted in `encoding`, in `line`.
 fn byte_of(line: &str, column: u64, encoding: &str) -> usize {
     let mut counted = 0u64;
     for (byte, c) in line.char_indices() {

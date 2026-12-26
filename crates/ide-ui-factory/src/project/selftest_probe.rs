@@ -6,7 +6,6 @@ use crate::model::settings::role_title;
 use crate::probe::ProjectRowSeen;
 
 impl ProjectSheet {
-    /// The window the dialog is on.
     pub(crate) fn window(&self) -> ide_ui_common::workspace_host::Workspace {
         self.ivars().target.window()
     }

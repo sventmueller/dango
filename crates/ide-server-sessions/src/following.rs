@@ -26,14 +26,14 @@ pub(super) fn catch_up(cx: &dyn Host, session: SessionId) {
     read(cx, session);
 }
 
-/// Reads what `session`, one of the factory's there, published, once its registry said there is something (E430).
+/// Reads what `session`, one of the factory's there, published, once its registry said there is something.
 pub fn factory_fed(cx: &dyn Host, session: SessionId) {
     read(cx, session);
 }
 
-/// Reads what `session`'s feeds hold, the whole thread for those that missed a batch (E427); news while it runs reads
-/// once more after it, so a burst of news costs one read at a time (E430). One that failed goes again after a pause,
-/// and after an answer the app cannot read the tabs show that, until the session is joined again (E471).
+/// Reads what `session`'s feeds hold, the whole thread for those that missed a batch; news while it runs reads once
+/// more after it, so a burst of news costs one read at a time. One that failed goes again after a pause, and after an
+/// answer the app cannot read the tabs show that, until the session is joined again.
 pub(super) fn read(cx: &dyn Host, session: SessionId) {
     let mirrors = &cx.server_agents().mirrors;
     let Some(feeds) = mirrors.with(session, Mirror::begin_read).flatten() else {
@@ -65,7 +65,7 @@ pub(super) fn read(cx: &dyn Host, session: SessionId) {
     });
 }
 
-/// Reads `session` again after `pause` unless the read after round `round` was overtaken meanwhile (E471).
+/// Reads `session` again after `pause` unless the read after round `round` was overtaken meanwhile.
 fn read_later(cx: &dyn Host, session: SessionId, pause: Duration, round: u64) {
     let back = cx.back();
     ide_core::main_thread::main_after(pause, move || {
@@ -78,8 +78,8 @@ fn read_later(cx: &dyn Host, session: SessionId, pause: Duration, round: u64) {
     });
 }
 
-/// The user wants `session`, whose server and the app did not understand each other, read again (E471): it is joined
-/// again, or the app's server looked for again where no connection is open, which joins it.
+/// The user wants `session`, whose server and the app did not understand each other, read again: it is joined again, or
+/// the app's server looked for again where no connection is open, which joins it.
 pub(super) fn read_again(cx: &dyn Host, session: SessionId) {
     if cx.server_agents().link(cx, session).is_ok() {
         (cx.server_agents().mirrors).with(session, |mirror| mirror.rejoins.afresh());
@@ -90,7 +90,7 @@ pub(super) fn read_again(cx: &dyn Host, session: SessionId) {
 }
 
 /// Joins `sessions` again as their server's connection is new, those on screen first, as each whole thread takes its
-/// turn on the connection (E471).
+/// turn on the connection.
 pub(super) fn rejoin_all(cx: &dyn Host, mut sessions: Vec<SessionId>) {
     sessions.sort_by_key(|session| !cx.session_shown(*session));
     for session in sessions {
@@ -115,8 +115,8 @@ fn front(cx: &dyn Host, session: SessionId) -> ide_server_client::Front {
 }
 
 /// Joins `session` again on its server's connection: each feed subscribed again with a whole snapshot in place of what
-/// the tab had, or the session shown as missing there (E425, E426); one that sleeps there while no tab needs it stays
-/// asleep (E453). A rejoin that failed goes again while the connection holds (E456).
+/// the tab had, or the session shown as missing there; one that sleeps there while no tab needs it stays asleep. A
+/// rejoin that failed goes again while the connection holds.
 fn rejoin(cx: &dyn Host, session: SessionId) {
     let agents = cx.server_agents();
     let Some(before) = agents.mirrors.with(session, Mirror::begin_rejoin).flatten() else {
@@ -166,7 +166,7 @@ fn rejoin(cx: &dyn Host, session: SessionId) {
 }
 
 /// Joins `session` again after `pause` unless its tabs let it go, another rejoin took the place of the one after round
-/// `round`, or the connection itself went, whose reconnect joins it (E456).
+/// `round`, or the connection itself went, whose reconnect joins it.
 fn rejoin_later(cx: &dyn Host, session: SessionId, pause: Duration, round: u64) {
     let back = cx.back();
     ide_core::main_thread::main_after(pause, move || {
@@ -180,7 +180,7 @@ fn rejoin_later(cx: &dyn Host, session: SessionId, pause: Duration, round: u64) 
     });
 }
 
-/// Whether nothing here needs `session` now, so one asleep in its server is left so (E453).
+/// Whether nothing here needs `session` now, so one asleep in its server is left so.
 pub(super) fn may_rest(cx: &dyn Host, session: SessionId) -> bool {
     let unclear = (cx.server_agents().mirrors).with(session, |mirror| mirror.holds_unclear());
     on_server(session) && unclear == Some(false) && !cx.session_needed(session)

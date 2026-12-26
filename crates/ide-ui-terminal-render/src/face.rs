@@ -5,7 +5,6 @@ use ide_terminal::CellFlags;
 /// One of the four faces of the terminal font.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Face {
-    /// Upright and regular.
     Regular,
     Bold,
     Italic,

@@ -7,6 +7,8 @@ use std::time::Duration;
 use ide_process::Supervisor;
 use ide_process::tool::{self, Helper};
 
+use crate::toolchain::asked;
+
 /// How long a helper such as `rustup which` may take.
 const HELPER_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -55,12 +57,7 @@ pub(crate) fn toolchain(supervisor: &Supervisor, env: &[(String, String)], neutr
         timeout: HELPER_TIMEOUT,
         cancel: None,
     };
-    let ask = |program: &Path, args: &[&str]| {
-        job.run(program, args, neutral, &mut |_| {})
-            .ok()
-            .filter(tool::Output::succeeded)
-            .map(|output| output.stdout)
-    };
+    let ask = |program: &Path, args: &[&str]| asked(&job, program, args, neutral).map(|output| output.stdout);
     let path = tool::var(env, "PATH");
     let home = tool::var(env, "HOME").map_or_else(ide_core::paths::home, PathBuf::from);
     let rustup = tool::which("rustup", path).or_else(|| {

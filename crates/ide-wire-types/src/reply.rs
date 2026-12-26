@@ -16,7 +16,9 @@ pub enum Reply {
     /// The handshake succeeded.
     Welcome(Welcome),
     /// The answer to [`crate::Call::Ping`], with the server's instance, which changes with every start.
-    Pong { instance: String },
+    Pong {
+        instance: String,
+    },
     /// The answer to [`crate::Call::Status`].
     Status(Status),
 
@@ -24,35 +26,34 @@ pub enum Reply {
     Terminals(TerminalList),
     /// The answer to [`crate::Call::Attach`], the last message before the connection carries the terminal's output: the
     /// protocol both sides use, which no handshake agreed on before.
-    Attached { protocol: u32 },
+    Attached {
+        protocol: u32,
+    },
     /// The terminal [`crate::Call::OpenTerminal`] started.
     Terminal(OpenedTerminal),
 
-    /// The answer to [`crate::Call::SessionList`].
     SessionList(SessionList),
     /// The server's number of the session [`crate::Call::StartSession`] started.
-    Started { session: u64 },
+    Started {
+        session: u64,
+    },
     /// What a session or an add-on answered, `None` where an add-on has no answer.
     Answer(Option<Content>),
     /// What a session answered, as the result on the wire ([`crate::session::Verb::told`]).
     #[serde(skip)]
     Fields(Content),
 
-    /// The answer to [`crate::Call::Tabs`].
     Tabs(Vec<crate::TabList>),
     /// The tab a call opened, started, found or registered.
     Tab(crate::TabEntry),
 
-    /// The answer to [`crate::Call::Workspaces`].
     Workspaces(crate::WorkspaceList),
     /// The workspace [`crate::Call::CreateWorkspace`] made or found.
     Workspace(crate::WorkspaceEntry),
     /// The answer to [`crate::Call::BrowseFolders`].
     Folders(crate::FolderList),
 
-    /// The answer to [`crate::Call::Devices`].
     Devices(crate::DeviceList),
-    /// The answer to [`crate::Call::PairingCode`].
     PairingCode(crate::PairingCode),
     /// The answer to [`crate::Call::EnrollDevice`].
     Enrolled(crate::EnrolledDevice),
@@ -66,12 +67,10 @@ impl Reply {
         Reply::Refused(Refusal::from(reason.into()))
     }
 
-    /// A refusal of the code `code`.
     pub fn refused_as(code: &str, reason: impl Into<String>) -> Reply {
         Reply::Refused(Refusal::coded(code, reason))
     }
 
-    /// Whether it is a refusal of the code `code`.
     pub fn is_refused_as(&self, code: &str) -> bool {
         matches!(self, Reply::Refused(why) if why.is(code))
     }
@@ -120,7 +119,6 @@ pub struct SessionList {
     pub sessions: Vec<SessionEntry>,
 }
 
-/// One session in [`Reply::SessionList`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionEntry {
     #[serde(rename = "session")]

@@ -19,6 +19,8 @@ const LONGEST_HEAD: usize = 16 * 1024;
 /// How long a connection may take to send its request.
 const HEAD_TIME: Duration = Duration::from_secs(2);
 
+const ANSWERING: &str = "answering a request to a previewed page";
+
 /// A running server for one folder; it stops when dropped.
 pub struct Site {
     root: PathBuf,
@@ -40,7 +42,7 @@ impl Site {
             hosts: [format!("127.0.0.1:{port}"), format!("localhost:{port}")],
             cookie: cookie_name(port),
             secret: secret.clone(),
-            ignore: ignore_matcher(&root),
+            ignore: ignore_matcher(&root)?,
         });
         let stopped = stop.clone();
         std::thread::Builder::new()
@@ -85,7 +87,6 @@ impl Site {
         Some(format!("{}/{}", self.origin(), path.join("/")))
     }
 
-    /// The file below the folder that `url` of this server names.
     pub fn file_of(&self, url: &str) -> Option<PathBuf> {
         let rest = url.strip_prefix(&self.origin())?;
         let path = rest.split(['?', '#']).next().unwrap_or_default();
@@ -104,14 +105,27 @@ struct Rules {
     hosts: [String; 2],
     cookie: String,
     secret: String,
-    ignore: Option<ignore::gitignore::Gitignore>,
+    ignore: ignore::gitignore::Gitignore,
 }
 
-fn ignore_matcher(root: &Path) -> Option<ignore::gitignore::Gitignore> {
+/// What git ignores in `root`; an error when its rules cannot be read, since files they cover would then be served.
+fn ignore_matcher(root: &Path) -> io::Result<ignore::gitignore::Gitignore> {
     let mut builder = ignore::gitignore::GitignoreBuilder::new(root);
-    let _ = builder.add(root.join(".gitignore"));
-    let _ = builder.add(root.join(".git/info/exclude"));
-    builder.build().ok()
+    for file in [".gitignore", ".git/info/exclude"] {
+        match builder.add(root.join(file)) {
+            // In a worktree or submodule `.git` is a file.
+            Some(error) if error.io_error().is_some_and(is_gone) => {}
+            Some(error) if error.is_io() => return Err(io::Error::other(error)),
+            // git passes over a line it cannot read as well.
+            Some(error) => ide_core::diag::report("reading the ignore rules of a previewed page", error),
+            None => {}
+        }
+    }
+    builder.build().map_err(io::Error::other)
+}
+
+fn is_gone(error: &io::Error) -> bool {
+    matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory)
 }
 
 fn accept(listener: &TcpListener, stop: &AtomicBool, rules: &Arc<Rules>) {
@@ -121,7 +135,10 @@ fn accept(listener: &TcpListener, stop: &AtomicBool, rules: &Arc<Rules>) {
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                 std::thread::sleep(Duration::from_millis(25));
             }
-            Err(_) => std::thread::sleep(Duration::from_millis(100)),
+            Err(error) => {
+                ide_core::diag::report("waiting for requests to a previewed page", error);
+                std::thread::sleep(Duration::from_millis(100));
+            }
         }
     }
 }
@@ -218,29 +235,37 @@ fn answer(rules: &Rules, request: &Request) -> Answer {
     if !real.starts_with(&rules.root) || !real.is_file() {
         return Answer::Status(404, "Not Found");
     }
-    let ignored = rules
-        .ignore
-        .as_ref()
-        .is_some_and(|ignore| ignore.matched_path_or_any_parents(&real, false).is_ignore());
-    if ignored {
+    if rules.ignore.matched_path_or_any_parents(&real, false).is_ignore() {
         return Answer::Status(404, "Not Found");
     }
     Answer::File(real)
 }
 
 fn serve(stream: TcpStream, rules: &Rules) {
-    let _ = stream.set_nonblocking(false);
-    let Ok(mut write) = stream.try_clone() else { return };
+    let mut write = match stream.set_nonblocking(false).and_then(|()| stream.try_clone()) {
+        Ok(write) => write,
+        Err(error) => return ide_core::diag::report(ANSWERING, error),
+    };
     let mut reader = BufReader::new(Timed {
         stream,
         until: Instant::now() + HEAD_TIME,
     });
+    // That an answer does not arrive is no failure: a browser hangs up on what it no longer needs.
     let Ok(request) = read_request(&mut reader) else {
         let _ = respond_status(&mut write, 400, "Bad Request");
         return;
     };
     let _ = match answer(rules, &request) {
-        Answer::File(path) => respond_file(&mut write, &path, request.method == "HEAD"),
+        Answer::File(path) => match open(&path) {
+            Ok((file, length)) => {
+                let body = (request.method != "HEAD").then_some(file);
+                respond_file(&mut write, content_type(&path), length, body)
+            }
+            Err(error) => {
+                ide_core::diag::report(ANSWERING, format!("{}: {error}", path.display()));
+                respond_status(&mut write, 500, "Internal Server Error")
+            }
+        },
         Answer::Status(code, text) => respond_status(&mut write, code, text),
     };
     let _ = write.shutdown(Shutdown::Both);
@@ -273,17 +298,20 @@ fn respond_status(out: &mut impl Write, code: u16, text: &str) -> io::Result<()>
     )
 }
 
-fn respond_file(out: &mut impl Write, path: &Path, head_only: bool) -> io::Result<()> {
+fn open(path: &Path) -> io::Result<(std::fs::File, u64)> {
     let file = std::fs::File::open(path)?;
     let length = file.metadata()?.len();
+    Ok((file, length))
+}
+
+fn respond_file(out: &mut impl Write, kind: &str, length: u64, body: Option<std::fs::File>) -> io::Result<()> {
     write!(
         out,
         "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\
          Connection: close\r\n\r\n",
-        content_type(path),
-        length
+        kind, length
     )?;
-    if !head_only {
+    if let Some(file) = body {
         io::copy(&mut file.take(length), out)?;
     }
     Ok(())
@@ -409,6 +437,29 @@ mod tests {
     }
 
     #[test]
+    fn a_file_that_cannot_be_read_answers_with_an_error() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = folder();
+        std::fs::set_permissions(dir.join("css/app.css"), std::fs::Permissions::from_mode(0o000)).unwrap();
+        let site = Site::start(&dir, "k".into()).unwrap();
+        assert_eq!(get(&site, "/css/app.css", Some("k"), None).0, 500);
+        assert_eq!(get(&site, "/", Some("k"), None).0, 200);
+    }
+
+    #[test]
+    fn nothing_is_served_while_the_ignore_rules_cannot_be_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = folder();
+        let rules = dir.join(".gitignore");
+        std::fs::set_permissions(&rules, std::fs::Permissions::from_mode(0o000)).unwrap();
+        assert!(Site::start(&dir, "k".into()).is_err());
+        std::fs::set_permissions(&rules, std::fs::Permissions::from_mode(0o644)).unwrap();
+        std::fs::write(&rules, "build/\n{a,b\n").unwrap();
+        let site = Site::start(&dir, "k".into()).unwrap();
+        assert_eq!(get(&site, "/build/out.js", Some("k"), None).0, 404);
+    }
+
+    #[test]
     fn addresses_and_files_map_both_ways() {
         let dir = folder();
         let site = Site::start(&dir, "k".into()).unwrap();
@@ -466,7 +517,7 @@ mod tests {
             hosts: ["h:1".into(), "l:1".into()],
             cookie: cookie_name(1),
             secret: "k".into(),
-            ignore: None,
+            ignore: ignore::gitignore::Gitignore::empty(),
         };
         let request = Request {
             method: "POST".into(),

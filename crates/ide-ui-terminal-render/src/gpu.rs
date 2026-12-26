@@ -20,7 +20,7 @@ use objc2_metal::{
 use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer, CATransaction};
 
 use crate::fonts::Fonts;
-use crate::pipelines::DepthPipeline;
+use crate::pipelines::{DepthPipeline, GpuError};
 use crate::sprites::{Quad, QuadCanvas, Sprites};
 
 const SHADER: &str = include_str!("terminal.metal");
@@ -33,7 +33,7 @@ pub struct Gpu {
     device: Retained<ProtocolObject<dyn MTLDevice>>,
     queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
     pipeline: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
-    /// The pipelines of the objects' pass (F223) and of the 3D view (F224), compiled once a surface first needs them.
+    /// The pipelines of the objects' pass and of the 3D view, compiled once a surface first needs them.
     objects: OnceLock<Option<DepthPipeline>>,
     surface: OnceLock<Option<DepthPipeline>>,
     /// The compiled shaders and pipelines of earlier starts.
@@ -75,35 +75,13 @@ pub fn warm_up() {
     }
 }
 
-/// Why terminals draw without Metal; for the system log.
-#[derive(Debug)]
-enum GpuError {
-    NoDevice,
-    NoQueue,
-    /// Metal refused the shader or the pipeline, in its words.
-    Refused(String),
-    MissingFunction(&'static str),
-}
-
-impl std::fmt::Display for GpuError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            GpuError::NoDevice => f.write_str("no Metal device"),
-            GpuError::NoQueue => f.write_str("no command queue"),
-            GpuError::Refused(why) => f.write_str(why),
-            GpuError::MissingFunction(name) => write!(f, "the shader lacks {name}"),
-        }
-    }
-}
-
 impl Gpu {
     fn new() -> Result<Gpu, GpuError> {
         let device = MTLCreateSystemDefaultDevice().ok_or(GpuError::NoDevice)?;
         let queue = device.newCommandQueue().ok_or(GpuError::NoQueue)?;
         let folder = ide_core::cache_dir().join("metal");
         let archive = crate::archive::Archive::open(&device, &folder, &[SHADER, crate::pipelines::SHADER]);
-        let library = crate::archive::library(&device, archive.as_ref(), SHADER, &["quad_vertex", "quad_fragment"])
-            .map_err(|error| GpuError::Refused(error.localizedDescription().to_string()))?;
+        let library = crate::archive::library(&device, archive.as_ref(), SHADER, &["quad_vertex", "quad_fragment"])?;
         let function = |name: &'static str| {
             library
                 .newFunctionWithName(&NSString::from_str(name))
@@ -120,8 +98,7 @@ impl Gpu {
         attachment.setDestinationRGBBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
         attachment.setSourceAlphaBlendFactor(MTLBlendFactor::One);
         attachment.setDestinationAlphaBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
-        let pipeline = crate::archive::pipeline(&device, archive.as_ref(), &descriptor)
-            .map_err(|error| GpuError::Refused(error.localizedDescription().to_string()))?;
+        let pipeline = crate::archive::pipeline(&device, archive.as_ref(), &descriptor)?;
         PIPELINES.fetch_add(1, Ordering::Relaxed);
         Ok(Gpu {
             device,
@@ -139,6 +116,8 @@ impl Gpu {
             .get_or_init(|| {
                 PIPELINES.fetch_add(1, Ordering::Relaxed);
                 crate::pipelines::objects(&self.device, self.archive.as_ref())
+                    .map_err(|error| ide_core::diag::report("drawing 3D objects in terminals", error))
+                    .ok()
             })
             .as_ref()
     }
@@ -149,6 +128,8 @@ impl Gpu {
             .get_or_init(|| {
                 PIPELINES.fetch_add(1, Ordering::Relaxed);
                 crate::pipelines::surface(&self.device, self.archive.as_ref())
+                    .map_err(|error| ide_core::diag::report("showing a terminal in 3D", error))
+                    .ok()
             })
             .as_ref()
     }
@@ -281,7 +262,7 @@ impl Gpu {
 }
 
 /// The vertex buffers of a surface, kept from frame to frame: one is filled for a frame and goes back once the GPU
-/// finished that frame, so a steady stream of frames allocates no GPU memory (E5).
+/// finished that frame, so a steady stream of frames allocates no GPU memory.
 #[derive(Default)]
 pub struct Ring {
     buffers: Vec<Slot>,

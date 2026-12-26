@@ -12,25 +12,24 @@ use super::{
 };
 use crate::budget::Budgets;
 use crate::hash::hash_json;
+use crate::ids::{ConfirmationHash, RulesHash};
 use crate::limits::Limits;
 use crate::relevance::{PatternError, Relevance, RelevancePatterns};
 use crate::routing::{RankEntry, ReviewerRule};
 use crate::station::{RiskClass, Role};
 
-/// A command run in the gate sandbox (E187) under its deadline and output limit (C67).
+/// A command run in the gate sandbox under its deadline and output limit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SandboxRun {
     pub command: String,
-    /// Extra environment variables over the allow list of an environment without credentials (E186).
+    /// Extra environment variables over the allow list of an environment without credentials.
     pub env: BTreeMap<String, String>,
     /// Hosts it may reach; empty for no network.
     pub network: Vec<String>,
     /// Unix sockets it may reach.
     pub sockets: Vec<String>,
-    /// How tightly the gate sandbox holds it.
     #[serde(default)]
     pub sandbox: GateSandbox,
-    /// The test services it gets (E492).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub services: Vec<TestService>,
     /// When the whole process group is ended.
@@ -39,61 +38,66 @@ pub struct SandboxRun {
     pub output_limit: u64,
 }
 
-/// A loosening the workflow file asks for, which applies only after the user's confirmation (E190).
+/// A loosening the workflow file asks for, which applies only after the user's confirmation.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "loosening")]
 pub enum Loosening {
     /// Skipping G1 for orders of class low.
     SkipSpecApproval,
-    /// Automatic intake from issues with this label and these authors (E176).
     IssueIntake {
         /// The label and authors.
         intake: IssueIntake,
     },
     /// The reviewer rule "preferred".
     ReviewerPreferred,
-    /// Copying files with credentials into worktrees, each named on its own (E188, C50).
-    CopyCredentials { paths: Vec<String> },
-    /// Tools switched on for a role (E191).
-    Tools { role: Role, tools: Vec<String> },
-    /// Orders the workflow file creates by itself at intervals (B47), which start agents without the user.
-    RecurringOrders { orders: Vec<RecurringOrder> },
+    /// Copying files with credentials into worktrees, each named on its own.
+    CopyCredentials {
+        paths: Vec<String>,
+    },
+    Tools {
+        role: Role,
+        tools: Vec<String>,
+    },
+    /// Orders the workflow file creates by itself at intervals, which start agents without the user.
+    RecurringOrders {
+        orders: Vec<RecurringOrder>,
+    },
 }
 
 impl Loosening {
     /// The hash the app stores when the user confirms this loosening; a changed value needs a new confirmation.
-    pub fn hash(&self) -> String {
-        hash_json(self)
+    pub fn hash(&self) -> ConfirmationHash {
+        ConfirmationHash::new(hash_json(self))
     }
 }
 
 /// The hashes the user confirmed for one project on this Mac.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Confirmations {
-    hashes: BTreeSet<String>,
+    hashes: BTreeSet<ConfirmationHash>,
 }
 
 impl Confirmations {
-    pub fn new(hashes: impl IntoIterator<Item = String>) -> Confirmations {
+    pub fn new(hashes: impl IntoIterator<Item = ConfirmationHash>) -> Confirmations {
         Confirmations {
             hashes: hashes.into_iter().collect(),
         }
     }
 
-    pub fn has(&self, hash: &str) -> bool {
+    pub fn has(&self, hash: &ConfirmationHash) -> bool {
         self.hashes.contains(hash)
     }
 
-    pub fn add(&mut self, hash: String) {
+    pub fn add(&mut self, hash: ConfirmationHash) {
         self.hashes.insert(hash);
     }
 
-    pub fn hashes(&self) -> impl Iterator<Item = &String> {
+    pub fn hashes(&self) -> impl Iterator<Item = &ConfirmationHash> {
         self.hashes.iter()
     }
 }
 
-/// Names of files that hold credentials and are copied only when named on their own and confirmed (C50).
+/// Names of files that hold credentials and are copied only when named on their own and confirmed.
 const CREDENTIAL_NAMES: &[&str] = &[
     ".env",
     ".npmrc",
@@ -119,14 +123,14 @@ pub fn holds_credentials(path: &str) -> bool {
 }
 
 /// Whether the file at `path`, found inside the listed folder `listed` of `copy`, is copied with it: a file with
-/// credentials only when the folder or the file is listed on its own, which needs its confirmation (C50).
+/// credentials only when the folder or the file is listed on its own, which needs its confirmation.
 pub fn copies_along(copy: &[String], listed: &str, path: &str) -> bool {
     let named = |p: &str| copy.iter().any(|c| c.trim_end_matches('/') == p.trim_end_matches('/'));
     !holds_credentials(path) || (holds_credentials(listed) && named(listed)) || named(path)
 }
 
-/// What gates and setup run: the set whose hash the user confirms (E190).
-#[derive(Serialize)]
+/// What gates and setup run: the set whose hash the user confirms.
+#[derive(Debug, Serialize)]
 struct GateSet<'a> {
     gates: &'a [GateCommand],
     env: &'a BTreeMap<String, String>,
@@ -141,7 +145,6 @@ struct GateSet<'a> {
     services: &'a [TestService],
 }
 
-/// The effective rule set of a project.
 #[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct Rules {
     limits: Limits,
@@ -178,8 +181,9 @@ pub struct Rules {
     pending: Vec<Loosening>,
     #[serde(skip)]
     errors: Vec<WorkflowError>,
+    /// `None` in rules another process sent, which leave it out.
     #[serde(skip)]
-    gate_hash: String,
+    gate_hash: Option<ConfirmationHash>,
     #[serde(skip)]
     gates_confirmed: bool,
     #[serde(skip)]
@@ -285,37 +289,35 @@ impl Rules {
             rule_proposals: defaults.rule_proposals(),
             pending,
             errors: Vec::new(),
-            gate_hash: String::new(),
+            gate_hash: None,
             gates_confirmed: false,
             detected: false,
         };
-        rules.gate_hash = rules.compute_gate_hash();
-        rules.gates_confirmed = confirmed.has(&rules.gate_hash);
+        rules.hash_gates(confirmed);
         rules
     }
 
     /// The rules of `defaults` for a project whose workflow file is invalid: nothing of the file applies, and no new
-    /// station starts until it is fixed (E190).
+    /// station starts until it is fixed.
     pub fn invalid(defaults: &UserDefaults, errors: Vec<WorkflowError>) -> Rules {
         let mut rules = Rules::new(defaults, None, &Confirmations::default());
         rules.errors = errors;
         rules
     }
 
-    /// These rules with the gate commands `ide-test` detected (E110), used when the file names none; detected
-    /// commands need the user's confirmation like the file's (E163).
+    /// These rules with the gate commands `ide-test` detected, used when the file names none; detected commands need
+    /// the user's confirmation like the file's.
     pub fn with_detected(mut self, commands: Vec<GateCommand>, confirmed: &Confirmations) -> Rules {
         if self.gates.is_empty() && !commands.is_empty() {
             self.gates = commands;
             self.detected = true;
-            self.gate_hash = self.compute_gate_hash();
-            self.gates_confirmed = confirmed.has(&self.gate_hash);
+            self.hash_gates(confirmed);
         }
         self
     }
 
     /// These rules with the prompt templates read from `.dango/factory/` of the working copy, by file name such as
-    /// `review.md` (E161); they count towards the rule set's hash.
+    /// `review.md`; they count towards the rule set's hash.
     pub fn with_templates(mut self, templates: BTreeMap<String, String>) -> Rules {
         self.templates = templates;
         self
@@ -328,8 +330,8 @@ impl Rules {
             .map_or_else(|| crate::prompt::default_template(kind), String::as_str)
     }
 
-    fn compute_gate_hash(&self) -> String {
-        hash_json(&GateSet {
+    fn hash_gates(&mut self, confirmed: &Confirmations) {
+        let hash = ConfirmationHash::new(hash_json(&GateSet {
             gates: &self.gates,
             env: &self.gate_env,
             setup: self.setup.as_deref(),
@@ -338,12 +340,14 @@ impl Rules {
             images: self.images.as_deref(),
             sandbox: self.file_sandbox.filter(|level| !level.is_strict()),
             services: &self.services,
-        })
+        }));
+        self.gates_confirmed = confirmed.has(&hash);
+        self.gate_hash = Some(hash);
     }
 
-    /// The hash of the whole rule set, part of the evidence's fingerprint (E163).
-    pub fn hash(&self) -> String {
-        hash_json(self)
+    /// The hash of the whole rule set, part of the evidence's fingerprint.
+    pub fn hash(&self) -> RulesHash {
+        RulesHash::new(hash_json(self))
     }
 
     /// The errors of the workflow file; while there are any, no new station starts.
@@ -357,8 +361,8 @@ impl Rules {
     }
 
     /// The hash of the gate command set, which the user confirms.
-    pub fn gate_hash(&self) -> &str {
-        &self.gate_hash
+    pub fn gate_hash(&self) -> Option<&ConfirmationHash> {
+        self.gate_hash.as_ref()
     }
 
     pub fn gates_confirmed(&self) -> bool {
@@ -390,7 +394,7 @@ impl Rules {
         self.reviewer_rule
     }
 
-    /// Whether G1 may be skipped for orders of class low (E185).
+    /// Whether G1 may be skipped for orders of class low.
     pub fn skip_spec_approval(&self) -> bool {
         self.skip_spec_approval
     }
@@ -399,12 +403,10 @@ impl Rules {
         self.intake.as_ref()
     }
 
-    /// Tools switched on for `role`.
     pub fn tools(&self, role: Role) -> &[String] {
         self.tools.get(&role).map_or(&[], Vec::as_slice)
     }
 
-    /// The gate commands that apply to an order of `class`.
     pub fn gates_for(&self, class: RiskClass) -> Vec<GateCommand> {
         self.gates
             .iter()
@@ -418,7 +420,6 @@ impl Rules {
         !self.gates.is_empty()
     }
 
-    /// Environment variables for gates.
     pub fn gate_env(&self) -> &BTreeMap<String, String> {
         &self.gate_env
     }
@@ -429,7 +430,7 @@ impl Rules {
         self.images.as_deref()
     }
 
-    /// Hosts gates may reach; agents get no network (E491).
+    /// Hosts gates may reach; agents get no network.
     pub fn network(&self) -> &[String] {
         &self.network
     }
@@ -439,17 +440,15 @@ impl Rules {
         &self.sockets
     }
 
-    /// How tightly the gate sandbox holds gates.
     pub fn sandbox(&self) -> GateSandbox {
         self.sandbox
     }
 
-    /// The test services every gate command gets (E492).
+    /// The test services every gate command gets.
     pub fn services(&self) -> &[TestService] {
         &self.services
     }
 
-    /// The run of the gate command `command` under these rules.
     pub fn gate_run(&self, command: &str) -> SandboxRun {
         SandboxRun {
             command: command.to_string(),
@@ -485,17 +484,16 @@ impl Rules {
         self.resume_after_restart
     }
 
-    /// Whether running orders keep the Mac awake on battery.
     pub fn awake_on_battery(&self) -> bool {
         self.awake_on_battery
     }
 
-    /// The recurring cleanup orders, once the user confirmed them (B47, E190).
+    /// The recurring cleanup orders, once the user confirmed them.
     pub fn recurring(&self) -> &[RecurringOrder] {
         &self.recurring
     }
 
-    /// Whether a scout proposes rule changes after an order ended escalated or failed (B47).
+    /// Whether a scout proposes rule changes after an order ended escalated or failed.
     pub fn rule_proposals(&self) -> bool {
         self.rule_proposals
     }

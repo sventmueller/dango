@@ -1,6 +1,7 @@
 //! What the menus, the status bar and the editor's own later calls ask of it: each action goes to the part that does it.
 
 use ide_document::lines::LineCommand;
+use ide_ui_common::build;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadOnly, define_class};
 use objc2_foundation::NSObjectProtocol;
@@ -43,11 +44,13 @@ define_class!(
             self.guarded((), || crate::fold::unfold_all(self));
         }
 
+        #[cfg(feature = "syntax")]
         #[unsafe(method(ideGrowSelection:))]
         fn grow_selection_action(&self, _sender: Option<&AnyObject>) {
             self.guarded((), || crate::structure::grow(self));
         }
 
+        #[cfg(feature = "syntax")]
         #[unsafe(method(ideShrinkSelection:))]
         fn shrink_selection_action(&self, _sender: Option<&AnyObject>) {
             self.guarded((), || crate::structure::shrink(self));
@@ -146,9 +149,7 @@ define_class!(
         #[unsafe(method(ideMarkdown:))]
         fn markdown(&self, sender: Option<&AnyObject>) {
             self.guarded((), || {
-                let tag = sender
-                    .and_then(|s| s.downcast_ref::<objc2_app_kit::NSMenuItem>())
-                    .map_or(0, |item| item.tag());
+                let tag = build::tag_of(sender);
                 crate::markdown::perform(self, tag);
             });
         }
@@ -181,8 +182,7 @@ define_class!(
         #[unsafe(method(ideTestRunAtLine:))]
         fn test_run_at_line(&self, sender: Option<&AnyObject>) {
             self.guarded((), || {
-                let line = sender.and_then(|s| s.downcast_ref::<objc2_app_kit::NSMenuItem>()).map_or(-1, |i| i.tag());
-                if let Ok(line) = usize::try_from(line) {
+                if let Ok(line) = usize::try_from(build::tag_of(sender)) {
                     crate::host::tools().run_test(self, line, false);
                 }
             });
@@ -191,8 +191,7 @@ define_class!(
         #[unsafe(method(ideTestDebugAtLine:))]
         fn test_debug_at_line(&self, sender: Option<&AnyObject>) {
             self.guarded((), || {
-                let line = sender.and_then(|s| s.downcast_ref::<objc2_app_kit::NSMenuItem>()).map_or(-1, |i| i.tag());
-                if let Ok(line) = usize::try_from(line) {
+                if let Ok(line) = usize::try_from(build::tag_of(sender)) {
                     crate::host::tools().run_test(self, line, true);
                 }
             });
@@ -206,9 +205,7 @@ define_class!(
         #[unsafe(method(ideSetIndent:))]
         fn set_indent(&self, sender: Option<&AnyObject>) {
             self.guarded((), || {
-                let tag = sender
-                    .and_then(|s| s.downcast_ref::<objc2_app_kit::NSMenuItem>())
-                    .map_or(0, |item| item.tag());
+                let tag = build::tag_of(sender);
                 crate::indent::choose(self, tag);
             });
         }
@@ -218,7 +215,7 @@ define_class!(
     impl EditorActions {
         #[unsafe(method(ideBreadcrumbs))]
         fn breadcrumbs(&self) {
-            self.guarded((), || crate::lsp::status::refresh(self.editor()));
+            self.guarded((), || crate::status::refresh(self.editor()));
         }
 
         #[unsafe(method(ideInlayHints))]
@@ -359,9 +356,7 @@ define_class!(
         #[unsafe(method(ideJumpToOffset:))]
         fn jump_to_offset(&self, sender: Option<&AnyObject>) {
             self.guarded((), || {
-                let tag = sender
-                    .and_then(|s| s.downcast_ref::<objc2_app_kit::NSMenuItem>())
-                    .map_or(0, |item| item.tag());
+                let tag = build::tag_of(sender);
                 crate::lsp::jump_to(self.editor(), usize::try_from(tag).unwrap_or(0));
             });
         }
@@ -409,7 +404,7 @@ define_class!(
         #[cfg(feature = "blame")]
         #[unsafe(method(ideToggleBlameAtLineEnd:))]
         fn toggle_blame_at_line_end(&self, _sender: Option<&AnyObject>) {
-            self.guarded((), crate::blame::toggle_line_end);
+            self.guarded((), || crate::blame::toggle_line_end(self.cx()));
         }
 
         #[cfg(feature = "blame")]
@@ -611,7 +606,9 @@ define_class!(
         fn color_step(&self) {
             self.guarded((), || {
                 if crate::highlight::step(self) {
-                    crate::minimap::redraw(self);
+                    for extra in self.parts().extras() {
+                        extra.recoloured(self);
+                    }
                 }
             });
         }
@@ -685,6 +682,7 @@ define_class!(
     }
 );
 
+#[cfg(feature = "lsp")]
 impl EditorActions {
     /// The editor, for functions that take any kind of one.
     pub(crate) fn editor(&self) -> &EditorTextView {

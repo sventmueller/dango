@@ -1,28 +1,29 @@
-//! The app as the editors reach it: their state and settings, the copies of unsaved text, the unsaved mark of a tab and
+//! The app as the editors reach it: their settings, the copies of unsaved text, the unsaved mark of a tab and
 //! what else follows an editor; the rest of a workspace they reach through `ide_ui_common::workspace_host`. What an app
 //! with a debugger, tests and a navigation history adds is in [`Tools`].
 
 use std::path::Path;
-use std::rc::Rc;
 
 use ide_document::Change;
 use ide_document::recovery::Recovery;
 use ide_ui_common::text_view::EditorSerial;
-use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace, WorkspaceId};
+use ide_ui_common::workspace_host::{TabId, TabKind, WorkspaceId};
 use objc2::rc::Retained;
-use objc2_app_kit::{NSColor, NSMenu, NSMenuItem, NSView, NSWindow};
+#[cfg(feature = "prediction")]
+use objc2_app_kit::NSWindow;
+use objc2_app_kit::{NSColor, NSMenu, NSMenuItem};
 use objc2_foundation::NSRect;
 
 use crate::keys::AutoSave;
 use crate::util::display_name;
-use crate::view::{EditorTextView, State, Then};
+use crate::view::{EditorTextView, Then};
 
 /// The settings every app's editors read.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Settings {
     /// The size of the code font in points.
     pub font_size: f64,
-    /// Whether editors take Vim's keys (E105).
+    /// Whether editors take Vim's keys.
     pub vim_mode: bool,
     /// Whether Vim's unnamed register is the system pasteboard.
     pub vim_clipboard: bool,
@@ -30,7 +31,7 @@ pub struct Settings {
     pub show_whitespace: bool,
     /// Whether long lines wrap at the editor's width in a new editor; Markdown wraps always.
     pub wrap: bool,
-    /// How many header lines Sticky Scroll holds at the top of an editor, 0 for none (E108).
+    /// How many header lines Sticky Scroll holds at the top of an editor, 0 for none.
     pub sticky_lines: usize,
 }
 
@@ -50,7 +51,6 @@ impl Default for Settings {
 /// How an app's editor tabs look.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Style {
-    /// The kind of the editors' tabs.
     pub tab: TabKind,
     /// The kind of the tabs that compare a file with its editor.
     pub comparison: TabKind,
@@ -78,12 +78,6 @@ pub enum NoCopies {
     Never(String),
 }
 
-/// The editors' state, which the app keeps.
-pub trait StateHost {
-    /// The editors' state in the running app.
-    fn state(&self) -> Rc<State>;
-}
-
 /// How editors look and behave in this app.
 pub trait SettingsHost {
     /// How the app's editor tabs look.
@@ -92,13 +86,12 @@ pub trait SettingsHost {
     fn settings(&self) -> Settings;
     /// Keeps the user's choice of Vim's keys.
     fn set_vim_mode(&self, on: bool);
-    /// Keeps the user's choice of showing whitespace.
     fn set_show_whitespace(&self, on: bool);
-    /// Whether brackets take colours by their depth, and red without a partner (E351).
+    /// Whether brackets take colours by their depth, and red without a partner.
     fn bracket_colors(&self) -> bool {
         true
     }
-    /// When editors save without being asked to (E562).
+    /// When editors save without being asked to.
     fn auto_save(&self) -> AutoSave {
         AutoSave::Off
     }
@@ -114,26 +107,22 @@ pub trait CopiesHost {
     fn when_restored(&self, _workspace: WorkspaceId, _path: &Path, then: Then) -> Result<(), Then> {
         Err(then)
     }
-    /// Where the local history of files goes (E347), the same for the whole session so that every save shares its
-    /// order of writes (see [`State::local_history`]); `None` for an app without one.
-    fn history(&self) -> Option<ide_document::history::History> {
-        None
-    }
+    /// Where the local history of files goes, the same for the whole session so that every save shares its
+    /// order of writes (see [`Kept::local_history`]); `None` while there is no place for it.
+    ///
+    /// [`Kept::local_history`]: crate::Kept::local_history
+    fn history(&self) -> Option<ide_document::history::History>;
 }
 
 /// How the app reads and writes a file whose folder or encoding is not the usual one.
 pub trait DiskHost {
-    /// What writes `path` on the server of the remote workspace whose copy it is in (E211); `None` for a file of this
+    /// What writes `path` on the server of the remote workspace whose copy it is in; `None` for a file of this
     /// Mac.
-    fn store(&self, _path: &Path) -> Option<std::sync::Arc<dyn ide_document::Store>> {
-        None
-    }
-    /// The encoding the user chose for `path`, which it opens in from then on (E346).
-    fn charset(&self, _path: &Path) -> Option<ide_document::Charset> {
-        None
-    }
+    fn store(&self, path: &Path) -> Option<std::sync::Arc<dyn ide_document::Store>>;
+    /// The encoding the user chose for `path`, which it opens in from then on.
+    fn charset(&self, path: &Path) -> Option<ide_document::Charset>;
     /// Keeps `charset` as the user's choice for `path`, or forgets it for `None`.
-    fn set_charset(&self, _path: &Path, _charset: Option<ide_document::Charset>) {}
+    fn set_charset(&self, path: &Path, charset: Option<ide_document::Charset>);
 }
 
 /// What the app hears of an editor and shows of it in its tab.
@@ -143,17 +132,15 @@ pub trait EventsHost {
     /// An editor wrote `path`, as the file list and the Git panel follow; `renamed` when it is the document's new name.
     fn saved(&self, workspace: WorkspaceId, path: &Path, renamed: bool);
     /// The user opened `path` in `editor`, as a Markdown file's preview beside it follows when the user wants that.
-    fn opened(&self, _workspace: WorkspaceId, _editor: EditorSerial, _path: &Path) {}
+    fn opened(&self, workspace: WorkspaceId, editor: EditorSerial, path: &Path);
     /// The text of `editor`, whose file is `path`, changed, which a preview beside it follows.
-    fn edited(&self, _editor: EditorSerial, _path: Option<&Path>) {}
+    fn edited(&self, editor: EditorSerial, path: Option<&Path>);
     /// The editor `editor` is about to close, as its preview goes with it.
-    fn closing(&self, _editor: EditorSerial) {}
-    /// The user settled the git conflicts of `path` in `workspace` (E345): the Git panel stages `content`, the bytes
-    /// the bar checked, whatever the file holds by now, or for `None` the file as its own "resolved" does; nothing in
-    /// an app without one.
-    fn stage_resolved(&self, _workspace: WorkspaceId, _path: &Path, _content: Option<Vec<u8>>) {}
-    /// Whether "Verlauf der Datei" can show the commits that changed `path`, as the editor's menu then offers it
-    /// (E567).
+    fn closing(&self, editor: EditorSerial);
+    /// The user settled the git conflicts of `path` in `workspace`: the Git panel stages `content`, the bytes
+    /// the bar checked, whatever the file holds by now, or for `None` the file as its own "resolved" does.
+    fn stage_resolved(&self, workspace: WorkspaceId, path: &Path, content: Option<Vec<u8>>);
+    /// Whether "Verlauf der Datei" can show the commits that changed `path`, as the editor's menu then offers it.
     fn offers_file_history(&self, _workspace: WorkspaceId, _path: &Path) -> bool {
         false
     }
@@ -171,26 +158,6 @@ pub trait PreviewsHost {
     fn preview_shown(&self, _editor: EditorSerial) -> bool {
         false
     }
-    /// Adds `view` as the workspace's preview tab, which the next one replaces unless the user edits or keeps it.
-    fn add_preview_tab(
-        &self,
-        workspace: WorkspaceId,
-        key: Option<String>,
-        title: &str,
-        view: Retained<NSView>,
-    ) -> Option<TabId> {
-        let workspace = Workspace::new(workspace);
-        let cx = state();
-        let replaced = crate::view::take_preview(&cx, &workspace);
-        let added = workspace.add_tab(style().tab, key.clone(), title, view);
-        if let Some(old) = replaced {
-            workspace.close_tab(old);
-        }
-        if let (Some(added), Some(key)) = (added, key) {
-            cx.previews.borrow_mut().insert(workspace.id(), (added, key));
-        }
-        added
-    }
 }
 
 /// What an app with a debugger, tests and a navigation history adds.
@@ -201,18 +168,35 @@ pub trait ToolsHost {
     }
 }
 
-/// What the editors need of the app beyond the workspace they are a tab of.
-pub trait Host: StateHost + SettingsHost + CopiesHost + DiskHost + EventsHost + PreviewsHost + ToolsHost {}
+/// What edit prediction needs of the app.
+#[cfg(feature = "prediction")]
+pub trait PredictionHost {
+    /// Whether the user trusts the folder `root`, in which Copilot's server then runs.
+    fn is_trusted(&self, root: &Path) -> bool;
+    /// The settings of edit prediction changed, or the account they show.
+    fn prediction_changed(&self);
+    fn show_prediction_settings(&self);
+    /// The settings window, for a sheet.
+    fn settings_window(&self) -> Option<Retained<NSWindow>>;
+}
 
-impl<T: StateHost + SettingsHost + CopiesHost + DiskHost + EventsHost + PreviewsHost + ToolsHost> Host for T {}
+/// Nothing, in a build without edit prediction.
+#[cfg(not(feature = "prediction"))]
+pub trait PredictionHost {}
+
+#[cfg(not(feature = "prediction"))]
+impl<T: ?Sized> PredictionHost for T {}
+
+/// What the editors need of the app beyond the workspace they are a tab of.
+pub trait Host: SettingsHost + CopiesHost + DiskHost + EventsHost + PreviewsHost + ToolsHost + PredictionHost {}
+
+impl<T: SettingsHost + CopiesHost + DiskHost + EventsHost + PreviewsHost + ToolsHost + PredictionHost> Host for T {}
 
 /// How the debugger marks the lines of one editor, gathered once per drawing; lines count from 0.
 pub trait LineMarks {
-    /// Whether the program is paused at `line`.
     fn is_paused(&self, line: usize) -> bool;
     /// Draws the breakpoint of `line` in `rect`; whether there is one that fills it.
     fn draw(&self, line: usize, rect: NSRect) -> bool;
-    /// Draws the arrow of the paused line in `rect`.
     fn draw_paused_arrow(&self, rect: NSRect);
 }
 
@@ -238,7 +222,6 @@ pub trait Tools {
     fn moved(&self, _view: &EditorTextView, _focus: bool) {}
     /// `change` was made in the text of `view`, as the breakpoints of its file follow.
     fn changed(&self, _view: &EditorTextView, _change: &Change) {}
-    /// How the debugger marks the lines of `view`.
     fn line_marks(&self, _view: &EditorTextView) -> Option<Box<dyn LineMarks>> {
         None
     }
@@ -254,11 +237,10 @@ pub trait Tools {
     fn run_test(&self, _view: &EditorTextView, _line: usize, _debugging: bool) -> bool {
         false
     }
-    /// The mark of the test at `line`.
     fn test_mark(&self, _view: &EditorTextView, _line: usize) -> Option<TestMark> {
         None
     }
-    /// The lines of `view` the last test run with coverage ran, unless the user hid them (E350).
+    /// The lines of `view` the last test run with coverage ran, unless the user hid them.
     fn coverage(&self, _view: &EditorTextView) -> Option<Box<dyn LineCoverage>> {
         None
     }
@@ -291,21 +273,8 @@ pub trait Tools {
     }
     /// Opens the page that `view` edits in the app's browser.
     fn open_page(&self, _view: &EditorTextView) {}
-    /// Whether the user trusts the folder `root`.
-    fn is_trusted(&self, _root: &Path) -> bool {
-        false
-    }
-    /// The settings of edit prediction changed, or the account they show.
-    fn prediction_changed(&self) {}
-    /// Shows the settings of edit prediction.
-    fn show_prediction_settings(&self) {}
-    /// The settings window, for a sheet.
-    fn settings_window(&self) -> Option<Retained<NSWindow>> {
-        None
-    }
 }
 
-/// An app without such tools.
 struct NoTools;
 
 impl Tools for NoTools {}
@@ -336,6 +305,11 @@ pub(crate) fn previews_host() -> &'static dyn PreviewsHost {
     host()
 }
 
+#[cfg(feature = "prediction")]
+pub(crate) fn prediction_host() -> &'static dyn PredictionHost {
+    host()
+}
+
 pub(crate) fn tools() -> &'static dyn Tools {
     host().tools()
 }
@@ -349,11 +323,6 @@ pub(crate) fn toggle_preview(view: &EditorTextView) {
     if let Some(workspace) = view.workspace() {
         host().toggle_preview(workspace.id(), view.serial());
     }
-}
-
-/// The editors' state in the running app.
-pub(crate) fn state() -> Rc<State> {
-    host().state()
 }
 
 /// The local history of the app's session; `None` without one or while no app installed a host, as in the crate's

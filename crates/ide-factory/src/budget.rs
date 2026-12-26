@@ -19,7 +19,7 @@ pub enum BudgetScope {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Unit {
-    /// US dollars billed or priced (E37, E57).
+    /// US dollars billed or priced.
     Dollars,
     /// Tokens, where the path counts them reliably.
     Tokens,
@@ -61,7 +61,6 @@ impl Budget {
         self.tokens
     }
 
-    /// The ceiling in percent of a window.
     pub fn window_percent(&self) -> Option<f64> {
         self.window_percent
     }
@@ -70,7 +69,7 @@ impl Budget {
         self.dollars.is_none() && self.tokens.is_none() && self.window_percent.is_none()
     }
 
-    /// The stricter ceiling of both per unit (E190).
+    /// The stricter ceiling of both per unit.
     pub fn tighten(&self, other: &Budget) -> Budget {
         Budget {
             dollars: stricter(self.dollars, other.dollars),
@@ -79,7 +78,6 @@ impl Budget {
         }
     }
 
-    /// The first unit `spend` reached the ceiling of.
     pub fn reached(&self, spend: &Spend) -> Option<Unit> {
         if self.dollars.is_some_and(|max| spend.dollars >= max) {
             return Some(Unit::Dollars);
@@ -92,7 +90,7 @@ impl Budget {
             .then_some(Unit::WindowShare)
     }
 
-    /// The first unit of this budget that lies below `spend`, for refusing a budget lower than what is spent (E185).
+    /// The first unit of this budget that lies below `spend`, for refusing a budget lower than what is spent.
     pub fn below(&self, spend: &Spend) -> Option<Unit> {
         if self.dollars.is_some_and(|max| max < spend.dollars) {
             return Some(Unit::Dollars);
@@ -105,13 +103,13 @@ impl Budget {
             .then_some(Unit::WindowShare)
     }
 
-    /// The dollars left after `spend`, for paths that take a ceiling at their start (C64).
+    /// The dollars left after `spend`, for paths that take a ceiling at their start.
     pub fn dollars_left(&self, spend: &Spend) -> Option<f64> {
         self.dollars.map(|max| (max - spend.dollars).max(0.0))
     }
 }
 
-/// The budgets per order, per day and per billing service and day (E183).
+/// The budgets per order, per day and per billing service and day.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Budgets {
@@ -138,7 +136,12 @@ impl Budgets {
         self.providers.get(service)
     }
 
-    /// The stricter of both per scope and unit (E190).
+    /// The billing services with a budget of their own, each with it.
+    pub fn providers(&self) -> &BTreeMap<String, Budget> {
+        &self.providers
+    }
+
+    /// The stricter of both per scope and unit.
     pub fn tighten(&self, other: &Budgets) -> Budgets {
         let mut providers = self.providers.clone();
         for (service, budget) in &other.providers {
@@ -211,28 +214,27 @@ impl Spend {
     }
 }
 
-/// What a session reported it used so far, as the app maps it from the thread's usage (E57, E37).
+/// What a session reported it used so far, as the app maps it from the thread's usage.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct UsageReport {
     /// What the session cost the user, billed or priced; `None` on a subscription or without a price.
     pub dollars: Option<f64>,
-    /// The tokens used so far.
     pub tokens: Option<u64>,
     /// Whether the path counts tokens reliably; ACP agents do not.
     pub tokens_reliable: bool,
 }
 
-/// Which units an order's paths could count, for the evidence (E168).
+/// Which units an order's paths could count, for the evidence.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Metering {
     /// Some session reported no reliable figure at all, so only runtime and turns limited it.
     pub unmetered: bool,
-    /// A usage report after a turn pushed a budget past its ceiling (C64).
+    /// A usage report after a turn pushed a budget past its ceiling.
     pub overshoot: bool,
 }
 
 /// The spending of one day across all projects, which the app keeps in its state and hands to every folder's
-/// factory (E168).
+/// factory.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DailyAccount {
     day: String,

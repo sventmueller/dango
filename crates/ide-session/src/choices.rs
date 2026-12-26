@@ -17,7 +17,6 @@ pub const CLAUDE_MODELS: StateKey<Vec<KnownModel>> = StateKey::new("claudeModels
 pub struct KnownModel {
     /// What the CLI takes.
     pub value: String,
-    /// The efforts it offered for it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub efforts: Vec<String>,
 }

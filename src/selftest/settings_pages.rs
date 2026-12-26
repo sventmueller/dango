@@ -24,7 +24,7 @@ use objc2_app_kit::{
 use serde_json::json;
 
 use super::agent_stand_in::StandIn;
-use super::helpers::{self, answer_alert, answer_alert_saying, wait_until, when_alert_shows};
+use super::helpers::{self, answer_alert, answer_alert_saying, editors, wait_until, when_alert_shows};
 use super::{check, finish, give_up};
 use crate::editor::predict::model::{self as predict, Choice, Local};
 use crate::util::ns;
@@ -71,6 +71,7 @@ pub(crate) fn run() {
     };
     let url = stub.url();
     // The stub serves until the app quits.
+    #[expect(clippy::disallowed_methods, reason = "the stub serves until the app quits")]
     std::mem::forget(stub);
     let home = ide_core::paths::home();
     let root = home.join("settings-project");
@@ -126,7 +127,7 @@ fn prepare(root: &Path, elsewhere: &Path, url: &str) {
         stored.iter().all(Result::is_ok),
         format!("{stored:?}"),
     );
-    crate::editor::predict::provider::settings_changed();
+    crate::editor::predict::provider::settings_changed(&editors());
     let agents = ide_acp::Installs::default_root().join(AGENT);
     for version in ["2.4.0", "2.5.0"] {
         let bin = agents.join(version).join("bin");
@@ -710,12 +711,12 @@ fn editor(f: Fixture) {
         if !ide_ui_lsp::inlay::enabled() {
             probe::press_editor_switch("inlayHints");
         }
-        let blame = crate::editor::blame_at_line_end();
+        let blame = crate::editor::blame_at_line_end(&editors());
         let switched = probe::press_editor_switch("blameAtLineEnd");
         check(
             "the blame switch keeps what it shows",
             switched
-                && crate::editor::blame_at_line_end() != blame
+                && crate::editor::blame_at_line_end(&editors()) != blame
                 && probe::editor_switch("blameAtLineEnd") == Some(!blame),
             "",
         );

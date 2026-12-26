@@ -22,9 +22,9 @@ use crate::look::AgentLook as _;
 use crate::markdown::{self, Tone};
 use crate::{Agent, AgentKey};
 use crate::{style, ui};
-use ide_ui_common::paint;
 use ide_ui_common::util::{activate, guarded, main_soon, ns};
 use ide_ui_common::workspace_host::{TabDecor, TabKind, Tabs, Workspace};
+use ide_ui_common::{build, paint};
 
 /// The width of the comments' column at the default text size.
 const COLUMN: f64 = 320.0;
@@ -78,7 +78,6 @@ pub(crate) struct Owner<'a> {
     pub(crate) target: &'a AnyObject,
 }
 
-/// An open plan document.
 struct PlanDoc {
     agent: AgentKey,
     entry: u64,
@@ -91,7 +90,6 @@ struct PlanDoc {
     buttons: [Retained<NSButton>; 4],
 }
 
-/// The open plan documents.
 #[derive(Default)]
 pub(crate) struct PlanDocs {
     docs: RefCell<Vec<Rc<PlanDoc>>>,
@@ -303,10 +301,7 @@ pub(crate) fn show_notes(
             frame.text.setSelectedRange(selected);
         }
     }
-    for view in frame.notes.arrangedSubviews().iter() {
-        frame.notes.removeArrangedSubview(&view);
-        view.removeFromSuperview();
-    }
+    build::clear(&frame.notes);
     let inner = style::chat(COLUMN - 28.0);
     if notes.is_empty() {
         let empty = ui::wrapping(mtm, empty, &style::chat_small(), &paint::text_muted(), inner);
@@ -474,7 +469,6 @@ pub(crate) fn open_entries(docs: &PlanDocs, agent: AgentKey) -> Vec<u64> {
         .collect()
 }
 
-/// The text view of plan `id`'s document among the open `docs`.
 pub(crate) fn text_in(docs: &PlanDocs, agent: AgentKey, id: u64) -> Option<Retained<NSTextView>> {
     doc(docs, agent, id).map(|d| d.frame.text.clone())
 }
@@ -498,7 +492,6 @@ pub(crate) fn reveal(docs: &PlanDocs, agent: AgentKey, id: u64, note: &PlanNote)
 pub struct DocSeen {
     /// The comments in its column.
     pub notes: usize,
-    /// The passages marked in its text.
     pub marked: usize,
     /// Whether it still takes an answer.
     pub waiting: bool,

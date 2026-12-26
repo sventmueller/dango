@@ -8,15 +8,12 @@ use serde::Deserialize;
 pub struct Hooks {
     pub cwd: PathBuf,
     pub hooks: Vec<Hook>,
-    /// What Codex warns about.
     #[serde(default)]
     pub warnings: Vec<String>,
-    /// The hook files that could not be read.
     #[serde(default)]
     pub errors: Vec<HookError>,
 }
 
-/// A hook file that could not be read.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct HookError {
     pub path: String,
@@ -60,12 +57,10 @@ pub enum HookHandler {
         #[serde(default, rename = "async")]
         background: bool,
     },
-    /// A tool of an MCP server.
     McpTool {
         server: String,
         tool: String,
     },
-    /// A prompt to the model.
     Prompt,
     Agent,
     /// A kind this crate does not know yet.

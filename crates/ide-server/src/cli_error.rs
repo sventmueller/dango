@@ -13,11 +13,9 @@ pub(crate) enum CliError {
     Usage(&'static str),
     /// No server answered the connection, or one of another version did.
     NoServer(ConnectError),
-    /// No server answered at its socket.
     NoSocket(io::Error),
     /// A call to the server got no answer.
     Call(CallError),
-    /// The server refused, with its reason.
     Refused(String),
     /// The server answered with something other than what was asked for.
     Unexpected,

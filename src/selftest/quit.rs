@@ -46,7 +46,6 @@ struct Seen {
     texts: Vec<String>,
     /// The button Return presses.
     default: Option<String>,
-    /// The buttons marked as destructive.
     destructive: Vec<String>,
     cancelled: bool,
 }
@@ -84,8 +83,11 @@ fn quit_while_running(root: PathBuf, title: String) {
 /// Ends the turn; then nothing runs, and quitting may go on without a question.
 fn after_the_turn(root: PathBuf) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    let tab =
-        helpers::window_of(&root).and_then(|controller| ide_ui_agent::of_workspace(&controller).into_iter().next());
+    let tab = helpers::window_of(&root).and_then(|controller| {
+        ide_ui_agent::of_workspace(&ide_ui_agent::state(), &controller)
+            .into_iter()
+            .next()
+    });
     if let Some(tab) = &tab {
         ide_ui_agent::probe::tab(tab).feed(&state("idle"));
     }
@@ -106,7 +108,7 @@ fn after_the_turn(root: PathBuf) {
     opened_while_quitting(&root, mtm);
 }
 
-/// A folder macOS hands over or a Dock click while the app quits opens no window in the instance that ends (B128).
+/// A folder macOS hands over or a Dock click while the app quits opens no window in the instance that ends.
 fn opened_while_quitting(root: &std::path::Path, mtm: MainThreadMarker) {
     let cx = crate::window::app();
     let app = NSApplication::sharedApplication(mtm);

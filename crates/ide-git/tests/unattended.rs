@@ -77,7 +77,7 @@ fn the_orchestrators_commits_merges_and_worktrees_run_no_hook() {
 
 /// Points the worktree at `root`'s `.git` file to a git folder `.x` of its own, whose configuration has a clean filter
 /// and a textconv for every file that leave `marks/filter` and `marks/textconv` when they run, as a gate or a builder
-/// could (E192).
+/// could.
 fn redirect(scratch: &Scratch, root: &Path, marks: &Path) {
     let planted = scratch.path("planted");
     std::fs::create_dir_all(&planted).unwrap();

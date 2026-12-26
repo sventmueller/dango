@@ -10,7 +10,6 @@ use objc2::DefinedClass;
 use super::{line_column, mode, run, show, sync_copy, utf16_in};
 use crate::view::EditorTextView;
 
-/// The selection of Visual mode.
 pub(crate) struct Visual {
     /// Its first and its last character, in UTF-16 units.
     pub(crate) range: Range<usize>,

@@ -7,14 +7,11 @@
 use std::time::{Duration, SystemTime};
 
 use ide_agent_core::json::{duration_ms, read, since_epoch};
-use ide_thread::{EntryKind, LimitStatus, Notice, RateLimit, TokenReport, Tokens, TurnUsage, Update, UsagePatch};
+use ide_agent_core::mapping::{limit_status, rate_limit};
+use ide_thread::{RateLimit, TokenReport, Tokens, TurnUsage, Update, UsagePatch};
 use serde_json::Value;
 
 use super::payload::{Meter, TokenUsage, UsageLimits};
-use super::put;
-
-/// From how much of a window used on a limit counts as close.
-const WARNING_SHARE: f64 = 0.8;
 
 impl TokenUsage {
     /// The tokens as the thread model counts them.
@@ -140,23 +137,13 @@ pub(crate) fn rate_limits(info: &Value, at: SystemTime) -> Vec<Update> {
             continue;
         };
         let share = meter.percent.map(|p| p / 100.0);
-        let status = match share {
-            _ if meter.limited => LimitStatus::Rejected,
-            Some(share) if share >= 1.0 => LimitStatus::Rejected,
-            Some(share) if share >= WARNING_SHARE => LimitStatus::Warning,
-            _ => LimitStatus::Allowed,
-        };
         let limit = RateLimit {
             window: window.to_string(),
-            status,
+            status: limit_status(meter.limited, share),
             utilization: share,
             resets_at: meter.resets_at.and_then(duration_ms).and_then(since_epoch),
         };
-        out.push(Update::RateLimit(limit.clone()));
-        if limit.status != LimitStatus::Allowed {
-            let key = format!("limit:{window}:{:?}", limit.status);
-            out.push(put(key, at, EntryKind::Notice(Notice::RateLimit(limit))));
-        }
+        out.extend(rate_limit(limit, at));
     }
     out
 }
@@ -165,6 +152,7 @@ pub(crate) fn rate_limits(info: &Value, at: SystemTime) -> Vec<Update> {
 mod tests {
     use std::time::UNIX_EPOCH;
 
+    use ide_thread::LimitStatus;
     use serde_json::json;
 
     use super::super::payload::EventData;

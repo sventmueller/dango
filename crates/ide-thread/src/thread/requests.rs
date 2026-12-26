@@ -22,7 +22,7 @@ pub(super) fn is_preview(kind: &EntryKind) -> bool {
 }
 
 /// The agent asks the question or plan with `request_id`; asked again with the same id once the user decided, the
-/// decision stands (E282).
+/// decision stands.
 pub(super) fn ask(slot: &mut Option<String>, state: &mut RequestState, request_id: String) -> bool {
     if slot.as_deref() == Some(request_id.as_str()) && *state != RequestState::Pending {
         return false;
@@ -31,7 +31,7 @@ pub(super) fn ask(slot: &mut Option<String>, state: &mut RequestState, request_i
 }
 
 /// A request put again, as an agent's call arrives a second time, keeps what it asked when the repeat carries nothing,
-/// and the user's decision while it is the same request: one without an id of its own or with the old one (E282).
+/// and the user's decision while it is the same request: one without an id of its own or with the old one.
 pub(super) fn keep_asked(old: &EntryKind, new: &mut EntryKind) {
     let same = match (request_id(old), request_id(new)) {
         (_, None) => true,

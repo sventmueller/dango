@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_foundation::{NSMutableAttributedString, NSSize};
 use splat_preview::layout::Layout;
@@ -16,6 +17,7 @@ use splat_render::images::{ImageFile, ImageStore};
 use splat_render::js::Key;
 
 use crate::sheet::Sheet;
+use ide_ui_common::back::Back;
 use ide_ui_common::util::main_soon;
 
 /// The format of an exported file.
@@ -61,44 +63,28 @@ pub struct Source {
     pub doc_dir: Option<PathBuf>,
     /// The name of the page or document, the file's name without its extension.
     pub title: String,
-    /// Whether its folder is trusted, the only case in which pictures from the web go along (E45).
+    /// Whether its folder is trusted, the only case in which pictures from the web go along.
     pub trusted: bool,
 }
 
-/// Stops the export `number`: what it built so far is dropped and no file is written.
-pub fn cancel(number: u64) {
-    finish(number, Outcome::Cancelled);
+/// Stops the export `number` of `state`: what it built so far is dropped and no file is written.
+pub fn cancel(state: &State, number: u64) {
+    finish(state, number, Outcome::Cancelled);
 }
 
 /// The button of the sheet of the export `number`: it cancels a running export and closes a failed one's sheet.
-pub(crate) fn sheet_button(number: u64, failed: bool) {
+pub(crate) fn sheet_button(state: &State, number: u64, failed: bool) {
     if failed {
-        let state = state();
         let mut failed = state.failed.borrow_mut();
         if let Some(at) = failed.iter().position(|(n, _)| *n == number) {
             failed.remove(at).1.close();
         }
     } else {
-        cancel(number);
+        cancel(state, number);
     }
 }
 
-/// The app the exports run in, as far as they need it.
-pub trait Host {
-    fn state(&self) -> Rc<State>;
-}
-
-ide_ui_common::host_slot! {
-    /// Makes `host` the app the exports belong to; once, before the first export.
-    pub fn install(Host);
-    fn host() expects "the app installs its host before the first export";
-}
-
-pub(crate) fn state() -> Rc<State> {
-    host().state()
-}
-
-/// The exports that run and the sheets of those that failed.
+/// The exports that run and the sheets of those that failed, which whoever starts exports holds.
 pub struct State {
     pub(crate) runs: RefCell<Vec<Rc<Run>>>,
     /// The sheets of exports that failed, which stay until the user closes them.
@@ -116,16 +102,47 @@ impl Default for State {
     }
 }
 
-pub(crate) fn next_number(state: &State) -> u64 {
-    state.next.replace(state.next.get() + 1)
+/// An export as its work knows it, on whatever thread: its number and the way back to the exports.
+#[derive(Clone)]
+pub(crate) struct Handle {
+    number: u64,
+    back: Back<State>,
+}
+
+impl Handle {
+    /// The handle of the next export of `state`.
+    pub(crate) fn next(state: &Rc<State>, mtm: MainThreadMarker) -> Handle {
+        Handle {
+            number: state.next.replace(state.next.get() + 1),
+            back: Back::new(state, mtm),
+        }
+    }
+
+    pub(crate) fn number(&self) -> u64 {
+        self.number
+    }
+
+    /// The export while it runs, on the main thread.
+    pub(crate) fn run(&self) -> Option<Rc<Run>> {
+        self.back.with(|state| find(state, self.number)).flatten()
+    }
+
+    /// The export ended as `outcome`, if it still runs.
+    pub(crate) fn finish(&self, outcome: Outcome) {
+        self.back.with(|state| finish(state, self.number, outcome));
+    }
+
+    /// The button of its sheet, as [`sheet_button`] does it.
+    pub(crate) fn sheet_button(&self, failed: bool) {
+        self.back.with(|state| sheet_button(state, self.number, failed));
+    }
 }
 
 /// Who hears how an export ended.
 pub(crate) type Done = Box<dyn FnOnce(Outcome)>;
 
-/// A running export.
 pub(crate) struct Run {
-    pub(crate) number: u64,
+    pub(crate) handle: Handle,
     /// Read by the export's thread, which stops at the next picture or page once it is set.
     pub(crate) cancelled: Arc<AtomicBool>,
     pub(crate) kind: Kind,
@@ -154,20 +171,24 @@ impl Run {
 
 /// The export `number` of `state`, while it runs.
 pub(crate) fn find(state: &State, number: u64) -> Option<Rc<Run>> {
-    state.runs.borrow().iter().find(|run| run.number == number).cloned()
+    state
+        .runs
+        .borrow()
+        .iter()
+        .find(|run| run.handle.number == number)
+        .cloned()
 }
 
 /// The export `number` of `state`, which no longer runs from then on.
-pub(crate) fn take(state: &State, number: u64) -> Option<Rc<Run>> {
+fn take(state: &State, number: u64) -> Option<Rc<Run>> {
     let mut runs = state.runs.borrow_mut();
-    let at = runs.iter().position(|run| run.number == number)?;
+    let at = runs.iter().position(|run| run.handle.number == number)?;
     Some(runs.remove(at))
 }
 
-/// The export `number` ended as `outcome`, if it still runs.
-pub(crate) fn finish(number: u64, outcome: Outcome) {
-    let state = state();
-    let Some(run) = take(&state, number) else { return };
+/// The export `number` of `state` ended as `outcome`, if it still runs.
+fn finish(state: &State, number: u64, outcome: Outcome) {
+    let Some(run) = take(state, number) else { return };
     if matches!(outcome, Outcome::Cancelled) {
         run.cancelled.store(true, Ordering::SeqCst);
     }

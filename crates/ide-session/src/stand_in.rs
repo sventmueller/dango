@@ -11,8 +11,11 @@ use ide_core::LockIgnoringPoison;
 static TEST_PROGRAM: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 /// The file in the self-test's data folder that hands the stand-ins to the server app, a process of its own that
-/// runs sessions and their overlays' CLI calls (E289) and must never reach an agent installed on the Mac either.
+/// runs sessions and their overlays' CLI calls and must never reach an agent installed on the Mac either.
 const MIRROR: &str = "selftest-stand-ins.json";
+
+/// What a report of unreadable stand-ins names.
+const MIRRORED: &str = "reading the self-test's stand-ins";
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Mirror {
@@ -32,10 +35,9 @@ pub fn begin_selftest() {
 }
 
 fn write_mirror(mirror: &Mirror) {
-    let folder = ide_core::paths::data_dir();
-    let _ = std::fs::create_dir_all(&folder);
-    if let Ok(text) = serde_json::to_vec(mirror) {
-        let _ = std::fs::write(folder.join(MIRROR), text);
+    let file = ide_core::paths::data_dir().join(MIRROR);
+    if let Err(error) = ide_core::atomic_write::write_json(&file, mirror) {
+        ide_core::diag::report("handing the server the self-test's stand-ins", error);
     }
 }
 
@@ -56,8 +58,13 @@ fn mirrored() -> Option<Mirror> {
     if APP.load(Ordering::Relaxed) {
         return None;
     }
-    let bytes = std::fs::read(ide_core::paths::data_dir().join(MIRROR)).ok()?;
-    Some(serde_json::from_slice(&bytes).unwrap_or_default())
+    let file = ide_core::paths::data_dir().join(MIRROR);
+    let bytes = ide_core::diag::unless_missing(MIRRORED, &file, std::fs::read(&file))?;
+    // An empty set finds no agent, which keeps the self-test off those on the Mac.
+    Some(serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+        ide_core::diag::report(MIRRORED, error);
+        Mirror::default()
+    }))
 }
 
 /// Whether this process runs for a self-test whose app set its stand-ins, so no agent on the Mac may be found here.

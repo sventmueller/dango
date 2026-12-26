@@ -22,7 +22,6 @@ pub type Gate = Box<dyn FnMut(TurnId) -> Result<(), Explained>>;
 /// How many prompts the driver remembers as handed over.
 const REMEMBERED: usize = 256;
 
-/// A prompt the agent was handed.
 pub(super) struct Handed {
     pub(super) turn: TurnId,
     /// What the agent's session knows it by; `None` on a path that gives no sign.
@@ -96,7 +95,6 @@ impl Handing {
         });
     }
 
-    /// Takes in what `agent` showed of the prompts handed to it.
     pub(super) fn settle(&mut self, agent: &Backend, deliveries: &mut Deliveries) {
         for handed in &mut self.handed {
             let Some(key) = &handed.key else { continue };
@@ -184,7 +182,6 @@ impl Handed {
         matches!(self.stands, Acceptance::Open | Acceptance::Absent)
     }
 
-    /// Whether it began the turn `turn`.
     fn began(&self, turn: Option<TurnId>) -> bool {
         self.begins && Some(self.turn) == turn
     }

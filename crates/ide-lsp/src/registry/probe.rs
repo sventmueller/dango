@@ -51,9 +51,13 @@ pub(super) fn probe(supervisor: &Supervisor, env: &[(String, String)], program: 
         supervisor.stop(spawned.id, grace);
         return None;
     };
-    let Ok(connection) = Connection::start(stdout, stdin, std::sync::Arc::new(Quiet), "probe") else {
-        supervisor.stop(spawned.id, grace);
-        return None;
+    let connection = match Connection::start(stdout, stdin, std::sync::Arc::new(Quiet), "probe") {
+        Ok(connection) => connection,
+        Err(error) => {
+            ide_core::diag::report("asking the project's TypeScript for its server", error);
+            supervisor.stop(spawned.id, grace);
+            return None;
+        }
     };
     let params = json!({
         "processId": std::process::id(),

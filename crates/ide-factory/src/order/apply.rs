@@ -6,7 +6,7 @@ use super::{Order, Slot, Turn, Visit};
 use crate::budget::UsageReport;
 use crate::event::{Action, Event, OpResult, Phase, PromptKind, TurnOutcome};
 use crate::evidence::{Deviation, Invalidation, Provenance, order_deviations};
-use crate::ids::{OperationId, PromptId, SessionKey};
+use crate::ids::{OperationId, PromptId, ResumeId, SessionKey, StartId};
 use crate::limits::TurnWatch;
 use crate::log::LogEntry;
 use crate::routing::{RankEntry, Vendor};
@@ -28,7 +28,10 @@ impl Order {
             } => self.review.g1_skipped = true,
             Event::Skipped { .. } | Event::BackToLeitstand | Event::LeftoversStopped { .. } => {}
             Event::Condition { condition } => self.set_condition(condition.clone(), at),
-            Event::Phase { phase } => self.stand = Stand::new(self.station(), phase.clone()),
+            Event::Phase { phase } => {
+                self.stand = Stand::new(self.station(), phase.clone());
+                self.start = matches!(phase, Phase::Starting { .. }).then_some(StartId(entry.seq));
+            }
             Event::Begun { op, action, .. } => {
                 self.work.begun(action);
                 self.work.ops.insert(op.clone(), action.clone());
@@ -44,7 +47,7 @@ impl Order {
                 self.work.ops.remove(op);
             }
             Event::Frozen { dir } => self.work.frozen = Some(dir.clone()),
-            Event::Rebased { base } => self.base.commit.clone_from(base),
+            Event::Rebased { base } => self.base.commit = Some(base.clone()),
             Event::Head { commit, tree } => self.work.head = Some((commit.clone(), tree.clone())),
             Event::Asked { request } => self.request = Some(request.clone()),
             Event::Answered { request } => {
@@ -70,7 +73,7 @@ impl Order {
             Event::BranchKept { dropped: false } => self.work.branch_kept = true,
             Event::BranchKept { dropped: true } => self.drop_partial(),
             Event::PublishRequested { texts } => {
-                let publication = self.work.publication.get_or_insert_default();
+                let publication = self.publication();
                 publication.texts = texts.clone();
                 publication.failure = None;
             }
@@ -351,7 +354,7 @@ impl Order {
     }
 
     /// Voids a partial acceptance that has not closed yet, and with it the choice of keeping or publishing the branch
-    /// made in the same click (C55, E177): the state it was given for is gone.
+    /// made in the same click: the state it was given for is gone.
     fn drop_partial(&mut self) {
         if self.acceptance.partial {
             self.acceptance.partial = false;
@@ -376,6 +379,7 @@ impl Order {
     }
 
     fn bump_op(&mut self, op: &OperationId) {
+        // Every operation is named with its number at the end; another name takes none of the numbers.
         if let Some(n) = op.0.rsplit('-').next().and_then(|n| n.parse::<u64>().ok()) {
             self.work.next_op = self.work.next_op.max(n + 1);
         }
@@ -388,7 +392,7 @@ impl Order {
                 self.work.worktree = Some(path.clone());
                 self.work.unfinished_worktree = false;
                 self.work.copied.clone_from(copied);
-                self.work.head = Some((self.base.commit.clone(), tree.clone()));
+                self.work.head = self.base.commit.clone().map(|commit| (commit, tree.clone()));
             }
             OpResult::Committed { commit, tree } => {
                 self.work.head = Some((commit.clone(), tree.clone()));
@@ -404,7 +408,7 @@ impl Order {
             }
             OpResult::Merged { head, tree, base, .. } => {
                 self.work.head = Some((head.clone(), tree.clone()));
-                self.base.commit.clone_from(base);
+                self.base.commit = Some(base.clone());
             }
             OpResult::Removed => match action {
                 Some(Action::RemoveWorktree { .. }) => {
@@ -412,23 +416,36 @@ impl Order {
                     self.work.unfinished_worktree = false;
                 }
                 Some(Action::RemoveCheckpoints { .. }) => self.work.checkpoints_removed = true,
-                _ => {}
+                Some(
+                    Action::PrepareWorktree { .. }
+                    | Action::Commit { .. }
+                    | Action::MergeTarget { .. }
+                    | Action::RejectHunks { .. }
+                    | Action::TakeOver { .. }
+                    | Action::Push { .. }
+                    | Action::OpenChange { .. }
+                    | Action::CommentIssue { .. },
+                )
+                | None => {}
             },
             OpResult::Failed { fault } if action.as_ref().is_some_and(Action::cleans) => {
                 self.work.cleanup_fault = Some(fault.clone());
             }
             OpResult::TakenOver { .. } => self.work.taken_over = true,
-            OpResult::Pushed | OpResult::ChangeOpened { .. } | OpResult::Commented { .. } => {
-                let publication = self.work.publication.get_or_insert_default();
-                match result {
-                    OpResult::Pushed => publication.pushed = true,
-                    OpResult::ChangeOpened { change } => publication.change = Some(change.clone()),
-                    OpResult::Commented { url } => publication.comment = Some(url.clone()),
-                    _ => {}
-                }
-            }
-            _ => {}
+            OpResult::Pushed => self.publication().pushed = true,
+            OpResult::ChangeOpened { change } => self.publication().change = Some(change.clone()),
+            OpResult::Commented { url } => self.publication().comment = Some(url.clone()),
+            OpResult::NothingToCommit
+            | OpResult::Reversed
+            | OpResult::Conflict { .. }
+            | OpResult::Blocked { .. }
+            | OpResult::TargetMoved
+            | OpResult::Failed { .. } => {}
         }
+    }
+
+    fn publication(&mut self) -> &mut crate::publish::Publication {
+        self.work.publication.get_or_insert_default()
     }
 
     fn start_session(
@@ -438,7 +455,7 @@ impl Order {
         index: usize,
         vendor: Vendor,
         session: &SessionKey,
-        resume: Option<String>,
+        resume: Option<ResumeId>,
     ) {
         self.crew.sessions.insert(
             role,

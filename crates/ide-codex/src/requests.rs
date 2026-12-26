@@ -123,8 +123,8 @@ pub(crate) fn response(kind: &AskKind, pick: Option<&Pick>) -> Value {
     }
 }
 
-/// The picks for a command; none that stores a rule for a git command that destroys work (E27), and only one-time
-/// ones for a checkpoint that wants a person's fresh decision.
+/// The picks for a command; none that stores a rule for a git command that destroys work, and only one-time ones for a
+/// checkpoint that wants a person's fresh decision.
 fn command_picks(params: &Value, always_asks: bool) -> Vec<Pick> {
     let params: Approval = read(params);
     if always_asks || params.kind.as_deref() == Some("humanCommand") {

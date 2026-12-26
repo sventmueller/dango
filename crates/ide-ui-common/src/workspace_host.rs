@@ -1,7 +1,7 @@
 //! A workspace as the UI crates reach it (E99, G6 of phase 15): a handle by the workspace's id, whose calls the app
 //! answers through the `WorkspaceHost` it installs, so that no UI crate holds a window, a workspace or the app's state.
 //! A workspace is a folder with its own tab group; in Dango one folder window (E202), in Tapa one entry of a window's
-//! sidebar. What only Dango's windows have, its panels, inspector and preview tabs, is in [`crate::workbench`].
+//! sidebar. What only Dango's windows have, its panels and inspector, is in [`crate::workbench`].
 
 use std::path::{Path, PathBuf};
 
@@ -9,12 +9,10 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSView, NSWindow};
 
-/// What a tab of a workspace shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TabKind {
     /// A terminal session with its panes.
     Terminal,
-    /// An agent session.
     Agent,
     /// A web page.
     Browser,
@@ -24,7 +22,6 @@ pub enum TabKind {
     Log,
     /// The page a window without a tab shows.
     Welcome,
-    /// A file in the editor.
     Editor,
     /// Two versions of a file side by side.
     Diff,
@@ -32,11 +29,11 @@ pub enum TabKind {
     Plan,
     /// A document as it reads, beside its editor: Markdown rendered, or a PDF file.
     Preview,
-    /// A debug console (E94).
+    /// A debug console.
     Console,
-    /// The Software Factory: every work order of the folder (E175).
+    /// The Software Factory: every work order of the folder.
     Leitstand,
-    /// One work order with its timeline and evidence (E175).
+    /// One work order with its timeline and evidence.
     Order,
 }
 
@@ -92,13 +89,12 @@ pub trait IdentityHost {
     }
 }
 
-/// The user's trust in a workspace: in Dango in the folder on disk (E22), in Tapa in the app's state (Tapa's E21).
+/// The user's trust in a workspace: in Dango in the folder on disk, in Tapa in the app's state.
 pub trait TrustHost {
     fn is_trusted(&self, workspace: WorkspaceId) -> bool;
     fn ask_trust_again(&self, workspace: WorkspaceId);
 }
 
-/// The tabs in a workspace's tab bar.
 pub trait TabsHost {
     /// Adds `view` as a tab; its id, or `None` once the workspace closed.
     fn add_tab(
@@ -109,6 +105,18 @@ pub trait TabsHost {
         title: &str,
         view: Retained<NSView>,
     ) -> Option<TabId>;
+    /// Adds `view` as the workspace's preview tab, which the next preview replaces unless the user keeps it; a plain
+    /// tab where the user turned previews off.
+    fn add_preview_tab(
+        &self,
+        workspace: WorkspaceId,
+        kind: TabKind,
+        key: Option<String>,
+        title: &str,
+        view: Retained<NSView>,
+    ) -> Option<TabId>;
+    /// Turns the preview tab `tab` into one that stays; any other tab stays as it is.
+    fn keep_tab(&self, workspace: WorkspaceId, tab: TabId);
     /// Brings the tab whose key is `key` to the front; whether there is one.
     fn select_tab_with_key(&self, workspace: WorkspaceId, key: &str) -> bool;
     fn set_tab_title(&self, workspace: WorkspaceId, tab: TabId, title: &str);
@@ -144,7 +152,6 @@ pub trait NoticesHost {
     fn refresh_activity(&self, workspace: WorkspaceId);
 }
 
-/// The files a tab opens.
 pub trait FilesHost {
     /// Opens `path` where the user reads files.
     fn open_file(&self, workspace: WorkspaceId, path: &Path);
@@ -156,8 +163,8 @@ pub trait AppEnvHost {
     fn environment(&self, wait: std::time::Duration) -> Option<Vec<(String, String)>>;
 
     /// The environment of a process working in `folder`: the login shell's with what the folder's direnv or mise
-    /// files add, where the app evaluates them (E376), waiting up to `wait` for the login shell. It may run those
-    /// tools, so only off the main thread; `None` as well once `cancel` is, which stops those tools.
+    /// files add, where the app evaluates them, waiting up to `wait` for the login shell. It may run those tools, so
+    /// only off the main thread; `None` as well once `cancel` is, which stops those tools.
     fn environment_in(
         &self,
         folder: &std::path::Path,
@@ -258,7 +265,6 @@ impl TabId {
         u64::try_from(tag).ok().map(TabId)
     }
 
-    /// The tab's number as the tag of a view or menu item.
     pub fn tag(self) -> isize {
         isize::try_from(self.0).unwrap_or(isize::MAX)
     }
@@ -319,7 +325,6 @@ impl Workspace {
     }
 }
 
-/// The user's trust in a workspace (E22).
 pub trait Trust: AsWorkspace {
     fn is_trusted(&self) -> bool {
         host().is_trusted(self.as_workspace().0)
@@ -332,11 +337,26 @@ pub trait Trust: AsWorkspace {
 
 impl Trust for Workspace {}
 
-/// The tabs in a workspace's tab bar.
 pub trait Tabs: AsWorkspace {
     /// Adds `view` as a tab; its id, or `None` once the workspace closed.
     fn add_tab(&self, kind: TabKind, key: Option<String>, title: &str, view: Retained<NSView>) -> Option<TabId> {
         host().add_tab(self.as_workspace().0, kind, key, title, view)
+    }
+
+    /// Adds `view` as the workspace's preview tab; its id, or `None` once the workspace closed.
+    fn add_preview_tab(
+        &self,
+        kind: TabKind,
+        key: Option<String>,
+        title: &str,
+        view: Retained<NSView>,
+    ) -> Option<TabId> {
+        host().add_preview_tab(self.as_workspace().0, kind, key, title, view)
+    }
+
+    /// Turns the preview tab `tab` into one that stays.
+    fn keep_tab(&self, tab: TabId) {
+        host().keep_tab(self.as_workspace().0, tab);
     }
 
     /// Brings the tab whose key is `key` to the front; whether there is one.
@@ -416,7 +436,6 @@ pub trait Notices: AsWorkspace {
 
 impl Notices for Workspace {}
 
-/// The files a tab opens.
 pub trait Files: AsWorkspace {
     /// Opens `path` where the user reads files.
     fn open_file(&self, path: &Path) {
@@ -496,6 +515,19 @@ mod tests {
         ) -> Option<TabId> {
             None
         }
+        fn add_preview_tab(
+            &self,
+            _: WorkspaceId,
+            _: TabKind,
+            _: Option<String>,
+            _: &str,
+            _: Retained<NSView>,
+        ) -> Option<TabId> {
+            None
+        }
+        fn keep_tab(&self, workspace: WorkspaceId, tab: TabId) {
+            self.heard(format!("keep {} {}", workspace.get(), tab.get()));
+        }
         fn select_tab_with_key(&self, workspace: WorkspaceId, key: &str) -> bool {
             self.heard(format!("select {} {key}", workspace.get()));
             true
@@ -573,6 +605,7 @@ mod tests {
         open.set_tab_title(TabId::new(4), "Fix it");
         open.set_tab_status(TabId::new(4), AgentStatus::Waiting);
         open.ask_trust_again();
+        open.keep_tab(TabId::new(4));
         open.rekey_tab(TabId::new(4), Some("/work/b.rs".into()));
         assert!(open.holds_tab(TabId::new(4)) && !open.holds_tab(TabId::new(5)));
         let calls = fake.calls.lock().unwrap().clone();
@@ -581,6 +614,7 @@ mod tests {
             "title 1 4 Fix it",
             "status 1 4 Waiting",
             "ask 1",
+            "keep 1 4",
             "rekey 1 4 Some(\"/work/b.rs\")",
         ] {
             assert!(calls.iter().any(|c| c == call), "{call} in {calls:?}");

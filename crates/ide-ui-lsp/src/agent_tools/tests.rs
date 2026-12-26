@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use ide_lsp::lsp_types::{CreateFile, OptionalVersionedTextDocumentIdentifier, RenameFile, TextDocumentEdit, TextEdit};
 use ide_ui_common::workspace_host::WorkspaceId;
@@ -125,17 +126,47 @@ impl crate::host::AppearanceHost for Trusting {
     }
 }
 
-impl crate::host::CopyHost for Trusting {}
-
-impl crate::host::Host for Trusting {
-    fn state(&self) -> Rc<LspState> {
-        Rc::default()
+impl crate::host::CopyHost for Trusting {
+    fn store(&self, _: &Path) -> Option<Arc<dyn ide_document::Store>> {
+        None
     }
 
+    fn copy_of(&self, _: &Path) -> Option<ide_lsp::InCopy> {
+        None
+    }
+
+    fn is_copy(&self, _: &Path) -> bool {
+        false
+    }
+
+    fn prettier_there(&self, _: &Path) -> Option<Arc<dyn crate::host::FormatThere>> {
+        None
+    }
+}
+
+impl crate::host::Host for Trusting {
     fn show_hierarchy(&self, _: WorkspaceId, _: crate::Hierarchy) {}
 
     fn is_trusted(&self, folder: &Path) -> bool {
         folder.ends_with("trusted")
+    }
+
+    fn license_dialog(&self) -> Option<crate::host::LicenseDialog> {
+        None
+    }
+
+    fn secrets(&self) -> Option<Arc<dyn ide_secrets::SecretStore>> {
+        None
+    }
+
+    fn show_tools_page(&self) {}
+
+    fn tools_changed(&self) {}
+
+    fn extensions_changed(&self) {}
+
+    fn defer(&self, _: ide_ui_common::defer::Key, job: Box<dyn FnOnce()>) {
+        job();
     }
 }
 
@@ -180,22 +211,16 @@ pub(super) fn add_slot(state: &LspState, folder: &Path, language: ide_lsp::Langu
         .push(slot);
 }
 
-/// The tools of the agent `owner` for the project at `root`, never dropped: their state belongs to the main thread,
-/// which a test does not run.
+/// The tools of the agent `owner` for the project at `root`.
 pub(super) fn inner(root: &Path, owner: u64) -> Arc<Inner> {
-    // SAFETY: The marker only binds a state of its own, which nothing reaches off the main thread and which is never
-    // dropped, as the tools are leaked.
-    let mtm = unsafe { MainThreadMarker::new_unchecked() };
-    let inner = Arc::new(Inner {
+    Arc::new(Inner {
         owner,
         paths: Arc::new(Paths {
             root: root.to_path_buf(),
             real_root: RealPaths::default(),
         }),
-        state: MainThreadBound::new(Rc::new(LspState::default()), mtm),
-    });
-    Box::leak(Box::new(inner.clone()));
-    inner
+        way: LspState::default().way(),
+    })
 }
 
 pub(super) fn at(path: &Path, line: u32, symbol: Option<&str>) -> At {
@@ -463,25 +488,27 @@ fn a_change_is_refused_for_changed_text_and_for_files_outside_the_project() {
 }
 
 #[test]
-fn the_tools_hand_every_request_to_the_main_thread() {
+fn a_request_goes_on_only_if_nobody_cancelled_it_meanwhile_and_a_server_has_its_file() {
     let (_scratch, root, real) = project("agent-tools-requests", LIB);
-    let state = Rc::new(LspState::default());
-    // SAFETY: The marker only binds the tools' own state, which nothing reaches off the main thread and which is
-    // never dropped, as the tools are leaked.
-    let tools = agent_language(&state, &root, unsafe { MainThreadMarker::new_unchecked() });
-    Box::leak(Box::new(tools.clone()));
+    let state = LspState::default();
+    let inner = inner(&root, 1);
+    let place = at(&real, 2, Some("total"));
+    let start = |cancel: &Cancellation| {
+        let (reply, heard) = replies::<Position>();
+        inner.start(&state, &place, Some(LIB), cancel, reply, |_, found, reply| {
+            reply(Ok(found.range.start));
+        });
+        heard.try_recv().unwrap()
+    };
     let cancel = Cancellation::new();
-    let symbol = || at(&real, 2, Some("total"));
-    let (reply, definitions) = replies();
-    tools.definition(symbol(), &cancel, reply);
-    let (reply, references) = replies();
-    tools.references(symbol(), &cancel, reply);
-    let (reply, renamed) = replies();
-    tools.rename(symbol(), "sum".into(), &cancel, reply);
-    let (reply, actions) = replies();
-    tools.code_actions(symbol(), &cancel, reply);
-    let (reply, applied) = replies();
-    tools.apply_code_action(1, false, &cancel, reply);
-    assert!(definitions.try_recv().is_err() && references.try_recv().is_err() && renamed.try_recv().is_err());
-    assert!(actions.try_recv().is_err() && applied.try_recv().is_err());
+    assert_eq!(start(&cancel), Err(LanguageError::NoServer));
+    add_slot(
+        &state,
+        &root,
+        ide_lsp::Language::Rust,
+        State::Running(starting_server()),
+    );
+    assert_eq!(start(&cancel), Ok(Position::new(1, 4)));
+    cancel.cancel();
+    assert_eq!(start(&cancel), Err(LanguageError::Cancelled));
 }

@@ -33,16 +33,27 @@ pub(crate) fn find(job: &Helper, tool: Tool, dir: &Path) -> Option<Found> {
         .find_map(|program| recent(job, tool, program, dir))
 }
 
+/// What `program` answers to `args` in `dir`, if it ends well; one that could not be asked is reported, as it is then
+/// taken for missing.
+pub(crate) fn asked(job: &Helper, program: &Path, args: &[&str], dir: &Path) -> Option<tool::Output> {
+    match job.run(program, args, dir, &mut |_| {}) {
+        Ok(output) => Some(output).filter(tool::Output::succeeded),
+        Err(tool::RunError::Cancelled) => None,
+        Err(error) => {
+            ide_core::diag::report(
+                "looking for a language server's program",
+                format_args!("{}: {error}", program.display()),
+            );
+            None
+        }
+    }
+}
+
 /// `program` as the toolchain of `tool`, when it is recent enough.
 fn recent(job: &Helper, tool: Tool, program: PathBuf, dir: &Path) -> Option<Found> {
     let pin = tool.pin();
     let needed = pin.toolchain?;
-    let ask = |args: &[&str]| {
-        job.run(&program, args, dir, &mut |_| {})
-            .ok()
-            .filter(tool::Output::succeeded)
-            .map(|output| output.stdout)
-    };
+    let ask = |args: &[&str]| asked(job, &program, args, dir).map(|output| output.stdout);
     let variant = match pin.origin {
         Origin::Gems(_) => {
             let answer = ask(&["-e", RUBY_KIND])?;

@@ -7,7 +7,7 @@ flowchart LR
     app["app: window opens, gutter click, Debug menu"] -->|"attach(window), gutter::click"| panel["DebugPanel"]
     panel -->|"Model (ide_dap)"| model["sessions, breakpoints, variables"]
     panel -->|"start_config"| session["ide_dap::Session on a worker thread"]
-    session -->|"events, main_soon by panel id"| panel
+    session -->|"events, main_soon by the panel's handle"| panel
     panel -->|"WorkbenchHost: panel page, inspector; WorkspaceHost: console tab"| window["the app's window"]
     panel -->|"Host::refresh_editors, reveal_line"| editors["the app's editors"]
     session -->|"runInTerminal: Host::open_running"| terminal["terminal tab"]

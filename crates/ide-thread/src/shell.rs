@@ -52,7 +52,6 @@ pub struct Reading {
 }
 
 impl Reading {
-    /// Reads the command line `command`.
     pub fn of(command: &str) -> Reading {
         Reading {
             steps: steps::steps(&grammar::parse(command, 0)),
@@ -86,7 +85,6 @@ impl Reading {
         })
     }
 
-    /// Whether every part of it could be understood.
     pub fn is_understood(&self) -> bool {
         !self.steps.contains(&Step::NotUnderstood)
     }

@@ -24,16 +24,14 @@ pub trait Control: Send + Sync {
     /// The work is done.
     fn rest(&self) {}
 
-    /// The service is to end.
     fn end(&self);
 }
 
-/// Starts the service.
 pub trait Starter: Send + Sync {
     fn start(&self) -> io::Result<Started>;
 }
 
-/// The XPC service in the app bundle, which macOS starts in its sandbox (E548).
+/// The XPC service in the app bundle, which macOS starts in its sandbox.
 #[cfg(target_os = "macos")]
 pub struct XpcStarter {
     /// Its bundle identifier.

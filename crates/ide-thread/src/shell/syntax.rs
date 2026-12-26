@@ -123,7 +123,6 @@ impl Redirect {
 }
 
 impl Word {
-    /// A word of exactly `text`.
     pub fn literal(text: &str) -> Word {
         Word {
             parts: vec![Part::Quoted(text.to_string())],

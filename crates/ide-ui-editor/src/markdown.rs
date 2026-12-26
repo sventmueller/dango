@@ -47,7 +47,6 @@ pub enum Command {
     TaskList,
     Quote,
     CodeBlock,
-    /// Pasting without formatting.
     PastePlain,
     ExportPdf,
     ExportHtml,
@@ -64,7 +63,6 @@ pub enum Command {
     Heading6,
     Image,
     Table,
-    /// A formula.
     Formula,
     /// A table of contents.
     Toc,
@@ -117,7 +115,7 @@ impl Command {
         ALL.into_iter().find(|command| *command as isize == tag)
     }
 
-    /// The name of its shortcut in the keymap (E26), for those that have one.
+    /// The name of its shortcut in the keymap, for those that have one.
     fn shortcut(self) -> Option<&'static str> {
         Some(match self {
             Command::Bold => "format.bold",
@@ -178,7 +176,7 @@ impl Command {
     }
 }
 
-/// The Format menu, with the shortcut `shortcut` gives each command's name in the keymap (E26).
+/// The Format menu, with the shortcut `shortcut` gives each command's name in the keymap.
 pub fn format_menu(mtm: MainThreadMarker, shortcut: &dyn Fn(&str) -> String) -> Retained<NSMenuItem> {
     use Command::*;
     let groups: [&[Command]; 4] = [
@@ -266,7 +264,14 @@ pub fn perform(view: &EditorTextView, tag: isize) {
 #[cfg(feature = "export")]
 fn export_as(view: &EditorTextView, kind: export::Kind) {
     if let Some(source) = source_of(view) {
-        export::ask(objc2::MainThreadOnly::mtm(view), view.window().as_deref(), source, kind);
+        let exports = &view.cx().neighbours.exports;
+        export::ask(
+            exports,
+            objc2::MainThreadOnly::mtm(view),
+            view.window().as_deref(),
+            source,
+            kind,
+        );
     }
 }
 
@@ -316,7 +321,7 @@ pub(crate) fn refresh_bar(view: &EditorTextView) {
     bar.show(is_markdown(view).then_some(view), &title);
 }
 
-/// Whether `view` shows a Markdown document; a large one is plain text (E235).
+/// Whether `view` shows a Markdown document; a large one is plain text.
 pub fn is_markdown(view: &EditorTextView) -> bool {
     let document = view.document();
     !document.is_large() && document.path().is_some_and(is_markdown_path)

@@ -16,7 +16,6 @@ use ide_ui_common::reading::{Ended, Reading};
 /// How long a read waits for the login shell's environment, which names the PATH the agents are looked for on.
 const ENVIRONMENT: Duration = Duration::from_secs(15);
 
-/// What the menus know of the agents.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct AgentChoices {
     /// Nothing was read yet: the menus offer no agent and say they are looked for.
@@ -80,8 +79,8 @@ pub(crate) fn now(context: &AppContext) -> Rc<AgentChoices> {
 }
 
 /// What the menus of `controller`'s window offer now: in a remote workspace the agents installed on its machine,
-/// whose stand-ins its connection wrote, without the own agent and threads in worktrees, which need the files here
-/// (E215), and while they are looked for no agent; elsewhere [`now`].
+/// whose stand-ins its connection wrote, without the own agent and threads in worktrees, which need the files here, and
+/// while they are looked for no agent; elsewhere [`now`].
 pub(crate) fn for_window(controller: &super::WindowController) -> Rc<AgentChoices> {
     let choices = now(controller.context());
     match crate::window::remote_of(controller) {

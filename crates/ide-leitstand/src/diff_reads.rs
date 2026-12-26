@@ -26,9 +26,9 @@ pub(super) fn sections(leitstand: &Leitstand, root: &Path, order: &OrderId) -> O
 
 /// Reads the diff `key` of `order` on the git lane, each hunk named as G2 rejects it.
 fn read(leitstand: &Leitstand, root: &Path, order: &OrderId, key: String, now: Instant) {
-    let Some((base, worktree)) = leitstand.with_order(root, order, |o| {
-        (o.base().commit.clone(), o.work().worktree().map(PathBuf::from))
-    }) else {
+    let Some((base, worktree)) =
+        leitstand.with_order(root, order, |o| (o.base().commit.clone(), o.work().worktree().cloned()))
+    else {
         return;
     };
     if let Some(folder) = leitstand.folders.borrow_mut().get_mut(root) {
@@ -43,10 +43,11 @@ fn read(leitstand: &Leitstand, root: &Path, order: &OrderId, key: String, now: I
         })
     };
     leitstand.bridge.on_lane(root, owed, move |main, _| {
-        let read = worktree.as_ref().map_or_else(
+        let read = worktree.as_ref().zip(base.as_ref()).map_or_else(
             || Ok(Default::default()),
-            |tree| {
-                let diffs = git::open_in(&main?, tree)?.diff_since(&base, &[] as &[PathBuf])?;
+            |(tree, base)| {
+                let copy = git::open_in(&main?, tree.as_path())?;
+                let diffs = copy.diff_since(base.as_str(), &[] as &[PathBuf])?;
                 Ok((sections_of(&diffs), files_of(diffs)))
             },
         );
@@ -68,7 +69,7 @@ pub(super) fn diff_read(leitstand: &Leitstand, root: &Path, order: &OrderId, key
     leitstand.changed(root);
 }
 
-/// The diff of `order` by file with its hunks' ids, as last read for the diff the order holds now (E224).
+/// The diff of `order` by file with its hunks' ids, as last read for the diff the order holds now.
 pub fn review_files(leitstand: &Leitstand, root: &Path, order: &OrderId) -> Vec<ReviewFile> {
     let Some(key) = leitstand.with_order(root, order, key) else {
         return Vec::new();
@@ -86,9 +87,12 @@ pub fn review_files(leitstand: &Leitstand, root: &Path, order: &OrderId) -> Vec<
 pub(super) fn key(order: &Order) -> String {
     format!(
         "{}|{}|{}",
-        order.work().head().map_or("", |(commit, _)| commit),
-        order.review().evidence().map_or("", |evidence| evidence.fingerprint()),
-        order.work().worktree().unwrap_or_default()
+        order.work().head().map_or("", |(commit, _)| commit.as_str()),
+        order
+            .review()
+            .evidence()
+            .map_or("", |evidence| evidence.fingerprint().as_str()),
+        order.work().worktree().map_or("", |path| path.as_str())
     )
 }
 
@@ -109,7 +113,7 @@ fn files_of(diffs: Vec<ide_git::FileDiff>) -> Vec<ReviewFile> {
         .collect()
 }
 
-/// The hunks of `diffs` as the order tab lists them for partial acceptance (C55), each named by its content.
+/// The hunks of `diffs` as the order tab lists them for partial acceptance, each named by its content.
 fn sections_of(diffs: &[ide_git::FileDiff]) -> Vec<Section> {
     let mut sections = Vec::new();
     for diff in diffs {

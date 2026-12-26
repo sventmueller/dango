@@ -117,7 +117,6 @@ pub struct HookAt {
 /// A change of the hooks, as `claude edit-hook` takes it; `source` is the settings file it lives in.
 #[derive(Debug, Clone, PartialEq)]
 pub enum HookEdit {
-    /// Adds `hook` on `event` with `matcher`.
     Add {
         /// The settings file.
         source: String,
@@ -131,11 +130,9 @@ pub enum HookEdit {
     Replace {
         /// The settings file.
         source: String,
-        /// The event.
         event: String,
         matcher: String,
         hook: Value,
-        /// The hook it replaces.
         target: HookAt,
     },
     Remove {
@@ -190,7 +187,6 @@ pub struct Cli {
 }
 
 impl Cli {
-    /// The CLI at `program`, run in `cwd` with `env`.
     pub fn new(program: PathBuf, env: Vec<(String, String)>, cwd: PathBuf) -> Cli {
         Cli { program, env, cwd }
     }
@@ -228,7 +224,6 @@ impl Cli {
         )
     }
 
-    /// Removes the MCP server `name` from `scope`.
     pub fn mcp_remove(&self, name: &str, scope: &str) -> Result<String, CliError> {
         self.run(&["mcp", "remove", "-s", scope, name], None, "claude mcp remove")
     }
@@ -290,15 +285,26 @@ impl Cli {
             .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        // The label leaves the arguments out, which may carry an MCP server's tokens (R42).
+        // The label leaves the arguments out, which may carry an MCP server's tokens.
         let supervisor = Supervisor::global();
         let mut spawned = supervisor
             .spawn_awaited(command, Kind::Agent, label)
             .map_err(|e| CliError::Start(e.to_string()))?;
-        let out = Drained::of(spawned.stdout.take(), MOST_OUT);
-        let err = Drained::of(spawned.stderr.take(), MOST_ERR);
-        if let (Some(mut pipe), Some(text)) = (spawned.stdin.take(), stdin) {
-            let _ = pipe.write_all(text.as_bytes());
+        let drained = Drained::of(spawned.stdout.take(), MOST_OUT)
+            .and_then(|out| Ok((out, Drained::of(spawned.stderr.take(), MOST_ERR)?)));
+        let (out, err) = match drained {
+            Ok(drained) => drained,
+            Err(error) => {
+                supervisor.stop(spawned.id, Duration::from_secs(1));
+                return Err(CliError::Start(error.to_string()));
+            }
+        };
+        // A CLI that ended without reading its input says why in its output.
+        if let (Some(mut pipe), Some(text)) = (spawned.stdin.take(), stdin)
+            && let Err(error) = pipe.write_all(text.as_bytes())
+            && error.kind() != std::io::ErrorKind::BrokenPipe
+        {
+            ide_core::diag::report("claude: writing a subcommand's input", error);
         }
         let ending = supervisor.wait(spawned.id, LIMIT);
         if ending.is_none() {
@@ -314,13 +320,13 @@ impl Cli {
 struct Drained(Option<(Arc<Mutex<Tail>>, tail::Collecting)>);
 
 impl Drained {
-    fn of(pipe: Option<impl Read + Send + 'static>, most: usize) -> Drained {
-        Drained(pipe.and_then(|pipe| {
-            let kept = Arc::new(Mutex::new(Tail::new(most)));
-            tail::collect(pipe, Arc::clone(&kept))
-                .ok()
-                .map(|reading| (kept, reading))
-        }))
+    fn of(pipe: Option<impl Read + Send + 'static>, most: usize) -> std::io::Result<Drained> {
+        let Some(pipe) = pipe else {
+            return Ok(Drained(None));
+        };
+        let kept = Arc::new(Mutex::new(Tail::new(most)));
+        let reading = tail::collect(pipe, Arc::clone(&kept))?;
+        Ok(Drained(Some((kept, reading))))
     }
 
     /// What the pipe gave by `deadline`.
@@ -354,6 +360,7 @@ fn is_unknown(err: &str) -> bool {
 /// The JSON `out` ends with: the last line that is one on its own, or an object or array laid out over several lines,
 /// as Claude Code prints it since 2.1.355.
 fn last_json(out: &str) -> Option<Value> {
+    // What is no JSON is something else the CLI printed.
     let structured = |text: &str| {
         serde_json::from_str::<Value>(text.trim())
             .ok()

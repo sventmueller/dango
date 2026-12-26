@@ -9,7 +9,7 @@ use crate::repo::Repository;
 use crate::run::Cancel;
 use crate::stash::Stash;
 
-/// The destructive operations on a repository; every call site needs the user's explicit approval (E27).
+/// The destructive operations on a repository; every call site needs the user's explicit approval.
 #[derive(Debug, Clone, Copy)]
 pub struct Destructive<'a> {
     repository: &'a Repository,
@@ -84,7 +84,6 @@ impl Destructive<'_> {
             .map(drop)
     }
 
-    /// Deletes every stash entry.
     pub fn clear_stashes(&self) -> Result<()> {
         let repository = self.repository;
         repository.git().ok(repository.call(["stash", "clear"])).map(drop)

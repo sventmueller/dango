@@ -30,7 +30,7 @@ pub enum SessionOutcome<T> {
     Refused(String),
     /// The call did not run, as the server lets no program run in the folder, with its words.
     Untrusted(String),
-    /// The call did not run now, for this reason that passes; it may come again under the same id (E473).
+    /// The call did not run now, for this reason that passes; it may come again under the same id.
     Busy(String),
     /// No answer came in time, or the connection ended after the call went out; asking again under the same id gets
     /// its answer without running it twice.
@@ -79,7 +79,7 @@ fn size(call: &Call) -> usize {
 
 impl Client {
     /// Sends `call`; one under a client's id that went out before, or is large, is asked after first and only sent where
-    /// the server does not know its id (E469).
+    /// the server does not know its id.
     pub(super) fn under_id(&self, call: Call, wait: Duration) -> Result<Reply, AskError> {
         let Some(earlier) = call.earlier() else {
             return self.ask(call, wait);
@@ -158,7 +158,7 @@ impl Client {
     }
 
     /// Starts `launch` under the client's `key`, made before the first try: asking again with the same key starts no
-    /// second session (E428). Gives the server's number of the session or why it did not start.
+    /// second session. Gives the server's number of the session or why it did not start.
     pub fn start_once(
         &self,
         key: &str,
@@ -177,7 +177,7 @@ impl Client {
         }
     }
 
-    /// Runs `command` on session `id` under the client's id `once`, made before the first try (E424).
+    /// Runs `command` on session `id` under the client's id `once`, made before the first try.
     pub fn command_once(&self, id: u64, once: &str, command: &Command, wait: Duration) -> SessionOutcome<SessionReply> {
         let command = match Content::of(command) {
             Ok(content) if !command.reads() => content,
@@ -235,7 +235,6 @@ pub(super) fn unexpected(reply: &Reply) -> AskError {
     AskError::Unreadable(format!("an answer the call does not take: {reply:?}"))
 }
 
-/// What the server's answer `asked` to a session call says.
 pub(crate) fn outcome<T: DeserializeOwned>(asked: Result<Reply, AskError>) -> SessionOutcome<T> {
     match asked {
         Ok(Reply::Answer(answer)) => {

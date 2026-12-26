@@ -1,6 +1,7 @@
 //! The iPhone's answer to a request of an agent (E283): carried out only for the request its token names, and its
 //! receipt says whether the agent took it, which the Mac sees once the request no longer waits.
 
+use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -11,8 +12,8 @@ use ide_thread::{EntryKind, Thread};
 use ide_ui_agent::{AgentTab, Refused};
 use splat_i18n::t;
 
-use crate::answer::{Answer, Failed};
-use crate::back::Back;
+use crate::answer::Answer;
+use crate::failed::Failed;
 use crate::finding::find_tab;
 use crate::state::State;
 use crate::view::{reply_of, token};
@@ -33,7 +34,7 @@ pub(super) struct Asked<'a> {
 }
 
 /// Gives the answer `asked` to its request, and the receipt once the agent took it or did not.
-pub(super) fn answer(cx: &State, prefix: &str, asked: &Asked<'_>, answer: Answer) {
+pub(super) fn answer(cx: &Rc<State>, prefix: &str, asked: &Asked<'_>, answer: Answer) {
     let Some((_, tab)) = find_tab(cx, prefix, asked.session) else {
         return answer.refuse(t("Den Thread gibt es auf dem Mac nicht mehr."));
     };
@@ -152,7 +153,7 @@ struct Watch {
 }
 
 impl Watch {
-    fn look(self, cx: &State, answer: Answer) {
+    fn look(self, cx: &Rc<State>, answer: Answer) {
         if let Some(receipt) = self.heard.get() {
             return answer.finish(receipt.clone());
         }
@@ -163,9 +164,12 @@ impl Watch {
         match outcome(still, Instant::now() >= self.until) {
             Outcome::Taken => answer.done(Ok(())),
             Outcome::Ignored => answer.refuse(t("Der Agent hat die Antwort nicht angenommen.")),
-            Outcome::Later => main_after(WATCH_EVERY, move || {
-                Back.with(|cx| self.look(cx, answer));
-            }),
+            Outcome::Later => {
+                let back = cx.back();
+                main_after(WATCH_EVERY, move || {
+                    back.with(|cx| self.look(cx, answer));
+                });
+            }
         }
     }
 }

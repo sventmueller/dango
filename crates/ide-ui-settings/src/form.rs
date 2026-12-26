@@ -9,10 +9,11 @@ use objc2::runtime::{AnyObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
     NSBox, NSButton, NSColor, NSControlSize, NSFont, NSLayoutAttribute, NSPopUpButton, NSStackView, NSSwitch,
-    NSTextField, NSUserInterfaceItemIdentification, NSUserInterfaceLayoutOrientation, NSView,
+    NSTextField, NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::NSLocale;
 
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::util::{activate, label, ns, set_action};
 
@@ -71,7 +72,7 @@ pub(crate) fn plain(text: &str) -> &str {
 
 /// The small grey text that explains a section or a control, wrapped at `width`.
 pub(crate) fn note_field(mtm: MainThreadMarker, text: &str, width: f64) -> Retained<NSTextField> {
-    let note = NSTextField::wrappingLabelWithString(&ns(text), mtm);
+    let note = build::wrapping(mtm, text);
     note.setFont(Some(&ide_ui_common::style::small_system()));
     note.setTextColor(Some(&paint::text_muted()));
     note.setPreferredMaxLayoutWidth(width);
@@ -85,14 +86,14 @@ pub(crate) fn note(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
 
 /// A value a group shows rather than lets the user change, wrapped at the controls' width.
 pub(crate) fn value(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
-    let value = NSTextField::wrappingLabelWithString(&ns(text), mtm);
+    let value = build::wrapping(mtm, text);
     value.setPreferredMaxLayoutWidth(CONTROLS);
     value
 }
 
 /// The red line that says what went wrong in a section, hidden until there is something to say.
 pub(crate) fn problem(mtm: MainThreadMarker) -> Retained<NSTextField> {
-    let problem = NSTextField::wrappingLabelWithString(&ns(""), mtm);
+    let problem = build::wrapping(mtm, "");
     problem.setTextColor(Some(&paint::red()));
     problem.setPreferredMaxLayoutWidth(WIDTH);
     problem.setHidden(true);
@@ -161,7 +162,7 @@ pub(crate) struct Row {
 impl Row {
     /// `control` titled `title`, which VoiceOver also reads as the control's name when it is a control.
     pub(crate) fn new(mtm: MainThreadMarker, title: &str, control: &NSView) -> Row {
-        let caption = NSTextField::wrappingLabelWithString(&ns(plain(title)), mtm);
+        let caption = build::wrapping(mtm, plain(title));
         if let Some(control) = control.downcast_ref::<objc2_app_kit::NSControl>()
             && control
                 .downcast_ref::<NSTextField>()
@@ -230,17 +231,9 @@ impl Row {
 
 /// Views side by side, for a row of a group.
 pub(crate) fn line(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSView> {
-    let line = NSStackView::new(mtm);
-    line.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    line.setAlignment(NSLayoutAttribute::CenterY);
-    line.setSpacing(ide_ui_common::style::space::S);
-    for view in views {
-        line.addArrangedSubview(view);
-    }
-    line.into_super()
+    build::row(mtm, ide_ui_common::style::space::S, views).into_super()
 }
 
-/// The rows in a group's box.
 pub(crate) fn grid(mtm: MainThreadMarker, rows: &[Row]) -> Retained<NSView> {
     let group = rows_stack(mtm);
     fill(&group, rows);
@@ -279,10 +272,8 @@ impl Sections {
 
 /// The column of a group's rows, empty, for [`fill`] and [`boxed`].
 pub(crate) fn rows_stack(mtm: MainThreadMarker) -> Retained<NSStackView> {
-    let group = NSStackView::new(mtm);
-    group.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+    let group = build::column(mtm, ide_ui_common::style::space::NONE, &[]);
     group.setAlignment(NSLayoutAttribute::CenterX);
-    group.setSpacing(ide_ui_common::style::space::NONE);
     group.setIdentifier(Some(&ns(GROUP)));
     group
 }
@@ -295,7 +286,7 @@ pub(crate) fn boxed(mtm: MainThreadMarker, content: &NSView) -> Retained<NSBox> 
         &NSColor::clearColor(),
         Some(&paint::fill()),
         RADIUS,
-        ide_ui_agent::insets(0.0, 0.0, 0.0, 0.0),
+        build::even_insets(0.0),
     );
     frame.widthAnchor().constraintEqualToConstant(WIDTH).setActive(true);
     frame
@@ -303,7 +294,7 @@ pub(crate) fn boxed(mtm: MainThreadMarker, content: &NSView) -> Retained<NSBox> 
 
 /// A line between two rows of a group, short of its edges.
 pub(crate) fn separator(mtm: MainThreadMarker) -> Retained<NSView> {
-    let rule = ide_ui_agent::separator(mtm);
+    let rule = build::line(mtm);
     rule.widthAnchor()
         .constraintEqualToConstant(WIDTH - 2.0 * PADDING)
         .setActive(true);
@@ -367,13 +358,9 @@ fn row_view(mtm: MainThreadMarker, row: &Row) -> Retained<NSStackView> {
     middle.setPriority(250.0);
     constraints.push(middle);
     activate(constraints);
-    let view = NSStackView::new(mtm);
-    view.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    view.setAlignment(NSLayoutAttribute::Leading);
-    view.setSpacing(LINE_GAP);
-    view.setEdgeInsets(ide_ui_agent::insets(INSET, PADDING, INSET, PADDING));
+    let view = build::column(mtm, LINE_GAP, &[&line]);
+    view.setEdgeInsets(build::insets(INSET, PADDING, INSET, PADDING));
     view.setIdentifier(Some(&ns(ROW)));
-    view.addArrangedSubview(&line);
     line.widthAnchor()
         .constraintEqualToAnchor_constant(&view.widthAnchor(), -2.0 * PADDING)
         .setActive(true);
@@ -388,13 +375,7 @@ fn titled(line: &NSView, row: &Row, title: &NSTextField) -> Vec<Retained<objc2_a
     let left: Retained<NSView> = match &row.detail {
         Some(detail) => {
             detail.setPreferredMaxLayoutWidth(room.max(120.0));
-            let column = NSStackView::new(line.mtm());
-            column.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-            column.setAlignment(NSLayoutAttribute::Leading);
-            column.setSpacing(ide_ui_common::style::space::XXS);
-            column.addArrangedSubview(title);
-            column.addArrangedSubview(detail);
-            column.into_super()
+            build::column(line.mtm(), ide_ui_common::style::space::XXS, &[title, detail]).into_super()
         }
         None => title.retain().into_super().into_super(),
     };
@@ -527,13 +508,8 @@ pub(crate) fn show(view: &NSView, shown: bool) {
 
 /// The views one under another as a page's sections: close together, with room before each heading.
 pub(crate) fn stack(mtm: MainThreadMarker, views: &[Retained<NSView>]) -> Retained<NSStackView> {
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    stack.setAlignment(NSLayoutAttribute::Leading);
-    stack.setSpacing(GAP);
-    for view in views {
-        stack.addArrangedSubview(view);
-    }
+    let views: Vec<&NSView> = views.iter().map(|view| &**view).collect();
+    let stack = build::column(mtm, GAP, &views);
     space(&stack);
     stack
 }

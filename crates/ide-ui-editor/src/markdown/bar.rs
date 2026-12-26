@@ -4,6 +4,7 @@
 
 use std::cell::RefCell;
 
+use ide_ui_common::build::{self, Follow};
 use ide_ui_common::paint;
 use ide_ui_common::style::{self, space};
 use ide_ui_common::ui_size;
@@ -11,10 +12,9 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBox, NSBoxType, NSButton, NSControl, NSFont, NSLineBreakMode, NSMenu, NSMenuItem, NSPopUpButton, NSStackView,
-    NSStackViewGravity, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSButton, NSControl, NSFont, NSLineBreakMode, NSMenu, NSMenuItem, NSPopUpButton, NSStackViewGravity, NSView,
 };
-use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSRect};
+use objc2_foundation::{NSObjectProtocol, NSRect};
 use splat_i18n::t;
 use splat_markdown::doc::AlertKind;
 
@@ -22,7 +22,7 @@ use super::Command;
 use super::format::{Choice, languages};
 use super::insert::Diagram;
 use crate::held::format_bar::FormatBar;
-use crate::util::{activate, guarded, ns, pin_inset, separator, set_target, tagged};
+use crate::util::{activate, guarded, label, ns, pin_inset, separator, set_target, tagged};
 use crate::view::EditorTextView;
 
 #[cfg(feature = "selftest")]
@@ -155,7 +155,6 @@ const GROUPS: [&[Item]; 3] = [
 /// The symbol of the export menu, splat's export button's.
 #[cfg(feature = "export")]
 const EXPORT: &str = "arrow.down.document";
-/// The symbol of the preview's switch.
 const PREVIEW: &str = "rectangle.split.2x1";
 
 define_class!(
@@ -204,16 +203,14 @@ impl FormatBar {
     /// A hidden bar without an editor.
     pub fn new(mtm: MainThreadMarker) -> FormatBar {
         let target = BarTarget::new(mtm);
-        let title = NSTextField::labelWithString(&ns(""), mtm);
+        let title = label(mtm, "");
         ui_size::set_font(&title, &NSFont::boldSystemFontOfSize(style::BODY));
         title.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
         title.setContentCompressionResistancePriority_forOrientation(
             200.0,
             objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
         );
-        let row = NSStackView::new(mtm);
-        row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        ui_size::follow_spacing(&row, SPACING);
+        let row = build::row(mtm, Follow(SPACING), &[]);
         row.addView_inGravity(&title, NSStackViewGravity::Leading);
         // A narrow window drops the last buttons instead of being held at the width of all of them.
         row.setClippingResistancePriority_forOrientation(
@@ -247,22 +244,10 @@ impl FormatBar {
         let preview = button(mtm, Command::Preview, PREVIEW, &target);
         row.addView_inGravity(&preview, NSStackViewGravity::Trailing);
         let view = NSView::new(mtm);
-        let line = NSBox::new(mtm);
-        line.setBoxType(NSBoxType::Separator);
-        for part in [&*row as &NSView, &line] {
-            view.addSubview(part);
-            part.setTranslatesAutoresizingMaskIntoConstraints(false);
-        }
-        pin_inset(
-            &row,
-            &view,
-            NSEdgeInsets {
-                top: 0.0,
-                left: space::M,
-                bottom: 1.0,
-                right: space::XL,
-            },
-        );
+        let line = build::line(mtm);
+        view.addSubview(&row);
+        view.addSubview(&line);
+        pin_inset(&row, &view, build::insets(0.0, space::M, 1.0, space::XL));
         activate([
             line.leadingAnchor().constraintEqualToAnchor(&view.leadingAnchor()),
             line.trailingAnchor().constraintEqualToAnchor(&view.trailingAnchor()),

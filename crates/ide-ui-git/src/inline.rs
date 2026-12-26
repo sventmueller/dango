@@ -31,7 +31,6 @@ impl Moved {
     }
 }
 
-/// The marks of one line.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Mark {
     /// Byte ranges of the line's text, as [`ide_git::Line::text`] gives it.

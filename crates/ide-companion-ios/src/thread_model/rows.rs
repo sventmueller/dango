@@ -25,7 +25,6 @@ pub(crate) enum Change {
     },
 }
 
-/// What a tap on a row does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Tap {
     /// Opens or closes the thought under this id.
@@ -96,7 +95,6 @@ impl Rows {
         (gone, calls(&self.rows, at))
     }
 
-    /// Row `at` showed `height` high.
     pub(crate) fn showed(&mut self, at: usize, height: f64) {
         if height > 0.0 {
             self.heights.insert(at, height);
@@ -108,7 +106,6 @@ impl Rows {
         self.heights.get(&at).copied().unwrap_or(ESTIMATE)
     }
 
-    /// What a tap on row `at` does, if anything.
     pub(crate) fn tap(&self, at: usize) -> Option<Tap> {
         match self.rows.get(at)? {
             Row::Line(line) => (line.role == Role::Thought).then_some(Tap::Thought(line.id)),

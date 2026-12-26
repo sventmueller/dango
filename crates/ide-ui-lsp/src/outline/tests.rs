@@ -2,7 +2,7 @@ use ide_document::{Document, Edit};
 
 use super::*;
 use crate::held::blocks::BLOCK;
-use crate::held::blocks::generated::{Dice, any, document, edit};
+use crate::held::blocks::generated::{any, dice, document, edit};
 
 fn crumb(range: Range<usize>, name: String) -> Crumb {
     Crumb {
@@ -12,7 +12,7 @@ fn crumb(range: Range<usize>, name: String) -> Crumb {
     }
 }
 
-/// The symbols with each one shifted by itself, which the shift by blocks must match (E329).
+/// The symbols with each one shifted by itself, which the shift by blocks must match.
 fn reference_shift(crumbs: &mut [Crumb], change: &Change) {
     for crumb in crumbs {
         follow(&mut crumb.range, change);
@@ -38,7 +38,7 @@ fn reference_places(crumbs: &[Crumb]) -> Vec<(Range<usize>, Range<usize>, String
 #[test]
 fn symbols_move_through_generated_edits_as_one_by_one() {
     for seed in 0..60 {
-        let mut dice = Dice::new(seed);
+        let mut dice = dice(seed);
         let mut document = document(&mut dice, 150);
         let crumbs: Vec<Crumb> = any(&mut dice, document.text().len_utf16(), 300)
             .into_iter()

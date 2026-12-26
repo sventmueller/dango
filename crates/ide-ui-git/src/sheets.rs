@@ -9,6 +9,7 @@ use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSFont,
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
+use ide_ui_common::build;
 use ide_ui_common::scale;
 use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::ns;
@@ -45,21 +46,10 @@ pub(crate) fn stash_options(window: &NSWindow, then: impl FnOnce(String, bool) +
     let field = NSTextField::textFieldWithString(&ns(""), mtm);
     field.setPlaceholderString(Some(&ns(t("Nachricht (freiwillig)"))));
     ide_ui_common::util::set_label(&field, Some(t("Nachricht (freiwillig)")));
-    // SAFETY: Without a target and an action the checkbox sends nothing; its state is read when the sheet ends.
-    let untracked = unsafe {
-        objc2_app_kit::NSButton::checkboxWithTitle_target_action(
-            &ns(t("Mit nicht versionierten Dateien")),
-            None,
-            None,
-            mtm,
-        )
-    };
-    let stack = objc2_app_kit::NSStackView::new(mtm);
-    stack.setOrientation(objc2_app_kit::NSUserInterfaceLayoutOrientation::Vertical);
-    stack.setAlignment(objc2_app_kit::NSLayoutAttribute::Leading);
-    stack.setSpacing(ide_ui_common::style::space::M);
-    stack.addArrangedSubview(&field);
-    stack.addArrangedSubview(&untracked);
+    let untracked = build::checkbox(mtm, t("Mit nicht versionierten Dateien"));
+    let stack = build::column(mtm, ide_ui_common::style::space::M, &[&field, &untracked]);
+    // The alert gives its accessory the frame it has.
+    stack.setTranslatesAutoresizingMaskIntoConstraints(true);
     field.widthAnchor().constraintEqualToConstant(260.0).setActive(true);
     scale::follow(&stack);
     stack.setFrame(NSRect::new(
@@ -84,7 +74,7 @@ pub(crate) fn stash_options(window: &NSWindow, then: impl FnOnce(String, bool) +
 }
 
 /// Asks once whether `provider`, which is not on this Mac, may get the request for a commit message, and says what
-/// goes there (E101); `then` runs when the user allows it.
+/// goes there; `then` runs when the user allows it.
 #[cfg(feature = "messages")]
 pub(crate) fn consent(window: &NSWindow, provider: &str, then: impl FnOnce() + 'static) {
     Alert::new(window.mtm(), &tf("Änderungen an {} senden?", &[provider]))
@@ -189,7 +179,7 @@ pub(crate) fn branch_name(window: &NSWindow, title: &str, info: &str, then: impl
 }
 
 /// Asks for the name of a new tag at the commit `short` and for its message; `then` gets them unless the user cancels or
-/// leaves the name empty, without a message for a tag that is only a name (E570).
+/// leaves the name empty, without a message for a tag that is only a name.
 pub(crate) fn tag(window: &NSWindow, short: &str, then: impl FnOnce(String, Option<String>) + 'static) {
     let mtm = window.mtm();
     let field = |placeholder: &str| {

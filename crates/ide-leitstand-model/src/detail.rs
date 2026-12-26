@@ -5,6 +5,7 @@
 use std::collections::BTreeSet;
 
 use ide_core::json::{As, Maybe, named_fields};
+use ide_factory::ids::{BranchName, Fingerprint, WorktreePath};
 use ide_factory::intake::{DiffLine, line_diff};
 use ide_factory::order::Order;
 use ide_factory::station::{Asked, Condition, RiskClass, Role, Station, WaitReason};
@@ -26,7 +27,7 @@ named_fields! {
     IssueChange { lines: Vec<String>, can_take: bool }
 }
 
-/// A section of the order's diff, which G2 can reject (C55).
+/// A section of the order's diff, which G2 can reject.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Section {
     id: HunkId,
@@ -64,7 +65,6 @@ pub enum Passage {
     Current,
     /// The log names it skipped, as the specification in stage 1.
     Skipped,
-    /// Still ahead.
     Ahead,
 }
 
@@ -141,17 +141,16 @@ impl Stage {
     }
 }
 
-/// What G2 waits for at class high before it can be given (R70).
+/// What G2 waits for at class high before it can be given.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AcceptBlock {
     /// The evidence is missing or no longer valid.
     NoValidEvidence,
-    /// The diff was not opened yet.
     OpenDiffFirst,
 }
 
-/// Whether the folder can publish to GitHub or GitLab, as the app last found it (E177).
+/// Whether the folder can publish to GitHub or GitLab, as the app last found it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ForgeAccess {
@@ -183,10 +182,10 @@ impl ForgeAccess {
     }
 }
 
-/// What publishing an order needs and got to (E177).
+/// What publishing an order needs and got to.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Publishing {
-    /// What goes to GitHub or GitLab when the user publishes (E177).
+    /// What goes to GitHub or GitLab when the user publishes.
     outgoing: ide_factory::publish::Outgoing,
     /// How far publishing got, a line each.
     publication: Vec<String>,
@@ -212,11 +211,10 @@ pub struct Detail {
     condition: String,
     risk: String,
     timeline: Vec<Stage>,
-    /// The request that waits for the user and what it asks (E221).
     #[serde(default, with = "As::<Maybe<Question>>")]
     question: Option<(RequestId, Asked)>,
     report: Report,
-    fingerprint: Option<String>,
+    fingerprint: Option<Fingerprint>,
     sections: Vec<Section>,
     /// Why the order's diff could not be read, which is no empty diff.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -226,16 +224,16 @@ pub struct Detail {
     /// The specification while it waits for G1.
     spec: Option<String>,
     /// The branch the order's work is on once it is done: the kept branch, or the base it was taken over into.
-    merge_branch: Option<String>,
-    /// The builder's objection to the criteria while the order waits on it (E178).
+    merge_branch: Option<BranchName>,
+    /// The builder's objection to the criteria while the order waits on it.
     objection: Option<String>,
-    /// The lines of the difference between the issue as the order froze it and as it reads now (E176).
-    /// With whether the issue's change can be taken over now.
+    /// The lines of the difference between the issue as the order froze it and as it reads now. With whether the
+    /// issue's change can be taken over now.
     #[serde(default, with = "As::<Maybe<IssueChange>>")]
     issue_change: Option<(Vec<String>, bool)>,
     #[serde(flatten)]
     publishing: Publishing,
-    worktree: Option<String>,
+    worktree: Option<WorktreePath>,
     /// The Markdown files of the path scope, relative to the worktree.
     reports: Vec<String>,
     /// Why G2 is asked again, while it is.
@@ -282,7 +280,7 @@ impl Detail {
             report: Report::new(order),
             plan: split::Plan::of(order),
             now: now::Now::of(order, now),
-            fingerprint: evidence.map(|e| e.fingerprint().to_string()),
+            fingerprint: evidence.map(|e| e.fingerprint().clone()),
             sections,
             unread_diff: None,
             enabled,
@@ -312,20 +310,20 @@ impl Detail {
                 publish_fits: publish_fits(order, accept_block),
                 forge: ForgeAccess::Unknown,
             },
-            worktree: order.work().worktree().map(str::to_string),
+            worktree: order.work().worktree().cloned(),
             reports: ide_factory::reports::named(&order.options().scope),
             reacceptance: order
                 .acceptance()
                 .reacceptance()
                 .filter(|_| *order.condition() == Condition::Waiting(WaitReason::Acceptance))
-                .map(|why| words::reacceptance(why, &order.base().branch)),
+                .map(|why| words::reacceptance(why, order.base().branch.as_ref())),
         }
     }
 
     /// The model with what the app found of the folder's service and the branch its remote's HEAD points at:
-    /// publishing is offered only with a remote there and a token for its host (E177), "Merge Request anlegen" only
-    /// with a remote and for a branch other than that one.
-    pub fn with_forge(mut self, forge: ForgeAccess, default_branch: Option<&str>) -> Detail {
+    /// publishing is offered only with a remote there and a token for its host, "Merge Request anlegen" only with a
+    /// remote and for a branch other than that one.
+    pub fn with_forge(mut self, forge: ForgeAccess, default_branch: Option<&BranchName>) -> Detail {
         for command in &self.publishing.publish_fits {
             if forge == ForgeAccess::Ready {
                 self.enabled.insert(*command);
@@ -333,7 +331,7 @@ impl Detail {
                 self.enabled.remove(command);
             }
         }
-        if !merge_request_leads_somewhere(self.merge_branch.as_deref(), default_branch, &forge) {
+        if !merge_request_leads_somewhere(self.merge_branch.as_ref(), default_branch, &forge) {
             self.enabled.remove(&Command::MergeRequest);
         }
         self.publishing.forge = forge;
@@ -358,13 +356,13 @@ impl Detail {
         self.publishing.change_url.as_deref()
     }
 
-    /// The builder's objection to the criteria, while the order waits on it (E178).
+    /// The builder's objection to the criteria, while the order waits on it.
     pub fn objection(&self) -> Option<&str> {
         self.objection.as_deref()
     }
 
     /// How the order's issue changed since the order came in, a line each with "- " for removed and "+ " for added
-    /// text, while the change waits for the user (E176).
+    /// text, while the change waits for the user.
     pub fn issue_change(&self) -> Option<&[String]> {
         self.issue_change.as_ref().map(|(lines, _)| lines.as_slice())
     }
@@ -377,14 +375,14 @@ impl Detail {
             .then(|| InputKind::TakeIssueChange(self.id.clone()))
     }
 
-    /// The specification while it waits for G1 (E178), which the tab shows with its comments.
+    /// The specification while it waits for G1, which the tab shows with its comments.
     pub fn spec(&self) -> Option<&str> {
         self.spec.as_deref()
     }
 
     /// The order's worktree, while it has one.
-    pub fn worktree(&self) -> Option<&str> {
-        self.worktree.as_deref()
+    pub fn worktree(&self) -> Option<&WorktreePath> {
+        self.worktree.as_ref()
     }
 
     /// The Markdown files the specification's path scope names, relative to the worktree.
@@ -443,17 +441,17 @@ impl Detail {
         &self.timeline
     }
 
-    /// The request a session waits on, which the tab answers without the AI tab (F72).
+    /// The request a session waits on, which the tab answers without the AI tab.
     pub fn request(&self) -> Option<&RequestId> {
         self.question.as_ref().map(|(request, _)| request)
     }
 
-    /// What the request asks, while one waits; its text is empty in logs from before the factory kept it (E221).
+    /// What the request asks, while one waits; its text is empty in logs from before the factory kept it.
     pub fn asked(&self) -> Option<&Asked> {
         self.question.as_ref().map(|(_, asked)| asked)
     }
 
-    /// The same model with the last steps of the session that works and the turns a station allows (E223).
+    /// The same model with the last steps of the session that works and the turns a station allows.
     pub fn with_now(mut self, steps: Vec<NowStep>, turn_limit: u32) -> Detail {
         self.now.with_steps(steps, turn_limit);
         self
@@ -469,12 +467,10 @@ impl Detail {
         self.now.headline()
     }
 
-    /// The test report (E225).
     pub fn report(&self) -> &Report {
         &self.report
     }
 
-    /// The model with why its diff could not be read, if so.
     pub fn with_unread_diff(mut self, why: Option<String>) -> Detail {
         self.unread_diff = why.map(|why| tf("Der Diff ließ sich nicht lesen: {}", &[&why]));
         self
@@ -489,12 +485,12 @@ impl Detail {
         &self.sections
     }
 
-    /// Whether `command` fits where the order stands; the others show greyed out (E101).
+    /// Whether `command` fits where the order stands; the others show greyed out.
     pub fn can(&self, command: Command) -> bool {
         self.enabled.contains(&command)
     }
 
-    /// The model with the condition saying why the order, which runs, is held back for now (E174, R68).
+    /// The model with the condition saying why the order, which runs, is held back for now.
     pub fn with_hold(mut self, held: Option<&ide_factory::panel::Hold>) -> Detail {
         if held.is_some() {
             self.condition = words::status(self.station, &Condition::Running, held);
@@ -502,18 +498,18 @@ impl Detail {
         self
     }
 
-    /// The model with a parent's sub-orders and a sub-order's parent, from `factory` (E222).
+    /// The model with a parent's sub-orders and a sub-order's parent, from `factory`.
     pub fn with_family(mut self, factory: &ide_factory::Factory, order: &Order) -> Detail {
         self.plan = std::mem::take(&mut self.plan).with_family(factory, order);
         self
     }
 
-    /// The planner's questions while they wait for answers (E221).
+    /// The planner's questions while they wait for answers.
     pub fn questions(&self) -> &[String] {
         self.plan.questions()
     }
 
-    /// The proposed sub-orders while the split waits for G1 (E222).
+    /// The proposed sub-orders while the split waits for G1.
     pub fn proposal(&self) -> &[PartView] {
         self.plan.proposal()
     }
@@ -528,7 +524,7 @@ impl Detail {
         self.plan.family_spend()
     }
 
-    /// The parent's sub-order that waits for acceptance first (O9).
+    /// The parent's sub-order that waits for acceptance first.
     pub fn next_acceptance(&self) -> Option<&OrderId> {
         self.plan.next()
     }
@@ -549,8 +545,8 @@ impl Detail {
     }
 
     /// The branch "Merge Request anlegen" opens a merge request for, once the order is done.
-    pub fn merge_branch(&self) -> Option<&str> {
-        self.merge_branch.as_deref()
+    pub fn merge_branch(&self) -> Option<&BranchName> {
+        self.merge_branch.as_ref()
     }
 
     /// Why "Abnehmen" waits, while it does.

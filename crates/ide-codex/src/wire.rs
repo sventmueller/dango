@@ -23,7 +23,6 @@ impl std::fmt::Display for Id {
     }
 }
 
-/// The error a request was answered with.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RpcError {
     /// The JSON-RPC code, such as `-32600` for a request the server refuses in its state.
@@ -56,7 +55,6 @@ impl std::fmt::Display for RpcError {
 /// One line on the wire.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Message {
-    /// A request that waits for an answer.
     Request {
         id: Id,
         method: String,
@@ -102,6 +100,7 @@ impl Message {
 
     /// The message as one line, without the line break.
     pub fn encode(&self) -> String {
+        // JSON values with string keys always serialize.
         serde_json::to_string(&Wire(self)).unwrap_or_default()
     }
 }

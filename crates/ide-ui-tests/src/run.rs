@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use ide_core::LockIgnoringPoison;
 use ide_process::{Ending, Kind, ProcessId, Supervisor};
-use ide_test::{Reading, Report, Test, Tool};
+use ide_test::{NoList, Reading, Report, Test, Tool};
+use splat_i18n::t;
 
 pub(crate) use there::{Fetch, There, start_there};
 
@@ -38,7 +39,7 @@ pub(crate) struct Running {
     pub(crate) applied: Option<u64>,
     /// The user stopped it, so the tests it ends report failures that are no outcome of theirs.
     pub(crate) stopped: bool,
-    /// What keeps a run on a remote workspace's server going, which ends it there once dropped (E216).
+    /// What keeps a run on a remote workspace's server going, which ends it there once dropped.
     #[expect(dead_code, reason = "held for its drop, which ends the run there")]
     pub(crate) there: Option<there::Kept>,
 }
@@ -228,7 +229,10 @@ pub(crate) fn look(look: Look) -> Polled {
                 Ok(said) => match tool.listed(&root, &said) {
                     Ok(tests) => polled.tests = Some(tests),
                     Err(error) if matches!(polled.ending, Some(Ending::Code(0))) => {
-                        polled.unread = Some(error.to_string());
+                        polled.unread = Some(match error {
+                            NoList::Unreadable(error) => error.to_string(),
+                            NoList::Missing => t("Die Ausgabe enthält keine Liste von Tests.").to_string(),
+                        });
                     }
                     // A tool that failed says itself why it listed none.
                     Err(_) => {}
@@ -248,6 +252,8 @@ pub(crate) fn look(look: Look) -> Polled {
         reading.feed(&new);
         if done {
             reading.end();
+            let unread = reading.unread().map(str::to_string);
+            polled.unread = polled.unread.or(unread);
         }
         polled.reports = reading.changed();
     }

@@ -179,7 +179,7 @@ impl Hub {
         self.cloud.lock_ignoring_poison()
     }
 
-    /// What the server offers its clients now (E481).
+    /// What the server offers its clients now.
     pub(crate) fn offers(&self) -> Capabilities {
         let mut offers = Capabilities::core().with(&[capability::PHONE, capability::WINDOW, capability::CI]);
         if self.factory.may_run() {
@@ -204,13 +204,12 @@ impl Hub {
         &self.factory
     }
 
-    /// The user's CI host rules.
     pub(crate) fn ci_hosts(&self) -> &crate::ci_hosts::CiHosts {
         &self.ci_hosts
     }
 
-    /// Keeps the workspaces and tabs Mac clients report in `file`, the server's own state (E294), starting with what
-    /// it holds, and beside it the commands the iPhone sent (E416) and the user's CI host rules.
+    /// Keeps the workspaces and tabs Mac clients report in `file`, the server's own state, starting with what it holds,
+    /// and beside it the commands the iPhone sent and the user's CI host rules.
     pub fn keep_tabs(&self, file: std::path::PathBuf) {
         let now = ide_core::clock::now_ms_f64();
         let commands = file.with_file_name("server-commands.json");
@@ -220,7 +219,7 @@ impl Hub {
         let prompts = file.with_file_name("server-prompts");
         self.ci_hosts.keep_in(file.with_file_name("server-ci-hosts.json"));
         self.tabs().keep_in(file);
-        self.agents().keep_prompts_in(prompts, &self.gate);
+        self.agents().keep_prompts_in(prompts, || self.gate.enter());
     }
 
     /// Gives the iPhone's bridge who the server is, as the server app finds it on a Mac.
@@ -229,7 +228,7 @@ impl Hub {
     }
 
     /// The unsaved files of the workspace of `folder` as its Mac client reported them; `None` while no client has it
-    /// open, which means there is no information (E291).
+    /// open, which means there is no information.
     pub fn unsaved(&self, folder: &std::path::Path) -> Option<Vec<std::path::PathBuf>> {
         self.tabs().unsaved(folder)
     }
@@ -252,14 +251,8 @@ impl Hub {
         &self.companion
     }
 
-    /// The connected clients.
     pub(crate) fn connected(&self) -> &Clients {
         &self.clients
-    }
-
-    #[cfg(test)]
-    pub(crate) fn gate(&self) -> &Gate {
-        &self.gate
     }
 
     pub(crate) fn agents(&self) -> &Agents {

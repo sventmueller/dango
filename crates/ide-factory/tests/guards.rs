@@ -6,7 +6,9 @@
 mod support;
 
 use ide_factory::effect::Effect;
+use ide_factory::effect::{CheckEffect, OperationEffect};
 use ide_factory::event::{OpResult, Phase};
+use ide_factory::ids::{BranchName, CommitHash, TreeHash};
 use ide_factory::station::FailReason;
 use ide_factory::{Condition, InputKind, PauseReason, Stage, Station, TakeOverBlocker, WaitReason};
 use support::{App, WORKFLOW, rules};
@@ -34,12 +36,16 @@ fn partially_accepted_in_review(app: &mut App) -> ide_factory::OrderId {
     id
 }
 
-/// After new work of the builder the order waits for G2 again instead of being taken over (E164).
+/// After new work of the builder the order waits for G2 again instead of being taken over.
 fn asks_g2_again(app: &App, id: &ide_factory::OrderId) {
     assert_eq!(app.condition(id), Condition::Waiting(WaitReason::Acceptance));
     assert_eq!(app.get(id).acceptance().accepted(), None);
     assert!(!app.get(id).acceptance().partial());
-    assert!(!app.effects.iter().any(|e| matches!(e, Effect::TakeOver { .. })));
+    assert!(
+        !app.effects
+            .iter()
+            .any(|e| matches!(e, Effect::Operation(OperationEffect::TakeOver { .. })))
+    );
 }
 
 #[test]
@@ -82,7 +88,7 @@ fn an_edit_in_the_review_is_committed_and_reviewed_again_as_an_intervention() {
     let commits = |app: &App| {
         app.effects
             .iter()
-            .filter(|e| matches!(e, Effect::Commit { .. }))
+            .filter(|e| matches!(e, Effect::Operation(OperationEffect::Commit { .. })))
             .count()
     };
     let before = commits(&app);
@@ -103,7 +109,11 @@ fn an_edit_is_refused_while_the_order_does_not_wait_for_acceptance() {
     let before = app.effects.len();
     app.send(InputKind::Edited(id.clone()));
     assert_eq!(app.get(&id).crew().interventions(), 0);
-    assert!(!app.effects[before..].iter().any(|e| matches!(e, Effect::Commit { .. })));
+    assert!(
+        !app.effects[before..]
+            .iter()
+            .any(|e| matches!(e, Effect::Operation(OperationEffect::Commit { .. })))
+    );
 }
 
 #[test]
@@ -132,9 +142,9 @@ fn a_rule_change_voids_an_acceptance_kept_over_a_moved_base() {
     let id = app.order("o1");
     app.settle();
     app.merges.push_back(OpResult::Merged {
-        head: "m1".into(),
-        tree: "tm1".into(),
-        base: "base1".into(),
+        head: CommitHash::new("m1"),
+        tree: TreeHash::new("tm1"),
+        base: CommitHash::new("base1"),
         moved: true,
     });
     app.identical = true;
@@ -161,7 +171,7 @@ fn setup_waits_for_the_confirmed_gate_set() {
         Some(&workflow),
         &ide_factory::workflow::rules::Confirmations::default(),
     );
-    let hash = unconfirmed.gate_hash().to_string();
+    let hash = unconfirmed.gate_hash().unwrap().clone();
     let mut app = App::new(Stage::One, unconfirmed);
     let id = app.order("o1");
     app.settle();
@@ -170,11 +180,10 @@ fn setup_waits_for_the_confirmed_gate_set() {
     app.send(InputKind::ConfirmGates(hash));
     app.settle();
     assert_eq!(app.station(&id), Station::Acceptance);
-    assert!(
-        app.effects
-            .iter()
-            .any(|e| matches!(e, Effect::PrepareWorktree { setup: Some(_), .. }))
-    );
+    assert!(app.effects.iter().any(|e| matches!(
+        e,
+        Effect::Operation(OperationEffect::PrepareWorktree { setup: Some(_), .. })
+    )));
 }
 
 #[test]
@@ -241,9 +250,9 @@ fn an_aborted_head_lets_the_take_over_queue_go_on() {
 fn a_head_sent_back_to_the_review_lets_the_take_over_queue_go_on() {
     let mut app = app();
     app.merges.push_back(OpResult::Merged {
-        head: "m1".into(),
-        tree: "tm1".into(),
-        base: "base1".into(),
+        head: CommitHash::new("m1"),
+        tree: TreeHash::new("tm1"),
+        base: CommitHash::new("base1"),
         moved: true,
     });
     app.identical = false;
@@ -259,7 +268,7 @@ fn a_head_sent_back_to_the_review_lets_the_take_over_queue_go_on() {
 fn a_blocked_head_lets_the_take_over_queue_go_on() {
     let mut app = app();
     app.takeovers.push_back(OpResult::Blocked {
-        blocker: TakeOverBlocker::OtherBranch("feature".into()),
+        blocker: TakeOverBlocker::OtherBranch(Some(BranchName::new("feature"))),
     });
     app.hold.insert("take_over");
     let (first, second) = queued_behind_the_first(&mut app);
@@ -296,7 +305,7 @@ fn a_late_commit_does_not_move_an_order_the_user_sent_back_to_the_builder() {
     );
     assert_eq!(
         app.get(&id).work().head().map(|(c, _)| c),
-        Some("c1"),
+        Some(&CommitHash::new("c1")),
         "the commit is recorded"
     );
     assert_eq!(app.asked("diff_names") + app.asked("run_gate"), 0);
@@ -326,7 +335,7 @@ fn a_gate_set_changed_during_the_review_reruns_what_changed_and_the_evidence_bin
         .effects
         .iter()
         .filter_map(|e| match e {
-            Effect::RunGate { run, .. } => Some(run.command.clone()),
+            Effect::Check(CheckEffect::RunGate { run, .. }) => Some(run.command.clone()),
             _ => None,
         })
         .collect();

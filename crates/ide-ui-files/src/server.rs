@@ -1,13 +1,13 @@
-//! Making, renaming and deleting the files of a list whose folder is the copy of a remote workspace: on the server,
-//! one change after the other on the workspace's queue (E211); the copy follows from there, and the list follows the
-//! copy. A folder of this Mac changes at once on disk.
+//! Making, renaming and deleting the files of a list. In the copy of a remote workspace this happens on the server, one
+//! change after the other on the workspace's queue (E211); the copy follows from there, and the list follows the copy.
+//! In a folder of this Mac it happens on the disk's queue, as a network volume may take long.
 
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use ide_core::LockIgnoringPoison;
-
+use ide_core::lane::{DISK, Lane};
 use ide_document::{New, Store};
 use ide_project::files_panel::{Effect, Kind, Model};
 use ide_ui_common::alert::{Alert, Role, first, warn};
@@ -24,12 +24,15 @@ impl FileTreeSource {
     }
 
     pub(crate) fn create_entry(&self, path: PathBuf, kind: Kind) {
+        let target = path.clone();
         let Some(store) = self.store() else {
-            let result = crate::controller::create(&path, kind);
-            self.follow(Model::created(&path, kind, result));
+            self.on_lane(
+                &DISK,
+                move || crate::controller::create(&target, kind),
+                move |result| Model::created(&path, kind, result),
+            );
             return;
         };
-        let target = path.clone();
         self.on_server(
             store,
             move |store| match kind {
@@ -96,19 +99,26 @@ impl FileTreeSource {
         work: impl FnOnce(&dyn Store) -> io::Result<()> + Send + 'static,
         then: impl FnOnce(io::Result<()>) -> Option<Effect> + Send + 'static,
     ) {
-        let workspace = self.ivars().workspace;
         let worker = store.clone();
+        self.on_lane(store.lane(), move || work(&*worker), then);
+    }
+
+    /// Runs `work` on `lane` and what `then` makes of its result back on the main thread.
+    fn on_lane(
+        &self,
+        lane: &Lane,
+        work: impl FnOnce() -> io::Result<()> + Send + 'static,
+        then: impl FnOnce(io::Result<()>) -> Option<Effect> + Send + 'static,
+    ) {
+        let workspace = self.ivars().workspace;
         let then = Arc::new(Mutex::new(Some(then)));
         let answer = then.clone();
-        let queued = store.lane().ask(
-            move || work(&*worker),
-            move |result| {
-                let result = result.unwrap_or_else(|| Err(ide_document::store::refused()));
-                if let Some(then) = answer.lock_ignoring_poison().take() {
-                    main_soon(move || answered(workspace, then(result)));
-                }
-            },
-        );
+        let queued = lane.ask(work, move |result| {
+            let result = result.unwrap_or_else(|| Err(ide_document::store::refused()));
+            if let Some(then) = answer.lock_ignoring_poison().take() {
+                main_soon(move || answered(workspace, then(result)));
+            }
+        });
         if queued.is_err()
             && let Some(then) = then.lock_ignoring_poison().take()
         {
@@ -123,7 +133,7 @@ impl FileTreeSource {
     }
 }
 
-/// Opens what a change on the server made, or says why it failed; the list itself follows the copy.
+/// Opens what a change made, or says why it failed; the list itself follows the folder.
 fn answered(workspace: WorkspaceId, effect: Option<Effect>) {
     match effect {
         Some(Effect::Open(path)) => crate::host::open_host().open_file(workspace, &path, false),

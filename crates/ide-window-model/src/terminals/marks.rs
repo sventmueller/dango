@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 
 use crate::problems::Marked;
 
-/// The marks of every terminal.
 #[derive(Default)]
 pub struct Marks {
     runs: RefCell<HashMap<u64, Vec<Run>>>,
@@ -86,7 +85,6 @@ impl Marks {
         files
     }
 
-    /// What view `view` marks in `path`.
     pub fn marks(&self, view: u64, path: &Path) -> Vec<Marked> {
         self.runs.borrow().get(&view).map_or_else(Vec::new, |runs| {
             runs.iter()
@@ -97,7 +95,7 @@ impl Marks {
         })
     }
 
-    /// What every terminal marks in the files below `root`, by file, for the Problems panel (E369).
+    /// What every terminal marks in the files below `root`, by file, for the Problems panel.
     pub fn below(&self, root: &Path) -> Vec<(PathBuf, Marked)> {
         self.runs
             .borrow()

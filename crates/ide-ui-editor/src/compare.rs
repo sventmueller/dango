@@ -61,7 +61,7 @@ pub(crate) fn show(cx: &crate::view::State, workspace: &Workspace, path: &Path, 
 }
 
 /// Shows the lines `base` both sides of a git conflict in `path` started from against `ours` and against `theirs`, in
-/// a tab of `workspace` (E345).
+/// a tab of `workspace`.
 pub(crate) fn show_base(
     cx: &crate::view::State,
     workspace: &Workspace,

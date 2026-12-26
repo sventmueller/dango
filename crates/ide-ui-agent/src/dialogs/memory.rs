@@ -59,14 +59,14 @@ fn show(tab: &AgentTab, open: &Open, memory: &Memory, auto: Option<&AutoMemory>)
             super::change(tab, move |backend, done| backend.set_auto_memory(on, done));
         });
         let said = rows::text(mtm, t("Der Agent merkt sich selbst, was er über das Projekt lernt."));
-        views.push(ui::view(&ui::row(mtm, 8.0, &[&said, &ui::spacer(mtm), &switch])));
+        views.push(ui::row(mtm, 8.0, &[&said, &ui::spacer(mtm), &switch]).into_super());
     }
     for (label, folder) in &memory.folders {
         let folder = folder.clone();
         let button = rows::button(mtm, open, label, move |_| {
             NSWorkspace::sharedWorkspace().openURL(&NSURL::fileURLWithPath(&ns(&folder.to_string_lossy())));
         });
-        views.push(ui::view(&ui::row(mtm, 0.0, &[&button, &ui::spacer(mtm)])));
+        views.push(ui::row(mtm, 0.0, &[&button, &ui::spacer(mtm)]).into_super());
     }
     open.frame.set_rows(&views);
 }
@@ -86,7 +86,7 @@ fn auto_rows(tab: &AgentTab, open: &Open, auto: &AutoMemory) -> Vec<Retained<NSV
         },
     );
     let said = rows::text(mtm, t("Der Agent merkt sich selbst, was er über das Projekt lernt."));
-    views.push(ui::view(&ui::row(mtm, 8.0, &[&said, &ui::spacer(mtm), &switch])));
+    views.push(ui::row(mtm, 8.0, &[&said, &ui::spacer(mtm), &switch]).into_super());
     if let Some(status) = &auto.status {
         views.push(rows::text(mtm, status));
     }
@@ -97,7 +97,7 @@ fn auto_rows(tab: &AgentTab, open: &Open, auto: &AutoMemory) -> Vec<Retained<NSV
         });
     });
     rows::block(&reset, auto.reset);
-    views.push(ui::view(&ui::row(mtm, 0.0, &[&reset, &ui::spacer(mtm)])));
+    views.push(ui::row(mtm, 0.0, &[&reset, &ui::spacer(mtm)]).into_super());
     views
 }
 

@@ -3,9 +3,10 @@
 
 use std::time::Duration;
 
+use splat_i18n::{t, tf};
+
 /// After how many failures in a row a terminal that streamed shows its lines instead.
 const TRIES: u32 = 2;
-/// The longest pause between two tries.
 const LONGEST_PAUSE: u32 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,13 +32,20 @@ pub(super) enum Gone {
     Broken,
 }
 
-/// What follows a connection that is gone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Next {
     /// The last lines show in the meantime.
     pub(super) lines: bool,
-    /// The pause after which it is tried again.
     pub(super) again: Option<Duration>,
+}
+
+/// What helps where nothing leads to the terminal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mend {
+    Tailscale,
+    /// Another try, offered while nothing of the terminal shows yet; else it is tried again by itself.
+    Again,
+    Nothing,
 }
 
 #[derive(Debug)]
@@ -71,6 +79,7 @@ impl Reaching {
         self.way
     }
 
+    /// The number of the connection there is.
     pub(super) fn round(&self) -> u64 {
         self.round
     }
@@ -79,12 +88,34 @@ impl Reaching {
         self.shown
     }
 
-    pub(super) fn paired(&self) -> bool {
-        self.paired
+    /// Whether connection `round` is the one there is.
+    pub(super) fn is_current(&self, round: u64) -> bool {
+        self.round == round
     }
 
-    pub(super) fn lost(&self) -> Option<&str> {
-        self.lost.as_deref()
+    /// What the head says of the way; `answers` where the terminal's server answers this iPhone itself.
+    pub(super) fn word(&self, answers: impl FnOnce() -> bool) -> &'static str {
+        match self.way {
+            Way::Away | Way::Joining => t("Verbindet …"),
+            Way::Live => t("Live"),
+            Way::Ended => t("Beendet"),
+            Way::Lines if self.lost.is_some() => t("Keine Verbindung"),
+            Way::Lines if answers() => t("Verzögert"),
+            Way::Lines => t("Über iCloud, verzögert"),
+        }
+    }
+
+    /// Why nothing leads to the terminal, and what helps.
+    pub(super) fn trouble(&self) -> (String, Mend) {
+        let why = self.lost.clone().unwrap_or_default();
+        if self.paired {
+            let why = tf(
+                "{} Unterwegs hilft Tailscale, im eigenen Netz geht es auch ohne.",
+                &[&why],
+            );
+            return (why, Mend::Tailscale);
+        }
+        (why, if self.shown { Mend::Nothing } else { Mend::Again })
     }
 
     /// Somebody looks at the terminal: it is reached for from now on.
@@ -140,7 +171,6 @@ impl Reaching {
         self.lost = Some(why);
     }
 
-    /// The connection is gone, because of `why`.
     pub(super) fn gone(&mut self, why: Gone) -> Next {
         if self.way == Way::Live {
             self.way = Way::Joining;
@@ -223,11 +253,8 @@ mod tests {
     #[test]
     fn what_no_try_mends_is_not_tried_again() {
         let mut reaching = begun();
-        assert!(reaching.paired());
         assert_eq!(seconds(reaching.gone(Gone::NoStream { paired: false })), (true, None));
-        assert!(!reaching.paired());
         assert_eq!(seconds(reaching.gone(Gone::Refused)), (true, None));
-        assert!(reaching.paired());
     }
 
     #[test]
@@ -237,8 +264,10 @@ mod tests {
         assert!(reaching.waits(first));
         let second = reaching.connect();
         assert!(!reaching.waits(first) && reaching.waits(second));
+        assert!(!reaching.is_current(first) && reaching.is_current(second));
+        assert_eq!(reaching.round(), second);
         reaching.pause();
-        assert_ne!(reaching.round(), second);
+        assert!(!reaching.is_current(second));
         reaching.begin();
         assert!(!reaching.waits(second));
         let third = reaching.connect();
@@ -260,11 +289,44 @@ mod tests {
         let mut reaching = begun();
         reaching.fall_back();
         reaching.unreachable("offline".into());
+        assert_eq!(reaching.word(|| true), t("Keine Verbindung"));
         reaching.pause();
         reaching.begin();
-        assert_eq!(reaching.lost(), Some("offline"));
+        assert_eq!(reaching.word(|| true), t("Verbindet …"));
+        reaching.fall_back();
+        assert_eq!(reaching.word(|| true), t("Keine Verbindung"));
         assert!(!reaching.shown());
         reaching.reached();
-        assert_eq!(reaching.lost(), None);
+        assert_eq!(reaching.word(|| true), t("Verzögert"));
+    }
+
+    #[test]
+    fn the_head_says_how_the_terminal_is_reached() {
+        let mut reaching = Reaching::new();
+        let direct = |reaching: &Reaching| reaching.word(|| true);
+        assert_eq!(direct(&reaching), t("Verbindet …"));
+        reaching.begin();
+        assert_eq!(direct(&reaching), t("Verbindet …"));
+        reaching.fall_back();
+        assert_eq!(direct(&reaching), t("Verzögert"));
+        assert_eq!(reaching.word(|| false), t("Über iCloud, verzögert"));
+        reaching.joined();
+        assert_eq!(direct(&reaching), t("Live"));
+        reaching.ended();
+        assert_eq!(direct(&reaching), t("Beendet"));
+    }
+
+    #[test]
+    fn tailscale_is_offered_for_a_server_of_this_iphone_and_another_try_while_nothing_shows() {
+        let mut reaching = begun();
+        reaching.unreachable("offline.".into());
+        let (why, mend) = reaching.trouble();
+        assert_eq!(mend, Mend::Tailscale);
+        assert!(why.starts_with("offline. "), "{why}");
+        reaching.gone(Gone::NoStream { paired: false });
+        assert_eq!(reaching.trouble(), ("offline.".to_owned(), Mend::Again));
+        reaching.reached();
+        reaching.unreachable("away".into());
+        assert_eq!(reaching.trouble(), ("away".to_owned(), Mend::Nothing));
     }
 }

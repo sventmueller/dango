@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 /// What a kept file is made from.
 #[derive(Debug, Clone, Copy)]
 pub enum Source<'a> {
-    /// A copy of the file at this path.
     Copy(&'a Path),
     Bytes(&'a [u8]),
 }
@@ -45,14 +44,8 @@ pub fn put(dir: &Path, name: &str, source: Source<'_>) -> io::Result<PathBuf> {
     Ok(target)
 }
 
-/// The bytes of the file at `path`.
 pub fn read(path: &Path) -> io::Result<Vec<u8>> {
     std::fs::read(path)
-}
-
-/// The text of the file at `path`, if there is a readable one.
-pub fn read_text(path: &Path) -> Option<String> {
-    std::fs::read_to_string(path).ok()
 }
 
 /// Removes the folder `dir` with what it holds; a folder that is gone already is no error.

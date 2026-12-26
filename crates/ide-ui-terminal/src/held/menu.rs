@@ -6,7 +6,6 @@ use ide_suggest::{Candidate, Completion};
 use objc2::rc::Retained;
 use objc2_app_kit::{NSTextField, NSView, NSVisualEffectView};
 
-/// A row of the menu and its labels.
 pub(crate) struct Row {
     pub(crate) view: Retained<NSView>,
     pub(crate) name: Retained<NSTextField>,
@@ -30,7 +29,6 @@ pub(crate) enum Caret {
     Inside,
 }
 
-/// The open menu of one field.
 pub(crate) struct Menu {
     pub(crate) root: Retained<NSView>,
     pub(crate) background: Retained<NSVisualEffectView>,

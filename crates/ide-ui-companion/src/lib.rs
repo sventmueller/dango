@@ -7,9 +7,10 @@
 //!
 //! A module names only those below it, and this file wires them to the app:
 //!
-//! 1. `answer`, `ran`, `held`, `store`, `viewers`, `threads`, `upload`, `writer`: what is sent, by whom, and what waits,
+//! 1. `failed`, `ran`, `held`, `store`, `viewers`, `threads`, `upload`, `writer`: what is sent, by whom, and what waits,
 //!    without the app
-//! 2. `state`, `host`, `back`: the [`State`] of the link, what the app answers, and the way back to the main thread
+//! 2. `state`, `host`, `back`, `answer`: the [`State`] of the link, what the app answers, the way back to the main
+//!    thread, and the answer owed to a command
 //! 3. `accounts`, `snapshot`, `report`, `finding`, `thread_records`, `notices`, `taken`: what one record holds
 //! 4. `answering`, `removal`, `publishing`: writing the answers and the records
 //! 5. `git`, `changes`, `files`, `live`, `terminal`, `fetch`: answering one kind of question
@@ -25,6 +26,7 @@ mod back;
 mod changes;
 mod commands;
 pub mod diff;
+mod failed;
 mod fetch;
 mod files;
 mod finding;
@@ -56,12 +58,13 @@ mod view;
 mod viewers;
 mod writer;
 
-pub use answer::{Answer, Failed, Off};
+pub use answer::{Answer, Off};
 pub use commands::{carry_out_forwarded, prompt, pushed};
+pub use failed::Failed;
 pub use finding::{find_tab, find_workspace, no_workspace, not_trusted};
 pub use git::{At, outside, stale};
 pub use host::{
-    AccountsHost, ExtrasHost, Host, KeptAccounts, PlacesHost, Remote, SidebarHost, StateHost, SummariesHost, Terminal,
+    AccountsHost, ExtrasHost, Host, KeptAccounts, LinkHost, PlacesHost, Remote, SidebarHost, SummariesHost, Terminal,
     TerminalsHost, TrustPolicyHost, install,
 };
 pub use latency::latency;
@@ -74,6 +77,7 @@ pub use state::{Reporter, State};
 
 use std::io;
 use std::path::Path;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use ide_cloud::{Cloud, InstanceSlot};
@@ -83,7 +87,7 @@ use objc2::MainThreadMarker;
 use objc2::runtime::AnyObject;
 use objc2_foundation::{NSDictionary, NSMutableDictionary, NSObjectNSKeyValueCoding, NSString};
 
-use back::{on_main, state};
+use back::on_main;
 use publishing::publish;
 use state::Link;
 use store::Store;
@@ -92,7 +96,7 @@ use upload::RETRY;
 use writer::Handover;
 
 /// How long the server may be gone before this app writes its own record again: longer than the server takes to start
-/// again, so the iPhone does not list this Mac twice meanwhile (F13).
+/// again, so the iPhone does not list this Mac twice meanwhile.
 pub const TAKEOVER_GRACE: Duration = Duration::from_secs(45);
 
 /// The app's server connected with `reporter` taking the reports of the windows. Until [`bridge_answered`] or
@@ -104,7 +108,7 @@ pub fn serve_through(cx: &State, reporter: Reporter) {
 }
 
 /// The connected server answered whether its bridge writes to iCloud; what it reported by itself meanwhile is newer.
-pub fn bridge_answered(cx: &State, bridged: bool) {
+pub fn bridge_answered(cx: &Rc<State>, bridged: bool) {
     let unknown = cx.writer.borrow().is_unknown();
     if unknown {
         bridge(cx, bridged);
@@ -113,23 +117,25 @@ pub fn bridge_answered(cx: &State, bridged: bool) {
 
 /// The app's server went away: its reports stop, but where its bridge wrote to iCloud, or may have, this app takes over only after
 /// [`TAKEOVER_GRACE`] without a server, since the server's record outlives a restart and the iPhone would list this
-/// Mac twice meanwhile (F13).
-pub fn server_gone(cx: &State) {
+/// Mac twice meanwhile.
+pub fn server_gone(cx: &Rc<State>) {
     cx.reporter.replace(None);
     let Some(grace) = cx.writer.borrow_mut().lost() else {
         return;
     };
+    let back = cx.back();
     main_after(TAKEOVER_GRACE, move || {
-        let cx = state();
-        let still_away = cx.writer.borrow().is_in_grace(grace);
-        if still_away {
-            bridge(&cx, false);
-        }
+        back.with(|cx| {
+            let still_away = cx.writer.borrow().is_in_grace(grace);
+            if still_away {
+                bridge(cx, false);
+            }
+        });
     });
 }
 
 /// The connected server's iCloud bridge started or stopped writing, so this app stops or writes again.
-pub fn bridge(cx: &State, bridged: bool) {
+pub fn bridge(cx: &Rc<State>, bridged: bool) {
     let bridged = bridged && cx.reporter.borrow().is_some();
     let handover = cx.writer.borrow_mut().settled(bridged);
     match handover {
@@ -153,7 +159,7 @@ pub fn bridge(cx: &State, bridged: bool) {
 }
 
 /// This app is the one that writes to iCloud again, if the link is on.
-fn write_again(cx: &State) {
+fn write_again(cx: &Rc<State>) {
     if cx.enabled.get() {
         cx.upload.borrow_mut().drop_removal();
         removal::note(cx);
@@ -174,24 +180,21 @@ pub fn entitled() -> bool {
 
 /// Starts the link as the app launched, if the user turned it on (`enabled`); else takes this Mac off the iPhone where
 /// an earlier run still owed that.
-pub fn launched(enabled: bool, _mtm: MainThreadMarker) {
-    set_enabled(enabled);
+pub fn launched(cx: &Rc<State>, enabled: bool) {
+    set_enabled(cx, enabled);
     if !enabled && entitled() {
-        reserve(&state(), true);
+        reserve(cx, true);
     }
 }
 
 /// The user turned the link on or off; on starts it, off takes this Mac off the iPhone.
-pub fn set_enabled(enabled: bool) {
-    let Some(cx) = host::installed().map(|host| host.state()) else {
-        return;
-    };
+pub fn set_enabled(cx: &Rc<State>, enabled: bool) {
     cx.wanted.set(enabled);
-    report_now(&cx);
-    switch(&cx, entitled() && enabled);
+    report_now(cx);
+    switch(cx, entitled() && enabled);
 }
 
-fn switch(cx: &State, on: bool) {
+fn switch(cx: &Rc<State>, on: bool) {
     if cx.enabled.get() == on {
         return;
     }
@@ -213,7 +216,7 @@ fn switch(cx: &State, on: bool) {
     }
 }
 
-fn start(cx: &State, mtm: MainThreadMarker) {
+fn start(cx: &Rc<State>, mtm: MainThreadMarker) {
     if !cx.enabled.get() {
         return;
     }
@@ -221,7 +224,7 @@ fn start(cx: &State, mtm: MainThreadMarker) {
         if cx.link().is_some() {
             commands::launched(cx, mtm);
             // Changes before the link became available had nothing to write to.
-            changed();
+            changed(cx);
             thread_records::republish(cx);
         }
         return;
@@ -230,11 +233,11 @@ fn start(cx: &State, mtm: MainThreadMarker) {
 }
 
 /// Reserves an instance for the link, with `to_remove` only where an earlier run still owed the removal of a record.
-fn reserve(cx: &State, to_remove: bool) {
+fn reserve(cx: &Rc<State>, to_remove: bool) {
     if cx.opening.replace(true) {
         return;
     }
-    let container = host::state_host().container().to_owned();
+    let container = host::link_host().container().to_owned();
     let prepare = move || {
         let dir = Instance::dir();
         match removal::owed(&dir) {
@@ -247,19 +250,20 @@ fn reserve(cx: &State, to_remove: bool) {
             }
         }
     };
+    let back = cx.back();
     let queued = DISK.ask(prepare, move |prepared| {
         let prepared = prepared.unwrap_or_else(|| Some(Err(io::Error::other("the reservation panicked"))));
-        on_main(move |cx| opened(cx, prepared, container));
+        on_main(back, move |cx| opened(cx, prepared, container));
     });
     if let Err(why) = queued {
         cx.opening.set(false);
         ide_core::diag::report("reserving an iPhone companion instance", format!("{why:?}"));
-        retry_open();
+        retry_open(cx);
     }
 }
 
 /// The reservation ended as `prepared`, `None` where nothing was to remove.
-fn opened(cx: &State, prepared: Option<io::Result<Instance>>, container: String) {
+fn opened(cx: &Rc<State>, prepared: Option<io::Result<Instance>>, container: String) {
     cx.opening.set(false);
     match prepared {
         Some(Ok(mut instance)) => {
@@ -282,9 +286,9 @@ fn opened(cx: &State, prepared: Option<io::Result<Instance>>, container: String)
         }
         Some(Err(why)) => {
             ide_core::diag::report("reserving an iPhone companion instance", why);
-            retry_open();
+            retry_open(cx);
         }
-        None if cx.enabled.get() => retry_open(),
+        None if cx.enabled.get() => retry_open(cx),
         None => {}
     }
 }
@@ -297,7 +301,7 @@ fn needs_instance(cx: &State) -> bool {
 
 /// The link is open, and an earlier run noted whether the record of its number is `left` to remove: with the link off it
 /// goes now, with the link on it is written again.
-fn take_left(cx: &State, left: bool) {
+fn take_left(cx: &Rc<State>, left: bool) {
     cx.noted_removal.set(Some(left));
     if !cx.enabled.get() && left {
         cx.upload.borrow_mut().owe_removal(Instant::now());
@@ -309,21 +313,25 @@ fn take_left(cx: &State, left: bool) {
     }
 }
 
-fn retry_open() {
+fn retry_open(cx: &Rc<State>) {
+    let back = cx.back();
     main_after(RETRY, move || {
-        let cx = state();
-        if cx.link.get().is_some() {
-            return;
-        }
-        if cx.enabled.get() {
-            if let Some(mtm) = MainThreadMarker::new() {
-                start(&cx, mtm);
-            }
-            return;
-        }
-        let wanted = cx.upload.borrow().is_removal_wanted();
-        reserve(&cx, !wanted);
+        back.with(open_again);
     });
+}
+
+fn open_again(cx: &Rc<State>) {
+    if cx.link.get().is_some() {
+        return;
+    }
+    if cx.enabled.get() {
+        if let Some(mtm) = MainThreadMarker::new() {
+            start(cx, mtm);
+        }
+        return;
+    }
+    let wanted = cx.upload.borrow().is_removal_wanted();
+    reserve(cx, !wanted);
 }
 
 struct Instance {
@@ -401,12 +409,12 @@ pub fn host_id() -> Option<String> {
 }
 
 /// A push arrived with `user_info`, as the app delegate's `application:didReceiveRemoteNotification:` hands it over.
-pub fn received_push(user_info: &NSDictionary<NSString, AnyObject>) {
+pub fn received_push(cx: &Rc<State>, user_info: &NSDictionary<NSString, AnyObject>) {
     // SAFETY: an NSDictionary's key type is only a compile-time parameter, the object is the same.
     let any = unsafe { &*std::ptr::from_ref(user_info).cast::<NSDictionary<AnyObject, AnyObject>>() };
     latency(&format!("raw push {any:?}"));
     if let Some(record) = ide_cloud::record_of_push(any) {
-        pushed(&record);
+        pushed(cx, &record);
     }
 }
 

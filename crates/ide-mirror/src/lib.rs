@@ -40,12 +40,12 @@ pub trait Transport: Send + Sync {
     fn host(&self, limit: Duration) -> io::Result<String>;
     /// A name for the processes it starts.
     fn label(&self) -> String;
-    /// A command like `shell` on a connection that forwards this Mac's ssh agent, where the transport has one (E212).
+    /// A command like `shell` on a connection that forwards this Mac's ssh agent, where the transport has one.
     fn agent_shell(&self) -> Option<Command> {
         None
     }
     /// Has the port `local` of this Mac's loopback reach the port `there` of the loopback there, or with `cancel` no
-    /// longer (E216); a transport without a master connection cannot.
+    /// longer; a transport without a master connection cannot.
     fn forward_port(&self, local: u16, there: u16, cancel: bool) -> io::Result<()> {
         let _ = (local, there, cancel);
         Err(io::Error::new(

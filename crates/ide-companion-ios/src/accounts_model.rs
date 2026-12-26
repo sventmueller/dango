@@ -2,6 +2,7 @@
 //! made shown before the Mac's next snapshot confirms it.
 
 use ide_companion::{AccountShown, Accounts, Action};
+use splat_i18n::t;
 
 /// The accounts of one agent on one Mac.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +31,8 @@ pub(crate) struct Model {
     pending: Vec<Switch>,
     sections: Vec<Section>,
     macs: usize,
+    /// The Macs that did not get the question for their usage.
+    unasked: Vec<String>,
 }
 
 impl Model {
@@ -117,6 +120,32 @@ impl Model {
         targets
     }
 
+    /// Asking the Mac `target` for its usage did not go out.
+    pub(crate) fn not_asked(&mut self, target: String) {
+        if !self.unasked.contains(&target) {
+            self.unasked.push(target);
+        }
+    }
+
+    /// What the row of `account` in `section` says below its name: how much of each window of its plan is used, with
+    /// the shares as `percent` writes them, or why there is none.
+    pub(crate) fn usage(&self, section: &Section, account: &AccountShown, percent: impl Fn(u8) -> String) -> String {
+        if account.key {
+            return t("API-Schlüssel, Abrechnung nach Tokens").to_owned();
+        }
+        if !account.usage.is_empty() {
+            return (account.usage.iter())
+                .map(|usage| format!("{} {}", window_name(&usage.window), percent(usage.percent)))
+                .collect::<Vec<_>>()
+                .join(" · ");
+        }
+        if self.unasked.contains(&section.target) {
+            t("Verbrauch nicht gelesen").to_owned()
+        } else {
+            t("Verbrauch wird gelesen …").to_owned()
+        }
+    }
+
     fn lay_over(&mut self) {
         self.sections = self.listed.clone();
         for switch in &self.pending {
@@ -127,6 +156,15 @@ impl Model {
                 }
             }
         }
+    }
+}
+
+/// A plan's window as the Mac's account menu names it.
+fn window_name(window: &str) -> String {
+    match window {
+        "five_hour" => t("5-Stundenlimit").to_owned(),
+        "seven_day" => t("Wochenlimit").to_owned(),
+        other => other.replace('_', " "),
     }
 }
 
@@ -197,5 +235,37 @@ mod tests {
         assert_eq!(model.header(1).as_deref(), Some("Claude · b"));
         assert_eq!(model.targets(), ["a-accounts", "b-accounts"]);
         assert_eq!(model.header(2), None);
+    }
+
+    #[test]
+    fn a_row_says_how_much_is_used_or_why_that_is_not_known() {
+        let mut offers = offered("m", "own");
+        let accounts = &mut offers.1.agents[0].accounts;
+        accounts[0].usage.push(UsageShown {
+            window: "seven_day_opus".into(),
+            percent: 3,
+        });
+        accounts[1].usage.clear();
+        let mut model = Model::new(&[offers]);
+        let says = |model: &Model, row: usize| {
+            let section = &model.sections()[0];
+            model.usage(section, &section.accounts[row], |percent| format!("{percent} %"))
+        };
+        let shown = format!("{} 12 % · seven day opus 3 %", t("5-Stundenlimit"));
+        assert_eq!(says(&model, 0), shown, "a window of a newer Mac goes by its own name");
+        assert_eq!(says(&model, 1), t("Verbrauch wird gelesen …"));
+        model.not_asked("m-accounts".into());
+        model.not_asked("m-accounts".into());
+        assert_eq!(says(&model, 1), t("Verbrauch nicht gelesen"));
+        assert_eq!(says(&model, 0), shown, "what is known stays");
+        let key = AccountShown {
+            key: true,
+            ..account("api", false)
+        };
+        let section = &model.sections()[0];
+        assert_eq!(
+            model.usage(section, &key, |_| String::new()),
+            t("API-Schlüssel, Abrechnung nach Tokens")
+        );
     }
 }

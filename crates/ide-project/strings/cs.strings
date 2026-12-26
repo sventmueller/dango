@@ -1,4 +1,5 @@
 /* Czech interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "1 položku nebylo možné přečíst";
 "1 Treffer ersetzt" = "Nahrazen 1 výsledek";
 "1 Treffer in 1 Datei" = "1 výsledek v 1 souboru";
 "1 Treffer in 1 Datei ersetzen?" = "Nahradit 1 výsledek v 1 souboru?";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "Neplatný vzor souborů: {}";
 "Ungültiges Suchmuster: {}" = "Neplatný vzor hledání: {}";
 "Verlauf der Datei" = "Historie souboru";
+"{} Einträge waren nicht lesbar" = "Nečitelné položky: {}";
 "{} Treffer in 1 Datei" = "Výsledky: {} v 1 souboru";
 "{} Treffer in 1 Datei ersetzen?" = "Nahradit výsledky ({}) v 1 souboru?";
 "{} Treffer in 1 Datei ersetzt" = "Nahrazené výsledky: {} (v 1 souboru)";

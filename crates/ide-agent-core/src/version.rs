@@ -47,7 +47,7 @@ impl std::fmt::Display for Version {
     }
 }
 
-/// A feature of a path that needs a later release than the oldest the path speaks (E239).
+/// A feature of a path that needs a later release than the oldest the path speaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Since<F> {
     pub feature: F,
@@ -78,13 +78,13 @@ pub fn note_unchecked(agent: &str, found: Version, newest: Version) {
     }
 }
 
-/// The first `limit` bytes of `stream` as text, empty when they are not UTF-8; the rest is read to its end, so the
-/// writer never blocks on a full pipe.
-fn read_capped(stream: &mut impl Read, limit: u64) -> String {
+/// The first `limit` bytes of `stream` as text, with replacement characters for what is not UTF-8; the rest is read to
+/// its end, so the writer never blocks on a full pipe.
+fn read_capped(stream: &mut impl Read, limit: u64) -> std::io::Result<String> {
     let mut bytes = Vec::new();
-    let _ = stream.by_ref().take(limit).read_to_end(&mut bytes);
-    let _ = std::io::copy(stream, &mut std::io::sink());
-    String::from_utf8(bytes).unwrap_or_default()
+    stream.by_ref().take(limit).read_to_end(&mut bytes)?;
+    std::io::copy(stream, &mut std::io::sink())?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// The release `program --version` names, run with the environment `env` through `supervisor` as `label` and ended
@@ -132,11 +132,13 @@ pub fn run_capped(
     let output = std::thread::scope(|scope| {
         let reader = scope.spawn(move || read_capped(&mut stdout, limit));
         if supervisor.wait(spawned.id, PROBE_TIMEOUT).is_none() {
+            ide_core::diag::report(label, format_args!("not done within {} s", PROBE_TIMEOUT.as_secs()));
             supervisor.stop(spawned.id, Duration::ZERO);
         }
-        reader.join().unwrap_or_default()
+        let read = reader.join();
+        read.unwrap_or_else(|panic| Err(std::io::Error::other(ide_core::panic::message(&*panic).to_string())))
     });
-    Ok(output)
+    output.map_err(|error| StartError::Start(Cause::new(error)))
 }
 
 #[cfg(test)]
@@ -146,9 +148,10 @@ mod tests {
     #[test]
     fn the_probe_keeps_only_the_start_of_its_output() {
         let mut long = std::io::Cursor::new(format!("opencode v2.2.6\n{}", "x".repeat(100)).into_bytes());
-        assert_eq!(read_capped(&mut long, 16), "opencode v2.2.6\n");
+        assert_eq!(read_capped(&mut long, 16).unwrap(), "opencode v2.2.6\n");
         assert_eq!(long.position(), 116, "the rest is drained");
-        assert_eq!(read_capped(&mut std::io::Cursor::new(vec![0xff, b'1']), 16), "");
+        let mut mixed = std::io::Cursor::new(b"\xffcodex 1.2.3".to_vec());
+        assert_eq!(read_capped(&mut mixed, 16).unwrap(), "\u{fffd}codex 1.2.3");
     }
 
     #[test]

@@ -159,7 +159,6 @@ pub(super) fn name_of(head: &Head) -> String {
     format!("{}{BETWEEN}{tab}{BETWEEN}{thread}.json", head.order)
 }
 
-/// The order, tab and thread the name of `file` tells.
 fn named(file: &Path) -> Option<(u64, Option<String>, Option<String>)> {
     let mut parts = file.file_stem()?.to_str()?.split(BETWEEN);
     let order = parts.next()?.parse().ok()?;
@@ -171,7 +170,6 @@ fn image_file(dir: &Path, order: u64, image: usize) -> PathBuf {
     dir.join(format!("{order}-{image}.image"))
 }
 
-/// The images the disk holds for the prompt of `order`.
 fn images_of(dir: &Path, order: u64) -> Vec<PathBuf> {
     let begins = format!("{order}-");
     let files = std::fs::read_dir(dir).into_iter().flatten().flatten();

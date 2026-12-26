@@ -20,7 +20,6 @@ use serde::{Deserialize, Serialize};
 /// The layout of the stored file; the one before workspaces is taken over, another one is not read.
 pub const VERSION: u32 = 2;
 
-/// What is stored of all windows.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Saved {
     /// The layout of the file, [`VERSION`] once read.
@@ -28,17 +27,14 @@ pub struct Saved {
     pub windows: Vec<SavedWindow>,
 }
 
-/// One window: where it was and its workspaces.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SavedWindow {
     /// Origin and size in screen points.
     pub frame: Option<[f64; 4]>,
     /// Its workspaces in the order of its sidebar.
     pub workspaces: Vec<SavedWorkspace>,
-    /// The index of the workspace selected.
     #[serde(default)]
     pub selected: Option<usize>,
-    /// Whether the user had hidden the sidebar.
     #[serde(default)]
     pub sidebar_hidden: bool,
     /// How wide the sidebar was, in points.
@@ -68,22 +64,22 @@ pub struct SavedWorkspace {
     /// Whether the user trusted it, where trust is kept per workspace rather than per folder on disk.
     #[serde(default)]
     pub trusted: bool,
-    /// Its agent tabs, which resume their sessions (Tapa's E21).
+    /// Its agent tabs, which resume their sessions.
     #[serde(default)]
     pub agents: Vec<SavedAgent>,
-    /// Its browser tabs, which load their pages again once they first show (Tapa's E22).
+    /// Its browser tabs, which load their pages again once they first show.
     #[serde(default)]
     pub browsers: Vec<SavedBrowser>,
-    /// Its editor tabs, which read their files again (Tapa's E22).
+    /// Its editor tabs, which read their files again.
     #[serde(default)]
     pub files: Vec<SavedFile>,
-    /// The file list and the Git panel in its sidebar entry, open or not, with their heights (Tapa's E22).
+    /// The file list and the Git panel in its sidebar entry, open or not, with their heights.
     #[serde(default)]
     pub panels: SavedPanels,
     /// The windows the user dragged out of its tab group, which come back beside it.
     #[serde(default)]
     pub separate: Vec<SavedGroup>,
-    /// The machine of a remote workspace, whose `base` is its placeholder folder on this Mac (Tapa's E25).
+    /// The machine of a remote workspace, whose `base` is its placeholder folder on this Mac.
     #[serde(default)]
     pub remote: Option<ide_remote::Target>,
     /// What each tab shows, in their order, where the folder's layout file keeps the tabs themselves.
@@ -212,10 +208,8 @@ impl SavedWindowV1 {
     }
 }
 
-/// One session of a pane.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SavedSession {
-    /// Its working folder.
     pub folder: PathBuf,
     #[serde(default)]
     pub title: Option<String>,
@@ -225,7 +219,7 @@ pub struct SavedSession {
     /// The last rows of its history and screen, oldest first.
     #[serde(default)]
     pub rows: Vec<String>,
-    /// Whether its input field was on (Tapa's F209); none from before that was stored, which follows the settings.
+    /// Whether its input field was on; none from before that was stored, which follows the settings.
     #[serde(default)]
     pub field: Option<bool>,
 }

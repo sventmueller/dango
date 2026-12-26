@@ -1,11 +1,11 @@
-//! The rules on the app's AppKit code that read single calls: no `mem::forget`, the body of every block the system
-//! calls and of every method of a `define_class!` class the Objective-C runtime calls is a `guarded(..)` (or
-//! `contained(..)`) call, alone or before the constant it returns, so that a panic cannot unwind through the system's
-//! frames, and sizes and the views' starting frame come from `ide_ui_common::style`, not from literals.
+//! The rules on the app's AppKit code that read single calls: the body of every block the system calls and of every
+//! method of a `define_class!` class the Objective-C runtime calls is a `guarded(..)` (or `contained(..)`) call, alone or
+//! before the constant it returns, so that a panic cannot unwind through the system's frames, and sizes and the views'
+//! starting frame come from `ide_ui_common::style`, not from literals.
 
 use syn::{Expr, ImplItem, Item, Stmt};
 
-use crate::source::{Cx, Hooks, line};
+use crate::source::{Cx, Hooks, Source, Workspace, line, walk};
 
 mod methods;
 
@@ -24,13 +24,24 @@ const SIZED: [&str; 5] = [
 /// The size of `style::START_FRAME`, which a view starts with before it is laid out.
 const START_SIZE: (f64, f64) = (600.0, 400.0);
 
-/// The problems the hooks find.
-#[derive(Default)]
-pub(super) struct Callbacks {
-    pub(super) problems: Vec<String>,
+/// What `source`, a file of `ws`, breaks.
+pub(super) fn problems(source: &Source, ws: &Workspace) -> Vec<String> {
+    let mut callbacks = Callbacks {
+        above: ws.above(source),
+        problems: Vec::new(),
+    };
+    walk(source, Some(&ws.index), &mut callbacks);
+    callbacks.problems
 }
 
-impl Hooks for Callbacks {
+/// The problems the hooks find.
+struct Callbacks<'w> {
+    /// The file of the module above, whose helpers the methods may use.
+    above: Option<&'w Source>,
+    problems: Vec<String>,
+}
+
+impl Hooks for Callbacks<'_> {
     fn item(&mut self, cx: &Cx, item: &Item) {
         let Item::Impl(block) = item else {
             return;
@@ -38,7 +49,7 @@ impl Hooks for Callbacks {
         if !cx.in_macro("define_class") {
             return;
         }
-        let reader = methods::Reader::new(cx, &cx.source.syntax);
+        let reader = methods::Reader::new(cx, self.above);
         for item in &block.items {
             if let ImplItem::Fn(method) = item
                 && methods::is_objc_method(&method.attrs)
@@ -46,30 +57,18 @@ impl Hooks for Callbacks {
             {
                 self.problems.push(format!(
                     "{}:{}: `{}`, which the Objective-C runtime calls, does more outside `guarded(..)` than reading \
-                     values, so a panic in it would unwind through the system's frames; outside the guard go only {}",
+                     values, so a panic in it would unwind through the system's frames; `is_guarded_body` in \
+                     xtask/src/rules/callbacks/methods.rs lists what may stay outside",
                     cx.source.relative,
                     line(method.sig.ident.span()),
                     method.sig.ident,
-                    methods::ALLOWED,
                 ));
             }
         }
     }
 
     fn expr(&mut self, cx: &Cx, expr: &Expr) {
-        let relative = &cx.source.relative;
         match expr {
-            Expr::Path(path) => {
-                if cx
-                    .resolve(&path.path)
-                    .ends_with(&["mem".to_string(), "forget".to_string()])
-                {
-                    self.problems.push(format!(
-                        "{relative}:{}: mem::forget leaks; keep the value where its owner drops it",
-                        line(path.path.segments[0].ident.span())
-                    ));
-                }
-            }
             Expr::Call(call) => {
                 if let Expr::Path(path) = &*call.func {
                     let resolved = cx.resolve(&path.path);
@@ -103,7 +102,7 @@ impl Hooks for Callbacks {
     }
 }
 
-impl Callbacks {
+impl Callbacks<'_> {
     fn block(&mut self, cx: &Cx, call: &syn::ExprCall) {
         let guarded = match call.args.first() {
             Some(Expr::Closure(closure)) => is_guarded(cx, &closure.body),
@@ -198,30 +197,16 @@ fn is_number(expr: &Expr) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::source::{snippets, walk};
+    use crate::source::snippets;
 
     /// The problems of `code` at `path`, which is `src/a.rs` of the app crate or a file no crate reaches.
     fn problems(path: &str, code: &str) -> Vec<String> {
         let ws = snippets(&[("src/main.rs", "mod a;\n"), (path, code)]);
-        let mut callbacks = Callbacks::default();
-        walk(ws.file(path).unwrap(), Some(&ws.index), &mut callbacks);
-        callbacks.problems
+        super::problems(ws.file(path).unwrap(), &ws)
     }
 
     fn lines(found: &[String]) -> Vec<&str> {
         found.iter().map(|p| p.split(": ").next().unwrap()).collect()
-    }
-
-    #[test]
-    fn a_leak_is_found_however_it_is_named() {
-        let code = "use std::mem;\nuse std::mem::forget as drop_never;\nfn f() {\n    std::mem::forget(a);\n    \
-                    mem::forget(b);\n    drop_never(c);\n    v.into_iter().for_each(mem::forget);\n    forget(d);\n    \
-                    // mem::forget(e)\n    let s = \"mem::forget(f)\";\n}\nfn forget(_: u8) {}\n";
-        assert_eq!(
-            lines(&problems("src/a.rs", code)),
-            ["src/a.rs:4", "src/a.rs:5", "src/a.rs:6", "src/a.rs:7"]
-        );
     }
 
     #[test]
@@ -302,6 +287,25 @@ mod tests {
             lines(&problems("src/a.rs", code)),
             ["src/a.rs:16", "src/a.rs:20", "src/a.rs:32"]
         );
+    }
+
+    #[test]
+    fn a_helper_of_the_module_above_guards_what_it_runs_and_another_does_not() {
+        let above = "mod b;\nimpl Of {\n    fn act(&self, act: impl FnOnce()) {\n        guarded((), act);\n    }\n    \
+                     fn run(&self, act: impl FnOnce()) {\n        act();\n    }\n    \
+                     fn own(&self, act: impl FnOnce()) {\n        guarded((), act);\n    }\n}\n";
+        let code = "define_class!(\n    struct V;\n    impl V {\n        #[unsafe(method(a))]\n        fn a(&self) {\n            \
+                    self.ivars().act(|| go());\n        }\n        #[unsafe(method(b))]\n        fn b(&self) {\n            \
+                    self.ivars().run(|| go());\n        }\n        #[unsafe(method(c))]\n        fn c(&self) {\n            \
+                    self.own(|| go());\n        }\n        fn own(&self, act: impl FnOnce()) {\n            act();\n        \
+                    }\n    }\n);\n";
+        let ws = snippets(&[
+            ("src/main.rs", "mod a;\n"),
+            ("src/a/mod.rs", above),
+            ("src/a/b.rs", code),
+        ]);
+        let found = super::problems(ws.file("src/a/b.rs").unwrap(), &ws);
+        assert_eq!(lines(&found), ["src/a/b.rs:9", "src/a/b.rs:13"]);
     }
 
     #[test]

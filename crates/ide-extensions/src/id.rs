@@ -61,7 +61,6 @@ pub struct ExtensionId(String);
 checked_text!(ExtensionId);
 
 impl ExtensionId {
-    /// The id `text`; none if it is not one.
     pub fn new(text: &str) -> Option<ExtensionId> {
         let safe = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_';
         let fits = !text.is_empty() && text.len() <= LONGEST && !text.starts_with('-') && text.chars().all(safe);
@@ -94,7 +93,6 @@ pub(crate) struct Order {
 }
 
 impl Version {
-    /// The version `text`; none if it is not one.
     pub fn new(text: &str) -> Option<Version> {
         let safe = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+' | '_');
         let fits =

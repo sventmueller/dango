@@ -29,7 +29,6 @@ impl Action {
     }
 }
 
-/// The controls of one editor's bar.
 pub(crate) struct Bar {
     pub(crate) problems: Retained<NSButton>,
     pub(crate) crumbs: Retained<NSButton>,

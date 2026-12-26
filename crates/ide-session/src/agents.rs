@@ -64,7 +64,6 @@ pub enum SandboxEffect {
 pub struct AcpAgent {
     /// The register's id, which threads name as their agent.
     id: String,
-    /// The name shown.
     name: String,
     /// Its colour as `#RRGGBB`, where it has one.
     colour: Option<String>,
@@ -119,7 +118,6 @@ impl AcpAgent {
             .collect()
     }
 
-    /// The name shown.
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -135,7 +133,7 @@ impl AcpAgent {
 
     /// The agents of the "+" menu's presets in the register's order, offered for new sessions or not, each with the
     /// ACP agent that tells whether it can be installed: Codex and OpenCode run over their own protocols but stand
-    /// among the presets, as their ACP adapters are their fallback (E147).
+    /// among the presets, as their ACP adapters are their fallback.
     pub fn menu() -> Vec<(Agent, AcpAgent)> {
         PRESETS
             .iter()
@@ -161,7 +159,6 @@ impl AcpAgent {
             .collect()
     }
 
-    /// The register's id.
     pub fn id(&self) -> &str {
         &self.id
     }
@@ -176,7 +173,6 @@ impl AcpAgent {
         self.sandbox.is_available()
     }
 
-    /// What its sandbox limits.
     pub fn effect(&self) -> SandboxEffect {
         match self.effect {
             Effect::None => SandboxEffect::None,
@@ -191,10 +187,9 @@ impl AcpAgent {
     }
 }
 
-/// Which agent a tab runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Agent {
-    /// Claude through its own CLI (E21).
+    /// Claude through its own CLI.
     Claude,
     /// Codex over its app server, else its ACP adapter `codex-acp`.
     Codex,
@@ -202,7 +197,6 @@ pub enum Agent {
     OpenCode,
     /// Another agent over ACP, such as Antigravity.
     Acp(AcpAgent),
-    /// The app's own agent (E6).
     #[cfg(feature = "own-agent")]
     Own,
 }
@@ -222,7 +216,6 @@ impl Agent {
         }
     }
 
-    /// The id threads name.
     pub fn id(&self) -> &str {
         match self {
             Agent::Claude => CLAUDE,
@@ -234,7 +227,6 @@ impl Agent {
         }
     }
 
-    /// The name shown.
     pub fn name(&self) -> &str {
         match self {
             Agent::Claude => "Claude",
@@ -256,7 +248,6 @@ impl Agent {
         }
     }
 
-    /// Whether it is the app's own agent.
     pub fn is_own(&self) -> bool {
         #[cfg(feature = "own-agent")]
         return matches!(self, Agent::Own);
@@ -292,7 +283,7 @@ impl Agent {
     }
 
     /// Whether the agent's program is on the login shell's PATH in `env` outside the workspace at `base`: Claude's
-    /// own CLI, `codex` or its adapter, `opencode`, an ACP agent's command (E22).
+    /// own CLI, `codex` or its adapter, `opencode`, an ACP agent's command.
     pub fn installed(&self, env: &[(String, String)], base: &Path) -> bool {
         self.program(env, base).is_some()
     }
@@ -304,7 +295,7 @@ impl Agent {
             return None;
         }
         let path = ide_process::tool::var(env, "PATH");
-        // A remote workspace runs only the programs there, which its stand-ins on the PATH stand for (phase 15 G4).
+        // A remote workspace runs only the programs there, which its stand-ins on the PATH stand for.
         if let Some(bin) = ide_remote::registry::bin_for(base) {
             let name = match self {
                 Agent::Claude => "claude",

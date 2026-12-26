@@ -1,7 +1,6 @@
 //! Job logs made readable: terminal escape sequences, GitLab's section markers and GitHub's timestamps go, error and
 //! warning lines and section titles are marked, and the part around the failure can be cut out for an agent.
 
-/// What a line of a log is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LineKind {
     /// Ordinary output.
@@ -14,7 +13,6 @@ pub enum LineKind {
     Warning,
 }
 
-/// One line of a readable log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LogLine {
     /// The text, without escape sequences.
@@ -51,7 +49,6 @@ pub fn lines(raw: &str) -> Vec<LogLine> {
     out
 }
 
-/// `lines` as one text.
 pub fn text(lines: &[LogLine]) -> String {
     lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n")
 }

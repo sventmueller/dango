@@ -21,7 +21,6 @@ use crate::logo::SIDE;
 pub trait Pack {
     /// The picture of the file `name`; none where the set has nothing for it, which keeps the app's own.
     fn file(&self, name: &str) -> Option<PathBuf>;
-    /// The picture of the folder `name`, open or closed.
     fn folder(&self, name: &str, open: bool) -> Option<PathBuf>;
 }
 

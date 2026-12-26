@@ -389,7 +389,6 @@ fn disk_usage(path: &Path) -> u64 {
     }
 }
 
-/// The files of `deps/` by the hash of the unit they belong to.
 fn by_hash(paths: Vec<PathBuf>) -> HashMap<String, Vec<PathBuf>> {
     let mut found: HashMap<String, Vec<PathBuf>> = HashMap::new();
     for path in paths {

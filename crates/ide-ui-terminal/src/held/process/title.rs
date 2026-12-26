@@ -22,7 +22,6 @@ pub(crate) struct Title {
     pace: Pace,
 }
 
-/// What the app hears of the title.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Telling {
     /// It knows the title, or hears of it later anyway.
@@ -42,7 +41,6 @@ impl Title {
         *self.set.borrow_mut() = shown(title);
     }
 
-    /// What the app hears at `now`.
     pub(crate) fn tell(&self, now: Instant) -> Telling {
         let title = self.get();
         let shown = title.clone().unwrap_or_default();

@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "Onverwacht antwoord: {}";
 "{} wurde nicht gefunden." = "{} is niet gevonden.";
 "Der Agent arbeitet noch." = "De agent is nog bezig.";
+"Claude Code hat keinen Grund genannt." = "Claude Code heeft geen reden opgegeven.";

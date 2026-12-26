@@ -27,10 +27,8 @@ struct UnderWay {
     stopped: bool,
 }
 
-/// What became of a start as it ends.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Ended {
-    /// The name and kind of the session it was for.
     pub(crate) session: Option<(String, Origin)>,
     /// The user stopped it before its session came.
     pub(crate) stopped: bool,
@@ -62,7 +60,6 @@ impl Start {
             .map(|start| (start.name.clone(), start.origin))
     }
 
-    /// The number of the last start.
     pub(crate) fn number(&self) -> u64 {
         self.count.get()
     }

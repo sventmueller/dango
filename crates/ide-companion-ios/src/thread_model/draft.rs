@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use ide_companion::MAX_IMAGES;
+use splat_i18n::{t, tf};
 
 use crate::feed::Feed;
 
@@ -19,6 +20,8 @@ pub(crate) struct Picked<T> {
 #[derive(Debug)]
 pub(crate) struct Draft<T> {
     images: Vec<Picked<T>>,
+    /// How many images did not make it into the draft since the user was last told.
+    lost: usize,
     /// The microphone records or its text is on the way, so sending takes it along.
     pub(crate) dictating: bool,
 }
@@ -46,7 +49,6 @@ pub(crate) struct Held {
     pub(crate) dictating: bool,
 }
 
-/// How the bar looks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Look {
     /// The button stops the agent rather than sends.
@@ -59,7 +61,6 @@ pub(crate) struct Look {
 }
 
 impl Held {
-    /// How the bar looks while the agent `works`, and is `stopping` or not, in a thread that `takes` prompts or not.
     pub(crate) fn look(self, works: bool, stopping: bool, takes: bool) -> Look {
         let empty = !self.words && self.pictures == 0 && !self.dictating;
         let stop = empty && works;
@@ -81,6 +82,7 @@ impl<T> Default for Draft<T> {
     fn default() -> Self {
         Self {
             images: Vec::new(),
+            lost: 0,
             dictating: false,
         }
     }
@@ -92,13 +94,34 @@ impl<T> Draft<T> {
         room(self.images.len())
     }
 
-    /// Attaches `picked`, or deletes its file when the draft is full.
+    /// Attaches `picked`, or deletes its file and counts it as lost when the draft is full.
     pub(crate) fn attach(&mut self, picked: Picked<T>) {
         if self.room() == 0 {
             let _ = std::fs::remove_file(picked.path);
+            self.lost += 1;
         } else {
             self.images.push(picked);
         }
+    }
+
+    /// `count` images could not be attached.
+    pub(crate) fn lose(&mut self, count: usize) {
+        self.lost += count;
+    }
+
+    /// The title and the text that tell the user of the images lost since the last time; `None` for none.
+    pub(crate) fn take_lost(&mut self) -> Option<(String, String)> {
+        let title = match std::mem::take(&mut self.lost) {
+            0 => return None,
+            1 => t("Bild nicht angehängt").to_owned(),
+            n => tf("{} Bilder nicht angehängt", &[&n.to_string()]),
+        };
+        let why = if self.room() == 0 {
+            tf("Eine Nachricht nimmt höchstens {} Bilder.", &[&MAX_IMAGES.to_string()])
+        } else {
+            t("Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an.").to_owned()
+        };
+        Some((title, why))
     }
 
     /// Takes image `at` out again and deletes its file.
@@ -117,7 +140,6 @@ impl<T> Draft<T> {
         self.images.iter().map(|picked| &picked.thumb)
     }
 
-    /// What the button does with `text`, typed under the thread in `feed`.
     pub(crate) fn primary(&self, text: &str, feed: &Feed) -> Primary {
         if self.images.is_empty() && !text.trim().is_empty() && feed.typed_answer().is_some() {
             Primary::Answer
@@ -189,6 +211,23 @@ mod tests {
         assert_eq!(draft.room(), 1);
         drop(draft);
         assert!(files.iter().all(|file| !file.exists()));
+    }
+
+    #[test]
+    fn the_user_learns_once_of_the_images_that_are_not_in_the_draft() {
+        let folder = Folder::new("draft-lost");
+        let mut draft = Draft::default();
+        assert_eq!(draft.take_lost(), None);
+        draft.lose(1);
+        let (title, unreadable) = draft.take_lost().expect("one is lost");
+        assert_eq!(title, t("Bild nicht angehängt"));
+        assert_eq!(draft.take_lost(), None, "told already");
+        for n in 0..MAX_IMAGES + 2 {
+            draft.attach(picked(folder.file(&n.to_string())));
+        }
+        let (title, full) = draft.take_lost().expect("two too many");
+        assert_eq!(title, tf("{} Bilder nicht angehängt", &["2"]));
+        assert_ne!(full, unreadable);
     }
 
     #[test]

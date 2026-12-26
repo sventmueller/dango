@@ -10,7 +10,7 @@ use std::io::{self, Write};
 use std::os::fd::AsFd;
 use std::process::{ChildStdin, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -31,6 +31,9 @@ const LINE: usize = 76;
 /// How much of the shell's output one read takes.
 const CHUNK: usize = 64 * 1024;
 
+/// How many chunks wait for the job that reads them; a machine that sends more is held up rather than filling memory.
+const WAITING: usize = 256;
+
 /// What a job printed and how it ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Output {
@@ -46,7 +49,7 @@ pub(crate) struct Channel {
     live: Mutex<Option<Live>>,
     /// The process there of the job that runs now, 0 for none; with `GROUP` set where it leads a group of its own.
     running: AtomicU32,
-    /// The `PATH` the probe found, which every job takes over (E208).
+    /// The `PATH` the probe found, which every job takes over.
     path: Mutex<Option<String>>,
 }
 
@@ -235,7 +238,7 @@ impl Channel {
             Supervisor::global().stop(spawned.id, Duration::ZERO);
             return Err(error.into());
         }
-        let (sender, output) = channel();
+        let (sender, output) = sync_channel(WAITING);
         let reader = ide_core::thread::detach("copy channel", move || {
             let mut buffer = vec![0u8; CHUNK];
             while let Ok(read @ 1..) = io::Read::read(&mut stdout, &mut buffer) {
@@ -340,7 +343,6 @@ impl Ends<'_> {
         }
     }
 
-    /// Output came.
     fn came(&self) {
         if let Some(idle) = self.idle {
             self.deadline.set(self.deadline.get().max(Instant::now() + idle));
@@ -418,7 +420,8 @@ fn answer(shell: &mut Live, ends: &Ends<'_>, running: &AtomicU32) -> io::Result<
         usize::try_from(out).map_err(io::Error::other)?,
         usize::try_from(err).map_err(io::Error::other)?,
     );
-    let mut body = read_exact(shell, out + err, ends)?;
+    let length = out.checked_add(err).ok_or(io::ErrorKind::InvalidData)?;
+    let mut body = read_exact(shell, length, ends)?;
     let stderr = body.split_off(out);
     Ok(Output {
         code: i32::try_from(code).unwrap_or(-1),

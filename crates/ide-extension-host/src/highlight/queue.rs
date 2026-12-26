@@ -218,7 +218,6 @@ impl Document {
         (self.rest < end).then_some(self.rest..end)
     }
 
-    /// The colours of `range` are there.
     pub(super) fn coloured(&mut self, range: &Range<usize>) {
         if range.start <= self.rest {
             self.rest = self.rest.max(range.end);
@@ -244,7 +243,6 @@ impl Document {
         passing && self.failures < TRIES
     }
 
-    /// The service has the text of `sent`.
     pub(super) fn succeeds(&mut self, sent: Option<Sent>) {
         self.sent = sent;
         self.failures = 0;

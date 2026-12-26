@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "Claude Codea ei löytynyt";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "Claude Code lähettää Anthropicille: kuvauksesi, tämän istunnon koko keskustelun siinä olevine polkuineen sekä siistityn virhelokinsa. Ilman Anthropic-tiliä se tallentaa raportin sen sijaan ZIP-tiedostona tähän Maciin.";
 "Codex hat keine Ausgabestile mehr." = "Codexilla ei ole enää tulostustyylejä.";
-"Codex hat keine Verbindung zu OpenAI" = "Codexilla ei ole yhteyttä OpenAI:hin";
 "Codex installiert Plugins nur für alle deine Projekte." = "Codex asentaa lisäosat vain kaikkiin projekteihisi.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "Codexissa on lupaprofiilit yksittäisten sääntöjen sijaan; profiili löytyy kohdasta /config.";
 "Codex kennt das Plugin „{}“ nicht." = "Codex ei tunne lisäosaa ”{}”.";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "Raportti on tässä Macissa sijainnissa {}; mitään ei lähetetty.";
 "Der Bericht ließ sich nicht senden." = "Raporttia ei voitu lähettää.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "Sovellus on juuri nyt varattu. Yritä hetken kuluttua uudelleen.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ChatGPT-sovellus tai jokin muu Codex-asiakas käyttää jo Remote Controlia tässä Macissa";
 "Die Frage wurde abgebrochen." = "Kysymys peruttiin.";
 "Die Sitzung läuft nicht." = "Istunto ei ole käynnissä.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "Tämä vastaus tuli Claude Codelta, ei mallilta.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "Agentti ei ilmoita";
 "{},{} Mio." = "{},{} milj.";
 "{},{} Mrd." = "{},{} mrd.";
+"„{}“ ließ sich nicht lesen: {}" = "Kohdetta ”{}” ei voitu lukea: {}";

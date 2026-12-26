@@ -47,20 +47,21 @@ pub fn branch(folder: &Path) -> Option<String> {
 /// Reads the files in `.git`, which on a slow or evicted volume may take long, off the main thread.
 static LANE: Lane = Lane::with_start("terminal-git", 1, 32, ide_core::priority::utility);
 
-/// Reads the branch as `branch` does, off the main thread, and hands it to `then` on the main thread; not at all when
-/// the lane is full, as the shell's next prompt asks again.
-pub fn branch_soon(folder: &Path, then: impl FnOnce(Option<String>) + Send + 'static) {
+/// Reads the branch as `branch` does, off the main thread, and hands it to `then` on the main thread; `false` when the
+/// lane is full, so `then` never runs and the shell's next prompt has to ask again.
+#[must_use]
+pub fn branch_soon(folder: &Path, then: impl FnOnce(Option<String>) + Send + 'static) -> bool {
     let folder = folder.to_path_buf();
-    let _ = LANE.ask(
+    LANE.ask(
         move || git_dir(&folder).and_then(|dir| head_branch(&dir)),
         move |found| ide_ui_common::util::main_soon(move || then(found.flatten())),
-    );
+    )
+    .is_ok()
 }
 
 /// A working tree of a repository: its folder and the branch checked out there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Worktree {
-    /// The folder the files are checked out in.
     pub folder: PathBuf,
     /// The branch, or the short commit where none is checked out.
     pub branch: Option<String>,
@@ -83,9 +84,14 @@ pub fn worktrees(folder: &Path) -> Vec<Worktree> {
             branch: head_branch(&common),
         });
     }
-    let mut linked: Vec<PathBuf> = std::fs::read_dir(common.join("worktrees"))
-        .map(|entries| entries.filter_map(Result::ok).map(|entry| entry.path()).collect())
-        .unwrap_or_default();
+    let worktrees = common.join("worktrees");
+    let entries = ide_core::diag::unless_missing("a repository's worktrees", &worktrees, std::fs::read_dir(&worktrees));
+    let mut linked: Vec<PathBuf> = entries
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .collect();
     linked.sort();
     for entry in linked {
         let Some(gitdir) = pointer(&entry.join("gitdir")) else {

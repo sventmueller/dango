@@ -60,9 +60,7 @@ pub struct TurnUsage {
     pub input: u64,
     /// Output tokens, reasoning included.
     pub output: u64,
-    /// Input tokens read from the prompt cache.
     pub cache_read: u64,
-    /// Input tokens written to the prompt cache.
     pub cache_write: u64,
     /// What the provider says the request cost, in US dollars, where it says.
     pub cost_usd: Option<f64>,

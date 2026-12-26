@@ -12,6 +12,8 @@ use crate::id::CommitId;
 use crate::path::{from_bytes, nul_fields};
 use crate::staging::{Direction, apply_patch, hunk_patch, mode_patch};
 
+const MODE: &str = "changing a file's mode with its lines";
+
 /// A part of a turn that was taken back, with what brings it back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rejection {
@@ -157,8 +159,7 @@ impl Checkpoints {
             } => {
                 self.apply(patch.clone(), *zero_context, Direction::Forwards)?;
                 if let Some(mode) = mode {
-                    // The lines are back; a mode the user changed since stays theirs.
-                    let _ = self.apply(mode.clone(), false, Direction::Forwards);
+                    self.apply_mode(mode, Direction::Forwards);
                 }
                 Ok(())
             }
@@ -172,7 +173,6 @@ impl Checkpoints {
         }
     }
 
-    /// Whether the hunks of `diff` at `hunks` apply backwards to the working tree now.
     fn applies_backwards(&self, diff: &FileDiff, hunks: &[usize]) -> Result<bool> {
         let (patch, zero_context) = hunk_patch(diff, hunks, true)?;
         let call = self.space.call(["apply", "--check"]);
@@ -203,15 +203,35 @@ impl Checkpoints {
     /// brings the old mode with it; the mode patch that did, if one did.
     fn mode_back(&self, diff: &FileDiff, before: &str) -> Option<Vec<u8>> {
         let mode = mode_patch(diff)?;
-        let path = diff.path();
-        let was = self.blob_in(before, path).ok()??;
-        let call = self.space.call(["hash-object", "--"]).args([path.as_os_str()]);
-        let now = self.space.git.ok(call).ok()?.text();
-        // A refused mode patch leaves a mode the user changed since alone; the lines are taken back either way.
-        (now == was && self.apply(mode.clone(), false, Direction::Backwards).is_ok()).then_some(mode)
+        let as_before = self.is_as_in(before, diff.path()).unwrap_or_else(|error| {
+            ide_core::diag::report(MODE, error);
+            false
+        });
+        (as_before && self.apply_mode(&mode, Direction::Backwards)).then_some(mode)
     }
 
-    /// The blob `path` has in `tree`, if it is there.
+    /// Applies the mode patch `mode` in `direction` beside lines that are already in place; `false` where the file has
+    /// another mode by now, which stays, or where it failed, which is reported.
+    fn apply_mode(&self, mode: &[u8], direction: Direction) -> bool {
+        match self.apply(mode.to_vec(), false, direction) {
+            Ok(()) => true,
+            Err(Error::PatchDoesNotApply { .. }) => false,
+            Err(error) => {
+                ide_core::diag::report(MODE, error);
+                false
+            }
+        }
+    }
+
+    /// Whether the text of `path` is as in `tree`.
+    fn is_as_in(&self, tree: &str, path: &Path) -> Result<bool> {
+        let Some(was) = self.blob_in(tree, path)? else {
+            return Ok(false);
+        };
+        let call = self.space.call(["hash-object", "--"]).args([path.as_os_str()]);
+        Ok(self.space.git.ok(call)?.text() == was)
+    }
+
     fn blob_in(&self, tree: &str, path: &Path) -> Result<Option<String>> {
         let call = self
             .space
@@ -277,7 +297,6 @@ impl Checkpoints {
         self.space.remove(&remove)
     }
 
-    /// The paths that differ between trees `from` and `to`.
     fn changed_paths(&self, from: &str, to: &str) -> Result<BTreeSet<PathBuf>> {
         Ok(self
             .space
@@ -287,7 +306,6 @@ impl Checkpoints {
             .collect())
     }
 
-    /// Those of `paths` that are files of `tree`.
     fn present_in(&self, tree: &str, paths: &[PathBuf]) -> Result<BTreeSet<PathBuf>> {
         if paths.is_empty() {
             return Ok(BTreeSet::new());

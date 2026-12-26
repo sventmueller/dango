@@ -26,13 +26,11 @@ pub struct Branch {
     pub(crate) behind: u32,
     /// Whether the upstream is set but gone from the remote.
     pub(crate) upstream_gone: bool,
-    /// The subject of its commit.
     pub subject: String,
     /// When its commit was made, in seconds since 1970.
     pub(crate) time: i64,
 }
 
-/// A commit in the history.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Commit {
     pub hash: CommitId,
@@ -42,7 +40,6 @@ pub struct Commit {
     /// The message after its first line, empty unless read by [`Repository::history`].
     pub body: String,
     pub author_name: String,
-    /// The author's email address.
     pub author_email: String,
     /// When it was authored, in seconds since 1970.
     pub author_time: i64,
@@ -50,8 +47,8 @@ pub struct Commit {
     pub refs: Vec<String>,
 }
 
-/// The commit a branch points at, as far as a caller needs to check that an expected commit happened (C66): its
-/// parents, tree and message.
+/// The commit a branch points at, as far as a caller needs to check that an expected commit happened: its parents, tree
+/// and message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BranchHead {
     pub commit: CommitId,

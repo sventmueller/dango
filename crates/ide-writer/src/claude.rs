@@ -2,7 +2,7 @@
 //! customizations, in an empty folder of its own, so that the checked request is all it gets besides the fixed
 //! instruction. It signs in through `claude` itself (E21).
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -60,7 +60,13 @@ fn arguments(purpose: &Purpose) -> Vec<&'static str> {
 
 /// What `line` of the output says, if anything this module uses.
 fn parse(line: &str) -> Option<Event> {
-    let value: Value = serde_json::from_str(line).ok()?;
+    // Other programs' lines, such as a runtime's warnings, may stand between the messages.
+    if !line.starts_with('{') {
+        return None;
+    }
+    let value: Value = serde_json::from_str(line)
+        .inspect_err(|error| ide_core::diag::report("reading a message of claude's answer", error))
+        .ok()?;
     match value["type"].as_str()? {
         "stream_event" => {
             let event = &value["event"];
@@ -130,15 +136,25 @@ fn run_command(
     };
     if let Some(mut stdin) = spawned.stdin {
         let input = text.as_bytes().to_vec();
-        beside("claude-writer-stdin", Box::new(move || drop(stdin.write_all(&input))))?;
+        let write = move || {
+            // A claude that ends before it read everything says why itself.
+            if let Err(error) = stdin.write_all(&input)
+                && error.kind() != ErrorKind::BrokenPipe
+            {
+                ide_core::diag::report("handing claude its text", error);
+            }
+        };
+        beside("claude-writer-stdin", Box::new(write))?;
     }
     let said = Arc::new(Mutex::new(String::new()));
     if let Some(mut stderr) = spawned.stderr {
         let said = said.clone();
         let read = move || {
-            let mut text = String::new();
-            let _ = stderr.read_to_string(&mut text);
-            *said.lock_ignoring_poison() = text;
+            let mut text = Vec::new();
+            if let Err(error) = stderr.read_to_end(&mut text) {
+                ide_core::diag::report("reading claude's messages", error);
+            }
+            *said.lock_ignoring_poison() = String::from_utf8_lossy(&text).into_owned();
         };
         beside("claude-writer-stderr", Box::new(read))?;
     }
@@ -163,7 +179,13 @@ fn run_command(
     let mut ended = Ended::Done;
     if let Some(stdout) = spawned.stdout {
         for line in BufReader::new(stdout).lines() {
-            let Ok(line) = line else { break };
+            let line = match line {
+                Ok(line) => line,
+                Err(error) => {
+                    outcome.get_or_insert_with(|| Err(Failure::Failed(error.explain())));
+                    break;
+                }
+            };
             match parse(&line) {
                 Some(Event::Text(piece)) => {
                     received.push_str(&piece);
@@ -252,6 +274,10 @@ cut)
 refused)
     printf '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in"}\n'
     ;;
+garbled)
+    piece "Fix "
+    printf '\377\n'
+    ;;
 stderr)
     echo "  boom  " >&2
     exit 1
@@ -334,6 +360,16 @@ esac
         assert_eq!(
             ask("nothing", false).0,
             Err(Failure::Failed(t("claude hat ohne Antwort aufgehört.").into()))
+        );
+    }
+
+    #[test]
+    fn output_that_cannot_be_read_fails_with_the_reason() {
+        let (result, pieces) = ask("garbled", false);
+        assert_eq!(pieces, ["Fix "]);
+        assert!(
+            matches!(&result, Err(Failure::Failed(why)) if why.contains("UTF-8")),
+            "{result:?}"
         );
     }
 

@@ -23,7 +23,7 @@ pub(crate) fn extend(view: &EditorTextView, menu: &NSMenu) {
         .into_iter()
         .chain(action_items(view))
         .chain(rewrite_item(view))
-        .chain(crate::blame::context_items(view))
+        .chain(view.parts().extras().iter().flat_map(|extra| extra.context_items(view)))
         .chain(crate::permalink::context_items(view))
         .chain(crate::file_history::context_items(view))
         .chain(crate::local_history::context_items(view))
@@ -47,17 +47,17 @@ fn markdown_items(view: &EditorTextView) -> Vec<Retained<NSMenuItem>> {
     }
     let mut items = vec![crate::markdown::format_menu(view.mtm(), &|_| String::new())];
     if let Some(path) = view.document().path() {
-        items.extend(crate::markdown::open_in_splat_item(view.mtm(), path));
+        items.extend(crate::markdown::open_in_splat_item(view.cx(), view.mtm(), path));
     }
     items
 }
 
-/// Copies of the menu bar's code action items, where the language server offers code actions (E82).
+/// Copies of the menu bar's code action items, where the language server offers code actions.
 fn action_items(view: &EditorTextView) -> Vec<Retained<NSMenuItem>> {
     let Some(main) = NSApplication::sharedApplication(view.mtm()).mainMenu() else {
         return vec![];
     };
-    if crate::lsp::validate(view, Some(sel!(ideQuickFix:))) != Some(true) {
+    if offered(view, &main, sel!(ideQuickFix:)).is_none() {
         return vec![];
     }
     [sel!(ideQuickFix:), sel!(ideRefactor:), sel!(ideSourceActions:)]
@@ -67,12 +67,12 @@ fn action_items(view: &EditorTextView) -> Vec<Retained<NSMenuItem>> {
 }
 
 /// Puts copies of the menu bar's places to go from the symbol at the top of `menu`, where a language server serves the
-/// editor (E85); those the server does not offer show greyed out.
+/// editor; those the server does not offer show greyed out.
 fn navigation(view: &EditorTextView, menu: &NSMenu) {
     let Some(main) = NSApplication::sharedApplication(view.mtm()).mainMenu() else {
         return;
     };
-    if crate::lsp::validate(view, Some(sel!(ideDefinition:))) != Some(true) {
+    if offered(view, &main, sel!(ideDefinition:)).is_none() {
         return;
     }
     let actions = [
@@ -107,17 +107,24 @@ fn format_item(view: &EditorTextView) -> Option<Retained<NSMenuItem>> {
         copy.setSubmenu(Some(&format.submenu()?.copy()));
         return Some(copy);
     }
-    if crate::lsp::validate(view, Some(sel!(ideFormat:))) != Some(true) {
-        return None;
-    }
-    find(&main, sel!(ideFormat:)).map(|item| item.copy())
+    offered(view, &main, sel!(ideFormat:)).map(|item| item.copy())
 }
 
 /// A copy of the menu bar's item that has a model rewrite the selection, where this file's text is rewritten.
 fn rewrite_item(view: &EditorTextView) -> Option<Retained<NSMenuItem>> {
     let main = NSApplication::sharedApplication(view.mtm()).mainMenu()?;
-    let item = find(&main, sel!(ideRewrite:))?;
-    (crate::rewrite::validate(view, &item) == Some(true)).then(|| item.copy())
+    offered(view, &main, sel!(ideRewrite:)).map(|item| item.copy())
+}
+
+/// The item of the menu bar `main` for `action`, where a part offers it for `view`.
+fn offered(view: &EditorTextView, main: &NSMenu, action: Sel) -> Option<Retained<NSMenuItem>> {
+    let item = find(main, action)?;
+    let mut answers = view
+        .parts()
+        .extras()
+        .iter()
+        .filter_map(|extra| extra.validate(view, &item));
+    (answers.next() == Some(true)).then_some(item)
 }
 
 fn find(menu: &NSMenu, action: Sel) -> Option<Retained<NSMenuItem>> {

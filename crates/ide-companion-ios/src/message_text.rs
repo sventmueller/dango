@@ -17,7 +17,6 @@ use crate::view_kit::{Text, activate, round, stack};
 const PARAGRAPH: f64 = 10.0;
 const ITEM: f64 = 4.0;
 
-/// The view of message `text` in style `base`, in `colour`.
 pub(crate) fn message(mtm: MainThreadMarker, text: &str, base: Text, colour: &UIColor) -> Retained<UIStackView> {
     let column = stack(
         mtm,
@@ -52,7 +51,6 @@ pub(crate) fn message(mtm: MainThreadMarker, text: &str, base: Text, colour: &UI
     column
 }
 
-/// The attributed text of `spans` in style `base`.
 pub(crate) fn inline(spans: &[Span], base: Text, colour: &UIColor) -> Retained<NSMutableAttributedString> {
     let run = NSMutableAttributedString::new();
     append(&run, spans, base, colour, &paragraph(0.0, 0.0));

@@ -3,7 +3,6 @@
 
 use std::time::Duration;
 
-use ide_companion::Action;
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_foundation::{NSString, NSUserDefaults};
@@ -70,17 +69,7 @@ impl LiveController {
             });
             return;
         }
-        let (session, running) = (ivars.session.clone(), ivars.lines.running.borrow().clone());
-        let action = if self.takes_keys() {
-            Action::TypeText {
-                session,
-                text,
-                enter: true,
-                running,
-            }
-        } else {
-            Action::TypeLine { session, text, running }
-        };
+        let action = (ivars.lines.borrow()).text(&ivars.session, text, self.takes_keys());
         self.perform(action, move |_, done| {
             if done {
                 keep(&key, "");

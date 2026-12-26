@@ -24,7 +24,6 @@ impl Glob {
     }
 }
 
-/// Whether `path` matches the glob `pattern`.
 #[cfg(test)]
 fn matches(pattern: &str, path: &str) -> bool {
     Glob::new(pattern).matches(path)
@@ -137,6 +136,9 @@ impl Watcher {
                     .and_then(|b| b.parse().ok())
                     .and_then(|b| uri::to_path(&b));
                 let pattern = relative.get("pattern").and_then(Value::as_str).unwrap_or("");
+                if base.is_none() {
+                    ide_core::diag::report("lsp: a file watcher names no folder that can be read", pattern);
+                }
                 (base.map_or(Scope::Nowhere, Scope::Below), pattern)
             }
             _ => (Scope::Nowhere, ""),

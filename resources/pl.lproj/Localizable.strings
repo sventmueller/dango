@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, {} wierszy uruchomionych przez testy";
 "{} misst keine Abdeckung." = "{} nie mierzy pokrycia.";
 "{} schrieb keinen Abdeckungsbericht." = "{} nie zapisał raportu pokrycia.";
+"„{}“ ließ sich nicht lesen: {}" = "Nie można odczytać „{}”: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "Nie można odczytać raportu pokrycia z {}: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "Wynik nie zawiera listy testów.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} nie zapisał raportu pokrycia; potrzebuje do tego {}.";
 "ACP-Register" = "Rejestr ACP";
 "Adapter installieren …" = "Zainstaluj adapter…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (dysk ↔ edytor)";
 "{} Dateien haben ungesicherte Änderungen." = "Pliki z niezachowanymi zmianami: {}.";
 "{} Dokumente wiederhergestellt" = "Przywrócone dokumenty: {}";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "Nie można odczytać kopii odzyskiwania";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "Kopie odzyskiwania, których nie można odczytać: {}";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "W otwartych dokumentach brakuje niezachowanych zmian z tych kopii. Pliki pozostają zachowane.";
 "Änderungen an „{}“ sichern?" = "Zachować zmiany w „{}”?";
 "Überschreiben" = "Nadpisz";
 "„{}“ lässt sich nicht öffnen." = "Nie można otworzyć „{}”.";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "Wyszukiwanie…";
 "Keine Treffer" = "Brak wyników";
 "1 Treffer in 1 Datei" = "1 wynik w 1 pliku";
+"1 Eintrag war nicht lesbar" = "Nie można było odczytać 1 pozycji";
+"{} Einträge waren nicht lesbar" = "Pozycje, których nie można było odczytać: {}";
 "{} Treffer in 1 Datei" = "Wyniki w 1 pliku: {}";
 "{} Treffer in {} Dateien" = "Wyniki: {} w plikach: {}";
 "Mehr als {} Treffer — Suche eingrenzen" = "Ponad {} wyników — zawęź wyszukiwanie";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issues";
 "Job neu starten" = "Uruchom ponownie job";
 "Job starten" = "Uruchom job";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "Nie można odczytać przepływów pracy tej wersji: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "Żadnego workflow tego stanu nie można uruchomić ręcznie (workflow_dispatch).";
 "Keine offenen Issues." = "Brak otwartych issues.";
 "Keine offenen Merge Requests." = "Brak otwartych merge requestów.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "Przełącz inspektor";
 "Keine Debug-Sitzung" = "Brak sesji debugowania";
 "Keine Prozesse gefunden" = "Nie znaleziono procesów";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "Nie można odczytać działających procesów: {}";
 "Keine überwachten Ausdrücke" = "Brak obserwowanych wyrażeń";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Kliknij obok numeru wiersza, aby dodać punkt przerwania.";
 "Logmeldung" = "Komunikat logu";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "Czekanie na zgodę systemu macOS…";
 "Beenden, während Agenten noch arbeiten?" = "Zakończyć, gdy agenty jeszcze pracują?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "Zakończenie zatrzymuje ich tury i procesy w tle.";
+"Trotzdem beenden?" = "Zakończyć mimo to?";
+"Trotzdem beenden" = "Zakończ mimo to";
+"Fenster trotzdem schließen?" = "Zamknąć okno mimo to?";
+"Trotzdem schließen" = "Zamknij mimo to";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "Nie udało się sprawdzić niezachowanych zmian. Wszystko, co nie jest zachowane, zostanie utracone.";
 "Beenden" = "Zakończ";
 "Gespeicherte Regeln von Claude" = "Zachowane reguły Claude";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "To, na co pozwolono Claude w projekcie przyciskiem „Zawsze pozwalaj”. Niszczące polecenia Git i tak pytają za każdym razem.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "Projekt nie ma jeszcze pliku .dango/factory.toml; Zachowaj go utworzy.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git ignoruje .dango/factory.toml, więc zespół nie dostanie tego pliku.";
 "„{}“ ist in der Datei keine Tabelle." = "„{}” nie jest tabelą w tym pliku.";
-"Bereit zur Abnahme" = "Gotowe do akceptacji";
 "Automatisch" = "Automatycznie";
 "Das Budget ist kein Betrag in Dollar." = "Budżet nie jest kwotą w dolarach.";
 "Agent hinzufügen" = "Dodaj agenta";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "Potwierdź";
 "Ersten Auftrag anlegen …" = "Utwórz pierwsze zlecenie…";
 "Workflow-Datei: {}" = "Plik przepływu pracy: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "Nie można odczytać pliku przepływu pracy: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "Zlecenie nie ma gałęzi z commitem, od którego mogłoby się zacząć.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "Brakuje zamrożonej konfiguracji agenta tego zlecenia.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "Krok zgłosił wynik, który do niego nie należy.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "Nie można skopiować „{}” do wersji roboczej. Usuń plik albo dodaj go potem ponownie.";
+"Arbeitskopie auf keinem Branch" = "Kopia robocza nie jest na żadnej gałęzi";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "Logu zlecenia {} nie można odczytać od wiersza {}.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "Nie udało się odczytać logu zlecenia {}.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "tylko do odczytu: kontynuowane przez nowszą wersję";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git nie odpowiedział na czas.";
 "Im Terminal läuft inzwischen etwas anderes." = "W terminalu działa teraz coś innego.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Żaden klient Maca nie przesłał ustawień wbudowanego agenta.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "Żaden klient Maca nie przesłał wybranego konta agenta.";
 "Koppeln" = "Paruj";
 "Kopplungscode" = "Kod parowania";
 "Netzwerk" = "Sieć";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "Brak wpisów.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Agent nie potwierdził jeszcze zmiany";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "Kolejka jest pełna; wiadomość nie została wysłana";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Wiadomość nie została wysłana i jest z powrotem w polu wprowadzania.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "Połączenie z serwerem zostało przerwane; aplikacja je przywraca.";
 "Sitzung fehlt auf dem Server" = "Brak sesji na serwerze";
 "Der Server führt diese Sitzung nicht mehr." = "Serwer nie uruchamia już tej sesji.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "Po rozwiązaniu konfliktów nie zostało nic do zatwierdzenia w commicie. Operacja została zakończona.";
 "Die Datei ist neu und leer." = "Plik jest nowy i pusty.";
 "Die gelöschte Datei war leer." = "Usunięty plik był pusty.";
+"Claude Code hat keinen Grund genannt." = "Claude Code nie podał powodu.";
+"Nicht auf dem neuesten Stand: {}" = "Nieaktualne: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "Plik zmienił się od Twojej edycji. Zachowanie zastąpi go Twoim tekstem.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "Nie można teraz odczytać sparowanych serwerów: {}";
+"„{}“ nicht vergessen" = "Nie zapomniano „{}”";
+"Verbrauch nicht gelesen" = "Nie odczytano zużycia";
+"Bild nicht angehängt" = "Nie załączono obrazu";
+"{} Bilder nicht angehängt" = "Niezałączone obrazy: {}";
+"Eine Nachricht nimmt höchstens {} Bilder." = "Maksymalna liczba obrazów w wiadomości: {}.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "iPhone nie mógł go odczytać lub zachować. Załącz go ponownie.";
+"Arbeitsbereiche nicht lesbar" = "Nie można odczytać obszarów roboczych";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "Jeden z komputerów używa nowszej wersji, której ta aplikacja nie potrafi odczytać. Zaktualizuj aplikację na tym iPhonie.";
+"Wartende Prompts nicht lesbar" = "Nie można odczytać oczekujących promptów";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Nie można już było odczytać promptów, które na tym iPhonie czekały jeszcze na wysłanie. Sprawdź swoje wątki i w razie potrzeby wyślij je ponownie.";
+"Kopplungen nicht lesbar" = "Nie można odczytać parowań";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Zapisane parowania były uszkodzone i nie można było ich odczytać. Serwer, którego tu brakuje, trzeba sparować ponownie.";

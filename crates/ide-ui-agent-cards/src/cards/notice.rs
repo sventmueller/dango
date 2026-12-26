@@ -135,22 +135,26 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, notice: &Notice) -> Retained<NSVi
         &color,
         ctx.width - style::chat(60.0),
     );
-    let mut views: Vec<Retained<NSView>> = vec![ui::view(&icon), ui::view(&label)];
+    let mut views: Vec<Retained<NSView>> = vec![icon.into_super().into_super(), label.into_super().into_super()];
     let output = match notice {
         Notice::Hook { output, .. } if !output.trim().is_empty() => Some(output.clone()),
         _ => None,
     };
     if output.is_some() {
-        views.push(ui::view(&disclosure(ctx, id, Part::Detail)));
+        views.push(disclosure(ctx, id, Part::Detail).into_super().into_super());
     }
     if ctx.signs_in_by_terminal && is_auth(notice) {
-        views.push(ui::view(&ui::link(
-            mtm,
-            t("claude im Terminal anmelden"),
-            ctx.target,
-            sel!(ideAgentSignIn:),
-            pack(id, 0),
-        )));
+        views.push(
+            ui::link(
+                mtm,
+                t("claude im Terminal anmelden"),
+                ctx.target,
+                sel!(ideAgentSignIn:),
+                pack(id, 0),
+            )
+            .into_super()
+            .into_super(),
+        );
     }
     views.push(ui::spacer(mtm));
     let refs: Vec<&NSView> = views.iter().map(|v| &**v).collect();
@@ -167,9 +171,9 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, notice: &Notice) -> Retained<NSVi
                 6.0,
                 ui::insets(6.0, 8.0, 6.0, 8.0),
             );
-            ui::view(&ui::column(mtm, 4.0, &[&line, &frame]))
+            ui::column(mtm, 4.0, &[&line, &frame]).into_super()
         }
-        None => ui::view(&line),
+        None => line.into_super(),
     }
 }
 

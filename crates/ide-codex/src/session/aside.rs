@@ -12,6 +12,7 @@ use ide_agent_core::json::{lenient, object, read};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::transport::report;
 use super::{After, Answer, Reply, Session, SessionError, Shared, reply};
 use crate::CodexError;
 use crate::protocol::{ItemHead, ThreadOpened, ThreadRef, TurnAnswer, TurnHead, method, text};
@@ -22,6 +23,10 @@ const ASIDE_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// How many ended side threads stay known, so their late notifications are dropped.
 const RETIRED: usize = 16;
+
+/// What a report calls letting go of a side question's thread, and stopping its turn.
+const LEAVING: &str = "leaving a side question's thread";
+const STOPPING: &str = "stopping a side question";
 
 struct Question {
     id: i64,
@@ -119,13 +124,11 @@ struct SideNotification {
     error: Value,
 }
 
-/// The thread a notification or request is about.
 fn thread_of(params: &Value) -> Option<String> {
     let of: ThreadOf = read(params);
     of.thread_id.or(of.thread.id)
 }
 
-/// A failure of the side turn as reported in `error`.
 fn failure(error: &Value) -> SessionError {
     let message = text(error, "message").unwrap_or("the side question failed");
     let mut failure = RpcError::new(-32603, message);
@@ -219,7 +222,9 @@ impl Shared {
                 error: RpcError::new(RpcError::METHOD_NOT_FOUND, format!("{method} is not supported")),
             },
         };
-        let _ = self.write(&message);
+        if let Err(error) = self.write(&message) {
+            report("declining a request of a side question", &error);
+        }
         true
     }
 
@@ -293,12 +298,8 @@ impl Shared {
             }
         };
         let Some(question) = question else {
-            drop(self.call(
-                method::THREAD_UNSUBSCRIBE,
-                json!({"threadId": thread}),
-                None,
-                reply::unit,
-            ));
+            let params = json!({"threadId": thread});
+            self.call_unwatched(LEAVING, method::THREAD_UNSUBSCRIBE, params);
             return;
         };
         let input = json!([{"type": "text", "text": question, "text_elements": []}]);
@@ -324,7 +325,7 @@ impl Shared {
         };
         if !current {
             let params = json!({"threadId": thread, "turnId": turn});
-            drop(self.call(method::TURN_INTERRUPT, params, None, reply::unit));
+            self.call_unwatched(STOPPING, method::TURN_INTERRUPT, params);
         }
     }
 
@@ -343,12 +344,8 @@ impl Shared {
         };
         let Some(side) = side else { return };
         if let Some(thread) = &side.thread {
-            drop(self.call(
-                method::THREAD_UNSUBSCRIBE,
-                json!({"threadId": thread}),
-                None,
-                reply::unit,
-            ));
+            let params = json!({"threadId": thread});
+            self.call_unwatched(LEAVING, method::THREAD_UNSUBSCRIBE, params);
         }
         side.question.answering.answer(result.map(Value::String));
         self.begin_aside();
@@ -373,7 +370,7 @@ impl Shared {
         };
         if let Some((thread, turn)) = interrupt {
             let params = json!({"threadId": thread, "turnId": turn});
-            drop(self.call(method::TURN_INTERRUPT, params, None, reply::unit));
+            self.call_unwatched(STOPPING, method::TURN_INTERRUPT, params);
         }
         self.end_aside(id, Err(error));
     }

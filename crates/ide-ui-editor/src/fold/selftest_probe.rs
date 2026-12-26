@@ -3,7 +3,6 @@
 use super::*;
 
 impl Gutter {
-    /// The folded lines, for the self-test.
     pub fn folded(&self) -> impl Iterator<Item = usize> + '_ {
         self.folded.iter().copied()
     }
@@ -50,7 +49,6 @@ pub fn laid_out_lines(view: &EditorTextView) -> Vec<usize> {
     lines.into_inner()
 }
 
-/// How many folds are folded, for the self-test.
 pub fn folded(view: &EditorTextView) -> usize {
     view.ivars().folds.borrow().hidden.len()
 }

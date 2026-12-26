@@ -16,7 +16,10 @@ pub enum Event {
     Bell,
     /// The program asked to put `text` on a clipboard (OSC 52); of several for one clipboard in one read of its
     /// output, the last, unless it also asked to read a clipboard in that read.
-    ClipboardStore { clipboard: Clipboard, text: String },
+    ClipboardStore {
+        clipboard: Clipboard,
+        text: String,
+    },
     /// The program asked to read a clipboard (OSC 52); only sent when the session allows it. The answer goes to
     /// `Session::answer_clipboard`.
     ClipboardLoad(Clipboard),
@@ -33,7 +36,6 @@ pub enum Event {
     NotificationsAlive(String),
     /// The programs' status records changed (OSC 7501); all of them, the one updated last at the end.
     ProgramStatus(Vec<Record>),
-    /// The program in the terminal ended.
     Exited(Ending),
 }
 

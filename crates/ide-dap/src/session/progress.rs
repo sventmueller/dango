@@ -14,7 +14,6 @@ pub(crate) struct Course {
 enum Startup {
     #[default]
     Waiting,
-    /// `launch` or `attach` was answered.
     Launched,
     /// The breakpoints are set and `configurationDone` was answered.
     Configured,
@@ -58,7 +57,6 @@ impl Course {
         };
     }
 
-    /// Notes that the configuration is done.
     pub(crate) fn configured(&mut self) {
         self.start = match self.start {
             Startup::Waiting => Startup::Configured,

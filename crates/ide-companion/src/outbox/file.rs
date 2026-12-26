@@ -27,18 +27,51 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 /// Where a file at `path` that does not parse is moved at `now`, in milliseconds since 1970.
-pub(super) fn aside(path: &Path, now: f64) -> PathBuf {
+pub fn aside(path: &Path, now: f64) -> PathBuf {
+    path.with_file_name(format!("{}{now:.0}", aside_prefix(path)))
+}
+
+/// What the name of a file put aside starts with, before the time.
+fn aside_prefix(path: &Path) -> String {
     let name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    path.with_file_name(format!("{name}.unreadable-{now:.0}"))
+    format!("{name}.unreadable-")
+}
+
+/// The files at `path` that were moved [`aside`] and still have the name they got there.
+pub fn asides(path: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let entries = match path.parent().map(std::fs::read_dir) {
+        Some(Ok(entries)) => entries,
+        Some(Err(error)) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+        _ => return Ok(Vec::new()),
+    };
+    let prefix = aside_prefix(path);
+    let mut found = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        let is_aside = (entry.file_name().to_str())
+            .and_then(|name| name.strip_prefix(&prefix))
+            .is_some_and(|time| !time.is_empty() && time.bytes().all(|b| b.is_ascii_digit()));
+        if is_aside {
+            found.push(entry.path());
+        }
+    }
+    Ok(found)
 }
 
 /// Removes the files in `folder` that are not in `kept` and older than `age`, so an image attached a moment ago and
 /// not sent yet stays.
 pub fn sweep(folder: &Path, kept: &HashSet<PathBuf>, age: Duration) {
-    let Ok(entries) = std::fs::read_dir(folder) else { return };
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => {
+            eprintln!("outbox: {}: {error}", folder.display());
+            return;
+        }
+    };
     let now = SystemTime::now();
     for entry in entries.flatten() {
         let path = entry.path();

@@ -9,8 +9,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use ide_session::SessionId;
+use ide_ui_common::back::{Back, Home};
 use ide_ui_common::registry::Serial;
 use ide_ui_common::workspace_host::Workspace;
+use objc2::MainThreadMarker;
 
 use crate::driven::Sessions;
 use crate::{AgentKey, context_view, offered, page_selections, panel, plan_docs, registry, usage};
@@ -29,11 +31,14 @@ pub(crate) struct AgentTabs<T> {
 
 /// The state of the agent tabs in the running app, what they show and the Agents panels, which the app keeps and
 /// hands out through `StateHost::state`.
-pub struct StateOf<T> {
+pub struct StateOf<T: 'static> {
+    home: Home<StateOf<T>>,
+    /// The activity view, which lists the work of a tab and, from the app's toolbar, everything that runs.
+    activity: Rc<ide_ui_activity::State>,
     pub(crate) agent_panels: panel::AgentPanels,
     pub(crate) agent_tabs: AgentTabs<T>,
     pub(crate) plan: plan_docs::PlanState,
-    /// The kit's state, which its parts reach through the kit's host.
+    /// The kit's state, which the cards and the compose fields are given.
     pub(crate) kit: Rc<ide_ui_agent_kit::State>,
     pub(crate) context_gauges: context_view::ContextGauges,
     pub(crate) page_selections: page_selections::PageSelections,
@@ -54,6 +59,8 @@ pub struct StateOf<T> {
 impl<T> Default for StateOf<T> {
     fn default() -> StateOf<T> {
         StateOf {
+            home: Default::default(),
+            activity: Default::default(),
             agent_panels: Default::default(),
             agent_tabs: AgentTabs {
                 tabs: RefCell::default(),
@@ -76,6 +83,21 @@ impl<T> Default for StateOf<T> {
 }
 
 impl<T: Kept> StateOf<T> {
+    /// The way back to `self` for work on another thread.
+    pub(crate) fn back(self: &Rc<Self>, mtm: MainThreadMarker) -> Back<StateOf<T>> {
+        self.home.back(self, mtm)
+    }
+
+    /// The activity view the tabs' lists open in, which the app's toolbar opens too.
+    pub fn activity(&self) -> &Rc<ide_ui_activity::State> {
+        &self.activity
+    }
+
+    /// The kit's state, which a compose field outside an agent tab needs too.
+    pub fn kit(&self) -> Rc<ide_ui_agent_kit::State> {
+        Rc::clone(&self.kit)
+    }
+
     /// Makes `sessions` the registry the agent tabs opened from now on start their sessions in; once, as the app
     /// starts. Without it the crate keeps a registry of its own.
     pub fn install_sessions(&self, sessions: Rc<dyn Sessions>) {
@@ -84,7 +106,10 @@ impl<T: Kept> StateOf<T> {
 
     /// The key of an agent tab that opens now, which no tab had before, and the registry it starts its session in; the
     /// crate's own, made where the app gave none, tells `wake` which session reported something.
-    pub(crate) fn admit(&self, wake: fn(SessionId)) -> (AgentKey, Option<Rc<dyn Sessions>>) {
+    pub(crate) fn admit(
+        &self,
+        wake: impl Fn(SessionId) + Send + Sync + 'static,
+    ) -> (AgentKey, Option<Rc<dyn Sessions>>) {
         let sessions = self.sessions.borrow().clone().unwrap_or_else(|| {
             let local: Rc<dyn Sessions> = self
                 .local

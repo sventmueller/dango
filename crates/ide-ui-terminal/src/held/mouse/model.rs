@@ -50,7 +50,6 @@ pub(crate) struct Held {
 }
 
 impl Held {
-    /// Whether the press may open what is under the pointer.
     pub(crate) fn opens(self) -> bool {
         self.command && !self.option
     }

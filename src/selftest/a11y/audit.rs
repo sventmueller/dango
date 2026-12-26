@@ -102,7 +102,6 @@ pub(crate) struct Element {
 }
 
 impl Element {
-    /// The element as a finding names it.
     pub(crate) fn what(&self) -> String {
         let role = if self.subrole.is_empty() {
             self.role.clone()
@@ -361,7 +360,7 @@ fn repeated(elements: &[Element]) -> Vec<Finding> {
         .collect()
 }
 
-/// What turns wrongly when the interface reads right to left: code and terminal views stay left to right (E3).
+/// What turns wrongly when the interface reads right to left: code and terminal views stay left to right.
 pub(crate) fn direction_findings(window: &NSWindow) -> Vec<Finding> {
     let mut found = Vec::new();
     if let Some(content) = window.contentView() {

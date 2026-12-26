@@ -30,7 +30,6 @@ pub struct Shown {
     pub notices: Vec<String>,
     /// How often the tab started its session.
     pub starts: usize,
-    /// Why a start failed.
     pub failed: Vec<String>,
 }
 
@@ -53,7 +52,7 @@ pub struct Headless {
 
 impl Headless {
     /// The tab of thread `thread` in `cwd`, with what the outbox `file` kept from before taken back as after a
-    /// restart of the app (E429); its session starts with [`Headless::start`].
+    /// restart of the app; its session starts with [`Headless::start`].
     pub fn open(
         thread: ThreadId,
         cwd: PathBuf,
@@ -129,7 +128,7 @@ impl Headless {
     }
 
     /// Starts the tab's session as the launcher of a tab in a window does, resuming its conversation; in a folder the
-    /// user does not trust nothing starts (E441).
+    /// user does not trust nothing starts.
     pub fn start(&self) {
         self.resting.borrow_mut().start_asked();
         if !self.trusted.get() {
@@ -224,7 +223,6 @@ impl Headless {
         }
     }
 
-    /// Takes in what the session's feed holds for the tab.
     pub fn take_feed(&self) {
         let own = self.state.borrow().source().tab_session().cloned();
         let Some(batch) = own.and_then(|own| own.take()) else {
@@ -236,19 +234,19 @@ impl Headless {
         self.state.borrow_mut().absorbed(batch.thread);
     }
 
-    /// The feed missed a batch whose signal may have said where the handed prompt stands, so the tab asks (E427).
+    /// The feed missed a batch whose signal may have said where the handed prompt stands, so the tab asks.
     pub fn resynced(&self) {
         flow::ask_delivery(self);
     }
 
     /// The tab comes back after the app started again and waits to start its session until it comes to the front or
-    /// gets a prompt, as a restored Claude tab does (E291).
+    /// gets a prompt, as a restored Claude tab does.
     pub fn rest(&self) {
         self.resting.borrow_mut().defer();
     }
 
     /// As [`Headless::rest`] for a tab that comes back with the conversation `resume`, which the server may keep
-    /// asleep; it joins one that runs (E453).
+    /// asleep; it joins one that runs.
     pub fn come_back(&self, resume: &str) {
         if let Some(sleeper) = self.sleeper(resume) {
             self.fall_asleep(sleeper);
@@ -306,19 +304,19 @@ impl Headless {
         }
     }
 
-    /// The registry reaches the session differently now (E425, E426).
+    /// The registry reaches the session differently now.
     pub fn link_changed(&self) {
         flow::link_changed(self);
     }
 
-    /// Asks after the prompts whose outcome stayed unclear, as the heartbeat does (E424).
+    /// Asks after the prompts whose outcome stayed unclear, as the heartbeat does.
     pub fn retry_unclear(&self) {
         if self.state.borrow().source().link().reaches() {
             flow::resend_unclear(self);
         }
     }
 
-    /// The server runs the server's tab this tab shows again: one that lost its session joins it (F1).
+    /// The server runs the server's tab this tab shows again: one that lost its session joins it.
     pub fn server_tab_runs(&self) {
         if self.resting.borrow().is_lost() && !self.state.borrow().source().is_live() {
             self.start();
@@ -354,7 +352,7 @@ impl Headless {
         self.state.borrow_mut().pick_mode(mode.to_owned());
     }
 
-    /// Whether the user trusts the tab's folder (E441).
+    /// Whether the user trusts the tab's folder.
     pub fn set_trusted(&self, trusted: bool) {
         self.trusted.set(trusted);
     }
@@ -393,7 +391,7 @@ impl Headless {
         self.resting.borrow().is_deferred()
     }
 
-    /// Whether the tab rests on a session that sleeps in its server (E453).
+    /// Whether the tab rests on a session that sleeps in its server.
     pub fn rests(&self) -> bool {
         self.resting.borrow().sleeper().is_some()
     }

@@ -41,38 +41,61 @@ pub(super) struct Folder {
     pub(super) confirmations: Confirmations,
     /// Raised after every step, for views that compare.
     pub(super) revision: u64,
-    /// The user commands the last step refused.
+    /// What was refused since the user's last command.
     pub(super) refusals: Vec<Refusal>,
     /// What went wrong reading the logs at the start.
     pub(super) problems: Vec<RestoreProblem>,
     pub(super) work: Work,
     pub(super) worktree_bytes: u64,
-    /// What the app last found of each path, for the sheet "Neuer Auftrag" (E58, E185).
+    /// What the app last found of each path, for the sheet "Neuer Auftrag".
     pub(super) agents: BTreeMap<ide_factory::routing::Agent, ide_factory::routing::AgentStatus>,
-    /// Each order's diff since its base, read on the git lane for partial acceptance (C55).
+    /// Each order's diff since its base, read on the git lane for partial acceptance.
     pub(super) diffs: Diffs,
     /// The order ids the folder's log folder held when its factory started, readable or not.
     pub(super) taken: BTreeSet<OrderId>,
-    /// The drafts of orders, oldest first (E219).
+    /// The drafts of orders, oldest first.
     pub(super) drafts: Vec<crate::model::draft::Draft>,
     /// The preparations of worktrees in flight, by order, with their operation and what stops their setup command.
     pub(super) setups: BTreeMap<OrderId, (ide_factory::OperationId, Cancel)>,
-    /// The setup the folder needs before its first order, while its check commands are not confirmed (E227).
+    /// The setup the folder needs before its first order, while its check commands are not confirmed.
     pub(super) setup: Option<crate::model::setup::Setup>,
-    /// What the Leitstand learns from the folder's orders (B47).
     pub(super) learned: Learned,
-    /// What the app last found of the folder's service for publishing (E177).
+    /// What the app last found of the folder's service for publishing.
     pub(super) forge: Forge,
+}
+
+#[cfg(test)]
+impl Folder {
+    /// A folder without orders, which keeps its files in `project`.
+    pub(super) fn empty(project: PathBuf) -> Folder {
+        Folder {
+            factory: Factory::new(Default::default(), Default::default()),
+            project,
+            confirmations: Confirmations::default(),
+            revision: 0,
+            refusals: Vec::new(),
+            problems: Vec::new(),
+            work: Work::default(),
+            worktree_bytes: 0,
+            agents: BTreeMap::new(),
+            diffs: Diffs::default(),
+            taken: BTreeSet::new(),
+            drafts: Vec::new(),
+            setups: BTreeMap::new(),
+            setup: None,
+            learned: Learned::new(super::learned::Dates::Unknown),
+            forge: Forge::default(),
+        }
+    }
 }
 
 /// What runs for a folder's orders besides their factory.
 #[derive(Default)]
 pub(super) struct Work {
-    /// The main repository's refs before each order's running turn (E173).
+    /// The main repository's refs before each order's running turn.
     pub(super) snapshots: BTreeMap<OrderId, Result<ide_git::RefSnapshot, Cause>>,
-    /// What stops each order's running gate (C67).
     pub(super) gates: BTreeMap<OrderId, Cancel>,
-    /// Where each order's builder asks for checks during its turn (E493).
+    /// Where each order's builder asks for checks during its turn.
     pub(super) desks: BTreeMap<OrderId, Desk>,
     /// The number of the last run of a gate or setup command, for its own folder.
     pub(super) runs: u64,
@@ -93,9 +116,8 @@ pub struct Leitstand {
     pub(super) listeners: Listeners,
     pub(super) bridge: Bridge,
     pub(super) intake: RefCell<Intake>,
-    /// The number of the last order id given out.
     pub(super) last_order: Cell<u64>,
-    /// The user's defaults as a client sent them, in place of the settings file (E294).
+    /// The user's defaults as a client sent them, in place of the settings file.
     pub(super) sent_defaults: RefCell<Option<UserDefaults>>,
     #[cfg(feature = "selftest")]
     pub(super) probe: super::selftest_probe::Probe,
@@ -124,7 +146,7 @@ impl Folders {
         })
     }
 
-    /// Whether an order of any folder waits for a new day, which only the ticks bring (E168).
+    /// Whether an order of any folder waits for a new day, which only the ticks bring.
     pub(super) fn any_waits_for_day(&self) -> bool {
         self.borrow().values().any(|folder| folder.factory.waits_for_day())
     }
@@ -141,16 +163,15 @@ pub(super) struct Bridge {
     pub(super) back: OnceCell<Back>,
     pub(super) services: OnceCell<Arc<dyn Services>>,
     pub(super) environment: RefCell<Vec<EnvironmentJob>>,
-    /// The git of every folder's orders.
     pub(super) git: Lanes,
 }
 
 /// What waits on the main thread for the login shell's environment, in the order it came.
 pub(super) type EnvironmentJob = Box<dyn FnOnce(&'static [(String, String)])>;
 
-/// The way back from other threads to the app's host on the main thread (E142, E143): work the Leitstand starts
-/// carries it instead of looking the host up when its answer arrives. The Leitstand keeps one for as long as the app
-/// runs, so the last one never drops on another thread.
+/// The way back from other threads to the app's host on the main thread: work the Leitstand starts carries it instead
+/// of looking the host up when its answer arrives. The Leitstand keeps one for as long as the app runs, so the last one
+/// never drops on another thread.
 #[derive(Clone)]
 pub struct Back(pub(super) Arc<MainBound<Weak<dyn Host>>>);
 

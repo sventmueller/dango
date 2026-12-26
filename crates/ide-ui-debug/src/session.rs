@@ -12,7 +12,6 @@ use ide_process::Supervisor;
 use objc2::DefinedClass;
 use splat_i18n::{t, tf};
 
-use super::host::with_panel;
 use super::model::session::{Caps, Origin, Session as Shown};
 use super::panel::DebugPanel;
 use super::start::{ENVIRONMENT_WAIT, PENDING};
@@ -73,7 +72,7 @@ impl DebugPanel {
         );
     }
 
-    /// Debugs one test of the Tests panel (B27), named `name`, with what `program` needs to run.
+    /// Debugs one test of the Tests panel, named `name`, with what `program` needs to run.
     pub(crate) fn debug_test(&self, name: String, program: ide_dap::TestProgram) {
         let title = name.clone();
         self.begin(
@@ -115,7 +114,7 @@ impl DebugPanel {
         + Send
         + 'static,
     ) {
-        let (panel, root) = (self.id(), self.root().to_path_buf());
+        let (panel, root) = (self.handle(), self.root().to_path_buf());
         let (trusted, server) = (Place::of(self).allowed(), Place::of(self).server());
         self.starts()
             .launch(self, name, origin, move |setup, cancel, line, events| {
@@ -130,12 +129,12 @@ impl DebugPanel {
                     if let StartError::Missing(m) = &e
                         && m.install == Some(ide_dap::Install::JsDebug)
                     {
-                        let node = m.needs == Some("node");
-                        main_soon(move || with_panel(panel, |p| js_debug::offer_js_debug(p, node)));
+                        let (panel, node) = (panel.clone(), m.needs == Some("node"));
+                        main_soon(move || panel.with(|p| js_debug::offer_js_debug(p, node)));
                     }
                     Explained::of(&e)
                 })?;
-                main_soon(move || with_panel(panel, |p| p.starts().adapter_asked(p)));
+                main_soon(move || panel.with(|p| p.starts().adapter_asked(p)));
                 Session::start(adapters.supervisor(), adapter, config, setup, events)
                     .map_err(|e| Explained::of(&StartError::Io(e)))
             });
@@ -301,7 +300,7 @@ impl DebugPanel {
         self.refresh_soon(true);
     }
 
-    /// Runs the program in a terminal tab as the adapter asks; it belongs to that terminal (Review C7).
+    /// Runs the program in a terminal tab as the adapter asks; it belongs to that terminal.
     fn run_in_terminal(&self, request: ide_dap::TerminalRequest, answer: ide_dap::TerminalAnswer) {
         let Some(controller) = self.controller() else {
             return answer.failed(ide_dap::Refusal::WindowClosed);

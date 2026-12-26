@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSApplication;
@@ -14,6 +14,7 @@ use splat_render::Viewer;
 use splat_render::images::ImageFile;
 use splat_render::js::{self, Key};
 
+use ide_ui_common::back::Back;
 use ide_ui_common::util::main_soon;
 
 use crate::state::Asked;
@@ -52,24 +53,25 @@ pub fn is_dark(mtm: MainThreadMarker) -> bool {
     )
 }
 
-/// Records `all` as what a card uses and asks for `new` on a later turn, as a card is built while the table lays out.
-pub fn want_among(all: &[Key], new: Vec<Key>) {
-    let state = crate::host::host().state();
-    if let Some(collected) = state.figures.collect.borrow_mut().as_mut() {
+/// Records `all` in `figures` as what a card uses and asks for `new` on a later turn, as a card is built while the
+/// table lays out.
+pub fn want_among(figures: &Rc<Figures>, mtm: MainThreadMarker, all: &[Key], new: Vec<Key>) {
+    if let Some(collected) = figures.collect.borrow_mut().as_mut() {
         collected.extend(all.iter().cloned());
     }
-    ask_for(&state.figures, new);
+    ask_for(figures, mtm, new);
 }
 
 /// Asks for `keys` on a later turn among the figures the answers asked for in `figures`.
-fn ask_for(figures: &Figures, keys: Vec<Key>) {
+fn ask_for(figures: &Rc<Figures>, mtm: MainThreadMarker, keys: Vec<Key>) {
     if keys.is_empty() {
         return;
     }
+    let back = Back::new(figures, mtm);
     let added = {
         let mut asked = figures.asked.borrow_mut();
         let asked = asked.get_or_insert_with(|| Asked {
-            viewer: Rc::new(Answers),
+            viewer: Rc::new(Answers(back.clone())),
             owner: None,
             keys: Vec::new(),
             ready: HashSet::new(),
@@ -88,11 +90,12 @@ fn ask_for(figures: &Figures, keys: Vec<Key>) {
     };
     if added && !figures.asking.replace(true) {
         main_soon(move || {
-            let state = crate::host::host().state();
-            state.figures.asking.set(false);
-            if let Some(mtm) = MainThreadMarker::new() {
-                ask(&state.figures, mtm);
-            }
+            back.with(|figures| {
+                figures.asking.set(false);
+                if let Some(mtm) = MainThreadMarker::new() {
+                    ask(figures, mtm);
+                }
+            });
         });
     }
 }
@@ -117,10 +120,9 @@ fn ask(figures: &Figures, mtm: MainThreadMarker) {
 
 /// Builds the cards anew when more of the answers' figures are drawn than when they were last built; the renderer
 /// tells every document when it has run empty, also when it drew only for a preview.
-fn arrived() {
-    let state = crate::host::host().state();
+fn arrived(figures: &Figures) {
     let changed: Vec<Key> = {
-        let mut asked = state.figures.asked.borrow_mut();
+        let mut asked = figures.asked.borrow_mut();
         match asked.as_mut() {
             Some(asked) => {
                 let ready: HashSet<_> = asked.keys.iter().filter(|key| js::ready(key)).cloned().collect();
@@ -131,17 +133,23 @@ fn arrived() {
             None => Vec::new(),
         }
     };
-    if !changed.is_empty() {
-        crate::host::host().figures_arrived(&changed);
+    let timelines = figures.timelines.borrow().as_ref().and_then(Weak::upgrade);
+    if !changed.is_empty()
+        && let Some(timelines) = timelines
+    {
+        timelines.figures_arrived(&changed);
     }
 }
 
 /// The answers of all AI tabs as one document of the renderer.
-struct Answers;
+struct Answers(Back<Figures>);
 
 impl Viewer for Answers {
     fn renders_arrived(&self) {
-        main_soon(arrived);
+        let back = self.0.clone();
+        main_soon(move || {
+            back.with(|figures| arrived(figures));
+        });
     }
 
     fn image_arrived(&self, _url: String) {}

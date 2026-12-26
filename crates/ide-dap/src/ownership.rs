@@ -45,7 +45,11 @@ fn signal(pid: u32, signal: i32) {
     let target = group.map_or(pid, |group| -group.as_raw_pid());
     // The target is the program's group, or the program alone when its group is the app's, so the app never signals
     // itself.
-    let _ = ide_core::system::send_signal(target, signal);
+    if let Err(error) = ide_core::system::send_signal(target, signal)
+        && error.raw_os_error() != Some(libc::ESRCH)
+    {
+        ide_core::diag::report("ending a debugged program", error);
+    }
 }
 
 #[cfg(test)]

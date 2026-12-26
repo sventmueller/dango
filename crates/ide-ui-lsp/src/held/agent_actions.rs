@@ -84,7 +84,6 @@ pub(crate) struct Listed {
 pub(crate) struct Entry {
     pub(crate) owner: u64,
     pub(crate) id: u64,
-    /// The server that offered it.
     pub(crate) server: Server,
     pub(crate) found: Arc<Found>,
     pub(crate) action: CodeActionOrCommand,

@@ -2,7 +2,7 @@
 
 use ide_thread::{Entry, EntryKind};
 
-/// Whether `entry` is a hook that ran fine, which the timeline does not show (E200).
+/// Whether `entry` is a hook that ran fine, which the timeline does not show.
 pub fn is_quiet_hook(entry: &Entry) -> bool {
     matches!(
         &entry.kind,
@@ -25,7 +25,7 @@ pub fn is_running_hook(entry: &Entry) -> bool {
     )
 }
 
-/// Whether the timeline leaves `entry` out as a hook that ran fine or still runs; a failed one shows (E200).
+/// Whether the timeline leaves `entry` out as a hook that ran fine or still runs; a failed one shows.
 pub fn is_hidden_hook(entry: &Entry) -> bool {
     is_quiet_hook(entry) || is_running_hook(entry)
 }

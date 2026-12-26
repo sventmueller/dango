@@ -19,7 +19,6 @@ use crate::line::Line;
 /// The most extensions that run at once.
 const EXTENSIONS: usize = 32;
 
-/// A call with the bytes beside it.
 type Task = (u64, Call, Vec<u8>);
 
 struct Service {

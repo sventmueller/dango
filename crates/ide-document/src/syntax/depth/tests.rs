@@ -1,23 +1,9 @@
+use ide_core::testing::Dice;
+
 use super::*;
 use crate::syntax::{Language, Syntax};
 use crate::text::Text;
 use crate::{Document, Edit};
-
-/// A small random generator, so that the tests need no crate and give the same inputs every run.
-struct Rng(u64);
-
-impl Rng {
-    fn below(&mut self, n: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        usize::try_from(self.0 % u64::try_from(n.max(1)).unwrap()).unwrap()
-    }
-
-    fn pick<'a>(&mut self, items: &[&'a str]) -> &'a str {
-        items[self.below(items.len())]
-    }
-}
 
 const PIECES: [&str; 16] = [
     "(", ")", "[", "]", "{", "}", "\n", "\n", "a", " ", "\"", "\"(\"", "/*", "*/", "// {", "x = ",
@@ -122,16 +108,16 @@ fn a_line_too_long_to_lex_leaves_brackets_undecided() {
 
 #[test]
 fn random_edits_keep_the_depths_a_walk_through_the_whole_text_gives() {
-    let mut rng = Rng(0x0b5a_c4e7_d3b7);
+    let mut dice = Dice::new(0x0b5a_c4e7_d3b7);
     for _ in 0..200 {
-        let text: String = (0..rng.below(40)).map(|_| rng.pick(&PIECES)).collect();
+        let text: String = (0..dice.below(40)).map(|_| dice.pick(&PIECES)).collect();
         let mut document = lexed(&text);
         let mut shown = document.bracket_depths(0..usize::MAX);
         for _ in 0..8 {
             let len = document.text().len_utf16();
-            let a = rng.below(len + 1);
-            let b = (a + rng.below(6)).min(len);
-            let inserted: String = (0..rng.below(3)).map(|_| rng.pick(&PIECES)).collect();
+            let a = dice.below(len + 1);
+            let b = (a + dice.below(6)).min(len);
+            let inserted: String = (0..dice.below(3)).map(|_| dice.pick(&PIECES)).collect();
             let old_lines = document.text().line_count();
             let first = document.text().line_of(document.text().utf16_to_byte(a).unwrap());
             let old_last = document.text().line_of(document.text().utf16_to_byte(b).unwrap());
@@ -144,7 +130,7 @@ fn random_edits_keep_the_depths_a_walk_through_the_whole_text_gives() {
             {
                 continue;
             }
-            let visible = rng.below(document.text().line_count());
+            let visible = dice.below(document.text().line_count());
             let mut reported = Vec::new();
             reported.extend(document.highlight(visible..visible + 2));
             reported.extend(document.highlight(0..usize::MAX));

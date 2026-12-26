@@ -7,6 +7,7 @@ mod support;
 
 use ide_factory::contract::{CONFIRMED, CriteriaReply};
 use ide_factory::effect::Effect;
+use ide_factory::effect::{AppEffect, SessionEffect};
 use ide_factory::event::{Event, TurnOutcome};
 use ide_factory::evidence::Invalidation;
 use ide_factory::intake::{IssueOrigin, issue_order};
@@ -30,13 +31,13 @@ fn events(app: &App, id: &OrderId) -> Vec<Event> {
 /// Settles, then ends the one prompt that waits with `answer`; the prompt's text.
 fn answer(app: &mut App, answer: &str) -> String {
     app.settle();
-    let Some(Effect::SendPrompt {
+    let Some(Effect::Session(SessionEffect::SendPrompt {
         order,
         session,
         prompt,
         text,
         ..
-    }) = app.take("send_prompt")
+    })) = app.take("send_prompt")
     else {
         panic!("a prompt waits");
     };
@@ -89,7 +90,11 @@ fn an_objection_waits_with_its_text_and_commits_nothing() {
     );
     assert_eq!(app.station(&id), Station::Build);
     assert_eq!(app.asked("commit"), 0, "the objection's turn is not committed");
-    assert!(app.effects.iter().any(|e| matches!(e, Effect::Notify { .. })));
+    assert!(
+        app.effects
+            .iter()
+            .any(|e| matches!(e, Effect::App(AppEffect::Notify { .. })))
+    );
     assert!(app.get(&id).contract_due());
 }
 

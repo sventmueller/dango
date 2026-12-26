@@ -9,7 +9,7 @@ use ide_core::settings::{Key, Settings};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSBezelStyle, NSButton, NSComboBox, NSPopUpButton, NSTextField, NSView};
+use objc2_app_kit::{NSButton, NSComboBox, NSPopUpButton, NSTextField, NSView};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
@@ -54,7 +54,6 @@ struct Words {
     nobody: &'static str,
 }
 
-/// The commit message (E88).
 pub(crate) const COMMIT_MESSAGES: Subject = Subject {
     model: messages::MODEL,
     consent: messages::CONSENT,
@@ -76,7 +75,7 @@ pub(crate) const COMMIT_MESSAGES: Subject = Subject {
     },
 };
 
-/// The rewriting of a selection in the editor (E572).
+/// The rewriting of a selection in the editor.
 pub(crate) const REWRITING: Subject = Subject {
     model: rewriting::MODEL,
     consent: rewriting::CONSENT,
@@ -196,11 +195,7 @@ pub(crate) fn views(subject: &'static Subject, shown: &WriterShown, mtm: MainThr
         .setActive(true);
     set_action(&model, &this, actions.model);
     let allowed = form::value(mtm, "");
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let revoke =
-        unsafe { NSButton::buttonWithTitle_target_action(&ns(t("Erlaubnisse zurücknehmen")), None, None, mtm) };
-    set_action(&revoke, &this, actions.revoke);
-    revoke.setBezelStyle(NSBezelStyle::Push);
+    let revoke = ide_ui_common::build::push_button(mtm, t("Erlaubnisse zurücknehmen"), &this, actions.revoke);
     let consent = form::note_field(
         mtm,
         t(

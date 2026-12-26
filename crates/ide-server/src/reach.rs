@@ -16,7 +16,7 @@ pub(crate) fn connect(endpoint: &Endpoint) -> Result<Client, CliError> {
     Client::connect(endpoint, ClientKind::Cli, ide_product::VERSION).map_err(CliError::NoServer)
 }
 
-/// The server at `endpoint`, started by `start` where none answers, as on a host without `systemd --user` (E296).
+/// The server at `endpoint`, started by `start` where none answers, as on a host without `systemd --user`.
 pub(crate) fn connect_or_start(
     endpoint: &Endpoint,
     start: impl FnOnce() -> Result<(), CliError>,

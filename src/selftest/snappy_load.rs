@@ -19,7 +19,8 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSEventModifierFlags;
 
 use super::{agent_perf, check, finish, give_up, helpers, snappy, snappy_typing};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
+use crate::selftest::helpers::{editor_in, editors};
 use crate::window::{TabId, WindowController};
 use ide_ui_terminal::probe::TerminalProbe;
 
@@ -40,7 +41,6 @@ const PROMPT: Duration = Duration::from_secs(25);
 const WARM: Duration = Duration::from_secs(20);
 /// The pause between two parts of a streamed answer, about a frame, as a fast model's tokens arrive.
 const FEED_EVERY: Duration = Duration::from_millis(16);
-/// A part of the streamed answer.
 const CHUNK: &str =
     "Streaming **text** of an answer with `code`, a [link](https://example.com) and a list:\n\n- one\n- two\n\n";
 /// The key of the streamed answer's updates, as a session's.
@@ -123,7 +123,8 @@ impl Run {
     }
 
     fn editor(&self) -> Option<Retained<EditorTextView>> {
-        editor::editor_for(&self.controller()?, &self.root.join(TYPED))
+        let controller = self.controller()?;
+        editor_in(&controller, &self.root.join(TYPED))
     }
 
     /// Notes what the kind of input under way came to, for `together`.
@@ -223,7 +224,7 @@ fn arrange(controller: Retained<WindowController>, caret: usize) {
     let Some((terminal, _)) = ide_ui_terminal::probe::latest() else {
         return give_up(SCENARIO, "a terminal opens beside the AI tab");
     };
-    // A split window tab takes in the window's other documents (E145), so the other file waits behind the typed one.
+    // A split window tab takes in the window's other documents, so the other file waits behind the typed one.
     let tabs = crate::probe::window_tab_ids(&controller);
     let together = |ids: &[TabId]| tabs.iter().any(|tab| ids.iter().all(|id| tab.contains(id)));
     check(
@@ -307,7 +308,7 @@ fn loaded(run: Rc<Run>, memory: (bool, String)) {
         format!("{}; {}", throughput.1, memory.1),
     );
     // The typed file would otherwise ask whether to save it when the app quits.
-    let _ = ide_ui_editor::probe::save_all();
+    let _ = ide_ui_editor::probe::save_all(&editors());
     finish(SCENARIO);
 }
 
@@ -393,7 +394,6 @@ fn diagnostics(round: usize) -> Vec<Diagnostic> {
         .collect()
 }
 
-/// The length of the AI tab's live answer.
 fn answer(tab: &AgentTab) -> usize {
     let thread = tab.view_snapshot();
     thread

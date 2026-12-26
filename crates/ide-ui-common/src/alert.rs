@@ -19,7 +19,7 @@ pub enum Role {
     Plain,
     /// Loses work or data, which AppKit shows on the button.
     Destructive,
-    /// Cancels and takes Return from the first button, for a question whose safe answer is not to go on (E101).
+    /// Cancels and takes Return from the first button, for a question whose safe answer is not to go on.
     CancelOnReturn,
     /// Cancels and answers Escape.
     CancelOnEscape,
@@ -158,7 +158,7 @@ pub fn confirm(mtm: MainThreadMarker, message: &str, detail: &str, action: &str)
 }
 
 /// Asks in a sheet on `window` before something is deleted for good; the destructive button is not the default, Return
-/// cancels (E101). `then` runs when the user chose `action`.
+/// cancels. `then` runs when the user chose `action`.
 pub fn confirm_delete(window: &NSWindow, message: &str, info: &str, action: &str, then: impl FnOnce() + 'static) {
     Alert::new(window.mtm(), message)
         .warning()

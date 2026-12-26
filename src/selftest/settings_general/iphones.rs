@@ -100,7 +100,6 @@ fn listed() -> bool {
     labels.contains(&tf("Nicht erlaubt · Code {}", &[CODE]))
 }
 
-/// The button `title` of the sheet on `window`.
 fn button(window: &NSWindow, title: &str) -> Option<Retained<NSButton>> {
     let content: Retained<NSView> = window.attachedSheet()?.contentView()?;
     let mut found: Vec<Retained<NSControl>> = Vec::new();

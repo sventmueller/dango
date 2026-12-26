@@ -29,7 +29,7 @@ use splat_render::remote;
 use splat_render::render::{Drawn, RenderCtx};
 
 use super::pictures::{PRINT_SCALE, may_carry_along};
-use super::run::{Job, Outcome, Work, find, finish, state};
+use super::run::{Handle, Job, Outcome, Work};
 use ide_ui_common::constant;
 use ide_ui_common::util::{main_after, main_soon};
 
@@ -43,8 +43,9 @@ const BLOCKS_PER_TURN: usize = 20;
 const PICTURE_WAIT: Duration = Duration::from_secs(15);
 
 /// Lays the document out on the export's thread, then goes on on the main thread.
-pub(crate) fn start(number: u64, job: Job) {
+pub(crate) fn start(export: &Handle, job: Job) {
     let text = job.source.text.clone();
+    let theirs = export.clone();
     let spawned = ide_ui_common::util::spawn("export", move || {
         let doc = splat_markdown::reader::parse(&text);
         let macros = js::wanted(&doc, false).macros;
@@ -54,10 +55,10 @@ pub(crate) fn start(number: u64, job: Job) {
         };
         let laid = layout(&doc, &ready, None);
         let pictures = carried(&laid, job.source.doc_dir.as_deref());
-        main_soon(move || laid_out(number, job, laid, macros, pictures));
+        main_soon(move || laid_out(theirs, job, laid, macros, pictures));
     });
     if spawned.is_err() {
-        finish(number, failed());
+        export.finish(failed());
     }
 }
 
@@ -66,8 +67,8 @@ fn failed() -> Outcome {
 }
 
 /// Asks for `pictures`, those of the document's folder, which arrive through the export's viewer.
-fn laid_out(number: u64, job: Job, laid: Layout, macros: Arc<str>, pictures: Vec<(String, PathBuf)>) {
-    let Some(run) = find(&state(), number) else { return };
+fn laid_out(export: Handle, job: Job, laid: Layout, macros: Arc<str>, pictures: Vec<(String, PathBuf)>) {
+    let Some(run) = export.run() else { return };
     // SAFETY: An empty dictionary, which gives the defaults of the user's paper.
     let info = unsafe { NSPrintInfo::initWithDictionary(NSPrintInfo::alloc(), &NSDictionary::new()) };
     let work = Work {
@@ -94,7 +95,7 @@ fn laid_out(number: u64, job: Job, laid: Layout, macros: Arc<str>, pictures: Vec
         }
     }
     *run.pdf.borrow_mut() = Some(work);
-    wait_for_pictures(number, Instant::now() + PICTURE_WAIT);
+    wait_for_pictures(export, Instant::now() + PICTURE_WAIT);
 }
 
 /// The local pictures of `laid` that may go along with a document in `dir`, each with its file.
@@ -123,23 +124,23 @@ fn local_pictures(laid: &Layout) -> Vec<String> {
         .collect()
 }
 
-fn wait_for_pictures(number: u64, until: Instant) {
-    let Some(run) = find(&state(), number) else { return };
+fn wait_for_pictures(export: Handle, until: Instant) {
+    let Some(run) = export.run() else { return };
     let loading = run
         .pdf
         .borrow()
         .as_ref()
         .is_some_and(|work| !work.pending.borrow().is_empty());
     if loading && Instant::now() < until {
-        main_after(Duration::from_millis(50), move || wait_for_pictures(number, until));
+        main_after(Duration::from_millis(50), move || wait_for_pictures(export, until));
     } else {
-        main_soon(move || set_text(number));
+        main_soon(move || set_text(export));
     }
 }
 
 /// Sets the next few blocks as text; once all are set, the pages are drawn on the export's thread.
-fn set_text(number: u64) {
-    let Some(run) = find(&state(), number) else { return };
+fn set_text(export: Handle) {
+    let Some(run) = export.run() else { return };
     let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
@@ -181,7 +182,7 @@ fn set_text(number: u64) {
         to == work.laid.blocks.len()
     };
     if !done {
-        main_soon(move || set_text(number));
+        main_soon(move || set_text(export));
         return;
     }
     let Some(work) = run.pdf.borrow_mut().take() else {
@@ -189,12 +190,13 @@ fn set_text(number: u64) {
     };
     let Work { job, text, paper, .. } = work;
     let handed = Handed(text);
+    let drawn = export.clone();
     let spawned = ide_ui_common::util::spawn("export", move || {
         let outcome = draw(handed, paper, &job);
-        main_soon(move || finish(number, outcome));
+        main_soon(move || drawn.finish(outcome));
     });
     if spawned.is_err() {
-        finish(number, failed());
+        export.finish(failed());
     }
 }
 
@@ -241,7 +243,7 @@ fn draw(text: Handed, paper: NSSize, job: &Job) -> Outcome {
     let outcome = draw_pages(&pdf, &layout, &pages, paper, job);
     CGPDFContextClose(Some(&pdf));
     if outcome != Outcome::Written {
-        let _ = std::fs::remove_file(&job.path);
+        ide_core::diag::unless_missing("unfinished PDF", &job.path, std::fs::remove_file(&job.path));
     }
     outcome
 }
@@ -289,7 +291,7 @@ fn draw_pages(
 const PAPER: splat_decoder::Fit = splat_decoder::Fit::within(splat_decoder::SHOWN_SIDE);
 
 /// What paper gets from others: what the renderer drew, and pictures from the web already loaded, only where the
-/// folder is trusted (E45).
+/// folder is trusted.
 struct Paper {
     trusted: bool,
 }

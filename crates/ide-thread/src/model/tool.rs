@@ -29,7 +29,6 @@ pub enum ToolKind {
     /// Reads from the web.
     Fetch,
     SwitchMode,
-    /// A tool of an MCP server.
     Mcp,
     Other,
     /// A sort a newer version added.
@@ -85,7 +84,6 @@ pub struct ToolCall {
     pub parent: Option<String>,
     /// A one-line summary of the group of calls this one belongs to.
     pub(crate) summary: Option<String>,
-    /// The background task it became, when it runs in the background.
     pub background_task: Option<String>,
     /// How many lines of the output were dropped once the call ended.
     #[serde(rename = "lines_left_out", alias = "left_out", default)]
@@ -120,7 +118,6 @@ impl ToolCall {
         self.pictures = crate::model::kept_pictures(pictures);
     }
 
-    /// A call that has just been announced.
     pub fn new(call_id: impl Into<String>, name: impl Into<String>, kind: ToolKind) -> ToolCall {
         let name = name.into();
         ToolCall {
@@ -309,7 +306,6 @@ fn fits(text: &str, lines: usize, chars: usize) -> bool {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", remote = "Self")]
 pub enum ToolView {
-    /// A shell command.
     Command {
         command: String,
         /// What the agent says it does.

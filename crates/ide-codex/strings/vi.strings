@@ -19,3 +19,5 @@
 "Die Antwort auf {} passt nicht zum Formular." = "Câu trả lời cho {} không khớp với biểu mẫu.";
 "Der Befehl ließ sich nicht vollständig lesen" = "Không thể đọc toàn bộ lệnh";
 "Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Không thể đọc toàn bộ yêu cầu cấp quyền";
+"Codex hat keine Verbindung zu OpenAI" = "Codex không có kết nối với OpenAI";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ứng dụng ChatGPT hoặc một máy khách Codex khác đã dùng Remote Control trên máy Mac này";

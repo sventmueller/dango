@@ -39,12 +39,10 @@ impl Script {
 pub struct ScriptTurn {
     /// What happens, in order.
     pub steps: Vec<Step>,
-    /// How the turn ends once the steps are played.
     pub end: End,
 }
 
 impl ScriptTurn {
-    /// A turn of `steps` that ends as `end` says.
     pub fn new(steps: Vec<Step>, end: End) -> ScriptTurn {
         ScriptTurn { steps, end }
     }
@@ -58,7 +56,6 @@ pub enum Step {
     Stream {
         /// What each chunk adds.
         text: String,
-        /// How many chunks.
         chunks: usize,
     },
     /// A tool call that completes.
@@ -91,7 +88,6 @@ pub enum Step {
 pub enum End {
     /// The agent finished.
     Succeed,
-    /// The turn fails with this error.
     Fail(String),
     /// The turn runs until it is stopped.
     Hang,
@@ -133,7 +129,6 @@ struct State {
     running: bool,
     cancelled: bool,
     ended: bool,
-    /// The request the turn waits for, and the reply once it came.
     waiting: Option<(String, Option<Reply>)>,
     background: Vec<BackgroundItem>,
     next: u64,
@@ -212,7 +207,6 @@ impl Shared {
         }
     }
 
-    /// Hands `reply` to the turn waiting for `request`.
     fn reply(&self, request: &str, reply: Reply) -> Result<(), String> {
         let mut state = self.state();
         match state.waiting.as_mut() {
@@ -271,7 +265,6 @@ impl Shared {
     }
 }
 
-/// Plays `turn` of the session behind `shared`.
 fn play(shared: &Shared, turn: ScriptTurn) {
     for step in turn.steps {
         std::thread::sleep(shared.script.pace);

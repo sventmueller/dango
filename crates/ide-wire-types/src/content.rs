@@ -11,7 +11,6 @@ use crate::{Refusal, refusal};
 pub struct Content(Box<RawValue>);
 
 impl Content {
-    /// `value` serialised.
     pub fn of<T: Serialize + ?Sized>(value: &T) -> serde_json::Result<Content> {
         to_raw_value(value).map(Content)
     }

@@ -6,7 +6,6 @@ use ide_git::Repository;
 use objc2_foundation::NSFileManager;
 use splat_i18n::tf;
 
-use super::host::with_panel;
 use super::model::{FileRow, RowKey};
 use super::panel::GitPanel;
 use super::sheets;
@@ -50,9 +49,9 @@ impl GitPanel {
             return;
         };
         let (message, info, action) = model::discard_texts(first, &rows);
-        let id = self.id();
+        let handle = self.handle();
         sheets::confirm(&window, &message, info, action, move || {
-            with_panel(id, |panel| discard_confirmed(panel, rows));
+            handle.with(|panel| discard_confirmed(panel, rows));
         });
     }
 }

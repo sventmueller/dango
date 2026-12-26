@@ -9,7 +9,7 @@ flowchart LR
     server -->|"answers, main_soon by serial"| lsp
     lsp -->|"Host::find_editor(serial)"| editor
     lsp -->|"diagnostics, colours, popovers, Hint"| editor
-    lsp -->|"Host: open_file, show_hierarchy, window_of"| window["the app's windows"]
+    lsp -->|"Host: show_hierarchy, show_tools_page, tools_changed"| window["the app's windows"]
 ```
 
 The API is documented in [`src/lib.rs`](src/lib.rs).

@@ -106,7 +106,6 @@ pub enum Part {
     Sidebar,
     /// Bars and gaps of a window.
     Window,
-    /// The area of the documents.
     Documents,
 }
 
@@ -212,7 +211,6 @@ impl Coat {
         })
     }
 
-    /// The blur directly behind this coat.
     fn blur(&self) -> Option<Retained<NSVisualEffectView>> {
         // SAFETY: The superview outlives this call.
         let parts = unsafe { self.superview() }?.subviews();

@@ -49,7 +49,7 @@ pub trait McpStore: Send + Sync {
 }
 
 /// The store of an app that keeps no list of the user's own servers, since their values are credentials it does not
-/// store (E5): only the switched-off project servers, in a file of the app's data folder.
+/// store: only the switched-off project servers, in a file of the app's data folder.
 pub struct AppFile;
 
 impl McpStore for AppFile {
@@ -118,7 +118,6 @@ pub(crate) fn toggle(store: &dyn McpStore, project: &Path, name: &str, enabled: 
     store.set_switched_off(&off)
 }
 
-/// The scope `server` shows under.
 pub(crate) fn scope(server: &McpServerSpec) -> Scope {
     match server.origin {
         McpOrigin::Project => Scope::Project,
@@ -131,12 +130,10 @@ fn off_file() -> PathBuf {
     ide_core::data_dir().join("acp-mcp-off.json")
 }
 
-/// Whether the user switched off the project server `name` of `project`.
 pub fn switched_off(off: &[String], project: &Path, name: &str) -> bool {
     off.contains(&format!("{}\n{name}", project.display()))
 }
 
-/// `off` with the project server `name` of `project` switched on or off.
 pub fn switch(off: &mut Vec<String>, project: &Path, name: &str, on: bool) {
     let entry = format!("{}\n{name}", project.display());
     off.retain(|e| *e != entry);

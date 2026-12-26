@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use ide_core::diag::unless_missing;
+
 use crate::{Saved, read};
 
 /// Why a [`Sealer`] could not open a state.
@@ -16,10 +18,8 @@ pub enum Refused {
 
 /// What seals the state on disk, as the app wants it; [`Plain`] seals nothing.
 pub trait Sealer {
-    /// `plain` sealed.
     fn seal(&self, plain: &[u8]) -> Result<Vec<u8>, String>;
 
-    /// What [`seal`](Sealer::seal) sealed.
     fn open(&self, sealed: &[u8]) -> Result<Vec<u8>, Refused>;
 }
 
@@ -79,9 +79,9 @@ pub fn load(folder: &Path, file: &str, sealer: &dyn Sealer, kept: usize) -> Stor
 
 fn set_aside(folder: &Path, file: &str, keep: usize) -> std::io::Result<PathBuf> {
     let prefix = format!("{file}.unreadable-");
-    let mut kept: Vec<u32> = std::fs::read_dir(folder)?
-        .flatten()
-        .filter_map(|entry| entry.file_name().to_str()?.strip_prefix(&prefix)?.parse().ok())
+    let mut kept: Vec<u32> = ide_core::atomic_write::entries(folder)?
+        .iter()
+        .filter_map(|path| path.file_name()?.to_str()?.strip_prefix(&prefix)?.parse().ok())
         .collect();
     kept.sort_unstable();
     let next = kept.last().map_or(1, |last| last + 1);
@@ -90,7 +90,12 @@ fn set_aside(folder: &Path, file: &str, keep: usize) -> std::io::Result<PathBuf>
     kept.push(next);
     let surplus = kept.len().saturating_sub(keep);
     for old in &kept[..surplus] {
-        let _ = std::fs::remove_file(folder.join(format!("{prefix}{old}")));
+        let old = folder.join(format!("{prefix}{old}"));
+        unless_missing(
+            "removing an old unreadable state of the windows",
+            &old,
+            std::fs::remove_file(&old),
+        );
     }
     Ok(target)
 }

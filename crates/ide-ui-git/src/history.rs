@@ -7,16 +7,12 @@ use ide_git::{Commit, CommitChanges, CommitId};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{
-    NSAccessibility, NSFont, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSTableCellView,
-    NSUserInterfaceLayoutOrientation, NSView,
-};
+use objc2_app_kit::{NSAccessibility, NSFont, NSLayoutConstraintOrientation, NSLineBreakMode, NSTableCellView, NSView};
 use objc2_foundation::NSArray;
 use splat_i18n::{t, tf};
 
 use super::cells::{file_text, letter_label, pill_with};
 use super::graph::{GraphRow, GraphView};
-use super::host::with_panel;
 use super::hover::HoverCell;
 use super::model::RowKey;
 use super::model::{HISTORY_PAGE, State};
@@ -24,9 +20,10 @@ use super::panel::GitPanel;
 use super::parts::History;
 use super::row_actions::custom_actions;
 use super::{commit_actions, work};
-use ide_ui_common::paint;
+use ide_ui_common::style::space;
 use ide_ui_common::ui_size::{font_like, scaled, system};
 use ide_ui_common::util::{activate, center_y, label, ns};
+use ide_ui_common::{build, paint};
 
 /// How far a row's text keeps from the graph.
 const AFTER_GRAPH: f64 = 4.0;
@@ -212,14 +209,8 @@ pub(crate) fn commit_cell(panel: &GitPanel, mtm: MainThreadMarker, hash: &Commit
     author.setTextColor(Some(&paint::text_muted()));
     author.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     author.setContentCompressionResistancePriority_forOrientation(90.0, NSLayoutConstraintOrientation::Horizontal);
-    let text = NSStackView::new(mtm);
-    text.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    text.setSpacing(scaled(ide_ui_common::style::space::S));
-    text.addArrangedSubview(&subject);
-    text.addArrangedSubview(&author);
-    let pills = NSStackView::new(mtm);
-    pills.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    pills.setSpacing(scaled(ide_ui_common::style::space::TIGHT));
+    let text = build::row(mtm, scaled(space::S), &[&subject, &author]);
+    let pills = build::row(mtm, scaled(space::TIGHT), &[]);
     for (place, (badge, name)) in (0..).zip(names.iter().take(MAX_BADGES)) {
         pills.addArrangedSubview(&badge_view(mtm, *badge, name, place));
     }
@@ -237,12 +228,12 @@ pub(crate) fn commit_cell(panel: &GitPanel, mtm: MainThreadMarker, hash: &Commit
     let short = hash.short();
     cell.setAccessibilityLabel(Some(&ns(&tf("Commit {}: {}, von {}, {}", &[short, &words, &by, &age]))));
     let key = RowKey::Commit(hash.clone());
-    let custom = custom_actions(panel.id(), &key, &fitting);
+    let custom = custom_actions(&panel.handle(), &key, &fitting);
     cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
     let (weak, theirs) = (Weak::from(panel), hash.clone());
     cell.set_tip(move || commit_details(&*weak.load()?, &theirs));
-    let (id, theirs) = (panel.id(), hash.clone());
-    cell.on_rest(move || with_panel(id, |panel| panel.history().read_changes(panel, &theirs)));
+    let (handle, theirs) = (panel.handle(), hash.clone());
+    cell.on_rest(move || handle.with(|panel| panel.history().read_changes(panel, &theirs)));
     // SAFETY: The label is a subview of the cell, which keeps it.
     unsafe { cell.setTextField(Some(&subject)) };
     Some(cell.into_super().into_super())
@@ -261,7 +252,6 @@ fn commit_details(panel: &GitPanel, hash: &CommitId) -> Option<String> {
     ))
 }
 
-/// The row of a file the commit `hash` changed.
 pub(crate) fn commit_file_cell(
     panel: &GitPanel,
     mtm: MainThreadMarker,
@@ -298,7 +288,7 @@ pub(crate) fn commit_file_cell(
     cell.setToolTip(Some(&ns(&described)));
     cell.setAccessibilityLabel(Some(&ns(&described)));
     let key = RowKey::CommitFile(hash.clone(), path.to_path_buf());
-    let custom = custom_actions(panel.id(), &key, &menu(std::slice::from_ref(&key)));
+    let custom = custom_actions(&panel.handle(), &key, &menu(std::slice::from_ref(&key)));
     cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
     // SAFETY: The label is a subview of the cell, which keeps it.
     unsafe { cell.setTextField(Some(&name)) };
@@ -335,12 +325,12 @@ impl History {
             self.reading.borrow_mut().remove(hash);
             return;
         };
-        let id = panel.id();
+        let handle = panel.handle();
         let theirs = hash.clone();
         let mine = hash.clone();
         let queued = work::local(
             move || repo.commit_changes(&theirs),
-            move |result| with_panel(id, |panel| panel.history().changes_read(panel, &mine, result)),
+            move |result| handle.with(|panel| panel.history().changes_read(panel, &mine, result)),
         );
         if !queued {
             self.reading.borrow_mut().remove(hash);
@@ -367,10 +357,10 @@ impl History {
 
     /// Shows what the commit `hash` changed in `file` in a diff tab.
     pub(crate) fn show_diff(&self, panel: &GitPanel, hash: &CommitId, file: &Path, preview: bool) {
-        let (Some(controller), Some(repo), Some(shared)) = (panel.controller(), panel.repo(), panel.shared()) else {
+        let (Some(controller), Some(repo), Some(app)) = (panel.controller(), panel.repo(), panel.app()) else {
             return;
         };
-        super::diff::show_commit(&shared, &controller, repo.root(), hash, file, preview);
+        super::diff::show_commit(&app, &controller, repo.root(), hash, file, preview);
     }
 
     /// Opens the files below commits as they are now, if they still exist.
@@ -385,7 +375,6 @@ impl History {
         crate::files::open_there(controller, files.collect());
     }
 
-    /// Runs a menu action of the graph on `keys`.
     pub(crate) fn run_action(&self, panel: &GitPanel, action: Sel, keys: &[RowKey]) {
         let commit = match keys {
             [RowKey::Commit(hash)] => panel.read().model.commit(hash).cloned(),

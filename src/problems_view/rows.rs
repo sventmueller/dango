@@ -14,7 +14,7 @@ use splat_i18n::{t, tf};
 use crate::util::{label, ns};
 use ide_window_model::problems::{Group, Problem, Severity, Source};
 
-/// The SF Symbol, the colour (E66) and the spoken name of `severity`.
+/// The SF Symbol, the colour and the spoken name of `severity`.
 pub(super) fn look(severity: Severity) -> (&'static str, Retained<NSColor>, &'static str) {
     let shown = match severity {
         Severity::Error => ide_ui_lsp::Severity::Error,
@@ -32,7 +32,6 @@ pub(super) fn look(severity: Severity) -> (&'static str, Retained<NSColor>, &'st
     (symbol, color, shown.name())
 }
 
-/// How the panel names `source`.
 pub(super) fn source_name(source: &Source) -> String {
     match source {
         Source::Server(name) if name.is_empty() => t("Sprachserver").to_string(),

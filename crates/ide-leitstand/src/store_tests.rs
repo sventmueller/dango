@@ -7,6 +7,8 @@ use ide_factory::log::{LOG_VERSION, LogFailure, read};
 use ide_factory::quota::{QuotaKey, QuotaObservation, QuotaStatus};
 use ide_factory::{Stamp, workflow::rules::Confirmations};
 
+use ide_factory::ids::ConfirmationHash;
+
 use super::*;
 
 fn temp(name: &str) -> ide_core::testing::Scratch {
@@ -268,7 +270,7 @@ fn dates_the_disk_does_not_give_are_unknown_and_stay_where_they_are() {
 fn a_kept_file_the_disk_does_not_give_is_neither_moved_nor_written_over() {
     let project = temp("save-unread");
     std::fs::create_dir_all(confirmations_file(&project)).unwrap();
-    save_confirmations(&project, &Confirmations::new(["abc".to_string()]));
+    save_confirmations(&project, &Confirmations::new([ConfirmationHash::new("abc")]));
     assert!(confirmations_file(&project).is_dir());
     assert_eq!(std::fs::read_dir(&project).unwrap().count(), 1, "nothing is set aside");
 }
@@ -278,8 +280,8 @@ fn damaged_confirmations_confirm_nothing_and_are_never_written_over() {
     let project = temp("confirmations");
     std::fs::create_dir_all(&project).unwrap();
     std::fs::write(confirmations_file(&project), "damaged").unwrap();
-    save_confirmations(&project, &Confirmations::new(["abc".to_string()]));
-    assert!(load_confirmations(&project, 7).0.has("abc"));
+    save_confirmations(&project, &Confirmations::new([ConfirmationHash::new("abc")]));
+    assert!(load_confirmations(&project, 7).0.has(&ConfirmationHash::new("abc")));
     std::fs::write(confirmations_file(&project), "damaged again").unwrap();
     let (none, problem) = load_confirmations(&project, 7);
     assert_eq!(none, Confirmations::default());
@@ -336,9 +338,9 @@ fn the_day_the_quotas_and_the_confirmations_come_back_as_kept() {
     assert_eq!(load_quotas(&base, 7), quotas);
     let project = project(&base, Path::new("/work/shop"));
     assert_eq!(load_confirmations(&project, 7), (Confirmations::default(), None));
-    let confirmed = Confirmations::new(["abc".to_string()]);
+    let confirmed = Confirmations::new([ConfirmationHash::new("abc")]);
     save_confirmations(&project, &confirmed);
-    assert!(load_confirmations(&project, 7).0.has("abc"));
+    assert!(load_confirmations(&project, 7).0.has(&ConfirmationHash::new("abc")));
 }
 
 #[test]

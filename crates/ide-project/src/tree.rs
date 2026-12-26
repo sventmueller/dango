@@ -70,7 +70,6 @@ impl Entry {
     }
 }
 
-/// What the tree lists.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TreeOptions {
     /// Also list ignored and hidden entries, marked as such; `.git` and `.DS_Store` stay out regardless.
@@ -279,7 +278,11 @@ impl Tree {
                     self.loaded.insert(dir.clone(), entries.into());
                     changed.push(dir);
                 }
-                Err(_) => {
+                Err(error) => {
+                    if !matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) {
+                        let dir = dir.display();
+                        ide_core::diag::report("listing a folder of the project", format!("{dir}: {error}"));
+                    }
                     self.loaded.remove(&dir);
                     changed.push(dir);
                 }
@@ -315,10 +318,11 @@ impl Tree {
         let mut real_dir = None;
         let mut entries = Vec::new();
         for item in fs::read_dir(dir)? {
-            let Ok(item) = item else { continue };
+            let item = item?;
             let name = item.file_name();
             // Without following a link, as git and the walks of the index and the search see it.
-            let Ok(own) = item.metadata() else { continue };
+            let own = ide_core::diag::unless_missing("listing a folder of the project", &item.path(), item.metadata());
+            let Some(own) = own else { continue };
             if name == rules::GIT_DIR || name == FINDER_STORE {
                 continue;
             }

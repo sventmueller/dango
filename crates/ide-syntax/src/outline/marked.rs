@@ -6,7 +6,6 @@ use tree_sitter::Node;
 use super::{Found, Kind, child_of};
 use crate::position::text_of;
 
-/// The section `node` under its heading.
 pub(super) fn markdown(text: &Text, node: Node<'_>) -> Option<Found> {
     if node.kind() != "section" {
         return None;

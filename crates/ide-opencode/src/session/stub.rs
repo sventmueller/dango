@@ -28,7 +28,6 @@ pub(super) fn heard(name: &str, hear: impl Fn(Event) + Send + Sync + 'static) ->
     (session, supervisor, dir)
 }
 
-/// The kind of the entry `key` of the session's thread.
 pub(super) fn entry(session: &Session, key: &str) -> Option<EntryKind> {
     session.with_thread(|t| t.entry_by_key(key).map(|e| e.kind.clone()))
 }

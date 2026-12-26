@@ -3,7 +3,7 @@
 
 use super::ledger::Ledger;
 use super::{Cx, Factory};
-use crate::effect::Effect;
+use crate::effect::AppEffect;
 use crate::event::{Event, Phase};
 use crate::ids::OrderId;
 use crate::intake::{IssueOrigin, spec_of, updated_criteria};
@@ -66,7 +66,7 @@ impl Factory {
                     risk: None,
                 },
             );
-            cx.effect(Effect::WriteSpec {
+            cx.effect(AppEffect::WriteSpec {
                 order: id.clone(),
                 markdown,
             });

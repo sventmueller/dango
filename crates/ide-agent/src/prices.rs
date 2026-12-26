@@ -19,14 +19,12 @@ pub struct Price {
     pub output: f64,
     /// Input tokens read from the prompt cache.
     pub(crate) cache_read: f64,
-    /// Input tokens written to the prompt cache.
     pub(crate) cache_write: f64,
     /// Higher prices for prompts above a size, where the model has them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) long: Option<LongPrompt>,
 }
 
-/// The prices of prompts above a size.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub(crate) struct LongPrompt {
     /// Prompts above this many tokens cost these prices.

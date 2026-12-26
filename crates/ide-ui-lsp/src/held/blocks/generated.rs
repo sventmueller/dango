@@ -3,27 +3,16 @@
 
 use std::ops::Range;
 
+use ide_core::testing::Dice;
 use ide_document::{Change, Document, Edit};
 
 use super::Blocks;
 use crate::held::tokens::Painted;
 use ide_ui_common::paint::Code;
 
-/// A xorshift generator.
-pub(crate) struct Dice(u64);
-
-impl Dice {
-    pub(crate) fn new(seed: u64) -> Dice {
-        Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
-    }
-
-    /// A number below `n`, which must not be 0.
-    pub(crate) fn below(&mut self, n: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        usize::try_from(self.0 % n as u64).expect("below a usize")
-    }
+/// The numbers of the sequence `seed`, spread out so that seeds next to each other start differently.
+pub(crate) fn dice(seed: u64) -> Dice {
+    Dice::new(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
 }
 
 /// A document of `lines` lines of ASCII text of different lengths.
@@ -81,7 +70,7 @@ pub(crate) fn painted(range: Range<usize>) -> Painted {
 #[test]
 fn the_items_near_a_stretch_hold_every_token_that_reaches_into_it_after_edits() {
     for seed in 0..40 {
-        let mut dice = Dice::new(seed);
+        let mut dice = dice(seed);
         let mut document = document(&mut dice, 120);
         let mut flat: Vec<Painted> = apart(&mut dice, document.text().len_utf16())
             .into_iter()

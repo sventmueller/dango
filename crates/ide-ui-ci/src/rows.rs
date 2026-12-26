@@ -4,15 +4,15 @@
 pub(crate) mod rules;
 
 use ide_ci::{Item, State};
+use ide_ui_common::build::{self, Follow};
 use ide_ui_common::paint;
 use ide_ui_common::style::{BODY, small_system, space};
 use ide_ui_common::ui_size::{self, Aspect};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSAccessibility, NSColor, NSFont, NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute,
-    NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSTableCellView, NSUserInterfaceItemIdentification,
-    NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSColor, NSFont, NSImageSymbolConfiguration, NSImageView, NSLayoutConstraintOrientation,
+    NSLineBreakMode, NSTableCellView, NSUserInterfaceItemIdentification, NSView,
 };
 use splat_i18n::{t, tf};
 
@@ -41,7 +41,6 @@ pub(crate) fn height(key: Option<&Key>) -> f64 {
     })
 }
 
-/// What the row of `key` shows.
 pub(crate) fn texts(state: &PanelState, key: &Key) -> Option<Texts> {
     Some(match *key {
         Key::Run(id) => {
@@ -172,11 +171,7 @@ pub(crate) fn styled_cell(mtm: MainThreadMarker, texts: &Texts) -> Retained<NSVi
     ui_size::set_system_font(&name, BODY);
     name.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     name.setContentCompressionResistancePriority_forOrientation(250.0, NSLayoutConstraintOrientation::Horizontal);
-    let lines = NSStackView::new(mtm);
-    lines.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    lines.setAlignment(NSLayoutAttribute::Leading);
-    ui_size::follow_spacing(&lines, space::HAIR);
-    lines.addArrangedSubview(&name);
+    let lines = build::column(mtm, Follow(space::HAIR), &[&name]);
     if let Some(detail) = &texts.detail {
         let second = label(mtm, detail);
         ui_size::set_font(&second, &small_system());
@@ -186,13 +181,8 @@ pub(crate) fn styled_cell(mtm: MainThreadMarker, texts: &Texts) -> Retained<NSVi
         second.setIdentifier(Some(&ns(DETAIL)));
         lines.addArrangedSubview(&second);
     }
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    ui_size::follow_spacing(&row, space::S);
-    row.addArrangedSubview(&icon);
-    row.addArrangedSubview(&lines);
+    let row = build::row(mtm, Follow(space::S), &[&icon, &lines]);
     cell.addSubview(&row);
-    row.setTranslatesAutoresizingMaskIntoConstraints(false);
     activate([
         row.leadingAnchor().constraintEqualToAnchor(&cell.leadingAnchor()),
         row.centerYAnchor().constraintEqualToAnchor(&cell.centerYAnchor()),

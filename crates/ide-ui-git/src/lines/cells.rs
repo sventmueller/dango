@@ -281,7 +281,6 @@ impl LineCells {
     }
 }
 
-/// The number of `line` on `side`, where it has one.
 fn number(line: &Line, side: Side) -> Option<String> {
     match side {
         Side::Old => line.old_number,
@@ -298,7 +297,7 @@ fn kept(table: &NSTableView, id: &str, wraps: bool) -> Retained<NSTextField> {
     kept.and_then(|view| view.downcast::<NSTextField>().ok())
         .unwrap_or_else(|| {
             let field = if wraps {
-                NSTextField::wrappingLabelWithString(&ns(""), table.mtm())
+                ide_ui_common::build::wrapping(table.mtm(), "")
             } else {
                 label(table.mtm(), "")
             };

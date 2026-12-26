@@ -12,6 +12,7 @@ use splat_i18n::{t, tf};
 
 use super::model::PAGE;
 use crate::cells::{change_mark, letter_label};
+use ide_ui_common::build;
 use ide_ui_common::style::{self, space};
 use ide_ui_common::ui_size::{font_like, scaled, system};
 use ide_ui_common::util::{activate, auto_layout, center_in, center_y, label, ns, pin_edges};
@@ -68,7 +69,7 @@ impl Ui {
         split.setHoldingPriority_forSubviewAtIndex(LIST_HOLDING, 0);
         split.adjustSubviews();
         tab.addSubview(&split);
-        let notice = NSTextField::wrappingLabelWithString(&ns(t("Der Verlauf wird gelesen …")), mtm);
+        let notice = build::wrapping(mtm, t("Der Verlauf wird gelesen …"));
         notice.setTextColor(Some(&paint::text_muted()));
         notice.setAlignment(NSTextAlignment::Center);
         notice.setPreferredMaxLayoutWidth(NOTICE_WIDTH);

@@ -25,7 +25,6 @@ pub(crate) struct Clock {
     tick: Cell<u64>,
     /// The tick each kept cell's times are as of.
     timed: RefCell<HashMap<Key, u64>>,
-    /// Whether ticks are planned.
     ticking: Cell<bool>,
 }
 

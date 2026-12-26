@@ -17,7 +17,6 @@ pub enum Scroll {
     Bottom,
 }
 
-/// How a selection grows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SelectionKind {
     /// Cell by cell.
@@ -37,7 +36,6 @@ pub enum CellSide {
     Right,
 }
 
-/// What a search found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Found {
     /// How many matches there are, at most 10 000.
@@ -46,13 +44,11 @@ pub struct Found {
     pub current: Option<usize>,
 }
 
-/// A block with some of its lines in the view.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShownBlock {
     pub block: Block,
     /// The first and last view line it covers.
     pub lines: (usize, usize),
-    /// The view line of its prompt, where that shows.
     pub prompt_line: Option<usize>,
     pub folded: bool,
     /// How many lines of output it has; for a collapsed block, how many it hides.
@@ -61,14 +57,12 @@ pub struct ShownBlock {
     pub heading: String,
 }
 
-/// What the view shows of the blocks.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BlocksView {
     /// The blocks in the view, top first.
     pub blocks: Vec<ShownBlock>,
-    /// The block whose prompt scrolled off the top while its output still shows (F84).
+    /// The block whose prompt scrolled off the top while its output still shows.
     pub sticky: Option<ShownBlock>,
-    /// The view lines with a bookmark.
     pub bookmarks: Vec<usize>,
     /// The block the block actions act on.
     pub current: Option<u64>,
@@ -82,12 +76,9 @@ pub struct FinishedBlock {
     pub output: String,
 }
 
-/// Which text of a block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BlockPart {
-    /// The command's output.
     Output,
-    /// The command line.
     Command,
     /// Prompt, command and output.
     Whole,

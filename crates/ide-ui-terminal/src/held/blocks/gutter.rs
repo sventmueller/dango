@@ -65,7 +65,6 @@ impl Mark {
     }
 }
 
-/// The top of view line `line` with lines `cell_height` high.
 pub(crate) fn line_top(line: usize, cell_height: f64) -> f64 {
     INSET_Y + line as f64 * cell_height
 }

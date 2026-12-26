@@ -3,16 +3,13 @@
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
-use objc2_app_kit::{
-    NSBox, NSBoxType, NSButton, NSColor, NSControlSize, NSImageView, NSLayoutAttribute, NSLineBreakMode, NSStackView,
-    NSTextField, NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
-};
-use objc2_foundation::{NSEdgeInsets, NSSize};
+use objc2_app_kit::{NSColor, NSControlSize, NSImageView, NSLineBreakMode, NSTextField, NSView};
 use splat_i18n::t;
 
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::ui_size;
-use ide_ui_common::util::{label, ns, pin_edges, set_action, symbol};
+use ide_ui_common::util::{label, ns, pin_edges, symbol};
 
 pub(crate) struct Banner {
     root: Retained<NSView>,
@@ -30,23 +27,12 @@ impl Banner {
         button: Option<(&str, Sel)>,
         close: Sel,
     ) -> Banner {
-        let background = NSBox::new(mtm);
-        background.setBoxType(NSBoxType::Custom);
-        background.setTitlePosition(NSTitlePosition::NoTitle);
+        let background = build::bare_box(mtm);
         background.setBorderWidth(0.0);
         background.setCornerRadius(0.0);
-        background.setContentViewMargins(NSSize::new(0.0, 0.0));
         background.setFillColor(tint);
-        let row = NSStackView::new(mtm);
-        row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        row.setAlignment(NSLayoutAttribute::CenterY);
-        row.setSpacing(ide_ui_common::style::space::M);
-        row.setEdgeInsets(NSEdgeInsets {
-            top: 5.0,
-            left: 10.0,
-            bottom: 5.0,
-            right: 8.0,
-        });
+        let row = build::row(mtm, ide_ui_common::style::space::M, &[]);
+        row.setEdgeInsets(build::insets(5.0, 10.0, 5.0, 8.0));
         if let Some(image) = symbol(symbol_name, "") {
             let icon = NSImageView::imageViewWithImage(&image, mtm);
             ui_size::follow_symbol_image(&icon, symbol_name, "");
@@ -60,13 +46,9 @@ impl Banner {
             objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
         );
         row.addArrangedSubview(&message);
-        let spacer = NSView::new(mtm);
-        spacer.setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Horizontal);
-        row.addArrangedSubview(&spacer);
+        row.addArrangedSubview(&build::spacer(mtm));
         if let Some((title, action)) = button {
-            // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-            let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-            set_action(&button, target, action);
+            let button = build::button(mtm, title, target, action);
             button.setControlSize(NSControlSize::Small);
             row.addArrangedSubview(&button);
         }
@@ -78,8 +60,7 @@ impl Banner {
         pin_edges(&background, &root);
         root.addSubview(&row);
         pin_edges(&row, &root);
-        let line = NSBox::new(mtm);
-        line.setBoxType(NSBoxType::Separator);
+        let line = build::line(mtm);
         root.addSubview(&line);
         ide_ui_common::util::pin_sides(&line, &root, 0.0);
         ide_ui_common::util::activate([line.bottomAnchor().constraintEqualToAnchor(&root.bottomAnchor())]);

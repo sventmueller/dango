@@ -173,7 +173,7 @@ fn picture_with_dot(controller: &WindowController) {
         controller.tabs().selected(),
         controller.workspace().panel(),
     ) else {
-        return;
+        return helpers::gone();
     };
     let shown = |panel: &ide_ui_workspaces::panel::WorkspacesPanel| {
         let statuses = ide_ui_workspaces::probe::row_statuses(panel);

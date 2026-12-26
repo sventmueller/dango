@@ -49,13 +49,12 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSMenuItem;
 
 pub use host::{
-    Backend, DescriptionField, FactoryHost, FieldOwner, FolderNotices, Host, KeptFile, Notification, OpenHost,
-    SettingsHost, SpecAction, Then, ViewsHost, install, template_file, workflow_file,
+    Backend, DescriptionField, FactoryHost, FieldOwner, FolderNotices, Host, KeptFile, OpenHost, SettingsHost,
+    SpecAction, Then, ViewsHost, install, template_file, workflow_file,
 };
 pub use project::roles::fill as fill_choices;
 pub use state::State;
 
-/// The Leitstand tab as the layout keeps it (E64, F76).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KeptLeitstand {}
 
@@ -63,7 +62,7 @@ impl ide_layout::Kind for KeptLeitstand {
     const NAME: &'static str = "leitstand";
 }
 
-/// An order's tab as the layout keeps it, by the order's id (E64, F76).
+/// An order's tab as the layout keeps it, by the order's id.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KeptOrder {
     pub order: String,
@@ -73,7 +72,7 @@ impl ide_layout::Kind for KeptOrder {
     const NAME: &'static str = "order";
 }
 
-/// A draft's tab as the layout keeps it, by the draft's id (E64, E219).
+/// A draft's tab as the layout keeps it, by the draft's id.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KeptDraft {
     pub draft: String,
@@ -95,8 +94,7 @@ pub fn window_closed(window: Workspace, state: &State) {
     state.panels.detach(window);
 }
 
-/// The factory of `root` took a step: every panel and tab of the folder shows it, and the user hears about an order
-/// that began to wait, failed or is ready for acceptance (E175).
+/// The factory of `root` took a step: every panel and tab of the folder shows it.
 pub fn changed(state: &State, root: &Path) {
     views::changed(state, root);
 }
@@ -120,14 +118,13 @@ pub fn open_order(window: Workspace, state: &Rc<State>, order: &OrderId) -> bool
         .is_some_and(|panel| panel.target().open_order(order))
 }
 
-/// Opens a new order's draft in a tab of `window` (E219).
 pub fn new_order(window: Workspace, state: &Rc<State>) {
     if let Some(panel) = state.panels.of(window) {
         draft::new(&panel.target(), None);
     }
 }
 
-/// Opens a new order's draft filled in from an issue (E176) in a tab of `window`; whether the folder has a Leitstand.
+/// Opens a new order's draft filled in from an issue in a tab of `window`; whether the folder has a Leitstand.
 pub fn new_order_from_issue(window: Workspace, state: &Rc<State>, prefill: model::draft::Prefill) -> bool {
     let Some(panel) = state.panels.of(window) else {
         return false;
@@ -157,7 +154,7 @@ pub fn draft_started(state: &State, root: &Path, draft: &str, outcome: Result<Or
     views::draft_started(state, root, draft, outcome);
 }
 
-/// The key of the tab of the draft `id`, which the layout keeps (E64).
+/// The key of the tab of the draft `id`, which the layout keeps.
 pub fn draft_of_tab_key(key: &str) -> Option<&str> {
     draft::draft_of_key(key)
 }
@@ -174,7 +171,6 @@ pub fn order_tab_key(order: &OrderId) -> String {
     order::tab_key(order)
 }
 
-/// The order of an order tab's key.
 pub fn order_of_tab_key(key: &str) -> Option<OrderId> {
     order::order_of_key(key)
 }

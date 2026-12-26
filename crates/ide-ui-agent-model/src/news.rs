@@ -18,7 +18,6 @@ pub enum Step {
     KeepConfirmed,
     /// Puts the user's last picks on the session where it has not taken them yet.
     ApplyPicks,
-    /// Shows the thread's entries in the timeline.
     ShowEntries,
     /// Shows the thread's state around the timeline.
     ShowState(Reach),
@@ -50,7 +49,6 @@ pub enum Step {
     ShowWork {
         sessions: bool,
     },
-    /// Tells the app that the thread changed.
     ThreadChanged,
 }
 

@@ -42,7 +42,6 @@ pub(crate) fn recognise(chars: &[char], at: usize) -> Option<(usize, usize)> {
         .or_else(|| quoted(chars, at))
 }
 
-/// The run of characters around `at` that `keep` accepts.
 fn around(chars: &[char], at: usize, keep: impl Fn(char) -> bool) -> Option<(usize, usize)> {
     if !keep(*chars.get(at)?) {
         return None;

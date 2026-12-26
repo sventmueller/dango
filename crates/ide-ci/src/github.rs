@@ -128,7 +128,6 @@ struct RawStep {
     conclusion: Option<String>,
 }
 
-/// The state of `status` and `conclusion`, as runs, jobs and steps report them.
 fn state(status: Option<&str>, conclusion: Option<&str>) -> State {
     match (status, conclusion) {
         (Some("in_progress"), _) => State::Running,

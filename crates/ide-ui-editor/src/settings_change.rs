@@ -8,7 +8,8 @@ use objc2_app_kit::NSView;
 
 use crate::opening::set_font_size;
 use crate::view::{EditorTextView, State};
-use crate::{auto_save, blame, highlight, line_diagnostics, long_lines, minimap, sticky, vim, whitespace};
+use crate::wiring::PARTS;
+use crate::{auto_save, highlight, long_lines, vim, whitespace};
 
 /// The smallest size the settings offer for the code.
 pub const FONT_MIN: f64 = 8.0;
@@ -17,11 +18,7 @@ pub const FONT_MAX: f64 = 36.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Change {
-    Minimap,
-    StickyLines,
-    LineDiagnostics,
     Whitespace,
-    Blame,
     Vim,
     VimClipboard,
     BracketColors,
@@ -30,12 +27,8 @@ enum Change {
 }
 
 impl Change {
-    const ALL: [Change; 10] = [
-        Self::Minimap,
-        Self::StickyLines,
-        Self::LineDiagnostics,
+    const ALL: [Change; 6] = [
         Self::Whitespace,
-        Self::Blame,
         Self::Vim,
         Self::VimClipboard,
         Self::BracketColors,
@@ -45,14 +38,7 @@ impl Change {
 
     fn named(name: &str) -> Option<Self> {
         [
-            (crate::keys::MINIMAP.declared().name, Self::Minimap),
-            (crate::keys::STICKY_SCROLL_LINES.declared().name, Self::StickyLines),
-            (
-                crate::keys::DIAGNOSTICS_AT_LINE_END.declared().name,
-                Self::LineDiagnostics,
-            ),
             (crate::keys::SHOW_WHITESPACE.declared().name, Self::Whitespace),
-            (crate::keys::BLAME_AT_LINE_END.declared().name, Self::Blame),
             (crate::keys::VIM_MODE.declared().name, Self::Vim),
             (crate::keys::VIM_CLIPBOARD.declared().name, Self::VimClipboard),
             (crate::keys::BRACKET_COLORS.declared().name, Self::BracketColors),
@@ -72,15 +58,25 @@ pub fn apply(cx: &State, names: &[String]) {
     for change in names.iter().filter_map(|name| Change::named(name)) {
         follow(cx, change);
     }
+    for extra in PARTS.extras() {
+        if extra
+            .setting()
+            .is_some_and(|name| names.iter().any(|changed| changed == name))
+        {
+            extra.forget(cx);
+        }
+    }
     settle(cx);
 }
 
-/// Follows every setting of the editor, as after a change whose names are not known.
-pub fn apply_all() {
-    let cx = &crate::host::state();
+/// Follows every setting in every open editor of `cx`, as after a change whose names are not known.
+pub fn apply_all(cx: &State) {
     follow_font_size(cx);
     for change in Change::ALL {
         follow(cx, change);
+    }
+    for extra in PARTS.extras() {
+        extra.forget(cx);
     }
     settle(cx);
 }
@@ -95,11 +91,7 @@ fn follow_font_size(cx: &State) {
 
 fn follow(cx: &State, change: Change) {
     match change {
-        Change::Minimap => minimap::forget(cx),
-        Change::StickyLines => sticky::forget(cx),
-        Change::LineDiagnostics => line_diagnostics::forget(cx),
         Change::Whitespace => whitespace::forget(cx),
-        Change::Blame => blame::forget(),
         Change::Vim => {
             cx.editor().vim.forget();
             for view in cx.editors().live() {
@@ -123,9 +115,9 @@ fn follow(cx: &State, change: Change) {
 
 fn settle(cx: &State) {
     for view in cx.editors().live() {
-        minimap::follow_setting(cx, &view);
-        sticky::refresh(&view);
-        line_diagnostics::refresh(&view);
+        for extra in PARTS.extras() {
+            extra.settings_changed(&view);
+        }
     }
 }
 
@@ -137,19 +129,21 @@ fn around(cx: &State, responder: &NSView) -> Option<Retained<EditorTextView>> {
             Some(scroll) => responder.isDescendantOf(&scroll),
             None => responder.isDescendantOf(editor),
         };
-        text || crate::rewrite::holds(editor, responder)
+        #[cfg(feature = "rewrite")]
+        let text = text || crate::rewrite::holds(editor, responder);
+        text
     })
 }
 
-/// Whether `responder` is in an editor.
-pub fn holds(responder: &NSView) -> bool {
-    around(&crate::host::state(), responder).is_some()
+/// Whether `responder` is in an editor of `cx`.
+pub fn holds(cx: &State, responder: &NSView) -> bool {
+    around(cx, responder).is_some()
 }
 
-/// Shows the text of the editor around `responder` `change` points larger, within the settings' range, or at the
+/// Shows the text of the editor of `cx` around `responder` `change` points larger, within the settings' range, or at the
 /// settings' size again for a change of 0; the settings stay as they are.
-pub fn zoom(responder: &NSView, change: f64) {
-    let Some(view) = around(&crate::host::state(), responder) else {
+pub fn zoom(cx: &State, responder: &NSView, change: f64) {
+    let Some(view) = around(cx, responder) else {
         return;
     };
     let size = if change == 0.0 {
@@ -168,11 +162,7 @@ mod tests {
     #[test]
     fn serialized_names_keep_their_editor_reactions() {
         for (name, expected) in [
-            ("minimap", Change::Minimap),
-            ("stickyScrollLines", Change::StickyLines),
-            ("diagnosticsAtLineEnd", Change::LineDiagnostics),
             ("showWhitespace", Change::Whitespace),
-            ("blameAtLineEnd", Change::Blame),
             ("vimMode", Change::Vim),
             ("vimClipboard", Change::VimClipboard),
             ("bracketColors", Change::BracketColors),

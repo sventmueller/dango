@@ -97,7 +97,7 @@ fn serve(endpoint: &Endpoint) -> Result<(), CliError> {
     });
     ide_server::end_when_idle_in_selftests(&hub);
     hub.keep_tabs(ide_server::state_file());
-    // The Mac's server app runs the factory itself; this program serves alone only off the Mac (E303).
+    // The Mac's server app runs the factory itself; this program serves alone only off the Mac.
     let factory = cfg!(not(target_vendor = "apple")).then(|| ide_server::factory::standalone::start(&hub));
     let ending = serve_until_ended(listening, &hub, &end);
     if let Some(factory) = factory {
@@ -142,7 +142,7 @@ fn terminals(endpoint: &Endpoint) -> Result<(), CliError> {
 /// What `terminals` prints of the server `client` talks to.
 fn terminals_of(client: &Client) -> Result<String, CliError> {
     match client.call(Call::Terminals, ASK)? {
-        Reply::Terminals(list) => Ok(serde_json::to_string_pretty(&list.terminals).unwrap_or_default()),
+        Reply::Terminals(list) => Ok(serde_json::to_string_pretty(&list.terminals)?),
         _ => Err(CliError::Unexpected),
     }
 }
@@ -180,7 +180,7 @@ fn restart_at(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), CliError>)
 }
 
 /// The socket of the server at `endpoint`, after `start` where none answers, as an agent session of a remote workspace
-/// needs it on a host without `systemd --user`, where `start` starts the server detached (E296).
+/// needs it on a host without `systemd --user`, where `start` starts the server detached.
 fn socket_or_start(endpoint: &Endpoint, start: impl FnOnce() -> Result<(), CliError>) -> Result<UnixStream, CliError> {
     if let Ok(socket) = endpoint.connect() {
         return Ok(socket);

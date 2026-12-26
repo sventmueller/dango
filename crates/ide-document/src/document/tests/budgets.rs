@@ -202,7 +202,7 @@ fn markdown_budgets() {
     }
 }
 
-/// Release timings of the performance budgets (E25): `cargo test --release -p ide-document -- --ignored --nocapture budget`.
+/// Release timings of the performance budgets: `cargo test --release -p ide-document -- --ignored --nocapture budget`.
 #[test]
 #[ignore = "a measurement, meaningful only in a release build"]
 fn budgets() {

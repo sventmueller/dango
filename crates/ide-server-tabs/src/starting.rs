@@ -5,7 +5,7 @@ use ide_core::LockRepairing;
 
 /// The tabs whose start or close runs, each held while it does, so a second start of the same tab, as a prompt from
 /// the iPhone while the tab's opening still starts its agent, waits and joins it rather than starting another, and a
-/// close waits for a start to end and then ends what it started (C13).
+/// close waits for a start to end and then ends what it started.
 #[derive(Default)]
 pub struct Starting(Mutex<HashMap<String, Arc<Mutex<()>>>>);
 

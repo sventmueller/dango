@@ -9,7 +9,7 @@ use objc2_app_kit::{NSStackView, NSView};
 use splat_i18n::{t, tf};
 
 use crate::{format, style, ui};
-use ide_ui_common::paint;
+use ide_ui_common::{build, paint};
 
 pub(crate) struct QueueRows {
     view: Retained<NSStackView>,
@@ -38,10 +38,7 @@ impl QueueRows {
     /// Shows a row for each message of `queue`, below one for the compaction while the agent is `compacting`; the
     /// buttons tell `target` the message's place.
     pub(crate) fn show(&self, target: &AnyObject, compacting: bool, queue: &[(usize, String)]) {
-        for view in self.view.arrangedSubviews().iter() {
-            self.view.removeArrangedSubview(&view);
-            view.removeFromSuperview();
-        }
+        build::clear(&self.view);
         let mtm = self.view.mtm();
         if compacting {
             ui::add_full_width(&self.view, &compaction(mtm));

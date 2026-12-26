@@ -9,11 +9,9 @@ use crate::error::Reason;
 use crate::folder::Folder;
 use crate::rights::Right;
 
-/// Where programs are looked for.
 pub(crate) struct Programs<'a> {
-    /// The extension's own folder.
     pub(crate) folder: &'a Folder,
-    /// The project, from which nothing starts (E16).
+    /// The project, from which nothing starts.
     pub(crate) workspace: &'a Path,
     /// The login shell's environment.
     pub(crate) env: &'a [(String, String)],

@@ -13,7 +13,6 @@ pub enum Archive {
     Plain,
 }
 
-/// The file settings are asked for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SettingsPlace {
     pub worktree: u64,

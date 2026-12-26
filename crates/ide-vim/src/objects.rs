@@ -14,7 +14,6 @@ use ropey::Rope;
 
 use crate::Replacement;
 
-/// What an object of the syntax is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ObjectKind {
     /// A function, method or closure, with `af` and `if`.
@@ -175,12 +174,10 @@ fn clamp(rope: &Rope, place: Place) -> Place {
     (place.0, place.1.min(length(rope, place.0)))
 }
 
-/// Whether only blanks come before `place` on its line.
 fn blank_before(rope: &Rope, place: Place) -> bool {
     rope.line(place.0).chars().take(place.1).all(|c| c == ' ' || c == '\t')
 }
 
-/// Whether only blanks come after `place` on its line.
 fn blank_after(rope: &Rope, place: Place) -> bool {
     let len = length(rope, place.0);
     rope.line(place.0)
@@ -234,7 +231,6 @@ fn edit_range(rope: &Rope, span: &Range<Place>) -> Option<EditRange<Cursor>> {
     ))
 }
 
-/// The lines from `first` to `last` as a linewise range.
 fn line_range(rope: &Rope, first: usize, last: usize) -> EditRange<Cursor> {
     let end = length(rope, last).saturating_sub(1);
     EditRange::inclusive(Cursor::new(first, 0), Cursor::new(last, end), TargetShape::LineWise)

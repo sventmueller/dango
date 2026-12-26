@@ -4,7 +4,6 @@
 
 use serde_json::Value;
 
-/// Words that say yes.
 const YES: &[&str] = &[
     "ja",
     "jawohl",
@@ -64,7 +63,6 @@ const NO: &[&str] = &[
 /// A longer answer says more than yes, which the model may have misread.
 const MOST_WORDS: usize = 8;
 
-/// Whether `transcript` is a plain yes.
 pub(crate) fn said_yes(transcript: &str) -> bool {
     if transcript.contains('?') {
         return false;
@@ -86,7 +84,7 @@ pub(crate) fn answers(word: &str) -> bool {
 }
 
 /// Whether function `name` with `args` acts in the user's name and so needs their yes: answers that allow or say
-/// something, prompts, and every change of an agent's permission mode (E401).
+/// something, prompts, and every change of an agent's permission mode.
 pub(crate) fn needed(name: &str, args: &Value) -> bool {
     let has = |key: &str| args[key].as_str().is_some_and(|text| !text.trim().is_empty());
     match name {

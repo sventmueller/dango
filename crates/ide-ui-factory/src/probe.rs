@@ -7,7 +7,6 @@ use ide_ui_common::workspace_host::{Tabs, Workspace};
 
 use crate::state::State;
 
-/// What the Leitstand panel of `window` shows.
 pub fn panel(window: Workspace, state: &Rc<State>) -> Option<PanelSeen> {
     state.panels.of(window).map(|panel| panel.seen())
 }
@@ -27,7 +26,7 @@ fn draft_tab(window: Workspace, state: &Rc<State>) -> Option<objc2::rc::Retained
         .find(|tab| tab.window_of() == window)
 }
 
-/// What the draft tab of `window` most recently opened shows (E219).
+/// What the draft tab of `window` most recently opened shows.
 pub fn draft(window: Workspace, state: &Rc<State>) -> Option<DraftSeen> {
     draft_tab(window, state).map(|tab| tab.seen())
 }
@@ -135,7 +134,6 @@ pub fn press_order(
         .is_some()
 }
 
-/// The order tab of `order` in `window`, while the window has it.
 fn order_tab(
     window: Workspace,
     state: &Rc<State>,
@@ -150,7 +148,7 @@ fn order_tab(
         .inspect(|order_tab| order_tab.read_if_stale())
 }
 
-/// The files of the review in the tab of the order `order` in `window` (E224), once the review shows.
+/// The files of the review in the tab of the order `order` in `window`, once the review shows.
 pub fn review(
     window: Workspace,
     state: &Rc<State>,
@@ -169,7 +167,7 @@ pub fn view_file(window: Workspace, state: &Rc<State>, order: &ide_factory::Orde
     order_tab(window, state, order).is_some_and(|tab| tab.review().probe_click_viewed(path))
 }
 
-/// Opens the hunk `id` in the review of the order `order` as an editable excerpt (E368); whether one opened.
+/// Opens the hunk `id` in the review of the order `order` as an editable excerpt; whether one opened.
 pub fn open_excerpt(window: Workspace, state: &Rc<State>, order: &ide_factory::OrderId, id: &str) -> bool {
     order_tab(window, state, order).is_some_and(|tab| tab.review().probe_open_excerpt(id))
 }
@@ -179,11 +177,10 @@ pub fn close_excerpt(window: Workspace, state: &Rc<State>, order: &ide_factory::
     order_tab(window, state, order).is_some_and(|tab| tab.review().probe_close_excerpt(id))
 }
 
-/// What the split of the order `order` asks in its tab (E221, E222): the planner's questions, the choices of the
-/// proposed parts and the lines of a parent's sub-orders.
+/// What the split of the order `order` asks in its tab: the planner's questions, the choices of the proposed parts and
+/// the lines of a parent's sub-orders.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PlanSeen {
-    /// The questions that wait for answers.
     pub questions: Vec<String>,
     /// The proposed parts as their fields read.
     pub parts: Vec<crate::model::detail::PartChoice>,
@@ -279,7 +276,6 @@ pub struct OrderSeen {
 pub struct ProjectRowSeen {
     /// The row's title, such as "Prüfer:".
     pub title: String,
-    /// The value as it shows.
     pub value: String,
     /// "Vorgabe" or "factory.toml".
     pub origin: String,
@@ -294,7 +290,7 @@ pub struct PanelSeen {
     pub empty: bool,
     /// The list's lines: a station's heading or an order's title.
     pub lines: Vec<String>,
-    /// The drafts it lists above the orders (E219).
+    /// The drafts it lists above the orders.
     pub drafts: Vec<String>,
 }
 
@@ -307,14 +303,12 @@ pub struct PanelRowSeen {
     pub symbols: usize,
 }
 
-/// What a draft's tab shows, as the self-test reads it (E219, E220).
+/// What a draft's tab shows, as the self-test reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DraftSeen {
     pub id: String,
-    /// The title's field.
     pub title: String,
     pub description: String,
-    /// The criteria's fields.
     pub criteria: Vec<String>,
     /// The names of the files it brings along.
     pub files: Vec<String>,
@@ -332,11 +326,10 @@ pub struct DraftSeen {
     pub chain: String,
     /// Whether "Spezifikation ohne Freigabe" can be ticked.
     pub skip: bool,
-    /// The setup above the draft, while the project needs one (E227).
+    /// The setup above the draft, while the project needs one.
     pub setup: Option<SetupSeen>,
 }
 
-/// The setup above a draft, as the self-test reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetupSeen {
     pub commands: Vec<String>,
@@ -350,14 +343,11 @@ pub struct SetupSeen {
     pub can_confirm: bool,
 }
 
-/// What the self-test types into a draft's tab.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DraftTyped {
     pub title: String,
     pub description: String,
-    /// The criteria, one each.
     pub criteria: Vec<String>,
-    /// The path scope.
     pub scope: String,
     /// The budget in dollars.
     pub budget: String,
@@ -365,7 +355,6 @@ pub struct DraftTyped {
     pub setup_command: Option<String>,
 }
 
-/// A control of a draft's tab the self-test clicks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DraftControl {
     /// "Mit Planung".
@@ -391,31 +380,28 @@ pub enum DraftControl {
 pub struct BoardSeen {
     /// The strip's buttons, such as "Bau 2".
     pub strip: Vec<String>,
-    /// The table's rows.
     pub rows: usize,
     /// The table's columns, by their header.
     pub columns: Vec<String>,
     /// The note the tab shows without rows, empty while it has some or shows the steps.
     pub empty: String,
-    /// Whether it shows the four steps of an order, as it does without orders (E228).
+    /// Whether it shows the four steps of an order, as it does without orders.
     pub steps: bool,
     /// The figures' section under the fleet line.
     pub metrics: MetricsSeen,
 }
 
-/// What the figures' section of a Leitstand tab shows, as the self-test reads it (E180).
+/// What the figures' section of a Leitstand tab shows, as the self-test reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MetricsSeen {
     /// The disclosure's title, such as "Kennzahlen, 2 Zeilen".
     pub title: String,
     /// The lines above the table: what the figures rest on, the median wait, the tie-break's minimum.
     pub lines: Vec<String>,
-    /// The table's rows.
     pub rows: usize,
     /// The text of each row's cells, in the order sorted.
     pub cells: Vec<Vec<String>>,
     /// The table's columns, by their header.
     pub columns: Vec<String>,
-    /// Whether the table shows.
     pub table_shown: bool,
 }

@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
 use ide_thread::ThreadId;
+use ide_ui_common::build;
 use ide_ui_common::panel::{ACCESSORY_INSET, HeldReload};
 use ide_ui_common::reading::Reading;
 use ide_ui_common::ui_size;
@@ -16,7 +17,7 @@ use ide_ui_common::util::ns;
 use ide_ui_common::workspace_host::Workspace;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSAccessibility, NSLayoutAttribute, NSMenu, NSOutlineView, NSScrollView, NSStackView};
+use objc2_app_kit::{NSAccessibility, NSMenu, NSOutlineView, NSScrollView, NSStackView};
 use splat_i18n::t;
 
 use crate::thread_records::Store;
@@ -29,21 +30,21 @@ const SIDE: f64 = 8.0;
 /// Who holds the panels: reads what they list and does what the user chooses in them. Panels are named by their id.
 pub(crate) trait PanelOwner {
     /// Reads the lists of `panel` again in the background.
-    fn reload_soon(&self, panel: &AgentPanel);
+    fn reload_soon(self: Rc<Self>, panel: &AgentPanel);
     /// Shows the session of the row `node`: the tab it is open in, else a new one that resumes it.
     fn open_row(self: Rc<Self>, panel: usize, node: Node);
     /// Shows the archive in place of the sessions, or the sessions again.
-    fn toggle_archive(&self, panel: usize);
+    fn toggle_archive(self: Rc<Self>, panel: usize);
     /// Asks for a new name of the thread `id`, which the list shows as `listed`.
-    fn rename(&self, mtm: MainThreadMarker, panel: usize, id: &ThreadId, listed: Option<&str>);
-    fn set_archived(&self, id: &ThreadId, archived: bool);
-    fn is_bookmarked(&self, id: &ThreadId) -> bool;
-    fn set_bookmarked(&self, id: &ThreadId, on: bool);
+    fn rename(self: Rc<Self>, mtm: MainThreadMarker, panel: usize, id: &ThreadId, listed: Option<&str>);
+    fn set_archived(self: Rc<Self>, id: &ThreadId, archived: bool);
+    fn is_bookmarked(self: Rc<Self>, id: &ThreadId) -> bool;
+    fn set_bookmarked(self: Rc<Self>, id: &ThreadId, on: bool);
     fn panel(&self, panel: usize) -> Option<Rc<AgentPanel>>;
     /// The agents a session can start with now, then the way to the settings that install the others.
     fn session_menu(&self, target: &agents::Target) -> Retained<NSMenu>;
     /// Starts a session in the window of `controller` with the agent `id` from the registry.
-    fn open_new(&self, controller: &Workspace, id: &str);
+    fn open_new(self: Rc<Self>, controller: &Workspace, id: &str);
     fn manage_agents(&self, mtm: MainThreadMarker);
 }
 
@@ -67,7 +68,6 @@ pub(crate) struct AgentPanel {
     pub(crate) missed: Cell<bool>,
 }
 
-/// The agent panels of every window.
 #[derive(Default)]
 pub(crate) struct AgentPanels {
     pub(crate) panels: RefCell<Vec<Rc<AgentPanel>>>,
@@ -100,9 +100,7 @@ impl AgentPanel {
         let agents = agents::Agents::new(controller, owner.clone());
         let (sessions, sessions_source) = sessions::outline(mtm);
         let empty = agents.empty_state();
-        let view = NSStackView::new(mtm);
-        view.setOrientation(objc2_app_kit::NSUserInterfaceLayoutOrientation::Vertical);
-        view.setAlignment(NSLayoutAttribute::Leading);
+        let view = build::column(mtm, 8.0, &[]);
         ui_size::keep(&*view, ui_size::Aspect::Insets, |view| {
             view.setEdgeInsets(objc2_foundation::NSEdgeInsets {
                 top: 0.0,
@@ -184,7 +182,6 @@ impl AgentPanel {
         self.controller.load()
     }
 
-    /// Whether the panel shows the archive.
     pub(crate) fn shows_archive(&self) -> bool {
         *self.reading.borrow().source()
     }

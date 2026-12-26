@@ -54,7 +54,6 @@ pub(super) struct Hosts {
     pub(super) reaching: Reaching,
 }
 
-/// Whether `session` runs in a remote machine's server.
 pub(super) fn is_remote(session: SessionId) -> bool {
     session.get() > REMOTE_SESSIONS
 }
@@ -76,7 +75,6 @@ impl Hosts {
         self.sessions.borrow().get(&session).map(|(bin, _)| bin.clone())
     }
 
-    /// Lets the session go.
     pub(super) fn forget(&self, session: SessionId) {
         let Some((bin, there)) = self.sessions.borrow_mut().remove(&session) else {
             return;
@@ -192,7 +190,6 @@ impl NoWay {
 /// What hears the connection to a machine's server with the ids of its sessions, or why there is none.
 pub(super) type Reached = Box<dyn FnOnce(Result<(Arc<Client>, Ids), NoWay>)>;
 
-/// An attempt under way.
 #[derive(Default)]
 struct Attempt {
     waiting: Vec<Reached>,
@@ -200,7 +197,6 @@ struct Attempt {
     paused: bool,
 }
 
-/// What an attempt that is over asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum After {
     Nothing,
@@ -214,7 +210,6 @@ pub(super) enum After {
 #[derive(Default)]
 pub(super) struct Reaching {
     attempts: RefCell<HashMap<PathBuf, Attempt>>,
-    /// Counts the pauses.
     pub(super) pauses: Cell<u64>,
 }
 

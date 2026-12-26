@@ -13,7 +13,7 @@ use serde_json::Value;
 use super::tests::gone_out;
 use super::{WAIT, World, image};
 
-/// A world whose first tab runs as the server's tab of a trusted workspace (E437).
+/// A world whose first tab runs as the server's tab of a trusted workspace.
 fn kept_world(name: &str) -> World {
     let mut world = World::bare(name);
     let folder = world.agent.folder();
@@ -417,7 +417,7 @@ fn the_app_and_the_server_starting_again_together_lose_nothing_and_read_a_gap_wh
 
 impl World {
     /// A Mac tab of `workspace` whose open reached the server under its key while its answer did not come back, as
-    /// when the server stopped right after it (F4).
+    /// when the server stopped right after it.
     fn unbound_tab(&mut self, workspace: &str, folder: &Path) -> std::rc::Rc<Headless> {
         let thread = ide_thread::ThreadId::new();
         let tab = self.agent_tab(thread.clone(), folder);
@@ -441,7 +441,7 @@ impl World {
     }
 
     /// Has another device open an agent tab in the untrusted `folder` of `workspace`, which the Mac follows and shows
-    /// locked (E441).
+    /// locked.
     fn open_untrusted(&mut self, workspace: &str, folder: &Path) {
         let launch = self.agent.launch_in(folder);
         let opening = ide_server_client::TabOpening::Agent {

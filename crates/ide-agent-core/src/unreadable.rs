@@ -7,7 +7,6 @@ use splat_i18n::t;
 /// What of a permission request could not be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unreadable {
-    /// The command it is about.
     Command,
     /// Anything else that says what is to be allowed.
     Request,

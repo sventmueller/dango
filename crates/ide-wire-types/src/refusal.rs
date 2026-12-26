@@ -139,7 +139,6 @@ fn failed() -> String {
 }
 
 impl Refusal {
-    /// A refusal of the code `code` for `reason`.
     pub fn coded(code: &str, reason: impl Into<String>) -> Refusal {
         Refusal {
             reason: reason.into(),
@@ -166,7 +165,6 @@ impl Refusal {
         Refusal::coded(IN_USE, format!("still running: {names}")).with(WORK, work)
     }
 
-    /// This with the detail `name`.
     #[must_use]
     pub fn with(mut self, name: &str, value: impl Into<Value>) -> Refusal {
         self.details.insert(name.to_owned(), value.into());
@@ -178,12 +176,10 @@ impl Refusal {
         self.details.get(name).and_then(|value| T::deserialize(value).ok())
     }
 
-    /// The refusal `error` stands for, where it is one.
     pub fn of_error(error: &std::io::Error) -> Option<&Refusal> {
         error.get_ref()?.downcast_ref()
     }
 
-    /// Whether its code is `code`.
     pub fn is(&self, code: &str) -> bool {
         self.code == code
     }

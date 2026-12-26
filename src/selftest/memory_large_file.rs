@@ -17,14 +17,15 @@ use splat_i18n::t;
 
 use super::helpers::drawn_and_given_back as settled;
 use super::{check, finish, give_up, give_up_saying, helpers};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
+use crate::selftest::helpers::editor_in;
 
 const NAME: &str = "memory-large-file";
 const PROJECT: &str = "memory-large-file-project";
 const FILE: &str = "large.txt";
 const BYTES: usize = 100 << 20;
 const MIB: f64 = 1024.0 * 1024.0;
-/// The growth from which a large file is to open read-only instead (E235).
+/// The growth from which a large file is to open read-only instead.
 const BOUND: f64 = 400.0;
 /// How long writing, reading and laying out 100 MB may take in a debug build on a busy Mac.
 const SLOW: Duration = Duration::from_secs(180);
@@ -85,9 +86,9 @@ fn baseline() {
         SLOW,
         move || {
             let controller = helpers::window_of(&root())?;
-            editor::editor_for(&controller, &probe).or_else(|| {
+            editor_in(&controller, &probe).or_else(|| {
                 controller.tabs().open_file(&probe);
-                editor::editor_for(&controller, &probe)
+                editor_in(&controller, &probe)
             })
         },
         move |view| {

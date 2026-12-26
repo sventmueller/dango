@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "‏{}, {} מהשורות הורצו על ידי בדיקות";
 "{} misst keine Abdeckung." = "‏{} אינו מודד כיסוי.";
 "{} schrieb keinen Abdeckungsbericht." = "‏{} לא כתב דוח כיסוי.";
+"„{}“ ließ sich nicht lesen: {}" = "לא ניתן היה לקרוא את ״{}״: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "לא ניתן היה לקרוא את דוח הכיסוי של {}: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "הפלט אינו כולל רשימת בדיקות.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "‏{} לא כתב דוח כיסוי; לשם כך נדרש {}.";
 "ACP-Register" = "מרשם ACP";
 "Adapter installieren …" = "התקנת המתאם…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "‏{} (דיסק ↔ עורך)";
 "{} Dateien haben ungesicherte Änderungen." = "ב-{} קבצים יש שינויים שלא נשמרו.";
 "{} Dokumente wiederhergestellt" = "שוחזרו {} מסמכים";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "לא ניתן היה לקרוא עותק שחזור";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "לא ניתן היה לקרוא {} עותקי שחזור";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "שינויים שלא נשמרו בהם חסרים במסמכים הפתוחים. הקבצים נשמרים.";
 "Änderungen an „{}“ sichern?" = "לשמור שינויים ב-״{}״?";
 "Überschreiben" = "דריסה";
 "„{}“ lässt sich nicht öffnen." = "לא ניתן לפתוח את ״{}״.";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "מתבצע חיפוש…";
 "Keine Treffer" = "אין תוצאות";
 "1 Treffer in 1 Datei" = "תוצאה אחת בקובץ אחד";
+"1 Eintrag war nicht lesbar" = "לא ניתן היה לקרוא פריט אחד";
+"{} Einträge waren nicht lesbar" = "לא ניתן היה לקרוא {} פריטים";
 "{} Treffer in 1 Datei" = "{} תוצאות בקובץ אחד";
 "{} Treffer in {} Dateien" = "{} תוצאות ב-{} קבצים";
 "Mehr als {} Treffer — Suche eingrenzen" = "יותר מ-{} תוצאות — יש לצמצם את החיפוש";
@@ -1388,6 +1396,7 @@
 "Issues" = "‏Issues";
 "Job neu starten" = "הפעלה מחדש של ה-Job";
 "Job starten" = "הפעלת ה-Job";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "לא ניתן היה לקרוא את תהליכי העבודה של גרסה זו: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "אין Workflow במצב זה שניתן להפעיל ידנית (workflow_dispatch).";
 "Keine offenen Issues." = "אין Issues פתוחים.";
 "Keine offenen Merge Requests." = "אין Merge Requests פתוחים.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "הצגה או הסתרה של החוקר";
 "Keine Debug-Sitzung" = "אין סשן ניפוי באגים";
 "Keine Prozesse gefunden" = "לא נמצאו תהליכים";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "לא ניתן היה לקרוא את התהליכים הפועלים: {}";
 "Keine überwachten Ausdrücke" = "אין ביטויים במעקב";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "יש ללחוץ על מספר שורה כדי להוסיף נקודת עצירה.";
 "Logmeldung" = "הודעת יומן";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "ממתין לאישור גישה מ‑macOS…";
 "Beenden, während Agenten noch arbeiten?" = "לסיים בזמן שסוכנים עדיין עובדים?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "הסיום עוצר את הסבבים שלהם ואת התהליכים שלהם ברקע.";
+"Trotzdem beenden?" = "לסיים בכל זאת?";
+"Trotzdem beenden" = "סיום בכל זאת";
+"Fenster trotzdem schließen?" = "לסגור את החלון בכל זאת?";
+"Trotzdem schließen" = "סגירה בכל זאת";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "הבדיקה של שינויים שלא נשמרו נכשלה. כל מה שלא נשמר יאבד.";
 "Beenden" = "סיום";
 "Gespeicherte Regeln von Claude" = "הכללים השמורים של Claude";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "מה שאישרת ל-Claude באמצעות ״הרשאה קבועה״ עבור פרויקט. פקודות Git הרסניות מחייבות אישור בכל פעם בכל זאת.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "לפרויקט אין עדיין ‎.dango/factory.toml; שמירה תיצור אותו.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "‏Git מתעלם מ-‎.dango/factory.toml, כך שהצוות לא יקבל את הקובץ.";
 "„{}“ ist in der Datei keine Tabelle." = "״{}״ אינו טבלה בקובץ.";
-"Bereit zur Abnahme" = "מוכן לקבלה";
 "Automatisch" = "אוטומטי";
 "Das Budget ist kein Betrag in Dollar." = "התקציב אינו סכום בדולרים.";
 "Agent hinzufügen" = "הוספת סוכן";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "אישור";
 "Ersten Auftrag anlegen …" = "יצירת הזמנת העבודה הראשונה…";
 "Workflow-Datei: {}" = "קובץ תהליך העבודה: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "לא ניתן לקרוא את קובץ תהליך העבודה: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "להזמנת העבודה אין Branch עם Commit שאפשר להתחיל ממנו.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "תצורת הסוכן המוקפאת של הזמנת העבודה חסרה.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "השלב דיווח על תוצאה שאינה שייכת לו.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "לא ניתן היה להעתיק את ״{}״ לטיוטה. יש להסיר את הקובץ או להוסיף אותו מחדש לאחר מכן.";
+"Arbeitskopie auf keinem Branch" = "עותק העבודה אינו באף Branch";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "לא ניתן לקרוא את היומן של הזמנת העבודה {} החל משורה {}.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "לא ניתן היה לקרוא את היומן של הזמנת העבודה {}.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "לקריאה בלבד: גרסה חדשה יותר המשיכה אותה";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git לא הגיב בזמן.";
 "Im Terminal läuft inzwischen etwas anderes." = "במסוף רץ כעת משהו אחר.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "אף לקוח Mac לא שלח את ההגדרות של הסוכן המובנה.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "אף לקוח Mac לא שלח את החשבון שנבחר לסוכן.";
 "Koppeln" = "צימוד";
 "Kopplungscode" = "קוד צימוד";
 "Netzwerk" = "רשת";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "אין רשומות עדיין.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "הסוכן עדיין לא אישר את השינוי";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "התור מלא; ההודעה לא נשלחה";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "ההודעה לא נשלחה והוחזרה לשדה הקלט.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "החיבור לשרת נקטע; האפליקציה משחזרת אותו.";
 "Sitzung fehlt auf dem Server" = "הסשן חסר בשרת";
 "Der Server führt diese Sitzung nicht mehr." = "השרת כבר לא מריץ את הסשן הזה.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "אחרי פתרון ההתנגשויות לא נשאר דבר ל־commit. הפעולה הסתיימה.";
 "Die Datei ist neu und leer." = "הקובץ חדש וריק.";
 "Die gelöschte Datei war leer." = "הקובץ שנמחק היה ריק.";
+"Claude Code hat keinen Grund genannt." = "Claude Code לא ציין סיבה.";
+"Nicht auf dem neuesten Stand: {}" = "לא מעודכן: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "הקובץ השתנה מאז העריכה שלך. השמירה תחליף אותו בטקסט שלך.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "לא ניתן לקרוא כרגע את השרתים המצומדים: {}";
+"„{}“ nicht vergessen" = "״{}״ לא נשכח";
+"Verbrauch nicht gelesen" = "הצריכה לא נקראה";
+"Bild nicht angehängt" = "התמונה לא צורפה";
+"{} Bilder nicht angehängt" = "{} תמונות לא צורפו";
+"Eine Nachricht nimmt höchstens {} Bilder." = "הודעה יכולה לכלול עד {} תמונות.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "ה‑iPhone לא הצליח לקרוא או לשמור אותה. יש לצרף אותה שוב.";
+"Arbeitsbereiche nicht lesbar" = "לא ניתן לקרוא את סביבות העבודה";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "מחשב אחד משתמש בגרסה חדשה יותר שהאפליקציה הזו אינה יכולה לקרוא. יש לעדכן את האפליקציה ב‑iPhone הזה.";
+"Wartende Prompts nicht lesbar" = "לא ניתן לקרוא את ההנחיות הממתינות";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "לא ניתן עוד לקרוא הנחיות שחיכו לשליחה ב‑iPhone הזה. יש לבדוק את השרשורים ולשלוח אותן שוב במידת הצורך.";
+"Kopplungen nicht lesbar" = "לא ניתן לקרוא את הצימודים";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "הצימודים השמורים היו פגומים ולא ניתן היה לקרוא אותם. יש לצמד מחדש שרת שחסר כאן.";

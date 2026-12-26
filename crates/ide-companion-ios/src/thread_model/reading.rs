@@ -14,7 +14,6 @@ pub(crate) struct Came {
     pub(crate) copy: ThreadCopy,
     /// What the copy made of it, or why nothing was read.
     pub(crate) taken: Result<Taken, Option<String>>,
-    /// The whole thread was asked for.
     pub(crate) whole: bool,
 }
 
@@ -87,7 +86,6 @@ impl Reading {
         self.reads.ended(Outcome::Unreachable);
     }
 
-    /// Takes in what `came` while the screen shows `session`.
     pub(crate) fn came(&mut self, came: Came, session: &str) -> Next {
         if !self.reads.current(&came.tag, session) {
             self.round = Round::Idle;

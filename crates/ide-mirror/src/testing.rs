@@ -54,19 +54,18 @@ impl Transport for Local {
     }
 }
 
-/// A server that breaks off at a chosen step (E211, stage 3): each program a script there runs counts as a step, and
-/// at the chosen one the shell and the job die at once, as when the connection drops there.
+/// A server that breaks off at a chosen step: each program a script there runs counts as a step, and at the chosen one
+/// the shell and the job die at once, as when the connection drops there.
 pub(crate) struct Faults {
     dir: PathBuf,
 }
 
-/// A server that loses the answers of chosen jobs (E526, E528): a `setsid` of its own, which every shell there starts
-/// its jobs with, ends the shell before a job runs or once it ran, and meanwhile lets another change a file.
+/// A server that loses the answers of chosen jobs: a `setsid` of its own, which every shell there starts its jobs with,
+/// ends the shell before a job runs or once it ran, and meanwhile lets another change a file.
 pub(crate) struct Losses {
     dir: PathBuf,
 }
 
-/// When a job's answer is lost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Lost {
     /// The job never runs.

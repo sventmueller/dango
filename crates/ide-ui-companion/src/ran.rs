@@ -12,7 +12,7 @@ use ide_core::explain::Explained;
 use serde::{Deserialize, Serialize};
 use splat_i18n::t;
 
-use crate::answer::Failed;
+use crate::failed::Failed;
 
 /// How long after its last answer a command read again is answered again, so the reads until its record is gone
 /// write no receipt each.
@@ -25,7 +25,7 @@ pub(crate) enum Kept {
     Done,
     Refused(String),
     Unclear(String),
-    /// A prompt that ran when the app quit, whose thread tells whether it arrived once the iPhone asks again (F17).
+    /// A prompt that ran when the app quit, whose thread tells whether it arrived once the iPhone asks again.
     Reconcile,
 }
 
@@ -59,7 +59,7 @@ pub(crate) struct KeptEntry {
 }
 
 /// What a prompt's thread held before it went: its tab, its text and how many user lines had that text, so that one
-/// whose outcome is unclear after a relaunch is reconciled against the thread rather than run again (F17).
+/// whose outcome is unclear after a relaunch is reconciled against the thread rather than run again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Noted {
     pub(crate) session: String,
@@ -89,7 +89,7 @@ pub(crate) enum Begun {
     Ended(Result<(), Failed>),
     /// It only read and ended; its record is deleted without a new answer, which would lack its detail.
     Read,
-    /// It is a prompt that ran when the app quit, to be reconciled against its thread as noted (F17).
+    /// It is a prompt that ran when the app quit, to be reconciled against its thread as noted.
     Reconcile(Noted),
 }
 
@@ -150,7 +150,7 @@ impl Ran {
         Begun::New
     }
 
-    /// Notes what the thread of prompt `id` held before it goes (F17).
+    /// Notes what the thread of prompt `id` held before it goes.
     pub(crate) fn note(&mut self, id: &str, noted: Noted) {
         if let Some(entry) = self.taken.get_mut(id) {
             entry.prompt = Some(noted);
@@ -179,15 +179,14 @@ impl Ran {
         self.taken.remove(id).is_some_and(|entry| entry.lasting)
     }
 
-    /// Whether command `id` was taken.
     pub(crate) fn taken(&self, id: &str) -> bool {
         self.taken.contains_key(id)
     }
 
     /// Keeps the lasting commands in `file` from now on, taking in those `read` from it whose lifetime did not end at
     /// `now`; the ids of those that ran when the app quit, which are unclear now and still owe their answer. A prompt
-    /// among them whose thread was noted is reconciled against it once the iPhone asks again instead (F17). A file that
-    /// could not be read is not written over; [`Ran::take_blind`] gives it to be read again.
+    /// among them whose thread was noted is reconciled against it once the iPhone asks again instead. A file that could
+    /// not be read is not written over; [`Ran::take_blind`] gives it to be read again.
     pub(crate) fn keep_in(&mut self, file: PathBuf, read: Read, now: f64) -> Vec<String> {
         let (read, unsure) = match read {
             Read::Known { kept, unsure } => (kept, unsure),
@@ -263,7 +262,7 @@ pub(crate) enum Read {
     Known {
         kept: Vec<KeptEntry>,
         /// When the file was last found damaged, in milliseconds since 1970: a lasting command from before it that the
-        /// file does not hold may have run (E476).
+        /// file does not hold may have run.
         unsure: Option<f64>,
     },
     /// What it holds, or since when it may lack commands, could not be read or noted now: it must not be written over.

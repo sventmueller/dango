@@ -4,7 +4,7 @@
 use std::ptr;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ide_companion::{Attention, Source, WIDGET_ROWS, WidgetRow, WidgetState, attention, to_json, working};
+use ide_companion::{Source, WidgetState, to_json};
 use ide_product::{COMPANION_BUNDLE_ID, TEAM_ID};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -15,9 +15,8 @@ use objc2_security::{
     kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, kSecAttrAccount, kSecAttrService, kSecClass,
     kSecClassGenericPassword, kSecValueData,
 };
-use splat_i18n::{t, tf};
 
-use crate::overview::{about_of, place_of, title_of};
+use crate::overview_model;
 
 unsafe extern "C" {
     /// `WidgetCenter.shared.reloadAllTimelines()`, which only Swift can call, from `widget/Reload.swift`.
@@ -29,63 +28,21 @@ type Query = NSMutableDictionary<NSString, AnyObject>;
 /// The status the keychain refused a change with.
 struct Refused(i32);
 
-/// What `source` shows of what needs the user and what works, as the widget lays it out.
+/// What the widget is to show of `source`, as read now.
 pub(crate) fn state(source: &dyn Source) -> WidgetState {
-    let needs = attention(source);
-    let works = working(source);
-    let waiting = needs
-        .iter()
-        .filter(|item| item.status() == ide_companion::Status::Waiting)
-        .count();
-    let rows = needs.iter().chain(&works).take(WIDGET_ROWS).map(row).collect();
-    WidgetState {
-        at: SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX)),
-        waiting,
-        working: works.len(),
-        waiting_text: match waiting {
-            0 => String::new(),
-            1 => crate::appearance::lowercase_first(t("Wartet")),
-            n => tf("{} warten", &[&n.to_string()]),
-        },
-        working_text: match works.len() {
-            0 => String::new(),
-            1 => crate::appearance::lowercase_first(t("Arbeitet")),
-            n => tf("{} arbeiten", &[&n.to_string()]),
-        },
-        quiet_text: t("Nichts wartet, nichts arbeitet").to_owned(),
-        rows,
-    }
-}
-
-fn row(item: &Attention) -> WidgetRow {
-    let open = match &item.session {
-        Some(session) => format!("{}/{}", item.workspace.id, session.id),
-        None => item.workspace.id.clone(),
-    };
-    WidgetRow {
-        title: title_of(item),
-        about: about_of(item),
-        place: place_of(item),
-        status: item.status(),
-        open,
-    }
+    let at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX));
+    overview_model::widget(source, at)
 }
 
 /// Hands `state` to the widget and has it draw itself anew, unless it already shows the same.
 pub(crate) fn publish(state: &WidgetState, last: &mut Option<WidgetState>) {
-    let unchanged = last.as_ref().is_some_and(|shown| {
-        WidgetState {
-            at: state.at,
-            ..shown.clone()
-        } == *state
-    });
-    if unchanged {
+    if overview_model::shows(last.as_ref(), state) {
         return;
     }
     if let Err(Refused(status)) = store(to_json(state).as_bytes()) {
-        eprintln!("widget: the keychain refused its content with status {status}");
+        crate::diag::failed("writing the widget's content", &format!("keychain status {status}"));
         return;
     }
     *last = Some(state.clone());

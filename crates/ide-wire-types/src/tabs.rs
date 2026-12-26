@@ -19,7 +19,6 @@ pub enum TabKind {
 
 keeps_unknown!(TabKind);
 
-/// One tab as the server keeps it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TabEntry {
     /// Given by the server when the tab was opened or registered, never reused.
@@ -39,7 +38,7 @@ pub struct TabEntry {
     /// The server's id of the terminal while its program runs.
     #[serde(default)]
     pub terminal: Option<u64>,
-    /// Whether the workspace's folder is trusted; nothing starts in a tab of an untrusted one (E22, E441).
+    /// Whether the workspace's folder is trusted; nothing starts in a tab of an untrusted one.
     pub trusted: bool,
     /// The id of the call that opened it, [`NewTab::once`] or the iPhone's command id, so a client whose open went
     /// unanswered finds its tab rather than opening another.
@@ -84,7 +83,6 @@ pub struct NewTab {
     pub at: Option<usize>,
 }
 
-/// What a new tab runs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Opening {
@@ -103,7 +101,7 @@ pub enum Opening {
 }
 
 /// A tab a client opened without the server, which [`crate::Call::RegisterTab`] puts on the list; one the server has
-/// already, by its session, terminal or conversation, is not added twice (R162).
+/// already, by its session, terminal or conversation, is not added twice.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KnownTab {
     pub workspace: String,

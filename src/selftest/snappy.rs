@@ -10,7 +10,7 @@ use super::helpers::tree_rows_of as tree_rows;
 use super::{check, finish, give_up, helpers};
 use crate::window::{self, Panel};
 
-/// The longest a main thread step of a measured part may take: a frame (E197).
+/// The longest a main thread step of a measured part may take: a frame.
 const BUDGET: Duration = Duration::from_millis(16);
 /// From here on the app hangs for the user, which no build may reach; debug and coverage runs hold to nothing tighter.
 const HANG: Duration = Duration::from_millis(250);
@@ -34,7 +34,7 @@ pub(super) fn limit(bound: Duration) -> Duration {
 }
 
 /// A jump that lays out and draws a whole new screen in one step, such as one to the end of a long text: the bound for
-/// content that is complete, not a frame (E197).
+/// content that is complete, not a frame.
 pub(super) const JUMP_BUDGET: Duration = Duration::from_millis(50);
 
 /// The same for a part whose steps AppKit itself holds above a frame, measured in docs/snappy.md: switching native
@@ -79,7 +79,6 @@ pub(super) fn measured_within(name: &'static str, what: &str, bound: Duration) {
 
 const TREE: &str = "snappy-tree";
 const TREE_PROJECT: &str = "snappy-tree-project";
-/// The entries of the wide folder.
 const WIDE: isize = 5_000;
 
 /// `snappy-tree`: a folder of 5 000 entries opens, scrolls to its end and closes.

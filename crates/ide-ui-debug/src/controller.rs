@@ -1,6 +1,6 @@
 //! The controller of the debugger: carries out what the model returns, by asking the session's adapter through
 //! `ide_dap` and by acting in the window, and hands the answers, which arrive on other threads, back to the model on
-//! the main thread by the panel's id (Review C11).
+//! the main thread by the panel's handle (Review C11).
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -11,7 +11,6 @@ use objc2::DefinedClass;
 use splat_i18n::{t, tf};
 
 use super::console::ConsoleTab;
-use super::host::with_panel;
 use super::model::{Command, Effect};
 use super::panel::DebugPanel;
 use ide_ui_common::util::main_soon;
@@ -60,7 +59,7 @@ impl DebugPanel {
                 let filters = self.read().enabled_filters();
                 for session in self.ivars().running.top() {
                     let id = session.id().get();
-                    session.set_exception_filters(filters.clone(), super::asks::taken(self.id(), id));
+                    session.set_exception_filters(filters.clone(), super::asks::taken(self.handle(), id));
                 }
             }
             Effect::SetValue {
@@ -133,7 +132,7 @@ impl DebugPanel {
         let breakpoints = self.source_breakpoints(path);
         for session in self.ivars().running.top() {
             let id = session.id().get();
-            session.set_breakpoints(path, breakpoints.clone(), super::asks::taken(self.id(), id));
+            session.set_breakpoints(path, breakpoints.clone(), super::asks::taken(self.handle(), id));
         }
     }
 
@@ -144,12 +143,12 @@ impl DebugPanel {
         };
         let now = self.setup();
         for (path, breakpoints) in now.breakpoints_since(given) {
-            session.set_breakpoints(&path, breakpoints, super::asks::taken(self.id(), id));
+            session.set_breakpoints(&path, breakpoints, super::asks::taken(self.handle(), id));
         }
         if now.exception_filters != given.exception_filters
             && let Some(filters) = now.exception_filters
         {
-            session.set_exception_filters(filters, super::asks::taken(self.id(), id));
+            session.set_exception_filters(filters, super::asks::taken(self.handle(), id));
         }
     }
 
@@ -167,14 +166,10 @@ impl DebugPanel {
             return;
         };
         let thread = ThreadId(thread);
-        let panel = self.id();
+        let panel = self.handle();
         let failed = move |result: Result<(), ide_dap::Error>| {
             if let Err(error) = result {
-                main_soon(move || {
-                    with_panel(panel, |p| {
-                        p.note_failure(id, &ide_core::explain::Explain::explain(&error))
-                    })
-                });
+                main_soon(move || panel.with(|p| p.note_failure(id, &ide_core::explain::Explain::explain(&error))));
             }
         };
         match command {
@@ -208,7 +203,7 @@ impl DebugPanel {
         }
     }
 
-    /// Says where the program stopped, for VoiceOver (E101).
+    /// Says where the program stopped, for VoiceOver.
     fn announce_stop(&self) {
         let words = {
             let model = self.read();

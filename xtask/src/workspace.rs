@@ -2,10 +2,9 @@
 
 use std::path::PathBuf;
 
-/// The package that builds the app.
 pub(crate) const PACKAGE: &str = "ide-app";
 
-/// The package of the service that runs extensions, which is built apart from the app (E548).
+/// The package of the service that runs extensions, which is built apart from the app.
 pub(crate) const EXTENSION_SERVICE: &str = "ide-extension-service";
 
 /// The program the package builds, which the bundle carries under the product's name.

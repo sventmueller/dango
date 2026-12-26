@@ -2,7 +2,6 @@ use objc2::DefinedClass;
 
 use crate::agent::{AgentSettings, List};
 
-/// The rows the table of `list` shows.
 pub(crate) fn rows(owner: &AgentSettings, list: List) -> Vec<Vec<String>> {
     (0..owner.count(list))
         .map(|row| {

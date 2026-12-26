@@ -81,14 +81,9 @@ impl Header {
         }
     }
 
-    /// Shows the repository path, branch and any counted line changes.
-    pub(super) fn show(&self, path: &str, branch: Option<&str>, balance: Option<(u32, u32)>) {
-        let location = match branch {
-            Some(branch) if !path.is_empty() => format!("{path} · {branch}"),
-            Some(branch) => branch.to_owned(),
-            None => path.to_owned(),
-        };
-        self.location.setText(Some(&ns(&location)));
+    /// Shows where the repository lies with its branch, and any counted line changes.
+    pub(super) fn show(&self, location: &str, balance: Option<(u32, u32)>) {
+        self.location.setText(Some(&ns(location)));
         match balance {
             Some((0, 0)) => self.balance.setText(Some(&ns("±0"))),
             Some((added, removed)) => {

@@ -22,7 +22,7 @@ const FOLDER: &str = "server-tabs-locked";
 fn shown(root: &std::path::Path, tab: &str) -> Option<(Retained<WindowController>, Retained<TerminalView>)> {
     let cx = crate::window::app();
     let controller = helpers::window_of(root)?;
-    let view = ide_ui_terminal::all_views().into_iter().find(|view| {
+    let view = ide_ui_terminal::probe::state().all().into_iter().find(|view| {
         view.window_id().get() == controller.id().get()
             && cx.server_tabs().tab_of(&Local::Terminal(view.id())).as_deref() == Some(tab)
     })?;

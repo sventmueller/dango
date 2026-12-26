@@ -58,8 +58,10 @@ impl Shared {
 
     fn move_to_background(self: &Arc<Self>, call: String) {
         if !self.core.is_ended() {
-            self.request::<Backgrounded>(Request::BackgroundTasks(Some(call)), None)
-                .then(|_| ());
+            self.watch(
+                "moving a task to the background",
+                self.request::<Backgrounded>(Request::BackgroundTasks(Some(call)), None),
+            );
         }
     }
 }

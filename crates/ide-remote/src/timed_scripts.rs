@@ -20,15 +20,16 @@ impl Connection {
         input: Vec<u8>,
         within: Duration,
     ) -> Result<(Finished, Option<io::Error>), Failure> {
-        to_end(self.command(script), label, input, within)
+        to_end(self.command(script), label, input, Limits::new(within))
     }
 }
 
-fn to_end(
+/// Runs `command`, listed as `label`, as [`Connection::run`] does.
+pub(crate) fn to_end(
     mut command: Command,
     label: &str,
     input: Vec<u8>,
-    within: Duration,
+    limits: Limits,
 ) -> Result<(Finished, Option<io::Error>), Failure> {
     let input = (!input.is_empty()).then_some(input);
     command
@@ -39,7 +40,7 @@ fn to_end(
     let spawned = (supervisor.spawn_awaited(command, Kind::Tool, label)).map_err(Failure::Start)?;
     let run = Run {
         supervisor,
-        limits: Limits::new(within),
+        limits,
         cancel: None,
     };
     let started = Started {
@@ -63,7 +64,7 @@ mod tests {
     fn sh(script: &str, input: Vec<u8>, within: Duration) -> Result<(Finished, Option<io::Error>), Failure> {
         let mut command = Command::new("/bin/sh");
         command.args(["-c", script]);
-        to_end(command, "test", input, within)
+        to_end(command, "test", input, Limits::new(within))
     }
 
     const LONG: Duration = Duration::from_secs(30);

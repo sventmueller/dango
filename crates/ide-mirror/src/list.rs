@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::scripts::Flavour;
 
-/// What a file there is, as the copy compares it: a new inode, a new change time or another size means new content
-/// (E210); the mode with its type bits.
+/// What a file there is, as the copy compares it: a new inode, a new change time or another size means new content; the
+/// mode with its type bits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stat {
     /// The inode there.
@@ -43,12 +43,11 @@ impl Stat {
     }
 }
 
-/// A listing as read.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Listed {
     /// The time there when the listing ran, in seconds.
     pub(crate) now: Option<i64>,
-    /// Git holds its index there, so the files may be changing (E210).
+    /// Git holds its index there, so the files may be changing.
     pub(crate) lock: bool,
     /// Every folder could be read; only then may the copy delete what the listing lacks.
     pub(crate) complete: bool,

@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 /// many long hostile ones would hold the editor that opens a file.
 const MAX_FILE: u64 = 64 << 10;
 
+const READING: &str = "reading an .editorconfig";
+
 /// Steps the globs of one file may take against one path, so that hostile patterns cannot hold the caller.
 const MATCH_BUDGET: usize = 100_000;
 
@@ -17,7 +19,6 @@ const MAX_GLOB: usize = 1024;
 /// The widest indentation or tab a file may ask for.
 pub(crate) const MAX_WIDTH: usize = 32;
 
-/// What a level of indentation is made of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IndentStyle {
     Tab,
@@ -27,7 +28,6 @@ pub enum IndentStyle {
 /// How wide a level of indentation is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IndentSize {
-    /// This many columns.
     Columns(usize),
     /// As wide as a tab.
     Tab,
@@ -53,9 +53,7 @@ pub enum Charset {
     Utf8,
     /// UTF-8 behind a byte order mark.
     Utf8Bom,
-    /// UTF-16, big-endian.
     Utf16Be,
-    /// UTF-16, little-endian.
     Utf16Le,
 }
 
@@ -221,10 +219,17 @@ pub fn for_file(path: &Path) -> Properties {
     let mut found: Vec<(PathBuf, File)> = Vec::new();
     for folder in path.ancestors().skip(1) {
         let candidate = folder.join(".editorconfig");
-        let Ok(meta) = std::fs::metadata(&candidate) else {
+        let Some(meta) = ide_core::diag::unless_missing(READING, &candidate, std::fs::metadata(&candidate)) else {
             continue;
         };
-        if !meta.is_file() || meta.len() > MAX_FILE {
+        if !meta.is_file() {
+            continue;
+        }
+        if meta.len() > MAX_FILE {
+            ide_core::diag::report(
+                READING,
+                format!("{}: larger than {MAX_FILE} bytes", candidate.display()),
+            );
             continue;
         }
         let file = match std::fs::read(&candidate) {
@@ -232,7 +237,7 @@ pub fn for_file(path: &Path) -> Properties {
             Ok(bytes) => parse(&String::from_utf8_lossy(&bytes)),
             Err(error) => {
                 let candidate = candidate.display();
-                ide_core::diag::report("reading an .editorconfig", format!("{candidate}: {error}"));
+                ide_core::diag::report(READING, format!("{candidate}: {error}"));
                 continue;
             }
         };
@@ -412,7 +417,6 @@ struct Then<'a> {
     then: Option<&'a Then<'a>>,
 }
 
-/// Whether `subject` is `pattern` followed by `then`.
 fn matches(pattern: &[Token], then: Option<&Then<'_>>, subject: &[char], budget: &mut usize) -> bool {
     if *budget == 0 {
         return false;

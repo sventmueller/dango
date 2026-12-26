@@ -36,7 +36,6 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// Whether functions inside it are its methods.
     fn holds_methods(self) -> bool {
         matches!(
             self,
@@ -74,7 +73,6 @@ pub(crate) fn outline(grammar: Grammar, tree: &Tree, text: &Text) -> Vec<Symbol>
     out
 }
 
-/// Whether [`classify`] finds symbols in `grammar` at all.
 fn has_symbols(grammar: Grammar) -> bool {
     !matches!(
         grammar,
@@ -114,7 +112,6 @@ fn visit(grammar: Grammar, text: &Text, node: Node<'_>, around: &mut Vec<Kind>, 
 /// A symbol `node` declares: its kind, its name and the bytes of its name.
 type Found = (Kind, String, Range<usize>);
 
-/// The symbols `node` declares, inside a symbol of kind `parent`.
 fn classify(grammar: Grammar, text: &Text, node: Node<'_>, parent: Option<Kind>) -> Vec<Found> {
     let in_type = parent.is_some_and(Kind::holds_methods);
     let function = if in_type { Kind::Method } else { Kind::Function };
@@ -142,19 +139,16 @@ fn classify(grammar: Grammar, text: &Text, node: Node<'_>, parent: Option<Kind>)
     }
 }
 
-/// `node`'s field `name` as a symbol of kind `kind`.
 fn named(text: &Text, node: Node<'_>, kind: Kind) -> Option<Found> {
     let name = node.child_by_field_name("name")?;
     Some((kind, text_of(text, name), name.byte_range()))
 }
 
-/// The first child of `node` that is of `kind`, as a symbol of kind `symbol`.
 fn named_by(text: &Text, node: Node<'_>, kind: &str, symbol: Kind) -> Option<Found> {
     let name = child_of(node, kind)?;
     Some((symbol, text_of(text, name), name.byte_range()))
 }
 
-/// The first child of `node` that is of `kind`.
 fn child_of<'tree>(node: Node<'tree>, kind: &str) -> Option<Node<'tree>> {
     let mut cursor = node.walk();
     node.children(&mut cursor).find(|child| child.kind() == kind)

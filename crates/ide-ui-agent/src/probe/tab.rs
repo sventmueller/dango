@@ -51,7 +51,6 @@ impl<'a> TabProbe<'a> {
         Self { tab }
     }
 
-    /// The tab the probe reads.
     pub(crate) fn tab(&self) -> &'a AgentTab {
         self.tab
     }
@@ -125,7 +124,6 @@ impl TabProbe<'_> {
         self.tab.views.trust_note().is_shown()
     }
 
-    /// What the self-test reads from the tab.
     pub fn inspect(&self) -> Inspection {
         let thread = self.tab.snapshot();
         let timeline = TimelineProbe::of(self.tab.conversation());
@@ -255,7 +253,6 @@ impl TabProbe<'_> {
             .collect()
     }
 
-    /// What the composer holds.
     pub fn composer_text(&self) -> String {
         self.composer().text()
     }
@@ -290,7 +287,6 @@ impl TabProbe<'_> {
         ide_ui_agent_composer::probe::arrivals(&self.composer().field)
     }
 
-    /// The attachments of the next message.
     pub fn attachment_names(&self) -> Vec<String> {
         self.composer()
             .field
@@ -339,14 +335,14 @@ impl TabProbe<'_> {
             view.subviews().iter().find_map(|child| clear_button(&child))
         }
         let button = clear_button(&self.composer().field.chips)?;
-        // SAFETY: The button's target is the opener, which lives as long as the app.
+        // SAFETY: The button is its own target.
         unsafe { button.performClick(None) };
-        ide_ui_agent_kit::probe::enlarged()
+        ide_ui_agent_kit::probe::enlarged(&crate::host::state().kit)
     }
 
     /// The size of the picture open large over the tab, if one is.
     pub fn enlarged(&self) -> Option<objc2_foundation::NSSize> {
-        ide_ui_agent_kit::probe::enlarged()
+        ide_ui_agent_kit::probe::enlarged(&crate::host::state().kit)
     }
 
     /// Menu `which`, built as a click on its button would show it.
@@ -492,7 +488,6 @@ impl TabProbe<'_> {
         }
     }
 
-    /// Whether the user bookmarked the session.
     pub fn is_bookmarked(&self) -> bool {
         self.tab.state.borrow().bookmarked()
     }
@@ -513,7 +508,7 @@ impl TabProbe<'_> {
 }
 
 impl TabProbe<'_> {
-    /// The badge over the conversation, while the tab follows a work order's session (E184).
+    /// The badge over the conversation, while the tab follows a work order's session.
     pub fn badge(&self) -> Option<String> {
         self.tab().views.header().badge()
     }

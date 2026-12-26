@@ -18,22 +18,19 @@ pub struct SessionState {
     /// Whether its agent has opened the conversation.
     #[serde(default)]
     pub ready: bool,
-    /// Whether it takes prompts now.
     pub takes_prompts: bool,
     /// Whether a recording plays instead of an agent.
     pub replay: bool,
 }
 
-/// A feed to read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeedAsk {
     #[serde(rename = "feed")]
     pub subscriber: SubscriberId,
-    /// Whether its copy missed a batch and takes the whole thread (E427).
+    /// Whether its copy missed a batch and takes the whole thread.
     #[serde(default)]
     pub whole: bool,
-    /// The generation of the feeds `subscriber` was given in, as a later driver of the session numbers its own anew
-    /// (E473).
+    /// The generation of the feeds `subscriber` was given in, as a later driver of the session numbers its own anew.
     pub generation: u64,
 }
 
@@ -57,7 +54,6 @@ named_fields! {
     CameFor { feed: SubscriberId, batch: Option<Box<RawValue>> }
 }
 
-/// What [`Command::Read`](crate::Command::Read) found.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(from = "Came")]
 pub struct FeedsRead {
@@ -94,14 +90,18 @@ impl From<Came> for FeedsRead {
         for (subscriber, batch) in came.feeds {
             match batch.map(|batch| serde_json::from_str(batch.get())).transpose() {
                 Ok(batch) => read.feeds.push((subscriber, batch)),
-                Err(_) => read.unread.push(subscriber),
+                Err(error) => {
+                    // serde's error may quote the conversation, so only its kind and place are told.
+                    let (kind, at) = (error.classify(), error.column());
+                    ide_core::diag::report("reading a session's changes", format!("{kind:?} error at byte {at}"));
+                    read.unread.push(subscriber);
+                }
             }
         }
         read
     }
 }
 
-/// What [`Command::Open`](crate::Command::Open) opened.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OpenedFeed {
     #[serde(rename = "feed")]

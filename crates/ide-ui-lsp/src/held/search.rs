@@ -7,7 +7,6 @@ use ide_lsp::Ticket;
 
 use ide_ui_common::text_view::EditorSerial;
 
-/// Tells one search apart from every other one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SearchId(u64);
 
@@ -43,7 +42,6 @@ pub(crate) enum Ending {
     Aborted,
 }
 
-/// A search that just ended.
 #[derive(Debug)]
 pub(crate) struct Ended {
     pub(crate) ending: Ending,

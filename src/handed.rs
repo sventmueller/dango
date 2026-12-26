@@ -37,7 +37,6 @@ enum Handed {
     Answered,
 }
 
-/// A file the app was handed.
 struct HandedFile {
     file: PathBuf,
     /// The place that says which window it belongs to: its own, but for one of git's own files that of the command
@@ -198,7 +197,7 @@ fn show_file(controller: &WindowController, file: &Path, then: impl FnOnce(&Wind
         then(controller, tab);
     } else {
         let (back, window) = (controller.context().back(), controller.id().get());
-        crate::editor::with_opened(controller, file, move |_| {
+        crate::editor::with_opened(controller.context().editor(), controller, file, move |_| {
             back.with(|cx| {
                 if let Some(controller) = cx.windows().get(window)
                     && let Some(tab) = controller.tabs().with_key(&key)
@@ -209,7 +208,7 @@ fn show_file(controller: &WindowController, file: &Path, then: impl FnOnce(&Wind
         });
     }
     // A file opened at launch may be a restored tab whose editor comes later; typing goes to it once it is there.
-    crate::editor::with_opened(controller, file, |view| {
+    crate::editor::with_opened(controller.context().editor(), controller, file, |view| {
         if let Some(window) = view.window() {
             window.makeFirstResponder(Some(view));
         }

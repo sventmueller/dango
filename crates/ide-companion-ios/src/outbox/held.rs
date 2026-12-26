@@ -6,9 +6,10 @@ use std::collections::HashSet;
 use dispatch2::{DispatchQueue, DispatchRetained};
 use ide_companion::deliver::{Deliverer, Delivery};
 use objc2::MainThreadMarker;
-use splat_i18n::t;
 
-use super::{Entry, Full, Outbox, Writes};
+use super::damaged::Untold;
+use super::going::Unkept;
+use super::{Entry, Outbox, Writes};
 
 /// Work that waits on the main thread for the outbox's file: `true` once it was read, `false` where it could not be.
 pub(crate) type Ready = Box<dyn FnOnce(MainThreadMarker, bool)>;
@@ -31,6 +32,8 @@ pub(crate) struct Store {
     /// A read of the file is under way, and what waits for it.
     pub(crate) loading: Cell<bool>,
     pub(crate) waiting: RefCell<Vec<Ready>>,
+    /// The damaged files whose prompts the user still has to hear of.
+    pub(crate) untold: RefCell<Untold>,
     /// The prompts added whose write has not landed yet, which do not go before it has.
     pub(crate) unconfirmed: RefCell<HashSet<String>>,
     pub(crate) writes: RefCell<Writes<Added>>,
@@ -47,30 +50,6 @@ impl Store {
     }
 }
 
-/// Why a prompt did not go into the outbox, so it is not on its way (E413).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Unkept {
-    Full,
-    Unreadable,
-    Unwritten,
-}
-
-impl Unkept {
-    pub(crate) fn reason(self) -> &'static str {
-        match self {
-            Unkept::Full => t("Zu viele Prompts warten auf das Senden."),
-            Unkept::Unreadable => t("Die wartenden Prompts ließen sich nicht lesen."),
-            Unkept::Unwritten => t("Der Prompt ließ sich nicht speichern."),
-        }
-    }
-}
-
-impl From<Full> for Unkept {
-    fn from(_: Full) -> Unkept {
-        Unkept::Full
-    }
-}
-
 /// What the Mac answered to a prompt the deliverer sent.
 pub(crate) type Outcome = Delivery;
 
@@ -79,10 +58,9 @@ pub(crate) type Watcher = Box<dyn Fn(&str, &Outcome) -> bool>;
 
 #[derive(Default)]
 pub(crate) struct Deliveries {
-    /// Which prompts go, rest and when they go again; `ide_companion`'s, so a test drives it on the Mac (E423).
+    /// Which prompts go, rest and when they go again; `ide_companion`'s, so a test drives it on the Mac.
     pub(crate) deliverer: RefCell<Deliverer>,
     pub(crate) watchers: RefCell<Vec<Watcher>>,
-    /// The network path is watched.
     pub(crate) watching: Cell<bool>,
     /// The servers that answered directly last, by their records.
     pub(crate) servers: RefCell<HashSet<String>>,

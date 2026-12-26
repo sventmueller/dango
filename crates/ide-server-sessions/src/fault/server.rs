@@ -74,7 +74,6 @@ impl Server {
         }
     }
 
-    /// The thread of session `id` as the server holds it.
     pub(super) fn thread(&self, id: u64) -> Option<Thread> {
         match self.direct.plain(id, &Command::Thread, WAIT) {
             Ok(Reply::Thread(thread)) => Some(*thread),
@@ -106,7 +105,6 @@ fn handed_over(prompts: &Path) -> bool {
     })
 }
 
-/// Copies the folder `from` into `to`, as it is now.
 fn copy(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).expect("the copy's folder");
     for entry in std::fs::read_dir(from).expect("the state folder reads").flatten() {

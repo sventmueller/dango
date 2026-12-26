@@ -1,10 +1,10 @@
 //! A picture's tile opening the picture large over its tab, which blurs behind it, as VS Code's Claude panel does.
 
-use std::cell::OnceCell;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, NSObject};
+use objc2::runtime::AnyObject;
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     CIImageNSAppKitAdditions, NSAccessibility, NSBezelStyle, NSBezierPath, NSBitmapImageRep, NSButton, NSColor,
@@ -18,8 +18,8 @@ use ide_ui_common::paint;
 use ide_ui_common::util::{activate, guarded, ns, pin_edges, set_action, set_label, symbol_button};
 
 use crate::decoded::show_decoded;
-use crate::state::Enlarged;
 pub use crate::state::EnlargedPicture;
+use crate::state::{Enlarged, State};
 
 /// The room kept free around the picture, wide enough for the close button above it.
 const MARGIN: f64 = 56.0;
@@ -36,48 +36,36 @@ const LOOSE: f32 = 1.0;
 /// sidebar or a document beside it aside.
 const NATURAL_SIZE: f32 = 200.0;
 
-thread_local! {
-    static OPENER: OnceCell<Retained<Opener>> = const { OnceCell::new() };
+struct TileIvars {
+    /// The picture's file.
+    data: Arc<[u8]>,
+    kit: Weak<State>,
 }
-
-define_class!(
-    // SAFETY: NSObject has no subclassing requirements and `Opener` does not implement Drop.
-    #[unsafe(super(NSObject))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "IDEAgentPictureOpener"]
-    struct Opener;
-
-    unsafe impl NSObjectProtocol for Opener {}
-
-    impl Opener {
-        #[unsafe(method(ideAgentEnlargePicture:))]
-        fn open(&self, sender: Option<&AnyObject>) {
-            guarded((), || {
-                if let Some(button) = sender.and_then(|s| s.downcast_ref::<PictureButton>()) {
-                    show(button);
-                }
-            });
-        }
-
-        #[unsafe(method(ideAgentClosePicture:))]
-        fn close_picture(&self, _sender: Option<&AnyObject>) {
-            guarded((), close);
-        }
-    }
-);
 
 define_class!(
     // SAFETY: NSButton has no subclassing requirements and `PictureButton` does not implement Drop.
     #[unsafe(super(NSButton))]
     #[thread_kind = MainThreadOnly]
     #[name = "IDEAgentPictureButton"]
-    #[ivars = Arc<[u8]>]
+    #[ivars = TileIvars]
     struct PictureButton;
 
     unsafe impl NSObjectProtocol for PictureButton {}
+
+    impl PictureButton {
+        #[unsafe(method(ideAgentEnlargePicture:))]
+        fn enlarge(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(kit) = self.ivars().kit.upgrade() {
+                    show(self, &kit);
+                }
+            });
+        }
+    }
 );
 
 pub struct ShadeIvars {
+    kit: Weak<State>,
     close: Retained<NSButton>,
     picture: Retained<NSView>,
 }
@@ -125,7 +113,7 @@ define_class!(
             guarded((), || {
                 let point = self.convertPoint_fromView(event.locationInWindow(), None);
                 if !NSPointInRect(point, self.ivars().picture.frame()) {
-                    close();
+                    self.close();
                 }
             });
         }
@@ -138,7 +126,7 @@ define_class!(
             let closed = guarded(false, || {
                 let escape = event.keyCode() == ESCAPE;
                 if escape {
-                    close();
+                    self.close();
                 }
                 escape
             });
@@ -150,29 +138,35 @@ define_class!(
 
         #[unsafe(method(cancelOperation:))]
         fn cancel_operation(&self, _sender: Option<&AnyObject>) {
-            guarded((), close);
+            guarded((), || self.close());
+        }
+
+        #[unsafe(method(ideAgentClosePicture:))]
+        fn close_picture(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.close());
         }
     }
 );
 
-fn opener(mtm: MainThreadMarker) -> Retained<Opener> {
-    OPENER.with(|cell| {
-        cell.get_or_init(|| {
-            let this = Opener::alloc(mtm).set_ivars(());
-            // SAFETY: NSObject's initializer, called once on the newly allocated object.
-            unsafe { msg_send![super(this), init] }
-        })
-        .clone()
-    })
+impl Shade {
+    fn close(&self) {
+        if let Some(kit) = self.ivars().kit.upgrade() {
+            close_in(&kit.enlarged_picture);
+        }
+    }
 }
 
-/// A clear button over a tile's picture, named `name`, that opens the picture of the file `data` large.
-pub fn button(mtm: MainThreadMarker, name: &str, data: &Arc<[u8]>) -> Retained<NSButton> {
-    let this = PictureButton::alloc(mtm).set_ivars(Arc::clone(data));
+/// A clear button over a tile's picture, named `name`, that opens the picture of the file `data` large, as the one
+/// `kit` holds.
+pub fn button(mtm: MainThreadMarker, kit: &Rc<State>, name: &str, data: &Arc<[u8]>) -> Retained<NSButton> {
+    let this = PictureButton::alloc(mtm).set_ivars(TileIvars {
+        data: Arc::clone(data),
+        kit: Rc::downgrade(kit),
+    });
     // SAFETY: NSButton's initializer, called once on the newly allocated object.
     let button: Retained<PictureButton> = unsafe { msg_send![super(this), init] };
     button.setTitle(&ns(""));
-    set_action(&button, &opener(mtm), sel!(ideAgentEnlargePicture:));
+    set_action(&button, &button, sel!(ideAgentEnlargePicture:));
     button.setBordered(false);
     button.setTransparent(true);
     button.setToolTip(Some(&ns(name)));
@@ -181,7 +175,7 @@ pub fn button(mtm: MainThreadMarker, name: &str, data: &Arc<[u8]>) -> Retained<N
 }
 
 /// Opens the picture of the tile `button` lies on over the tab the tile is in.
-fn show(button: &PictureButton) {
+fn show(button: &PictureButton, kit: &Rc<State>) {
     // SAFETY: Asking for the superview only reads; the tile holds the button while it is clicked.
     let Some(tile) = (unsafe { button.superview() }) else {
         return;
@@ -191,12 +185,12 @@ fn show(button: &PictureButton) {
     let Some(root) = tab_root(&tile).or_else(|| tile.window()?.contentView()) else {
         return;
     };
-    let state = crate::host::host().state();
-    let shown = &state.enlarged_picture;
+    let shown = &kit.enlarged_picture;
     close_in(shown);
     let backdrop = blurred(&root);
     let shade = shade(
         button.mtm(),
+        kit,
         &image,
         backdrop.as_deref(),
         button.accessibilityLabel().as_deref(),
@@ -204,7 +198,7 @@ fn show(button: &PictureButton) {
     if let Some(view) = picture_view(&shade.ivars().picture) {
         // The tile's picture has only the pixels of the tile.
         let fit = splat_decoder::Fit::within(splat_decoder::SHOWN_SIDE);
-        show_decoded(button.mtm(), &view, button.ivars(), fit, None);
+        show_decoded(button.mtm(), &view, &button.ivars().data, fit, None);
     }
     root.addSubview(&shade);
     pin_edges(&shade, &root);
@@ -219,11 +213,7 @@ fn show(button: &PictureButton) {
     });
 }
 
-fn close() {
-    close_in(&crate::host::host().state().enlarged_picture);
-}
-
-/// `close` with the picture `picture` shows large.
+/// Takes away the picture `picture` shows large and gives the keyboard back.
 fn close_in(picture: &EnlargedPicture) {
     let enlarged = picture.shown.borrow_mut().take();
     let Some(Enlarged { shade, before }) = enlarged else {
@@ -260,7 +250,6 @@ fn picture_in(view: &NSView) -> Option<Retained<NSImage>> {
     picture_view(view)?.image()
 }
 
-/// What `view` shows now, blurred.
 fn blurred(view: &NSView) -> Option<Retained<NSImage>> {
     let bounds = view.bounds();
     let bitmap = view.bitmapImageRepForCachingDisplayInRect(bounds)?;
@@ -286,6 +275,7 @@ fn blurred(view: &NSView) -> Option<Retained<NSImage>> {
 /// The layer over a tab: `backdrop` filling it, `image` in the middle as large as it fits, and a close button.
 fn shade(
     mtm: MainThreadMarker,
+    kit: &Rc<State>,
     image: &NSImage,
     backdrop: Option<&NSImage>,
     label: Option<&objc2_foundation::NSString>,
@@ -296,7 +286,7 @@ fn shade(
         "xmark",
         t("Schließen"),
         crate::style::chat(13.0),
-        Some(&opener(mtm)),
+        None,
         sel!(ideAgentClosePicture:),
     );
     close.setBordered(true);
@@ -304,11 +294,13 @@ fn shade(
     close.setControlSize(crate::style::chat_control_size(NSControlSize::Large));
     set_label(&close, Some(t("Schließen")));
     let this = Shade::alloc(mtm).set_ivars(ShadeIvars {
+        kit: Rc::downgrade(kit),
         close: close.clone(),
         picture: picture.clone(),
     });
     // SAFETY: NSView's initializer, called once on the newly allocated object.
     let shade: Retained<Shade> = unsafe { msg_send![super(this), init] };
+    set_action(&close, &shade, sel!(ideAgentClosePicture:));
     let behind = NSImageView::new(mtm);
     behind.setImage(backdrop);
     behind.setImageScaling(NSImageScaling::ScaleAxesIndependently);

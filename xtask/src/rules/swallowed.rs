@@ -1,4 +1,4 @@
-//! The ratchet (E508) on errors that vanish in production code of `crates/` and `src/`: `.unwrap_or_default()`,
+//! The ceilings (E508) on errors that vanish in production code of `crates/` and `src/`: `.unwrap_or_default()`,
 //! `.unwrap_or(..)` and `.ok()` on a call that returns a `Result`, after which "could not be read" looks like "there is
 //! nothing". Without types it knows such a call by `std::fs`, the parsers of whole files and child processes, and by
 //! the workspace's own functions, whose signatures it reads; a method counts only when every function of its name
@@ -6,17 +6,18 @@
 //! natural answer without the value stays out: `str::parse`, `serde_json::from_value` of an optional field, a path that
 //! stays as written where `canonicalize` finds nothing, and an offset outside a text.
 //!
-//! The same calls count, each group of forms with a ratchet of its own (E530), where a pattern takes only the `Ok`
+//! The same calls count, each group of forms under a ceiling of its own (E530), where a pattern takes only the `Ok`
 //! and the other branch says nothing (`branches`), where `is_ok`, `is_err` or `is_ok_and` keeps only whether it went
 //! well, and where `let _ =` throws the whole `Result` away.
 
 mod branches;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use proc_macro2::LineColumn;
 use syn::{Expr, Item, Pat, ReturnType, Signature, TraitItem, Type};
 
+use crate::ceilings::Places;
 use crate::source::{Build, Cx, Hooks, Workspace, line, name, walk};
 
 /// The methods that drop the error of a `Result`; `Option` has all but `ok` too.
@@ -67,7 +68,7 @@ const COMMON: [&str; 14] = [
 /// The methods that keep only whether a call went well.
 const TESTS: [&str; 3] = ["is_ok", "is_err", "is_ok_and"];
 
-/// How an error is dropped, each held by a ratchet of its own.
+/// How an error is dropped, each held by a ceiling of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Form {
     /// `unwrap_or_default`, `unwrap_or` or `ok`.
@@ -82,30 +83,25 @@ pub(super) enum Form {
 
 /// A dropped error, by its file and line.
 pub(super) struct Place {
-    pub(super) form: Form,
-    /// The crate folder, `src` for the app.
-    pub(super) owner: String,
-    pub(super) file: String,
-    pub(super) line: usize,
+    form: Form,
+    file: String,
+    line: usize,
 }
 
-/// How many of `places` have the form `form`, by crate folder.
-pub(super) fn count(places: &[Place], form: Form) -> BTreeMap<String, usize> {
-    let mut count = BTreeMap::new();
-    for place in places.iter().filter(|place| place.form == form) {
-        *count.entry(place.owner.clone()).or_default() += 1;
+pub(super) fn of_form(dropped: &[Place], form: Form) -> Places {
+    let mut places = Places::new();
+    for place in dropped.iter().filter(|place| place.form == form) {
+        places.entry(place.file.clone()).or_default().push(place.line);
     }
-    count
+    places
 }
 
 /// The swallowed errors in the production code of `crates/` and `src/`.
 pub(super) fn find(ws: &Workspace) -> Vec<Place> {
     let signatures = Signatures::of(ws);
     let mut found = Vec::new();
-    for source in ws.files.iter().filter(|source| source.place.is_some()) {
-        let Some(owner) = super::string_errors::owner(&source.relative) else {
-            continue;
-        };
+    let placed = ws.files.iter().filter(|source| source.place.is_some());
+    for source in placed.filter(|source| super::in_product(&source.relative)) {
         let mut hooks = Swallowed {
             signatures: &signatures,
             found: Vec::new(),
@@ -114,7 +110,6 @@ pub(super) fn find(ws: &Workspace) -> Vec<Place> {
         walk(source, Some(&ws.index), &mut hooks);
         found.extend(hooks.found.into_iter().map(|(form, line)| Place {
             form,
-            owner: owner.clone(),
             file: source.relative.clone(),
             line,
         }));
@@ -262,7 +257,6 @@ impl Hooks for Swallowed<'_> {
     }
 }
 
-/// Whether `expr` calls a method or function of one of `names`.
 fn calls(expr: &Expr, names: &[&str]) -> bool {
     match expr {
         Expr::MethodCall(call) => names.iter().any(|name| call.method == name),
@@ -341,7 +335,7 @@ mod tests {
             ("src/a.rs", code),
             ("crates/ide-x/src/lib.rs", other),
         ]);
-        count(&find(&ws), form).get("src").copied().unwrap_or(0)
+        of_form(&find(&ws), form).get("src/a.rs").map_or(0, Vec::len)
     }
 
     #[test]

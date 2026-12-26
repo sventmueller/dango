@@ -24,7 +24,6 @@ pub fn top() -> f64 {
     chat(TOP)
 }
 
-/// How a row is marked.
 #[derive(Clone, Default)]
 pub struct Mark {
     /// The dot's colour; no dot without one.

@@ -10,7 +10,6 @@
 #[expect(dead_code, reason = "each test file uses a different part of the helpers")]
 mod common;
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 use common::{Scratch, write};
@@ -147,9 +146,7 @@ fn a_hook_that_refuses_the_merge_commit_is_named() {
     write(repo.root(), "a.txt", "both\n");
     repo.stage(&["a.txt"]).unwrap();
     let hook = repo.git_dir().join("hooks/pre-commit");
-    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
-    std::fs::write(&hook, "#!/bin/sh\necho 'merges need a review' >&2\nexit 1\n").unwrap();
-    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    ide_core::testing::executable(&hook, "#!/bin/sh\necho 'merges need a review' >&2\nexit 1\n");
     match repo.continue_operation() {
         Err(Error::HookFailed { hook, output }) => {
             assert_eq!(hook, "pre-commit");

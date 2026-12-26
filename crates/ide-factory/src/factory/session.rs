@@ -9,12 +9,12 @@ use super::parts::Families;
 use super::supply::Counted;
 use super::{Cx, Factory};
 use crate::budget::Spend;
-use crate::effect::{Answer, Effect};
+use crate::effect::{Answer, CheckEffect, SessionEffect};
 use crate::event::{Event, Phase, PromptKind, TurnOutcome};
-use crate::ids::{OrderId, SessionKey};
+use crate::ids::{OrderId, ResumeId, SessionKey, StartId};
 use crate::input::{RequestKind, SessionEvent};
 use crate::limits::Overdue;
-use crate::order::Order;
+use crate::order::{Ground, Order};
 use crate::prompt::{has_placeholder, render, untrusted};
 use crate::quota::{QuotaObservation, QuotaState};
 use crate::routing::{RankEntry, Route, Skip, vendor_of};
@@ -24,7 +24,7 @@ use crate::workflow::rules::Rules;
 
 impl Factory {
     /// The live session of `role`, or `None` after asking for one to start; without an entry the order waits or
-    /// pauses with why (E170).
+    /// pauses with why.
     pub(super) fn ensure_session(&mut self, cx: &mut Cx, id: &OrderId, role: Role) -> Option<SessionKey> {
         let order = self.ledger.orders.get(id)?;
         if let Some(slot) = order.crew().session(role).filter(|s| s.alive()) {
@@ -52,7 +52,7 @@ impl Factory {
             if let Some(mut choice) = alone.choice {
                 choice.index = slot.index();
                 let origin = slot.resume().map_or(Origin::Routed { same_vendor: false }, |thread| {
-                    Origin::Resumed(thread.to_string())
+                    Origin::Resumed(thread.clone())
                 });
                 self.start(cx, id, role, Starting { choice, origin });
                 return None;
@@ -98,7 +98,17 @@ impl Factory {
     }
 
     fn start(&mut self, cx: &mut Cx, id: &OrderId, role: Role, starting: Starting) {
+        let Some(Ground { worktree, frozen, .. }) = self.ledger.ground(cx, id) else {
+            return;
+        };
+        let index = starting.choice.index;
+        // Recorded even where the phase reads the same, so every start is an entry of its own.
+        let phase = Phase::Starting { role, index };
+        self.ledger.emit(cx, id, Event::Phase { phase });
         let Some(order) = self.ledger.orders.get(id) else {
+            return;
+        };
+        let Some(start) = order.awaited_start() else {
             return;
         };
         let choice = &starting.choice;
@@ -117,46 +127,35 @@ impl Factory {
                 budget.dollars_left(&spent)
             })
             .flatten();
-        let effect = Effect::StartSession {
+        let effect = SessionEffect::StartSession {
             order: id.clone(),
+            start,
             role,
             entry: choice.entry.clone(),
             resume,
-            worktree: order.work().worktree().unwrap_or_default().to_string(),
-            frozen: order.work().frozen().unwrap_or_default().to_string(),
+            worktree,
+            frozen,
             read_only: role.reads_only(),
             subagents: capabilities.reports_subagents,
             tools: self.regime.rules().tools(role).to_vec(),
             budget_usd,
             checkpoint_thread: id.checkpoint_thread(role),
         };
-        let index = choice.index;
         self.ledger.scratch(id).starting = Some(starting);
-        self.ledger.set_phase(cx, id, Phase::Starting { role, index });
         cx.effect(effect);
     }
 
-    /// A session the factory asked for started.
     pub(super) fn session_started(
         &mut self,
         cx: &mut Cx,
         id: &OrderId,
-        role: Role,
+        start: StartId,
         session: SessionKey,
-        resume: Option<String>,
+        resume: Option<ResumeId>,
     ) {
-        let Some(order) = self.ledger.orders.get(id) else {
+        let Some((role, index, Starting { choice, origin })) = self.ledger.answered_start(id, start) else {
             return;
         };
-        let Phase::Starting { role: wanted, index } = order.phase() else {
-            return;
-        };
-        let Some(Starting { choice, origin }) = self.ledger.scratch(id).starting.take() else {
-            return;
-        };
-        if wanted != role || choice.index != index {
-            return;
-        }
         self.ledger.emit(
             cx,
             id,
@@ -177,26 +176,18 @@ impl Factory {
         self.advance(cx, id);
     }
 
-    /// A session could not start: the entry counts as not ready, and routing passes to the next (E170).
+    /// A session could not start: the entry counts as not ready, and routing passes to the next.
     pub(super) fn session_failed(
         &mut self,
         cx: &mut Cx,
         id: &OrderId,
-        role: Role,
+        start: StartId,
         readiness: crate::routing::Readiness,
     ) {
-        let Some(order) = self.ledger.orders.get(id) else {
+        let Some((role, index, Starting { choice, .. })) = self.ledger.answered_start(id, start) else {
             return;
         };
-        let Phase::Starting { role: wanted, index } = order.phase() else {
-            return;
-        };
-        if wanted != role {
-            return;
-        }
-        if let Some(Starting { choice, .. }) = self.ledger.scratch(id).starting.take()
-            && let Some(status) = self.supply.agents.get_mut(&choice.entry.agent)
-        {
+        if let Some(status) = self.supply.agents.get_mut(&choice.entry.agent) {
             status.readiness = readiness.clone();
         }
         self.ledger
@@ -205,7 +196,7 @@ impl Factory {
         self.advance(cx, id);
     }
 
-    /// Sends `role` the prompt of `kind`, after checking the budget and the station's turns (E168, C64).
+    /// Sends `role` the prompt of `kind`, after checking the budget and the station's turns.
     pub(super) fn prompt(&mut self, cx: &mut Cx, id: &OrderId, role: Role, session: &SessionKey, kind: PromptKind) {
         if day_unknown(self, cx, id) {
             return;
@@ -249,8 +240,8 @@ impl Factory {
         if *relay == Relay::Due {
             *relay = Relay::None;
         }
-        cx.effect(Effect::SnapshotRefs { order: id.clone() });
-        cx.effect(Effect::SendPrompt {
+        cx.effect(CheckEffect::SnapshotRefs { order: id.clone() });
+        cx.effect(SessionEffect::SendPrompt {
             order: id.clone(),
             session: session.clone(),
             prompt,
@@ -259,7 +250,6 @@ impl Factory {
         });
     }
 
-    /// Handles an event of a session of order `id`.
     pub(super) fn session_event(&mut self, cx: &mut Cx, id: &OrderId, key: &SessionKey, event: SessionEvent) {
         let Some(order) = self.ledger.orders.get_mut(id) else {
             return;
@@ -305,7 +295,7 @@ impl Factory {
                 }
             }
             SessionEvent::Request { request, kind, asked } => match kind {
-                RequestKind::Plan => cx.effect(Effect::AnswerRequest {
+                RequestKind::Plan => cx.effect(SessionEffect::AnswerRequest {
                     order: id.clone(),
                     session: key.clone(),
                     request,
@@ -348,7 +338,7 @@ impl Factory {
     }
 
     /// Ends a turn whose success came while subagents, background entries or queued messages still ran, once they are
-    /// done (E184, E189).
+    /// done.
     fn settle(&mut self, cx: &mut Cx, id: &OrderId) {
         let Some(order) = self.ledger.orders.get_mut(id) else {
             return;
@@ -388,7 +378,7 @@ impl Factory {
         }
     }
 
-    /// A turn ended: success leads on, failure and a lost connection to a retry, a cancel to the user (E189).
+    /// A turn ended: success leads on, failure and a lost connection to a retry, a cancel to the user.
     pub(super) fn turn_over(
         &mut self,
         cx: &mut Cx,
@@ -422,7 +412,7 @@ impl Factory {
                 if background > 0
                     && let Some(session) = session
                 {
-                    cx.effect(Effect::StopBackground {
+                    cx.effect(SessionEffect::StopBackground {
                         order: id.clone(),
                         session,
                     });
@@ -453,7 +443,7 @@ impl Factory {
     }
 
     /// A quota was observed: a station whose quota ran out passes to the next entry at the end of its turn, the
-    /// share of the window counts towards the running order, and orders paused for quota try again (E170, C65).
+    /// share of the window counts towards the running order, and orders paused for quota try again.
     pub(super) fn quota(&mut self, cx: &mut Cx, observation: QuotaObservation) {
         let key = observation.key.clone();
         let previous = self
@@ -527,8 +517,8 @@ impl Factory {
         }
     }
 
-    /// Stops the turn of `prompt` once it is past a limit (E168). A turn whose agent reported success and that waits
-    /// only for background entries ends at the turn limit instead, with what still runs stopped and logged (E189).
+    /// Stops the turn of `prompt` once it is past a limit. A turn whose agent reported success and that waits only for
+    /// background entries ends at the turn limit instead, with what still runs stopped and logged.
     fn overdue_turn(&mut self, cx: &mut Cx, id: &OrderId, prompt: crate::ids::PromptId) {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
@@ -547,11 +537,11 @@ impl Factory {
         }
         if let Some(slot) = order.crew().session(role) {
             let session = slot.session().clone();
-            cx.effect(Effect::StopTurn {
+            cx.effect(SessionEffect::StopTurn {
                 order: id.clone(),
                 session: session.clone(),
             });
-            cx.effect(Effect::EndSession {
+            cx.effect(SessionEffect::EndSession {
                 order: id.clone(),
                 session,
             });
@@ -561,7 +551,7 @@ impl Factory {
         self.failure(cx, id);
     }
 
-    /// Time passed: overdue turns are stopped, due retries start, a gate past its deadline is stopped (E168, C67).
+    /// Time passed: overdue turns are stopped, due retries start, a gate past its deadline is stopped.
     pub(super) fn tick(&mut self, cx: &mut Cx) {
         let now = cx.now.mono;
         let ids: Vec<OrderId> = self.ledger.orders.keys().cloned().collect();
@@ -585,7 +575,7 @@ impl Factory {
                     let gate = self.ledger.scratch(&id).gate.as_mut();
                     if let Some(gate) = gate.filter(|g| !g.stopping && now.since(g.started) > deadline) {
                         gate.stopping = true;
-                        cx.effect(Effect::StopGate { order: id.clone() });
+                        cx.effect(CheckEffect::StopGate { order: id.clone() });
                     }
                 }
                 _ => {}
@@ -594,8 +584,8 @@ impl Factory {
         self.retry_quota(cx);
     }
 
-    /// A failed attempt: a retry after 10 s · 2^(n−1), or the station fails after the last attempt (E168). Failures
-    /// within the grace after waking do not count.
+    /// A failed attempt: a retry after 10 s · 2^(n−1), or the station fails after the last attempt. Failures within the
+    /// grace after waking do not count.
     pub(super) fn failure(&mut self, cx: &mut Cx, id: &OrderId) {
         let Some(order) = self.ledger.orders.get(id) else {
             return;
@@ -624,7 +614,20 @@ impl Factory {
 }
 
 impl Ledger {
-    /// Ends `role`'s session after its station (E189).
+    /// The role and entry of `start` with what it was chosen for, if order `id` still waits for that start.
+    fn answered_start(&mut self, id: &OrderId, start: StartId) -> Option<(Role, usize, Starting)> {
+        let order = self.orders.get(id)?;
+        let Phase::Starting { role, index } = order.phase() else {
+            return None;
+        };
+        if order.awaited_start() != Some(start) {
+            return None;
+        }
+        let starting = self.scratch(id).starting.take()?;
+        Some((role, index, starting))
+    }
+
+    /// Ends `role`'s session after its station.
     pub(super) fn end_session(&mut self, cx: &mut Cx, id: &OrderId, role: Role) {
         let Some(slot) = self
             .orders
@@ -634,21 +637,21 @@ impl Ledger {
         else {
             return;
         };
-        cx.effect(Effect::EndSession {
+        cx.effect(SessionEffect::EndSession {
             order: id.clone(),
             session: slot.session().clone(),
         });
         self.emit(cx, id, Event::SessionEnded { role });
     }
 
-    /// Hands `role`'s station to the next entry of its list (E170).
+    /// Hands `role`'s station to the next entry of its list.
     pub(super) fn switch(&mut self, cx: &mut Cx, id: &OrderId, role: Role) {
         let Some(slot) = self.orders.get(id).and_then(|o| o.crew().session(role)).cloned() else {
             self.scratch(id).relay = Relay::None;
             return;
         };
         if slot.alive() {
-            cx.effect(Effect::EndSession {
+            cx.effect(SessionEffect::EndSession {
                 order: id.clone(),
                 session: slot.session().clone(),
             });
@@ -667,12 +670,11 @@ impl Ledger {
     }
 }
 
-/// Whether a turn whose agent reported its end still has work running that its end waits for (E184, E189).
+/// Whether a turn whose agent reported its end still has work running that its end waits for.
 fn busy(turn: &crate::order::Turn) -> bool {
     turn.watch().subagents() > 0 || turn.watch().background() > 0 || turn.queued() > 0
 }
 
-/// The role whose session works in `order`'s station.
 pub(super) fn station_role(order: &Order) -> Role {
     match order.station() {
         Station::Spec => order.spec_role(),
@@ -681,7 +683,6 @@ pub(super) fn station_role(order: &Order) -> Role {
     }
 }
 
-/// Whether a prompt of `kind` goes to the builder.
 fn builds(kind: PromptKind) -> bool {
     matches!(
         kind,
@@ -689,7 +690,7 @@ fn builds(kind: PromptKind) -> bool {
     )
 }
 
-/// What happened in an order so far, for an entry that takes over its station (E170).
+/// What happened in an order so far, for an entry that takes over its station.
 fn summary(order: &Order) -> String {
     let mut lines = Vec::new();
     for visit in order.visits() {
@@ -709,8 +710,8 @@ fn summary(order: &Order) -> String {
     lines.join("\n")
 }
 
-/// The section that names the order's files instead of pasting them (E219); a file of the project is read in the
-/// worktree, any other one where the order's folder keeps it.
+/// The section that names the order's files instead of pasting them; a file of the project is read in the worktree, any
+/// other one where the order's folder keeps it.
 fn attachments(files: &[crate::options::Attachment]) -> String {
     let lines: Vec<String> = files
         .iter()
@@ -734,7 +735,7 @@ fn attachments(files: &[crate::options::Attachment]) -> String {
 }
 
 /// The ranked list of `role` for `order`: its fixed entry, else the rule set's list. The scout's list goes on with
-/// the reviewer's entries, so a scout of the reviewer's vendor reads when no cheap or local one is ready (B47).
+/// the reviewer's entries, so a scout of the reviewer's vendor reads when no cheap or local one is ready.
 pub(super) fn role_list(rules: &Rules, order: &Order, role: Role) -> Vec<RankEntry> {
     if let Some(entry) = order.options().casting.get(&role) {
         return vec![entry.clone()];

@@ -6,13 +6,13 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use ide_core::explain::Explained;
+use ide_factory::ids::ConfirmationHash;
 use ide_factory::workflow::GateSandbox;
 use ide_factory::workflow::edit::{EditValue, set};
 use splat_i18n::{t, tf};
 
 use super::words;
 
-/// A check command of the setup.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct SetupCommand {
     name: String,
@@ -45,7 +45,6 @@ pub struct CopyChoice {
 }
 
 impl CopyChoice {
-    /// `path`, chosen or not.
     pub fn new(path: &str, chosen: bool) -> CopyChoice {
         CopyChoice {
             path: path.to_string(),
@@ -71,7 +70,6 @@ pub enum Trial {
     #[default]
     NotRun,
     Running,
-    /// Every command passed.
     Passed {
         /// Milliseconds all commands took.
         took: u64,
@@ -94,12 +92,12 @@ pub struct Setup {
     dependencies: Vec<String>,
     sandbox: GateSandbox,
     roles: Vec<String>,
-    /// The images of the test services every check command gets (E492).
+    /// The images of the test services every check command gets.
     #[serde(default)]
     services: Vec<String>,
     /// Includes the service configuration without sending its environment to clients.
-    #[serde(default)]
-    gate_hash: String,
+    #[serde(default, with = "ide_factory::ids::empty_as_none")]
+    gate_hash: Option<ConfirmationHash>,
     trial: Trial,
     /// The choices the trial ran with.
     tried: Option<u64>,
@@ -122,7 +120,7 @@ impl Setup {
             sandbox,
             roles,
             services: Vec::new(),
-            gate_hash: String::new(),
+            gate_hash: None,
             trial: Trial::NotRun,
             tried: None,
         }
@@ -131,13 +129,13 @@ impl Setup {
     /// The same with the workflow file's test services.
     #[must_use]
     pub fn with_rules(mut self, rules: &ide_factory::workflow::rules::Rules) -> Setup {
-        self.gate_hash = rules.gate_hash().to_string();
+        self.gate_hash = rules.gate_hash().cloned();
         self.services = rules.services().iter().map(|service| service.image.clone()).collect();
         self
     }
 
     pub fn matches_rules(&self, rules: &ide_factory::workflow::rules::Rules) -> bool {
-        self.gate_hash == rules.gate_hash() && rules.errors().is_empty()
+        self.gate_hash.as_ref() == rules.gate_hash() && rules.errors().is_empty()
     }
 
     /// The same with what the project folder offers: the paths to copy and the path dependencies.
@@ -221,7 +219,10 @@ impl Setup {
         self.commands.hash(&mut hasher);
         self.chosen().hash(&mut hasher);
         self.sandbox.hash(&mut hasher);
-        self.gate_hash.hash(&mut hasher);
+        self.gate_hash
+            .as_ref()
+            .map_or("", ConfirmationHash::as_str)
+            .hash(&mut hasher);
         hasher.finish()
     }
 
@@ -240,7 +241,6 @@ impl Setup {
         matches!(self.trial(), Trial::Passed { .. })
     }
 
-    /// The chosen paths to copy.
     pub fn chosen(&self) -> Vec<String> {
         self.copy.iter().filter(|c| c.chosen).map(|c| c.path.clone()).collect()
     }

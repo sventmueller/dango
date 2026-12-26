@@ -109,7 +109,7 @@ fn make(document: &mut Document, touched: &mut Touched, edit: &LineEdit, fresh: 
 proptest! {
     #![proptest_config(ProptestConfig { cases: 256, ..ProptestConfig::default() })]
 
-    /// Comparing again only around the edited lines finds the hunks a comparison of the whole texts finds (E367).
+    /// Comparing again only around the edited lines finds the hunks a comparison of the whole texts finds.
     #[test]
     fn the_partial_comparison_equals_the_whole_one(
         lines in 0usize..40,

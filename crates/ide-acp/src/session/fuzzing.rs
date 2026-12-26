@@ -29,7 +29,7 @@ pub fn messages(bytes: &[u8]) {
         return;
     };
     let pipe = ide_process::fuzzing::trickle(rest, usize::from(pick % 64) + 1, 4096);
-    let mut lines = BufReader::new(Lines::new(pipe, LINE_LIMIT));
+    let mut lines = BufReader::new(Lines::new(pipe, LINE_LIMIT, "reading a fuzzed agent"));
     let mut session = Session::new();
     let mut line = Vec::new();
     while lines.read_until(b'\n', &mut line).is_ok_and(|read| read > 0) {

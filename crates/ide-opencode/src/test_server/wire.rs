@@ -8,7 +8,6 @@ use serde_json::Value;
 /// The longest body the stand-in reads.
 const BODY_LIMIT: u64 = 16 * 1024 * 1024;
 
-/// A request as it arrived.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Request {
     pub(super) method: String,
@@ -150,14 +149,12 @@ pub(super) fn respond(mut stream: &TcpStream, status: u16, body: Option<&Value>,
     stream.write_all(text.as_bytes())
 }
 
-/// Starts an event stream on `stream`.
 pub(super) fn begin_events(mut stream: &TcpStream) -> io::Result<()> {
     stream.write_all(
         b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nTransfer-Encoding: chunked\r\n\r\n",
     )
 }
 
-/// Writes `frame` as one chunk of the event stream.
 pub(super) fn chunk(mut stream: &TcpStream, frame: &str) -> io::Result<()> {
     stream.write_all(format!("{:x}\r\n{frame}\r\n", frame.len()).as_bytes())?;
     stream.flush()

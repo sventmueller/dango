@@ -1,9 +1,28 @@
 //! What a request waiting in a session's thread asks the user.
 
-use ide_factory::Asked;
+use ide_factory::input::RequestKind;
+use ide_factory::{Asked, RequestId, SessionEvent};
 use ide_thread::{EntryKind, Thread};
 
-/// The questions of the request `request` that waits in `thread`.
+pub(super) fn request_kind(kind: ide_session::RequestKind) -> RequestKind {
+    match kind {
+        ide_session::RequestKind::Question => RequestKind::Question,
+        ide_session::RequestKind::Permission => RequestKind::OutsideBounds,
+        ide_session::RequestKind::Plan => RequestKind::Plan,
+    }
+}
+
+/// What the order hears of the request `request` whose answer did not reach the agent: it asks again while it waits
+/// in `thread`. A plan request does not, as the factory answers it by itself, at once and without end.
+pub(super) fn unanswered(thread: &Thread, request: &RequestId, kind: ide_session::RequestKind) -> Option<SessionEvent> {
+    let waits = asked(thread, &request.0);
+    (kind != ide_session::RequestKind::Plan && waits != Asked::default()).then(|| SessionEvent::Request {
+        request: request.clone(),
+        kind: request_kind(kind),
+        asked: waits,
+    })
+}
+
 pub(super) fn questions(thread: &Thread, request: &str) -> Vec<String> {
     thread
         .pending_requests()
@@ -17,7 +36,7 @@ pub(super) fn questions(thread: &Thread, request: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// What the request `request` waiting in `thread` asks: its questions, or the tool and what it would run on (E221).
+/// What the request `request` waiting in `thread` asks: its questions, or the tool and what it would run on.
 pub(super) fn asked(thread: &Thread, request: &str) -> Asked {
     thread
         .pending_requests()

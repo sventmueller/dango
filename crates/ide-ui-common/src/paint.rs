@@ -22,7 +22,6 @@ thread_local! {
     static CODE: RefCell<HashMap<Code, Retained<NSColor>>> = RefCell::new(HashMap::new());
 }
 
-/// The colour of `role`.
 pub fn color(role: Role) -> Retained<NSColor> {
     COLOURS.with(|cache| {
         cache
@@ -56,7 +55,6 @@ fn resolved_anew(
     unsafe { NSColor::colorWithName_dynamicProvider(None, &block) }
 }
 
-/// `colour` as AppKit's.
 pub fn ns_color(colour: ide_theme::Rgba) -> Retained<NSColor> {
     let part = |v: u8| f64::from(v) / 255.0;
     NSColor::colorWithSRGBRed_green_blue_alpha(part(colour.r), part(colour.g), part(colour.b), part(colour.a))
@@ -104,7 +102,6 @@ fn native(role: Role) -> Retained<NSColor> {
     }
 }
 
-/// The window behind everything.
 pub fn window() -> Retained<NSColor> {
     color(Role::Window)
 }
@@ -124,17 +121,14 @@ pub fn title_bar() -> Retained<NSColor> {
     color(Role::TitleBar)
 }
 
-/// Behind the tabs.
 pub fn tab_bar() -> Retained<NSColor> {
     color(Role::TabBar)
 }
 
-/// The tab on view.
 pub fn tab_active() -> Retained<NSColor> {
     color(Role::TabActive)
 }
 
-/// The other tabs.
 pub fn tab_inactive() -> Retained<NSColor> {
     color(Role::TabInactive)
 }
@@ -189,12 +183,10 @@ pub fn border_focused() -> Retained<NSColor> {
     color(Role::BorderFocused)
 }
 
-/// Running text.
 pub fn text() -> Retained<NSColor> {
     color(Role::Text)
 }
 
-/// Text of second rank.
 pub fn text_muted() -> Retained<NSColor> {
     color(Role::TextMuted)
 }
@@ -209,12 +201,10 @@ pub fn placeholder() -> Retained<NSColor> {
     color(Role::Placeholder)
 }
 
-/// Text of what cannot be used.
 pub fn text_disabled() -> Retained<NSColor> {
     color(Role::TextDisabled)
 }
 
-/// Text on a selected row.
 pub fn text_on_selected() -> Retained<NSColor> {
     color(Role::TextOnSelected)
 }
@@ -234,7 +224,6 @@ pub fn faint_ground() -> Retained<NSColor> {
     text().colorWithAlphaComponent(0.1)
 }
 
-/// Links.
 pub fn link() -> Retained<NSColor> {
     color(Role::Link)
 }
@@ -319,12 +308,10 @@ pub fn deleted() -> Retained<NSColor> {
     color(Role::Deleted)
 }
 
-/// Files renamed.
 pub fn renamed() -> Retained<NSColor> {
     color(Role::Renamed)
 }
 
-/// Files in conflict.
 pub fn conflict() -> Retained<NSColor> {
     color(Role::Conflict)
 }
@@ -339,22 +326,18 @@ pub fn editor_text() -> Retained<NSColor> {
     color(Role::EditorText)
 }
 
-/// The line with the caret.
 pub fn active_line() -> Retained<NSColor> {
     color(Role::ActiveLine)
 }
 
-/// Line numbers.
 pub fn line_number() -> Retained<NSColor> {
     color(Role::LineNumber)
 }
 
-/// The number of the line with the caret.
 pub fn line_number_active() -> Retained<NSColor> {
     color(Role::LineNumberActive)
 }
 
-/// Lines that show the indentation.
 pub fn indent_guide() -> Retained<NSColor> {
     color(Role::IndentGuide)
 }
@@ -364,7 +347,6 @@ pub fn indent_guide_active() -> Retained<NSColor> {
     color(Role::IndentGuideActive)
 }
 
-/// The line at the wrap column.
 pub fn wrap_guide() -> Retained<NSColor> {
     color(Role::WrapGuide)
 }
@@ -374,7 +356,6 @@ pub fn invisible() -> Retained<NSColor> {
     color(Role::Invisible)
 }
 
-/// Behind a search hit.
 pub fn search_match() -> Retained<NSColor> {
     color(Role::SearchMatch)
 }
@@ -384,7 +365,6 @@ pub fn occurrence() -> Retained<NSColor> {
     color(Role::Occurrence)
 }
 
-/// The scroll bar's thumb.
 pub fn scroll_thumb() -> Retained<NSColor> {
     color(Role::ScrollThumb)
 }
@@ -394,12 +374,10 @@ pub fn cursor() -> Retained<NSColor> {
     color(Role::Cursor)
 }
 
-/// Behind selected text.
 pub fn text_selection() -> Retained<NSColor> {
     color(Role::TextSelection)
 }
 
-/// Behind the terminal.
 pub fn terminal_ground() -> Retained<NSColor> {
     color(Role::TerminalGround)
 }

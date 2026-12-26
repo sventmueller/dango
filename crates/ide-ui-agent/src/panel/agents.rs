@@ -12,6 +12,7 @@ use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint};
 use splat_i18n::t;
 
 use super::PanelOwner;
+use ide_ui_common::build::tag_of;
 use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, set_action};
 use ide_ui_common::workspace_host::Workspace;
@@ -48,7 +49,7 @@ define_class!(
         #[unsafe(method(ideAgentsOpen:))]
         fn open(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let id = usize::try_from(tag(sender)).ok().and_then(|n| self.ivars().offered.borrow().get(n).cloned());
+                let id = usize::try_from(tag_of(sender)).ok().and_then(|n| self.ivars().offered.borrow().get(n).cloned());
                 if let (Some(owner), Some(controller), Some(id)) =
                     (self.ivars().owner.upgrade(), self.ivars().controller.load(), id)
                 {
@@ -73,11 +74,6 @@ impl Target {
     pub(crate) fn offer(&self, ids: Vec<String>) {
         *self.ivars().offered.borrow_mut() = ids;
     }
-}
-
-fn tag(sender: Option<&AnyObject>) -> isize {
-    // SAFETY: Every sender of these actions is a menu item, which answers `tag`.
-    sender.map_or(-1, |s| unsafe { msg_send![s, tag] })
 }
 
 /// The panel's way to start a session.

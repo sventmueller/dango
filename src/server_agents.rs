@@ -22,14 +22,14 @@ pub(crate) use ide_server_sessions::{
     on_main, open, sessions_changed, sleeps, terminal_apart, terminal_tab, unreachable,
 };
 
-/// Answers the server's `question` with what this app's editor knows (E291), sending it off the main thread.
+/// Answers the server's `question` with what this app's editor knows, sending it off the main thread.
 pub(crate) fn asked(cx: &AppContext, question: ide_server::Question) {
     let Some(client) = cx.server().client() else {
         return;
     };
     let answer = match question.call.read() {
         Ok(WindowEvent::Diagnostics { root, path }) => {
-            ide_wire::Content::of(&ide_ui_lsp::agent_diagnostics(&root).diagnostics(path.as_deref())).ok()
+            ide_wire::Content::of(&ide_ui_lsp::agent_diagnostics(cx.lsp(), &root).diagnostics(path.as_deref())).ok()
         }
         _ => None,
     };

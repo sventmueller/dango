@@ -24,7 +24,6 @@ pub struct Attach {
     /// The words of the badge over the conversation, such as "Auftrag CSV-Export · Builder".
     pub badge: String,
     pub title: String,
-    /// The registry the session runs in.
     pub sessions: Rc<dyn Sessions>,
 }
 
@@ -54,15 +53,15 @@ pub struct Driven {
     /// Whether the tab started the session for the user, so it ends with the tab and nobody logs what happens in it.
     own: bool,
     /// The prompts handed out under an id whose outcome is not settled, by the id, so one sent again under it carries
-    /// what it carried the first time, as the editor's unsaved contents for its checkpoint (E424).
+    /// what it carried the first time, as the editor's unsaved contents for its checkpoint.
     unsettled: Rc<RefCell<HashMap<String, Prompt>>>,
-    /// Who waits for what came of the answer to a request, by the request's id (E283).
+    /// Who waits for what came of the answer to a request, by the request's id.
     receipts: Rc<RefCell<HashMap<String, Receipt>>>,
 }
 
 impl Driven {
     /// Subscribes to the session `attach` names; `done` gets the subscription on the main thread, later where the
-    /// registry is in another process (E430), `None` when the session is gone or has ended.
+    /// registry is in another process, `None` when the session is gone or has ended.
     pub fn subscribe_then(attach: &Attach, done: impl FnOnce(Option<Driven>) + 'static) {
         let (session, sessions, badge) = (attach.session, attach.sessions.clone(), attach.badge.clone());
         let then = move |subscribed: Option<(SubscriberId, PathKind)>| {
@@ -81,7 +80,7 @@ impl Driven {
     }
 
     /// Starts the tab's own session `launch` describes in `sessions` and subscribes to it; `done` gets it with the
-    /// first batch, the snapshot, on the main thread, later where the registry is in another process (E430).
+    /// first batch, the snapshot, on the main thread, later where the registry is in another process.
     pub fn start_then(sessions: &Rc<dyn Sessions>, launch: Launch, done: impl FnOnce(Started) + 'static) {
         let registry = Rc::clone(sessions);
         let then = move |started: Result<SessionId, LaunchError>| match started {
@@ -133,12 +132,12 @@ impl Driven {
         self.sessions.link(self.session)
     }
 
-    /// Reads the session again after its server and the app did not understand each other (E471).
+    /// Reads the session again after its server and the app did not understand each other.
     pub fn read_again(&self) {
         self.sessions.read_again(self.session);
     }
 
-    /// Whether a prompt whose outcome was unclear can go out again under its id (E424).
+    /// Whether a prompt whose outcome was unclear can go out again under its id.
     pub fn runs_once(&self) -> bool {
         self.sessions.runs_once(self.session)
     }
@@ -282,7 +281,7 @@ impl Driven {
     }
 
     /// The reply to `command` where the registry gives it at once; `None` while it is under way, and `late` gets it
-    /// when it comes (E430).
+    /// when it comes.
     fn ask_now(
         &self,
         command: Command,
@@ -302,7 +301,7 @@ impl Driven {
     }
 
     /// Hands `message` to the driver's queue, which sends it after the turn that runs; `done` hears whether it did,
-    /// on the main thread. `once` names it for a server that runs it at most once (E424).
+    /// on the main thread. `once` names it for a server that runs it at most once.
     pub fn send_then(
         &self,
         message: UserMessage,
@@ -317,8 +316,8 @@ impl Driven {
     }
 
     /// Hands `prompt` to the driver, which sends it once no turn runs; `done` hears the turn it begins, on the main
-    /// thread, after the commands sent before it (E430), or that it went out where a server that runs `once` at most
-    /// once took it before: it keeps it until it goes out (E424, C2), or took it into the turn that ran (E457).
+    /// thread, after the commands sent before it, or that it went out where a server that runs `once` at most once took
+    /// it before: it keeps it until it goes out, or took it into the turn that ran.
     pub fn prompt_then(
         &self,
         prompt: Prompt,
@@ -341,7 +340,7 @@ impl Driven {
     }
 
     /// Sends again under `once` the prompt first handed out under it, as it was then, or `message` with the editors'
-    /// unsaved `buffers` it kept where this tab does not hold it any more, as after the app started again (E424).
+    /// unsaved `buffers` it kept where this tab does not hold it any more, as after the app started again.
     pub fn prompt_again(
         &self,
         message: UserMessage,
@@ -362,7 +361,7 @@ impl Driven {
     }
 
     /// Hands `message` to the turn that runs, at once; `done` hears the agent's id of it, on the main thread. Sent again
-    /// under its `once`, a server that never saw it takes it as the next prompt where the turn ended meanwhile (E457).
+    /// under its `once`, a server that never saw it takes it as the next prompt where the turn ended meanwhile.
     pub fn steer_then(
         &self,
         message: UserMessage,
@@ -379,8 +378,8 @@ impl Driven {
             .ask_then(self.session, Command::Steer(message), once, Box::new(then));
     }
 
-    /// Asks where the prompt of `turn` stands, as the session keeps it apart from its feed (E427); `done` hears it on
-    /// the main thread, `None` where the registry did not say.
+    /// Asks where the prompt of `turn` stands, as the session keeps it apart from its feed; `done` hears it on the main
+    /// thread, `None` where the registry did not say.
     pub fn delivery_then(&self, turn: TurnId, done: impl FnOnce(Option<Delivery>) + 'static) {
         let then = move |reply: Result<Reply, Unreached>| match reply {
             Ok(Reply::Delivery(delivery)) => done(Some(delivery)),
@@ -548,8 +547,8 @@ pub struct OwnAgent(Driven);
 
 #[cfg(feature = "own-agent")]
 impl OwnAgent {
-    /// Hands `command` to the session after the commands before it (E430); where it did not take it, the tabs on the
-    /// session say so.
+    /// Hands `command` to the session after the commands before it; where it did not take it, the tabs on the session
+    /// say so.
     fn run(&self, command: Command) {
         let session = self.0.session;
         let then = move |reply: Result<Reply, Unreached>| {
@@ -588,7 +587,7 @@ impl OwnAgent {
         self.run(Command::Own(ide_session::OwnCommand::SetSandbox(on)));
     }
 
-    /// Takes back the rights beyond the sandbox the user granted the thread (E359).
+    /// Takes back the rights beyond the sandbox the user granted the thread.
     pub fn revoke_grants(&self) {
         self.run(Command::Own(ide_session::OwnCommand::RevokeGrants));
     }
@@ -619,7 +618,7 @@ fn sent_as(
 }
 
 /// What the registry's reply `asked` to a prompt or a message for the running turn says. Either is answered as the
-/// other was where a server that runs an id once answers again what it answered the first time (E457).
+/// other was where a server that runs an id once answers again what it answered the first time.
 fn handed(asked: Result<Reply, Unreached>) -> Result<Handed, Unsent> {
     match asked {
         Ok(Reply::Sent(Ok(turn))) => Ok(Handed::Turn(turn)),

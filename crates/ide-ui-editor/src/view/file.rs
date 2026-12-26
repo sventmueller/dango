@@ -33,7 +33,7 @@ pub(crate) struct File {
     pub(crate) encoding_asked: Cell<u64>,
     /// The text was converted to UTF-8, which forgets the encoding kept for the file once a save wrote it.
     pub(crate) converted: Cell<bool>,
-    /// Why the last save of its own failed, for when the user comes back to it (E562).
+    /// Why the last save of its own failed, for when the user comes back to it.
     pub(crate) unsaved_because: RefCell<Option<String>>,
 }
 

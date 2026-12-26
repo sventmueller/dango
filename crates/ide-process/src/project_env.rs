@@ -126,8 +126,8 @@ pub fn config_folder(dir: &Path, top: &Path) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
-/// How the tools are run: through `supervisor`, with `env`, the login shell's environment (E10, E23), within
-/// `deadline` each, stopped once `cancel` is.
+/// How the tools are run: through `supervisor`, with `env`, the login shell's environment, within `deadline` each,
+/// stopped once `cancel` is.
 #[derive(Clone, Copy)]
 pub struct Resolver<'a> {
     pub supervisor: &'a Supervisor,
@@ -152,7 +152,7 @@ impl Resolver<'_> {
     }
 
     fn run(&self, tool: Tool, folder: &Path, env: &[(String, String)]) -> Result<Overlay, Problem> {
-        // Nothing in the project folder runs as one of the tools (E16).
+        // Nothing in the project folder runs as one of the tools.
         let program =
             tool::which_outside(tool.program(), tool::var(self.env, "PATH"), folder).ok_or(Problem::Missing(tool))?;
         let mut command = Command::new(&program);

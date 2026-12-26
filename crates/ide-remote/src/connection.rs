@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
+use ide_core::diag::unless_missing;
 use ide_core::{IgnoringPoison, LockIgnoringPoison};
 use ide_process::tail::{self, Tail};
 use ide_process::{Ending, Kind, ProcessId, Supervisor};
@@ -31,6 +32,8 @@ const MESSAGES: usize = 8 * 1024;
 const CONTROL_LIMIT: Duration = Duration::from_secs(5);
 /// How long `close` waits for the master to end, beyond the half second it has to end by itself.
 const CLOSE_LIMIT: Duration = Duration::from_secs(3);
+/// How long looking for programs there may take, whose login shell may read slow start files.
+const PROBE_LIMIT: Duration = Duration::from_secs(60);
 /// The start of a control socket's name, before the number of the process that made it.
 const SOCKET_PREFIX: &str = "c-";
 /// The name of the control socket of versions that did not name it for their process.
@@ -42,7 +45,7 @@ const MAX_CONTROL_PATH: usize = 103 - 17 - 2;
 /// The control socket of a new connection in `dir`, named for this process and this connection: a later start of
 /// the app tells by the name which sockets no running instance owns, and a connection that replaces another in the
 /// same folder never meets the master of the one before. ssh adds 17 bytes while it opens the socket, and
-/// the path must stay under the 104 macOS allows (R25).
+/// the path must stay under the 104 macOS allows.
 pub fn control_path(dir: &Path) -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -54,8 +57,8 @@ pub fn control_path(dir: &Path) -> PathBuf {
     short_dir(dir).map_or(path, |short| short.join(name))
 }
 
-/// The folder for control sockets whose own folder lies too deep (R25), such as a long user name's: one under `/tmp`
-/// for the owner of `dir`, used only while it is a real folder of theirs that others cannot enter.
+/// The folder for control sockets whose own folder lies too deep, such as a long user name's: one under `/tmp` for the
+/// owner of `dir`, used only while it is a real folder of theirs that others cannot enter.
 fn short_dir(dir: &Path) -> Option<PathBuf> {
     use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
     let owner = std::fs::metadata(dir).ok()?.uid();
@@ -63,7 +66,10 @@ fn short_dir(dir: &Path) -> Option<PathBuf> {
     match std::fs::DirBuilder::new().mode(0o700).create(&short) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-        Err(_) => return None,
+        Err(error) => {
+            ide_core::diag::report("ssh sockets", format!("{}: {error}", short.display()));
+            return None;
+        }
     }
     let meta = std::fs::symlink_metadata(&short).ok()?;
     (meta.is_dir() && meta.uid() == owner && meta.permissions().mode() & 0o077 == 0).then_some(short)
@@ -80,7 +86,7 @@ fn short_dir_of(owner: u32) -> PathBuf {
 /// a few seconds at most per socket; run it off the main thread.
 pub fn end_stale(remote: &Path, alone: bool) {
     use std::os::unix::fs::MetadataExt;
-    let Ok(entries) = std::fs::read_dir(remote) else {
+    let Some(entries) = unless_missing("ssh sockets", remote, std::fs::read_dir(remote)) else {
         return;
     };
     if let Some(short) = std::fs::metadata(remote)
@@ -91,7 +97,8 @@ pub fn end_stale(remote: &Path, alone: bool) {
     }
     for entry in entries.flatten() {
         if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            let Ok(below) = std::fs::read_dir(entry.path()) else {
+            let folder = entry.path();
+            let Some(below) = unless_missing("ssh sockets", &folder, std::fs::read_dir(&folder)) else {
                 continue;
             };
             below.flatten().for_each(|entry| end_left_behind(&entry, alone));
@@ -372,7 +379,7 @@ impl Connection {
     }
 
     /// A `/bin/sh` there on a connection of its own that forwards this Mac's ssh agent, for the one job the user chose
-    /// that for (E212); a client of the master could forward only if the master itself forwarded for every session.
+    /// that for; a client of the master could forward only if the master itself forwarded for every session.
     pub fn agent_shell(&self) -> Command {
         let mut command = Command::new(SSH);
         command
@@ -437,7 +444,7 @@ impl Connection {
     }
 
     /// `local`, a program as it would start on this Mac, started there instead: by its name in the `PATH` there, with
-    /// its arguments, in the target's folder, with only the variables named in `keep` (R24).
+    /// its arguments, in the target's folder, with only the variables named in `keep`.
     pub fn wrap(&self, local: &Command, keep: &[&str]) -> Command {
         let program = Path::new(local.get_program())
             .file_name()
@@ -466,16 +473,16 @@ impl Connection {
         script.push_str(";do command -v \"$p\" >/dev/null 2>&1&&echo \"$p\";done;");
         script.push_str(crate::found::Found::PROBE);
         let probe = agent_script("", "/bin/sh", &["-c".into(), script], &[]);
-        let output = match self.command(&probe).stdin(Stdio::null()).output() {
-            Ok(output) => output,
-            Err(error) => {
-                ide_core::diag::report("looking at a remote machine", error);
+        let output = match self.run(&probe, "looking at a remote machine", Vec::new(), PROBE_LIMIT) {
+            Ok((output, _)) => output,
+            Err(failure) => {
+                ide_core::diag::report("looking at a remote machine", failure);
                 return Probe::default();
             }
         };
-        if !output.status.success() {
-            let said = last_message(&String::from_utf8_lossy(&output.stderr));
-            ide_core::diag::report("looking at a remote machine", format!("{}: {said}", output.status));
+        if !output.succeeded() {
+            let said = last_message(&output.stderr.text);
+            ide_core::diag::report("looking at a remote machine", format!("{:?}: {said}", output.ending));
         }
         Probe::read(&String::from_utf8_lossy(&output.stdout), programs)
     }
@@ -558,7 +565,7 @@ impl Connection {
             master.ready = true;
         }
         let wanted = session::wanted(&self.control);
-        let Ok(text) = std::fs::read_to_string(&wanted) else {
+        let Some(text) = unless_missing("ssh sockets", &wanted, std::fs::read_to_string(&wanted)) else {
             return;
         };
         let _ = std::fs::remove_file(&wanted);

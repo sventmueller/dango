@@ -17,18 +17,16 @@ pub struct Report {
     /// The user lets the iPhone see this Mac, which the server's iCloud bridge follows.
     #[serde(default)]
     pub companion: bool,
-    /// The agent accounts the iPhone switches, their target under the client's own ids (E238).
+    /// The agent accounts the iPhone switches, their target under the client's own ids.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accounts: Option<crate::Accounts>,
 }
 
-/// One workspace of a Mac client.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportedWorkspace {
     /// The id the client knows it by, which the server names when it hands a command on.
     pub client: String,
-    /// The id of the workspace on the server the client reports to, `None` for a remote workspace of another server
-    /// (docs/phase-25.md, E389).
+    /// The id of the workspace on the server the client reports to, `None` for a remote workspace of another server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<String>,
     /// Its folder on this Mac; for a remote workspace, that of its copy.
@@ -57,7 +55,6 @@ pub struct ReportedWorkspace {
     pub unsaved: Vec<PathBuf>,
 }
 
-/// One tab of a reported workspace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportedTab {
     /// The session id the client knows it by.
@@ -76,10 +73,10 @@ pub struct ReportedTab {
     /// The permission modes an agent tab offers, which only the tab knows in full (Plan+, E397).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub modes: Vec<crate::ModeChoice>,
-    /// The id of the iPhone's command that opened the tab's session, while the client still keeps it (E417).
+    /// The id of the iPhone's command that opened the tab's session, while the client still keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
-    /// The server's id of the tab, from a client that opened or registered it there (docs/phase-30.md, E436).
+    /// The server's id of the tab, from a client that opened or registered it there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tab: Option<String>,
 }
@@ -102,7 +99,7 @@ pub struct Forwarded {
     /// The detail as JSON, for a fetch, which travels as the value it is.
     #[serde(default, with = "lenient::text")]
     pub detail: Option<String>,
-    /// The file that goes with the detail as its asset, as a preview's does (E264).
+    /// The file that goes with the detail as its asset, as a preview's does.
     pub asset: Option<PathBuf>,
     /// As [`crate::Receipt::unclear`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -135,7 +132,7 @@ pub struct Answered {
     pub outcome: Outcome,
     #[serde(default, deserialize_with = "lenient::or_default")]
     pub detail: Option<Detail>,
-    /// A preview's file in base64, which iCloud would bring as the detail's asset (E264).
+    /// A preview's file in base64, which iCloud would bring as the detail's asset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asset: Option<String>,
     /// As [`crate::Receipt::unclear`].

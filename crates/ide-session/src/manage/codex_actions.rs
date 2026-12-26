@@ -12,7 +12,7 @@ use serde_json::json;
 use splat_i18n::t;
 
 use super::Done;
-use super::actions::{ActionPlace, ActionTab, Actions};
+use super::actions::{ActionPlace, ActionTab, Actions, Forget};
 use super::codex_map::{failed, too_old};
 use crate::agents::CODEX_PRESET;
 use crate::history::Resume;
@@ -28,8 +28,8 @@ pub(super) struct CodexActions {
     tab: Weak<dyn ActionTab>,
     thread_id: ThreadId,
     cwd: PathBuf,
-    forget: fn(&ThreadId, bool),
-    /// Whether this process keeps the folder's Codex threads for the session list, which only the app does (E294).
+    forget: Forget,
+    /// Whether this process keeps the folder's Codex threads for the session list, which only the app does.
     keeps_threads: bool,
 }
 
@@ -89,7 +89,7 @@ impl CodexActions {
             .as_ref()
             .and_then(Session::session_id)
             .filter(|_| self.keeps_threads);
-        let (cwd, thread_id, forget) = (self.cwd.clone(), self.thread_id.clone(), self.forget);
+        let (cwd, thread_id, forget) = (self.cwd.clone(), self.thread_id.clone(), self.forget.clone());
         let then = move || {
             if let Some(id) = codex_id {
                 crate::history::forget_thread(&cwd, &id);
@@ -165,7 +165,11 @@ impl Actions for CodexActions {
                 let params = json!({"threadId": fork.id});
                 session
                     .request(ide_codex::protocol::method::THREAD_UNSUBSCRIBE, params)
-                    .then(|_| {});
+                    .then(|result| {
+                        if let Err(error) = result {
+                            ide_core::diag::report("letting go of a forked Codex thread", error);
+                        }
+                    });
                 resume(fork)
             });
             done(fork);
@@ -246,8 +250,8 @@ mod tests {
             tab: Rc::downgrade(&tab),
             thread_id: ThreadId::new(),
             cwd: PathBuf::from("/p"),
-            forget: |_, _| panic!("nothing ended"),
-            reach: |_| None,
+            forget: std::sync::Arc::new(|_, _| panic!("nothing ended")),
+            reach: std::sync::Arc::new(|_| None),
         };
         CodexActions::new(None, place)
     }

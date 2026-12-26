@@ -178,7 +178,7 @@ fn arrived(serial: EditorSerial, asked: u64, revision: Revision, found: &[Occurr
 }
 
 /// The tones of reads and writes: neutral and the accent colour behind the text, both stronger with increased contrast,
-/// light enough that the text keeps its contrast (E66).
+/// light enough that the text keeps its contrast.
 fn tones() -> (Retained<NSColor>, Retained<NSColor>) {
     let strong = objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
     let read = if strong {

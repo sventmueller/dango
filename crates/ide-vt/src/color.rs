@@ -15,7 +15,6 @@ pub enum Color {
 impl Color {
     /// The default text colour.
     pub const FOREGROUND: Color = Color::Named(256);
-    /// The default background.
     pub const BACKGROUND: Color = Color::Named(257);
 
     /// The colour as the reference format writes it: `fg`, `bg`, a number, or `#rrggbb`.

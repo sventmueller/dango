@@ -13,13 +13,14 @@ use objc2::rc::{Allocated, Retained};
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAutoresizingMaskOptions, NSButton, NSColor, NSEvent, NSFont, NSLayoutConstraint, NSLineBreakMode, NSStackView,
-    NSTextField, NSTrackingArea, NSTrackingAreaOptions, NSUserInterfaceLayoutOrientation, NSView, NSWindowOrderingMode,
+    NSTextField, NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindowOrderingMode,
 };
-use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
 use super::gutter::{self, Fill, FillView, GutterView};
 use super::model::{self, Gutter};
+use ide_ui_common::build::{self, Follow};
 use ide_ui_common::paint;
 use ide_ui_common::ui_size;
 use ide_ui_common::util::{guarded, label, ns, set_action};
@@ -70,7 +71,7 @@ pub(crate) struct Ivars {
     pub(crate) chips: RefCell<Vec<Retained<NSTextField>>>,
     /// The block under the pointer, whose bar shows.
     pub(crate) hover: Cell<Option<u64>>,
-    /// The button that types the command offered at a failed block (E348), and that offer as last shown.
+    /// The button that types the command offered at a failed block, and that offer as last shown.
     pub(crate) offer: Retained<NSButton>,
     offered: RefCell<Option<super::Offer>>,
 }
@@ -180,19 +181,10 @@ impl BlockOverlay {
             placeholder,
         );
         let fold = ui_size::symbol_button(mtm, "chevron.up", t("Ausgabe einklappen"), 12.0, None, placeholder);
-        let bar = NSStackView::new(mtm);
-        bar.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        ui_size::follow_spacing(&bar, ide_ui_common::style::space::S);
-        let insets = NSEdgeInsets {
-            top: 2.0,
-            left: 8.0,
-            bottom: 2.0,
-            right: 6.0,
-        };
-        ui_size::follow_insets(&bar, insets);
-        for item in [&*status as &NSView, &copy, &save, &fold] {
-            bar.addArrangedSubview(item);
-        }
+        let items: [&NSView; 4] = [&status, &copy, &save, &fold];
+        let bar = build::row(mtm, Follow(ide_ui_common::style::space::S), &items);
+        bar.setTranslatesAutoresizingMaskIntoConstraints(true);
+        ui_size::follow_insets(&bar, build::insets(2.0, 8.0, 2.0, 6.0));
         for button in [&copy, &save, &fold] {
             for side in [button.widthAnchor(), button.heightAnchor()] {
                 let least = side.constraintGreaterThanOrEqualToConstant(BUTTON);
@@ -567,7 +559,6 @@ fn header_frames(width: f64, cell_height: f64) -> (NSRect, NSRect) {
     (frame, rule)
 }
 
-/// The line of a folded block's `lines` hidden lines.
 fn chip_text(lines: u64) -> String {
     format!(" {} ", tf("⋯ {} Zeilen ausgeblendet", &[&lines.to_string()]))
 }

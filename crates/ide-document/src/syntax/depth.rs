@@ -77,10 +77,8 @@ const START: Counts = Counts {
     lexed: true,
 };
 
-/// Whether a bracket has a partner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Partner {
-    /// It has one.
     Found,
     /// It has none, which is certain: every line it could be in is lexed from its true state.
     Missing,
@@ -96,7 +94,6 @@ pub struct BracketDepth {
     /// How many brackets are open around it, itself included for an opening one and its partner for a closing one;
     /// 0 for a closing one without a partner.
     pub depth: u32,
-    /// Whether it has a partner.
     pub partner: Partner,
 }
 
@@ -221,7 +218,6 @@ impl Depths {
     }
 }
 
-/// The balance of line `n`, if it is lexed.
 fn balance(lines: &[Option<Line>], n: usize) -> Option<Balance> {
     lines.get(n).and_then(Option::as_ref).and_then(|line| line.balance)
 }
@@ -266,7 +262,6 @@ struct Context {
     after_true: bool,
 }
 
-/// The depth of each of `brackets`, a line's, in `context`.
 fn line_depths(brackets: &[Bracket], context: &Context) -> Vec<BracketDepth> {
     let mut open = context.before.n;
     let mut total: u32 = open.iter().fold(0, |sum, n| sum.saturating_add(*n));

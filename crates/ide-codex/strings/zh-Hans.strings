@@ -19,3 +19,5 @@
 "Die Antwort auf {} passt nicht zum Formular." = "对“{}”的回答与表单不符。";
 "Der Befehl ließ sich nicht vollständig lesen" = "无法完整读取该命令";
 "Die Freigabeanfrage ließ sich nicht vollständig lesen" = "无法完整读取该权限请求";
+"Codex hat keine Verbindung zu OpenAI" = "Codex 未连接到 OpenAI";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ChatGPT App 或另一个 Codex 客户端已在此 Mac 上使用 Remote Control";

@@ -3,7 +3,6 @@
 
 use std::time::{Duration, Instant};
 
-/// One of the settings a tab picks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Setting {
     Model,
@@ -85,7 +84,6 @@ impl Asks {
         confirmed
     }
 
-    /// The session refused the change of `setting`.
     pub fn refused(&mut self, setting: Setting) {
         self.0[slot(setting)] = None;
     }
@@ -123,7 +121,7 @@ impl Asks {
 /// How many times a session is offered a pick of the user that it did not take.
 pub const TRIES: u8 = 3;
 
-/// Which of the user's last picks still go onto the session, by setting (E432).
+/// Which of the user's last picks still go onto the session, by setting.
 #[derive(Debug, Default)]
 pub struct Applying([Option<u8>; 3]);
 
@@ -173,7 +171,7 @@ impl super::State {
         self.asks.ask(setting, wire, keep, live, now);
     }
 
-    /// The asked changes the thread now reports as in effect, for the user's choice to keep them (E431).
+    /// The asked changes the thread now reports as in effect, for the user's choice to keep them.
     pub fn take_confirmed(&mut self) -> Vec<(Setting, String)> {
         let thread = self.thread.clone();
         let mut confirmed = std::mem::take(&mut self.confirmed);

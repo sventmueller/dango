@@ -20,9 +20,9 @@ impl Notice {
     pub(crate) fn show(&self, view: &TerminalView, text: &str) {
         let shown = self.shown.next();
         self.banner(view).show(text);
-        let id = view.id();
+        let handle = view.handle();
         main_after(TIME, move || {
-            if let Some(view) = crate::find(id) {
+            if let Some(view) = handle.get() {
                 let notice = &view.ivars().notice;
                 if notice.shown.is(shown) {
                     notice.dismiss();

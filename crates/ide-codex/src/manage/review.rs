@@ -8,9 +8,7 @@ use crate::CodexError;
 pub enum ReviewTarget {
     /// The working tree: staged, unstaged and untracked files.
     Uncommitted,
-    /// The changes against this base branch.
     BaseBranch(String),
-    /// The changes of one commit.
     Commit {
         sha: String,
         /// Its subject, for the display.

@@ -5,7 +5,6 @@ use std::ops::Range;
 
 use ide_extension_wire::Span;
 
-/// A capture as the query found it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Found {
     pub(crate) start: u32,

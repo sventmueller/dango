@@ -68,7 +68,7 @@ named_fields! {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Prompt {
     pub message: UserMessage,
-    /// A JSON schema the final answer follows (C63); only Codex takes one.
+    /// A JSON schema the final answer follows; only Codex takes one.
     pub schema: Option<Value>,
     /// Unsaved editor contents by path, which the checkpoint before the prompt keeps.
     #[cfg(feature = "checkpoints")]
@@ -88,7 +88,7 @@ impl Prompt {
     }
 }
 
-/// Where the path's event stream stands (C62).
+/// Where the path's event stream stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StreamState {
     /// Every event arrives.
@@ -238,12 +238,10 @@ impl Driver {
         self.outgoing.len()
     }
 
-    /// The end of the last turn that ended.
     pub fn last_end(&self) -> Option<&TurnEnd> {
         self.running.last_end()
     }
 
-    /// Where the event stream stands.
     pub fn stream(&self) -> &StreamState {
         &self.stream
     }
@@ -254,7 +252,7 @@ impl Driver {
     }
 
     /// Whether anything of the session works: a turn, a prompt that waits, a subagent or background item, a
-    /// compaction; what the question before quitting and the activity view count (C58, E286).
+    /// compaction; what the question before quitting and the activity view count.
     pub fn is_working(&self) -> bool {
         !self.is_ended()
             && (!self.running.is_idle()
@@ -313,8 +311,8 @@ impl Driver {
         self.agent.stop_task(task)
     }
 
-    /// Switches the session's model while it runs (E184); the path's words where it cannot. Where the agent refuses
-    /// later, the session tells it as a failure.
+    /// Switches the session's model while it runs; the path's words where it cannot. Where the agent refuses later, the
+    /// session tells it as a failure.
     pub fn set_model(&mut self, model: &str) -> Result<(), AgentError> {
         if self.is_ended() {
             return Err(ended());
@@ -354,8 +352,7 @@ impl Driver {
         if let Some(held) = self.kept(held) {
             return held;
         }
-        self.handle().ok_or_else(ended)?.set_effort(effort);
-        Ok(())
+        self.handle().ok_or_else(ended)?.set_effort(effort)
     }
 
     /// What the agent's own CLI offers, such as the models a view lets the user switch to; `None` on the paths whose
@@ -470,7 +467,7 @@ impl Driver {
         }
     }
 
-    /// Reads messages, waiting requests and usage from the agent again, as after a gap whose reading failed (C62).
+    /// Reads messages, waiting requests and usage from the agent again, as after a gap whose reading failed.
     pub fn resync(&mut self) {
         if self.stream == StreamState::Resyncing || self.is_ended() || self.restart.rests() {
             return;
@@ -513,9 +510,9 @@ impl Driver {
 
     /// Starts the next prompt that waits, when no turn runs and the session takes prompts. A gap in the stream holds
     /// nothing: only OpenCode's stream breaks off, and OpenCode takes no order, while the user's session goes on and
-    /// is reconciled once the stream is back (C62).
+    /// is reconciled once the stream is back.
     fn advance(&mut self, signals: &mut Vec<Signal>) {
-        // A prompt never goes out while the agent compacts, also outside a turn (E286); its end flushes again.
+        // A prompt never goes out while the agent compacts, also outside a turn; its end flushes again.
         if !self.running.is_idle() || self.outgoing.is_empty() || !self.is_ready() || compacting(self.thread()) {
             return;
         }
@@ -570,7 +567,6 @@ impl Driver {
         }
     }
 
-    /// Where the prompt of `turn` stands.
     pub fn delivery(&self, turn: TurnId) -> Delivery {
         self.outgoing.delivery(turn)
     }
@@ -645,13 +641,13 @@ impl Driver {
     }
 
     /// The subscriber taken under `key`, made now unless it is there; a repeated key starts its feed again from the
-    /// snapshot instead of adding a second subscriber (E428).
+    /// snapshot instead of adding a second subscriber.
     pub(crate) fn subscribe_as(&mut self, key: &str) -> SubscriberId {
         self.publisher.subscribe_as(key)
     }
 
     /// What waits for `subscriber`, emptied, for a copy in another process, with only the additions to the texts that
-    /// copy holds (E462); the `whole` thread for a copy that missed a batch. `None` for one that unsubscribed.
+    /// copy holds; the `whole` thread for a copy that missed a batch. `None` for one that unsubscribed.
     pub(crate) fn take_grown(&mut self, subscriber: SubscriberId, whole: bool) -> Option<Marked> {
         self.publisher.take_grown(subscriber, whole, self.agent.seen())
     }
@@ -671,7 +667,6 @@ impl Driver {
     }
 }
 
-/// Whether the agent of `thread` compacts its conversation.
 fn compacting(thread: &Thread) -> bool {
     thread.activity() == Some(ide_thread::Activity::Compacting)
 }

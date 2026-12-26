@@ -3,7 +3,7 @@
 use ide_thread::{Attachment, Entry, EntryId, Thought, Todo, TodoStatus, UserMessage};
 use objc2::rc::Retained;
 use objc2::sel;
-use objc2_app_kit::{NSButton, NSCellImagePosition, NSFont, NSView};
+use objc2_app_kit::{NSCellImagePosition, NSFont, NSView};
 use objc2_foundation::NSMutableAttributedString;
 use splat_i18n::{t, tf};
 
@@ -14,8 +14,9 @@ use super::super::style;
 use super::super::text::CardText;
 use super::super::ui;
 use super::{Ctx, Part, markdown_text, pack};
+use ide_ui_common::build;
 use ide_ui_common::paint;
-use ide_ui_common::util::{ns, set_action, symbol};
+use ide_ui_common::util::symbol;
 
 /// The width of the button beside a user message.
 const REWIND_WIDTH: f64 = 18.0;
@@ -26,13 +27,13 @@ pub(super) fn user(ctx: &Ctx<'_>, entry: &Entry, message: &UserMessage) -> Retai
     if ctx.nested {
         let text = tf("Auftrag: {}", &[&format::first_line(&message.text, 400)]);
         let label = ui::wrapping(mtm, &text, &style::chat_small(), &paint::text_muted(), ctx.width);
-        return ui::view(&label);
+        return label.into_super().into_super();
     }
     let inner_width = ctx.width - 2.0 - style::chat(20.0 + REWIND_WIDTH + 6.0);
     let text = CardText::new(mtm, &user_text(&message.text), inner_width, true);
-    let mut content: Vec<Retained<NSView>> = vec![ui::view(&text)];
+    let mut content: Vec<Retained<NSView>> = vec![text.as_view()];
     if !message.attachments.is_empty() {
-        content.push(ui::view(&attachment_row(ctx, &message.attachments)));
+        content.push(attachment_row(ctx, &message.attachments).into_super());
     }
     let refs: Vec<&NSView> = content.iter().map(|v| &**v).collect();
     let body = ui::column(mtm, 6.0, &refs);
@@ -101,7 +102,7 @@ fn attachment_row(ctx: &Ctx<'_>, attachments: &[Attachment]) -> Retained<objc2_a
                 Attachment::Image { name, data, .. } => {
                     let name = name.clone().unwrap_or_else(|| t("Bild").to_string());
                     let pictures = ctx.inputs.borrow().pictures.clone();
-                    return ui::picture_tile(ctx.mtm, data, &name, None, &pictures);
+                    return ui::picture_tile(ctx.mtm, ctx.kit, data, &name, None, &pictures);
                 }
                 Attachment::File { path, lines } => {
                     let mut name = format::short_path(&path.to_string_lossy(), ctx.cwd);
@@ -174,16 +175,18 @@ const COPY_WIDTH: f64 = 18.0;
 /// the button's room stays empty, so the text keeps its width when it is finished and the card built then takes it over.
 pub(super) fn answer(ctx: &Ctx<'_>, id: EntryId, markdown: &str, streaming: bool) -> Retained<NSView> {
     if markdown.trim().is_empty() && streaming {
-        return ui::view(&ui::label(ctx.mtm, "…", &style::chat_body(), &paint::text_muted()));
+        return ui::label(ctx.mtm, "…", &style::chat_body(), &paint::text_muted())
+            .into_super()
+            .into_super();
     }
     if ctx.nested {
-        return ui::view(&markdown_text(ctx, markdown, Tone::Primary));
+        return markdown_text(ctx, markdown, Tone::Primary).as_view();
     }
     let narrower = ctx.narrower(style::chat(COPY_WIDTH + 6.0));
     let (text, beside) = if streaming {
         let room = NSView::new(ctx.mtm);
         ui::fixed_height(&room, 0.0);
-        let text = CardText::streaming(ctx.mtm, markdown, narrower.width, Tone::Primary);
+        let text = CardText::streaming(ctx.mtm, &ctx.kit.figures(), markdown, narrower.width, Tone::Primary);
         (text, room)
     } else {
         let copy = ui::symbol_button(
@@ -195,12 +198,12 @@ pub(super) fn answer(ctx: &Ctx<'_>, id: EntryId, markdown: &str, streaming: bool
             sel!(ideAgentCopy:),
             pack(id, 0),
         );
-        (finished_text(&narrower, id, markdown), ui::view(&copy))
+        (finished_text(&narrower, id, markdown), copy.into_super().into_super())
     };
     ui::fixed_width(&beside, style::chat(COPY_WIDTH));
     let line = ui::row(ctx.mtm, 6.0, &[&text, &beside]);
     line.setAlignment(objc2_app_kit::NSLayoutAttribute::Top);
-    ui::view(&line)
+    line.into_super()
 }
 
 /// The text of the finished answer `id`: the one it streamed into where the timeline handed that over, which spares
@@ -233,14 +236,12 @@ pub(super) fn thought(ctx: &Ctx<'_>, id: EntryId, thought: &Thought) -> Retained
         (false, None) => t("Gedacht").to_string(),
     };
     let has_text = !thought.text.trim().is_empty();
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(&title), None, None, mtm) };
+    let button = build::button(mtm, &title, ctx.target, sel!(ideAgentToggle:));
     button.setBordered(false);
     button.setFont(Some(&NSFont::systemFontOfSize(style::chat(style::BODY - 1.0))));
     button.setContentTintColor(Some(&paint::text_muted()));
     let open = has_text && ctx.is_open(id, Part::Thought);
     if has_text {
-        set_action(&button, ctx.target, sel!(ideAgentToggle:));
         button.setTag(pack(id, Part::Thought as u8));
         let name = if open { "chevron.down" } else { "chevron.forward" };
         button.setImage(symbol(name, t("Aufklappen")).as_deref());
@@ -255,7 +256,7 @@ pub(super) fn thought(ctx: &Ctx<'_>, id: EntryId, thought: &Thought) -> Retained
         return line.into_super();
     }
     let text = if thought.streaming && !ctx.nested {
-        let text = CardText::streaming(mtm, &thought.text, ctx.width, Tone::Secondary);
+        let text = CardText::streaming(mtm, &ctx.kit.figures(), &thought.text, ctx.width, Tone::Secondary);
         crate::cards::noted::note_text(ctx, &text, None);
         text
     } else {

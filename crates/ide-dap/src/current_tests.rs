@@ -23,9 +23,7 @@ impl Package {
     fn new(files: &[(&str, &str)]) -> Package {
         let dir = folder("cargo");
         for (name, text) in files {
-            let path = dir.join(name);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, text).unwrap();
+            ide_core::testing::write(dir.join(name), text);
         }
         Package {
             bin: dir.join("bin"),
@@ -195,6 +193,32 @@ fn without_the_toolchains_lookup_script_no_formatters_are_loaded() {
 }
 
 #[test]
+fn a_file_that_cannot_be_read_is_said_instead_of_taken_for_one_without_a_main() {
+    let package = Package::new(&[("Cargo.toml", ""), ("src/lib.rs", "")]);
+    package.cargo(&[("app", "lib", "src/lib.rs")], "", "", 0);
+    std::fs::write(package.path("src/lib.rs"), [0xff, 0xfe]).unwrap();
+    let result = package.current("src/lib.rs", &Cancel::new(), &mut Vec::new());
+    assert!(
+        matches!(&result, Err(CurrentError::Unread(file, _)) if file.ends_with("src/lib.rs")),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn a_line_of_the_build_that_is_no_message_does_not_hide_the_program() {
+    let package = Package::new(&[("Cargo.toml", ""), ("src/main.rs", "fn main() {}\n")]);
+    let program = artifact("app", "bin", Path::new("/p/app"));
+    package.cargo(
+        &[("app", "bin", "src/main.rs")],
+        "",
+        &format!("a build script speaks\n{{\"reason\":\n{program}"),
+        0,
+    );
+    let config = package.current("src/main.rs", &Cancel::new(), &mut Vec::new()).unwrap();
+    assert_eq!(config.arguments["program"], json!("/p/app"));
+}
+
+#[test]
 fn a_failed_build_reports_the_compilers_errors_or_else_what_cargo_wrote() {
     let package = Package::new(&[("Cargo.toml", ""), ("src/main.rs", "fn main() {}\n")]);
     package.cargo(
@@ -316,6 +340,10 @@ fn every_reason_reads_as_a_sentence() {
         (CurrentError::Build("boom".into()), "the build failed:\nboom"),
         (CurrentError::Cancelled, "the build was cancelled"),
         (CurrentError::NoProgram, "the build produced no program"),
+        (
+            CurrentError::Unread("/p/main.rs".into(), "no access".into()),
+            "/p/main.rs could not be read: no access",
+        ),
         (
             CurrentError::LibraryOnly("lib".into()),
             "lib is a library without a program",

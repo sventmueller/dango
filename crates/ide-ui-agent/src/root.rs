@@ -15,7 +15,6 @@ use crate::AgentKey;
 
 pub(crate) struct RootIvars {
     key: AgentKey,
-    /// The state that holds the agent tabs.
     agents: Weak<crate::State>,
     /// A picture of the view is being taken, which draws it instead of showing its layer's colour.
     picturing: Cell<bool>,
@@ -91,11 +90,19 @@ define_class!(
                     return;
                 }
                 let key = self.ivars().key;
+                let Some(agents) = self.ivars().agents.upgrade() else {
+                    return;
+                };
+                let back = agents.back(self.mtm());
                 main_soon(move || {
-                    let state = crate::host::state();
-                    if state.tab(key).is_some_and(|tab| tab.views.window().is_none() && !tab.place.is_held()) {
-                        crate::closing::remove(&state, key);
-                    }
+                    back.with(|agents| {
+                        if agents
+                            .tab(key)
+                            .is_some_and(|tab| tab.views.window().is_none() && !tab.place.is_held())
+                        {
+                            crate::closing::remove(agents, key);
+                        }
+                    });
                 });
             });
         }

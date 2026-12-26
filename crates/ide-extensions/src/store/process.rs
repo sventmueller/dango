@@ -18,10 +18,8 @@ pub(super) struct Process {
     pub(super) started: u64,
 }
 
-/// What a running process says of itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Running {
-    /// The id of its app.
     pub(super) app: String,
     pub(super) process: Process,
     pub(super) held: Vec<Key>,

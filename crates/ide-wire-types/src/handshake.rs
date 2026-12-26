@@ -12,13 +12,12 @@ use crate::{Content, Refusal, refusal};
 pub const PROTOCOL: u32 = 6;
 
 /// The oldest protocol this build still speaks, so that a client and a server of neighbouring versions agree after an
-/// update until the server restarts (R120).
+/// update until the server restarts.
 pub const OLDEST_PROTOCOL: u32 = 6;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", remote = "Self")]
 pub enum ClientKind {
-    /// The Mac app.
     Mac,
     /// The server's own command line, as `ide-server status` uses it.
     Cli,
@@ -33,7 +32,6 @@ pub enum ClientKind {
 
 keeps_unknown!(ClientKind);
 
-/// The protocols a client speaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Protocols {
     pub oldest: u32,
@@ -44,7 +42,6 @@ pub struct Protocols {
 /// does not limit beyond what this build assumes.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Limits {
-    /// The largest message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message_bytes: Option<u64>,
     /// The largest piece of a message that comes in pieces.
@@ -165,7 +162,6 @@ pub struct Status {
     pub instance: String,
     pub version: String,
     pub pid: u32,
-    /// When the server started.
     pub started_ms: u64,
     /// The server's clock when it answered, so a client can tell how far its own is off.
     pub now_ms: u64,

@@ -30,7 +30,7 @@ pub enum Mark {
 }
 
 impl Mark {
-    /// The SF Symbol, a shape of its own for each (E101).
+    /// The SF Symbol, a shape of its own for each.
     pub fn symbol(self) -> &'static str {
         match self {
             Mark::Met => "checkmark.circle.fill",
@@ -120,7 +120,7 @@ impl Report {
     }
 
     /// The notes beside each of the hunks of `file` whose new lines start at and run for the pairs in `hunks`: the
-    /// last round's findings on those lines, and those of the file without a line beside its first hunk (E224).
+    /// last round's findings on those lines, and those of the file without a line beside its first hunk.
     pub fn hunk_notes(&self, file: &str, hunks: &[(u32, u32)]) -> Vec<Vec<String>> {
         let mut notes = vec![Vec::new(); hunks.len()];
         for (_, line, words) in self.findings.iter().filter(|(path, ..)| path == file) {
@@ -151,7 +151,7 @@ impl Report {
         ))
     }
 
-    /// What deviates in a way that bears on the judgement, first in the report (R70).
+    /// What deviates in a way that bears on the judgement, first in the report.
     pub fn deviations(&self) -> &[String] {
         &self.deviations
     }
@@ -192,7 +192,7 @@ impl Report {
     }
 }
 
-/// Whether `deviation` is one the user weighs before accepting; the others are bookkeeping (E225).
+/// Whether `deviation` is one the user weighs before accepting; the others are bookkeeping.
 pub(crate) fn bears_on_judgement(deviation: &Deviation) -> bool {
     !matches!(
         deviation,
@@ -223,11 +223,8 @@ fn criteria(order: &Order) -> Vec<Criterion> {
 
 fn details(evidence: &Evidence) -> Vec<String> {
     let mut lines = vec![
-        tf("Commit {}", &[&evidence.commit()[..evidence.commit().len().min(12)]]),
-        tf(
-            "Fingerabdruck {}",
-            &[&evidence.fingerprint()[..evidence.fingerprint().len().min(16)]],
-        ),
+        tf("Commit {}", &[evidence.commit().short(12)]),
+        tf("Fingerabdruck {}", &[evidence.fingerprint().short(16)]),
     ];
     lines.extend(evidence.images().iter().map(|image| tf("Bild: {}", &[image])));
     lines
@@ -257,7 +254,7 @@ fn provenance(order: &Order) -> Vec<String> {
         .iter()
         .map(|p| {
             let who = agent(Some(&p.agent.to_string()), p.model.as_deref());
-            let commit = p.commit.as_deref().map_or("", |c| &c[..c.len().min(8)]);
+            let commit = p.commit.as_ref().map_or("", |commit| commit.short(8));
             tf("{}: {} {}", &[words::role(p.role), &who, commit])
                 .trim_end()
                 .to_string()

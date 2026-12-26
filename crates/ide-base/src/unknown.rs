@@ -17,7 +17,6 @@ impl Unknown {
         Unknown(Value::String(name.to_owned()))
     }
 
-    /// The kind's name.
     pub fn kind(&self) -> &str {
         match &self.0 {
             Value::String(kind) => kind,

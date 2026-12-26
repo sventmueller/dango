@@ -15,20 +15,18 @@ use crate::*;
 /// The folder of refs the seals live in, here and on origin.
 const SEALS: &str = "refs/ci-seals";
 
-/// The branch `deploy` pushes.
 const BRANCH: &str = "main";
 
 /// The most differing paths `explain` lists.
 const LISTED: usize = 20;
 
-/// The checkouts beside the repository that the workspace builds crates from by path (E14).
+/// The checkouts beside the repository that the workspace builds crates from by path.
 pub(crate) const SIBLINGS: [&str; 2] = ["splat", "lowspeak"];
 
 /// The folder of the fingerprint's tree that records the siblings as gitlinks, which a tree holds without the
 /// objects they name.
 const SIBLINGS_DIR: &str = ".siblings";
 
-/// Which content a fingerprint describes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Content {
     /// HEAD with every change of the working tree, untracked files that are not ignored included.
@@ -200,13 +198,11 @@ pub(crate) fn verdict<'a>(refs: impl IntoIterator<Item = &'a str>, fingerprint: 
     found
 }
 
-/// The seal refs of this repository.
 fn local_seals(sh: &mut dyn Shell, git: &Git) -> Result<Vec<String>, String> {
     let listed = git.output(sh, &["for-each-ref", "--format=%(refname)", &format!("{SEALS}/")])?;
     Ok(listed.lines().map(str::to_string).collect())
 }
 
-/// The seal refs origin has for `fingerprint`.
 fn remote_seals(sh: &mut dyn Shell, git: &Git, fingerprint: &str) -> Result<Vec<String>, String> {
     let listed = git.output(sh, &["ls-remote", "origin", &format!("{SEALS}/*/{fingerprint}")])?;
     Ok(listed

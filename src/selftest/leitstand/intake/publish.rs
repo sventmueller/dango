@@ -3,7 +3,9 @@
 //! gets its comment once, a restart's checks read the branch's head, the merge request and the comment, and the push
 //! goes to the folder's remote as the user's own.
 
+use ide_factory::effect::{OperationEffect, PublishEffect};
 use ide_factory::event::{Action, TargetState};
+use ide_factory::ids::{BranchName, CommitHash, Marker};
 use ide_factory::{Effect, OperationId, OrderId};
 
 use super::super::super::check;
@@ -58,71 +60,76 @@ fn answer(stub: &Stub) {
 /// was.
 fn effects(order: &OrderId) -> Vec<Effect> {
     let op = |name: &str| OperationId(format!("selftest-{name}"));
-    let verify = |name: &str, action, target| Effect::Verify {
-        order: order.clone(),
-        op: op(name),
-        action,
-        target,
+    let (branch, base) = (BranchName::new(BRANCH), BranchName::new("main"));
+    let verify = |name: &str, action, target| {
+        Effect::Operation(OperationEffect::Verify {
+            order: order.clone(),
+            op: op(name),
+            action,
+            target,
+        })
     };
-    let open = |name: &str, marker: &str| Effect::OpenChange {
-        order: order.clone(),
-        op: op(name),
-        branch: BRANCH.into(),
-        base: "main".into(),
-        title: TITLE.into(),
-        body: format!("Summary\n\n{marker}"),
-        marker: marker.into(),
+    let open = |name: &str, marker: &str| {
+        Effect::Publish(PublishEffect::OpenChange {
+            order: order.clone(),
+            op: op(name),
+            branch: branch.clone(),
+            base: base.clone(),
+            title: TITLE.into(),
+            body: format!("Summary\n\n{marker}"),
+            marker: Marker::new(marker),
+        })
     };
     vec![
         open("taken", MARKER),
         open("opened", OTHER),
-        Effect::CommentIssue {
+        Effect::Publish(PublishEffect::CommentIssue {
             order: order.clone(),
             op: op("comment"),
             issue: 28,
             body: format!("Done\n\n{OTHER}"),
-            marker: OTHER.into(),
-        },
+            marker: Marker::new(OTHER),
+        }),
         verify(
             "pushed",
             Action::Push {
-                branch: BRANCH.into(),
-                commit: SHA.into(),
+                branch: branch.clone(),
+                commit: CommitHash::new(SHA),
             },
             TargetState::RemoteBranchAt {
-                branch: BRANCH.into(),
-                commit: SHA.into(),
+                branch: branch.clone(),
+                commit: CommitHash::new(SHA),
             },
         ),
         verify(
             "change",
             Action::OpenChange {
-                branch: BRANCH.into(),
-                base: "main".into(),
-                marker: MARKER.into(),
+                branch: branch.clone(),
+                base: base.clone(),
+                marker: Marker::new(MARKER),
             },
             TargetState::ChangeFor {
-                branch: BRANCH.into(),
-                marker: MARKER.into(),
+                branch: branch.clone(),
+                marker: Marker::new(MARKER),
             },
         ),
         verify(
             "commented",
             Action::CommentIssue {
                 issue: 28,
-                marker: OTHER.into(),
+                marker: Marker::new(OTHER),
             },
             TargetState::IssueComment {
                 issue: 28,
-                marker: OTHER.into(),
+                marker: Marker::new(OTHER),
             },
         ),
-        Effect::Push {
+        Effect::Publish(PublishEffect::Push {
             order: order.clone(),
             op: op("push"),
-            branch: BRANCH.into(),
-            commit: "HEAD".into(),
-        },
+            branch: branch.clone(),
+            commit: CommitHash::new("HEAD"),
+        }),
     ]
 }
 
@@ -146,7 +153,7 @@ pub(super) fn run(flow: Flow, id: OrderId) {
     answer(&flow.stub);
     let cx = crate::window::app();
     for effect in effects(&id) {
-        ide_leitstand::probe::publish_now(cx.leitstand(), &flow.root, effect);
+        ide_leitstand::probe::publish_now(cx.leitstand(), &*cx, &flow.root, effect);
     }
     let probe = flow.stub.clone();
     wait_within(

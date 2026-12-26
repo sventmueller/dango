@@ -59,7 +59,6 @@ struct RolesUi {
     buttons: Retained<NSSegmentedControl>,
     origin: Retained<NSTextField>,
     reset: Retained<NSButton>,
-    /// When the chosen role runs (E227).
     when: Retained<NSTextField>,
 }
 

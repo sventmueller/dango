@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, {} số dòng được kiểm thử chạy";
 "{} misst keine Abdeckung." = "{} không đo độ phủ.";
 "{} schrieb keinen Abdeckungsbericht." = "{} không ghi báo cáo độ phủ.";
+"„{}“ ließ sich nicht lesen: {}" = "Không thể đọc “{}”: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "Không thể đọc báo cáo độ phủ của {}: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "Đầu ra không chứa danh sách bài kiểm thử.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} không ghi báo cáo độ phủ; cần có {} để làm việc đó.";
 "ACP-Register" = "Sổ đăng ký ACP";
 "Adapter installieren …" = "Cài đặt bộ chuyển đổi…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (Ổ đĩa ↔ Trình soạn thảo)";
 "{} Dateien haben ungesicherte Änderungen." = "{} tệp có thay đổi chưa lưu.";
 "{} Dokumente wiederhergestellt" = "Đã khôi phục {} tài liệu";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "Không thể đọc một bản sao khôi phục";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "Không thể đọc {} bản sao khôi phục";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "Các thay đổi chưa lưu trong đó không có trong tài liệu đang mở. Các tệp vẫn được giữ lại.";
 "Änderungen an „{}“ sichern?" = "Lưu các thay đổi trong “{}”?";
 "Überschreiben" = "Ghi đè";
 "„{}“ lässt sich nicht öffnen." = "Không thể mở “{}”.";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "Đang tìm kiếm…";
 "Keine Treffer" = "Không có kết quả";
 "1 Treffer in 1 Datei" = "1 kết quả trong 1 tệp";
+"1 Eintrag war nicht lesbar" = "Không thể đọc 1 mục";
+"{} Einträge waren nicht lesbar" = "Không thể đọc {} mục";
 "{} Treffer in 1 Datei" = "{} kết quả trong 1 tệp";
 "{} Treffer in {} Dateien" = "{} kết quả trong {} tệp";
 "Mehr als {} Treffer — Suche eingrenzen" = "Hơn {} kết quả — hãy thu hẹp tìm kiếm";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issue";
 "Job neu starten" = "Chạy lại job";
 "Job starten" = "Khởi chạy job";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "Không thể đọc các quy trình của phiên bản này: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "Không có workflow nào của trạng thái này có thể khởi chạy thủ công (workflow_dispatch).";
 "Keine offenen Issues." = "Không có issue nào đang mở.";
 "Keine offenen Merge Requests." = "Không có merge request nào đang mở.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "Bật/tắt Bộ kiểm tra";
 "Keine Debug-Sitzung" = "Không có phiên gỡ lỗi";
 "Keine Prozesse gefunden" = "Không tìm thấy tiến trình nào";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "Không thể đọc các tiến trình đang chạy: {}";
 "Keine überwachten Ausdrücke" = "Không có biểu thức theo dõi";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Nhấp vào số dòng để thêm điểm ngắt.";
 "Logmeldung" = "Thông báo nhật ký";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "Đang chờ macOS cho phép truy cập…";
 "Beenden, während Agenten noch arbeiten?" = "Thoát khi các tác nhân vẫn đang làm việc?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "Thoát sẽ dừng các lượt và tiến trình nền của chúng.";
+"Trotzdem beenden?" = "Vẫn thoát?";
+"Trotzdem beenden" = "Vẫn thoát";
+"Fenster trotzdem schließen?" = "Vẫn đóng cửa sổ?";
+"Trotzdem schließen" = "Vẫn đóng";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "Không thể kiểm tra các thay đổi chưa lưu. Mọi nội dung chưa lưu sẽ bị mất.";
 "Beenden" = "Thoát";
 "Gespeicherte Regeln von Claude" = "Quy tắc đã lưu của Claude";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "Những gì bạn đã cho phép Claude bằng “Luôn cho phép” cho một dự án. Các lệnh git mang tính phá hủy vẫn hỏi mỗi lần.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "Dự án chưa có .dango/factory.toml; Lưu sẽ tạo tệp này.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git bỏ qua .dango/factory.toml, nên nhóm sẽ không nhận được tệp này.";
 "„{}“ ist in der Datei keine Tabelle." = "“{}” không phải là bảng trong tệp.";
-"Bereit zur Abnahme" = "Sẵn sàng nghiệm thu";
 "Automatisch" = "Tự động";
 "Das Budget ist kein Betrag in Dollar." = "Ngân sách không phải là số tiền bằng đô la.";
 "Agent hinzufügen" = "Thêm tác nhân";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "Xác nhận";
 "Ersten Auftrag anlegen …" = "Tạo phiếu công việc đầu tiên…";
 "Workflow-Datei: {}" = "Tệp quy trình: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "Không thể đọc tệp quy trình: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "Phiếu công việc không có nhánh nào chứa commit để bắt đầu.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "Thiếu cấu hình tác nhân đã đóng băng của phiếu công việc.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "Bước này đã báo cáo một kết quả không thuộc về nó.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "Không thể sao chép “{}” vào bản nháp. Hãy xóa tệp hoặc thêm lại sau đó.";
+"Arbeitskopie auf keinem Branch" = "Bản sao làm việc không ở nhánh nào";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "Không đọc được nhật ký của phiếu công việc {} từ dòng {} trở đi.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "Không thể đọc nhật ký của phiếu công việc {}.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "chỉ đọc: đã được một phiên bản mới hơn tiếp tục";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git không phản hồi kịp thời.";
 "Im Terminal läuft inzwischen etwas anderes." = "Terminal hiện đang chạy thứ khác.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Không có máy khách Mac nào gửi cài đặt của tác nhân tích hợp.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "Không có máy khách Mac nào gửi tài khoản đã chọn của tác nhân.";
 "Koppeln" = "Ghép đôi";
 "Kopplungscode" = "Mã ghép đôi";
 "Netzwerk" = "Mạng";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "Chưa có mục nào.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Tác nhân chưa xác nhận thay đổi";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "Hàng đợi đã đầy; tin nhắn chưa được gửi";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Tin nhắn chưa được gửi và đã trở lại trường nhập.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "Kết nối với máy chủ bị gián đoạn; ứng dụng đang khôi phục kết nối.";
 "Sitzung fehlt auf dem Server" = "Phiên không có trên máy chủ";
 "Der Server führt diese Sitzung nicht mehr." = "Máy chủ không còn chạy phiên này.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "Sau khi giải quyết xung đột, không còn gì để commit. Thao tác đã kết thúc.";
 "Die Datei ist neu und leer." = "Tệp mới và trống.";
 "Die gelöschte Datei war leer." = "Tệp đã xóa là tệp trống.";
+"Claude Code hat keinen Grund genannt." = "Claude Code không nêu lý do.";
+"Nicht auf dem neuesten Stand: {}" = "Chưa cập nhật: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "Tệp đã thay đổi kể từ lần sửa của bạn. Khi lưu, tệp sẽ được thay bằng văn bản của bạn.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "Hiện không thể đọc các máy chủ đã ghép đôi: {}";
+"„{}“ nicht vergessen" = "Chưa quên “{}”";
+"Verbrauch nicht gelesen" = "Chưa đọc mức dùng";
+"Bild nicht angehängt" = "Chưa đính kèm hình ảnh";
+"{} Bilder nicht angehängt" = "Chưa đính kèm {} hình ảnh";
+"Eine Nachricht nimmt höchstens {} Bilder." = "Một tin nhắn nhận tối đa {} hình ảnh.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "iPhone không thể đọc hoặc lưu hình ảnh. Hãy đính kèm lại.";
+"Arbeitsbereiche nicht lesbar" = "Không thể đọc không gian làm việc";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "Một máy tính đang dùng phiên bản mới hơn mà ứng dụng này không đọc được. Hãy cập nhật ứng dụng trên iPhone này.";
+"Wartende Prompts nicht lesbar" = "Không thể đọc các prompt đang chờ";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Không còn đọc được các prompt vẫn đang chờ gửi trên iPhone này. Hãy kiểm tra các luồng của bạn và gửi lại nếu cần.";
+"Kopplungen nicht lesbar" = "Không thể đọc các ghép đôi";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Các ghép đôi đã lưu bị hỏng và không thể đọc được. Máy chủ nào không có ở đây thì phải ghép đôi lại.";

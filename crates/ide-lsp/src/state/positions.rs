@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
+use ide_core::diag::unless_missing;
 use lsp_types::{Position, Uri};
 
 use super::{Inner, State};
@@ -69,6 +70,9 @@ impl Mapper {
     }
 }
 
+/// What is reported when the columns a server counts in its own encoding stay as they are, as the file is unreadable.
+const COUNTING: &str = "reading a file for a language server's positions";
+
 fn load(inner: &Weak<Inner>, uri: &Uri) -> Option<Text> {
     let key = uri::normalize(uri);
     if let Some(inner) = inner.upgrade()
@@ -77,9 +81,10 @@ fn load(inner: &Weak<Inner>, uri: &Uri) -> Option<Text> {
         return Some(doc.text.clone());
     }
     let path = uri::to_path(&key)?;
-    if std::fs::metadata(&path).ok()?.len() > LARGEST_UNOPENED {
+    let size = unless_missing(COUNTING, &path, std::fs::metadata(&path))?.len();
+    if size > LARGEST_UNOPENED {
         return None;
     }
-    let bytes = std::fs::read(path).ok()?;
+    let bytes = unless_missing(COUNTING, &path, std::fs::read(&path))?;
     Some(Text::new(&String::from_utf8_lossy(&bytes)))
 }

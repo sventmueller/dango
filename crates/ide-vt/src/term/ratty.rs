@@ -4,43 +4,33 @@
 //! Placements scroll with their row, as Ratty's do, and a new placement takes the place of those it overlaps.
 
 use std::collections::HashMap;
-use std::path::{Component, Path};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+use ide_vt_shapes::ratty::{self, Cameras, Loads, Registration, SUPPORT, params};
+pub use ide_vt_shapes::ratty::{Camera, CameraKind, Style};
 
 use super::loads::Then;
 use super::{Size, Terminal};
 use crate::graphics::load::{Failure, Outcome, Source, Work};
 use crate::graphics::{Medium, Screen};
 use crate::grid::Grid;
-use crate::model::{self, Format, Model};
+use crate::model::{self, Model};
 
 /// The most models a session keeps registered.
 const MOST_MODELS: usize = 64;
 /// The most placements a session keeps.
 const MOST_OBJECTS: usize = 256;
-/// The most base64 a model sent in chunks may take.
-const MOST_ENCODED: usize = model::MOST_BYTES / 3 * 4 + 4;
-/// The most models whose chunks may be coming at once.
-const MOST_LOADS: usize = 4;
-/// The most base64 the models whose chunks are coming may take together: one model's worth.
-const MOST_IN_FLIGHT: usize = MOST_ENCODED;
 /// How often a frame of an animated object is drawn.
 const FRAME: Duration = Duration::from_millis(16);
-
-/// The `s` reply: what this terminal takes.
-const SUPPORT: &str = "v=1;fmt=obj|glb|stl;path=1;payload=1;chunk=1;anim=1;depth=1;color=1;brightness=1;transform=1;\
-update=1;normalize=1;camera=1";
 
 /// A session's models, placements and cameras.
 #[derive(Debug)]
 pub(crate) struct Ratty {
     models: HashMap<u32, Arc<Model>>,
-    /// The models whose chunks are still coming, by id, the oldest first.
-    loading: Vec<(u32, Loading)>,
+    loads: Loads,
     objects: HashMap<u32, Object>,
-    cameras: [Camera; 10],
-    active: usize,
+    cameras: Cameras,
     /// When the session started, from which animations count their time.
     epoch: Instant,
     next_key: u64,
@@ -50,22 +40,13 @@ impl Default for Ratty {
     fn default() -> Ratty {
         Ratty {
             models: HashMap::new(),
-            loading: Vec::new(),
+            loads: Loads::default(),
             objects: HashMap::new(),
-            cameras: [Camera::default(); 10],
-            active: 0,
+            cameras: Cameras::default(),
             epoch: Instant::now(),
             next_key: 0,
         }
     }
-}
-
-/// A model whose chunks are still coming.
-#[derive(Debug)]
-struct Loading {
-    format: Format,
-    normalize: bool,
-    data: Vec<u8>,
 }
 
 /// A placement: its model, the top-left cell of its cells, how many, and how it looks.
@@ -77,78 +58,6 @@ struct Object {
     column: usize,
     cells: (usize, usize),
     style: Style,
-}
-
-/// How a placement looks; the fields `p` and `u` set.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Style {
-    /// Spins, tilts and bobs as Ratty's default animation does.
-    pub animate: bool,
-    /// Scales the model beyond filling its cells.
-    pub scale: f32,
-    /// Lifts the object towards the viewer and turns it to an oblique view where positive.
-    pub depth: f32,
-    /// Tints the model.
-    pub color: Option<[u8; 3]>,
-    /// Multiplies the light.
-    pub brightness: f32,
-    /// Offsets as fractions of the terminal's width and height, and depth.
-    pub offset: [f32; 3],
-    /// Rotation about x, y and z in degrees.
-    pub rotation: [f32; 3],
-    /// Scale along x, y and z.
-    pub scale3: [f32; 3],
-}
-
-impl Default for Style {
-    fn default() -> Style {
-        Style {
-            animate: false,
-            scale: 1.0,
-            depth: 0.0,
-            color: None,
-            brightness: 1.0,
-            offset: [0.0; 3],
-            rotation: [0.0; 3],
-            scale3: [1.0; 3],
-        }
-    }
-}
-
-/// How the terminal is looked at (the `c` verb).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Camera {
-    pub kind: CameraKind,
-    /// The orthographic scale, at least 0.01.
-    pub scale: f32,
-    /// The vertical field of view in degrees.
-    pub fov: f32,
-    /// Pan right, pan up and dolly back, in the terminal's pixels.
-    pub pan: [f32; 3],
-    /// Pitch, yaw and roll in degrees.
-    pub rotation: [f32; 3],
-}
-
-impl Default for Camera {
-    fn default() -> Camera {
-        // Ratty's default pose: a little turned and tilted, so a 3D view shows that it is one.
-        Camera {
-            kind: CameraKind::Flat,
-            scale: 1.0,
-            fov: 50.0,
-            pan: [0.0; 3],
-            rotation: [0.08f32.to_degrees(), 0.18f32.to_degrees(), 0.0],
-        }
-    }
-}
-
-/// A camera preset's kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CameraKind {
-    Flat,
-    Ortho,
-    Persp,
-    Mobius,
 }
 
 /// An object to draw: its model, the cells it takes in pixels from the top left of the first cell (x, y, width,
@@ -189,13 +98,13 @@ impl Terminal {
             b"d" => self
                 .ratty
                 .delete(params(rest).get("id").and_then(|id| id.parse::<u32>().ok())),
-            b"c" => self.ratty.set_camera(&params(rest)),
+            b"c" => self.ratty.cameras.set(&params(rest)),
             _ => {}
         }
     }
 
     pub fn camera(&self) -> Camera {
-        self.ratty.cameras[self.ratty.active]
+        self.ratty.cameras.active()
     }
 
     /// The objects whose rows show in the view, with their cells in the pixels of `set_cell_pixels`.
@@ -215,90 +124,27 @@ impl Terminal {
 }
 
 impl Ratty {
-    /// The `r` verb with its `fields`: the model to read and the id it is registered under, once it can be read.
+    /// The `r` verb with its `fields`: the work that reads the model, at once or by the owner (`start_load`), and the id
+    /// it is registered under; none while more of it comes or where no more models may be registered.
     fn register(&mut self, fields: &[&[u8]]) -> Option<(u32, Work)> {
-        let all = params(fields);
-        let id = all.get("id").and_then(|id| id.parse::<u32>().ok())?;
-        if all.get("source").copied() == Some("payload") {
-            // The payload is the last field; base64 may end in `=`, so it is told from a key by the key's name.
-            let keys = ["id", "fmt", "source", "more", "name", "normalize"];
-            let is_key = |field: &[u8]| {
-                std::str::from_utf8(field)
-                    .ok()
-                    .and_then(|text| text.split_once('='))
-                    .is_some_and(|(key, _)| keys.contains(&key))
-            };
-            let payload = fields
-                .last()
-                .filter(|field| !is_key(field))
-                .copied()
-                .unwrap_or_default();
-            let loading = self.chunk(id, &all, payload)?;
-            let bytes = super::perform::base64(&loading.data)?;
-            return self.load(id, loading.format, Source::Sent(bytes), loading.normalize);
-        }
-        let format = all.get("fmt").and_then(|name| Format::named(name))?;
-        let path = all.get("path").filter(|path| asset_path(path))?;
-        let source = Source::Named {
-            medium: Medium::Asset,
-            name: (*path).to_string(),
-            offset: 0,
-            size: u64::try_from(model::MOST_BYTES).unwrap_or(0),
-        };
-        self.load(id, format, source, all.get("normalize").copied() != Some("0"))
-    }
-
-    /// Adds `payload` to the load of model `id`; the load once its last chunk came. Past the most loads or bytes in
-    /// flight the oldest other loads go, and a load past its own limit goes itself, without a word, as the protocol
-    /// has no answer for a refused load.
-    fn chunk(&mut self, id: u32, all: &HashMap<&str, &str>, payload: &[u8]) -> Option<Loading> {
-        let loading = &mut self.loading;
-        let mut at = match loading.iter().position(|(known, _)| *known == id) {
-            Some(at) => at,
-            None => {
-                if loading.len() >= MOST_LOADS {
-                    loading.remove(0);
-                }
-                loading.push((
-                    id,
-                    Loading {
-                        format: all
-                            .get("fmt")
-                            .and_then(|name| Format::named(name))
-                            .unwrap_or(Format::Obj),
-                        normalize: all.get("normalize").copied() != Some("0"),
-                        data: Vec::new(),
-                    },
-                ));
-                loading.len() - 1
-            }
-        };
-        if loading[at].1.data.len() + payload.len() > MOST_ENCODED {
-            loading.remove(at);
-            return None;
-        }
-        while loading.iter().map(|(_, load)| load.data.len()).sum::<usize>() + payload.len() > MOST_IN_FLIGHT {
-            let Some(oldest) = (0..loading.len()).find(|&index| index != at) else {
-                break;
-            };
-            loading.remove(oldest);
-            if oldest < at {
-                at -= 1;
-            }
-        }
-        loading[at].1.data.extend_from_slice(payload);
-        if all.get("more").copied() == Some("1") {
-            return None;
-        }
-        Some(loading.remove(at).1)
-    }
-
-    /// The work that reads the model `source` holds, at once or by the owner (`start_load`), to register it as `id`;
-    /// none where no more models may be registered.
-    fn load(&mut self, id: u32, format: Format, source: Source, normalize: bool) -> Option<(u32, Work)> {
+        let Registration {
+            id,
+            format,
+            normalize,
+            source,
+        } = self.loads.register(fields)?;
         if self.models.len() >= MOST_MODELS && !self.models.contains_key(&id) {
             return None;
         }
+        let source = match source {
+            ratty::Source::Sent(bytes) => Source::Sent(bytes),
+            ratty::Source::Asset(name) => Source::Named {
+                medium: Medium::Asset,
+                name,
+                offset: 0,
+                size: u64::try_from(model::MOST_BYTES).unwrap_or(0),
+            },
+        };
         self.next_key += 1;
         let work = Work::Model {
             source,
@@ -351,7 +197,7 @@ impl Ratty {
             *known == id || t >= area.1 || t + object.cells.1 <= area.0 || l >= area.3 || l + object.cells.0 <= area.2
         });
         let mut style = self.objects.get(&id).map_or_else(Style::default, |object| object.style);
-        restyle(&mut style, params);
+        style.apply(params);
         if self.objects.len() >= MOST_OBJECTS && !self.objects.contains_key(&id) {
             return;
         }
@@ -373,7 +219,7 @@ impl Ratty {
             return;
         };
         if let Some(object) = self.objects.get_mut(&id) {
-            restyle(&mut object.style, params);
+            object.style.apply(params);
         }
     }
 
@@ -388,61 +234,6 @@ impl Ratty {
                 self.objects.clear();
                 self.models.clear();
             }
-        }
-    }
-
-    fn set_camera(&mut self, params: &HashMap<&str, &str>) {
-        let Some(slot) = params
-            .get("id")
-            .and_then(|id| id.parse::<usize>().ok())
-            .filter(|slot| *slot < 10)
-        else {
-            return;
-        };
-        let set = match params.get("set").copied() {
-            None | Some("0") => false,
-            Some("1") => true,
-            Some(_) => return,
-        };
-        let kind = match params.get("type").copied() {
-            None => None,
-            Some("Flat") => Some(CameraKind::Flat),
-            Some("Ortho") => Some(CameraKind::Ortho),
-            Some("Persp") => Some(CameraKind::Persp),
-            Some("Mobius") => Some(CameraKind::Mobius),
-            Some(_) => return,
-        };
-        let mut numbers = HashMap::new();
-        for key in ["scale", "fov", "px", "py", "pz", "rx", "ry", "rz"] {
-            if let Some(value) = params.get(key) {
-                match value.parse::<f32>() {
-                    Ok(v) if v.is_finite() => numbers.insert(key, v),
-                    _ => return,
-                };
-            }
-        }
-        let camera = &mut self.cameras[slot];
-        if let Some(kind) = kind {
-            camera.kind = kind;
-        }
-        if let Some(&scale) = numbers.get("scale").filter(|scale| **scale >= 0.01) {
-            camera.scale = scale;
-        }
-        if let Some(&fov) = numbers.get("fov").filter(|fov| (2.87..=177.13).contains(*fov)) {
-            camera.fov = fov;
-        }
-        for (i, key) in ["px", "py", "pz"].iter().enumerate() {
-            if let Some(&v) = numbers.get(key) {
-                camera.pan[i] = v;
-            }
-        }
-        for (i, key) in ["rx", "ry", "rz"].iter().enumerate() {
-            if let Some(&v) = numbers.get(key) {
-                camera.rotation[i] = v;
-            }
-        }
-        if set {
-            self.active = slot;
         }
     }
 
@@ -518,65 +309,4 @@ impl Ratty {
     pub(super) fn clear_alternate(&mut self) {
         self.objects.retain(|_, object| object.screen != Screen::Alternate);
     }
-}
-
-/// Whether `path` names a file beneath an `assets` folder by plain names only, so it cannot leave it through `..`
-/// or start from the root, as Ratty asks.
-fn asset_path(path: &str) -> bool {
-    let path = Path::new(path);
-    path.components().all(|part| matches!(part, Component::Normal(_)))
-        && path
-            .components()
-            .any(|part| part == Component::Normal("assets".as_ref()))
-}
-
-/// Applies the fields `p` and `u` share to `style`; a value that does not read is passed over.
-fn restyle(style: &mut Style, params: &HashMap<&str, &str>) {
-    let float = |key: &str| {
-        params
-            .get(key)
-            .and_then(|v| v.parse::<f32>().ok())
-            .filter(|v| v.is_finite())
-    };
-    if let Some(animate) = params.get("animate") {
-        style.animate = *animate == "1";
-    }
-    if let Some(v) = float("scale") {
-        style.scale = v.max(0.001);
-    }
-    if let Some(v) = float("depth") {
-        style.depth = v;
-    }
-    if let Some(v) = float("brightness") {
-        style.brightness = v.max(0.0);
-    }
-    if let Some(colour) = params.get("color") {
-        style.color = u32::from_str_radix(colour, 16)
-            .ok()
-            .filter(|_| colour.len() == 6)
-            .map(|rgb| [16, 8, 0].map(|shift| u8::try_from((rgb >> shift) & 0xff).unwrap_or(0)));
-    }
-    for (i, key) in ["px", "py", "pz"].iter().enumerate() {
-        if let Some(v) = float(key) {
-            style.offset[i] = v;
-        }
-    }
-    for (i, key) in ["rx", "ry", "rz"].iter().enumerate() {
-        if let Some(v) = float(key) {
-            style.rotation[i] = v;
-        }
-    }
-    for (i, key) in ["sx", "sy", "sz"].iter().enumerate() {
-        if let Some(v) = float(key) {
-            style.scale3[i] = v.max(0.001);
-        }
-    }
-}
-
-/// The `key=value` fields of a message.
-fn params<'a>(fields: &[&'a [u8]]) -> HashMap<&'a str, &'a str> {
-    fields
-        .iter()
-        .filter_map(|field| std::str::from_utf8(field).ok()?.split_once('='))
-        .collect()
 }

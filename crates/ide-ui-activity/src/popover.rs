@@ -2,31 +2,31 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Once};
 use std::time::Duration;
 
 use ide_process::Supervisor;
+use ide_ui_common::back::Back;
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::scale;
 use ide_ui_common::style;
 use ide_ui_common::ui_size::{self, scaled};
-use ide_ui_common::util::{
-    flipped, main_after, main_soon, ns, pin_edges, section_label, set_action, set_label, symbol,
-};
+use ide_ui_common::util::{flipped, label, main_after, main_soon, ns, pin_edges, section_label, set_label, symbol};
 use ide_ui_common::workspace_host::{Workspace, WorkspaceId};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSLayoutAttribute, NSPopover, NSPopoverBehavior, NSScreen, NSScrollView, NSStackView,
-    NSToolbarItem, NSView, NSViewController,
+    NSAccessibility, NSPopover, NSPopoverBehavior, NSScreen, NSScrollView, NSStackView, NSToolbarItem, NSView,
+    NSViewController,
 };
 use objc2_foundation::{NSRectEdge, NSSize};
 use splat_i18n::{t, tf};
 
-use crate::activity::{Activity, ActivityIvars, LineViews, Shown, Source, color};
-use crate::host::{State, host};
+use crate::activity::{Activity, ActivityIvars, LineViews, Shown, Source, State, color};
+use crate::host::host;
 use crate::model::{Action, Line, Section, Shape, identities, same_or_next, shape_of};
 
 #[cfg(feature = "selftest")]
@@ -37,18 +37,24 @@ pub(crate) use selftest_probe::*;
 const ID: &str = "ide.activity";
 const WIDTH: f64 = 420.0;
 
-/// The activity view, once something made it.
-fn of() -> Option<Retained<Activity>> {
-    host()?.state().activity.borrow().clone()
+/// Runs `then` with the activity view `back` leads to, once something made it.
+fn with_view(back: &Back<State>, then: impl FnOnce(&Activity)) {
+    let made = back.with(|state| state.activity.borrow().clone()).flatten();
+    if let Some(activity) = made {
+        then(&activity);
+    }
 }
 
 /// The activity view, made as its first toolbar item or list needs it.
-fn made(state: &State, mtm: MainThreadMarker) -> Retained<Activity> {
+fn made(state: &Rc<State>, mtm: MainThreadMarker) -> Retained<Activity> {
     state
         .activity
         .borrow_mut()
         .get_or_insert_with(|| {
+            let back = Back::new(state, mtm);
+            watch_supervisor(back.clone());
             let ivars = ActivityIvars {
+                back,
                 items: RefCell::new(Vec::new()),
                 popover: RefCell::new(None),
                 actions: RefCell::new(Vec::new()),
@@ -65,12 +71,11 @@ fn made(state: &State, mtm: MainThreadMarker) -> Retained<Activity> {
 
 /// The toolbar item of a tab of `workspace`'s window, where `count` things run; the window may not be open yet.
 pub fn toolbar_item(
-    state: &State,
+    state: &Rc<State>,
     workspace: WorkspaceId,
     count: usize,
     mtm: MainThreadMarker,
 ) -> Retained<NSToolbarItem> {
-    watch_supervisor();
     let activity = made(state, mtm);
     let item = NSToolbarItem::initWithItemIdentifier(NSToolbarItem::alloc(mtm), &ns(ID));
     item.setImage(symbol("list.bullet.rectangle", t("Aktivität")).as_deref());
@@ -95,7 +100,7 @@ fn set_count(item: &NSToolbarItem, count: usize) {
 }
 
 /// Opens the popover with what runs everywhere below `item`, a toolbar item of the app's own, or closes it.
-pub fn toggle(state: &State, item: &NSToolbarItem) {
+pub fn toggle(state: &Rc<State>, item: &NSToolbarItem) {
     let activity = made(state, item.mtm());
     if activity.is_shown() && matches!(*activity.ivars().source.borrow(), Some(Source::Toolbar(_))) {
         return activity.close();
@@ -103,9 +108,9 @@ pub fn toggle(state: &State, item: &NSToolbarItem) {
     activity.open(Source::Toolbar(None), |popover| popover.showRelativeToToolbarItem(item));
 }
 
-pub fn show_list(owner: u64, sections: Rc<dyn Fn() -> Vec<Section>>, anchor: &NSView) {
-    let Some(host) = host() else { return };
-    let activity = made(&host.state(), anchor.mtm());
+/// Opens the popover below `anchor` with the list `sections` of `owner`, such as an agent tab.
+pub fn show_list(state: &Rc<State>, owner: u64, sections: Rc<dyn Fn() -> Vec<Section>>, anchor: &NSView) {
+    let activity = made(state, anchor.mtm());
     activity.open(Source::List { owner, sections }, |popover| {
         popover.showRelativeToRect_ofView_preferredEdge(anchor.bounds(), anchor, NSRectEdge::MaxY);
     });
@@ -134,8 +139,10 @@ pub fn changed(state: &State, workspace: WorkspaceId) {
 }
 
 /// Tells the activity view that the list of `owner` changed, which the toolbar's list shows too.
-pub fn list_changed(owner: u64) {
-    let Some(activity) = of() else { return };
+pub fn list_changed(state: &State, owner: u64) {
+    let Some(activity) = state.activity.borrow().clone() else {
+        return;
+    };
     let shown = match &*activity.ivars().source.borrow() {
         Some(Source::Toolbar(_)) => true,
         Some(Source::List { owner: shown, .. }) => *shown == owner,
@@ -146,27 +153,22 @@ pub fn list_changed(owner: u64) {
     }
 }
 
-/// Hears from the supervisor when processes start or end, once for the app.
-fn watch_supervisor() {
-    static WATCH: Once = Once::new();
-    WATCH.call_once(|| {
-        let pending = Arc::new(AtomicBool::new(false));
-        Supervisor::global()
-            .subscribe(move |_| {
-                // Every git call starts and ends a process, so events come in bursts that one hop serves.
-                if pending.swap(true, Ordering::AcqRel) {
-                    return;
-                }
-                let pending = pending.clone();
-                main_soon(move || {
-                    pending.store(false, Ordering::Release);
-                    if let Some(activity) = of() {
-                        activity.all_changed();
-                    }
-                });
-            })
-            .keep();
-    });
+/// Has the view `back` leads to hear from the supervisor when processes start or end.
+fn watch_supervisor(back: Back<State>) {
+    let pending = Arc::new(AtomicBool::new(false));
+    Supervisor::global()
+        .subscribe(move |_| {
+            // Every git call starts and ends a process, so events come in bursts that one hop serves.
+            if pending.swap(true, Ordering::AcqRel) {
+                return;
+            }
+            let (pending, back) = (pending.clone(), back.clone());
+            main_soon(move || {
+                pending.store(false, Ordering::Release);
+                with_view(&back, Activity::all_changed);
+            });
+        })
+        .keep();
 }
 
 impl Activity {
@@ -209,11 +211,12 @@ impl Activity {
     /// Updates the popover soon, if it shows.
     fn refill_soon(&self) {
         if self.is_shown() && !self.ivars().scheduled.replace(true) {
-            main_after(Duration::from_millis(300), || {
-                if let Some(activity) = of() {
+            let back = self.ivars().back.clone();
+            main_after(Duration::from_millis(300), move || {
+                with_view(&back, |activity| {
                     activity.ivars().scheduled.set(false);
                     activity.fill();
-                }
+                });
             });
         }
     }
@@ -295,14 +298,15 @@ impl Activity {
         if self.ivars().ticking.replace(true) {
             return;
         }
-        main_after(Duration::from_secs(1), || {
-            if let Some(activity) = of() {
+        let back = self.ivars().back.clone();
+        main_after(Duration::from_secs(1), move || {
+            with_view(&back, |activity| {
                 activity.ivars().ticking.set(false);
                 if activity.is_shown() {
                     activity.fill();
                     activity.tick();
                 }
-            }
+            });
         });
     }
 
@@ -337,16 +341,8 @@ impl Activity {
     fn build(&self, mtm: MainThreadMarker, sections: &[Section], shape: Vec<Shape>) {
         let mut actions = Vec::new();
         let mut shown = Vec::new();
-        let stack = NSStackView::new(mtm);
-        stack.setOrientation(objc2_app_kit::NSUserInterfaceLayoutOrientation::Vertical);
-        stack.setAlignment(NSLayoutAttribute::Leading);
-        stack.setSpacing(style::space::XS);
-        stack.setEdgeInsets(objc2_foundation::NSEdgeInsets {
-            top: 12.0,
-            left: 12.0,
-            bottom: 12.0,
-            right: 12.0,
-        });
+        let stack = build::column(mtm, style::space::XS, &[]);
+        stack.setEdgeInsets(build::even_insets(12.0));
         for section in sections.iter().filter(|section| !section.lines().is_empty()) {
             let heading = section_label(mtm, section.title());
             stack.addArrangedSubview(&heading);
@@ -354,17 +350,14 @@ impl Activity {
                 let (view, views) = self.line_view(mtm, line, &mut actions);
                 shown.push(views);
                 stack.addArrangedSubview(&view);
-                view.setTranslatesAutoresizingMaskIntoConstraints(false);
-                view.widthAnchor()
-                    .constraintEqualToConstant(WIDTH - 24.0)
-                    .setActive(true);
+                build::fixed_width(&view, WIDTH - 24.0);
             }
             if let Some(last) = stack.arrangedSubviews().lastObject() {
                 scale::set_room_after(&stack, style::space::XL, &last);
             }
         }
         if shape.is_empty() {
-            let label = objc2_app_kit::NSTextField::labelWithString(&ns(t("Gerade läuft nichts.")), mtm);
+            let label = label(mtm, t("Gerade läuft nichts."));
             label.setTextColor(Some(&paint::text_muted()));
             stack.addArrangedSubview(&label);
         }
@@ -453,10 +446,10 @@ impl Activity {
         ui_size::follow_symbol_image(&icon, line.symbol(), line.title());
         icon.setContentTintColor(Some(&color(line.tint())));
         icon.setContentHuggingPriority_forOrientation(750.0, objc2_app_kit::NSLayoutConstraintOrientation::Horizontal);
-        let title = objc2_app_kit::NSTextField::labelWithString(&ns(line.title()), mtm);
+        let title = label(mtm, line.title());
         title.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingTail);
         title.setFont(Some(&objc2_app_kit::NSFont::systemFontOfSize(style::LABEL)));
-        let detail = objc2_app_kit::NSTextField::labelWithString(&ns(line.detail()), mtm);
+        let detail = label(mtm, line.detail());
         detail.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingTail);
         detail.setFont(Some(&style::small()));
         detail.setTextColor(Some(&paint::text_muted()));
@@ -466,36 +459,14 @@ impl Activity {
                 objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
             );
         }
-        let texts = NSStackView::new(mtm);
-        texts.setOrientation(objc2_app_kit::NSUserInterfaceLayoutOrientation::Vertical);
-        texts.setAlignment(NSLayoutAttribute::Leading);
-        texts.setSpacing(style::space::HAIR);
-        texts.addArrangedSubview(&title);
-        texts.addArrangedSubview(&detail);
-        let row = NSStackView::new(mtm);
-        row.setOrientation(objc2_app_kit::NSUserInterfaceLayoutOrientation::Horizontal);
-        row.setAlignment(NSLayoutAttribute::CenterY);
-        row.setSpacing(style::space::S);
-        row.setEdgeInsets(objc2_foundation::NSEdgeInsets {
-            top: 2.0,
-            left: if line.is_indented() { 18.0 } else { 0.0 },
-            bottom: 2.0,
-            right: 0.0,
-        });
-        row.addArrangedSubview(&icon);
-        row.addArrangedSubview(&texts);
-        let spacer = NSView::new(mtm);
-        spacer.setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Horizontal);
-        row.addArrangedSubview(&spacer);
+        let texts = build::column(mtm, style::space::HAIR, &[&title, &detail]);
+        let row = build::row(mtm, style::space::S, &[&icon, &texts, &build::spacer(mtm)]);
+        let indent = if line.is_indented() { 18.0 } else { 0.0 };
+        row.setEdgeInsets(build::insets(2.0, indent, 2.0, 0.0));
         let mut buttons = Vec::new();
         for (title, action) in line.buttons() {
-            // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-            let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-            set_action(&button, self, sel!(ideActivityAction:));
+            let button = build::small_button(mtm, title, self, sel!(ideActivityAction:));
             button.setTag(isize::try_from(actions.len()).unwrap_or(-1));
-            button.setControlSize(objc2_app_kit::NSControlSize::Small);
-            button.setBezelStyle(objc2_app_kit::NSBezelStyle::Push);
-            button.setFont(Some(&style::small()));
             set_label(&button, Some(&format!("{title}: {}", line.title())));
             actions.push(action.clone());
             row.addArrangedSubview(&button);

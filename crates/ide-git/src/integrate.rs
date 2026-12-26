@@ -64,7 +64,7 @@ impl Repository {
     }
 
     /// The files that differ between the commits `from` and `to`, each with what happened to it; a renamed or copied
-    /// file keeps the path it had (C54).
+    /// file keeps the path it had.
     pub fn changes_between(&self, from: &str, to: &str) -> Result<Vec<ChangedFile>> {
         let output = self.git().ok(self.call([
             "diff",
@@ -82,7 +82,7 @@ impl Repository {
 
     /// The whole diff from `from` to `to` as bytes, binary files included with full object names, the same for the
     /// same two trees whatever the user's diff settings: two such diffs are equal byte for byte exactly when the
-    /// changes are, which a patch id does not tell, as it passes over whitespace (C56).
+    /// changes are, which a patch id does not tell, as it passes over whitespace.
     pub fn full_diff(&self, from: &str, to: &str) -> Result<Vec<u8>> {
         let output = self.git().ok(self.call([
             "-c",

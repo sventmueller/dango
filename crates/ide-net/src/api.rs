@@ -141,7 +141,6 @@ fn network(error: ureq::Error) -> ProviderError {
     ProviderError::new(ErrorKind::Network, error.to_string())
 }
 
-/// The failure an answer with an error status stands for.
 fn failure(mut response: ureq::http::Response<ureq::Body>) -> ProviderError {
     let status = response.status().as_u16();
     let header = |name: &str| {
@@ -158,7 +157,7 @@ fn failure(mut response: ureq::http::Response<ureq::Body>) -> ProviderError {
         .limit(64 * 1024)
         .lossy_utf8(true)
         .read_to_string()
-        .unwrap_or_default();
+        .unwrap_or_else(|why| why.to_string());
     let mut error = ProviderError::of_status(
         status,
         error_message(&body).unwrap_or_else(|| body.trim().chars().take(500).collect()),
@@ -170,18 +169,13 @@ fn failure(mut response: ureq::http::Response<ureq::Body>) -> ProviderError {
     error
 }
 
-/// How long to wait, from `retry-after-ms` or `retry-after` in seconds; a date is not read.
+/// How long to wait, from `retry-after-ms` or `retry-after` in seconds; a date is not read, nor a number that is no
+/// time at all.
 pub(crate) fn retry_after(millis: Option<&str>, seconds: Option<&str>) -> Option<Duration> {
-    if let Some(ms) = millis
-        .and_then(|v| v.trim().parse::<f64>().ok())
-        .filter(|v| v.is_finite() && *v >= 0.0)
-    {
-        return Some(Duration::from_secs_f64(ms / 1000.0));
-    }
-    seconds
-        .and_then(|v| v.trim().parse::<f64>().ok())
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .map(Duration::from_secs_f64)
+    let read = |value: &str, unit: f64| Duration::try_from_secs_f64(value.trim().parse::<f64>().ok()? / unit).ok();
+    millis
+        .and_then(|value| read(value, 1000.0))
+        .or_else(|| seconds.and_then(|value| read(value, 1.0)))
 }
 
 /// The message in a provider's error body: `{"error": {"message": …}}`, also inside a list as Gemini sends it.
@@ -232,7 +226,6 @@ pub enum ErrorKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProviderError {
     pub kind: ErrorKind,
-    /// The HTTP status, when there was one.
     pub status: Option<u16>,
     /// What the provider said, word for word, or the library's words for a failure on the way; empty where the
     /// kind says it all.
@@ -279,7 +272,6 @@ impl ProviderError {
         }
     }
 
-    /// The kind of failure an HTTP status stands for.
     pub fn kind_of(status: u16) -> ErrorKind {
         match status {
             401 => ErrorKind::Auth,
@@ -332,6 +324,9 @@ mod tests {
         assert_eq!(retry_after(Some("1500"), Some("9")), Some(Duration::from_millis(1500)));
         assert_eq!(retry_after(None, Some("7")), Some(Duration::from_secs(7)));
         assert_eq!(retry_after(None, Some("Wed, 21 Oct 2026 07:28:00 GMT")), None);
+        for none in ["1e30", "-1", "NaN", "inf"] {
+            assert_eq!(retry_after(Some(none), Some(none)), None, "{none}");
+        }
     }
 
     #[test]

@@ -7,15 +7,15 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSOutlineView};
 use splat_i18n::{t, tf};
 
-use crate::host::{Side, open_host, state_host};
-use crate::view::{FileTreeSource, path_of};
+use crate::host::{Side, open_host, style_host};
+use crate::view::{FileTreeSource, path_at};
 use ide_project::files_panel::Kind;
 use ide_ui_common::util::{item, separator, set_target};
 
 impl FileTreeSource {
     /// Whether the click that is being handled on `row` opened its file in a pane, where the app has panes.
     pub(crate) fn opens_in_pane(&self, view: &NSOutlineView, row: isize) -> bool {
-        match pane_click(self.mtm()).filter(|_| state_host().style().panes) {
+        match pane_click(self.mtm()).filter(|_| style_host().style().panes) {
             Some(choose) => self.row_alt_clicked(view, row, choose),
             None => false,
         }
@@ -24,11 +24,7 @@ impl FileTreeSource {
     /// A click with Option on the file in `row` opens it beside the document in front, or with `choose` offers where;
     /// whether the row is a file, which a folder's Option click leaves to opening its folders inside.
     pub(crate) fn row_alt_clicked(&self, view: &NSOutlineView, row: isize, choose: bool) -> bool {
-        let Some(path) = (row >= 0)
-            .then(|| view.itemAtRow(row))
-            .flatten()
-            .and_then(|item| path_of(&item))
-        else {
+        let Some(path) = path_at(view, row) else {
             return false;
         };
         if self.kind_of(&path) == Some(Kind::Folder) {
@@ -83,7 +79,7 @@ impl FileTreeSource {
 }
 
 /// Whether the click that is being handled opens a file in a pane: beside the one in front with Option, or in a pane
-/// the user chooses with Option and Shift (E145).
+/// the user chooses with Option and Shift.
 fn pane_click(mtm: MainThreadMarker) -> Option<bool> {
     let event = NSApplication::sharedApplication(mtm).currentEvent()?;
     pane_choice(event.modifierFlags())

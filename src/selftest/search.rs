@@ -14,6 +14,7 @@ use splat_i18n::{t, tf};
 use super::helpers::wait_until;
 use super::{check, finish, give_up, helpers, snapshot};
 use crate::probe::{SearchToggle as Toggle, search};
+use crate::selftest::helpers::{editor_in, editors};
 use crate::window::{self, Panel, WindowController};
 
 const SCENARIO: &str = "search";
@@ -321,7 +322,7 @@ fn match_opened(root: &Path) -> (bool, Option<objc2_foundation::NSRange>, bool) 
     let Some(controller) = window_of(root) else {
         return (false, None, false);
     };
-    let editor = ide_ui_editor::probe::editor_of(&controller, &root.join("src/main.rs"));
+    let editor = editor_in(&controller, &root.join("src/main.rs"));
     let selected = editor.as_ref().map(|e| e.selectedRange());
     let focused = editor.as_ref().is_some_and(|e| {
         controller
@@ -338,7 +339,7 @@ fn opened_match(root: PathBuf, opened: bool) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder's window is open");
     };
-    let editor = ide_ui_editor::probe::editor_of(&controller, &root.join("src/main.rs"));
+    let editor = editor_in(&controller, &root.join("src/main.rs"));
     let (ok, selected, focused) = match_opened(&root);
     check(
         "Return on a match opens its file with the match selected and focused",
@@ -409,7 +410,7 @@ fn written(root: PathBuf, ok: bool) {
     if let Some(window) = window_of(&root).and_then(|c| c.window()) {
         snapshot(&window, "search-refreshed");
     }
-    ide_ui_editor::probe::save_all();
+    ide_ui_editor::probe::save_all(&editors());
     super::search_replace::run(root, escape);
 }
 

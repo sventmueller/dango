@@ -32,7 +32,7 @@ mod tools;
 pub use tools::PathsHere;
 
 /// The programs a remote workspace looks for there and stands in for: Claude, Codex, OpenCode and the ACP agents the
-/// app knows. OpenCode runs over ACP there, as its own server would need a port forwarded and a password (O56).
+/// app knows. OpenCode runs over ACP there, as its own server would need a port forwarded and a password.
 const AGENTS: [&str; 7] = [
     "claude",
     "codex",
@@ -62,7 +62,7 @@ const DISK_WAIT: Duration = Duration::from_millis(250);
 pub struct Remotes {
     list: RefCell<Vec<Weak<Remote>>>,
     /// The machines of the servers the app reaches without a workspace, by the token of their ssh's questions.
-    servers: RefCell<std::collections::HashMap<String, Target>>,
+    pub(crate) servers: RefCell<std::collections::HashMap<String, Target>>,
     /// The app's end of ssh's questions.
     listener: RefCell<Option<Listener>>,
     shared: Rc<Shared>,
@@ -91,7 +91,7 @@ impl Remotes {
     }
 
     /// The remote workspace `id` of the server on `target`'s machine known as `server`, its copy below the app's cache
-    /// in a folder of that server and id (docs/phase-25.md, E385).
+    /// in a folder of that server and id.
     pub fn of_server(&self, target: Target, server: &str, id: &str) -> Rc<Remote> {
         let short: String = server
             .chars()
@@ -107,10 +107,15 @@ impl Remotes {
     }
 
     /// A connection to `target`'s machine that belongs to no workspace, as to reach its server, whose password ssh
-    /// takes from the keychain where one is kept; it is not open yet.
+    /// takes from the keychain where one is kept; it is not open yet. It takes the place of an earlier one there, whose
+    /// questions get no answer any more.
     pub fn connection_to(&self, target: &Target) -> Arc<Connection> {
         let token = ide_remote::askpass::token();
-        self.servers.borrow_mut().insert(token.clone(), target.clone());
+        {
+            let mut servers = self.servers.borrow_mut();
+            servers.retain(|_, earlier| earlier != target);
+            servers.insert(token.clone(), target.clone());
+        }
         let dir = ide_core::cache_dir();
         let askpass = ide_remote::askpass::environment(&executable(), &askpass_socket(), &token);
         Connection::with_options(
@@ -122,9 +127,9 @@ impl Remotes {
         )
     }
 
-    /// The machine of a server connection whose ssh asks with `token`.
-    pub fn server_by_token(&self, token: &str) -> Option<Target> {
-        self.servers.borrow().get(token).cloned()
+    /// The machine of a server connection whose ssh asks with `token`, once per connection.
+    pub fn take_server(&self, token: &str) -> Option<Target> {
+        self.servers.borrow_mut().remove(token)
     }
 
     /// A new remote workspace on `target`'s machine, with folders of its own below the app's cache.
@@ -151,7 +156,6 @@ impl Remotes {
         self.find(|remote| remote.token == token)
     }
 
-    /// The remote workspace `folder` belongs to, if it belongs to one.
     pub fn of_folder(&self, folder: &Path) -> Option<Rc<Remote>> {
         // A list or watcher may hold the folder with its links resolved, such as `/private/var` for `/var`.
         self.find(|remote| folder.starts_with(&remote.base))
@@ -274,21 +278,20 @@ impl Remote {
         }
     }
 
-    /// The files there may have changed, as `trigger` says: the copy follows them (E210).
+    /// The files there may have changed, as `trigger` says: the copy follows them.
     pub fn sync(&self, trigger: Trigger) {
         if self.state() == State::Connected {
             self.mirror().sync(trigger);
         }
     }
 
-    /// Asks the user whether the workspace may run programs on its server (E209).
+    /// Asks the user whether the workspace may run programs on its server.
     pub fn ask_run_there(self: &Rc<Self>) {
         crate::copy::ask_run_there(self);
     }
 
-    /// Opens `path` from there or of the copy with `open`, given the path in the copy (E214); a file the copy left
-    /// out, such as an ignored or a large one, comes from the server first (E210). Whether `path` is in the folder
-    /// at all.
+    /// Opens `path` from there or of the copy with `open`, given the path in the copy; a file the copy left out, such
+    /// as an ignored or a large one, comes from the server first. Whether `path` is in the folder at all.
     pub fn open_in_copy(&self, path: &Path, open: impl FnOnce(PathBuf) + 'static) -> bool {
         let Some(here) = self.here(path) else {
             return false;
@@ -392,8 +395,7 @@ fn on_disk(doing: &'static str, work: impl FnOnce() -> std::io::Result<()> + Sen
 /// The connection to `target` with its socket in the folder of all remote workspaces, its questions asked for `token`,
 /// and the forward its terminals and stand-ins read in `bin`.
 fn connection(target: &Target, base: &Path, bin: &Path, token: &str) -> Arc<Connection> {
-    // Above the workspace's own folder, whose name would push the socket's path past the 104-byte Unix socket limit
-    // (Tapa's R25).
+    // Above the workspace's own folder, whose name would push the socket's path past the 104-byte Unix socket limit.
     let dir = base.ancestors().nth(2).unwrap_or(base);
     let askpass = ide_remote::askpass::environment(&executable(), &askpass_socket(), token);
     let connection = Connection::with_options(

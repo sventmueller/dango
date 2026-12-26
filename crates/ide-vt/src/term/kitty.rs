@@ -139,7 +139,7 @@ impl Terminal {
         if let Some(loading) = self.transmission.as_mut()
             && command.action != b'd'
         {
-            let chunk = super::perform::base64(payload);
+            let chunk = ide_vt_shapes::base64(payload);
             match chunk {
                 _ if loading.failed.is_some() => {}
                 Some(bytes) if loading.data.len() + bytes.len() > MOST_DATA => {
@@ -168,7 +168,7 @@ impl Terminal {
         self.transmission = None;
         match command.action {
             b't' | b'T' | b'q' | b'f' => {
-                let data = super::perform::base64(payload);
+                let data = ide_vt_shapes::base64(payload);
                 let held = self.graphics.hold(data.as_ref().map_or(0, Vec::len));
                 let failed = match (&data, &held) {
                     (None, _) => Some("EINVAL:bad base64"),

@@ -8,6 +8,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use ide_core::Cancel;
+use ide_extension_wire::FileError;
 use ide_net::node::Node;
 use ide_process::complete::{Limits, Run};
 use ide_process::{Kind, Supervisor};
@@ -67,8 +68,10 @@ pub(crate) fn latest(fetch: &Fetch, package: &str) -> Result<String, Reason> {
 /// The version of `package` in the work folder.
 pub(crate) fn installed(folder: &Folder, package: &str) -> Result<Option<String>, Reason> {
     let path = format!("{MODULES}/{}/package.json", checked(package)?);
-    let Ok(bytes) = folder.read_file(&path) else {
-        return Ok(None);
+    let bytes = match folder.read_file(&path) {
+        Ok(bytes) => bytes,
+        Err(FileError::Missing) => return Ok(None),
+        Err(error) => return Err(Reason(format!("{path} cannot be read: {error:?}"))),
     };
     let found: serde_json::Value = serde_json::from_slice(&bytes).map_err(Reason::of)?;
     Ok(found
@@ -133,7 +136,22 @@ pub(crate) fn install(
 
 #[cfg(test)]
 mod tests {
+    use ide_core::testing::{scratch, write};
+
     use super::*;
+
+    #[test]
+    fn a_package_whose_description_cannot_be_read_is_not_one_that_is_missing() {
+        let dir = scratch("npm-installed");
+        let folder = Folder::new(&dir).unwrap();
+        assert_eq!(installed(&folder, "one").unwrap(), None);
+        let description = dir.join(MODULES).join("one/package.json");
+        write(&description, r#"{"version": "1.2.3"}"#);
+        assert_eq!(installed(&folder, "one").unwrap().as_deref(), Some("1.2.3"));
+        fs::remove_file(&description).unwrap();
+        fs::create_dir(&description).unwrap();
+        assert!(installed(&folder, "one").is_err());
+    }
 
     #[test]
     fn only_names_and_versions_reach_npm() {

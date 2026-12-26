@@ -29,11 +29,9 @@ mod shown;
 
 pub(crate) use shown::room;
 
-/// The notification that tells open diffs that the size of their text changed.
 const FONT_CHANGED: &str = "IDEDiffFontSizeChanged";
 const NUMBER_WIDTH: f64 = 46.0;
 const MARK_WIDTH: f64 = 14.0;
-/// The room between two columns.
 const COLUMN_GAP: f64 = 4.0;
 
 /// Has the open diffs take the size of their text from the host again.

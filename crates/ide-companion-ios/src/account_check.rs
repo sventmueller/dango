@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use dispatch2::DispatchQueue;
 use ide_cloud::Cloud;
 use objc2::MainThreadMarker;
-use objc2_ui_kit::{UIApplication, UIWindowScene};
 use splat_i18n::t;
 
 use crate::context::with_outbox;
+use crate::diag;
 use crate::icloud_account::{Kept, Standing, Watch};
 
 fn watch<T>(mtm: MainThreadMarker, f: impl FnOnce(&Watch) -> T) -> Option<T> {
@@ -16,6 +16,7 @@ fn watch<T>(mtm: MainThreadMarker, f: impl FnOnce(&Watch) -> T) -> Option<T> {
 }
 
 fn standing(mtm: MainThreadMarker) -> Standing {
+    // What cannot be read now counts as not known, and nothing that waited goes until iCloud names the account.
     let held = || path().and_then(|path| read(&path).ok()).is_some_and(|kept| kept.held());
     watch(mtm, |watch| watch.standing(held)).unwrap_or_default()
 }
@@ -34,7 +35,10 @@ pub(crate) fn is_known(mtm: MainThreadMarker) -> bool {
 /// the iPhone is locked.
 fn read(path: &std::path::Path) -> std::io::Result<Kept> {
     match std::fs::read(path) {
-        Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_else(|why| {
+            diag::failed("parsing the kept iCloud account", &why);
+            Kept::default()
+        })),
         Err(why) if why.kind() == std::io::ErrorKind::NotFound => Ok(Kept::default()),
         Err(why) => Err(why),
     }
@@ -55,7 +59,7 @@ pub(crate) fn check(cloud: &Cloud, theirs: fn(MainThreadMarker, bool)) {
         let now = match found {
             Ok(now) => now,
             Err(why) => {
-                eprintln!("companion: the iCloud account is not known: {why}");
+                diag::failed("asking for the iCloud account", &why);
                 return;
             }
         };
@@ -72,7 +76,7 @@ fn take(mtm: MainThreadMarker, now: Option<&str>, theirs: fn(MainThreadMarker, b
     let Some(path) = path() else { return };
     let kept = match read(&path) {
         Ok(kept) => kept,
-        Err(why) => return eprintln!("companion: the iCloud account the commands wait for is not known: {why}"),
+        Err(why) => return diag::failed("reading the kept iCloud account", &why),
     };
     let empty = crate::outbox::path().is_none_or(|outbox| !outbox.exists());
     let next = kept.seen(now, empty);
@@ -82,7 +86,7 @@ fn take(mtm: MainThreadMarker, now: Option<&str>, theirs: fn(MainThreadMarker, b
             .map_err(std::io::Error::other)
             .and_then(|bytes| ide_companion::outbox::write_atomic(&path, &bytes));
         if let Err(why) = written {
-            eprintln!("companion: the iCloud account was not kept: {why}");
+            diag::failed("keeping the iCloud account", &why);
         }
     }
     if !next.held() {
@@ -96,15 +100,9 @@ fn take(mtm: MainThreadMarker, now: Option<&str>, theirs: fn(MainThreadMarker, b
 
 /// Tells the user over whatever the app shows on top.
 fn tell(mtm: MainThreadMarker) {
-    let scenes = UIApplication::sharedApplication(mtm).connectedScenes();
-    let root = (scenes.iter())
-        .filter_map(|scene| scene.downcast::<UIWindowScene>().ok())
-        .flat_map(|scene| scene.windows().to_vec())
-        .find_map(|window| window.rootViewController());
-    let Some(mut top) = root else { return };
-    while let Some(next) = top.presentedViewController() {
-        top = next;
-    }
+    let Some(top) = crate::ui_helpers::front(mtm) else {
+        return;
+    };
     crate::ui_helpers::alert(
         &top,
         t("iCloud-Konto gewechselt"),

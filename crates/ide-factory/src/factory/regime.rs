@@ -1,6 +1,7 @@
 //! What a factory runs its orders under: the stage new orders get, the rule set in force and what is wrong with the
 //! workflow file. A rule set with errors never takes the place of one without (E190).
 
+use crate::ids::ConfirmationHash;
 use crate::station::Stage;
 use crate::workflow::rules::Rules;
 use crate::workflow::{UserDefaults, WorkflowError};
@@ -38,12 +39,12 @@ impl Regime {
         &self.rules
     }
 
-    /// The workflow file's errors; while there are any, no new station starts (E190).
+    /// The workflow file's errors; while there are any, no new station starts.
     pub fn errors(&self) -> &[WorkflowError] {
         &self.errors
     }
 
-    /// How many orders may run at once: the rule set's number, one while the folder runs in stage 1 (E168).
+    /// How many orders may run at once: the rule set's number, one while the folder runs in stage 1.
     pub fn parallel_limit(&self) -> u32 {
         if self.stage == Stage::One {
             1
@@ -73,8 +74,8 @@ impl Regime {
     }
 
     /// The user confirmed the gate commands with `hash`; whether that is still the hash of the rule set's.
-    pub(super) fn confirm_gates(&mut self, hash: &str) -> bool {
-        let current = hash == self.rules.gate_hash();
+    pub(super) fn confirm_gates(&mut self, hash: &ConfirmationHash) -> bool {
+        let current = Some(hash) == self.rules.gate_hash();
         if current {
             self.rules.confirm_gates();
         }

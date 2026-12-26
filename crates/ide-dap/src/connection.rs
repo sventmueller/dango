@@ -27,7 +27,6 @@ pub(crate) trait Handler: Send + Sync {
     fn closed(&self);
 }
 
-/// A request waiting for its response.
 struct Waiting {
     command: String,
     answer: Answer,
@@ -71,11 +70,10 @@ fn error_of(error: SendError) -> Error {
     }
 }
 
-/// One connection.
 pub(crate) struct Connection {
     transport: Arc<Transport<Waiting>>,
     recorder: Option<Arc<Recorder>>,
-    /// The server of an adapter there, whose paths the connection translates in both directions (E216).
+    /// The server of an adapter there, whose paths the connection translates in both directions.
     there: Option<Arc<dyn crate::There>>,
 }
 
@@ -135,7 +133,6 @@ impl Connection {
         Ok(seq)
     }
 
-    /// Whether the connection still carries messages.
     pub(crate) fn is_open(&self) -> bool {
         self.transport.is_open()
     }

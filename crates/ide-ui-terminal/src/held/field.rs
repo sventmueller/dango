@@ -39,7 +39,6 @@ pub(crate) enum Focus {
     Leave,
 }
 
-/// The field of one session view.
 pub(crate) struct InputField {
     pub(crate) root: Retained<look::Backdrop>,
     pub(crate) text: Retained<NSTextView>,
@@ -225,7 +224,6 @@ impl InputField {
         !self.root.isHidden()
     }
 
-    /// Whether the field has the keyboard.
     pub(crate) fn has_focus(&self) -> bool {
         self.root
             .window()
@@ -396,7 +394,6 @@ impl FieldPart {
         });
     }
 
-    /// Whether the field shows now.
     pub(crate) fn shown(&self) -> bool {
         self.input().is_some_and(InputField::is_visible)
     }

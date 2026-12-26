@@ -10,10 +10,10 @@ use super::tab::AgentTab;
 use crate::reply::{PlanReply, Refused, Reply, hears_reasons};
 
 /// Sends `text` with `attachments` to `tab` as the user's message without moving the keyboard focus, queued while a
-/// turn runs or the session starts; `command` is the iPhone's command that sent it, which the message's line names
-/// (E409). `done` hears on the main thread once it is settled: queued, or gone out; refused, with why, when the
-/// session failed or ended or the message did not go out (E408); unclear when its registry did not answer in time
-/// (E412), which a server in another process may say only later (E430).
+/// turn runs or the session starts; `command` is the iPhone's command that sent it, which the message's line names.
+/// `done` hears on the main thread once it is settled: queued, or gone out; refused, with why, when the session failed
+/// or ended or the message did not go out; unclear when its registry did not answer in time, which a server in another
+/// process may say only later.
 pub fn send_remote_then(
     tab: &AgentTab,
     text: &str,
@@ -56,7 +56,7 @@ fn refusal(tab: &AgentTab) -> Option<Explained> {
     (!source.is_live() && !starts).then(|| Explained(t("Die Sitzung ist beendet.").to_owned()))
 }
 
-/// The iPhone's command that sent each message of `tab` that came from it, by the message's id in the thread (E409).
+/// The iPhone's command that sent each message of `tab` that came from it, by the message's id in the thread.
 pub fn prompt_commands(tab: &AgentTab) -> Vec<(String, String)> {
     let state = tab.state.borrow();
     (state.commands().all())
@@ -65,20 +65,16 @@ pub fn prompt_commands(tab: &AgentTab) -> Vec<(String, String)> {
 }
 
 /// The request of entry `entry` in `tab` while it waits for an answer.
-fn waiting(tab: &AgentTab, entry: u64) -> Result<std::sync::Arc<ide_thread::Entry>, Refused> {
-    let found = tab.entry(entry).ok_or(Refused::NotWaiting)?;
-    if found.kind.waits_for_answer() {
-        Ok(found)
-    } else {
-        Err(Refused::NotWaiting)
-    }
+fn waiting(tab: &AgentTab, entry: u64) -> Option<std::sync::Arc<ide_thread::Entry>> {
+    tab.entry(entry).filter(|found| found.kind.waits_for_answer())
 }
 
 /// Has `heard` learn whether the agent took the next answer to the request of entry `entry` in `tab`, where the tab's
-/// session in the registry tells it, if need be after the answering call returned (E283, E430); nothing tells where
-/// the session runs in the tab or the answer takes another way.
+/// session in the registry tells it, if need be after the answering call returned; nothing tells where the session runs
+/// in the tab or the answer takes another way.
 pub fn hear_answer(tab: &AgentTab, entry: u64, heard: impl FnOnce(Result<(), crate::Unsent>) + 'static) {
-    let Ok(found) = waiting(tab, entry) else {
+    let Some(found) = waiting(tab, entry) else {
+        // The answering call refuses it, which its caller hears.
         return;
     };
     let request = match &found.kind {
@@ -96,9 +92,9 @@ pub fn hear_answer(tab: &AgentTab, entry: u64, heard: impl FnOnce(Result<(), cra
 }
 
 /// Answers the request of entry `entry` in `tab` with `reply`, with the input the agent asked with rather than one
-/// edited on the Mac (E284).
+/// edited on the Mac.
 pub fn answer_request(tab: &AgentTab, entry: u64, reply: Reply) -> Result<(), Refused> {
-    let found = waiting(tab, entry)?;
+    let found = waiting(tab, entry).ok_or(Refused::NotWaiting)?;
     let card = tab.remote_request(entry);
     match (&found.kind, reply) {
         (EntryKind::PermissionRequest(request), Reply::Permission(index)) => {
@@ -139,7 +135,7 @@ pub fn answer_request(tab: &AgentTab, entry: u64, reply: Reply) -> Result<(), Re
 /// own answer, for each of its questions still without one; a permission refused with the text as the reason; a plan
 /// revised by the text as a comment.
 pub fn answer_request_text(tab: &AgentTab, entry: u64, text: &str) -> Result<(), Refused> {
-    let found = waiting(tab, entry)?;
+    let found = waiting(tab, entry).ok_or(Refused::NotWaiting)?;
     let text = text.trim();
     if text.is_empty() || !takes_text(tab, &found.kind) {
         return Err(Refused::Unfit);
@@ -156,7 +152,7 @@ pub fn answer_request_text(tab: &AgentTab, entry: u64, text: &str) -> Result<(),
 /// Answers the questions of entry `entry` in `tab` with `answers`, one each in turn, as the Mac's card sends them;
 /// refused when a question would stay without an answer.
 pub fn answer_questions(tab: &AgentTab, entry: u64, answers: &[String]) -> Result<(), Refused> {
-    let found = waiting(tab, entry)?;
+    let found = waiting(tab, entry).ok_or(Refused::NotWaiting)?;
     if !matches!(found.kind, EntryKind::Question(_)) {
         return Err(Refused::Unfit);
     }
@@ -174,14 +170,14 @@ pub(crate) fn takes_text(tab: &AgentTab, kind: &EntryKind) -> bool {
 }
 
 /// Declines the request of entry `entry` in `tab` as the card's close button does: the agent hears that the user
-/// declined it and its turn goes on (E284); refused where [`declinable`] says no.
+/// declined it and its turn goes on; refused where [`declinable`] says no.
 pub fn decline_request(tab: &AgentTab, entry: u64) -> Result<(), Refused> {
-    waiting(tab, entry)?;
+    waiting(tab, entry).ok_or(Refused::NotWaiting)?;
     tab.remote_request(entry).decline()
 }
 
 /// How often `tab`'s session has finished since it opened; only this crate decides when a session counts as
-/// finished (E285).
+/// finished.
 pub fn finished(tab: &AgentTab) -> u64 {
     tab.attention.finished()
 }
@@ -209,9 +205,7 @@ pub struct Setting {
 /// The models and efforts the tab's picker offers, and those chosen.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Settings {
-    /// The model the session runs with.
     pub model: Option<Setting>,
-    /// The reasoning effort it runs with.
     pub effort: Option<Setting>,
     pub models: Vec<Setting>,
     pub efforts: Vec<Setting>,
@@ -234,7 +228,7 @@ pub fn settings(tab: &AgentTab) -> Settings {
     Settings {
         modes: modes(tab),
         ..settings_of(&offers(tab), || {
-            // The model pill falls back to the pick as well, so the iPhone names a model whenever the Mac does (E407).
+            // The model pill falls back to the pick as well, so the iPhone names a model whenever the Mac does.
             let state = tab.state.borrow();
             let running = state.thread().model().or_else(|| state.picks().model());
             running.map(str::to_owned)
@@ -260,8 +254,8 @@ pub fn modes(tab: &AgentTab) -> Vec<ide_session::modes::Mode> {
     ide_session::modes::claude(&current, true)
 }
 
-/// Has `tab` run in mode `id` of [`modes`] as its mode pill would, remembered for new threads (E27); a refusal of the
-/// agent shows in the thread's state, not on this Mac (E400).
+/// Has `tab` run in mode `id` of [`modes`] as its mode pill would, remembered for new threads; a refusal of the agent
+/// shows in the thread's state, not on this Mac.
 pub fn set_mode(tab: &AgentTab, id: &str) -> Result<(), &'static str> {
     if !ide_session::modes::offers(&modes(tab), id) {
         return Err(splat_i18n::t("Der Thread bietet diesen Modus nicht an."));

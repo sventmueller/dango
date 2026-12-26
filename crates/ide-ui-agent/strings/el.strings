@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "Το αρχείο δεν υπάρχει ακόμα.";
 "Die Eingabe des Modells war kein gültiges JSON." = "Η είσοδος του μοντέλου δεν ήταν έγκυρο JSON.";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "Το όριο μήκους της απάντησης έκοψε την είσοδο, οπότε δεν εκτελέστηκε τίποτα.";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Το μήνυμα δεν στάλθηκε και βρίσκεται ξανά στο πεδίο εισαγωγής.";
 "Die Regel ist leer." = "Ο κανόνας είναι κενός.";
 "Die Seite ließ sich nicht abrufen ({})." = "Δεν ήταν δυνατή η ανάκτηση της σελίδας ({}).";
 "Die Seite ließ sich nicht abrufen: {}" = "Δεν ήταν δυνατή η ανάκτηση της σελίδας: {}";

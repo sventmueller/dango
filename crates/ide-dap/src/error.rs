@@ -74,7 +74,6 @@ pub enum Refusal {
     ControlCharacter,
     /// The window that would show the terminal is gone.
     WindowClosed,
-    /// The terminal did not start the program.
     TerminalNotStarted,
     /// The adapter has a single connection, so no session can start beneath this one.
     SingleConnection,

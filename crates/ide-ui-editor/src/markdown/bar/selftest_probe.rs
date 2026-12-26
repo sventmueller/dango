@@ -30,7 +30,6 @@ impl FormatBar {
         (!self.view.isHidden()).then(|| self.title.stringValue().to_string())
     }
 
-    /// The button that runs `command`, as the bar shows it.
     fn button_of(&self, command: Command) -> Option<Retained<NSButton>> {
         if command == Command::Preview {
             return Some(self.preview.clone());

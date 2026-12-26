@@ -10,12 +10,19 @@ use super::BrowserView;
 use crate::{autofill, dialogs, trust};
 
 impl BrowserView {
+    /// Where the tab's panels with text fields show.
+    pub(super) fn place(&self) -> dialogs::Place {
+        dialogs::Place {
+            window: self.window(),
+            #[cfg(feature = "selftest")]
+            dialogs: std::rc::Rc::clone(&self.browser().dialogs),
+        }
+    }
+
     /// Asks for a login, which macOS AutoFill can offer, and writes it into the page's form; the page must still
     /// show the same host when it arrives.
     pub(crate) fn fill_login(&self) {
-        let (Some(url), Some(window)) = (self.current_url(), self.window()) else {
-            return;
-        };
+        let Some(url) = self.current_url() else { return };
         let scheme = address::scheme_of(&url);
         let Some(page) = address::origin(&url)
             .filter(|_| matches!(scheme.as_deref(), Some("http" | "https")))
@@ -27,7 +34,7 @@ impl BrowserView {
         let plain = scheme.as_deref() == Some("http") && !address::is_local(&url);
         let protocol = format!("{}:", scheme.as_deref().unwrap_or_default());
         let view = Weak::from(self);
-        dialogs::fill_login(&window, &host, plain, move |user, password| {
+        dialogs::fill_login(&self.place(), &host, plain, move |user, password| {
             let Some(view) = view.load() else { return };
             let weak = Weak::from(&*view);
             autofill::fill(&view.web(), &protocol, &page, &user, &password, move |filled| {
@@ -64,7 +71,7 @@ impl BrowserView {
         } else if is(constant!(objc2_foundation::NSURLAuthenticationMethodHTTPBasic))
             || is(constant!(objc2_foundation::NSURLAuthenticationMethodHTTPDigest))
         {
-            dialogs::login(self.window().as_deref(), &challenge, done);
+            dialogs::login(&self.place(), &challenge, done);
         } else {
             done.call((
                 NSURLSessionAuthChallengeDisposition::RejectProtectionSpace,

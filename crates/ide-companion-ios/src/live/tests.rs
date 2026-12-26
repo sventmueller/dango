@@ -7,7 +7,8 @@ use ide_vt::color::Color;
 
 use super::fold::folded;
 use super::frames::{self, Front, Heard, Program, Said};
-use super::keys::{AWAY, BarKey, COMMANDS, FIXED, backspace, keys_for, typed};
+use super::keys::{AWAY, BarKey, COMMANDS, FIXED, Layout, Typed, backspace, keys_for, typed};
+use super::reaching::Way;
 use super::screen::{Screen, contrast_of, dimmed, readable, rgb};
 use super::stream::{News, Stream};
 
@@ -216,6 +217,35 @@ fn what_lines_name_as_running_chooses_the_keys() {
     let cargo = Front::of_running(Some("cargo"));
     assert_eq!(cargo.command(Some("cargo test")), Some("cargo test"));
     assert_eq!(cargo.command(None), Some("cargo"));
+}
+
+#[test]
+fn the_bar_shows_only_what_the_way_can_carry() {
+    assert_eq!(Layout::of(Way::Live, true, true), Layout::Typing);
+    assert_eq!(Layout::of(Way::Live, false, false), Layout::Away);
+    assert_eq!(Layout::of(Way::Lines, true, true), Layout::Commands);
+    assert_eq!(
+        Layout::of(Way::Lines, false, true),
+        Layout::Interrupt,
+        "an older Mac takes no keys"
+    );
+    assert_eq!(Layout::of(Way::Joining, true, false), Layout::Away);
+    assert_eq!(Layout::Interrupt.keys(Program::Agent), [BarKey::Interrupt]);
+    assert_eq!(Layout::Commands.keys(Program::Agent), COMMANDS);
+    assert_eq!(Layout::Away.keys(Program::Shell), keys_for(Program::Shell));
+}
+
+#[test]
+fn a_text_of_several_lines_goes_as_one_paste_and_a_single_return_as_enter() {
+    let mut modes = ide_keys::InputModes::default();
+    assert_eq!(Typed::Text("\n".into()).bytes(false, &modes), b"\r");
+    assert_eq!(Typed::Text("c".into()).bytes(true, &modes), [3]);
+    assert_eq!(Typed::Text("ls".into()).bytes(false, &modes), b"ls");
+    assert_eq!(Typed::Delete.bytes(false, &modes), backspace(&modes));
+    assert_eq!(Typed::Key(BarKey::Control).bytes(false, &modes), b"");
+    modes.bracketed_paste = true;
+    let pasted = Typed::Text("a\nb".into()).bytes(false, &modes);
+    assert!(pasted.starts_with(b"\x1b[200~") && pasted.ends_with(b"\x1b[201~"));
 }
 
 #[test]

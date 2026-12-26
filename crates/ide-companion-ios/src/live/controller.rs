@@ -6,9 +6,7 @@ mod way;
 mod write;
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::time::Instant;
 
-use ide_companion::TypedKey;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -23,17 +21,17 @@ use splat_i18n::t;
 
 use self::header::Header;
 pub(crate) use self::header::Place;
-use super::bar::{Bar, Layout, Pressed};
-use super::canvas::{Canvas, Typed, whole};
+use super::bar::{Bar, Pressed};
+use super::canvas::Canvas;
 use super::frames::{Front, Said};
-use super::keys::{self, BarKey};
+use super::keys::{BarKey, Layout, Typed};
+use super::lines::Lines;
 use super::reaching::{Reaching, Way};
 use super::stream::Stream;
+use super::view::{Scroll, Swipes};
 use crate::appearance::{guarded, ns};
 use crate::view_kit::activate;
 
-/// The room to swipe in for a program that scrolls itself, whose movement alone counts.
-const ENDLESS: f64 = 100_000.0;
 /// The space left and right of the text.
 const MARGIN: f64 = 4.0;
 
@@ -45,23 +43,6 @@ struct Parts {
     header: Header,
 }
 
-/// What came of the terminal's lines, as it is shown where nothing streams.
-#[derive(Default)]
-struct Lines {
-    lines: RefCell<Vec<String>>,
-    /// The program they name as running.
-    running: RefCell<Option<String>>,
-    /// When they were last fetched by command.
-    fetched: Cell<Option<Instant>>,
-    /// When the live record last shown was written, in milliseconds since 1970; zero before one.
-    live_at: Cell<f64>,
-    /// Counts the looks, so only the newest schedules the next one.
-    round: Cell<u64>,
-    /// The keys pressed since the last command left, and whether one is under way.
-    keys: RefCell<Vec<TypedKey>>,
-    sending: Cell<bool>,
-}
-
 pub(crate) struct Ivars {
     session: String,
     place: Place,
@@ -69,7 +50,7 @@ pub(crate) struct Ivars {
     parts: OnceCell<Parts>,
     stream: RefCell<Option<Stream>>,
     reaching: RefCell<Reaching>,
-    lines: Lines,
+    lines: RefCell<Lines>,
     front: RefCell<Front>,
     /// The command the list of sessions names, which says more than the name of the program in front.
     command: RefCell<Option<String>>,
@@ -78,12 +59,9 @@ pub(crate) struct Ivars {
     /// The screen shows, and the app is in front.
     visible: Cell<bool>,
     room: Cell<Option<(u16, u16)>>,
-    /// The end stays in view.
-    following: Cell<bool>,
+    swipes: RefCell<Swipes>,
     /// The scroll view is moved from here rather than by a finger.
     moving: Cell<bool>,
-    /// Up to where a swipe reached a program that scrolls itself.
-    wheeled: Cell<f64>,
 }
 
 define_class!(
@@ -182,15 +160,14 @@ impl LiveController {
             parts: OnceCell::new(),
             stream: RefCell::new(None),
             reaching: RefCell::new(Reaching::new()),
-            lines: Lines::default(),
+            lines: RefCell::default(),
             front: RefCell::default(),
             command: RefCell::default(),
             control: Cell::new(false),
             visible: Cell::new(false),
             room: Cell::new(None),
-            following: Cell::new(true),
+            swipes: RefCell::new(Swipes::new()),
             moving: Cell::new(false),
-            wheeled: Cell::new(0.0),
         });
         // SAFETY: `init` calls UIViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
@@ -317,12 +294,7 @@ impl LiveController {
     fn arrange(&self) {
         let ivars = self.ivars();
         let Some(parts) = ivars.parts.get() else { return };
-        let layout = match self.way() {
-            Way::Lines if self.takes_keys() => Layout::Commands,
-            Way::Lines => Layout::Interrupt,
-            _ if parts.canvas.isFirstResponder() => Layout::Typing,
-            _ => Layout::Away,
-        };
+        let layout = Layout::of(self.way(), self.takes_keys(), parts.canvas.isFirstResponder());
         let front = ivars.front.borrow();
         parts.bar.show(front.program, layout);
         parts.bar.set_control(ivars.control.get());
@@ -353,46 +325,38 @@ impl LiveController {
         }
         let size = scroll.bounds().size;
         let itself = self.scrolls_itself();
-        let (height, y) = if itself {
-            (ENDLESS, ENDLESS / 2.0)
+        let to = if itself {
+            Scroll::FREE
         } else {
-            let cell = canvas.cell().height;
             let rows = canvas.screen(|screen| screen.history() + screen.rows());
-            let rest = size.height - points(canvas.shown(), cell);
-            (points(rows, cell) + rest, points(canvas.first(), cell))
+            Scroll::over(rows, canvas.shown(), canvas.first(), canvas.cell().height, size.height)
         };
         ivars.moving.set(true);
         scroll.setShowsVerticalScrollIndicator(!itself);
         // Beyond the text's margins, so a screen that fits does not move sideways.
         let wide = canvas.width() + size.width - canvas.bounds().size.width;
-        scroll.setContentSize(CGSize::new(wide.max(size.width), height));
-        scroll.setContentOffset(CGPoint::new(canvas.left(), y));
+        scroll.setContentSize(CGSize::new(wide.max(size.width), to.height));
+        scroll.setContentOffset(CGPoint::new(canvas.left(), to.offset));
         ivars.moving.set(false);
-        ivars.wheeled.set(y);
+        ivars.swipes.borrow_mut().placed(to.offset);
     }
 
     /// A finger moved the scroll view.
     fn swiped(&self, scroll: &UIScrollView) {
         let ivars = self.ivars();
         let Some(canvas) = self.canvas() else { return };
-        let (y, cell) = (scroll.contentOffset().y, canvas.cell());
-        canvas.slide(scroll.contentOffset().x);
+        let (offset, cell) = (scroll.contentOffset(), canvas.cell().height);
+        canvas.slide(offset.x);
         if self.scrolls_itself() {
-            let moved = ivars.wheeled.get() - y;
-            let lines = whole(moved.abs() / cell.height);
-            if lines > 0 {
-                let turned = f64::from(lines) * cell.height * moved.signum();
-                ivars.wheeled.set(ivars.wheeled.get() - turned);
-                let lines = i32::from(lines) * if moved > 0.0 { 1 } else { -1 };
-                let bytes = canvas.screen(|s| s.wheel(lines, s.rows() / 2, s.columns() / 2));
-                self.input(bytes);
+            let lines = ivars.swipes.borrow_mut().turn(offset.y, cell);
+            if lines != 0 {
+                self.input(canvas.screen(|s| s.wheel(lines, s.rows() / 2, s.columns() / 2)));
             }
             return;
         }
         let last = scroll.contentSize().height - scroll.bounds().size.height;
-        let following = y >= last - cell.height;
-        ivars.following.set(following);
-        canvas.look((!following).then(|| usize::from(whole((y / cell.height).round()))));
+        let first = ivars.swipes.borrow_mut().look(offset.y, last, cell);
+        canvas.look(first);
     }
 
     /// A tap brings the keyboard, and with it there clicks where the program reads the mouse.
@@ -445,15 +409,10 @@ impl LiveController {
     fn typed(&self, typed: &Typed) {
         let Some(canvas) = self.canvas() else { return };
         let modes = canvas.screen(super::screen::Screen::modes);
-        let control = self.ivars().control.get();
-        let bytes = match typed {
-            Typed::Key(key) => key.bytes(control, &modes),
-            Typed::Delete => keys::backspace(&modes),
-            Typed::Text(text) if text.contains('\n') && text.len() > 1 => ide_keys::encode_paste(text, &modes),
-            Typed::Text(text) => text.chars().flat_map(|c| keys::typed(c, control, &modes)).collect(),
-        };
+        let bytes = typed.bytes(self.ivars().control.get(), &modes);
         self.hold(false);
-        if !self.ivars().following.replace(true) {
+        let away = self.ivars().swipes.borrow_mut().follow();
+        if away {
             canvas.look(None);
             self.place();
         }
@@ -474,12 +433,6 @@ impl LiveController {
             stream.say(said);
         }
     }
-}
-
-/// The height of `rows` rows.
-#[expect(clippy::cast_precision_loss, reason = "a terminal keeps far fewer rows")]
-fn points(rows: usize, cell: f64) -> f64 {
-    rows as f64 * cell
 }
 
 /// Keeps the text of `bar`, which has one line of room, from growing beyond it with the size in the settings.

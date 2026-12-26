@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, {} рядків виконано тестами";
 "{} misst keine Abdeckung." = "{} не вимірює покриття.";
 "{} schrieb keinen Abdeckungsbericht." = "{} не записав звіт про покриття.";
+"„{}“ ließ sich nicht lesen: {}" = "Не вдалося прочитати «{}»: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "Не вдалося прочитати звіт про покриття від {}: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "Вивід не містить списку тестів.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} не записав звіт про покриття; для цього потрібен {}.";
 "ACP-Register" = "Реєстр ACP";
 "Adapter installieren …" = "Інсталювати адаптер…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (диск ↔ редактор)";
 "{} Dateien haben ungesicherte Änderungen." = "Файлів із незбереженими змінами: {}.";
 "{} Dokumente wiederhergestellt" = "Відновлено документів: {}";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "Не вдалося прочитати копію для відновлення";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "Не вдалося прочитати копій для відновлення: {}";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "Незбережених змін із них немає у відкритих документах. Файли залишаються.";
 "Änderungen an „{}“ sichern?" = "Зберегти зміни в «{}»?";
 "Überschreiben" = "Перезаписати";
 "„{}“ lässt sich nicht öffnen." = "Не вдається відкрити «{}».";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "Триває пошук…";
 "Keine Treffer" = "Немає результатів";
 "1 Treffer in 1 Datei" = "1 результат в 1 файлі";
+"1 Eintrag war nicht lesbar" = "Не вдалося прочитати 1 елемент";
+"{} Einträge waren nicht lesbar" = "Не вдалося прочитати елементів: {}";
 "{} Treffer in 1 Datei" = "Результатів в 1 файлі: {}";
 "{} Treffer in {} Dateien" = "Результатів: {}, файлів: {}";
 "Mehr als {} Treffer — Suche eingrenzen" = "Результатів: понад {} — звузьте пошук";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issues";
 "Job neu starten" = "Перезапустити завдання";
 "Job starten" = "Запустити завдання";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "Не вдалося прочитати робочі процеси цієї версії: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "Жоден робочий процес цього стану не можна запустити вручну (workflow_dispatch).";
 "Keine offenen Issues." = "Немає відкритих issues.";
 "Keine offenen Merge Requests." = "Немає відкритих merge requests.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "Показати/сховати інспектор";
 "Keine Debug-Sitzung" = "Немає сеансу налагодження";
 "Keine Prozesse gefunden" = "Процесів не знайдено";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "Не вдалося прочитати запущені процеси: {}";
 "Keine überwachten Ausdrücke" = "Немає контрольних виразів";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Клацніть номер рядка, щоб додати точку зупину.";
 "Logmeldung" = "Повідомлення журналу";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "Очікування дозволу macOS…";
 "Beenden, während Agenten noch arbeiten?" = "Завершити, поки агенти ще працюють?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "Завершення зупиняє їхні ходи й фонові процеси.";
+"Trotzdem beenden?" = "Усе одно завершити?";
+"Trotzdem beenden" = "Усе одно завершити";
+"Fenster trotzdem schließen?" = "Усе одно закрити вікно?";
+"Trotzdem schließen" = "Усе одно закрити";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "Не вдалося перевірити наявність незбережених змін. Усе, що не збережено, буде втрачено.";
 "Beenden" = "Завершити";
 "Gespeicherte Regeln von Claude" = "Збережені правила Claude";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "Те, що ви дозволили Claude для проєкту через «Завжди дозволяти». Руйнівні команди Git однаково питають дозволу щоразу.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "У проєкті ще немає .dango/factory.toml; «Зберегти» створить цей файл.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git ігнорує .dango/factory.toml, тому команда не отримає цей файл.";
 "„{}“ ist in der Datei keine Tabelle." = "«{}» у файлі не є таблицею.";
-"Bereit zur Abnahme" = "Готово до приймання";
 "Automatisch" = "Автоматично";
 "Das Budget ist kein Betrag in Dollar." = "Бюджет — не сума в доларах.";
 "Agent hinzufügen" = "Додати агента";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "Підтвердити";
 "Ersten Auftrag anlegen …" = "Створити перше замовлення…";
 "Workflow-Datei: {}" = "Файл робочого процесу: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "Не вдається прочитати файл робочого процесу: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "Замовлення не має гілки з комітом, від якого можна було б почати.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "Бракує зафіксованої конфігурації агента цього замовлення.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "Крок повідомив результат, який до нього не належить.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "Не вдалося скопіювати «{}» у чернетку. Вилучіть файл або додайте його потім ще раз.";
+"Arbeitskopie auf keinem Branch" = "Робоча копія не на жодній гілці";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "Журнал замовлення {} не читається, починаючи з рядка {}.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "Не вдалося прочитати журнал замовлення {}.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "лише для читання: продовжено новішою версією";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git не відповів вчасно.";
 "Im Terminal läuft inzwischen etwas anderes." = "У терміналі тепер виконується щось інше.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Жоден клієнт на Mac не надіслав параметри власного агента.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "Жоден клієнт на Mac не надіслав вибраний обліковий запис агента.";
 "Koppeln" = "Створити пару";
 "Kopplungscode" = "Код для створення пари";
 "Netzwerk" = "Мережа";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "Ще немає записів.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Агент ще не підтвердив зміну";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "Черга заповнена; повідомлення не надіслано";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Повідомлення не надіслано, воно знову в полі введення.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "З’єднання із сервером перервано; програма відновлює його.";
 "Sitzung fehlt auf dem Server" = "Сеансу немає на сервері";
 "Der Server führt diese Sitzung nicht mehr." = "Сервер більше не виконує цей сеанс.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "Після розвʼязання конфліктів немає чого комітити. Операцію завершено.";
 "Die Datei ist neu und leer." = "Файл новий і порожній.";
 "Die gelöschte Datei war leer." = "Видалений файл був порожнім.";
+"Claude Code hat keinen Grund genannt." = "Claude Code не вказав причини.";
+"Nicht auf dem neuesten Stand: {}" = "Не актуально: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "Файл змінився після вашого редагування. Збереження замінить його вашим текстом.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "Зараз не вдається прочитати сервери в парі: {}";
+"„{}“ nicht vergessen" = "Сервер «{}» не забуто";
+"Verbrauch nicht gelesen" = "Витрати не прочитано";
+"Bild nicht angehängt" = "Зображення не прикріплено";
+"{} Bilder nicht angehängt" = "Не прикріплено зображень: {}";
+"Eine Nachricht nimmt höchstens {} Bilder." = "Максимальна кількість зображень у повідомленні: {}.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "iPhone не вдалося прочитати або зберегти його. Прикріпіть його ще раз.";
+"Arbeitsbereiche nicht lesbar" = "Не вдається прочитати робочі простори";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "Один із комп’ютерів використовує новішу версію, яку цей застосунок не може прочитати. Оновіть застосунок на цьому iPhone.";
+"Wartende Prompts nicht lesbar" = "Не вдається прочитати промпти, що очікують";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Промпти, які ще чекали на надсилання на цьому iPhone, більше не вдалося прочитати. Перевірте свої чати й за потреби надішліть їх ще раз.";
+"Kopplungen nicht lesbar" = "Не вдається прочитати пари";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Збережені пари було пошкоджено, і їх не вдалося прочитати. Із сервером, якого тут бракує, потрібно створити пару ще раз.";

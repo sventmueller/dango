@@ -94,7 +94,6 @@ impl PermissionReply {
         PermissionReply::Deny { reason, stop: false }
     }
 
-    /// Answers the permission request `request` of `driver` with it.
     pub(crate) fn give(self, driver: &mut Driver, request: &str) -> Result<(), AnswerError> {
         let answer = match self {
             PermissionReply::Option(index) => return driver.answer_option(request, Some(index)),

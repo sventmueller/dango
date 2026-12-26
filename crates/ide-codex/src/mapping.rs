@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime};
 
 use ide_agent_core::Turn;
 use ide_agent_core::json::{read, since_epoch, with_details};
-use ide_agent_core::mapping::Keys;
+use ide_agent_core::mapping::{Keys, Stream, begun, failure};
 use ide_thread::{
     Activity, AgentMessage, EntryKind, ErrorKind, InfoLevel, Lane, Notice, Status, Thought, Todo, TodoStatus,
     ToolPatch, Update, UserMessage,
@@ -30,9 +30,6 @@ use crate::protocol::{
 pub(crate) use ide_agent_core::mapping::put;
 pub(crate) use tasks::{Stop, nested, prefix};
 pub(crate) use usage::{snapshot as rate_limit_snapshot, subscription as usage_subscription};
-
-/// The most command output a card keeps while it streams; older output is dropped from the front.
-const OUTPUT_LIMIT: usize = 512 * 1024;
 
 /// What the mapper remembers of an item that has started and not completed.
 #[derive(Debug, Clone, PartialEq)]
@@ -92,7 +89,6 @@ pub(crate) fn error_kind(error: &Value) -> ErrorKind {
 }
 
 impl TurnError {
-    /// The kind of error notice the error stands for.
     fn kind(&self) -> ErrorKind {
         match self.codex_error_info.0.as_deref() {
             Some("unauthorized") => ErrorKind::Auth,
@@ -154,12 +150,10 @@ impl Mapper {
         self.turn.id().map(String::as_str)
     }
 
-    /// Where the thread's own turn stands.
     pub(crate) fn turn_state(&self) -> &Turn<String> {
         &self.turn
     }
 
-    /// The user stops a turn that has not begun.
     pub(crate) fn stop_once_begun(&mut self) {
         self.turn.stop_once_begun();
     }
@@ -178,7 +172,6 @@ impl Mapper {
         self.turn.refused(key)
     }
 
-    /// The id of the `n`th request this session puts to the user.
     pub(crate) fn request_id(&self, n: u64) -> String {
         self.keys.request(n)
     }
@@ -209,8 +202,7 @@ impl Mapper {
         self.sent = vec![key.clone()];
         self.failed = false;
         let mut out = self.settle(at);
-        out.push(put(key.clone(), at, EntryKind::UserMessage(message.clone())));
-        out.push(Update::Status(Status::Running));
+        out.extend(begun(&key, message, at));
         (key, out)
     }
 
@@ -258,8 +250,7 @@ impl Mapper {
     }
 
     fn notice(&mut self, level: InfoLevel, text: String, at: SystemTime) -> Update {
-        let key = self.key("notice");
-        put(key, at, EntryKind::Notice(Notice::Info { level, text }))
+        self.keys.notice(Notice::Info { level, text }, at)
     }
 
     /// The conversation of a resumed thread, as `thread/resume` answered it: what the thread showed goes first.
@@ -376,16 +367,10 @@ impl Mapper {
         let turn = read::<TurnNotification>(params).turn;
         let mut out = self.settle(at);
         match turn.status.as_deref() {
-            Some("interrupted") => {
-                let key = self.key("notice");
-                out.push(put(key, at, EntryKind::Notice(Notice::Interrupted)));
-            }
+            Some("interrupted") => out.push(self.keys.notice(Notice::Interrupted, at)),
             Some("failed") if !self.failed => {
                 let error = turn.error.unwrap_or_default();
-                let message = Some(error.text())
-                    .filter(|m| !m.is_empty())
-                    .unwrap_or_else(|| "failed".into());
-                out.extend(self.error(error.kind(), message, at));
+                out.extend(self.error(error.kind(), failure(error.text()), at));
             }
             _ => {}
         }
@@ -486,14 +471,7 @@ impl Mapper {
                         parts: 0,
                     },
                 );
-                vec![put(
-                    key,
-                    at,
-                    EntryKind::Thought(Thought {
-                        streaming: true,
-                        ..Thought::default()
-                    }),
-                )]
+                vec![put(key, at, Stream::Thought.entry())]
             }
             Item::ContextCompaction { .. } => vec![Update::Activity(Some(Activity::Compacting))],
             Item::EnteredReviewMode { .. } | Item::ExitedReviewMode { .. } | Item::Other => Vec::new(),
@@ -591,14 +569,7 @@ impl Mapper {
         let mut out = Vec::new();
         if !self.open.contains_key(&key) {
             self.open.insert(key.clone(), Open::Text);
-            out.push(put(
-                key.clone(),
-                at,
-                EntryKind::AgentMessage(AgentMessage {
-                    markdown: Default::default(),
-                    streaming: true,
-                }),
-            ));
+            out.push(put(key.clone(), at, Stream::Message.entry()));
         }
         out.push(Update::Append { key, text: delta });
         out
@@ -703,7 +674,7 @@ impl Mapper {
         let plan: PlanNotification = read(params);
         let list = todos(&plan.plan);
         let key = format!("plan:{}", plan.turn_id.unwrap_or_default());
-        vec![Update::Todos(list.clone()), put(key, at, EntryKind::Todos(list))]
+        ide_agent_core::mapping::todos(key, list, at)
     }
 
     fn error_notification(&mut self, params: &Value, at: SystemTime) -> Vec<Update> {

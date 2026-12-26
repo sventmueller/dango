@@ -55,7 +55,6 @@ pub(crate) fn run() {
     });
 }
 
-/// The title of the tab in front of `root`'s window.
 fn controller_front(root: &Path) -> Option<String> {
     let controller = controller(root)?;
     crate::probe::front_title(&controller)
@@ -135,7 +134,6 @@ fn tabs(root: PathBuf) {
     );
 }
 
-/// Whether a panel shows with `query` typed into its field.
 fn panel_with_query(query: &str) -> bool {
     let Some(mtm) = MainThreadMarker::new() else {
         return false;
@@ -471,7 +469,9 @@ fn type_into(field: &NSTextField, text: &str) {
 }
 
 fn key(view: &NSView, code: u16, characters: &str) {
-    let Some(window) = view.window() else { return };
+    let Some(window) = view.window() else {
+        return helpers::gone();
+    };
     let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
         NSEventType::KeyDown,
         NSPoint::new(0.0, 0.0),
@@ -498,7 +498,9 @@ fn outline_of(root: &Path) -> Option<Retained<NSOutlineView>> {
 }
 
 fn clicking_the_search_symbol(c: &WindowController) {
-    let Some(window) = c.window() else { return };
+    let Some(window) = c.window() else {
+        return helpers::gone();
+    };
     window.makeFirstResponder(None);
     let button = all_in::<NSButton>(&window)
         .into_iter()
@@ -688,7 +690,9 @@ fn row_menu(root: PathBuf) {
 
 /// Takes the replacement back in the editor it went into, which leaves no unsaved change to ask about on quitting.
 fn undo_replaced(root: &Path) {
-    let Some(c) = controller(root) else { return };
+    let Some(c) = controller(root) else {
+        return helpers::gone();
+    };
     for title in crate::probe::tab_titles(&c) {
         if let Some(editor) = super::helpers::editor(&c, &title)
             && super::helpers::text_of(&editor).contains("pin")

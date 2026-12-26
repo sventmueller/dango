@@ -13,16 +13,17 @@ use crate::panel::TestsPanel;
 /// The Tests panels of every window.
 #[derive(Default)]
 pub struct State {
-    pub(crate) panels: Registry<Retained<TestsPanel>>,
+    pub(crate) panels: Rc<Registry<Retained<TestsPanel>>>,
 }
 
-/// Whether the tests of a folder of this Mac may run (E22).
+/// Whether the tests of a folder of this Mac may run.
 pub trait TrustHost {
     fn is_trusted(&self, root: &Path) -> bool;
 }
 
 /// What the Tests panel needs of the app.
 pub trait Host: TrustHost {
+    /// The Tests panels of the running app, for the self-test, which knows only windows.
     fn state(&self) -> Rc<State>;
 }
 
@@ -32,12 +33,6 @@ ide_ui_common::host_slot! {
     pub(crate) fn host() expects "the app installs its host before the first Tests panel";
 }
 
-/// Runs `f` with the panel `id`, if its window is still open.
-pub(crate) fn with_panel(id: u64, f: impl FnOnce(&TestsPanel)) {
-    host().state().panels.with(id, f);
-}
-
-/// The panel of `window`.
 pub(crate) fn of(state: &State, window: Workspace) -> Option<Retained<TestsPanel>> {
     state.panels.of(window)
 }

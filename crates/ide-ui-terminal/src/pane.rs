@@ -3,12 +3,11 @@
 
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker};
-use objc2_app_kit::{
-    NSLayoutConstraintOrientation, NSStackView, NSStackViewDistribution, NSUserInterfaceLayoutOrientation, NSView,
-};
+use objc2_app_kit::{NSLayoutAttribute, NSLayoutConstraintOrientation, NSStackViewDistribution, NSView};
 
 use crate::held::pane::Pane;
 use crate::view::TerminalView;
+use ide_ui_common::build;
 use ide_ui_common::util::pin_sides;
 
 /// Where a part goes in the pane's column.
@@ -25,11 +24,10 @@ impl Pane {
     /// The column of `view`'s pane, which shows the view alone until a part above or below it is needed; the view
     /// takes the height they leave.
     pub(crate) fn assemble(&self, view: &TerminalView, mtm: MainThreadMarker) -> Retained<NSView> {
-        let column = NSStackView::new(mtm);
-        column.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+        let column = build::column(mtm, ide_ui_common::style::space::NONE, &[view]);
+        column.setAlignment(NSLayoutAttribute::CenterX);
         column.setDistribution(NSStackViewDistribution::Fill);
-        column.setSpacing(ide_ui_common::style::space::NONE);
-        column.addArrangedSubview(view);
+        column.setTranslatesAutoresizingMaskIntoConstraints(true);
         pin_sides(view, &column, 0.0);
         let _ = self.column.set(Weak::from(&*column));
         view.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Vertical);
@@ -38,7 +36,6 @@ impl Pane {
         column.into_super()
     }
 
-    /// Puts `part` into the column of `view`'s pane at `place`.
     pub(crate) fn add(&self, view: &TerminalView, part: &NSView, place: Place) {
         let Some(column) = self.column.get().and_then(Weak::load) else {
             return;

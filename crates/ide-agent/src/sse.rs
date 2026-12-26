@@ -16,7 +16,6 @@ pub(crate) struct Event {
     pub(crate) data: String,
 }
 
-/// The events of a stream, one at a time.
 pub(crate) struct Events<R> {
     reader: R,
     line: Vec<u8>,

@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use ide_core::explain::Explain;
 use ide_factory::event::BaseRef;
+use ide_factory::ids::{BranchName, CommitHash, ConfirmationHash};
 use ide_factory::options::NewOrder;
 use ide_factory::panel::{Board, Fleet, Panel};
 use ide_factory::workflow::WorkflowError;
@@ -37,7 +38,7 @@ impl Leitstand {
         self.folders.borrow().contains_key(root)
     }
 
-    /// The panel's list of `root`'s orders, grouped by station (E175).
+    /// The panel's list of `root`'s orders, grouped by station.
     pub fn panel(&self, root: &Path) -> Option<Panel> {
         let now = self.clock.now();
         self.folders.borrow().get(root).map(|f| Panel::new(&f.factory, now))
@@ -65,7 +66,7 @@ impl Leitstand {
         self.folders.borrow().get(root)?.factory.order(order).map(read)
     }
 
-    /// The errors of `root`'s workflow file; while there are any, no new station starts (E190).
+    /// The errors of `root`'s workflow file; while there are any, no new station starts.
     pub fn errors(&self, root: &Path) -> Vec<WorkflowError> {
         self.folders
             .borrow()
@@ -74,7 +75,7 @@ impl Leitstand {
             .unwrap_or_default()
     }
 
-    /// The loosenings `root`'s workflow file asks for that wait for the user's confirmation (E190).
+    /// The loosenings `root`'s workflow file asks for that wait for the user's confirmation.
     pub fn pending_loosenings(&self, root: &Path) -> Vec<Loosening> {
         self.folders
             .borrow()
@@ -83,11 +84,11 @@ impl Leitstand {
             .unwrap_or_default()
     }
 
-    /// The hash of `root`'s gate command set and whether the user confirmed it (E190).
-    pub fn gates(&self, root: &Path) -> Option<(String, bool)> {
+    /// The hash of `root`'s gate command set and whether the user confirmed it.
+    pub fn gates(&self, root: &Path) -> Option<(ConfirmationHash, bool)> {
         let folders = self.folders.borrow();
         let rules = folders.get(root)?.factory.rules();
-        Some((rules.gate_hash().to_string(), rules.gates_confirmed()))
+        Some((rules.gate_hash()?.clone(), rules.gates_confirmed()))
     }
 
     /// What was refused since the user's last command for `root`, with why.
@@ -100,7 +101,7 @@ impl Leitstand {
     }
 
     /// `command` as the user means it: "Weiter" on an order that waits for changed gate commands confirms the
-    /// folder's current set (E190).
+    /// folder's current set.
     pub fn confirming_gates(&self, root: &Path, command: Command) -> Command {
         let Command::Continue(order) = &command else {
             return command;
@@ -220,8 +221,8 @@ impl Leitstand {
         // Without a base, as without a repository, the order still comes in, and its worktree fails in words the user
         // reads.
         let baseless = || BaseRef {
-            branch: String::new(),
-            commit: String::new(),
+            branch: None,
+            commit: None,
         };
         let owed = {
             let (root, id, order) = (folder.clone(), id.clone(), order.clone());
@@ -241,8 +242,8 @@ impl Leitstand {
             let base = main.as_ref().map_err(Explain::explain).and_then(|main| {
                 let base = || {
                     Ok(BaseRef {
-                        branch: main.current_branch()?.unwrap_or_default(),
-                        commit: main.head()?.map(|commit| commit.to_string()).unwrap_or_default(),
+                        branch: main.current_branch()?.map(BranchName::new),
+                        commit: main.head()?.map(|commit| CommitHash::new(commit.as_str())),
                     })
                 };
                 base().map_err(|error: ide_git::Error| error.explain())
@@ -255,7 +256,13 @@ impl Leitstand {
                 untracked: ide_git::Untracked::No,
                 ignored: false,
             };
-            let dirty = main.is_ok_and(|m| m.status(options).is_ok_and(|status| !status.entries.is_empty()));
+            let dirty = main.is_ok_and(|main| match main.status(options) {
+                Ok(status) => !status.entries.is_empty(),
+                Err(error) => {
+                    ide_core::diag::report("looking for uncommitted changes at an order's start", error.explain());
+                    false
+                }
+            });
             let input = InputKind::NewOrder { id, order, base, dirty };
             owed.answer(Delivery::Input(folder.to_path_buf(), Box::new(input)));
         });
@@ -281,7 +288,7 @@ impl Leitstand {
     }
 
     /// The orders of `root` that run, by name: a session works for them, or they have work in flight such as a gate,
-    /// a worktree's preparation, a git operation or a retry's wait (E166).
+    /// a worktree's preparation, a git operation or a retry's wait.
     pub fn running_in(&self, root: &Path) -> Vec<String> {
         let mut names: Vec<String> = self
             .sessions
@@ -303,7 +310,7 @@ impl Leitstand {
         names
     }
 
-    /// Every order that runs, by name, for the question before quitting (E23, C58).
+    /// Every order that runs, by name, for the question before quitting.
     pub fn running(&self) -> Vec<String> {
         let mut names: Vec<String> = Vec::new();
         for root in self.folders.roots() {
@@ -323,12 +330,14 @@ impl Leitstand {
 
     /// The folder of the worktree of `order`, while it has one, as its factory knows it.
     pub fn worktree(&self, root: &Path, order: &OrderId) -> Option<PathBuf> {
-        self.with_order(root, order, |o| o.work().worktree().map(PathBuf::from))
-            .flatten()
+        self.with_order(root, order, |o| {
+            o.work().worktree().map(|path| path.as_path().to_path_buf())
+        })
+        .flatten()
     }
 
-    /// The order tab of `order` (E175), with the hunks of its diff once the git lane has read them for the diff the
-    /// order holds now; hunks read for an earlier diff never show.
+    /// The order tab of `order`, with the hunks of its diff once the git lane has read them for the diff the order
+    /// holds now; hunks read for an earlier diff never show.
     pub fn detail(&self, root: &Path, order: &OrderId) -> Option<crate::model::detail::Detail> {
         let (sections, failure) = diff_reads::sections(self, root, order)?;
         let (forge, default_branch) = self.forge_access(root);
@@ -342,14 +351,14 @@ impl Leitstand {
         let detail = detail
             .with_hold(held.as_ref())
             .with_family(factory, o)
-            .with_forge(forge, default_branch.as_deref());
+            .with_forge(forge, default_branch.as_ref());
         drop(folders);
         Some(detail.with_now(super::now::now_steps(self, root, order), turns))
     }
 }
 
 /// Whether `order` runs and would pause without a window of its folder: past intake, not finished, and not waiting
-/// for a free slot (E166, E168).
+/// for a free slot.
 fn in_flight(order: &Order) -> bool {
     order.station() != ide_factory::Station::Intake
         && !order.finished()

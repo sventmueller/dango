@@ -88,7 +88,6 @@ fn script() -> Script {
     ])
 }
 
-/// The row of `value` in what the dialog shows.
 fn row(rows: &[ProjectRowSeen], value: ProjectValue) -> Option<&ProjectRowSeen> {
     let title = value.title();
     rows.iter().find(|row| row.title == title)
@@ -350,8 +349,8 @@ fn overrule(root: PathBuf, id: OrderId) {
     );
 }
 
-/// The order's tab shows the builder's question in its card with the field of the answer, not "Erlauben" (E221); the
-/// answer sent from there carries the order on to acceptance.
+/// The order's tab shows the builder's question in its card with the field of the answer, not "Erlauben"; the answer
+/// sent from there carries the order on to acceptance.
 fn question_card(root: PathBuf, id: OrderId) {
     let Some(controller) = helpers::window_of(&root) else {
         return give_up(SCENARIO, "the window is there");
@@ -402,8 +401,8 @@ fn question_card(root: PathBuf, id: OrderId) {
     );
 }
 
-/// The tab shows the command the builder asks to run with "Erlauben" and "Ablehnen", not the field of an answer
-/// (E221); "Ablehnen" from there lets the turn carry the order on to acceptance.
+/// The tab shows the command the builder asks to run with "Erlauben" and "Ablehnen", not the field of an answer;
+/// "Ablehnen" from there lets the turn carry the order on to acceptance.
 fn permission_card(root: PathBuf, id: OrderId) {
     let Some(controller) = helpers::window_of(&root) else {
         return give_up(SCENARIO, "the window is there");

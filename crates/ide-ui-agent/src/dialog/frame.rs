@@ -10,8 +10,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObjectProtocol};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSColor, NSEvent, NSLayoutConstraint, NSLayoutConstraintOrientation, NSScrollView,
-    NSStackView, NSTextField, NSUserInterfaceItemIdentification, NSView,
+    NSAccessibility, NSBox, NSButton, NSColor, NSEvent, NSLayoutConstraint, NSLayoutConstraintOrientation,
+    NSScrollView, NSStackView, NSTextField, NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
@@ -19,8 +19,8 @@ use splat_i18n::{t, tf};
 use super::listing::{Item, Listing};
 use crate::style::{bold, chat, chat_small};
 use crate::ui;
-use ide_ui_common::paint;
 use ide_ui_common::util::{activate, guarded, pin_edges, pin_inset};
+use ide_ui_common::{build, paint};
 
 /// The card's usual width at the default text size, and the share of the tab's height it may take.
 const WIDTH: f64 = 560.0;
@@ -255,7 +255,6 @@ fn wrap_in(view: &NSView) -> bool {
 pub(crate) struct Frame {
     pub(crate) shade: Retained<Shade>,
     title: String,
-    /// The rows in the scrolling list.
     pub(crate) list: Retained<NSStackView>,
     /// The line above the list that says what keeps it waiting or what went wrong.
     notice: Retained<NSTextField>,
@@ -497,10 +496,7 @@ impl Frame {
 
     fn replace(&self, rows: &[Retained<NSView>]) {
         *self.nothing.borrow_mut() = None;
-        for old in self.list.arrangedSubviews().iter() {
-            self.list.removeArrangedSubview(&old);
-            old.removeFromSuperview();
-        }
+        build::clear(&self.list);
         for row in rows {
             ui::add_full_width(&self.list, row);
         }
@@ -516,7 +512,7 @@ impl Frame {
         if more > 0 {
             let title = tf("Weitere anzeigen ({})", &[&more.to_string()]);
             let button = ui::button(mtm, &title, &self.shade, sel!(ideDialogMore:), 0);
-            views.push(ui::view(&ui::row(mtm, 0.0, &[&button, &ui::spacer(mtm)])));
+            views.push(ui::row(mtm, 0.0, &[&button, &ui::spacer(mtm)]).into_super());
         }
         self.replace(&views);
     }
@@ -607,7 +603,7 @@ impl Frame {
     }
 
     /// Puts `buttons` in the footer, right-aligned, in place of the ones before.
-    pub(crate) fn set_buttons(&self, buttons: &[Retained<NSView>]) {
+    pub(crate) fn set_buttons(&self, buttons: &[&NSButton]) {
         for old in self.footer.arrangedSubviews().iter().skip(1) {
             self.footer.removeArrangedSubview(&old);
             old.removeFromSuperview();

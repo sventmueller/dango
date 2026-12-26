@@ -10,9 +10,10 @@ use splat_i18n::{t, tf};
 use super::{LIB, SCENARIO, project_window, root, save_and_commit, view};
 use crate::editor::EditorTextView;
 use crate::selftest::helpers;
+use crate::selftest::helpers::editors;
 use crate::selftest::{check, give_up};
 
-/// Whitespace shown through the View menu's action, with its check mark; ⌥⌘I belongs to the inspector (E94, E101).
+/// Whitespace shown through the View menu's action, with its check mark; ⌥⌘I belongs to the inspector.
 pub(super) fn whitespace(view: &EditorTextView) {
     let mtm = view.mtm();
     let item = helpers::menu_item(mtm, objc2::sel!(ideToggleWhitespace:), |_| true);
@@ -160,11 +161,11 @@ fn done() {
         // SAFETY: The action the menu item sends, which takes the sender, here none.
         let _: () = unsafe { msg_send![&*view, ideToggleWhitespace: Option::<&AnyObject>::None] };
     }
-    let saved = ide_ui_editor::probe::save_all();
+    let saved = ide_ui_editor::probe::save_all(&editors());
     check(
         "every editor is saved before quitting",
         saved,
-        format!("{} unsaved", ide_ui_editor::probe::dirty_count()),
+        format!("{} unsaved", ide_ui_editor::probe::dirty_count(&editors())),
     );
     super::staged::start();
 }

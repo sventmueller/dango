@@ -22,7 +22,9 @@ impl Embeds {
     /// None for a query without such texts, and for one that does not fit the grammar: the document's own colours do
     /// not depend on it.
     pub(crate) fn new(language: &Language, query: &str) -> Option<Embeds> {
-        let query = Query::new(language, query).ok()?;
+        let query = Query::new(language, query)
+            .inspect_err(|error| eprintln!("an extension's query for embedded languages does not fit: {error}"))
+            .ok()?;
         // Extensions use the names of the editor they are for, or those of tree-sitter itself.
         let captures = |names: [&str; 2]| -> Vec<u32> {
             names

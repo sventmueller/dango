@@ -9,11 +9,13 @@ use std::thread::ThreadId;
 
 use ide_cloud::InstanceSlot;
 use ide_companion::{Forwarded, GitSummary};
+use ide_ui_common::back::Back;
 use ide_ui_common::workspace_host::{
-    AgentStatus, AppEnvHost, FilesHost, IdentityHost, NoticesHost, TabDecorHost, TabId, TabKind, TabsHost, TrustHost,
-    Workspace, WorkspaceId,
+    AgentStatus, AppEnvHost, FilesHost, IdentityHost, NoticesHost, TabDecorHost, TabId, TabKind, TabsHost, Trust,
+    TrustHost, Workspace, WorkspaceId,
 };
 use ide_ui_terminal::TerminalView;
+use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSView, NSWindow};
 
@@ -136,7 +138,7 @@ impl Stage {
             mac: "Test Mac".to_owned(),
             prefix: prefix.to_owned(),
         };
-        let cx = Rc::new(State::default());
+        let cx = unlinked();
         let _ = cx.link.set(link);
         cx.enabled.set(true);
         let kept = slots.join(format!("ran-{prefix}-{}", ide_thread::ThreadId::new()));
@@ -146,7 +148,7 @@ impl Stage {
         (cx, fake)
     }
 
-    /// Has the app hand out `cx` as its state.
+    /// Has the answers and the poll of the test find `cx`.
     pub(crate) fn hand_out(&self, cx: &Rc<State>) {
         with_scene(|scene| scene.state = Some(Rc::clone(cx)));
     }
@@ -179,10 +181,27 @@ impl Drop for Stage {
     }
 }
 
+/// A state without a link, whose way back is made here and leaked: only the main thread may make or drop one.
+pub(crate) fn unlinked() -> Rc<State> {
+    let cx = Rc::new(State::default());
+    // SAFETY: the marker only makes a way back, which `with_state` follows for the tests.
+    let mtm = unsafe { MainThreadMarker::new_unchecked() };
+    let back = Back::new(&cx, mtm);
+    let _: &Back<State> = Box::leak(Box::new(back.clone()));
+    let _ = cx.back.set(back);
+    cx
+}
+
+/// The state of the calling test's scene.
+pub(crate) fn state() -> Option<Rc<State>> {
+    with_scene(|scene| scene.state.clone())
+}
+
 /// An answer that goes to the test instead of iCloud, and where it arrives.
 pub(crate) fn answer() -> (Answer, mpsc::Receiver<Forwarded>) {
     let (sender, receiver) = mpsc::channel();
     let answer = Answer::forwarded(
+        &unlinked(),
         move |forwarded| {
             let _ = sender.send(forwarded);
         },
@@ -242,10 +261,7 @@ pub(crate) fn repository(name: &str) -> PathBuf {
 
 struct App;
 
-impl crate::host::StateHost for App {
-    fn state(&self) -> Rc<State> {
-        with_scene(|scene| scene.state.clone()).unwrap_or_default()
-    }
+impl crate::host::LinkHost for App {
     fn container(&self) -> &str {
         "iCloud.test"
     }
@@ -315,6 +331,9 @@ impl crate::host::SummariesHost for App {
     fn git(&self, _: Workspace) -> Option<GitSummary> {
         None
     }
+    fn refresh_git(&self, workspace: Workspace) {
+        hear(format!("refresh git {}", workspace.id().get()));
+    }
     fn unsaved_below(&self, root: &Path) -> Vec<PathBuf> {
         with_scene(|scene| {
             (scene.rooms.iter())
@@ -327,12 +346,18 @@ impl crate::host::SummariesHost for App {
 }
 
 impl crate::host::TrustPolicyHost for App {
+    fn folder_trusted(&self, workspace: Workspace, _folder: &Path) -> bool {
+        workspace.is_trusted()
+    }
     fn runs_untrusted(&self) -> bool {
         with_scene(|scene| scene.runs_untrusted)
     }
 }
 
-impl crate::host::AccountsHost for App {}
+impl crate::host::AccountsHost for App {
+    fn use_account(&self, _harness: ide_session::accounts::Harness, _id: &str) {}
+    fn read_usage(&self, _account: &ide_session::accounts::Account) {}
+}
 
 impl crate::host::ExtrasHost for App {}
 
@@ -362,6 +387,17 @@ impl TabsHost for App {
     fn add_tab(&self, _: WorkspaceId, _: TabKind, _: Option<String>, _: &str, _: Retained<NSView>) -> Option<TabId> {
         None
     }
+    fn add_preview_tab(
+        &self,
+        _: WorkspaceId,
+        _: TabKind,
+        _: Option<String>,
+        _: &str,
+        _: Retained<NSView>,
+    ) -> Option<TabId> {
+        None
+    }
+    fn keep_tab(&self, _: WorkspaceId, _: TabId) {}
     fn select_tab_with_key(&self, _: WorkspaceId, _: &str) -> bool {
         false
     }

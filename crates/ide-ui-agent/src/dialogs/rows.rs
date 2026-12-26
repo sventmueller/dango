@@ -44,21 +44,21 @@ fn set_apart(mtm: MainThreadMarker, label: &NSTextField) -> Retained<NSView> {
     let column = ui::column(mtm, 0.0, &[label]);
     column.setEdgeInsets(ui::chat_insets(ui::insets(8.0, 0.0, 0.0, 0.0)));
     column.setIdentifier(Some(&ide_ui_common::util::ns(HEADING)));
-    ui::view(&column)
+    column.into_super()
 }
 
 /// A row whose first view may run over several lines, with every view at its top.
 pub(crate) fn beside(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSView> {
     let row = ui::row(mtm, 8.0, views);
     row.setAlignment(NSLayoutAttribute::Top);
-    ui::view(&row)
+    row.into_super()
 }
 
 /// A row with `name` and its `value`; without a name the value is a sentence across the row.
 pub(crate) fn pair(mtm: MainThreadMarker, name: Option<&str>, value: &str) -> Retained<NSView> {
     let value_view = ui::wrapping(mtm, value, &chat_body(), &paint::text(), chat(VALUE_WIDTH));
     let Some(name) = name else {
-        return crate::ui::view(&value_view);
+        return value_view.into_super().into_super();
     };
     let name_view = name_label(mtm, name);
     beside(mtm, &[&name_view, &value_view])
@@ -80,7 +80,7 @@ pub(crate) fn answer(mtm: MainThreadMarker, markdown: &str) -> Retained<NSView> 
         let text = crate::markdown::render(mtm, &markdown, chat(crate::style::BODY), tone);
         view.setAttributedStringValue(&text);
     });
-    crate::ui::view(&view)
+    view.into_super().into_super()
 }
 
 /// A button titled `title` that runs `act` on the tab.
@@ -110,7 +110,7 @@ pub(crate) fn failed(tab: &AgentTab, open: &Open, why: &str) {
     let terminal = button(mtm, open, t("Im Terminal öffnen"), move |tab| {
         crate::dialogs::open_terminal(tab, cli);
     });
-    open.frame.set_buttons(&[crate::ui::view(&terminal)]);
+    open.frame.set_buttons(&[&terminal]);
 }
 
 /// Shows `why` where the list was, for what the agent does not have in the terminal either.
@@ -168,7 +168,7 @@ pub(crate) fn field_with(
     field.setTranslatesAutoresizingMaskIntoConstraints(false);
     field.setStringValue(&ide_ui_common::util::ns(text));
     open.keep_field(key, &field);
-    ui::view(&field)
+    field.into_super().into_super()
 }
 
 /// A pop-up of `items` kept under `key`; an item with a reason is greyed out with it.
@@ -191,7 +191,7 @@ pub(crate) fn choice(
     }
     ide_ui_common::util::set_label(&popup, Some(label));
     open.keep_field(key, &popup);
-    ui::view(&popup)
+    popup.into_super().into_super().into_super()
 }
 
 /// Shows of `groups` only the rows of the group the pop-up `choice` stands at, now and whenever the user picks
@@ -217,7 +217,6 @@ pub(crate) fn show_chosen(open: &Open, choice: &NSView, groups: Vec<Vec<Retained
     popup.setTag(tag);
 }
 
-/// Selects the item `index` of the pop-up `choice`.
 pub(crate) fn select(choice: &NSView, index: usize) {
     let object: &objc2::runtime::AnyObject = choice;
     if let Some(popup) = object.downcast_ref::<NSPopUpButton>() {
@@ -253,7 +252,7 @@ pub(crate) fn labelled(mtm: MainThreadMarker, name: &str, control: &NSView) -> R
         Some(true) => NSLayoutAttribute::CenterY,
         Some(false) => NSLayoutAttribute::Top,
     });
-    ui::view(&row)
+    row.into_super()
 }
 
 /// A dot in `colour` before a row, telling its state.
@@ -313,7 +312,7 @@ fn texts(
                 view.setToolTip(Some(&ide_ui_common::util::ns(text)));
             }
         }
-        ui::view(&view)
+        view.into_super().into_super()
     };
     let font = if bold {
         crate::style::bold(chat(13.0))
@@ -335,5 +334,5 @@ fn texts(
     let wide = column.widthAnchor().constraintEqualToConstant(wanted);
     wide.setPriority(YIELDS);
     wide.setActive(true);
-    ui::view(&column)
+    column.into_super()
 }

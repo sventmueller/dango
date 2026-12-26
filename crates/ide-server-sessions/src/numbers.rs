@@ -14,7 +14,6 @@ pub fn is_factory(session: SessionId) -> bool {
     (FACTORY_SESSIONS..=SERVER_SESSIONS).contains(&session.get())
 }
 
-/// Whether `session` is one of a remote machine's factory's.
 pub fn is_host_factory(session: SessionId) -> bool {
     there_of(session).is_some()
 }

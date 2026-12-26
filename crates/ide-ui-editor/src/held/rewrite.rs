@@ -37,7 +37,7 @@ pub(crate) struct Session {
     pub(crate) _watch: Observation,
 }
 
-/// The passage a rewriting is about, which follows the edits elsewhere (E366).
+/// The passage a rewriting is about, which follows the edits elsewhere.
 #[derive(Debug, Clone)]
 pub(crate) struct Passage {
     /// `None` once its text is gone.
@@ -52,7 +52,6 @@ pub(crate) enum Moved {
     Untouched,
     /// Its text is another one now.
     Changed,
-    /// Its text is gone.
     Gone,
 }
 

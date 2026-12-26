@@ -35,7 +35,6 @@ pub fn plus_menu(panel: &WorkspacesPanel) -> Vec<(String, bool)> {
     panel.plus_menu()
 }
 
-/// The titles of the context menu of row `row`.
 pub fn context_items(panel: &WorkspacesPanel, row: usize) -> Vec<String> {
     panel.context_items(row)
 }
@@ -45,7 +44,6 @@ pub fn press_context_item(panel: &WorkspacesPanel, row: usize, title: &str) -> b
     panel.press_context_item(row, title)
 }
 
-/// The folders the sheet shows.
 pub fn browser_folders(browser: &FolderBrowser) -> Folders {
     browser.folders()
 }

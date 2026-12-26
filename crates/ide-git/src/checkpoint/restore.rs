@@ -37,7 +37,6 @@ pub enum Restore {
     Restored(Box<Restored>),
 }
 
-/// What a restore did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Restored {
     /// Files written with their content at the checkpoint.
@@ -49,7 +48,6 @@ pub struct Restored {
     pub kept: Vec<PathBuf>,
     /// The unsaved buffers at the checkpoint, for the editor to take back.
     pub buffers: Vec<(PathBuf, Vec<u8>)>,
-    /// Whether the index was brought back.
     pub index_restored: bool,
     /// Whether HEAD points elsewhere than at the checkpoint, such as after an agent's commit; branches and HEAD are
     /// never moved by a restore.

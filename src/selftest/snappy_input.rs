@@ -11,6 +11,8 @@ use objc2_app_kit::NSApplication;
 
 use super::snappy::{appkit_budget, measure, measured, measured_within};
 use super::{check, finish, give_up, give_up_saying, helpers};
+use crate::selftest::helpers::{editor_in, editors};
+use crate::window::app;
 use crate::window::{self, Panel, TabId, WindowController};
 
 /// The pause between two steps, about a frame.
@@ -63,7 +65,6 @@ const RESIZE: &str = "snappy-resize";
 const RESIZE_PROJECT: &str = "snappy-resize-project";
 const NOTES: &str = "notes.md";
 const RESIZE_SESSION: &str = "51e1f7e5-0000-4000-8000-0000000000dd";
-/// The steps of each drag.
 const DRAG: usize = 40;
 
 /// `snappy-resize`: the sidebar, the inspector and the divider between two documents are dragged in 40 steps each,
@@ -95,7 +96,7 @@ pub(crate) fn resize() {
                 );
                 let notes = root.join(NOTES);
                 helpers::wait_until(
-                    move || ide_ui_preview::probe::shows(&notes, "Part 200"),
+                    move || ide_ui_preview::probe::shows(app().previews(), &notes, "Part 200"),
                     move |_| helpers::wait_windows_drawn(move || drag_beside_preview(root, agent)),
                 );
             },
@@ -281,7 +282,7 @@ fn open_large(root: PathBuf) {
     let Some(controller) = window::for_project(&root) else {
         return give_up(TABS, "the folder's window is open");
     };
-    crate::editor::reveal_position(&controller, &path, LARGE_LINE, 1);
+    crate::editor::reveal_position(&editors(), &controller, &path, LARGE_LINE, 1);
     let probe = (root.clone(), path.clone());
     helpers::wait_until(
         move || caret_line(&probe.0, &probe.1) == Some(LARGE_LINE),
@@ -299,7 +300,7 @@ fn open_large(root: PathBuf) {
 /// The line, from 1, of the caret in the editor of `path` in the window of `root`.
 fn caret_line(root: &Path, path: &Path) -> Option<usize> {
     let controller = window::for_project(root)?;
-    let view = crate::editor::editor_for(&controller, path)?;
+    let view = editor_in(&controller, path)?;
     let at = view.selectedRange().location;
     let document = view.document();
     let text = document.text();
@@ -309,7 +310,6 @@ fn caret_line(root: &Path, path: &Path) -> Option<usize> {
 
 const TESTS: &str = "snappy-tests";
 const TESTS_PROJECT: &str = "snappy-tests-project";
-/// The subtests of the run.
 const SUBTESTS: usize = 3_000;
 /// `go test` compiles first, which takes a while on a busy Mac.
 const RUN: Duration = Duration::from_secs(180);

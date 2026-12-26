@@ -4,18 +4,19 @@
 use std::cell::OnceCell;
 use std::rc::Weak;
 
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::ui_size::Aspect;
-use ide_ui_common::util::{guarded, label, ns, set_action};
+use ide_ui_common::util::{guarded, label, ns};
 use ide_ui_git::review::{ReviewDiff, ReviewFile, ReviewOwner};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBackingStoreType, NSButton, NSControlSize, NSFont, NSScreen, NSStackView, NSStackViewGravity,
-    NSUserInterfaceLayoutOrientation, NSView, NSWindow, NSWindowStyleMask,
+    NSBackingStoreType, NSButton, NSControlSize, NSFont, NSScreen, NSStackViewGravity, NSView, NSWindow,
+    NSWindowStyleMask,
 };
-use objc2_foundation::{NSArray, NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
 use super::TurnReviewed;
@@ -119,24 +120,14 @@ impl Sheet {
         let reject = button(mtm, target, t("Abgewählte verwerfen"), sel!(ideTurnReviewReject:));
         let finish = button(mtm, target, t("Fertig"), sel!(ideTurnReviewDone:));
         finish.setKeyEquivalent(&ns("\r"));
-        let bottom = NSStackView::new(mtm);
-        bottom.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        bottom.setSpacing(style::chat(ide_ui_common::style::space::S));
+        let bottom = build::row(mtm, style::chat(ide_ui_common::style::space::S), &[]);
         bottom.addView_inGravity(&undo, NSStackViewGravity::Leading);
         bottom.addView_inGravity(&reject, NSStackViewGravity::Trailing);
         bottom.addView_inGravity(&finish, NSStackViewGravity::Trailing);
-        let views: [&NSView; 4] = [&heading, &hint, &review, &bottom];
-        let stack = NSStackView::stackViewWithViews(&NSArray::from_slice(&views), mtm);
-        stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        stack.setAlignment(objc2_app_kit::NSLayoutAttribute::Leading);
-        stack.setSpacing(style::chat(ide_ui_common::style::space::S));
+        let gap = style::chat(ide_ui_common::style::space::S);
+        let stack = build::column(mtm, gap, &[&heading, &hint, &review, &bottom]);
         let inset = style::chat(20.0);
-        stack.setEdgeInsets(NSEdgeInsets {
-            top: inset,
-            left: inset,
-            bottom: inset,
-            right: inset,
-        });
+        stack.setEdgeInsets(build::even_insets(inset));
         stack.setCustomSpacing_afterView(style::chat(ide_ui_common::style::space::M), &hint);
         stack.setCustomSpacing_afterView(style::chat(ide_ui_common::style::space::M), &review);
         for part in [&*review as &NSView, &bottom] {
@@ -172,7 +163,6 @@ impl Sheet {
         self.undo.setEnabled(undoable && !busy);
     }
 
-    /// The excerpts open in the review.
     pub(crate) fn excerpts(&self) -> Vec<Retained<NSView>> {
         self.review.excerpt_views()
     }
@@ -193,9 +183,7 @@ impl Sheet {
 }
 
 fn button(mtm: MainThreadMarker, target: &Target, title: &str, action: Sel) -> Retained<NSButton> {
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-    set_action(&button, target, action);
+    let button = build::button(mtm, title, target, action);
     ui::size_control(&button, NSControlSize::Regular);
     button
 }

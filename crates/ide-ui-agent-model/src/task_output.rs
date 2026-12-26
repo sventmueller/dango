@@ -5,6 +5,7 @@ use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use ide_core::diag;
 use ide_thread::{BackgroundItem, EntryKind, Thread, ToolView};
 
 /// The most of a file a tab shows: the end of a longer one, which the editor opens whole.
@@ -18,7 +19,6 @@ pub enum Change {
     Replace(String),
 }
 
-/// What a read found.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Found {
     /// A file with the output, how far it is read now and what the read adds.
@@ -79,8 +79,9 @@ fn written_last(logs: &[PathBuf], since: Option<SystemTime>) -> Option<&PathBuf>
     let since = since.map(|since| since.checked_sub(SLACK).unwrap_or(since));
     logs.iter()
         .filter_map(|path| {
-            let meta = path.metadata().ok().filter(|meta| meta.is_file())?;
-            Some((meta.modified().ok()?, path))
+            let what = "looking for a task's log";
+            let meta = diag::unless_missing(what, path, path.metadata()).filter(|meta| meta.is_file())?;
+            Some((diag::unless_missing(what, path, meta.modified())?, path))
         })
         .filter(|(modified, _)| since.is_none_or(|since| *modified >= since))
         .max_by_key(|(modified, _)| *modified)

@@ -6,9 +6,9 @@ use std::time::{Duration, SystemTime};
 
 use ide_thread::Status;
 
-use super::AgentKey;
 use super::notify;
 use super::tab::AgentTab;
+use super::tab_ref::TabRef;
 use ide_ui_common::util::main_after;
 
 #[cfg(feature = "selftest")]
@@ -41,19 +41,16 @@ impl Attention {
     }
 
     /// Counts a finish once the session's turn, compaction, every subagent and its background work have ended and
-    /// it stayed so for the settle of its work cycle, and tells the user who looks elsewhere (E285). `delegating`
-    /// says whether subagents or background work run now.
+    /// it stayed so for the settle of its work cycle, and tells the user who looks elsewhere. `delegating` says whether
+    /// subagents or background work run now.
     pub(crate) fn work_moved(&self, tab: &AgentTab, busy_before: bool, busy_now: bool, delegating: bool) {
         let mut cycle = self.cycle.get();
         let settle = cycle.moved(busy_before, busy_now, delegating);
         self.cycle.set(cycle);
         let Some((epoch, wait)) = settle else { return };
-        let bound = dispatch2::MainThreadBound::new(tab.identity.weak(), tab.mtm);
+        let settling = TabRef::of(tab);
         main_after(wait, move || {
-            let Some(mtm) = objc2::MainThreadMarker::new() else {
-                return;
-            };
-            if let Some(tab) = bound.into_inner(mtm).upgrade() {
+            if let Some(tab) = settling.get() {
                 tab.attention.settled(&tab, epoch);
             }
         });
@@ -86,14 +83,14 @@ impl Attention {
         if !tab.is_shown() || self.ticking.replace(true) {
             return;
         }
-        tick(tab.key);
+        tick(&TabRef::of(tab));
     }
 }
 
-/// One second of running time for the tab `key`, again while anything runs and the tab shows. What its tab and the
+/// One second of running time for `tab`, again while anything runs and the tab shows. What its tab and the
 /// workspace's row show follows the session's events, not this.
-fn tick(key: AgentKey) {
-    let Some(tab) = crate::tabs::get(key) else { return };
+fn tick(tab: &TabRef) {
+    let Some(tab) = tab.get() else { return };
     if !tab.is_shown() {
         tab.attention.ticking.set(false);
         return;
@@ -104,10 +101,11 @@ fn tick(key: AgentKey) {
         && let Some(session) = tab.session()
         && let Some(state) = tab.agents()
     {
-        crate::usage_asking::fetch(&state, &session, &tab.launcher.account());
+        crate::usage_asking::fetch(&state, &session, &tab.launcher.account(), tab.mtm);
     }
     if live || running {
-        main_after(Duration::from_secs(1), move || tick(key));
+        let tab = TabRef::of(&tab);
+        main_after(Duration::from_secs(1), move || tick(&tab));
     } else {
         tab.attention.ticking.set(false);
     }

@@ -38,11 +38,9 @@ pub(crate) struct Tasks {
     pub(crate) target: OnceCell<Retained<NSObject>>,
     /// The tasks the palette offers, with the window it was opened over.
     pub(crate) offered: RefCell<Option<(u64, Vec<Task>)>>,
-    /// The task each window ran last.
     pub(crate) last: RefCell<Vec<(u64, Task)>>,
 }
 
-/// The Problems panels of every window.
 #[derive(Default)]
 pub(crate) struct ProblemsPanels {
     pub(crate) panels: RefCell<Vec<(WindowId, Retained<ProblemsPanel>)>>,

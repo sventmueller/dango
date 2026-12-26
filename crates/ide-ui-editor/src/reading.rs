@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use dispatch2::MainThreadBound;
-use ide_core::lane::{Answer, READS};
+use ide_core::lane::{Answer, READS, Refused};
 use ide_core::signpost;
 use ide_document::{Charset, DiskFound, Document};
 use ide_ui_common::workspace_host::{AsWorkspace, Files, Workspace};
@@ -15,7 +15,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
 use crate::conflict;
 use crate::view::{EditorTextView, State};
 
-/// Reads `path` in the encoding the user chose for it, if any (E346).
+/// Reads `path` in the encoding the user chose for it, if any.
 pub(crate) fn read_file(path: &Path, charset: Option<Charset>) -> std::io::Result<Document> {
     let _interval = signpost::begin(signpost::name!("open read"));
     Document::open_as(path, charset)
@@ -33,22 +33,20 @@ pub(crate) fn finished(document: Option<std::io::Result<Document>>) -> std::io::
 }
 
 /// Runs `then` with the editor of `path` in `workspace`: now, or once its tab opens after its read.
-pub(crate) fn with_opened(workspace: &Workspace, path: &Path, then: impl FnOnce(&EditorTextView) + 'static) {
+pub(crate) fn with_opened(
+    cx: &State,
+    workspace: &Workspace,
+    path: &Path,
+    then: impl FnOnce(&EditorTextView) + 'static,
+) {
     let Err(then) = crate::host::copies_host().when_restored(workspace.id(), path, Box::new(then)) else {
         return;
     };
-    let cx = crate::host::state();
     if let Err(then) = cx.editor().reads.wait(workspace.id(), path, then)
-        && let Some(view) = editor_in(&cx, workspace, path)
+        && let Some(view) = crate::editors::editor_for(cx, workspace, path)
     {
         then(&view);
     }
-}
-
-pub(crate) fn editor_in(cx: &State, workspace: &Workspace, path: &Path) -> Option<Retained<EditorTextView>> {
-    crate::view::editors_in(cx, workspace)
-        .into_iter()
-        .find(|v| v.document().path() == Some(path) && !crate::editors::is_excerpt(v))
 }
 
 /// Takes what changed in the file of `view`, then runs `then` with it: now if the look at the file is quick, else
@@ -58,7 +56,7 @@ pub(super) fn take_disk(view: &EditorTextView, then: impl FnOnce(&EditorTextView
     let file = &view.ivars().file;
     if file.writes.borrow().is_writing() {
         file.writes.borrow_mut().listen(Box::new(move |view, _| {
-            if crate::view::find_editor_in(view.cx(), view.ivars().serial).is_some() {
+            if crate::view::find_editor(view.cx(), view.ivars().serial).is_some() {
                 take_disk(view, then);
             }
         }));
@@ -69,24 +67,39 @@ pub(super) fn take_disk(view: &EditorTextView, then: impl FnOnce(&EditorTextView
     };
     let bound = |then| MainThreadBound::new((Weak::from(view), then), view.mtm());
     match READS.ask_within(crate::util::BUDGET, move || look.run()) {
-        Ok(Answer::Now(found)) => follow(view, found.and_then(Result::ok), then),
+        Ok(Answer::Now(found)) => follow(view, looked(found), then),
         Ok(Answer::Later(pending)) => {
             let waiting = bound(then);
             pending.then(move |found| {
                 crate::util::main_soon(move || {
                     if let Some((view, then)) = still_open(waiting) {
-                        follow(&view, found.and_then(Result::ok), then);
+                        follow(&view, looked(found), then);
                     }
                 });
             });
         }
-        Err(_) => {
+        Err(Refused::Full | Refused::Stopped) => {
             let waiting = bound(then);
             crate::util::main_after(crate::util::RETRY, move || {
                 if let Some((view, then)) = still_open(waiting) {
                     take_disk(&view, then);
                 }
             });
+        }
+    }
+}
+
+/// What a look at a file found; one that failed leaves the text as it is.
+fn looked(found: Option<std::io::Result<DiskFound>>) -> Option<DiskFound> {
+    match found {
+        Some(Ok(found)) => Some(found),
+        Some(Err(error)) => {
+            ide_core::diag::report("looking at a file", error);
+            None
+        }
+        None => {
+            ide_core::diag::report("looking at a file", "the look panicked");
+            None
         }
     }
 }
@@ -98,7 +111,7 @@ fn still_open<F>(waiting: MainThreadBound<(Weak<EditorTextView>, F)>) -> Option<
 
 fn follow(view: &EditorTextView, found: Option<DiskFound>, then: impl FnOnce(&EditorTextView) + 'static) {
     let overtaken = view.ivars().file.writes.borrow().is_writing()
-        || found.is_some_and(|found| conflict::follow(view, found).is_err());
+        || found.is_some_and(|found| matches!(conflict::follow(view, found), Err(conflict::Stale)));
     if overtaken {
         take_disk(view, then);
     } else {
@@ -108,9 +121,8 @@ fn follow(view: &EditorTextView, found: Option<DiskFound>, then: impl FnOnce(&Ed
 
 /// Puts the unsaved texts a restored checkpoint held into their editors, opening in `workspace` the files not open,
 /// each as one undoable step that leaves the editor unsaved.
-pub fn take_back_buffers(workspace: &(impl AsWorkspace + ?Sized), buffers: Vec<(PathBuf, Vec<u8>)>) {
+pub fn take_back_buffers(cx: &State, workspace: &(impl AsWorkspace + ?Sized), buffers: Vec<(PathBuf, Vec<u8>)>) {
     let workspace = workspace.as_workspace();
-    let cx = crate::host::state();
     for (path, bytes) in buffers {
         let Ok(text) = String::from_utf8(bytes) else { continue };
         let apply = move |view: &EditorTextView| {
@@ -136,7 +148,7 @@ pub fn take_back_buffers(workspace: &(impl AsWorkspace + ?Sized), buffers: Vec<(
             apply(&views[at]);
         } else {
             workspace.open_file(&path);
-            with_opened(&workspace, &path, apply);
+            with_opened(cx, &workspace, &path, apply);
         }
     }
 }

@@ -18,12 +18,10 @@ pub(crate) enum Held<T> {
     Failed,
 }
 
-/// What a tap on a picture does.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Tap {
     Nothing,
     Open(PathBuf),
-    /// It is asked for again.
     Again,
 }
 
@@ -100,7 +98,6 @@ impl<T> Drop for Pictures<T> {
     }
 }
 
-/// The ending of a file with a picture of type `media_type`.
 fn ending(media_type: &str) -> &'static str {
     match media_type {
         "image/jpeg" => "jpg",
@@ -111,12 +108,14 @@ fn ending(media_type: &str) -> &'static str {
 }
 
 /// Writes `picture` into `folder` as a file of name `name` with its type's ending.
-pub(crate) fn save(picture: &ide_companion::Picture, folder: &Path, name: &str) -> Option<PathBuf> {
+pub(crate) fn save(picture: &ide_companion::Picture, folder: &Path, name: &str) -> std::io::Result<PathBuf> {
     use base64::Engine as _;
-    let bytes = base64::engine::general_purpose::STANDARD.decode(&picture.data).ok()?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(&picture.data)
+        .map_err(std::io::Error::other)?;
     let file = folder.join(format!("{name}.{}", ending(&picture.media_type)));
-    std::fs::write(&file, bytes).ok()?;
-    Some(file)
+    std::fs::write(&file, bytes)?;
+    Ok(file)
 }
 
 #[cfg(test)]
@@ -180,7 +179,7 @@ mod tests {
             media_type: "image/png".into(),
             data: "not base64!".into(),
         };
-        assert_eq!(save(&broken, folder.path(), "a"), None);
+        assert!(save(&broken, folder.path(), "a").is_err());
         assert!(!folder.path().join("a.png").exists());
     }
 }

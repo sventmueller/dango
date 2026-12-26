@@ -255,8 +255,10 @@ fn repository_entries(
     home: Option<&Path>,
     gitlinks: &dyn Fn(&Found) -> Result<Vec<PathBuf>>,
 ) -> Result<Vec<Entry>> {
-    let Ok(dir) = dir.canonicalize() else {
-        return Ok(Vec::new());
+    let dir = match dir.canonicalize() {
+        Ok(real) => real,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.into()),
     };
     let mut files = bare_configs(&dir)?;
     if let Some(found) = git_files::find(&dir).map_err(|error| unchecked(&dir.join(".git"), &error))? {

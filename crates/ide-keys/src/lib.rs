@@ -121,7 +121,6 @@ impl InputModes {
         bits | (u32::from(self.kitty.0) << 11)
     }
 
-    /// The modes `to_bits` made `bits` of.
     pub fn from_bits(bits: u32) -> InputModes {
         let flag = |at: u32| bits & (1 << at) != 0;
         InputModes {
@@ -217,9 +216,7 @@ pub enum MouseEncoding {
 /// Modifier keys held during an event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub struct Modifiers {
-    /// ⇧.
     pub shift: bool,
-    /// ⌃.
     pub control: bool,
     /// ⌥ when it acts as Alt/Meta; when it types characters, the view leaves it out and passes the text.
     pub alt: bool,
@@ -255,7 +252,6 @@ pub struct Key {
     /// What the key types with Shift (and ⌥ when it does not act as Alt) applied, such as `A` or `!`; `None` for
     /// keys that type nothing. Control characters are derived here and do not belong in it.
     pub text: Option<String>,
-    /// The key is on the numeric keypad.
     pub keypad: bool,
     /// Press, repeat or release.
     pub action: KeyAction,
@@ -273,7 +269,6 @@ impl Key {
         }
     }
 
-    /// A press of `key`.
     pub fn named(key: NamedKey) -> Key {
         Key {
             code: KeyCode::Named(key),
@@ -291,7 +286,6 @@ impl Key {
     }
 }
 
-/// A key, by what it types or by name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum KeyCode {
     /// A key that types a character: the character without modifiers, such as `a` for ⇧A or `1` for ⇧1 on a US
@@ -345,13 +339,11 @@ pub enum Side {
     Right,
 }
 
-/// What happened to a key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum KeyAction {
     /// It went down.
     #[default]
     Press,
-    /// It is held and repeats.
     Repeat,
     /// It came up; only programs using the kitty protocol hear of it.
     Release,
@@ -739,12 +731,10 @@ impl MouseButton {
     }
 }
 
-/// What the mouse did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MouseAction {
     /// A button went down; wheel steps are presses.
     Press(MouseButton),
-    /// A button came up.
     Release(MouseButton),
     /// The pointer moved into another cell, with the button held if any.
     Move(Option<MouseButton>),
@@ -812,7 +802,6 @@ fn push_coordinate(report: &mut Vec<u8>, position: usize, utf8: bool) -> Option<
     Some(())
 }
 
-/// What a turn of the wheel does in a terminal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Wheel {
     /// Send these bytes: mouse reports, or cursor keys on the alternate screen.

@@ -14,7 +14,6 @@ use crate::model::detail::Section;
 /// How long a failed read shows before the diff is read again.
 const READ_AGAIN: Duration = Duration::from_secs(10);
 
-/// A file's diff with the id of each of its hunks.
 pub(super) type ReviewFile = (ide_git::FileDiff, Vec<HunkId>);
 
 /// The hunks of an order's diff and the diff of each of its files.
@@ -83,7 +82,6 @@ impl Diffs {
         self.0.remove(order);
     }
 
-    /// The read of the diff `key` of `order` ended.
     pub(super) fn came(&mut self, order: &OrderId, key: &str, read: Result<Read, NotRun>) {
         let Some(diff) = self.0.get_mut(order).filter(|diff| diff.key == key) else {
             return;

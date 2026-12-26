@@ -60,7 +60,6 @@ pub(crate) struct Shown {
     pub(crate) menu: Retained<NSMenu>,
 }
 
-/// The code actions on view and the menu that offers them.
 #[derive(Default)]
 pub(crate) struct CodeActions {
     pub(crate) shown: RefCell<Option<Shown>>,

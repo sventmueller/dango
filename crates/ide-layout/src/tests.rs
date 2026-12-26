@@ -118,8 +118,7 @@ fn a_layout_comes_back_as_it_was_saved() {
 fn a_stored_layout_of_version_four_is_written_again_byte_for_byte() {
     let scratch_dir = ide_core::testing::scratch("layout-bytes");
     let file = scratch_dir.join("layouts/shop.json");
-    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(&file, STORED).unwrap();
+    ide_core::testing::write(&file, STORED);
     let layout = load_from(file.clone()).expect("the fixture reads");
     assert_eq!(layout.document_count(), 12);
     let kinds: Vec<&str> = layout
@@ -240,8 +239,7 @@ fn the_panels_of_version_one_become_window_tabs_in_reading_order() {
         {"panel": {"tabs": [{"kind": "terminal", "folder": "/p"}], "selected": 0}}
       ]}}
     }"#;
-    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(&file, old).unwrap();
+    ide_core::testing::write(&file, old);
     let layout = load_from(file).unwrap();
     assert_eq!(
         layout,
@@ -284,8 +282,7 @@ fn two_documents_side_by_side_of_version_three_become_two_panes() {
         {"documents": [{"kind": "editor", "path": "/p/a.rs"}, {"kind": "welcome"}], "share": 0.7},
         {"documents": [{"kind": "terminal", "folder": "/p"}]}
     ], "selected": 1}}"#;
-    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(&file, old).unwrap();
+    ide_core::testing::write(&file, old);
     let layout = load_from(file).unwrap();
     assert_eq!(
         layout,

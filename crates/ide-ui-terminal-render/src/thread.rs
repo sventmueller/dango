@@ -118,7 +118,7 @@ pub struct OverlayState {
     pub final_line: Option<(usize, String)>,
     /// The bell's flash.
     pub flash: bool,
-    /// How the window shows the terminal where it overrides the program's camera (F224).
+    /// How the window shows the terminal where it overrides the program's camera.
     pub view: Option<ide_terminal::snapshot::Viewpoint>,
 }
 
@@ -524,8 +524,8 @@ fn with_surface(id: u64, f: impl FnOnce(&mut Surface) -> bool) {
 
 impl Surface {
     /// Something changed: a surface that drew nothing in the last display frame draws now, so an echo that comes
-    /// between two frames is committed at once and shows with the next (B1); a busy one waits for its link. Whether
-    /// the surface lives on.
+    /// between two frames is committed at once and shows with the next; a busy one waits for its link. Whether the
+    /// surface lives on.
     fn wake_now(&mut self) -> bool {
         {
             let inputs = self.shared.inputs();
@@ -729,7 +729,7 @@ impl Surface {
             }
             None => crate::images::Layers::default(),
         };
-        // In 3D the frame is drawn into a picture first, which then lies on the surface the camera looks at (F224).
+        // In 3D the frame is drawn into a picture first, which then lies on the surface the camera looks at.
         let camera = self
             .overlay
             .view
@@ -850,7 +850,6 @@ fn look_later(id: u64, after: std::time::Duration) {
     unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(after.as_secs_f64(), false, &block) };
 }
 
-/// The overlay of `state` as the painter takes it.
 fn overlay_of(state: &OverlayState) -> Overlay<'_> {
     Overlay {
         focused: state.focused,

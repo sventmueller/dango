@@ -4,7 +4,6 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// The seats of one listener.
 pub struct Seats {
     taken: Arc<AtomicUsize>,
     most: usize,
@@ -15,7 +14,6 @@ pub struct Seats {
 pub struct Seat(Arc<AtomicUsize>);
 
 impl Seats {
-    /// Seats for at most `most` connections at once.
     pub fn new(most: usize) -> Seats {
         Seats {
             taken: Arc::new(AtomicUsize::new(0)),

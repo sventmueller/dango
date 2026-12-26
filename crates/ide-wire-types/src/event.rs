@@ -8,7 +8,6 @@ use crate::{ClientInfo, Content, TerminalFront};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params")]
 pub enum Event {
-    /// The connected clients changed.
     #[serde(rename = "server/clients")]
     Clients { clients: Vec<ClientInfo> },
     /// The server is about to end; a client reconnects to the next instance.
@@ -48,11 +47,9 @@ pub enum Event {
         id: u64,
     },
 
-    /// The tabs of workspace `workspace` changed and are now at this revision.
     #[serde(rename = "tab/changed")]
     TabsChanged { workspace: String, revision: u64 },
 
-    /// The list of workspaces changed and is now at this revision.
     #[serde(rename = "workspace/changed")]
     WorkspacesChanged { revision: u64 },
 

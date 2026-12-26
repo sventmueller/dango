@@ -19,7 +19,6 @@ pub struct Identity {
     pub previous_project_dirs: Vec<String>,
     /// The command the app installs for opening folders from a terminal.
     pub command: String,
-    /// The URL scheme the app answers.
     pub url_scheme: String,
 }
 
@@ -37,7 +36,6 @@ impl Identity {
         }
     }
 
-    /// The keychain service the product's secrets are kept under.
     pub fn keychain_service(&self) -> &str {
         &self.bundle_id
     }

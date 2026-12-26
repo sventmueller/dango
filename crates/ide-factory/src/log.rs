@@ -16,10 +16,8 @@ use crate::time::Stamp;
 /// and cut the log there, so it rises only for what they would misread, not for fields they pass over.
 pub const LOG_VERSION: u32 = 1;
 
-/// One line of an order's log.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LogEntry {
-    /// The entry's version.
     pub v: u32,
     pub order: OrderId,
     /// Its place in the order's log, from zero.
@@ -45,7 +43,6 @@ pub struct LogFailure {
     pub seq: u64,
 }
 
-/// What reading a log found.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Read {
     /// The entries that could be read, in order.
@@ -70,7 +67,6 @@ fn upgrade(value: serde_json::Value, _from: u64) -> serde_json::Value {
     value
 }
 
-/// What a line holds.
 enum Line {
     Entry(LogEntry),
     /// An entry only a newer build can read, of the order it names; the creation of an order is taken as far as this
@@ -87,6 +83,7 @@ fn line(text: &str) -> Line {
         return Line::Damaged;
     };
     if version > u64::from(LOG_VERSION) {
+        // What a newer build wrote may not read here; the caller shows the order as far as it does.
         let order = value.get("order").and_then(|o| OrderId::deserialize(o).ok());
         let created = serde_json::from_value(value)
             .ok()

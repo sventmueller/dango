@@ -64,7 +64,6 @@ impl fmt::Display for Agent {
     }
 }
 
-/// The vendor of a model (E171).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Vendor {
@@ -133,7 +132,7 @@ pub fn vendor_of_model(model: &str) -> Vendor {
         .unwrap_or(Vendor::Unknown)
 }
 
-/// The vendor behind `agent` running `model`: fixed for the vendors' own programs, by model otherwise (E171).
+/// The vendor behind `agent` running `model`: fixed for the vendors' own programs, by model otherwise.
 pub fn vendor_of(agent: &Agent, model: Option<&str>) -> Vendor {
     match agent {
         Agent::Claude => Vendor::Anthropic,
@@ -148,7 +147,6 @@ pub fn vendors_differ(a: Vendor, b: Vendor) -> bool {
     a != Vendor::Unknown && b != Vendor::Unknown && a != b
 }
 
-/// One entry of a role's ranked list.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RankEntry {
@@ -171,7 +169,6 @@ impl RankEntry {
         }
     }
 
-    /// This entry with `model`.
     pub fn model(mut self, model: &str) -> RankEntry {
         self.model = Some(model.to_string());
         self
@@ -182,27 +179,27 @@ impl RankEntry {
     }
 }
 
-/// What a path can do in an order (E173); the app may feed what it found out per path.
+/// What a path can do in an order; the app may feed what it found out per path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Capabilities {
     /// It can build: writing is confined to the worktree by a sandbox.
     pub builds: bool,
-    /// It can take a read-only role: writing is blocked technically (C48).
+    /// It can take a read-only role: writing is blocked technically.
     pub reads_only: bool,
-    /// It reports subagents and background work reliably; if not, they are switched off in orders (E189).
+    /// It reports subagents and background work reliably; if not, they are switched off in orders.
     pub reports_subagents: bool,
-    /// It can resume a session after its process ended (A15).
+    /// It can resume a session after its process ended.
     pub resumes: bool,
-    /// It takes a ceiling in dollars at its start (C64).
+    /// It takes a ceiling in dollars at its start.
     pub takes_budget: bool,
-    /// It reads a PDF the order brings along (A31).
+    /// It reads a PDF the order brings along.
     pub reads_pdf: bool,
 }
 
 impl Capabilities {
-    /// What `agent` can do in orders, which run without questions in fixed bounds, so only paths with a sandbox build
-    /// (E173). OpenCode and Antigravity take no role until a confined profile is enforced and
-    /// tested (C48, C72); unknown ACP agents neither.
+    /// What `agent` can do in orders, which run without questions in fixed bounds, so only paths with a sandbox build.
+    /// OpenCode and Antigravity take no role until a confined profile is enforced and tested; unknown ACP agents
+    /// neither.
     pub fn of(agent: &Agent) -> Capabilities {
         let none = Capabilities {
             builds: false,
@@ -241,7 +238,6 @@ impl Capabilities {
         }
     }
 
-    /// Whether the path may take `role`.
     pub fn takes(&self, role: Role) -> bool {
         if role.reads_only() {
             self.reads_only
@@ -251,7 +247,7 @@ impl Capabilities {
     }
 }
 
-/// Whether a path can start now (E58).
+/// Whether a path can start now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "readiness", content = "detail")]
 pub enum Readiness {
@@ -274,7 +270,7 @@ pub struct AgentStatus {
     /// What it can do in orders.
     pub capabilities: Capabilities,
     /// The vendor of the model it runs when an entry names none, where that depends on its settings rather than its
-    /// program, such as the own agent's endpoint and model (E171).
+    /// program, such as the own agent's endpoint and model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vendor: Option<Vendor>,
 }
@@ -301,8 +297,8 @@ impl AgentStatus {
 }
 
 /// The stage orders created now run in, up to `highest`: from stage 2 on only while an entry of `builders` and one of
-/// `reviewers` of another vendor are ready and may take their roles (E162, E170); otherwise stage 1, with the user's
-/// text as the specification and no reviewer agent.
+/// `reviewers` of another vendor are ready and may take their roles; otherwise stage 1, with the user's text as the
+/// specification and no reviewer agent.
 pub fn stage_for(
     agents: &BTreeMap<Agent, AgentStatus>,
     builders: &[RankEntry],
@@ -328,7 +324,7 @@ pub fn stage_for(
     if two { highest } else { Stage::One }
 }
 
-/// Whether the reviewer must come from another vendor than every builder (E162, E183).
+/// Whether the reviewer must come from another vendor than every builder.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReviewerRule {
@@ -342,15 +338,19 @@ pub enum ReviewerRule {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "why")]
 pub enum Skip {
-    /// The path may not take the role (E173).
     CannotTakeRole,
     /// The path is not ready, with the app's reason.
-    NotReady { readiness: Readiness },
+    NotReady {
+        readiness: Readiness,
+    },
     /// The quota is at or above the start limit, or refused.
-    Quota { state: QuotaState },
+    Quota {
+        state: QuotaState,
+    },
     /// The budget of `scope` is reached.
-    Budget { scope: BudgetScope },
-    /// The reviewer would be of a builder's vendor.
+    Budget {
+        scope: BudgetScope,
+    },
     SameVendor,
     /// It already failed in this station run.
     Excluded,
@@ -369,15 +369,14 @@ pub struct Choice {
     pub service: Option<String>,
     /// The account its quota hangs on.
     pub account: Option<String>,
-    /// The entry it won over by its first-pass rate, when the tie-break decided (E170).
+    /// The entry it won over by its first-pass rate, when the tie-break decided.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tie_break: Option<TieBreak>,
 }
 
-/// An entry that a later one of the list beat by its first-pass rate for the order's risk class (E170, E180).
+/// An entry that a later one of the list beat by its first-pass rate for the order's risk class.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TieBreak {
-    /// The entry passed over.
     pub over: RankEntry,
     /// Its place in the list.
     pub over_index: usize,
@@ -391,14 +390,13 @@ named_fields! {
     Passed { entry: usize, why: Skip }
 }
 
-/// What routing decided for a role.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Route {
     pub choice: Option<Choice>,
     /// Each entry passed over, by its place, with why.
     #[serde(with = "As::<List<Passed>>")]
     pub skipped: Vec<(usize, Skip)>,
-    /// The reviewer is of a builder's vendor, allowed by the rule "preferred" (E162).
+    /// The reviewer is of a builder's vendor, allowed by the rule "preferred".
     pub same_vendor: bool,
 }
 
@@ -418,12 +416,12 @@ pub struct RouteContext<'a> {
     /// The vendors that built in this order, for the reviewer.
     pub builders: &'a [Vendor],
     pub rule: ReviewerRule,
-    /// The first-pass rate of an entry in this role for the order's risk class, for the tie-break (E170, E180).
+    /// The first-pass rate of an entry in this role for the order's risk class, for the tie-break.
     pub first_pass: &'a dyn Fn(&RankEntry) -> Option<Rate>,
 }
 
-/// The first entry of `list` for `role` that may take it, is ready, has quota and budget (E170); for the reviewer
-/// first among other vendors, then, under the rule "preferred", among all.
+/// The first entry of `list` for `role` that may take it, is ready, has quota and budget; for the reviewer first among
+/// other vendors, then, under the rule "preferred", among all.
 pub fn route(role: Role, list: &[RankEntry], cx: &RouteContext<'_>) -> Route {
     let other_vendor = role == Role::Reviewer;
     let first = pick(role, list, cx, other_vendor);
@@ -460,7 +458,7 @@ fn pick(role: Role, list: &[RankEntry], cx: &RouteContext<'_>, other_vendor: boo
 }
 
 /// `first`, or a later entry of `list` that is as ready and has the better first-pass rate, when the rates of both
-/// rest on at least [`crate::metrics::MIN_ORDERS`] orders (E170).
+/// rest on at least [`crate::metrics::MIN_ORDERS`] orders.
 fn tie_break(role: Role, list: &[RankEntry], cx: &RouteContext<'_>, other_vendor: bool, first: Choice) -> Choice {
     let rated = |entry: &RankEntry| (cx.first_pass)(entry).filter(Rate::sound);
     let Some(first_rate) = rated(&first.entry) else {
@@ -473,6 +471,7 @@ fn tie_break(role: Role, list: &[RankEntry], cx: &RouteContext<'_>, other_vendor
         if rate.rate <= bar {
             continue;
         }
+        // An entry that cannot run now, for whatever reason, breaks no tie.
         let Ok(choice) = judge(role, index, entry, cx, other_vendor) else {
             continue;
         };

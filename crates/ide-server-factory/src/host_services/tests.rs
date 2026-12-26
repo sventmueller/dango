@@ -27,7 +27,7 @@ fn git_waits_for_the_login_environment_and_agents_keep_their_own_sign_in() {
     assert!(waiting.git().is_none(), "git waits for the login shell's PATH");
     let ready = services(Some(vec![("PATH".into(), "/usr/bin:/bin".into())]));
     assert!(ready.git().is_some());
-    assert!(ready.agent_account(Harness::Claude).is_none());
+    assert!(matches!(ready.agent_account(Harness::Claude), Ok(None)));
 }
 
 #[test]
@@ -142,7 +142,7 @@ fn a_remote_at_a_host_of_no_known_service_has_no_forge_but_its_default_branch() 
         services.remote_client(dir.path()),
         Err(Error::NotFound { what }) if what == "CI service"
     ));
-    assert_eq!(services.default_branch(dir.path()), Some("trunk".into()));
+    assert_eq!(services.default_branch(dir.path()), Some(BranchName::new("trunk")));
 }
 
 #[test]

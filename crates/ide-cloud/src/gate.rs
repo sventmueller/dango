@@ -55,7 +55,6 @@ pub struct Gate {
 }
 
 impl Gate {
-    /// How long a request made at `now` waits.
     pub fn wait(&self, now: Instant) -> Duration {
         self.until
             .map_or(Duration::ZERO, |until| until.saturating_duration_since(now))

@@ -25,7 +25,7 @@ pub fn in_git(path: &Path) -> bool {
 }
 
 /// `path` below `root` with links resolved, `None` when it leads out of the project folder, as through a link, or
-/// into its `.git` folder.
+/// into its `.git` folder. Why it does not resolve is not told, as that would show what lies outside.
 pub fn inside(root: &Path, path: &str) -> Option<(PathBuf, PathBuf)> {
     let root = root.canonicalize().ok()?;
     if path.is_empty() {
@@ -107,7 +107,6 @@ pub fn revision_of(bytes: &[u8]) -> String {
     format!("{}-{hash:016x}", bytes.len())
 }
 
-/// Writes `bytes` as the new file `path` of the project at `root`, or says why not.
 pub fn write_new(root: &Path, path: &str, bytes: &[u8], here: Here) -> Result<(), Explained> {
     let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
     if name.is_empty() {
@@ -136,7 +135,6 @@ pub fn write_new(root: &Path, path: &str, bytes: &[u8], here: Here) -> Result<()
     }
 }
 
-/// The text of file `path` of the project at `root`, or why there is none.
 pub fn read(root: &Path, path: &str, here: Here) -> Result<FileText, Explained> {
     let without = |reason: String| FileText {
         path: path.to_owned(),
@@ -211,7 +209,7 @@ pub fn excluded(here: Here) -> String {
     .to_owned()
 }
 
-/// The preview of file `path` of the project at `root` and the file to send with it, or why it goes without (E264).
+/// The preview of file `path` of the project at `root` and the file to send with it, or why it goes without.
 pub fn prepared(root: &Path, path: &str, here: Here) -> Result<(FilePreview, Option<PathBuf>), Explained> {
     let without = |size: u64, reason: String| {
         let preview = FilePreview {

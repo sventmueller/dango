@@ -80,22 +80,20 @@ impl UserDefaults {
         self.budgets = budgets;
     }
 
-    /// Whether orders resume by themselves after a restart; off by default (E167).
+    /// Whether orders resume by themselves after a restart; off by default.
     pub fn resume_after_restart(&self) -> bool {
         self.resume_after_restart
     }
 
-    /// Sets whether orders resume by themselves after a restart.
     pub fn set_resume_after_restart(&mut self, on: bool) {
         self.resume_after_restart = on;
     }
 
-    /// Whether running orders keep the Mac awake on battery too (E169).
+    /// Whether running orders keep the Mac awake on battery too.
     pub fn awake_on_battery(&self) -> bool {
         self.awake_on_battery
     }
 
-    /// Sets whether running orders keep the Mac awake on battery.
     pub fn set_awake_on_battery(&mut self, on: bool) {
         self.awake_on_battery = on;
     }
@@ -110,7 +108,7 @@ impl UserDefaults {
     }
 
     /// Whether a scout proposes a change to the agents' instructions after an order ended escalated or failed; on
-    /// by default (B47).
+    /// by default.
     pub fn rule_proposals(&self) -> bool {
         self.rule_proposals
     }
@@ -120,12 +118,11 @@ impl UserDefaults {
         self.rule_proposals = on;
     }
 
-    /// How tightly the gate sandbox holds gates unless the project says otherwise (E187).
+    /// How tightly the gate sandbox holds gates unless the project says otherwise.
     pub fn gate_sandbox(&self) -> GateSandbox {
         self.gate_sandbox
     }
 
-    /// Sets how tightly the gate sandbox holds gates.
     pub fn set_gate_sandbox(&mut self, level: GateSandbox) {
         self.gate_sandbox = level;
     }

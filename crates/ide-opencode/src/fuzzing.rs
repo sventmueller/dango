@@ -70,7 +70,7 @@ impl Session {
     }
 
     fn read(&mut self, reader: &mut impl std::io::BufRead) {
-        while let Some(event) = http::read_event(reader) {
+        while let Ok(event) = http::read_event(reader) {
             if let Some(action) = event.data.strip_prefix(USER) {
                 self.user(action);
             } else if let Ok(value) = serde_json::from_str::<Value>(&event.data) {

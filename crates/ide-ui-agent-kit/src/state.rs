@@ -2,7 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use objc2::rc::Retained;
 use objc2_app_kit::{NSResponder, NSView};
@@ -23,7 +23,6 @@ impl State {
     }
 }
 
-/// The picture shown large.
 #[derive(Default)]
 pub struct EnlargedPicture {
     pub(crate) shown: RefCell<Option<Enlarged>>,
@@ -44,9 +43,23 @@ pub(crate) struct Asked {
     pub(crate) ready: HashSet<Key>,
 }
 
+/// The timelines that show the figures.
+pub trait Timelines {
+    /// More of the figures the answers asked for are drawn: `changed`, which the timelines build their cards anew for.
+    fn figures_arrived(&self, changed: &[Key]);
+}
+
+impl Figures {
+    /// Tells `timelines` from now on which figures are drawn.
+    pub fn show_in(&self, timelines: Weak<dyn Timelines>) {
+        self.timelines.replace(Some(timelines));
+    }
+}
+
 /// The figures the AI tabs asked the renderer for.
 #[derive(Default)]
 pub struct Figures {
+    pub(crate) timelines: RefCell<Option<Weak<dyn Timelines>>>,
     pub(crate) asked: RefCell<Option<Asked>>,
     pub(crate) asking: Cell<bool>,
     pub(crate) collect: RefCell<Option<Vec<Key>>>,

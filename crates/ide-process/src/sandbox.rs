@@ -19,6 +19,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use ide_core::diag::unless_missing;
+
 mod bwrap;
 #[cfg(target_os = "linux")]
 mod landlock;
@@ -191,7 +193,7 @@ struct Confined {
 
 impl Profile {
     /// Writing only in `folders` and the terminal devices, the network off except all Unix sockets, reading open: the
-    /// own agent's shell tool (E19).
+    /// own agent's shell tool.
     pub fn writes_only(folders: &[PathBuf]) -> Profile {
         Profile::own(folders, &ide_core::paths::home())
     }
@@ -213,11 +215,10 @@ impl Profile {
         }
     }
 
-    /// A gate's profile (E187): writing only in `folders`, such as the worktree and its build folder, except their
-    /// `.git`, and in the run's own `temp` folder; the network off; the home folder `home` hidden except
-    /// [`TOOL_FOLDERS`] and the writable folders, and [`CREDENTIAL_FILES`] hidden in any case; no Unix socket but
-    /// those in `temp`; see the module for the rest. The paths are resolved as far as they exist, as the sandbox
-    /// compares resolved paths.
+    /// A gate's profile: writing only in `folders`, such as the worktree and its build folder, except their `.git`, and
+    /// in the run's own `temp` folder; the network off; the home folder `home` hidden except [`TOOL_FOLDERS`] and the
+    /// writable folders, and [`CREDENTIAL_FILES`] hidden in any case; no Unix socket but those in `temp`; see the
+    /// module for the rest. The paths are resolved as far as they exist, as the sandbox compares resolved paths.
     pub fn gate(folders: &[PathBuf], temp: &Path, home: &Path) -> Profile {
         let home = resolved(home);
         let folders: Vec<PathBuf> = folders.iter().map(|folder| resolved(folder)).collect();
@@ -274,7 +275,6 @@ impl Profile {
         }
     }
 
-    /// The same with the network `network`.
     #[must_use]
     pub fn network(mut self, network: Network) -> Profile {
         self.network = network;
@@ -381,7 +381,6 @@ impl Profile {
         Ok(command)
     }
 
-    /// The profile's text.
     pub fn render(&self) -> String {
         let mut text = String::from("(version 1)\n(allow default)\n");
         text.push_str(&self.network_rules());
@@ -398,8 +397,8 @@ impl Profile {
              (allow file-write* {} (literal \"/dev/null\") (regex #\"^/dev/tty\") (regex #\"^/dev/fd/\"))\n",
             folders.join(" ")
         ));
-        // Dango's git runs outside the sandbox and would follow hooks or a configuration a command planted (E192);
-        // a credential file or key folder a command wrote could let the user's tools hand out the next secret.
+        // Dango's git runs outside the sandbox and would follow hooks or a configuration a command planted; a
+        // credential file or key folder a command wrote could let the user's tools hand out the next secret.
         if !self.pointers.is_empty() || !self.secrets.is_empty() {
             let shut: Vec<String> = self
                 .pointers
@@ -533,8 +532,8 @@ impl Confined {
 /// the data folder's path is too long for a socket.
 pub const SERVER_FALLBACK_PREFIX: &str = "ide-server-";
 
-/// Keeps a sandboxed command away from the app's server (docs/phase-22.md, E293): its socket, which would run
-/// anything outside the sandbox, and the keys of its paired devices, which would let it pose as one over the network.
+/// Keeps a sandboxed command away from the app's server: its socket, which would run anything outside the sandbox, and
+/// the keys of its paired devices, which would let it pose as one over the network.
 fn server_rules(data: &Path) -> String {
     let folders = [data.join("server"), data.join("server-network")];
     let shut: Vec<String> = folders.iter().map(|folder| subpath(folder)).collect();
@@ -604,7 +603,7 @@ fn nested_git(folder: &Path) -> Vec<PathBuf> {
     let mut budget = NESTED_ENTRIES;
     let mut queue = std::collections::VecDeque::from([(folder.to_path_buf(), 0)]);
     while let Some((dir, depth)) = queue.pop_front() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
+        let Some(entries) = unless_missing("sandbox", &dir, std::fs::read_dir(&dir)) else {
             continue;
         };
         for entry in entries.flatten() {
@@ -635,7 +634,7 @@ fn pointed(file: &Path, prefix: &str, base: &Path) -> Option<PathBuf> {
     if !std::fs::symlink_metadata(file).is_ok_and(|meta| meta.is_file() && meta.len() < 4096) {
         return None;
     }
-    let text = std::fs::read_to_string(file).ok()?;
+    let text = unless_missing("sandbox", file, std::fs::read_to_string(file))?;
     let target = text.lines().next()?.strip_prefix(prefix)?.trim();
     if target.is_empty() {
         return None;

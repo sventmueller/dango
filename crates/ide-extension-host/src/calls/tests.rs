@@ -95,7 +95,6 @@ impl Stage {
         caller.answer(wanted, Vec::new())
     }
 
-    /// Why `wanted` failed.
     fn refused(&self, wanted: HostCall) -> String {
         match self.answer(wanted).0 {
             HostAnswer::Failed(why) => why,

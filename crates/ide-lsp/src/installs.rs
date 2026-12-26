@@ -28,7 +28,6 @@ use crate::install::{Install, Progress};
 pub enum Trigger {
     /// A file was opened; what failed before is not tried again.
     Opened,
-    /// The user clicked.
     Click,
 }
 
@@ -43,7 +42,6 @@ pub enum Begun {
     Refused,
 }
 
-/// Where the installation of a tool stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Standing {
     Idle,
@@ -71,7 +69,6 @@ pub struct Installs {
 }
 
 impl Installs {
-    /// Asks for `what`, for the project at `project`.
     pub fn begin(&mut self, what: Install, project: &Path, trigger: Trigger) -> Begun {
         if self.running.contains_key(&what) {
             return Begun::Joined;

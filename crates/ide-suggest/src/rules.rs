@@ -1,7 +1,6 @@
 //! Which dynamic source an argument wants (E8): from the spec's generator names and our own rules for the most used
 //! CLIs, by the words alone.
 
-/// What a dynamic source looks up.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Source {
     GitBranches,
@@ -76,7 +75,6 @@ fn engine(program: &str) -> &'static str {
     if program == "podman" { "podman" } else { "docker" }
 }
 
-/// The source our own rules give the words before the one being typed.
 pub(crate) fn rule(words: &[&str]) -> Option<Source> {
     let (&program, rest) = words.split_first()?;
     let sub = rest.first().copied().unwrap_or_default();

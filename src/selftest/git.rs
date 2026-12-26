@@ -700,7 +700,7 @@ fn untrusted(root: PathBuf, ok: bool) {
         snapshot(&window, "git-untrusted");
     }
     crate::trust::trust(&root);
-    ide_ui_git::trust_changed_in(&root);
+    ide_ui_git::trust_changed_in(controller.context().git(), &root);
     wait_for(root, |c| phase_is(c, "NotRepository"), not_a_repository);
 }
 

@@ -6,6 +6,7 @@ use objc2::sel;
 use objc2_app_kit::{NSColor, NSView};
 use splat_i18n::{t, tf};
 
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::util::{activate, pin_edges};
 
@@ -56,36 +57,34 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall) -> Retained<NSVi
         ..
     } = &call.view
     else {
-        return ui::view(&ui::label(mtm, &call.title, &style::chat_body(), &paint::text()));
+        return ui::label(mtm, &call.title, &style::chat_body(), &paint::text())
+            .into_super()
+            .into_super();
     };
     let sub = ctx.thread.subagent(&call.call_id);
     let name = agent_type.clone().unwrap_or_else(|| call.name.clone());
     let running = sub.is_some_and(|s| s.status == TaskStatus::Running);
     let mut trailing: Vec<Retained<NSView>> = Vec::new();
     if running {
-        trailing.push(ui::view(&ui::spinner(mtm)));
+        trailing.push(ui::spinner(mtm).into_super());
     }
     if sub.is_some_and(model::stoppable) {
-        trailing.push(ui::view(&ui::button(
-            mtm,
-            t("Stopp"),
-            ctx.target,
-            sel!(ideAgentStopTask:),
-            pack(id, 0),
-        )));
+        trailing.push(
+            ui::button(mtm, t("Stopp"), ctx.target, sel!(ideAgentStopTask:), pack(id, 0))
+                .into_super()
+                .into_super(),
+        );
     }
     let refs: Vec<&NSView> = trailing.iter().map(|v| &**v).collect();
-    let mut parts: Vec<Retained<NSView>> = vec![ui::view(&head(ctx, &name, description, &refs))];
+    let mut parts: Vec<Retained<NSView>> = vec![head(ctx, &name, description, &refs).into_super()];
     if let Some(sub) = sub {
-        parts.push(ui::view(&facts_line(ctx, sub)));
+        parts.push(facts_line(ctx, sub));
         if let Some(summary) = model::progress(sub) {
-            parts.push(ui::view(&ui::wrapping(
-                mtm,
-                summary,
-                &style::chat_small(),
-                &paint::text_muted(),
-                ctx.width,
-            )));
+            parts.push(
+                ui::wrapping(mtm, summary, &style::chat_small(), &paint::text_muted(), ctx.width)
+                    .into_super()
+                    .into_super(),
+            );
         }
     }
     let lane = Lane::Subagent(call.call_id.clone());
@@ -107,7 +106,7 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall) -> Retained<NSVi
             pack(id, Part::Subagent as u8),
         );
         let spacer = ui::spacer(mtm);
-        parts.push(ui::view(&ui::row(mtm, 2.0, &[&chevron, &link, &spacer])));
+        parts.push(ui::row(mtm, 2.0, &[&chevron, &link, &spacer]).into_super());
         if open {
             parts.push(nested(ctx, &lane));
         } else {
@@ -123,10 +122,10 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, call: &ToolCall) -> Retained<NSVi
     // The opened timeline ends with the same report.
     let shown = count == 0 || !ctx.is_open(id, Part::Subagent);
     if let Some(report) = report.filter(|r| shown && !r.trim().is_empty()) {
-        parts.push(ui::view(&markdown_text(ctx, &report, Tone::Primary)));
+        parts.push(markdown_text(ctx, &report, Tone::Primary).as_view());
     }
     let refs: Vec<&NSView> = parts.iter().map(|v| &**v).collect();
-    ui::view(&ui::column(mtm, 5.0, &refs))
+    ui::column(mtm, 5.0, &refs).into_super()
 }
 
 fn facts_line(ctx: &Ctx<'_>, sub: &Subagent) -> Retained<NSView> {
@@ -135,7 +134,9 @@ fn facts_line(ctx: &Ctx<'_>, sub: &Subagent) -> Retained<NSView> {
         TaskStatus::Stopped => paint::orange(),
         _ => paint::text_muted(),
     };
-    ui::view(&ui::label(ctx.mtm, &facts(ctx, sub), &style::chat_small(), &color))
+    ui::label(ctx.mtm, &facts(ctx, sub), &style::chat_small(), &color)
+        .into_super()
+        .into_super()
 }
 
 /// The subagent's own timeline, set in behind a line, its latest entries only.
@@ -155,12 +156,16 @@ fn nested(ctx: &Ctx<'_>, lane: &Lane) -> Retained<NSView> {
     let skipped = model::skipped(entries.len());
     let mut cards: Vec<Retained<NSView>> = Vec::new();
     if skipped > 0 {
-        cards.push(ui::view(&ui::label(
-            mtm,
-            &tf("{} frühere Einträge ausgeblendet", &[&skipped.to_string()]),
-            &style::chat_small(),
-            &paint::text_faint(),
-        )));
+        cards.push(
+            ui::label(
+                mtm,
+                &tf("{} frühere Einträge ausgeblendet", &[&skipped.to_string()]),
+                &style::chat_small(),
+                &paint::text_faint(),
+            )
+            .into_super()
+            .into_super(),
+        );
     }
     for entry in &entries[skipped..] {
         cards.push(build(&inner, entry));
@@ -175,12 +180,11 @@ fn nested(ctx: &Ctx<'_>, lane: &Lane) -> Retained<NSView> {
         0.0,
         ui::insets(2.0, INDENT, 2.0, 0.0),
     );
-    let line = ui::separator(mtm);
+    let line = build::bare_box(mtm);
     let holder = NSView::new(mtm);
     holder.setTranslatesAutoresizingMaskIntoConstraints(false);
     holder.addSubview(&bar);
     holder.addSubview(&line);
-    line.setBoxType(objc2_app_kit::NSBoxType::Custom);
     line.setFillColor(&paint::border());
     line.setBorderWidth(0.0);
     pin_edges(&bar, &holder);

@@ -22,13 +22,12 @@ pub struct ThreadTree {
     /// The agent its thread runs, by the id threads name it with; empty means Claude.
     #[serde(default)]
     pub agent: String,
-    /// The id of the work order that owns it (F50), whose orchestrator alone takes its work over or removes it;
-    /// `None` for an AI thread's worktree.
+    /// The id of the work order that owns it, whose orchestrator alone takes its work over or removes it; `None` for an
+    /// AI thread's worktree.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<String>,
 }
 
-/// A thread's worktree as it is now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeState {
     pub tree: ThreadTree,

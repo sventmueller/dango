@@ -165,9 +165,9 @@ pub(crate) fn edit(panel: &DebugPanel, what: What, path: &Path, line: usize) {
     let Some(window) = panel.controller().and_then(|c| c.window()) else {
         return;
     };
-    let (path, id) = (path.to_path_buf(), panel.id());
+    let (path, panel) = (path.to_path_buf(), panel.handle());
     ask(&window, title, info, current.as_deref().unwrap_or(""), move |text| {
-        super::host::with_panel(id, |panel| {
+        panel.with(|panel| {
             if panel.read().breakpoints.at(&path, line).is_none() {
                 panel.toggle_breakpoint(&path, line);
             }
@@ -300,7 +300,7 @@ pub fn draw(look: Option<Look>, rect: NSRect) -> bool {
             false
         }
         Look::Unverified => {
-            // Grey with a bar across, so it differs from a set breakpoint by shape as well (E101).
+            // Grey with a bar across, so it differs from a set breakpoint by shape as well.
             paint::gray().setFill();
             tag_path(tag).fill();
             let bar = NSRect::new(

@@ -121,7 +121,9 @@ impl Work {
                 key,
             } => {
                 let bytes = source.read(loader).ok_or(UNREADABLE)?;
-                model::read(format, &bytes, normalize, loader, key)
+                let decode = loader.map(|loader| |picture: &[u8]| loader.decode(picture));
+                let decode = decode.as_ref().map(|decode| decode as &model::Decode<'_>);
+                model::read(format, &bytes, normalize, decode, key)
                     .map(Outcome::Model)
                     .map_err(|_| NO_MODEL)
             }
@@ -154,7 +156,6 @@ impl LoadRequest {
     }
 }
 
-/// What a `LoadRequest` came to.
 #[derive(Debug)]
 pub struct Loaded {
     pub(crate) id: u64,

@@ -29,7 +29,7 @@ pub(crate) fn is_remote(root: &Path) -> bool {
 }
 
 /// Whether the remote workspace of the copy `root` may run orders there: its machine has the server and the user
-/// let it run programs there (E209).
+/// let it run programs there.
 pub(crate) fn runs_orders(root: &Path) -> bool {
     ide_ui_remote::remote_of(root).is_some_and(|remote| remote.has_server() && remote.runs_there())
 }
@@ -56,11 +56,14 @@ impl Hosts {
             // One that closed is about to be told as lost, which pauses first.
             Some(Host::Connecting | Host::Pausing | Host::Connected(..)) => return None,
             Some(Host::Missing(since, _)) if since.elapsed() < MISSING_FOR => return None,
-            _ => {}
+            Some(Host::Missing(..)) | None => {}
         }
         hosts.insert(bin.clone(), Host::Connecting);
         drop(hosts);
-        connect(bin, slot, back.clone());
+        if !connect(bin.clone(), slot, back.clone()) {
+            // Else it would count as connecting for good.
+            self.reached(bin, Err(None));
+        }
         None
     }
 
@@ -165,7 +168,7 @@ impl Hosts {
 }
 
 /// The connection `client` ended or its server stopped answering: the folders on its machine show that, and look
-/// again after a pause, which grows while the connections keep ending soon (E425).
+/// again after a pause, which grows while the connections keep ending soon.
 fn lost(cx: &AppContext, client: &Arc<Client>) {
     let hosts = cx.leitstand_runtime().remote().hosts();
     let Some((bin, up)) = hosts.let_go(client) else {
@@ -185,7 +188,6 @@ fn lost(cx: &AppContext, client: &Arc<Client>) {
     });
 }
 
-/// Whether a session is one of the machine's in `slot`.
 fn in_slot(slot: u64) -> impl Fn(SessionId) -> bool + Copy {
     move |session| there_of(session).is_some_and(|(of, _)| of == slot)
 }
@@ -197,6 +199,7 @@ fn connect_followed(cx: &AppContext, bin: &Path, slot: u64) {
     }
     let root = (shown(cx).into_iter()).find(|root| ide_remote::registry::bin_for(root).as_deref() == Some(bin));
     if let Some(root) = root {
+        // Asking for the factory is what connects; the tabs hear once it answers.
         let _ = cx.leitstand_runtime().remote().hosts().there(&root, &cx.back());
     }
 }
@@ -224,11 +227,12 @@ fn look_again(cx: &AppContext, bin: &Path) {
 }
 
 /// Connects to the server of the machine whose stand-ins are in `bin` off the main thread, then attaches the
-/// machine's folders that windows show and has their views look again.
-fn connect(bin: PathBuf, slot: u64, back: Back) {
+/// machine's folders that windows show and has their views look again; false where no thread started.
+fn connect(bin: PathBuf, slot: u64, back: Back) -> bool {
     let store = back.with(|cx| cx.secrets().connections());
     let work = move || {
         let client = crate::server_agents::connect_host(&bin, store.as_ref()).map(Arc::new);
+        // Why there is none is told on the main thread below.
         if let Ok(client) = &client {
             listen(client, slot, back.clone());
         }
@@ -249,8 +253,12 @@ fn connect(bin: PathBuf, slot: u64, back: Back) {
             });
         });
     };
-    if let Err(unstarted) = ide_core::thread::detach("reaching a remote factory", work) {
-        ide_core::diag::report("reaching a remote factory", unstarted.error);
+    match ide_core::thread::detach("reaching a remote factory", work) {
+        Ok(()) => true,
+        Err(unstarted) => {
+            ide_core::diag::report("reaching a remote factory", unstarted.error);
+            false
+        }
     }
 }
 
@@ -283,15 +291,17 @@ fn listen(client: &Arc<Client>, slot: u64, back: Back) {
 }
 
 fn heard(cx: &AppContext, slot: u64, event: &Content) {
-    let Ok(mut event) = event.read::<Value>() else {
-        return;
+    let mut event = match event.read::<Value>() {
+        Ok(event) => event,
+        Err(error) => return super::unread_event(&error),
     };
     let hosts = cx.leitstand_runtime().remote().hosts();
     for map in hosts.maps(cx, slot) {
         moved(&mut event, &|path| map.to_here(path));
     }
-    if let Ok(event) = serde_json::from_value::<FactoryEvent>(event) {
-        super::took(cx, event);
+    match serde_json::from_value::<FactoryEvent>(event) {
+        Ok(event) => super::took(cx, event),
+        Err(error) => super::unread_event(&error),
     }
 }
 

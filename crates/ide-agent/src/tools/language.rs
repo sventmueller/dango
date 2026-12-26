@@ -87,7 +87,6 @@ pub(super) fn write_specs() -> Vec<ToolSpec> {
     ]
 }
 
-/// Whether `name` is one of these tools.
 pub(super) fn is_language_tool(name: &str) -> bool {
     matches!(
         name,
@@ -138,8 +137,8 @@ pub(super) fn checked(name: &str, input: &Value, workspace: &Workspace) -> Resul
     })
 }
 
-/// Refuses a call at `path`, a resolved path, that the agent's tools never make (E357): a server reads every file it
-/// is asked about, and `write` changes it as well.
+/// Refuses a call at `path`, a resolved path, that the agent's tools never make: a server reads every file it is asked
+/// about, and `write` changes it as well.
 fn guard(workspace: &Workspace, path: &Path, write: bool) -> Result<(), ToolNote> {
     let refusal = workspace
         .guarded(path, false)
@@ -337,6 +336,7 @@ impl Lines {
         let at = match self.files.iter().position(|(p, _)| p == path) {
             Some(at) => at,
             None => {
+                // The model gets the place without its text and hears why when it reads the file itself.
                 let text = small_file::read_to_string(path, LARGEST, Links::Refuse).ok();
                 self.files.push((path.to_path_buf(), text));
                 self.files.len() - 1

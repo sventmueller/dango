@@ -5,12 +5,11 @@ use objc2::MainThreadOnly;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{NSMenu, NSView};
-use objc2_foundation::NSNotification;
 
-use super::model::{Read, RowKey};
+use super::model::RowKey;
 use super::panel::GitPanel;
 use super::parts::List;
-use ide_ui_common::panel::KeyedTree;
+use ide_ui_common::panel::{KeyedTree, TreeOwner as _};
 use model::RowAction;
 
 impl List {
@@ -49,12 +48,7 @@ impl List {
         }
         let selected = KeyedTree::selected(outline);
         self.tree.reload(outline);
-        self.tree.unfold(
-            outline,
-            None,
-            |parent| panel.children(parent),
-            |key, _| panel.read().open.fold(key),
-        );
+        panel.unfold(outline, None);
         self.tree.select(outline, &selected);
         let live = panel.read().all_keys();
         self.tree.keep(|key| live.contains(key));
@@ -70,19 +64,6 @@ impl List {
         self.tree.reload_below(outline, key);
         if panel.read().open.is_open(key) {
             self.tree.set_open(outline, key, true);
-        }
-    }
-
-    /// A row opened or closed, by the user or the list itself: the panel notes it, and reads the files of a commit or stash entry that opened.
-    pub(crate) fn note_expansion(&self, panel: &GitPanel, notification: &NSNotification, expanded: bool) {
-        let Some(toggled) = self.tree.toggled(notification, expanded) else {
-            return;
-        };
-        let read = panel.state().open.note(toggled.key, expanded);
-        match read {
-            Some(Read::CommitChanges(hash)) => panel.history().read_changes(panel, &hash),
-            Some(Read::StashChanges(hash)) => panel.stashes().read_changes(panel, &hash),
-            None => {}
         }
     }
 

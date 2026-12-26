@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use lsp_types::{FileOperationFilter, FileOperationPatternKind, Uri, WorkspaceEdit};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::error::Error;
@@ -46,7 +47,6 @@ pub struct Renamed {
     pub folder: bool,
 }
 
-/// Whether one of `filters` covers the file or folder `path`.
 pub fn covered(filters: &[FileOperationFilter], path: &Path, folder: bool) -> bool {
     let target = uri::from_path(path);
     filters.iter().any(|filter| {
@@ -86,7 +86,11 @@ fn filters(state: &State, operation: FileOperation) -> Vec<FileOperationFilter> 
         .into_iter()
         .chain(registered)
         .filter_map(|options| options.get("filters"))
-        .filter_map(|filters| serde_json::from_value::<Vec<FileOperationFilter>>(filters.clone()).ok())
+        .filter_map(|filters| {
+            Vec::<FileOperationFilter>::deserialize(filters)
+                .inspect_err(|error| ide_core::diag::report("lsp: unreadable file operation filters", error))
+                .ok()
+        })
         .flatten()
         .collect()
 }
@@ -101,7 +105,6 @@ fn files(filters: &[FileOperationFilter], renamed: &[Renamed]) -> Vec<Value> {
 }
 
 impl Server {
-    /// Whether the server asks to hear about `operation` for any of `renamed`.
     pub fn wants_file_operation(&self, operation: FileOperation, renamed: &[Renamed]) -> bool {
         let filters = filters(&self.inner().lock(), operation);
         !files(&filters, renamed).is_empty()

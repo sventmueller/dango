@@ -61,7 +61,6 @@ pub fn durations(name: &str, samples: &[Duration]) {
     record(&Measurement::of(name, "ms", true, &millis));
 }
 
-/// Records one `value` in `unit` as `name`.
 pub fn value(name: &str, unit: &str, lower_is_better: bool, value: f64) {
     record(&Measurement::of(name, unit, lower_is_better, &[value]));
 }

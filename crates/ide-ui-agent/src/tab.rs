@@ -46,13 +46,12 @@ pub(crate) trait OpensTabs {
     fn open(&self, workspace: &Workspace, agent: Agent, resume: Option<Resume>) -> Option<Rc<AgentTab>>;
 }
 
-/// An agent tab: one session with an agent, its timeline and its composer.
 pub struct AgentTab {
     /// The tab's number, which the app's registry of agent tabs keeps it under.
     pub key: AgentKey,
     pub(super) mtm: MainThreadMarker,
     pub(super) identity: Identity,
-    pub(crate) opener: &'static dyn OpensTabs,
+    pub(crate) opener: Rc<dyn OpensTabs>,
     pub(super) place: Place,
     pub(super) views: Views,
     /// The bar that offers the review of the last turn's changes.
@@ -83,12 +82,10 @@ impl AgentTab {
         format!("agent:{}", self.key.get())
     }
 
-    /// The view the window shows as the tab.
     pub fn root(&self) -> Retained<NSView> {
         self.views.root()
     }
 
-    /// The conversation's entries as the tab shows them.
     pub(crate) fn conversation(&self) -> &Timeline {
         self.views.timeline()
     }
@@ -122,7 +119,7 @@ impl AgentTab {
     }
 
     /// Names the thread `title`, as the user would rename it, and shows it as `state` has the app's part of it.
-    pub(crate) fn set_custom_title(&self, state: &State, title: &str) {
+    pub(crate) fn set_custom_title(&self, state: &Rc<State>, title: &str) {
         self.state.borrow_mut().set_custom_title(title.to_string());
         self.refresh_in(state);
     }
@@ -161,7 +158,6 @@ impl AgentTab {
         self.state.borrow().status()
     }
 
-    /// Whether the tab is the one showing in its window.
     pub(crate) fn is_shown(&self) -> bool {
         self.views.is_shown()
     }
@@ -193,7 +189,6 @@ impl AgentTab {
         self.state.borrow().source().interrupt();
     }
 
-    /// Whether the keyboard focus is in the composer.
     pub fn composer_has_focus(&self) -> bool {
         self.views.composer().has_focus()
     }

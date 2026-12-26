@@ -68,9 +68,7 @@ impl From<security_framework::base::Error> for SecretError {
     }
 }
 
-/// Where secrets are kept.
 pub trait SecretStore: Send + Sync {
-    /// The secret saved for `account`.
     fn get(&self, account: &str) -> Result<Option<String>, SecretError>;
     /// Saves `secret` for `account`, in place of what was there.
     fn set(&self, account: &str, secret: &str) -> Result<(), SecretError>;

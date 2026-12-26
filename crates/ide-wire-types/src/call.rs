@@ -29,7 +29,7 @@ pub enum Call {
     #[serde(rename = "server/shutdown")]
     Shutdown,
     /// Ends the server and starts it again, as an update needs. With `if_idle` it is refused as
-    /// [`crate::refusal::IN_USE`] if anything runs in the server as it takes the call (E450).
+    /// [`crate::refusal::IN_USE`] if anything runs in the server as it takes the call.
     #[serde(rename = "server/restart")]
     Restart {
         #[serde(default)]
@@ -64,7 +64,6 @@ pub enum Call {
         columns: u16,
         rows: u16,
     },
-    /// Ends the terminal's program.
     #[serde(rename = "terminal/close")]
     CloseTerminal {
         #[serde(rename = "terminal")]
@@ -77,13 +76,13 @@ pub enum Call {
     SessionList,
     /// Starts an agent session from an `ide_session::PortableLaunch`; answered with [`Reply::Started`] or refused as
     /// [`crate::refusal::NOT_STARTED`]. `once` is the client's id of the call, made before the first try: a repeat
-    /// starts no second session but gets the first one's answer (E428).
+    /// starts no second session but gets the first one's answer.
     #[serde(rename = "session/start")]
     StartSession { launch: Content, once: String },
     /// Runs an `ide_session::Command` on the session, on the wire a method of its own ([`crate::session`]); answered with
     /// [`Reply::Answer`] carrying its reply. Under the client's id `once`, which every command that changes something
-    /// carries, the server runs it at most once and keeps it with its answer over a restart (E424): a repeat gets the
-    /// recorded answer, or a refusal as [`crate::refusal::UNCLEAR`] when it was running as the server stopped.
+    /// carries, the server runs it at most once and keeps it with its answer over a restart: a repeat gets the recorded
+    /// answer, or a refusal as [`crate::refusal::UNCLEAR`] when it was running as the server stopped.
     #[serde(skip)]
     Session {
         id: u64,
@@ -105,14 +104,14 @@ pub enum Call {
     },
 
     /// The tabs of the workspace `workspace`, of every workspace of the list when `None`; answered with
-    /// [`Reply::Tabs`] (docs/phase-30.md, E436).
+    /// [`Reply::Tabs`].
     #[serde(rename = "tab/list")]
     Tabs {
         #[serde(default)]
         workspace: Option<String>,
     },
-    /// Opens a tab and starts what it runs, once per id (E437); answered with [`Reply::Tab`]. In an untrusted folder the
-    /// tab is opened and nothing starts (E22).
+    /// Opens a tab and starts what it runs, once per id; answered with [`Reply::Tab`]. In an untrusted folder the tab
+    /// is opened and nothing starts.
     #[serde(rename = "tab/open")]
     OpenTab(crate::NewTab),
     /// Starts the session or terminal of tab `tab` where none runs, as after a restart of the server or once its folder
@@ -125,8 +124,7 @@ pub enum Call {
         #[serde(default)]
         launch: Option<Content>,
     },
-    /// Closes the tab on every device and ends its session or terminal (E438); a tab that is gone already counts as
-    /// closed.
+    /// Closes the tab on every device and ends its session or terminal; a tab that is gone already counts as closed.
     #[serde(rename = "tab/close")]
     CloseTab { tab: String },
     /// Refused as [`crate::refusal::OUTDATED`] when the workspace's tabs moved past `revision`, the one the client saw.
@@ -135,7 +133,7 @@ pub enum Call {
     /// Puts the tab at place `to` among its workspace's tabs; refused like [`Call::RenameTab`].
     #[serde(rename = "tab/move")]
     MoveTab { tab: String, to: usize, revision: u64 },
-    /// Puts a tab a client opened without the server on the list, or finds the one it has (R162); answered with
+    /// Puts a tab a client opened without the server on the list, or finds the one it has; answered with
     /// [`Reply::Tab`].
     #[serde(rename = "tab/register")]
     RegisterTab(crate::KnownTab),
@@ -146,8 +144,8 @@ pub enum Call {
     /// Makes a workspace, or finds the one of the same folder; answered with [`Reply::Workspace`].
     #[serde(rename = "workspace/create")]
     CreateWorkspace(crate::NewWorkspace),
-    /// Takes the workspace off the list, never its folder (E381). While work runs in it and `stop` is false, refused
-    /// as [`crate::refusal::IN_USE`]; with `stop` the work ends first.
+    /// Takes the workspace off the list, never its folder. While work runs in it and `stop` is false, refused as
+    /// [`crate::refusal::IN_USE`]; with `stop` the work ends first.
     #[serde(rename = "workspace/remove")]
     RemoveWorkspace {
         #[serde(rename = "workspace")]
@@ -171,7 +169,7 @@ pub enum Call {
         to: usize,
         revision: u64,
     },
-    /// Trusts the workspace's folder or takes the trust back (E22, E382), as the client asked the user.
+    /// Trusts the workspace's folder or takes the trust back, as the client asked the user.
     #[serde(rename = "workspace/trust")]
     TrustWorkspace {
         #[serde(rename = "workspace")]
@@ -230,13 +228,14 @@ pub enum Call {
     Unknown(String),
 }
 
-/// Whether a call may come over the server's network listener, where paired devices connect (E293, E321).
+/// Whether a call may come over the server's network listener, where paired devices connect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reach {
     /// Over the local socket, the ssh bridge and the network alike.
     Anywhere,
     /// Only over the local socket and the ssh bridge; a paired device that makes it is refused, the call named by these
-    /// words, so it can neither pair others nor outlive its own revocation.
+    /// words, so it can neither pair others nor take back its own revocation. That ends its connections and terminals;
+    /// agents it started run on, as the user sees and stops them.
     Local(&'static str),
 }
 
@@ -252,7 +251,6 @@ enum Form {
 }
 
 impl Expected {
-    /// The reply `result` holds.
     pub fn read(self, result: &Content) -> serde_json::Result<Reply> {
         match self.0 {
             Form::Read(read) => read(result),
@@ -260,7 +258,6 @@ impl Expected {
         }
     }
 
-    /// The reply the refusal `why` is.
     pub(crate) fn refused(self, why: Refusal) -> Reply {
         match self.0 {
             Form::Read(_) => Reply::Refused(why),
@@ -282,7 +279,6 @@ fn answer(result: &Content) -> serde_json::Result<Reply> {
     Ok(Reply::Answer(fields.remove("answer")))
 }
 
-/// The field `name` of the object `result`.
 fn field<T: DeserializeOwned>(result: &Content, name: &str) -> serde_json::Result<T> {
     let mut fields: std::collections::HashMap<String, Content> = result.read()?;
     match fields.remove(name) {
@@ -298,7 +294,6 @@ impl Call {
         Content::of(call).map(|call| Call::Addon { addon, call })
     }
 
-    /// The method on a session the call is, if it is one.
     pub fn verb(&self) -> Option<&'static Verb> {
         let verb = match self {
             Call::Session { command, .. } => Verb::of(Kind::Command, command),
@@ -468,7 +463,7 @@ impl Call {
 }
 
 /// The methods on a session that came after protocol 6 was released, each with the name of what a server must be able to
-/// do to take it: the method fails alone where the server lacks that (E486).
+/// do to take it: the method fails alone where the server lacks that.
 const LATER: &[(&str, &str)] = &[];
 
 /// What a server must be able to do to take `verb`, where `later` lists what came later.

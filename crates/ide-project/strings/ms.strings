@@ -1,4 +1,5 @@
 /* Malay interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "1 item tidak dapat dibaca";
 "1 Treffer ersetzt" = "1 hasil diganti";
 "1 Treffer in 1 Datei" = "1 hasil dalam 1 fail";
 "1 Treffer in 1 Datei ersetzen?" = "Ganti 1 hasil dalam 1 fail?";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "Corak fail tidak sah: {}";
 "Ungültiges Suchmuster: {}" = "Corak carian tidak sah: {}";
 "Verlauf der Datei" = "Sejarah Fail";
+"{} Einträge waren nicht lesbar" = "{} item tidak dapat dibaca";
 "{} Treffer in 1 Datei" = "{} hasil dalam 1 fail";
 "{} Treffer in 1 Datei ersetzen?" = "Ganti {} hasil dalam 1 fail?";
 "{} Treffer in 1 Datei ersetzt" = "{} hasil diganti dalam 1 fail";

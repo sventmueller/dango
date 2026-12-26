@@ -161,6 +161,7 @@ fn output(value: &RawOutput) -> String {
         .iter()
         .filter(|p| !p.starts_with("Script completed"))
         .map(|p| {
+            // Printed text that is no JSON shows as it is.
             serde_json::from_str::<Value>(p)
                 .ok()
                 .and_then(|v| {

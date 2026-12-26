@@ -39,7 +39,6 @@ const SWITCHES: [(&[&str], Key<bool>); 11] = [
     (&["cursor", "blink"], terminal::TERMINAL_CURSOR_BLINK),
 ];
 
-/// The field of `config` that the switch at `path` sets.
 fn switch<'a>(config: &'a mut Config, path: &[&str]) -> Option<&'a mut bool> {
     Some(match path {
         ["input", "field"] => &mut config.input.field,
@@ -57,7 +56,6 @@ fn switch<'a>(config: &'a mut Config, path: &[&str]) -> Option<&'a mut bool> {
     })
 }
 
-/// The terminal's settings as the user's `settings` have them.
 pub(super) fn of(settings: &Settings) -> Config {
     let mut config = Config::default();
     config.font.size = settings.get(&keys::FONT_SIZE);
@@ -76,7 +74,6 @@ pub(super) fn of(settings: &Settings) -> Config {
     config
 }
 
-/// Whether the setting `name` changes what the terminals show or do.
 fn concerns_terminals(name: &str) -> bool {
     [
         keys::FONT_SIZE.declared(),
@@ -97,7 +94,7 @@ pub(crate) fn settings_changed(cx: &AppContext, names: &[String]) {
         return;
     }
     cx.terminals().reload_config();
-    for view in ide_ui_terminal::all_views() {
+    for view in cx.terminals().views().all() {
         view.apply_config();
     }
 }

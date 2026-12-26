@@ -6,13 +6,14 @@ use std::ops::Range;
 use objc2::rc::Retained;
 use objc2::runtime::NSObject;
 use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{NSAccessibility, NSBox, NSButton, NSCellImagePosition, NSColor, NSStackView, NSView};
+use objc2_app_kit::{NSAccessibility, NSBox, NSCellImagePosition, NSColor, NSStackView, NSView};
 use splat_i18n::t;
 
 use super::style;
 use super::ui;
+use ide_ui_common::build;
 use ide_ui_common::paint;
-use ide_ui_common::util::{ns, set_action, symbol};
+use ide_ui_common::util::{ns, symbol};
 
 /// How many completions show at most.
 pub const SHOWN: usize = 8;
@@ -116,7 +117,6 @@ impl Suggestions {
         }
     }
 
-    /// The chosen completion and the range it replaces.
     pub fn chosen(&self) -> Option<(Item, Range<usize>)> {
         let item = self.items.borrow().get(self.selected.get()).cloned()?;
         Some((item, self.range.borrow().clone()))
@@ -172,9 +172,7 @@ impl Suggestions {
     }
 
     fn row(&self, mtm: MainThreadMarker, item: &Item, index: usize, chosen: bool) -> Retained<NSBox> {
-        // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-        let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(&item.label), None, None, mtm) };
-        set_action(&button, &self.target, sel!(ideFieldSuggest:));
+        let button = build::button(mtm, &item.label, &self.target, sel!(ideFieldSuggest:));
         button.setTag(isize::try_from(index).unwrap_or(-1));
         button.setBordered(false);
         button.setImage(symbol(item.symbol, &item.label).as_deref());

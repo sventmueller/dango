@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "Claude Code Não Encontrado";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "O Claude Code envia à Anthropic: sua descrição, toda a conversa desta sessão com os caminhos nela e o log de erros dele, com dados sensíveis removidos. Sem uma conta da Anthropic, ele salva o relatório como ZIP neste Mac.";
 "Codex hat keine Ausgabestile mehr." = "O Codex não tem mais estilos de saída.";
-"Codex hat keine Verbindung zu OpenAI" = "O Codex não tem conexão com a OpenAI";
 "Codex installiert Plugins nur für alle deine Projekte." = "O Codex instala plug-ins somente para todos os seus projetos.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "O Codex usa perfis de permissão em vez de regras individuais; o perfil fica em /config.";
 "Codex kennt das Plugin „{}“ nicht." = "O Codex não conhece o plug-in “{}”.";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "O relatório está neste Mac em {}; nada foi enviado.";
 "Der Bericht ließ sich nicht senden." = "Não foi possível enviar o relatório.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "O app está ocupado no momento. Tente novamente em instantes.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "o app ChatGPT ou outro cliente do Codex já usa o Remote Control neste Mac";
 "Die Frage wurde abgebrochen." = "A pergunta foi cancelada.";
 "Die Sitzung läuft nicht." = "A sessão não está em execução.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "Esta resposta veio do Claude Code, não do modelo.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "Não informado pelo agente";
 "{},{} Mio." = "{},{} mi";
 "{},{} Mrd." = "{},{} bi";
+"„{}“ ließ sich nicht lesen: {}" = "Não foi possível ler “{}”: {}";

@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, {} ของบรรทัดเรียกใช้โดยการทดสอบ";
 "{} misst keine Abdeckung." = "{} ไม่วัดความครอบคลุม";
 "{} schrieb keinen Abdeckungsbericht." = "{} ไม่ได้เขียนรายงานความครอบคลุม";
+"„{}“ ließ sich nicht lesen: {}" = "ไม่สามารถอ่าน “{}” ได้: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "ไม่สามารถอ่านรายงานความครอบคลุมของ {} ได้: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "เอาต์พุตไม่มีรายการการทดสอบ";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} ไม่ได้เขียนรายงานความครอบคลุม ต้องใช้ {} สำหรับสิ่งนี้";
 "ACP-Register" = "รีจิสทรี ACP";
 "Adapter installieren …" = "ติดตั้งอะแดปเตอร์…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (ดิสก์ ↔ ตัวแก้ไข)";
 "{} Dateien haben ungesicherte Änderungen." = "ไฟล์ {} รายการมีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก";
 "{} Dokumente wiederhergestellt" = "กู้คืนเอกสาร {} รายการแล้ว";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "ไม่สามารถอ่านสำเนาสำหรับกู้คืนได้";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "ไม่สามารถอ่านสำเนาสำหรับกู้คืน {} รายการได้";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "การเปลี่ยนแปลงที่ยังไม่ได้บันทึกในสำเนานั้นไม่อยู่ในเอกสารที่เปิดอยู่ ไฟล์จะถูกเก็บไว้";
 "Änderungen an „{}“ sichern?" = "บันทึกการเปลี่ยนแปลงของ “{}” หรือไม่";
 "Überschreiben" = "เขียนทับ";
 "„{}“ lässt sich nicht öffnen." = "ไม่สามารถเปิด “{}” ได้";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "กำลังค้นหา…";
 "Keine Treffer" = "ไม่มีผลการค้นหา";
 "1 Treffer in 1 Datei" = "ผลการค้นหา 1 รายการใน 1 ไฟล์";
+"1 Eintrag war nicht lesbar" = "ไม่สามารถอ่าน 1 รายการได้";
+"{} Einträge waren nicht lesbar" = "ไม่สามารถอ่าน {} รายการได้";
 "{} Treffer in 1 Datei" = "ผลการค้นหา {} รายการใน 1 ไฟล์";
 "{} Treffer in {} Dateien" = "ผลการค้นหา {} รายการใน {} ไฟล์";
 "Mehr als {} Treffer — Suche eingrenzen" = "ผลการค้นหามากกว่า {} รายการ — จำกัดการค้นหาให้แคบลง";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issue";
 "Job neu starten" = "รัน Job ใหม่";
 "Job starten" = "เริ่ม Job";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "ไม่สามารถอ่านเวิร์กโฟลว์ของเวอร์ชันนี้ได้: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "ไม่มี Workflow ของสถานะนี้ที่เริ่มด้วยตนเองได้ (workflow_dispatch)";
 "Keine offenen Issues." = "ไม่มี Issue ที่เปิดอยู่";
 "Keine offenen Merge Requests." = "ไม่มี Merge Request ที่เปิดอยู่";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "แสดง/ซ่อนตัวตรวจสอบ";
 "Keine Debug-Sitzung" = "ไม่มีเซสชันดีบัก";
 "Keine Prozesse gefunden" = "ไม่พบกระบวนการ";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "ไม่สามารถอ่านกระบวนการที่กำลังทำงานอยู่ได้: {}";
 "Keine überwachten Ausdrücke" = "ไม่มีนิพจน์ที่เฝ้าดู";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "คลิกข้างหมายเลขบรรทัดเพื่อเพิ่มเบรกพอยต์";
 "Logmeldung" = "ข้อความล็อก";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "กำลังรอให้ macOS อนุญาตการเข้าถึง…";
 "Beenden, während Agenten noch arbeiten?" = "ออกในขณะที่เอเจนต์ยังทำงานอยู่ใช่หรือไม่";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "การออกจะหยุดรอบและกระบวนการเบื้องหลังของเอเจนต์";
+"Trotzdem beenden?" = "ออกอยู่ดีใช่หรือไม่";
+"Trotzdem beenden" = "ออกอยู่ดี";
+"Fenster trotzdem schließen?" = "ปิดหน้าต่างอยู่ดีใช่หรือไม่";
+"Trotzdem schließen" = "ปิดอยู่ดี";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "การตรวจสอบการเปลี่ยนแปลงที่ยังไม่ได้บันทึกล้มเหลว สิ่งที่ยังไม่ได้บันทึกจะสูญหาย";
 "Beenden" = "ออก";
 "Gespeicherte Regeln von Claude" = "กฎที่จัดเก็บไว้ของ Claude";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "สิ่งที่คุณอนุญาตให้ Claude ด้วย “อนุญาตเสมอ” สำหรับโปรเจ็กต์ คำสั่ง Git ที่ทำลายข้อมูลยังคงถามทุกครั้ง";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "โปรเจ็กต์ยังไม่มี .dango/factory.toml การบันทึกจะสร้างไฟล์นี้";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git ละเว้น .dango/factory.toml ทีมจึงไม่ได้รับไฟล์นี้";
 "„{}“ ist in der Datei keine Tabelle." = "“{}” ไม่ใช่ตารางในไฟล์";
-"Bereit zur Abnahme" = "พร้อมตรวจรับ";
 "Automatisch" = "อัตโนมัติ";
 "Das Budget ist kein Betrag in Dollar." = "งบประมาณไม่ใช่จำนวนเงินเป็นดอลลาร์";
 "Agent hinzufügen" = "เพิ่มเอเจนต์";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "ยืนยัน";
 "Ersten Auftrag anlegen …" = "สร้างใบสั่งงานแรก…";
 "Workflow-Datei: {}" = "ไฟล์เวิร์กโฟลว์: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "ไม่สามารถอ่านไฟล์เวิร์กโฟลว์ได้: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "ใบสั่งงานไม่มี Branch ที่มี Commit ให้เริ่มต้น";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "ไม่มีการกำหนดค่าเอเจนต์ที่ตรึงไว้ของใบสั่งงาน";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "ขั้นตอนรายงานผลลัพธ์ที่ไม่ใช่ของขั้นตอนนั้น";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "ไม่สามารถคัดลอก “{}” ไปยังฉบับร่างได้ เอาไฟล์ออกหรือเพิ่มไฟล์อีกครั้งหลังจากนั้น";
+"Arbeitskopie auf keinem Branch" = "สำเนาที่ใช้งานอยู่ไม่ได้อยู่บน Branch ใด";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "ล็อกของใบสั่งงาน {} อ่านไม่ได้ตั้งแต่บรรทัด {}";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "อ่านล็อกของใบสั่งงาน {} ไม่ได้";
 "nur lesbar: von einer neueren Version fortgesetzt" = "อ่านได้อย่างเดียว: เวอร์ชันที่ใหม่กว่าดำเนินการต่อแล้ว";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git ไม่ตอบสนองทันเวลา";
 "Im Terminal läuft inzwischen etwas anderes." = "ตอนนี้มีสิ่งอื่นทำงานอยู่ในเทอร์มินัล";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "ไม่มีไคลเอนต์ Mac ใดส่งการตั้งค่าของเอเจนต์ในตัวมา";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "ไม่มีไคลเอนต์ Mac ใดส่งบัญชีที่เลือกไว้ของเอเจนต์มา";
 "Koppeln" = "จับคู่";
 "Kopplungscode" = "รหัสจับคู่";
 "Netzwerk" = "เครือข่าย";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "ยังไม่มีรายการ";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "เอเจนต์ยังไม่ได้ยืนยันการเปลี่ยนแปลง";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "คิวเต็มแล้ว ข้อความไม่ได้ถูกส่ง";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "ข้อความไม่ได้ถูกส่งและกลับมาอยู่ในช่องป้อนข้อมูลแล้ว";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "การเชื่อมต่อกับเซิร์ฟเวอร์ขาดหาย แอปกำลังเชื่อมต่อใหม่";
 "Sitzung fehlt auf dem Server" = "ไม่มีเซสชันบนเซิร์ฟเวอร์";
 "Der Server führt diese Sitzung nicht mehr." = "เซิร์ฟเวอร์ไม่ได้เรียกใช้เซสชันนี้แล้ว";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "หลังแก้ไขความขัดแย้งแล้ว ไม่มีสิ่งใดเหลือให้ commit การดำเนินการสิ้นสุดแล้ว";
 "Die Datei ist neu und leer." = "ไฟล์นี้เป็นไฟล์ใหม่และว่างเปล่า";
 "Die gelöschte Datei war leer." = "ไฟล์ที่ลบไปนั้นว่างเปล่า";
+"Claude Code hat keinen Grund genannt." = "Claude Code ไม่ได้ระบุเหตุผล";
+"Nicht auf dem neuesten Stand: {}" = "ไม่เป็นปัจจุบัน: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "ไฟล์มีการเปลี่ยนแปลงหลังจากที่คุณแก้ไข การบันทึกจะแทนที่ไฟล์ด้วยข้อความของคุณ";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "ไม่สามารถอ่านเซิร์ฟเวอร์ที่จับคู่ไว้ได้ในขณะนี้: {}";
+"„{}“ nicht vergessen" = "ไม่ได้ลืม “{}”";
+"Verbrauch nicht gelesen" = "ไม่ได้อ่านการใช้";
+"Bild nicht angehängt" = "ไม่ได้แนบภาพ";
+"{} Bilder nicht angehängt" = "ไม่ได้แนบ {} ภาพ";
+"Eine Nachricht nimmt höchstens {} Bilder." = "ข้อความหนึ่งแนบได้สูงสุด {} ภาพ";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "iPhone ไม่สามารถอ่านหรือบันทึกภาพได้ แนบอีกครั้ง";
+"Arbeitsbereiche nicht lesbar" = "ไม่สามารถอ่านพื้นที่ทำงานได้";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "คอมพิวเตอร์เครื่องหนึ่งใช้เวอร์ชันที่ใหม่กว่าซึ่งแอปนี้อ่านไม่ได้ อัปเดตแอปบน iPhone เครื่องนี้";
+"Wartende Prompts nicht lesbar" = "ไม่สามารถอ่านพรอมต์ที่รออยู่ได้";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "ไม่สามารถอ่านพรอมต์ที่ยังรอส่งบน iPhone เครื่องนี้ได้อีก ตรวจสอบเธรดของคุณและส่งอีกครั้งหากจำเป็น";
+"Kopplungen nicht lesbar" = "ไม่สามารถอ่านการจับคู่ได้";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "การจับคู่ที่บันทึกไว้เสียหายและไม่สามารถอ่านได้ เซิร์ฟเวอร์ที่ไม่อยู่ที่นี่ต้องจับคู่ใหม่";

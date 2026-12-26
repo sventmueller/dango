@@ -26,7 +26,6 @@ use ide_ui_common::paint;
 /// Between two lenses of a row, where a thin bar parts them.
 const SEPARATOR: &str = "  |  ";
 
-/// The size of a lens's text for an editor whose text has `font_size`.
 fn font(font_size: f64) -> Retained<NSFont> {
     NSFont::systemFontOfSize(crate::style::beside_code(10.0, font_size))
 }
@@ -296,7 +295,7 @@ fn layout(view: &EditorTextView, lenses: &Lenses, fragment: &NSTextLayoutFragmen
     }
     let line = line_of(view, fragment)?;
     let row = lenses.rows.binary_search_by_key(&line, |row| row.line).ok()?;
-    let first = crate::gaps::line_fragments(fragment)?.firstObject()?;
+    let first = crate::viewport::line_fragments(fragment)?.firstObject()?;
     let lead = first.typographicBounds().origin.y;
     if lead + 1.0 < lenses.band {
         return None;
@@ -366,7 +365,7 @@ pub(crate) fn draw_fragment(
 }
 
 /// The secondary label colour, or the label colour with increased contrast, where the secondary one stays below
-/// 4.5:1 on the editor's background (E66).
+/// 4.5:1 on the editor's background.
 fn text_color(view: &EditorTextView) -> Retained<NSColor> {
     use objc2_app_kit::NSAppearanceCustomization;
     let system = objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();

@@ -7,7 +7,6 @@ use ide_terminal::SelectionKind;
 use ide_terminal::session::RowsText;
 use ide_vim::{Effect, Mode, Note, Vim};
 
-/// A key as copy mode reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CopyKey {
     Char(char),
@@ -29,7 +28,6 @@ pub(crate) enum CopyKey {
 /// A row's number and a cell in it.
 pub(crate) type Place = (u64, usize);
 
-/// What a key asks of the view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Step {
     /// The cursor, the selection or the prompt may have changed.
@@ -67,7 +65,7 @@ pub(crate) struct CopyMode {
     first: u64,
     rows: usize,
     /// A digest of the rows' text as copy mode took it last, so that output that changed none of it leaves copy mode
-    /// alone without a second copy of the whole history beside Vim's (E327).
+    /// alone without a second copy of the whole history beside Vim's.
     digest: u64,
     /// About the bytes of Vim's copy of the rows, for the app's account.
     bytes: usize,
@@ -75,7 +73,6 @@ pub(crate) struct CopyMode {
     note: Option<Note>,
 }
 
-/// What the status shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Status {
     pub(crate) mode: Mode,
@@ -251,7 +248,6 @@ impl CopyMode {
         })
     }
 
-    /// What the status shows now.
     pub(crate) fn status(&self) -> Status {
         Status {
             mode: self.vim.mode(),
@@ -269,7 +265,6 @@ fn signed(value: usize) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
 }
 
-/// The cell of character `column` of row `row`.
 fn cell_of(cells: &HashMap<usize, Vec<usize>>, row: usize, column: usize) -> usize {
     match cells.get(&row) {
         Some(places) => match places.get(column) {

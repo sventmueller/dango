@@ -1,14 +1,13 @@
 //! Fetch, pull and push, with progress and cancel: a pull that cannot fast-forward asks how to join the branches, and
 //! a pull that a commit asked for is followed by a push.
 
-use dispatch2::MainThreadBound;
 use ide_git::{Error, PullMode, PullOptions, Repository};
 use ide_ui_common::alert::{Alert, Role};
-use objc2::{MainThreadMarker, MainThreadOnly};
+use ide_ui_common::back::Back;
+use objc2::MainThreadOnly;
 use objc2_app_kit::NSWindow;
 use splat_i18n::t;
 
-use super::host::with_panel;
 use super::model::Task;
 use super::panel::GitPanel;
 use super::parts::Remote;
@@ -49,18 +48,18 @@ impl Remote {
         if !panel.begin(task, Some(cancel.clone())) {
             return;
         }
-        let id = panel.id();
+        let handle = panel.handle();
         let upstream = panel.read().branch.upstream.clone();
         let has_upstream = upstream.is_some();
-        // Only git on this Mac asks; a server's git never gets this Mac's credentials (E212).
+        // Only git on this Mac asks; a server's git never gets this Mac's credentials.
         let here = forwarding.is_none() && matches!(crate::host::host().place(repo.root()), ide_git::Where::Here);
-        let shared = panel.shared();
-        let asking = shared
-            .as_deref()
-            .filter(|_| here)
-            .and_then(|shared| crate::askpass::open(shared, id, &cancel));
+        let Some(app) = panel.app() else { return panel.end() };
+        let asking = here
+            .then(|| crate::askpass::open(&app.shared.prompts, panel, &cancel))
+            .flatten();
         let token = asking.as_ref().map(crate::askpass::Asking::token);
-        let shared = MainThreadBound::new(shared, panel.mtm());
+        let back = Back::new(&app, panel.mtm());
+        let progress_goes = handle.clone();
         work::long(
             move || {
                 let repo = match (forwarding, &asking) {
@@ -74,7 +73,7 @@ impl Remote {
                     }
                     (None, None) => repo,
                 };
-                let mut progress = super::progress::sink(id);
+                let mut progress = super::progress::sink(progress_goes);
                 match task {
                     Task::Fetch => repo.fetch(&ide_git::FetchOptions::default(), &mut progress, &cancel),
                     Task::Pull => {
@@ -88,13 +87,11 @@ impl Remote {
                 }
             },
             move |result| {
-                if let (Some(token), Some(mtm)) = (token, MainThreadMarker::new())
-                    && let Some(shared) = shared.get(mtm)
-                {
+                if let Some(token) = token {
                     let refused = matches!(result, Some(Err(Error::AuthFailed { .. })));
-                    crate::askpass::finished(shared, &token, !refused);
+                    back.with(|app| crate::askpass::finished(&app.shared.prompts, &token, !refused));
                 }
-                with_panel(id, |panel| panel.remote().pull_done(panel, task, result));
+                handle.with(|panel| panel.remote().pull_done(panel, task, result));
             },
         );
     }
@@ -113,9 +110,9 @@ impl Remote {
             return;
         };
         panel.end();
-        let id = panel.id();
+        let handle = panel.handle();
         sheets::pull_mode(&window, move |mode| {
-            with_panel(id, |panel| match mode {
+            handle.with(|panel| match mode {
                 Some(mode) => panel.remote().start(panel, Task::Pull, mode),
                 None => {
                     panel.remote().push_after_pull.set(false);
@@ -144,9 +141,9 @@ impl Remote {
 }
 
 /// Says that the server has no credentials for the remote and offers `task` again with this Mac's ssh agent forwarded
-/// for it alone, which the user has to choose (E212).
+/// for it alone, which the user has to choose.
 fn ask_agent(window: &NSWindow, panel: &GitPanel, task: Task, error: &Error) {
-    let id = panel.id();
+    let handle = panel.handle();
     Alert::new(window.mtm(), &super::text::problem(error).message)
         .warning()
         .informative(t(
@@ -155,7 +152,7 @@ fn ask_agent(window: &NSWindow, panel: &GitPanel, task: Task, error: &Error) {
         .button(t("Mit Agent-Weiterleitung erneut versuchen"), Role::Plain)
         .button(t("Abbrechen"), Role::CancelOnEscape)
         .sheet(window, move |response| {
-            with_panel(id, |panel| {
+            handle.with(|panel| {
                 if ide_ui_common::alert::first(response) {
                     panel.remote().forward_agent.set(true);
                     panel.remote().start(panel, task, PullMode::default());

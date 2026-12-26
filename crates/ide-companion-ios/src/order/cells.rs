@@ -14,8 +14,9 @@ use objc2_ui_kit::{
 };
 use splat_i18n::t;
 
-use super::{OrderController, action_title};
+use super::OrderController;
 use crate::appearance::{cell, ns, status_colour, status_text, symbol};
+use crate::order_model::action_title;
 use crate::ui_helpers::action;
 use crate::view_kit::{Text, activate, label, stack, symbol as image_view};
 

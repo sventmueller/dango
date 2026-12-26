@@ -18,7 +18,9 @@ const CARD: &str = "Card passage by keyboard";
 
 /// Opens an AI tab that waits for a plan's approval, then the comments, then `then`.
 pub(crate) fn start(root: PathBuf, then: fn(PathBuf)) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
         check("an AI tab with a plan opens", false, "");
         return then(root);
@@ -30,7 +32,9 @@ pub(crate) fn start(root: PathBuf, then: fn(PathBuf)) {
 }
 
 fn tab_of(key: AgentKey) -> Option<std::rc::Rc<AgentTab>> {
-    ide_ui_agent::all().into_iter().find(|tab| tab.key == key)
+    ide_ui_agent::all(&ide_ui_agent::state())
+        .into_iter()
+        .find(|tab| tab.key == key)
 }
 
 /// The plan of the tab's card, and its comments: what each quotes and says.
@@ -78,7 +82,6 @@ fn whole(root: PathBuf, key: AgentKey, then: fn(PathBuf)) {
     wait_windows_drawn(move || in_card(root, key, id, then));
 }
 
-/// The view with the focus, if it is `view`.
 fn has_focus(window: &NSWindow, view: &NSView) -> bool {
     keys::focused(window).is_some_and(|focus| std::ptr::eq(&*focus, view))
 }

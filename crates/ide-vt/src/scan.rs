@@ -13,7 +13,7 @@ mod osc9;
 
 pub use osc9::{Notification, Occasion, Progress, ProgressState, Urgency};
 
-/// Longer OSC strings are cut; the ones read here are short.
+/// Longer OSC strings are dropped but for the mark of OSC 133, as half a path or command line would read as a whole one.
 const OSC_LIMIT: usize = 4096;
 
 /// Longer lines are not searched for server addresses.
@@ -70,7 +70,6 @@ pub enum Mark {
 pub enum ShellReport {
     /// The shell shows suggestions of its own while the user types, as fish and zsh-autosuggestions do.
     OwnSuggestions(bool),
-    /// The shell's `PATH`.
     Path(String),
     /// The names the shell runs without looking in the `PATH`, separated by spaces: aliases, functions, builtins and
     /// reserved words. A new list starts here.
@@ -128,7 +127,6 @@ impl Default for Scanner {
 }
 
 impl Scanner {
-    /// A scanner at the start of the output.
     pub fn new() -> Scanner {
         Scanner {
             state: State::Ground,
@@ -312,7 +310,7 @@ impl Scanner {
                 if byte == 0x1b { State::Escape } else { State::Ground }
             }
             (State::Osc, _) => {
-                if self.osc.len() < OSC_LIMIT {
+                if self.osc.len() <= OSC_LIMIT {
                     self.osc.push(byte);
                 } else {
                     self.osc_cut = true;
@@ -354,11 +352,19 @@ impl Scanner {
 
     fn dispatch_osc(&mut self) {
         let osc = std::mem::take(&mut self.osc);
+        let cut = osc.len() > OSC_LIMIT;
         let (code, rest) = match osc.iter().position(|&b| b == b';') {
             Some(split) => (&osc[..split], &osc[split + 1..]),
             None => (&osc[..], &[][..]),
         };
         match code {
+            // The mark itself still counts, without the field that was cut.
+            b"133" if cut => self.mark(
+                rest.iter()
+                    .rposition(|&b| b == b';')
+                    .map_or(&[][..], |end| &rest[..end]),
+            ),
+            _ if cut => {}
             b"7" => {
                 if let Some(directory) = parse_osc7(rest) {
                     self.events.push(Mark::WorkingDirectory(directory));
@@ -658,6 +664,23 @@ mod tests {
             [Mark::CommandStarted {
                 command: Some("git log -1".into())
             }]
+        );
+    }
+
+    #[test]
+    fn a_sequence_over_the_limit_is_dropped_instead_of_cut_and_a_mark_keeps_its_kind() {
+        let long = "a".repeat(OSC_LIMIT);
+        let sent = |sequence: String| events(&[sequence.as_bytes()]);
+        assert!(sent(format!("\x1b]633;P;TermPath=/{long}\x07")).is_empty());
+        assert!(sent(format!("\x1b]7;file://host/{long}\x07")).is_empty());
+        assert_eq!(
+            sent(format!("\x1b]133;C;cmdline_url={long}\x07")),
+            [Mark::CommandStarted { command: None }]
+        );
+        assert_eq!(
+            sent(format!("\x1b]7;file://host/{}\x07", "a".repeat(OSC_LIMIT - 14))).len(),
+            1,
+            "as long as it may be"
         );
     }
 

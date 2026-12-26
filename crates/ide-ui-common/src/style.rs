@@ -40,7 +40,6 @@ pub const DISPLAY: f64 = 28.0;
 
 /// Point sizes of SF Symbols in buttons.
 pub mod symbol {
-    /// The close button of a tab.
     pub const TAB_CLOSE: f64 = 9.0;
     /// Buttons inside a row or beside a line of text.
     pub const INLINE: f64 = 11.0;

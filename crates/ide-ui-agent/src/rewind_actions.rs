@@ -9,9 +9,10 @@ use splat_i18n::{t, tf};
 
 use super::cards::pack;
 use super::tab::AgentTab;
+use super::tab_ref::TabRef;
 use crate::Agent;
 use crate::popup::pop_up;
-use ide_ui_common::util::{main_soon, ns};
+use ide_ui_common::util::{main_on_run_loop, ns};
 #[cfg(feature = "selftest")]
 pub(crate) mod selftest_probe;
 
@@ -49,17 +50,16 @@ pub(crate) fn rewind_items(tab: &AgentTab, entry: &Entry, uuid: Option<&str>) ->
 }
 
 /// Whether the agent can go back in its own conversation: Claude, and Codex and OpenCode over their own protocols,
-/// which cut their stored thread (E147).
+/// which cut their stored thread.
 pub(crate) fn rewinds_conversation(tab: &AgentTab) -> bool {
     let state = tab.state.borrow();
     let path = state.source().handle().map(|handle| handle.kind());
     matches!(tab.identity.agent(), Agent::Claude) || path.is_some_and(|kind| kind.traits().reverts)
 }
 
-/// What the rewind menu of user message `entry` offers: the conversation, the code (I6), both; another agent over
-/// ACP and the own agent can only take the code back, from the app's own checkpoint (E40). A prompt without the
-/// app's id, such as one an OpenCode command sent, has no checkpoint; its conversation goes back once the agent
-/// named the turn.
+/// What the rewind menu of user message `entry` offers: the conversation, the code, both; another agent over ACP and
+/// the own agent can only take the code back, from the app's own checkpoint. A prompt without the app's id, such as one
+/// an OpenCode command sent, has no checkpoint; its conversation goes back once the agent named the turn.
 pub(crate) fn rewind_choices(tab: &AgentTab, entry: &Entry, uuid: Option<&str>) -> Vec<(&'static str, u8, bool)> {
     let state = tab.state.borrow();
     let checkpoint = uuid.is_some_and(|uuid| state.checkpoints().contains_key(uuid));
@@ -129,15 +129,11 @@ pub(crate) fn rewind_with_cli(tab: &AgentTab, uuid: &str, conversation: Option<u
     let Some(session) = tab.state.borrow().source().session() else {
         return false;
     };
-    let key = tab.key;
+    let asked = TabRef::of(tab);
     session.rewind_files(uuid, move |result| {
-        main_soon(move || {
-            let Some(mtm) = ide_core::main_thread::marker() else {
-                return;
-            };
-            let Some(tab) = crate::tabs::get(key) else {
-                return;
-            };
+        main_on_run_loop(move || {
+            let Some(tab) = asked.get() else { return };
+            let mtm = tab.mtm;
             let alert = match result {
                 Ok(files) => {
                     if let Some(id) = conversation {

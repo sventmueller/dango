@@ -9,7 +9,6 @@ use std::collections::BTreeMap;
 use crate::error::Result;
 use crate::repo::Repository;
 
-/// What a ref is, by its name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum RefKind {
     /// `HEAD` of the working tree the snapshot was taken in.
@@ -20,7 +19,7 @@ pub enum RefKind {
     Remote,
     /// A tag, `refs/tags/…`.
     Tag,
-    /// A checkpoint before an agent's turn, `refs/ide-checkpoints/…` (I6).
+    /// A checkpoint before an agent's turn, `refs/ide-checkpoints/…`.
     Checkpoint,
     /// A seal of a tested tree, `refs/ci-seals/…`.
     Seal,
@@ -33,7 +32,6 @@ pub enum RefKind {
 }
 
 impl RefKind {
-    /// The kind of the ref called `name`.
     pub fn of(name: &str) -> RefKind {
         let prefixes = [
             ("refs/heads/", RefKind::Branch),
@@ -63,7 +61,6 @@ pub struct RefSnapshot {
     refs: BTreeMap<String, String>,
 }
 
-/// A ref that differs between two snapshots.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefChange {
     /// Its full name, such as `refs/heads/main`.
@@ -108,7 +105,6 @@ impl RefSnapshot {
         self.refs.iter().map(|(name, target)| (name.as_str(), target.as_str()))
     }
 
-    /// What differs from this snapshot to the `later` one.
     pub fn changes_to(&self, later: &RefSnapshot) -> RefChanges {
         let change = |name: &str, before: Option<&String>, after: Option<&String>| RefChange {
             name: name.to_string(),
@@ -136,7 +132,7 @@ impl RefSnapshot {
 impl Repository {
     /// Every ref of the repository now — branches, remote-tracking branches, tags, checkpoints, seals, notes, the
     /// stash and any other under `refs/` — and this working tree's `HEAD`. Taken in the user's main working tree it is
-    /// what the ref watch compares (E173).
+    /// what the ref watch compares.
     pub fn ref_snapshot(&self) -> Result<RefSnapshot> {
         let output = self
             .git()

@@ -88,12 +88,10 @@ pub(crate) fn fingerprint(image: &Image<'_>, roi: Roi) -> Fingerprint {
     Fingerprint { cols, rows, cells }
 }
 
-/// The pixel at `fraction` of `length`.
 fn at(fraction: f64, length: usize) -> usize {
     crate::compare::stats::whole(fraction.clamp(0.0, 1.0) * length as f64).min(length)
 }
 
-/// A set of cells of a fingerprint.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Changes {
     cols: usize,

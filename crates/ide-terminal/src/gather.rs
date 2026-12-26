@@ -136,7 +136,6 @@ impl Gather {
         self.sleeping.store(false, Ordering::SeqCst);
     }
 
-    /// The next batch waiting, if any.
     pub(crate) fn try_next(&self) -> Option<Batch> {
         match self.batches.try_recv() {
             Ok(batch) => {
@@ -148,7 +147,6 @@ impl Gather {
         }
     }
 
-    /// The next batch, waiting at most `patience`.
     pub(crate) fn next_within(&self, patience: Duration) -> Option<Batch> {
         let batch = self.batches.recv_timeout(patience).ok()?;
         self.queued.fetch_sub(1, Ordering::SeqCst);
@@ -262,8 +260,11 @@ fn drain(
                         break;
                     }
                 }
-                // EIO once the other side is gone.
-                Err(_) => {
+                Err(error) => {
+                    // EIO once the other side is gone.
+                    if error.raw_os_error() != Some(libc::EIO) {
+                        ide_core::diag::report("reading a terminal's output", error);
+                    }
                     closed = true;
                     break;
                 }

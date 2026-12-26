@@ -16,7 +16,7 @@ use ide_ui_agent::AgentKey;
 use ide_ui_agent::probe::TabMenu;
 
 const NAME: &str = "acp-actions";
-/// The overlays' commands the test agent's capabilities allow (E146) and the work view, after its own.
+/// The overlays' commands the test agent's capabilities allow and the work view, after its own.
 pub(crate) const ACP_LOCAL: [&str; 9] = [
     "/status", "/export", "/mcp", "/memory", "/config", "/logout", "/btw", "/resume", "/tasks",
 ];
@@ -55,7 +55,7 @@ pub(crate) fn run() {
     ide_ui_agent::probe::set_test_launch(made.ok().and_then(|root| test_launch(&root)));
     helpers::open_project(NAME, PROJECT, &[], |controller| {
         let root = helpers::root(PROJECT);
-        let Some(tab) = ide_ui_agent::open_preset(&controller, GEMINI) else {
+        let Some(tab) = ide_ui_agent::open_preset(&ide_ui_agent::state(), &controller, GEMINI) else {
             return give_up(NAME, "the AI tab opens");
         };
         let key = tab.key;
@@ -172,7 +172,7 @@ fn missing(root: PathBuf) {
         return give_up(NAME, "the folder's window is open");
     };
     ide_ui_agent::probe::set_test_launch(None);
-    let Some(tab) = ide_ui_agent::open_preset(&controller, OPENCODE) else {
+    let Some(tab) = ide_ui_agent::open_preset(&ide_ui_agent::state(), &controller, OPENCODE) else {
         return give_up(NAME, "the AI tab opens");
     };
     let key = tab.key;
@@ -305,7 +305,7 @@ fn dead_start(root: PathBuf) {
         vec![("PATH".into(), "/usr/bin:/bin".into())],
         &root,
     )));
-    let Some(tab) = ide_ui_agent::open_preset(&controller, GEMINI) else {
+    let Some(tab) = ide_ui_agent::open_preset(&ide_ui_agent::state(), &controller, GEMINI) else {
         return give_up(NAME, "the AI tab opens");
     };
     let key = tab.key;
@@ -331,7 +331,7 @@ fn dead_start(root: PathBuf) {
                 format!("{shown:?}"),
             );
             if let Some(controller) = controller_of(&root) {
-                ide_ui_agent::workspace_closed(&controller);
+                ide_ui_agent::workspace_closed(&ide_ui_agent::state(), &controller);
             }
             helpers::wait_until(
                 || {

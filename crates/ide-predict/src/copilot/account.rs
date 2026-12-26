@@ -30,7 +30,6 @@ pub enum Account {
 /// What [`super::Copilot::sign_in`] found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SignIn {
-    /// Someone is signed in already.
     Already {
         /// The GitHub login.
         user: String,

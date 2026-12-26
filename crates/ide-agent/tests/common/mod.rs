@@ -111,7 +111,6 @@ impl Run {
     }
 }
 
-/// The permission requests of `session` that wait for the user.
 fn waiting(session: &Session) -> Vec<PermissionRequest> {
     session.with_thread(|thread| {
         let requests = thread.pending_requests().into_iter();
@@ -192,7 +191,7 @@ pub(crate) fn next_request(run: &Run) -> PermissionRequest {
 }
 
 /// The thread once the turn sent last ended; each turn's end counts once.
-pub(crate) fn idle(run: &Run) -> Thread {
+pub(crate) fn idle(run: &Run) -> Arc<Thread> {
     let ended = run.ended.recv_timeout(Duration::from_secs(20));
     let thread = run.session.snapshot();
     assert!(

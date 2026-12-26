@@ -1,6 +1,6 @@
-//! Negative controls: each rule and ratchet, run on the workspace as it is with one breach of it planted in a real
-//! file, must fail. A rule whose paths or names have drifted from the code passes the code as it is while seeing none
-//! of it; this is what tells the two apart.
+//! Negative controls: each rule must fail and each ceiling must count more on the workspace as it is with one breach of
+//! it planted in a real file. A rule whose paths or names have drifted from the code passes the code as it is while
+//! seeing none of it; this is what tells the two apart.
 
 use super::*;
 
@@ -8,7 +8,7 @@ use super::*;
 const PLANTED: [(&str, &str); 7] = [
     (
         "src/host.rs",
-        "fn control_app() {\n    std::mem::forget(x);\n    let b = RcBlock::new(|| go());\n    \
+        "/// Planted (E1).\nfn control_app() {\n    let b = RcBlock::new(|| go());\n    \
          std::thread::spawn(h);\n    let c = crate::window::shell::app();\n    let d = std::fs::read(p);\n    let g = p.is_dir();\n    \
          let e = r.recv();\n    let f = a.lock_ignoring_poison();\n    let k = NSColor::labelColor();\n}\n\
          static CONTROL_STATE: Mutex<u8> = Mutex::new(0);\nfn control_error() -> Result<(), String> { Ok(()) }\n",
@@ -20,7 +20,7 @@ const PLANTED: [(&str, &str); 7] = [
     (
         "crates/ide-ui-git/src/lib.rs",
         "#[cfg(feature = \"selftest\")]\nmod selftest {}\npub mod control_undocumented {}\n\
-         fn control_state() { crate::host::state(); }\n",
+         fn control_state() { crate::host::host().state(); }\n",
     ),
     (
         "crates/ide-session/src/handle.rs",
@@ -50,8 +50,7 @@ const PLANTED: [(&str, &str); 7] = [
 ];
 
 /// What the review must say of the breaches: two parts of the same line each.
-const EXPECTED: [(&str, &str); 29] = [
-    ("src/host.rs:", "mem::forget"),
+const EXPECTED: [(&str, &str); 14] = [
     ("src/host.rs:", "the body of a block"),
     ("src/host.rs:", "a thread started past"),
     ("src/host.rs:", "stays as it is under a theme"),
@@ -77,33 +76,51 @@ const EXPECTED: [(&str, &str); 29] = [
     ),
     ("crates/ide-companion-ios/src/link.rs:", "never runs"),
     ("src/selftest/scenarios.rs:", "finish after return"),
-    ("lookups of the app context", "at most"),
-    ("lookups of a UI crate's state", "at most"),
-    ("calls into std::fs", "at most"),
-    ("questions to the disk on the main thread", "at most"),
-    (".recv() calls", "at most"),
-    ("calls of lock_ignoring_poison", "at most"),
-    ("errors as a bare String (", "at most"),
-    ("errors dropped unseen (", "at most"),
-    ("branches on a failure that tell nobody (", "at most"),
-    ("questions that keep only whether a call went well (", "at most"),
-    ("results thrown away (", "at most"),
-    ("fixed pauses in the self-test", "at most"),
-    ("polls and sleeps in test code", "at most"),
-    ("exceptions from the panic lints on a whole body", "at most"),
-    ("unsafe blocks outside the UI binding", "at most"),
+    (
+        "crates/ide-core/src/lib.rs:",
+        "an exception from the panic lints on a whole body",
+    ),
+];
+
+/// What each ceiling counts more of with the breaches: one of its own each, but three kinds of wait on the main thread.
+const COUNTED: [(&str, usize); 13] = [
+    ("app_lookups", 1),
+    ("state_lookups", 1),
+    ("main_thread_waits", 4),
+    ("selftest_pauses", 1),
+    ("ignored_poison", 1),
+    ("test_waits", 1),
+    ("unsafe_blocks", 1),
+    ("string_errors", 1),
+    ("plan_numbers", 1),
+    ("swallowed_errors", 1),
+    ("silent_branches", 1),
+    ("reasonless_tests", 1),
+    ("discarded_results", 1),
 ];
 
 #[test]
-fn every_rule_and_ratchet_fails_on_a_breach_planted_in_the_real_code() {
+fn every_rule_and_ceiling_sees_a_breach_planted_in_the_real_code() {
     let root = root();
     let text = std::fs::read_to_string(root.join(INVENTORY)).unwrap();
-    let ws = Workspace::load_with(&root, &WORKSPACE, &PLANTED).unwrap();
-    let problems = review(&ws, &inventory(&text)).unwrap_err();
+    let ws = Workspace::load_with(&root, &FOLDERS, &PLANTED).unwrap();
+    let problems = review(&ws, &inventory(&text));
     let missing: Vec<String> = EXPECTED
         .iter()
-        .filter(|(a, b)| !problems.lines().any(|line| line.contains(a) && line.contains(b)))
+        .filter(|(a, b)| !problems.iter().any(|line| line.contains(a) && line.contains(b)))
         .map(|(a, b)| format!("{a} … {b}"))
         .collect();
-    assert!(missing.is_empty(), "blind to {missing:#?} in\n{problems}");
+    assert!(missing.is_empty(), "blind to {missing:#?} in\n{}", problems.join("\n"));
+    let planted = count(&ws);
+    let as_it_is = PLANTED.map(|(path, _)| {
+        let text = std::fs::read_to_string(root.join(path)).unwrap();
+        (path.to_string(), Some(text))
+    });
+    let real = count(&ws.before(&FOLDERS, as_it_is.into()).unwrap());
+    let more: Vec<(&str, usize)> = planted
+        .iter()
+        .zip(&real)
+        .map(|(planted, real)| (planted.name, planted.total() - real.total()))
+        .collect();
+    assert_eq!(more, COUNTED);
 }

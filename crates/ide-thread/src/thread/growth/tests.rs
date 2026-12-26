@@ -1,5 +1,7 @@
 use std::time::{Duration, SystemTime};
 
+use ide_core::testing::Dice;
+
 use super::*;
 use crate::model::{
     AgentMessage, BackgroundKind, Lane, OutputTail, STREAMED_OUTPUT, TaskStatus, Thought, ThreadId, ToolCall, ToolKind,
@@ -8,16 +10,6 @@ use crate::model::{
 use crate::update::{BackgroundPatch, ToolPatch, Update};
 
 const PIECES: [&str; 6] = ["a", "é", "→ next\n", "👩‍👩‍👧", "word ", "e\u{301}"];
-
-/// A generator of the same numbers in every run.
-struct Dice(u64);
-
-impl Dice {
-    fn roll(&mut self, sides: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-        usize::try_from(self.0 >> 33).unwrap() % sides
-    }
-}
 
 fn put(key: &str, entry: EntryKind) -> Update {
     Update::Put {
@@ -267,31 +259,31 @@ fn what_is_held_goes_with_the_entry() {
 
 /// One of the things agents do to the texts with the keys `k0` to `k7` and the items `b0` to `b2`.
 fn some_update(dice: &mut Dice) -> Update {
-    let key = format!("k{}", dice.roll(8));
-    let id = format!("b{}", dice.roll(3));
-    let piece = PIECES[dice.roll(PIECES.len())].repeat(dice.roll(4));
-    match dice.roll(16) {
+    let key = format!("k{}", dice.below(8));
+    let id = format!("b{}", dice.below(3));
+    let piece = PIECES[dice.below(PIECES.len())].repeat(dice.below(4));
+    match dice.below(16) {
         0 => put(&key, answer(&piece)),
         1 => put(&key, thought(&piece)),
         2 => put(&key, call(&piece)),
         3..=6 => append(&key, &piece),
         7..=9 => printed(&key, &piece),
-        10 if dice.roll(8) == 0 => logged(&id, &"→ much ".repeat(STREAMED_OUTPUT / 9 + 1)),
+        10 if dice.below(8) == 0 => logged(&id, &"→ much ".repeat(STREAMED_OUTPUT / 9 + 1)),
         10..=12 => logged(&id, &piece),
         13 => Update::Finish {
             key,
-            text: (dice.roll(2) == 0).then_some(piece),
+            text: (dice.below(2) == 0).then_some(piece),
             at: SystemTime::UNIX_EPOCH,
         },
-        14 => Update::Background((0..dice.roll(4)).map(|n| item(&format!("b{n}"), &piece)).collect()),
-        _ if dice.roll(6) == 0 => Update::Clear,
+        14 => Update::Background((0..dice.below(4)).map(|n| item(&format!("b{n}"), &piece)).collect()),
+        _ if dice.below(6) == 0 => Update::Clear,
         _ => Update::Remove { key },
     }
 }
 
 #[test]
 fn copies_fed_by_additions_stay_the_original_however_many_updates_a_patch_carries() {
-    let mut dice = Dice(5);
+    let mut dice = Dice::new(5);
     let mut thread = Thread::new(ThreadId::from("t1"), "claude", "/work");
     let mut copies: Vec<(Thread, Held, Vec<Change>)> = (0..3)
         .map(|_| (thread.clone(), Held::whole(&thread), Vec::new()))
@@ -301,7 +293,7 @@ fn copies_fed_by_additions_stay_the_original_however_many_updates_a_patch_carrie
         let changes = thread.apply(some_update(&mut dice));
         for (copy, held, waiting) in &mut copies {
             waiting.extend(changes.iter().cloned());
-            if dice.roll(3) > 0 {
+            if dice.below(3) > 0 {
                 continue;
             }
             match thread.patch_onto(held, waiting) {

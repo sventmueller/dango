@@ -170,13 +170,13 @@ impl Connection {
         self.reply(id, reply);
     }
 
-    /// Opens a terminal off the reader, as the first one waits for the login shell's environment (E10). A repeat of its
-    /// id finds the first still running, and nobody can name the terminal before its answer went out.
+    /// Opens a terminal off the reader, as the first one waits for the login shell's environment. A repeat of its id
+    /// finds the first still running, and nobody can name the terminal before its answer went out.
     fn open_terminal(&self, hub: &Arc<Hub>, (spec, once): (TerminalSpec, &str), answer: Told) {
-        let served = Arc::clone(hub);
+        let (served, by) = (Arc::clone(hub), self.origin.actor());
         let open = move |answer| {
             aside(&self.aside, "server-terminal", answer, move || {
-                open_terminal(&served, spec)
+                open_terminal(&served, spec, &by)
             });
         };
         let once = (TERMINALS, once, self.clock());
@@ -317,17 +317,16 @@ fn still_holds(hub: &Hub, reply: &Reply) -> bool {
     }
 }
 
-/// Whether the factory runs session `id`.
 fn is_factory(id: u64) -> bool {
     (FACTORY_SESSIONS + 1..=SERVER_SESSIONS).contains(&id)
 }
 
-/// Starts the terminal of `spec`, unless nothing may run in its folder, as for a tab's (E478).
-fn open_terminal(hub: &Hub, spec: TerminalSpec) -> Reply {
-    if !crate::trust::may_run_in(hub.tabs(), &spec.cwd) {
-        return Reply::refused_as(refusal::UNTRUSTED, crate::trust::not_trusted());
+/// Starts the terminal of `spec` for `by`, unless nothing may run in its folder, as for a tab's.
+fn open_terminal(hub: &Hub, spec: TerminalSpec, by: &Actor) -> Reply {
+    if !crate::tabs::place::may_run_in(hub.tabs(), &spec.cwd) {
+        return Reply::refused_as(refusal::UNTRUSTED, crate::tabs::place::not_trusted());
     }
-    match hub.terminals().open(spec) {
+    match hub.terminals().open(spec, by) {
         Ok(opened) => Reply::Terminal(opened),
         Err(error) => Reply::refused_as(refusal::NOT_STARTED, format!("the terminal did not start: {error}")),
     }
@@ -363,7 +362,6 @@ fn unknown_action(call: &Content) -> Option<Refusal> {
     (why.is(refusal::UNKNOWN)).then(|| Refusal::coded(UNKNOWN_COMMAND, "the server does not know the command"))
 }
 
-/// Answers `call` of the client of `connection` for the iPhone.
 fn phone(hub: &Hub, connection: u64, call: &Content) -> Result<Content, Refusal> {
     let read: PhoneCall = calls::read_addon(PHONE, call).map_err(|why| unknown_action(call).unwrap_or(why))?;
     cloud::direct::phone(hub, read, asker(hub, connection).actor)
@@ -378,7 +376,6 @@ fn with_windows(hub: &Hub, connection: u64, why: &'static str) -> Result<(), Ref
     }
 }
 
-/// Takes in what the windows of the client of `connection` show.
 pub(crate) fn take_report(hub: &Hub, connection: u64, report: Report) -> Result<(), Refusal> {
     with_windows(hub, connection, "only a client with windows of the user reports them")?;
     hub.tabs().report(connection, report);

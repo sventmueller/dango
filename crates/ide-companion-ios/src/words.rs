@@ -1,7 +1,7 @@
 //! The words the screens name agents, sessions and their states with.
 
 use ide_companion::{Kind, Session, Status};
-use splat_i18n::t;
+use splat_i18n::{t, tf};
 
 pub(crate) fn kind_title(kind: Kind) -> &'static str {
     match kind {
@@ -20,6 +20,13 @@ pub(crate) fn status_text(status: Status) -> &'static str {
     }
 }
 
+/// That the data of paired servers was damaged, for every place that may lack one of them now.
+pub(crate) fn pairings_lost() -> &'static str {
+    t(
+        "Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden.",
+    )
+}
+
 /// The status as the word after a name or at the head of a second line, such as "läuft", lowercase as a verb there.
 pub(crate) fn status_word(status: Status) -> String {
     lowercase_first(status_text(status))
@@ -31,6 +38,24 @@ pub(crate) fn lowercase_first(text: &str) -> String {
         .next()
         .map(|first| first.to_lowercase().chain(chars).collect())
         .unwrap_or_default()
+}
+
+/// How many work, such as "3 arbeiten" or "arbeitet"; `None` for none.
+pub(crate) fn working(count: usize) -> Option<String> {
+    match count {
+        0 => None,
+        1 => Some(lowercase_first(t("Arbeitet"))),
+        n => Some(tf("{} arbeiten", &[&n.to_string()])),
+    }
+}
+
+/// How many wait for the user, such as "2 warten" or "wartet"; `None` for none.
+pub(crate) fn waiting(count: usize) -> Option<String> {
+    match count {
+        0 => None,
+        1 => Some(lowercase_first(t("Wartet"))),
+        n => Some(tf("{} warten", &[&n.to_string()])),
+    }
 }
 
 /// The name agent `id` goes by, such as Claude for `claude-acp`.
@@ -60,6 +85,17 @@ pub(crate) fn session_detail(session: &Session) -> &str {
     match session.running_command() {
         Some(_) => &session.title,
         None => &session.detail,
+    }
+}
+
+/// What closing a terminal on `server`, or on the Mac itself, does.
+pub(crate) fn closes_terminal(server: Option<&str>) -> String {
+    match server {
+        Some(server) => tf(
+            "Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet.",
+            &[server],
+        ),
+        None => t("Das Terminal schließt auf dem Mac. Ein Befehl, der darin läuft, endet.").to_owned(),
     }
 }
 

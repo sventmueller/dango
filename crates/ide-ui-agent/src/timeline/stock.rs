@@ -61,7 +61,6 @@ impl Stock {
         self.kept.row(id, make, in_view)
     }
 
-    /// The cell kept for `entry` at `width` and its height.
     pub(super) fn get(&self, entry: &Arc<Entry>, width: f64) -> Option<(Retained<NSView>, f64)> {
         self.kept.get(entry, width)
     }
@@ -152,7 +151,6 @@ impl Stock {
         self.kept.clear();
     }
 
-    /// Lets go of the cards, as the table lets go of its rows.
     pub(super) fn let_go(&self) {
         self.live.borrow_mut().clear();
         self.kept.clear();
@@ -177,7 +175,6 @@ impl Stock {
     }
 }
 
-/// Whether a kept row view or cell is in the table's view.
 fn in_view(row: Option<&Retained<TimelineRow>>, cell: Option<&Retained<NSView>>) -> bool {
     row.is_some_and(|row| row.window().is_some()) || cell.is_some_and(|cell| cell.window().is_some())
 }

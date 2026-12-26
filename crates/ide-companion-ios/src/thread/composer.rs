@@ -4,6 +4,7 @@
 
 use std::cell::RefCell;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use ide_companion::Line;
 use ide_companion::prompts::Unsent;
@@ -25,6 +26,9 @@ use crate::thread_model::sending::{self, Again};
 
 type Thumb = Retained<UIImage>;
 
+/// How often the screen looks whether it can say what is missing.
+const UNCOVERED: Duration = Duration::from_millis(500);
+
 #[derive(Default)]
 pub(super) struct Composer {
     pub(super) draft: RefCell<Draft<Thumb>>,
@@ -38,13 +42,32 @@ impl Composer {
         self.draft.borrow().room()
     }
 
-    /// Attaches `picked` to the next prompt of `thread`.
-    pub(super) fn attach(&self, thread: &ThreadController, picked: Picked<Thumb>) {
-        self.draft.borrow_mut().attach(picked);
+    /// Attaches `picked` to the next prompt of `thread`, or says that it could not.
+    pub(super) fn attach(&self, thread: &ThreadController, picked: Option<Picked<Thumb>>) {
+        match picked {
+            Some(picked) => self.draft.borrow_mut().attach(picked),
+            None => self.draft.borrow_mut().lose(1),
+        }
         thread.show_images();
+        Self::tell_lost(thread);
     }
 
-    /// Sends `text` with the images attached as a new prompt of `thread`.
+    /// Tells the user which images are not in the draft, once nothing covers `thread`, such as the picker they came from.
+    fn tell_lost(thread: &ThreadController) {
+        if thread.presentedViewController().is_some() {
+            let weak = Weak::from(thread);
+            return crate::later::after(thread.mtm(), UNCOVERED, move |_| {
+                if let Some(thread) = weak.load() {
+                    Self::tell_lost(&thread);
+                }
+            });
+        }
+        let lost = thread.ivars().composer.draft.borrow_mut().take_lost();
+        if let Some((title, why)) = lost {
+            crate::ui_helpers::alert(thread, &title, &why);
+        }
+    }
+
     pub(super) fn send(&self, thread: &ThreadController, text: String) {
         let picked = self.draft.borrow_mut().take();
         let mut images = Vec::with_capacity(picked.len());
@@ -60,7 +83,7 @@ impl Composer {
     }
 
     /// Sends `text` with the JPEG files of `images` and their names, in place of prompt `old`, whose row goes once the
-    /// new one is kept (C19).
+    /// new one is kept.
     fn prompt(
         &self,
         thread: &ThreadController,
@@ -108,7 +131,7 @@ impl Composer {
     }
 
     /// Sends prompt `id` of `thread` once more: under its id while the Mac may still carry it out, as a new prompt once
-    /// it refused it or it is no longer in the outbox (E412).
+    /// it refused it or it is no longer in the outbox.
     pub(super) fn retry(thread: &ThreadController, id: &str) {
         let (weak, id) = (Weak::from(thread), id.to_owned());
         prompts::then(thread.mtm(), move |mtm, ready| {
@@ -148,7 +171,7 @@ impl Composer {
     }
 
     /// Puts prompt `id`, which can no longer go under its id, back into the input field with the images still there,
-    /// and drops its row (E413).
+    /// and drops its row.
     pub(super) fn recall(&self, thread: &ThreadController, id: &str) {
         let sent = thread.ivars().feed.borrow().sent(id);
         let Some(sent) = sent else { return };
@@ -158,15 +181,14 @@ impl Composer {
         if let Some(bar) = thread.ivars().bar.get() {
             bar.set_typed(&recalled(&bar.typed(), &sent.text));
         }
-        for path in sent.images.into_iter().filter(|path| path.exists()) {
-            if self.room() == 0 {
-                break;
-            }
+        for path in sent.images {
             let thumb = self.photos.borrow().get(&path).or_else(|| picture(&path));
-            if let Some(thumb) = thumb {
-                let name = None;
-                self.attach(thread, Picked { path, name, thumb });
-            }
+            let picked = thumb.filter(|_| path.exists()).map(|thumb| Picked {
+                path,
+                name: None,
+                thumb,
+            });
+            self.attach(thread, picked);
         }
         thread.redraw();
     }

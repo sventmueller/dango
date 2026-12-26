@@ -11,6 +11,7 @@ use objc2_foundation::{NSArray, NSString};
 use super::check;
 use super::helpers::wait_until;
 use super::settings_pages::{act, control};
+use crate::selftest::helpers::dictations;
 use crate::util::ns;
 use ide_ui_dictation::probe as dictation;
 use ide_ui_settings::probe::DICTATION_LOCAL as LOCAL;
@@ -73,7 +74,7 @@ fn set_each() {
         type_terms(),
     ];
     let stored = crate::dictation::current();
-    let engine = dictation::engine_choices();
+    let engine = dictation::engine_choices(&dictations());
     let settings = stored.settings;
     let expected = settings.mode == TranscriptionMode::Local
         && settings.local_model == MODEL
@@ -94,12 +95,12 @@ fn download() {
     let (_, shown) = ide_ui_settings::probe::dictation_rows();
     let started =
         !ide_ui_dictation::installed(MODEL) && control(sel!(ideDictationDownload:), None).is_some_and(|b| act(&b));
-    let shows = || ide_ui_dictation::downloading().is_some() || ide_ui_dictation::installed(MODEL);
+    let shows = || ide_ui_dictation::downloading(&dictations()).is_some() || ide_ui_dictation::installed(MODEL);
     super::helpers::wait_until(shows, move |_| {
         if let Some(window) = ide_ui_settings::probe::window() {
             super::snapshot(&window, "dictation-settings-download");
         }
-        let running = ide_ui_dictation::downloading().is_some();
+        let running = ide_ui_dictation::downloading(&dictations()).is_some();
         wait_until(
             || ide_ui_dictation::installed(MODEL) && !ide_ui_settings::probe::dictation_rows().1,
             move |ok| {

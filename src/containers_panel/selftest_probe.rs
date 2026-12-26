@@ -62,7 +62,6 @@ pub(crate) fn perform_titled(controller: &WindowController, title: &str) -> bool
     containers::perform_titled(controller.context().containers(), controller.handle(), title)
 }
 
-/// Whether the Containers menu's item titled `title` is enabled in `controller`'s window.
 pub(crate) fn enabled(controller: &WindowController, title: &str) -> bool {
     containers::enabled(controller.context().containers(), controller.handle(), title)
 }

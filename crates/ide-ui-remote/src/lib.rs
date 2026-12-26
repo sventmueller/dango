@@ -20,21 +20,20 @@ pub use ide_mirror::{Mirror, Platform, Start, Started, Trigger};
 pub use remote::{PathsHere, Remotes, carried_server};
 pub use workspace::{Remote, WatcherHook};
 
-/// What writes the file or folder `path` of a remote workspace's copy on its server (E211); `None` for a path of this
-/// Mac.
+/// What writes the file or folder `path` of a remote workspace's copy on its server; `None` for a path of this Mac.
 pub fn store_of(path: &std::path::Path) -> Option<std::sync::Arc<dyn ide_document::Store>> {
     host::remotes_host().of_folder(path).map(|remote| remote.store())
 }
 
 /// The folder of the copy `folder` lies in, with the system and processor there once the connection looked at the
-/// machine, for the language servers that run here on the copy (E213); `None` for a folder of this Mac.
+/// machine, for the language servers that run here on the copy; `None` for a folder of this Mac.
 pub fn copy_of(folder: &std::path::Path) -> Option<(std::path::PathBuf, Option<Platform>)> {
     host::remotes_host()
         .of_folder(folder)
         .map(|remote| (remote.base.clone(), remote.mirror().platform()))
 }
 
-/// Where git runs for `folder`: on this Mac for a folder of this Mac, else as [`Remote::git_place`] says (E212).
+/// Where git runs for `folder`: on this Mac for a folder of this Mac, else as [`Remote::git_place`] says.
 pub fn git_place(folder: &std::path::Path) -> ide_git::Where {
     host::remotes_host()
         .of_folder(folder)
@@ -54,15 +53,15 @@ pub fn remote_of(folder: &std::path::Path) -> Option<std::rc::Rc<Remote>> {
     host::remotes_host().of_folder(folder)
 }
 
-/// Asks whether the remote workspace `folder` belongs to may run programs on its server (E209).
+/// Asks whether the remote workspace `folder` belongs to may run programs on its server.
 pub fn ask_run_there(folder: &std::path::Path) {
     if let Some(remote) = host::remotes_host().of_folder(folder) {
         remote.ask_run_there();
     }
 }
 
-/// The files there of the remote workspace `folder` belongs to may have changed, as `trigger` says (E210); nothing
-/// for a folder of this Mac.
+/// The files there of the remote workspace `folder` belongs to may have changed, as `trigger` says; nothing for a
+/// folder of this Mac.
 pub fn sync_in(folder: &std::path::Path, trigger: Trigger) {
     if let Some(remote) = host::remotes_host().of_folder(folder) {
         remote.sync(trigger);

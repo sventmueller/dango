@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use ide_core::testing::Dice;
+
 use super::*;
 use crate::syntax::Language;
 use crate::{Document, Edit};
@@ -133,13 +135,8 @@ fn random_edits_keep_every_line_as_parsing_the_whole_text_would() {
         "# ", "*", "**", "_", "`", "```", "~~", "[a](b)", "[x]: y", "<b>", "</b>", "> ", "- ", "1. ", "| ", "---",
         "$$", "\n", "\n\n", "ä", "😀", "word ", "\t", "\\",
     ];
-    let mut seed = 0x6d61_726b_646f_776eu64;
-    let mut below = |n: usize| {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        usize::try_from(seed % u64::try_from(n.max(1)).unwrap()).unwrap()
-    };
+    let mut dice = Dice::new(0x6d61_726b_646f_776e);
+    let mut below = |n: usize| dice.below(n);
     for _ in 0..60 {
         let text: String = (0..below(60)).map(|_| PIECES[below(PIECES.len())]).collect();
         let mut document = opened(&text);
@@ -277,13 +274,8 @@ fn the_kept_copy_follows_edits_inside_line_breaks_and_new_texts_of_few_and_many_
 
 #[test]
 fn edits_merge_into_one_that_turns_the_parsed_text_into_the_text_now() {
-    let mut seed = 0x6d65_7267_6564_6974u64;
-    let mut below = |n: usize| {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        usize::try_from(seed % u64::try_from(n.max(1)).unwrap()).unwrap()
-    };
+    let mut dice = Dice::new(0x6d65_7267_6564_6974);
+    let mut below = |n: usize| dice.below(n);
     for _ in 0..500 {
         let parsed: String = (0..below(40))
             .map(|n| char::from(b'a' + u8::try_from(n % 26).unwrap()))

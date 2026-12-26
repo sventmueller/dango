@@ -24,8 +24,8 @@ pub(crate) struct There {
 /// The most of a coverage report that comes back from the server, in bytes.
 const REPORT_LIMIT: usize = 32 << 20;
 
-/// A coverage report a run writes there, which comes back at the end of the run's output (E350); nothing of it is
-/// written on this Mac, least of all into the copy.
+/// A coverage report a run writes there, which comes back at the end of the run's output; nothing of it is written on
+/// this Mac, least of all into the copy.
 pub(crate) struct Fetch {
     /// The report there, in the run's own folder there, which goes with the run.
     pub(crate) report: String,
@@ -42,8 +42,10 @@ pub(crate) struct Kept {
 
 impl Drop for Kept {
     fn drop(&mut self) {
-        if let Some(results) = &self.results {
-            let _ = ide_core::atomic_write::remove(results);
+        if let Some(results) = &self.results
+            && let Err(error) = ide_core::atomic_write::remove(results)
+        {
+            ide_core::diag::report("removing the results of a test run", error);
         }
     }
 }
@@ -124,8 +126,10 @@ pub(crate) fn start_there(
     let (paths, file) = (there.paths.clone(), here.clone());
     ide_ui_common::util::spawn("test-results", move || {
         each_line(started.stderr, &paths, |line| {
-            if let Some(file) = &file {
-                let _ = ide_health::log_file::append(file, line.trim_end_matches('\n'), u64::MAX);
+            if let Some(file) = &file
+                && let Err(error) = ide_health::log_file::append(file, line.trim_end_matches('\n'), u64::MAX)
+            {
+                ide_core::diag::report("keeping the results of a test run on the server", error);
             }
         });
         drop(results_reader);

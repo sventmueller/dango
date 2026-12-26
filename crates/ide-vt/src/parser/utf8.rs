@@ -1,6 +1,5 @@
 //! UTF-8 decoding of printed text, byte by byte across reads; a malformed sequence prints U+FFFD, as xterm does.
 
-/// A character being decoded.
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct Decoder {
     value: u32,
@@ -16,7 +15,6 @@ impl Decoder {
         self.left > 0
     }
 
-    /// Whether `byte` continues the character being read.
     pub(crate) fn continues(byte: u8) -> bool {
         byte & 0xc0 == 0x80
     }

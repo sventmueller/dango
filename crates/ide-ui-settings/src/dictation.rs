@@ -2,6 +2,7 @@
 //! local model, the API keys and fn; Lowspeak's choices are offered for taking over once.
 
 use std::cell::{OnceCell, RefCell};
+use std::rc::Rc;
 
 use lowspeak::dictation::Choices;
 use lowspeak::i18n::Texts;
@@ -10,14 +11,15 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSMenuItem, NSPopUpButton, NSProgressIndicator, NSProgressIndicatorStyle, NSStackView, NSSwitch,
-    NSTextField, NSTokenField, NSUserInterfaceLayoutOrientation, NSView,
+    NSButton, NSMenuItem, NSPopUpButton, NSProgressIndicator, NSSwitch, NSTextField, NSTokenField, NSView,
 };
 use objc2_foundation::{NSArray, NSNumber, NSNumberFormatter, NSNumberFormatterStyle, NSObjectProtocol, NSString};
 use splat_i18n::{t, tf};
 
 use super::form::{self, Row};
+use crate::model::dictation::{KeyPlace, fn_note};
 use ide_core::explain::Explain;
+use ide_ui_common::build;
 use ide_ui_common::util::{guarded, label, ns, set_action};
 use ide_ui_dictation::{self as dictation, FnState, PROVIDERS};
 
@@ -70,7 +72,7 @@ define_class!(
         #[unsafe(method(ideDictationLowspeakChoices:))]
         fn lowspeak_choices(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let take = tag_of(sender) == Some(1);
+                let take = build::tag_of(sender) == 1;
                 let mut settings = ide_core::settings::Settings::load_user();
                 ide_ui_common::unsaved::kept("settings", crate::host::host().answer_lowspeak_offer(&mut settings, &dictation::lowspeak_choices(), take));
                 self.reload();
@@ -98,13 +100,13 @@ define_class!(
         #[unsafe(method(ideDictationDownload:))]
         fn download(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                if dictation::downloading().is_some() {
-                    dictation::cancel_download();
+                if dictation::downloading(&dictations()).is_some() {
+                    dictation::cancel_download(&dictations());
                     return;
                 }
                 let weak = Weak::from(self);
                 let current = crate::host::host().dictation_choices(&ide_core::settings::Settings::load_user());
-                dictation::download(current.settings.local_model, move || {
+                dictation::download(&dictations(), current.settings.local_model, move || {
                     if let Some(settings) = weak.load() {
                         settings.reload();
                     }
@@ -158,10 +160,10 @@ define_class!(
         fn key(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let Some(provider) = provider_of(sender) else { return };
-                if !dictation::has_key(provider) && dictation::lowspeak_has_key(provider) {
-                    dictation::take_over_key(provider);
+                if !dictation::has_key(&dictations(), provider) && dictation::lowspeak_has_key(provider) {
+                    dictation::take_over_key(&dictations(), provider);
                 } else {
-                    dictation::enter_key(provider);
+                    dictation::enter_key(&dictations(), provider);
                 }
                 self.reload();
             });
@@ -171,7 +173,7 @@ define_class!(
         fn remove_key(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 let Some(provider) = provider_of(sender) else { return };
-                if let Err(error) = dictation::remove_key(provider) {
+                if let Err(error) = dictation::remove_key(&dictations(), provider) {
                     ide_ui_common::diag::report("dictation", &error);
                     let title = t("Der Schlüssel ließ sich nicht aus dem Schlüsselbund entfernen.");
                     ide_ui_common::alert::notice(self.mtm(), "key-not-removed", title, &error.explain());
@@ -187,7 +189,7 @@ define_class!(
                 let mut settings = ide_core::settings::Settings::load_user();
                 let written = settings.set(crate::host::host().dictate_with_fn(), &on);
                 if ide_ui_common::unsaved::kept("settings", written) {
-                    dictation::fn_setting_changed(on);
+                    dictation::fn_setting_changed(&dictations(), on);
                 }
                 self.reload();
             });
@@ -196,7 +198,7 @@ define_class!(
         #[unsafe(method(ideDictationAskPermission:))]
         fn ask_permission(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                dictation::ask_fn_permission();
+                dictation::ask_fn_permission(&dictations());
                 self.reload();
             });
         }
@@ -207,10 +209,6 @@ fn tag(index: usize) -> isize {
     isize::try_from(index).unwrap_or(-1)
 }
 
-fn tag_of(sender: Option<&AnyObject>) -> Option<isize> {
-    sender.and_then(|s| s.downcast_ref::<NSButton>()).map(|b| b.tag())
-}
-
 fn selected_tag(sender: Option<&AnyObject>) -> Option<isize> {
     sender
         .and_then(|s| s.downcast_ref::<NSPopUpButton>())
@@ -219,11 +217,9 @@ fn selected_tag(sender: Option<&AnyObject>) -> Option<isize> {
 }
 
 fn provider_of(sender: Option<&AnyObject>) -> Option<lowspeak::models::ApiProvider> {
-    let index = usize::try_from(tag_of(sender)?).ok()?;
-    PROVIDERS.get(index).copied()
+    PROVIDERS.get(build::place_of(sender)?).copied()
 }
 
-/// The terms of the vocabulary field, as tokens.
 fn tokens(field: &NSTokenField) -> Vec<String> {
     let Some(value) = field.objectValue() else {
         return Vec::new();
@@ -263,9 +259,7 @@ impl DictationSettings {
         let texts = dictation::lowspeak_texts();
         let value = || form::value(mtm, "");
         let button = |title: &str, action, tag| {
-            // SAFETY: The button sends its action to this object, which answers it, set right below.
-            let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-            set_action(&button, self, action);
+            let button = build::button(mtm, title, self, action);
             button.setTag(tag);
             button
         };
@@ -275,8 +269,7 @@ impl DictationSettings {
             set_action(&popup, self, action);
             popup
         };
-        let progress = NSProgressIndicator::new(mtm);
-        progress.setStyle(NSProgressIndicatorStyle::Bar);
+        let progress = build::progress_bar(mtm);
         progress.setIndeterminate(false);
         progress.setMinValue(0.0);
         progress.setMaxValue(1.0);
@@ -377,29 +370,28 @@ impl DictationSettings {
     fn show_keys(&self, views: &Views) {
         for (provider, row) in PROVIDERS.iter().zip(&views.keys) {
             let name = provider.display_name();
-            let loading = dictation::key_loading(*provider);
+            let loading = dictation::key_loading(&dictations(), *provider);
             if loading {
                 let weak = Weak::from(self);
-                dictation::when_key_loaded(*provider, move || {
+                dictation::when_key_loaded(&dictations(), *provider, move || {
                     if let Some(settings) = weak.load() {
                         settings.reload();
                     }
                 });
             }
-            let has = !loading && dictation::has_key(*provider);
-            let (line, action) = if loading {
-                (tf("{}: wird aus dem Schlüsselbund geladen …", &[name]), t("Ändern …"))
-            } else if has {
-                (tf("{}: im Schlüsselbund", &[name]), t("Ändern …"))
+            let place = if loading {
+                KeyPlace::Loading
+            } else if dictation::has_key(&dictations(), *provider) {
+                KeyPlace::Keychain
             } else if dictation::lowspeak_has_key(*provider) {
-                (tf("{}: in Lowspeak", &[name]), t("Schlüssel übernehmen …"))
+                KeyPlace::Lowspeak
             } else {
-                (tf("{}: kein Schlüssel", &[name]), t("Eingeben …"))
+                KeyPlace::Nowhere
             };
-            row.state.setStringValue(&ns(&line));
-            row.change.setTitle(&ns(action));
-            row.change.setEnabled(!loading);
-            row.remove.setEnabled(has);
+            row.state.setStringValue(&ns(&place.line(name)));
+            row.change.setTitle(&ns(place.action()));
+            row.change.setEnabled(place != KeyPlace::Loading);
+            row.remove.setEnabled(place == KeyPlace::Keychain);
         }
     }
 }
@@ -483,7 +475,7 @@ fn show_transcription(views: &Views, texts: &Texts, current: &Choices) {
 /// The row under the transcription menu: a chosen local model that is not on this Mac, with its download.
 fn show_download(views: &Views, texts: &Texts, current: &Choices) {
     let chosen = current.settings.local_model;
-    let running = dictation::downloading();
+    let running = dictation::downloading(&dictations());
     let missing = current.settings.mode == TranscriptionMode::Local && !dictation::installed(chosen);
     form::show(&views.missing, running.is_some() || missing);
     views.progress.setHidden(running.is_none());
@@ -503,7 +495,7 @@ fn show_download(views: &Views, texts: &Texts, current: &Choices) {
         }
         None => {
             let name = chosen.spec().name;
-            let line = if dictation::download_failed() == Some(chosen) {
+            let line = if dictation::download_failed(&dictations()) == Some(chosen) {
                 (texts.download_failed_info)(name)
             } else {
                 (texts.not_installed)(name)
@@ -554,23 +546,16 @@ fn show_microphones(views: &Views, texts: &Texts, current: &Choices) -> Vec<(Str
 }
 
 fn show_fn(views: &Views) {
-    let state = dictation::fn_state();
+    let state = dictation::fn_state(&dictations());
     form::set_on(&views.with_fn, state != FnState::Off);
-    let note = match state {
-        FnState::Off => String::new(),
-        FnState::NotAsked => {
-            t("fn braucht die Freigabe für Bedienungshilfen; macOS fragt danach nach dem ersten Diktat.").to_string()
-        }
-        FnState::Refused => t("fn bleibt aus, bis die Freigabe für Bedienungshilfen erteilt ist.").to_string(),
-        FnState::LowspeakHasIt => tf(
-            "Lowspeak läuft und diktiert mit fn; in {} dann mit dem Mikrofon oder dem Kurzbefehl.",
-            &[ide_product::NAME],
-        ),
-        FnState::Ready => t("fn halten und sprechen, zweimal tippen diktiert freihändig.").to_string(),
-    };
+    let note = fn_note(state);
     views.fn_note.setStringValue(&ns(&note));
     views.fn_note.setHidden(note.is_empty());
     views.ask.setHidden(state != FnState::Refused);
+}
+
+fn dictations() -> Rc<dictation::State> {
+    crate::host::host().dictation()
 }
 
 /// The missing model's line above its progress and button.
@@ -580,12 +565,9 @@ fn download_column(
     progress: &NSProgressIndicator,
     download: &NSButton,
 ) -> Retained<NSView> {
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+    let line = form::line(mtm, &[progress, download]);
+    let stack = build::column(mtm, ide_ui_common::style::space::S, &[model, &line]);
     stack.setAlignment(objc2_app_kit::NSLayoutAttribute::Trailing);
-    stack.setSpacing(ide_ui_common::style::space::S);
-    stack.addArrangedSubview(model);
-    stack.addArrangedSubview(&form::line(mtm, &[progress, download]));
     stack.into_super()
 }
 

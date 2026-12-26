@@ -10,14 +10,12 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSTableCellView,
-    NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSButton, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView, NSTableCellView, NSView,
 };
 use objc2_foundation::NSArray;
 use splat_i18n::{t, tf};
 
 use super::cells::{file_text, letter_label};
-use super::host::with_panel;
 use super::hover::HoverCell;
 use super::model::RowKey;
 use super::model::Task;
@@ -26,9 +24,10 @@ use super::parts::Stashes;
 use super::row_actions::custom_actions;
 use super::text::Problem;
 use super::{sheets, work};
-use ide_ui_common::paint;
+use ide_ui_common::style::space;
 use ide_ui_common::ui_size::{self, font_like, scaled, system};
 use ide_ui_common::util::{activate, center_y, label, ns, symbol_at, symbol_button};
+use ide_ui_common::{build, paint};
 
 const ACTION_POINTS: f64 = 12.0;
 
@@ -90,11 +89,7 @@ pub(crate) fn entry_cell(panel: &GitPanel, mtm: MainThreadMarker, hash: &CommitI
     when.setFont(Some(&font_like(&ide_ui_common::style::small_system())));
     when.setTextColor(Some(&paint::text_muted()));
     when.setContentHuggingPriority_forOrientation(750.0, NSLayoutConstraintOrientation::Horizontal);
-    let text = NSStackView::new(mtm);
-    text.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    text.setSpacing(scaled(ide_ui_common::style::space::SNUG));
-    text.addArrangedSubview(&icon);
-    text.addArrangedSubview(&title);
+    let text = build::row(mtm, scaled(space::SNUG), &[&icon, &title]);
     for view in [&*text as &NSView, &when] {
         cell.addSubview(view);
         center_y(view, &cell);
@@ -109,7 +104,7 @@ pub(crate) fn entry_cell(panel: &GitPanel, mtm: MainThreadMarker, hash: &CommitI
     let described = tf("Stash {}: {}, {}", &[&name_of(&stash), &words, &age]);
     cell.setAccessibilityLabel(Some(&ns(&described)));
     let key = RowKey::Stash(stash.hash.clone());
-    let custom = custom_actions(panel.id(), &key, &menu(std::slice::from_ref(&key)));
+    let custom = custom_actions(&panel.handle(), &key, &menu(std::slice::from_ref(&key)));
     cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
     let (weak, theirs) = (Weak::from(panel), stash.hash.clone());
     cell.set_tip(move || {
@@ -119,8 +114,8 @@ pub(crate) fn entry_cell(panel: &GitPanel, mtm: MainThreadMarker, hash: &CommitI
         let stash = state.model.stash(&theirs)?;
         Some(details(stash, title_of(stash).1.as_deref(), files))
     });
-    let id = panel.id();
-    cell.on_rest(move || with_panel(id, |panel| panel.stashes().read_changes(panel, &stash.hash)));
+    let handle = panel.handle();
+    cell.on_rest(move || handle.with(|panel| panel.stashes().read_changes(panel, &stash.hash)));
     // SAFETY: The label is a subview of the cell, which keeps it.
     unsafe { cell.setTextField(Some(&title)) };
     Some(cell.into_super().into_super())
@@ -128,9 +123,7 @@ pub(crate) fn entry_cell(panel: &GitPanel, mtm: MainThreadMarker, hash: &CommitI
 
 /// The buttons a stash row shows on hover.
 fn entry_buttons(panel: &GitPanel, mtm: MainThreadMarker) -> Retained<NSStackView> {
-    let buttons = NSStackView::new(mtm);
-    buttons.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    buttons.setSpacing(scaled(ide_ui_common::style::space::XXS));
+    let buttons = build::row(mtm, scaled(space::XXS), &[]);
     for (name, description, action) in actions() {
         let points = scaled(ACTION_POINTS);
         let button: Retained<NSButton> = symbol_button(mtm, name, description, points, Some(panel), action);
@@ -172,7 +165,7 @@ pub(crate) fn file_cell(
     cell.setToolTip(Some(&ns(&described)));
     cell.setAccessibilityLabel(Some(&ns(&described)));
     let key = RowKey::StashFile(hash.clone(), path.to_path_buf());
-    let custom = custom_actions(panel.id(), &key, &menu(std::slice::from_ref(&key)));
+    let custom = custom_actions(&panel.handle(), &key, &menu(std::slice::from_ref(&key)));
     cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
     // SAFETY: The label is a subview of the cell, which keeps it.
     unsafe { cell.setTextField(Some(&name)) };
@@ -189,10 +182,10 @@ impl Stashes {
             self.reading.borrow_mut().remove(hash);
             return;
         };
-        let (id, theirs, mine) = (panel.id(), hash.clone(), hash.clone());
+        let (handle, theirs, mine) = (panel.handle(), hash.clone(), hash.clone());
         let queued = work::local(
             move || repo.stashes().changes(&theirs),
-            move |result| with_panel(id, |panel| panel.stashes().changes_read(panel, &mine, result)),
+            move |result| handle.with(|panel| panel.stashes().changes_read(panel, &mine, result)),
         );
         if !queued {
             self.reading.borrow_mut().remove(hash);
@@ -217,13 +210,12 @@ impl Stashes {
         panel.list().show_below(panel, &RowKey::Stash(hash.clone()));
     }
 
-    /// Shows what the stash entry `hash` changed in `file` in a diff tab.
     pub(crate) fn show_diff(&self, panel: &GitPanel, hash: &CommitId, file: &Path, preview: bool) {
-        let (Some(controller), Some(repo), Some(shared)) = (panel.controller(), panel.repo(), panel.shared()) else {
+        let (Some(controller), Some(repo), Some(app)) = (panel.controller(), panel.repo(), panel.app()) else {
             return;
         };
         let name = panel.read().model.stash(hash).map(name_of).unwrap_or_default();
-        super::diff::show_stash(&shared, &controller, repo.root(), hash, &name, file, preview);
+        super::diff::show_stash(&app, &controller, repo.root(), hash, &name, file, preview);
     }
 
     /// Whether `keys` name a stash entry the menus can act on.
@@ -237,9 +229,9 @@ impl Stashes {
             let Some(window) = panel.controller().and_then(|c| c.window()) else {
                 return;
             };
-            let id = panel.id();
+            let handle = panel.handle();
             sheets::stash_options(&window, move |message, untracked| {
-                with_panel(id, |panel| {
+                handle.with(|panel| {
                     stash_now(
                         panel,
                         StashOptions {
@@ -278,10 +270,10 @@ impl Stashes {
             if !panel.begin(Task::Stash, None) {
                 return;
             }
-            let id = panel.id();
+            let handle = panel.handle();
             work::long(
                 move || repo.stashes().apply(&stash, how),
-                move |result| with_panel(id, |panel| applied(panel, result)),
+                move |result| handle.with(|panel| applied(panel, result)),
             );
         });
     }
@@ -292,14 +284,14 @@ impl Stashes {
             return;
         };
         let (words, _) = title_of(&stash);
-        let id = panel.id();
+        let handle = panel.handle();
         ide_ui_common::alert::confirm_delete(
             &window,
             &tf("Stash „{}“ löschen?", &[&words]),
             t("Seine Änderungen gehen verloren. Das lässt sich nicht widerrufen."),
             t("Löschen"),
             move || {
-                with_panel(id, |panel| {
+                handle.with(|panel| {
                     before_stash(panel, move |panel| {
                         run_stash(panel, move |repo| repo.destructive().drop_stash(&stash));
                     });
@@ -318,7 +310,7 @@ impl Stashes {
         let Some(window) = panel.controller().and_then(|c| c.window()) else {
             return;
         };
-        let id = panel.id();
+        let handle = panel.handle();
         ide_ui_common::alert::confirm_delete(
             &window,
             t("Anwenden des Stashs abbrechen?"),
@@ -327,7 +319,7 @@ impl Stashes {
             ),
             t("Anwenden abbrechen"),
             move || {
-                with_panel(id, |panel| {
+                handle.with(|panel| {
                     before_stash(panel, |panel| {
                         run_stash(panel, |repo| repo.destructive().abort_stash_apply())
                     });
@@ -359,13 +351,13 @@ fn before_stash(panel: &GitPanel, then: impl FnOnce(&GitPanel) + 'static) {
     let Some(window) = panel.controller().and_then(|c| c.window()) else {
         return;
     };
-    let id = panel.id();
+    let handle = panel.handle();
     let names: Vec<String> = unsaved.iter().map(|p| shown(&root, p)).collect();
     sheets::save_first(&window, &names, move || {
         crate::host::host().save_below(
             &root,
             Box::new(move |saved| {
-                with_panel(id, |panel| {
+                handle.with(|panel| {
                     if saved {
                         then(panel);
                     } else {
@@ -384,11 +376,11 @@ fn stash_now(panel: &GitPanel, options: StashOptions) {
     if !panel.begin(Task::Stash, None) {
         return;
     }
-    let id = panel.id();
+    let handle = panel.handle();
     work::long(
         move || repo.stashes().push(&options),
         move |result| {
-            with_panel(id, |panel| {
+            handle.with(|panel| {
                 panel.end();
                 editors_follow(panel);
                 match result {
@@ -427,11 +419,11 @@ fn run_stash(panel: &GitPanel, operation: impl FnOnce(&ide_git::Repository) -> i
     if !panel.begin(Task::Stash, None) {
         return;
     }
-    let id = panel.id();
+    let handle = panel.handle();
     work::long(
         move || operation(&repo),
         move |result| {
-            with_panel(id, |panel| {
+            handle.with(|panel| {
                 panel.end();
                 editors_follow(panel);
                 panel.local_done(result);

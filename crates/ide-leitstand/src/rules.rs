@@ -9,6 +9,7 @@ use std::path::Path;
 
 use ide_core::explain::Explain;
 use ide_core::settings::{Key, Sharing};
+use ide_factory::ids::ConfirmationHash;
 use ide_factory::workflow::rules::{Confirmations, Rules};
 use ide_factory::workflow::{
     GateCommand, TEMPLATE_DIR, UserDefaults, WORKFLOW_FILE, WorkflowError, WorkflowErrorKind, parse,
@@ -21,7 +22,7 @@ use super::not_run::NotRun;
 use super::state::Folders;
 use super::{Back, Leitstand};
 
-/// The user's defaults for orders in every project (E183), kept on this Mac (E113).
+/// The user's defaults for orders in every project, kept on this Mac.
 pub const DEFAULTS: Key<UserDefaults> = Key::user("factoryDefaults", Sharing::PerMac, UserDefaults::default);
 
 /// The highest stage of phase 13 this build ships; new orders of a folder run in it while ready paths of two vendors
@@ -89,7 +90,7 @@ fn command(tool: Tool) -> &'static str {
     }
 }
 
-/// The gate commands of the tools `ide-test` finds in the project (E110), each run in the tool's folder.
+/// The gate commands of the tools `ide-test` finds in the project, each run in the tool's folder.
 fn detected(root: &Path, path: Option<&str>) -> Vec<GateCommand> {
     ide_test::tools(root, path)
         .into_iter()
@@ -144,7 +145,7 @@ impl Back {
 }
 
 impl Leitstand {
-    /// The user's defaults: as the client sent them last where it sends them (E294), else as the settings hold them.
+    /// The user's defaults: as the client sent them last where it sends them, else as the settings hold them.
     pub(super) fn defaults(&self) -> UserDefaults {
         if let Some(sent) = self.sent_defaults.borrow().as_ref() {
             return sent.clone();
@@ -191,8 +192,8 @@ impl Leitstand {
         }
     }
 
-    /// Stores the confirmation `hash` for `root` on this Mac (E190) and reads the rules again with it.
-    pub(super) fn confirm(&self, root: &Path, hash: String) {
+    /// Stores the confirmation `hash` for `root` on this Mac and reads the rules again with it.
+    pub(super) fn confirm(&self, root: &Path, hash: ConfirmationHash) {
         let (project, confirmations) = {
             let mut folders = self.folders.borrow_mut();
             let Some(folder) = folders.get_mut(root) else { return };
@@ -241,7 +242,7 @@ mod tests {
         std::fs::write(root.join(".dango/factory/build.md"), "Build {{title}}").unwrap();
         let first = load(&root, &defaults, &Confirmations::default(), None);
         assert!(!first.gates_detected() && first.errors().is_empty());
-        let confirmed = Confirmations::new([first.gate_hash().to_string()]);
+        let confirmed = Confirmations::new(first.gate_hash().cloned());
         let rules = load(&root, &defaults, &confirmed, None);
         assert!(rules.gates_confirmed());
         assert_ne!(rules.hash(), Rules::new(&defaults, None, &confirmed).hash());

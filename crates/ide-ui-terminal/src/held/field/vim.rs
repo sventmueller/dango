@@ -6,7 +6,6 @@
 
 use ide_vim::{Effect, Mode, Vim};
 
-/// A key as the field's Vim mode reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum VimKey {
     Char(char),
@@ -23,7 +22,6 @@ pub(crate) enum VimKey {
     End,
 }
 
-/// What a key asks of the field.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Answer {
     /// The text view handles the key itself, as in Insert mode.
@@ -60,7 +58,6 @@ impl std::fmt::Debug for FieldVim {
 }
 
 impl FieldVim {
-    /// The mode the keys are in.
     pub(crate) fn mode(&self) -> Mode {
         self.vim.as_ref().map_or(Mode::Insert, Vim::mode)
     }

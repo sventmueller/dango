@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::{decorate, editor::Editor, edits::apply_kept, host::state, navigate};
+use crate::{LspState, decorate, editor::Editor, edits::apply_kept, navigate};
 
 pub use super::project_symbols::held as symbol_servers;
 
@@ -47,9 +47,10 @@ pub fn show_diagnostics(view: &dyn Editor, diagnostics: &[ide_lsp::lsp_types::Di
 /// Applies `edit` to the files under `folder` and to every open editor, as a server's workspace edit does, also in a
 /// folder the user does not trust, where no server could ask for it.
 pub fn apply_workspace_edit(
+    state: &LspState,
     folder: &Path,
     edit: &ide_lsp::lsp_types::WorkspaceEdit,
     done: impl FnOnce(Result<(), ide_lsp::workspace_edit::Failure>) + Send + 'static,
 ) {
-    apply_kept(&state(), folder, edit, false, None, move |applied, _| done(applied));
+    apply_kept(state, folder, edit, false, None, move |applied, _| done(applied));
 }

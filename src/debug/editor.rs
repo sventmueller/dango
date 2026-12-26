@@ -23,7 +23,6 @@ const INLINE_LINES: usize = 30;
 /// How long a value at a line's end may get before it is cut.
 const INLINE_LENGTH: usize = 60;
 
-/// The debugger of `editor`'s window and the file the editor shows.
 pub(crate) fn panel_and_path(editor: &EditorTextView) -> Option<(Retained<DebugPanel>, PathBuf)> {
     let controller = editor.controller()?;
     let path = editor.document().path()?.to_path_buf();
@@ -72,7 +71,6 @@ pub(crate) fn gutter_click(editor: &EditorTextView, line: usize) -> bool {
     ide_ui_debug::gutter::click(controller.context().debug(), controller.handle(), &path, line)
 }
 
-/// The context menu of the line numbers of `editor` at `line`.
 pub(crate) fn gutter_menu(editor: &EditorTextView, line: usize) -> Option<Retained<NSMenu>> {
     let controller = editor.controller()?;
     let path = editor.document().path()?.to_path_buf();
@@ -88,7 +86,6 @@ pub(crate) fn gutter_mark(editor: &EditorTextView, line: usize) -> (Option<Look>
     ide_ui_debug::gutter::mark(controller.context().debug(), controller.handle(), &path, line)
 }
 
-/// How the lines of an editor are marked in the gutter.
 #[derive(Default)]
 pub(crate) struct GutterMarks {
     looks: std::collections::HashMap<usize, Look>,
@@ -253,9 +250,13 @@ pub(crate) fn hover(editor: &EditorTextView, index: usize) -> bool {
     let Some((expression, range)) = expression_at(editor, index) else {
         return false;
     };
-    let serial = editor.serial();
+    let Some(controller) = editor.controller() else {
+        return false;
+    };
+    let (editors, serial) = (controller.context().editor().way(), editor.serial());
     panel.evaluate_for_hover(&expression.clone(), move |value| {
-        if let Some(editor) = crate::editor::find_editor(serial) {
+        let editor = editors.with(|cx| crate::editor::find_editor(cx, serial)).flatten();
+        if let Some(editor) = editor {
             ide_ui_lsp::show_hover(&*editor, range, &format!("`{expression}` = `{value}`"));
         }
     })

@@ -7,11 +7,12 @@ use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 use splat_i18n::t;
 
-use super::host::{host, state};
+use super::host::host;
 use super::rules::{Keys, Limits, Rules};
 use super::view::{Around, BrowserTabs, BrowserView, Loader, State, TITLE_LIMIT, Wake};
 use ide_browser::SearchEngine;
 use ide_browser::address::{self, Address};
+use ide_ui_common::back::Back;
 use ide_ui_common::util::main_soon;
 use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace, WorkspaceId};
 #[cfg(feature = "selftest")]
@@ -22,12 +23,11 @@ pub use selftest_probe::*;
 /// Opens a browser tab at `url`, or empty, in `workspace`. A URL whose tab is open selects that tab instead; a tab of a
 /// local server reloads, since a dev server that called it has new content. The tab that shows it, unless the
 /// workspace closed.
-pub fn open_tab(mtm: MainThreadMarker, workspace: WorkspaceId, url: Option<&str>) -> Option<TabId> {
-    let state = state();
+pub fn open_tab(state: &Rc<State>, mtm: MainThreadMarker, workspace: WorkspaceId, url: Option<&str>) -> Option<TabId> {
     let tabs = &state.tabs;
     let engine = host().search_engine();
     let Some(address) = url.and_then(|url| address::resolve(url, engine)) else {
-        let view = BrowserView::new(&state, &Browser, mtm, workspace, None, unique_key(tabs));
+        let view = BrowserView::new(state, &Browser, mtm, workspace, None, unique_key(tabs));
         let tab = attach(tabs, &view, t("Browser"))?;
         view.start_empty();
         return Some(tab);
@@ -41,7 +41,7 @@ pub fn open_tab(mtm: MainThreadMarker, workspace: WorkspaceId, url: Option<&str>
         view.revisit(address);
         return view.tab();
     }
-    let view = BrowserView::new(&state, &Browser, mtm, workspace, None, key);
+    let view = BrowserView::new(state, &Browser, mtm, workspace, None, key);
     let tab = attach(tabs, &view, t("Browser"))?;
     view.go(address);
     Some(tab)
@@ -49,15 +49,14 @@ pub fn open_tab(mtm: MainThreadMarker, workspace: WorkspaceId, url: Option<&str>
 
 /// Opens a browser tab at `url` in `workspace` that builds its page and loads it only once it first shows, as a tab the
 /// workspace restores behind others; its tab, unless the workspace closed.
-pub fn open_restored_tab(mtm: MainThreadMarker, workspace: WorkspaceId, url: &str) -> Option<TabId> {
+pub fn open_restored_tab(state: &Rc<State>, mtm: MainThreadMarker, workspace: WorkspaceId, url: &str) -> Option<TabId> {
     let engine = host().search_engine();
     let Some(address) = address::resolve(url, engine) else {
-        return open_tab(mtm, workspace, Some(url));
+        return open_tab(state, mtm, workspace, Some(url));
     };
     let title = address::title_before_load(&address, TITLE_LIMIT).unwrap_or_else(|| t("Browser").to_string());
-    let state = state();
     let view = BrowserView::waiting(
-        &state,
+        state,
         &Browser,
         mtm,
         workspace,
@@ -92,7 +91,7 @@ pub fn open_restored_page(
 }
 
 /// Reloads the open tabs of `workspace` that show a page of `origin`, such as `http://localhost:5173`, for a dev server
-/// that does not reload by itself after a file was saved (I7).
+/// that does not reload by itself after a file was saved.
 pub fn reload_matching(state: &State, workspace: WorkspaceId, origin: &str) {
     let Some(origin) = address::origin(origin) else { return };
     let views = tabs_of(&state.tabs, workspace);
@@ -112,14 +111,13 @@ pub fn urls(state: &State, workspace: WorkspaceId) -> Vec<String> {
 }
 
 /// The address the browser tab `tab` of `workspace` shows, for opening it again.
-pub fn url_of_tab(workspace: WorkspaceId, tab: TabId) -> Option<String> {
-    tabs_of(&state().tabs, workspace)
+pub fn url_of_tab(state: &State, workspace: WorkspaceId, tab: TabId) -> Option<String> {
+    tabs_of(&state.tabs, workspace)
         .into_iter()
         .find(|view| view.tab() == Some(tab))
         .and_then(|view| view.current_url())
 }
 
-/// The browser as each of its tabs reaches it.
 struct Browser;
 
 impl Rules for Browser {
@@ -185,17 +183,16 @@ impl Around for Browser {
 /// Runs `then` with `view` on the main thread's next turn, while the view is still one of the open tabs.
 fn later(view: &BrowserView, then: impl FnOnce(&BrowserView) + Send + 'static) {
     let address = std::ptr::from_ref(view) as usize;
+    let back = Back::new(view.browser(), view.mtm());
     main_soon(move || {
-        let view = state()
-            .tabs
-            .tabs
-            .borrow()
-            .iter()
-            .filter_map(Weak::load)
-            .find(|view| std::ptr::from_ref::<BrowserView>(view) as usize == address);
-        if let Some(view) = view {
-            then(&view);
-        }
+        back.with(|state| {
+            let view = (state.tabs.tabs.borrow().iter())
+                .filter_map(Weak::load)
+                .find(|view| std::ptr::from_ref::<BrowserView>(view) as usize == address);
+            if let Some(view) = view {
+                then(&view);
+            }
+        });
     });
 }
 
@@ -213,7 +210,6 @@ fn attach(tabs: &BrowserTabs, view: &Retained<BrowserView>, title: &str) -> Opti
     Some(id)
 }
 
-/// The browser tab of `tabs` in front in `workspace`.
 fn front(tabs: &BrowserTabs, workspace: WorkspaceId) -> Option<Retained<BrowserView>> {
     let selected = Workspace::new(workspace).selected_tab()?;
     tabs_of(tabs, workspace)
@@ -222,8 +218,8 @@ fn front(tabs: &BrowserTabs, workspace: WorkspaceId) -> Option<Retained<BrowserV
 }
 
 /// Runs a browser command of the menu bar on the browser tab in front of `workspace`, wherever the focus is.
-pub fn perform(workspace: WorkspaceId, action: objc2::runtime::Sel) {
-    if let Some(view) = front(&state().tabs, workspace) {
+pub fn perform(state: &State, workspace: WorkspaceId, action: objc2::runtime::Sel) {
+    if let Some(view) = front(&state.tabs, workspace) {
         view.perform(action);
     }
 }
@@ -244,7 +240,7 @@ fn tabs_of(tabs: &BrowserTabs, workspace: WorkspaceId) -> Vec<Retained<BrowserVi
 }
 
 /// Has every browser tab out of view for at least `after` let its web view and WebContent process go where its page
-/// allows it, as one out of view for long does; it builds them again once it shows (E315).
+/// allows it, as one out of view for long does; it builds them again once it shows.
 pub fn relieve(state: &State, after: std::time::Duration) {
     let views: Vec<Retained<BrowserView>> = {
         let mut tabs = state.tabs.tabs.borrow_mut();

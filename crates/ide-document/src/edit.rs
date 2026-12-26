@@ -41,11 +41,8 @@ pub struct Change {
     pub bytes: Range<usize>,
     /// The UTF-16 code units replaced.
     pub utf16: Range<usize>,
-    /// Where the replaced range starts.
     pub start: Point,
-    /// Where the replaced range ended.
     pub old_end: Point,
-    /// Where the new text ends.
     pub new_end: Point,
     /// The new text's length in UTF-16 code units.
     pub text_utf16: usize,
@@ -97,10 +94,8 @@ pub fn back_to_front(edits: Vec<(Range<usize>, String)>) -> Vec<(Range<usize>, S
     numbered.into_iter().map(|(_, edit)| edit).collect()
 }
 
-/// Why an edit was not made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EditError {
-    /// The document is read-only, for this reason.
     ReadOnly(ReadOnly),
     /// The range names no place in the text.
     Position(PositionError),
@@ -136,11 +131,8 @@ pub(crate) trait Old {
     fn lines(&self) -> Vec<Cow<'_, str>>;
     /// The bytes `range`, which lies on character boundaries.
     fn piece(&self, range: Range<usize>) -> Cow<'_, str>;
-    /// How many bytes at the start of `range` are those at the start of `new`.
     fn same_start(&self, range: Range<usize>, new: &str) -> usize;
-    /// How many bytes at the end of `range` are those at the end of `new`.
     fn same_end(&self, range: Range<usize>, new: &str) -> usize;
-    /// Whether the text is `new`.
     fn is(&self, new: &str) -> bool;
 }
 

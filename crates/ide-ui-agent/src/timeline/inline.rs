@@ -79,7 +79,6 @@ impl Cards {
     }
 }
 
-/// How a card takes a change of its entry.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Take {
     /// Nothing it shows changed.

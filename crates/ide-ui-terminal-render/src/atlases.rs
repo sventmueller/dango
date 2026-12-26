@@ -16,14 +16,13 @@ use crate::sprites::Sprites;
 static MADE: AtomicU64 = AtomicU64::new(0);
 static ALIVE: AtomicU64 = AtomicU64::new(0);
 
-/// The face the frames are drawn in.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Face {
     /// The family, as the settings name it.
     pub family: String,
     /// The size in points.
     pub size: f64,
-    /// Ligatures, features and axes (F13).
+    /// Ligatures, features and axes.
     pub typography: Typography,
 }
 
@@ -44,7 +43,6 @@ impl Drop for Atlas {
     }
 }
 
-/// An atlas shared by the surfaces drawing with it.
 pub(crate) type Shared = Rc<RefCell<Atlas>>;
 
 #[derive(Debug, PartialEq)]
@@ -178,7 +176,7 @@ mod tests {
 
     #[test]
     fn surfaces_with_the_same_face_and_scale_share_an_atlas_until_the_last_goes() {
-        let Some(gpu) = crate::gpu::shared() else { return };
+        let gpu = crate::gpu::shared().expect("Metal draws on this Mac");
         let mut atlases = Atlases::default();
         let first = atlases.get(gpu.device(), &face(13.0), 2.0).unwrap();
         let second = atlases.get(gpu.device(), &face(13.0), 2.0).unwrap();
@@ -197,7 +195,7 @@ mod tests {
 
     #[test]
     fn a_surface_attached_again_draws_without_drawing_a_glyph_while_another_kept_the_atlas() {
-        let Some(gpu) = crate::gpu::shared() else { return };
+        let gpu = crate::gpu::shared().expect("Metal draws on this Mac");
         let mut atlases = Atlases::default();
         let screen = screen("cargo build --release");
         let drawn = |atlas: &Shared| atlas.borrow().sprites.rasterized();

@@ -9,7 +9,6 @@ const GAP: f64 = 4.0;
 pub(crate) const MARGIN: f64 = 8.0;
 /// Room below the passage that always is enough for the panel to go there.
 const ENOUGH: f64 = 320.0;
-/// The widest the panel gets.
 const WIDEST: f64 = 760.0;
 /// The tallest and the least the proposal shows before it scrolls.
 const TALLEST: f64 = 280.0;
@@ -43,7 +42,6 @@ pub(crate) fn top(side: Side, passage: &Range<f64>, panel: f64, height: f64) -> 
     beside.min(height - panel - MARGIN).max(MARGIN)
 }
 
-/// The width of the panel over a text on screen of `width`.
 pub(crate) fn width(width: f64) -> f64 {
     (width - 2.0 * MARGIN).clamp(1.0, WIDEST)
 }

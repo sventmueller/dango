@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "Файла пока нет.";
 "Die Eingabe des Modells war kein gültiges JSON." = "Входные данные модели не являются допустимым JSON.";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "Ограничение длины ответа обрезало входные данные; ничего не выполнено.";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Сообщение не отправлено и снова находится в поле ввода.";
 "Die Regel ist leer." = "Правило пустое.";
 "Die Seite ließ sich nicht abrufen ({})." = "Не удалось получить страницу ({}).";
 "Die Seite ließ sich nicht abrufen: {}" = "Не удалось получить страницу: {}";

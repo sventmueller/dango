@@ -13,38 +13,37 @@ use ide_ui_common::util::main_soon;
 use splat_i18n::t;
 
 use crate::chosen::choices;
-use crate::events::Events;
+use crate::events::follower;
 use crate::held::servers::{Slot, State};
 use crate::install::slots;
 use crate::keys::PHP_SERVER;
 use crate::refreshing::refresh_slot;
 use crate::running::{end, find, follows_checker};
-use crate::servers::{views_of, workspace};
+use crate::servers::{views_of, was_sent, workspace};
 use crate::{LspState, checks, host, license, lifecycle};
 
 /// The user or a project's settings chose other checkers, formatters or another server for PHP: every editor goes to
 /// the tools that serve its file now, running servers take up their checker, and those nothing uses any more end.
-pub fn choices_changed() {
-    let state = host::state();
+pub fn choices_changed(state: &LspState) {
     state.looked_for_tools.borrow_mut().clear();
     for view in host::all_editors() {
-        lifecycle::opened_in(&state, &*view);
+        lifecycle::opened_in(state, &*view);
     }
     let php = state.php_server.borrow().clone();
     let php_changed = php.is_some_and(|before| before != Settings::load_user().get(&PHP_SERVER));
-    for (folder, slot) in slots(&state) {
+    for (folder, slot) in slots(state) {
         if slot.language.is_companion() && views_of(&folder, slot.id).is_empty() {
-            end(&state, &slot);
-            if let Some(workspace) = workspace(&state, &folder) {
+            end(state, &slot);
+            if let Some(workspace) = workspace(state, &folder) {
                 workspace.slots.borrow_mut().retain(|s| s.id != slot.id);
             }
         } else if slot.language == Language::Php && php_changed {
-            restart(&state, &folder, &slot);
+            restart(state, &folder, &slot);
         } else {
-            follow(&state, &folder, &slot);
+            follow(state, &folder, &slot);
         }
     }
-    checks::follow_choices(&state);
+    checks::follow_choices(state);
 }
 
 /// The server of `slot` in the window of `folder` checks as the user chose now.
@@ -64,10 +63,7 @@ fn follow(state: &LspState, folder: &Path, slot: &Rc<Slot>) {
                 State::Running(server) => server.did_change_configuration(settings),
                 _ => Ok(()),
             };
-            match told {
-                Ok(()) | Err(ide_lsp::Error::NotRunning | ide_lsp::Error::ServerGone) => {}
-                Err(error) => ide_ui_common::diag::report("telling a language server about its checker", error),
-            }
+            was_sent("telling a language server about its checker", told);
         }
     }
 }
@@ -75,16 +71,15 @@ fn follow(state: &LspState, folder: &Path, slot: &Rc<Slot>) {
 /// Ends the server of `slot` in the window of `folder` and looks for it anew.
 fn restart(state: &LspState, folder: &Path, slot: &Rc<Slot>) {
     end(state, slot);
-    find(folder, slot, &Events);
+    find(state, folder, slot, &follower(state));
     refresh_slot(state, folder, slot.id);
 }
 
 /// The servers of PHP start anew, with the license key there is now.
-fn license_changed() {
-    let state = host::state();
-    for (folder, slot) in slots(&state) {
+fn license_changed(state: &LspState) {
+    for (folder, slot) in slots(state) {
         if slot.language == Language::Php {
-            restart(&state, &folder, &slot);
+            restart(state, &folder, &slot);
         }
     }
 }
@@ -137,20 +132,21 @@ pub fn intelephense_key_kept(done: impl FnOnce(Result<bool, Explained>) + Send +
 
 /// Keeps `key`, the license key the user bought for Intelephense, in the keychain, and hands `done` on the main thread
 /// how that went; the servers of PHP then start with it. An empty key clears the one kept.
-pub fn set_intelephense_key(key: String, done: impl FnOnce(Result<(), Explained>) + Send + 'static) {
-    write(Some(key), done);
+pub fn set_intelephense_key(state: &LspState, key: String, done: impl FnOnce(Result<(), Explained>) + Send + 'static) {
+    write(state, Some(key), done);
 }
 
 /// Forgets the license key for Intelephense, and hands `done` on the main thread how that went; the servers of PHP then
 /// start without it.
-pub fn clear_intelephense_key(done: impl FnOnce(Result<(), Explained>) + Send + 'static) {
-    write(None, done);
+pub fn clear_intelephense_key(state: &LspState, done: impl FnOnce(Result<(), Explained>) + Send + 'static) {
+    write(state, None, done);
 }
 
-fn write(key: Option<String>, done: impl FnOnce(Result<(), Explained>) + Send + 'static) {
+fn write(state: &LspState, key: Option<String>, done: impl FnOnce(Result<(), Explained>) + Send + 'static) {
+    let way = state.way();
     let done = Told::new(move |written: Result<(), Explained>| {
         if written.is_ok() {
-            license_changed();
+            way.with(license_changed);
         }
         done(written);
     });

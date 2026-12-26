@@ -37,10 +37,10 @@ pub enum Command {
     /// Ends such a feed; answered with [`Reply::Done`].
     #[serde(skip)]
     Unsubscribe(SubscriberId),
-    /// The feed of the caller's key with its whole thread, the flags, the offer and the settings (E462): a new feed
-    /// unless the key has one, so asking again after a lost answer adds none (E428); answered with [`Reply::Opened`].
+    /// The feed of the caller's key with its whole thread, the flags, the offer and the settings: a new feed unless the
+    /// key has one, so asking again after a lost answer adds none; answered with [`Reply::Opened`].
     Open(#[serde(with = "of_key")] String),
-    /// What waits in several feeds at once, with the flags and, where they changed, the offer and the settings (E462);
+    /// What waits in several feeds at once, with the flags and, where they changed, the offer and the settings;
     /// answered with [`Reply::Read`].
     Read(#[serde(with = "of_feeds")] Vec<FeedAsk>),
     /// Ends the feed of that generation, as a later driver of the session gives the number to another feed; answered
@@ -111,7 +111,6 @@ pub enum Command {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Reply {
-    /// The session's flags.
     State(SessionState),
     /// The new subscriber, `None` once the session has ended, and the path it takes.
     #[serde(skip)]
@@ -133,7 +132,6 @@ pub enum Reply {
     Sent(#[serde(with = "As::<Outcome<Keep<TurnId>, Keep<SendError>>>")] Result<TurnId, SendError>),
     /// The agent's id of the steered message, or why it was refused.
     Steered(#[serde(with = "As::<Outcome<Keep<Option<String>>, Keep<SendError>>>")] Result<Option<String>, SendError>),
-    /// Whether the answer reached the request.
     Answered(#[serde(with = "As::<Outcome<Keep<()>, Keep<AnswerError>>>")] Result<(), AnswerError>),
     /// What several feeds held, with the flags.
     Read(Box<FeedsRead>),
@@ -149,7 +147,7 @@ pub enum Reply {
 }
 
 impl Command {
-    /// Names `actor` as who sent the message it carries, whatever the message says of itself (E485).
+    /// Names `actor` as who sent the message it carries, whatever the message says of itself.
     pub fn sent_by(&mut self, actor: &Actor) {
         match self {
             Command::Send(prompt) | Command::Join(prompt) => prompt.message.actor = Some(actor.clone()),
@@ -217,7 +215,7 @@ impl HandleReply {
 }
 
 impl Driver {
-    /// Runs `command` of `actor`, whom the thread names with the message sent or the request answered (E485).
+    /// Runs `command` of `actor`, whom the thread names with the message sent or the request answered.
     pub fn apply_by(&mut self, mut command: Command, actor: &Actor) -> Reply {
         command.sent_by(actor);
         let request = command.answers().map(str::to_owned);

@@ -172,7 +172,7 @@ impl Route {
     /// apart yet, as where it ended before it noted which servers are.
     pub(crate) fn icloud_leads_there(&self) -> bool {
         known_ids()
-            .inspect_err(|why| eprintln!("companion: which servers are Macs cannot be read: {why}"))
+            .inspect_err(|why| crate::diag::failed("reading which servers are Macs", why))
             .is_ok_and(|ids| ids.has_mac(&self.prefix))
     }
 

@@ -441,7 +441,7 @@ fn the_real_cli_answers_a_prompt() {
 /// The CLI named by `CLAUDE_BIN` against the contract the `recorded_signed_out` fixture holds, in a home of its own
 /// where it finds no sign-in, so it costs nothing and needs no account: it takes the app's whole command line, answers
 /// `initialize` with its version, models and the missing account, starts the session and refuses the prompt as an
-/// authentication error. `cargo xtask claude-latest` runs it against the newest CLI (R7).
+/// authentication error. `cargo xtask claude-latest` runs it against the newest CLI.
 #[test]
 #[ignore = "runs the claude CLI named by CLAUDE_BIN without a sign-in"]
 fn the_cli_without_a_sign_in_keeps_the_recorded_contract() {

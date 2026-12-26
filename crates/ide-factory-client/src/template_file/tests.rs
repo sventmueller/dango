@@ -26,7 +26,6 @@ impl Machine {
         }
     }
 
-    /// The template's file there, in its folder.
     fn template(&self) -> PathBuf {
         let path = path(self.there.path(), KIND);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();

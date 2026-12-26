@@ -25,7 +25,7 @@ use crate::window::{TabId, WindowController};
 
 mod menus;
 mod windows;
-pub(crate) use menus::menu_item;
+pub(crate) use menus::{menu_item, send_to};
 pub(crate) use windows::*;
 
 /// How long a condition wait gives up after.
@@ -296,9 +296,9 @@ pub(crate) fn wait_for_editor(
     wait_for(
         move || {
             let controller = window_of(&folder)?;
-            crate::editor::editor_for(&controller, &file).or_else(|| {
+            editor_in(&controller, &file).or_else(|| {
                 controller.tabs().open_file(&file);
-                crate::editor::editor_for(&controller, &file)
+                editor_in(&controller, &file)
             })
         },
         then,
@@ -363,7 +363,7 @@ pub(crate) fn window_of(folder: &Path) -> Option<Retained<WindowController>> {
 }
 
 /// Opens `folder` in a window of its own, as "In neuem Fenster öffnen" does, for a scenario that needs two folders
-/// side by side; opening it as the user does would replace the folder of the window in front (E56).
+/// side by side; opening it as the user does would replace the folder of the window in front.
 pub(crate) fn open_beside(mtm: MainThreadMarker, folder: &Path) {
     let root = folder.canonicalize().unwrap_or_else(|_| folder.to_path_buf());
     let cx = crate::window::app();
@@ -373,15 +373,39 @@ pub(crate) fn open_beside(mtm: MainThreadMarker, folder: &Path) {
         .open_layout();
 }
 
-/// The editor of the tab titled `title`.
+/// The app's open editors, for what `ide_ui_editor` does with them.
+pub(crate) fn editors() -> ide_ui_editor::State {
+    crate::window::app().editor().clone()
+}
+
+/// The app's language servers, for what `ide_ui_lsp` does with them.
+pub(crate) fn servers() -> ide_ui_lsp::LspState {
+    crate::window::app().lsp().clone()
+}
+
+/// The app's running exports.
+pub(crate) fn exports() -> Rc<ide_ui_export::State> {
+    crate::window::app().exports().clone()
+}
+
+/// The app's dictations.
+#[cfg(feature = "dictation")]
+pub(crate) fn dictations() -> Rc<ide_ui_dictation::State> {
+    crate::window::app().dictation().clone()
+}
+
+/// The editor of `path` in a tab of `controller`'s window.
+pub(crate) fn editor_in(controller: &WindowController, path: &Path) -> Option<Retained<EditorTextView>> {
+    crate::editor::editor_for(controller.context().editor(), controller, path)
+}
+
 pub(crate) fn editor(controller: &WindowController, title: &str) -> Option<Retained<EditorTextView>> {
     let id = tab(controller, title)?;
-    ide_ui_editor::probe::editors_of(controller)
+    ide_ui_editor::probe::editors_of(&editors(), controller)
         .into_iter()
         .find_map(|(tab, view)| (tab == id).then_some(view))
 }
 
-/// The id of the tab titled `title`.
 pub(crate) fn tab(controller: &WindowController, title: &str) -> Option<TabId> {
     let titles = crate::probe::tab_titles(controller);
     let index = titles.iter().position(|t| t == title)?;
@@ -602,7 +626,6 @@ fn shown_alert(mtm: MainThreadMarker) -> Option<Retained<NSWindow>> {
     modal.or_else(|| app.windows().iter().find_map(|window| window.attachedSheet()))
 }
 
-/// The texts of the alert in front.
 pub(super) fn alert_texts() -> Vec<String> {
     let mut found = Vec::new();
     let mtm = MainThreadMarker::new();
@@ -613,7 +636,6 @@ pub(super) fn alert_texts() -> Vec<String> {
     found
 }
 
-/// Adds the text of every field in `view` to `out`.
 pub(super) fn texts_in(view: &NSView, out: &mut Vec<String>) {
     if let Some(field) = view.downcast_ref::<NSTextField>() {
         out.push(field.stringValue().to_string());
@@ -723,7 +745,7 @@ pub(crate) fn list_bars(window: &objc2_app_kit::NSWindow) -> Vec<(f64, Vec<Strin
 
 /// What every AI tab shows instead of a running session, for a check that waited in vain.
 pub(crate) fn tabs_said() -> String {
-    let said: Vec<String> = ide_ui_agent::all()
+    let said: Vec<String> = ide_ui_agent::all(&ide_ui_agent::state())
         .iter()
         .map(|t| {
             format!(
@@ -746,7 +768,7 @@ pub(crate) fn sheet_picture(window: &NSWindow, name: &str) {
         .firstObject()
         .map(|s| s.frame().size.height)
     else {
-        return;
+        return gone();
     };
     let frame = window.frame();
     let region = format!(

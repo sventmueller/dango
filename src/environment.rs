@@ -62,7 +62,6 @@ pub(crate) fn get() -> Option<&'static [(String, String)]> {
     ENVIRONMENT.get().map(Vec::as_slice)
 }
 
-/// The environment, waiting up to `timeout` for it.
 pub(crate) fn wait(timeout: Duration) -> Option<&'static [(String, String)]> {
     if let Some(environment) = get() {
         return Some(environment);
@@ -116,7 +115,7 @@ pub(crate) fn known_in(folder: &Path) -> Option<Vec<(String, String)>> {
 }
 
 /// The folder whose direnv or mise files apply to `folder`, if the app may evaluate them: one below the home folder
-/// that the user trusts, never a remote workspace's copy (E22, E207).
+/// that the user trusts, never a remote workspace's copy.
 fn project_folder(folder: &Path) -> Option<PathBuf> {
     ide_core::main_guard::blocking("which direnv or mise files apply to a folder");
     if ide_remote::registry::bin_for(folder).is_some() {

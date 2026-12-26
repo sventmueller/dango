@@ -22,7 +22,6 @@ pub fn lsp_editor(view: Retained<EditorTextView>) -> Box<dyn Editor> {
     Box::new(Held(view))
 }
 
-/// An editor held for a language server.
 struct Held(Retained<EditorTextView>);
 
 impl Deref for Held {
@@ -95,7 +94,9 @@ impl Editor for EditorTextView {
     }
 
     fn redraw_minimap(&self) {
-        crate::minimap::redraw(self);
+        for extra in self.parts().extras() {
+            extra.recoloured(self);
+        }
     }
 
     fn visible_utf16(&self) -> Range<usize> {
@@ -111,11 +112,17 @@ impl Editor for EditorTextView {
     }
 
     fn parsed_symbols(&self) -> Vec<ide_ui_lsp::SymbolRow> {
-        crate::structure::symbol_rows(self)
+        #[cfg(feature = "syntax")]
+        return crate::structure::symbol_rows(self);
+        #[cfg(not(feature = "syntax"))]
+        Vec::new()
     }
 
     fn has_parsed_symbols(&self) -> bool {
-        crate::structure::has_symbols(self)
+        #[cfg(feature = "syntax")]
+        return crate::structure::has_symbols(self);
+        #[cfg(not(feature = "syntax"))]
+        false
     }
 
     fn save_soon(&self) {
@@ -135,7 +142,9 @@ impl Editor for EditorTextView {
     }
 
     fn packages_changed(&self) {
-        crate::structure::follow_language(self);
+        for extra in self.parts().extras() {
+            extra.language_changed(self);
+        }
     }
 
     fn formatting_options(&self) -> FormattingOptions {
@@ -346,8 +355,10 @@ pub(crate) fn path_changed(view: &EditorTextView) {
         workspace.set_tab_title(tab, &crate::editors::tab_title(&path));
         workspace.rekey_tab(tab, Some(crate::editors::tab_key(&path)));
     }
-    crate::lsp::opened(view);
-    crate::structure::follow_language(view);
+    for extra in view.parts().extras() {
+        extra.opened(view);
+        extra.language_changed(view);
+    }
     crate::changes::reload(view, true);
 }
 

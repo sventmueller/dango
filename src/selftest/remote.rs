@@ -178,7 +178,7 @@ fn opened(local: &WindowController) {
     });
 }
 
-/// What a remote workspace does not offer on its read-only copy, and that nothing of it runs on this Mac (E209, E215).
+/// What a remote workspace does not offer on its read-only copy, and that nothing of it runs on this Mac.
 fn refuses(controller: &WindowController, remote: &Remote) {
     let symbols = crate::probe::enabled_symbols(controller);
     check(

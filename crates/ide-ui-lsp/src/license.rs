@@ -6,13 +6,11 @@ use std::time::Duration;
 use ide_core::lane::Answer;
 use ide_secrets::{SecretError, SecretStore, keychain_lane};
 
-/// The account the key is kept under.
 const ACCOUNT: &str = "php:intelephense";
 
 /// How long PHP's server waits for the keychain, which may first ask the user, before it starts without the key.
 const WAIT: Duration = Duration::from_secs(20);
 
-/// What was read from the store.
 pub(crate) type Read = Result<Option<String>, SecretError>;
 
 /// The key in `store` for a server that starts; `None` for none and while the keychain does not answer. Blocks, so only

@@ -1,12 +1,11 @@
 //! The app as the previews' host.
 
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::workbench::window_of;
 use ide_ui_common::workspace_host::WorkspaceId;
-use ide_ui_preview::{Pictures, State, Style};
+use ide_ui_preview::{Pictures, Style};
 use objc2::rc::Retained;
 use objc2_app_kit::{NSTextView, NSView};
 
@@ -14,7 +13,7 @@ use crate::editor::EditorTextView;
 use crate::preview::{DRAWING, beside};
 use crate::window::{Back, TabId, TabKind, WindowController};
 
-/// The previews' host, which holds the way back to the app context, so the previews look nothing up (E143).
+/// The previews' host, which holds the way back to the app context, so the previews look nothing up.
 pub(crate) struct PreviewHost(Back);
 
 impl PreviewHost {
@@ -24,7 +23,7 @@ impl PreviewHost {
     }
 
     fn editor(&self, serial: EditorSerial) -> Option<Retained<EditorTextView>> {
-        self.0.with(|cx| crate::editor::find_editor_in(cx.editor(), serial))?
+        self.0.with(|cx| crate::editor::find_editor(cx.editor(), serial))?
     }
 
     fn window(&self, workspace: WorkspaceId) -> Option<Retained<WindowController>> {
@@ -33,10 +32,6 @@ impl PreviewHost {
 }
 
 impl ide_ui_preview::Host for PreviewHost {
-    fn state(&self) -> Rc<State> {
-        self.0.with(|cx| cx.previews().clone()).unwrap_or_default()
-    }
-
     fn style(&self) -> Style {
         Style {
             pictures: Pictures::QuickLook,
@@ -92,6 +87,9 @@ impl ide_ui_preview::Host for PreviewHost {
         });
         tab
     }
+
+    /// Every preview has a tab of its own here, which closes with it.
+    fn hide_beside(&self, _editor: EditorSerial) {}
 
     fn document_key(&self, path: &Path) -> String {
         path.to_string_lossy().into_owned()

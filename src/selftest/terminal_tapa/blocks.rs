@@ -273,8 +273,7 @@ fn context_to_agent(run: Run) {
     };
     let (title, tag) = (item.title().to_string(), item.tag());
     let tabs = controller.tabs().ids();
-    // SAFETY: The window answers `ideTerminalContextCommand:`, which takes the menu item that sends it.
-    let () = unsafe { msg_send![&*controller, ideTerminalContextCommand: &*item] };
+    helpers::send_to(&controller, sel!(ideTerminalContextCommand:), Some(&item));
     when_handed(run, tabs, move |run, opened, handed| {
         check(
             "the terminal's context menu ends with Block to Agent, tagged with the view, which hands the block to a \
@@ -295,7 +294,9 @@ fn context_to_agent(run: Run) {
 
 /// The newest AI tab of the run's window.
 fn agent_tab(run: &Run) -> Option<Rc<ide_ui_agent::AgentTab>> {
-    ide_ui_agent::of_workspace(&*controller_of(run)?).last().cloned()
+    ide_ui_agent::of_workspace(&ide_ui_agent::state(), &*controller_of(run)?)
+        .last()
+        .cloned()
 }
 
 /// The find bar of `view` while it shows: whether its field has the keyboard, and what its labels say.
@@ -338,8 +339,7 @@ fn find(run: Run, other: TabId) {
     let Some(item) = helpers::menu_item(mtm, sel!(performTextFinderAction:), |item| item.tag() == 1) else {
         return stop(&run, "the Find menu has its Find item");
     };
-    // SAFETY: The window answers `performTextFinderAction:`, which takes the menu item that sends it.
-    let () = unsafe { msg_send![&*controller, performTextFinderAction: &*item] };
+    helpers::send_to(&controller, sel!(performTextFinderAction:), Some(&item));
     let opened = find_bar(&view);
     view.search_for(FAILED_OUTPUT);
     let counted = |labels: &[String]| {
@@ -382,7 +382,6 @@ fn find(run: Run, other: TabId) {
     );
 }
 
-/// What is typed at the shell's prompt of `view`.
 fn typed(view: &TerminalView) -> Option<String> {
     view.with_session(|session| session.typed_line().map(|(line, _)| line.text))
         .flatten()

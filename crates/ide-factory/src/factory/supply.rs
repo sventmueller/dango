@@ -9,7 +9,7 @@ use super::parts::Families;
 use super::session::{role_list, station_role};
 use crate::budget::{BudgetScope, DailyAccount, Spend, UsageReport};
 use crate::checks::Cause;
-use crate::effect::Effect;
+use crate::effect::AppEffect;
 use crate::event::Event;
 use crate::evidence::Deviation;
 use crate::ids::OrderId;
@@ -32,12 +32,11 @@ pub struct Supply {
 }
 
 impl Supply {
-    /// The quotas observed, for the app to keep in its state (C65).
+    /// The quotas observed, for the app to keep in its state.
     pub fn quotas(&self) -> &QuotaBook {
         &self.quotas
     }
 
-    /// The daily account as the factory knows it.
     pub fn day(&self) -> &DailyAccount {
         &self.day
     }
@@ -47,7 +46,7 @@ impl Supply {
         self.day_unread.is_some()
     }
 
-    /// The figures routing's tie-break reads, as the app last handed them in (E180).
+    /// The figures routing's tie-break reads, as the app last handed them in.
     pub fn metrics(&self) -> &Metrics {
         &self.metrics
     }
@@ -203,7 +202,7 @@ impl Supply {
         if !spend.is_zero() {
             let day = self.day.day().to_string();
             self.day.add(&day, service.as_deref(), &spend);
-            cx.effect(Effect::AddToDay {
+            cx.effect(AppEffect::AddToDay {
                 order: id.clone(),
                 service: service.clone(),
                 spend,

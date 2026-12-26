@@ -20,12 +20,13 @@ use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSResponder, NSTextView, NSVi
 
 use crate::held::field::{InputField, set_text, text_of};
 use crate::held::menu::Caret;
+use crate::view::ViewHandle;
 use ide_ui_common::ui_size;
 use ide_ui_common::util::guarded;
 
-/// What the field's text view keeps: the session view it belongs to, by id.
+/// What the field's text view keeps: the way back to the session view it belongs to.
 pub(crate) struct Ivars {
-    view: u64,
+    view: ViewHandle,
 }
 
 define_class!(
@@ -50,7 +51,7 @@ define_class!(
             // SAFETY: The overridden method, as AppKit calls it.
             let accepted: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
             if accepted {
-                guarded((), || crate::host::events_host().changed(self.ivars().view, crate::Change::Focused));
+                guarded((), || crate::host::events_host().changed(self.ivars().view.id(), crate::Change::Focused));
             }
             accepted
         }
@@ -69,7 +70,7 @@ define_class!(
             // SAFETY: The overridden method, as AppKit calls it.
             let () = unsafe { msg_send![super(self), didChangeText] };
             guarded((), || {
-                if let Some(view) = crate::find(self.ivars().view) {
+                if let Some(view) = self.ivars().view.get() {
                     view.ivars().field.text_changed(&view);
                 }
             });
@@ -83,7 +84,11 @@ impl FieldText {
         if self.selectedRange().length > 0 {
             return false;
         }
-        let Some(view) = crate::find(self.ivars().view).filter(|view| view.ivars().process.selected_text().is_some())
+        let Some(view) = self
+            .ivars()
+            .view
+            .get()
+            .filter(|view| view.ivars().process.selected_text().is_some())
         else {
             return false;
         };
@@ -93,7 +98,7 @@ impl FieldText {
 
     /// Handles the keys the field gives a meaning of its own; whether it did.
     fn handle_key(&self, event: &NSEvent) -> bool {
-        let Some(view) = crate::find(self.ivars().view) else {
+        let Some(view) = self.ivars().view.get() else {
             return false;
         };
         if let Some(handled) = vim_glue::vim_key(self, &view, event) {
@@ -171,13 +176,13 @@ impl FieldText {
 
 /// A hidden field for the view `view`, with the first TextKit 2 stack of the app; a session builds it only once it is
 /// to show.
-fn input(mtm: MainThreadMarker, view: u64) -> InputField {
-    let this = FieldText::alloc(mtm).set_ivars(Ivars { view });
+fn input(mtm: MainThreadMarker, view: ViewHandle) -> InputField {
+    let this = FieldText::alloc(mtm).set_ivars(Ivars { view: view.clone() });
     // SAFETY: TextKit 2's initializer of a text view, called once on the newly allocated object.
     let text: Retained<FieldText> = unsafe { msg_send![super(this), initUsingTextLayoutManager: true] };
     let input = InputField::new(mtm, text.into_super());
     ui_size::keep(&*input.root, ui_size::Aspect::Layout, move |_| {
-        if let Some(view) = crate::find(view)
+        if let Some(view) = view.get()
             && let Some(input) = view.ivars().field.input()
         {
             input.fit();

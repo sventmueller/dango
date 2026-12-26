@@ -456,7 +456,6 @@ pub struct QuadCanvas<'a> {
 }
 
 impl<'a> QuadCanvas<'a> {
-    /// A canvas filling `sprites` with glyphs of `fonts`.
     pub fn new(sprites: &'a mut Sprites, fonts: &'a Fonts) -> QuadCanvas<'a> {
         QuadCanvas {
             sprites,

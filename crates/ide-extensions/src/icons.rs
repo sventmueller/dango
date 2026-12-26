@@ -11,7 +11,6 @@ use crate::files;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IconTheme {
     pub name: String,
-    /// Whether it is made for a dark ground.
     pub dark: bool,
     icons: HashMap<String, PathBuf>,
     /// The icon's name for a file's whole name.

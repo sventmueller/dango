@@ -54,11 +54,9 @@ impl Default for Limits {
 /// Why a gate was stopped before it ended on its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stopped {
-    /// It ran past its deadline.
     Deadline,
     /// It printed more than its output limit.
     Output,
-    /// Its run was cancelled.
     Cancelled,
 }
 
@@ -67,7 +65,6 @@ pub enum Stopped {
 pub struct Outcome {
     /// How its leader ended.
     pub ending: Ending,
-    /// Why it was stopped, if it was.
     pub stopped: Option<Stopped>,
     /// Whether the supervisor reported the leader's end and nothing of its group was left afterwards.
     pub confirmed: bool,
@@ -90,11 +87,10 @@ impl Outcome {
 /// How gates are run: through `supervisor`, with `env` only, inside `sandbox` when there is one, within `limits`.
 #[derive(Clone, Copy)]
 pub struct Gate<'a> {
-    /// The supervisor every gate runs under.
     pub supervisor: &'a Supervisor,
     /// The whole environment of a gate, such as `order_env::for_orders` gives.
     pub env: &'a [(String, String)],
-    /// The profile the gate runs in (E187); `None` only for tests of the runner itself.
+    /// The profile the gate runs in; `None` only for tests of the runner itself.
     pub sandbox: Option<&'a Profile>,
     pub limits: Limits,
     /// What stops it early.
@@ -147,7 +143,6 @@ impl Gate<'_> {
     }
 }
 
-/// One gate while it runs.
 struct Run<'g, 'a> {
     gate: &'g Gate<'a>,
     id: ProcessId,

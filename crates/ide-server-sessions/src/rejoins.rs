@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use super::backoff::Backoff;
 
-/// The rejoins of one session.
 #[derive(Default)]
 pub(super) struct Rejoins {
     state: State,
@@ -27,18 +26,17 @@ enum State {
     Pausing,
 }
 
-/// How a rejoin went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Went {
-    /// The session is joined.
     Joined,
     /// Another rejoin tells nothing new: the server runs the session no more or does not understand the app.
     Final,
     /// It failed; whether the connection still holds.
-    Failed { connected: bool },
+    Failed {
+        connected: bool,
+    },
 }
 
-/// What follows a rejoin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Follows {
     Nothing,
@@ -70,7 +68,6 @@ impl Rejoins {
         matches!(self.state, State::Running { .. }) || !self.backoff.is_unused()
     }
 
-    /// The rejoin under way `went` so; what follows.
     pub(super) fn end(&mut self, went: Went) -> Follows {
         let again = std::mem::take(&mut self.state) == (State::Running { again: true });
         match went {

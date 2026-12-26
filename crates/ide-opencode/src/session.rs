@@ -8,6 +8,7 @@ mod answer;
 mod children;
 mod command;
 mod events;
+mod extras;
 mod lists;
 mod manage;
 mod open;
@@ -27,12 +28,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
 use ide_agent_core::asks::withdrawn;
+use ide_agent_core::lines::read_lines;
 use ide_agent_core::{
     AgentError, AgentSession, Answering, Asks, Core, Done, OptionAnswers, PromptSigns, Prompts, QuestionAnswers,
     Resyncing, SessionSettings,
 };
 use ide_core::LockIgnoringPoison;
-use ide_process::framing::{self, Line};
 use ide_process::{ProcessId, Supervisor};
 use ide_thread::{ErrorKind, Status, Thread, Update, UserMessage};
 use serde_json::{Value, json};
@@ -116,8 +117,9 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// The address a line of the server's standard output names, `{"url":"http://127.0.0.1:<port>"}`.
-fn address_line(line: &[u8]) -> Option<String> {
-    let value: Value = serde_json::from_slice(line.trim_ascii()).ok()?;
+fn address_line(line: &str) -> Option<String> {
+    // What else the server prints is no JSON.
+    let value: Value = serde_json::from_str(line.trim()).ok()?;
     ide_agent_core::json::read::<payload::AddressLine>(&value).url
 }
 
@@ -226,6 +228,7 @@ impl Shared {
 
     /// Asks the server to stop the session's turn; a refusal is told as a failure unless the session ends meanwhile.
     fn interrupt(self: &Arc<Self>) {
+        // Without a session there is no turn to stop.
         if let Ok(path) = self.session_path("/interrupt") {
             let after: After = Box::new(|result, shared| {
                 if let Err(error) = result {
@@ -256,10 +259,16 @@ impl Shared {
                     .request_path(offer.session.as_deref(), &format!("/form/{}", encode(&id)))
                     .map(|p| ("DELETE", p, None)),
             };
+            // No path means that the session ended, which settles its requests.
             if offer.sending.is_none()
                 && let Ok((method, path, body)) = answer
             {
-                drop(self.call(method, path, body, None, unit));
+                let after: After = Box::new(|result, _| {
+                    if let Err(error) = result {
+                        ide_core::diag::report("opencode: withdrawing a request for the user", error);
+                    }
+                });
+                drop(self.call(method, path, body, Some(after), unit));
             }
         }
     }
@@ -274,23 +283,16 @@ impl Shared {
 
     /// Reads the server's standard output: the line with its address, then whatever else until the process ends.
     fn read_stdout(self: Arc<Self>, stdout: ChildStdout, url: Sender<String>) {
-        let mut reader = BufReader::new(stdout);
-        let mut line = Vec::new();
         let mut url = Some(url);
-        loop {
-            match framing::read_line(&mut reader, &mut line, STDOUT_LINE_LIMIT) {
-                Ok(Line::End) | Err(_) => break,
-                Ok(Line::TooLong) => {}
-                Ok(Line::Read) => {
-                    if url.is_some()
-                        && let Some(address) = address_line(&line)
-                        && let Some(tx) = url.take()
-                    {
-                        drop(tx.send(address));
-                    }
-                }
+        read_lines(BufReader::new(stdout), STDOUT_LINE_LIMIT, "opencode", |line| {
+            if url.is_some()
+                && let Some(address) = address_line(line)
+                && let Some(tx) = url.take()
+            {
+                // Nobody waits any more where the start timed out.
+                drop(tx.send(address));
             }
-        }
+        });
         drop(url);
         self.finish();
     }
@@ -364,7 +366,7 @@ impl Session {
             launch.name.clone(),
         )?;
         let state = State {
-            mapper: Mapper::new(ide_agent_core::mapping::origin_at(SystemTime::now())),
+            mapper: Mapper::new(ide_agent_core::mapping::new_origin()),
             thread: Arc::new(thread),
             caps: Capabilities::default(),
             session_id: None,
@@ -430,6 +432,7 @@ impl Session {
 
 impl AgentSession for Session {
     ide_agent_core::core_calls!(shared.core);
+    ide_agent_core::shared_extras!();
 
     fn is_ready(&self) -> bool {
         !self.is_ended() && self.shared.core.state().session_id.is_some()

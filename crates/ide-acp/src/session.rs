@@ -7,7 +7,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use std::future::Future;
-use std::io::{self, BufReader, Read};
+use std::io::BufReader;
 use std::process::{ChildStdin, ChildStdout};
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, Weak};
@@ -16,11 +16,11 @@ use std::time::{Duration, Instant, SystemTime};
 use agent_client_protocol::v1::schema as acp;
 use agent_client_protocol::{Agent, Builder, ByteStreams, Client, ConnectionTo, JsonRpcRequest};
 use futures::channel::oneshot;
+use ide_agent_core::lines::Lines;
 use ide_agent_core::{
     Acceptance, AgentError, AgentSession, Asks, Core, OptionAnswers, PromptSigns, Prompts, SessionSettings,
 };
 use ide_core::LockIgnoringPoison;
-use ide_process::framing::{self, Line};
 use ide_process::{ProcessId, Supervisor};
 use ide_thread::{ErrorKind, Thread, Update, UserMessage};
 
@@ -35,6 +35,7 @@ mod aside;
 mod conversation;
 mod ending;
 mod error;
+mod extras;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
 pub mod fuzzing;
@@ -56,54 +57,6 @@ const SETTING: Duration = Duration::from_secs(30);
 /// The longest line of the agent's output that is read; a longer one is skipped, so that it costs neither the memory
 /// nor the session.
 const LINE_LIMIT: usize = 64 * 1024 * 1024;
-
-/// The agent's output as the connection reads it: whole lines, without those longer than `limit`.
-struct Lines<R> {
-    reader: BufReader<R>,
-    limit: usize,
-    line: Vec<u8>,
-    at: usize,
-}
-
-impl<R: Read> Lines<R> {
-    fn new(inner: R, limit: usize) -> Lines<R> {
-        Lines {
-            reader: BufReader::with_capacity(64 * 1024, inner),
-            limit,
-            line: Vec::new(),
-            at: 0,
-        }
-    }
-}
-
-impl<R: Read> Read for Lines<R> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if buf.is_empty() {
-            return Ok(0);
-        }
-        while self.at == self.line.len() {
-            if self.line.capacity() > 1024 * 1024 {
-                self.line = Vec::new();
-            }
-            self.at = 0;
-            match framing::read_line(&mut self.reader, &mut self.line, self.limit)? {
-                Line::Read => {}
-                Line::TooLong => ide_core::diag::report(
-                    "acp: a line of the agent was skipped",
-                    format_args!("it is longer than {} MiB", self.limit >> 20),
-                ),
-                Line::End => return Ok(0),
-            }
-        }
-        let pending = self.line.get(self.at..).unwrap_or_default();
-        let n = buf.len().min(pending.len());
-        if let (Some(to), Some(from)) = (buf.get_mut(..n), pending.get(..n)) {
-            to.copy_from_slice(from);
-        }
-        self.at += n;
-        Ok(n)
-    }
-}
 
 /// What a session tells the UI, on one of the session's threads: `Changed`, `Capabilities`, `Failed` and `Ended`.
 pub type Event = ide_agent_core::Event<SessionError>;
@@ -168,6 +121,13 @@ impl Drop for Reserved<'_> {
 impl Shared {
     fn connection(&self) -> Option<ConnectionTo<Agent>> {
         self.connection.lock_ignoring_poison().clone()
+    }
+
+    /// Has the connection close, which one that closed already does not hear.
+    fn disconnect(&self) {
+        if let Some(shutdown) = self.shutdown.lock_ignoring_poison().take() {
+            let _ = shutdown.send(());
+        }
     }
 
     fn on_update(&self, notification: acp::SessionNotification) {
@@ -259,6 +219,7 @@ fn closed(error: &agent_client_protocol::Error) -> bool {
 async fn within<T>(limit: Duration, future: impl Future<Output = T>) -> Option<T> {
     let (fire, fired) = oneshot::channel::<()>();
     ide_core::timer::after(limit, move || {
+        // Nobody waits any more where the future came first.
         let _ = fire.send(());
     });
     match futures::future::select(std::pin::pin!(future), fired).await {
@@ -365,9 +326,7 @@ impl Session {
         supervisor.on_stop(started.id, move || {
             if let Some(shared) = weak.upgrade() {
                 shared.core.set_stopping();
-                if let Some(shutdown) = shared.shutdown.lock_ignoring_poison().take() {
-                    let _ = shutdown.send(());
-                }
+                shared.disconnect();
             }
         });
         let (stdin, stdout) = (started.stdin, started.stdout);
@@ -433,7 +392,6 @@ impl Session {
         Ok(())
     }
 
-    /// Switches the session to mode `id`.
     pub fn set_mode(&self, id: &str) -> Result<(), SessionError> {
         let (connection, session) = self.ready()?;
         let shared = self.shared.clone();
@@ -466,7 +424,6 @@ impl Session {
         )
     }
 
-    /// Turns the on/off option `option` on or off.
     pub fn set_flag(&self, option: &str, on: bool) -> Result<(), SessionError> {
         self.configure(option, acp::SessionConfigOptionValue::Boolean { value: on })
     }
@@ -522,6 +479,7 @@ impl Session {
 
 impl AgentSession for Session {
     ide_agent_core::core_calls!(shared.core);
+    ide_agent_core::shared_extras!();
 
     fn is_ready(&self) -> bool {
         !self.is_ended() && self.shared.core.state().conversation.id().is_some()
@@ -533,6 +491,7 @@ impl AgentSession for Session {
 
     /// Asks the agent to stop the turn; open permission requests are withdrawn.
     fn cancel(&self) {
+        // Without a session there is no turn to stop.
         let Ok((connection, session)) = self.ready() else {
             return;
         };
@@ -544,9 +503,7 @@ impl AgentSession for Session {
     /// Ends the session: the connection closes, then the supervisor stops the process after `grace`.
     fn stop(&self, grace: Duration) {
         self.shared.core.set_stopping();
-        if let Some(shutdown) = self.shared.shutdown.lock_ignoring_poison().take() {
-            let _ = shutdown.send(());
-        }
+        self.shared.disconnect();
         self.shared.core.stop(grace);
     }
 
@@ -599,18 +556,17 @@ fn watch(supervisor: &Supervisor, process: ProcessId, shared: &Weak<Shared>) {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    if let Some(shared) = shared.upgrade()
-        && let Some(shutdown) = shared.shutdown.lock_ignoring_poison().take()
-    {
-        let _ = shutdown.send(());
+    if let Some(shared) = shared.upgrade() {
+        shared.disconnect();
     }
 }
 
 /// Runs the connection over the agent's pipes until it closes or `closed` fires.
 fn connect(shared: Arc<Shared>, stdin: ChildStdin, stdout: ChildStdout, closed: oneshot::Receiver<()>) {
+    let output = BufReader::with_capacity(64 * 1024, stdout);
     let transport = ByteStreams::new(
         blocking::Unblock::new(stdin),
-        blocking::Unblock::new(Lines::new(stdout, LINE_LIMIT)),
+        blocking::Unblock::new(Lines::new(output, LINE_LIMIT, "acp")),
     );
     let updates = shared.clone();
     let asks = shared.clone();
@@ -677,22 +633,5 @@ mod tests {
             SessionError::Own(AcpError::Timeout("initialize")).to_string(),
             "the agent did not answer initialize in time"
         );
-    }
-
-    #[test]
-    fn an_overlong_line_of_the_agent_is_skipped_and_the_lines_after_it_pass_whole() {
-        let input = b"{\"a\":1}\nxxxxxxxxxxxx\n{\"b\":22}\n{\"c\":3}".to_vec();
-        let mut lines = Lines::new(&input[..], 9);
-        let (mut out, mut buf) = (Vec::new(), [0u8; 3]);
-        loop {
-            let n = lines.read(&mut buf).unwrap();
-            if n == 0 {
-                break;
-            }
-            out.extend_from_slice(&buf[..n]);
-        }
-        assert_eq!(out, b"{\"a\":1}\n{\"b\":22}\n{\"c\":3}");
-        assert_eq!(lines.read(&mut buf).unwrap(), 0);
-        assert_eq!(lines.read(&mut []).unwrap(), 0);
     }
 }

@@ -265,10 +265,19 @@ fn insert(args: &mut Vec<String>, at: usize, options: [String; 3]) {
     args.extend(rest);
 }
 
-/// The report file `report` in `format` as [`read`] takes it, empty where it cannot be read, with when each of its
-/// files was last written; it waits on the disk, so it belongs on a lane.
-pub fn read_file(format: &Format, report: &Path, root: &Path) -> (Coverage, BTreeMap<PathBuf, SystemTime>) {
-    read_report(format, &std::fs::read_to_string(report).unwrap_or_default(), root)
+/// The report file `report` in `format` as [`read_report`] takes it, empty where the tool wrote none; it waits on the
+/// disk, so it belongs on a lane.
+pub fn read_file(
+    format: &Format,
+    report: &Path,
+    root: &Path,
+) -> std::io::Result<(Coverage, BTreeMap<PathBuf, SystemTime>)> {
+    let text = match std::fs::read(report) {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error),
+    };
+    Ok(read_report(format, &text, root))
 }
 
 /// The report `text` in `format` as [`read`] takes it, with when each of its files was last written; it waits on the

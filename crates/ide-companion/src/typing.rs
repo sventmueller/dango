@@ -7,7 +7,6 @@ use crate::{Action, TypedKey};
 /// How many keys an [`Action::TypeKeys`] presses at most.
 pub const MOST_KEYS: usize = 64;
 
-/// What an [`Action::TypeKeys`] or an [`Action::TypeText`] types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Typing<'a> {
     Keys(&'a [TypedKey]),

@@ -48,8 +48,7 @@ const HIGH_PRIORITY: i64 = 90;
 
 /// A row for a panel's title buttons, spaced as every panel has them.
 pub fn header_row(mtm: MainThreadMarker) -> Retained<NSStackView> {
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    let row = crate::build::plain_stack(mtm, NSUserInterfaceLayoutOrientation::Horizontal);
     crate::ui_size::follow_spacing(&row, HEADER_SPACING);
     row
 }

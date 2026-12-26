@@ -214,13 +214,8 @@ fn the_index_ranks_as_weighing_every_run_did() {
     .map(ToString::to_string)
     .chain((0..40).map(|n| format!("git st{n}")))
     .collect();
-    let mut seed: u64 = 7;
-    let mut next = |below: usize| {
-        seed = seed
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        usize::try_from(seed >> 33).unwrap_or(0) % below
-    };
+    let mut dice = ide_core::testing::Dice::new(7);
+    let mut next = |below: usize| dice.below(below);
     let now = now();
     let count = IN_MEMORY + 5_000;
     let mut history = History::in_memory();
@@ -358,6 +353,37 @@ fn commands_an_older_version_stored_unmasked_are_masked_in_the_file() {
     assert!(history.search(TOKEN, 5).is_empty());
     drop(history);
     assert!(!on_disk(&dir, TOKEN), "the older rows still hold the token");
+}
+
+#[test]
+fn a_command_that_cannot_be_read_hides_no_other_and_keeps_the_file_from_counting_as_masked() {
+    let dir = ide_core::testing::scratch("suggest-history-unread");
+    let path = dir.join("history.sqlite");
+    let mut connection = connect(&path).unwrap();
+    let older = [
+        entry(&format!("export GITHUB_TOKEN={TOKEN}"), "/p", None, now()),
+        entry("ls", "/p", None, now()),
+    ];
+    write(&mut connection, &older).unwrap();
+    connection
+        .execute(
+            "INSERT INTO commands (line, folder, started) VALUES (x'ff', '/p', 1)",
+            [],
+        )
+        .unwrap();
+    connection.pragma_update(None, "user_version", 0).unwrap();
+    assert_eq!(mask_stored(&mut connection).unwrap(), 1);
+    let version: i64 = connection
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 0);
+    let lines: Vec<String> = read(&connection, 10)
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.line.to_string())
+        .collect();
+    assert_eq!(lines.len(), 2);
+    assert!(!lines[0].contains(TOKEN) && lines[1] == "ls", "{lines:?}");
 }
 
 /// The memory holds each line, folder and branch once however many runs have it, the line a run followed being the same

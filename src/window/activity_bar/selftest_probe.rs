@@ -3,7 +3,6 @@
 use super::*;
 
 impl ActivityBar {
-    /// The tooltip of `panel`'s symbol.
     pub(crate) fn tip(&self, panel: Panel) -> Option<String> {
         let (_, button) = self.buttons.iter().find(|(p, _)| *p == panel)?;
         button.toolTip().map(|tip| tip.to_string())
@@ -18,13 +17,11 @@ impl ActivityBar {
             .count()
     }
 
-    /// The context menu of `panel`'s symbol.
     pub(crate) fn menu_of(&self, panel: Panel) -> Option<Retained<NSMenu>> {
         let (_, button) = self.buttons.iter().find(|(p, _)| *p == panel)?;
         button.menu()
     }
 
-    /// The panels whose symbol shows.
     pub(crate) fn shown(&self) -> Vec<Panel> {
         self.buttons
             .iter()
@@ -33,7 +30,6 @@ impl ActivityBar {
             .collect()
     }
 
-    /// The panels whose symbol can be clicked.
     pub(crate) fn enabled(&self) -> Vec<Panel> {
         self.buttons
             .iter()
@@ -47,7 +43,6 @@ impl ActivityBar {
         !self.rule.isHidden()
     }
 
-    /// The number of changes beside the Git symbol while it shows.
     pub(crate) fn git_count(&self) -> Option<String> {
         (!self.count.isHidden()).then(|| self.count.stringValue().to_string())
     }

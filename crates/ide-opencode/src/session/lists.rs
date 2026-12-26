@@ -13,7 +13,6 @@ fn commands(result: Value) -> Result<Vec<Command>, SessionError> {
 }
 
 impl Session {
-    /// The skills of the project folder.
     pub fn skills(&self) -> Reply<Vec<Skill>> {
         let target = format!("/api/skill?{}", self.shared.location());
         self.shared.call("GET", target, None, None, manage::skills)

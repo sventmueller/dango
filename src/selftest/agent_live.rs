@@ -18,7 +18,7 @@ const TURN: Duration = Duration::from_secs(100);
 pub(crate) fn live() {
     helpers::open_project(NAME, "live-project", &[], |controller| {
         let root = helpers::root("live-project");
-        let Some(tab) = ide_ui_agent::open_tab(&controller, None) else {
+        let Some(tab) = ide_ui_agent::open_tab(&ide_ui_agent::state(), &controller, None) else {
             return give_up(NAME, "the AI tab opens");
         };
         ide_ui_agent::probe::tab(&tab).use_model("haiku");
@@ -160,7 +160,7 @@ fn live_resend(root: PathBuf, key: AgentKey, original: String) {
 }
 
 fn rewind_late() {
-    let seen = ide_ui_agent::all()
+    let seen = ide_ui_agent::all(&ide_ui_agent::state())
         .first()
         .map(|tab| ide_ui_agent::probe::tab(tab).inspect().visible.join(" | "));
     give_up_saying(NAME, "a live rewind finishes in time", seen.unwrap_or_default());
@@ -202,7 +202,7 @@ fn live_rewound(root: &Path, tab: &AgentTab, original: &str) {
     when_drawn(root, move |root| {
         if let Some(controller) = controller_of(&root) {
             picture(&controller, "agent-live-rewind");
-            ide_ui_agent::workspace_closed(&controller);
+            ide_ui_agent::workspace_closed(&ide_ui_agent::state(), &controller);
         }
         live_end();
     });

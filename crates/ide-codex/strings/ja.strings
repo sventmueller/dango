@@ -19,3 +19,5 @@
 "Die Antwort auf {} passt nicht zum Formular." = "“{}”への回答がフォームに合いません。";
 "Der Befehl ließ sich nicht vollständig lesen" = "コマンドを最後まで読み取れませんでした";
 "Die Freigabeanfrage ließ sich nicht vollständig lesen" = "権限の要求を最後まで読み取れませんでした";
+"Codex hat keine Verbindung zu OpenAI" = "CodexはOpenAIに接続されていません";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ChatGPTアプリまたは別のCodexクライアントがこのMacでRemote Controlをすでに使用しています";

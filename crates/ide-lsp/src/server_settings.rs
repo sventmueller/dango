@@ -23,7 +23,7 @@ pub(crate) fn gopls() -> Value {
 /// The settings of vtsls and of TypeScript's own server: the inlay hints VS Code shows once they are turned on.
 pub(crate) fn typescript() -> Value {
     // Both servers answer no inlay hint request with any hint unless these are set; whether editors show them is the
-    // app's choice (E83).
+    // app's choice.
     let hints = |enum_values: bool| {
         let mut hints = json!({
             "parameterNames": {"enabled": "literals", "suppressWhenArgumentMatchesName": true},

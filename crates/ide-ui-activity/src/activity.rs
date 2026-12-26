@@ -4,6 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use ide_ui_common::back::Back;
 use ide_ui_common::paint;
 use ide_ui_common::ui_size;
 use ide_ui_common::util::{guarded, ns, set_label};
@@ -15,6 +16,12 @@ use objc2_app_kit::{NSButton, NSColor, NSPopover, NSToolbarItem};
 use objc2_foundation::NSObjectProtocol;
 
 use crate::model::{Action, Line, Section, Shape, Tint};
+
+/// The activity view in the running app, which the agent tabs keep and the app reaches there.
+#[derive(Default)]
+pub struct State {
+    pub(crate) activity: RefCell<Option<Retained<Activity>>>,
+}
 
 #[derive(Clone)]
 pub(crate) enum Source {
@@ -28,6 +35,8 @@ pub(crate) enum Source {
 }
 
 pub(crate) struct ActivityIvars {
+    /// The way back to the state that keeps the view, for work that ends later.
+    pub(crate) back: Back<State>,
     /// The items of [`crate::toolbar_item`], one per tab of a workspace's window.
     pub(crate) items: RefCell<Vec<(WorkspaceId, Weak<NSToolbarItem>)>>,
     pub(crate) popover: RefCell<Option<Retained<NSPopover>>>,

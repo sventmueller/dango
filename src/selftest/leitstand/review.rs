@@ -170,7 +170,7 @@ fn drop_one(root: PathBuf, id: OrderId, both: bool) {
 /// again, and both files are marked as looked through.
 fn looked_through(root: &Path, id: &OrderId, dropped: &str) {
     let Some(controller) = window_of(root) else {
-        return;
+        return crate::selftest::helpers::gone();
     };
     let (window, state) = (controller.handle(), controller.context().factory_ui());
     let files = review(root, id);

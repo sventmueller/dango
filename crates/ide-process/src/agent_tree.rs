@@ -61,7 +61,7 @@ impl AgentTree {
     }
 
     /// A command or a separately grouped worker may still be active while the agent reports Idle; the file watcher
-    /// its git keeps is none of them (E452).
+    /// its git keeps is none of them.
     pub(super) fn has_work(&mut self) -> bool {
         self.refresh();
         let members: Vec<Member> = (self.descendants.iter())

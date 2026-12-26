@@ -9,9 +9,9 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSApplication;
 use objc2_foundation::NSRange;
 
-use super::helpers::{self, text_of, type_at, wait_until};
+use super::helpers::{self, editor_in, editors, text_of, type_at, wait_until};
 use super::{check, finish, give_up, snapshot};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
 
 const SCENARIO: &str = "local-history";
 const PROJECT: &str = "local-history-project";
@@ -25,7 +25,7 @@ fn root() -> PathBuf {
 }
 
 fn editor_view() -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*helpers::window_of(&root())?, &root().join(FILE))
+    editor_in(&*helpers::window_of(&root())?, &root().join(FILE))
 }
 
 fn send(view: &EditorTextView, action: objc2::runtime::Sel) {
@@ -167,7 +167,7 @@ fn restored(ok: bool) {
         text_of(&view) == OUTSIDE,
         text_of(&view),
     );
-    let saved = ide_ui_editor::probe::save_all();
+    let saved = ide_ui_editor::probe::save_all(&editors());
     check("every editor is saved before quitting", saved, "");
     finish(SCENARIO);
 }

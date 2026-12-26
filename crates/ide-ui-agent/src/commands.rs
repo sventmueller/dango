@@ -10,7 +10,6 @@ use splat_i18n::t;
 use crate::dialogs::{Actions, CommandAction, Typed, route};
 use crate::tab::AgentTab;
 
-/// What `typed` becomes in this tab.
 pub(crate) fn resolve_typed(tab: &AgentTab, typed: &str) -> Typed {
     let caps = tab.state.borrow().acp_caps().cloned();
     crate::dialogs::resolve(typed, route(tab), caps.as_ref(), &tab.menus.agent_commands(tab))
@@ -92,10 +91,10 @@ pub(crate) fn run_command(tab: &AgentTab, action: CommandAction, rest: &str) {
     }
 }
 
-/// How long the tab counts a compaction the agent took without showing it yet as running (E286).
+/// How long the tab counts a compaction the agent took without showing it yet as running.
 const COMPACT_SHOWS_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// Asks the agent to compact, which counts as work from now on, so messages wait for it (E286).
+/// Asks the agent to compact, which counts as work from now on, so messages wait for it.
 fn compact(tab: &AgentTab) {
     tab.state.borrow_mut().set_compact_asked(true);
     tab.refresh_composer();
@@ -211,7 +210,7 @@ fn rename_everywhere(tab: &AgentTab, name: &str) {
     act(tab, move |actions, done| actions.rename(&name, done), |_| {});
 }
 
-/// Takes the last prompt back, its conversation and code as far as the agent and the checkpoints allow (I6).
+/// Takes the last prompt back, its conversation and code as far as the agent and the checkpoints allow.
 fn undo_last_turn(tab: &AgentTab) {
     if tab.state.borrow().busy() {
         return tell(tab, t("Erst wenn der Agent fertig ist."));
@@ -234,7 +233,7 @@ fn undo_last_turn(tab: &AgentTab) {
     });
 }
 
-/// Whether the session runs on Codex's shared server, which the phone reaches through Remote Control (E148).
+/// Whether the session runs on Codex's shared server, which the phone reaches through Remote Control.
 fn on_shared_codex(tab: &AgentTab) -> bool {
     let handle = tab.state.borrow().source().handle();
     handle.is_some_and(|handle| handle.shares_remote())

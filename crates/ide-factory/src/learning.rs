@@ -11,7 +11,7 @@ use crate::order::Order;
 use crate::prompt::untrusted;
 use crate::station::{Condition, Station, WaitReason};
 
-/// The paths a rule proposal may change: the agents' instructions (E172).
+/// The paths a rule proposal may change: the agents' instructions.
 pub const PROPOSAL_SCOPE: [&str; 4] = ["AGENTS.md", "CLAUDE.md", "**/AGENTS.md", "**/CLAUDE.md"];
 
 /// How many recurring findings a proposal lists at most.
@@ -40,7 +40,7 @@ impl Recurring {
 }
 
 /// Whether `order` ended escalated or failed: a station failed, the review rounds ran out, or the reviewer could not
-/// decide (E168, E179).
+/// decide.
 pub fn escalated(order: &Order) -> bool {
     matches!(
         order.condition(),
@@ -82,10 +82,7 @@ fn findings_of(order: &Order) -> BTreeMap<String, String> {
         if !matches!(record.step, GateStep::Command(_)) {
             continue;
         }
-        let kind = serde_json::to_value(failure)
-            .ok()
-            .and_then(|v| v["failure"].as_str().map(str::to_string))
-            .unwrap_or_default();
+        let kind = failure.key();
         let text = format!("the gate command \"{}\" failed: {kind}", record.name);
         found.entry(format!("gate:{}:{kind}", record.name)).or_insert(text);
     }

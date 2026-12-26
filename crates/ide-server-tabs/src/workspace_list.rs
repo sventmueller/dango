@@ -18,7 +18,6 @@ pub use crate::trust::Remembered;
 pub use crate::trust::{OnDisk, Trust};
 
 impl Tabs {
-    /// The list as clients read it.
     pub fn list(&self) -> WorkspaceList {
         let kept = self.kept();
         WorkspaceList {
@@ -27,7 +26,6 @@ impl Tabs {
         }
     }
 
-    /// The workspace of the list with `id`.
     pub fn find(&self, id: &str) -> Option<Workspace> {
         self.kept().workspaces.into_iter().find(|w| w.owned() && w.id == id)
     }
@@ -104,7 +102,7 @@ impl Tabs {
         Ok((found, untrusted))
     }
 
-    /// Takes the workspace `id` off the list and gives what it was; its folder stays as it is (E381).
+    /// Takes the workspace `id` off the list and gives what it was; its folder stays as it is.
     pub fn remove(&self, id: &str) -> Result<Workspace, Refusal> {
         self.commit(|kept| {
             let at = (kept.workspaces.iter())
@@ -160,7 +158,7 @@ impl Tabs {
     }
 
     /// Trusts the folder of workspace `id` or takes the trust back, and gives its folder. A folder too broad to trust
-    /// as a whole only lets new work run from then on, untrusted (E478): its hooks and settings stay without trust.
+    /// as a whole only lets new work run from then on, untrusted: its hooks and settings stay without trust.
     pub fn set_trusted(&self, id: &str, trusted: bool, from: &Asker) -> Result<PathBuf, Refusal> {
         let workspace = self.find(id).ok_or(Refusal::Unknown)?;
         let trust = self.trust();
@@ -198,7 +196,6 @@ pub fn shown(folder: &Path) -> String {
     }
 }
 
-/// Notes in `workspace` that `asker` gave the trust.
 fn trusts(asker: &Asker, workspace: &mut Workspace) {
     workspace.trusted_on_phone = asker.on_phone;
     workspace.trusted_by = Some(asker.actor.clone());

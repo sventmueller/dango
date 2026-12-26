@@ -16,8 +16,7 @@ use objc2_app_kit::{NSFont, NSPasteboard, NSPasteboardTypeString, NSTextAlignmen
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSURL};
 use splat_i18n::{t, tf};
 
-use super::host::{State, host, with_panel};
-use super::panel::CiPanel;
+use super::panel::{CiPanel, State};
 use super::sign_in::{Ticket, availability};
 use super::{model, work};
 use ide_ui_common::constant;
@@ -157,7 +156,7 @@ impl CiPanel {
     /// Stops the logins that wait in other windows: only one can own the callback port and the browser's attention.
     fn stop_others(&self, state: &State) {
         for other in state.panels.live() {
-            if other.id() != self.id() && other.sign_in_waiting().is_waiting() {
+            if other.handle().id() != self.handle().id() && other.sign_in_waiting().is_waiting() {
                 other.cancel_login();
                 other.set_problem(Some(
                     t("Die Anmeldung wurde beendet, weil in einem anderen Fenster eine begonnen hat.").into(),
@@ -192,7 +191,7 @@ impl CiPanel {
             NSPoint::new(0.0, 0.0),
             NSSize::new(scaled(300.0), scaled(24.0)),
         ));
-        let id = self.id();
+        let handle = self.handle();
         Alert::new(mtm, &tf("OAuth-App auf {}", &[&forge.host]))
             .informative(&informative)
             .button(t("Weiter"), Role::Plain)
@@ -203,13 +202,13 @@ impl CiPanel {
                 let client = field.stringValue().to_string().trim().to_string();
                 if first(response) && !client.is_empty() {
                     remember_client(&forge.host, &client);
-                    with_panel(id, |panel| panel.start_login(forge, client));
+                    handle.with(|panel| panel.start_login(forge, client));
                 }
             });
     }
 
     fn start_login(&self, forge: Forge, client: String) {
-        let state = host().state();
+        let Some(state) = self.app() else { return };
         self.stop_others(&state);
         let ticket = Ticket::new(state.logins.next());
         self.sign_in_waiting().begin(ticket.clone());
@@ -247,7 +246,7 @@ impl CiPanel {
         self.sign_in_waiting().set_code(&code.user_code);
         self.show();
         let mtm = self.mtm();
-        let shown = NSTextField::labelWithString(&ns(&code.user_code), mtm);
+        let shown = ide_ui_common::util::label(mtm, &code.user_code);
         shown.setFont(Some(&NSFont::monospacedSystemFontOfSize_weight(
             ide_ui_common::style::LOGIN_CODE,
             constant!(objc2_app_kit::NSFontWeightSemibold),
@@ -259,7 +258,7 @@ impl CiPanel {
             NSPoint::new(0.0, 0.0),
             NSSize::new(scaled(300.0), scaled(34.0)),
         ));
-        let id = self.id();
+        let handle = self.handle();
         Alert::new(mtm, &tf("Bei {} anmelden", &[&forge.host]))
             .informative(&tf(
                 "Gib auf {} diesen Code ein. Danach holt die App den Token von selbst.",
@@ -269,7 +268,7 @@ impl CiPanel {
             .button(&tf("Code kopieren und {} öffnen", &[&forge.host]), Role::Plain)
             .button(t("Abbrechen"), Role::Plain)
             .sheet(&window, move |response| {
-                with_panel(id, |panel| {
+                handle.with(|panel| {
                     if !panel.sign_in_waiting().is_current(&ticket) {
                         return;
                     }
@@ -285,7 +284,7 @@ impl CiPanel {
     }
 
     fn poll_device(&self, forge: Forge, client: String, code: oauth::DeviceCode, ticket: Ticket) {
-        let id = self.id();
+        let handle = self.handle();
         let waiting = ticket.clone();
         work::long(
             move || {
@@ -294,16 +293,12 @@ impl CiPanel {
                 })?;
                 keep(&forge, &client, &grant)
             },
-            move |result| {
-                with_panel(id, |panel| {
-                    panel.login_done(&ticket, result.unwrap_or(Err(LoginError::Cancelled)))
-                })
-            },
+            move |result| handle.with(|panel| panel.login_done(&ticket, result.unwrap_or(Err(LoginError::Cancelled)))),
         );
     }
 
     fn pkce_flow(&self, forge: Forge, client: String, ticket: Ticket) {
-        let id = self.id();
+        let handle = self.handle();
         let page =
             t("Anmeldung abgeschlossen. Du kannst dieses Fenster schließen und zur App zurückkehren.").to_string();
         let waiting = ticket.clone();
@@ -330,11 +325,7 @@ impl CiPanel {
                 let grant = oauth::exchange_code(&*work::network(), &forge.web, &client, &code, &pkce, &redirect)?;
                 keep(&forge, &client, &grant)
             },
-            move |result| {
-                with_panel(id, |panel| {
-                    panel.login_done(&ticket, result.unwrap_or(Err(LoginError::Cancelled)))
-                })
-            },
+            move |result| handle.with(|panel| panel.login_done(&ticket, result.unwrap_or(Err(LoginError::Cancelled)))),
         );
     }
 

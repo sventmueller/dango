@@ -197,7 +197,6 @@ fn actions(walk: Walk, then: Then) {
     );
 }
 
-/// Whether a window's notice says `text`.
 fn noticed(text: &str) -> bool {
     crate::probe::open_windows()
         .iter()

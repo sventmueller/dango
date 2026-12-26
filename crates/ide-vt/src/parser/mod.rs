@@ -143,7 +143,6 @@ enum State {
     Apc,
 }
 
-/// The parser's state between two reads.
 #[derive(Debug)]
 pub struct Parser {
     state: State,

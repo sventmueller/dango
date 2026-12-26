@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use ide_factory::ids::BranchName;
 use ide_factory::order::Order;
 use ide_factory::station::{Condition, RiskClass, Station, WaitReason};
 use splat_i18n::t;
@@ -16,11 +17,11 @@ pub enum Command {
     Approve,
     /// G2, with the sections the user rejected.
     Accept,
-    /// G2 that keeps the branch and then publishes it as a merge request (E177).
+    /// G2 that keeps the branch and then publishes it as a merge request.
     AcceptAsChange,
     /// G2 without the take-over: the order's branch stays, its worktree goes (E177 without O2).
     KeepBranch,
-    /// Shows the diff, which G2 at class high needs first (R70).
+    /// Shows the diff, which G2 at class high needs first.
     OpenDiff,
     /// Opens the session of the current role to read.
     OpenSession,
@@ -29,23 +30,22 @@ pub enum Command {
     OpenReport,
     /// Opens a terminal in the order's worktree.
     OpenTerminal,
-    /// Pushes the kept branch, opens a merge request and comments the order's issue, or goes on where that stopped
-    /// (E177).
+    /// Pushes the kept branch, opens a merge request and comments the order's issue, or goes on where that stopped.
     Publish,
-    /// Opens the merge request publishing opened or found, in the browser tab (E77).
+    /// Opens the merge request publishing opened or found, in the browser tab.
     ShowChange,
     /// Opens the forge's page for a new merge request of the branch the order's work is on, in the browser tab (E77,
     /// E177 without O2).
     MergeRequest,
     /// Back to the builder with a comment.
     BackToBuilder,
-    /// New criteria, one per line (E184).
+    /// New criteria, one per line.
     ChangeCriteria,
-    /// The user takes the station over (E184).
+    /// The user takes the station over.
     ByHand,
-    /// The station goes back to the Leitstand (E184).
+    /// The station goes back to the Leitstand.
     BackToLeitstand,
-    /// Goes on after a pause (E167).
+    /// Goes on after a pause.
     Resume,
     /// Lets a wait or a failure pass.
     Continue,
@@ -205,7 +205,7 @@ pub(super) fn commands(order: &Order) -> (BTreeSet<Command>, Option<AcceptBlock>
 }
 
 /// The commands of publishing that fit `order` as the factory takes them: G2 with publishing while G2 can be given,
-/// publishing a done order whose branch was kept until everything is out, or again after it stopped (E177).
+/// publishing a done order whose branch was kept until everything is out, or again after it stopped.
 pub(super) fn publish_fits(order: &Order, accept_block: Option<AcceptBlock>) -> Vec<Command> {
     let acceptable = *order.condition() == Condition::Waiting(WaitReason::Acceptance)
         && accept_block.is_none()
@@ -223,28 +223,28 @@ pub(super) fn publish_fits(order: &Order, accept_block: Option<AcceptBlock>) -> 
 /// Whether a merge request page for `branch` has something to compare: a page of the remote's service exists and the
 /// branch is not the one the service merges into by default, which a take-over into it already holds.
 pub(super) fn merge_request_leads_somewhere(
-    branch: Option<&str>,
-    default_branch: Option<&str>,
+    branch: Option<&BranchName>,
+    default_branch: Option<&BranchName>,
     forge: &ForgeAccess,
 ) -> bool {
     branch.is_some() && *forge != ForgeAccess::NoRemote && branch != default_branch
 }
 
 /// The branch a merge request of the done `order` brings in: the kept branch, or the base it was taken over into.
-pub(super) fn merge_branch(order: &Order) -> Option<String> {
+pub(super) fn merge_branch(order: &Order) -> Option<BranchName> {
     if order.station() != Station::Done {
         None
     } else if order.work().branch_kept() {
         Some(order.id().branch())
     } else if order.work().taken_over() {
-        Some(order.base().branch.clone())
+        order.base().branch.clone()
     } else {
         None
     }
 }
 
-/// The next step among the commands `can` lets through: the diff while G2 at class high waits for it (R70), else the
-/// first that moves the order on.
+/// The next step among the commands `can` lets through: the diff while G2 at class high waits for it, else the first
+/// that moves the order on.
 pub(super) fn primary(can: &dyn Fn(Command) -> bool, accept_block: Option<AcceptBlock>) -> Option<Command> {
     if accept_block == Some(AcceptBlock::OpenDiffFirst) && can(Command::OpenDiff) {
         return Some(Command::OpenDiff);
@@ -264,8 +264,8 @@ pub(super) fn primary(can: &dyn Fn(Command) -> bool, accept_block: Option<Accept
 }
 
 /// The commands beside the next step: G2 with a merge request, the diff and the session, "Kriterien ändern …" while
-/// the builder objects to the criteria (E178), the report while G2 waits and once the order is done, and a terminal in
-/// the worktree while G2 waits.
+/// the builder objects to the criteria, the report while G2 waits and once the order is done, and a terminal in the
+/// worktree while G2 waits.
 pub(super) fn companions(
     can: &dyn Fn(Command) -> bool,
     accept_block: Option<AcceptBlock>,

@@ -9,7 +9,6 @@ pub(super) enum Life {
     Open,
     /// The agent is gone for good without anybody stopping the session.
     Ended,
-    /// The session is being stopped.
     Stopping {
         /// Whether the agent is gone, before the stop or by it.
         gone: bool,

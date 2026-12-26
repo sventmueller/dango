@@ -2,14 +2,15 @@
 //! title and the lines below it at its leading edge and the page's sections under them, so the block stays in place
 //! whatever the page lists.
 
+use ide_ui_common::build;
 use ide_ui_common::scale;
 use ide_ui_common::style::{self, space};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSApplication, NSFont, NSFontWeightSemibold, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation,
+    NSApplication, NSFont, NSFontWeightSemibold, NSImageView, NSLayoutConstraintOrientation,
     NSLayoutPriorityDefaultLow, NSLayoutPriorityRequired, NSLineBreakMode, NSScrollView, NSStackView, NSTextField,
-    NSUserInterfaceLayoutOrientation, NSView,
+    NSView,
 };
 
 use crate::util::{activate, auto_layout, fixed_size, label, pin_edges};
@@ -36,10 +37,7 @@ pub(super) fn title(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> 
 
 /// The app icon, the title and the lines below it, at the block's leading edge.
 pub(super) fn header(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSStackView> {
-    let header = NSStackView::new(mtm);
-    header.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    header.setAlignment(NSLayoutAttribute::Leading);
-    header.setSpacing(space::XS);
+    let header = build::column(mtm, space::XS, &[]);
     if let Some(icon) = NSApplication::sharedApplication(mtm).applicationIconImage() {
         let image = NSImageView::imageViewWithImage(&icon, mtm);
         crate::util::hide_from_voiceover(&image);

@@ -121,7 +121,6 @@ fn a_server_without_workspaces_is_listed_under_its_prefix_and_routed() {
     assert_eq!(older.record, format!("direct-{}", "01".repeat(32)));
 }
 
-/// The error of a call the server answers with `error`.
 fn refused(error: &Value) -> io::Error {
     let answer = json!({ "jsonrpc": "2.0", "id": 1, "error": error });
     match Incoming::read(answer.to_string().as_bytes()) {
@@ -157,7 +156,6 @@ fn a_refusal_is_told_by_its_code() {
     }
 }
 
-/// A connection over `stream` to a server that offers `can`.
 fn connection(stream: UnixStream, can: Capabilities) -> Connection {
     Connection {
         exchange: Exchange::over(stream, MAX_FRAME),

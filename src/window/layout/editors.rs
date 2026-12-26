@@ -12,12 +12,12 @@ use dispatch2::MainThreadBound;
 use ide_document::{Document, recovery::RecoveryId};
 use objc2::rc::Weak;
 use objc2::{MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSText, NSTextField, NSView};
+use objc2_app_kit::{NSText, NSView};
 use splat_i18n::tf;
 
 use super::Restoring;
 use crate::editor::EditorTextView;
-use crate::util::{FlagGuard, activate, main_after, main_soon, ns};
+use crate::util::{FlagGuard, activate, label, main_after, main_soon};
 use crate::window::{TabId, TabKind, tabs, tabs::TabWindow};
 
 type Ready = Box<dyn FnOnce(&EditorTextView)>;
@@ -305,6 +305,7 @@ impl Restoring<'_> {
             }
         };
         let view = crate::editor::attach_restored(
+            self.controller.context().editor(),
             self.controller,
             id,
             &document.view,
@@ -344,12 +345,9 @@ impl Restoring<'_> {
 
     /// Says in the place of the editor of `document` that the file at `path` cannot be opened.
     fn say_unreadable(&self, document: &tabs::Document, path: &Path) {
-        let label = NSTextField::labelWithString(
-            &ns(&tf(
-                "„{}“ lässt sich nicht öffnen.",
-                &[&crate::editor::display_name(path)],
-            )),
+        let label = label(
             self.controller.mtm(),
+            &tf("„{}“ lässt sich nicht öffnen.", &[&crate::editor::display_name(path)]),
         );
         ide_ui_common::ui_size::set_system_font(&label, ide_ui_common::style::BODY);
         label.setTranslatesAutoresizingMaskIntoConstraints(false);

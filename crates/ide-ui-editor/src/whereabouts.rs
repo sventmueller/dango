@@ -14,7 +14,6 @@ pub struct Whereabouts {
     top: usize,
 }
 
-/// Where the user is in `view` now.
 pub fn whereabouts(view: &EditorTextView) -> Whereabouts {
     let selected = view.selectedRange();
     let top = crate::place::top_byte(view).and_then(|byte| view.document().text().byte_to_utf16(byte).ok());

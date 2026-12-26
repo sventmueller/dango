@@ -31,8 +31,7 @@ pub(super) fn fell_asleep(cx: &dyn Host, session: SessionId, there: u64, resume:
     look(cx, server);
 }
 
-/// The session `there` of `server` has news: one that tabs rest on may have been woken, which the server's list tells
-/// (R165).
+/// The session `there` of `server` has news: one that tabs rest on may have been woken, which the server's list tells.
 pub(super) fn fed(cx: &dyn Host, server: &Server, there: u64) {
     if cx.server_agents().asleep.rests_in(server, Some(there)) {
         look(cx, server.clone());
@@ -47,7 +46,6 @@ pub(super) fn connected(cx: &dyn Host, server: Server) {
     }
 }
 
-/// The open connection to `server`.
 pub(super) fn client(cx: &dyn Host, server: &Server) -> Option<Arc<ide_server_client::Client>> {
     match server {
         None => cx.client(),

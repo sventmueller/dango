@@ -85,12 +85,10 @@ fn is_shipped(source: &crate::source::Source) -> bool {
     source.build == Build::Production && !source.relative.contains("/tests/")
 }
 
-/// Whether `attrs` hold a doc comment or a `doc` attribute.
 fn has_doc(attrs: &[syn::Attribute]) -> bool {
     attrs.iter().any(|attr| attr.path().is_ident("doc"))
 }
 
-/// Whether `attrs` build the item only for tests or the self-test.
 fn is_test_only(attrs: &[syn::Attribute]) -> bool {
     attrs.iter().any(|attr| {
         attr.path().is_ident("cfg")

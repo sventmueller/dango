@@ -46,17 +46,16 @@ const PADDING: f64 = 3.0;
 /// Between the end of a line and the first inset after it, and between two insets there.
 const END_GAP: f64 = 14.0;
 
-/// The size of an inset's text for an editor whose text has `font_size`.
 fn text_size(font_size: f64) -> f64 {
     super::style::beside_code(11.0, font_size)
 }
 
 /// The colour of an inset's text in `view`: the secondary label colour, the label colour itself with increased
-/// contrast, where the secondary one stays below the 4.5:1 contrast that Apple's guidelines ask for on the box (E66).
+/// contrast, where the secondary one stays below the 4.5:1 contrast that Apple's guidelines ask for on the box.
 fn text_color(view: &EditorTextView) -> Retained<NSColor> {
     use objc2_app_kit::NSAppearanceCustomization;
     let system = objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
-    if system || forced_contrast() || super::style::increased_contrast(&view.effectiveAppearance()) {
+    if system || forced_contrast(view) || super::style::increased_contrast(&view.effectiveAppearance()) {
         paint::text()
     } else {
         paint::text_muted()
@@ -64,7 +63,7 @@ fn text_color(view: &EditorTextView) -> Retained<NSColor> {
 }
 
 #[cfg(not(feature = "selftest"))]
-fn forced_contrast() -> bool {
+fn forced_contrast(_view: &EditorTextView) -> bool {
     false
 }
 
@@ -81,7 +80,6 @@ fn attributes(font_size: f64, color: &NSColor) -> Retained<NSDictionary<NSString
     )
 }
 
-/// The attributes of ghost text in an editor whose text has `font_size`.
 fn ghost_attributes(font_size: f64) -> Retained<NSDictionary<NSString, AnyObject>> {
     NSDictionary::<NSString, AnyObject>::from_retained_objects(
         &[
@@ -238,7 +236,7 @@ pub fn of(view: &EditorTextView, layer: Layer) -> Vec<Inset> {
 /// The code point before UTF-16 offset `at` that a gap there kerns, and `at` moved to the end of the grapheme it lies
 /// in; `None` where no character precedes it on its line.
 /// A grapheme of several code points, such as a letter with a combining mark or an emoji with a modifier, falls back
-/// too: TextKit 2 ignores a kern on its last code point (R14), and a kern anywhere else would sit inside it.
+/// too: TextKit 2 ignores a kern on its last code point, and a kern anywhere else would sit inside it.
 fn anchor(
     units: impl Fn(usize) -> u16,
     grapheme: impl Fn(usize) -> Range<usize>,

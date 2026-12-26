@@ -8,18 +8,18 @@ use std::time::Duration;
 use ide_core::lane::{Answer, Lane};
 use ide_project::{TreeOptions, WatchEvent, Watcher};
 use ide_ui_common::panel::source_list_outline;
+use ide_ui_common::source::OutlineSource;
 use ide_ui_common::util::{main_soon, pin_inset, set_action};
 use ide_ui_common::workspace_host::{AsWorkspace, Workspace, WorkspaceId};
-use ide_ui_common::{style, ui_size};
+use ide_ui_common::{build, style, ui_size};
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker, Message, sel};
 use objc2_app_kit::{NSOutlineView, NSView};
-use objc2_foundation::NSEdgeInsets;
 use splat_i18n::t;
 
 use crate::folder::{Folder, Follower, Listing};
-use crate::host::State;
-use crate::view::{FileTreeSource, Pending};
+use crate::host::EventsHost;
+use crate::view::{FileTreeSource, Pending, State, Way};
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -64,15 +64,27 @@ impl FileTree {
 
 /// Builds the list of `workspace` over `folder` in place of the one it has and has the folder read its root; what it
 /// reads reaches the list through [`FileTree::listed`].
-pub fn attach(state: &State, workspace: &(impl AsWorkspace + ?Sized), folder: Rc<Folder>) -> FileTree {
+pub fn attach(state: &Rc<State>, workspace: &(impl AsWorkspace + ?Sized), folder: Rc<Folder>) -> FileTree {
     let workspace = workspace.as_workspace();
     let_go(state, workspace);
-    build(state, workspace, state.panels.next_id(), folder)
+    build(state, workspace, way(state, workspace), folder)
+}
+
+/// The way back to a new list of `workspace`.
+fn way(state: &Rc<State>, workspace: Workspace) -> Way {
+    Way {
+        lists: state.home.back(state, workspace.mtm()),
+        id: state.panels.next_id(),
+    }
 }
 
 /// The list of `workspace`, built for its base path with a watcher of its own the first time; `None` once the
-/// workspace closed or its folder cannot be read, and until the disk opened it, which `Host::list_ready` tells.
-pub(crate) fn attach_watching(state: &State, workspace: Workspace) -> Option<FileTree> {
+/// workspace closed or its folder cannot be read, and until the disk opened it, which `events` then hears.
+pub(crate) fn attach_watching(
+    state: &Rc<State>,
+    workspace: Workspace,
+    events: &'static dyn EventsHost,
+) -> Option<FileTree> {
     if let Some(panel) = state.panels.of(workspace) {
         return Some(FileTree(panel));
     }
@@ -81,21 +93,28 @@ pub(crate) fn attach_watching(state: &State, workspace: Workspace) -> Option<Fil
     }
     let root = workspace.project_root()?;
     let options = TreeOptions {
-        show_ignored: crate::host::state_host().show_ignored(),
+        show_ignored: crate::host::style_host().show_ignored(),
     };
-    let id = state.panels.next_id();
+    let way = way(state, workspace);
+    let shown = way.clone();
     let show = move |listings: &[Listing]| {
-        with(id, |panel| FileTree(panel.retain()).listed(listings));
+        shown.with(|panel| FileTree(panel.retain()).listed(listings));
     };
     let opening = OPENING.ask_within(state.patience.unwrap_or(PATIENCE), move || {
-        Folder::open(&root, options, move |_, listings| show(listings), watch_narrowly(show))
+        let listed = show.clone();
+        Folder::open(
+            &root,
+            options,
+            move |_, listings| listed(listings),
+            watch_narrowly(events, show),
+        )
     });
     match opening {
-        Ok(Answer::Now(opened)) => Some(build(state, workspace, id, Rc::new(readable(opened)?))),
+        Ok(Answer::Now(opened)) => Some(build(state, workspace, way, Rc::new(readable(opened)?))),
         Ok(Answer::Later(pending)) => {
             let workspace = workspace.id();
-            state.opening.borrow_mut().insert(workspace, id);
-            pending.then(move |opened| main_soon(move || came_late(workspace, id, opened)));
+            state.opening.borrow_mut().insert(workspace, way.id);
+            pending.then(move |opened| main_soon(move || came_late(workspace, &way, opened, events)));
             None
         }
         Err(refused) => {
@@ -112,22 +131,30 @@ fn readable(opened: Option<std::io::Result<Folder>>) -> Option<Folder> {
         .ok()
 }
 
-/// Builds the list `id` of `workspace` over the folder a worker `opened` after its place showed without it, unless the
-/// list was let go or the workspace closed meanwhile.
-fn came_late(workspace: WorkspaceId, id: u64, opened: Option<std::io::Result<Folder>>) {
-    let state = crate::host::state();
-    let awaited = state.opening.borrow().get(&workspace) == Some(&id);
-    if !awaited {
-        return;
-    }
-    state.opening.borrow_mut().remove(&workspace);
-    let still = Workspace::new(workspace);
-    if still.project_root().is_none() {
-        return;
-    }
-    if let Some(folder) = readable(opened) {
-        build(&state, still, id, Rc::new(folder));
-        crate::host::events_host().list_ready(workspace);
+/// Builds the list at the end of `way` over the folder a worker `opened` after its place showed without it, unless the
+/// list was let go or `workspace` closed meanwhile.
+fn came_late(
+    workspace: WorkspaceId,
+    way: &Way,
+    opened: Option<std::io::Result<Folder>>,
+    events: &'static dyn EventsHost,
+) {
+    let built = way.lists.with(|state| {
+        let awaited = state.opening.borrow().get(&workspace) == Some(&way.id);
+        if !awaited {
+            return false;
+        }
+        state.opening.borrow_mut().remove(&workspace);
+        let still = Workspace::new(workspace);
+        if still.project_root().is_none() {
+            return false;
+        }
+        let Some(folder) = readable(opened) else { return false };
+        build(state, still, way.clone(), Rc::new(folder));
+        true
+    });
+    if built == Some(true) {
+        events.list_ready(workspace);
     }
 }
 
@@ -137,26 +164,30 @@ fn let_go(state: &State, workspace: Workspace) {
 }
 
 /// The watcher of a list that shares its folder with no other part of the app: it refuses `/` and the home folder
-/// itself, `show` gets the folders that changed, and the host hears of changed folders and repositories.
+/// itself, `show` gets the folders that changed, and `events` hears of changed folders and repositories.
 pub fn watch_narrowly(
+    events: &'static dyn EventsHost,
     show: impl Fn(&[Listing]) + Clone + Send + 'static,
 ) -> impl FnOnce(&Path, Follower) -> std::io::Result<Watcher> {
     move |root, follower| {
         let watched = root.to_path_buf();
-        Watcher::start_narrow(root, move |event| changed(&follower, &watched, &show, &event))
+        Watcher::start_narrow(root, move |event| {
+            changed(&follower, &watched, events, &show, &event);
+        })
     }
 }
 
 fn changed(
     follower: &Follower,
     root: &Path,
+    events: &'static dyn EventsHost,
     show: &(impl Fn(&[Listing]) + Clone + Send + 'static),
     event: &WatchEvent,
 ) {
     let show = show.clone();
     follower.apply(event, move |listings| {
         let dirs: Vec<PathBuf> = listings.iter().map(|(dir, _)| dir.clone()).collect();
-        crate::host::events_host().files_changed(&dirs);
+        events.files_changed(&dirs);
         show(listings);
     });
     if !follower.concerns_git(event) {
@@ -169,13 +200,12 @@ fn changed(
     };
     let root = root.to_path_buf();
     main_soon(move || {
-        let host = crate::host::events_host();
         if git {
-            host.git_changed(&root);
+            events.git_changed(&root);
         }
         match &only_files {
-            Some(paths) => host.paths_changed(&root, paths),
-            None => host.changed(&root),
+            Some(paths) => events.paths_changed(&root, paths),
+            None => events.changed(&root),
         }
     });
 }
@@ -201,43 +231,38 @@ pub fn of(state: &State, workspace: &(impl AsWorkspace + ?Sized)) -> Option<File
 
 /// The user changed whether ignored and hidden files show: every list reads its open folders again.
 pub fn show_ignored_changed(state: &State) {
-    let show_ignored = crate::host::state_host().show_ignored();
+    let show_ignored = crate::host::style_host().show_ignored();
     for panel in state.panels.live() {
         panel.ivars().folder.set_options(TreeOptions { show_ignored });
     }
 }
 
-/// Runs `f` with the list `id`, if it is still open.
-pub(crate) fn with(id: u64, f: impl FnOnce(&FileTreeSource)) {
-    crate::host::state().panels.with(id, f);
-}
-
-/// The list `id` of `workspace` over `folder`, with its tree view in a scroll view on the page.
-fn build(state: &State, workspace: Workspace, id: u64, folder: Rc<Folder>) -> FileTree {
-    let mtm = workspace.mtm();
+/// The list of `workspace` at the end of `way` over `folder`, with its tree view in a scroll view on the page.
+fn build(state: &State, workspace: Workspace, way: Way, folder: Rc<Folder>) -> FileTree {
+    let (mtm, id) = (workspace.mtm(), way.id);
     let view: Retained<NSOutlineView> = Retained::into_super(ide_ui_common::file_outline::FileOutline::new(
         mtm,
         ide_ui_common::panel::LIST_FRAME,
     ));
     let scroll = source_list_outline(mtm, &view, "name", t("Dateien"));
-    let page = page(mtm, &scroll, crate::host::state_host().style().outdent);
+    let page = page(mtm, &scroll, crate::host::style_host().style().outdent);
     let hover = crate::hover::TreeHover::new(mtm, &view);
     let remote = crate::host::disk_host().store(folder.root()).is_some();
-    let source = FileTreeSource::new(mtm, id, workspace.id(), folder, page, Weak::from(&*view), hover);
+    let source = FileTreeSource::new(mtm, way, workspace.id(), folder, page, Weak::from(&*view), hover);
     source.ivars().model.borrow_mut().set_remote(remote);
     view.setUsesAutomaticRowHeights(false);
     view.setAllowsMultipleSelection(true);
     ui_size::follow_rows(&view, style::ROW_HEIGHT);
-    ide_ui_common::util::set_outline_source(&view, &*source);
+    OutlineSource::attach(&view, &*source, ide_ui_common::panel::tree_rows::<FileTreeSource>());
     set_action(&view, &source, sel!(ideRowClicked:));
     ide_ui_common::util::set_double_action(&view, &source, sel!(ideRowDoubleClicked:));
     ide_ui_common::util::context_menu(mtm, &view, &*source);
     let root = source.ivars().folder.root().to_path_buf();
-    let waiting = Pending {
-        spinner: None,
-        deep: false,
-    };
-    source.ivars().pending.borrow_mut().insert(root.clone(), waiting);
+    source
+        .ivars()
+        .pending
+        .borrow_mut()
+        .insert(root.clone(), Pending::default());
     source.spin_later(root);
     state.panels.insert(id, source.clone());
     source.ivars().folder.expand(source.ivars().folder.root());
@@ -252,16 +277,7 @@ fn page(mtm: MainThreadMarker, scroll: &Retained<objc2_app_kit::NSScrollView>, o
     }
     let page = NSView::new(mtm);
     page.addSubview(scroll);
-    pin_inset(
-        scroll,
-        &page,
-        NSEdgeInsets {
-            top: 0.0,
-            left: -outdent,
-            bottom: 0.0,
-            right: 0.0,
-        },
-    );
+    pin_inset(scroll, &page, build::insets(0.0, -outdent, 0.0, 0.0));
     page
 }
 

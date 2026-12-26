@@ -47,7 +47,7 @@ pub(super) fn file(cx: &State, prefix: &str, workspace: &str, path: &str, answer
 }
 
 /// Why the iPhone may not write into workspace `workspace`: one the user does not trust, or a remote one, whose copy
-/// only `ide-mirror` writes (E207).
+/// only `ide-mirror` writes.
 fn writable(cx: &State, prefix: &str, workspace: &str) -> Result<(), &'static str> {
     let workspace = find_workspace(cx, prefix, workspace).ok_or_else(no_workspace)?;
     if !workspace.is_trusted() {

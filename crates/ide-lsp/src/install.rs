@@ -27,17 +27,15 @@ const COMMAND_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 /// How long an installed program may take to print its version.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// The largest file that is downloaded.
 const DOWNLOAD_LIMIT: u64 = 400 * 1024 * 1024;
 
-/// What the app can install.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Install {
     /// A pinned tool.
     Tool(Tool),
     /// The source of the Rust standard library for the toolchain the login shell's `rustc` names, from
-    /// static.rust-lang.org, which rust-analyzer needs on a remote workspace's copy (E213). It follows the user's
-    /// toolchain, so it is checked against the digest published beside it instead of a pinned one.
+    /// static.rust-lang.org, which rust-analyzer needs on a remote workspace's copy. It follows the user's toolchain,
+    /// so it is checked against the digest published beside it instead of a pinned one.
     RustSrc,
 }
 
@@ -51,7 +49,7 @@ pub struct Installer {
     tools: PathBuf,
     net: Arc<dyn Net>,
     node: Arc<ide_net::node::Resolver>,
-    /// Whether a missing Node.js is downloaded too (E375).
+    /// Whether a missing Node.js is downloaded too.
     load_node: bool,
     /// The licenses the user accepted, as [`Tool::consent`] names them.
     consents: Vec<String>,
@@ -107,7 +105,7 @@ impl Installer {
     }
 
     /// The installer, with the licenses the user accepted, as [`Tool::consent`] names them; a tool whose license is not
-    /// among them is not installed (E556).
+    /// among them is not installed.
     #[must_use]
     pub fn with_consents(mut self, consents: Vec<String>) -> Installer {
         self.consents = consents;

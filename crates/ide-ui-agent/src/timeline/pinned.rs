@@ -150,6 +150,7 @@ impl Timeline {
         let moved = self.pinned.show(waiting, width, |entry| {
             let expanded = self.expanded.borrow();
             let ctx = Ctx {
+                kit: &self.kit,
                 mtm: self.mtm,
                 width,
                 thread: &thread,

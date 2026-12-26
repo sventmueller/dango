@@ -26,7 +26,7 @@ use crate::toolchain::set;
 /// A remote workspace's copy on this Mac, as its language servers see it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InCopy {
-    /// The copy's folder, which the supervisor fences (E215).
+    /// The copy's folder, which the supervisor fences.
     pub folder: PathBuf,
     /// The system there as `uname -s` names it, such as `Linux`; `None` before the connection looked.
     pub system: Option<String>,
@@ -64,9 +64,9 @@ impl InCopy {
     }
 }
 
-/// Whether the server of `language` may run on a copy at all (E553). A server is on the list once its trap in the tests
-/// stayed empty: it runs no program and loads no code the project names. Python's servers are not, as they run the
-/// interpreter of the project's environment to find its packages.
+/// Whether the server of `language` may run on a copy at all. A server is on the list once its trap in the tests stayed
+/// empty: it runs no program and loads no code the project names. Python's servers are not, as they run the interpreter
+/// of the project's environment to find its packages.
 pub fn runs_in_copy(language: &Language) -> bool {
     match language {
         Language::Rust
@@ -115,8 +115,8 @@ fn copy_env(env: &[(String, String)], copy: &InCopy) -> Vec<(String, String)> {
 
 impl Registry {
     /// How the server for `language` starts in `root` of the remote workspace's copy `copy`, or why it does not; its
-    /// program always lies in the tools folder, and the caller lets just that through the copy's fence (E215). Blocks
-    /// while it asks the toolchain; call it off the main thread.
+    /// program always lies in the tools folder, and the caller lets just that through the copy's fence. Blocks while it
+    /// asks the toolchain; call it off the main thread.
     pub fn in_copy(&self, language: &Language, root: &Path, copy: &InCopy) -> Result<ServerConfig, NotFound> {
         if !runs_in_copy(language) {
             return Err(NotFound {
@@ -135,7 +135,9 @@ impl Registry {
 
     /// The folder helpers such as `rustc --print sysroot` run in for a copy, where no project configures them.
     fn neutral(&self) -> Option<PathBuf> {
-        std::fs::create_dir_all(&self.tools).ok()?;
+        std::fs::create_dir_all(&self.tools)
+            .inspect_err(|error| ide_core::diag::report("making the tools folder", error))
+            .ok()?;
         Some(self.tools.clone())
     }
 

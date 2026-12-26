@@ -26,7 +26,6 @@ pub(crate) struct Entry {
 }
 
 impl Entry {
-    /// Whether it is offered in files of `language`.
     pub(crate) fn serves(&self, language: &Language) -> bool {
         self.languages.is_empty() || self.languages.iter().any(|own| language.takes(own))
     }

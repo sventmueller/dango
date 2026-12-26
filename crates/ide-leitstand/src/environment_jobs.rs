@@ -24,6 +24,7 @@ impl Bridge {
         drop(waiting);
         let back = self.back();
         let started = threads::spawn("order-environment", move || {
+            // The jobs ask for it themselves and find none after a wait in vain.
             let _ = services.wait_login(environment::ENVIRONMENT_WAIT);
             back.deliver(Delivery::App(AppNews::Environment));
         });
@@ -35,7 +36,7 @@ impl Bridge {
 
     /// The login shell's environment is known, or waiting for it gave up: the jobs that waited run, oldest first.
     pub(super) fn environment_known(&self) {
-        let login = self.services().login().unwrap_or_default();
+        let login = self.services().login().unwrap_or_else(environment::unknown);
         let waiting = std::mem::take(&mut *self.environment.borrow_mut());
         for job in waiting {
             job(login);

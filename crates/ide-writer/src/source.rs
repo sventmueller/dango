@@ -148,7 +148,6 @@ impl Source {
         }
     }
 
-    /// The provider's name for the user.
     pub fn name(&self) -> String {
         match self {
             Source::Provider { endpoint, .. } => endpoint.name.clone(),
@@ -358,7 +357,6 @@ mod tests {
         }
     }
 
-    /// A model of the server at `listener`.
     fn at(listener: &TcpListener) -> Source {
         let base = format!("http://{}/v1", listener.local_addr().unwrap());
         Source::Provider {

@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use ide_core::shell_quote::quote_any_shell as quote;
 use serde::Deserialize;
 
-/// The oldest Docker whose `docker events` speaks JSON (A10).
+/// The oldest Docker whose `docker events` speaks JSON.
 pub(crate) const MIN_VERSION: (u32, u32, u32) = (24, 0, 6);
 
 const PROJECT_LABEL: &str = "com.docker.compose.project";
@@ -34,7 +34,6 @@ pub struct Port {
     pub host_ip: String,
     /// The Mac's port.
     pub host_port: u16,
-    /// The container's port.
     pub container_port: u16,
     /// Its transport.
     pub protocol: Protocol,
@@ -168,7 +167,6 @@ pub struct Volume {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Context {
     pub name: String,
-    /// Whether it is the user's current one.
     pub current: bool,
     pub(crate) description: String,
 }
@@ -285,10 +283,16 @@ struct Fields {
     description: String,
 }
 
+/// The object on one `line` that docker printed as JSON; a line that is none, such as a warning, is reported.
+fn read<T: serde::de::DeserializeOwned>(line: &str) -> serde_json::Result<T> {
+    serde_json::from_str(line.trim()).inspect_err(|error| ide_core::diag::report("docker", format!("{error}: {line}")))
+}
+
 fn lines(output: &str) -> impl Iterator<Item = Fields> + '_ {
     output
         .lines()
-        .filter_map(|line| serde_json::from_str::<Fields>(line.trim()).ok())
+        .filter(|line| !line.trim().is_empty())
+        .filter_map(|line| read(line).ok())
 }
 
 /// The value of label `key` in Docker's comma-joined `labels`.
@@ -383,7 +387,7 @@ pub fn contexts(output: &str) -> Vec<Context> {
 
 /// The change one line of `docker events --format '{{json .}}'` reports.
 pub fn event(line: &str) -> Option<Event> {
-    let value: serde_json::Value = serde_json::from_str(line.trim()).ok()?;
+    let value: serde_json::Value = read(line).ok()?;
     let kind = ObjectKind::read(value.get("Type")?.as_str()?);
     let action = EventAction::read(value.get("Action")?.as_str()?);
     let id = value
@@ -497,7 +501,6 @@ pub fn prune(context: &str) -> Command {
     docker(context, &["system", "prune", "--force"])
 }
 
-/// What can be done to a Compose project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Compose {
     /// Start it in the background.
@@ -508,7 +511,7 @@ pub enum Compose {
 }
 
 /// Does `action` to the Compose project of `file`, in the file's folder; only in trusted folders, since Compose builds
-/// Dockerfiles and runs commands of the project (E22).
+/// Dockerfiles and runs commands of the project.
 pub fn compose(context: &str, action: Compose, file: &Path) -> Command {
     let verb: &[&str] = match action {
         Compose::Up => &["up", "--detach"],
@@ -545,7 +548,7 @@ pub fn compose_files(root: &Path) -> Vec<PathBuf> {
         "docker-compose.yml",
     ];
     let mut dirs = vec![root.to_path_buf()];
-    if let Ok(entries) = std::fs::read_dir(root) {
+    if let Some(entries) = ide_core::diag::unless_missing("compose files", root, std::fs::read_dir(root)) {
         let mut subs: Vec<PathBuf> = entries
             .flatten()
             .map(|e| e.path())

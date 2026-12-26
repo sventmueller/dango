@@ -9,7 +9,6 @@ use super::manage::Manage;
 use super::model::Aside;
 use super::{Open, answer, rows};
 use crate::tab::AgentTab;
-use crate::ui;
 use ide_core::explain::Explained;
 
 /// Shows the questions so far and asks `question` when there is one.
@@ -93,5 +92,5 @@ fn show(tab: &AgentTab, open: &Open, asking: Option<&str>) {
     });
     rows::confirms(&send);
     rows::block(&send, asking.map(|_| t("Der Agent beantwortet noch die letzte Frage.")));
-    open.frame.set_buttons(&[ui::view(&send)]);
+    open.frame.set_buttons(&[&send]);
 }

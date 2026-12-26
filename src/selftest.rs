@@ -14,6 +14,7 @@ mod agent;
 mod agent_accounts_menu;
 mod agent_actions;
 mod agent_background;
+mod agent_cards;
 mod agent_compact;
 mod agent_companion;
 mod agent_context;
@@ -174,6 +175,7 @@ mod stacks;
 mod sticky;
 mod stored_rules;
 mod user_flow;
+use crate::selftest::helpers::editor_in;
 pub(crate) use ending::{finish, finish_by};
 mod server_detach;
 mod server_tabs;
@@ -256,7 +258,7 @@ pub(crate) fn prepare() {
     }
 }
 
-/// Keeps the files scenarios open from installing tools from the network unasked (E545).
+/// Keeps the files scenarios open from installing tools from the network unasked.
 fn installing_off() {
     let mut settings = ide_core::settings::Settings::load_user();
     if let Err(error) = settings.set(&ide_ui_lsp::keys::INSTALL_ON_OPEN, &false) {
@@ -265,7 +267,7 @@ fn installing_off() {
 }
 
 /// Turns workspaces off for a scenario that checks something else, so a folder it opens and a window it closes behave
-/// as before them (E202): with them on, a second folder joins the window and closing the last window quits.
+/// as before them: with them on, a second folder joins the window and closing the last window quits.
 fn workspaces_off() {
     let mut settings = ide_core::settings::Settings::load_user();
     let mut hidden = settings.get(&ide_ui_settings::keys::HIDDEN_PANELS);
@@ -562,7 +564,7 @@ fn probe_symbol_menu(controller: &window::WindowController) {
         window::toggle_activity_symbol(&crate::window::app(), panel);
     }
     let (ticked, enabled) = symbol_menu_state(controller, Panel::Ci);
-    // The workspaces' symbol switches workspaces and does not count among the panels' (E202).
+    // The workspaces' symbol switches workspaces and does not count among the panels'.
     check(
         "the last symbol stays and its item cannot hide it",
         crate::probe::shown_symbols(controller) == [Panel::Workspaces, Panel::Ci]
@@ -728,7 +730,7 @@ fn probe_project(root: PathBuf, rows_before: isize) {
         format!("{:?}", crate::probe::window_tabs(&controller)),
     );
     let file = root.join("src/main.rs");
-    if let Some(editor) = ide_ui_editor::probe::editor_of(&controller, &file) {
+    if let Some(editor) = editor_in(&controller, &file) {
         // A file opens with the caret at its start.
         editor.setSelectedRange(objc2_foundation::NSRange::new(editor.string().length(), 0));
         type_into(&editor, "\nfn later() {");
@@ -739,7 +741,7 @@ fn probe_project(root: PathBuf, rows_before: isize) {
     helpers::wait_until(
         move || {
             window::for_project(&folder)
-                .and_then(|c| ide_ui_editor::probe::editor_of(&c, &typed))
+                .and_then(|c| editor_in(&c, &typed))
                 .is_some_and(|editor| {
                     ide_ui_editor::probe::keyword_coloured(&editor, &editor.document().text().to_string())
                 })
@@ -757,7 +759,7 @@ fn probe_editor(root: PathBuf, file: PathBuf) {
         give_up("probe", "the folder's window is open");
         return;
     };
-    let Some(editor) = ide_ui_editor::probe::editor_of(&controller, &file) else {
+    let Some(editor) = editor_in(&controller, &file) else {
         return give_up("probe", "the editor of the opened file is found");
     };
     let text = editor.document().text().to_string();
@@ -976,7 +978,6 @@ fn appearance() -> &'static str {
     }
 }
 
-/// `s` as a JSON string.
 fn json_string(s: &str) -> String {
     let mut out = String::from("\"");
     for c in s.chars() {

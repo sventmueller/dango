@@ -233,7 +233,7 @@ fn refused(window: Retained<NSWindow>, then: fn()) {
 /// The first agent's switch on the Agents tab takes it out of the menu of new tabs and brings it back.
 pub(super) fn offers() {
     let Some(view) = probe::selected_page().and_then(tab_view) else {
-        return;
+        return crate::selftest::helpers::gone();
     };
     let mut found = Vec::new();
     controls(&view, &mut found);

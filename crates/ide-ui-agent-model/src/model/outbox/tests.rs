@@ -245,10 +245,10 @@ fn an_outbox_that_cannot_be_read_stays_and_comes_back_with_a_later_start() {
     write(&own, &before).unwrap();
     let allow = |path: &Path, mode| std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
     allow(&own, 0o000);
-    if std::fs::read(&own).is_ok() {
-        // The superuser reads every file.
-        return;
-    }
+    assert!(
+        std::fs::read(&own).is_err(),
+        "the superuser reads every file, so this needs a user's account"
+    );
     let looks = wanted("t1", None, false);
     assert_eq!(find(dir, &looks), Found::Unreadable);
     assert!(own.exists(), "it may be read the next time");

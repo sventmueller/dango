@@ -93,7 +93,6 @@ impl Figures {
     }
 }
 
-/// The figures of a set of orders.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
 pub struct Metrics {
     #[serde(with = "crate::pairs")]
@@ -103,8 +102,7 @@ pub struct Metrics {
     eligible: u32,
 }
 
-/// Whether `order` counts towards the first-pass rate: it reached the acceptance without help or a switch (E180,
-/// F77).
+/// Whether `order` counts towards the first-pass rate: it reached the acceptance without help or a switch.
 pub fn eligible(order: &Order) -> bool {
     order.reached() >= Station::Acceptance
         && !order.family().is_parent()
@@ -118,7 +116,6 @@ pub fn eligible(order: &Order) -> bool {
 }
 
 impl Metrics {
-    /// The figures of `orders` at wall-clock `now`.
     pub fn new<'a>(orders: impl IntoIterator<Item = &'a Order>, now: u64) -> Metrics {
         let mut metrics = Metrics::default();
         let mut waits = Vec::new();
@@ -177,8 +174,8 @@ impl Metrics {
             .map(|rate| rate.rate)
     }
 
-    /// The first-pass rate of `agent` with `model` in `role` for orders of class `risk`, for routing's tie-break
-    /// (E170); none for a role without one, or without eligible orders.
+    /// The first-pass rate of `agent` with `model` in `role` for orders of class `risk`, for routing's tie-break; none
+    /// for a role without one, or without eligible orders.
     pub fn rate(&self, role: Role, agent: &Agent, model: Option<&str>, risk: RiskClass) -> Option<Rate> {
         self.sum(|k| k.role == role && k.agent == *agent && k.model.as_deref() == model && k.risk == risk)
     }

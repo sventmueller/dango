@@ -40,7 +40,6 @@ pub(crate) fn send<T: Send + 'static>(
     }
 }
 
-/// Replaces the function breakpoints with `names`.
 pub(crate) fn set_functions(inner: &Inner, names: &[&str]) {
     let breakpoints: Vec<Value> = names.iter().map(|name| json!({"name": name})).collect();
     send(
@@ -52,14 +51,12 @@ pub(crate) fn set_functions(inner: &Inner, names: &[&str]) {
     );
 }
 
-/// The source argument for `path`.
 pub(crate) fn source(path: &Path) -> Value {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
     json!({"path": path, "name": name})
 }
 
 impl Session {
-    /// The program's threads.
     pub fn threads(&self, reply: Reply<Vec<Thread>>) {
         let weak = super::weak(self.inner());
         send(
@@ -138,7 +135,6 @@ impl Session {
         self.execute("next", thread, reply);
     }
 
-    /// Steps into the call on the current line of `thread`.
     pub fn step_in(&self, thread: ThreadId, reply: Reply<()>) {
         self.execute("stepIn", thread, reply);
     }

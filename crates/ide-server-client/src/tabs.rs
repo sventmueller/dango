@@ -10,7 +10,6 @@ use ide_wire::{Call, Content, KnownTab, NewTab, Opening, Reply, TabEntry, TabLis
 use super::session::{outcome_of, unexpected};
 use super::{AskError, Client, SessionOutcome};
 
-/// What a client asks [`Client::open_tab`] to open.
 #[derive(Debug, Clone)]
 pub enum TabOpening<'a> {
     /// A session of `agent`, from the client's launch, or as the server starts one when `None`.
@@ -49,8 +48,8 @@ impl Client {
     }
 
     /// Opens a tab in workspace `workspace` running `opening` at place `at` among its tabs, the end when `None`, under
-    /// the client's `key`, made before the first try: asking again with the same key opens no second tab (E437). In
-    /// an untrusted folder the tab is opened and nothing runs ([`TabEntry::runs`]).
+    /// the client's `key`, made before the first try: asking again with the same key opens no second tab. In an
+    /// untrusted folder the tab is opened and nothing runs ([`TabEntry::runs`]).
     pub fn open_tab(
         &self,
         key: &str,
@@ -101,8 +100,8 @@ impl Client {
         tab_outcome(self.under_id(call, wait))
     }
 
-    /// Closes tab `tab` on every device and ends what runs in it (E438); one that is gone already counts as closed, so
-    /// the call may be repeated.
+    /// Closes tab `tab` on every device and ends what runs in it; one that is gone already counts as closed, so the
+    /// call may be repeated.
     pub fn close_tab(&self, tab: &str, wait: Duration) -> Result<(), AskError> {
         match self.ask(Call::CloseTab { tab: tab.to_owned() }, wait)? {
             Reply::Done => Ok(()),
@@ -131,7 +130,7 @@ impl Client {
     }
 
     /// Puts a tab the client opened without the server on the list, or gives the one the server has of the same
-    /// session, terminal or conversation, so repeating it adds none (R162).
+    /// session, terminal or conversation, so repeating it adds none.
     pub fn register_tab(&self, known: &KnownTab, wait: Duration) -> Result<TabEntry, AskError> {
         match self.ask(Call::RegisterTab(known.clone()), wait)? {
             Reply::Tab(entry) => Ok(entry),

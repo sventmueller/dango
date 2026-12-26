@@ -4,21 +4,20 @@
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{
-    NSAccessibility, NSButton, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation, NSStackView, NSTextField,
-    NSUserInterfaceLayoutOrientation, NSView,
-};
+use objc2_app_kit::{NSAccessibility, NSButton, NSImageView, NSLayoutConstraintOrientation, NSStackView, NSView};
 use splat_i18n::t;
 
+use ide_ui_common::build::{self, Follow};
 use ide_ui_common::paint;
+use ide_ui_common::style::space;
 use ide_ui_common::ui_size;
 use ide_ui_common::util::{borderless_button, ns};
 
 /// How far the button that asks a model for the message keeps from the message box's corner.
 const AI_INSET: f64 = 4.0;
 
-/// What follows a message a model wrote (E101): the note that it needs checking, writing it again, taking it back, and
-/// the request that went out.
+/// What follows a message a model wrote: the note that it needs checking, writing it again, taking it back, and the
+/// request that went out.
 pub(crate) struct AiBox {
     pub(crate) view: Retained<NSStackView>,
     /// The note and the buttons that stay until the user's first own change.
@@ -32,15 +31,11 @@ impl AiBox {
         ui_size::follow_symbol_image(&icon, "sparkles", "");
         icon.setContentTintColor(Some(&paint::text_muted()));
         ide_ui_common::util::hide_from_voiceover(&icon);
-        let note = NSTextField::wrappingLabelWithString(&ns(t("Von AI erstellt, bitte prüfen")), mtm);
+        let note = build::wrapping(mtm, t("Von AI erstellt, bitte prüfen"));
         ui_size::set_font(&note, &ide_ui_common::style::small_system());
         note.setTextColor(Some(&paint::text_muted()));
         note.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
-        let line = NSStackView::new(mtm);
-        line.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        ui_size::follow_spacing(&line, ide_ui_common::style::space::XS);
-        line.addArrangedSubview(&icon);
-        line.addArrangedSubview(&note);
+        let line = build::row(mtm, Follow(space::XS), &[&icon, &note]);
         let link = |title: &str, action: Sel| {
             let button = borderless_button(mtm, title, Some(panel), action);
             ui_size::set_font(&button, &ide_ui_common::style::small_system());
@@ -54,23 +49,9 @@ impl AiBox {
         let again = link(t("Neu erzeugen"), sel!(ideGitMessage:));
         let undo = link(t("Widerrufen"), sel!(ideGitUndoMessage:));
         let sent = link(t("Gesendeten Inhalt zeigen"), sel!(ideGitShowSent:));
-        let buttons = NSStackView::new(mtm);
-        buttons.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        ui_size::follow_spacing(&buttons, ide_ui_common::style::space::L);
-        buttons.addArrangedSubview(&again);
-        buttons.addArrangedSubview(&undo);
-        let written = NSStackView::new(mtm);
-        written.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        written.setAlignment(NSLayoutAttribute::Leading);
-        ui_size::follow_spacing(&written, ide_ui_common::style::space::XXS);
-        written.addArrangedSubview(&line);
-        written.addArrangedSubview(&buttons);
-        let view = NSStackView::new(mtm);
-        view.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        view.setAlignment(NSLayoutAttribute::Leading);
-        ui_size::follow_spacing(&view, ide_ui_common::style::space::XXS);
-        view.addArrangedSubview(&written);
-        view.addArrangedSubview(&sent);
+        let buttons = build::row(mtm, Follow(space::L), &[&again, &undo]);
+        let written = build::column(mtm, Follow(space::XXS), &[&line, &buttons]);
+        let view = build::column(mtm, Follow(space::XXS), &[&written, &sent]);
         view.setAccessibilityLabel(Some(&ns(t("Commit-Nachricht von AI"))));
         AiBox { view, written, sent }
     }

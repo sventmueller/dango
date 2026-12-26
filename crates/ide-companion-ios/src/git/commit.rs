@@ -1,8 +1,7 @@
 //! The sheet that commits every change of a workspace with a message the user writes.
 
-use std::cell::{Cell, OnceCell};
+use std::cell::{OnceCell, RefCell};
 
-use ide_companion::Action;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{NSObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -15,29 +14,20 @@ use objc2_ui_kit::{
 use splat_i18n::t;
 
 use crate::appearance::{guarded, ns};
+use crate::git_model::Commit;
 use crate::list::ListController;
 use crate::screen;
 use crate::view_kit::{Text, activate, label, round};
 
-/// What a commit needs besides its message.
-pub(super) struct Draft {
-    pub(super) workspace: String,
-    /// The HEAD the user saw, which the Mac checks (E249).
-    pub(super) head: String,
-    /// What is committed, such as „3 Änderungen auf main“.
-    pub(super) summary: String,
-    pub(super) demo: bool,
-}
-
 const INSET: f64 = 12.0;
 
 pub(crate) struct Ivars {
-    draft: Draft,
+    commit: RefCell<Commit>,
+    demo: bool,
     done: Box<dyn Fn()>,
     text: OnceCell<Retained<UITextView>>,
     placeholder: OnceCell<Retained<UILabel>>,
     item: OnceCell<Retained<UIBarButtonItem>>,
-    sending: Cell<bool>,
 }
 
 define_class!(
@@ -74,20 +64,21 @@ define_class!(
 );
 
 /// Shows the commit sheet over `from`; `done` runs once the Mac committed.
-pub(super) fn present(from: &ListController, draft: Draft, done: impl Fn() + 'static) {
+pub(super) fn present(from: &ListController, commit: Commit, demo: bool, done: impl Fn() + 'static) {
     let mtm = from.mtm();
+    let summary = commit.summary.clone();
     let this = CommitController::alloc(mtm).set_ivars(Ivars {
-        draft,
+        commit: RefCell::new(commit),
+        demo,
         done: Box::new(done),
         text: OnceCell::new(),
         placeholder: OnceCell::new(),
         item: OnceCell::new(),
-        sending: Cell::new(false),
     });
     // SAFETY: `init` calls UIViewController's designated initializer and the ivars are set.
     let this: Retained<CommitController> = unsafe { msg_send![super(this), init] };
     this.setTitle(Some(&ns(t("Commit"))));
-    screen::subtitle(&this.navigationItem(), Some(&this.ivars().draft.summary));
+    screen::subtitle(&this.navigationItem(), Some(&summary));
     this.build(mtm);
     let navigation = UINavigationController::initWithRootViewController(UINavigationController::alloc(mtm), &this);
     if let Some(sheet) = navigation.sheetPresentationController() {
@@ -206,48 +197,39 @@ impl CommitController {
         (field, text, placeholder)
     }
 
-    fn message(&self) -> String {
+    fn typed(&self) -> String {
         self.ivars()
             .text
             .get()
-            .map(|text| text.text().to_string().trim().to_owned())
+            .map(|text| text.text().to_string())
             .unwrap_or_default()
     }
 
     fn update(&self) {
         let ivars = self.ivars();
-        let message = self.message();
+        let (typed, commit) = (self.typed(), ivars.commit.borrow());
         if let Some(placeholder) = ivars.placeholder.get() {
-            let typed = ivars.text.get().is_some_and(|text| text.text().length() > 0);
-            placeholder.setHidden(typed);
+            placeholder.setHidden(!typed.is_empty());
         }
         if let Some(item) = ivars.item.get() {
-            item.setEnabled(!message.is_empty() && !ivars.sending.get());
+            item.setEnabled(commit.ready(&typed));
         }
         if let Some(text) = ivars.text.get() {
-            text.setEditable(!ivars.sending.get());
+            text.setEditable(!commit.sending());
         }
     }
 
     fn commit(&self) {
-        let message = self.message();
-        if message.is_empty() || self.ivars().sending.get() {
+        let Some(action) = self.ivars().commit.borrow_mut().send(&self.typed()) else {
             return;
-        }
-        let draft = &self.ivars().draft;
-        let action = Action::Commit {
-            workspace: draft.workspace.clone(),
-            message,
-            head: draft.head.clone(),
         };
-        self.ivars().sending.set(true);
         self.update();
-        screen::perform(self, action, draft.demo, |this: &Self, ok| {
-            this.ivars().sending.set(false);
+        screen::perform(self, action, self.ivars().demo, |this: &Self, ok| {
             if ok {
                 (this.ivars().done)();
                 this.dismissViewControllerAnimated_completion(true, None);
             } else {
+                this.ivars().commit.borrow_mut().refused();
                 this.update();
             }
         });

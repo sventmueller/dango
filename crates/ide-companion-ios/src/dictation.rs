@@ -65,14 +65,19 @@ pub(crate) fn form(boundary: &str, audio: &[u8], language: &str) -> Vec<u8> {
 
 /// The text of an answer with HTTP status `status`, or why there is none.
 pub(crate) fn text_of(status: i64, body: &[u8]) -> Result<String, String> {
-    let json: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
     if status == 200 {
+        let json: Value =
+            serde_json::from_slice(body).map_err(|why| format!("OpenAI's answer cannot be read: {why}"))?;
         return json["text"]
             .as_str()
             .map(|t| t.trim().to_string())
             .ok_or_else(|| "OpenAI sent no text".to_string());
     }
-    let message = json["error"]["message"].as_str().unwrap_or("").trim();
+    // A proxy on the way may answer with a page of its own; the status then says what failed.
+    let message = serde_json::from_slice(body).map_or_else(
+        |_| String::new(),
+        |json: Value| json["error"]["message"].as_str().unwrap_or("").trim().to_owned(),
+    );
     Err(if message.is_empty() {
         format!("HTTP {status}")
     } else {
@@ -118,5 +123,7 @@ mod tests {
             Err("HTTP 401: Incorrect API key".into())
         );
         assert_eq!(text_of(502, b"<html>"), Err("HTTP 502".into()));
+        assert!(text_of(200, b"<html>").is_err_and(|why| why.starts_with("OpenAI's answer cannot be read")));
+        assert_eq!(text_of(200, b"{}"), Err("OpenAI sent no text".into()));
     }
 }

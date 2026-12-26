@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "Soubor zatím neexistuje.";
 "Die Eingabe des Modells war kein gültiges JSON." = "Vstup od modelu nebyl platný JSON.";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "Limit délky odpovědi vstup uřízl; nic se nespustilo.";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Zpráva nebyla odeslána a je zpět ve vstupním poli.";
 "Die Regel ist leer." = "Pravidlo je prázdné.";
 "Die Seite ließ sich nicht abrufen ({})." = "Stránku se nepodařilo načíst ({}).";
 "Die Seite ließ sich nicht abrufen: {}" = "Stránku se nepodařilo načíst: {}";

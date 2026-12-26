@@ -27,14 +27,15 @@ use ide_companion::{
     Taken, ThreadRead, from_json, receipt_record, thread_record, to_json,
 };
 use ide_core::testing::{Deterministic, Scratch};
+use ide_server_agents::testing::{claude_stand_in, start_launch};
+use ide_server_cloud::testing::identity;
 use ide_session::{Command as SessionCommand, Delivery as TurnDelivery, Reply as SessionReply, TurnId};
+use phone::{Phone, Submission};
+use shared_icloud::Sky;
 
 use super::bridge::Bridge;
 use super::companion::Wake;
-use super::snapshot::tests::{claude_stand_in, identity, start_launch};
 use crate::hub::Hub;
-use phone::{Phone, Submission};
-use shared_icloud::Sky;
 
 /// How long the iPhone looks for a receipt in iCloud before it counts the command as lost, as the app does.
 const PATIENCE_MS: f64 = 30_000.0;
@@ -144,7 +145,6 @@ impl Executed {
 /// The network between the iPhone and the server.
 #[derive(Debug, Default)]
 struct Net {
-    /// The direct way is up.
     direct: bool,
     /// How many replies of the direct way get lost after the server carried the command out.
     lose: u32,
@@ -167,7 +167,6 @@ struct World {
     executed: Executed,
     /// Which run of the server this is; each crash copies the files of the last into a folder of its own.
     run: u32,
-    /// The folders the server trusts.
     trusted: Vec<PathBuf>,
     /// The `claude` stand-in the server's tabs and new threads start.
     launch: ide_session::PortableLaunch,
@@ -237,7 +236,7 @@ impl World {
             "claude",
             self.dir.path(),
         ));
-        start_launch(&self.server().hub, &launch);
+        start_launch(self.server().hub.agents(), &launch);
         let shown = self.server().snapshot();
         (shown.sessions.into_iter())
             .find(|session| session.thread.as_deref() == Some(thread))
@@ -384,8 +383,8 @@ impl World {
         self.phone.take_read(tag, &read, now)
     }
 
-    /// The user taps prompt `id`'s row, which did not get through, as the screen handles it (E412, E413): under its id
-    /// again, as not sent, or as a new command that takes the submission's place.
+    /// The user taps prompt `id`'s row, which did not get through, as the screen handles it: under its id again, as not
+    /// sent, or as a new command that takes the submission's place.
     fn retry(&mut self, id: &str) -> Retry {
         let sent = self.phone.prompts.sent(id).expect("the prompt shows");
         let decided = retry(&sent, self.phone.outbox.get(id), true, self.now());
@@ -465,7 +464,7 @@ impl World {
     }
 
     /// Waits until the agent took the prompt of command `id` and its line names the command: the line comes with the
-    /// agent's word that it took the prompt, which the answer does not wait for (E474).
+    /// agent's word that it took the prompt, which the answer does not wait for.
     fn line_names(&self, id: &str) {
         let deadline = Instant::now() + Duration::from_secs(10);
         while self.server().hub.agents().holds_prompt(id) || !self.shows_line_of(id) {
@@ -476,7 +475,6 @@ impl World {
         }
     }
 
-    /// Whether the session's thread has the line of command `id`.
     fn shows_line_of(&self, id: &str) -> bool {
         let session = self.phone.session.clone();
         let view = self.server().call(&PhoneCall::Thread { session });

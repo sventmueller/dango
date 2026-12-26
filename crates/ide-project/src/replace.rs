@@ -35,7 +35,6 @@ pub struct Replacer {
 }
 
 impl Replacer {
-    /// The replacer of `options`, or why its pattern is no valid one.
     pub fn new(options: &SearchOptions) -> Result<Replacer, SearchError> {
         Ok(Replacer {
             matcher: build_matcher(options)?,

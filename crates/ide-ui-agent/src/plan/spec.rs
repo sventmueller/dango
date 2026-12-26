@@ -46,7 +46,7 @@ pub struct Spec {
 impl Spec {
     /// The specification in the Markdown file at `path`; `None` when it cannot be read.
     pub fn read(path: &Path, answer: Rc<dyn Fn(SpecAnswer)>) -> Option<Spec> {
-        let markdown = std::fs::read_to_string(path).ok()?;
+        let markdown = ide_core::diag::unless_missing("reading a specification", path, std::fs::read_to_string(path))?;
         Some(Spec { markdown, answer })
     }
 }

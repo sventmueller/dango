@@ -1,14 +1,14 @@
 //! A line of the list: the extension's name over what it brings, and its button.
 
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::style;
 use ide_ui_common::util::{activate, label, ns, set_action, set_label};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBezelStyle, NSBox, NSBoxType, NSButton, NSControlSize, NSLayoutConstraintOrientation,
-    NSLineBreakMode, NSProgressIndicator, NSProgressIndicatorStyle, NSStackView, NSSwitch, NSTableCellView,
-    NSTextField, NSView,
+    NSAccessibility, NSControlSize, NSLayoutConstraintOrientation, NSLineBreakMode, NSProgressIndicator, NSStackView,
+    NSSwitch, NSTableCellView, NSTextField, NSView,
 };
 use objc2_foundation::{NSNumber, NSNumberFormatter, NSNumberFormatterStyle};
 use splat_i18n::t;
@@ -94,10 +94,8 @@ pub(super) fn cell(page: &ExtensionsPage, line: &Line, row: usize, is_last: bool
 
 /// Draws the line between this row and the next.
 fn separate(cell: &NSView) {
-    let rule = NSBox::new(cell.mtm());
-    rule.setBoxType(NSBoxType::Separator);
+    let rule = build::line(cell.mtm());
     cell.addSubview(&rule);
-    rule.setTranslatesAutoresizingMaskIntoConstraints(false);
     activate([
         rule.leadingAnchor()
             .constraintEqualToAnchor_constant(&cell.leadingAnchor(), INSET),
@@ -111,14 +109,11 @@ fn separate(cell: &NSView) {
 fn end(page: &ExtensionsPage, line: &Line, row: usize) -> Retained<NSStackView> {
     let mtm = page.mtm();
     let tag = isize::try_from(row).unwrap_or(-1);
-    let end = super::build::row(mtm, &[]);
+    let end = build::row(mtm, style::space::S, &[]);
     let press = |words: &str| {
-        // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-        let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(words), None, None, mtm) };
-        button.setBezelStyle(NSBezelStyle::Push);
+        let button = build::push_button(mtm, words, page, sel!(ideExtensionsAct:));
         button.setControlSize(NSControlSize::Small);
         button.setTag(tag);
-        set_action(&button, page, sel!(ideExtensionsAct:));
         set_label(&button, Some(&format!("{words}: {}", line.title)));
         end.addArrangedSubview(&button);
     };
@@ -150,14 +145,12 @@ fn end(page: &ExtensionsPage, line: &Line, row: usize) -> Retained<NSStackView> 
 }
 
 fn progress(mtm: MainThreadMarker, percent: Option<u8>, title: &str) -> Retained<NSProgressIndicator> {
-    let bar = NSProgressIndicator::new(mtm);
-    bar.setStyle(NSProgressIndicatorStyle::Bar);
+    let bar = build::progress_bar(mtm);
     bar.setControlSize(NSControlSize::Small);
     bar.setIndeterminate(percent.is_none());
     match percent {
         Some(percent) => bar.setDoubleValue(f64::from(percent)),
-        // SAFETY: The method takes any sender, and none.
-        None => unsafe { bar.startAnimation(None) },
+        None => build::spin(&bar, true),
     }
     bar.setAccessibilityLabel(Some(&ns(title)));
     bar.widthAnchor().constraintEqualToConstant(PROGRESS).setActive(true);

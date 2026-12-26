@@ -95,8 +95,9 @@ pub(crate) fn browser(
     unsafe {
         web.evaluateJavaScript_completionHandler(&ns("window.getSelection().toString()"), Some(&answered));
     }
+    let back = state.back(controller.mtm());
     main_after(BROWSER_WAIT, move || {
-        crate::host::state().page_selections.settle(key, None)
+        back.with(|state| state.page_selections.settle(key, None));
     });
 }
 

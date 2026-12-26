@@ -65,7 +65,6 @@ impl Client {
         }
     }
 
-    /// Starts the failed jobs of `run` again.
     pub fn rerun_failed(&self, run: &Run) -> Result<()> {
         let url = match self.forge.kind {
             Kind::GitHub => github::rerun_url(self, run),
@@ -173,7 +172,6 @@ impl Client {
         }
     }
 
-    /// The page where a new issue starts.
     pub fn new_issue_page(&self) -> String {
         match self.forge.kind {
             Kind::GitHub | Kind::Forgejo | Kind::Gitea => format!("{}/issues/new", self.forge.page()),

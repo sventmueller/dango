@@ -13,7 +13,6 @@ use crate::text;
 pub struct Entry {
     pub id: ExtensionId,
     pub name: String,
-    /// The latest version.
     pub version: Version,
     pub description: String,
     /// The authors' names, without their mail addresses.
@@ -58,7 +57,6 @@ impl Entry {
         })
     }
 
-    /// Whether it runs code of its own.
     pub fn carries_code(&self) -> bool {
         self.interface.is_some()
     }
@@ -68,8 +66,8 @@ impl Entry {
         Support::of(self.schema, self.interface.as_ref())
     }
 
-    /// Whether the app may use something of it (E532). One whose contents the service does not know may bring themes, so
-    /// it is offered, but not one with code where the app runs none; installing it finds out.
+    /// Whether the app may use something of it. One whose contents the service does not know may bring themes, so it is
+    /// offered, but not one with code where the app runs none; installing it finds out.
     pub(super) fn is_offered(&self) -> bool {
         if self.provides.is_empty() && !self.provides_more {
             return cfg!(feature = "languages") || !self.carries_code();

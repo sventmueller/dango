@@ -8,17 +8,17 @@ use objc2::Message;
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSButton, NSFont, NSLineBreakMode, NSPopover, NSPopoverBehavior, NSScrollView, NSStackView, NSTextField,
-    NSUserInterfaceLayoutOrientation, NSView, NSViewController,
+    NSButton, NSFont, NSLineBreakMode, NSPopover, NSPopoverBehavior, NSScrollView, NSView, NSViewController,
 };
 use objc2_foundation::{NSEdgeInsets, NSPoint, NSRect, NSRectEdge, NSSize};
 use splat_i18n::t;
 
 use super::{Marked, Marks, Since, Stage, lines_of, marked_in};
 use crate::held::changes::{Patch, Shown};
-use crate::util::{fixed_size, label, main_soon, ns, pin_inset, set_action};
+use crate::util::{fixed_size, label, main_soon, ns, pin_inset};
 use crate::view::EditorTextView;
-use ide_ui_common::{paint, scale};
+use ide_ui_common::style::space;
+use ide_ui_common::{build, paint, scale};
 
 /// The widest and tallest the replaced lines grow in the popover before they scroll.
 const MAX_WIDTH: f64 = 560.0;
@@ -149,18 +149,12 @@ fn show(view: &EditorTextView, shown: &Shown, column: &NSView, at: NSRect) {
 fn content(mtm: MainThreadMarker, view: &EditorTextView, shown: &Shown) -> Retained<NSView> {
     let title = label(mtm, shown.marked.description());
     title.setFont(Some(&NSFont::boldSystemFontOfSize(ide_ui_common::style::LABEL)));
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    stack.setAlignment(objc2_app_kit::NSLayoutAttribute::Leading);
-    stack.setSpacing(ide_ui_common::style::space::M);
-    stack.addArrangedSubview(&title);
+    let stack = build::column(mtm, space::M, &[&title]);
     let buttons = buttons(mtm, view, shown);
     if let [only] = buttons.as_slice() {
         stack.addArrangedSubview(only);
     } else {
-        let row = NSStackView::new(mtm);
-        row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        row.setSpacing(ide_ui_common::style::space::S);
+        let row = build::row(mtm, space::S, &[]);
         for button in &buttons {
             row.addArrangedSubview(button);
         }
@@ -184,10 +178,8 @@ fn content(mtm: MainThreadMarker, view: &EditorTextView, shown: &Shown) -> Retai
 /// The buttons a hunk offers: revert alone against the commit; revert and stage, or unstage, against the index.
 fn buttons(mtm: MainThreadMarker, view: &EditorTextView, shown: &Shown) -> Vec<Retained<NSButton>> {
     let button = |title: &str, tip: &str, action| {
-        // SAFETY: A nil target until `set_action` below, which checks that the view answers the action.
-        let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
+        let button = build::button(mtm, title, view, action);
         button.setToolTip(Some(&ns(tip)));
-        set_action(&button, view, action);
         button
     };
     let revert = |tip| button(t("Zurücksetzen"), tip, sel!(ideRevertHunk:));
@@ -219,7 +211,7 @@ fn buttons(mtm: MainThreadMarker, view: &EditorTextView, shown: &Shown) -> Vec<R
 fn replaced_view(mtm: MainThreadMarker, view: &EditorTextView, lines: &str, caption: &str) -> Retained<NSView> {
     let shown = lines.strip_suffix('\n').unwrap_or(lines);
     let shown = shown.strip_suffix('\r').unwrap_or(shown);
-    let field = NSTextField::wrappingLabelWithString(&ns(shown), mtm);
+    let field = build::wrapping(mtm, shown);
     field.setFont(Some(&super::super::code_font(view.ivars().font_size.get() * 0.92)));
     field.setTextColor(Some(&paint::text_muted()));
     field.setLineBreakMode(NSLineBreakMode::ByClipping);

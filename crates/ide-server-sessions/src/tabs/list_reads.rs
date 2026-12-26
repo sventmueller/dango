@@ -21,7 +21,6 @@ enum State {
     },
 }
 
-/// What becomes of a list that came.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Came {
     /// It is the newest.
@@ -55,7 +54,6 @@ impl ListReads {
         }
     }
 
-    /// What becomes of the list the read `turn` brought, the bindings being at `epoch` now.
     pub fn end(&mut self, turn: u64, epoch: u64, is_busy: bool) -> Came {
         match self.state {
             State::UnderWay {
@@ -80,7 +78,6 @@ impl ListReads {
         due
     }
 
-    /// Whether a list is on its way.
     pub fn is_under_way(&self) -> bool {
         matches!(self.state, State::UnderWay { .. })
     }

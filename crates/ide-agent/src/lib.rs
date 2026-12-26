@@ -71,7 +71,6 @@ pub struct Provider {
 }
 
 impl Provider {
-    /// `endpoint` reached with `key` over `http`.
     pub fn new(endpoint: Endpoint, key: Option<ApiKey>, http: Http) -> Provider {
         Provider { endpoint, key, http }
     }

@@ -1,4 +1,5 @@
 /* Japanese interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "1項目を読み込めませんでした";
 "1 Treffer ersetzt" = "1件の結果を置換しました";
 "1 Treffer in 1 Datei" = "1個のファイルに1件の結果";
 "1 Treffer in 1 Datei ersetzen?" = "1個のファイルの1件の結果を置換しますか?";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "無効なファイルパターン: {}";
 "Ungültiges Suchmuster: {}" = "無効な検索パターン: {}";
 "Verlauf der Datei" = "ファイルの履歴";
+"{} Einträge waren nicht lesbar" = "{}項目を読み込めませんでした";
 "{} Treffer in 1 Datei" = "1個のファイルに{}件の結果";
 "{} Treffer in 1 Datei ersetzen?" = "1個のファイルの{}件の結果を置換しますか?";
 "{} Treffer in 1 Datei ersetzt" = "1個のファイルで{}件の結果を置換しました";

@@ -4,7 +4,7 @@
 
 use super::ledger::Scratch;
 use super::{Cx, Factory, Step};
-use crate::effect::Effect;
+use crate::effect::OperationEffect;
 use crate::event::Phase;
 use crate::ids::OrderId;
 use crate::log::read;
@@ -26,7 +26,7 @@ pub struct RestoreProblem {
     pub stopped_at: Option<usize>,
     /// The log does not begin with the order's creation, so nothing of it could be restored.
     pub unreadable: bool,
-    /// A newer build wrote in the log: it is kept whole, and its order is only shown (E519).
+    /// A newer build wrote in the log: it is kept whole, and its order is only shown.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub newer: bool,
     /// It is no log but another file kept for the folder.
@@ -34,7 +34,7 @@ pub struct RestoreProblem {
     pub file: Option<UnreadFile>,
 }
 
-/// A file kept beside the logs that could not be read, so nothing is started by it (E519).
+/// A file kept beside the logs that could not be read, so nothing is started by it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct UnreadFile {
     pub name: String,
@@ -66,12 +66,10 @@ pub struct Restored {
     pub factory: Factory,
     /// Log entries and effects: "app ended" for orders that ran, and checks of open operations.
     pub step: Step,
-    /// Problems per log.
     pub problems: Vec<RestoreProblem>,
 }
 
 impl Factory {
-    /// Restores a factory from the text of each order log at `now`.
     pub fn restore(stage: Stage, rules: Rules, logs: &[String], now: Stamp) -> Restored {
         let mut factory = Factory::new(stage, rules);
         factory.now = now;
@@ -113,7 +111,7 @@ impl Factory {
     }
 
     /// Pauses what ran, verifies open operations, and resumes by itself only where the user's setting says so; a scan
-    /// of outgoing text that never answered is forgotten, so the user can publish again (E177).
+    /// of outgoing text that never answered is forgotten, so the user can publish again.
     fn reconcile(&mut self, cx: &mut Cx) {
         let ids: Vec<OrderId> = self.ledger.orders.keys().cloned().collect();
         for id in &ids {
@@ -151,7 +149,7 @@ impl Factory {
             for (op, action) in open {
                 let target = action.target(&op);
                 self.ledger.set_phase(cx, id, Phase::Verifying { op: op.clone() });
-                cx.effect(Effect::Verify {
+                cx.effect(OperationEffect::Verify {
                     order: id.clone(),
                     op,
                     action,

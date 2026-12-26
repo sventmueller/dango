@@ -159,7 +159,6 @@ impl Shared {
         self.held.change(change)
     }
 
-    /// [`Shared::change`] for a change that gives nothing back.
     pub(crate) fn update(&self, change: impl FnOnce(&mut State) -> Vec<Update>) {
         self.held.update(change);
     }
@@ -253,7 +252,6 @@ impl Shared {
 }
 
 impl State {
-    /// A key no entry has yet.
     pub(crate) fn next_key(&mut self, prefix: &str) -> String {
         loop {
             self.counter += 1;
@@ -289,7 +287,6 @@ pub(crate) fn notice(shared: &Shared, notice: Notice) {
     shared.update(|state| vec![put_notice(state.next_key("n"), notice)]);
 }
 
-/// The update that puts `notice` into the thread as the entry `key`.
 pub(crate) fn put_notice(key: String, notice: Notice) -> Update {
     Update::Put {
         lane: Lane::Main,

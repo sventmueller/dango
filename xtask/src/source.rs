@@ -3,6 +3,7 @@
 //! graph puts it in, and whether it is built into the product, only into the self-test or only into tests.
 
 mod cfg;
+mod comments;
 mod host_slot;
 mod index;
 mod modules;
@@ -11,6 +12,7 @@ mod walk;
 use std::path::{Path, PathBuf};
 
 pub(crate) use cfg::Build;
+pub(crate) use comments::{Comment, line_comments};
 pub(crate) use index::Index;
 pub(crate) use walk::{Cx, Hooks, line, name, walk};
 
@@ -26,7 +28,27 @@ pub(crate) struct Source {
     pub(crate) place: Option<Place>,
 }
 
-/// The crate and module of a file.
+impl Source {
+    /// The file at `relative` with the content `text`, not placed in any crate yet.
+    fn parse(relative: String, text: String) -> Result<Source, String> {
+        let syntax = syn::parse_file(&text).map_err(|e| {
+            let at = e.span().start();
+            format!(
+                "{relative}:{}:{}: not Rust that syn can read: {e}",
+                at.line,
+                at.column + 1
+            )
+        })?;
+        Ok(Source {
+            relative,
+            text,
+            syntax,
+            build: Build::Production,
+            place: None,
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Place {
     /// The crate's root file, relative like `Source::relative`.
@@ -38,6 +60,8 @@ pub(crate) struct Place {
 pub(crate) struct Workspace {
     pub(crate) files: Vec<Source>,
     pub(crate) index: Index,
+    /// The manifests of the crates, each its path from the workspace root and its content.
+    manifests: Vec<(String, String)>,
 }
 
 impl Workspace {
@@ -66,27 +90,59 @@ impl Workspace {
     /// The workspace of `files`, each its path from the workspace root and its content, with the crates that cargo's
     /// conventions and the `manifests` (path and content) give them.
     pub(crate) fn parse(files: Vec<(String, String)>, manifests: &[(String, String)]) -> Result<Workspace, String> {
-        let mut parsed = Vec::new();
-        for (relative, text) in files {
-            let syntax = syn::parse_file(&text).map_err(|e| {
-                let at = e.span().start();
-                format!(
-                    "{relative}:{}:{}: not Rust that syn can read: {e}",
-                    at.line,
-                    at.column + 1
-                )
-            })?;
-            parsed.push(Source {
-                relative,
-                text,
-                syntax,
-                build: Build::Production,
-                place: None,
-            });
+        let files = files
+            .into_iter()
+            .map(|(relative, text)| Source::parse(relative, text))
+            .collect::<Result<_, _>>()?;
+        Ok(Workspace::of(files, manifests.to_vec()))
+    }
+
+    fn of(mut files: Vec<Source>, manifests: Vec<(String, String)>) -> Workspace {
+        modules::place(&mut files, &manifests);
+        let index = Index::build(&files);
+        Workspace {
+            files,
+            index,
+            manifests,
         }
-        modules::place(&mut parsed, manifests);
-        let index = Index::build(&parsed);
-        Ok(Workspace { files: parsed, index })
+    }
+
+    /// This workspace, loaded from `folders`, with each of the files and manifests in `then` as it was: its path from
+    /// the root and its text, `None` for one that was not there. The other files are not parsed again.
+    pub(crate) fn before(self, folders: &[&str], then: Vec<(String, Option<String>)>) -> Result<Workspace, String> {
+        let Workspace {
+            mut files,
+            mut manifests,
+            ..
+        } = self;
+        for (path, text) in then.into_iter().filter(|(path, _)| is_loaded(folders, path)) {
+            if path.ends_with(".rs") {
+                files.retain(|file| file.relative != path);
+                if let Some(text) = text {
+                    files.push(Source::parse(path, text)?);
+                }
+            } else {
+                manifests.retain(|(manifest, _)| *manifest != path);
+                manifests.extend(text.map(|text| (path, text)));
+            }
+        }
+        for file in &mut files {
+            file.build = Build::Production;
+            file.place = None;
+        }
+        files.sort_by(|a, b| a.relative.cmp(&b.relative));
+        Ok(Workspace::of(files, manifests))
+    }
+
+    /// The file of the module above that of `source`, unless `source` is a crate's root or in no crate.
+    pub(crate) fn above(&self, source: &Source) -> Option<&Source> {
+        let place = source.place.as_ref()?;
+        let (_, module) = place.module.split_last()?;
+        self.files.iter().find(|file| {
+            file.place
+                .as_ref()
+                .is_some_and(|above| above.krate == place.krate && above.module == module)
+        })
     }
 
     #[cfg(test)]
@@ -145,13 +201,28 @@ pub(crate) fn rust_files(folder: &Path) -> Result<Vec<PathBuf>, String> {
     walk_files(folder, &|path| path.extension().is_some_and(|e| e == "rs"))
 }
 
+/// Whether the checks pass over a folder called `name`: build output, hidden ones and `vendor`, which holds copies of
+/// other projects' crates that keep their own shape.
+fn is_left_out(name: &str) -> bool {
+    name == "target" || name == "vendor" || name.starts_with('.')
+}
+
+/// Whether [`Workspace::load`] of `folders` reads the file or manifest at `path`.
+fn is_loaded(folders: &[&str], path: &str) -> bool {
+    if path == "Cargo.toml" {
+        return true;
+    }
+    let (above, _) = path.rsplit_once('/').unwrap_or_default();
+    let listed = |folder: &&str| folder.is_empty() || Path::new(path).starts_with(folder);
+    folders.iter().any(listed) && !above.split('/').any(is_left_out)
+}
+
 fn walk_files(folder: &Path, keep: &dyn Fn(&Path) -> bool) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
     for path in crate::files::entries(folder)? {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         if path.is_dir() {
-            // `vendor` holds copies of other projects' crates, patched in (E14, E104), which keep their own shape.
-            if name != "target" && name != "vendor" && !name.starts_with('.') {
+            if !is_left_out(&name) {
                 files.extend(walk_files(&path, keep)?);
             }
         } else if keep(&path) {
@@ -201,6 +272,34 @@ mod tests {
         assert_eq!(place.krate, "crates/ide-ui-x/src/lib.rs");
         assert_eq!(place.module, ["b", "c"]);
         assert!(ws.file("crates/ide-ui-x/src/orphan.rs").unwrap().place.is_none());
+    }
+
+    #[test]
+    fn a_workspace_goes_back_to_the_files_it_had_and_places_them_anew() {
+        let ws = snippets(&[
+            ("crates/x/src/lib.rs", "#[cfg(test)]\nmod a;\nmod new;\n"),
+            ("crates/x/src/a.rs", "fn a() {}\n"),
+            ("crates/x/src/new.rs", "fn new() {}\n"),
+        ]);
+        assert_eq!(ws.file("crates/x/src/a.rs").unwrap().build, Build::Test);
+        let was = |path: &str, text: &str| (path.to_string(), Some(text.to_string()));
+        let then = vec![
+            was("crates/x/src/lib.rs", "mod a;\nmod gone;\n"),
+            was("crates/x/src/gone.rs", "fn gone() {}\n"),
+            ("crates/x/src/new.rs".to_string(), None),
+            was("crates/x/vendor/y.rs", "not rust"),
+            was("fuzz/z.rs", "not rust"),
+        ];
+        let before = ws.before(&["src", "crates"], then).unwrap();
+        let files: Vec<&str> = before.files.iter().map(|file| file.relative.as_str()).collect();
+        assert_eq!(
+            files,
+            ["crates/x/src/a.rs", "crates/x/src/gone.rs", "crates/x/src/lib.rs"]
+        );
+        for file in &before.files {
+            assert_eq!(file.build, Build::Production, "{}", file.relative);
+            assert!(file.place.is_some(), "{}", file.relative);
+        }
     }
 
     #[test]

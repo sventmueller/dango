@@ -21,8 +21,10 @@ use splat_i18n::{t, tf};
 use dispatch2::MainThreadBound;
 
 use super::form::{self, Row};
+use crate::host::host;
 use crate::model::predict as words;
 use crate::state::State;
+use ide_ui_common::build;
 use ide_ui_common::util::{guarded, main_soon, ns, set_action};
 use ide_ui_editor::predict::model::{self, Choice, Local};
 use ide_ui_editor::predict::provider::{self, CopilotState};
@@ -96,7 +98,7 @@ define_class!(
         #[unsafe(method(idePredictionRevoke:))]
         fn revoke_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                provider::revoke_all();
+                provider::revoke_all(&editors());
                 self.fill();
             });
         }
@@ -111,18 +113,6 @@ pub(crate) struct PredictionShown {
 
 fn small(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
     form::note_field(mtm, text, form::TEXT)
-}
-
-fn button(
-    mtm: MainThreadMarker,
-    title: &str,
-    target: &PredictionSettings,
-    action: objc2::runtime::Sel,
-) -> Retained<NSButton> {
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-    set_action(&button, target, action);
-    button
 }
 
 /// The tab of edit prediction; `shown` holds the object its controls send their actions to.
@@ -156,14 +146,14 @@ pub(crate) fn view(state: &Rc<State>, shown: &PredictionShown, mtm: MainThreadMa
         provider: provider_menu,
         about: small(mtm, ""),
         copilot: form::value(mtm, ""),
-        copilot_button: button(mtm, "", &this, sel!(idePredictionCopilot:)),
+        copilot_button: build::button(mtm, "", &this, sel!(idePredictionCopilot:)),
         url,
         model,
         model_note: small(mtm, ""),
         exclude,
         off_for: form::value(mtm, ""),
         allowed: form::value(mtm, ""),
-        revoke: button(mtm, t("Erlaubnisse zurücknehmen"), &this, sel!(idePredictionRevoke:)),
+        revoke: build::button(mtm, t("Erlaubnisse zurücknehmen"), &this, sel!(idePredictionRevoke:)),
     };
     let groups = groups(mtm, &views);
     let _ = this.ivars().views.set(views);
@@ -218,18 +208,22 @@ fn show_note(note: &NSTextField, text: &str) {
     form::show(note, !text.is_empty());
 }
 
+fn editors() -> ide_ui_editor::State {
+    host().editor()
+}
+
 /// The folder whose Copilot the tab shows: the front window's, if it is trusted, else one Copilot runs for.
 fn copilot_root() -> Option<PathBuf> {
     Workspace::frontmost()
         .filter(|w| w.is_trusted())
         .and_then(|w| w.project_root())
-        .or_else(|| provider::copilot_roots().into_iter().next())
+        .or_else(|| editors().predictions().copilot_roots().into_iter().next())
 }
 
 impl PredictionSettings {
     fn fill(&self) {
         let Some(views) = self.ivars().views.get() else { return };
-        let chosen = provider::chosen();
+        let chosen = editors().predictions().chosen();
         let index = Choice::ALL.iter().position(|c| *c == chosen.choice).unwrap_or(0);
         views.provider.selectItemAtIndex(isize::try_from(index).unwrap_or(0));
         let remote = chosen.local().filter(|local| !model::loopback(local.url()));
@@ -261,9 +255,12 @@ impl PredictionSettings {
 
     fn fill_copilot(&self) {
         let Some(views) = self.ivars().views.get() else { return };
-        let on = provider::chosen().choice == Choice::Copilot;
+        let on = editors().predictions().chosen().choice == Choice::Copilot;
         let root = copilot_root();
-        let (text, action) = words::copilot_line(root.is_some(), root.as_deref().map(provider::copilot_state));
+        let (text, action) = words::copilot_line(
+            root.is_some(),
+            root.as_deref().map(|root| editors().predictions().copilot_state(root)),
+        );
         views.copilot.setStringValue(&ns(&text));
         views.copilot_button.setTitle(&ns(action.unwrap_or(t("Anmelden …"))));
         views.copilot_button.setEnabled(on && action.is_some());
@@ -271,15 +268,16 @@ impl PredictionSettings {
 
     fn copilot_pressed(&self) {
         let Some(root) = copilot_root() else { return };
-        match provider::copilot_state(&root) {
-            CopilotState::NotStarted => provider::wake(&root),
-            CopilotState::Missing => provider::install(&root),
-            CopilotState::Installing(_) => provider::cancel_install(&root),
+        let cx = editors();
+        match cx.predictions().copilot_state(&root) {
+            CopilotState::NotStarted => provider::wake(&cx, &root),
+            CopilotState::Missing => provider::install(&cx, &root),
+            CopilotState::Installing(_) => provider::cancel_install(&cx, &root),
             CopilotState::Running(Some(Account::NeedsSignIn)) => {
-                ide_ui_editor::predict::sign_in_sheet(&root);
+                ide_ui_editor::predict::sign_in_sheet(&cx, &root);
             }
             CopilotState::Running(Some(Account::SignedIn { .. } | Account::NoSubscription { .. })) => {
-                if let Some(copilot) = provider::copilot(&root) {
+                if let Some(copilot) = provider::copilot(&cx, &root) {
                     copilot.sign_out(|signed_out| {
                         let Err(error) = signed_out else { return };
                         main_soon(move || {
@@ -298,7 +296,7 @@ impl PredictionSettings {
 
     fn fill_model_note(&self) {
         let Some(views) = self.ivars().views.get() else { return };
-        let chosen = provider::chosen();
+        let chosen = editors().predictions().chosen();
         let note = words::model_note(chosen.choice, chosen.local().map(|l| l.model()));
         show_note(&views.model_note, &note);
     }
@@ -311,7 +309,7 @@ impl PredictionSettings {
         if !set_choice(choice) {
             return self.fill();
         }
-        let chosen = provider::chosen();
+        let chosen = editors().predictions().chosen();
         let state = self.ivars().state.upgrade();
         if !chosen.consented()
             && let Some(state) = state
@@ -320,7 +318,7 @@ impl PredictionSettings {
             let tab = objc2::rc::Weak::from(self);
             // Declining keeps the choice without consent, so nothing goes out and the status bar says why.
             ide_ui_editor::predict::ask_consent(&window, provider::name(choice), move || {
-                provider::consent();
+                provider::consent(&editors());
                 if let Some(this) = tab.load() {
                     this.fill();
                 }
@@ -329,7 +327,7 @@ impl PredictionSettings {
         if choice == Choice::Copilot
             && let Some(root) = copilot_root()
         {
-            provider::wake(&root);
+            provider::wake(&editors(), &root);
         }
         self.fill();
         self.load_models();
@@ -341,14 +339,14 @@ impl PredictionSettings {
             views.url.stringValue().to_string().trim(),
             views.model.stringValue().to_string().trim(),
         );
-        let key = match provider::chosen().choice {
+        let key = match editors().predictions().chosen().choice {
             Choice::Ollama => &model::OLLAMA,
             Choice::LmStudio => &model::LM_STUDIO,
             Choice::Off | Choice::Copilot => return,
         };
         let mut settings = Settings::load_user();
         let kept = ide_ui_common::unsaved::kept("saving the model for edit prediction", settings.set(key, &local));
-        provider::settings_changed();
+        provider::settings_changed(&editors());
         if !kept {
             return self.fill();
         }
@@ -363,7 +361,7 @@ impl PredictionSettings {
             "saving the exclusions of edit prediction",
             settings.set(&model::EXCLUDE, &patterns),
         );
-        provider::settings_changed();
+        provider::settings_changed(&editors());
         if !kept {
             self.fill();
         }
@@ -371,7 +369,7 @@ impl PredictionSettings {
 
     /// Asks the local server for its models off the main thread and offers them in the model field.
     fn load_models(&self) {
-        let chosen = provider::chosen();
+        let chosen = editors().predictions().chosen();
         let Some(local) = chosen.local().cloned() else { return };
         let choice = chosen.choice;
         let tab = MainThreadBound::new(objc2::rc::Weak::from(self), self.mtm());
@@ -414,7 +412,7 @@ fn set_choice(choice: Choice) -> bool {
         "saving the provider of edit prediction",
         settings.set(&model::PROVIDER, &choice),
     );
-    provider::settings_changed();
+    provider::settings_changed(&editors());
     kept
 }
 

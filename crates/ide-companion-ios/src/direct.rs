@@ -50,13 +50,15 @@ use self::ids::Ids;
 pub(crate) use self::rounds::Heard;
 use self::route::routes;
 #[cfg(target_os = "ios")]
+pub(crate) use self::stored::Pairings;
+#[cfg(target_os = "ios")]
 pub(crate) use self::without_icloud::{for_icloud, lost_one, server_of, were_direct_only};
 
 /// How long a server may take to admit the iPhone.
 const DIAL: Duration = Duration::from_secs(4);
 /// How long a server may take to answer a call.
 const ASK: Duration = Duration::from_secs(5);
-/// How long a server may take for a command that starts or wakes an agent, which it gives 30 s (E410).
+/// How long a server may take for a command that starts or wakes an agent, which it gives 30 s.
 const START: Duration = Duration::from_secs(35);
 /// How long a server may take for any other command that acts on a session, which it may hand to a Mac client.
 const ACT: Duration = Duration::from_secs(15);
@@ -113,7 +115,6 @@ pub(crate) fn with_port(address: &str) -> String {
     }
 }
 
-/// A conversation with a paired server.
 pub(crate) struct Connection {
     exchange: Exchange,
     /// The address that answered.
@@ -167,7 +168,7 @@ impl Connection {
         })
     }
 
-    /// Asks for a sign of life, which the server answers without looking at anything (E472).
+    /// Asks for a sign of life, which the server answers without looking at anything.
     fn ping(&mut self) -> io::Result<()> {
         self.exchange.result(Call::Ping).map(drop)
     }
@@ -277,7 +278,13 @@ fn seconds() -> u64 {
 /// The servers the iPhone paired with; an error while the keychain does not tell.
 #[cfg(target_os = "ios")]
 pub(crate) fn saved() -> io::Result<Vec<Server>> {
-    keychain::load().inspect_err(|why| eprintln!("companion: the paired servers cannot be read: {why}"))
+    keychain::load().inspect_err(|why| crate::diag::failed("reading the paired servers", why))
+}
+
+/// [`saved`], and whether other servers were lost with damaged data.
+#[cfg(target_os = "ios")]
+pub(crate) fn pairings() -> io::Result<Pairings> {
+    keychain::pairings().inspect_err(|why| crate::diag::failed("reading the paired servers", why))
 }
 
 /// What the records Macs and iPhones leave for each other in iCloud came to.
@@ -299,7 +306,7 @@ pub(crate) fn take_grants(records: &[(String, String)], name: &str) -> Granted {
     let identity = match keychain::identity(now, &refused) {
         Ok(identity) => identity,
         Err(why) => {
-            eprintln!("companion: this iPhone's key cannot be kept: {why}");
+            crate::diag::failed("keeping this iPhone's key", &why);
             return Granted::default();
         }
     };
@@ -307,12 +314,12 @@ pub(crate) fn take_grants(records: &[(String, String)], name: &str) -> Granted {
     let grants: Vec<&str> = records.iter().map(|(_, text)| text.as_str()).collect();
     let new =
         keychain::change(|servers| known::with_grants(servers, &grants, &identity, &refused)).unwrap_or_else(|why| {
-            eprintln!("companion: cannot keep the servers a Mac handed on: {why}");
+            crate::diag::failed("keeping the servers a Mac handed on", &why);
             false
         });
     let record = identity.record();
     // A keychain that cannot be read would have the notice say the iPhone knows no server.
-    let servers = keychain::load().ok();
+    let servers = saved().ok();
     routes().own = identity.standing(&grants, servers.as_deref().unwrap_or_default());
     let notice = servers.and_then(|servers| {
         let there = (records.iter())
@@ -345,7 +352,7 @@ fn change_ids(change: impl FnOnce(&Ids) -> Ids) {
         None => Ok(()),
     });
     if let Err(why) = changed {
-        eprintln!("companion: cannot keep which ids are whose: {why}");
+        crate::diag::failed("keeping which ids are whose", &why);
     }
 }
 
@@ -383,8 +390,8 @@ pub(crate) fn answered(servers: &[Server], server: &Server, address: &str, snaps
     Ok(())
 }
 
-/// Binds the ids' `prefix` to `server`, which answered at `address`; an error when it is another one's of `servers`
-/// (E465), which a Mac's hand-over says before anyone else.
+/// Binds the ids' `prefix` to `server`, which answered at `address`; an error when it is another one's of `servers`,
+/// which a Mac's hand-over says before anyone else.
 fn claimed(servers: &[Server], server: &Server, address: &str, prefix: &str) -> io::Result<()> {
     let ids = known_ids()?;
     let may = |holders: &mut dyn Iterator<Item = &Server>| ids.may_use(holders, server, address, prefix);
@@ -404,7 +411,7 @@ fn keep_prefix(server: &Server, prefix: &str) {
         return;
     }
     if let Err(why) = keychain::change(|servers| known::with_prefix(servers, server.fingerprint(), prefix)) {
-        eprintln!("companion: cannot keep the server's ids: {why}");
+        crate::diag::failed("keeping a server's ids", &why);
     }
 }
 
@@ -442,18 +449,20 @@ pub(crate) fn read_all(servers: &[Server], version: &str, now: impl Fn() -> f64 
             }
             Ok(snapshot)
         });
+        // The rounds note that the server is silent, which the screens show.
         Some(publication(server, read.ok()?, at))
     };
     rounds::read(route::shared(), servers, &read, &heard);
 }
 
-/// Measures this iPhone's clock against the server's when a measure is due (E422).
+/// Measures this iPhone's clock against the server's when a measure is due.
 #[cfg(target_os = "ios")]
 fn measure(connection: &mut Connection) {
     let before = crate::clock::start();
     if !crate::clock::due(before) {
         return;
     }
+    // Where it does not answer, the read that follows on this connection says so, and the next one measures again.
     if let Ok(status) = connection.status() {
         crate::clock::measured(before, status.now_ms as f64);
     }
@@ -500,7 +509,6 @@ pub(crate) fn command(server: &Server, version: &str, command: &Command) -> io::
     pool::with(server, version, |connection| connection.companion_command(command))
 }
 
-/// The thread record of session `session` on `server`.
 pub(crate) fn thread(server: &Server, version: &str, session: &str) -> io::Result<String> {
     pool::with(server, version, |connection| connection.companion_thread(session))
 }
@@ -514,6 +522,7 @@ pub(crate) fn live(server: &Server, version: &str, session: &str, now: f64) -> O
             session: session.to_owned(),
         }),
     };
+    // The lines stay as they are; the next fetch by command tells why the server does not answer.
     let answered = self::command(server, version, &command).ok()?;
     answered.detail.map(|detail| (now, detail))
 }

@@ -26,11 +26,11 @@ pub(super) struct Phone {
     pub(super) deliverer: Deliverer,
     /// The prompts of the open thread screen.
     pub(super) prompts: Prompts,
-    /// The open thread screen's session, its copy of the thread and the reads it tags (E417).
+    /// The open thread screen's session, its copy of the thread and the reads it tags.
     pub(super) session: String,
     copy: ThreadCopy,
     pub(super) reads: Reads,
-    /// The thread as the screen shows it, which a read never replaces with an older one (E419).
+    /// The thread as the screen shows it, which a read never replaces with an older one.
     pub(super) shown: Option<ThreadView>,
     /// The commands whose receipt the app looks for in iCloud, with when it gives up.
     pub(super) waits: Vec<(String, f64)>,
@@ -42,7 +42,7 @@ pub(super) struct Phone {
 
 impl Phone {
     /// The app as launched at `now`, with the outbox of `file` and the thread screen of `session` open; the prompts
-    /// that wait show on their rows as the outbox says (E413).
+    /// that wait show on their rows as the outbox says.
     pub(super) fn launch(file: PathBuf, session: &str, now: f64, heard: Vec<(String, Delivery)>) -> Phone {
         let outbox = Outbox::load(&file, now).unwrap_or_default();
         let mut prompts = Prompts::default();
@@ -66,7 +66,7 @@ impl Phone {
         }
     }
 
-    /// Writes the outbox to its file, as the app's writer does before a prompt counts as on its way (E413).
+    /// Writes the outbox to its file, as the app's writer does before a prompt counts as on its way.
     pub(super) fn persist(&self) {
         if let Err(error) = write_atomic(&self.file, &self.outbox.encode()) {
             panic!("the outbox was not written: {error}");
@@ -127,14 +127,13 @@ impl Phone {
         rest
     }
 
-    /// The tag a read of the open thread carries now.
     pub(super) fn begin_read(&self) -> Tag {
         self.reads.begin(&self.session)
     }
 
-    /// Takes in `read` of the thread, begun with `tag`, at `now`: one begun before the screen moved on is dropped
-    /// (E417), an older revision than shown changes nothing (E419), and the prompts whose lines arrived leave the
-    /// outbox. Panics where the shown history would lose lines.
+    /// Takes in `read` of the thread, begun with `tag`, at `now`: one begun before the screen moved on is dropped, an
+    /// older revision than shown changes nothing, and the prompts whose lines arrived leave the outbox. Panics where
+    /// the shown history would lose lines.
     pub(super) fn take_read(&mut self, tag: &Tag, read: &ThreadRead, now: f64) -> Option<Taken> {
         if !self.reads.current(tag, &self.session) {
             return None;

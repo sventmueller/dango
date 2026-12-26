@@ -1,12 +1,8 @@
-use std::os::unix::fs::PermissionsExt;
-
 use super::*;
 
 /// Writes the executable `path` running `body`.
 pub(crate) fn script(path: &Path, body: &str) {
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    ide_core::testing::executable(path, format!("#!/bin/sh\n{body}\n"));
 }
 
 /// Puts a stand-in for the pinned version of `tool` running `body` into `tools`; returns its program.

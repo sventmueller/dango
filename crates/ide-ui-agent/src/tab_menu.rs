@@ -28,7 +28,7 @@ pub(crate) fn menu_item(
 }
 
 /// Notes that the session was asked to run with `wire` for `setting`, which the user's choice keeps as `keep`, and has
-/// the tab show the value in effect again when the session leaves the change unanswered (E431).
+/// the tab show the value in effect again when the session leaves the change unanswered.
 pub(crate) fn asked(tab: &AgentTab, setting: Setting, wire: &str, keep: &str) {
     tab.state.borrow_mut().ask(setting, wire, keep, Instant::now());
     let back = TabRef::of(tab);

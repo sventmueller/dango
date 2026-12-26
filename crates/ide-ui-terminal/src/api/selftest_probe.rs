@@ -89,12 +89,10 @@ impl TerminalView {
         }
     }
 
-    /// The shell's process number.
     pub fn shell(&self) -> Option<u32> {
         self.with_session(ide_terminal::Session::pid)
     }
 
-    /// What runs in front in the terminal.
     pub fn foreground(&self) -> Foreground {
         self.with_session(ide_terminal::Session::foreground)
             .unwrap_or(Foreground::Unknown)
@@ -151,7 +149,6 @@ pub(crate) fn paste_image_from(view: &TerminalView, pasteboard: &NSPasteboard) -
     view.ivars().process.paste_from(view, pasteboard)
 }
 
-/// Whether a bell rang in the terminal.
 pub(crate) fn has_rung(view: &TerminalView) -> bool {
     view.ivars().bell.has_rung()
 }
@@ -230,7 +227,6 @@ pub(crate) fn ink_after_cursor(view: &TerminalView, cells: usize) -> usize {
     differing
 }
 
-/// How many lines the view is scrolled back into the history.
 pub(crate) fn scrolled_back(view: &TerminalView) -> usize {
     view.ivars().screen.snapshot().map_or(0, |screen| screen.display_offset)
 }

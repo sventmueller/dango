@@ -14,7 +14,7 @@ use objc2_app_kit::{NSAttributedStringAttachmentConveniences, NSTextAttachment};
 use objc2_app_kit::{
     NSBox, NSButton, NSColor, NSFont, NSFontManager, NSFontTraitMask, NSImage, NSImageAlignment, NSImageScaling,
     NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSMenu, NSMenuItem, NSResponder, NSSplitViewController,
-    NSSplitViewItem, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView, NSViewController, NSWindow,
+    NSSplitViewItem, NSTextField, NSView, NSViewController, NSWindow,
 };
 use objc2_foundation::{
     NSAttributedString, NSDictionary, NSMutableAttributedString, NSNotificationCenter, NSObjectProtocol, NSPoint,
@@ -27,7 +27,8 @@ use super::agent_choices::AgentChoices;
 use super::panes::{PaneId, Panes, Place};
 use super::progress_ring::ProgressRing;
 use super::tab_status;
-use crate::util::{activate, fixed_size, item, ns, pin_edges, separator, submenu, symbol};
+use crate::util::{activate, fixed_size, item, label, ns, pin_edges, separator, submenu, symbol};
+use ide_ui_common::build::{self, Follow};
 use ide_ui_common::paint;
 use ide_ui_common::ui_size;
 use ide_window_model::terminals::progress::Ring;
@@ -36,7 +37,6 @@ const WINDOW_SIZE: NSSize = NSSize::new(1240.0, 780.0);
 const MIN_WINDOW_SIZE: NSSize = NSSize::new(720.0, 440.0);
 /// How far the badge of the second of two documents keeps from its top and trailing edge.
 const BADGE_INSET: f64 = 8.0;
-/// The height of the icon before a tab's title.
 const ICON_HEIGHT: f64 = 14.0;
 /// The size of the symbol before a tab's title.
 const ICON_POINTS: f64 = 11.0;
@@ -280,7 +280,7 @@ impl Document {
 
 /// The badge of a document beside another: its icon, its name and `close`, on a rounded plate.
 fn badge(mtm: MainThreadMarker, close: &NSButton) -> (Retained<NSBox>, Retained<NSTextField>, Retained<NSImageView>) {
-    let title = NSTextField::labelWithString(&ns(""), mtm);
+    let title = label(mtm, "");
     ui_size::set_system_font(&title, ide_ui_common::style::SMALL);
     title.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
     title.setContentCompressionResistancePriority_forOrientation(
@@ -290,21 +290,8 @@ fn badge(mtm: MainThreadMarker, close: &NSButton) -> (Retained<NSBox>, Retained<
     let icon = NSImageView::new(mtm);
     icon.setContentTintColor(Some(&paint::text_muted()));
     crate::util::hide_from_voiceover(&icon);
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    ui_size::follow_spacing(&row, ide_ui_common::style::space::SNUG);
-    row.addArrangedSubview(&icon);
-    row.addArrangedSubview(&title);
-    row.addArrangedSubview(close);
-    ui_size::follow_insets(
-        &row,
-        objc2_foundation::NSEdgeInsets {
-            top: 3.0,
-            left: 8.0,
-            bottom: 3.0,
-            right: 6.0,
-        },
-    );
+    let row = build::row(mtm, Follow(ide_ui_common::style::space::SNUG), &[&icon, &title, close]);
+    ui_size::follow_insets(&row, build::insets(3.0, 8.0, 3.0, 6.0));
     let plate = NSBox::new(mtm);
     plate.setBoxType(objc2_app_kit::NSBoxType::Custom);
     plate.setTitlePosition(objc2_app_kit::NSTitlePosition::NoTitle);
@@ -325,7 +312,7 @@ pub(crate) struct TabWindow {
     shell: std::cell::RefCell<Retained<NSWindow>>,
     split: Retained<NSSplitViewController>,
     sidebar: Retained<NSSplitViewItem>,
-    /// The inspector at the trailing edge (E94, E101), and where the folder's inspector goes while the tab is in front.
+    /// The inspector at the trailing edge, and where the folder's inspector goes while the tab is in front.
     pub(super) inspector: Retained<NSSplitViewItem>,
     pub(super) inspector_slot: Retained<NSView>,
     /// Where the folder's sidebar goes while the tab is in front.
@@ -335,7 +322,7 @@ pub(crate) struct TabWindow {
     /// The documents' area and the notes over it.
     content: Retained<NSView>,
     pub(super) panes: Panes,
-    /// The format bar over all panes while a Markdown document is in front and the tab is not split (E195).
+    /// The format bar over all panes while a Markdown document is in front and the tab is not split.
     format_bar: crate::window::markdown::FormatBar,
     /// What the tab's controller is, for the panes' bars.
     controller: Weak<WindowController>,
@@ -353,7 +340,6 @@ pub(crate) struct TabWindow {
     toolbar_watch: Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>,
     /// What undo and redo act on in the tab, which goes with it into another window.
     undo: Retained<objc2_foundation::NSUndoManager>,
-    /// Whether the tab was in front before.
     shown: std::cell::Cell<bool>,
 }
 
@@ -847,8 +833,8 @@ pub(super) fn first_responder_in(view: &NSView) -> Option<Retained<NSView>> {
         .or_else(|| find(view, &|view| takes(view)))
 }
 
-/// The installed agents' entries for a thread in a worktree of its own (I1), if any agent is installed, each tagged with
-/// its place in `crate::window::worktree_thread::agents`; the window enables them as they can start.
+/// The installed agents' entries for a thread in a worktree of its own, if any agent is installed, each tagged with its
+/// place in `crate::window::worktree_thread::agents`; the window enables them as they can start.
 fn worktree_menu(mtm: MainThreadMarker, choices: &AgentChoices) -> Option<Retained<NSMenuItem>> {
     let agents: Vec<Retained<NSMenuItem>> = choices
         .worktree
@@ -870,7 +856,7 @@ fn worktree_menu(mtm: MainThreadMarker, choices: &AgentChoices) -> Option<Retain
     Some(parent)
 }
 
-/// What a new tab can show (E17), the menu that ⌘T and the tab bar's "+" open (E79); a work order needs a folder.
+/// What a new tab can show, the menu that ⌘T and the tab bar's "+" open; a work order needs a folder.
 pub(crate) fn new_tab_menu(mtm: MainThreadMarker, choices: &AgentChoices, has_folder: bool) -> Retained<NSMenu> {
     let menu = NSMenu::new(mtm);
     menu.setAutoenablesItems(false);

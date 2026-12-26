@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 
-/// An app the comparison measures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum App {
     /// This product, as installed from its release.
@@ -95,7 +94,6 @@ pub(crate) struct Options {
     pub(crate) apps: Vec<App>,
     /// Samples per latency measurement.
     pub(crate) runs: usize,
-    /// Launches for the cold start.
     pub(crate) cold_runs: usize,
     pub(crate) out: PathBuf,
     /// Only check permissions and apps, then end.

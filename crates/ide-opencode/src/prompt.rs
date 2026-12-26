@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use ide_agent_core::attach::{data_uri, fenced, file};
+use ide_agent_core::attach::{as_text, data_uri};
 use ide_thread::{Attachment, UserMessage};
 use serde_json::{Value, json};
 
@@ -21,16 +21,7 @@ pub(crate) fn body(message: &UserMessage, images: bool, cwd: &Path) -> Value {
                 }
                 files.push(file);
             }
-            Attachment::Image { .. } | Attachment::Unknown(_) => {}
-            Attachment::File { path, lines } => parts.push(file(path, &cwd.join(path), &cwd.join(path), *lines)),
-            Attachment::Selection {
-                path,
-                lines,
-                text: selected,
-            } => parts.push(fenced(&format!("{}:{}-{}", path.display(), lines.0, lines.1), selected)),
-            Attachment::External {
-                source, text: content, ..
-            } => parts.push(ide_thread::external_text(source, content)),
+            other => parts.extend(as_text(other, cwd, Path::to_path_buf)),
         }
     }
     let mut body = json!({"text": parts.join("\n\n")});

@@ -167,7 +167,7 @@ fn offered(root: PathBuf, expected: Vec<String>) {
 fn created(controller: &WindowController) -> bool {
     panel::worktrees(controller)
         .first()
-        .is_some_and(|tree| ide_ui_agent::working_in(&tree.0))
+        .is_some_and(|tree| ide_ui_agent::working_in(&ide_ui_agent::state(), &tree.0))
 }
 
 fn made(root: PathBuf, ok: bool) {
@@ -179,7 +179,9 @@ fn made(root: PathBuf, ok: bool) {
         return give_up_saying(SCENARIO, "the worktree and its thread start", format!("{trees:?}"));
     };
     *TREE.lock_ignoring_poison() = Some(path.clone());
-    let tab = ide_ui_agent::all().into_iter().find(|tab| tab.cwd() == path);
+    let tab = ide_ui_agent::all(&ide_ui_agent::state())
+        .into_iter()
+        .find(|tab| tab.cwd() == path);
     check(
         "the thread's session works in the worktree and carries its title",
         tab.is_some_and(|tab| tab.title() == TITLE),
@@ -206,7 +208,7 @@ fn set_up_behind(root: PathBuf, ok: bool) {
     let path = tree();
     let setup = splat_i18n::tf("Einrichtung von „{}“", &[TITLE]);
     let titles = crate::probe::tab_titles(&controller);
-    let front = ide_ui_agent::all()
+    let front = ide_ui_agent::all(&ide_ui_agent::state())
         .into_iter()
         .any(|tab| tab.cwd() == path && controller.tabs().selected() == tab.tab());
     check(
@@ -219,7 +221,7 @@ fn set_up_behind(root: PathBuf, ok: bool) {
     if let Err(error) = written {
         return give_up_saying(SCENARIO, "the thread writes into its worktree", error);
     }
-    crate::worktrees::turn_ended(&controller, &path);
+    crate::worktrees::turn_ended(controller.context().git(), &controller, &path);
     wait_for(
         root,
         |c| panel::worktrees(c).first().is_some_and(|t| t.4.len() == 2),
@@ -243,7 +245,7 @@ fn listed(root: PathBuf, ok: bool) {
         format!("{files:?}"),
     );
     note_counts();
-    ide_ui_git::refresh(&controller);
+    ide_ui_git::refresh(controller.context().git(), &controller);
     wait_for(root, |_| crate::worktrees::read_counts().0 > counts_before().0, cached);
 }
 
@@ -386,7 +388,7 @@ fn clash(root: &Path) -> Result<(), String> {
 
 fn clash_written(root: PathBuf) {
     if let Some(controller) = window_of(&root) {
-        crate::worktrees::turn_ended(&controller, &tree());
+        crate::worktrees::turn_ended(controller.context().git(), &controller, &tree());
         panel::tree_action(&controller, &tree(), TreeAction::TakeOver);
     }
     wait_for(root, sheet_ready, |root, _| {
@@ -433,12 +435,18 @@ fn aborted(root: PathBuf, ok: bool) {
         &problem,
     );
     close_thread(&controller, &tree());
-    wait_for(root, |_| !ide_ui_agent::working_in(&tree()), thread_closed);
+    wait_for(
+        root,
+        |_| !ide_ui_agent::working_in(&ide_ui_agent::state(), &tree()),
+        thread_closed,
+    );
 }
 
 /// Closes the AI tab that works in `path`, as its close button does.
 fn close_thread(controller: &WindowController, path: &Path) {
-    let tab = ide_ui_agent::all().into_iter().find(|tab| tab.cwd() == path);
+    let tab = ide_ui_agent::all(&ide_ui_agent::state())
+        .into_iter()
+        .find(|tab| tab.cwd() == path);
     if let Some(id) = tab.and_then(|tab| controller.tabs().with_key(&tab.tab_key())) {
         controller.tabs().close(id);
     }
@@ -449,7 +457,11 @@ fn thread_closed(root: PathBuf, ok: bool) {
     if let Some(controller) = window_of(&root) {
         panel::tree_action(&controller, &tree(), TreeAction::OpenThread);
     }
-    wait_for(root, |_| ide_ui_agent::working_in(&tree()), reopened);
+    wait_for(
+        root,
+        |_| ide_ui_agent::working_in(&ide_ui_agent::state(), &tree()),
+        reopened,
+    );
 }
 
 fn reopened(root: PathBuf, ok: bool) {
@@ -459,7 +471,7 @@ fn reopened(root: PathBuf, ok: bool) {
     }
     wait_for(
         root,
-        |_| !ide_ui_agent::working_in(&tree()),
+        |_| !ide_ui_agent::working_in(&ide_ui_agent::state(), &tree()),
         |root, _| {
             if let Some(controller) = window_of(&root) {
                 panel::tree_action(&controller, &tree(), TreeAction::Remove);
@@ -541,7 +553,7 @@ fn second_made(root: PathBuf, ok: bool) {
         root,
         |_| {
             let tree = tree();
-            ide_ui_agent::all()
+            ide_ui_agent::all(&ide_ui_agent::state())
                 .into_iter()
                 .any(|tab| tab.cwd() == tree && ide_ui_agent::probe::tab(&tab).is_live())
         },
@@ -554,7 +566,9 @@ fn second_live(root: PathBuf, ok: bool) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     let path = tree();
-    let tab = ide_ui_agent::all().into_iter().find(|tab| tab.cwd() == path);
+    let tab = ide_ui_agent::all(&ide_ui_agent::state())
+        .into_iter()
+        .find(|tab| tab.cwd() == path);
     let noted = crate::worktrees::list(&root)
         .into_iter()
         .find(|t| t.path == path)
@@ -573,7 +587,7 @@ fn second_live(root: PathBuf, ok: bool) {
     close_thread(&controller, &path);
     wait_for(
         root,
-        |_| !ide_ui_agent::working_in(&tree()),
+        |_| !ide_ui_agent::working_in(&ide_ui_agent::state(), &tree()),
         |root, _| {
             if let Some(controller) = window_of(&root) {
                 panel::tree_action(&controller, &tree(), TreeAction::KeepBranch);

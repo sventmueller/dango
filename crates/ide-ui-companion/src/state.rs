@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use ide_cloud::{InstanceSlot, Value};
+use ide_ui_common::back::Back;
 
 use crate::alerts::Alerts;
 use crate::held::{Commands, Live, Notices};
@@ -16,9 +17,13 @@ use crate::threads::Threads;
 use crate::upload::Upload;
 use crate::writer::Writer;
 
-/// What the Mac last wrote and whether a write is due; the app keeps one and hands it out through [`crate::host::StateHost::state`].
+/// What the Mac last wrote and whether a write is due; the app keeps one.
 #[derive(Default)]
 pub struct State {
+    /// The way back to this state, made once so that its last holder is the state itself.
+    pub(crate) back: OnceCell<Back<State>>,
+    /// The agents whose threads the iPhone shows.
+    agents: Rc<ide_ui_agent::State>,
     /// The link, `None` in a build without the iCloud entitlements, which may not touch CloudKit.
     pub(crate) link: OnceCell<Link>,
     /// Whether an instance is being reserved for the link.
@@ -35,7 +40,7 @@ pub struct State {
     pub(crate) noted_removal: Cell<Option<bool>>,
     pub(crate) threads: Threads,
     pub(crate) commands: Commands,
-    /// The notifications sent lately, which both the threads and the notices count (E275).
+    /// The notifications sent lately, which both the threads and the notices count.
     pub(crate) alerts: RefCell<Alerts>,
     pub(crate) live: Live,
     pub(crate) notices: Notices,
@@ -65,6 +70,11 @@ pub(crate) struct Link {
 }
 
 impl State {
+    /// The app's agents, which the companion holds so that both always mean the same ones.
+    pub fn agents(&self) -> &Rc<ide_ui_agent::State> {
+        &self.agents
+    }
+
     /// Window and tab numbers are local to a run. Keep old commands from matching a reused number.
     pub(crate) fn run_id(&self) -> u64 {
         *self
@@ -84,7 +94,7 @@ impl State {
     }
 }
 
-/// `text` as a field the iPhone reads, in its encrypted twin once an iPhone wrote there (E272).
+/// `text` as a field the iPhone reads, in its encrypted twin once an iPhone wrote there.
 pub(crate) fn private(cx: &State, text: String) -> Value {
     Value::Private {
         text,

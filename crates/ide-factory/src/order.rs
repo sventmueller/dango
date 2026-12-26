@@ -6,16 +6,18 @@ use serde::Serialize;
 
 mod apply;
 mod family;
+mod ground;
 mod parts;
 mod stand;
 
 pub use family::{Family, Waited};
+pub(crate) use ground::{Ground, Missing};
 pub use parts::{Acceptance, Accounts, Crew, Review, Work};
 
 use crate::criteria::Criterion;
 use crate::event::{BaseRef, Event, OrderOptions, Phase, PromptKind, TurnOutcome};
 use crate::evidence::{Deviation, Provenance, StationCost};
-use crate::ids::{OperationId, OrderId, PromptId, RequestId, SessionKey};
+use crate::ids::{CheckpointThreadName, OperationId, OrderId, PromptId, RequestId, ResumeId, SessionKey, StartId};
 use crate::limits::TurnWatch;
 use crate::log::{LOG_VERSION, LogEntry};
 use crate::options::RiskChoice;
@@ -31,7 +33,7 @@ pub struct Slot {
     entry: RankEntry,
     index: usize,
     vendor: Vendor,
-    resume: Option<String>,
+    resume: Option<ResumeId>,
     alive: bool,
 }
 
@@ -56,8 +58,8 @@ impl Slot {
     }
 
     /// What resumes it after its process ended.
-    pub fn resume(&self) -> Option<&str> {
-        self.resume.as_deref()
+    pub fn resume(&self) -> Option<&ResumeId> {
+        self.resume.as_ref()
     }
 
     /// Whether its process runs.
@@ -83,7 +85,6 @@ impl Turn {
         self.prompt
     }
 
-    /// The role whose turn it is.
     pub fn role(&self) -> Role {
         self.role
     }
@@ -98,13 +99,12 @@ impl Turn {
         &self.watch
     }
 
-    /// Messages of the user waiting in the driver's queue (E184).
+    /// Messages of the user waiting in the driver's queue.
     pub fn queued(&self) -> u32 {
         self.queued
     }
 
-    /// The outcome, once the agent reported it while subagents, background entries or queued messages still ran
-    /// (E184, E189).
+    /// The outcome, once the agent reported it while subagents, background entries or queued messages still ran.
     pub fn ended(&self) -> Option<&TurnOutcome> {
         self.ended.as_ref()
     }
@@ -157,11 +157,14 @@ pub struct Order {
     provenance: Vec<Provenance>,
     agreed: Option<Vec<Criterion>>,
     issue_update: Option<String>,
-    /// Its planner's questions, its split and its sub-orders (E221, E222).
+    /// Its planner's questions, its split and its sub-orders.
     #[serde(flatten)]
     family: Family,
     seq: u64,
-    /// A newer build wrote on in its log, so this one only shows it (E519).
+    /// The entry that began waiting for a session's start last.
+    #[serde(skip)]
+    start: Option<StartId>,
+    /// A newer build wrote on in its log, so this one only shows it.
     #[serde(skip)]
     newer: bool,
 }
@@ -211,6 +214,7 @@ impl Order {
             issue_update: None,
             family: Family::default(),
             seq: 1,
+            start: None,
             newer: false,
         })
     }
@@ -272,7 +276,7 @@ impl Order {
         Stand::new(self.station(), phase).phase()
     }
 
-    /// Forgets what only a running process knew: the turn, its timers, and which sessions are alive (E167).
+    /// Forgets what only a running process knew: the turn, its timers, and which sessions are alive.
     pub(crate) fn forget_processes(&mut self) {
         self.crew.turn = None;
         self.crew.retry_due = None;
@@ -311,7 +315,6 @@ impl Order {
         &self.options
     }
 
-    /// Its base branch and commit.
     pub fn base(&self) -> &BaseRef {
         &self.base
     }
@@ -320,8 +323,7 @@ impl Order {
         self.stage
     }
 
-    /// Whether a planner writes its specification: from stage 2 on, unless the user chose the course without one
-    /// (E220).
+    /// Whether a planner writes its specification: from stage 2 on, unless the user chose the course without one.
     pub fn plans(&self) -> bool {
         self.stage != Stage::One && self.options.flow == crate::options::Flow::Planned
     }
@@ -359,6 +361,11 @@ impl Order {
     /// What the factory waits for while it runs.
     pub fn phase(&self) -> Phase {
         self.stand.phase()
+    }
+
+    /// The start of a session it waits for, which its answer has to name.
+    pub fn awaited_start(&self) -> Option<StartId> {
+        self.start.filter(|_| matches!(self.phase(), Phase::Starting { .. }))
     }
 
     /// Whether a newer build wrote on in its log: it is shown as far as this build reads it, and nothing runs for it.
@@ -402,7 +409,7 @@ impl Order {
             .or_else(|| self.crew.sessions.get(&Role::Builder))
     }
 
-    /// The expected risk class: the user's choice, else the planner's proposal, else low (E163).
+    /// The expected risk class: the user's choice, else the planner's proposal, else low.
     pub fn expected_risk(&self) -> RiskClass {
         match self.options.risk {
             RiskChoice::Fixed(class) => class,
@@ -421,17 +428,15 @@ impl Order {
         self.expected_risk().max(measured)
     }
 
-    /// The deviations so far, in the evidence package's fixed order (E163).
+    /// The deviations so far, in the evidence package's fixed order.
     pub fn deviations(&self) -> &[Deviation] {
         &self.deviations
     }
 
-    /// Whether the user worked by hand.
     pub fn by_hand(&self) -> bool {
         self.by_hand
     }
 
-    /// What each station spent.
     pub fn costs(&self) -> Vec<StationCost> {
         let mut out = Vec::new();
         for pair in self.visits.windows(2) {
@@ -454,7 +459,6 @@ impl Order {
         costs
     }
 
-    /// The request a session waits on.
     pub fn request(&self) -> Option<&RequestId> {
         self.request.as_ref()
     }
@@ -475,13 +479,13 @@ impl Order {
     }
 
     /// Whether the builder's next prompt asks it to confirm the criteria or object to them: until it gave its word
-    /// on the criteria as they stand, or the user overruled its objection (E178).
+    /// on the criteria as they stand, or the user overruled its objection.
     pub fn contract_due(&self) -> bool {
         self.agreed.as_deref() != Some(self.criteria.as_slice())
     }
 
     /// The issue's description as it reads now, while it differs from what the order froze and the user has not
-    /// taken it over (E176).
+    /// taken it over.
     pub fn issue_update(&self) -> Option<&str> {
         self.issue_update.as_deref()
     }
@@ -491,8 +495,8 @@ impl Order {
         matches!(self.phase(), Phase::PublishScan | Phase::Publishing { .. })
     }
 
-    /// Whether the user may publish it now (E177): done with its branch kept, nothing of it on its way, and not
-    /// everything out yet.
+    /// Whether the user may publish it now: done with its branch kept, nothing of it on its way, and not everything out
+    /// yet.
     pub fn can_publish(&self) -> bool {
         self.station() == Station::Done
             && self.condition != Condition::Aborted
@@ -510,7 +514,7 @@ impl Order {
             .is_some_and(|p| p.change.is_some() && (self.options.issue.is_none() || p.comment.is_some()))
     }
 
-    /// Whether its log and evidence may go: 90 days after it was done or aborted, wall clock `now` (E167, F77).
+    /// Whether its log and evidence may go: 90 days after it was done or aborted, wall clock `now`.
     pub fn retention_over(&self, now: u64) -> bool {
         const KEEP_MS: u64 = 90 * 24 * 60 * 60 * 1000;
         self.finished() && now.saturating_sub(self.updated.wall) > KEEP_MS
@@ -529,13 +533,12 @@ impl Order {
             && self.work.left_behind()
     }
 
-    /// Its planner's questions, its split and its sub-orders (E221, E222).
+    /// Its planner's questions, its split and its sub-orders.
     pub fn family(&self) -> &Family {
         &self.family
     }
 
-    /// The checkpoint threads of its sessions (F67).
-    pub fn checkpoint_threads(&self) -> Vec<String> {
+    pub fn checkpoint_threads(&self) -> Vec<CheckpointThreadName> {
         self.crew
             .sessions
             .keys()

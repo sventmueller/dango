@@ -105,11 +105,17 @@ fn images(content: &[Block]) -> Vec<ide_thread::Attachment> {
     content
         .iter()
         .filter_map(|block| match block {
-            Block::Image { media_type, data } => Some(ide_thread::Attachment::Image {
-                name: None,
-                media_type: media_type.clone(),
-                data: base64::engine::general_purpose::STANDARD.decode(data).ok()?.into(),
-            }),
+            Block::Image { media_type, data } => match base64::engine::general_purpose::STANDARD.decode(data) {
+                Ok(data) => Some(ide_thread::Attachment::Image {
+                    name: None,
+                    media_type: media_type.clone(),
+                    data: data.into(),
+                }),
+                Err(error) => {
+                    ide_core::diag::report("reading a stored message's picture", error);
+                    None
+                }
+            },
             _ => None,
         })
         .collect()

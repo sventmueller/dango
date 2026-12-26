@@ -127,7 +127,6 @@ impl Sidebar {
     }
 }
 
-/// The id of the workspace whose row `info` drags.
 fn dragged(info: &ProtocolObject<dyn NSDraggingInfo>) -> Option<u64> {
     info.draggingPasteboard()
         .stringForType(&ns(ROW_TYPE))?

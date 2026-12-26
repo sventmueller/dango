@@ -499,7 +499,7 @@ f 1 2 3 4\nf 5 8 7 6\nf 1 5 6 2\nf 2 6 7 3\nf 3 7 8 4\nf 5 1 4 8\n";
 
     #[test]
     fn a_red_cube_fills_the_middle_of_its_cells_on_the_gpu_and_with_core_graphics() {
-        let Some(gpu) = crate::gpu::shared() else { return };
+        let gpu = crate::gpu::shared().expect("Metal draws on this Mac");
         let model = Arc::new(ide_terminal::model::read(ide_terminal::model::Format::Obj, CUBE, true, None, 1).unwrap());
         let fonts = crate::render::Fonts::new(13.0, 2.0);
         let m = fonts.metrics;
@@ -582,7 +582,7 @@ f 1 2 3 4\nf 5 8 7 6\nf 1 5 6 2\nf 2 6 7 3\nf 3 7 8 4\nf 5 1 4 8\n";
 
     #[test]
     fn the_depth_buffer_and_models_go_once_frames_went_without_objects_for_a_while() {
-        let Some(gpu) = crate::gpu::shared() else { return };
+        let gpu = crate::gpu::shared().expect("Metal draws on this Mac");
         let model = Arc::new(ide_terminal::model::read(ide_terminal::model::Format::Obj, CUBE, true, None, 1).unwrap());
         let m = crate::render::Fonts::new(13.0, 2.0).metrics;
         let mut screen = blank(4, 2);

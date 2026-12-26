@@ -37,7 +37,6 @@ impl OrderTab {
         true
     }
 
-    /// The choices the proposed parts' fields read.
     pub(crate) fn part_choices(&self) -> Vec<PartChoice> {
         self.shown_now();
         choices(&self.ivars().plan.borrow().parts)

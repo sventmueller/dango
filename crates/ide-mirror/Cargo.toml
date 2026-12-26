@@ -17,6 +17,7 @@ fuzzing = []
 workspace = true
 
 [dependencies]
+ide-base.workspace = true
 ide-core.workspace = true
 ide-git.workspace = true
 ide-process.workspace = true
@@ -31,6 +32,7 @@ unicode-normalization = "0.1.26"
 ide-workspace-hack.workspace = true
 
 [dev-dependencies]
+ide-base = { workspace = true, features = ["testing"] }
 ide-core = { workspace = true, features = ["testing"] }
 ide-git = { workspace = true, features = ["checkpoints", "secrets"] }
 proptest = "1.12.0"

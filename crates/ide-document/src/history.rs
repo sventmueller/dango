@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ide_core::LockRepairing;
+use ide_core::diag::unless_missing;
 use serde::{Deserialize, Serialize};
 use splat_file_state::{Encoding, FileFormat};
 
@@ -28,12 +29,11 @@ use crate::text::Text;
 
 /// The largest text that gets a history.
 pub const LARGEST_FILE: usize = 1 << 20;
-/// The most versions one file keeps.
 const VERSIONS_PER_FILE: usize = 50;
 /// How long a version is kept.
 const KEPT_FOR: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// How long automatically saved versions give way to the next one, counted from the first of them, so that pauses in the
-/// typing do not use up the versions of a file and long typing still leaves one behind now and then (E562).
+/// typing do not use up the versions of a file and long typing still leaves one behind now and then.
 const AUTOMATIC_FOR: Duration = Duration::from_secs(5 * 60);
 /// The most all versions of all files take together; beyond it the oldest go until a tenth of it is free again.
 const TOTAL_BYTES: u64 = 200 << 20;
@@ -49,13 +49,11 @@ const FORMAT_VERSION: u32 = 1;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Reason {
-    /// The editor saved it.
     Saved,
     /// The editor held it, unchanged, before a change from outside replaced it.
     Replaced,
 }
 
-/// A version of a file to keep.
 #[derive(Debug, Clone)]
 pub struct Version {
     pub(crate) path: PathBuf,
@@ -63,10 +61,10 @@ pub struct Version {
     pub(crate) format: FileFormat,
     pub(crate) charset: Option<Charset>,
     pub(crate) revision: Revision,
-    /// The file is in the copy of a remote workspace, which keeps no history (E207).
+    /// The file is in the copy of a remote workspace, which keeps no history.
     pub(crate) copy: bool,
     pub(crate) reason: Reason,
-    /// The editor saved it on its own, not the user (E562).
+    /// The editor saved it on its own, not the user.
     pub(crate) automatic: bool,
 }
 
@@ -87,7 +85,7 @@ impl Version {
 }
 
 impl Saved {
-    /// What the file now holds, for its local history (E347).
+    /// What the file now holds, for its local history.
     pub fn version(&self) -> Version {
         Version {
             path: self.path.clone(),
@@ -126,10 +124,8 @@ pub struct EntryId(String);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub id: EntryId,
-    /// When it was kept.
     pub kept: SystemTime,
     pub reason: Reason,
-    /// The document's revision it was.
     pub revision: Revision,
 }
 
@@ -449,12 +445,14 @@ impl History {
         Ok(true)
     }
 
-    /// The description of the version kept at `order` in `folder`; `None` for an unreadable one.
+    /// The description of the version kept at `order` in `folder`; `None` for one of a newer app, for a text a crash
+    /// left without one, and for an unreadable one, which is reported.
     fn description(&self, folder: &Path, order: Order) -> Option<Description> {
-        let json = self
-            .open(&folder.join(format!("{}.{DESCRIPTION}", order.name())))
-            .ok()?;
-        let description: Description = serde_json::from_slice(&json).ok()?;
+        let file = folder.join(format!("{}.{DESCRIPTION}", order.name()));
+        let read = self
+            .open(&file)
+            .and_then(|json| Ok(serde_json::from_slice::<Description>(&json)?));
+        let description = unless_missing("reading the description of a kept version", &file, read)?;
         (description.version <= FORMAT_VERSION).then_some(description)
     }
 
@@ -527,7 +525,6 @@ impl History {
         Ok(entries)
     }
 
-    /// The version `id` of the file at `path`.
     pub fn read(&self, path: &Path, id: &EntryId) -> io::Result<Kept> {
         ide_core::main_guard::blocking("reading the local history");
         let folder = self.folder(path);
@@ -555,36 +552,39 @@ impl Description {
     }
 }
 
-/// Whether the version kept at `order` is past its age at `now`.
 fn expired(order: Order, now: SystemTime) -> bool {
     now.duration_since(order.time()).is_ok_and(|age| age > KEPT_FOR)
 }
 
-/// The bytes the version kept at `order` in `folder` takes.
 fn size(folder: &Path, order: Order) -> u64 {
     [DESCRIPTION, TEXT]
         .iter()
-        .filter_map(|kind| fs::metadata(folder.join(format!("{}.{kind}", order.name()))).ok())
+        .filter_map(|kind| {
+            let file = folder.join(format!("{}.{kind}", order.name()));
+            unless_missing("counting what the local history takes", &file, fs::metadata(&file))
+        })
         .map(|meta| meta.len())
         .sum()
 }
 
 /// The orders of the versions in `folder`, oldest first, also of one whose text a crash left without a description.
 fn names(folder: &Path) -> io::Result<Vec<Order>> {
-    let mut orders: Vec<Order> = read_dir_or_empty(folder)?
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let path = entry.path();
-            let kind = path.extension()?.to_str()?;
-            if ![DESCRIPTION, TEXT].contains(&kind) {
-                return None;
-            }
-            Order::of_name(path.file_stem()?.to_str()?)
-        })
-        .collect();
+    let mut orders = Vec::new();
+    for entry in read_dir_or_empty(folder)? {
+        orders.extend(order_at(&entry?.path()));
+    }
     orders.sort();
     orders.dedup();
     Ok(orders)
+}
+
+/// The order of the version the file at `path` belongs to, if it is one of a version.
+fn order_at(path: &Path) -> Option<Order> {
+    let kind = path.extension()?.to_str()?;
+    if ![DESCRIPTION, TEXT].contains(&kind) {
+        return None;
+    }
+    Order::of_name(path.file_stem()?.to_str()?)
 }
 
 fn read_dir_or_empty(folder: &Path) -> io::Result<Box<dyn Iterator<Item = io::Result<fs::DirEntry>>>> {

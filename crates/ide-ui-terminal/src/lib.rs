@@ -60,9 +60,9 @@ pub use api::Joined;
 pub use held::field::toggle::Look as FieldLook;
 pub use host::{
     Change, ContextItem, EventsHost, FileProblem, Finished, Host, MenuHost, Opened, PortHolder, PortsHost, Relay,
-    SessionsHost, SettingsHost, StateHost, SuggestHost, all_views, find, install, set_option_as_meta,
+    SessionsHost, SettingsHost, StateHost, SuggestHost, install, set_option_as_meta,
 };
 pub use input::chord_of;
 pub use session::{lost_terminal, rejoins, release_session, spawn_options};
 pub use state::State;
-pub use view::TerminalView;
+pub use view::{TerminalView, ViewHandle};

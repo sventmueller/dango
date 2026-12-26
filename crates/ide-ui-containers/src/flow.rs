@@ -40,7 +40,6 @@ pub(crate) struct Now {
     pub(crate) shown: bool,
 }
 
-/// What a read of everything found.
 #[derive(Debug, Clone)]
 pub(crate) struct Read {
     /// The contexts there are, the user's current one marked.
@@ -112,7 +111,6 @@ pub(crate) enum Step {
     StopWatching,
     /// Hand in the timer once the wait is over.
     After(Duration, Timer),
-    /// Show what the flow holds.
     Show,
 }
 

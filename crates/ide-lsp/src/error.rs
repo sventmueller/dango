@@ -5,7 +5,6 @@ use std::fmt;
 /// Why a request to a language server brought no answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    /// The server answered with an error.
     Server {
         /// The JSON-RPC error code, such as -32801 when the document changed while the server worked on it.
         code: i64,
@@ -23,7 +22,6 @@ pub enum Error {
     Unsupported(&'static str),
     /// The queue of messages to the server is full: it stopped reading.
     Congested,
-    /// The document is not open on this server.
     NotOpen,
     /// The answer does not have the shape the protocol defines.
     Malformed(String),

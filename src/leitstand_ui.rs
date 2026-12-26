@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use ide_factory::OrderId;
-use ide_factory::workflow::UserDefaults;
+use ide_factory::ids::BranchName;
 use ide_ui_agent::plan::{Spec, SpecAnswer};
 use ide_ui_agent::{ComposeField, ComposerOwner, ComposerSetup};
 use ide_ui_common::workbench::window_of;
@@ -37,13 +37,13 @@ pub(crate) fn file_items(
     ide_ui_factory::file_items(mtm, key, state)
 }
 
-/// Opens the Leitstand tab that came back with the layout (E64).
+/// Opens the Leitstand tab that came back with the layout.
 pub(crate) fn reopen_leitstand(controller: &WindowController) -> bool {
     ide_ui_factory::show_leitstand(controller.handle(), controller.context().factory_ui())
 }
 
-/// Opens the tab of the order `order` that came back with the layout (E64); its order may be gone by now, and the
-/// tab then says so.
+/// Opens the tab of the order `order` that came back with the layout; its order may be gone by now, and the tab then
+/// says so.
 pub(crate) fn reopen_order(controller: &WindowController, order: &str) -> bool {
     ide_ui_factory::open_order(
         controller.handle(),
@@ -52,14 +52,14 @@ pub(crate) fn reopen_order(controller: &WindowController, order: &str) -> bool {
     )
 }
 
-/// Opens the tab of the draft `draft` that came back with the layout (E64, E219); a draft started or discarded
-/// meanwhile opens nothing.
+/// Opens the tab of the draft `draft` that came back with the layout; a draft started or discarded meanwhile opens
+/// nothing.
 pub(crate) fn reopen_draft(controller: &WindowController, draft: &str) -> bool {
     ide_ui_factory::open_draft(controller.handle(), controller.context().factory_ui(), draft)
 }
 
 /// The Leitstand's views as the runtime answers them; it holds the way back to the app context the runtime binds,
-/// so the views look nothing up (E143).
+/// so the views look nothing up.
 pub(crate) struct Orders(Back);
 
 impl Orders {
@@ -78,31 +78,33 @@ impl ide_ui_factory::FactoryHost for Orders {
 }
 
 impl ide_ui_factory::OpenHost for Orders {
-    fn open_diff(&self, window: WorkspaceId, root: &Path, order: &OrderId) -> bool {
+    fn open_diff(&self, window: WorkspaceId, root: &Path, order: &OrderId, then: Then<bool>) {
         // An order's worktree on a remote workspace's machine lies outside its copy, so no Git panel here shows it.
         if crate::leitstand::remote::is_remote(root) {
-            return false;
+            return then(false);
         }
         let back = self.0.clone();
         let reveal = move |tree: Option<std::path::PathBuf>| {
-            let Some(tree) = tree else { return };
-            back.with(|cx| {
-                if let Some(controller) = cx.windows().get(window_of(window).get()) {
+            let shown = tree.and_then(|tree| {
+                back.with(|cx| {
+                    let controller = cx.windows().get(window_of(window).get())?;
                     controller
                         .sidebar()
                         .activate_panel(ide_ui_common::workbench::Panel::Git);
                     ide_ui_git::reveal_tree(cx.git(), &*controller, &tree);
-                }
+                    Some(())
+                })
+                .flatten()
             });
+            then(shown.is_some());
         };
         self.factory(root).worktree(order, Box::new(reveal));
-        true
     }
 
-    fn open_merge_request(&self, window: WorkspaceId, root: &Path, branch: &str) {
-        let open = move |cx: &std::rc::Rc<crate::window::AppContext>, client: &ide_ci::Client, branch: &str| {
+    fn open_merge_request(&self, window: WorkspaceId, root: &Path, branch: &BranchName) {
+        let open = move |cx: &std::rc::Rc<crate::window::AppContext>, client: &ide_ci::Client, branch: &BranchName| {
             if let Some(controller) = cx.windows().get(window_of(window).get()) {
-                crate::ci_panel::open_url(Some(&*controller), &client.new_change_page(branch));
+                crate::ci_panel::open_url(Some(&*controller), &client.new_change_page(branch.as_str()));
             }
         };
         let found = self.0.with(|cx| {
@@ -114,13 +116,18 @@ impl ide_ui_factory::OpenHost for Orders {
         if found.flatten().is_some() || !crate::trust::is_trusted_from(&self.0, root) {
             return;
         }
-        let (root, branch, back) = (root.to_path_buf(), branch.to_string(), self.0.clone());
+        let (root, branch, back) = (root.to_path_buf(), branch.clone(), self.0.clone());
         crate::ci_panel::on_lane(
             move || crate::ci_panel::client(&root),
-            move |client| {
-                if let Some(Ok(client)) = client {
+            move |client| match client {
+                Some(Ok(client)) => {
                     back.with(|cx| open(cx, &client, &branch));
                 }
+                Some(Err(error)) => ide_core::diag::report("finding the page of a merge request", error),
+                None => ide_core::diag::report(
+                    "finding the page of a merge request",
+                    "the look for its service panicked",
+                ),
             },
         );
     }
@@ -138,7 +145,12 @@ impl ide_ui_factory::OpenHost for Orders {
         let orders = Orders(self.0.clone());
         let (diff_root, diff_order) = (root.to_path_buf(), order.clone());
         let missed = move || {
-            let _ = orders.open_diff(window, &diff_root, &diff_order);
+            let shown = |shown: bool| {
+                if !shown {
+                    ide_core::diag::report("opening an order's session", "neither it nor its worktree can be shown");
+                }
+            };
+            orders.open_diff(window, &diff_root, &diff_order, Box::new(shown));
         };
         let opening = self
             .0
@@ -160,10 +172,6 @@ impl ide_ui_factory::OpenHost for Orders {
             }
         });
     }
-
-    fn notify(&self, _root: &Path, _notification: ide_ui_factory::Notification) {
-        // The runtime posts each notification from the factory's own effect; the views' would arrive twice.
-    }
 }
 
 impl ide_ui_factory::ViewsHost for Orders {
@@ -179,7 +187,8 @@ impl ide_ui_factory::ViewsHost for Orders {
         if crate::leitstand::remote::is_remote(root) {
             return None;
         }
-        let (view, height) = crate::editor::excerpt_in(window, &worktree.join(file), lines)?;
+        let path = worktree.join(file);
+        let (view, height) = (self.0).with(|cx| crate::editor::excerpt_in(cx.editor(), window, &path, lines))??;
         crate::editor::on_excerpt_saved(&view, saved);
         Some((view, height))
     }
@@ -224,6 +233,7 @@ impl ide_ui_factory::ViewsHost for Orders {
         let weak: std::rc::Weak<dyn ComposerOwner> =
             std::rc::Rc::downgrade(&(adapter.clone() as std::rc::Rc<dyn ComposerOwner>));
         let setup = ComposerSetup {
+            kit: self.0.with(|cx| cx.agent().kit()).unwrap_or_default(),
             cwd: cwd.to_path_buf(),
             workspace: Some(window),
             return_sends: false,
@@ -239,25 +249,15 @@ impl ide_ui_factory::ViewsHost for Orders {
 }
 
 impl ide_ui_factory::SettingsHost for Orders {
-    fn defaults(&self) -> UserDefaults {
-        crate::leitstand::defaults()
-    }
-
-    fn set_defaults(&self, defaults: UserDefaults) {
-        crate::leitstand::set_defaults(&defaults);
-    }
-
-    fn models(&self, agent: &ide_factory::routing::Agent, root: Option<&Path>) -> ide_factory::models::Catalog {
-        crate::leitstand::models::of(agent, root)
-    }
-
     fn project_file(&self, root: &Path) -> (ProjectFile, workflow_file::Opened) {
         let opened = workflow_file::Opened::read(root);
         let catalogs = ide_ui_factory::model::settings::AGENTS
             .iter()
             .map(|agent| (agent.clone(), crate::leitstand::models::of(agent, Some(root))))
             .collect();
-        let file = ProjectFile::new(opened.text().map(str::to_owned), false, self.defaults());
+        // A file nobody can read is there all the same, so the dialog does not offer to make one.
+        let text = opened.unread().map_or(opened.text(), |_| Some(""));
+        let file = ProjectFile::new(text.map(str::to_owned), false, crate::leitstand::defaults());
         (file.with_catalogs(catalogs), opened)
     }
 
@@ -278,7 +278,7 @@ impl ide_ui_factory::SettingsHost for Orders {
             }
             then(saved);
         };
-        // Only the copy's own writer touches a remote workspace's copy (E207); the file is written there.
+        // Only the copy's own writer touches a remote workspace's copy; the file is written there.
         let store = ide_ui_remote::store_of(root);
         workflow_file::save(root, store, file, on_change, mtm, Box::new(saved));
     }

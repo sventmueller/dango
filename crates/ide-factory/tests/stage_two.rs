@@ -6,6 +6,7 @@
 mod support;
 
 use ide_factory::effect::Effect;
+use ide_factory::effect::{AppEffect, SessionEffect};
 use ide_factory::event::Phase;
 use ide_factory::evidence::Deviation;
 use ide_factory::options::RiskChoice;
@@ -26,7 +27,11 @@ fn the_planner_writes_the_spec_and_g1_approves_it() {
     app.settle();
     assert_eq!(app.station(&id), Station::Spec);
     assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::SpecApproval));
-    assert!(app.effects.iter().any(|e| matches!(e, Effect::WriteSpec { .. })));
+    assert!(
+        app.effects
+            .iter()
+            .any(|e| matches!(e, Effect::App(AppEffect::WriteSpec { .. })))
+    );
     assert_eq!(
         app.get(&id).options().scope,
         ["src/**"],
@@ -34,11 +39,11 @@ fn the_planner_writes_the_spec_and_g1_approves_it() {
     );
     assert!(app.effects.iter().any(|e| matches!(
         e,
-        Effect::StartSession {
+        Effect::Session(SessionEffect::StartSession {
             role: Role::Planner,
             read_only: true,
             ..
-        }
+        })
     )));
     app.send(InputKind::Approve(id.clone()));
     app.settle();
@@ -47,12 +52,14 @@ fn the_planner_writes_the_spec_and_g1_approves_it() {
     assert_eq!(reviewer.entry().agent, Agent::Codex, "another vendor than the builder");
     assert!(!app.get(&id).deviations().contains(&Deviation::SameVendorReview));
     assert!(
-        app.effects.iter().any(|e| matches!(e, Effect::SendPrompt { text, .. }
+        app.effects
+            .iter()
+            .any(|e| matches!(e, Effect::Session(SessionEffect::SendPrompt { text, .. })
                 if text.contains("Carry out this order") && text.contains("## The approved specification"))),
         "the builder reads what G1 approved"
     );
     let review = app.effects.iter().find_map(|e| match e {
-        Effect::SendPrompt { text, schema, .. } if schema.is_some() => Some(text.clone()),
+        Effect::Session(SessionEffect::SendPrompt { text, schema, .. }) if schema.is_some() => Some(text.clone()),
         _ => None,
     });
     let review = review.expect("the reviewer's prompt carries the schema");
@@ -70,21 +77,25 @@ fn a_comment_on_the_spec_goes_back_to_the_planner() {
     let plans = app
         .effects
         .iter()
-        .filter(|e| matches!(e, Effect::SendPrompt { text, .. } if text.contains("Plan this order.")))
+        .filter(|e| matches!(e, Effect::Session(SessionEffect::SendPrompt { text, .. }) if text.contains("Plan this order.")))
         .count();
     assert_eq!(plans, 2);
-    assert!(
-        app.effects
-            .iter()
-            .any(|e| matches!(e, Effect::SendPrompt { text, .. } if text.contains("Also handle quotes.")))
-    );
+    assert!(app.effects.iter().any(
+        |e| matches!(e, Effect::Session(SessionEffect::SendPrompt { text, .. }) if text.contains("Also handle quotes."))
+    ));
 }
 
 fn skipping_rules() -> Rules {
     let text = format!("{WORKFLOW}[spec]\nskip_approval = true\n");
     let workflow = ide_factory::workflow::parse(&text).unwrap().workflow;
     let first = Rules::new(&UserDefaults::default(), Some(&workflow), &Confirmations::default());
-    let confirmed = Confirmations::new([first.gate_hash().to_string(), Loosening::SkipSpecApproval.hash()]);
+    let confirmed = Confirmations::new(
+        first
+            .gate_hash()
+            .cloned()
+            .into_iter()
+            .chain([Loosening::SkipSpecApproval.hash()]),
+    );
     Rules::new(&UserDefaults::default(), Some(&workflow), &confirmed)
 }
 
@@ -113,26 +124,27 @@ fn the_reviewer_sends_unmet_criteria_back_to_the_builder() {
     assert_eq!(app.station(&id), Station::Acceptance);
     assert_eq!(app.get(&id).review().log().len(), 2);
     assert_eq!(app.get(&id).review().rounds(), 1);
-    assert!(
-        app.effects
-            .iter()
-            .any(|e| matches!(e, Effect::SendPrompt { text, .. } if text.contains("missing header")))
-    );
+    assert!(app.effects.iter().any(
+        |e| matches!(e, Effect::Session(SessionEffect::SendPrompt { text, .. }) if text.contains("missing header"))
+    ));
     let reviewers = app
         .effects
         .iter()
         .filter(|e| {
             matches!(
                 e,
-                Effect::StartSession {
+                Effect::Session(SessionEffect::StartSession {
                     role: Role::Reviewer,
                     ..
-                }
+                })
             )
         })
         .collect::<Vec<_>>();
     assert!(
-        matches!(reviewers.last(), Some(Effect::StartSession { resume: Some(_), .. })),
+        matches!(
+            reviewers.last(),
+            Some(Effect::Session(SessionEffect::StartSession { resume: Some(_), .. }))
+        ),
         "the second round resumes the reviewer's session (A15)"
     );
 }
@@ -294,7 +306,9 @@ fn two_review_rounds_that_do_not_pass_escalate_to_the_user() {
     let reworks = app
         .effects
         .iter()
-        .filter(|e| matches!(e, Effect::SendPrompt { text, .. } if text.contains("did not accept")))
+        .filter(
+            |e| matches!(e, Effect::Session(SessionEffect::SendPrompt { text, .. }) if text.contains("did not accept")),
+        )
         .count();
     assert_eq!(
         reworks, 1,
@@ -302,10 +316,10 @@ fn two_review_rounds_that_do_not_pass_escalate_to_the_user() {
     );
     assert!(app.effects.iter().any(|e| matches!(
         e,
-        Effect::Notify {
+        Effect::App(AppEffect::Notify {
             notice: ide_factory::effect::Notice::Waiting,
             ..
-        }
+        })
     )));
     app.send(InputKind::Continue(id.clone()));
     app.settle();
@@ -330,15 +344,15 @@ fn a_direct_order_skips_the_planner_and_is_still_reviewed_by_another_vendor() {
     assert!(
         !app.effects.iter().any(|e| matches!(
             e,
-            Effect::StartSession {
+            Effect::Session(SessionEffect::StartSession {
                 role: Role::Planner,
                 ..
-            }
+            })
         )),
         "no planner runs"
     );
     let build = app.effects.iter().find_map(|e| match e {
-        Effect::SendPrompt { text, schema: None, .. } => Some(text.clone()),
+        Effect::Session(SessionEffect::SendPrompt { text, schema: None, .. }) => Some(text.clone()),
         _ => None,
     });
     let build = build.expect("the builder's prompt");
@@ -377,7 +391,7 @@ fn a_comment_on_the_spec_survives_a_failed_turn_of_the_planner() {
     let asked = app
         .effects
         .iter()
-        .filter(|e| matches!(e, Effect::SendPrompt { text, .. } if text.contains("Also handle quotes.")))
+        .filter(|e| matches!(e, Effect::Session(SessionEffect::SendPrompt { text, .. }) if text.contains("Also handle quotes.")))
         .count();
     assert_eq!(asked, 2, "the retry asks the planner again");
     assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::SpecApproval));

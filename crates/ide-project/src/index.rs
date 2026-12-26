@@ -225,9 +225,17 @@ impl FileIndex {
         } else {
             format!("{dir}/")
         };
-        let Ok(items) = fs::read_dir(self.root.join(dir)) else {
-            edit.gone_below.push(prefix);
-            return Ok(());
+        let items = match fs::read_dir(self.root.join(dir)).and_then(|items| items.collect::<io::Result<Vec<_>>>()) {
+            Ok(items) => items,
+            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
+                edit.gone_below.push(prefix);
+                return Ok(());
+            }
+            // What the index has of a folder that cannot be read just now is a better guess than nothing.
+            Err(error) => {
+                ide_core::diag::report("listing a changed folder", format!("{dir}: {error}"));
+                return Ok(());
+            }
         };
         let mut indexed_files = HashSet::new();
         let mut indexed_dirs = HashSet::new();
@@ -248,7 +256,7 @@ impl FileIndex {
         }
         let mut disk_files = HashSet::new();
         let mut disk_dirs = HashSet::new();
-        for item in items.flatten() {
+        for item in items {
             let Some(name) = item.file_name().to_str().map(str::to_string) else {
                 continue;
             };
@@ -339,7 +347,6 @@ impl FileIndex {
     }
 }
 
-/// What the index must do to catch up with the disk.
 enum Plan {
     Rebuild,
     Edit(Edit),
@@ -425,7 +432,7 @@ fn walk_one(root: &Path, relative: &str, cancel: &Cancel) -> io::Result<Vec<Arc<
         if cancel.is_cancelled() {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        found.extend(entry.ok().and_then(|entry| relative_file(root, &entry)));
+        found.extend(rules::walked(entry).and_then(|entry| relative_file(root, &entry)));
     }
     Ok(found)
 }
@@ -459,6 +466,7 @@ fn walk_parallel(root: &Path, cancel: &Cancel) -> io::Result<Vec<Arc<str>>> {
         cancel,
         found: &found,
     };
+    rules::report_unread(root);
     rules::walker(root, root, true).build_parallel().visit(&mut collect);
     if cancel.is_cancelled() {
         return Err(io::ErrorKind::Interrupted.into());
@@ -498,7 +506,7 @@ impl ParallelVisitor for Visitor<'_> {
             return WalkState::Quit;
         }
         self.mine
-            .extend(entry.ok().and_then(|entry| relative_file(self.root, &entry)));
+            .extend(rules::walked(entry).and_then(|entry| relative_file(self.root, &entry)));
         WalkState::Continue
     }
 }

@@ -8,6 +8,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeSet;
 
 use ide_factory::{HunkId, InputKind, OrderId};
+use ide_ui_common::build;
 use ide_ui_common::scale;
 use ide_ui_common::ui_size::{Aspect, DEFAULT, keep, scaled};
 use ide_ui_common::util::{guarded, ns, symbol_at};
@@ -33,10 +34,10 @@ use request::{RequestUi, request_card, show_request};
 /// How wide the tab's text wraps before the tab knows its width.
 const WIDTH: f64 = 640.0;
 
-/// How tall the specification's view is while it waits for approval (G1): its text and comments scroll inside it.
+/// How tall the specification's view is while it waits for approval: its text and comments scroll inside it.
 const SPEC_HEIGHT: f64 = 460.0;
 
-/// The key of the tab of the order `id`, which the window finds it by and the layout keeps (E64).
+/// The key of the tab of the order `id`, which the window finds it by and the layout keeps.
 pub(crate) fn tab_key(id: &OrderId) -> String {
     format!("order:{id}")
 }
@@ -60,9 +61,9 @@ pub(crate) struct OrderIvars {
     ages: RefCell<Vec<Retained<NSTextField>>>,
     /// Whether the tab reads the order again once the timeline's age reads differently.
     ageing: Cell<bool>,
-    /// The sections the user turned down for acceptance (G2).
+    /// The sections the user turned down for acceptance.
     rejected: RefCell<BTreeSet<HunkId>>,
-    /// The files the user looked through in the review (E224).
+    /// The files the user looked through in the review.
     viewed: RefCell<BTreeSet<std::path::PathBuf>>,
     /// The order's diff for acceptance, made when it first shows.
     review: OnceCell<Retained<ide_ui_git::review::ReviewDiff>>,
@@ -70,9 +71,8 @@ pub(crate) struct OrderIvars {
     spec: RefCell<Option<String>>,
     /// The width the labels wrap at, from the tab's width.
     wrap: Cell<f64>,
-    /// Whether the test report shows its details (E225).
+    /// Whether the test report shows its details.
     details: Cell<bool>,
-    /// The fields of a split's cards (E221, E222).
     plan: RefCell<split::PlanFields>,
     ui: OnceCell<OrderUi>,
 }
@@ -80,7 +80,7 @@ pub(crate) struct OrderIvars {
 struct OrderUi {
     title: Retained<NSTextField>,
     condition: Retained<NSStackView>,
-    /// What happens now in everyday words, while a role works (E223).
+    /// What happens now in everyday words, while a role works.
     headline: Retained<NSTextField>,
     /// The next step and the commands beside it, from `buttons`, then `more`.
     bar: Retained<NSStackView>,
@@ -90,7 +90,7 @@ struct OrderUi {
     /// The pull-down's item per command, in the order of `Command::ALL`.
     items: Vec<Retained<NSMenuItem>>,
     accept_note: Retained<NSTextField>,
-    /// Holds the specification's view while it waits for approval (G1).
+    /// Holds the specification's view while it waits for approval.
     spec: Retained<NSView>,
     request: RequestUi,
     body: Retained<NSStackView>,
@@ -175,12 +175,7 @@ define_class!(
 
         #[unsafe(method(ideFactoryOpenPart:))]
         fn open_part_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || {
-                let tag = sender
-                    .and_then(|s| s.downcast_ref::<NSButton>())
-                    .map(|b| b.tag());
-                self.open_part(tag);
-            });
+            guarded((), || self.open_part(Some(build::tag_of(sender))));
         }
 
         #[unsafe(method(ideFactoryNextAcceptance:))]
@@ -192,7 +187,6 @@ define_class!(
 );
 
 impl OrderTab {
-    /// The window shows it as the tab `id`.
     pub(crate) fn opened_as(&self, id: TabId) {
         self.ivars().tab.set(Some(id));
     }
@@ -259,12 +253,7 @@ impl OrderTab {
         let request = request_card(mtm, me);
         let body = ui::column(mtm, space::M);
         let column = ui::column(mtm, space::M);
-        let insets = objc2_foundation::NSEdgeInsets {
-            top: space::M,
-            left: space::GROUP,
-            bottom: space::GROUP,
-            right: space::GROUP,
-        };
+        let insets = build::insets(space::M, space::GROUP, space::GROUP, space::GROUP);
         ide_ui_common::ui_size::follow_insets(&column, insets);
         for view in [
             &*title as &NSView,
@@ -338,7 +327,6 @@ impl OrderTab {
         self.ivars().target.root()
     }
 
-    /// The order's model as the tab shows it.
     pub(crate) fn detail(&self) -> Option<Detail> {
         self.ivars().detail.borrow().clone()
     }
@@ -483,8 +471,8 @@ impl OrderTab {
     fn show(&self, detail: Option<&Detail>) {
         let mtm = self.mtm();
         let ui = self.ui();
-        ui::clear(&ui.condition);
-        ui::clear(&ui.body);
+        build::clear(&ui.condition);
+        build::clear(&ui.body);
         self.ivars().ages.borrow_mut().clear();
         let Some(detail) = detail else {
             ui.title.setStringValue(&ns(&self.order().to_string()));
@@ -519,10 +507,10 @@ impl OrderTab {
     }
 
     /// Puts the next step and the commands beside it into the bar and greys out the pull-down's commands that do not
-    /// fit (E101).
+    /// fit.
     fn show_commands(&self, detail: Option<&Detail>) {
         let ui = self.ui();
-        ui::clear(&ui.bar);
+        build::clear(&ui.bar);
         let primary = detail.and_then(Detail::primary);
         let shown: Vec<Command> = primary
             .into_iter()
@@ -577,7 +565,7 @@ impl OrderTab {
         }
     }
 
-    /// Shows the specification while it waits for approval (G1), built again only when a new one replaces it.
+    /// Shows the specification while it waits for approval, built again only when a new one replaces it.
     fn show_spec(&self, detail: Option<&Detail>) {
         let wanted = detail.and_then(Detail::spec).map(str::to_string);
         if *self.ivars().spec.borrow() == wanted {
@@ -639,7 +627,7 @@ impl OrderTab {
         );
     }
 
-    /// Takes the change of the order's issue over, on the user's word (E176).
+    /// Takes the change of the order's issue over, on the user's word.
     fn take_issue(&self) {
         let Some(input) = self.detail().and_then(|d| d.take_issue_change()) else {
             return;
@@ -721,7 +709,7 @@ fn more_menu(mtm: MainThreadMarker, me: &AnyObject) -> (Retained<NSPopUpButton>,
     (ui::following(more), items)
 }
 
-/// The text under the station strip: the current station with its condition, time and agent (E223).
+/// The text under the station strip: the current station with its condition, time and agent.
 pub(crate) fn timeline_texts(detail: &Detail) -> Vec<String> {
     detail
         .timeline()
@@ -733,12 +721,9 @@ pub(crate) fn timeline_texts(detail: &Detail) -> Vec<String> {
 
 /// The command a button, a menu item or the pull-down that sent an action stands for.
 fn command_of(sender: &AnyObject) -> Option<Command> {
-    let tag = if let Some(popup) = sender.downcast_ref::<NSPopUpButton>() {
-        popup.selectedItem()?.tag()
-    } else if let Some(item) = sender.downcast_ref::<NSMenuItem>() {
-        item.tag()
-    } else {
-        sender.downcast_ref::<NSButton>()?.tag()
+    let tag = match sender.downcast_ref::<NSPopUpButton>() {
+        Some(popup) => popup.selectedItem()?.tag(),
+        None => build::tag_of(Some(sender)),
     };
     Command::of_tag(tag)
 }

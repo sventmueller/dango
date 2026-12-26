@@ -92,7 +92,7 @@ fn act(mtm: MainThreadMarker, action: Action, done: impl FnOnce(Outcome) + Send 
 }
 
 /// Answers a request once the thread as it is now still has it, and waits for the Mac's receipt as a card's answer
-/// does (E283).
+/// does.
 fn answer(mtm: MainThreadMarker, asked: RequestAnswer, done: impl FnOnce(Outcome) + Send + 'static) {
     cloud(mtm, done, move |cloud, done| {
         link::thread(cloud, &asked.session.clone(), move |view| match asked.action(view) {

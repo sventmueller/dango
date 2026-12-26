@@ -10,7 +10,9 @@ use ide_thread::{Picture, TextEdit, Todo, TodoStatus, ToolKind, ToolOutput, Tool
 use serde_json::Value;
 
 use super::payload::{ContentPart, ToolInput, ToolMetadata};
+use ide_agent_core::attach::in_data_uri;
 use ide_agent_core::diff;
+use ide_agent_core::mapping::terminal;
 
 /// What a card shows of a tool's input.
 #[derive(Debug, Clone, PartialEq)]
@@ -21,7 +23,6 @@ pub(crate) struct Card {
     pub(crate) view: ToolView,
 }
 
-/// The first of `fields` that is there.
 fn first<'a>(fields: &[&'a Option<String>]) -> Option<&'a str> {
     fields.iter().find_map(|f| f.as_deref())
 }
@@ -191,8 +192,7 @@ pub(crate) fn content_text(content: &[ContentPart]) -> Option<String> {
 /// The pictures among the files of a tool's `content`, which carry their bytes in the URI.
 pub(crate) fn pictures(content: &[ContentPart]) -> Vec<Picture> {
     (content.iter().filter_map(|part| part.uri.as_deref()))
-        .filter_map(|uri| uri.strip_prefix("data:")?.split_once(";base64,"))
-        .filter_map(|(_, data)| Picture::decoded(data))
+        .filter_map(|uri| Picture::decoded(in_data_uri(uri)?))
         .collect()
 }
 
@@ -215,11 +215,7 @@ pub(crate) fn output(
 ) -> Option<ToolOutput> {
     let text = content_text(content);
     match tool {
-        "shell" | "bash" => Some(ToolOutput::Terminal {
-            stdout: text.unwrap_or_default().into(),
-            stderr: String::new(),
-            interrupted: false,
-        }),
+        "shell" | "bash" => Some(terminal(text.unwrap_or_default())),
         "edit" | "patch" | "apply_patch" => file_diff(metadata).or(text.map(ToolOutput::Text)),
         "write" => {
             let input: ToolInput = read(input);

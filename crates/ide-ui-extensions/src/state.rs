@@ -71,7 +71,6 @@ pub struct State {
     /// The installation from a folder or address, whose extension is not known before it ends.
     own_source: RefCell<Option<Job>>,
     updates: RefCell<Vec<Update>>,
-    /// The file icons in use.
     icons: RefCell<Option<IconTheme>>,
     offer: RefCell<Offer>,
     tab: Cell<Tab>,

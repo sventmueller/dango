@@ -15,7 +15,6 @@ use deps::Places;
 /// How many of the edges to cut a problem names.
 const NAMED_CUTS: usize = 3;
 
-/// The folders whose crates are measured.
 const FOLDERS: [&str; 3] = ["src", "crates", "xtask"];
 
 /// Modules of one crate that all reach each other.
@@ -23,7 +22,6 @@ struct Cycle {
     /// The crate's folder below `crates/`, `src` for the app; with the root file for a binary beside a library.
     krate: String,
     modules: Vec<String>,
-    /// The edges between `modules`.
     edges: BTreeMap<(String, String), Places>,
     /// Edges that hold all its cycles together, the one with the fewest places first.
     cuts: Vec<(String, String)>,
@@ -36,7 +34,6 @@ pub(crate) fn check(ws: &Workspace) -> Vec<String> {
     review(&find(ws))
 }
 
-/// Prints every cycle with its modules, edges and cuts.
 pub(crate) fn print() -> Result<(), String> {
     let cycles = find(&Workspace::load(&root(), &FOLDERS)?);
     print!("{}", report(&cycles));
@@ -81,7 +78,6 @@ fn find(ws: &Workspace) -> Vec<Cycle> {
     cycles
 }
 
-/// The name of the crate with the root file `root`.
 fn label(root: &str) -> String {
     let krate = crate::shape::crate_of(root);
     if root.ends_with("src/lib.rs") || !root.starts_with("crates/") {

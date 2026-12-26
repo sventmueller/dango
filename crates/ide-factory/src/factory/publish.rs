@@ -5,11 +5,11 @@
 
 use super::ledger::Ledger;
 use super::{Cx, Factory, Refused};
-use crate::effect::Effect;
+use crate::effect::PublishEffect;
 use crate::event::{Action, Event, OpResult, Phase};
 use crate::gates::SecretScan;
-use crate::ids::{OperationId, OrderId};
-use crate::order::Order;
+use crate::ids::{BranchName, CommitHash, Fingerprint, Marker, OperationId, OrderId};
+use crate::order::{Missing, Order};
 use crate::publish::{CHANGE_PLACEHOLDER, Outgoing, PublishFailure, PublishStep, marked, marker};
 use crate::station::Station;
 
@@ -20,7 +20,7 @@ impl Factory {
         &mut self,
         cx: &mut Cx,
         id: &OrderId,
-        fingerprint: Option<String>,
+        fingerprint: Option<Fingerprint>,
         rejected: Vec<crate::ids::HunkId>,
         texts: Outgoing,
     ) {
@@ -50,19 +50,26 @@ impl Factory {
 impl Ledger {
     /// Has everything that is to go out scanned for secrets, the first step of every attempt.
     pub(super) fn publish_start(&mut self, cx: &mut Cx, id: &OrderId) {
-        let Some(text) = self.orders.get(id).and_then(outgoing_text) else {
-            return;
+        let Some(order) = self.orders.get(id) else { return };
+        let Some(text) = outgoing_text(order) else { return };
+        let frozen = match order.configuration() {
+            Ok(frozen) => frozen,
+            Err(missing) => {
+                let (step, fault) = (PublishStep::Push, missing.fault());
+                return self.publish_failed(cx, id, PublishFailure::Step { step, fault });
+            }
         };
         self.set_phase(cx, id, Phase::PublishScan);
         let run_id = self.start_run(id);
-        cx.effect(Effect::ScanOutgoing {
+        cx.effect(PublishEffect::ScanOutgoing {
             order: id.clone(),
             run_id,
             text,
+            frozen,
         });
     }
 
-    /// The scan of the outgoing text: only a clean one lets anything go out; without gitleaks nothing does (F75).
+    /// The scan of the outgoing text: only a clean one lets anything go out; without gitleaks nothing does.
     pub(super) fn publish_scanned(
         &mut self,
         cx: &mut Cx,
@@ -85,27 +92,19 @@ impl Ledger {
         let Some(order) = self.orders.get(id).filter(|o| o.work().publication().is_some()) else {
             return;
         };
-        let action = match next_step(order) {
-            Ok(Some(action)) => action,
+        let step = match next_step(order) {
+            Ok(Some(step)) => step,
             Ok(None) => return self.set_phase(cx, id, Phase::Idle),
             Err(failure) => return self.publish_failed(cx, id, failure),
         };
-        let Some(op) = self.begin(cx, id, action.clone(), |op| Phase::Publishing { op }) else {
-            return;
-        };
-        if let Some(effect) = self.orders.get(id).and_then(|order| carry_out(order, action, op)) {
-            cx.effect(effect);
+        if let Some(op) = self.begin(cx, id, step.action(), |op| Phase::Publishing { op }) {
+            cx.effect(step.effect(id.clone(), op));
         }
     }
 
-    /// A step's result: a failure stops publishing, success goes on to the next step.
-    pub(super) fn published_step(&mut self, cx: &mut Cx, id: &OrderId, action: &Action, result: OpResult) {
+    /// The result of `step`: a failure stops publishing, success goes on to the next one.
+    pub(super) fn published_step(&mut self, cx: &mut Cx, id: &OrderId, step: PublishStep, result: OpResult) {
         if let OpResult::Failed { fault } = result {
-            let step = match action {
-                Action::Push { .. } => PublishStep::Push,
-                Action::OpenChange { .. } => PublishStep::Change,
-                _ => PublishStep::Comment,
-            };
             self.publish_failed(cx, id, PublishFailure::Step { step, fault });
             return;
         }
@@ -141,73 +140,126 @@ impl Ledger {
     }
 }
 
+/// A step of publishing with all it sends, so none begins that nothing carries out.
+enum Outgoes {
+    Push {
+        branch: BranchName,
+        commit: CommitHash,
+    },
+    Change {
+        branch: BranchName,
+        base: BranchName,
+        marker: Marker,
+        title: String,
+        body: String,
+    },
+    Comment {
+        issue: u64,
+        marker: Marker,
+        body: String,
+    },
+}
+
+impl Outgoes {
+    /// What the log keeps of it.
+    fn action(&self) -> Action {
+        match self {
+            Outgoes::Push { branch, commit } => Action::Push {
+                branch: branch.clone(),
+                commit: commit.clone(),
+            },
+            Outgoes::Change {
+                branch, base, marker, ..
+            } => Action::OpenChange {
+                branch: branch.clone(),
+                base: base.clone(),
+                marker: marker.clone(),
+            },
+            Outgoes::Comment { issue, marker, .. } => Action::CommentIssue {
+                issue: *issue,
+                marker: marker.clone(),
+            },
+        }
+    }
+
+    fn effect(self, order: OrderId, op: OperationId) -> PublishEffect {
+        match self {
+            Outgoes::Push { branch, commit } => PublishEffect::Push {
+                order,
+                op,
+                branch,
+                commit,
+            },
+            Outgoes::Change {
+                branch,
+                base,
+                marker,
+                title,
+                body,
+            } => PublishEffect::OpenChange {
+                order,
+                op,
+                branch,
+                base,
+                title,
+                body,
+                marker,
+            },
+            Outgoes::Comment { issue, marker, body } => PublishEffect::CommentIssue {
+                order,
+                op,
+                issue,
+                body,
+                marker,
+            },
+        }
+    }
+}
+
 /// The first step of publishing `order` not done yet, `None` once everything is out.
-fn next_step(order: &Order) -> Result<Option<Action>, PublishFailure> {
+fn next_step(order: &Order) -> Result<Option<Outgoes>, PublishFailure> {
     let Some(publication) = order.work().publication() else {
         return Ok(None);
     };
-    let (branch, marker) = (order.id().branch(), marker(order.id()));
+    let (branch, marker, texts) = (order.id().branch(), marker(order.id()), publication.texts());
     if !publication.pushed() {
         let commit = accepted_commit(order).ok_or(PublishFailure::NoAcceptedCommit)?;
-        return Ok(Some(Action::Push { branch, commit }));
+        return Ok(Some(Outgoes::Push { branch, commit }));
     }
-    if publication.change().is_none() {
-        let base = order.base().branch.clone();
-        return Ok(Some(Action::OpenChange { branch, base, marker }));
-    }
+    let Some(change) = publication.change() else {
+        let base = order.base().branch.clone().ok_or_else(|| PublishFailure::Step {
+            step: PublishStep::Change,
+            fault: Missing::Base.fault(),
+        })?;
+        return Ok(Some(Outgoes::Change {
+            branch,
+            base,
+            marker,
+            title: texts.title().to_string(),
+            body: marked(texts.body(), order.id()),
+        }));
+    };
     let issue = order
         .options()
         .issue
         .as_ref()
         .filter(|_| publication.comment().is_none());
-    Ok(issue.map(|issue| Action::CommentIssue {
+    Ok(issue.map(|issue| Outgoes::Comment {
         issue: issue.number,
         marker,
+        body: marked(&texts.comment().replace(CHANGE_PLACEHOLDER, change.url()), order.id()),
     }))
 }
 
-/// The effect that carries out the step `action` of publishing `order` as operation `op`.
-fn carry_out(order: &Order, action: Action, op: OperationId) -> Option<Effect> {
-    let publication = order.work().publication()?;
-    let (id, texts) = (order.id().clone(), publication.texts());
-    Some(match action {
-        Action::Push { branch, commit } => Effect::Push {
-            order: id,
-            op,
-            branch,
-            commit,
-        },
-        Action::OpenChange { branch, base, marker } => Effect::OpenChange {
-            title: texts.title().to_string(),
-            body: marked(texts.body(), &id),
-            order: id,
-            op,
-            branch,
-            base,
-            marker,
-        },
-        Action::CommentIssue { issue, marker } => {
-            let text = texts.comment().replace(CHANGE_PLACEHOLDER, publication.change()?.url());
-            Effect::CommentIssue {
-                body: marked(&text, &id),
-                order: id,
-                op,
-                issue,
-                marker,
-            }
-        }
-        _ => return None,
-    })
-}
-
 /// The commit G2 accepted: the evidence's, which a kept branch still points at.
-fn accepted_commit(order: &Order) -> Option<String> {
+fn accepted_commit(order: &Order) -> Option<CommitHash> {
+    let head = || order.work().head().map(|(commit, _)| commit);
     order
         .review()
         .evidence()
-        .map(|e| e.commit().to_string())
-        .or_else(|| order.work().head().map(|(commit, _)| commit.to_string()))
-        .filter(|c| !c.is_empty())
+        .map(crate::evidence::Evidence::commit)
+        .or_else(head)
+        .cloned()
 }
 
 /// Everything that goes out, as one text for the scan: title, body and comment, markers included.

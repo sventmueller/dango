@@ -115,7 +115,6 @@ pub(crate) struct Forked {
 /// How a value is written into `config.toml`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MergeStrategy {
-    /// Replaces what was there.
     Replace,
     /// Merges a table into what was there.
     Upsert,
@@ -234,7 +233,6 @@ pub(crate) fn skill_enabled(result: Value) -> Result<bool, SessionError> {
     })
 }
 
-/// The account and whether one is needed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountState {
     /// How Codex is signed in; `None` when it is not.
@@ -335,7 +333,6 @@ pub struct Feedback {
     pub include_logs: bool,
 }
 
-/// The answer to an upload of feedback.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedbackSent {

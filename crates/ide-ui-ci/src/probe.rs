@@ -41,7 +41,6 @@ fn panel(window: &(impl AsWorkspace + ?Sized)) -> Option<Retained<CiPanel>> {
     crate::host::host().state().panels.of(window.as_workspace())
 }
 
-/// What the panel of `window` shows.
 pub fn seen(window: &(impl AsWorkspace + ?Sized)) -> Option<Seen> {
     let panel = panel(window)?;
     let state = panel.read();
@@ -200,7 +199,6 @@ pub fn opened() -> Vec<String> {
     crate::login::opened()
 }
 
-/// Whether the panel's browser button can be pressed.
 pub fn browser_button(window: &(impl AsWorkspace + ?Sized)) -> Option<bool> {
     panel(window)?.ui().browser_button()
 }
@@ -212,20 +210,22 @@ pub fn log(window: &(impl AsWorkspace + ?Sized), job: u64, find: bool) -> Option
 
 /// The text in the composer of the window's newest AI tab, then the text it takes along from outside.
 pub fn agent_draft(window: &(impl AsWorkspace + ?Sized)) -> Option<String> {
-    ide_ui_agent::of_workspace(window).last().map(|tab| {
-        let probe = ide_ui_agent::probe::tab(tab);
-        let mut draft = probe.composer_text();
-        for outside in probe.outside_texts() {
-            draft.push('\n');
-            draft.push_str(&outside);
-        }
-        draft
-    })
+    ide_ui_agent::of_workspace(&ide_ui_agent::state(), window)
+        .last()
+        .map(|tab| {
+            let probe = ide_ui_agent::probe::tab(tab);
+            let mut draft = probe.composer_text();
+            for outside in probe.outside_texts() {
+                draft.push('\n');
+                draft.push_str(&outside);
+            }
+            draft
+        })
 }
 
 /// Whether the window's newest AI tab takes text along from outside.
 pub fn agent_has_outside(window: &(impl AsWorkspace + ?Sized)) -> bool {
-    ide_ui_agent::of_workspace(window)
+    ide_ui_agent::of_workspace(&ide_ui_agent::state(), window)
         .last()
         .is_some_and(|tab| !ide_ui_agent::probe::tab(tab).outside_texts().is_empty())
 }

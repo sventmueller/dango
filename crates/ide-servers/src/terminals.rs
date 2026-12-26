@@ -95,7 +95,6 @@ pub fn program_name(program: &Program) -> String {
         .into_owned()
 }
 
-/// What the server starts for `options` with `env`.
 pub fn spec(options: &Options, env: &[(String, String)]) -> TerminalSpec {
     TerminalSpec {
         program: match &options.program {

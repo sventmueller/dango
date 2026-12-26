@@ -15,9 +15,7 @@ use ide_ui_agent::AcpAgent;
 pub(super) struct Found {
     /// Whether the login shell's environment was known, without which no program is looked for.
     pub(super) searched: bool,
-    /// Claude's own program.
     pub(super) claude: Option<PathBuf>,
-    /// The offered presets, by their ids.
     pub(super) presets: BTreeMap<&'static str, Have>,
     /// The ids, names and versions of the agents installed from the registry beyond the presets.
     pub(super) installed: Vec<(String, String, String)>,

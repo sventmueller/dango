@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use ide_document::Revision;
 use ide_lsp::lsp_types::Uri;
+use ide_ui_common::back::{self, Shared};
 use ide_ui_common::text_view::EditorSerial;
 use objc2::rc::Weak;
 use objc2_app_kit::NSView;
@@ -24,8 +25,13 @@ use crate::held::{
 use crate::published::AgentDiagnostics;
 
 /// What the language servers keep beyond one editor.
+pub type State = Shared<Kept>;
+
+/// The way back to the [`State`] from work on other threads.
+pub(crate) type Way = back::Way<Kept>;
+
 #[derive(Default)]
-pub struct State {
+pub struct Kept {
     pub(crate) lsp_workspaces: servers::Workspaces,
     pub(crate) lsp_diagnostics: Arc<AgentDiagnostics>,
     pub(crate) agent_actions: agent_actions::Listed,
@@ -44,15 +50,15 @@ pub struct State {
     /// The folders whose checkers and formatters were looked for since the app started, with the language's name, and
     /// what was missing there.
     pub(crate) looked_for_tools: RefCell<BTreeMap<(PathBuf, String), Vec<ide_lsp::Install>>>,
-    /// The checkers without a server of their own (E547).
+    /// The checkers without a server of their own.
     pub(crate) checks: RefCell<ide_lsp::checks::Runs>,
     /// The choice the running servers of PHP were started by.
     pub(crate) php_server: RefCell<Option<ide_lsp::PhpServer>>,
-    /// The project whose tools the app loads by itself for the first time, while the status bar says so (E545).
+    /// The project whose tools the app loads by itself for the first time, while the status bar says so.
     pub(crate) first_tools: RefCell<Option<PathBuf>>,
-    /// The languages and servers of installed packages (E549).
+    /// The languages and servers of installed packages.
     pub(crate) packaged: packaged::Packaged,
-    /// Whether editors show code lenses, read from the settings once and again after a change (E372).
+    /// Whether editors show code lenses, read from the settings once and again after a change.
     pub(crate) code_lens_on: std::cell::Cell<Option<bool>>,
 }
 
@@ -62,7 +68,7 @@ pub struct ViewState {
     /// Tells editors apart in callbacks from other threads, which cannot hold a view.
     pub(crate) serial: EditorSerial,
     pub(crate) slot: Option<u64>,
-    /// The second servers beside the main one (E140): their slots and the document's language id for them.
+    /// The second servers beside the main one: their slots and the document's language id for them.
     pub(crate) companions: Vec<(u64, String)>,
     pub(crate) uri: Option<Uri>,
     pub(crate) marks: Blocks<Mark>,
@@ -75,12 +81,12 @@ pub struct ViewState {
     pub(crate) hover: hover::State,
     pub(crate) squiggles: Option<Weak<NSView>>,
     pub(crate) crumbs: Blocks<Crumb>,
-    /// Whether `crumbs` are the server's, which the editor's own parse then leaves alone (E233).
+    /// Whether `crumbs` are the server's, which the editor's own parse then leaves alone.
     pub(crate) server_crumbs: bool,
     pub(crate) actions: actions::State,
-    /// The other places of the symbol at the caret (E370).
+    /// The other places of the symbol at the caret.
     pub(crate) occurrences: occurrences::State,
-    /// The code lenses above its lines (E372).
+    /// The code lenses above its lines.
     pub(crate) lens: lens::State,
     /// `marks` by line for a revision of the document, until the marks change.
     pub(crate) line_marks: Option<(Revision, Rc<LineMarks>)>,
@@ -88,6 +94,17 @@ pub struct ViewState {
     pub(crate) arriving: Arriving,
     /// A passing remark in the status bar, such as why a save went without formatting.
     pub(crate) note: Option<String>,
-    /// The crate's state in the running app, handed to what the editor asks for (E143).
-    pub(crate) shared: Rc<State>,
+    /// The crate's state in the running app, handed to what the editor asks for.
+    pub(crate) shared: State,
+}
+
+impl ViewState {
+    /// What `state` keeps for the new editor `serial`.
+    pub fn new(serial: EditorSerial, state: &State) -> ViewState {
+        ViewState {
+            serial,
+            shared: state.clone(),
+            ..ViewState::default()
+        }
+    }
 }

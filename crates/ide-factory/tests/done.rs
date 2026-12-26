@@ -4,9 +4,11 @@
 mod support;
 
 use ide_factory::effect::Effect;
+use ide_factory::effect::{AppEffect, OperationEffect};
 use ide_factory::event::OpResult;
 use ide_factory::evidence::Invalidation;
 use ide_factory::fault::{Fault, FaultKind};
+use ide_factory::ids::{CommitHash, TreeHash};
 use ide_factory::panel::Panel;
 use ide_factory::{Condition, InputKind, OrderId, Refused, Stage, Station, WaitReason};
 use support::{App, WORKFLOW, rules};
@@ -17,7 +19,9 @@ fn app() -> App {
 
 fn kept_reports(app: &App, id: &OrderId) -> Option<Vec<String>> {
     app.effects.iter().find_map(|effect| match effect {
-        Effect::RemoveWorktree { order, reports, .. } if order == id => Some(reports.clone()),
+        Effect::Operation(OperationEffect::RemoveWorktree { order, reports, .. }) if order == id => {
+            Some(reports.clone())
+        }
         _ => None,
     })
 }
@@ -33,9 +37,9 @@ fn a_take_over_onto_another_state_says_why_g2_is_asked_again() {
         "the first G2 needs no reason"
     );
     app.merges.push_back(OpResult::Merged {
-        head: "m1".into(),
-        tree: "tm1".into(),
-        base: "base1".into(),
+        head: CommitHash::new("m1"),
+        tree: TreeHash::new("tm1"),
+        base: CommitHash::new("base1"),
         moved: true,
     });
     app.identical = false;
@@ -101,7 +105,7 @@ fn a_done_order_stays_in_the_panel_until_it_is_deleted_and_an_aborted_one_does_n
     assert!(
         app.effects
             .iter()
-            .any(|e| matches!(e, Effect::DeleteOrder { order } if *order == id))
+            .any(|e| matches!(e, Effect::App(AppEffect::DeleteOrder { order }) if *order == id))
     );
     assert!(Panel::new(&app.factory, app.at()).groups().is_empty());
 }
@@ -119,7 +123,10 @@ fn a_failed_cleanup_leaves_an_aborted_order_aborted_and_is_tried_again_on_contin
         app.hold.insert(effect);
         app.send(InputKind::Abort(id.clone()));
         app.settle();
-        let Some(Effect::RemoveCheckpoints { op, .. } | Effect::RemoveWorktree { op, .. }) = app.take(effect) else {
+        let Some(Effect::Operation(
+            OperationEffect::RemoveCheckpoints { op, .. } | OperationEffect::RemoveWorktree { op, .. },
+        )) = app.take(effect)
+        else {
             panic!("the cleanup asks for {effect}")
         };
         app.send(InputKind::Done {
@@ -151,7 +158,7 @@ fn an_order_aborted_during_its_preparation_removes_what_the_preparation_made() {
     app.hold.insert("prepare_worktree");
     let id = app.order("o1");
     app.settle();
-    let Some(Effect::PrepareWorktree { op, .. }) = app.take("prepare_worktree") else {
+    let Some(Effect::Operation(OperationEffect::PrepareWorktree { op, .. })) = app.take("prepare_worktree") else {
         panic!("the worktree is asked for")
     };
     app.send(InputKind::Abort(id.clone()));
@@ -197,7 +204,7 @@ fn a_failed_partial_acceptance_drops_the_choice_to_keep_the_branch() {
         rejected: vec![ide_factory::HunkId("src/lib.rs#2".into())],
     });
     app.settle();
-    let Some(Effect::RejectHunks { op, .. }) = app.take("reject_hunks") else {
+    let Some(Effect::Operation(OperationEffect::RejectHunks { op, .. })) = app.take("reject_hunks") else {
         panic!("the hunks are reversed")
     };
     app.send(InputKind::Done {

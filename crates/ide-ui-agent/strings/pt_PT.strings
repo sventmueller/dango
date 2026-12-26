@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "O ficheiro ainda não existe.";
 "Die Eingabe des Modells war kein gültiges JSON." = "A entrada do modelo não era JSON válido.";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "O limite de comprimento da resposta cortou a entrada; nada foi executado.";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "A mensagem não foi enviada e está de volta no campo de introdução.";
 "Die Regel ist leer." = "A regra está vazia.";
 "Die Seite ließ sich nicht abrufen ({})." = "Não foi possível obter a página ({}).";
 "Die Seite ließ sich nicht abrufen: {}" = "Não foi possível obter a página: {}";

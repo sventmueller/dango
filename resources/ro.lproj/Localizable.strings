@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, {} din linii rulate de teste";
 "{} misst keine Abdeckung." = "{} nu măsoară acoperirea.";
 "{} schrieb keinen Abdeckungsbericht." = "{} nu a scris niciun raport de acoperire.";
+"„{}“ ließ sich nicht lesen: {}" = "„{}” nu a putut fi citit: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "Raportul de acoperire de la {} nu a putut fi citit: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "Rezultatul nu conține nicio listă de teste.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} nu a scris niciun raport de acoperire; pentru asta are nevoie de {}.";
 "ACP-Register" = "Registru ACP";
 "Adapter installieren …" = "Instalați adaptorul…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (disc ↔ editor)";
 "{} Dateien haben ungesicherte Änderungen." = "Fișiere cu modificări nesalvate: {}.";
 "{} Dokumente wiederhergestellt" = "Documente restaurate: {}";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "O copie de recuperare nu a putut fi citită";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "Copii de recuperare care nu au putut fi citite: {}";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "Modificările nesalvate din ele lipsesc din documentele deschise. Fișierele se păstrează.";
 "Änderungen an „{}“ sichern?" = "Salvați modificările din „{}”?";
 "Überschreiben" = "Suprascrieți";
 "„{}“ lässt sich nicht öffnen." = "„{}” nu poate fi deschis.";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "Căutare…";
 "Keine Treffer" = "Niciun rezultat";
 "1 Treffer in 1 Datei" = "1 rezultat în 1 fișier";
+"1 Eintrag war nicht lesbar" = "1 element nu a putut fi citit";
+"{} Einträge waren nicht lesbar" = "Elemente care nu au putut fi citite: {}";
 "{} Treffer in 1 Datei" = "Rezultate: {} în 1 fișier";
 "{} Treffer in {} Dateien" = "Rezultate: {} · Fișiere: {}";
 "Mehr als {} Treffer — Suche eingrenzen" = "Rezultate: peste {} — restrângeți căutarea";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issue-uri";
 "Job neu starten" = "Reporniți jobul";
 "Job starten" = "Porniți jobul";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "Workflowurile acestei versiuni nu au putut fi citite: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "Niciun workflow al acestei stări nu poate fi pornit manual (workflow_dispatch).";
 "Keine offenen Issues." = "Niciun issue deschis.";
 "Keine offenen Merge Requests." = "Niciun merge request deschis.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "Afișați/ascundeți inspectorul";
 "Keine Debug-Sitzung" = "Nicio sesiune de depanare";
 "Keine Prozesse gefunden" = "Nu s-a găsit niciun proces";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "Procesele în curs nu au putut fi citite: {}";
 "Keine überwachten Ausdrücke" = "Nicio expresie urmărită";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Faceți clic lângă un număr de linie pentru a adăuga un punct de întrerupere.";
 "Logmeldung" = "Mesaj de jurnal";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "Se așteaptă permisiunea macOS…";
 "Beenden, während Agenten noch arbeiten?" = "Închideți în timp ce agenții încă lucrează?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "Închiderea oprește rundele și procesele lor în fundal.";
+"Trotzdem beenden?" = "Închideți aplicația oricum?";
+"Trotzdem beenden" = "Închideți aplicația oricum";
+"Fenster trotzdem schließen?" = "Închideți fereastra oricum?";
+"Trotzdem schließen" = "Închideți oricum";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "Verificarea modificărilor nesalvate a eșuat. Tot ce nu este salvat se va pierde.";
 "Beenden" = "Închideți";
 "Gespeicherte Regeln von Claude" = "Regulile salvate ale lui Claude";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "Ce ați permis lui Claude cu „Permiteți întotdeauna” pentru un proiect. Comenzile Git distructive cer totuși permisiunea de fiecare dată.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "Proiectul nu are încă .dango/factory.toml; „Salvați” îl creează.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git ignoră .dango/factory.toml, deci echipa nu primește fișierul.";
 "„{}“ ist in der Datei keine Tabelle." = "„{}” nu este un tabel în fișier.";
-"Bereit zur Abnahme" = "Gata pentru acceptare";
 "Automatisch" = "Automat";
 "Das Budget ist kein Betrag in Dollar." = "Bugetul nu este o sumă în dolari.";
 "Agent hinzufügen" = "Adăugați un agent";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "Confirmați";
 "Ersten Auftrag anlegen …" = "Creați primul ordin de lucru…";
 "Workflow-Datei: {}" = "Fișier workflow: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "Fișierul workflow nu poate fi citit: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "Ordinul de lucru nu are nicio ramură cu un commit de la care să pornească.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "Lipsește configurația înghețată a agentului pentru ordinul de lucru.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "Pasul a raportat un rezultat care nu îi aparține.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "„{}” nu a putut fi copiat în ciornă. Eliminați fișierul sau adăugați-l din nou după aceea.";
+"Arbeitskopie auf keinem Branch" = "Copia de lucru nu este pe nicio ramură";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "Jurnalul ordinului de lucru {} nu poate fi citit de la linia {}.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "Jurnalul ordinului de lucru {} nu a putut fi citit.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "doar în citire: continuat de o versiune mai nouă";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git nu a răspuns la timp.";
 "Im Terminal läuft inzwischen etwas anderes." = "În terminal rulează acum altceva.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Niciun client Mac nu a trimis configurările agentului propriu.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "Niciun client Mac nu a trimis contul ales al agentului.";
 "Koppeln" = "Asociați";
 "Kopplungscode" = "Cod de asociere";
 "Netzwerk" = "Rețea";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "Încă nicio intrare.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Agentul nu a confirmat încă modificarea";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "Coada este plină; mesajul nu a fost trimis";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Mesajul nu a fost trimis și este din nou în câmpul de introducere.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "Conexiunea cu serverul s-a întrerupt; aplicația o restabilește.";
 "Sitzung fehlt auf dem Server" = "Sesiunea lipsește de pe server";
 "Der Server führt diese Sitzung nicht mehr." = "Serverul nu mai rulează această sesiune.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "După rezolvarea conflictelor nu mai rămâne nimic pentru commit. Operațiunea s-a încheiat.";
 "Die Datei ist neu und leer." = "Fișierul este nou și gol.";
 "Die gelöschte Datei war leer." = "Fișierul șters era gol.";
+"Claude Code hat keinen Grund genannt." = "Claude Code nu a indicat niciun motiv.";
+"Nicht auf dem neuesten Stand: {}" = "Nu este la zi: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "Fișierul s-a modificat de la editarea dvs. Salvarea îl înlocuiește cu textul dvs.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "Serverele asociate nu pot fi citite acum: {}";
+"„{}“ nicht vergessen" = "„{}” nu a fost uitat";
+"Verbrauch nicht gelesen" = "Consumul nu a fost citit";
+"Bild nicht angehängt" = "Imaginea nu a fost atașată";
+"{} Bilder nicht angehängt" = "Imagini neatașate: {}";
+"Eine Nachricht nimmt höchstens {} Bilder." = "Numărul maxim de imagini într-un mesaj: {}.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "iPhone-ul nu a putut să o citească sau să o salveze. Atașați-o din nou.";
+"Arbeitsbereiche nicht lesbar" = "Spațiile de lucru nu pot fi citite";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "Un computer folosește o versiune mai nouă pe care această aplicație nu o poate citi. Actualizați aplicația de pe acest iPhone.";
+"Wartende Prompts nicht lesbar" = "Prompturile în așteptare nu pot fi citite";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Prompturile care încă așteptau să fie trimise de pe acest iPhone nu au mai putut fi citite. Verificați conversațiile și trimiteți-le din nou dacă este nevoie.";
+"Kopplungen nicht lesbar" = "Asocierile nu pot fi citite";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Asocierile salvate erau deteriorate și nu au putut fi citite. Un server care lipsește aici trebuie asociat din nou.";

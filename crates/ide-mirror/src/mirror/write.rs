@@ -34,7 +34,6 @@ fn answer_limit(length: usize) -> Duration {
     CHANGE_LIMIT + Duration::from_secs(length / 1_000_000 + length.min(UNDER_WAY) / SLOWEST)
 }
 
-/// Why a write there did not happen.
 #[derive(Debug)]
 pub enum WriteError {
     /// The file there holds neither what the document read nor the new bytes.

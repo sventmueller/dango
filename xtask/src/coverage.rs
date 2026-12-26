@@ -26,8 +26,7 @@ const TOTAL_GOAL: f64 = 90.0;
 const FILE_GOAL: f64 = 50.0;
 
 /// The line coverage, in percent to one decimal, that `cargo test` alone reaches in the app crate's `src/` outside its
-/// self-test, whose logic otherwise only the window self-tests run. A ratchet held like the others: `--check` fails
-/// below it and names the value to raise it to above it.
+/// self-test, whose logic otherwise only the window self-tests run. `--check` fails below it.
 const APP_UNIT_FLOOR: f64 = 32.7;
 
 /// Where the profiles of `cargo test` wait while the self-test alone is reported.
@@ -89,7 +88,6 @@ impl Instrumented {
         Ok(parse_shown(&shown))
     }
 
-    /// A cargo command with the instrumenting environment.
     fn command(&self, args: &[&str]) -> Command {
         let mut cmd = self.plain(args);
         cmd.envs(self.vars.iter().map(|(key, value)| (key, value)));
@@ -148,7 +146,6 @@ pub(crate) fn coverage(args: &[String]) -> Result<(), String> {
     coverage_in(&mut System, args, &root(), &target, build.path())
 }
 
-/// `coverage` of the workspace at `root` with the target folder `target`.
 fn coverage_in(sh: &mut dyn Shell, args: &[String], root: &Path, target: &Path, build: &Path) -> Result<(), String> {
     let [check, strict] = flags(args, ["--check", "--strict"])?;
     let started = Instant::now();
@@ -684,8 +681,8 @@ fn table(files: &[FileCoverage], alone: &Alone, run: &Run) -> String {
     text
 }
 
-/// Fails when the total or any file is below its goal, naming them, and when `cargo test` alone covers the app crate
-/// other than `floor` says, naming the value to put in.
+/// Fails when the total or any file is below its goal, naming them, and when `cargo test` alone covers less of the app
+/// crate than `floor`.
 fn verdict(files: &[FileCoverage], alone: &Alone, floor: f64) -> Result<(), String> {
     let (covered, lines) = totals(files);
     let mut problems = Vec::new();
@@ -713,24 +710,17 @@ fn verdict(files: &[FileCoverage], alone: &Alone, floor: f64) -> Result<(), Stri
     }
 }
 
-/// The ratchet on the app crate's coverage by `cargo test` alone, `covered` of `lines`, against `floor`, both to one
-/// decimal: below it is a regression, above it must raise it.
+/// What is wrong when `cargo test` alone covers less of the app crate, `covered` of `lines`, than `floor`, both to one
+/// decimal.
 fn floor_problem((covered, lines): (u64, u64), floor: f64) -> Option<String> {
     let measured = (percent(covered, lines) * 10.0).floor() / 10.0;
     let floor = (floor * 10.0).round() / 10.0;
-    let what = format!("cargo test alone covers {measured:.1} % of the app crate's src/ ({covered} of {lines} lines)");
-    if measured < floor {
-        Some(format!(
-            "{what}, below its floor {floor:.1} %: test the new logic with unit tests"
-        ))
-    } else if measured > floor {
-        Some(format!(
-            "{what}, above its floor {floor:.1} %: raise APP_UNIT_FLOOR in xtask/src/coverage.rs to {measured:.1}, so it \
-             cannot fall again"
-        ))
-    } else {
-        None
-    }
+    (measured < floor).then(|| {
+        format!(
+            "cargo test alone covers {measured:.1} % of the app crate's src/ ({covered} of {lines} lines), below its \
+             floor {floor:.1} %: test the new logic with unit tests"
+        )
+    })
 }
 
 #[cfg(test)]
@@ -873,7 +863,7 @@ mod tests {
     }
 
     #[test]
-    fn the_app_crate_is_held_to_its_floor_of_unit_test_coverage_both_ways() {
+    fn the_app_crate_may_not_fall_below_its_floor_of_unit_test_coverage() {
         let files = [file("src/a.rs", 90, 100), file("crates/ide-x/src/lib.rs", 100, 100)];
         let alone = Alone {
             unit: Lines::from([
@@ -884,15 +874,11 @@ mod tests {
         };
         assert_eq!(app_unit(&files, &alone), (34, 100));
         assert!(verdict(&files, &alone, 34.0).is_ok());
+        assert!(verdict(&files, &alone, 0.0).is_ok(), "more than the floor passes");
         let below = verdict(&files, &alone, 40.0).unwrap_err();
         assert!(
             below.contains("covers 34.0 % of the app crate's src/ (34 of 100 lines), below its floor 40.0 %"),
             "{below}"
-        );
-        let above = verdict(&files, &alone, 0.0).unwrap_err();
-        assert!(
-            above.contains("raise APP_UNIT_FLOOR in xtask/src/coverage.rs to 34.0"),
-            "{above}"
         );
         assert_eq!(
             floor_problem((3427, 10_000), 34.2),

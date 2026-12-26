@@ -71,7 +71,6 @@ impl Target {
         }
     }
 
-    /// The port option, where one is set.
     pub(crate) fn port_args(&self) -> Vec<String> {
         self.port
             .map(|port| vec!["-p".to_string(), port.to_string()])

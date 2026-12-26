@@ -37,7 +37,6 @@ pub struct Passage {
     first_line: usize,
 }
 
-/// The file a passage is of.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct File {
     /// Its path from the project's folder.

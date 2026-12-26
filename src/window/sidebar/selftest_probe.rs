@@ -2,12 +2,10 @@
 
 use super::*;
 
-/// The context menu of `panel`'s symbol in the activity bar.
 pub(crate) fn activity_menu(controller: &WindowController, panel: Panel) -> Option<Retained<objc2_app_kit::NSMenu>> {
     controller.sidebar().state.activity.borrow().as_ref()?.menu_of(panel)
 }
 
-/// The panels whose symbol the activity bar shows.
 pub(crate) fn shown_symbols(controller: &WindowController) -> Vec<Panel> {
     controller
         .sidebar()
@@ -41,7 +39,6 @@ pub(crate) fn activity_button_count(controller: &WindowController) -> usize {
         .map_or(0, ActivityBar::button_count)
 }
 
-/// The title of the panel that shows.
 pub(crate) fn panel_title(controller: &WindowController) -> String {
     controller
         .sidebar()
@@ -59,12 +56,10 @@ pub(crate) fn symbol_tip(controller: &WindowController, panel: Panel) -> (Option
     activity.as_ref().map_or((None, 0), |a| (a.tip(panel), a.marks()))
 }
 
-/// The number of changes beside the Git symbol while it shows.
 pub(crate) fn git_symbol_count(controller: &WindowController) -> Option<String> {
     controller.sidebar().state.activity.borrow().as_ref()?.git_count()
 }
 
-/// The window the sidebar is in now.
 pub(crate) fn sidebar_window(controller: &WindowController) -> Option<Retained<objc2_app_kit::NSWindow>> {
     controller.sidebar().state.view.borrow().as_ref()?.window()
 }
@@ -87,7 +82,6 @@ pub(crate) fn panel_seen(controller: &WindowController) -> Option<(bool, Vec<Str
     controller.sidebar().state.panels.borrow().as_ref().map(Panels::seen)
 }
 
-/// The shown panel's title and the geometry of its title row.
 pub(crate) fn panel_title_row(
     controller: &WindowController,
 ) -> Option<(String, crate::window::panels::selftest_probe::TitleRow)> {
@@ -155,7 +149,7 @@ pub(crate) fn files_header_button(
     find(panels.as_ref()?.view(), action)
 }
 
-/// The panels whose symbol can be clicked in `controller`'s window, which a remote workspace limits (E215).
+/// The panels whose symbol can be clicked in `controller`'s window, which a remote workspace limits.
 pub(crate) fn enabled_symbols(controller: &WindowController) -> Vec<Panel> {
     controller
         .sidebar()

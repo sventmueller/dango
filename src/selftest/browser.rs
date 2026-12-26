@@ -14,9 +14,7 @@ use super::helpers::{self, wait_within};
 use super::{check, finish, first_window, give_up, give_up_saying, snapshot};
 use crate::window;
 
-/// The port of the page server of the browser scenario.
 pub(super) static PAGE_PORT: AtomicU16 = AtomicU16::new(0);
-/// How many times the page server sent its page.
 static PAGES_SENT: AtomicUsize = AtomicUsize::new(0);
 pub(super) const PAGE_TITLE: &str = "Browser Selftest";
 
@@ -97,7 +95,9 @@ pub(super) fn run() {
 }
 
 fn browser_loaded(ok: bool) {
-    let Some(controller) = first_window() else { return };
+    let Some(controller) = first_window() else {
+        return helpers::gone();
+    };
     check(
         "the tab takes the page's title",
         ok,
@@ -128,13 +128,17 @@ fn browser_loaded(ok: bool) {
 static BEFORE_RELOAD: AtomicUsize = AtomicUsize::new(0);
 
 fn browser_reloaded(ok: bool) {
-    let Some(controller) = first_window() else { return };
+    let Some(controller) = first_window() else {
+        return helpers::gone();
+    };
     check(
         "it reloads the open tab instead",
         ok,
         format!("{} pages sent", PAGES_SENT.load(Ordering::SeqCst)),
     );
-    let Some(window) = controller.window() else { return };
+    let Some(window) = controller.window() else {
+        return helpers::gone();
+    };
     snapshot(&window, "browser-page");
     press(&window, "l", 37);
     let page = || {
@@ -192,7 +196,9 @@ fn press(window: &objc2_app_kit::NSWindow, key: &str, code: u16) {
 }
 
 fn browser_shortcut_reloaded(ok: bool) {
-    let Some(controller) = first_window() else { return };
+    let Some(controller) = first_window() else {
+        return helpers::gone();
+    };
     check(
         "⌘R reloads the page",
         ok,
@@ -226,7 +232,9 @@ fn browser_shortcut_reloaded(ok: bool) {
 const FILLED: &str = "Filled";
 
 fn browser_filled(ok: bool) {
-    let Some(controller) = first_window() else { return };
+    let Some(controller) = first_window() else {
+        return helpers::gone();
+    };
     check(
         "the login lands in the page's form as typing would",
         ok,
@@ -245,7 +253,9 @@ fn browser_filled(ok: bool) {
 }
 
 fn browser_failed(ok: bool) {
-    let Some(controller) = first_window() else { return };
+    let Some(controller) = first_window() else {
+        return helpers::gone();
+    };
     let seen = crate::browser::inspect(&controller);
     let failure = seen.iter().find_map(|seen| seen.failure.clone()).unwrap_or_default();
     check(
@@ -322,7 +332,9 @@ fn project_window() -> Option<Retained<window::WindowController>> {
 }
 
 fn browser_project_file_loaded(ok: bool) {
-    let Some(controller) = project_window() else { return };
+    let Some(controller) = project_window() else {
+        return helpers::gone();
+    };
     check(
         "a page of the window's folder opens",
         ok,

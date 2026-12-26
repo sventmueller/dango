@@ -2,9 +2,6 @@
 //! sheet on the tab's window and naming the site that asks, as WebKit asks of a browser; and the panel that takes a
 //! login from macOS AutoFill for the page's form.
 
-#[cfg(feature = "selftest")]
-use std::cell::RefCell;
-
 use block2::{DynBlock, RcBlock};
 use ide_ui_common::alert::{Alert, Role, first};
 use objc2::MainThreadOnly;
@@ -26,7 +23,16 @@ use ide_ui_common::util::{guarded, ns};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
-pub use selftest_probe::*;
+pub(crate) use selftest_probe::Dialogs;
+
+/// Where a panel with text fields shows.
+pub(crate) struct Place {
+    /// The tab's window, unless it is gone.
+    pub(crate) window: Option<Retained<NSWindow>>,
+    /// Who hears of the panel while it shows.
+    #[cfg(feature = "selftest")]
+    pub(crate) dialogs: std::rc::Rc<Dialogs>,
+}
 
 /// How WebKit takes the answer to a login.
 pub(crate) type LoginAnswer = RcBlock<dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential)>;
@@ -104,18 +110,24 @@ fn add_fields(alert: Alert, fields: &[Retained<NSTextField>]) -> Alert {
     alert.focus(first)
 }
 
-/// Shows `alert` as a sheet of `window`; `done` gets whether its first button closed it and the fields' texts.
+/// Shows `alert` as a sheet of the window at `place`; `done` gets whether its first button closed it and the fields'
+/// texts, and counts as cancelled without a window.
 fn ask(
-    window: &NSWindow,
+    place: &Place,
     alert: Alert,
     fields: Vec<Retained<NSTextField>>,
     done: impl FnOnce(bool, Vec<String>) + 'static,
 ) {
+    let Some(window) = &place.window else {
+        return done(false, Vec::new());
+    };
     #[cfg(feature = "selftest")]
-    with_asking(|asking| *asking.borrow_mut() = Some((objc2::Message::retain(alert.ns()), fields.clone())));
+    let dialogs = std::rc::Rc::clone(&place.dialogs);
+    #[cfg(feature = "selftest")]
+    dialogs.asks(&alert, &fields);
     alert.sheet(window, move |response| {
         #[cfg(feature = "selftest")]
-        with_asking(|asking| asking.borrow_mut().take());
+        dialogs.answered();
         let texts = fields.iter().map(|field| field.stringValue().to_string()).collect();
         done(first(response), texts);
     });
@@ -153,13 +165,13 @@ pub(crate) fn confirm(
 
 /// A JavaScript `prompt`, answered with the typed text, or nothing when cancelled or without a window.
 pub(crate) fn prompt(
-    window: Option<&NSWindow>,
+    place: &Place,
     question: &NSString,
     default: Option<&NSString>,
     frame: &WKFrameInfo,
     done: &DynBlock<dyn Fn(*mut NSString)>,
 ) {
-    let Some(window) = window else {
+    let Some(window) = &place.window else {
         done.call((std::ptr::null_mut(),));
         return;
     };
@@ -170,7 +182,7 @@ pub(crate) fn prompt(
     let field = text_field(window, &default, "", false);
     let alert = add_fields(alert, std::slice::from_ref(&field));
     let done = done.copy();
-    ask(window, alert, vec![field], move |ok, texts| {
+    ask(place, alert, vec![field], move |ok, texts| {
         let text = ok.then(|| ns(texts.first().map_or("", String::as_str)));
         let pointer = text
             .as_ref()
@@ -182,9 +194,9 @@ pub(crate) fn prompt(
 /// Asks for the user name and password a site's HTTP login wants. They live in memory until the app quits, so the
 /// page's other requests need no second asking, and are never written anywhere; "Abbrechen" lets the page show
 /// the server's answer to a missing login.
-pub(crate) fn login(window: Option<&NSWindow>, challenge: &NSURLAuthenticationChallenge, done: LoginAnswer) {
+pub(crate) fn login(place: &Place, challenge: &NSURLAuthenticationChallenge, done: LoginAnswer) {
     let refuse = NSURLSessionAuthChallengeDisposition::RejectProtectionSpace;
-    let Some(window) = window else {
+    let Some(window) = &place.window else {
         done.call((refuse, std::ptr::null_mut()));
         return;
     };
@@ -210,7 +222,7 @@ pub(crate) fn login(window: Option<&NSWindow>, challenge: &NSURLAuthenticationCh
         .unwrap_or_default();
     let fields = credential_fields(window, &proposed);
     let alert = add_fields(alert, &fields);
-    ask(window, alert, fields, move |ok, texts| {
+    ask(place, alert, fields, move |ok, texts| {
         let [user, password] = texts.as_slice() else {
             done.call((refuse, std::ptr::null_mut()));
             return;
@@ -231,7 +243,8 @@ pub(crate) fn login(window: Option<&NSWindow>, challenge: &NSURLAuthenticationCh
 
 /// Asks for the login to fill into the form of the page at `host`, offering what macOS AutoFill has; `done` gets
 /// the user name and password unless the user cancelled. `plain` for a page that sends them unencrypted.
-pub(crate) fn fill_login(window: &NSWindow, host: &str, plain: bool, done: impl Fn(String, String) + 'static) {
+pub(crate) fn fill_login(place: &Place, host: &str, plain: bool, done: impl Fn(String, String) + 'static) {
+    let Some(window) = &place.window else { return };
     let mut detail = vec![t(
         "Wähle im Feld eine Anmeldung aus Passwörter; die App trägt sie in das Formular der Seite ein und behält sie nicht.",
     )];
@@ -251,7 +264,7 @@ pub(crate) fn fill_login(window: &NSWindow, host: &str, plain: bool, done: impl 
     if let Some(password) = fields.last() {
         alert = alert.focus(password);
     }
-    ask(window, alert, fields, move |ok, texts| {
+    ask(place, alert, fields, move |ok, texts| {
         if let (true, [user, password]) = (ok, texts.as_slice())
             && !(user.is_empty() && password.is_empty())
         {

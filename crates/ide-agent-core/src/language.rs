@@ -35,7 +35,6 @@ pub struct Location {
     pub text: Option<String>,
 }
 
-/// A code action a server offers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodeAction {
     /// The id `apply_code_action` takes; it holds until the next listing of the same tools.
@@ -49,7 +48,6 @@ pub struct CodeAction {
     pub command: Option<String>,
 }
 
-/// What a change did.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Changed {
     /// Each file it changed, by its real path, with how many edits it made there.
@@ -64,7 +62,6 @@ pub struct Changed {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LanguageError {
-    /// No language server runs for the file.
     NoServer,
     /// The symbol does not occur on the line, or the line is past the file's end.
     NoSymbol,
@@ -74,7 +71,6 @@ pub enum LanguageError {
     UnknownAction(u64),
     /// The change reaches a file outside the project.
     Outside(PathBuf),
-    /// The request was cancelled.
     Cancelled,
     /// The server or the edit failed; their words.
     Failed(String),

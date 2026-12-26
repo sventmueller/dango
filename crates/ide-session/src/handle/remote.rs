@@ -3,12 +3,13 @@
 
 use std::sync::Arc;
 
-use ide_agent_core::{AgentError, ErrorKind};
+use ide_agent_core::{AgentError, ErrorKind, Pairing, RemoteControl, UsageWindow};
 use ide_core::explain::Explained;
 use ide_core::json::{As, Keep, List, Maybe, Outcome, named_field};
 use serde::{Deserialize, Serialize};
 
-use super::{Handle, OfferedCommand, Pairing, RemoteControl, UsageWindow};
+use super::Handle;
+use crate::offer::OfferedCommand;
 use crate::overlay::{ManageCall, ManageReply, PlaceSpec};
 use crate::path::PathKind;
 
@@ -62,7 +63,6 @@ pub enum HandleCall {
     },
 }
 
-/// What a [`HandleCall`] answers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HandleReply {
@@ -92,7 +92,7 @@ pub enum HandleReply {
 pub trait HandleLink: Send + Sync {
     /// Sends `call` and waits for its reply; none once the session is gone or the process does not answer. A link
     /// that must not wait, as on the main thread, answers what only reads from what it kept and sends the rest
-    /// without waiting, which then answers none; what changes something goes through `call_then` (E430).
+    /// without waiting, which then answers none; what changes something goes through `call_then`.
     fn call(&self, call: HandleCall) -> Option<HandleReply>;
     /// Sends `call` and hands its reply to `done` on another thread.
     fn call_then(&self, call: HandleCall, done: Box<dyn FnOnce(Option<HandleReply>) + Send>);
@@ -128,8 +128,18 @@ impl Remote {
         }
     }
 
+    /// Sends `call`, whose answer nobody waits for; the log hears of one that failed or did not come.
     pub(crate) fn send(&self, call: HandleCall) {
-        self.link.call_then(call, Box::new(drop));
+        let asked = format!("{call:?}");
+        let done = move |reply| {
+            let why = match reply {
+                Some(HandleReply::Outcome(Err(why))) => why,
+                Some(_) => return,
+                None => Explained("no answer".into()),
+            };
+            ide_core::diag::report("a call on a session in another process", format!("{asked}: {why}"));
+        };
+        self.link.call_then(call, Box::new(done));
     }
 
     pub(crate) fn remote_control(&self) -> RemoteControl {
@@ -159,7 +169,7 @@ impl Remote {
     pub(crate) fn pair_phone(&self) -> Result<Pairing, AgentError> {
         match self.link.call(HandleCall::PairPhone) {
             Some(HandleReply::Pairing(result)) => result,
-            _ => Err(AgentError::new(ErrorKind::Closed, crate::words::gone().0)),
+            _ => Err(gone()),
         }
     }
 
@@ -180,6 +190,11 @@ impl Remote {
             _ => None,
         }
     }
+}
+
+/// That the session is gone, as [`crate::words::gone`] says it.
+pub(crate) fn gone() -> AgentError {
+    AgentError::new(ErrorKind::Closed, crate::words::gone().0)
 }
 
 /// The sign-in's outcome a reply carries; one that did not come counts as not signed in.
@@ -267,6 +282,14 @@ mod tests {
         let takes = Handle::remote(PathKind::Claude, Arc::new(Answers(Some(HandleReply::Done))));
         takes.set_permission_mode("plan", move |why| drop(tx.send(why)));
         assert!(rx.try_recv().is_err(), "nothing to tell");
+        let (tx, rx) = std::sync::mpsc::channel();
+        let silent = Handle::remote(PathKind::Claude, Arc::new(Answers(None)));
+        silent.set_permission_mode("plan", move |why| drop(tx.send(why)));
+        assert_eq!(
+            rx.try_recv(),
+            Ok(crate::words::gone().0),
+            "a switch nobody answered is none"
+        );
         let outcome = |reply| {
             let (tx, rx) = std::sync::mpsc::channel();
             let handle = Handle::remote(PathKind::OpenCode, Arc::new(Answers(reply)));

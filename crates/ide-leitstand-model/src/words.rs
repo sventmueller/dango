@@ -4,6 +4,7 @@
 use ide_factory::budget::{BudgetScope, Spend, Unit};
 use ide_factory::evidence::{Deviation, Invalidation};
 use ide_factory::gates::{GateFailure, GateStep};
+use ide_factory::ids::BranchName;
 use ide_factory::options::{ChangeRefusal, OptionProblem, SheetNote};
 use ide_factory::panel::{Hold, Row};
 use ide_factory::split::SplitProblem;
@@ -50,13 +51,13 @@ pub fn risk(class: RiskClass) -> &'static str {
     }
 }
 
-/// How a condition looks: its shape and words, never its colour alone (E101).
+/// How a condition looks: its shape and words, never its colour alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tone {
     /// The factory works on it.
     Running,
-    /// It waits for the user: the red dot (E71).
+    /// It waits for the user: the red dot.
     Waiting,
     /// It paused by itself.
     Paused,
@@ -69,7 +70,6 @@ pub enum Tone {
 }
 
 impl Tone {
-    /// The tone of an order in `station` under `condition`.
     pub fn of(station: Station, condition: &Condition) -> Tone {
         match condition {
             _ if station == Station::Done => Tone::Done,
@@ -122,12 +122,12 @@ pub fn condition(station: Station, condition: &Condition) -> String {
     }
 }
 
-/// What a condition says, or why an order that runs is held back for now (E168, E174, R68).
+/// What a condition says, or why an order that runs is held back for now.
 pub fn status(station: Station, condition: &Condition, held: Option<&Hold>) -> String {
     match held {
         Some(Hold::Slot { limit }) => tf("eingereiht: höchstens {} Aufträge gleichzeitig", &[&limit.to_string()]),
         Some(Hold::Overlap { title }) => tf("eingereiht: erlaubte Pfade überschneiden sich mit „{}“", &[title]),
-        Some(Hold::Queue { branch }) => tf("eingereiht: Übernahme in {} nach dem Auftrag davor", &[branch]),
+        Some(Hold::Queue { branch }) => tf("eingereiht: Übernahme in {} nach dem Auftrag davor", &[branch.as_str()]),
         Some(Hold::Predecessors { titles }) => tf("eingereiht: wartet auf {}", &[&quoted(titles)]),
         Some(Hold::Parts { finished, total }) => tf(
             "läuft in Teilaufträgen: {} von {} fertig",
@@ -145,7 +145,6 @@ pub fn row_status(row: &Row) -> String {
     status(row.station(), row.condition(), row.held())
 }
 
-/// What the condition of `order` says.
 pub fn order_condition(order: &Order) -> String {
     if order.newer() {
         return newer().into();
@@ -162,7 +161,7 @@ pub fn order_condition(order: &Order) -> String {
     condition(order.station(), order.condition())
 }
 
-/// Said of an order whose log a newer build went on with (E519).
+/// Said of an order whose log a newer build went on with.
 fn newer() -> &'static str {
     t("nur lesbar: von einer neueren Version fortgesetzt")
 }
@@ -186,8 +185,11 @@ pub fn wait(reason: &WaitReason) -> String {
         WaitReason::ReviewRoundsSpent => t("Prüfrunden aufgebraucht").into(),
         WaitReason::ByHand => t("Von Hand").into(),
         WaitReason::TakeOverBlocked {
-            blocker: TakeOverBlocker::OtherBranch(branch),
-        } => tf("Arbeitskopie auf Branch {}", &[branch]),
+            blocker: TakeOverBlocker::OtherBranch(Some(branch)),
+        } => tf("Arbeitskopie auf Branch {}", &[branch.as_str()]),
+        WaitReason::TakeOverBlocked {
+            blocker: TakeOverBlocker::OtherBranch(None),
+        } => t("Arbeitskopie auf keinem Branch").into(),
         WaitReason::TakeOverBlocked {
             blocker: TakeOverBlocker::Dirty,
         } => t("Arbeitskopie hat uncommittete Änderungen").into(),
@@ -239,7 +241,6 @@ pub fn fail(reason: &FailReason) -> String {
     }
 }
 
-/// A deviation of the evidence (E163).
 pub fn deviation(deviation: &Deviation) -> String {
     match deviation {
         Deviation::SecretsNotChecked => t("Secrets nicht geprüft (gitleaks fehlt)").into(),
@@ -299,13 +300,13 @@ pub fn invalidation(why: Invalidation) -> &'static str {
 }
 
 /// Why G2 is asked again for an order taken over into `branch`, after `why` voided the state the user accepted.
-pub fn reacceptance(why: Invalidation, branch: &str) -> String {
-    match why {
-        Invalidation::Base => tf(
+pub fn reacceptance(why: Invalidation, branch: Option<&BranchName>) -> String {
+    match (why, branch) {
+        (Invalidation::Base, Some(branch)) => tf(
             "Erneut abzunehmen: Seit deiner Abnahme hat sich {} geändert. Die Übernahme hat den neuen Stand eingemischt, Prüfschritte und Prüfer haben ihn geprüft.",
-            &[branch],
+            &[branch.as_str()],
         ),
-        other => tf(
+        (other, _) => tf(
             "Erneut abzunehmen: Der abgenommene Stand gilt nicht mehr ({}). Prüfschritte und Prüfer haben den neuen Stand geprüft.",
             &[invalidation(other)],
         ),
@@ -365,7 +366,6 @@ pub fn dollars(amount: f64) -> String {
     tf("{},{} $", &[&(cents / 100).to_string(), &format!("{:02}", cents % 100)])
 }
 
-/// A unit of spending.
 pub fn unit(unit: Unit) -> &'static str {
     match unit {
         Unit::Dollars => t("Dollar"),
@@ -496,8 +496,8 @@ pub fn note(note: &SheetNote) -> &'static str {
     }
 }
 
-/// The four steps of an order as the empty Software Factory tab explains them (E228): an SF Symbol, a title and a
-/// sentence each.
+/// The four steps of an order as the empty Software Factory tab explains them: an SF Symbol, a title and a sentence
+/// each.
 pub fn steps() -> [(&'static str, &'static str, String); 4] {
     [
         (
@@ -534,7 +534,7 @@ pub fn order_explained() -> String {
     )
 }
 
-/// What a loosening the workflow file asks for allows, for the user to confirm on this Mac (E190).
+/// What a loosening the workflow file asks for allows, for the user to confirm on this Mac.
 pub fn loosening(loosening: &Loosening) -> String {
     match loosening {
         Loosening::SkipSpecApproval => {
@@ -620,7 +620,7 @@ fn expected_words(expected: &Expected) -> String {
     }
 }
 
-/// When `role` runs, beside its list in the project's dialog (E227).
+/// When `role` runs, beside its list in the project's dialog.
 pub fn role_when(role: ide_factory::station::Role) -> &'static str {
     use ide_factory::station::Role;
     match role {
@@ -697,7 +697,7 @@ mod tests {
             WaitReason::ReviewRoundsSpent,
             WaitReason::ByHand,
             WaitReason::TakeOverBlocked {
-                blocker: TakeOverBlocker::OtherBranch("dev".into()),
+                blocker: TakeOverBlocker::OtherBranch(Some(BranchName::new("dev"))),
             },
             WaitReason::TakeOverBlocked {
                 blocker: TakeOverBlocker::Dirty,
@@ -776,8 +776,9 @@ mod tests {
             Invalidation::PartialAcceptance,
         ];
         distinct(&whys.iter().map(|w| invalidation(*w).to_string()).collect::<Vec<_>>());
-        assert!(reacceptance(Invalidation::Base, "main").contains("main"));
-        assert!(reacceptance(Invalidation::Rules, "main").contains(invalidation(Invalidation::Rules)));
+        let main = BranchName::new("main");
+        assert!(reacceptance(Invalidation::Base, Some(&main)).contains("main"));
+        assert!(reacceptance(Invalidation::Rules, Some(&main)).contains(invalidation(Invalidation::Rules)));
 
         assert_eq!(gate_step(GateStep::Command(0), "cargo test"), "cargo test");
         distinct(&[

@@ -13,9 +13,8 @@ use objc2_foundation::{NSString, NSUserDefaults};
 use objc2_ui_kit::{
     NSTextAlignment, UIColor, UIContentSizeCategoryAdjusting, UILabel, UIRefreshControl, UITableView, UIView,
 };
-use splat_i18n::{t, tf};
 
-use super::{Age, age};
+use super::{age, line, with_note};
 use crate::view_kit::{Text, label, later};
 
 /// Set once the user pulled a list or thread to read it afresh.
@@ -32,8 +31,10 @@ pub(crate) struct Footer {
     label: Retained<UILabel>,
     /// The text the footer shows, `None` while it is not in the table.
     shown: RefCell<Option<String>>,
-    /// Why the last read did not confirm what shows, said after the age (E419).
+    /// Why the last read did not confirm what shows, said after the age.
     reason: RefCell<Option<String>>,
+    /// What the list lacks, said whatever the age.
+    note: RefCell<Option<String>>,
     ticking: Cell<bool>,
 }
 
@@ -59,6 +60,7 @@ impl Footer {
             label,
             shown: RefCell::new(None),
             reason: RefCell::new(None),
+            note: RefCell::new(None),
             ticking: Cell::new(false),
         }
     }
@@ -73,13 +75,20 @@ impl Footer {
         *self.reason.borrow_mut() = reason;
     }
 
+    /// Notes what the list lacks, `None` while it lacks nothing; whether that changed.
+    pub(crate) fn set_note(&self, note: Option<String>) -> bool {
+        let changed = *self.note.borrow() != note;
+        *self.note.borrow_mut() = note;
+        changed
+    }
+
     /// Shows the age in `table`'s footer once it is old enough, or takes the footer away; whether the table's content
     /// changed its height.
     pub(crate) fn update(&self, table: &UITableView) -> bool {
         let text = (self.read.get())
             .and_then(|read| age(read, crate::clock::local()))
             .map(|age| line(age, self.reason.borrow().as_deref(), !pulled_once()));
-        let Some(text) = text else {
+        let Some(text) = with_note(text, self.note.borrow().as_deref()) else {
             return self.clear(table);
         };
         let width = table.bounds().size.width;
@@ -145,21 +154,4 @@ pub(crate) fn pulled(sender: Option<&AnyObject>) {
 
 fn pulled_once() -> bool {
     NSUserDefaults::standardUserDefaults().boolForKey(&NSString::from_str(PULLED))
-}
-
-/// The footer's text: the age, then why the last read failed, if it did, then the hint, which goes on a line of its
-/// own after a reason so the reason does not break across lines.
-fn line(age: Age, reason: Option<&str>, hint: bool) -> String {
-    let stand = match age {
-        Age::Seconds(n) => tf("Stand vor {} s", &[&n.to_string()]),
-        Age::Minutes(n) => tf("Stand vor {} min", &[&n.to_string()]),
-        Age::Hours(n) => tf("Stand vor {} h", &[&n.to_string()]),
-    };
-    let hint = hint.then(|| t("Zum Aktualisieren nach unten ziehen"));
-    match (reason, hint) {
-        (Some(reason), Some(hint)) => format!("{stand} · {reason}\n{hint}"),
-        (Some(reason), None) => format!("{stand} · {reason}"),
-        (None, Some(hint)) => format!("{stand} · {hint}"),
-        (None, None) => stand,
-    }
 }

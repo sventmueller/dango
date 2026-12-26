@@ -38,7 +38,6 @@ const FIELD_SYMBOL: &str = "character.textbox";
 const ON_POINTS: f64 = 17.0;
 /// How the name of the class of AppKit's view of a toolbar item ends.
 const ITEM_VIEW: &[u8] = b"NSToolbarItemViewer";
-/// The gap between a button and the menu below it.
 const MENU_GAP: f64 = 4.0;
 
 pub(crate) fn default_identifiers() -> Retained<NSArray<NSToolbarItemIdentifier>> {
@@ -85,7 +84,7 @@ pub(crate) fn make(controller: &WindowController, id: &str) -> Option<Retained<N
         super::account_menu::ACCOUNT => {
             super::account_menu::toolbar_item(&controller.ivars().accounts, controller.mtm())
         }
-        BRANCH => ide_ui_git::toolbar_item(controller),
+        BRANCH => ide_ui_git::toolbar_item(controller.context().git(), controller),
         QUICK_OPEN => quick_open(controller),
         SPLIT => button(
             controller,
@@ -238,7 +237,7 @@ fn only_agent(choices: &AgentChoices) -> Option<OnlyAgent> {
     }
 }
 
-/// New AI Thread: the agents of the "+" menu (E65).
+/// New AI Thread: the agents of the "+" menu.
 fn agent_button(controller: &WindowController) -> Retained<NSToolbarItem> {
     let mtm = controller.mtm();
     let item = NSMenuToolbarItem::initWithItemIdentifier(NSMenuToolbarItem::alloc(mtm), &ns(NEW_AGENT));
@@ -331,11 +330,12 @@ fn open_only(controller: &WindowController, agent: OnlyAgent) {
 }
 
 fn open_only_now(controller: &WindowController, agent: OnlyAgent) {
+    let agents = controller.context().agent();
     controller.tabs().at_end(|| {
         let tab = match agent {
-            OnlyAgent::Claude => ide_ui_agent::open_tab(controller, None),
-            OnlyAgent::Preset(index) => ide_ui_agent::open_preset(controller, index),
-            OnlyAgent::Own => ide_ui_agent::open_own(controller, None),
+            OnlyAgent::Claude => ide_ui_agent::open_tab(agents, controller, None),
+            OnlyAgent::Preset(index) => ide_ui_agent::open_preset(agents, controller, index),
+            OnlyAgent::Own => ide_ui_agent::open_own(agents, controller, None),
         };
         if let Some(tab) = tab {
             tab.focus_composer();
@@ -367,7 +367,6 @@ fn pop_up(controller: &WindowController, menu: &NSMenu) {
     menu.popUpMenuPositioningItem_atLocation_inView(None, window.convertPointToScreen(top), None);
 }
 
-/// AppKit's view of the toolbar item at `point` of `window`.
 fn item_view_at(window: &NSWindow, point: NSPoint) -> Option<Retained<NSView>> {
     super::new_tab_button::titlebar_view(window, ITEM_VIEW, &|view| {
         NSPointInRect(view.convertPoint_fromView(point, None), view.bounds())

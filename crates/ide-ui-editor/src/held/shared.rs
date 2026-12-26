@@ -51,7 +51,6 @@ impl Shared {
     }
 }
 
-/// Why the file is looked at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Look {
     /// The watcher or a git operation of the app's own reported it.

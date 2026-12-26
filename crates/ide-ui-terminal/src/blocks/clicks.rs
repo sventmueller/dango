@@ -8,15 +8,16 @@ use objc2_foundation::{NSObjectProtocol, NSRect};
 use splat_i18n::t;
 
 use crate::held::blocks::overlay::{BlockOverlay, contains};
+use crate::view::ViewHandle;
 use ide_ui_common::util::guarded;
 
 define_class!(
     // SAFETY: `BlockOverlay` has no subclassing requirements and `ClickableOverlay` does not implement Drop.
-    /// The block overlay with what its clicks do in the terminal view whose id it keeps.
+    /// The block overlay with what its clicks do in the terminal view it belongs to.
     #[unsafe(super(BlockOverlay, NSView, objc2_app_kit::NSResponder, objc2_foundation::NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "TermBlockOverlay"]
-    #[ivars = u64]
+    #[ivars = ViewHandle]
     struct ClickableOverlay;
 
     unsafe impl NSObjectProtocol for ClickableOverlay {}
@@ -58,8 +59,7 @@ define_class!(
     }
 );
 
-/// The overlay for terminal view `view`, as big as `frame`.
-pub(super) fn overlay(mtm: MainThreadMarker, view: u64, frame: NSRect) -> Retained<BlockOverlay> {
+pub(super) fn overlay(mtm: MainThreadMarker, view: ViewHandle, frame: NSRect) -> Retained<BlockOverlay> {
     let this = ClickableOverlay::alloc(mtm).set_ivars(view);
     // SAFETY: NSView's designated initializer, called once on the newly allocated object.
     let this: Retained<ClickableOverlay> = unsafe { msg_send![super(this), initWithFrame: frame] };
@@ -73,7 +73,7 @@ impl ClickableOverlay {
         let local = self.convertPoint_fromView(event.locationInWindow(), None);
         let ivars = BlockOverlay::ivars(self);
         if let Some(id) = self.chip_block(local) {
-            if let Some(view) = crate::find(*self.ivars()) {
+            if let Some(view) = self.ivars().get() {
                 view.toggle_block(Some(id));
             }
             return;
@@ -83,20 +83,20 @@ impl ClickableOverlay {
         } else {
             self.gutter_block(local.y)
         };
-        if let (Some(id), Some(view)) = (id, crate::find(*self.ivars())) {
+        if let (Some(id), Some(view)) = (id, self.ivars().get()) {
             view.select_block(Some(id));
         }
     }
 
     fn with_hovered<R>(&self, f: impl FnOnce(&crate::TerminalView, u64) -> R) -> Option<R> {
         let id = BlockOverlay::ivars(self).hover.get()?;
-        let view = crate::find(*self.ivars())?;
+        let view = self.ivars().get()?;
         Some(f(&view, id))
     }
 
     /// Types the offered command into the input of the overlay's terminal.
     fn accept_offer(&self) {
-        if let Some(view) = crate::find(*self.ivars()) {
+        if let Some(view) = self.ivars().get() {
             view.ivars().blocks.accept_offer(&view);
         }
     }

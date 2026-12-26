@@ -4,7 +4,6 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// A mutex taken whether or not an earlier holder panicked.
 pub trait LockIgnoringPoison<T: ?Sized> {
-    /// The guard, poisoned or not.
     fn lock_ignoring_poison(&self) -> MutexGuard<'_, T>;
 }
 
@@ -17,7 +16,6 @@ impl<T: ?Sized> LockIgnoringPoison<T> for Mutex<T> {
 /// The value of any other poisonable result — a condition variable's wait, a read or write lock, a mutex taken
 /// apart — whether or not it is poisoned.
 pub trait IgnoringPoison<T> {
-    /// The value, poisoned or not.
     fn ignoring_poison(self) -> T;
 }
 

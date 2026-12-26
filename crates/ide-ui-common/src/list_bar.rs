@@ -51,8 +51,7 @@ pub fn button(
 
 /// The row under a list: `joined` side by side as one control, then `rest` a little apart.
 pub fn bar(mtm: MainThreadMarker, joined: &[&NSButton], rest: &[&NSView]) -> Retained<NSView> {
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    let row = crate::build::plain_stack(mtm, NSUserInterfaceLayoutOrientation::Horizontal);
     row.setSpacing(OVERLAP);
     for button in joined {
         row.addArrangedSubview(button);

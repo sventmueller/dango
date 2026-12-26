@@ -27,19 +27,18 @@ const SWITCHES: usize = 40;
 const SWITCH_GAP: Duration = Duration::from_millis(150);
 /// The saves in each phase, each after a key.
 const SAVES: usize = 10;
-/// The pause between two saves.
 const SAVE_GAP: Duration = Duration::from_millis(100);
 /// How often a save is looked at until its file is written.
 const SAVE_POLL: Duration = Duration::from_millis(1);
 /// How long a save of the typed file may take before it counts as lost.
 const SAVE_LIMIT: Duration = Duration::from_secs(10);
 
-/// The code review's targets under load (E317), beside the budget of one frame of main thread time per step (E197):
-/// main thread time of an ordinary edit, and the time from an input until the frame that shows it; `snappy-typing`
-/// holds a key's slowest time to picture to the stricter 16 ms (E230).
+/// The code review's targets under load, beside the budget of one frame of main thread time per step: main thread time
+/// of an ordinary edit, and the time from an input until the frame that shows it; `snappy-typing` holds a key's slowest
+/// time to picture to the stricter 16 ms.
 const EDIT_P95: Duration = Duration::from_millis(5);
-/// A key's median here alone and under load, above the 3 ms of other keys (E197): TextKit 2 shifts every cached
-/// paragraph after the edit in 10 000 lines, AppKit's exception in docs/snappy.md.
+/// A key's median here alone and under load, above the 3 ms of other keys: TextKit 2 shifts every cached paragraph
+/// after the edit in 10 000 lines, AppKit's exception in docs/snappy.md.
 const KEY_MEDIAN: Duration = Duration::from_micros(3500);
 const LOADED_KEY_MEDIAN: Duration = Duration::from_micros(4500);
 /// The longest step while saving under the background load, which may meet a burst of terminal output or an answer.
@@ -57,7 +56,6 @@ struct Sample {
     picture: Duration,
 }
 
-/// The names of the checks of a phase.
 struct Names {
     typing_main: &'static str,
     typing_picture: &'static str,

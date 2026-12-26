@@ -152,8 +152,10 @@ impl Desk {
 
     /// A turn begins, whose requests are for `checks`.
     pub(super) fn open(&self, checks: Checks) {
-        let _ = std::fs::remove_file(asks(&self.folder).join(PENDING));
-        let _ = std::fs::remove_dir(asks(&self.folder).join("lock"));
+        let (pending, lock) = (asks(&self.folder).join(PENDING), asks(&self.folder).join("lock"));
+        let what = "clearing a builder's last request for checks";
+        ide_core::diag::unless_missing(what, &pending, std::fs::remove_file(&pending));
+        ide_core::diag::unless_missing(what, &lock, std::fs::remove_dir(&lock));
         self.state().checks = Some(checks);
         self.shared.changed.notify_all();
     }

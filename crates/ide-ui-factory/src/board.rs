@@ -7,7 +7,9 @@
 use std::cell::{Cell, OnceCell, RefCell};
 
 use ide_factory::OrderId;
+use ide_factory::ids::ConfirmationHash;
 use ide_factory::station::Station;
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::util::{guarded, ns};
@@ -16,7 +18,7 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSControlStateValueOff, NSControlStateValueOn, NSStackView, NSTableColumn, NSTableView,
+    NSAccessibility, NSControlStateValueOff, NSControlStateValueOn, NSStackView, NSTableColumn, NSTableView,
     NSTextField, NSView,
 };
 use objc2_foundation::{NSArray, NSObjectProtocol, NSSortDescriptor};
@@ -32,7 +34,7 @@ use crate::ui;
 use ide_factory::workflow::rules::Loosening;
 use ide_ui_common::style::space;
 
-/// The key of the Leitstand tab, one per window (E64).
+/// The key of the Leitstand tab, one per window.
 pub(crate) const TAB_KEY: &str = "leitstand";
 
 pub(crate) struct BoardIvars {
@@ -40,7 +42,7 @@ pub(crate) struct BoardIvars {
     tab: Cell<Option<TabId>>,
     view: RefCell<BoardView>,
     /// The hashes of the loosenings shown, by the tags of their buttons.
-    loosenings: RefCell<Vec<String>>,
+    loosenings: RefCell<Vec<ConfirmationHash>>,
     /// What the strip and the table, the fleet line and the notices show, each built again only when it changes.
     look: RefCell<Option<BoardLook>>,
     fleet: RefCell<Option<FleetWords>>,
@@ -52,13 +54,13 @@ pub(crate) struct BoardIvars {
     ui: OnceCell<BoardUi>,
 }
 
-/// How many orders the figures from the logs (E180) rest on before the tab shows them (E228).
+/// How many orders the figures from the logs rest on before the tab shows them.
 const FIGURES_FROM: u32 = 5;
 
 struct BoardUi {
     /// The four steps and "Neuer Auftrag …", while the folder has no order.
     intro: Retained<NSStackView>,
-    /// The drafts of orders, each a button that opens its tab (E219).
+    /// The drafts of orders, each a button that opens its tab.
     drafts: Retained<NSStackView>,
     /// The fleet, the figures, the strip and the table, while it has some.
     orders: Vec<Retained<NSView>>,
@@ -84,10 +86,7 @@ define_class!(
         #[unsafe(method(ideFactoryStation:))]
         fn station_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let station = sender
-                    .and_then(|s| s.downcast_ref::<NSButton>())
-                    .and_then(|b| Station::ALL.get(usize::try_from(b.tag()).ok()?).copied());
-                if let Some(station) = station {
+                if let Some(&station) = build::place_of(sender).and_then(|place| Station::ALL.get(place)) {
                     self.ivars().view.borrow_mut().click(station);
                     self.show();
                 }
@@ -108,8 +107,8 @@ define_class!(
         #[unsafe(method(ideFactoryConfirm:))]
         fn confirm_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(button) = sender.and_then(|s| s.downcast_ref::<objc2_app_kit::NSButton>()) {
-                    self.confirm(button.tag());
+                if let Some(place) = build::place_of(sender) {
+                    self.confirm(place);
                 }
             });
         }
@@ -138,7 +137,6 @@ define_class!(
 );
 
 impl BoardTab {
-    /// The window shows it as the tab `id`.
     pub(crate) fn opened_as(&self, id: TabId) {
         self.ivars().tab.set(Some(id));
     }
@@ -218,12 +216,7 @@ impl BoardTab {
         let intro = intro(mtm, me);
         let drafts = ui::drafts(mtm);
         let column = ui::column(mtm, space::L);
-        let insets = objc2_foundation::NSEdgeInsets {
-            top: space::M,
-            left: space::GROUP,
-            bottom: space::GROUP,
-            right: space::GROUP,
-        };
+        let insets = build::insets(space::M, space::GROUP, space::GROUP, space::GROUP);
         ide_ui_common::ui_size::follow_insets(&column, insets);
         for view in [
             &*head as &NSView,
@@ -345,7 +338,7 @@ impl BoardTab {
         }
         let mtm = self.mtm();
         let ui = self.ui();
-        ui::clear(&ui.fleet);
+        build::clear(&ui.fleet);
         for line in [fleet.orders(), fleet.day(), fleet.disk()]
             .into_iter()
             .chain(fleet.quotas().iter().map(String::as_str))
@@ -368,7 +361,7 @@ impl BoardTab {
         let loosenings = notices
             .loosenings
             .iter()
-            .flat_map(|loosening| [crate::model::words::loosening(loosening), loosening.hash()]);
+            .flat_map(|loosening| [crate::model::words::loosening(loosening), loosening.hash().to_string()]);
         let unreachable = (notices.blocked.clone()).or_else(|| notices.unreachable.then(unreachable_words));
         let busy = self
             .ivars()
@@ -388,7 +381,7 @@ impl BoardTab {
         let mtm = self.mtm();
         let me: &AnyObject = self.as_ref();
         let ui = self.ui();
-        ui::clear(&ui.notices);
+        build::clear(&ui.notices);
         if let Some(words) = &busy {
             ui.notices.addArrangedSubview(&ui::note(mtm, words, 640.0));
         }
@@ -423,13 +416,12 @@ impl BoardTab {
     }
 
     /// Confirms the loosening the button at `index` stood beside, if the folder still asks for it.
-    fn confirm(&self, index: isize) {
-        let shown = usize::try_from(index)
-            .ok()
-            .and_then(|i| self.ivars().loosenings.borrow().get(i).cloned());
+    fn confirm(&self, place: usize) {
+        let shown = self.ivars().loosenings.borrow().get(place).cloned();
         let notices = host().factory(self.root()).notices();
         if let Some(loosening) = shown.and_then(|hash| loosening_of(&notices.loosenings, &hash)) {
-            host().factory(self.root()).confirm_loosening(loosening);
+            let told = crate::actions::told(&self.ivars().target);
+            host().factory(self.root()).confirm_loosening(loosening, told);
         }
         self.reload();
     }
@@ -476,9 +468,10 @@ impl BoardTab {
         let mtm = self.mtm();
         let ui = self.ui();
         let me: &AnyObject = self.as_ref();
-        ui::clear(&ui.strip);
+        build::clear(&ui.strip);
         let view = self.view();
         let none = view.is_empty();
+        // Drafts not read yet show as none; the board reads them again once they came.
         let drafts = host().factory(self.root()).drafts().unwrap_or_default();
         ui::show_drafts(&ui.drafts, &drafts, me, sel!(ideFactoryOpenDraft:));
         ui.intro.setHidden(!none || !drafts.is_empty());
@@ -539,7 +532,6 @@ impl BoardTab {
         self.ivars().view.borrow().rows().get(index).map(|r| r.id().clone())
     }
 
-    /// The order selected in the table.
     pub(crate) fn selected_order(&self) -> Option<OrderId> {
         self.order_at(self.ui().table.selectedRow())
     }

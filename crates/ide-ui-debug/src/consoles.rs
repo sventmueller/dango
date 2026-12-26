@@ -9,7 +9,6 @@ use objc2_app_kit::NSTextField;
 
 use super::console::{ConsoleTab, FieldOwner};
 
-/// The window's consoles.
 #[derive(Default)]
 pub(crate) struct Consoles(RefCell<Vec<Rc<ConsoleTab>>>);
 
@@ -38,7 +37,6 @@ impl Consoles {
         self.find(|console| console.session.get() == Some(session))
     }
 
-    /// The console whose field is `field`.
     pub(crate) fn of_field(&self, field: &NSTextField) -> Option<Rc<ConsoleTab>> {
         TabId::from_tag(field.tag())
             .and_then(|tab| self.of_tab(tab))

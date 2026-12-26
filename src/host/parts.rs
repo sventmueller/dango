@@ -5,12 +5,11 @@ use ide_ui_common::workbench::Panel;
 
 use crate::window::{Part, WindowController};
 
-/// Builds the views of the window's Git panel and puts them in their place.
 fn attach_git_views(controller: &WindowController) {
-    if let Some(page) = ide_ui_git::panel_view(controller) {
+    if let Some(page) = ide_ui_git::panel_view(controller.context().git(), controller) {
         controller.sidebar().set_panel_page(Panel::Git, &page);
     }
-    if let Some(buttons) = ide_ui_git::panel_accessory(controller) {
+    if let Some(buttons) = ide_ui_git::panel_accessory(controller.context().git(), controller) {
         controller.sidebar().set_panel_accessory(Panel::Git, &buttons);
     }
 }
@@ -28,7 +27,7 @@ pub(super) const PARTS: &[Part] = &[
             ide_ui_git::attach(controller.context().git(), controller);
         }),
         behind: true,
-        trust_changed: |_, root| ide_ui_git::trust_changed_in(root),
+        trust_changed: |cx, root| ide_ui_git::trust_changed_in(cx.git(), root),
         closed: |controller| ide_ui_git::detach(controller.context().git(), controller),
         remote: true,
         ..Part::NONE
@@ -53,7 +52,7 @@ pub(super) const PARTS: &[Part] = &[
     },
     Part {
         panel: Some(Panel::Agents),
-        attached: Some(ide_ui_agent::agent_panel::attach),
+        attached: Some(|controller| ide_ui_agent::agent_panel::attach(controller.context().agent(), controller)),
         released: Some(|controller| ide_ui_agent::agent_panel::release(controller.context().agent(), controller)),
         remote: true,
         ..Part::NONE
@@ -66,10 +65,10 @@ pub(super) const PARTS: &[Part] = &[
                 .iter()
                 .filter(|w| w.folder().project_root().as_deref() == Some(root))
             {
-                ide_ui_agent::trust_changed(&controller.handle());
+                ide_ui_agent::trust_changed(cx.agent(), &controller.handle());
             }
         },
-        closed: ide_ui_agent::workspace_closed,
+        closed: |controller| ide_ui_agent::workspace_closed(controller.context().agent(), controller),
         remote: true,
         ..Part::NONE
     },
@@ -135,7 +134,7 @@ pub(super) const PARTS: &[Part] = &[
         trust_changed: |_, root| ide_ui_lsp::trust_changed(root),
         closed: |controller| {
             if let Some(root) = controller.folder().project_root() {
-                ide_ui_lsp::window_closed(&root);
+                ide_ui_lsp::window_closed(controller.context().lsp(), &root);
             }
         },
         ..Part::NONE

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use ide_terminal::event::{Notification, Progress, Urgency};
 use ide_ui_common::notify::{self, Look, Message, Response};
 use ide_ui_common::workspace_host::AgentStatus;
-use ide_ui_terminal::{TerminalView, find};
+use ide_ui_terminal::TerminalView;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 
@@ -23,7 +23,7 @@ use ide_window_model::terminals::progress::Ring;
 /// The program of `view` rang the bell, which the view rang itself: its tab shows the red dot while the user does
 /// not see it.
 pub(super) fn rang(cx: &AppContext, view: u64) {
-    if !find(view).is_some_and(|found| in_front(&found)) {
+    if !cx.terminals().views().find(view).is_some_and(|found| in_front(&found)) {
         show_dot(cx, view, true);
     }
 }
@@ -31,7 +31,9 @@ pub(super) fn rang(cx: &AppContext, view: u64) {
 /// The program of `view` asked for `notification`: while the terminal is not in front its tab shows the red dot and
 /// the notification goes to macOS.
 pub(super) fn asked(cx: &AppContext, view: u64, notification: &Notification) {
-    let Some(found) = find(view) else { return };
+    let Some(found) = cx.terminals().views().find(view) else {
+        return;
+    };
     let answers = asked::asks_back(notification);
     let id = notification.id.clone().unwrap_or_else(|| "0".into());
     if in_front(&found) {
@@ -168,9 +170,7 @@ fn responded(cx: &AppContext, view: u64, identifier: &str, response: Response) {
 fn answer(cx: &AppContext, view: u64, reply: &str) {
     #[cfg(feature = "selftest")]
     cx.terminals().answers().note(view, reply);
-    #[cfg(not(feature = "selftest"))]
-    let _ = cx;
-    if let Some(found) = find(view) {
+    if let Some(found) = cx.terminals().views().find(view) {
         let bytes = reply.as_bytes().to_vec();
         found.with_session(move |session| session.write(bytes));
     }
@@ -186,14 +186,14 @@ pub(super) fn seen(cx: &AppContext, view: u64) {
 /// whether they show now, which AppKit does not tell them for a native tab, and those the user sees lose their red dot.
 pub(crate) fn came_to_front(controller: &WindowController) {
     let window = controller.id().get();
-    for view in ide_ui_terminal::all_views() {
+    let cx = controller.context();
+    for view in cx.terminals().views().all() {
         if view.window_id().get() == window {
             view.shown();
         }
     }
-    let cx = controller.context();
     for view in cx.terminals().waiting_in(controller.id().get()) {
-        if find(view).is_some_and(|found| in_front(&found)) {
+        if cx.terminals().views().find(view).is_some_and(|found| in_front(&found)) {
             show_dot(cx, view, false);
         }
     }
@@ -246,7 +246,7 @@ fn show_dot(cx: &AppContext, view: u64, waits: bool) {
 
 fn tab_of(cx: &AppContext, view: u64) -> Option<(Retained<WindowController>, TabId)> {
     let tab = cx.terminals().tab_of(view)?;
-    let controller = cx.windows().get(find(view)?.window_id().get())?;
+    let controller = cx.windows().get(cx.terminals().views().find(view)?.window_id().get())?;
     Some((controller, tab))
 }
 
@@ -305,7 +305,7 @@ pub(crate) fn follow_clicks(cx: &AppContext) {
 
 /// Brings the tab of `view` to the front with the keyboard in the terminal.
 fn bring_forward(cx: &AppContext, view: u64) {
-    let (Some((controller, tab)), Some(found)) = (tab_of(cx, view), find(view)) else {
+    let (Some((controller, tab)), Some(found)) = (tab_of(cx, view), cx.terminals().views().find(view)) else {
         return;
     };
     controller.tabs().select(tab);

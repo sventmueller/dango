@@ -11,9 +11,9 @@ use modalkit::key::MacroError;
 pub enum Note {
     /// Nothing matches this pattern (Vim's E486).
     PatternNotFound(String),
-    /// An empty pattern or a search key repeats the last search, and there is none (E35).
+    /// An empty pattern or a search key repeats the last search, and there is none.
     NoPreviousPattern,
-    /// This pattern is no regular expression (E383); `detail` is the regex crate's English reason, for the log.
+    /// This pattern is no regular expression; `detail` is the regex crate's English reason, for the log.
     InvalidPattern {
         /// The pattern as typed.
         pattern: String,
@@ -22,17 +22,17 @@ pub enum Note {
     },
     /// The Ex command typed after `:` is none the Vim mode knows.
     UnsupportedCommand(String),
-    /// A key that takes the word under the cursor found none (E348).
+    /// A key that takes the word under the cursor found none.
     NoWordUnderCursor,
     /// A key that works on the selection found none.
     NoSelection,
-    /// A key jumps to a mark that was never set (E20).
+    /// A key jumps to a mark that was never set.
     MarkNotSet,
-    /// The text cannot be changed (E21).
+    /// The text cannot be changed.
     ReadOnly,
-    /// `@@` repeats the last macro, and none ran yet (E748).
+    /// `@@` repeats the last macro, and none ran yet.
     NoPreviousMacro,
-    /// A register the Vim mode does not keep (E354).
+    /// A register the Vim mode does not keep.
     UnsupportedRegister,
     /// These two characters after ⌃K name no digraph.
     InvalidDigraph(char, char),

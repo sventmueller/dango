@@ -60,7 +60,7 @@ pub(crate) fn bind(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
     }
 }
 
-/// The user's defaults for orders, kept in the settings (E183).
+/// The user's defaults for orders, kept in the settings.
 pub(crate) fn defaults() -> ide_factory::workflow::UserDefaults {
     ide_core::settings::Settings::load_user().get(&DEFAULTS)
 }
@@ -73,8 +73,8 @@ pub(crate) fn set_defaults(defaults: &ide_factory::workflow::UserDefaults) {
     );
 }
 
-/// The factory of `root`, wherever its orders run: in a server where one runs them, else in the app's own runtime
-/// (E520). Views and app reach a folder's orders only through this.
+/// The factory of `root`, wherever its orders run: in a server where one runs them, else in the app's own runtime.
+/// Views and app reach a folder's orders only through this.
 pub(crate) fn factory(cx: &AppContext, root: &Path) -> Box<dyn Backend> {
     let back = factory_back(cx);
     if remote::served_at(cx, root) {
@@ -95,13 +95,13 @@ pub(crate) fn attached(cx: &AppContext, controller: &WindowController) {
     }
 }
 
-/// The user trusts `root` now (E22): its factory starts where a window shows it.
+/// The user trusts `root` now: its factory starts where a window shows it.
 pub(crate) fn trust_changed(cx: &AppContext, root: &Path) {
     factory(cx, root).trust_changed();
 }
 
 /// `controller`'s window lets its folder go, closing or showing another; without another window of the folder its
-/// orders pause (E166).
+/// orders pause.
 pub(crate) fn folder_closed(cx: &AppContext, controller: &WindowController) {
     let Some(root) = controller.folder().project_root() else {
         return;
@@ -118,7 +118,7 @@ pub(crate) fn would_pause(cx: &AppContext, controller: &WindowController) -> Vec
     factory(cx, &root).would_pause(shown_elsewhere(cx, controller, &root))
 }
 
-/// Whether `controller`'s window may close as far as orders go: none would pause, or the user agrees (E166, E56).
+/// Whether `controller`'s window may close as far as orders go: none would pause, or the user agrees.
 pub(crate) fn may_close(cx: &AppContext, controller: &WindowController, mtm: MainThreadMarker) -> bool {
     let running = would_pause(cx, controller);
     if running.is_empty() {
@@ -147,7 +147,7 @@ fn shown_elsewhere(cx: &AppContext, controller: &WindowController, root: &Path) 
 }
 
 /// Opens the session of the current role of `order` in `root` as an AI tab of `window`, or brings it to the front;
-/// `missed` runs where the order has no running session the AI tab can follow, later where a server runs it (E430).
+/// `missed` runs where the order has no running session the AI tab can follow, later where a server runs it.
 pub(crate) fn open_tab(
     cx: &AppContext,
     window: WindowId,
@@ -190,12 +190,12 @@ fn attach_tab(cx: &AppContext, controller: &WindowController, tab: OrderTab, mis
 }
 
 /// The registry of the orders' sessions as the AI tabs reach it: for the sessions of orders and for their own Claude
-/// sessions (B37b).
+/// sessions.
 pub(crate) fn tab_sessions(back: Back) -> Rc<dyn ide_ui_agent::Sessions> {
     Rc::new(TabSessions(back))
 }
 
-/// The registry as the AI tabs reach it, through the way back to the app context (E143).
+/// The registry as the AI tabs reach it, through the way back to the app context.
 struct TabSessions(Back);
 
 impl TabSessions {

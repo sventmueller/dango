@@ -7,58 +7,44 @@ mod permission;
 mod pictures;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 use agent_client_protocol::v1::schema as acp;
 use ide_agent_core::Turn;
-use ide_agent_core::mapping::{finish_all, put};
+use ide_agent_core::mapping::{Keys, Stream, begun, finish_all, new_origin, put};
 use ide_thread::{
-    AgentMessage, EntryKind, ErrorKind, Notice, Status, TextEdit, Thought, Todo, TodoStatus, ToolCall, ToolKind,
-    ToolOutput, ToolPatch, ToolStatus, ToolView, Update, UserMessage,
+    EntryKind, ErrorKind, Notice, Status, TextEdit, Todo, TodoStatus, ToolCall, ToolKind, ToolOutput, ToolPatch,
+    ToolStatus, ToolView, Update, UserMessage,
 };
 use serde_json::Value;
 
 use crate::capabilities::{Capabilities, Category, Learn};
 use crate::diff;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Streaming {
-    Message,
-    Thought,
-}
-
-/// The newest mapper's generation.
-static GENERATION: AtomicU64 = AtomicU64::new(0);
-
-/// A generation above every earlier one, those of processes before this one included as it begins with the time: a
-/// mapper that takes over a thread another one filled never reuses its keys, and an answer to a request of then finds
-/// none of now.
-fn next_generation() -> u64 {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-    let now = u64::try_from(now.as_nanos()).unwrap_or_default();
-    let above = |last: u64| now.max(last.saturating_add(1));
-    let last = GENERATION.try_update(Ordering::Relaxed, Ordering::Relaxed, |last| Some(above(last)));
-    above(last.unwrap_or_default())
-}
-
 /// Turns what the agent reports into changes of the thread.
 #[derive(Debug, Default)]
 pub struct Mapper {
-    /// This mapper's part of every key.
-    generation: u64,
+    keys: Keys,
     /// The entry streaming text now: its key, what it is and the agent's id for the message.
-    open: Option<(String, Streaming, Option<String>)>,
+    open: Option<(String, Stream, Option<String>)>,
     /// A user message the agent replays while loading a session: its key and its text so far.
     user: Option<(String, String)>,
     /// Where the user's prompt stands. The agent names no turn, so it goes by the key of its user message.
     pub(crate) turn: Turn<String>,
-    next: u64,
-    /// How many turns began.
-    turns: u64,
-    /// The tool calls so far by the agent's id: their name, title and, until they end, input, which a permission request
-    /// may leave out.
-    tools: HashMap<String, (String, String, Value)>,
+    /// The entry of the running turn's plan.
+    plan: Option<String>,
+    /// The tool calls so far by the agent's id.
+    tools: HashMap<String, Tool>,
+}
+
+/// What a tool call said of itself, which an update or a permission request may leave out.
+#[derive(Debug, Clone, Default)]
+struct Tool {
+    name: String,
+    title: String,
+    kind: acp::ToolKind,
+    /// Dropped once the call ended.
+    input: Value,
 }
 
 /// What a content block reads as in markdown; images and audio have no text.
@@ -137,12 +123,7 @@ fn view(
     let location = locations.first();
     match kind {
         ToolKind::Execute => {
-            let command = match input.get("command") {
-                Some(Value::String(c)) => Some(c.clone()),
-                Some(Value::Array(parts)) => Some(parts.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")),
-                _ => None,
-            };
-            command.map_or(ToolView::Other, |command| ToolView::Command {
+            ide_thread::shell::command_of(input).map_or(ToolView::Other, |command| ToolView::Command {
                 command,
                 description: field(input, &["description"]).map(str::to_string),
                 background: false,
@@ -225,20 +206,14 @@ impl Mapper {
     /// A mapper for a thread, new or one an earlier session filled.
     pub fn new() -> Mapper {
         Mapper {
-            generation: next_generation(),
+            keys: Keys::new(new_origin()),
             ..Mapper::default()
         }
     }
 
-    /// The app's id for the session's `n`th permission request, which no request of an earlier session that filled
-    /// the thread had, so that a new request never takes an old one's entry.
+    /// The app's id for the session's `n`th permission request.
     pub(crate) fn request_id(&self, n: u64) -> String {
-        format!("p{:x}-{n}", self.generation)
-    }
-
-    fn key(&mut self, prefix: &str) -> String {
-        self.next += 1;
-        format!("{prefix}-{}-{}", self.generation, self.next)
+        self.keys.request(n)
     }
 
     /// Ends the text that streams now.
@@ -249,14 +224,13 @@ impl Mapper {
 
     /// A prompt the user sent, which starts a turn, and the key of its entry; `None` while another turn is on its way.
     pub(crate) fn begin_turn(&mut self, message: &UserMessage, at: SystemTime) -> Option<(String, Vec<Update>)> {
-        let key = self.key("user");
+        let key = self.keys.next("user");
         if !self.turn.start(&key) {
             return None;
         }
-        self.turns += 1;
+        self.plan = None;
         let mut out = self.settle(at);
-        out.push(put(key.clone(), at, EntryKind::UserMessage(message.clone())));
-        out.push(Update::Status(Status::Running));
+        out.extend(begun(&key, message, at));
         Some((key, out))
     }
 
@@ -292,10 +266,7 @@ impl Mapper {
                 message: wire_name(other),
             }),
         };
-        if let Some(notice) = notice {
-            let key = self.key("notice");
-            out.push(put(key, at, EntryKind::Notice(notice)));
-        }
+        out.extend(notice.map(|notice| self.keys.notice(notice, at)));
         out
     }
 
@@ -310,12 +281,11 @@ impl Mapper {
     /// A failure to show in the thread; a turn goes on.
     pub(crate) fn error(&mut self, kind: ErrorKind, message: String, at: SystemTime) -> Vec<Update> {
         let mut out = self.settle(at);
-        let key = self.key("notice");
-        out.push(put(key, at, EntryKind::Notice(Notice::Error { kind, message })));
+        out.push(self.keys.error(kind, message, at));
         out
     }
 
-    fn stream(&mut self, kind: Streaming, chunk: &acp::ContentChunk, at: SystemTime) -> Vec<Update> {
+    fn stream(&mut self, kind: Stream, chunk: &acp::ContentChunk, at: SystemTime) -> Vec<Update> {
         let Some(text) = block_text(&chunk.content) else {
             return Vec::new();
         };
@@ -324,23 +294,11 @@ impl Mapper {
         let mut out = Vec::new();
         if !same {
             out = self.settle(at);
-            let key = self.key(if kind == Streaming::Message {
-                "message"
-            } else {
-                "thought"
+            let key = self.keys.next(match kind {
+                Stream::Message => "message",
+                Stream::Thought => "thought",
             });
-            let entry = match kind {
-                Streaming::Message => EntryKind::AgentMessage(AgentMessage {
-                    markdown: Default::default(),
-                    streaming: true,
-                }),
-                Streaming::Thought => EntryKind::Thought(Thought {
-                    text: Default::default(),
-                    duration: None,
-                    streaming: true,
-                }),
-            };
-            out.push(put(key.clone(), at, entry));
+            out.push(put(key.clone(), at, kind.entry()));
             self.open = Some((key, kind, id));
         }
         if let Some((key, ..)) = &self.open {
@@ -357,7 +315,7 @@ impl Mapper {
         let mut out = Vec::new();
         if self.user.is_none() {
             out = self.settle(at);
-            let key = self.key("user");
+            let key = self.keys.next("user");
             self.user = Some((key, String::new()));
         }
         let Some((key, so_far)) = self.user.as_mut() else {
@@ -380,8 +338,13 @@ impl Mapper {
         let status = tool_status(&call.status);
         let name = call.name.clone().unwrap_or_else(|| call.title.clone());
         let ended = matches!(status, ToolStatus::Completed | ToolStatus::Failed);
-        let kept = if ended { Value::Null } else { input.clone() };
-        self.tools.insert(id.clone(), (name.clone(), call.title.clone(), kept));
+        let known = Tool {
+            name: name.clone(),
+            title: call.title.clone(),
+            kind: call.kind,
+            input: if ended { Value::Null } else { input.clone() },
+        };
+        self.tools.insert(id.clone(), known);
         let view = view(&kind, &input, &call.content, &call.locations);
         let mut entry = ToolCall::new(id.clone(), name, kind);
         entry.title = call.title.clone();
@@ -403,7 +366,7 @@ impl Mapper {
     fn tool_update(&mut self, update: &acp::ToolCallUpdate, at: SystemTime) -> Vec<Update> {
         let id = update.tool_call_id.0.to_string();
         let fields = &update.fields;
-        if !self.tools.contains_key(&id) {
+        let Some(known) = self.tools.get_mut(&id) else {
             let mut call = acp::ToolCall::new(update.tool_call_id.clone(), fields.title.clone().unwrap_or_default());
             call.kind = fields.kind.unwrap_or_default();
             call.status = fields.status.unwrap_or_default();
@@ -413,38 +376,34 @@ impl Mapper {
             call.raw_input.clone_from(&fields.raw_input);
             call.raw_output.clone_from(&fields.raw_output);
             return self.tool_call(&call, at);
+        };
+        if let Some(name) = &fields.name {
+            known.name.clone_from(name);
         }
-        let mut out = self.settle(at);
-        if let Some(known) = self.tools.get_mut(&id) {
-            if let Some(name) = &fields.name {
-                known.0.clone_from(name);
-            }
-            if let Some(title) = &fields.title {
-                known.1.clone_from(title);
-            }
-            if let Some(input) = &fields.raw_input {
-                known.2.clone_from(input);
-            }
+        if let Some(title) = &fields.title {
+            known.title.clone_from(title);
         }
-        let status = fields.status.as_ref().map(tool_status);
-        if matches!(status, Some(ToolStatus::Completed | ToolStatus::Failed))
-            && let Some(known) = self.tools.get_mut(&id)
-        {
-            known.2 = Value::Null;
+        if let Some(kind) = fields.kind {
+            known.kind = kind;
+        }
+        if let Some(input) = &fields.raw_input {
+            known.input.clone_from(input);
         }
         let content = fields.content.as_deref().unwrap_or_default();
-        let kind = fields.kind.as_ref().map(tool_kind);
-        let input = fields.raw_input.clone();
-        let view = (input.is_some() || !content.is_empty()).then(|| {
-            view(
-                kind.as_ref().unwrap_or(&ToolKind::Other),
-                input.as_ref().unwrap_or(&Value::Null),
-                content,
-                fields.locations.as_deref().unwrap_or_default(),
-            )
-        });
+        let locations = fields.locations.as_deref().unwrap_or_default();
+        let shows_more = fields.raw_input.is_some()
+            || fields.kind.is_some()
+            || !locations.is_empty()
+            || (content.iter()).any(|item| matches!(item, acp::ToolCallContent::Diff(_)));
+        let view = shows_more.then(|| view(&tool_kind(&known.kind), &known.input, content, locations));
+        let status = fields.status.as_ref().map(tool_status);
+        if matches!(status, Some(ToolStatus::Completed | ToolStatus::Failed)) {
+            known.input = Value::Null;
+        }
+        let mut out = self.settle(at);
         let patch = ToolPatch {
-            input,
+            input: fields.raw_input.clone(),
+            kind: fields.kind.as_ref().map(tool_kind),
             title: fields.title.clone(),
             view: view.filter(|v| *v != ToolView::Other),
             started: (status == Some(ToolStatus::InProgress)).then_some(at),
@@ -466,17 +425,15 @@ impl Mapper {
         at: SystemTime,
     ) -> (Vec<Update>, bool) {
         let updates = match update {
-            acp::SessionUpdate::AgentMessageChunk(chunk) => self.stream(Streaming::Message, chunk, at),
-            acp::SessionUpdate::AgentThoughtChunk(chunk) => self.stream(Streaming::Thought, chunk, at),
+            acp::SessionUpdate::AgentMessageChunk(chunk) => self.stream(Stream::Message, chunk, at),
+            acp::SessionUpdate::AgentThoughtChunk(chunk) => self.stream(Stream::Thought, chunk, at),
             acp::SessionUpdate::UserMessageChunk(chunk) => self.replayed_user(chunk, at),
             acp::SessionUpdate::ToolCall(call) => self.tool_call(call, at),
             acp::SessionUpdate::ToolCallUpdate(call) => self.tool_update(call, at),
             acp::SessionUpdate::Plan(plan) => {
-                let list = todos(plan);
-                let key = format!("plan-{}-{}", self.generation, self.turns);
                 let mut out = self.settle(at);
-                out.push(Update::Todos(list.clone()));
-                out.push(put(key, at, EntryKind::Todos(list)));
+                let key = self.plan.get_or_insert_with(|| self.keys.next("plan"));
+                out.extend(ide_agent_core::mapping::todos(key.clone(), todos(plan), at));
                 out
             }
             acp::SessionUpdate::SessionInfoUpdate(info) => match &info.title {
@@ -521,7 +478,10 @@ impl Mapper {
     pub fn apply_json(&mut self, params: &Value, caps: &mut Capabilities, at: SystemTime) -> (Vec<Update>, bool) {
         match serde_json::from_value::<acp::SessionNotification>(params.clone()) {
             Ok(notification) => self.update(&notification.update, caps, at),
-            Err(_) => (Vec::new(), false),
+            Err(error) => {
+                ide_core::diag::report("acp: reading a session update", error);
+                (Vec::new(), false)
+            }
         }
     }
 
@@ -530,17 +490,20 @@ impl Mapper {
     pub fn prompt_answered_json(&mut self, response: &Value, at: SystemTime) -> Vec<Update> {
         match serde_json::from_value::<acp::PromptResponse>(response.clone()) {
             Ok(response) => self.end_turn(response.stop_reason, at),
-            Err(_) => Vec::new(),
+            Err(error) => {
+                ide_core::diag::report("acp: reading the answer to a prompt", error);
+                Vec::new()
+            }
         }
     }
 }
 
 /// The protocol's name for `reason`, such as `max_tokens`.
 fn wire_name(reason: acp::StopReason) -> String {
-    serde_json::to_value(reason)
-        .ok()
-        .and_then(|v| v.as_str().map(str::to_string))
-        .unwrap_or_default()
+    match serde_json::to_value(reason) {
+        Ok(Value::String(name)) => name,
+        _ => format!("{reason:?}"),
+    }
 }
 
 #[cfg(test)]
@@ -550,7 +513,6 @@ mod tests {
 
     use super::*;
 
-    /// The thread after the session updates `updates`, given as their JSON.
     fn thread_after(updates: &[Value]) -> (ide_thread::Thread, Capabilities) {
         let mut mapper = Mapper::new();
         let mut caps = Capabilities::default();
@@ -622,18 +584,6 @@ mod tests {
                 "user: an earlier prompt"
             ]
         );
-    }
-
-    #[test]
-    fn a_request_id_is_of_its_mapper_alone_also_after_a_restart() {
-        let before = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let (one, two) = (Mapper::new(), Mapper::new());
-        assert!(
-            u128::from(one.generation) >= before,
-            "above what any process before counted"
-        );
-        assert!(two.generation > one.generation);
-        assert_ne!(one.request_id(1), two.request_id(1));
     }
 
     /// A `tool_call` update for the call `id` of `kind` with `input` and the further fields `extra`.
@@ -720,6 +670,35 @@ mod tests {
             }
         );
         assert!(matches!(new.output, Some(ToolOutput::Diff { ref path, .. }) if path == "/w/n.rs"));
+    }
+
+    #[test]
+    fn an_update_without_a_kind_keeps_the_calls_kind_and_its_input() {
+        let update = |id: &str, extra: Value| {
+            let mut update = json!({"sessionUpdate": "tool_call_update", "toolCallId": id});
+            update
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            update
+        };
+        let (thread, _) = thread_after(&[
+            tool("run", "execute", json!({}), json!({})),
+            update("run", json!({"rawInput": {"command": "cargo test"}})),
+            update(
+                "run",
+                json!({"status": "completed", "content": [
+                {"type": "content", "content": {"type": "text", "text": "ok"}}]}),
+            ),
+            tool("later", "other", json!({"path": "/w/a.rs"}), json!({})),
+            update("later", json!({"kind": "read"})),
+        ]);
+        let run = call(&thread, "run");
+        assert_eq!((&run.kind, run.status), (&ToolKind::Execute, ToolStatus::Completed));
+        assert!(matches!(&run.view, ToolView::Command { command, .. } if command == "cargo test"));
+        let later = call(&thread, "later");
+        assert_eq!(later.kind, ToolKind::Read);
+        assert!(matches!(&later.view, ToolView::Read { path, .. } if path == "/w/a.rs"));
     }
 
     #[test]

@@ -23,7 +23,6 @@ use crate::store::Totals;
 pub(crate) enum Work {
     /// It answers the user, which tells what that took.
     Answer,
-    /// It compacts the conversation.
     Compact,
 }
 

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSRunLoop};
 
-use super::EditorTextView;
+use super::{EditorTextView, State};
 
 /// How long a self-test waits for a save, longer than any write of its small files takes.
 const SAVE_WAIT: Duration = Duration::from_secs(10);
@@ -39,11 +39,11 @@ pub fn save(view: &EditorTextView, save_as: bool) -> bool {
 
 /// Has the next save panel offer `path`, which the self-test cannot type into the panel, whose window is another
 /// process's.
-pub fn offer_next(path: std::path::PathBuf) {
-    *crate::host::state().editor().offered.borrow_mut() = Some(path);
+pub fn offer_next(cx: &State, path: std::path::PathBuf) {
+    *cx.editor().offered.borrow_mut() = Some(path);
 }
 
 /// The file the self-test asked the save panel to offer, once.
-pub(super) fn take_offered() -> Option<std::path::PathBuf> {
-    crate::host::state().editor().offered.borrow_mut().take()
+pub(super) fn take_offered(cx: &State) -> Option<std::path::PathBuf> {
+    cx.editor().offered.borrow_mut().take()
 }

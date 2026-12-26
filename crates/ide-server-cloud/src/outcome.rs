@@ -1,7 +1,10 @@
 //! How the server ended a command of the iPhone, which its receipt tells, and on whose behalf it carried it out.
 
 use ide_companion::{Action, Detail};
+use ide_server_agents::sessions;
+use ide_session::Reply as SessionReply;
 use ide_thread::actor::Actor;
+use ide_wire::refusal;
 use splat_i18n::t;
 
 /// How a command ended, which its receipt tells the iPhone.
@@ -11,12 +14,12 @@ pub enum Handled {
     Done,
     /// Carried out, with what it fetched.
     Detail(Detail),
-    /// Carried out, with what it fetched and the file that goes with it as its asset (E264).
+    /// Carried out, with what it fetched and the file that goes with it as its asset.
     DetailAsset(Detail, std::path::PathBuf),
     /// Not carried out, with why in one sentence.
     Refused(String),
     /// Maybe carried out, with why that is open; the receipt is a refusal marked unclear, so the iPhone sends the
-    /// command again only under its id (E412).
+    /// command again only under its id.
     Unclear(String),
     /// Nothing to answer, as for what only says which sessions an iPhone shows.
     Silent,
@@ -41,7 +44,35 @@ pub fn refused(why: &str) -> Handled {
 }
 
 /// The answer to a command whose outcome is unknown, as when the agent's answer did not come in time; the command may
-/// have taken effect, so the session is not called gone (E410).
+/// have taken effect, so the session is not called gone.
 pub fn unknown() -> Handled {
     Handled::Unclear(t("Ob der Befehl ausgeführt wurde, ist unklar.").to_owned())
+}
+
+/// The answer to a command for a session or terminal that ended.
+pub(crate) fn gone() -> Handled {
+    refused(no_longer_there())
+}
+
+pub(crate) fn no_longer_there() -> &'static str {
+    t("Die Sitzung gibt es auf dem Server nicht mehr.")
+}
+
+/// The answer to a prompt or another command as session `id` took it, `took` telling a reply that carried it out; a
+/// session that ended or did not start again refuses, one whose answer did not come is unknown.
+pub(crate) fn took_by(asked: sessions::Asked, took: impl FnOnce(&SessionReply) -> bool) -> Handled {
+    match asked {
+        sessions::Asked::Reply(reply) if took(&reply) => Handled::Done,
+        sessions::Asked::Reply(reply) if matches!(*reply, SessionReply::Sent(Err(ide_session::SendError::Ended))) => {
+            refused(t("Die Sitzung ist beendet."))
+        }
+        sessions::Asked::Reply(_) => refused(t("Der Agent hat den Befehl nicht angenommen.")),
+        sessions::Asked::NotRun(why) if why.is(refusal::NOT_WOKEN) => {
+            refused(t("Der Agent ist auf dem Server nicht gestartet."))
+        }
+        sessions::Asked::NotRun(why) if why.passing => Handled::NotRun(why.reason),
+        sessions::Asked::NotRun(_) => refused(t("Der Agent hat den Befehl nicht angenommen.")),
+        sessions::Asked::Gone => gone(),
+        sessions::Asked::Unknown => unknown(),
+    }
 }

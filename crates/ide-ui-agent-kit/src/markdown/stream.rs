@@ -1,5 +1,7 @@
 //! Incremental parsing and rendered-block reuse for the answer that is still arriving.
 
+use std::rc::Rc;
+
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_foundation::{NSAttributedString, NSMutableAttributedString};
@@ -8,6 +10,7 @@ use splat_preview::layout::{Layout, layout, relayout, reusable};
 use splat_render::js;
 
 use super::{Renderer, Tone, render_paragraphs};
+use crate::figures::Figures;
 
 mod figures;
 
@@ -23,6 +26,8 @@ pub struct Streaming {
     laid: Layout,
     blocks: Vec<Block>,
     figures: figures::Figures,
+    /// The figures the answers asked for, which those of this one are among.
+    asked: Rc<Figures>,
     dark: bool,
     macros: std::sync::Arc<str>,
     width: f64,
@@ -35,6 +40,7 @@ impl Streaming {
     /// The text `markdown` so far, parsed and rendered `width` wide in `tone`, with its text.
     pub fn start(
         mtm: MainThreadMarker,
+        asked: &Rc<Figures>,
         markdown: &str,
         width: f64,
         tone: Tone,
@@ -44,6 +50,7 @@ impl Streaming {
             laid: Layout::default(),
             blocks: Vec::new(),
             figures: figures::Figures::default(),
+            asked: Rc::clone(asked),
             dark: false,
             macros: "".into(),
             width: 0.0,
@@ -70,8 +77,8 @@ impl Streaming {
     }
 
     /// Notes the formulas and diagrams of the text among those the card being built shows, as rendering it does.
-    pub fn want_figures(&self) {
-        super::super::figures::want_among(self.figures.keys(), Vec::new());
+    pub fn want_figures(&self, mtm: MainThreadMarker) {
+        super::super::figures::want_among(&self.asked, mtm, self.figures.keys(), Vec::new());
     }
 
     fn render_now(
@@ -94,7 +101,7 @@ impl Streaming {
             None
         };
         let asked = self.figures.refresh(&self.doc, splice.as_ref(), dark);
-        super::super::figures::want_among(self.figures.keys(), asked);
+        super::super::figures::want_among(&self.asked, mtm, self.figures.keys(), asked);
         let macros = self.figures.macros().clone();
         let size = super::super::style::chat(super::super::style::BODY);
         let same_style = self.dark == dark && self.macros == macros && self.width == width && self.size == size;

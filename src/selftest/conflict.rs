@@ -8,16 +8,15 @@
 use std::path::{Path, PathBuf};
 
 use ide_document::recovery::{Recovery, RecoveryId};
-use objc2::runtime::AnyObject;
-use objc2::{MainThreadMarker, msg_send};
+use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSAlertThirdButtonReturn};
 use objc2_foundation::NSRange;
 use splat_i18n::{t, tf};
 
 use super::helpers::pending_recoveries as pending;
 use super::helpers::{
-    answer_alert_saying, answer_alert_when_shown, editor, picture_alert, tab, text_of, type_at, utf16_len, wait_until,
-    window_of,
+    answer_alert_saying, answer_alert_when_shown, editor, editors, picture_alert, tab, text_of, type_at, utf16_len,
+    wait_until, window_of,
 };
 use super::{check, finish, give_up, helpers, snapshot};
 use crate::window::WindowController;
@@ -167,7 +166,8 @@ fn changed_outside(arrived: bool) {
     // A second change leaves the bar as it is, so the differences are opened until they show the latest version.
     let reported = || {
         press(MERGED, t("Unterschiede zeigen"));
-        ide_ui_editor::probe::compared(&root().join(MERGED)).is_some_and(|shown| shown.contains("    5       − 5\n"))
+        ide_ui_editor::probe::compared(&editors(), &root().join(MERGED))
+            .is_some_and(|shown| shown.contains("    5       − 5\n"))
     };
     wait_until(reported, |_| show_differences());
 }
@@ -178,7 +178,7 @@ fn show_differences() {
         return;
     };
     let title = tf("{} (Platte ↔ Editor)", &[MERGED]);
-    let shown = ide_ui_editor::probe::compared(&root().join(MERGED)).unwrap_or_default();
+    let shown = ide_ui_editor::probe::compared(&editors(), &root().join(MERGED)).unwrap_or_default();
     check(
         "the differences open in a tab, against the latest version on disk",
         crate::probe::tab_titles(&controller).contains(&title)
@@ -431,7 +431,7 @@ fn cancelled_quit() {
         tf("{} Dateien haben ungesicherte Änderungen.", &["2"]),
         NSAlertThirdButtonReturn,
     );
-    let quits = crate::editor::confirm_quit(mtm, &(std::rc::Rc::new(|_| {}) as crate::editor::Again))
+    let quits = crate::editor::confirm_quit(&editors(), mtm, &(std::rc::Rc::new(|_| {}) as crate::editor::Again))
         == crate::editor::Answer::Yes;
     let asked = (gone.get(), others.get());
     let copies = copies_of(&[MERGED, KEPT, GONE]);
@@ -456,8 +456,7 @@ fn close_with_key() {
     }
     let copies = copies_of(&[GONE]);
     let discarded = answer_alert_saying(deleted_question(), NSAlertSecondButtonReturn);
-    // SAFETY: The action takes its sender, which may be nil.
-    let () = unsafe { msg_send![&*controller, ideCloseTab: None::<&AnyObject>] };
+    helpers::send_to(&controller, sel!(ideCloseTab:), None);
     let answered = discarded.get();
     let left = copies.clone();
     wait_until(
@@ -496,7 +495,6 @@ fn copies_of(names: &[&str]) -> Vec<RecoveryId> {
         .collect()
 }
 
-/// Whether each of `ids` has its copy.
 fn copies_kept(ids: Vec<RecoveryId>) -> impl Fn() -> bool + Send + 'static {
     move || {
         let pending = pending();

@@ -252,7 +252,6 @@ impl Joined {
         }
     }
 
-    /// Notes what `message` asks for.
     fn note(&self, message: &Value, way: Way) {
         let Some(method) = message["method"].as_str() else {
             return;

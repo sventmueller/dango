@@ -61,7 +61,6 @@ const DEFAULT_SIGNALS: [libc::c_int; 7] = [
     libc::SIGPIPE,
 ];
 
-/// Starts `launch` in a new PTY of `size`.
 pub(crate) fn spawn(launch: &Launch, size: &libc::winsize) -> io::Result<Pty> {
     let (master, slave) = open(size)?;
     let pid = start(launch, &slave).map_err(|error| {
@@ -287,7 +286,6 @@ impl Pty {
         poller.modify_with_mode(&self.file, interest, PollMode::Level)
     }
 
-    /// Takes the PTY and the program's end out of `poller`.
     #[cfg(target_os = "linux")]
     pub(crate) fn deregister(&self, poller: &Arc<Poller>) {
         let _ = poller.delete(&self.file);
@@ -296,7 +294,6 @@ impl Pty {
         }
     }
 
-    /// Takes the PTY and the program's end out of `poller`.
     #[cfg(target_vendor = "apple")]
     pub(crate) fn deregister(&self, poller: &Arc<Poller>) {
         let _ = poller.delete(&self.file);
@@ -305,9 +302,9 @@ impl Pty {
         }
     }
 
-    /// How the program ended, once it has.
-    pub(crate) fn exit_status(&mut self) -> Option<ExitStatus> {
-        self.child.reap(false).ok().flatten()
+    /// How the program ended, once it has; an error when nobody can tell any more.
+    pub(crate) fn exit_status(&mut self) -> io::Result<Option<ExitStatus>> {
+        self.child.reap(false)
     }
 }
 

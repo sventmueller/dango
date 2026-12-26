@@ -8,6 +8,7 @@ use ide_agent_core::json::read;
 use ide_thread::{Status, Update};
 use serde_json::{Value, json};
 
+use super::transport::report;
 use super::{After, Event, SessionError, Shared, reply};
 use crate::CodexError;
 use crate::mapping::{self, Mapper};
@@ -66,19 +67,22 @@ fn handshake(shared: &Arc<Shared>) -> Result<(), SessionError> {
         shared.core.fail(SessionError::SignIn(None));
     }
     open_thread(shared, version)?;
-    let after: After = Box::new(|result, shared| {
-        if let Ok(models) = result {
+    let after: After = Box::new(|result, shared| match result {
+        Ok(models) => {
             shared.core.state().caps.learn_models(models);
             shared.core.emit(Event::Capabilities);
         }
+        Err(error) => report("listing the models", error),
     });
     drop(shared.call(method::MODEL_LIST, json!({}), Some(after), reply::unit));
     if !launch.confined() {
-        let after: After = Box::new(|result, shared| {
-            if let Ok(modes) = result {
+        let after: After = Box::new(|result, shared| match result {
+            Ok(modes) => {
                 shared.core.state().caps.learn_collaboration_modes(modes);
                 shared.core.emit(Event::Capabilities);
             }
+            Err(error) if error.is_unsupported() => {}
+            Err(error) => report("listing the collaboration modes", error),
         });
         drop(shared.call(method::COLLABORATION_MODE_LIST, json!({}), Some(after), reply::unit));
     }

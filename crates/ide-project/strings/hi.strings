@@ -1,4 +1,5 @@
 /* Hindi interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "1 आइटम पढ़ा नहीं जा सका";
 "1 Treffer ersetzt" = "1 परिणाम बदला गया";
 "1 Treffer in 1 Datei" = "1 फ़ाइल में 1 परिणाम";
 "1 Treffer in 1 Datei ersetzen?" = "1 फ़ाइल में 1 परिणाम बदलें?";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "अमान्य फ़ाइल पैटर्न : {}";
 "Ungültiges Suchmuster: {}" = "अमान्य खोज पैटर्न : {}";
 "Verlauf der Datei" = "फ़ाइल का इतिहास";
+"{} Einträge waren nicht lesbar" = "{} आइटम पढ़े नहीं जा सके";
 "{} Treffer in 1 Datei" = "1 फ़ाइल में {} परिणाम";
 "{} Treffer in 1 Datei ersetzen?" = "1 फ़ाइल में {} परिणाम बदलें?";
 "{} Treffer in 1 Datei ersetzt" = "1 फ़ाइल में {} परिणाम बदले गए";

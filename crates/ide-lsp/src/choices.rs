@@ -12,7 +12,7 @@ use splat_i18n::t;
 use crate::language::{Language, configures_oxlint, uses_eslint};
 use crate::state::ServerConfig;
 
-/// Who checks a language, as the setting `checker` names it (E546).
+/// Who checks a language, as the setting `checker` names it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CheckerChoice {
@@ -42,7 +42,7 @@ impl CheckerChoice {
     }
 }
 
-/// Which server serves PHP, as the setting `phpServer` names it (E556).
+/// Which server serves PHP, as the setting `phpServer` names it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PhpServer {
@@ -94,7 +94,7 @@ pub fn formatters(language: &Language) -> &'static [FormatterChoice] {
     }
 }
 
-/// Under which other names the setting `formatter` held `language` when it named the highlighter's languages (E546).
+/// Under which other names the setting `formatter` held `language` when it named the highlighter's languages.
 pub fn old_names(language: &Language) -> &'static [&'static str] {
     match language {
         Language::TypeScript => &["typescript", "javascript"],
@@ -112,7 +112,7 @@ pub fn old_names(language: &Language) -> &'static [&'static str] {
 /// The settings of a project that say which tools serve a file beside its language's server.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Choices {
-    /// Whether Emmet's abbreviations show in completion (E109).
+    /// Whether Emmet's abbreviations show in completion.
     pub emmet: bool,
     /// The setting `checker`, by the language's name.
     pub checkers: BTreeMap<String, CheckerChoice>,
@@ -151,7 +151,7 @@ impl Choices {
     }
 }
 
-/// The highlighter's name for the language of `file`, under which the setting `formatter` held it at first (E546).
+/// The highlighter's name for the language of `file`, under which the setting `formatter` held it at first.
 fn syntax_name(file: &Path) -> Option<&'static str> {
     Some(match file.extension()?.to_str()?.to_ascii_lowercase().as_str() {
         "ts" | "tsx" | "mts" | "cts" => "typescript",
@@ -167,8 +167,8 @@ fn syntax_name(file: &Path) -> Option<&'static str> {
     })
 }
 
-/// The second servers for `path` in the trusted folder `root` (E140, E546): the checkers the project configures or the
-/// user chose, the formatter where it is a server of its own, and Emmet for HTML, CSS and JSX.
+/// The second servers for `path` in the trusted folder `root`: the checkers the project configures or the user chose,
+/// the formatter where it is a server of its own, and Emmet for HTML, CSS and JSX.
 pub fn companions(path: &Path, root: &Path, choices: &Choices) -> Vec<Language> {
     let extension = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
     let extension = extension.as_deref().unwrap_or_default();
@@ -296,7 +296,6 @@ impl ServerConfig {
     }
 }
 
-/// The program of Intelephense.
 pub(crate) const INTELEPHENSE: &str = "intelephense";
 
 #[cfg(test)]

@@ -104,7 +104,11 @@ mod worktree_location;
 
 pub use effect::Effect;
 pub use factory::{Factory, Families, Refusal, Refused, Regime, RestoreProblem, Restored, Step, Supply, UnreadFile};
-pub use ids::{HunkId, OPERATION_TRAILER, OperationId, OrderId, PromptId, RequestId, RunId, SessionKey};
+pub use ids::{
+    BranchName, CheckpointThreadName, CommitHash, Fingerprint, FrozenDir, HunkId, Marker, OPERATION_TRAILER,
+    OperationId, OrderId, PromptId, RequestId, ResumeId, Revision, RulesHash, RunId, SessionKey, StartId, TreeHash,
+    WorktreePath,
+};
 pub use input::{Input, InputKind, SessionEvent};
 pub use order::Order;
 pub use station::{

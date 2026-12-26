@@ -52,7 +52,7 @@ mod tests {
 
     use super::*;
 
-    /// The settings that follow the user to their other Macs, as docs/phase-12.md lists them (E113).
+    /// The settings that follow the user to their other Macs, as docs/phase-12.md lists them.
     const SHARED: &[&str] = &[
         "agentEffort",
         "agentModel",

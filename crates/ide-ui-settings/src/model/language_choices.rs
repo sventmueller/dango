@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use ide_core::explain::Explained;
 use ide_core::settings::{SetError, Settings};
 use ide_lsp::{CheckerChoice, FormatterChoice, Language, PhpServer, checkers, formatters, old_names};
 use ide_ui_lsp::keys::{CHECKER, FORMATTER};
@@ -105,7 +106,6 @@ pub fn choose_formatter(
     }
 }
 
-/// Whether the project `settings` name has choices of its own.
 pub fn own_choices(settings: &Settings) -> bool {
     settings.is_set_for_project(&CHECKER) || settings.is_set_for_project(&FORMATTER)
 }
@@ -116,9 +116,61 @@ pub fn forget_own_choices(settings: &mut Settings) -> Result<(), SetError> {
     settings.remove_for_project(&FORMATTER)
 }
 
+/// What the row of Intelephense's license key says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LicenseWords {
+    action: &'static str,
+    detail: String,
+    failed: bool,
+}
+
+impl LicenseWords {
+    /// The title of the button that asks for the key.
+    pub fn action(&self) -> &'static str {
+        self.action
+    }
+
+    pub fn detail(&self) -> &str {
+        &self.detail
+    }
+
+    /// Whether the detail says what went wrong.
+    pub fn failed(&self) -> bool {
+        self.failed
+    }
+}
+
+/// The words for whether a license key is `kept`, or why that is not known; `None` until the keychain answered.
+pub fn license_words(kept: Option<&Result<bool, Explained>>) -> LicenseWords {
+    let (action, detail) = match kept {
+        None => (t("Eintragen …"), String::new()),
+        Some(Ok(false)) => (
+            t("Eintragen …"),
+            t("Umbenennen, Schnellkorrekturen und Faltung brauchen einen gekauften Schlüssel.").to_owned(),
+        ),
+        Some(Ok(true)) => (t("Ändern …"), t("Liegt im Schlüsselbund dieses Macs.").to_owned()),
+        Some(Err(why)) => (t("Eintragen …"), why.0.clone()),
+    };
+    LicenseWords {
+        action,
+        detail,
+        failed: matches!(kept, Some(Err(_))),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_license_key_offers_a_change_only_while_one_is_kept_and_says_why_it_is_unknown() {
+        assert_eq!(license_words(None).detail(), "");
+        assert_eq!(license_words(Some(&Ok(true))).action(), "Ändern …");
+        assert_eq!(license_words(Some(&Ok(false))).action(), "Eintragen …");
+        assert!(!license_words(Some(&Ok(false))).failed());
+        let refused = license_words(Some(&Err(Explained("Zugriff verweigert".into()))));
+        assert_eq!((refused.detail(), refused.failed()), ("Zugriff verweigert", true));
+    }
 
     #[test]
     fn a_choice_replaces_the_one_under_an_old_name() {

@@ -51,11 +51,10 @@ impl From<published::Severity> for Severity {
 pub enum Source {
     /// A language server, by the source it names, such as `rustc` or `eslint`; empty when it names none.
     Server(String),
-    /// A command that failed in a terminal (E349).
+    /// A command that failed in a terminal.
     Terminal,
 }
 
-/// One problem in a file.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Problem {
     /// The line, counted from 1.
@@ -73,7 +72,6 @@ impl Problem {
     }
 }
 
-/// The problems of one file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
     pub path: PathBuf,

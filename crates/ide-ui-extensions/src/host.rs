@@ -16,33 +16,21 @@ pub struct Known {
 pub trait Host {
     /// What the user chose, as it is stored.
     fn wish(&self) -> Wish;
-    /// Stores `wish`, which every window then follows; false if it could not be written.
-    fn store(&self, wish: &Wish) -> bool;
+    /// Stores `wish`, which every window then follows, and tells the user where it could not be written.
+    fn store(&self, wish: &Wish);
     /// Dresses the windows as `wish` says without storing it, as while the slider is dragged.
     fn show(&self, wish: &Wish);
-    /// Opens the settings at the page of the look.
     fn open_look(&self);
-    /// Opens the settings at the page of extensions.
     fn open_extensions(&self);
     /// What the user decided the code of `extension` may do; nothing in an app that runs no such code. The app says
     /// with [`changed`](crate::changed) when that, or what `trouble` says, is another.
-    fn rights(&self, extension: &ExtensionId) -> Vec<Decided> {
-        let _ = extension;
-        Vec::new()
-    }
+    fn rights(&self, extension: &ExtensionId) -> Vec<Decided>;
     /// Takes the decision back that `rights` puts as `right`.
-    fn revoke(&self, extension: &ExtensionId, right: &str) {
-        let _ = (extension, right);
-    }
+    fn revoke(&self, extension: &ExtensionId, right: &str);
     /// Why the code or a grammar of `extension` cannot be used, if so.
-    fn trouble(&self, extension: &ExtensionId) -> Option<String> {
-        let _ = extension;
-        None
-    }
+    fn trouble(&self, extension: &ExtensionId) -> Option<String>;
     /// `extension` is switched off next, or removed if `for_good`: what the app runs of it ends.
-    fn ending(&self, extension: &ExtensionId, for_good: bool) {
-        let _ = (extension, for_good);
-    }
+    fn ending(&self, extension: &ExtensionId, for_good: bool);
 }
 
 /// A decision of the user on what an extension may do.
@@ -70,7 +58,6 @@ pub struct Row {
     pub baseline: Retained<NSView>,
 }
 
-/// Rows under a common title.
 #[derive(Debug)]
 pub struct Section {
     pub title: &'static str,

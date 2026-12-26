@@ -206,7 +206,7 @@ pub fn marker(mtm: MainThreadMarker) -> Retained<NSView> {
     }
     let row = ui::row(mtm, 2.0, &[&icon, &label]);
     row.setToolTip(Some(&help));
-    ui::view(&row)
+    row.into_super()
 }
 
 #[cfg(test)]

@@ -21,7 +21,6 @@ use crate::syntax::BracketPair;
 use crate::syntax::{BracketDepth, Fold, Language, LineEdit, Span, Styled, Syntax};
 use crate::text::{PositionError, Text};
 
-/// A kind of line break.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LineEnding {
     /// `\n`, as on macOS and Linux.
@@ -49,7 +48,6 @@ impl LineEnding {
 pub struct LineEndings {
     /// The break most lines end in, which a new line gets; `Lf` in a text without breaks.
     pub dominant: LineEnding,
-    /// Whether lines end in more than one kind of break.
     pub(crate) mixed: bool,
 }
 
@@ -99,7 +97,7 @@ struct OnDisk {
     /// The file's stamp then; `None` where the next look has to read it.
     stamp: Option<Stamp>,
     fingerprint: Fingerprint,
-    /// The SHA-256 of the bytes, which a server compares with its file before a save replaces it (E211).
+    /// The SHA-256 of the bytes, which a server compares with its file before a save replaces it.
     checksum: Checksum,
     /// The file is gone.
     removed: bool,
@@ -127,20 +125,20 @@ pub struct Document {
     format: FileFormat,
     line_endings: LineEndings,
     read_only: Option<ReadOnly>,
-    /// The file is in the copy of a remote workspace, whose server a save writes it on (E211).
+    /// The file is in the copy of a remote workspace, whose server a save writes it on.
     copy: bool,
     disk: Option<OnDisk>,
     dirty: bool,
     syntax: Syntax,
     language_chosen: bool,
-    /// Why the file opened as a large one, read-only and never coloured, if it did (E235).
+    /// Why the file opened as a large one, read-only and never coloured, if it did.
     large: Option<ReadOnly>,
-    /// The encoding the user chose for the file, which a save writes in place of `format`'s (E346).
+    /// The encoding the user chose for the file, which a save writes in place of `format`'s.
     charset: Option<Charset>,
     /// The user asked to write the file in UTF-8 from now on, and no save did yet.
     reencoded: bool,
     identity: Identity,
-    /// The last edits, which carry anchors to the current revision (E366).
+    /// The last edits, which carry anchors to the current revision.
     log: EditLog,
 }
 
@@ -195,13 +193,11 @@ pub enum Outcome {
 }
 
 impl Document {
-    /// A document without a file, holding `text`.
     pub fn untitled(text: &str) -> Document {
         let text = Text::new(text);
         Document::build(text, None, FileFormat::default(), None, None, None)
     }
 
-    /// The document of the file at `path`.
     pub fn open(path: impl AsRef<Path>) -> io::Result<Document> {
         let path = path.as_ref();
         Ok(Document::from_file(path.to_path_buf(), FileContent::read(path)?))
@@ -309,7 +305,6 @@ impl Document {
         self.dirty
     }
 
-    /// The file, if the document has one.
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
     }
@@ -330,12 +325,11 @@ impl Document {
         self.line_endings
     }
 
-    /// Why the document may not be edited, if it may not.
     pub fn read_only(&self) -> Option<ReadOnly> {
         self.read_only
     }
 
-    /// Whether its file was too large to edit, colour and fold when it opened (E235).
+    /// Whether its file was too large to edit, colour and fold when it opened.
     pub fn is_large(&self) -> bool {
         self.large.is_some()
     }
@@ -358,7 +352,6 @@ impl Document {
         }
     }
 
-    /// The language the document is coloured as.
     pub fn language(&self) -> Option<Language> {
         self.syntax.language()
     }
@@ -560,7 +553,6 @@ impl Document {
         self.make_adoption(disk, adoption)
     }
 
-    /// Takes `disk` as the file's current version and makes the edits of `adoption`.
     fn make_adoption(&mut self, disk: FileContent, adoption: Adoption) -> Result<Vec<Change>, EditError> {
         let changes = self.make_edits(adoption.edits)?;
         let same = adoption.base.is_none();
@@ -623,8 +615,8 @@ impl Document {
         self.syntax.styles(line)
     }
 
-    /// The brackets of `lines` outside strings and comments, each line's with its depth and whether it has a partner
-    /// (E351), as far as the lines last highlighted reach; none in Markdown and in a document that is never lexed.
+    /// The brackets of `lines` outside strings and comments, each line's with its depth and whether it has a partner,
+    /// as far as the lines last highlighted reach; none in Markdown and in a document that is never lexed.
     pub fn bracket_depths(&self, lines: Range<usize>) -> Vec<Vec<BracketDepth>> {
         self.syntax.bracket_depths(lines)
     }
@@ -696,7 +688,6 @@ pub use probe::{DiskCheck, DiskFound, DiskLook, DiskProbe};
 pub use reformat::{Reformat, ReformatError};
 pub use save::{ChangedOnDisk, SaveError, SaveJob, Saved, replace_bytes};
 
-/// Why a file with `text` opens as a large one, if it does (E235).
 fn large_because(text: &str) -> Option<ReadOnly> {
     if u64::try_from(text.len()).is_ok_and(|len| len >= LARGE_FILE_BYTES) {
         return Some(ReadOnly::Large);

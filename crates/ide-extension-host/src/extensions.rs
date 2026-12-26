@@ -40,7 +40,6 @@ pub struct Setup {
     pub tools: PathBuf,
 }
 
-/// The program a language server is started with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerStart {
     pub program: PathBuf,
@@ -49,8 +48,8 @@ pub struct ServerStart {
     pub env: Vec<(String, String)>,
 }
 
-/// Runs the code of extensions (E548, E549, E551). All of it belongs on a worker thread: asking an extension waits for
-/// it, up to the user's answer to a question, and an answer is written to the disk. Clones share the same extensions.
+/// Runs the code of extensions. All of it belongs on a worker thread: asking an extension waits for it, up to the
+/// user's answer to a question, and an answer is written to the disk. Clones share the same extensions.
 #[derive(Clone)]
 pub struct Extensions(Arc<Inner>);
 
@@ -174,7 +173,7 @@ impl Extensions {
     }
 
     /// What `server` of the package adds to the `initializationOptions` of another server, `target`, such as `vtsls`,
-    /// which may be one of the app's own (E549).
+    /// which may be one of the app's own.
     pub fn additional_initialization_options(
         &self,
         package: &Package,
@@ -226,7 +225,6 @@ impl Extensions {
         Ok(labels)
     }
 
-    /// What the user decided for the extension.
     pub fn rights(&self, extension: &ExtensionId) -> Vec<(Right, Decision)> {
         self.0.tools.rights.of(extension)
     }

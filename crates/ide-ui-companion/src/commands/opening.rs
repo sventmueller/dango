@@ -1,12 +1,14 @@
 //! A command for a workspace whose folder is still being read waits for the folder, instead of being refused as one
 //! for a folder nobody trusts.
 
+use std::rc::Rc;
+
 use ide_companion::Action;
 use ide_thread::Attachment;
 
 use super::execute_now;
 use crate::answer::Answer;
-use crate::back::Back;
+use crate::back::with_state;
 use crate::finding::{find_workspace, no_workspace};
 use crate::host::sidebar_host;
 use crate::state::State;
@@ -23,7 +25,7 @@ impl Drop for Waiting {
 }
 
 /// Carries out `action` with `attachments`, once the folder of the workspace it names is read.
-pub(crate) fn execute(cx: &State, prefix: &str, action: &Action, attachments: Vec<Attachment>, answer: Answer) {
+pub(crate) fn execute(cx: &Rc<State>, prefix: &str, action: &Action, attachments: Vec<Attachment>, answer: Answer) {
     let opening = workspace_of(action)
         .and_then(|workspace| find_workspace(cx, prefix, workspace))
         .filter(|workspace| sidebar_host().is_opening(*workspace));
@@ -31,10 +33,11 @@ pub(crate) fn execute(cx: &State, prefix: &str, action: &Action, attachments: Ve
         return execute_now(cx, prefix, action, attachments, answer);
     };
     let (prefix, action, mut waiting) = (prefix.to_owned(), action.clone(), Waiting(Some(answer)));
+    let back = cx.back();
     sidebar_host().when_opened(
         workspace,
         Box::new(move || {
-            Back.with(|cx| {
+            with_state(&back, |cx| {
                 if let Some(answer) = waiting.0.take() {
                     execute_now(cx, &prefix, &action, attachments, answer);
                 }

@@ -8,10 +8,11 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use ide_core::diag::unless_missing;
 use ide_thread::{Thread, ThreadIndex};
 
 use crate::agents::CODEX_PRESET;
-use crate::handle::{Handle, Inner};
+use crate::handle::Handle;
 use crate::recorded::{self, transcript_in};
 
 pub use ide_claude::history::PastSession;
@@ -23,7 +24,6 @@ pub struct Resume {
     pub session: String,
     /// The app's id for its thread, when the index knows it.
     pub thread: Option<ide_thread::ThreadId>,
-    /// The title it had.
     pub title: Option<String>,
     /// The transcript the CLI saved, whose conversation is shown before it continues.
     pub transcript: Option<PathBuf>,
@@ -176,8 +176,8 @@ pub fn rebuild(thread: Thread, path: &Path) -> std::io::Result<Thread> {
 
 const RETRY: Duration = Duration::from_secs(1);
 
-/// `thread` with the conversation of Claude's session `session` in the remote workspace folder `cwd` (phase 15 G4), waiting up
-/// to `patience` for the workspace's connection; `None` where the machine has no transcript or the connection stayed
+/// `thread` with the conversation of Claude's session `session` in the remote workspace folder `cwd`, waiting up to
+/// `patience` for the workspace's connection; `None` where the machine has no transcript or the connection stayed
 /// closed. The transcript is copied into a private file of this Mac while the timeline is rebuilt from it, then
 /// removed.
 pub fn rebuild_remote(thread: Thread, cwd: &Path, session: &str, patience: Duration) -> Option<Thread> {
@@ -204,8 +204,14 @@ pub fn rebuild_remote(thread: Thread, cwd: &Path, session: &str, patience: Durat
             .write_all(&transcript)
     });
     let rebuilt = written.and_then(|()| rebuild(thread, &file));
-    let _ = std::fs::remove_file(&file);
-    rebuilt.ok()
+    unless_missing(
+        "removing the copy of a remote transcript",
+        &file,
+        std::fs::remove_file(&file),
+    );
+    rebuilt
+        .inspect_err(|error| ide_core::diag::report("rebuilding a remote session's conversation", error))
+        .ok()
 }
 
 /// The file that keeps the Codex threads of each folder as `thread/list` last named them, for the session list.
@@ -224,17 +230,16 @@ pub fn remember_threads(handle: &Handle, cwd: &Path) {
             ide_core::diag::report("keeping the Codex threads", error);
         }
     };
-    match handle.inner() {
-        Inner::Remote(remote) => {
-            if remote.kind.traits().lists_threads {
-                let read = |reply| match reply {
-                    Some(crate::handle::HandleReply::Threads(threads)) => threads,
-                    _ => None,
-                };
-                remote.then(crate::handle::HandleCall::CodexThreads(cwd.to_path_buf()), read, keep);
-            }
+    match handle.elsewhere() {
+        Some(remote) if remote.kind.traits().lists_threads => {
+            let read = |reply| match reply {
+                Some(crate::handle::HandleReply::Threads(threads)) => threads,
+                _ => None,
+            };
+            remote.then(crate::handle::HandleCall::CodexThreads(cwd.to_path_buf()), read, keep);
         }
-        Inner::Claude(_) | Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) => listed_threads(handle, cwd, keep),
+        Some(_) => {}
+        None => listed_threads(handle, cwd, keep),
     }
 }
 
@@ -245,9 +250,8 @@ pub(crate) fn listed_threads(
     cwd: &Path,
     done: impl FnOnce(Option<Vec<serde_json::Value>>) + Send + 'static,
 ) {
-    let session = match handle.inner() {
-        Inner::Codex(session) => session,
-        Inner::Claude(_) | Inner::OpenCode(_) | Inner::Acp(_) | Inner::Remote(_) => return,
+    let Some(session) = handle.local::<ide_codex::Session>() else {
+        return;
     };
     let query = ide_codex::ThreadQuery {
         cwd: Some(cwd.to_path_buf()),
@@ -255,7 +259,13 @@ pub(crate) fn listed_threads(
         ..ide_codex::ThreadQuery::default()
     };
     session.threads(&query).then(move |page| {
-        let Ok(page) = page else { return done(None) };
+        let page = match page {
+            Ok(page) => page,
+            Err(error) => {
+                ide_core::diag::report("listing the stored Codex threads", error);
+                return done(None);
+            }
+        };
         let threads: Vec<serde_json::Value> = page
             .threads
             .iter()
@@ -280,8 +290,8 @@ fn keep_threads(file: &Path, folder: String, threads: Vec<serde_json::Value>) ->
     })
 }
 
-/// Takes the Codex thread `id` out of the threads kept for `cwd`, once it was archived or deleted (E203); this reads
-/// and writes a file, so it runs off the main thread.
+/// Takes the Codex thread `id` out of the threads kept for `cwd`, once it was archived or deleted; this reads and
+/// writes a file, so it runs off the main thread.
 pub fn forget_thread(cwd: &Path, id: &str) {
     let folder = cwd.to_string_lossy().into_owned();
     if let Err(error) = change_threads(&history_file(), |all| without_thread(all, &folder, id)) {
@@ -289,7 +299,6 @@ pub fn forget_thread(cwd: &Path, id: &str) {
     }
 }
 
-/// Drops the thread `id` from the threads of `folder` in `all`; whether it was there.
 fn without_thread(all: &mut serde_json::Map<String, serde_json::Value>, folder: &str, id: &str) -> bool {
     let Some(threads) = all.get_mut(folder).and_then(serde_json::Value::as_array_mut) else {
         return false;
@@ -322,8 +331,7 @@ fn change_threads(
     if !change(&mut all) {
         return Ok(());
     }
-    let bytes = serde_json::to_vec(&all).unwrap_or_default();
-    ide_core::atomic_write::write(file, &bytes)
+    ide_core::atomic_write::write_json(file, &all)
 }
 
 /// The Codex threads of `cwd` the running Codex last named, as sessions to continue. Reads the disk.
@@ -333,9 +341,10 @@ pub fn codex_threads(cwd: &Path) -> Vec<(Resume, SystemTime)> {
 
 /// The Codex threads of `cwd` the running Codex last named, newest first, as sessions to continue.
 fn past_threads(cwd: &Path) -> Vec<(Resume, SystemTime)> {
-    let all: serde_json::Value = std::fs::read(history_file())
+    let all: serde_json::Value = ide_core::atomic_write::read_json(&history_file())
+        .inspect_err(|error| ide_core::diag::report("reading the Codex threads kept for the session list", error))
         .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .flatten()
         .unwrap_or_default();
     all[cwd.to_string_lossy().as_ref()]
         .as_array()

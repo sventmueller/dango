@@ -32,12 +32,9 @@ pub struct Profile {
     pub directory: Option<PathBuf>,
 }
 
-/// Why a profile could not be resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProfileError {
-    /// No profile has this name.
     Missing(String),
-    /// The profiles inherit from one another in a circle.
     Circle(Vec<String>),
 }
 

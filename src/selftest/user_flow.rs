@@ -15,7 +15,8 @@ use objc2_foundation::NSRange;
 
 use super::git::{append, fixture_git, write};
 use super::{check, finish, give_up, give_up_saying, helpers, skip};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
+use crate::selftest::helpers::editor_in;
 use crate::util::main_soon;
 use crate::window::{self, Panel, WindowController};
 use ide_ui_git::probe as git_panel;
@@ -57,7 +58,7 @@ fn controller() -> Option<Retained<WindowController>> {
 }
 
 fn view() -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*controller()?, &root().join(LIB))
+    editor_in(&*controller()?, &root().join(LIB))
 }
 
 fn marks() -> Vec<(std::ops::Range<usize>, String)> {

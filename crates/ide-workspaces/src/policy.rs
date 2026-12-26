@@ -6,18 +6,15 @@ pub struct Policy {
     /// Each window's first workspace is pinned: a terminal of the window's own, always first, never removed and never
     /// stored; else every workspace is a folder the user opened.
     pub pinned_first: bool,
-    /// What closing a workspace's last tab does.
     pub last_tab: LastTab,
     /// Closing the app's last window quits the app, which keeps every workspace, tab and session for the next start;
     /// where workspaces can be turned off, only while they are on.
     pub last_window_quits: bool,
     /// The user can turn workspaces off, and every window's workspaces then come apart into windows of their own.
     pub switchable: bool,
-    /// Where the user's trust is kept.
     pub trust: Trust,
 }
 
-/// What closing a workspace's last tab does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LastTab {
     /// The workspace stays in the list without tabs and gives its place to the first workspace with tabs.
@@ -26,7 +23,6 @@ pub enum LastTab {
     Stays,
 }
 
-/// Where the user's trust is kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trust {
     /// Per folder on disk, so every workspace and window of a folder shares it.

@@ -3,7 +3,8 @@
 //! tab the action commands act through.
 
 use std::path::PathBuf;
-use std::rc::Weak;
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
 
 use dispatch2::MainThreadBound;
 use ide_core::explain::Explained;
@@ -14,8 +15,8 @@ use ide_thread::{ThreadId, UserMessage};
 use ide_ui_common::workspace_host::Notices;
 use objc2::MainThreadMarker;
 
-use crate::Agent;
 use crate::tab::AgentTab;
+use crate::{Agent, State};
 
 /// The agent of `tab`; `None` for the own agent, whose overlays are not built.
 fn agent_of(tab: &AgentTab) -> Option<Agent> {
@@ -41,49 +42,45 @@ pub(crate) fn of(tab: &AgentTab) -> Box<dyn Manage> {
     ide_session::manage::open(handle.as_ref(), place)
 }
 
-/// The commands of `tab`'s agent that its protocol offers a route for, run as actions on the session (E203).
+/// The commands of `tab`'s agent that its protocol offers a route for, run as actions on the session.
 pub(crate) fn actions_of(tab: &AgentTab) -> Box<dyn Actions> {
     let Some(agent) = agent_of(tab) else {
-        return ide_session::manage::actions(None, no_actions(tab));
+        return ide_session::manage::actions(None, place_of(tab, Agent::Claude));
     };
     let handle = tab.state.borrow().source().handle();
+    ide_session::manage::actions(handle.as_ref(), place_of(tab, agent))
+}
+
+/// Where the commands of `agent` act in `tab`; the own agent, which has none, passes Claude's.
+fn place_of(tab: &AgentTab, agent: Agent) -> ActionPlace {
     let tab_handle: Weak<dyn ActionTab> = tab.identity.weak();
-    let place = ActionPlace {
+    let agents = tab.agents().map(|agents| agents.back(tab.mtm));
+    let holding = agents.clone();
+    ActionPlace {
         agent,
         tab: tab_handle,
         thread_id: tab.thread_id().clone(),
         cwd: tab.cwd().to_path_buf(),
-        forget,
-        reach,
-    };
-    ide_session::manage::actions(handle.as_ref(), place)
-}
-
-/// The place of an agent without action commands.
-fn no_actions(tab: &AgentTab) -> ActionPlace {
-    let tab_handle: Weak<dyn ActionTab> = tab.identity.weak();
-    ActionPlace {
-        agent: ide_session::agents::Agent::Claude,
-        tab: tab_handle,
-        thread_id: tab.thread_id().clone(),
-        cwd: tab.cwd().to_path_buf(),
-        forget,
-        reach,
+        forget: Arc::new(move |id, archived| {
+            if let Some(agents) = &agents {
+                agents.with(|agents| forget(agents, id, archived));
+            }
+        }),
+        reach: Arc::new(move |id| holding.as_ref()?.with(|agents| reach(agents, id)).flatten()),
     }
 }
 
 /// Forgets the conversation `id` in the Agents panel once its stored thread was archived or deleted.
-fn forget(id: &ThreadId, archived: bool) {
+fn forget(agents: &Rc<State>, id: &ThreadId, archived: bool) {
     if archived {
-        crate::agent_panel::set_archived(id, true);
+        crate::agent_panel::set_archived(agents, id, true);
     } else {
-        crate::agent_panel::remove(id);
+        crate::agent_panel::remove(agents, id);
     }
 }
 
-/// The open tab of the conversation `id`.
-fn reach(id: &ThreadId) -> Option<std::rc::Rc<dyn ActionTab>> {
-    let tab = crate::tabs::all().into_iter().find(|tab| tab.thread_id() == id)?;
+fn reach(agents: &State, id: &ThreadId) -> Option<Rc<dyn ActionTab>> {
+    let tab = agents.tabs().into_iter().find(|tab| tab.thread_id() == id)?;
     Some(tab)
 }
 
@@ -100,8 +97,7 @@ impl ActionTab for AgentTab {
 }
 
 /// Removes the allow rule `rule` Claude stored in `scope` of `project` through Claude's own writer, or straight from
-/// the settings file where Claude Code is missing or too old for that writer (E146, E27); `done` runs on the main
-/// thread.
+/// the settings file where Claude Code is missing or too old for that writer; `done` runs on the main thread.
 pub fn remove_claude_rule(
     mtm: MainThreadMarker,
     project: PathBuf,

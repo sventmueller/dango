@@ -64,11 +64,11 @@ pub const AGENTS_OFFERED: Key<BTreeMap<String, bool>> = Key::user("agentsOffered
 /// Opens the folders that were open when the app quit.
 pub const REOPEN_PROJECTS: Key<bool> = Key::user("reopenProjects", Sharing::Shared, || true);
 
-/// Whether `app.log` also records when language servers, agents and other child processes start and end (E355).
+/// Whether `app.log` also records when language servers, agents and other child processes start and end.
 pub const VERBOSE_LOG: Key<bool> = Key::user("verboseLog", Sharing::PerMac, || false);
 
 /// Whether a single click opens a file in the window's preview tab, which the next one replaces; off, every file
-/// gets a tab of its own (E62).
+/// gets a tab of its own.
 pub const PREVIEW_TABS: Key<bool> = Key::user("previewTabs", Sharing::Shared, || false);
 
 /// Whether a Markdown file opens with its preview beside it, which closes with its editor.

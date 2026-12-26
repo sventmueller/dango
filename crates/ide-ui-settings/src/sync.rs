@@ -6,13 +6,13 @@ use std::cell::RefCell;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSButton, NSOpenPanel, NSSwitch, NSTextField};
+use objc2_app_kit::{NSOpenPanel, NSSwitch, NSTextField};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
 use super::form::{self, Row};
 use ide_ui_common::paint;
-use ide_ui_common::util::{guarded, ns, set_action};
+use ide_ui_common::util::{guarded, ns};
 
 pub(crate) struct SyncIvars {
     switch: RefCell<Option<Retained<NSSwitch>>>,
@@ -95,9 +95,7 @@ impl SyncSettings {
 pub(crate) fn rows(mtm: MainThreadMarker, keep: &RefCell<Option<Retained<NSObject>>>) -> Vec<Row> {
     let target = SyncSettings::new(mtm);
     let switch = form::switch(mtm, &target, sel!(ideToggleSettingsSync:), false);
-    // SAFETY: The button sends its action to the target, which answers it, set right below.
-    let choose = unsafe { NSButton::buttonWithTitle_target_action(&ns(t("Ordner wählen …")), None, None, mtm) };
-    set_action(&choose, &target, sel!(ideChooseSyncFolder:));
+    let choose = ide_ui_common::build::button(mtm, t("Ordner wählen …"), &target, sel!(ideChooseSyncFolder:));
     let note = form::note_field(mtm, "", form::TEXT);
     *target.ivars().switch.borrow_mut() = Some(switch.clone());
     *target.ivars().note.borrow_mut() = Some(note.clone());

@@ -27,7 +27,6 @@ impl Redraw {
         !due.queued
     }
 
-    /// The turn that was asked for has come.
     pub(crate) fn turn_came(&self) {
         self.0.set(Due {
             queued: false,

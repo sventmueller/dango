@@ -1,4 +1,5 @@
 /* Norwegian interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "1 oppføring kunne ikke leses";
 "1 Treffer ersetzt" = "1 treff erstattet";
 "1 Treffer in 1 Datei" = "1 treff i 1 fil";
 "1 Treffer in 1 Datei ersetzen?" = "Vil du erstatte 1 treff i 1 fil?";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "Ugyldig filmønster: {}";
 "Ungültiges Suchmuster: {}" = "Ugyldig søkemønster: {}";
 "Verlauf der Datei" = "Filens historikk";
+"{} Einträge waren nicht lesbar" = "{} oppføringer kunne ikke leses";
 "{} Treffer in 1 Datei" = "{} treff i 1 fil";
 "{} Treffer in 1 Datei ersetzen?" = "Vil du erstatte {} treff i 1 fil?";
 "{} Treffer in 1 Datei ersetzt" = "{} treff erstattet i 1 fil";

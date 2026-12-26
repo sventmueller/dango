@@ -47,7 +47,7 @@ pub fn give_back_now() {}
 
 /// The system allocator, except that blocks of `DIRECT` bytes and more come from the kernel and go back to it when
 /// freed: libmalloc keeps freed large blocks in a cache that counts toward the footprint and that
-/// `malloc_zone_pressure_relief` does not empty, so reading a 100 MB file would leave its buffers there (E235).
+/// `malloc_zone_pressure_relief` does not empty, so reading a 100 MB file would leave its buffers there.
 pub struct Allocator;
 
 /// The size from which a block is mapped on its own.

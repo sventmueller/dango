@@ -16,7 +16,6 @@ pub struct RowsText {
     pub rows: Vec<String>,
     /// For a row whose characters and cells differ, the cell of each character.
     pub cells: HashMap<usize, Vec<usize>>,
-    /// The number of the first row.
     pub first: u64,
     /// The program's cursor: an index into `rows` and a cell.
     pub cursor: (usize, usize),
@@ -24,23 +23,19 @@ pub struct RowsText {
     pub history: usize,
 }
 
-/// Which rows a session's view shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RowsView {
     /// The number of the oldest row the history keeps.
     pub first: u64,
     /// How many rows there are, the history's and the screen's.
     pub rows: usize,
-    /// The index of the row at the view's top.
     pub top: usize,
-    /// How many rows the view shows.
     pub lines: usize,
     /// How many cells a row has.
     pub columns: usize,
 }
 
 impl RowsView {
-    /// The view line row `row` shows on, if it shows.
     pub fn line_of(&self, row: u64) -> Option<usize> {
         let index = usize::try_from(row.checked_sub(self.first)?).ok()?;
         let line = index.checked_sub(self.top)?;
@@ -119,7 +114,7 @@ pub(crate) fn offset_showing(index: usize, history: usize, lines: usize, offset:
 }
 
 impl Session {
-    /// The text of every row, the history's first (F111).
+    /// The text of every row, the history's first.
     pub fn rows_text(&self) -> RowsText {
         let mut out = RowsText::default();
         let mut push = |index: usize, (text, cells): (String, Option<Vec<usize>>)| {
@@ -169,7 +164,6 @@ impl Session {
         )
     }
 
-    /// Which rows the view shows now.
     pub fn rows_view(&self) -> RowsView {
         {
             let own = self.shared.own.lock();

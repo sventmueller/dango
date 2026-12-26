@@ -23,7 +23,7 @@ use objc2_foundation::{NSPoint, NSRect, NSSize};
 use crate::followers::Turn;
 use crate::held::changes::{Head, Index, Mark, Marked, Marks, Request, Since, Stage};
 use crate::util::main_soon;
-use crate::view::{EditorTextView, Follower};
+use crate::view::{EditorTextView, Follower, State};
 use compare::Source;
 
 mod compare;
@@ -41,7 +41,6 @@ const DELAY: f64 = 0.3;
 /// How long the repository settles after a change in `.git` before its commit is read again.
 const HEAD_DELAY: f64 = 0.4;
 
-/// How `hunk` marks the lines it has.
 fn kind(hunk: &LineHunk) -> Mark {
     if hunk.old.is_empty() {
         Mark::Added
@@ -54,7 +53,7 @@ fn kind(hunk: &LineHunk) -> Mark {
 
 /// Reads the file's last commit again and compares; `force` reads it even when the commit is the one already known.
 pub(crate) fn reload(view: &EditorTextView, force: bool) {
-    // A large file's comparison would hold its last commit's text and the diff of both (E235).
+    // A large file's comparison would hold its last commit's text and the diff of both.
     if view.document().path().is_some() && !view.document().is_large() {
         request(view, if force { Request::Force } else { Request::Reload });
     } else {
@@ -108,7 +107,7 @@ fn request(view: &EditorTextView, request: Request) {
     start(view);
 }
 
-/// Where the marks of `view` read the commit and the index: with git only inside a folder the user trusts (E22).
+/// Where the marks of `view` read the commit and the index: with git only inside a folder the user trusts.
 fn source(view: &EditorTextView, path: &Path) -> Source {
     let trusted = view.workspace().is_some_and(|workspace| {
         workspace.is_trusted() && workspace.project_root().is_some_and(|root| path.starts_with(root))
@@ -205,6 +204,7 @@ fn deliver(view: &EditorTextView, answer: Option<Option<Answer>>) {
     };
     if changed {
         crate::columns::redraw_gutter(view);
+        #[cfg(feature = "blame")]
         view.parts().marks_changed(view);
     }
     start(view);
@@ -218,7 +218,7 @@ fn forget(marks: &mut Marks) {
     marks.since = None;
 }
 
-/// Lets go of the committed text and the hunks of an editor that closes (E327).
+/// Lets go of the committed text and the hunks of an editor that closes.
 pub(crate) fn release(view: &EditorTextView) {
     dismiss(view);
     let mut marks = view.ivars().marks.borrow_mut();
@@ -228,7 +228,7 @@ pub(crate) fn release(view: &EditorTextView) {
 }
 
 /// The bytes of the committed and the staged text the editor holds beside its document, for the app's memory
-/// accounting (E315).
+/// accounting.
 pub(crate) fn held(view: &EditorTextView) -> usize {
     let marks = view.ivars().marks.borrow();
     marks.head.as_ref().map_or(0, |head| head.apart) + marks.index.as_ref().map_or(0, |index| index.apart)
@@ -403,16 +403,15 @@ pub(crate) fn draw(marked: Marked, row: NSRect, width: f64) {
     }
 }
 
-/// The editors whose file lies below `root` look at their commit and index again.
-pub(crate) fn git_changed(root: &Path) {
-    for view in super::all_editors() {
+/// The editors of `cx` whose file lies below `root` look at their commit and index again.
+pub(crate) fn git_changed(cx: &State, root: &Path) {
+    for view in cx.editors().live() {
         if view.document().path().is_some_and(|p| p.starts_with(root)) {
             schedule_head(&view);
         }
     }
 }
 
-/// The lines `lines` of `text`, as one string.
 fn lines_of(text: &ide_document::Text, lines: &Range<usize>) -> String {
     (lines.start..lines.end).filter_map(|line| text.line(line)).collect()
 }

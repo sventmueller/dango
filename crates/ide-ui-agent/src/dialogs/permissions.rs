@@ -73,7 +73,7 @@ fn show(tab: &AgentTab, open: &Open, permissions: &Permissions, caps: &Permissio
         }
     });
     rows::block(&add, caps.add);
-    open.frame.set_buttons(&[ui::view(&add)]);
+    open.frame.set_buttons(&[&add]);
     let fixed = tf(
         "{} Regeln. Regeln aus der Sitzung oder von der Organisation lassen sich hier nicht ändern.",
         &[&permissions.rules.len().to_string()],
@@ -141,5 +141,5 @@ fn show_form(tab: &AgentTab, open: &Open, caps: &PermissionCaps) {
         super::change(tab, move |backend, done| backend.rule_add(&rule, behavior, scope, done));
     });
     rows::confirms(&add);
-    open.frame.set_buttons(&[ui::view(&cancel), ui::view(&add)]);
+    open.frame.set_buttons(&[&cancel, &add]);
 }

@@ -4,9 +4,11 @@
 //! the text map to the committed ones through the hunks the change marks found, so unsaved and uncommitted lines read
 //! "Nicht committet". git runs only in folders the user trusts (E11, E22).
 
+use ide_ui_common::build;
 use ide_ui_common::reading::Ticket;
+use ide_ui_common::style::space;
 use ide_ui_common::workspace_host::Trust;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -18,17 +20,16 @@ use ide_git::BlameCommit;
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSButton, NSControlStateValueOff, NSControlStateValueOn, NSFont, NSLayoutAttribute, NSMenuItem, NSPasteboard,
-    NSPasteboardTypeString, NSPopover, NSPopoverBehavior, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation,
-    NSView, NSViewController,
+    NSControlStateValueOff, NSControlStateValueOn, NSFont, NSMenuItem, NSPasteboard, NSPasteboardTypeString, NSPopover,
+    NSPopoverBehavior, NSStackView, NSTextField, NSView, NSViewController,
 };
 use objc2_foundation::{NSRect, NSRectEdge, NSSize};
 use splat_i18n::{t, tf};
 
 use crate::followers::Turn;
 use crate::insets::{self, Inset, Layer, Place};
-use crate::util::{constant, item, label, main_soon, ns, set_action};
-use crate::view::{EditorTextView, Follower};
+use crate::util::{constant, item, label, ns};
+use crate::view::{EditorTextView, Follower, State, find_editor};
 
 /// How long the cursor rests on a line before its blame shows at its end.
 const REST: f64 = 0.6;
@@ -51,40 +52,35 @@ pub enum Line {
 }
 
 thread_local! {
-    static AT_LINE_END: Cell<Option<bool>> = const { Cell::new(None) };
     /// Blame by file and commit, the most recent last.
     static CACHE: RefCell<Vec<(Key, Rc<Loaded>)>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Whether the blame of the cursor's line shows at its end, as the user last chose.
-pub fn at_line_end() -> bool {
-    AT_LINE_END.with(|cell| {
-        cell.get().unwrap_or_else(|| {
-            let value = Settings::load_user().get(&keys::BLAME_AT_LINE_END);
-            cell.set(Some(value));
-            value
-        })
-    })
+/// Whether the blame of the cursor's line shows at its end in the editors of `cx`, as the user last chose.
+pub fn at_line_end(cx: &State) -> bool {
+    cx.editor()
+        .blame_at_line_end
+        .get_or_read(|| Settings::load_user().get(&keys::BLAME_AT_LINE_END))
 }
 
 /// Reads the setting again on next use, after it changed elsewhere.
-pub(crate) fn forget() {
-    AT_LINE_END.with(|cell| cell.set(None));
+pub(crate) fn forget(cx: &State) {
+    cx.editor().blame_at_line_end.forget();
 }
 
-/// Turns the blame at the end of the cursor's line on or off in every editor and remembers the choice.
-pub(crate) fn toggle_line_end() {
-    set_line_end(!at_line_end());
+/// Turns the blame at the end of the cursor's line on or off in every editor of `cx` and remembers the choice.
+pub(crate) fn toggle_line_end(cx: &State) {
+    set_line_end(cx, !at_line_end(cx));
 }
 
-/// Sets whether the blame of the cursor's line shows at its end, as the settings window does.
-pub fn set_line_end(on: bool) {
+/// Sets whether the blame of the cursor's line shows at its end in the editors of `cx`, as the settings window does.
+pub fn set_line_end(cx: &State, on: bool) {
     let mut settings = Settings::load_user();
     if !ide_ui_common::unsaved::kept("saving the blame setting", settings.set(&keys::BLAME_AT_LINE_END, &on)) {
         return;
     }
-    AT_LINE_END.with(|cell| cell.set(Some(on)));
-    for view in super::all_editors() {
+    cx.editor().blame_at_line_end.set(on);
+    for view in cx.editors().live() {
         if on {
             rest(&view);
         } else {
@@ -150,13 +146,13 @@ fn data(view: &EditorTextView) -> Option<Rc<Loaded>> {
 
 /// Reads the blame of `key` on a thread of its own and hands it to `view`, which waits for it with `ticket`.
 fn read(view: &EditorTextView, ticket: Ticket<Option<Key>>, key: Key) {
-    let serial = view.ivars().serial;
+    let (serial, way) = (view.ivars().serial, view.cx().way());
     let place = ide_ui_git::place(&key.0);
     let answered = ticket.clone();
     let job = move || {
         ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
         let loaded = blame_of(&key.0, &key.1, &place);
-        main_soon(move || arrived(serial, &answered, key, loaded));
+        way.soon(move |cx| arrived(cx, serial, &answered, key, loaded));
     };
     if let Err(error) = crate::util::spawn("ide-git-blame", job) {
         view.ivars().blame.borrow_mut().held.reading.end(&ticket);
@@ -209,13 +205,13 @@ fn blame_of(path: &Path, head: &str, place: &ide_git::Where) -> Result<Loaded, B
 }
 
 fn arrived(
+    cx: &State,
     serial: ide_ui_common::text_view::EditorSerial,
     ticket: &Ticket<Option<Key>>,
     key: Key,
     loaded: Result<Loaded, BlameError>,
 ) {
-    let cx = crate::host::state();
-    if let Some(view) = crate::view::find_editor_in(&cx, serial) {
+    if let Some(view) = find_editor(cx, serial) {
         view.ivars().blame.borrow_mut().held.reading.end(ticket);
     }
     let loaded = match loaded {
@@ -329,7 +325,7 @@ pub(crate) const LINE_END: Follower =
 
 /// The cursor moved: the blame at a line's end goes and comes back for the new line once the cursor rests.
 pub(crate) fn cursor_moved(view: &EditorTextView) {
-    if !at_line_end() {
+    if !at_line_end(view.cx()) {
         return;
     }
     let line = cursor_line(view);
@@ -345,7 +341,7 @@ pub(crate) fn cursor_moved(view: &EditorTextView) {
 
 /// The cursor rested: its line's blame shows at the line's end, once the data and the marks are ready.
 pub(crate) fn rest(view: &EditorTextView) {
-    if !at_line_end() || !available(view) {
+    if !at_line_end(view.cx()) || !available(view) {
         insets::clear(view, Layer::Blame);
         return;
     }
@@ -424,14 +420,14 @@ pub(crate) fn marks_changed(view: &EditorTextView) {
     if let Some((revision, _)) = &mut view.ivars().blame.borrow_mut().held.mapping {
         *revision = None;
     }
-    let (column, end) = (view.ivars().blame.borrow().column, at_line_end());
+    let (column, end) = (view.ivars().blame.borrow().column, at_line_end(view.cx()));
     if column || end {
         refresh(view);
     }
 }
 
 fn refresh(view: &EditorTextView) {
-    if at_line_end() {
+    if at_line_end(view.cx()) {
         rest(view);
     }
     view.ivars().around.blame.redraw_shown();
@@ -448,7 +444,7 @@ pub(crate) fn validate(view: &EditorTextView, item: &NSMenuItem) -> Option<bool>
         })
     };
     if action == sel!(ideToggleBlameAtLineEnd:) {
-        tick(at_line_end());
+        tick(at_line_end(view.cx()));
         return Some(true);
     }
     if action == sel!(ideToggleBlameColumn:) {
@@ -461,7 +457,7 @@ pub(crate) fn validate(view: &EditorTextView, item: &NSMenuItem) -> Option<bool>
     None
 }
 
-/// `view_menu`, the menu bar's Darstellung, with the switches of inlay hints (E83) and blame after "Leerzeichen
+/// `view_menu`, the menu bar's Darstellung, with the switches of inlay hints and blame after "Leerzeichen
 /// anzeigen".
 pub fn with_view_items(mtm: MainThreadMarker, view_menu: Retained<NSMenuItem>) -> Retained<NSMenuItem> {
     let Some(menu) = view_menu.submenu() else {
@@ -581,16 +577,10 @@ pub fn dismiss(view: &EditorTextView) {
 }
 
 fn stack(mtm: MainThreadMarker) -> Retained<NSStackView> {
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    stack.setAlignment(NSLayoutAttribute::Leading);
-    stack.setSpacing(ide_ui_common::style::space::M);
-    stack.setEdgeInsets(objc2_foundation::NSEdgeInsets {
-        top: 12.0,
-        left: 14.0,
-        bottom: 12.0,
-        right: 14.0,
-    });
+    let stack = build::column(mtm, space::M, &[]);
+    // The popover sizes its content by the frame.
+    stack.setTranslatesAutoresizingMaskIntoConstraints(true);
+    stack.setEdgeInsets(build::insets(12.0, 14.0, 12.0, 14.0));
     stack
 }
 
@@ -622,23 +612,19 @@ fn commit_content(mtm: MainThreadMarker, view: &EditorTextView, commit: &BlameCo
     title.setFont(Some(&NSFont::boldSystemFontOfSize(ide_ui_common::style::LABEL)));
     title.setToolTip(Some(&ns(&commit.author_email)));
     stack.addArrangedSubview(&title);
-    let message = NSTextField::wrappingLabelWithString(&ns(&commit.summary), mtm);
+    let message = build::wrapping(mtm, &commit.summary);
     message.setSelectable(true);
     message.setPreferredMaxLayoutWidth(MESSAGE_WIDTH);
     message.setTag(MESSAGE_TAG);
     stack.addArrangedSubview(&message);
-    let buttons = NSStackView::new(mtm);
-    buttons.setSpacing(ide_ui_common::style::space::M);
+    let buttons = build::row(mtm, space::M, &[]);
     for (title, action) in [
         (t("Commit-ID kopieren"), sel!(ideBlameCopyHash:)),
         (t("Link zum Commit kopieren"), sel!(ideBlameCopyLink:)),
         (t("Im Graph zeigen"), sel!(ideBlameShowInGraph:)),
         (t("Diff zeigen"), sel!(ideBlameShowDiff:)),
     ] {
-        // SAFETY: A nil target until `set_action` below, which checks that the view answers the action.
-        let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-        set_action(&button, view, action);
-        buttons.addArrangedSubview(&button);
+        buttons.addArrangedSubview(&build::button(mtm, title, view, action));
     }
     stack.addArrangedSubview(&buttons);
     ide_ui_common::scale::follow(&stack);
@@ -652,14 +638,14 @@ fn read_message(view: &EditorTextView, hash: ide_git::CommitId) {
     };
     let root = loaded.repo_root.clone();
     let place = ide_ui_git::place(&root);
-    let serial = view.ivars().serial;
+    let (serial, way) = (view.ivars().serial, view.cx().way());
     let job = move || {
         let message = ide_ui_git::git().and_then(|git| git.at(&place)).map(|git| {
             git.discover(&root, ide_git::Policy::Trusted)
                 .and_then(|repository| repository.commit_message(&hash))
         });
-        main_soon(move || {
-            let (Some(message), Some(view)) = (message, crate::find_editor(serial)) else {
+        way.soon(move |cx| {
+            let (Some(message), Some(view)) = (message, find_editor(cx, serial)) else {
                 return;
             };
             let popover = view.ivars().blame.borrow().popover.clone();
@@ -699,7 +685,7 @@ pub(crate) fn copy_hash(view: &EditorTextView) {
     dismiss(view);
 }
 
-/// The popover's "Link zum Commit kopieren" (E364).
+/// The popover's "Link zum Commit kopieren".
 pub(crate) fn copy_link(view: &EditorTextView) {
     let shown = view.ivars().blame.borrow().shown.clone();
     if let (Some((loaded, commit)), Some(workspace)) = (shown, view.workspace()) {
@@ -708,12 +694,12 @@ pub(crate) fn copy_link(view: &EditorTextView) {
     }
 }
 
-/// The popover's "Im Graph zeigen": the commit in the Git panel's history (E74).
+/// The popover's "Im Graph zeigen": the commit in the Git panel's history.
 pub(crate) fn show_in_graph(view: &EditorTextView) {
     let shown = view.ivars().blame.borrow().shown.clone();
     if let (Some((_, commit)), Some(workspace)) = (shown, view.workspace()) {
         dismiss(view);
-        ide_ui_git::reveal_commit(&workspace, &commit.hash);
+        ide_ui_git::reveal_commit(&view.cx().neighbours.git, &workspace, &commit.hash);
     }
 }
 
@@ -722,7 +708,13 @@ pub(crate) fn show_diff(view: &EditorTextView) {
     let shown = view.ivars().blame.borrow().shown.clone();
     if let (Some((loaded, commit)), Some(workspace)) = (shown, view.workspace()) {
         dismiss(view);
-        ide_ui_git::show_commit_diff(&workspace, &loaded.repo_root, &commit.hash, &loaded.relative);
+        ide_ui_git::show_commit_diff(
+            &view.cx().neighbours.git,
+            &workspace,
+            &loaded.repo_root,
+            &commit.hash,
+            &loaded.relative,
+        );
     }
 }
 

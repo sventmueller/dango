@@ -18,7 +18,6 @@ pub(crate) struct Entry {
     pub(crate) title: String,
 }
 
-/// The sheet of locations on view.
 #[derive(Default)]
 pub(crate) struct LocationSheets {
     /// What its table and buttons act on, which they hold weakly.

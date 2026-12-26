@@ -422,13 +422,32 @@ fn the_report_of_a_run_with_coverage_is_read_once_it_ended() {
     let late = |generation| Event::CoverageRead {
         generation,
         tool: Tool::Go,
-        coverage: Coverage::default(),
+        coverage: Ok(Coverage::default()),
         written: BTreeMap::new(),
     };
     assert!(
         world.tell(late(generation)).said.is_empty(),
         "a report of the runs before counts for nothing"
     );
+}
+
+#[test]
+fn a_coverage_report_that_cannot_be_read_is_said_and_not_taken_for_none() {
+    let mut world = World::with(&[Tool::Go]);
+    let start = world.tell(Event::RunCoverage).starts.remove(0);
+    world.started(&start);
+    let (generation, _, _) = world.polled(vec![ended(start.key, 0)]).reports.remove(0);
+    let done = world.tell(Event::CoverageRead {
+        generation,
+        tool: Tool::Go,
+        coverage: Err(Explained("kaputt".into())),
+        written: BTreeMap::new(),
+    });
+    let said = tf(
+        "Der Abdeckungsbericht von {} ließ sich nicht lesen: {}",
+        &["go test", "kaputt"],
+    );
+    assert_eq!(done.said, [said]);
 }
 
 #[test]

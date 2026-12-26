@@ -77,7 +77,6 @@ fn command(client: &Client, id: u64, command: &Command) -> Option<SessionReply> 
     )
 }
 
-/// Whether the server answers `command` with the session being gone.
 fn gone(client: &Client, id: u64, command: &Command) -> bool {
     let command = Content::of(command).unwrap();
     let call = Call::Session {

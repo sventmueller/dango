@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "Plik jeszcze nie istnieje.";
 "Die Eingabe des Modells war kein gültiges JSON." = "Dane wejściowe modelu nie były prawidłowym JSON.";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "Limit długości odpowiedzi uciął dane wejściowe; nic nie zostało wykonane.";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Wiadomość nie została wysłana i jest z powrotem w polu wprowadzania.";
 "Die Regel ist leer." = "Reguła jest pusta.";
 "Die Seite ließ sich nicht abrufen ({})." = "Nie można pobrać strony ({}).";
 "Die Seite ließ sich nicht abrufen: {}" = "Nie można pobrać strony: {}";

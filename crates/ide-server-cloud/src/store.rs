@@ -9,7 +9,6 @@ use ide_cloud::{Fields, Priority, Value};
 pub trait Store: Send + 'static {
     /// Whether requests can go out: an iCloud account signed in.
     fn ready(&self) -> bool;
-    /// Every record of type `kind`, with its fields `keys`.
     fn query(&self, priority: Priority, kind: &str, keys: &[&str]) -> Result<Vec<Found>, Error>;
     /// The records of `names` that exist, with their fields `keys`.
     fn lookup(&self, priority: Priority, names: &[String], keys: &[&str]) -> Result<Vec<Found>, Error>;
@@ -55,8 +54,8 @@ pub struct Found {
     pub fields: Fields,
 }
 
-/// How often the bridge looks for the iPhone's commands (R131): often while the iPhone's presence record is fresh,
-/// seldom otherwise, so the quota of phase 21 lasts.
+/// How often the bridge looks for the iPhone's commands: often while the iPhone's presence record is fresh, seldom
+/// otherwise, so the quota of phase 21 lasts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cadence {
     /// The interval while the iPhone was in front lately.

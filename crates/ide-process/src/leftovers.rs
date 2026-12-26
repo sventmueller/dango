@@ -67,7 +67,6 @@ impl Known {
     }
 }
 
-/// A recorded process of the supervisor.
 struct Recorded {
     /// The leader of its group, whose number is the group's too.
     leader: Known,
@@ -289,7 +288,7 @@ fn parse(text: &str) -> Vec<Known> {
 /// Ends the groups in the files of `folder` whose app is gone, and takes those files away; `me`'s own file and those
 /// of apps that still run stay, after `going` for those on their way out.
 fn end_left_by_others(folder: &Path, me: Known, (going, grace): (Duration, Duration)) {
-    let Ok(entries) = std::fs::read_dir(folder) else {
+    let Some(entries) = ide_core::diag::unless_missing("leftovers", folder, std::fs::read_dir(folder)) else {
         return;
     };
     let mut left = Vec::new();

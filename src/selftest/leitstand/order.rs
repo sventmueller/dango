@@ -268,7 +268,7 @@ fn acceptance_tab(root: PathBuf, id: OrderId) {
     );
 }
 
-/// The age under the station strip moves on while the order waits for acceptance and no order runs (B127).
+/// The age under the station strip moves on while the order waits for acceptance and no order runs.
 fn ageing(root: PathBuf, id: OrderId) {
     let age = |root: &Path, id: &OrderId| {
         let prefix = splat_i18n::tf("vor {}", &[""]);
@@ -303,8 +303,8 @@ fn ageing(root: PathBuf, id: OrderId) {
     );
 }
 
-/// The test report at acceptance (E225): valid, its checks counted, and no heading of deviations, since the scripted
-/// path's missing figures are bookkeeping, not deviations; "Commit …" stays folded under "Details".
+/// The test report at acceptance: valid, its checks counted, and no heading of deviations, since the scripted path's
+/// missing figures are bookkeeping, not deviations; "Commit …" stays folded under "Details".
 fn report(controller: &crate::window::WindowController, id: &OrderId) {
     let seen = ide_ui_factory::probe::order(controller.handle(), controller.context().factory_ui(), id);
     check(
@@ -339,7 +339,7 @@ fn open_terminal(tree: &Path, id: &OrderId, controller: &crate::window::WindowCo
     );
 }
 
-/// Neither a notification nor the activity that keeps the Mac awake reaches past the self-test (R12); the order's
+/// Neither a notification nor the activity that keeps the Mac awake reaches past the self-test; the order's
 /// notification and the release of the wake lock come after its evidence, so the checks wait for them.
 fn quiet(notices: usize, then: impl FnOnce() + 'static) {
     let settled = move || {

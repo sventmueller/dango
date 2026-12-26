@@ -12,9 +12,9 @@ use objc2_app_kit::{NSAlertSecondButtonReturn, NSStandardKeyBindingResponding};
 use objc2_foundation::NSRange;
 
 use super::editor_commands::{selection, send};
-use super::helpers::{self, text_of, type_chars, utf16_offset_of, wait_for, wait_until};
+use super::helpers::{self, editor_in, editors, servers, text_of, type_chars, utf16_offset_of, wait_for, wait_until};
 use super::{check, finish, give_up, give_up_saying, snapshot};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
 use crate::window::{self, WindowController};
 
 const SCENARIO: &str = "snippets";
@@ -111,7 +111,7 @@ fn undone_at_once(view: Retained<EditorTextView>) {
         shown == ["for", "format"],
         format!("{shown:?}"),
     );
-    if let Some(panel) = completion::panel() {
+    if let Some(panel) = completion::panel(&servers()) {
         snapshot(&panel, "snippets-list");
     }
     press(&view, sel!(insertNewline:));
@@ -210,7 +210,7 @@ fn new_file() {
             snapshot(&window, "snippets-file");
         }
         // Quitting asks about unsaved text.
-        ide_ui_editor::probe::save_all();
+        ide_ui_editor::probe::save_all(&editors());
         finish(SCENARIO);
     });
 }
@@ -218,7 +218,7 @@ fn new_file() {
 /// Calls `then` with the text of the editor of `path` once the app opened one, or with none.
 fn opened(path: PathBuf, then: impl FnOnce(Option<String>) + 'static) {
     wait_for(
-        move || editor::editor_for(&*controller()?, &path).map(|view| text_of(&view)),
+        move || editor_in(&*controller()?, &path).map(|view| text_of(&view)),
         then,
     );
 }

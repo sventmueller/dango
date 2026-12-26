@@ -16,7 +16,6 @@ pub enum Account {
 }
 
 impl Account {
-    /// The account an `account/read` answer's `account` stands for.
     pub(crate) fn from_info(info: &AccountInfo) -> Option<Account> {
         Some(match info.kind.as_deref()? {
             "apiKey" => Account::ApiKey,
@@ -28,7 +27,7 @@ impl Account {
         })
     }
 
-    /// Whether use counts against a plan's limits rather than being billed per token (E57).
+    /// Whether use counts against a plan's limits rather than being billed per token.
     pub fn is_subscription(&self) -> bool {
         matches!(self, Account::ChatGpt { .. })
     }

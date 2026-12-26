@@ -35,7 +35,6 @@ fn own_folder() -> PathBuf {
     ide_core::paths::data_dir().join("snippets")
 }
 
-/// The language whose snippets `view` is offered.
 fn language(view: &dyn Editor) -> Language {
     let document = view.document();
     let path = document.path();

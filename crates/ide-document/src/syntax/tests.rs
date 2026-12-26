@@ -1,21 +1,7 @@
+use ide_core::testing::Dice;
+
 use super::*;
 use crate::{Document, Edit};
-
-/// A small random generator, so that the tests need no crate and give the same inputs every run.
-struct Rng(u64);
-
-impl Rng {
-    fn below(&mut self, n: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        usize::try_from(self.0 % u64::try_from(n.max(1)).unwrap()).unwrap()
-    }
-
-    fn pick<'a>(&mut self, items: &[&'a str]) -> &'a str {
-        items[self.below(items.len())]
-    }
-}
 
 const PIECES: [&str; 38] = [
     "fn ", "def ", "'", "\"", "\"\"\"", "'''", "`", "#", "//", "/*", "*/", "<", ">", "<!--", "-->", "--", "%%", "1",
@@ -98,18 +84,18 @@ fn lines_lexed_one_by_one_colour_as_the_whole_text_does() {
 
 #[test]
 fn random_edits_keep_every_line_as_lexing_the_whole_text_would() {
-    let mut rng = Rng(0x5eed_1e6e_d0c5);
+    let mut dice = Dice::new(0x5eed_1e6e_d0c5);
     for language in Language::all() {
         for _ in 0..40 {
-            let text: String = (0..rng.below(40)).map(|_| rng.pick(&PIECES)).collect();
+            let text: String = (0..dice.below(40)).map(|_| dice.pick(&PIECES)).collect();
             let mut document = Document::untitled(&text);
             document.set_language(Some(language));
             document.highlight(0..usize::MAX);
             for _ in 0..8 {
                 let len = document.text().len_utf16();
-                let a = rng.below(len + 1);
-                let b = (a + rng.below(6)).min(len);
-                let inserted: String = (0..rng.below(4)).map(|_| rng.pick(&PIECES)).collect();
+                let a = dice.below(len + 1);
+                let b = (a + dice.below(6)).min(len);
+                let inserted: String = (0..dice.below(4)).map(|_| dice.pick(&PIECES)).collect();
                 let edit = Edit {
                     range_utf16: a..b,
                     text: inserted,
@@ -117,7 +103,7 @@ fn random_edits_keep_every_line_as_lexing_the_whole_text_would() {
                 if document.apply(edit).is_err() {
                     continue;
                 }
-                let first = rng.below(document.text().line_count());
+                let first = dice.below(document.text().line_count());
                 document.highlight(first..first + 3);
                 document.highlight(0..usize::MAX);
                 let now = document.text().to_string();
@@ -142,25 +128,25 @@ fn random_edits_keep_every_line_as_lexing_the_whole_text_would() {
 
 #[test]
 fn edits_made_together_leave_the_lines_one_splice_per_edit_would() {
-    let mut rng = Rng(0x5911_ce11_7e57);
+    let mut dice = Dice::new(0x5911_ce11_7e57);
     for round in 0..2_000 {
-        let length = rng.below(40);
+        let length = dice.below(40);
         let mut together: Vec<Option<usize>> = (0..length).map(Some).collect();
         let mut one_by_one = together.clone();
         let mut edits = Vec::new();
         let mut before = length + 2;
-        for _ in 0..rng.below(8) {
+        for _ in 0..dice.below(8) {
             // Mostly towards the start, as the edits of a new text run, and now and then not.
-            let first = if rng.below(5) == 0 {
-                rng.below(length + 3)
+            let first = if dice.below(5) == 0 {
+                dice.below(length + 3)
             } else {
-                rng.below(before + 1)
+                dice.below(before + 1)
             };
             before = first;
             edits.push(LineEdit {
                 first,
-                removed: rng.below(4),
-                added: rng.below(4),
+                removed: dice.below(4),
+                added: dice.below(4),
             });
         }
         for edit in &edits {
@@ -174,15 +160,15 @@ fn edits_made_together_leave_the_lines_one_splice_per_edit_would() {
 
 #[test]
 fn a_new_text_with_many_changes_keeps_every_line_as_lexing_it_anew_would() {
-    let mut rng = Rng(0x0dd5_eed5_7e47);
+    let mut dice = Dice::new(0x0dd5_eed5_7e47);
     for language in Language::all() {
         for _ in 0..20 {
-            let pieces: Vec<&str> = (0..rng.below(80)).map(|_| rng.pick(&PIECES)).collect();
+            let pieces: Vec<&str> = (0..dice.below(80)).map(|_| dice.pick(&PIECES)).collect();
             let mut changed = pieces.clone();
-            for _ in 0..rng.below(12) {
-                let at = rng.below(changed.len() + 1);
-                let piece = rng.pick(&PIECES);
-                match rng.below(3) {
+            for _ in 0..dice.below(12) {
+                let at = dice.below(changed.len() + 1);
+                let piece = dice.pick(&PIECES);
+                match dice.below(3) {
                     0 => changed.insert(at, piece),
                     1 if at < changed.len() => {
                         changed.remove(at);

@@ -16,7 +16,6 @@ use crate::held::field::{FieldPart, InputField};
 /// decision).
 const FEWEST_TYPED: usize = 2;
 
-/// Whether enough of `text` is typed for a suggestion to show.
 pub(crate) fn typed_enough(text: &str) -> bool {
     text.trim_start().chars().count() >= FEWEST_TYPED
 }
@@ -130,7 +129,7 @@ impl Completer {
     /// Asks the delayed stage for `text`, the field's or with `raw` the line at the shell's prompt, as `asking` says.
     /// Its pool thread also finds every candidate at the word's place, for the menu.
     pub(super) fn ask_later(&self, view: &TerminalView, raw: bool, text: &str, asking: Asking) {
-        let id = view.id();
+        let (handle, id) = (view.handle(), view.id());
         let asked = self.asked.borrow_mut().replace(text.to_string());
         if asking == Asking::Once && asked.as_deref() == Some(text) {
             return;
@@ -145,7 +144,7 @@ impl Completer {
                 every,
             };
             ide_core::main_soon(move || {
-                if let Some(view) = crate::find(id) {
+                if let Some(view) = handle.get() {
                     view.ivars().completer.later_came(&view, raw, later);
                 }
             });
@@ -238,7 +237,7 @@ impl FieldPart {
     }
 
     fn ask_next(&self, view: &TerminalView) {
-        let id = view.id();
+        let (handle, id) = (view.handle(), view.id());
         let completer = &view.ivars().completer;
         let Some(context) = crate::host::suggest_host().context(id) else {
             completer.cancel_later(view);
@@ -248,7 +247,7 @@ impl FieldPart {
         ide_suggest::next_later(id, context, move |next| {
             let Some(next) = next else { return };
             ide_core::main_soon(move || {
-                let Some(view) = crate::find(id) else { return };
+                let Some(view) = handle.get() else { return };
                 let part = &view.ivars().field;
                 if let Some(field) = part.with_text("") {
                     field.set_ghost(Some(&next_hint(&next)));

@@ -109,7 +109,6 @@ impl State {
         Some(self.files.get(f)?.diff.hunks.get(h)?.lines.get(l)?.kind)
     }
 
-    /// The marks of the line at `row`.
     pub(crate) fn mark(&self, row: isize) -> Option<&Mark> {
         let Some(Row::Line(f, h, l)) = self.row(row) else {
             return None;
@@ -144,7 +143,6 @@ impl State {
         Some(hunk.id.clone())
     }
 
-    /// Whether `row` is the header of the hunk numbered `ordinal`.
     pub(crate) fn is_ordinal(&self, row: Row, ordinal: usize) -> bool {
         match row {
             Row::Hunk(f, h) => model::ordinal(&self.files, f, h) == ordinal,

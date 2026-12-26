@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "Arkivet findes ikke endnu.";
 "Die Eingabe des Modells war kein gültiges JSON." = "Modellens input var ikke gyldig JSON.";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "Svarets længdegrænse afkortede inputtet; intet blev kørt.";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Beskeden blev ikke sendt og er tilbage i indtastningsfeltet.";
 "Die Regel ist leer." = "Reglen er tom.";
 "Die Seite ließ sich nicht abrufen ({})." = "Siden kunne ikke hentes ({}).";
 "Die Seite ließ sich nicht abrufen: {}" = "Siden kunne ikke hentes: {}";

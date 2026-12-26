@@ -16,7 +16,6 @@ use ide_ui_terminal_render::constant;
 /// The visible lines joined by line breaks.
 pub(crate) struct ScreenText {
     text: String,
-    /// The offset at which each line starts.
     starts: Vec<usize>,
     length: usize,
 }
@@ -89,7 +88,6 @@ impl ScreenText {
     }
 }
 
-/// The cursor of `screen` as an offset into its `text`.
 fn cursor_offset(text: &ScreenText, screen: &Snapshot) -> usize {
     let point = screen.cursor.point;
     let chars = screen.rows.get(point.line).map_or(0, |row| {
@@ -110,7 +108,6 @@ impl Voice {
         ScreenText::new(&shown.unwrap_or_else(|| view.with_session(Session::visible_text).unwrap_or_default()))
     }
 
-    /// The cursor as an offset into `text`.
     pub(crate) fn cursor_offset(view: &TerminalView) -> usize {
         let text = Self::text(view);
         let screen = view.ivars().screen.snapshot();

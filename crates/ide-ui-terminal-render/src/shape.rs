@@ -29,7 +29,6 @@ pub struct Typography {
 }
 
 impl Typography {
-    /// The typography the settings' `font` asks for.
     pub fn of(font: &ide_terminal_config::Font) -> Typography {
         Typography {
             ligatures: font.ligatures,

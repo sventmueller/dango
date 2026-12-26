@@ -7,7 +7,7 @@ use base64::Engine as _;
 pub(crate) use ide_core::shell_quote::quote;
 
 /// Shell code that sets `$_ide_server` to the Dango server's program there, empty where the host has none: from the
-/// `PATH`, else where the app installs it (E119), since a command over ssh gets no login files to extend the `PATH`.
+/// `PATH`, else where the app installs it, since a command over ssh gets no login files to extend the `PATH`.
 pub const FIND_SERVER: &str = r#"_ide_server=$(command -v ide-server 2>/dev/null)||{ _ide_server="$HOME/.local/bin/ide-server";[ -x "$_ide_server" ]||_ide_server=;};"#;
 
 /// `then` where the host has a Dango server, which it calls as `"$_ide_server"`; else the script ends with 127.
@@ -16,8 +16,8 @@ pub fn with_server(then: &str) -> String {
 }
 
 /// The shell command `command` for a terminal on the host in `folder`, run in the terminal named `name` of the Dango
-/// server there when the host has one, so the shell outlives the connection and the next one joins it (E296); else as
-/// it is. The server files the terminal under the folder it starts in, so it starts in `folder`.
+/// server there when the host has one, so the shell outlives the connection and the next one joins it; else as it is.
+/// The server files the terminal under the folder it starts in, so it starts in `folder`.
 pub fn through_server(command: &str, name: &str, folder: &str) -> String {
     let into = there(folder).map_or_else(String::new, |folder| format!("cd {folder} 2>/dev/null;"));
     format!(

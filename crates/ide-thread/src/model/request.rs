@@ -5,7 +5,6 @@ use ide_core::unknown::{Unknown, keeps_unknown};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Where a request to the user stands.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", remote = "Self")]
 pub enum RequestState {
@@ -21,7 +20,6 @@ pub enum RequestState {
 
 keeps_unknown!(RequestState);
 
-/// What the user decided on a request.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", remote = "Self")]
 pub enum Decision {
@@ -83,7 +81,7 @@ pub struct PermissionRequest {
     /// Whether no option may be preselected as allowing.
     pub default_to_no: bool,
     pub state: RequestState,
-    /// Who answered it (E485), as the server tells from the connection; `None` where no server took the answer.
+    /// Who answered it, as the server tells from the connection; `None` where no server took the answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answered_by: Option<Actor>,
 }
@@ -102,7 +100,7 @@ pub enum PermissionOption {
         scope: RuleScope,
     },
     Deny,
-    /// Refuse this call and every similar one from now on (E284).
+    /// Refuse this call and every similar one from now on.
     DenyAlways,
     /// An answer a newer version added, which keeps its place in the list but cannot be given here.
     #[serde(skip)]
@@ -137,11 +135,10 @@ pub struct Question {
     /// The agent's id for the request, once the agent waits for the answer.
     #[serde(rename = "request", alias = "request_id")]
     pub request_id: Option<String>,
-    /// The tool call that asks.
     pub tool_call: String,
     pub items: Vec<QuestionItem>,
     pub state: RequestState,
-    /// Who answered it (E485), as the server tells from the connection; `None` where no server took the answer.
+    /// Who answered it, as the server tells from the connection; `None` where no server took the answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answered_by: Option<Actor>,
 }
@@ -169,12 +166,11 @@ pub struct PlanApproval {
     /// The agent's id for the request, once the agent waits for the answer.
     #[serde(rename = "request", alias = "request_id")]
     pub request_id: Option<String>,
-    /// The tool call that asks.
     pub tool_call: String,
     /// The plan as markdown.
     pub plan: String,
     pub state: RequestState,
-    /// Who answered it (E485), as the server tells from the connection; `None` where no server took the answer.
+    /// Who answered it, as the server tells from the connection; `None` where no server took the answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answered_by: Option<Actor>,
 }

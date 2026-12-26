@@ -111,7 +111,7 @@ fn format_text(run: &Run, text: &str, env: &[(String, String)]) -> Outcome {
 }
 
 /// Runs Prettier on this Mac within `limits`: its answer counts only when it took all of `input`, its output was read
-/// to its end and it exited with 0 (E318).
+/// to its end and it exited with 0.
 fn run_here(supervisor: &Supervisor, run: &Run, input: Vec<u8>, env: &[(String, String)], limits: Limits) -> Outcome {
     let mut command = Command::new(&run.program);
     command

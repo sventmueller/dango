@@ -9,7 +9,6 @@ use crate::control::{ThreadView, from_json, to_json};
 /// The most bytes of JSON a tail takes before the Mac writes the whole thread again.
 pub const TAIL_BYTES: usize = 32 * 1024;
 
-/// The record name of the tail of the thread that is session `session` of the Macs' snapshots.
 pub fn tail_record(session: &str) -> String {
     format!("tail-{session}")
 }
@@ -46,7 +45,6 @@ struct WholeRead {
     view: ThreadView,
 }
 
-/// `view` as the thread record of revision `revision` holds it.
 pub fn whole_json(view: &ThreadView, revision: u64) -> String {
     to_json(&Whole { revision, view })
 }
@@ -105,7 +103,6 @@ impl ThreadTail {
     }
 }
 
-/// `view` without its lines.
 fn head(view: &ThreadView) -> ThreadView {
     ThreadView {
         session: view.session.clone(),
@@ -136,16 +133,14 @@ pub struct ThreadCopy {
     /// The Mac wrote no tail, as one before tails, so only the whole thread tells.
     legacy: bool,
     /// The revision of the thread last handed out, `0` where its writer names none; one read either way, directly or
-    /// from iCloud, never hands out an older one (E419).
+    /// from iCloud, never hands out an older one.
     shown: Option<u64>,
 }
 
-/// What reading a thread came to.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Taken {
     /// Nothing changed since the last read.
     Unchanged,
-    /// The thread as it is now.
     Changed(Box<ThreadView>),
     /// The tail needs the whole thread, which the read did not ask for: read again with it.
     Whole,

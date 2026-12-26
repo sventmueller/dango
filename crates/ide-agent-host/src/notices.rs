@@ -37,9 +37,9 @@ pub struct Told {
 }
 
 /// The notices the step from `before` to `after` at `now` gives; `running` keeps how long each agent session worked
-/// since it last finished. An agent is done when the Mac counted a finish (E285), not when its status went idle,
-/// which a subagent's end or a pause between turns does too. A session or workspace not in `before` gives none, so a
-/// launch does not repeat what already was.
+/// since it last finished. An agent is done when the Mac counted a finish, not when its status went idle, which a
+/// subagent's end or a pause between turns does too. A session or workspace not in `before` gives none, so a launch
+/// does not repeat what already was.
 pub fn between(
     before: Option<&Snapshot>,
     after: &Snapshot,
@@ -129,7 +129,7 @@ fn note_run(running: &mut HashMap<String, Cycle>, id: &str, runs: bool, now: u64
     }
 }
 
-/// `text` with its secrets masked, as the overview and the notices built from it show it (E17).
+/// `text` with its secrets masked, as the overview and the notices built from it show it.
 pub fn masked(text: String) -> String {
     match ide_core::redact::redact(&text) {
         std::borrow::Cow::Owned(masked) => masked,

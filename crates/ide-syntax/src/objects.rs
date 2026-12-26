@@ -11,7 +11,6 @@ use tree_sitter::{Node, Query, QueryCursor, StreamingIterator, Tree};
 use crate::grammar::Grammar;
 use crate::position::bytes_of;
 
-/// What a text object is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ObjectKind {
     Function,
@@ -24,7 +23,6 @@ pub enum ObjectKind {
 /// A line and a column in characters, counted from 0.
 pub type Place = (usize, usize);
 
-/// A text object of a document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextObject {
     pub kind: ObjectKind,
@@ -146,7 +144,6 @@ fn keep_largest(found: &mut Vec<Found>) {
     });
 }
 
-/// `range` of `text` without the white space at its end.
 fn trimmed(text: &Text, range: Range<usize>) -> Range<usize> {
     let rope = text.rope();
     let mut end = range.end.min(rope.len_bytes());

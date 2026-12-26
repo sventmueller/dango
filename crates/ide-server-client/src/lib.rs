@@ -72,7 +72,6 @@ enum News {
     Ended,
 }
 
-/// Hears the news of one sort.
 type Listener<T> = Box<dyn Fn(T) + Send + Sync>;
 
 /// Who listens, and what came before anyone did, as the events that follow the handshake at once.
@@ -123,7 +122,7 @@ impl Heard {
     }
 
     /// Answers the server's call `id`; an answer the queue does not take ends the connection, as the server would wait
-    /// for it until its deadline (E473).
+    /// for it until its deadline.
     fn answer(&self, transport: &Transport<Waiting>, id: i64, reply: Reply) {
         let send = |reply| (Message::Reply { id, reply }.to_frame()).map(|frame| transport.send_control(frame));
         let sent = match send(reply) {
@@ -197,7 +196,7 @@ pub struct Client {
     link: Link,
     welcome: Box<Welcome>,
     /// The calls under a client's id that went out on this connection and whose end is not known here, so a repeat
-    /// asks after them instead of sending them again (E469).
+    /// asks after them instead of sending them again.
     went_out: Mutex<HashSet<Earlier>>,
     turns: Turns,
 }
@@ -281,7 +280,7 @@ impl Client {
         Some(remembered - remembered / 6)
     }
 
-    /// Sends `call` and waits for its answer until nothing of either moved for `timeout` (E469).
+    /// Sends `call` and waits for its answer until nothing of either moved for `timeout`.
     pub fn call(&self, call: Call, timeout: Duration) -> Result<Reply, CallError> {
         self.ask(call, timeout).map_err(CallError::from)
     }

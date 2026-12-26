@@ -18,8 +18,8 @@ use splat_i18n::{t, tf};
 
 use crate::indent;
 use crate::util::{display_name, later_in_modal_too, main_after, main_in_modal_too, main_on_run_loop, ns};
-use crate::view::EditorTextView;
 use crate::view::Saved as Then;
+use crate::view::{EditorTextView, State};
 
 use crate::held::outcome::Refusals;
 pub(crate) use crate::held::outcome::{Failure, Outcome};
@@ -49,13 +49,28 @@ pub(crate) fn save_soon(view: &EditorTextView, save_as: bool) {
 
 /// Saves `view` as ⌘S does, formatted before where its language server does that.
 pub(crate) fn save_formatted(view: &EditorTextView) {
-    #[cfg(feature = "lsp")]
-    crate::lsp::save(view, Box::new(|view| view.save_soon()));
-    #[cfg(not(feature = "lsp"))]
-    save_soon(view, false);
+    once_formatted(view, |view| save_soon(view, false));
 }
 
-/// Writes `view` to its own file on its own, in `manner`, while no other write of it runs (E562): nothing opens a
+/// Runs `then` once the language server formatted `view`, at once where none does.
+pub(crate) fn once_formatted(view: &EditorTextView, then: impl FnOnce(&EditorTextView) + 'static) {
+    #[cfg(feature = "lsp")]
+    {
+        let editor = objc2::rc::Weak::from(view);
+        crate::lsp::save(
+            view,
+            Box::new(move |_| {
+                if let Some(view) = editor.load() {
+                    then(&view);
+                }
+            }),
+        );
+    }
+    #[cfg(not(feature = "lsp"))]
+    then(view);
+}
+
+/// Writes `view` to its own file on its own, in `manner`, while no other write of it runs: nothing opens a
 /// dialog, a file changed or deleted elsewhere stays as it is, and the status bar says why a save failed.
 pub(crate) fn save_automatically(view: &EditorTextView, manner: Manner) {
     write_then(view, None, manner, Box::new(|_, _| {}));
@@ -120,7 +135,10 @@ fn write_then(view: &EditorTextView, target: Option<PathBuf>, manner: Manner, th
         return;
     }
     if manner != Manner::Pause {
-        indent::before_save(view, target.as_deref());
+        let tidied = indent::tidying(view, target.as_deref());
+        if !tidied.is_empty() {
+            crate::editing::apply(view, tidied);
+        }
     }
     let changed = if manner.is_automatic() {
         ChangedOnDisk::RefuseGone
@@ -185,7 +203,7 @@ fn queue_write(
     let remote = store.is_some();
     let lane = store.as_deref().map_or(&ide_core::lane::DISK, |store| store.lane());
     let pending = job.clone();
-    let serial = view.ivars().serial;
+    let (serial, way) = (view.ivars().serial, view.cx().way());
     let claim = view.ivars().file.writes.borrow().claim.clone();
     lane.ask(
         move || claim.take().then(|| job.run()),
@@ -195,7 +213,9 @@ fn queue_write(
             }
             // The run loop, not the main queue: a wait that turns the run loop inside a block of that queue hears it
             // too, as does a quit that waits for this save.
-            main_in_modal_too(move || step(serial, id, target, Step::Written(written.flatten(), remote)));
+            main_in_modal_too(move || {
+                way.with(|cx| step(cx, serial, id, target, Step::Written(written.flatten(), remote)));
+            });
         },
     )
     .map_err(|why| (Box::new(pending), why))
@@ -214,18 +234,19 @@ enum Step {
 fn retry(view: &EditorTextView, id: SaveId, job: Box<SaveJob>, target: Option<PathBuf>, refusals: Refusals) {
     match refusals.next(Instant::now()) {
         Ok(wait) => {
-            let serial = view.ivars().serial;
-            main_after(wait, move || step(serial, id, target, Step::Retry(job, refusals)));
+            let (serial, way) = (view.ivars().serial, view.cx().way());
+            main_after(wait, move || {
+                way.with(|cx| step(cx, serial, id, target, Step::Retry(job, refusals)));
+            });
         }
         Err(failure) => gave_up(view, id, failure),
     }
 }
 
-/// Takes `happened` to the write `id` of the editor `serial` to `target`; nothing if the editor closed, whose callers
+/// Takes `happened` to the write `id` of the editor `serial` of `cx` to `target`; nothing if the editor closed, whose callers
 /// heard of it then, or if another write of it runs by now.
-fn step(serial: EditorSerial, id: SaveId, target: Option<PathBuf>, happened: Step) {
-    let cx = crate::host::state();
-    let Some(view) = crate::view::find_editor_in(&cx, serial) else {
+fn step(cx: &State, serial: EditorSerial, id: SaveId, target: Option<PathBuf>, happened: Step) {
+    let Some(view) = crate::view::find_editor(cx, serial) else {
         return;
     };
     if !view.ivars().file.writes.borrow().is_running(id) {
@@ -348,7 +369,7 @@ fn finish(
             Some(Outcome::Failed(Failure::Stale))
         }
         Some(Err(SaveError::ChangedOnDisk)) if remote => {
-            // The copy holds the file there by now, which the conflict bar offers as it does a change on disk (E211).
+            // The copy holds the file there by now, which the conflict bar offers as it does a change on disk.
             view.parts().changed_on_disk(view);
             Some(Outcome::Failed(Failure::Stale))
         }
@@ -392,7 +413,7 @@ fn failed(view: &EditorTextView, manner: Manner, why: &str) {
         return;
     }
     let text = tf("Nicht automatisch gesichert: {}", &[why]);
-    crate::lsp::status::note(view, &text);
+    crate::status::note(view, &text);
     view.ivars().file.unsaved_because.replace(Some(text));
 }
 
@@ -401,7 +422,7 @@ fn ask_path(view: &EditorTextView) -> Option<PathBuf> {
     let panel = NSSavePanel::savePanel(view.mtm());
     let own = view.document().path().map(Path::to_path_buf);
     #[cfg(feature = "selftest")]
-    let own = take_offered().or(own);
+    let own = take_offered(view.cx()).or(own);
     let folder = own
         .as_deref()
         .and_then(Path::parent)

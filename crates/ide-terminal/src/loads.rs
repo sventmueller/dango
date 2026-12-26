@@ -96,7 +96,6 @@ struct Waiting {
     stage: Arc<AtomicU8>,
 }
 
-/// The load a session's output waits for.
 pub(crate) struct Loads {
     waiting: Option<Waiting>,
     /// An answer `wait` took off the channel.
@@ -119,12 +118,10 @@ impl Loads {
         }
     }
 
-    /// Whether the output waits for a load.
     pub(crate) fn waiting(&self) -> bool {
         self.waiting.is_some()
     }
 
-    /// When the load waited for is given up.
     pub(crate) fn deadline(&self) -> Option<Instant> {
         self.waiting.as_ref().map(|waiting| waiting.until)
     }

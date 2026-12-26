@@ -48,20 +48,27 @@ impl Archive {
         if kept {
             descriptor.setUrl(Some(&url(&path)));
         }
-        let (archive, kept) = match device.newBinaryArchiveWithDescriptor_error(&descriptor) {
-            Ok(archive) => (archive, kept),
+        let made = match device.newBinaryArchiveWithDescriptor_error(&descriptor) {
+            // A file Metal no longer reads is begun anew.
             Err(_) if kept => {
-                // A file Metal no longer reads is begun anew.
                 descriptor.setUrl(None);
-                (device.newBinaryArchiveWithDescriptor_error(&descriptor).ok()?, false)
+                device
+                    .newBinaryArchiveWithDescriptor_error(&descriptor)
+                    .map(|archive| (archive, false))
             }
-            Err(_) => return None,
+            made => made.map(|archive| (archive, kept)),
         };
-        Some(Archive {
-            held: Mutex::new(Held(archive)),
-            path,
-            kept,
-        })
+        match made {
+            Ok((archive, kept)) => Some(Archive {
+                held: Mutex::new(Held(archive)),
+                path,
+                kept,
+            }),
+            Err(error) => {
+                ide_core::diag::report("making an archive of compiled pipelines", error.localizedDescription());
+                None
+            }
+        }
     }
 
     /// The library of the archive's file where an earlier start wrote it with the functions `names`, compiled from
@@ -124,13 +131,17 @@ impl Archive {
             let name = entry.file_name();
             let name = name.to_string_lossy();
             if name.starts_with(PREFIX) && !name.contains('.') && entry.path() != self.path {
-                let _ = std::fs::remove_file(entry.path());
+                let old = entry.path();
+                ide_core::diag::unless_missing(
+                    "removing an archive of compiled pipelines",
+                    &old,
+                    std::fs::remove_file(&old),
+                );
             }
         }
         Ok(())
     }
 
-    /// Where the archive is kept.
     #[cfg(test)]
     pub(crate) fn path(&self) -> &Path {
         &self.path

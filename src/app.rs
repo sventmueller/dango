@@ -3,6 +3,7 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use ide_core::main_thread::guarded_or_ask;
 use ide_core::settings::{State, remembered};
 use ide_process::Supervisor;
 use objc2::rc::Retained;
@@ -18,6 +19,7 @@ use objc2_foundation::{
 
 use crate::editor::Answer;
 use crate::feedback::Page;
+use crate::unchecked::Unchecked;
 use crate::util::{guarded, item, main_soon, ns, set_target};
 use crate::window::{self, AppContext, ContextHolder, WindowController};
 use objc2::DefinedClass;
@@ -43,7 +45,11 @@ const PROMPTS_LIMIT: Duration = Duration::from_secs(30);
 pub(crate) fn localized_strings() -> String {
     NSBundle::mainBundle()
         .pathForResource_ofType(Some(&ns("Localizable")), Some(&ns("strings")))
-        .and_then(|p| std::fs::read_to_string(p.to_string()).ok())
+        .and_then(|path| {
+            std::fs::read_to_string(path.to_string())
+                .inspect_err(|error| ide_core::diag::report("interface texts", format!("{path}: {error}")))
+                .ok()
+        })
         .unwrap_or_default()
 }
 
@@ -90,7 +96,7 @@ define_class!(
                 let early = std::mem::take(&mut *cx.early_opens().paths.borrow_mut());
                 crate::handed::open_paths(&cx, mtm, early);
                 crate::command_line::launched();
-                crate::companion::launched(mtm);
+                crate::companion::launched(&cx);
                 crate::server_link::launched(&cx);
                 crate::servers::launched(&cx);
                 crate::health::launched(&cx);
@@ -99,19 +105,23 @@ define_class!(
                 // Loading Sparkle takes longer than the first frame may wait.
                 crate::util::after_frame(move || crate::updates::start(mtm));
                 #[cfg(feature = "dictation")]
-                ide_ui_dictation::launched();
+                ide_ui_dictation::launched(cx.dictation());
                 (self.ivars())(mtm);
             });
         }
 
         #[unsafe(method(applicationShouldTerminate:))]
         fn should_terminate(&self, _app: &NSApplication) -> NSApplicationTerminateReply {
-            guarded(NSApplicationTerminateReply::TerminateNow, || {
+            let ask = || match crate::unchecked::closes(self.mtm(), Unchecked::App) {
+                true => NSApplicationTerminateReply::TerminateNow,
+                false => NSApplicationTerminateReply::TerminateCancel,
+            };
+            guarded_or_ask(NSApplicationTerminateReply::TerminateCancel, ask, || {
                 let cx = self.context();
                 if !crate::quit::agents_may_stop(&cx, self.mtm()) {
                     return NSApplicationTerminateReply::TerminateCancel;
                 }
-                match crate::editor::confirm_quit(self.mtm(), &quit_again(&cx)) {
+                match crate::editor::confirm_quit(cx.editor(), self.mtm(), &quit_again(&cx)) {
                     Answer::Yes => quit(&cx),
                     Answer::No => NSApplicationTerminateReply::TerminateCancel,
                     Answer::Later => NSApplicationTerminateReply::TerminateLater,
@@ -176,7 +186,7 @@ define_class!(
 
         #[unsafe(method(application:didReceiveRemoteNotification:))]
         fn received_push(&self, _app: &NSApplication, user_info: &NSDictionary<NSString, AnyObject>) {
-            guarded((), || ide_ui_companion::received_push(user_info));
+            guarded((), || ide_ui_companion::received_push(self.context().companion(), user_info));
         }
 
         #[unsafe(method(applicationSupportsSecureRestorableState:))]
@@ -222,7 +232,7 @@ define_class!(
     impl AppDelegate {
         #[unsafe(method(ideSecureKeyboardEntry:))]
         fn secure_keyboard_entry(&self, _sender: Option<&AnyObject>) {
-            guarded((), crate::terminal::toggle_secure_entry);
+            guarded((), || crate::terminal::toggle_secure_entry(&self.context()));
         }
 
         #[unsafe(method(ideShowAbout:))]
@@ -326,7 +336,7 @@ fn close_key_window(mtm: MainThreadMarker) {
 }
 
 impl AppDelegate {
-    /// Tells the user when changed settings did not reach the disk after all, and shows what is stored again (E508).
+    /// Tells the user when changed settings did not reach the disk after all, and shows what is stored again.
     fn follow_unwritten_settings(&self) {
         let back = self.context().back();
         ide_core::settings::on_unwritten(move |path, names, error| {
@@ -400,7 +410,7 @@ fn settings_changed(back: &crate::window::Back, names: &[String]) {
     interface_size_changed(names);
     back.with(|cx| crate::settings::changed(cx, names));
     crate::agent_tab::settings_changed(names);
-    crate::companion::settings_changed(names);
+    back.with(|cx| crate::companion::settings_changed(cx, names));
     back.with(|cx| crate::ci_rules::settings_changed(cx, names));
     if names
         .iter()
@@ -451,10 +461,10 @@ fn quit_again(cx: &Rc<AppContext>) -> crate::editor::Again {
             return;
         };
         if !written {
-            crate::editor::keep_copies();
+            crate::editor::keep_copies(cx.editor());
             return reply_to_quit(false);
         }
-        match crate::editor::confirm_quit(mtm, &quit_again(&cx)) {
+        match crate::editor::confirm_quit(cx.editor(), mtm, &quit_again(&cx)) {
             Answer::Yes => {
                 if quit(&cx) == NSApplicationTerminateReply::TerminateNow {
                     reply_to_quit(true);
@@ -492,8 +502,8 @@ impl Quit {
     fn begin(cx: &Rc<AppContext>) -> Quit {
         remember_open_projects(cx);
         cx.calls().quit();
-        let copies = crate::editor::quit();
-        // Running orders pause with "app ended" before the supervisor ends their builders and gates (E167).
+        let copies = crate::editor::quit(cx.editor());
+        // Running orders pause with "app ended" before the supervisor ends their builders and gates.
         let orders = cx.leitstand().quit(&**cx);
         let (done, written) = mpsc::channel();
         let queued = ide_core::lane::DISK.try_run(move || {
@@ -580,7 +590,7 @@ fn remember_open_projects(cx: &AppContext) {
     crate::window::record::remember(cx);
     crate::session::quitting(cx);
     // Hands the changes the agent panel holds back to the disk lane, which the quit's thread waits for.
-    ide_ui_agent::agent_panel::wait_for_writes(Duration::ZERO);
+    ide_ui_agent::agent_panel::wait_for_writes(cx.agent(), Duration::ZERO);
 }
 
 /// Lets the user pick a folder in an open panel and opens it.

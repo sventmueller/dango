@@ -9,7 +9,7 @@ pub(crate) enum Standing {
     Runs,
     /// Nothing runs behind it on its server, as after a restart; a prompt starts it again.
     Stopped,
-    /// Its folder is not trusted, so nothing starts in it (E22, E441).
+    /// Its folder is not trusted, so nothing starts in it.
     Locked,
 }
 

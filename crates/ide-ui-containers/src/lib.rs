@@ -49,7 +49,7 @@ pub fn attach(state: &State, window: Workspace, root: PathBuf, remote: Option<Rc
 }
 
 /// How long after its window opens a panel that does not show reads Docker, so the launch has finished first; one whose
-/// symbol the user hid (E80) reads only once it shows.
+/// symbol the user hid reads only once it shows.
 const PRELOAD_AFTER: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// The window shows its Containers panel: the panel watches Docker from now on.
@@ -59,7 +59,7 @@ pub fn shown(state: &State, window: Workspace) {
     }
 }
 
-/// The user let the remote workspace `root` run programs on its server: its panels read Docker there (E216).
+/// The user let the remote workspace `root` run programs on its server: its panels read Docker there.
 pub fn trust_changed(state: &State, root: &Path) {
     for panel in state.panels.for_root(root) {
         panel.tell(Event::Refresh);

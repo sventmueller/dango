@@ -206,7 +206,6 @@ impl Delivery {
         matches!(self, Delivery::Unclear { told: Some(told), .. } if *told == session)
     }
 
-    /// What its client is to take back.
     pub(super) fn back(&self) -> Option<&Back> {
         match self {
             Delivery::Unclear { back, .. } => back.as_ref(),
@@ -214,7 +213,6 @@ impl Delivery {
         }
     }
 
-    /// [`Delivery::back`] where the client is `client`.
     pub(super) fn back_of(&mut self, client: u64) -> Option<&mut Back> {
         match self {
             Delivery::Unclear { back, .. } => back.as_mut().filter(|back| back.asker.client == client),
@@ -237,7 +235,6 @@ impl Delivery {
     }
 }
 
-/// What the disk holds of a prompt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum OnDisk {
     /// Nothing, as nothing answered for it yet.
@@ -269,7 +266,6 @@ impl OnDisk {
         };
     }
 
-    /// Whether there is a file of it.
     pub(super) fn has_file(self) -> bool {
         match self {
             OnDisk::Nothing | OnDisk::Missing => false,

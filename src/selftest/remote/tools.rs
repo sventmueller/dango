@@ -122,7 +122,6 @@ struct Part {
     root: PathBuf,
     /// Whether the server has `python3`, which serves the page.
     python: bool,
-    /// Whether a Python there has pytest.
     pytest: bool,
     then: Box<dyn FnOnce()>,
 }

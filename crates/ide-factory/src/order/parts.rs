@@ -10,7 +10,7 @@ use crate::budget::{Metering, Spend, UsageReport};
 use crate::event::{Action, TurnOutcome};
 use crate::evidence::{Evidence, GateRecord, Invalidation, ManifestEntry};
 use crate::fault::Fault;
-use crate::ids::{HunkId, OperationId, PromptId};
+use crate::ids::{CommitHash, Fingerprint, FrozenDir, HunkId, OperationId, PromptId, TreeHash, WorktreePath};
 use crate::relevance::Classification;
 use crate::routing::{Agent, Vendor};
 use crate::station::{RiskClass, Role, Station};
@@ -20,10 +20,10 @@ use crate::verdict::Round;
 /// An order's worktree, branch and the operations on them.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Work {
-    pub(super) worktree: Option<String>,
-    pub(super) frozen: Option<String>,
+    pub(super) worktree: Option<WorktreePath>,
+    pub(super) frozen: Option<FrozenDir>,
     pub(super) copied: Vec<ManifestEntry>,
-    pub(super) head: Option<(String, String)>,
+    pub(super) head: Option<(CommitHash, TreeHash)>,
     pub(super) next_op: u64,
     pub(super) ops: BTreeMap<OperationId, Action>,
     pub(super) taken_over: bool,
@@ -55,13 +55,13 @@ impl Default for Work {
 
 impl Work {
     /// Its worktree, once prepared.
-    pub fn worktree(&self) -> Option<&str> {
-        self.worktree.as_deref()
+    pub fn worktree(&self) -> Option<&WorktreePath> {
+        self.worktree.as_ref()
     }
 
     /// Where its agent configuration is frozen.
-    pub fn frozen(&self) -> Option<&str> {
-        self.frozen.as_deref()
+    pub fn frozen(&self) -> Option<&FrozenDir> {
+        self.frozen.as_ref()
     }
 
     /// The files copied into its worktree, with hashes.
@@ -70,8 +70,8 @@ impl Work {
     }
 
     /// The head commit of its branch and its tree.
-    pub fn head(&self) -> Option<(&str, &str)> {
-        self.head.as_ref().map(|(c, t)| (c.as_str(), t.as_str()))
+    pub fn head(&self) -> Option<(&CommitHash, &TreeHash)> {
+        self.head.as_ref().map(|(commit, tree)| (commit, tree))
     }
 
     /// The operations begun and not finished, after a restart the ones to verify.
@@ -93,12 +93,12 @@ impl Work {
         self.taken_over
     }
 
-    /// Whether the user kept the order's branch instead of taking it over (E177).
+    /// Whether the user kept the order's branch instead of taking it over.
     pub fn branch_kept(&self) -> bool {
         self.branch_kept
     }
 
-    /// Where its way to GitHub or GitLab stands, once the user asked for it (E177).
+    /// Where its way to GitHub or GitLab stands, once the user asked for it.
     pub fn publication(&self) -> Option<&crate::publish::Publication> {
         self.publication.as_ref()
     }
@@ -186,8 +186,7 @@ impl Crew {
         self.turns.get(&station).copied().unwrap_or(0)
     }
 
-    /// The turns taken since the order last entered its station, which the turn limit and the window rule count
-    /// (E168, R11).
+    /// The turns taken since the order last entered its station, which the turn limit and the window rule count.
     pub fn visit_turns(&self) -> u32 {
         self.visit_turns
     }
@@ -202,7 +201,6 @@ impl Crew {
         &self.excluded
     }
 
-    /// When the scheduled retry is due.
     pub fn retry_due(&self) -> Option<Millis> {
         self.retry_due
     }
@@ -217,7 +215,7 @@ impl Crew {
         self.interventions
     }
 
-    /// Whether another entry took over a station (E170), which keeps the order out of the first-pass rate (E180).
+    /// Whether another entry took over a station, which keeps the order out of the first-pass rate.
     pub fn switched(&self) -> bool {
         self.switched
     }
@@ -245,7 +243,7 @@ impl Crew {
         }
     }
 
-    /// Keeps the outcome and answer of a turn whose subagents still run (E189).
+    /// Keeps the outcome and answer of a turn whose subagents still run.
     pub(crate) fn hold_outcome(&mut self, outcome: TurnOutcome, answer: Option<String>) {
         if let Some(turn) = &mut self.turn {
             turn.ended = Some(outcome);
@@ -283,7 +281,6 @@ impl Review {
         self.rounds
     }
 
-    /// The reviewer's rounds.
     pub fn log(&self) -> &[Round] {
         &self.review_log
     }
@@ -308,7 +305,6 @@ impl Review {
         self.evidence.as_ref()
     }
 
-    /// Whether the user opened the diff (R70).
     pub fn diff_opened(&self) -> bool {
         self.diff_opened
     }
@@ -332,27 +328,26 @@ impl Review {
         self.approved
     }
 
-    /// Whether G1 was skipped: in stage 1, where the user wrote the specification, or for class low (E185).
+    /// Whether G1 was skipped: in stage 1, where the user wrote the specification, or for class low.
     pub fn g1_skipped(&self) -> bool {
         self.g1_skipped
     }
 }
 
-/// Where an order's acceptance (G2) stands.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Acceptance {
-    pub(super) accepted: Option<String>,
+    pub(super) accepted: Option<Fingerprint>,
     pub(super) reaccept: Option<Invalidation>,
     pub(super) rejected: Vec<HunkId>,
     pub(super) partial: bool,
-    pub(super) partial_tree: Option<String>,
+    pub(super) partial_tree: Option<TreeHash>,
     pub(super) kept: bool,
 }
 
 impl Acceptance {
     /// The fingerprint G2 accepted.
-    pub fn accepted(&self) -> Option<&str> {
-        self.accepted.as_deref()
+    pub fn accepted(&self) -> Option<&Fingerprint> {
+        self.accepted.as_ref()
     }
 
     /// Why the state G2 accepted no longer holds, while the order goes through review and acceptance again.
@@ -365,17 +360,17 @@ impl Acceptance {
         Some(self.rejected.as_slice())
     }
 
-    /// Whether the acceptance rejected hunks, so it closes once the new state passes (C55).
+    /// Whether the acceptance rejected hunks, so it closes once the new state passes.
     pub fn partial(&self) -> bool {
         self.partial
     }
 
-    /// The tree the partial acceptance closes for: the state committed after its hunks were reversed (C55).
-    pub(crate) fn partial_tree(&self) -> Option<&str> {
-        self.partial_tree.as_deref()
+    /// The tree the partial acceptance closes for: the state committed after its hunks were reversed.
+    pub(crate) fn partial_tree(&self) -> Option<&TreeHash> {
+        self.partial_tree.as_ref()
     }
 
-    /// Whether G2 stands after the base moved without changing the diff (C56).
+    /// Whether G2 stands after the base moved without changing the diff.
     pub fn kept(&self) -> bool {
         self.kept
     }
@@ -419,7 +414,7 @@ impl Accounts {
 #[cfg(test)]
 mod tests {
     use crate::event::{BaseRef, Event, OrderOptions};
-    use crate::ids::OrderId;
+    use crate::ids::{BranchName, CommitHash, OrderId};
     use crate::order::Order;
     use crate::station::Stage;
     use crate::time::Stamp;
@@ -432,8 +427,8 @@ mod tests {
             criteria: Vec::new(),
             options: OrderOptions::default(),
             base: BaseRef {
-                branch: "main".into(),
-                commit: "c".into(),
+                branch: Some(BranchName::new("main")),
+                commit: Some(CommitHash::new("c")),
             },
             stage: Stage::One,
         };

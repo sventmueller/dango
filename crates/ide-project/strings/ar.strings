@@ -1,4 +1,5 @@
 /* Arabic interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "تعذّرت قراءة عنصر واحد";
 "1 Treffer ersetzt" = "تم استبدال نتيجة واحدة";
 "1 Treffer in 1 Datei" = "نتيجة واحدة في ملف واحد";
 "1 Treffer in 1 Datei ersetzen?" = "هل تريد استبدال نتيجة واحدة في ملف واحد؟";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "نمط ملفات غير صالح: {}";
 "Ungültiges Suchmuster: {}" = "نمط بحث غير صالح: {}";
 "Verlauf der Datei" = "سجل الملف";
+"{} Einträge waren nicht lesbar" = "العناصر التي تعذّرت قراءتها: {}";
 "{} Treffer in 1 Datei" = "{} نتيجة في ملف واحد";
 "{} Treffer in 1 Datei ersetzen?" = "هل تريد استبدال {} نتيجة في ملف واحد؟";
 "{} Treffer in 1 Datei ersetzt" = "تم استبدال {} نتيجة في ملف واحد";

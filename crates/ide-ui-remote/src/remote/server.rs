@@ -36,7 +36,7 @@ fn carried(arch: &str) -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-/// The server this build carries for a host of processor `arch`, for a server added without a workspace (E385).
+/// The server this build carries for a host of processor `arch`, for a server added without a workspace.
 pub fn carried_server(arch: &str) -> Option<PathBuf> {
     carried(arch)
 }

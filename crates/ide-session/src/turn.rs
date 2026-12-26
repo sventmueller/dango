@@ -29,11 +29,10 @@ reads_unknown_as!(Outcome, |unknown| Outcome::Failed(unknown.kind().to_owned()))
 pub struct TurnEnd {
     pub turn: TurnId,
     pub outcome: Outcome,
-    /// The checkpoint taken before its prompt (I6), when there is one.
     #[cfg(feature = "checkpoints")]
     #[serde(default, deserialize_with = "readable_or_default")]
     pub checkpoint: Option<ide_git::Checkpoint>,
-    /// How many subagents and background items still run (E189); the turn is over only once none does.
+    /// How many subagents and background items still run; the turn is over only once none does.
     pub running_work: usize,
 }
 

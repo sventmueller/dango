@@ -7,7 +7,6 @@ use super::agent::tab_of;
 use super::check;
 use ide_ui_agent::AgentKey;
 
-/// An overlay function.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Function {
     Status,
@@ -17,7 +16,6 @@ pub(crate) enum Function {
     Account,
 }
 
-/// Whether `controls` are the ones `function` shows.
 fn fits(function: Function, controls: &[String]) -> bool {
     let tokens: Vec<&str> = controls.iter().map(String::as_str).collect();
     match function {
@@ -80,22 +78,18 @@ pub(crate) fn check_shape(key: AgentKey, function: Function) {
     );
 }
 
-/// Presses the button `title` of the open overlay.
 pub(crate) fn press(key: AgentKey, title: &str) -> bool {
     tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).press_dialog_button(title))
 }
 
-/// Flips the switch `label` of the open overlay.
 pub(crate) fn flip(key: AgentKey, label: &str) -> bool {
     tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).press_dialog_switch(label))
 }
 
-/// Chooses `title` in the popup `label` of the open overlay.
 pub(crate) fn choose(key: AgentKey, label: &str, title: &str) -> bool {
     tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).choose_in_dialog(label, title))
 }
 
-/// Types `text` into the field with `placeholder`.
 pub(crate) fn fill(key: AgentKey, placeholder: &str, text: &str) -> bool {
     tab_of(key).is_some_and(|tab| ide_ui_agent::probe::tab(&tab).fill_dialog_field(placeholder, text))
 }

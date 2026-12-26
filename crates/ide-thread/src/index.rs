@@ -30,7 +30,6 @@ pub struct IndexEntry {
     pub group: Option<String>,
     #[serde(default)]
     pub archived: bool,
-    /// When something last happened in it.
     #[serde(with = "As::<Time>")]
     pub last_activity: SystemTime,
     /// Its status when it was last recorded.
@@ -41,13 +40,12 @@ pub struct IndexEntry {
     pub session: Option<String>,
     #[serde(rename = "folder", alias = "cwd", default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<PathBuf>,
-    /// What the session cost, in US dollars, as the agent last reported it; none on a subscription (E57).
+    /// What the session cost, in US dollars, as the agent last reported it; none on a subscription.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost_usd: Option<f64>,
 }
 
 impl IndexEntry {
-    /// The entry for `thread` as it is now.
     pub fn of(thread: &Thread, last_activity: SystemTime) -> IndexEntry {
         IndexEntry {
             id: thread.id().clone(),
@@ -68,7 +66,6 @@ impl IndexEntry {
 pub struct Filter {
     /// Archived entries instead of the others.
     pub archived: bool,
-    /// Only this group.
     pub group: Option<String>,
     /// Only entries whose title or agent contains these words, ignoring case.
     pub query: String,
@@ -254,7 +251,6 @@ impl ThreadIndex {
     }
 }
 
-/// Adds `entry` to `entries` or replaces the one with its id.
 fn put(entries: &mut Vec<IndexEntry>, entry: IndexEntry) {
     match entries.iter_mut().find(|e| e.id == entry.id) {
         Some(known) => *known = entry,
@@ -262,7 +258,6 @@ fn put(entries: &mut Vec<IndexEntry>, entry: IndexEntry) {
     }
 }
 
-/// What the index file holds.
 #[derive(Default)]
 struct Held {
     entries: Vec<IndexEntry>,

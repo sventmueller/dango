@@ -19,7 +19,6 @@ use ide_wire::{ClientKind, Endpoint, Event};
 use super::*;
 use crate::Client;
 use crate::Hub;
-use crate::cloud::companion::{Companion, Wake};
 use crate::cloud::direct::carry_out_now;
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -345,18 +344,6 @@ fn the_server_shows_the_factorys_orders_and_hands_it_their_commands() {
     );
 }
 
-#[test]
-fn without_a_factory_an_order_command_is_not_the_servers() {
-    let hub = Hub::new("9.9.9", |_| {});
-    hub.set_companion_identity(identity());
-    let ids = identity().ids();
-    let action = Action::Order {
-        session: format!("{}-order-o-1", ids.workspace(Path::new("/w/app"))),
-        act: ide_companion::OrderAct::Approve,
-    };
-    assert_eq!(crate::cloud::orders::carry_out(&hub, &ids, &action), None);
-}
-
 fn thread_report(thread: &str) -> Report {
     let mut report = report(Backing::Client);
     let tab = &mut report.workspaces[0].tabs[0];
@@ -373,7 +360,7 @@ fn shown_ids(hub: &Hub) -> Vec<String> {
 
 /// A Claude stand-in in `dir` whose session fills the thread `thread`.
 fn launch_of(dir: &Path, thread: &str) -> ide_session::PortableLaunch {
-    let mut launch = crate::cloud::snapshot::tests::claude_stand_in(dir);
+    let mut launch = ide_server_agents::testing::claude_stand_in(dir);
     launch.thread = Some(ide_thread::Thread::new(
         ide_thread::ThreadId::from(thread),
         "claude",
@@ -384,7 +371,7 @@ fn launch_of(dir: &Path, thread: &str) -> ide_session::PortableLaunch {
 
 #[test]
 fn a_new_thread_keeps_its_id_once_its_session_runs_and_an_old_run_s_id_names_nothing() {
-    use crate::cloud::snapshot::tests::start_launch;
+    use ide_server_agents::testing::start_launch;
     let dir = ide_core::testing::Scratch::new("bridge-sticky");
     let state = dir.path().join("server-state.json");
     let hub = Hub::new("9.9.9", |_| {});
@@ -397,7 +384,7 @@ fn a_new_thread_keeps_its_id_once_its_session_runs_and_an_old_run_s_id_names_not
         std::slice::from_ref(&first),
         "the tab before its session runs"
     );
-    let number = start_launch(&hub, &launch_of(dir.path(), "t-sticky"));
+    let number = start_launch(hub.agents(), &launch_of(dir.path(), "t-sticky"));
     assert_eq!(
         shown_ids(&hub),
         std::slice::from_ref(&first),
@@ -427,7 +414,7 @@ fn a_new_thread_keeps_its_id_once_its_session_runs_and_an_old_run_s_id_names_not
     let again = Hub::new("9.9.9", |_| {});
     again.keep_tabs(state);
     again.set_companion_identity(identity());
-    let next = start_launch(&again, &launch_of(dir.path(), "t-next"));
+    let next = start_launch(again.agents(), &launch_of(dir.path(), "t-next"));
     assert!(
         next > number,
         "a new run numbers after the last ({next} after {number})"
@@ -477,38 +464,6 @@ fn a_tab_of_an_earlier_run_forgets_its_session() {
     assert_eq!(tabs.len(), 1);
     assert_eq!(tabs[0].backing, conversation);
     assert_eq!(tabs[0].session, None);
-}
-
-#[test]
-fn changes_faster_than_the_bridge_queue_one_wake_until_it_heard_it() {
-    let companion = Companion::default();
-    let (_, wakes) = companion.channel();
-    for _ in 0..1000 {
-        companion.changed();
-    }
-    assert!(matches!(wakes.try_recv(), Ok(Wake::Changed)));
-    assert!(wakes.try_recv().is_err(), "a thousand changes, one wake");
-    companion.change_heard();
-    companion.changed();
-    assert!(
-        matches!(wakes.try_recv(), Ok(Wake::Changed)),
-        "a change after the bridge heard wakes it again"
-    );
-}
-
-#[test]
-fn a_change_before_the_bridge_started_does_not_keep_its_first_wake_back() {
-    let companion = Companion::default();
-    companion.changed();
-    let (_, wakes) = companion.channel();
-    companion.changed();
-    assert!(matches!(wakes.try_recv(), Ok(Wake::Changed)));
-    let (_, later) = companion.channel();
-    companion.changed();
-    assert!(
-        matches!(later.try_recv(), Ok(Wake::Changed)),
-        "a bridge started again hears the next change"
-    );
 }
 
 #[test]

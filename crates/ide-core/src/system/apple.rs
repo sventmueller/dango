@@ -5,7 +5,6 @@ use std::sync::OnceLock;
 /// `PROC_PGRP_ONLY` from `<sys/proc_info.h>`, which the libc crate does not define.
 const PROC_PGRP_ONLY: u32 = 2;
 
-/// The processes in process group `group`.
 pub fn group_members(group: i32) -> Vec<i32> {
     let Ok(typeinfo) = u32::try_from(group) else {
         return Vec::new();

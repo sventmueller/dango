@@ -1,8 +1,9 @@
 //! Runs a [`HandleCall`] on its session, in the process that has it.
 
-use ide_core::explain::{Explain, Explained};
+use ide_agent_core::AgentError;
+use ide_core::explain::Explained;
 
-use crate::handle::{Handle, HandleCall, HandleReply, Inner};
+use crate::handle::{Handle, HandleCall, HandleReply};
 
 impl HandleCall {
     /// Runs the call on the session `driver` drives, in the process that runs it, and hands the reply to `done`, at
@@ -42,7 +43,9 @@ impl HandleCall {
                 done(HandleReply::Done);
             }
             HandleCall::SetEffort(level) => {
-                handle.set_effort(&level);
+                if let Err(error) = handle.set_effort(&level) {
+                    ide_core::diag::report("switching a session's effort", error);
+                }
                 done(HandleReply::Done);
             }
             HandleCall::Authenticate(method) => done(HandleReply::Agent(handle.authenticate(&method))),
@@ -64,21 +67,17 @@ impl HandleCall {
 fn run_answered(call: HandleCall, handle: &Handle, done: Box<dyn FnOnce(HandleReply) + Send>) {
     let traits = handle.kind().traits();
     // Another process has the session of a remote handle and answers these itself.
-    let ours = match handle.inner() {
-        Inner::Claude(_) | Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) => true,
-        Inner::Remote(_) => false,
-    };
+    let ours = !handle.runs_elsewhere();
     match call {
-        HandleCall::SetPermissionMode(mode) => match handle.inner() {
-            Inner::Claude(session) => session
-                .set_permission_mode(ide_claude::PermissionMode::from(mode.as_str()))
-                .then(move |answer| {
-                    done(match answer {
-                        Ok(_) => HandleReply::Done,
-                        Err(error) => HandleReply::Refused(error.explain()),
-                    });
-                }),
-            Inner::Codex(_) | Inner::OpenCode(_) | Inner::Acp(_) | Inner::Remote(_) => done(HandleReply::Done),
+        HandleCall::SetPermissionMode(mode) if traits.mode_on_handle => match handle.session() {
+            Ok(session) => {
+                let answer = |set: Result<(), AgentError>| match set {
+                    Ok(()) => HandleReply::Done,
+                    Err(error) => HandleReply::Refused(error.text),
+                };
+                session.set_permission_mode(&mode, Box::new(move |set| done(answer(set))));
+            }
+            Err(_) => done(HandleReply::Done),
         },
         HandleCall::Revert(turn) if ours && traits.reverts => {
             handle.revert(&turn, move |result| done(HandleReply::Outcome(result)));
@@ -99,17 +98,14 @@ fn run_answered(call: HandleCall, handle: &Handle, done: Box<dyn FnOnce(HandleRe
 /// Switches the Remote Control that reaches the session on or off, in the process that runs it; `done` hears how it
 /// went, on another thread where the agent answers later.
 fn switch_remote(handle: &Handle, on: bool, done: impl FnOnce(Result<(), Explained>) + Send + 'static) {
-    match handle.inner() {
-        Inner::Claude(session) => {
-            session.set_remote_control(on);
-            done(Ok(()));
-        }
-        Inner::Codex(_) if on => done(handle.start_remote()),
-        Inner::Codex(session) => match session.disable_remote_control() {
-            Ok(reply) => reply.then(move |result| done(result.map(drop).map_err(|error| Explained::of(&error)))),
-            Err(error) => done(Err(Explained::of(&error))),
-        },
-        Inner::OpenCode(_) | Inner::Acp(_) | Inner::Remote(_) => done(Err(crate::manage::unavailable())),
+    let Ok(session) = handle.session() else {
+        return done(Err(crate::words::unavailable()));
+    };
+    let done = |switched: Result<(), AgentError>| done(switched.map_err(|error| Explained::of(&error)));
+    match (handle.kind().traits().shares_server, on) {
+        (true, true) => done(session.start_remote()),
+        (true, false) => session.disable_remote(Box::new(done)),
+        (false, _) => done(session.set_remote_control(on)),
     }
 }
 
@@ -117,8 +113,10 @@ fn switch_remote(handle: &Handle, on: bool, done: impl FnOnce(Result<(), Explain
 mod tests {
     use std::sync::Arc;
 
+    use ide_agent_core::{Pairing, RemoteControl, UsageWindow};
+
     use super::*;
-    use crate::handle::{Answers, Pairing, RemoteControl, UsageWindow};
+    use crate::handle::Answers;
     use crate::path::PathKind;
 
     /// What `call` answers where it runs on a session of `kind` that yet another process holds and answers `reply` for.
@@ -218,10 +216,16 @@ mod tests {
         let gone = Handle::remote(PathKind::Codex, Arc::new(Answers(None)));
         assert_eq!(gone.start_remote(), Err(crate::words::gone()));
         let (tx, rx) = std::sync::mpsc::channel();
-        assert!(gone.disable_remote(move |why| drop(tx.send(why))));
+        gone.disable_remote(move |why| drop(tx.send(why)));
         assert_eq!(rx.try_recv(), Ok(crate::words::gone().0));
         let claude = Handle::remote(PathKind::Claude, Arc::new(Answers(None)));
-        assert!(!claude.disable_remote(|_| {}), "only Codex shares a server");
+        let (tx, rx) = std::sync::mpsc::channel();
+        claude.disable_remote(move |why| drop(tx.send(why)));
+        assert_eq!(
+            rx.try_recv(),
+            Ok(crate::words::unavailable().0),
+            "only Codex shares a server"
+        );
         assert!(!claude.runs_commands());
     }
 }

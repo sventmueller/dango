@@ -25,8 +25,8 @@ use splat_i18n::{t, tf};
 use crate::excerpt_scroll::ExcerptScroll;
 use crate::held::excerpt::Bounds;
 use crate::util::display_name;
-use crate::view::EditorTextView;
-use crate::{lsp, memory, multi, opening, saving};
+use crate::view::{EditorTextView, State};
+use crate::{opening, saving};
 
 /// An excerpt of a file in a review: the view to show and how tall it stands.
 pub struct Excerpt {
@@ -38,14 +38,15 @@ pub struct Excerpt {
 /// cannot be read or is open with unsaved changes, which the user finishes in its tab. The file is read on the read
 /// lane; a read that takes longer than a frame fills the excerpt when it ends.
 pub fn excerpt(
+    cx: &State,
     workspace: &(impl ide_ui_common::workspace_host::AsWorkspace + ?Sized),
     path: &Path,
     lines: std::ops::Range<usize>,
     font_size: f64,
 ) -> Option<Excerpt> {
     let workspace = workspace.as_workspace();
-    let path = held_path(&workspace, &crate::editors::document_path(path));
-    if crate::editors::workspace_editors(&workspace)
+    let path = held_path(cx, &workspace, &crate::editors::document_path(path));
+    if crate::view::editors_in(cx, &workspace)
         .iter()
         .any(|v| v.document().path() == Some(path.as_path()) && v.document().is_dirty())
     {
@@ -59,19 +60,26 @@ pub fn excerpt(
     let read = path.clone();
     let charset = crate::host::disk_host().charset(&path);
     match READS.ask_within(crate::util::BUDGET, move || crate::reading::read_file(&read, charset)) {
-        Ok(Answer::Now(Some(Ok(document)))) => fill(&workspace, &scroll, document, bounds, font_size),
+        Ok(Answer::Now(Some(Ok(document)))) => fill(cx, &workspace, &scroll, document, bounds, font_size),
         Ok(Answer::Now(Some(Err(error)))) => {
             ide_core::diag::report("reading a file for an excerpt", error);
             return None;
         }
         Ok(Answer::Later(pending)) => {
             let late = MainThreadBound::new(objc2::rc::Weak::from(&*scroll), mtm);
-            let window = workspace.id();
+            let (window, way) = (workspace.id(), cx.way());
             pending.then(move |document| {
-                crate::util::main_soon(move || arrived(window, late, document, bounds, font_size));
+                way.soon(move |cx| arrived(cx, window, late, document, bounds, font_size));
             });
         }
-        Ok(Answer::Now(None)) | Err(_) => return None,
+        Ok(Answer::Now(None)) => {
+            ide_core::diag::report("reading a file for an excerpt", "the read panicked");
+            return None;
+        }
+        Err(refused) => {
+            ide_core::diag::report("reading a file for an excerpt", format!("{refused:?}"));
+            return None;
+        }
     }
     Some(Excerpt {
         view: Retained::into_super(Retained::into_super(scroll)),
@@ -81,8 +89,8 @@ pub fn excerpt(
 
 /// The path an editor of `workspace` already holds the file at `path` by, which may differ from it by a link, as a
 /// review's canonical root does; `path` when none holds it.
-fn held_path(workspace: &Workspace, path: &Path) -> PathBuf {
-    let mut held: Vec<PathBuf> = crate::editors::workspace_editors(workspace)
+fn held_path(cx: &State, workspace: &Workspace, path: &Path) -> PathBuf {
+    let mut held: Vec<PathBuf> = crate::view::editors_in(cx, workspace)
         .iter()
         .filter_map(|v| v.document().path().map(Path::to_path_buf))
         .collect();
@@ -94,6 +102,7 @@ fn held_path(workspace: &Workspace, path: &Path) -> PathBuf {
 
 /// The read of an excerpt's file ended after the excerpt was shown: it gets its editor, if the review still has it.
 fn arrived(
+    cx: &State,
     window: WorkspaceId,
     late: MainThreadBound<objc2::rc::Weak<ExcerptScroll>>,
     document: Option<std::io::Result<Document>>,
@@ -111,23 +120,24 @@ fn arrived(
     };
     match document {
         _ if scroll.ivars().dropped.get() => {}
-        Some(Ok(document)) => fill(&workspace, &scroll, document, bounds, font_size),
+        Some(Ok(document)) => fill(cx, &workspace, &scroll, document, bounds, font_size),
         Some(Err(error)) => ide_core::diag::report("reading a file for an excerpt", error),
         None => ide_core::diag::report("reading a file for an excerpt", "the read panicked"),
     }
 }
 
 /// Puts an editor of `document` into the excerpt's `scroll`, on the lines of `bounds`.
-fn fill(workspace: &Workspace, scroll: &ExcerptScroll, document: Document, bounds: Bounds, font_size: f64) {
-    let view = opening::new_view(workspace, document, font_size, RecoveryId::new());
+fn fill(cx: &State, workspace: &Workspace, scroll: &ExcerptScroll, document: Document, bounds: Bounds, font_size: f64) {
+    let view = opening::new_view(cx, workspace, document, font_size, RecoveryId::new());
     view.ivars().excerpt.bounds.set(Some(bounds));
     scroll.setHasHorizontalScroller(!crate::wrapping::wraps(&view));
     scroll.setDocumentView(Some(&view));
     crate::wrapping::follow_width(scroll, &view);
-    let editor: &EditorTextView = &view;
-    crate::lsp::attach(editor);
+    #[cfg(feature = "lsp")]
+    crate::lsp::attach(&*view);
     crate::vim::attach(&view);
     crate::overlay::attach(&view);
+    #[cfg(feature = "lsp")]
     opening::attach_insets(&view);
     crate::host::tools().attached(&view);
     opening::register(&view);
@@ -250,20 +260,8 @@ pub fn excerpt_closed(view: &NSView) {
     if kept.is_some() {
         crate::unsaved::give_up(editor.cx(), &editor);
     }
-    closed(&editor);
+    crate::closing::gone(&editor);
     if let (Some(kept), Some(workspace)) = (kept, workspace) {
-        crate::reading::take_back_buffers(&workspace, vec![kept]);
+        crate::reading::take_back_buffers(editor.cx(), &workspace, vec![kept]);
     }
-}
-
-/// The excerpt editor `view` goes: its server and the app hear it closed, and it leaves the editors.
-fn closed(view: &EditorTextView) {
-    multi::end_typing(view);
-    saving::closed(view);
-    lsp::closed(view);
-    memory::closed(view);
-    crate::host::events_host().closing(view.serial());
-    view.cx()
-        .editors()
-        .retain(|w| w.load().is_some_and(|v| !std::ptr::eq(&*v, view)));
 }

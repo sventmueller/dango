@@ -9,7 +9,7 @@ use ide_factory::routing::Agent;
 
 /// What `agent` offers for a role's entry, with the project at `root` where its settings count, the login shell's
 /// environment `login` while it is known and the models Claude Code offered in an AI tab's last session as the caller
-/// read them from its own state (E294).
+/// read them from its own state.
 pub fn of(
     agent: &Agent,
     root: Option<&Path>,
@@ -33,7 +33,10 @@ fn sources(
 ) -> Sources {
     let env =
         |name: &str| login.and_then(|vars| vars.iter().find(|(key, _)| key == name).map(|(_, value)| value.clone()));
-    let read = |path: PathBuf| std::fs::read_to_string(path).ok();
+    let read = |path: PathBuf| {
+        let text = std::fs::read_to_string(&path);
+        ide_core::diag::unless_missing("reading the models an agent is set up with", &path, text)
+    };
     let home = ide_core::paths::home();
     match agent {
         Agent::Claude => {

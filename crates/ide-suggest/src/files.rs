@@ -4,8 +4,10 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use ide_core::atomic_write;
+use ide_core::diag::{report, unless_missing};
 use ide_core::small_file::{self, Links};
-use ide_git_files::{self as git_files, config};
+use ide_git_files::{self as git_files, config, unless_unread};
 
 /// The most names a source gives.
 pub(crate) const MOST: usize = 500;
@@ -13,10 +15,29 @@ pub(crate) const MOST: usize = 500;
 /// The longest manifest, Makefile, justfile or ssh file read.
 const MAX_FILE: u64 = 16 << 20;
 
+/// What is reported when a source of suggestions cannot be read, which leaves them without its names.
+const READING: &str = "reading names for the command line";
+
 /// The text of a project's or the user's file, through a link as these often are; a pipe, a device or a file above
 /// `MAX_FILE` gives none.
 fn text(path: &Path) -> Option<String> {
-    small_file::read_to_string(path, MAX_FILE, Links::Follow).ok()
+    unless_missing(READING, path, small_file::read_to_string(path, MAX_FILE, Links::Follow))
+}
+
+/// The Cargo manifest at `path`; an empty one where it cannot be read.
+fn manifest(path: &Path) -> toml::Table {
+    let Some(text) = text(path) else {
+        return toml::Table::new();
+    };
+    text.parse().unwrap_or_else(|error: toml::de::Error| {
+        report(READING, format_args!("{}: {}", path.display(), error.message()));
+        toml::Table::new()
+    })
+}
+
+/// What is in `dir`; nothing where there is no such folder.
+fn entries(dir: &Path) -> Vec<PathBuf> {
+    unless_missing(READING, dir, atomic_write::entries(dir)).unwrap_or_default()
 }
 
 /// `name` in `folder` or the nearest folder above it.
@@ -29,7 +50,10 @@ pub(crate) fn upwards(folder: &Path, names: &[&str]) -> Option<PathBuf> {
 
 /// The repository's shared git folder for `folder`: `.git`, a worktree's `commondir` followed.
 fn git_dir(folder: &Path) -> Option<PathBuf> {
-    Some(git_files::find(folder).ok()??.common)
+    let found = git_files::find(folder)
+        .inspect_err(|error| report(READING, format_args!("{}: {error}", folder.display())))
+        .ok()?;
+    Some(found?.common)
 }
 
 /// Local branches, most lately changed first, then remote ones without a local namesake.
@@ -41,7 +65,8 @@ pub(crate) fn git_branches(folder: &Path) -> Vec<String> {
     refs_under(&dir.join("refs/heads"), "", &mut local);
     let mut remote: Vec<(SystemTime, String)> = Vec::new();
     refs_under(&dir.join("refs/remotes"), "", &mut remote);
-    if let Ok(Some(packed)) = git_files::file(&dir.join("packed-refs")) {
+    let packed = dir.join("packed-refs");
+    if let Some(packed) = unless_unread(&packed, git_files::file(&packed)) {
         packed_branches(&packed, &mut local, &mut remote);
     }
     offered(local, remote)
@@ -91,12 +116,14 @@ pub(crate) fn offered(mut local: Vec<(SystemTime, String)>, mut remote: Vec<(Sys
 }
 
 fn refs_under(dir: &Path, prefix: &str, out: &mut Vec<(SystemTime, String)>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
-        let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
-        let Ok(meta) = entry.metadata() else { continue };
+    for path in entries(dir) {
+        let Some(name) = path.file_name() else { continue };
+        let name = format!("{prefix}{}", name.to_string_lossy());
+        let Some(meta) = unless_missing(READING, &path, path.symlink_metadata()) else {
+            continue;
+        };
         if meta.is_dir() {
-            refs_under(&entry.path(), &format!("{name}/"), out);
+            refs_under(&path, &format!("{name}/"), out);
         } else if out.len() < MOST * 4 {
             out.push((meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), name));
         }
@@ -105,8 +132,8 @@ fn refs_under(dir: &Path, prefix: &str, out: &mut Vec<(SystemTime, String)>) {
 
 /// The remotes named in the repository's config.
 pub(crate) fn git_remotes(folder: &Path) -> Vec<String> {
-    let config = git_dir(folder).and_then(|dir| git_files::file(&dir.join("config")).ok().flatten());
-    let Some(config) = config else {
+    let config = git_dir(folder).map(|dir| dir.join("config"));
+    let Some(config) = config.and_then(|config| unless_unread(&config, git_files::file(&config))) else {
         return Vec::new();
     };
     remotes_in(&config)
@@ -132,11 +159,18 @@ pub(crate) fn remotes_in(text: &str) -> Vec<String> {
 
 /// The scripts of the nearest `package.json`, each with its command as the description.
 pub(crate) fn package_scripts(folder: &Path) -> Vec<(String, Option<String>)> {
-    let Some(text) = upwards(folder, &["package.json"]).and_then(|path| text(&path)) else {
+    let Some(path) = upwards(folder, &["package.json"]) else {
         return Vec::new();
     };
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
+    let Some(text) = text(&path) else {
         return Vec::new();
+    };
+    let json: serde_json::Value = match serde_json::from_str(&text) {
+        Ok(json) => json,
+        Err(error) => {
+            report(READING, format_args!("{}: {error}", path.display()));
+            return Vec::new();
+        }
     };
     json.get("scripts")
         .and_then(serde_json::Value::as_object)
@@ -211,13 +245,10 @@ pub(crate) fn just_recipes(folder: &Path) -> Vec<(String, Option<String>)> {
 /// The packages of the nearest Cargo workspace.
 pub(crate) fn cargo_packages(folder: &Path) -> Vec<String> {
     let mut names = Vec::new();
-    for manifest in workspace_manifests(folder) {
-        if let Some(name) = text(&manifest)
-            .and_then(|text| text.parse::<toml::Table>().ok())
-            .and_then(|table| table.get("package")?.get("name")?.as_str().map(str::to_string))
-        {
-            names.push(name);
-        }
+    for path in workspace_manifests(folder) {
+        let table = manifest(&path);
+        let name = table.get("package").and_then(|package| package.get("name")?.as_str());
+        names.extend(name.map(str::to_string));
     }
     names
 }
@@ -225,11 +256,9 @@ pub(crate) fn cargo_packages(folder: &Path) -> Vec<String> {
 /// The binaries (`kind` `bin`) or examples of the packages of the nearest Cargo workspace.
 pub(crate) fn cargo_targets(folder: &Path, kind: &str) -> Vec<String> {
     let mut names = Vec::new();
-    for manifest in workspace_manifests(folder) {
-        let Some(dir) = manifest.parent() else { continue };
-        let table = text(&manifest)
-            .and_then(|text| text.parse::<toml::Table>().ok())
-            .unwrap_or_default();
+    for path in workspace_manifests(folder) {
+        let Some(dir) = path.parent() else { continue };
+        let table = manifest(&path);
         if let Some(targets) = table.get(kind).and_then(toml::Value::as_array) {
             names.extend(
                 targets
@@ -242,15 +271,12 @@ pub(crate) fn cargo_targets(folder: &Path, kind: &str) -> Vec<String> {
         } else {
             dir.join("examples")
         };
-        if let Ok(entries) = std::fs::read_dir(folder) {
-            names.extend(entries.flatten().filter_map(|entry| {
-                let path = entry.path();
-                let target = path.extension().is_some_and(|e| e == "rs") || path.join("main.rs").exists();
-                target
-                    .then(|| path.file_stem().map(|stem| stem.to_string_lossy().into_owned()))
-                    .flatten()
-            }));
-        }
+        names.extend(entries(&folder).into_iter().filter_map(|path| {
+            let target = path.extension().is_some_and(|e| e == "rs") || path.join("main.rs").exists();
+            target
+                .then(|| path.file_stem().map(|stem| stem.to_string_lossy().into_owned()))
+                .flatten()
+        }));
         if kind == "bin"
             && dir.join("src/main.rs").exists()
             && let Some(name) = table.get("package").and_then(|p| p.get("name")?.as_str())
@@ -278,9 +304,7 @@ fn workspace_manifests(folder: &Path) -> Vec<PathBuf> {
     let Some(root) = root.cloned() else {
         return Vec::new();
     };
-    let table = text(&root)
-        .and_then(|text| text.parse::<toml::Table>().ok())
-        .unwrap_or_default();
+    let table = manifest(&root);
     let mut out = vec![root.clone()];
     let base = root.parent().map(Path::to_path_buf).unwrap_or_default();
     let members = table
@@ -292,14 +316,8 @@ fn workspace_manifests(folder: &Path) -> Vec<PathBuf> {
     for member in members.iter().filter_map(toml::Value::as_str) {
         match member.strip_suffix("/*") {
             Some(parent) => {
-                if let Ok(entries) = std::fs::read_dir(base.join(parent)) {
-                    out.extend(
-                        entries
-                            .flatten()
-                            .map(|e| e.path().join("Cargo.toml"))
-                            .filter(|p| p.is_file()),
-                    );
-                }
+                let packages = entries(&base.join(parent)).into_iter();
+                out.extend(packages.map(|dir| dir.join("Cargo.toml")).filter(|path| path.is_file()));
             }
             None => out.push(base.join(member).join("Cargo.toml")),
         }

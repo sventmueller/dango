@@ -11,7 +11,6 @@ use ide_process::{Kind, ProcessId};
 use super::Inner;
 use crate::there::scripts::SOCKET_MARK;
 
-/// The streams of a connection to an adapter there.
 pub(super) type Streams = (Box<dyn Read + Send>, Box<dyn Write + Send>);
 
 /// Starts `command`, the ssh client that runs the adapter there, through the supervisor and returns the streams the

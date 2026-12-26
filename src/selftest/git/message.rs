@@ -55,7 +55,6 @@ fn written() -> String {
     PIECES.concat()
 }
 
-/// The requests the stub got.
 fn requests() -> Vec<ide_agent::stub::Seen> {
     STUB.with(|stub| stub.borrow().as_ref().map(Stub::seen).unwrap_or_default())
 }

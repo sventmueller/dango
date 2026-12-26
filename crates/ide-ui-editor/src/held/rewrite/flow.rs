@@ -28,7 +28,6 @@ pub(crate) enum Phase {
     Cancelled,
     /// The passage was changed, so the proposal no longer fits it.
     Changed,
-    /// The text of the passage is gone.
     Gone,
     Accepted,
     Dropped,
@@ -59,7 +58,6 @@ pub(crate) enum Outcome {
     Failed(Failure),
 }
 
-/// What the panel offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Offers {
     pub(crate) send: bool,

@@ -15,13 +15,13 @@ use super::flow::{self, Target};
 use super::{AppContext, WindowController};
 
 /// Shows `folder` in its window if one has it open, else as a workspace of the window in front while workspaces are on
-/// (E202) or in place of its folder (E56), else in an empty window or a new one.
+/// (E202) or in place of its folder, else in an empty window or a new one.
 pub(crate) fn open_project(cx: &Rc<AppContext>, mtm: MainThreadMarker, folder: PathBuf) {
     open_project_from(cx, folder, super::frontmost(mtm));
 }
 
 /// `open_project` with `target` in place of the window in front, such as the window whose welcome tab was clicked.
-/// A folder the server does not list yet becomes a workspace there first, and its window opens once it is one (E378).
+/// A folder the server does not list yet becomes a workspace there first, and its window opens once it is one.
 pub(crate) fn open_project_from(cx: &Rc<AppContext>, folder: PathBuf, target: Option<Retained<WindowController>>) {
     let (back, target) = (cx.back(), target.map(|target| target.id().get()));
     disk::asked(

@@ -8,7 +8,6 @@ use splat_i18n::{t, tf};
 
 use crate::words::lowercase_first;
 
-/// What an update changes in the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Change {
     Nothing,
@@ -60,7 +59,6 @@ impl TaskList {
         }
     }
 
-    /// A stop for task `id` goes out.
     pub(crate) fn stop(&mut self, id: &str) {
         self.stopping.insert(id.to_owned());
     }

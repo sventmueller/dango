@@ -8,7 +8,6 @@ use crate::model::rows::{Key, Section};
 use crate::model::session::{Origin, Phase, Session};
 use crate::model::variables::{Part, Path, Row, Variables};
 
-/// How a session stands, in words.
 pub(crate) fn phase_words(session: &Session) -> String {
     match &session.phase {
         Phase::Starting if session.waiting => t("Wartet auf Freigabe durch macOS …").to_string(),
@@ -57,7 +56,6 @@ pub(super) enum Tint {
     Tertiary,
 }
 
-/// What a row's checkbox switches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Switched {
     Filter,
@@ -82,7 +80,6 @@ pub(super) enum Shown {
     },
 }
 
-/// What the panel's row `key` shows.
 pub(super) fn panel_row(model: &Model, key: &Key) -> Option<Shown> {
     Some(match key {
         Key::Section(Section::Sessions) => Shown::Section(t("Sitzungen")),
@@ -144,7 +141,6 @@ pub(super) fn panel_row(model: &Model, key: &Key) -> Option<Shown> {
     })
 }
 
-/// What the inspector's row `row` shows.
 pub(super) fn inspector_row(variables: &Variables, row: &Row) -> Option<Shown> {
     Some(match row {
         Row::Part(Part::Variables) => Shown::Section(t("Variablen")),

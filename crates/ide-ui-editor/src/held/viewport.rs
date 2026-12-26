@@ -15,7 +15,6 @@ pub(crate) struct Place {
     pub(crate) line: usize,
     /// Its frame in the view's coordinates.
     pub(crate) rect: NSRect,
-    /// Whether it is the text's last paragraph.
     pub(crate) ends_text: bool,
 }
 
@@ -78,7 +77,7 @@ impl Cache {
         })
     }
 
-    /// Lets go of the fragments read last, which the next layout pass reads again, as under memory pressure (E315).
+    /// Lets go of the fragments read last, which the next layout pass reads again, as under memory pressure.
     pub(crate) fn forget(&self) {
         self.seen.take();
         self.generation.set(self.generation.get() + 1);

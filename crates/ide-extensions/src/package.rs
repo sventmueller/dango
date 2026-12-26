@@ -37,7 +37,6 @@ pub struct Read<T> {
     pub problems: Vec<Problem>,
 }
 
-/// A file of a package that could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
     /// As the package names it.
@@ -45,7 +44,6 @@ pub struct Problem {
     pub why: String,
 }
 
-/// A colour theme and the file it is from.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PackagedTheme {
     /// Its full path.
@@ -83,8 +81,8 @@ impl Package {
         &self.license
     }
 
-    /// Whether it brings code of its own, which finds and loads language servers (E551). Nothing asks for rights before
-    /// that code runs, so a page says it at once.
+    /// Whether it brings code of its own, which finds and loads language servers. Nothing asks for rights before that
+    /// code runs, so a page says it at once.
     pub fn carries_code(&self) -> bool {
         self.has_code || self.manifest.code.is_some()
     }
@@ -126,7 +124,6 @@ impl Package {
         }))
     }
 
-    /// Its icon themes.
     pub fn icon_themes(&self) -> Result<Read<IconTheme>, Error> {
         Ok(self.gather(self.icon_theme_files()?, |file| {
             let text = files::read_text(&self.root, file)?;
@@ -144,7 +141,6 @@ impl Package {
         }))
     }
 
-    /// Its languages.
     #[cfg(feature = "languages")]
     pub fn languages(&self) -> Result<Read<Language>, Error> {
         Ok(self.gather(self.language_folders()?, |folder| {
@@ -152,14 +148,12 @@ impl Package {
         }))
     }
 
-    /// The built grammar called `name`, if the package holds it.
     #[cfg(feature = "languages")]
     pub fn grammar_file(&self, name: &str) -> Option<PathBuf> {
         let path = self.root.join(files::inside(&format!("grammars/{name}.wasm"))?);
         path.is_file().then_some(path)
     }
 
-    /// The package's built code, if the package holds it.
     #[cfg(feature = "languages")]
     pub fn code_file(&self) -> Option<PathBuf> {
         self.has_code.then(|| self.root.join(CODE))
@@ -272,7 +266,6 @@ impl Package {
     }
 }
 
-/// Files of a package as it names them.
 type Named = Vec<String>;
 
 fn is_json(path: &Path) -> bool {

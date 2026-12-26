@@ -2,7 +2,6 @@
 
 use std::fmt;
 
-/// The kind of service.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
     /// GitHub, on github.com or an Enterprise Server.
@@ -66,7 +65,7 @@ pub struct Forge {
 }
 
 impl Forge {
-    /// Reaches every host but this Mac over https, since an http remote would carry its token in plain text (B99).
+    /// Reaches every host but this Mac over https, since an http remote would carry its token in plain text.
     fn new(kind: Kind, scheme: &str, host: &str, prefix: &str, project: &str) -> Forge {
         let scheme = if loopback(host) { scheme } else { "https" };
         let web = format!("{scheme}://{host}{prefix}");
@@ -85,7 +84,6 @@ impl Forge {
         }
     }
 
-    /// The repository's page.
     pub fn page(&self) -> String {
         format!("{}/{}", self.web, self.project)
     }
@@ -169,7 +167,6 @@ impl HostRule {
         entries.iter().filter_map(|entry| HostRule::parse(entry)).collect()
     }
 
-    /// The settings entry that says this rule.
     pub fn entry(&self) -> String {
         let (place, kind) = (&self.place, self.kind.word());
         match &self.api {
@@ -195,7 +192,6 @@ impl HostRule {
     }
 }
 
-/// A remote URL taken apart.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteUrl {
     /// `https`, or `http` for a remote that says so; ssh remotes reach the API over https.

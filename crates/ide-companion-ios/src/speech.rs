@@ -3,6 +3,7 @@
 
 pub(crate) mod conversation;
 pub(crate) mod dictating;
+pub(crate) mod key_form;
 pub(crate) mod orders;
 pub(crate) mod realtime;
 pub(crate) mod state;

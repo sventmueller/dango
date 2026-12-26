@@ -45,7 +45,6 @@ pub(super) struct Finding {
     pub(super) message: String,
 }
 
-/// What a run printed.
 pub(super) struct Printed<'a> {
     pub(super) code: Option<i32>,
     pub(super) stdout: &'a str,
@@ -332,7 +331,6 @@ fn located(line: &str) -> Option<(&str, u32, Option<u32>, &str)> {
     })
 }
 
-/// The number `text` starts with, and the rest.
 fn number(text: &str) -> Option<(u32, &str)> {
     let end = text.find(|c: char| !c.is_ascii_digit()).unwrap_or(text.len());
     Some((text[..end].parse().ok()?, &text[end..]))

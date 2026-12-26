@@ -69,7 +69,7 @@ pub(super) fn start(
                             started(client, launch, Ask::Start(entry.id), (key, feed), done)
                         }
                         Err(error) => match there {
-                            // The conversation runs there, so the app must not start it a second time (E428).
+                            // The conversation runs there, so the app must not start it a second time.
                             Some(there) => super::starts::opened_there(client, there, feed, move |started| {
                                 done((started, None));
                             }),
@@ -129,7 +129,6 @@ fn started(
     )
 }
 
-/// What a terminal tab asks the server (E439).
 pub enum TerminalAsk {
     /// Starts the server's tab of this id.
     Start(String),
@@ -172,7 +171,6 @@ fn asking_terminal(
     calls::asking(once, done, calls::ASKS)
 }
 
-/// What the start asks the server.
 enum Ask {
     /// Starts the server's tab of this id.
     Start(String),
@@ -200,7 +198,6 @@ fn settled(outcome: SessionOutcome<TabEntry>) -> Option<Answered> {
 mod tests {
     use super::*;
 
-    /// What a start as a tab of `tab` found in `client`'s server.
     fn tab_started(client: &Arc<Client>, launch: &PortableLaunch, tab: TabStart, key: &str) -> Option<Tabbed> {
         let (tell, heard) = std::sync::mpsc::channel();
         let keys = (key.to_owned(), format!("feed-{key}"));
@@ -267,7 +264,6 @@ mod tests {
         assert!(kept.is_none(), "a tab in an untrusted folder does not start");
     }
 
-    /// What a terminal tab's `ask` under `key` found in `client`'s server.
     fn asked(client: &Arc<Client>, ask: TerminalAsk, key: &str) -> Answered {
         let (tell, heard) = std::sync::mpsc::channel();
         let step = asking_terminal(Arc::clone(client), ask, key.to_owned(), move |answered| {

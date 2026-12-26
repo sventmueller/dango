@@ -59,7 +59,11 @@ impl Claude {
         let session = self.session.clone();
         self.with_cli(
             move |cli| {
-                let before = session.as_ref().and_then(|session| session.hooks_listing().wait().ok());
+                let before = session.as_ref().and_then(|session| {
+                    (session.hooks_listing().wait())
+                        .inspect_err(|error| ide_core::diag::report("listing the hooks before a change", error))
+                        .ok()
+                });
                 cli.edit_hook(&edit)?;
                 if let Some(before) = before {
                     catch_up(session.as_ref(), Session::hooks_listing, |listed| {
@@ -102,11 +106,12 @@ fn catch_up<T: ide_claude::control::Answer>(
 ) {
     let Some(session) = session else { return };
     let until = std::time::Instant::now() + CAUGHT_UP;
-    while let Ok(listed) = ask(session).wait() {
-        if written(&listed) || std::time::Instant::now() >= until {
-            return;
+    loop {
+        match ask(session).wait() {
+            Ok(listed) if written(&listed) || std::time::Instant::now() >= until => return,
+            Ok(_) => std::thread::sleep(LOOK_AGAIN),
+            Err(error) => return ide_core::diag::report("waiting until the session follows its settings", error),
         }
-        std::thread::sleep(LOOK_AGAIN);
     }
 }
 
@@ -151,7 +156,6 @@ pub fn remove_allow_rule(
     );
 }
 
-/// `answer` of a control request in the user's words.
 fn explained<T>(answer: Result<T, ide_claude::ControlError>) -> Result<T, Explained> {
     answer.map_err(|e| Explained::of(&e))
 }
@@ -530,7 +534,9 @@ impl Manage for Claude {
                 cli.set_skill_state(&name, if on { "on" } else { "off" }, &handles)?;
                 if let Some(session) = session {
                     // The listing follows the file once the CLI reads its skills again.
-                    let _ = session.reload_skills().wait();
+                    if let Err(error) = session.reload_skills().wait() {
+                        ide_core::diag::report("having the session read its skills again", error);
+                    }
                 }
                 Ok(())
             },
@@ -539,7 +545,6 @@ impl Manage for Claude {
     }
 }
 
-/// Whether `rules` holds `rule` with `behavior` from the settings file `source`.
 fn lists(rules: &ide_claude::control::PermissionRules, rule: &str, behavior: Behavior, source: &str) -> bool {
     rules
         .state
@@ -557,7 +562,6 @@ fn status_row(row: ide_claude::control::StatusRow) -> (Option<String>, String) {
     )
 }
 
-/// The hook `hook` as an edit names it.
 fn target(hook: &Hook) -> HookAt {
     HookAt {
         event: hook.event.clone(),

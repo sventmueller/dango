@@ -46,7 +46,7 @@ pub(super) fn watch_sleep(leitstand: &Leitstand, cx: &dyn Host) {
     leitstand.shared.borrow_mut().power.sleep = Some(watch);
 }
 
-/// Reads the power source and tells every folder when it changed (E169).
+/// Reads the power source and tells every folder when it changed.
 pub(super) fn poll_battery(leitstand: &Leitstand, cx: &dyn Host) {
     let Some(now) = on_battery() else { return };
     let changed = leitstand.shared.borrow_mut().power.battery.replace(now) != Some(now);

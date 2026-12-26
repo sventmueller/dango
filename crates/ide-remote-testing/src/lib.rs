@@ -27,6 +27,10 @@ impl ide_ui_remote::RemotesHost for TestHost {
         REMOTES.with(|remotes| remotes.by_token(token))
     }
 
+    fn take_server(&self, _token: &str) -> Option<Target> {
+        None
+    }
+
     fn of_folder(&self, folder: &Path) -> Option<Rc<Remote>> {
         REMOTES.with(|remotes| remotes.of_folder(folder))
     }
@@ -66,6 +70,18 @@ impl ide_ui_remote::EventsHost for TestHost {
     fn changed(&self) {}
 
     fn resume(&self, _remote: &Rc<Remote>) {}
+
+    fn copy_changed(&self, _remote: &Rc<Remote>, _files: &[std::path::PathBuf], _rescan: bool) {}
+
+    fn runs_there_changed(&self, _remote: &Rc<Remote>) {}
+
+    fn running_allowed(&self, _remote: &Rc<Remote>) {}
+
+    fn server_removed(&self, _account: &str) {}
+
+    fn is_quitting(&self) -> bool {
+        false
+    }
 }
 
 struct NoPasswords;

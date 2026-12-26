@@ -1,7 +1,7 @@
 [package]
 name = "ide-server-common"
 version.workspace = true
-description = "What the server's crates and its client share: where a connection comes from, the lists clients read by revision, the journal of kept files and the limits and order of messages"
+description = "What the server's crates and its client share: where a connection comes from, the connected clients, the lists they read by revision, the journal of kept files and the limits and order of messages"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

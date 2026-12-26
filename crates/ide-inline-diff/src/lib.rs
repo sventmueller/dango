@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use similar::{Algorithm, DiffOp};
 
-/// Lines longer than this, in characters, get no marks (E235).
+/// Lines longer than this, in characters, get no marks.
 pub const MAX_LINE_CHARS: usize = 10_000;
 
 /// How many non-blank lines a block needs to count as moved.
@@ -31,7 +31,6 @@ pub enum Kind {
     Added,
 }
 
-/// What a line has marked.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Marks {
     /// The byte ranges of its text that differ from the line it pairs with, in order and apart.
@@ -41,7 +40,6 @@ pub struct Marks {
 }
 
 impl Marks {
-    /// Whether nothing is marked.
     pub fn is_empty(&self) -> bool {
         self.changed.is_empty() && self.moved.is_none()
     }

@@ -44,9 +44,9 @@ impl Presence {
         self.look_again(view);
         // A view that moves into a window already in front, as a workspace switch in full screen does, hears of no
         // change of the window's visibility, and the window may become its tab group's selected one only after the move.
-        let id = view.id();
+        let handle = view.handle();
         main_soon(move || {
-            if let Some(view) = crate::find(id) {
+            if let Some(view) = handle.get() {
                 view.ivars().presence.look_again(&view);
             }
         });
@@ -86,7 +86,7 @@ impl Presence {
         ivars.screen.show_cursor();
         view.with_session(|session| session.focus(focused));
         ivars.screen.refresh(view, false);
-        crate::secure::refresh();
+        crate::secure::refresh(&view.ivars().views);
     }
 }
 

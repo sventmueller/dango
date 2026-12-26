@@ -39,8 +39,7 @@ define_class!(
         #[unsafe(method(ideToggleEditorSetting:))]
         fn toggle(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let tag = sender.and_then(|s| s.downcast_ref::<NSSwitch>()).map_or(-1, |switch| switch.tag());
-                if let Some(switch) = usize::try_from(tag).ok().and_then(|n| switches().into_iter().nth(n)) {
+                if let Some(switch) = ide_ui_common::build::place_of(sender).and_then(|n| switches().into_iter().nth(n)) {
                     (switch.write)(form::is_on(sender));
                 }
                 self.reload();
@@ -60,7 +59,7 @@ define_class!(
     }
 );
 
-/// The choices of when editors save on their own (E562), in the order of the menu.
+/// The choices of when editors save on their own, in the order of the menu.
 fn auto_save_choices() -> [(AutoSave, &'static str); 3] {
     [
         (AutoSave::Off, t("Aus")),
@@ -245,7 +244,7 @@ fn hints() -> Vec<Switch> {
             )),
             read: |settings| settings.get(&editor::BLAME_AT_LINE_END),
             write: |on| {
-                ide_ui_editor::set_blame_at_line_end(on);
+                ide_ui_editor::set_blame_at_line_end(&crate::host::host().editor(), on);
             },
         },
     ]
@@ -290,7 +289,6 @@ impl EditorSettings {
         form::page(mtm, &form::stack(mtm, &sections.views(mtm)))
     }
 
-    /// The menu of when editors save on their own (E562).
     fn auto_save_row(&self, settings: &Settings) -> Row {
         let mtm = self.mtm();
         let menu = form::popup(

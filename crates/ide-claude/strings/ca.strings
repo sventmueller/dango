@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "Resposta inesperada: {}";
 "{} wurde nicht gefunden." = "No s’ha trobat {}.";
 "Der Agent arbeitet noch." = "L’agent encara treballa.";
+"Claude Code hat keinen Grund genannt." = "Claude Code no ha indicat cap motiu.";

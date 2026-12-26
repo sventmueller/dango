@@ -24,8 +24,10 @@ pub(crate) const PLACEHOLDER_WIDTH: f64 = 26.0;
 /// The ranges that can fold by the code's structure, as first line and last hidden line: the server's if it sent
 /// some, else those of the parse; `None` for a language without either, which folds by indentation.
 pub(crate) fn structured_ranges(view: &EditorTextView) -> Option<Lines> {
-    let server = view.ivars().folds.borrow().server.clone();
-    server.or_else(|| crate::structure::folds(view))
+    let ranges = view.ivars().folds.borrow().server.clone();
+    #[cfg(feature = "syntax")]
+    let ranges = ranges.or_else(|| crate::structure::folds(view));
+    ranges
 }
 
 /// The first lines of the folds by indentation that hold line `line`, outermost first.
@@ -94,7 +96,6 @@ fn line_offset(view: &EditorTextView, line: usize) -> usize {
         .unwrap_or_else(|| view.document().text().len_utf16())
 }
 
-/// The line UTF-16 offset `offset` lies on.
 fn line_of(view: &EditorTextView, offset: usize) -> usize {
     let document = view.document();
     let text = document.text();
@@ -205,6 +206,7 @@ pub(crate) fn relayout(view: &EditorTextView) {
     crate::columns::redraw_gutter(view);
     view.ivars().around.overlay.redraw();
     crate::whitespace::redraw(view);
+    #[cfg(feature = "lsp")]
     crate::lsp::paint(view);
 }
 
@@ -290,7 +292,7 @@ pub(crate) fn shift(view: &EditorTextView, change: &Change) {
         let before = folds.hidden.len();
         folds
             .hidden
-            .retain_mut(|r| !reaches_into(&change.utf16, r) && crate::lsp::follow(r, change));
+            .retain_mut(|r| !reaches_into(&change.utf16, r) && change.carry(r));
         folds.hidden.len() != before
     };
     if touched {

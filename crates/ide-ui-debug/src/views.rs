@@ -5,22 +5,25 @@
 use std::path::PathBuf;
 
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, ProtocolObject, Sel};
+use objc2::runtime::{ProtocolObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSColor, NSControlSize, NSEvent, NSLayoutAttribute, NSLayoutConstraint,
-    NSLayoutConstraintOrientation, NSOutlineView, NSPopUpButton, NSScrollView, NSStackView, NSStackViewDistribution,
-    NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSButton, NSColor, NSControlSize, NSEvent, NSLayoutConstraint, NSLayoutConstraintOrientation,
+    NSOutlineView, NSPopUpButton, NSScrollView, NSStackView, NSStackViewDistribution, NSTextField, NSView,
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
 use super::host::State;
+use super::lists::{List, RowKey};
 use super::model::Command;
-use super::panel::DebugPanel;
+use super::panel::{DebugList, DebugPanel, Lists};
 use super::there::Place;
 use super::ui::{InspectorUi, Ui, control_look, key_symbols, shortcut_of};
+use ide_ui_common::build::{self, Follow};
 use ide_ui_common::paint;
+use ide_ui_common::panel::KeyedTree;
+use ide_ui_common::source::OutlineSource;
 use ide_ui_common::style::{BODY, small_system, space};
 use ide_ui_common::ui_size;
 use ide_ui_common::util::{activate, auto_layout, ns, pin_edges, pin_sides, set_action};
@@ -134,26 +137,12 @@ impl DebugOutlineView {
     }
 
     fn panel(&self) -> Option<Retained<DebugPanel>> {
-        // SAFETY: Only `outline` below makes this view, and it sets the panel as the data source.
-        let source = unsafe { self.dataSource() }?;
-        let object: Retained<AnyObject> = source.into();
-        object.downcast::<DebugPanel>().ok()
+        OutlineSource::owner::<DebugList>(self)?.panel()
     }
 
     /// Whether the row at `row` is a note or a switch right below a section.
     fn is_flush(&self, row: isize) -> bool {
-        use super::lists::RowKey;
-        use super::model::rows::Key;
-        use super::model::variables::Row;
-        let Some(item) = self.itemAtRow(row) else {
-            return false;
-        };
-        matches!(
-            super::lists::row_key(&item),
-            Some(
-                RowKey::Panel(Key::Empty(_) | Key::Filter(_) | Key::Breakpoint(..)) | RowKey::Inspector(Row::Empty(_))
-            )
-        )
+        KeyedTree::<RowKey>::key_at(self, row).is_some_and(|key| key.is_flush())
     }
 
     /// `frame` moved one level toward the leading edge; a cell keeps its far edge.
@@ -201,8 +190,7 @@ impl DebugPanel {
             old.end_all();
         }
         panels.detach(*controller);
-        let panel = DebugPanel::new(mtm, controller, root, panels.next_id());
-        panels.insert(panel.id(), panel.clone());
+        let panel = DebugPanel::new(mtm, panels, controller, root);
         controller.set_panel_page(ide_ui_common::workbench::Panel::Debug, &panel.ui().page);
         controller.set_panel_accessory(ide_ui_common::workbench::Panel::Debug, &panel.ui().header);
         controller.set_inspector_content(&panel.ui().inspector.page);
@@ -210,36 +198,28 @@ impl DebugPanel {
         panel
     }
 
-    pub(crate) fn build_ui(&self, mtm: MainThreadMarker) -> Ui {
+    pub(crate) fn build_ui(&self, mtm: MainThreadMarker) -> (Ui, Lists) {
         views(mtm, self)
     }
 }
 
-fn views(mtm: MainThreadMarker, panel: &DebugPanel) -> Ui {
+fn views(mtm: MainThreadMarker, panel: &DebugPanel) -> (Ui, Lists) {
     let (header, controls) = header(mtm, panel);
     let page = NSView::new(mtm);
-    let content = NSStackView::new(mtm);
-    content.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    content.setAlignment(NSLayoutAttribute::Leading);
+    let content = build::column(mtm, Follow(space::S), &[]);
     content.setDistribution(NSStackViewDistribution::Fill);
-    ui_size::follow_spacing(&content, space::S);
-    content.setEdgeInsets(objc2_foundation::NSEdgeInsets {
-        top: 0.0,
-        left: 0.0,
-        bottom: 0.0,
-        right: 0.0,
-    });
     page.addSubview(&content);
     pin_edges(&content, &page);
     let (start_row, configurations, start) = start_row(mtm, panel);
     let untrusted = untrusted(mtm, panel);
-    let (list, outline) = outline(
+    let (list, outline, sessions) = outline(
         mtm,
         panel,
+        List::Panel,
         t("Debug-Sitzungen und Haltepunkte"),
         Some(sel!(ideDebugDoubleClicked:)),
     );
-    // The list is the first subview though it shows below the start row, so ⌘5 puts the focus there (E54).
+    // The list is the first subview though it shows below the start row, so ⌘5 puts the focus there.
     content.addArrangedSubview(&list);
     content.insertArrangedSubview_atIndex(&start_row, 0);
     content.insertArrangedSubview_atIndex(&untrusted, 1);
@@ -249,7 +229,8 @@ fn views(mtm: MainThreadMarker, panel: &DebugPanel) -> Ui {
     }
     list.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Vertical);
     untrusted.setHidden(true);
-    Ui {
+    let (inspector, variables) = inspector(mtm, panel);
+    let ui = Ui {
         page,
         header,
         controls,
@@ -257,15 +238,21 @@ fn views(mtm: MainThreadMarker, panel: &DebugPanel) -> Ui {
         start,
         outline,
         untrusted,
-        inspector: inspector(mtm, panel),
-    }
+        inspector,
+    };
+    let lists = Lists {
+        panel: sessions,
+        inspector: variables,
+    };
+    (ui, lists)
 }
 
-fn inspector(mtm: MainThreadMarker, panel: &DebugPanel) -> InspectorUi {
+fn inspector(mtm: MainThreadMarker, panel: &DebugPanel) -> (InspectorUi, Retained<DebugList>) {
     let page = NSView::new(mtm);
-    let (list, outline) = outline(
+    let (list, outline, variables) = outline(
         mtm,
         panel,
+        List::Inspector,
         t("Variablen und überwachte Ausdrücke"),
         Some(sel!(ideDebugEditValue:)),
     );
@@ -322,15 +309,16 @@ fn inspector(mtm: MainThreadMarker, panel: &DebugPanel) -> InspectorUi {
             -MARGIN,
         ),
     ]);
-    InspectorUi {
+    let ui = InspectorUi {
         page,
         outline,
         #[cfg(feature = "selftest")]
         watch,
-    }
+    };
+    (ui, variables)
 }
 
-/// The six controls of the title row (E94), SF Symbols named for VoiceOver.
+/// The six controls of the title row, SF Symbols named for VoiceOver.
 fn header(mtm: MainThreadMarker, panel: &DebugPanel) -> (Retained<NSStackView>, Vec<Retained<NSButton>>) {
     let stack = ide_ui_common::panel::header_row(mtm);
     let keymap = ide_ui_common::workbench::keymap();
@@ -357,9 +345,6 @@ fn start_row(
     mtm: MainThreadMarker,
     panel: &DebugPanel,
 ) -> (Retained<NSStackView>, Retained<NSPopUpButton>, Retained<NSButton>) {
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    ui_size::follow_spacing(&row, space::S);
     let choices = NSPopUpButton::initWithFrame_pullsDown(
         NSPopUpButton::alloc(mtm),
         NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(160.0, 24.0)),
@@ -380,19 +365,14 @@ fn start_row(
     ui_size::set_system_font(&start, BODY);
     start.setToolTip(Some(&ns(t("Starten"))));
     ide_ui_common::util::set_label(&start, Some(t("Starten")));
-    row.addArrangedSubview(&choices);
-    row.addArrangedSubview(&start);
+    let row = build::row(mtm, Follow(space::S), &[&choices, &start]);
     (row, choices, start)
 }
 
-/// The note of a folder the user does not trust: nothing it configures starts, the debugger neither (E22); in a
-/// remote workspace, the note that nothing runs on the server before the user let it (E209).
+/// The note of a folder the user does not trust: nothing it configures starts, the debugger neither; in a remote
+/// workspace, the note that nothing runs on the server before the user let it.
 fn untrusted(mtm: MainThreadMarker, panel: &DebugPanel) -> Retained<NSStackView> {
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    stack.setAlignment(NSLayoutAttribute::Leading);
-    ui_size::follow_spacing(&stack, space::XS);
-    // A remote workspace's copy is never trusted; its programs run on the server after the yes for it (E209).
+    // A remote workspace's copy is never trusted; its programs run on the server after the yes for it.
     let (words, button) = if Place::of(panel).is_remote() {
         (
             t("Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst."),
@@ -404,34 +384,35 @@ fn untrusted(mtm: MainThreadMarker, panel: &DebugPanel) -> Retained<NSStackView>
             t("Ordner vertrauen …"),
         )
     };
-    let note = NSTextField::wrappingLabelWithString(&ns(words), mtm);
+    let note = build::wrapping(mtm, words);
     note.setTextColor(Some(&paint::text_muted()));
     ui_size::set_font(&note, &small_system());
     let trust = ide_ui_common::util::borderless_button(mtm, button, Some(panel), sel!(ideDebugTrust:));
     ui_size::set_system_font(&trust, BODY);
     trust.setContentTintColor(Some(&paint::accent()));
-    stack.addArrangedSubview(&note);
-    stack.addArrangedSubview(&trust);
-    stack
+    build::column(mtm, Follow(space::XS), &[&note, &trust])
 }
 
-/// A list of `panel`'s, in a scroll view, named `name` for VoiceOver; `double` runs on a double click.
+/// The outline view of `panel`'s `list`, in a scroll view, named `name` for VoiceOver, and what it shows; `double` runs
+/// on a double click.
 fn outline(
     mtm: MainThreadMarker,
     panel: &DebugPanel,
+    list: List,
     name: &str,
     double: Option<Sel>,
-) -> (Retained<NSScrollView>, Retained<NSOutlineView>) {
+) -> (Retained<NSScrollView>, Retained<NSOutlineView>, Retained<DebugList>) {
     let view = DebugOutlineView::new(mtm, ide_ui_common::panel::LIST_FRAME);
     let scroll = ide_ui_common::panel::source_list_outline(mtm, &view, "debug", name);
     // In place of the source list's own row height: the delegate gives each row its height.
     ui_size::follow_row_heights(&view);
-    ide_ui_common::util::set_outline_source(&view, panel);
+    let list = DebugList::new(mtm, panel, list);
+    OutlineSource::attach(&view, &*list, super::panel::rows());
     if let Some(double) = double {
         ide_ui_common::util::set_double_action(&view, panel, double);
     }
     ide_ui_common::util::context_menu(mtm, &view, panel);
-    (scroll, view.into_super())
+    (scroll, view.into_super(), list)
 }
 
 /// `constraint` with the length `base` at the interface size, now and after a change.

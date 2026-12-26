@@ -16,7 +16,6 @@ pub enum Service {
     Sourcehut,
 }
 
-/// A repository's web pages.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WebRepo {
     pub service: Service,
@@ -87,7 +86,6 @@ impl WebRepo {
     }
 }
 
-/// The service a host's name gives away.
 fn by_name(name: &str) -> Option<Service> {
     let named = |word: &str| name.split('.').any(|part| part.contains(word));
     Some(match name {

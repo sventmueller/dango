@@ -12,17 +12,19 @@ use ide_lsp::lsp_types::{CodeAction, CodeActionKind, CodeActionOrCommand, Comman
 use ide_lsp::offsets as text;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSButton, NSMenu, NSMenuItem, NSView};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2_app_kit::{NSButton, NSMenu, NSView};
 use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
 use crate::LspState;
 use crate::editor::{Editor, state_of};
-use crate::held::actions::{CodeActions, Found, Shown};
+use crate::held::actions::{Found, Shown};
 use crate::held::commands::Asked;
 use crate::host as editor;
 use crate::servers::{server_by_id, server_of, servers_of};
+use crate::state::Way;
+use ide_ui_common::build::tag_of;
 use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, main_after, main_on_run_loop, main_soon, ns};
 
@@ -68,6 +70,7 @@ define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "IDECodeActionChooser"]
+    #[ivars = Way]
     pub(crate) struct Chooser;
 
     unsafe impl NSObjectProtocol for Chooser {}
@@ -76,11 +79,8 @@ define_class!(
         #[unsafe(method(ideCodeAction:))]
         fn code_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let tag = sender
-                    .and_then(|s| s.downcast_ref::<NSMenuItem>())
-                    .map_or(-1, |item| item.tag());
-                if let Ok(index) = usize::try_from(tag) {
-                    choose(&editor::state(), index);
+                if let Ok(index) = usize::try_from(tag_of(sender)) {
+                    self.ivars().with(|state| choose(state, index));
                 }
             });
         }
@@ -88,10 +88,7 @@ define_class!(
         #[unsafe(method(ideBulb:))]
         fn bulb(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let serial = sender
-                    .and_then(|s| s.downcast_ref::<NSButton>())
-                    .map_or(0, |button| button.tag());
-                if let Some(view) = u64::try_from(serial).ok().map(crate::EditorSerial::new).and_then(editor::find_editor) {
+                if let Some(view) = u64::try_from(tag_of(sender)).ok().map(crate::EditorSerial::new).and_then(editor::find_editor) {
                     open(&state_of(&*view), &*view, Kind::Fixes);
                 }
             });
@@ -99,14 +96,16 @@ define_class!(
     }
 );
 
-/// The target of the menus and bulbs of `actions`, made when there is none yet.
-fn chooser(actions: &CodeActions, mtm: MainThreadMarker) -> Retained<NSObject> {
-    actions
+/// The target of the menus and bulbs of `state`, made when there is none yet.
+fn chooser(state: &LspState, mtm: MainThreadMarker) -> Retained<NSObject> {
+    state
+        .code_actions
         .chooser
         .borrow_mut()
         .get_or_insert_with(|| {
+            let chooser = Chooser::alloc(mtm).set_ivars(state.way());
             // SAFETY: NSObject's initializer, called once on the newly allocated object.
-            let chooser: Retained<Chooser> = unsafe { msg_send![Chooser::alloc(mtm), init] };
+            let chooser: Retained<Chooser> = unsafe { msg_send![super(chooser), init] };
             chooser.into_super()
         })
         .clone()
@@ -217,7 +216,7 @@ fn diagnostics(view: &dyn Editor, range: &Range<usize>, source: u64) -> Vec<Diag
         .collect()
 }
 
-/// The actions every server of an editor offered for one question, with the slot each came from (E140), and how many
+/// The actions every server of an editor offered for one question, with the slot each came from, and how many
 /// servers have yet to answer.
 struct Gathered {
     actions: Vec<CodeActionOrCommand>,
@@ -435,7 +434,7 @@ fn present(
             .unzip();
     let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &ns(""));
     menu.setAutoenablesItems(false);
-    let target = chooser(&state.code_actions, mtm);
+    let target = chooser(state, mtm);
     for (index, action) in actions.iter().enumerate() {
         let item = ide_ui_common::util::tagged(
             mtm,
@@ -482,15 +481,13 @@ fn present(
     }
     // A menu tracks in a run loop of its own; from a dispatch callback it would hold up every other one until it
     // closed, the server's answers included.
+    let way = state.way();
     main_on_run_loop(move || {
-        let menu = editor::state()
-            .code_actions
-            .shown
-            .borrow()
-            .as_ref()
-            .filter(|s| s.serial == serial)
-            .map(|s| s.menu.clone());
-        if let (Some(menu), Some(view)) = (menu, editor::find_editor(serial)) {
+        let menu = way.with(|state| {
+            let shown = state.code_actions.shown.borrow();
+            shown.as_ref().filter(|s| s.serial == serial).map(|s| s.menu.clone())
+        });
+        if let (Some(menu), Some(view)) = (menu.flatten(), editor::find_editor(serial)) {
             menu.popUpMenuPositioningItem_atLocation_inView(None, at, Some(&view));
         }
     });
@@ -640,7 +637,7 @@ pub fn place_bulb(view: &dyn Editor, gutter: &NSView, row: Option<NSRect>) {
         return;
     };
     let bulb = existing.unwrap_or_else(|| {
-        let bulb = make_bulb(&state_of(view).code_actions, view);
+        let bulb = make_bulb(&state_of(view), view);
         view.lsp().borrow_mut().actions.bulb = Some(bulb.clone());
         bulb
     });
@@ -659,10 +656,10 @@ pub fn place_bulb(view: &dyn Editor, gutter: &NSView, row: Option<NSRect>) {
     bulb.setHidden(false);
 }
 
-/// The bulb of `view`, aimed at the chooser of `actions`.
-fn make_bulb(actions: &CodeActions, view: &dyn Editor) -> Retained<NSButton> {
+/// The bulb of `view`, aimed at the chooser of `state`.
+fn make_bulb(state: &LspState, view: &dyn Editor) -> Retained<NSButton> {
     let mtm = view.mtm();
-    let target = chooser(actions, mtm);
+    let target = chooser(state, mtm);
     let label = t("Aktionen für diese Stelle");
     let bulb = ide_ui_common::util::symbol_button(
         mtm,

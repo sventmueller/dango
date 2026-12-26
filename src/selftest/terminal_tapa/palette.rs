@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use ide_core::Cancel;
 use ide_ui_terminal::palette::{self, Entry, Group, ResultIcon};
+use ide_ui_terminal::probe::state;
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{msg_send, sel};
@@ -73,7 +74,7 @@ fn after_run(tag: usize, then: impl FnOnce(bool) + 'static) {
     let wanted = format!("tapa-palette-{tag}");
     helpers::wait_within(
         Duration::from_secs(2),
-        move || !palette::is_open() && pasted_text().as_deref() == Some(wanted.as_str()),
+        move || !palette::is_open(&state()) && pasted_text().as_deref() == Some(wanted.as_str()),
         then,
     );
 }
@@ -84,14 +85,14 @@ pub(super) fn flat(run: Run) {
     let Some(window) = window_of(&run) else {
         return stop(&run, "the terminal is open");
     };
-    palette::open(&window, entries(), chosen);
-    let opened = palette::is_open();
+    palette::open(&state(), &window, entries(), chosen);
+    let opened = palette::is_open(&state());
     let by_title = ide_ui_terminal::probe::palette::drive("zwei", false);
     let by_hidden = ide_ui_terminal::probe::palette::drive("third", false);
     let all = ide_ui_terminal::probe::palette::drive("", false);
     let moved = editor_command(&window, sel!(moveDown:)) && editor_command(&window, sel!(insertNewline:));
     after_run(12, move |ran| {
-        palette::close();
+        palette::close(&state());
         let back = window_of(&run)
             .and_then(|window| window.firstResponder())
             .zip(ide_ui_terminal::probe::view(run.id))
@@ -121,12 +122,12 @@ fn closing(run: Run) {
     let Some(window) = window_of(&run) else {
         return stop(&run, "the terminal is open");
     };
-    palette::open(&window, entries(), chosen);
-    palette::open(&window, entries(), chosen);
-    let reopened_closes = !palette::is_open();
-    palette::open(&window, entries(), chosen);
-    let escaped = editor_command(&window, sel!(cancelOperation:)) && !palette::is_open();
-    palette::open(&window, entries(), chosen);
+    palette::open(&state(), &window, entries(), chosen);
+    palette::open(&state(), &window, entries(), chosen);
+    let reopened_closes = !palette::is_open(&state());
+    palette::open(&state(), &window, entries(), chosen);
+    let escaped = editor_command(&window, sel!(cancelOperation:)) && !palette::is_open(&state());
+    palette::open(&state(), &window, entries(), chosen);
     ide_ui_terminal::probe::palette::drive("drei", false);
     let row = window.contentView().and_then(|content| {
         find_view(&content, &|view: &NSView| {
@@ -138,7 +139,7 @@ fn closing(run: Run) {
         unsafe { msg_send![&*row, accessibilityPerformPress] }
     });
     after_run(13, move |ran| {
-        palette::close();
+        palette::close(&state());
         check(
             "Escape closes the palette, as opening it again does, and pressing a row runs its entry",
             reopened_closes && escaped && pressed && ran,
@@ -184,19 +185,19 @@ fn grouped(run: Run) {
         let asked = Rc::clone(&asked);
         Rc::new(move |query| asked.borrow_mut().push(query))
     };
-    palette::open_grouped(&window, "Dateien suchen", cancel.clone(), search);
+    palette::open_grouped(&state(), &window, "Dateien suchen", cancel.clone(), search);
     let waiting = ide_ui_terminal::probe::palette::drive("smr", false);
     let picked = Rc::new(Cell::new(None));
-    palette::show_grouped(&cancel, "smr", groups(), false, picking(&picked), icon());
+    palette::show_grouped(&state(), &cancel, "smr", groups(), false, picking(&picked), icon());
     let found = ide_ui_terminal::probe::palette::drive("smr", false);
-    palette::refresh_grouped(&cancel);
+    palette::refresh_grouped(&state(), &cancel);
     let moved = editor_command(&window, sel!(moveDown:)) && editor_command(&window, sel!(insertNewline:));
     let ran = Rc::clone(&picked);
     helpers::wait_within(
         Duration::from_secs(2),
         move || ran.get() == Some(22),
         move |ran| {
-            palette::close();
+            palette::close(&state());
             let asked = asked.borrow().clone();
             check(
                 "a grouped palette asks its search for each query and anew when the index changes, shows the results \
@@ -223,22 +224,22 @@ fn chosen_when_ready(run: Run) {
         return stop(&run, "the terminal is open");
     };
     let cancel = Cancel::new();
-    palette::open_grouped(&window, "Dateien suchen", cancel.clone(), Rc::new(|_| {}));
+    palette::open_grouped(&state(), &window, "Dateien suchen", cancel.clone(), Rc::new(|_| {}));
     ide_ui_terminal::probe::palette::drive("zz-later", false);
     let early = editor_command(&window, sel!(insertNewline:));
-    let waited = palette::is_open();
+    let waited = palette::is_open(&state());
     let picked = Rc::new(Cell::new(None));
     let later = vec![Group {
         title: None,
         entries: vec![entry("later/zz.rs", "", "", 31)],
     }];
-    palette::show_grouped(&cancel, "zz-later", later, false, picking(&picked), icon());
+    palette::show_grouped(&state(), &cancel, "zz-later", later, false, picking(&picked), icon());
     let ran = Rc::clone(&picked);
     helpers::wait_within(
         Duration::from_secs(2),
         move || ran.get() == Some(31),
         move |ran| {
-            palette::close();
+            palette::close(&state());
             check(
                 "Return in a grouped palette before its results arrive runs the first of them once they do",
                 early && waited && ran,

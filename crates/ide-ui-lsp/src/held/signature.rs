@@ -24,7 +24,6 @@ pub(crate) struct Help {
     pub(crate) announced: RefCell<String>,
 }
 
-/// The signature help on view.
 #[derive(Default)]
 pub(crate) struct ShownSignature {
     pub(crate) help: RefCell<Option<std::rc::Rc<Help>>>,

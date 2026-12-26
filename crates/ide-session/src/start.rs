@@ -17,7 +17,7 @@ use crate::inbox::Inbox;
 use crate::launch::{AgentPath, Common, Launch, LaunchError};
 
 /// The program of `path` where `folder` is a remote workspace's and the program is not one of its stand-ins: it would
-/// run on this Mac instead of the other machine (phase 15 G4).
+/// run on this Mac instead of the other machine.
 fn remote_program_elsewhere(path: &AgentPath, folder: &std::path::Path) -> Option<std::path::PathBuf> {
     let bin = ide_remote::registry::bin_for(folder)?;
     let program = match path {
@@ -33,7 +33,6 @@ fn remote_program_elsewhere(path: &AgentPath, folder: &std::path::Path) -> Optio
     (!program.starts_with(&bin)).then_some(program)
 }
 
-/// Starts the session `launch` describes, reporting to `inbox`.
 pub(crate) fn start(launch: Launch, supervisor: &Supervisor, inbox: &Arc<Inbox>) -> Result<Backend, LaunchError> {
     let Launch {
         path,
@@ -149,7 +148,6 @@ fn agent_id(path: &AgentPath) -> String {
 /// How long a shell command of a user's Claude session runs in the foreground before it moves to the background.
 const BACKGROUND_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// The Claude launch of `common`.
 fn claude_launch(
     program: std::path::PathBuf,
     (remote_control, rewind): (Option<bool>, Option<ide_thread::Rewind>),
@@ -190,7 +188,7 @@ fn claude(
     )]
     let mut launch = claude_launch(program, claude, &mut common);
     #[cfg(feature = "orders")]
-    order::claude(&mut launch, &common);
+    order::claude(&mut launch, &common)?;
     ide_claude::Session::start(supervisor, &launch, common.thread, inbox.sink())
         .map(Backend::new)
         .map_err(|error| match error {

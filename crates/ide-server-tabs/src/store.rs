@@ -122,7 +122,6 @@ impl Tabs {
         *self.tabs_listener.lock_repairing(KEPT_LOCK, |_| {}) = Some(Arc::new(listener));
     }
 
-    /// The tabs whose start runs.
     pub fn starting(&self) -> &Starting {
         &self.starting
     }
@@ -211,7 +210,7 @@ impl Tabs {
 }
 
 /// Forgets the sessions of an earlier run of the server, which ended with it: a tab keeps the conversation a client
-/// resumes, and the server's own tabs stay to be started again (E436).
+/// resumes, and the server's own tabs stay to be started again.
 fn after_restart(kept: &mut Kept) {
     for workspace in &mut kept.workspaces {
         for tab in &mut workspace.tabs {

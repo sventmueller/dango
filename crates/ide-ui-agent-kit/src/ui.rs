@@ -1,40 +1,33 @@
 //! Small building blocks of the agent tab's cards and bars.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{ClassType, MainThreadMarker, Message};
 use objc2_app_kit::{
-    NSAccessibility, NSAccessibilityGroupRole, NSBezelStyle, NSBox, NSBoxType, NSButton, NSColor, NSControl,
-    NSControlSize, NSFont, NSImageScaling, NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute,
-    NSLayoutConstraint, NSLayoutConstraintOrientation, NSLayoutRelation, NSLineBreakMode, NSMenuItem,
-    NSProgressIndicator, NSProgressIndicatorStyle, NSStackView, NSStackViewDistribution, NSTextField, NSTitlePosition,
-    NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSBox, NSButton, NSColor, NSControl, NSControlSize, NSFont, NSImageScaling,
+    NSImageSymbolConfiguration, NSImageView, NSLayoutAttribute, NSLayoutConstraint, NSLayoutConstraintOrientation,
+    NSLayoutRelation, NSLineBreakMode, NSProgressIndicator, NSStackView, NSStackViewDistribution, NSTextField, NSView,
 };
-use objc2_foundation::{NSEdgeInsets, NSSize};
+use objc2_foundation::NSEdgeInsets;
 
+use crate::state::State;
 use crate::style::chat;
 use crate::text_size::keep;
-use ide_ui_common::constant;
-use ide_ui_common::paint;
 use ide_ui_common::ui_size::Aspect;
-use ide_ui_common::util::{activate, fixed_size, ns, pin_edges, pin_inset, set_action, symbol};
+use ide_ui_common::util::{activate, fixed_size, pin_edges, pin_inset, symbol};
+use ide_ui_common::{build, constant, paint};
 
 pub use crate::decoded::{Pictures, show_decoded};
-
-/// The tag of the control or menu item that sent an action.
-pub fn tag(sender: Option<&AnyObject>) -> isize {
-    let Some(sender) = sender else { return -1 };
-    if let Some(item) = sender.downcast_ref::<NSMenuItem>() {
-        return item.tag();
-    }
-    sender.downcast_ref::<NSControl>().map_or(-1, |control| control.tag())
-}
+pub use ide_ui_common::build::{
+    add_full_width, fixed_height, fixed_width, group, hug, insets, line as separator, spacer, tag_of as tag,
+};
 
 /// A label on one line, cut at its end when it does not fit.
 pub fn label(mtm: MainThreadMarker, text: &str, font: &NSFont, color: &NSColor) -> Retained<NSTextField> {
-    let field = NSTextField::labelWithString(&ns(text), mtm);
+    let field = ide_ui_common::util::label(mtm, text);
     field.setFont(Some(font));
     field.setTextColor(Some(color));
     field.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
@@ -50,7 +43,7 @@ pub fn wrapping(
     color: &NSColor,
     width: f64,
 ) -> Retained<NSTextField> {
-    let field = NSTextField::wrappingLabelWithString(&ns(text), mtm);
+    let field = build::wrapping(mtm, text);
     field.setFont(Some(font));
     field.setTextColor(Some(color));
     field.setPreferredMaxLayoutWidth(width.max(40.0));
@@ -64,50 +57,19 @@ pub fn wrap_at_own_width(field: &NSTextField) {
     field.setContentCompressionResistancePriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
 }
 
-fn stack(mtm: MainThreadMarker, orientation: NSUserInterfaceLayoutOrientation, spacing: f64) -> Retained<NSStackView> {
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(orientation);
-    stack.setSpacing(chat(spacing));
-    stack.setTranslatesAutoresizingMaskIntoConstraints(false);
-    stack
-}
-
 /// Views side by side, centred on one line, `spacing` apart at the text size of now.
 pub fn row(mtm: MainThreadMarker, spacing: f64, views: &[&NSView]) -> Retained<NSStackView> {
-    let stack = stack(mtm, NSUserInterfaceLayoutOrientation::Horizontal, spacing);
-    stack.setAlignment(NSLayoutAttribute::CenterY);
-    for view in views {
-        stack.addArrangedSubview(view);
-    }
-    stack
+    build::row(mtm, chat(spacing), views)
 }
 
 /// Views one below the other, each as wide as the column, `spacing` apart at the text size of now.
 pub fn column(mtm: MainThreadMarker, spacing: f64, views: &[&NSView]) -> Retained<NSStackView> {
-    let stack = stack(mtm, NSUserInterfaceLayoutOrientation::Vertical, spacing);
-    stack.setAlignment(NSLayoutAttribute::Leading);
+    let stack = build::column(mtm, chat(spacing), &[]);
     stack.setDistribution(NSStackViewDistribution::Fill);
     for view in views {
         add_full_width(&stack, view);
     }
     stack
-}
-
-/// Adds `view` to the vertical `stack`, as wide as the stack.
-pub fn add_full_width(stack: &NSStackView, view: &NSView) {
-    stack.addArrangedSubview(view);
-    view.setTranslatesAutoresizingMaskIntoConstraints(false);
-    view.widthAnchor()
-        .constraintEqualToAnchor(&stack.widthAnchor())
-        .setActive(true);
-}
-
-/// A view that takes the room left in a row.
-pub fn spacer(mtm: MainThreadMarker) -> Retained<NSView> {
-    let view = NSView::new(mtm);
-    view.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
-    view.setContentCompressionResistancePriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
-    view
 }
 
 /// Keeps the views of `stack` `spacing` apart at the text size the user chose.
@@ -186,15 +148,11 @@ fn boxed(
     border: &NSColor,
     fill: Option<&NSColor>,
 ) -> (Retained<NSBox>, [Retained<NSLayoutConstraint>; 4]) {
-    let frame = NSBox::new(mtm);
-    frame.setBoxType(NSBoxType::Custom);
-    frame.setTitlePosition(NSTitlePosition::NoTitle);
+    let frame = build::bare_box(mtm);
     frame.setBorderWidth(1.0);
     frame.setBorderColor(border);
     let fill = fill.map_or_else(NSColor::clearColor, |c| c.retain());
     frame.setFillColor(&fill);
-    frame.setContentViewMargins(NSSize::new(0.0, 0.0));
-    frame.setTranslatesAutoresizingMaskIntoConstraints(false);
     let inner = NSView::new(mtm);
     frame.setContentView(Some(&inner));
     // The box would place its content view by autoresizing offsets taken from its first frames, which are stale
@@ -223,9 +181,10 @@ const TILE_FIT: splat_decoder::Fit = splat_decoder::Fit {
 };
 
 /// A picture as a tile showing it, named `name`, that opens it large on a click, with `remove` in its corner if it
-/// can be dropped.
+/// can be dropped; `kit` holds the picture shown large.
 pub fn picture_tile(
     mtm: MainThreadMarker,
+    kit: &Rc<State>,
     data: &Arc<[u8]>,
     name: &str,
     remove: Option<&NSButton>,
@@ -249,7 +208,7 @@ pub fn picture_tile(
     let Some(inner) = tile.contentView() else {
         return Retained::into_super(tile);
     };
-    let enlarge = super::enlarge::button(mtm, name, data);
+    let enlarge = super::enlarge::button(mtm, kit, name, data);
     inner.addSubview(&enlarge);
     pin_edges(&enlarge, &inner);
     if let Some(remove) = remove {
@@ -267,15 +226,6 @@ pub fn picture_tile(
     Retained::into_super(tile)
 }
 
-pub fn insets(top: f64, left: f64, bottom: f64, right: f64) -> NSEdgeInsets {
-    NSEdgeInsets {
-        top,
-        left,
-        bottom,
-        right,
-    }
-}
-
 /// `padding` at the text size of now.
 pub fn chat_insets(padding: NSEdgeInsets) -> NSEdgeInsets {
     insets(
@@ -284,14 +234,6 @@ pub fn chat_insets(padding: NSEdgeInsets) -> NSEdgeInsets {
         chat(padding.bottom),
         chat(padding.right),
     )
-}
-
-/// A thin line across a box.
-pub fn separator(mtm: MainThreadMarker) -> Retained<NSBox> {
-    let line = NSBox::new(mtm);
-    line.setBoxType(NSBoxType::Separator);
-    line.setTranslatesAutoresizingMaskIntoConstraints(false);
-    line
 }
 
 /// An SF Symbol at `points`, tinted `color`.
@@ -313,11 +255,8 @@ pub fn icon(
 
 /// A small bordered push button that sends `action` with `tag` to `target`.
 pub fn button(mtm: MainThreadMarker, title: &str, target: &AnyObject, action: Sel, tag: isize) -> Retained<NSButton> {
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-    set_action(&button, target, action);
+    let button = build::push_button(mtm, title, target, action);
     button.setTag(tag);
-    button.setBezelStyle(NSBezelStyle::Push);
     size_control(&button, NSControlSize::Small);
     button
 }
@@ -371,9 +310,7 @@ pub fn resize(view: &NSView, width: Option<f64>, height: Option<f64>) {
 
 /// A borderless button in the accent colour, read as a link.
 pub fn link(mtm: MainThreadMarker, title: &str, target: &AnyObject, action: Sel, tag: isize) -> Retained<NSButton> {
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-    set_action(&button, target, action);
+    let button = build::button(mtm, title, target, action);
     button.setTag(tag);
     button.setBordered(false);
     button.setFont(Some(&super::style::chat_small()));
@@ -400,16 +337,10 @@ pub fn symbol_button(
 
 /// A small spinning progress indicator, already turning.
 pub fn spinner(mtm: MainThreadMarker) -> Retained<NSProgressIndicator> {
-    let spinner = NSProgressIndicator::new(mtm);
-    spinner.setStyle(NSProgressIndicatorStyle::Spinning);
-    let side = crate::style::chat(12.0);
-    spinner.setControlSize(spinner_size());
-    spinner.setIndeterminate(true);
-    spinner.setDisplayedWhenStopped(false);
-    spinner.setTranslatesAutoresizingMaskIntoConstraints(false);
+    let spinner = build::spinner(mtm, spinner_size());
+    let side = chat(12.0);
     fixed_size(&spinner, side, side);
-    // SAFETY: The indicator is on the main thread, where it animates.
-    unsafe { spinner.startAnimation(None) };
+    build::spin(&spinner, true);
     spinner
 }
 
@@ -420,31 +351,4 @@ pub(crate) fn spinner_size() -> NSControlSize {
     } else {
         NSControlSize::Small
     }
-}
-
-/// Makes `view` one element for VoiceOver, read as `summary`.
-pub fn group(view: &NSView, summary: &str) {
-    view.setAccessibilityElement(true);
-    view.setAccessibilityRole(Some(constant!(NSAccessibilityGroupRole)));
-    view.setAccessibilityLabel(Some(&ns(summary)));
-}
-
-pub fn fixed_width(view: &NSView, width: f64) {
-    view.setTranslatesAutoresizingMaskIntoConstraints(false);
-    view.widthAnchor().constraintEqualToConstant(width).setActive(true);
-}
-
-pub fn fixed_height(view: &NSView, height: f64) {
-    view.setTranslatesAutoresizingMaskIntoConstraints(false);
-    view.heightAnchor().constraintEqualToConstant(height).setActive(true);
-}
-
-/// Has `view` keep its own width in a row rather than stretch.
-pub fn hug(view: &NSView) {
-    view.setContentHuggingPriority_forOrientation(750.0, NSLayoutConstraintOrientation::Horizontal);
-    view.setContentCompressionResistancePriority_forOrientation(750.0, NSLayoutConstraintOrientation::Horizontal);
-}
-
-pub fn view(view: &NSView) -> Retained<NSView> {
-    view.retain()
 }

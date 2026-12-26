@@ -78,7 +78,6 @@ fn sessions(client: &Client) -> Vec<u64> {
         .collect()
 }
 
-/// Whether the server answers `command` with the session being gone.
 fn gone(client: &Client, id: u64, command: &Command) -> bool {
     let command = Content::of(command).unwrap();
     let call = Call::Session {

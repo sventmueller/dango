@@ -6,7 +6,6 @@ use ide_companion::WATCH_MOST;
 /// How often the app tells the Macs it is still in front while it watches no thread, in milliseconds.
 pub(crate) const PRESENCE_MS: f64 = 60_000.0;
 
-/// What the presence record is to say.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Presence {
     /// Only that the app is in front.

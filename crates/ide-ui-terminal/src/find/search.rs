@@ -8,7 +8,7 @@ use objc2::{DefinedClass, MainThreadOnly};
 
 use crate::held::search::{FindBar, Search};
 use crate::pane::Place;
-use crate::view::TerminalView;
+use crate::view::{TerminalView, ViewHandle};
 use ide_ui_common::util::{main_after, main_soon};
 
 /// How long a search runs before the find bar says so, long enough that a quick one only shows its count.
@@ -49,13 +49,14 @@ impl Search {
         };
         let (pattern, options) = (bar.pattern(), bar.options());
         let forward = step.unwrap_or(false);
-        let (id, asked) = (view.id(), self.searches.next());
-        let later = move |found| main_soon(move || answered(id, asked, found));
+        let (handle, asked) = (view.handle(), self.searches.next());
+        let answering = handle.clone();
+        let later = move |found| main_soon(move || answered(&answering, asked, found));
         let result = view
             .with_session(|session| session.find(&pattern, options, forward, later))
             .unwrap_or_else(|| Err(ide_core::explain::Explained(String::new())));
         match result {
-            Ok(None) => main_after(SEARCH_NOTICE, move || still_searching(id, asked)),
+            Ok(None) => main_after(SEARCH_NOTICE, move || still_searching(&handle, asked)),
             Ok(Some(found)) => {
                 self.searches.next();
                 bar.show(&Ok(found));
@@ -72,15 +73,15 @@ impl Search {
         if let Some(bar) = self.bar.get() {
             return bar;
         }
-        let bar = FindBar::new(view.mtm(), view.id());
+        let bar = FindBar::new(view.mtm(), view.handle());
         view.ivars().pane.add(view, bar.view(), Place::Top);
         self.bar.get_or_init(|| bar)
     }
 }
 
-/// Shows what search `asked` of view `id` found.
-fn answered(id: u64, asked: u64, found: Found) {
-    let Some(view) = crate::find(id) else { return };
+/// Shows what search `asked` found in `view`.
+fn answered(view: &ViewHandle, asked: u64, found: Found) {
+    let Some(view) = view.get() else { return };
     let search = &view.ivars().search;
     if let Some(bar) = search.waiting_bar(asked) {
         search.searches.next();
@@ -89,8 +90,8 @@ fn answered(id: u64, asked: u64, found: Found) {
     }
 }
 
-fn still_searching(id: u64, asked: u64) {
-    if let Some(view) = crate::find(id)
+fn still_searching(view: &ViewHandle, asked: u64) {
+    if let Some(view) = view.get()
         && let Some(bar) = view.ivars().search.waiting_bar(asked)
     {
         bar.show_searching();

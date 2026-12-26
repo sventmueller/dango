@@ -18,7 +18,7 @@ use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
     NSAccessibility, NSBackingStoreType, NSColor, NSFont, NSFontAttributeName, NSFontWeightSemibold,
-    NSForegroundColorAttributeName, NSLineBreakMode, NSPanel, NSTextField, NSTextInputClient, NSTextView,
+    NSForegroundColorAttributeName, NSLineBreakMode, NSPanel, NSTextInputClient, NSTextView,
     NSUnderlineStyleAttributeName, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
     NSVisualEffectView, NSWindowOrderingMode, NSWindowStyleMask,
 };
@@ -69,7 +69,7 @@ fn build(mtm: MainThreadMarker) -> Help {
         layer.setCornerRadius(6.0);
         layer.setMasksToBounds(true);
     }
-    let field = NSTextField::labelWithString(&ns(""), mtm);
+    let field = ide_ui_common::util::label(mtm, "");
     field.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
     material.addSubview(&field);
     panel.setContentView(Some(&material));
@@ -92,7 +92,6 @@ fn open_for(shown: &ShownSignature, view: &dyn Editor) -> Option<std::rc::Rc<Hel
     (ours && help.panel.isVisible()).then_some(help)
 }
 
-/// The server of `view` that knows signatures.
 fn offering(state: &LspState, view: &dyn Editor) -> Option<(ide_lsp::Server, ide_lsp::lsp_types::Uri)> {
     server_offering(state, view, "signatureHelpProvider", "textDocument/signatureHelp")
 }
@@ -276,7 +275,6 @@ pub(crate) fn relaid(shown: &ShownSignature, view: &dyn Editor) {
     }
 }
 
-/// Closes the window of `shown` if it shows for `view`.
 pub(crate) fn dismiss_for(shown: &ShownSignature, view: &dyn Editor) {
     if let Some(help) = open_for(shown, view) {
         close(&help);
@@ -327,7 +325,6 @@ fn parameter_range(signature: &SignatureInformation, index: usize) -> Option<Ran
     }
 }
 
-/// The text of `documentation`, and whether it is Markdown.
 fn documentation_text(documentation: &Documentation) -> (&str, bool) {
     match documentation {
         Documentation::String(text) => (text, false),

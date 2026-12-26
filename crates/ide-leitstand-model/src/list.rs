@@ -10,7 +10,6 @@ use splat_i18n::{t, tf};
 
 use super::words::{self, Tone, agent};
 
-/// One order's line in the panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OrderLine {
     id: OrderId,
@@ -75,16 +74,15 @@ impl OrderLine {
         }
     }
 
-    /// Whether it waits for the user, which the red dot shows (E71).
+    /// Whether it waits for the user, which the red dot shows.
     pub fn waits(&self) -> bool {
         self.tone == Tone::Waiting
     }
 }
 
-/// A line of the panel's list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Line {
-    /// The heading of the drafts with how many there are (E219).
+    /// The heading of the drafts with how many there are.
     Drafts(usize),
     /// A draft by its id and label.
     Draft(String, String),
@@ -129,10 +127,8 @@ impl Line {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Key {
-    /// The drafts' heading.
     Drafts,
     Draft(String),
-    /// A station's heading.
     Station(Station),
     Order(OrderId),
 }
@@ -194,7 +190,6 @@ impl List {
             .collect()
     }
 
-    /// The orders below the heading of `station`.
     pub fn orders_in(&self, station: Station) -> Vec<&OrderLine> {
         let mut inside = false;
         let mut orders = Vec::new();
@@ -237,7 +232,7 @@ impl List {
         self.waiting
     }
 
-    /// What the panel's symbol says beside its name: "1 Auftrag wartet"; none while no order waits (E69).
+    /// What the panel's symbol says beside its name: "1 Auftrag wartet"; none while no order waits.
     pub fn symbol_words(&self) -> Option<String> {
         match self.waiting {
             0 => None,

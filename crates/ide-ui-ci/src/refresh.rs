@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use objc2::DefinedClass;
 
-use super::host::{State, host, with_panel};
+use super::host::host;
 use super::load;
 use super::model::{FIRST_WAIT, Phase, Refresh, Tab};
-use super::panel::{CiPanel, Source};
+use super::panel::{CiPanel, Source, State};
 use super::{logs, model, work};
 use ide_ci::panel::Loaded;
 use ide_ui_common::panel::HeldReload;
@@ -24,20 +24,18 @@ const HEAD_DEBOUNCE: Duration = Duration::from_millis(1500);
 impl CiPanel {
     /// Builds the panel for the window's folder `root`, its links resolved, puts it on the CI page and starts reading.
     pub(crate) fn attach(
-        state: &State,
+        state: &Rc<State>,
         window: Workspace,
         root: std::path::PathBuf,
         remote: Option<Rc<ide_ui_remote::Remote>>,
     ) {
         state.panels.detach(window);
-        let panel = CiPanel::new(window.mtm(), state.panels.next_id(), window.id(), root, remote);
+        let panel = CiPanel::new(window.mtm(), state, window.id(), root, remote);
         window.set_panel_page(Panel::Ci, &panel.ui().page);
-        let id = panel.id();
-        HeldReload::watch(&panel.ui().page, move || {
-            with_panel(id, |panel| panel.came_into_view());
-        });
+        let handle = panel.handle();
+        HeldReload::watch(&panel.ui().page, move || handle.with(CiPanel::came_into_view));
         window.set_panel_accessory(Panel::Ci, &panel.ui().header);
-        state.panels.insert(panel.id(), panel.clone());
+        state.panels.insert(panel.handle().id(), panel.clone());
         let host = host();
         let idle = host.shown_panel(window.id()) != Some(Panel::Ci) && host.symbol_hidden(Panel::Ci);
         panel.ivars().idle.set(idle);
@@ -58,8 +56,8 @@ impl CiPanel {
         work: impl FnOnce() -> T + Send + 'static,
         then: impl FnOnce(&CiPanel, Option<T>) + Send + 'static,
     ) -> bool {
-        let id = self.id();
-        work::run(work, move |result| with_panel(id, |panel| then(panel, result)))
+        let handle = self.handle();
+        work::run(work, move |result| handle.with(|panel| then(panel, result)))
     }
 
     /// Reads the service again now, or right after the read that runs; `fresh` starts the wait for running runs over.
@@ -120,7 +118,9 @@ impl CiPanel {
         let loaded = loaded.unwrap_or(Loaded::Failed(ide_ci::Error::Decode("panic".into()), None));
         let wait = self.state().apply(loaded, crate::model::problem);
         self.show();
-        logs::refresh_for(&host().state(), self.root(), &self.read().runs);
+        if let Some(app) = self.app() {
+            logs::refresh_for(&app, self.root(), &self.read().runs);
+        }
         if again {
             self.refresh(false);
         } else if let Some(wait) = wait {
@@ -131,9 +131,9 @@ impl CiPanel {
     /// Reads again after `wait`, unless another read was planned or started since.
     pub(crate) fn plan(&self, wait: Duration) {
         let planned = self.state().plan();
-        let id = self.id();
+        let handle = self.handle();
         main_after(wait, move || {
-            with_panel(id, |panel| {
+            handle.with(|panel| {
                 if panel.read().is_planned(planned) {
                     panel.refresh(false);
                 }
@@ -144,8 +144,8 @@ impl CiPanel {
     /// Something in the folder changed; reads again when HEAD moved.
     pub(crate) fn changed(&self) {
         if !self.ivars().idle.get() && self.state().changed() {
-            let id = self.id();
-            main_after(HEAD_DEBOUNCE, move || with_panel(id, CiPanel::check_head));
+            let handle = self.handle();
+            main_after(HEAD_DEBOUNCE, move || handle.with(CiPanel::check_head));
         }
     }
 
@@ -203,8 +203,8 @@ impl CiPanel {
 }
 
 impl CiPanel {
-    /// Where git runs for the panel's folder: on the server for a remote workspace's copy (E216), else here; taken on
-    /// the main thread, as the workers know no remote workspace.
+    /// Where git runs for the panel's folder: on the server for a remote workspace's copy, else here; taken on the main
+    /// thread, as the workers know no remote workspace.
     fn git_place(&self) -> ide_git::Where {
         ide_ui_remote::git_place(self.root())
     }

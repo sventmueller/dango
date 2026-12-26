@@ -25,7 +25,6 @@ pub fn session_details(controller: &(impl AsWorkspace + ?Sized)) -> Vec<String> 
     reloaded(controller).map_or_else(Vec::new, |panel| panel.sessions_source.session_details())
 }
 
-/// The context menu of row `row` of the session list of `controller`'s panel, for the self-test.
 pub fn session_menu(controller: &(impl AsWorkspace + ?Sized), row: isize) -> Option<Retained<objc2_app_kit::NSMenu>> {
     let panel = reloaded(controller)?;
     panel.sessions_source.context_menu(row)

@@ -85,8 +85,8 @@ fn peak_of(work: impl FnOnce()) -> usize {
 fn formatting_a_large_file_holds_fewer_texts_at_its_peak() {
     let (old, new) = texts();
 
-    // The baseline copies as the main thread did before it compared in place (E323): the formatter's text compared with
-    // a copy of the document's, `reformat` diffing it against a second copy, the formatter's text alive throughout.
+    // The baseline copies as the main thread did before it compared in place: the formatter's text compared with a copy
+    // of the document's, `reformat` diffing it against a second copy, the formatter's text alive throughout.
     let mut document = Document::untitled(&old);
     let formatted = new.clone();
     let before = peak_of(|| {

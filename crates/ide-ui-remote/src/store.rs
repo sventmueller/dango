@@ -71,7 +71,7 @@ impl Store for Writes {
 }
 
 /// Git on the server of whatever copy the workspace has now, also after it was pointed elsewhere, which refuses until
-/// the user let the workspace run programs there (E209); for the checkpoints an agent's session takes there.
+/// the user let the workspace run programs there; for the checkpoints an agent's session takes there.
 pub(crate) struct CurrentGit(pub(crate) Arc<Mutex<Mirror>>);
 
 impl CurrentGit {

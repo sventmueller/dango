@@ -32,7 +32,7 @@ fn reads(command: &Command) -> bool {
     )
 }
 
-/// The id `command` goes under: the tab's, or a new one for a prompt without, which a server refuses (E424).
+/// The id `command` goes under: the tab's, or a new one for a prompt without, which a server refuses.
 fn id_of(command: &Command, once: Option<String>) -> Option<String> {
     let is_prompt = matches!(command, Command::Send(_) | Command::Steer(_));
     once.or_else(|| is_prompt.then(|| ThreadId::new().to_string()))
@@ -218,7 +218,7 @@ impl Served {
         ))
     }
 
-    /// Asks again under its id each change of a session's handle whose outcome stayed unclear (E424).
+    /// Asks again under its id each change of a session's handle whose outcome stayed unclear.
     pub(super) fn ask_after_unclear(&self) {
         let reached = |session| self.agents.link_of(session).reaches();
         for session in self.agents.mirrors.sessions(reached) {
@@ -229,7 +229,7 @@ impl Served {
     }
 
     /// As `Sessions::subscribe_then`: the subscription made with the start, else a feed opened there for the tab off
-    /// the main thread, with its snapshot (E430); the app keeps the session from then on.
+    /// the main thread, with its snapshot; the app keeps the session from then on.
     pub fn subscribe_then(&self, session: SessionId, done: Then<Option<(SubscriberId, PathKind)>>) {
         let claimed = self.agents.mirrors.with(session, Mirror::claim);
         if let Some(Some(claimed)) = claimed {
@@ -266,12 +266,12 @@ impl Served {
         self.agents.link_of(session)
     }
 
-    /// Reads `session` again after its server and the app did not understand each other (E471).
+    /// Reads `session` again after its server and the app did not understand each other.
     pub fn read_again(&self, session: SessionId) {
         self.back.with(|cx| following::read_again(cx, session));
     }
 
-    /// Whether the other side runs a command sent again under the same id at most once (E424).
+    /// Whether the other side runs a command sent again under the same id at most once.
     pub fn runs_once(&self, session: SessionId) -> bool {
         (self.back)
             .with(|cx| self.agents.link(cx, session).is_ok_and(|(way, _)| way.runs_once()))

@@ -36,7 +36,6 @@ const DAYS: [&str; 7] = [
 pub struct Context<'a> {
     pub language: &'a Language,
     pub file: Option<&'a Path>,
-    /// The folder the window shows.
     pub folder: Option<&'a Path>,
     /// The text that was selected when the completion was asked for.
     pub selected: &'a str,
@@ -44,7 +43,6 @@ pub struct Context<'a> {
     pub line: &'a str,
     /// Its number, from 0.
     pub line_index: usize,
-    /// The word at the cursor.
     pub word: &'a str,
     /// Reads the clipboard; asked only when the snippet uses it.
     pub clipboard: &'a dyn Fn() -> String,

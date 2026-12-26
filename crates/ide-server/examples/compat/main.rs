@@ -34,12 +34,10 @@ const WAIT: Duration = Duration::from_secs(20);
 
 type Done<T = ()> = Result<T, String>;
 
-/// What went wrong while doing `what`.
 fn doing<E: std::fmt::Display>(what: &str) -> impl FnOnce(E) -> String + use<'_, E> {
     move |error| format!("{what}: {error}")
 }
 
-/// Notes a step that went as it should.
 fn passed(step: &str) {
     println!("ok {step}");
 }

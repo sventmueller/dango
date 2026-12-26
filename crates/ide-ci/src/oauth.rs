@@ -1,7 +1,7 @@
 //! Signing in through the browser (E12): GitHub's device flow, and GitLab's authorization code with PKCE for a
 //! public client, whose browser comes back to a one-shot listener on the loopback address. Both give a [`Grant`].
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
@@ -32,7 +32,6 @@ const REQUEST_LINE_LIMIT: u64 = 16 * 1024;
 /// A token from signing in, with what renews it where the service hands that out.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Grant {
-    /// The access token.
     pub token: String,
     /// The refresh token; GitLab replaces it on every refresh.
     pub refresh: Option<String>,
@@ -240,7 +239,6 @@ impl Pkce {
         Ok(Pkce::with(&random(32)?, &random(16)?))
     }
 
-    /// The login with `verifier` and `state`.
     pub fn with(verifier: &str, state: &str) -> Pkce {
         Pkce {
             verifier: verifier.to_string(),
@@ -279,7 +277,6 @@ pub fn challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 
-/// The redirect URI of the listener on `port`.
 pub fn redirect_uri(port: u16) -> String {
     format!("http://127.0.0.1:{port}/callback")
 }
@@ -324,14 +321,26 @@ pub fn callback_code(
     }
 }
 
-/// Reads one request; `None` when it is not the callback.
-fn answer_browser(stream: TcpStream, state: &str, page: &str) -> Option<Result<String, LoginError>> {
-    let _ = stream.set_nonblocking(false);
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-    let mut reader = BufReader::new(stream.try_clone().ok()?);
+fn request_line(stream: &TcpStream) -> std::io::Result<String> {
+    stream.set_nonblocking(false)?;
+    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     let mut line = String::new();
     // Any local program can connect to the port; a request line without an end must not fill the memory.
-    reader.by_ref().take(REQUEST_LINE_LIMIT).read_line(&mut line).ok()?;
+    BufReader::new(stream).take(REQUEST_LINE_LIMIT).read_line(&mut line)?;
+    Ok(line)
+}
+
+/// Reads one request; `None` when it is not the callback.
+fn answer_browser(stream: TcpStream, state: &str, page: &str) -> Option<Result<String, LoginError>> {
+    let line = match request_line(&stream) {
+        Ok(line) => line,
+        // Browsers open connections ahead of need and leave them silent.
+        Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => return None,
+        Err(error) => {
+            ide_core::diag::report("reading the browser's return from a sign-in", error);
+            return None;
+        }
+    };
     let target = line.split_whitespace().nth(1).unwrap_or("");
     let mut out = stream;
     let Some(query) = target.strip_prefix("/callback?") else {

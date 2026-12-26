@@ -24,7 +24,6 @@ pub struct ContextUsage {
     pub(crate) model: String,
     /// Where compacting by itself starts, in tokens.
     pub(crate) auto_compact_threshold: Option<f64>,
-    /// Whether the conversation is compacted by itself.
     pub(crate) is_auto_compact_enabled: bool,
     /// The memory files, such as `CLAUDE.md`.
     pub(crate) memory_files: Vec<ContextFile>,
@@ -32,7 +31,6 @@ pub struct ContextUsage {
     pub(crate) agents: Vec<ContextAgent>,
     pub(crate) skills: Option<ContextSkills>,
     pub(crate) system_tools: Option<Vec<ContextNamed>>,
-    /// The conversation by kind of message.
     pub(crate) message_breakdown: Option<ContextMessages>,
 }
 
@@ -66,7 +64,6 @@ pub(crate) struct ContextSkills {
     pub(crate) skill_frontmatter: Vec<ContextNamed>,
 }
 
-/// Something in the context with a name.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct ContextNamed {
@@ -74,7 +71,6 @@ pub(crate) struct ContextNamed {
     pub(crate) tokens: u64,
 }
 
-/// The conversation in the context by kind of message.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct ContextMessages {
@@ -85,7 +81,6 @@ pub(crate) struct ContextMessages {
     pub(crate) user_message_tokens: u64,
 }
 
-/// One row of the context breakdown.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct ContextCategory {

@@ -145,7 +145,6 @@ impl Reaper {
         }
     }
 
-    /// Lets `bell` ring when `pid` ends.
     fn watch(&self, pid: libc::pid_t, bell: &Arc<Bell>) -> Watched {
         let mut waiting = self.waiting();
         let entry = waiting.entry(pid).or_default();
@@ -267,7 +266,6 @@ fn reaped(pid: libc::pid_t, options: WaitOptions) -> Option<Ending> {
     }
 }
 
-/// How a process with `status` ended.
 pub(crate) fn ending(status: ExitStatus) -> Ending {
     match (status.code(), status.signal()) {
         (Some(code), _) => Ending::Code(code),
@@ -383,7 +381,6 @@ pub(crate) fn wait_until(
     held
 }
 
-/// Whether nothing is left in process group `group` within `timeout`.
 pub fn group_ends_within(group: i32, timeout: Duration) -> bool {
     wait_until(
         timeout,

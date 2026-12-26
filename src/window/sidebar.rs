@@ -52,7 +52,6 @@ pub(super) struct State {
     below_toolbar: RefCell<Option<Retained<NSLayoutConstraint>>>,
 }
 
-/// Whether the user hid the activity bar's symbol of `panel` (E80).
 pub(crate) fn symbol_hidden(panel: Panel) -> bool {
     super::activity_bar::hidden().contains(&panel)
 }
@@ -232,7 +231,6 @@ impl Sidebar<'_> {
         self.state.shape.picked()
     }
 
-    /// Whether the panel beside the activity bar is open.
     pub(super) fn panel_open(&self) -> bool {
         self.state.shape.is_open()
     }
@@ -278,7 +276,7 @@ impl Sidebar<'_> {
         }
     }
 
-    /// Shows `panel`, opening the sidebar if it is closed; the panel that already shows stays open (E61).
+    /// Shows `panel`, opening the sidebar if it is closed; the panel that already shows stays open.
     pub(crate) fn activate_panel(&self, panel: Panel) {
         if panel == Panel::Workspaces && !super::workspaces::enabled() {
             return;
@@ -326,7 +324,6 @@ impl Sidebar<'_> {
         }
     }
 
-    /// The panel the sidebar shows, if it is open.
     pub(crate) fn shown_panel(&self) -> Option<Panel> {
         self.state.shape.shown()
     }
@@ -437,7 +434,7 @@ impl Sidebar<'_> {
     }
 
     /// Greys the symbols of the panels a remote workspace does not offer yet, with the reason, and shows its agents in
-    /// place of such a panel; a folder of this Mac offers them all again (E215).
+    /// place of such a panel; a folder of this Mac offers them all again.
     pub(super) fn follow_remote(&self) {
         let remote = crate::window::remote_of(self.controller).is_some();
         let offered = |panel: Panel| !remote || crate::window::remote::offers(panel);

@@ -32,7 +32,7 @@ pub use write::{WriteError, checksum};
 /// What may have changed the files there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trigger {
-    /// The connection opened, the first time or again: the server and folder are looked at anew (E209).
+    /// The connection opened, the first time or again: the server and folder are looked at anew.
     Connected,
     /// A window of the workspace came to the front.
     Focus,
@@ -40,9 +40,7 @@ pub enum Trigger {
     CommandEnd,
     /// An agent of the workspace used a tool.
     AgentTool,
-    /// A file of the workspace was saved.
     Save,
-    /// A Git command ran.
     Git,
 }
 
@@ -70,11 +68,10 @@ pub enum Report {
         /// Whether to read the whole copy again.
         rescan: bool,
     },
-    /// The round held back.
     Held(Hold),
-    /// Files there whose names this Mac cannot tell apart; none of them is in the copy (E210).
+    /// Files there whose names this Mac cannot tell apart; none of them is in the copy.
     Collisions(Vec<String>),
-    /// The server or folder is no longer the one the copy is of; nothing happens until `accept_identity` (E209).
+    /// The server or folder is no longer the one the copy is of; nothing happens until `accept_identity`.
     IdentityChanged {
         /// Whom the copy is of.
         was: Identity,
@@ -82,7 +79,7 @@ pub enum Report {
         now: Identity,
     },
     /// Whether the user let the workspace run programs there, Git first, as known once the connection says who the
-    /// server is (E209).
+    /// server is.
     RunsThere(bool),
     /// The round failed, with the reason; the next trigger tries again.
     Failed(String),
@@ -203,7 +200,7 @@ impl Mirror {
         &self.inner.root
     }
 
-    /// Lists the files there from now on as `listing` says, whatever the user answered (E209); for tests.
+    /// Lists the files there from now on as `listing` says, whatever the user answered; for tests.
     pub fn set_listing(&self, listing: Listing) {
         self.inner.control().listing = Some(listing);
     }
@@ -214,8 +211,8 @@ impl Mirror {
         control.probed().map(|probed| probed.platform.clone())
     }
 
-    /// Whether the user let the workspace run programs there, Git first (E209): `None` until the connection said who
-    /// the server is, as the answer belongs to that identity.
+    /// Whether the user let the workspace run programs there, Git first: `None` until the connection said who the
+    /// server is, as the answer belongs to that identity.
     pub fn runs_there(&self) -> Option<bool> {
         self.inner.control().runs_there()
     }
@@ -291,7 +288,7 @@ impl Mirror {
     }
 
     /// Takes the file `path` of the copy from the server one by one, as the user asked for it though a rule leaves it
-    /// out (E210); it stays in the copy from then on. Blocks; run it off the main thread.
+    /// out; it stays in the copy from then on. Blocks; run it off the main thread.
     pub fn fetch(&self, path: &Path) -> io::Result<()> {
         let rel = path
             .strip_prefix(&self.inner.root)

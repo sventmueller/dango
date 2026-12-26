@@ -102,11 +102,11 @@ mod id;
 mod inbox;
 pub mod install;
 mod installs;
-mod iso;
 pub mod launch;
 pub mod manage;
 mod mirror;
 pub mod modes;
+mod offer;
 #[cfg(feature = "orders")]
 pub mod order;
 mod overlay;
@@ -130,15 +130,15 @@ pub mod words;
 pub use command::{Command, Reply};
 pub use driver::{AnswerError, Delivery, Driver, Gate, PermissionReply, Prompt, SendError, StreamState, TrustGate};
 pub use feed::{Batch, Delta, FeedMark, Marked, Signal};
-pub use handle::{
-    Handle, HandleCall, HandleLink, HandleReply, ModelChoice, Offer, Pairing, RemoteControl, UsageWindow,
-    no_session_to_sign_in,
-};
+pub use handle::{Handle, HandleCall, HandleLink, HandleReply, no_session_to_sign_in};
 pub use id::{SessionId, SubscriberId, TurnId};
-pub use ide_agent_core::{Acceptance, AgentSession, Choice, FailureKind, PermissionAnswer, PlanAnswer};
+pub use ide_agent_core::{
+    Acceptance, AgentSession, Choice, FailureKind, Pairing, PermissionAnswer, PlanAnswer, RemoteControl, UsageWindow,
+};
 pub use inbox::Wake;
 pub use launch::{AgentPath, Launch, LaunchError, PickedModel, PortableLaunch, PortablePath, UserChoices};
 pub use mirror::{Gap, Mirror};
+pub use offer::{ModelChoice, Offer};
 #[cfg(feature = "orders")]
 pub use order::{Order, OrderRule, Role};
 #[cfg(feature = "own-agent")]

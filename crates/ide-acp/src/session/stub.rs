@@ -28,7 +28,6 @@ pub(super) fn silent(name: &str) -> (Session, Supervisor, Scratch) {
     (session, supervisor, dir)
 }
 
-/// The agent says `text` in `session`.
 pub(super) fn says(session: &str, text: &str) -> acp::SessionNotification {
     let chunk = acp::ContentChunk::new(acp::ContentBlock::from(text));
     acp::SessionNotification::new(session.to_string(), acp::SessionUpdate::AgentMessageChunk(chunk))

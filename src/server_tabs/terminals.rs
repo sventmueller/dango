@@ -4,7 +4,7 @@
 //! the user does not trust shows locked and starts as its tab once they trust it. A terminal tab of a remote
 //! workspace's server starts there and the view joins its terminal by id over ssh (E440).
 
-use ide_ui_terminal::{TerminalView, find};
+use ide_ui_terminal::TerminalView;
 use ide_wire::TabEntry;
 
 use super::flow::{Came, CameApart, Start, Starts, came, came_apart, is_open};
@@ -102,7 +102,7 @@ fn joined_apart(cx: &AppContext, id: u64, env: &[(String, String)], joined: Join
     let tabs = cx.server_tabs();
     tabs.starts.settled(id);
     super::began(cx, None, None);
-    let Some(view) = find(id) else {
+    let Some(view) = cx.terminals().views().find(id) else {
         tabs.apart.borrow_mut().remove(&id);
         if let Ok(Some((terminal, _))) = joined
             && !cx.session().is_quitting()
@@ -147,7 +147,7 @@ fn no_answer(cx: &AppContext, view: &TerminalView) {
 /// The server answered the start of view `id`'s terminal, which `opens` a new tab: the shell starts as the tab's
 /// terminal, the view shows locked where the folder is not trusted, and starts as before where the server did not take
 /// it. Where its answer did not come the server may have opened the tab, so no shell starts here: the view asks again
-/// under the same key as the lists are read, or binds to the tab the list shows under it (F4).
+/// under the same key as the lists are read, or binds to the tab the list shows under it.
 fn answered_with(cx: &AppContext, id: u64, opens: bool, env: &[(String, String)], answered: Answered) {
     let tabs = cx.server_tabs();
     tabs.starts.settled(id);
@@ -163,7 +163,7 @@ fn answered_with(cx: &AppContext, id: u64, opens: bool, env: &[(String, String)]
         tabs.bindings.bind(&entry.id, local.clone(), None);
     }
     super::began(cx, None, None);
-    let Some(view) = find(id) else {
+    let Some(view) = cx.terminals().views().find(id) else {
         close_kept(cx, &local);
         return;
     };
@@ -214,7 +214,7 @@ fn start_there(cx: &AppContext, id: u64, env: &[(String, String)], tab: String, 
 /// programs may not run there, or says why it did not start.
 fn answered_there(cx: &AppContext, id: u64, env: &[(String, String)], answered: Answered) {
     cx.server_tabs().starts.settled(id);
-    let Some(view) = find(id) else {
+    let Some(view) = cx.terminals().views().find(id) else {
         return;
     };
     let remote =
@@ -245,7 +245,6 @@ fn answered_there(cx: &AppContext, id: u64, env: &[(String, String)], answered: 
     view.notify(&splat_i18n::tf("Das Terminal konnte nicht starten: {}", &[&why]));
 }
 
-/// Whether the folder of `view`'s window is one the user trusts.
 fn trusted(cx: &AppContext, view: &TerminalView) -> bool {
     let root = cx
         .windows()
@@ -260,7 +259,7 @@ fn distrusted(cx: &AppContext, view: &TerminalView) -> bool {
     (controller.and_then(|c| c.folder().project_root())).is_some_and(|root| !crate::trust::is_trusted(cx, &root))
 }
 
-/// Shows view `id` locked until its folder is trusted (E441).
+/// Shows view `id` locked until its folder is trusted.
 fn lock(cx: &AppContext, id: u64) {
     cx.server_tabs().starts.set(id, Standing::Locked);
     crate::terminal::show_locked(cx, id);
@@ -269,7 +268,7 @@ fn lock(cx: &AppContext, id: u64) {
 /// The user trusts `root` now: the locked terminals of its windows start as their tabs.
 pub(crate) fn trust_changed(cx: &AppContext, root: &std::path::Path) {
     for id in cx.server_tabs().starts.locked() {
-        let Some(view) = find(id) else {
+        let Some(view) = cx.terminals().views().find(id) else {
             cx.server_tabs().starts.settled(id);
             continue;
         };

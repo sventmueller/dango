@@ -2,20 +2,25 @@
 
 use super::*;
 
-pub(crate) use ide_ui_browser::probe::{Seen, answer_asking};
+pub(crate) use ide_ui_browser::probe::Seen;
+
+/// Fills the panel that asks with `texts` and closes it with its first button; whether one asked.
+pub(crate) fn answer_asking(texts: &[&str]) -> bool {
+    ide_ui_browser::probe::answer_asking(crate::window::app().browser(), texts)
+}
 
 /// Presses "Trotzdem öffnen" on the first tab that offers it; whether one did.
 pub(crate) fn proceed(controller: &WindowController) -> bool {
-    ide_ui_browser::probe::proceed(controller.handle().id())
+    ide_ui_browser::probe::proceed(controller.context().browser(), controller.handle().id())
 }
 
 /// Presses the key button of the browser tab in front, as the self-test's user.
 pub(crate) fn fill_login(controller: &WindowController) {
-    ide_ui_browser::probe::fill_login(controller.handle().id());
+    ide_ui_browser::probe::fill_login(controller.context().browser(), controller.handle().id());
 }
 
 pub(crate) fn inspect(controller: &WindowController) -> Vec<Seen> {
-    ide_ui_browser::probe::inspect(controller.handle().id())
+    ide_ui_browser::probe::inspect(controller.context().browser(), controller.handle().id())
 }
 
 /// Whether the browser command `action` of the menu bar applies to the tab in front.

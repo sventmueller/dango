@@ -19,3 +19,5 @@
 "Die Antwort auf {} passt nicht zum Formular." = "התשובה עבור {} אינה מתאימה לטופס.";
 "Der Befehl ließ sich nicht vollständig lesen" = "לא ניתן היה לקרוא את הפקודה במלואה";
 "Die Freigabeanfrage ließ sich nicht vollständig lesen" = "לא ניתן היה לקרוא את בקשת ההרשאה במלואה";
+"Codex hat keine Verbindung zu OpenAI" = "ל‑Codex אין חיבור ל‑OpenAI";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "אפליקציית ChatGPT או לקוח Codex אחר כבר משתמשים ב‑Remote Control ב‑Mac הזה";

@@ -26,7 +26,7 @@ pub const CODE_LIFE: Duration = Duration::from_secs(10 * 60);
 /// How many pairings a code allows before it is spent, right or wrong, since each one is a guess at it.
 pub const CODE_ATTEMPTS: u32 = 5;
 
-/// How long a device may stay away before it loses its access (docs/phase-32.md, E466).
+/// How long a device may stay away before it loses its access.
 const ABSENCE: Duration = Duration::from_secs(180 * 24 * 60 * 60);
 /// How old the last sight of a connected device gets before it is written anew.
 const SIGHT: Duration = Duration::from_secs(24 * 60 * 60);
@@ -34,7 +34,6 @@ const SIGHT: Duration = Duration::from_secs(24 * 60 * 60);
 /// is set right by then.
 const SECOND_LOOK: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// One paired device.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Device {
     id: String,
@@ -167,7 +166,6 @@ fn read_list<T: DeserializeOwned>(path: &Path) -> io::Result<(Vec<T>, bool)> {
     Ok((read, is_whole))
 }
 
-/// The devices and the revoked ones kept in `dir`.
 fn read_lists(dir: &Path) -> io::Result<(Vec<Device>, Vec<Revoked>)> {
     let (devices, _) = read_list(&dir.join(DEVICES))?;
     let (mut revoked, is_whole) = read_list(&dir.join(REVOKED))?;
@@ -185,7 +183,12 @@ fn read_lists(dir: &Path) -> io::Result<(Vec<Device>, Vec<Revoked>)> {
 impl Book {
     /// The book kept in `dir`; settings that cannot be read count as the listener turned off.
     pub fn load(dir: &Path) -> Book {
-        let read = std::fs::read(dir.join(SETTINGS)).map(|bytes| serde_json::from_slice(&bytes).ok());
+        let file = dir.join(SETTINGS);
+        let read = std::fs::read(&file).map(|bytes| {
+            serde_json::from_slice(&bytes)
+                .inspect_err(|error| ide_core::diag::report("server", format!("{}: {error}", file.display())))
+                .ok()
+        });
         let settings = read.unwrap_or(Some(NetworkSettings {
             listen: Listen::Automatic,
             port: ide_wire_net::DEFAULT_PORT,

@@ -11,7 +11,6 @@ pub(crate) enum RowAction {
     },
     /// Opens the file in the editor.
     Open,
-    /// Opens or closes the row.
     Toggle,
     /// Reads more of the history.
     ReadMore,

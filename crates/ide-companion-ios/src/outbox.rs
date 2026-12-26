@@ -2,22 +2,24 @@
 //! under their ids; the outbox itself and the deliverer's decisions are `ide_companion`'s (E423), this module names
 //! where the file lives and what a run holds of it; `prompts` reads and writes it, `deliver` sends it.
 
+pub(crate) mod damaged;
+pub(crate) mod going;
 #[cfg(target_os = "ios")]
 mod held;
 
 use std::path::PathBuf;
 
 #[cfg(target_os = "ios")]
-pub(crate) use held::{Added, Deliveries, Outcome, Store, Unkept, Watcher};
+pub(crate) use held::{Added, Deliveries, Outcome, Store, Watcher};
 #[cfg(target_os = "ios")]
-pub(crate) use ide_companion::outbox::{Entry, Full, Landing, Note, Outbox, Writes};
+pub(crate) use ide_companion::outbox::{Entry, Landing, Note, Outbox, Writes};
 
 /// Where the outbox is kept: with the app's data, which iOS does not clear like its caches.
 pub(crate) fn path() -> Option<PathBuf> {
     Some(data()?.join("outbox.json"))
 }
 
-/// Where the images of prompts are kept until the Mac has them: with the app's data, not the temporary folder (E413).
+/// Where the images of prompts are kept until the Mac has them: with the app's data, not the temporary folder.
 pub(crate) fn images_folder() -> Option<PathBuf> {
     Some(data()?.join("outbox-images"))
 }

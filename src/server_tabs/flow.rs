@@ -15,7 +15,6 @@ use crate::server_agents::{Answered, Joined};
 pub(super) struct Starts {
     /// It starts already, or waits for the server's list as its terminal there is lost.
     pub(super) waits: bool,
-    /// The server's tab it shows.
     pub(super) tab: Option<String>,
     /// The stand-ins folder of the machine whose server keeps that tab.
     pub(super) host: Option<PathBuf>,
@@ -77,7 +76,7 @@ pub(super) fn is_open(why: Unreached) -> bool {
 pub(super) enum Came {
     /// The view joins the terminal of this id.
     Runs(u64),
-    /// The view shows locked until its folder is trusted (E441).
+    /// The view shows locked until its folder is trusted.
     Locked,
     /// The server may have opened the tab, so no other shell starts: the view asks again under the same key.
     Unanswered,
@@ -122,7 +121,6 @@ pub(super) fn came_apart(joined: &Joined, distrusted: impl FnOnce() -> bool) -> 
 /// Where the list of a workspace's tabs goes.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Goes {
-    /// To the window that shows the workspace.
     Window,
     /// Nowhere yet: a launch still puts the workspace back and reads the lists again after it.
     Later,

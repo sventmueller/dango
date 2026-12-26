@@ -23,7 +23,6 @@ use splat_i18n::t;
 
 use crate::fixture::{button, click};
 
-/// What the panel asked of its window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Asked {
     Revoked(u64),

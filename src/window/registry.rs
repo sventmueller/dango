@@ -20,7 +20,7 @@ pub(crate) fn by_id(id: WindowId) -> Option<Retained<WindowController>> {
 }
 
 /// Runs `f` with the controller of the window with `id` once the main queue gets to it, unless the window closed
-/// in the meantime; the way back for answers from other threads (Review C11).
+/// in the meantime; the way back for answers from other threads.
 pub(crate) fn deliver(id: WindowId, f: impl FnOnce(&WindowController) + Send + 'static) {
     main_soon(move || {
         if let Some(controller) = crate::window::app().windows().get(id.get()) {
@@ -69,7 +69,6 @@ pub(crate) fn show_ignored_files(cx: &AppContext, on: bool) {
     }
 }
 
-/// Hands quick-open hits to the window whose folder is `root`.
 pub(super) fn quick_open_answered(root: &Path, asked: u64, hits: Vec<ide_project::Hit>) {
     for window in crate::window::app().windows().all() {
         if let Some(panel) = window.folder().quick_open_panel()
@@ -101,7 +100,6 @@ pub(crate) fn frontmost(mtm: MainThreadMarker) -> Option<Retained<WindowControll
     frontmost_in(&AppContext::get(mtm), mtm)
 }
 
-/// `frontmost` among the windows of `cx`.
 pub(crate) fn frontmost_in(cx: &AppContext, mtm: MainThreadMarker) -> Option<Retained<WindowController>> {
     let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
     let mut controllers = cx.windows().all();
@@ -120,7 +118,7 @@ pub(crate) fn for_project(root: &Path) -> Option<Retained<WindowController>> {
 }
 
 /// What each open window shows, in the order they opened, for the next launch; the workspaces of a group follow one
-/// another in its order, each with its group's place among the groups (E202).
+/// another in its order, each with its group's place among the groups.
 pub(crate) fn records(cx: &AppContext) -> Vec<ide_window_model::record::WindowRecord> {
     let open: Vec<Retained<WindowController>> = cx.windows().all().into_iter().filter(|w| !w.is_closed()).collect();
     let groups = cx.workspaces().all();

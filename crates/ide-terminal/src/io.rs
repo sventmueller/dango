@@ -20,6 +20,7 @@ use std::sync::mpsc::Receiver;
 use ide_core::LockIgnoringPoison;
 use std::time::Instant;
 
+use ide_core::diag::report;
 use ide_core::{Ending, ProcessId, Spawner};
 use ide_vt::Scanner;
 use polling::{Event as Interest, Events, Poller};
@@ -30,6 +31,9 @@ use crate::loads::Loads;
 use crate::pty::Pty;
 use crate::screen_lock::FairMutex;
 use crate::shared::{Input, Shared, ViewUpdate};
+
+/// What is reported when a terminal ends because its reader cannot go on, not because its program did.
+const READING: &str = "watching a terminal's program";
 
 /// The keys the poller reports the PTY and the program's end under.
 const PTY_KEY: usize = 0;
@@ -54,7 +58,7 @@ const UPDATE_BEGIN: &[u8] = b"\x1b[?2026h";
 /// The longest output the program is still writing waits to be shown, so a screen it redraws does not show half done.
 const UNSETTLED: std::time::Duration = std::time::Duration::from_millis(8);
 
-/// How long the program has to be quiet before the history is packed (F8).
+/// How long the program has to be quiet before the history is packed.
 const IDLE: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// How many history rows one step packs, while idle or amid output that does not pause; about a millisecond under the
@@ -165,13 +169,19 @@ impl Reader {
         let mut interest = Interest::none(PTY_KEY);
         let mut ended_early = match self.pty.register(&self.poller, interest, CHILD_KEY) {
             Ok(watched) => !watched,
-            Err(_) => {
+            Err(error) => {
+                report(READING, error);
                 self.pty.deregister(&self.poller);
                 return None;
             }
         };
-        self.gather = Gather::start(self.pty.file(), Arc::clone(&self.poller)).ok();
-        self.gather.as_ref()?;
+        match Gather::start(self.pty.file(), Arc::clone(&self.poller)) {
+            Ok(gather) => self.gather = Some(gather),
+            Err(error) => {
+                report(READING, error);
+                return None;
+            }
+        }
         let mut events = Events::with_capacity(NonZeroUsize::MIN.saturating_add(15));
         let mut registered = (interest.readable, interest.writable);
         let mut ended = false;
@@ -186,6 +196,7 @@ impl Reader {
                 if error.kind() == ErrorKind::Interrupted {
                     continue;
                 }
+                report(READING, error);
                 break None;
             }
             self.serve_owner();
@@ -194,7 +205,13 @@ impl Reader {
             let mut exited = None;
             ended |= std::mem::take(&mut ended_early) || events.iter().any(|event| event.key == CHILD_KEY);
             if ended {
-                exited = self.pty.exit_status().map(Some);
+                exited = match self.pty.exit_status() {
+                    Ok(status) => status.map(Some),
+                    Err(error) => {
+                        report("asking how a terminal's program ended", error);
+                        Some(None)
+                    }
+                };
             }
             self.take_batches();
             if let Some(status) = exited {
@@ -209,7 +226,8 @@ impl Reader {
             interest.writable = !self.pending.is_empty();
             if (interest.readable, interest.writable) != registered {
                 registered = (interest.readable, interest.writable);
-                if self.pty.reregister(&self.poller, interest).is_err() {
+                if let Err(error) = self.pty.reregister(&self.poller, interest) {
+                    report(READING, error);
                     break None;
                 }
             }
@@ -583,7 +601,11 @@ impl Reader {
                 }
                 Err(error) if error.kind() == ErrorKind::Interrupted => {}
                 Err(error) if error.kind() == ErrorKind::WouldBlock => break,
-                Err(_) => {
+                Err(error) => {
+                    // EIO once the other side is gone.
+                    if error.raw_os_error() != Some(libc::EIO) {
+                        report("sending input to a terminal's program", error);
+                    }
                     self.pending.clear();
                     self.written = 0;
                 }

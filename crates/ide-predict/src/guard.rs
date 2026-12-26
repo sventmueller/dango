@@ -6,8 +6,9 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
+use ide_core::LockRepairing;
 use sha2::{Digest as _, Sha256};
 
 use crate::{Cancel, Error, Provider, Reply, Request};
@@ -79,8 +80,13 @@ struct Kept {
 pub struct Scans(Arc<Mutex<Kept>>);
 
 impl Scans {
+    /// The verdicts; those from before a panic stand, as each is put in whole.
+    fn kept(&self) -> MutexGuard<'_, Kept> {
+        self.0.lock_repairing("the checks for secrets", |_| {})
+    }
+
     fn cached(&self, path: &Path, digest: &Digest) -> Option<Verdict> {
-        let kept = self.0.lock().ok()?;
+        let kept = self.kept();
         kept.files
             .get(path)
             .filter(|checked| checked.digest == *digest)
@@ -88,7 +94,7 @@ impl Scans {
     }
 
     fn keep(&self, path: &Path, order: u64, digest: Digest, verdict: Verdict) {
-        let Ok(mut kept) = self.0.lock() else { return };
+        let mut kept = self.kept();
         if order >= kept.missing.0 {
             kept.missing = (order, verdict == Verdict::NotInstalled);
         }
@@ -101,15 +107,14 @@ impl Scans {
 
     /// Whether the last check of `path` found a secret, which keeps its proposals paused.
     pub fn paused(&self, path: &Path) -> bool {
-        self.0
-            .lock()
-            .is_ok_and(|kept| kept.files.get(path).is_some_and(|c| c.verdict == Verdict::Found))
+        let kept = self.kept();
+        kept.files.get(path).is_some_and(|c| c.verdict == Verdict::Found)
     }
 
     /// Whether the last check found no gitleaks, which holds every request for a provider outside the Mac back until
     /// the user chooses to send unchecked.
     pub fn missing(&self) -> bool {
-        self.0.lock().is_ok_and(|kept| kept.missing.1)
+        self.kept().missing.1
     }
 }
 

@@ -11,7 +11,7 @@ use ide_ui_common::workspace_host::{WindowId, Workspace};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSStackView, NSStackViewGravity, NSTableView, NSUserInterfaceLayoutOrientation, NSView};
+use objc2_app_kit::{NSStackView, NSStackViewGravity, NSTableView, NSView};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
 
@@ -21,8 +21,8 @@ use super::shown::FileRow;
 const HEIGHT: f64 = 160.0;
 
 pub(crate) struct ListIvars {
-    /// The window of the list's panel.
     window: WindowId,
+    editor: ide_ui_editor::State,
     rows: RefCell<Vec<FileRow>>,
     table: RefCell<Option<Retained<NSTableView>>>,
     section: RefCell<Option<Retained<NSStackView>>>,
@@ -47,9 +47,14 @@ define_class!(
 );
 
 impl CoverageList {
-    pub(crate) fn new(mtm: MainThreadMarker, window: WindowId) -> Retained<CoverageList> {
+    pub(crate) fn new(
+        mtm: MainThreadMarker,
+        window: WindowId,
+        editor: &ide_ui_editor::State,
+    ) -> Retained<CoverageList> {
         let this = Self::alloc(mtm).set_ivars(ListIvars {
             window,
+            editor: editor.clone(),
             rows: RefCell::new(Vec::new()),
             table: RefCell::new(None),
             section: RefCell::new(None),
@@ -73,9 +78,7 @@ impl CoverageList {
         let height = scroll.heightAnchor().constraintEqualToConstant(HEIGHT);
         ide_ui_common::ui_size::follow_length(&height, HEIGHT);
         height.setActive(true);
-        let section = NSStackView::new(mtm);
-        section.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        section.setAlignment(objc2_app_kit::NSLayoutAttribute::Leading);
+        let section = ide_ui_common::build::column(mtm, ide_ui_common::style::space::M, &[]);
         let heading = ide_ui_common::panel::padded(mtm, &ide_ui_common::panel::heading(mtm, t("Abdeckung je Datei")));
         section.addView_inGravity(&heading, NSStackViewGravity::Top);
         section.addView_inGravity(&scroll, NSStackViewGravity::Top);
@@ -114,7 +117,7 @@ impl CoverageList {
             return;
         };
         if let Some(window) = Workspace::open(workspace_of(self.ivars().window)) {
-            ide_ui_editor::reveal_position(&window, &path, 1, 1);
+            ide_ui_editor::reveal_position(&self.ivars().editor, &window, &path, 1, 1);
         }
     }
 }

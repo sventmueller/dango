@@ -31,14 +31,14 @@ use crate::{LspState, host};
 /// How long the servers have to answer before the rename goes ahead with the edits that came.
 const WAIT: Duration = Duration::from_secs(3);
 
-/// Carries out the rename itself, on the main thread.
-pub type Rename = Box<dyn FnOnce() -> io::Result<()>>;
+/// Carries out the rename itself, on the disk lane.
+pub type Rename = Box<dyn FnOnce() -> io::Result<()> + Send>;
 /// Hears how the rename went, on the main thread.
 pub type Done = Box<dyn FnOnce(io::Result<()>)>;
 
 /// One rename waiting for the servers' edits.
 struct Pending {
-    state: Rc<LspState>,
+    state: LspState,
     root: PathBuf,
     renamed: Vec<Renamed>,
     rename: Rename,
@@ -55,7 +55,7 @@ type Shared = Rc<RefCell<Option<Pending>>>;
 
 /// Renames `from` to `to` below the window folder `root` with `rename`, after the edits the servers of `root` in
 /// `state` want for it, and tells `done`.
-pub fn rename_following(state: &Rc<LspState>, root: &Path, from: &Path, to: &Path, rename: Rename, done: Done) {
+pub fn rename_following(state: &LspState, root: &Path, from: &Path, to: &Path, rename: Rename, done: Done) {
     let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
@@ -75,7 +75,7 @@ pub fn rename_following(state: &Rc<LspState>, root: &Path, from: &Path, to: &Pat
 }
 
 /// Renames `renamed` with `rename` after the edits the servers want for it, and tells `done`.
-fn rename_with_edits(state: &Rc<LspState>, root: &Path, renamed: Vec<Renamed>, rename: Rename, done: Done) {
+fn rename_with_edits(state: &LspState, root: &Path, renamed: Vec<Renamed>, rename: Rename, done: Done) {
     let servers = running(state, root);
     let asked: Vec<Server> = servers
         .into_iter()
@@ -125,7 +125,6 @@ fn rename_with_edits(state: &Rc<LspState>, root: &Path, renamed: Vec<Renamed>, r
     });
 }
 
-/// The running servers of the window folder `root`.
 fn running(state: &LspState, root: &Path) -> Vec<Server> {
     let Some(workspace) = workspace(state, root) else {
         return Vec::new();
@@ -197,15 +196,17 @@ fn go_on(shared: &Shared) {
     };
     // Taking applied edits back can fail, so the rename must be able to follow them before they run.
     let list = renamed.clone();
-    when_movable(&list, done, move |done| {
-        edit_then_rename(&state, &root, renamed, (&merged, asked), rename, done)
-    });
+    on_disk(
+        move || movable(&list),
+        done,
+        move |done| edit_then_rename(&state, &root, renamed, (&merged, asked), rename, done),
+    );
 }
 
 /// Applies `merged`, the servers' edits for `renamed` with the editors as they were `asked`, then renames with `rename`; when the rename fails, the edits go
 /// back, and the error names the files they changed only if that did not work.
 fn edit_then_rename(
-    state: &Rc<LspState>,
+    state: &LspState,
     root: &Path,
     renamed: Vec<Renamed>,
     (merged, asked): (&WorkspaceEdit, Asked),
@@ -257,34 +258,29 @@ fn take_back(joint: Option<Rc<Joint>>, error: io::Error, edited: String, done: D
     });
 }
 
-/// Runs `then` with `done` on the main thread once the disk lane found that the renames of `renamed` can work, or
-/// tells `done` why not.
-fn when_movable(renamed: &[Renamed], done: Done, then: impl FnOnce(Done) + 'static) {
+/// Runs `then` with `done` on the main thread once `work` went well on the disk lane, or tells `done` why it did not.
+fn on_disk(work: impl FnOnce() -> io::Result<()> + Send + 'static, done: Done, then: impl FnOnce(Done) + 'static) {
     type Waiting = Rc<RefCell<Option<(Done, Box<dyn FnOnce(Done)>)>>>;
     let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
     let waiting: Waiting = Rc::new(RefCell::new(Some((done, Box::new(then)))));
     let bound = MainThreadBound::new(waiting.clone(), mtm);
-    let renamed = renamed.to_vec();
-    let queued = ide_core::lane::DISK.ask(
-        move || movable(&renamed),
-        move |result| {
-            main_soon(move || {
-                let Some(mtm) = ide_core::main_thread::marker() else {
-                    return;
-                };
-                let Some((done, then)) = bound.get(mtm).borrow_mut().take() else {
-                    return;
-                };
-                match result {
-                    Some(Ok(())) => then(done),
-                    Some(Err(error)) => done(Err(error)),
-                    None => done(Err(ide_document::store::refused())),
-                }
-            });
-        },
-    );
+    let queued = ide_core::lane::DISK.ask(work, move |result| {
+        main_soon(move || {
+            let Some(mtm) = ide_core::main_thread::marker() else {
+                return;
+            };
+            let Some((done, then)) = bound.get(mtm).borrow_mut().take() else {
+                return;
+            };
+            match result {
+                Some(Ok(())) => then(done),
+                Some(Err(error)) => done(Err(error)),
+                None => done(Err(ide_document::store::refused())),
+            }
+        });
+    });
     let refused = queued.is_err().then(|| waiting.borrow_mut().take()).flatten();
     if let Some((done, _)) = refused {
         done(Err(ide_document::store::refused()));
@@ -320,18 +316,20 @@ fn changed_files(edit: &WorkspaceEdit, root: &Path) -> String {
 }
 
 /// Renames, once nothing lies at the new name, and tells the running servers of `root` after it worked.
-fn rename_now(state: &Rc<LspState>, root: &Path, renamed: &[Renamed], rename: Rename, done: Done) {
-    let (state, root, list) = (state.clone(), root.to_path_buf(), renamed.to_vec());
-    when_movable(renamed, done, move |done| {
-        let result = rename();
-        if result.is_ok() {
-            for server in running(&state, &root) {
-                if let Err(error) = server.did_rename_files(&list) {
-                    ide_ui_common::diag::report("telling a language server about a rename", error);
-                }
+fn rename_now(state: &LspState, root: &Path, renamed: &[Renamed], rename: Rename, done: Done) {
+    let (state, root, told) = (state.clone(), root.to_path_buf(), renamed.to_vec());
+    let moved = renamed.to_vec();
+    let work = move || {
+        movable(&moved)?;
+        rename()
+    };
+    on_disk(work, done, move |done| {
+        for server in running(&state, &root) {
+            if let Err(error) = server.did_rename_files(&told) {
+                ide_ui_common::diag::report("telling a language server about a rename", error);
             }
         }
-        done(result);
+        done(Ok(()));
     });
 }
 

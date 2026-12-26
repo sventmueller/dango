@@ -9,6 +9,7 @@ use ide_core::explain::Explained;
 use ide_factory::budget::DailyAccount;
 use ide_factory::checks::Cause;
 use ide_factory::fault::Fault;
+use ide_factory::ids::{BranchName, ConfirmationHash};
 use ide_factory::metrics::Metrics;
 use ide_factory::options::Attachment;
 use ide_factory::quota::QuotaBook;
@@ -29,7 +30,7 @@ pub(super) enum Delivery {
     Logs(PathBuf, LogNews),
     Repository(PathBuf, RepositoryNews),
     Setup(PathBuf, SetupNews),
-    /// The files of a draft were frozen for the order it starts as, or what keeps it back (E219).
+    /// The files of a draft were frozen for the order it starts as, or what keeps it back.
     DraftFrozen(Box<(PathBuf, Draft, OrderId, Frozen)>),
     Books(BookNews),
     Session(SessionNews),
@@ -49,13 +50,12 @@ pub(super) enum LogNews {
         effects: Vec<Effect>,
         appended: store::Appended,
     },
-    /// The figures of the order logs, computed on a lane (E180).
+    /// The figures of the order logs, computed on a lane.
     Figures(Box<Metrics>),
 }
 
 /// What an earlier run kept of a folder.
 pub(super) struct Kept {
-    /// The texts of the order logs.
     pub(super) logs: Vec<String>,
     /// The logs and the files beside them that could not be read.
     pub(super) problems: Vec<RestoreProblem>,
@@ -70,41 +70,41 @@ pub(super) struct Kept {
 
 /// About a folder's repository, its worktrees and the service its remote is on.
 pub(super) enum RepositoryNews {
-    /// The refs before a turn of the order, for the ref watch (E173), or why they are unknown.
+    /// The refs before a turn of the order, for the ref watch, or why they are unknown.
     Refs(OrderId, Result<ide_git::RefSnapshot, Cause>),
-    /// The space the order worktrees take (R68).
+    /// The space the order worktrees take.
     Space(u64),
-    /// An order's diff since its base (C55), read for the diff `key` names, or why it was not.
+    /// An order's diff since its base, read for the diff `key` names, or why it was not.
     Diff {
         order: OrderId,
         key: String,
         read: Box<Result<diffs::Read, NotRun>>,
     },
-    /// The preparation of an order's worktree with operation `op` ended, with what its factory hears of it (E188).
+    /// The preparation of an order's worktree with operation `op` ended, with what its factory hears of it.
     Prepared {
         order: OrderId,
         op: OperationId,
         input: Box<InputKind>,
     },
-    /// Whether the folder can publish to its service (E177), and the branch its remote's HEAD points at.
-    Forge(ForgeAccess, Option<String>),
+    /// Whether the folder can publish to its service, and the branch its remote's HEAD points at.
+    Forge(ForgeAccess, Option<BranchName>),
 }
 
-/// About the setup a folder needs before its first order (E227).
+/// About the setup a folder needs before its first order.
 pub(super) enum SetupNews {
     /// What it offers, found on the disk lane.
     Found(Box<Setup>),
     /// The trial of the choices `key` ended.
     Tried(u64, Trial),
     /// The workflow file was written with the hash of its check commands, or what went wrong.
-    Written(Result<String, Explained>),
+    Written(Result<ConfirmationHash, Explained>),
 }
 
 /// About the quotas and the daily account across projects.
 pub(super) enum BookNews {
-    /// The quotas, read from disk once (C65).
+    /// The quotas, read from disk once.
     Quotas(Box<QuotaBook>),
-    /// The daily account as the disk has it (E168), or why it could not be read.
+    /// The daily account as the disk has it, or why it could not be read.
     Day(Box<Result<DailyAccount, Cause>>),
     /// The daily account could not be written.
     DayUnsaved,
@@ -113,7 +113,7 @@ pub(super) enum BookNews {
 }
 
 pub(super) enum SessionNews {
-    /// A session's driver has something to take in (E165).
+    /// A session's driver has something to take in.
     Flush(ide_session::SessionId),
     /// A session can be launched now that its program was looked for.
     Launch(Box<Ready>),
@@ -121,12 +121,12 @@ pub(super) enum SessionNews {
 
 pub(super) enum AppNews {
     Tick,
-    /// Time to look for recurring orders that are due (B47).
+    /// Time to look for recurring orders that are due.
     Recurring,
     Settings,
     /// The login shell's environment is known, or waiting for it gave up.
     Environment,
-    /// The Mac sleeps, or woke up (E168).
+    /// The Mac sleeps, or woke up.
     Sleep(bool),
 }
 

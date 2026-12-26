@@ -18,6 +18,7 @@ use crate::TerminalView;
 use crate::held::completer::Completer;
 use crate::held::field::{FieldPart, InputField};
 use crate::held::menu::{Caret, CompletionMenu, Menu, Row};
+use crate::view::ViewHandle;
 use ide_ui_common::paint;
 use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::{guarded, ns};
@@ -39,9 +40,8 @@ const NARROWEST: f64 = 160.0;
 /// The room between the menu and the field.
 const ABOVE_FIELD: f64 = 4.0;
 
-/// Which menu row a row view is.
 pub(crate) struct RowIvars {
-    view: u64,
+    view: ViewHandle,
     row: usize,
 }
 
@@ -59,7 +59,7 @@ define_class!(
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, _event: &NSEvent) {
             guarded((), || {
-                if let Some(view) = crate::find(self.ivars().view) {
+                if let Some(view) = self.ivars().view.get() {
                     view.ivars().menu.choose_row(&view, self.ivars().row);
                 }
             });
@@ -68,7 +68,7 @@ define_class!(
         #[unsafe(method(accessibilityPerformPress))]
         fn accessibility_press(&self) -> bool {
             guarded(false, || {
-                if let Some(view) = crate::find(self.ivars().view) {
+                if let Some(view) = self.ivars().view.get() {
                     view.ivars().menu.choose_row(&view, self.ivars().row);
                 }
                 true
@@ -77,7 +77,6 @@ define_class!(
     }
 );
 
-/// How the menu came to open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Opening {
     /// The user asked for it.
@@ -86,7 +85,7 @@ pub(super) enum Opening {
     WhileTyping,
 }
 
-fn row(mtm: MainThreadMarker, view: u64, index: usize, font: &NSFont) -> Row {
+fn row(mtm: MainThreadMarker, view: ViewHandle, index: usize, font: &NSFont) -> Row {
     let this = MenuRow::alloc(mtm).set_ivars(RowIvars { view, row: index });
     // SAFETY: NSView's designated initializer, called once on the newly allocated object.
     let row_view: Retained<MenuRow> = unsafe { msg_send![super(this), initWithFrame: NSRect::ZERO] };
@@ -187,7 +186,6 @@ fn merge(completion: &Completion, every: &[Candidate]) -> Vec<Candidate> {
     found
 }
 
-/// The longest start all of `names` share.
 fn shared_start(names: &[&str]) -> String {
     let Some(first) = names.first() else {
         return String::new();
@@ -239,7 +237,6 @@ fn widened(completion: &Completion, text: &str) -> Option<String> {
     })
 }
 
-/// What a key does to the open menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MenuKey {
     /// Moves the selection down, or up when false.
@@ -336,9 +333,9 @@ impl CompletionMenu {
             .completer
             .ask_later(view, raw, text, super::suggest::Asking::Again);
         let line = text.to_string();
-        let id = view.id();
+        let handle = view.handle();
         ide_ui_common::util::main_after(TAB_WAITS, move || {
-            if let Some(view) = crate::find(id) {
+            if let Some(view) = handle.get() {
                 view.ivars().menu.run_waiting_tab(&view, &line, true);
             }
         });
@@ -490,7 +487,7 @@ impl CompletionMenu {
             layer.setShadowOffset(NSSize::new(0.0, -4.0));
         }
         root.addSubview(&background);
-        let rows: Vec<Row> = (0..SHOWN).map(|index| row(mtm, view.id(), index, &font)).collect();
+        let rows: Vec<Row> = (0..SHOWN).map(|index| row(mtm, view.handle(), index, &font)).collect();
         for row in &rows {
             background.addSubview(&row.view);
         }
@@ -593,7 +590,6 @@ impl CompletionMenu {
         Some(true)
     }
 
-    /// A click on row `row`.
     fn choose_row(&self, view: &TerminalView, row: usize) {
         let first = self.open.borrow().as_ref().map(|menu| menu.first);
         if let Some(first) = first {

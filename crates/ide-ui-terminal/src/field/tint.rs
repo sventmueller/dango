@@ -11,7 +11,6 @@ use crate::TerminalView;
 /// How long a spec or a `PATH` folder the colours need has to be read before they are looked for again.
 const SPEC_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
 
-/// The colour of `part`, where it has one.
 fn kind_of(part: Part) -> Option<Kind> {
     match part {
         Part::Command => Some(Kind::Command),
@@ -50,9 +49,9 @@ pub(super) fn find(view: &TerminalView) -> Option<Tint> {
         if let Some(missing) = &highlight.missing_spec {
             ide_suggest::warm_spec(missing);
         }
-        let id = view.id();
+        let handle = view.handle();
         ide_ui_common::util::main_after(SPEC_WAIT, move || {
-            if let Some(view) = crate::find(id) {
+            if let Some(view) = handle.get() {
                 view.ivars().raw.suggest(&view);
             }
         });

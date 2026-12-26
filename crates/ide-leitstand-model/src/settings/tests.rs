@@ -201,6 +201,29 @@ fn the_gate_sandbox_comes_from_the_users_default_until_the_file_sets_it() {
 }
 
 #[test]
+fn an_error_elsewhere_hides_neither_the_ranked_lists_nor_the_gates() {
+    let lists = [
+        "[[roles.builder]]\nagent = \"codex\"\nmodel = \"gpt-a\"\n[[gates.command]]\nrun = \"make check\"\n",
+        "[roles]\nbuilder = [{ agent = \"codex\", model = \"gpt-a\" }]\n[gates]\ncommand = [{ run = \"make check\" }]\n",
+    ];
+    for list in lists {
+        let text = format!("{list}[limits]\nturn_minutes = \"x\"\n");
+        let mut file = ProjectFile::new(Some(text), false, UserDefaults::default());
+        assert!(!file.errors().is_empty());
+        let builder = RankEntry {
+            model: Some("gpt-a".into()),
+            ..RankEntry::new(Agent::Codex)
+        };
+        assert_eq!(file.ranks(Role::Builder), (vec![builder.clone()], Origin::File));
+        assert_eq!(file.gates(), ["make check: make check"]);
+        let mut longer = vec![builder];
+        longer.push(RankEntry::new(Agent::Claude));
+        file.set_ranks(Role::Builder, &longer).unwrap();
+        assert_eq!(file.ranks(Role::Builder), (longer, Origin::File));
+    }
+}
+
+#[test]
 fn the_defaults_carry_the_gate_sandbox() {
     let mut form = DefaultsForm::default();
     assert_eq!(form.gate_sandbox(), GateSandbox::Strict);

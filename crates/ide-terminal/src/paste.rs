@@ -5,6 +5,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use ide_core::diag::unless_missing;
+
 use crate::foreground::Foreground;
 
 /// How long a pasted image is kept; long enough for the command it was pasted into.
@@ -13,7 +15,6 @@ const KEEP_IMAGES: Duration = Duration::from_secs(24 * 60 * 60);
 const IMAGE_PREFIX: &str = "pasted-";
 const IMAGE_SUFFIX: &str = ".png";
 
-/// What pasting an image into a terminal does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PasteAction {
     /// Send Ctrl+V: the agent in front reads the image from the pasteboard itself.
@@ -24,7 +25,6 @@ pub enum PasteAction {
     Refuse(Refusal),
 }
 
-/// Why an image is not pasted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     /// The terminal runs a session on another machine, such as `ssh`, where a path on this Mac means nothing.
@@ -78,25 +78,26 @@ pub(crate) fn store_png(png: &[u8], dir: &Path) -> io::Result<PathBuf> {
     ))
 }
 
+/// What is reported when a pasted image stays in the temporary folder beyond its time.
+const TIDYING: &str = "removing old pasted images";
+
 fn remove_old_images(dir: &Path, now: SystemTime) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
+    let entries = ide_core::atomic_write::entries(dir);
+    for path in unless_missing(TIDYING, dir, entries).unwrap_or_default() {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
         if !name.starts_with(IMAGE_PREFIX) || !name.ends_with(IMAGE_SUFFIX) {
             continue;
         }
-        let old = entry
-            .metadata()
-            .and_then(|metadata| metadata.modified())
-            .is_ok_and(|modified| now.duration_since(modified).is_ok_and(|age| age > KEEP_IMAGES));
+        let modified = path.symlink_metadata().and_then(|metadata| metadata.modified());
+        let old = unless_missing(TIDYING, &path, modified)
+            .is_some_and(|modified| now.duration_since(modified).is_ok_and(|age| age > KEEP_IMAGES));
         if old {
-            let _ = std::fs::remove_file(entry.path());
+            unless_missing(TIDYING, &path, std::fs::remove_file(&path));
         }
     }
 }
 
-/// Why pasted text is shown to the user before it goes in (F98, F182).
+/// Why pasted text is shown to the user before it goes in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PasteRisk {
     /// It holds this many line breaks, each of which runs what comes before it as a command.
@@ -142,7 +143,6 @@ impl QuoteStyle {
     }
 }
 
-/// `path` as one shell word.
 pub(crate) fn quote_path(path: &Path, style: QuoteStyle) -> String {
     let text = path.to_string_lossy();
     let plain = !text.is_empty()

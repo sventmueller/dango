@@ -72,7 +72,7 @@ pub(crate) fn run() {
     ide_ui_agent::probe::set_test_launch(made.ok().and_then(|root| test_launch(&root)));
     helpers::open_project(NAME, PROJECT, &[], |controller| {
         let root = helpers::root(PROJECT);
-        let Some(tab) = ide_ui_agent::open_preset(&controller, GEMINI) else {
+        let Some(tab) = ide_ui_agent::open_preset(&ide_ui_agent::state(), &controller, GEMINI) else {
             return give_up(NAME, "the AI tab opens");
         };
         let key = tab.key;

@@ -5,6 +5,7 @@
 use std::cell::{Cell, RefCell};
 
 use ide_factory::workflow::GateSandbox;
+use ide_ui_common::build;
 use ide_ui_common::style::space;
 use ide_ui_common::util::ns;
 use objc2::rc::Retained;
@@ -139,7 +140,7 @@ impl SetupView {
         let before = self.shape.borrow().as_ref().map(|(names, _)| names.clone());
         let same_fields =
             before.is_some_and(|before| before.is_empty() || Some(&before) == shape.as_ref().map(|s| &s.0));
-        ui::clear(&self.commands);
+        build::clear(&self.commands);
         self.field_widths.borrow_mut().clear();
         let caption = ui::label(mtm, t("Prüfbefehl"));
         self.commands.addArrangedSubview(&caption);
@@ -161,20 +162,13 @@ impl SetupView {
         if let Some((index, range)) = editing {
             self.edit_again(index, range);
         }
-        ui::clear(&self.copies);
+        build::clear(&self.copies);
         if !setup.copy().is_empty() {
             self.copies.addArrangedSubview(&ui::label(mtm, t("Mitkopieren")));
         }
         for choice in setup.copy() {
-            // SAFETY: The tab answers the action and outlives its views.
-            let check = unsafe {
-                NSButton::checkboxWithTitle_target_action(
-                    &ns(choice.path()),
-                    Some(me),
-                    Some(sel!(ideFactoryDraftSetupChanged:)),
-                    mtm,
-                )
-            };
+            let check = build::checkbox(mtm, choice.path());
+            ide_ui_common::util::set_action(&check, me, sel!(ideFactoryDraftSetupChanged:));
             check.setState(ui::state(choice.chosen()));
             self.copies.addArrangedSubview(&ui::following(check));
         }
@@ -294,8 +288,8 @@ fn command_lines(setup: &Setup) -> Vec<(&str, &str)> {
     }
 }
 
-/// What a command field built again holds: what the user `typed` in it, which a server may answer only a part of yet
-/// (E430), else the setup's `run`.
+/// What a command field built again holds: what the user `typed` in it, which a server may answer only a part of yet,
+/// else the setup's `run`.
 fn newest<'a>(typed: Option<&'a String>, run: &'a str) -> &'a str {
     typed
         .map(String::as_str)

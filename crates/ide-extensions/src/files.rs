@@ -12,7 +12,7 @@ use sha2::{Digest as _, Sha256};
 use crate::error::Error;
 use crate::id::Digest;
 
-/// What a package may unpack to (E535); the largest one looked at has 5,250 files, and grammars reach tens of megabytes.
+/// What a package may unpack to; the largest one looked at has 5,250 files, and grammars reach tens of megabytes.
 pub(crate) const LIMITS: Limits = Limits {
     bytes: 512 * 1024 * 1024,
     entries: 40_000,

@@ -6,6 +6,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use ide_core::diag::report;
+use ide_core::explain::Explain;
 use ide_net::Cancel;
 use serde_json::{Map, Value, json};
 
@@ -25,12 +27,14 @@ const BUILD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// Why the current file cannot be debugged as it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CurrentError {
-    /// The folder is not trusted, so nothing in it runs (E22).
+    /// The folder is not trusted, so nothing in it runs.
     Untrusted,
     /// No debugger knows this language without a configuration.
     Unsupported(String),
     /// A program the build needs is missing from the login shell's PATH, such as `cargo`.
     Missing(&'static str),
+    /// The file could not be read: its path, and why in the user's words.
+    Unread(PathBuf, String),
     /// The file belongs to no Cargo package.
     NoPackage,
     /// The package has several binaries and the file belongs to none of them; a configuration has to say which.
@@ -52,6 +56,7 @@ impl fmt::Display for CurrentError {
                 write!(f, "{language} files cannot be debugged without a configuration")
             }
             CurrentError::Missing(program) => write!(f, "{program} is not installed"),
+            CurrentError::Unread(file, why) => write!(f, "{} could not be read: {why}", file.display()),
             CurrentError::NoPackage => f.write_str("the file belongs to no Cargo package"),
             CurrentError::WhichBinary(names) => write!(f, "the package has several binaries: {}", names.join(", ")),
             CurrentError::Build(errors) => write!(f, "the build failed:\n{errors}"),
@@ -168,7 +173,7 @@ fn rust(
         timeout: BUILD_TIMEOUT,
         cancel: Some(cancel),
     };
-    let source = std::fs::read_to_string(file).unwrap_or_default();
+    let source = source_of(file)?;
     let cargo = Cargo::Here {
         program: &program,
         helper: &helper,
@@ -180,7 +185,12 @@ fn rust(
     Ok(config)
 }
 
-/// Where Cargo runs: on this Mac, or on the server of a remote workspace (E216), where every path is one there.
+/// The text of `file`, which tells whether it has a `main` or tests.
+pub(crate) fn source_of(file: &Path) -> Result<String, CurrentError> {
+    std::fs::read_to_string(file).map_err(|error| CurrentError::Unread(file.to_path_buf(), error.explain()))
+}
+
+/// Where Cargo runs: on this Mac, or on the server of a remote workspace, where every path is one there.
 pub(crate) enum Cargo<'a> {
     /// `program` of the login shell's PATH, run by `helper`.
     Here { program: &'a Path, helper: &'a Helper<'a> },
@@ -260,12 +270,7 @@ pub(crate) fn rust_with(
     }
     let output = cargo.run(&args, &manifest_dir, line).map_err(stopped)?;
     if !output.succeeded() {
-        let errors = compiler_errors(&output.stdout);
-        return Err(CurrentError::Build(if errors.is_empty() {
-            output.stderr
-        } else {
-            errors
-        }));
+        return Err(CurrentError::Build(build_errors(output)));
     }
     let program = executable(&output.stdout, &plan).ok_or(CurrentError::NoProgram)?;
     let mut arguments = Map::new();
@@ -371,10 +376,8 @@ fn plan(package: &str, targets: &[Target], file: &Path, source: &str) -> Result<
 
 /// The program the build made for `plan`, from cargo's JSON messages.
 fn executable(stdout: &str, plan: &Plan) -> Option<PathBuf> {
-    stdout
-        .lines()
+    messages(stdout)
         .rev()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .filter(|m| m.get("reason").and_then(Value::as_str) == Some("compiler-artifact"))
         .filter(|m| {
             let target = &m["target"];
@@ -388,15 +391,28 @@ fn executable(stdout: &str, plan: &Plan) -> Option<PathBuf> {
         .next()
 }
 
-/// The errors of a failed build as rustc wrote them.
-fn compiler_errors(stdout: &str) -> String {
+/// Cargo's JSON messages in `stdout`, where build scripts and procedural macros may write lines of their own.
+fn messages(stdout: &str) -> impl DoubleEndedIterator<Item = Value> {
     stdout
         .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|line| line.starts_with('{'))
+        .filter_map(|line| match serde_json::from_str(line) {
+            Ok(message) => Some(message),
+            Err(error) => {
+                report("reading a message of Cargo's build", error);
+                None
+            }
+        })
+}
+
+/// Why a build failed: the errors as rustc wrote them, or what Cargo wrote when no compiler said anything.
+fn build_errors(output: tool::Output) -> String {
+    let errors: String = messages(&output.stdout)
         .filter(|m| m.get("reason").and_then(Value::as_str) == Some("compiler-message"))
         .filter(|m| m["message"]["level"].as_str() == Some("error"))
         .filter_map(|m| m["message"]["rendered"].as_str().map(str::to_string))
-        .collect()
+        .collect();
+    if errors.is_empty() { output.stderr } else { errors }
 }
 
 /// The error of a build step that did not end on its own: stopped by the user or at its time limit, or not started.
@@ -407,11 +423,17 @@ pub(crate) fn stopped(error: RunError) -> CurrentError {
     }
 }
 
+/// What is reported when the toolchain of a Rust program could not be asked for them.
+pub(crate) const FORMATTERS: &str = "asking rustc for its LLDB formatters";
+
 /// The commands that load the toolchain's LLDB formatters for Rust's types, as `rust-lldb` does. Newer toolchains
 /// register them when `lldb_lookup.py` is imported and no longer ship the `lldb_commands` file older ones needed.
 fn rust_formatters(helper: &Helper<'_>, dir: &Path) -> Option<Vec<String>> {
     let rustc = tool::which("rustc", tool::var(helper.env, "PATH"))?;
-    let output = helper.run(&rustc, &["--print", "sysroot"], dir, &mut |_| {}).ok()?;
+    let output = helper
+        .run(&rustc, &["--print", "sysroot"], dir, &mut |_| {})
+        .inspect_err(|error| report(FORMATTERS, error))
+        .ok()?;
     let etc = Path::new(output.stdout.trim()).join("lib/rustlib/etc");
     let lookup = etc.join("lldb_lookup.py");
     if !lookup.is_file() {
@@ -480,15 +502,12 @@ pub(crate) fn resolve_cargo_with(
         if output.ending == ide_process::Ending::Code(127) {
             return Err(CurrentError::Missing("cargo"));
         }
-        return Err(CurrentError::Build(compiler_errors(&output.stdout)));
+        return Err(CurrentError::Build(build_errors(output)));
     }
     let filter = cargo_config.get("filter");
     let wanted_name = filter.and_then(|f| f.get("name")).and_then(Value::as_str);
     let wanted_kind = filter.and_then(|f| f.get("kind")).and_then(Value::as_str);
-    let programs: Vec<PathBuf> = output
-        .stdout
-        .lines()
-        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+    let programs: Vec<PathBuf> = messages(&output.stdout)
         .filter(|m| m.get("reason").and_then(Value::as_str) == Some("compiler-artifact"))
         .filter(|m| wanted_name.is_none_or(|n| m["target"]["name"].as_str() == Some(n)))
         .filter(|m| {
@@ -621,10 +640,13 @@ mod tests {
             ..lib
         };
         assert_eq!(executable(stdout, &tool), Some(PathBuf::from("/p/target/debug/tool")));
-        let errors = compiler_errors(
-            r#"{"reason":"compiler-message","message":{"level":"error","rendered":"error[E0425]: x\n"}}"#,
-        );
-        assert_eq!(errors, "error[E0425]: x\n");
+        let output = tool::Output {
+            ending: ide_process::Ending::Code(101),
+            stdout: r#"{"reason":"compiler-message","message":{"level":"error","rendered":"error[E0425]: x\n"}}"#
+                .into(),
+            stderr: "Compiling".into(),
+        };
+        assert_eq!(build_errors(output), "error[E0425]: x\n");
     }
 
     #[test]

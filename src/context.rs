@@ -12,7 +12,7 @@ use ide_leitstand::Leitstand;
 use ide_secrets::Once;
 use ide_ui_common::registry::Registry;
 use ide_ui_common::workspace_host::{TabId, WindowId};
-use ide_ui_editor::EditorTextView;
+use ide_ui_editor::{EditorTextView, Kept, Neighbours};
 use ide_window_model::calls::Calls;
 use objc2::MainThreadMarker;
 
@@ -56,7 +56,7 @@ struct Access<W: 'static> {
 
 /// What the app keeps beside its windows: the files asked to open before launch ended, the terminal command's calls,
 /// the watch on its memory, the updates that wait for input to go first and the main thread's heartbeat with the
-/// verbose log (E355).
+/// verbose log.
 #[derive(Default)]
 struct Housekeeping {
     early_opens: EarlyOpens,
@@ -76,6 +76,44 @@ struct ToolPanels {
     problems: ProblemsPanels,
 }
 
+/// The editors of every window with what they show, git's panels, which they mark in, and the parts that the settings,
+/// the agents and the tests use beside them; the editors hold the others' states.
+struct Editing {
+    git: Rc<ide_ui_git::State>,
+    lsp: ide_ui_lsp::LspState,
+    #[cfg(feature = "selftest")]
+    exports: Rc<ide_ui_export::State>,
+    #[cfg(feature = "dictation")]
+    dictation: Rc<ide_ui_dictation::State>,
+    editor: ide_ui_editor::State,
+}
+
+impl Default for Editing {
+    fn default() -> Self {
+        let git = Rc::default();
+        let lsp = ide_ui_lsp::LspState::default();
+        let exports = Rc::default();
+        #[cfg(feature = "dictation")]
+        let dictation = Rc::default();
+        let shown = Neighbours {
+            git: Rc::clone(&git),
+            servers: lsp.clone(),
+            exports: Rc::clone(&exports),
+            #[cfg(feature = "dictation")]
+            dictation: Rc::clone(&dictation),
+        };
+        Editing {
+            git,
+            lsp,
+            #[cfg(feature = "selftest")]
+            exports,
+            #[cfg(feature = "dictation")]
+            dictation,
+            editor: ide_ui_editor::State::new(Kept::beside(shown)),
+        }
+    }
+}
+
 /// What follows the app's data folder: the settings sync and the watcher that reports outside changes.
 #[derive(Default)]
 struct DataFolder {
@@ -86,27 +124,20 @@ struct DataFolder {
 /// The app's open objects, running work and state.
 #[derive(Default)]
 pub(crate) struct AppContext<W: 'static> {
-    /// The windows, with what they share.
     windows: W,
     /// The way back to this context, once the app bound it.
     back: OnceCell<Back<W>>,
     records: Records,
     navigation: Navigation,
-    activity: Rc<ide_ui_activity::State>,
     settings: Rc<ide_ui_settings::State>,
     /// The user's shortcuts as the menus were built with them.
     keymap: RefCell<ide_keymap::Keymap>,
-    /// The editors of every window, with what they share.
-    editor: Rc<ide_ui_editor::State>,
+    editing: Editing,
     file_views: FileViews,
     site_previews: SitePreviews,
     data_folder: DataFolder,
     tool_panels: ToolPanels,
-    exports: Rc<ide_ui_export::State>,
     terminals: Terminals,
-    lsp: Rc<ide_ui_lsp::LspState>,
-    agent: Rc<ide_ui_agent::State>,
-    git: Rc<ide_ui_git::State>,
     debug: Rc<ide_ui_debug::State>,
     factory_ui: Rc<ide_ui_factory::State>,
     debug_rotors: Rotors,
@@ -115,17 +146,14 @@ pub(crate) struct AppContext<W: 'static> {
     leitstand: Runtime,
     feedback: house::Opened,
     housekeeping: Housekeeping,
-    #[cfg(feature = "dictation")]
-    dictation: Rc<ide_ui_dictation::State>,
 }
 
 impl<W: 'static> AppContext<W> {
-    /// The windows of this context, with what they share.
     pub(crate) fn shell(&self) -> &W {
         &self.windows
     }
 
-    /// The way back to this context for work that starts now (E143).
+    /// The way back to this context for work that starts now.
     #[expect(
         clippy::expect_used,
         reason = "the app delegate binds the context at startup, before any window opens"
@@ -164,7 +192,7 @@ impl<W: 'static> AppContext<W> {
     }
 
     pub(crate) fn activity(&self) -> &Rc<ide_ui_activity::State> {
-        &self.activity
+        self.agent().activity()
     }
 
     pub(crate) fn settings(&self) -> &Rc<ide_ui_settings::State> {
@@ -176,11 +204,11 @@ impl<W: 'static> AppContext<W> {
     }
 
     pub(crate) fn editors(&self) -> &Registry<objc2::rc::Weak<EditorTextView>> {
-        self.editor.editors()
+        self.editing.editor.editors()
     }
 
-    pub(crate) fn editor(&self) -> &Rc<ide_ui_editor::State> {
-        &self.editor
+    pub(crate) fn editor(&self) -> &ide_ui_editor::State {
+        &self.editing.editor
     }
 
     pub(crate) fn previews(&self) -> &Rc<ide_ui_preview::State> {
@@ -219,24 +247,25 @@ impl<W: 'static> AppContext<W> {
         self.settings.extensions()
     }
 
+    #[cfg(feature = "selftest")]
     pub(crate) fn exports(&self) -> &Rc<ide_ui_export::State> {
-        &self.exports
+        &self.editing.exports
     }
 
     pub(crate) fn terminals(&self) -> &Terminals {
         &self.terminals
     }
 
-    pub(crate) fn lsp(&self) -> &Rc<ide_ui_lsp::LspState> {
-        &self.lsp
+    pub(crate) fn lsp(&self) -> &ide_ui_lsp::LspState {
+        &self.editing.lsp
     }
 
     pub(crate) fn agent(&self) -> &Rc<ide_ui_agent::State> {
-        &self.agent
+        self.companion().agents()
     }
 
     pub(crate) fn git(&self) -> &Rc<ide_ui_git::State> {
-        &self.git
+        &self.editing.git
     }
 
     pub(crate) fn ci(&self) -> &Rc<ide_ui_ci::State> {
@@ -280,27 +309,27 @@ impl<W: 'static> AppContext<W> {
         &self.access.server_wake
     }
 
-    /// What the app keeps of the agent sessions servers run for its tabs (E425, E426, E430).
+    /// What the app keeps of the agent sessions servers run for its tabs.
     pub(crate) fn server_agents(&self) -> &Rc<ide_server_sessions::Agents> {
         &self.access.server_agents
     }
 
-    /// The workspaces of this Mac's server, as the app read them last (E378).
+    /// The workspaces of this Mac's server, as the app read them last.
     pub(crate) fn server_workspaces(&self) -> &Lists {
         &self.access.server_workspaces
     }
 
-    /// The agent and terminal tabs of this Mac's server as the windows show them (docs/phase-30.md, E439).
+    /// The agent and terminal tabs of this Mac's server as the windows show them.
     pub(crate) fn server_tabs(&self) -> &ServerTabs {
         &self.access.server_tabs
     }
 
-    /// The questions to the disk whether the user trusts a folder (E22).
+    /// The questions to the disk whether the user trusts a folder.
     pub(crate) fn trust(&self) -> &ide_window_model::trust::Questions {
         &self.access.trust
     }
 
-    /// The servers on other machines the user added (E385).
+    /// The servers on other machines the user added.
     pub(crate) fn server_asks(&self) -> &Asks<AppContext<W>> {
         &self.access.server_asks
     }
@@ -314,7 +343,7 @@ impl<W: 'static> AppContext<W> {
         &self.access.servers
     }
 
-    /// The looks at what the user's iPhones lack at the servers this Mac is connected to (E304).
+    /// The looks at what the user's iPhones lack at the servers this Mac is connected to.
     pub(crate) fn iphones(&self) -> &Looks {
         &self.records.iphones
     }
@@ -327,7 +356,7 @@ impl<W: 'static> AppContext<W> {
         &self.housekeeping.early_opens
     }
 
-    /// The terminal command's calls that wait for the app (E564).
+    /// The terminal command's calls that wait for the app.
     pub(crate) fn calls(&self) -> &Calls<(WindowId, TabId)> {
         &self.housekeeping.calls
     }
@@ -336,12 +365,12 @@ impl<W: 'static> AppContext<W> {
         &self.housekeeping.memory
     }
 
-    /// The updates that may wait while the user gives input (E331).
+    /// The updates that may wait while the user gives input.
     pub(crate) fn deferred(&self) -> &Deferred {
         &self.housekeeping.deferred
     }
 
-    /// The main thread's heartbeat and the verbose log (E355).
+    /// The main thread's heartbeat and the verbose log.
     pub(crate) fn health(&self) -> &Health {
         &self.housekeeping.health
     }
@@ -352,13 +381,13 @@ impl<W: 'static> AppContext<W> {
 
     #[cfg(feature = "dictation")]
     pub(crate) fn dictation(&self) -> &Rc<ide_ui_dictation::State> {
-        &self.dictation
+        &self.editing.dictation
     }
 }
 
-/// The way back from other threads to the app context on the main thread (E142, E143): work carries it instead of
-/// looking the context up when its answer arrives. The app context keeps one for as long as the app runs, so the last
-/// one never drops on another thread.
+/// The way back from other threads to the app context on the main thread: work carries it instead of looking the
+/// context up when its answer arrives. The app context keeps one for as long as the app runs, so the last one never
+/// drops on another thread.
 pub(crate) struct Back<W: 'static>(Arc<MainThreadBound<Weak<AppContext<W>>>>);
 
 impl<W: 'static> Clone for Back<W> {
@@ -369,7 +398,7 @@ impl<W: 'static> Clone for Back<W> {
 
 impl<W: 'static> Back<W> {
     /// Runs `f` with the app context, on the main thread and while the app runs; the views reach the app this way
-    /// without looking the context up (E143).
+    /// without looking the context up.
     #[track_caller]
     pub(crate) fn with<R>(&self, f: impl FnOnce(&Rc<AppContext<W>>) -> R) -> Option<R> {
         let mtm = ide_core::main_thread::marker()?;

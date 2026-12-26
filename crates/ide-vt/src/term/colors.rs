@@ -5,9 +5,7 @@ use super::{Outbox, Terminal};
 
 /// Where the default text colour, background and cursor sit after the 256 colours of the table.
 pub const FOREGROUND: usize = 256;
-/// The background's place.
 pub const BACKGROUND: usize = 257;
-/// The cursor's place.
 pub const CURSOR: usize = 258;
 /// How many colours a program can change.
 pub const COUNT: usize = 259;

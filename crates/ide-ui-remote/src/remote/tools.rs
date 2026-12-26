@@ -49,7 +49,7 @@ impl PathsHere {
 }
 
 impl Remote {
-    /// Whether the user let the workspace run programs on its server (E209), which its tools wait for.
+    /// Whether the user let the workspace run programs on its server, which its tools wait for.
     pub fn runs_there(&self) -> bool {
         self.mirror().runs_there() == Some(true)
     }
@@ -66,8 +66,8 @@ impl Remote {
         PathsHere::new(from, to)
     }
 
-    /// Forwards the port `there` of the server's loopback to one of this Mac's loopback (E216) and gives `done` that
-    /// port, on the main thread; a port forwarded before is given again at once. Only 127.0.0.1 listens.
+    /// Forwards the port `there` of the server's loopback to one of this Mac's loopback and gives `done` that port, on
+    /// the main thread; a port forwarded before is given again at once. Only 127.0.0.1 listens.
     pub fn forward(self: &Rc<Self>, there: u16, done: impl FnOnce(Result<u16, Explained>) + Send + 'static) {
         if let Some(local) = self.forwarded_to(there) {
             done(Ok(local));

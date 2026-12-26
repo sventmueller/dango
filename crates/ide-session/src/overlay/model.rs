@@ -11,7 +11,6 @@ named_fields! {
 }
 
 named_fields! {
-    /// A setting that is on or off and whether the user may switch it.
     Switch { on: bool, switchable: bool }
 }
 
@@ -54,7 +53,6 @@ pub enum McpState {
     Pending,
     /// It could not connect.
     Failed,
-    /// It waits for a sign-in.
     NeedsSignIn,
     Disabled,
     /// The agent does not report it.
@@ -68,7 +66,6 @@ reads_unknown_as!(McpState, |_| McpState::Unknown);
 pub enum Transport {
     /// A program on this Mac, talked to over its standard input and output.
     Stdio,
-    /// A server on the web, over HTTP.
     Http,
     /// A server on the web, over server-sent events.
     Sse,
@@ -143,7 +140,6 @@ impl McpServer {
     }
 }
 
-/// A new MCP server as the form describes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct McpDraft {
     pub name: String,
@@ -250,7 +246,6 @@ pub struct PermissionCaps {
     pub scopes: Vec<Scope>,
 }
 
-/// A hook event the agent knows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HookEvent {
     pub name: String,
@@ -275,7 +270,6 @@ pub struct Hook {
     pub definition: Option<serde_json::Value>,
 }
 
-/// The hooks and the events they can run on.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Hooks {
     pub hooks: Vec<Hook>,
@@ -294,7 +288,6 @@ pub struct HookDraft {
     pub scope: Scope,
 }
 
-/// An instruction file the agent reads.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstructionFile {
     pub label: String,
@@ -413,7 +406,6 @@ pub struct Plugin {
     pub name: String,
     pub marketplace: String,
     pub description: String,
-    /// Its version, where known.
     pub version: Option<String>,
     /// Where it is installed; none for one only offered.
     pub scope: Option<Scope>,
@@ -437,7 +429,6 @@ pub struct Marketplace {
 pub struct Plugins {
     #[serde(deserialize_with = "readable")]
     pub installed: Vec<Plugin>,
-    /// The plugins the marketplaces offer.
     #[serde(deserialize_with = "readable")]
     pub available: Vec<Plugin>,
     pub marketplaces: Vec<Marketplace>,
@@ -449,16 +440,12 @@ pub struct PluginCaps {
     /// The places a plugin may be installed, each greyed with its reason where it may not.
     #[serde(with = "super::blocked::scoped")]
     pub scopes: Vec<(Scope, Blocked)>,
-    /// Installing a plugin.
     #[serde(with = "super::blocked")]
     pub install: Blocked,
-    /// Switching a plugin on or off.
     #[serde(with = "super::blocked")]
     pub toggle: Blocked,
-    /// Updating a plugin.
     #[serde(with = "super::blocked")]
     pub update: Blocked,
-    /// Removing a plugin.
     #[serde(with = "super::blocked")]
     pub remove: Blocked,
     /// Adding, fetching and removing marketplaces.
@@ -510,7 +497,6 @@ pub enum PluginChange {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MarketChange {
-    /// Adds it from its source.
     Add,
     /// Fetches it again.
     Update,
@@ -520,7 +506,6 @@ pub enum MarketChange {
 /// Who is signed in to the agent (`/logout`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Account {
-    /// Whether anyone is signed in.
     pub signed_in: bool,
     /// How, in the user's words.
     pub method: String,
@@ -555,7 +540,6 @@ impl FeedbackKind {
 pub enum GoalStatus {
     /// The agent works on it.
     Active,
-    /// The user paused it.
     Paused,
     /// The agent cannot go on without the user.
     Blocked,

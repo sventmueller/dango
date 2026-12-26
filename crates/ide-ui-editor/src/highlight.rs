@@ -162,6 +162,7 @@ fn paint_due(view: &EditorTextView, lines: &Range<usize>) -> bool {
     let mut coloured = false;
     for due in due {
         if let Some(utf16) = paint_shown(view, due.clone()) {
+            #[cfg(feature = "lsp")]
             crate::lsp::paint_tokens(view, &utf16);
             coloured = true;
             if utf16.start < utf16.end && crate::host::style().redraw_painted_lines {
@@ -368,7 +369,6 @@ pub(super) fn lines_in(view: &EditorTextView, rect: objc2_foundation::NSRect) ->
     lines::with_margin(top, bottom, view.document().text().line_count())
 }
 
-/// The line laid out at `point` of the view.
 pub(crate) fn line_at(view: &EditorTextView, point: NSPoint) -> Option<usize> {
     if let Some(line) = crate::viewport::line_at_y(view, point.y) {
         return Some(line);

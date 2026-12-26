@@ -3,11 +3,14 @@
 
 use ide_thread::{Attachment, UserMessage};
 use ide_ui_common::util::main_soon;
+use ide_ui_common::workspace_host::Notices;
+use splat_i18n::t;
 
 use crate::context;
 use crate::mention::{self, Mention};
 use crate::sending::dispatch;
 use crate::tab::AgentTab;
+use crate::tab_ref::TabRef;
 
 /// The message `typed` with `attached`: the line ranges of its file mentions as attachments, and what lies outside
 /// the project at `cwd` as outside text.
@@ -50,14 +53,17 @@ pub(crate) fn submit_typed(tab: &AgentTab) {
         let (text, attachments) = resolve(&typed, attached, tab.cwd());
         return send_typed(tab, text, attachments);
     }
-    let (key, cwd) = (tab.key, tab.cwd().to_path_buf());
+    let (sender, cwd) = (TabRef::of(tab), tab.cwd().to_path_buf());
     let kept = attached.clone();
+    let unsent = (typed.clone(), attached.clone());
     let queued = ide_core::lane::DISK.ask(
         move || resolve(&typed, attached, &cwd),
         move |resolved| {
             main_soon(move || {
-                if let (Some(tab), Some((text, attachments))) = (crate::tabs::get(key), resolved) {
-                    send_typed(&tab, text, attachments);
+                let Some(tab) = sender.get() else { return };
+                match resolved {
+                    Some((text, attachments)) => send_typed(&tab, text, attachments),
+                    None => take_back(&tab, &unsent.0, unsent.1),
                 }
             });
         },
@@ -70,6 +76,28 @@ pub(crate) fn submit_typed(tab: &AgentTab) {
     }
     tab.views.composer().clear();
     tab.refresh_chips();
+}
+
+/// Puts the message `typed` with `attached`, which could not be read for sending, back into the composer before what the
+/// user typed there since, and says so.
+fn take_back(tab: &AgentTab, typed: &str, mut attached: Vec<Attachment>) {
+    let composer = tab.views.composer();
+    composer.set_text(&before(typed, &composer.text()));
+    attached.extend(composer.field.take_attachments());
+    composer.field.set_attachments(attached);
+    tab.refresh_send(&composer.text());
+    tab.place
+        .workspace()
+        .show_notice(t("Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld."));
+}
+
+/// The composer's text with the unsent message `typed` before `since`, what was typed after it.
+fn before(typed: &str, since: &str) -> String {
+    if since.trim().is_empty() {
+        typed.to_string()
+    } else {
+        format!("{typed}\n\n{since}")
+    }
 }
 
 /// Sends `text` with `attachments`, the output of the terminal and the page of the browser it mentions along.
@@ -99,5 +127,16 @@ fn send_typed(tab: &AgentTab, text: String, mut attachments: Vec<Attachment>) {
             });
         }
         None => dispatch(tab, message),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::before;
+
+    #[test]
+    fn a_message_that_comes_back_leaves_what_was_typed_since() {
+        assert_eq!(before("Fix @a.rs", " \n"), "Fix @a.rs");
+        assert_eq!(before("Fix @a.rs", "And this"), "Fix @a.rs\n\nAnd this");
     }
 }

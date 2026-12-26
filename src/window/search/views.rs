@@ -1,6 +1,7 @@
 //! The views of the search panel: the option toggles for the panel's title row, the field, the replace field behind a
 //! disclosure, the file filters, the status line and the list of matches.
 
+use ide_ui_common::build::{self, Follow};
 use ide_ui_common::paint;
 use ide_ui_common::style::space;
 use ide_ui_common::ui_size;
@@ -9,8 +10,8 @@ use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
     NSAccessibility, NSAutoresizingMaskOptions, NSBox, NSButton, NSButtonType, NSCellImagePosition, NSColor,
-    NSControlSize, NSControlStateValueOff, NSControlStateValueOn, NSImageSymbolConfiguration, NSLayoutAttribute,
-    NSLayoutConstraintOrientation, NSScrollView, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSControlSize, NSControlStateValueOff, NSControlStateValueOn, NSImageSymbolConfiguration,
+    NSLayoutConstraintOrientation, NSScrollView, NSStackView, NSTextField, NSView,
 };
 use objc2_foundation::NSEdgeInsets;
 use splat_i18n::t;
@@ -62,11 +63,7 @@ impl Views {
             header.addArrangedSubview(button);
         }
         let replace_toggle = replace_toggle(mtm, panel);
-        let field_row = NSStackView::new(mtm);
-        field_row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        ui_size::follow_spacing(&field_row, space::XXS);
-        field_row.addArrangedSubview(&replace_toggle);
-        field_row.addArrangedSubview(&framed(&field));
+        let field_row = build::row(mtm, Follow(space::XXS), &[&replace_toggle, &framed(&field)]);
         let (replace_row, replace, replace_all) = replace_row(mtm, panel);
         let (disclosure_row, disclosure) = disclosure(mtm, panel);
         let include = glob_field(
@@ -82,7 +79,7 @@ impl Views {
             t("Dateien ausschließen"),
         );
         let globs = glob_fields(mtm, &framed(&include), &framed(&exclude));
-        let status = NSTextField::wrappingLabelWithString(&ns(""), mtm);
+        let status = build::wrapping(mtm, "");
         ui_size::set_system_font(&status, SMALL_FONT);
         status.setTextColor(Some(&paint::text_muted()));
         status.setHidden(true);
@@ -197,10 +194,7 @@ impl Views {
 
 /// A vertical stack for the fields or the switches above a list, `MARGIN` from the sidebar's edges.
 pub(super) fn top_bar(mtm: MainThreadMarker) -> Retained<NSStackView> {
-    let bar = NSStackView::new(mtm);
-    bar.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    bar.setAlignment(NSLayoutAttribute::Leading);
-    ui_size::follow_spacing(&bar, space::S);
+    let bar = build::column(mtm, Follow(space::S), &[]);
     ui_size::keep(&*bar, ui_size::Aspect::Insets, |bar| {
         bar.setEdgeInsets(NSEdgeInsets {
             top: 0.0,
@@ -321,15 +315,10 @@ fn replace_row(
     );
     all.setEnabled(false);
     follow_width(&all, ALL_WIDTH);
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    ui_size::follow_spacing(&row, space::XXS);
     // As wide as the chevron above, so the two fields line up.
     let indent = NSView::new(mtm);
     follow_width(&indent, CHEVRON_WIDTH);
-    row.addArrangedSubview(&indent);
-    row.addArrangedSubview(&framed(&field));
-    row.addArrangedSubview(&all);
+    let row = build::row(mtm, Follow(space::XXS), &[&indent, &framed(&field), &all]);
     row.setHidden(true);
     (row, field, all)
 }
@@ -353,19 +342,12 @@ fn disclosure(mtm: MainThreadMarker, panel: &SearchPanel) -> (Retained<NSStackVi
     chevron.setAccessibilityExpanded(false);
     chevron.setTranslatesAutoresizingMaskIntoConstraints(false);
     follow_width(&chevron, CHEVRON_WIDTH);
-    // SAFETY: A nil target sends the action along the responder chain until `set_action` names the panel.
-    let label =
-        unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, Some(sel!(ideSearchDisclose:)), mtm) };
-    set_action(&label, panel, sel!(ideSearchDisclose:));
+    let label = build::button(mtm, title, panel, sel!(ideSearchDisclose:));
     label.setBordered(false);
     ui_size::set_system_font(&label, SMALL_FONT);
     label.setContentTintColor(Some(&paint::text_muted()));
     label.setAccessibilityElement(false);
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    ui_size::follow_spacing(&row, space::XXS);
-    row.addArrangedSubview(&chevron);
-    row.addArrangedSubview(&label);
+    let row = build::row(mtm, Follow(space::XXS), &[&chevron, &label]);
     (row, chevron)
 }
 

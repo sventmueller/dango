@@ -4,8 +4,9 @@
 use std::cell::{Cell, OnceCell};
 
 use ide_ui_common::alert::{Alert, Role};
+use ide_ui_common::build;
 use ide_ui_common::paint;
-use ide_ui_common::util::{Observation, activate, guarded, ns, observe, set_action};
+use ide_ui_common::util::{Observation, activate, guarded, ns, observe};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -221,10 +222,10 @@ impl ServerSettings {
             offline: form::value(mtm, t("Nicht verbunden")),
             login,
             problem,
-            restart: button(mtm, t("Neu starten"), self, sel!(ideServerRestart:)),
-            quit: button(mtm, t("Beenden"), self, sel!(ideServerQuit:)),
+            restart: build::button(mtm, t("Neu starten"), self, sel!(ideServerRestart:)),
+            quit: build::button(mtm, t("Beenden"), self, sel!(ideServerQuit:)),
         };
-        let log = button(mtm, t("Protokoll anzeigen"), self, sel!(ideServerLog:));
+        let log = build::button(mtm, t("Protokoll anzeigen"), self, sel!(ideServerLog:));
         let explanation = tf(
             "Der Server läuft dann auch, ohne dass {} geöffnet wurde, etwa für das iPhone.",
             &[ide_product::NAME],
@@ -270,18 +271,6 @@ fn started(server: &ServerView) -> String {
         NSDateFormatterStyle::ShortStyle,
     )
     .to_string()
-}
-
-fn button(
-    mtm: MainThreadMarker,
-    title: &str,
-    target: &ServerSettings,
-    action: objc2::runtime::Sel,
-) -> Retained<NSButton> {
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-    set_action(&button, target, action);
-    button
 }
 
 /// `content` at the trailing edge of a view as wide as the page's groups.

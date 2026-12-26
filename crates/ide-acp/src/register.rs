@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use ide_agent_core::json::text;
+use ide_core::diag::{report, unless_missing};
 use ide_net::Net;
 use serde_json::Value;
 
@@ -18,6 +19,9 @@ pub(crate) const REGISTRY_URL: &str = "https://cdn.agentclientprotocol.com/regis
 
 /// The most the registry file may weigh; it is a few hundred kilobytes.
 const MAX_REGISTRY_BYTES: u64 = 8 * 1024 * 1024;
+
+/// What a report of the cached registry calls it.
+const CACHED: &str = "reading the cached agent registry";
 
 /// The registry's entries as far as this Mac can use them.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -31,9 +35,7 @@ pub struct Register {
 pub struct Entry {
     /// The registry's id, such as `codex-acp`.
     pub id: String,
-    /// The name shown.
     pub name: String,
-    /// The version the entry offers.
     pub version: String,
     pub description: String,
     pub repository: Option<String>,
@@ -54,7 +56,6 @@ pub struct Entry {
 pub enum Distribution {
     /// An archive to download for this Mac.
     Binary {
-        /// Where the archive is.
         archive: String,
         /// The program inside the unpacked archive.
         cmd: String,
@@ -68,7 +69,6 @@ pub enum Distribution {
     Uvx(Package),
 }
 
-/// A package of a package manager, as an entry names it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Package {
     pub name: String,
@@ -236,9 +236,15 @@ impl Register {
     /// The registry as last fetched, and when; nothing before the user first asked for it.
     pub fn cached() -> Option<(Register, SystemTime)> {
         let file = Register::cache_file();
-        let json = std::fs::read_to_string(&file).ok()?;
-        let at = std::fs::metadata(&file).and_then(|m| m.modified()).ok()?;
-        Some((Register::parse(&json).ok()?, at))
+        let read = std::fs::read_to_string(&file).and_then(|json| Ok((json, std::fs::metadata(&file)?.modified()?)));
+        let (json, at) = unless_missing(CACHED, &file, read)?;
+        match Register::parse(&json) {
+            Ok(register) => Some((register, at)),
+            Err(error) => {
+                report(CACHED, error);
+                None
+            }
+        }
     }
 
     /// Fetches the registry and keeps it in the cache; only on the user's request.
@@ -247,7 +253,9 @@ impl Register {
             .get_text(REGISTRY_URL, MAX_REGISTRY_BYTES)
             .map_err(FetchError::Net)?;
         let register = Register::parse(&json)?;
-        let _ = ide_core::atomic_write::write(&Register::cache_file(), json.as_bytes());
+        if let Err(error) = ide_core::atomic_write::write(&Register::cache_file(), json.as_bytes()) {
+            report("keeping the fetched agent registry", error);
+        }
         Ok(register)
     }
 }
@@ -289,7 +297,7 @@ impl Pinned {
     }
 }
 
-/// How an agent starts in a workspace that is not trusted (E22).
+/// How an agent starts in a workspace that is not trusted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Untrusted {
     /// Variables that make it skip the project's configuration, hooks and MCP servers.
@@ -303,7 +311,6 @@ pub enum Untrusted {
 pub struct Preset {
     /// The registry's id, which threads name as their agent.
     pub id: &'static str,
-    /// The name shown.
     pub name: &'static str,
     /// The agent's colour as `#RRGGBB`, where it has one of its own.
     pub colour: Option<&'static str>,
@@ -317,7 +324,6 @@ pub struct Preset {
     /// Whether `make test-integration` verified the pinned version; until then installing it asks for
     /// confirmation like any registry entry.
     pub verified: bool,
-    /// How its sandbox is switched on.
     pub sandbox: Sandbox,
     pub effect: Effect,
     /// How it starts in a workspace that is not trusted.
@@ -326,7 +332,7 @@ pub struct Preset {
     pub offered: bool,
 }
 
-/// The agents of the plan (E5) with the versions this build pins, the registry's of 2026-11-09.
+/// The agents of the plan with the versions this build pins, the registry's of 2026-11-09.
 pub const PRESETS: &[Preset] = &[
     Preset {
         id: "codex-acp",

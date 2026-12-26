@@ -30,7 +30,6 @@ pub(crate) const NO_FILES: &str = "No files match.";
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Outcome {
-    /// What the model reads.
     pub(crate) content: String,
     pub(crate) is_error: bool,
     /// What the card shows, beyond the model's text.
@@ -61,7 +60,6 @@ impl Outcome {
         }
     }
 
-    /// A call that failed for `note`.
     pub(crate) fn failed(note: ToolNote) -> Outcome {
         Outcome {
             is_error: true,
@@ -73,7 +71,6 @@ impl Outcome {
 /// What a running call may need besides its input.
 pub(crate) struct Context<'a> {
     pub(crate) workspace: &'a Workspace,
-    /// Whether the thread's sandbox is on.
     pub(crate) sandbox: bool,
     pub(crate) cancel: &'a Cancel,
     /// The resolved path the policy judged a write at.

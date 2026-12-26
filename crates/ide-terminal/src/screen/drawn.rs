@@ -96,7 +96,7 @@ impl Own {
             if style.attrs.contains(Attrs::INVERSE) {
                 std::mem::swap(&mut fg, &mut bg);
             }
-            // kitty's image placeholder shows its image, not a glyph, and its diacritics number its part (E27).
+            // kitty's image placeholder shows its image, not a glyph, and its diacritics number its part.
             let placeholder = cell.c == ide_vt::term::PLACEHOLDER;
             let extra = cell.flags.contains(VtFlags::EXTRA).then(|| row.extra(column)).flatten();
             Cell {

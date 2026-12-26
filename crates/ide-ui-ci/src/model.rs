@@ -23,7 +23,7 @@ pub(crate) struct Abilities {
     pub(crate) start: bool,
     pub(crate) add: bool,
     /// Why no run can be started, or what the button does.
-    pub(crate) start_tip: &'static str,
+    pub(crate) start_tip: String,
 }
 
 impl Abilities {
@@ -37,12 +37,15 @@ impl Abilities {
             cancel: ready && state.runs.iter().any(|r| r.run.state.is_active()),
             start: ready && startable,
             add: state.client.is_some() && (on_branch || state.tab != Tab::Changes),
-            start_tip: match (workflows, startable) {
-                (true, false) if on_branch => {
-                    t("Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch).")
+            start_tip: match (workflows, startable, &state.workflows_problem) {
+                (true, false, Some(why)) if on_branch => {
+                    tf("Die Workflows dieses Stands ließen sich nicht lesen: {}", &[why])
                 }
-                (_, false) => t("Ohne Branch lässt sich kein Lauf starten."),
-                _ => t("Lauf starten …"),
+                (true, false, None) if on_branch => {
+                    t("Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch).").into()
+                }
+                (_, false, _) => t("Ohne Branch lässt sich kein Lauf starten.").into(),
+                _ => t("Lauf starten …").into(),
             },
         }
     }
@@ -95,7 +98,6 @@ pub(crate) fn ago(seconds: i64) -> String {
     ide_ui_agent::age(at.min(SystemTime::now()))
 }
 
-/// How long something took that ran for `seconds`.
 pub(crate) fn took(seconds: i64) -> String {
     ide_ui_agent::elapsed(Duration::from_secs(u64::try_from(seconds).unwrap_or(0)))
 }
@@ -167,6 +169,8 @@ mod tests {
             Abilities::of(&state).start_tip,
             t("Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch).")
         );
+        state.workflows_problem = Some("kaputt".into());
+        assert!(Abilities::of(&state).start_tip.ends_with("kaputt"));
         let mut gitlab = crate::rows::rules::testing::state_on("https://gitlab.com/a/b.git");
         gitlab.head.branch = Some("main".into());
         assert_eq!(Abilities::of(&gitlab).start_tip, t("Lauf starten …"));

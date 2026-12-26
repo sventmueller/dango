@@ -45,7 +45,6 @@ pub struct Serial {
 }
 
 impl Serial {
-    /// Starts a lane called `name` that holds up to `depth` jobs waiting.
     pub fn start(name: &str, depth: usize) -> io::Result<Serial> {
         let (jobs, queue) = channel();
         let waiting = Arc::new(AtomicUsize::new(0));
@@ -70,7 +69,6 @@ impl Serial {
         self.thread.get() == Some(&std::thread::current().id())
     }
 
-    /// Queues `job` after the jobs before it.
     pub fn run(&self, job: SerialJob) -> Result<(), Unqueued> {
         if self.waiting.fetch_add(1, Ordering::SeqCst) >= self.depth {
             self.waiting.fetch_sub(1, Ordering::SeqCst);

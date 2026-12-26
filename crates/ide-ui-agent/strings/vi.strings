@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "Tệp chưa tồn tại.";
 "Die Eingabe des Modells war kein gültiges JSON." = "Đầu vào của mô hình không phải là JSON hợp lệ.";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "Giới hạn độ dài của câu trả lời đã cắt mất đầu vào; không có gì được chạy.";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Tin nhắn chưa được gửi và đã trở lại trường nhập.";
 "Die Regel ist leer." = "Quy tắc đang trống.";
 "Die Seite ließ sich nicht abrufen ({})." = "Không thể tải trang ({}).";
 "Die Seite ließ sich nicht abrufen: {}" = "Không thể tải trang: {}";

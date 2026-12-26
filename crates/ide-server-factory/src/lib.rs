@@ -22,7 +22,7 @@ pub mod order_core;
 pub mod runtime;
 pub mod standalone;
 
-/// What the iPhone asks of the orders of one folder (E254), in its own ids: an order's session id is
+/// What the iPhone asks of the orders of one folder, in its own ids: an order's session id is
 /// `<workspace>-order-<order>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OrderCall {
@@ -46,7 +46,6 @@ pub enum OrderCall {
     New(String),
 }
 
-/// The factory's answer to an [`OrderCall`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum OrderAnswer {
     Sessions(Vec<Session>),
@@ -101,7 +100,6 @@ pub trait Factory: Send + Sync {
     }
 }
 
-/// The hub as the factory reaches it.
 pub trait Host: Send + Sync + 'static {
     /// Runs `factory` for the clients' factory calls from now on.
     fn set_factory(&self, factory: Arc<dyn Factory>);
@@ -111,7 +109,6 @@ pub trait Host: Send + Sync + 'static {
     fn factory_off(&self, why: &'static str);
     /// Tells every client that shows orders the factory's event.
     fn factory_event(&self, event: &ide_leitstand::wire::Event);
-    /// Tells every client `event`.
     fn broadcast(&self, event: &ide_wire::Event);
     /// Whether a Mac client finished its handshake, which then posts the factory's notifications itself.
     fn has_mac_client(&self) -> bool;

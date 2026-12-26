@@ -16,7 +16,9 @@ pub fn held(state: &State) -> Vec<Part> {
         let text = view.document().text().rope().len_bytes();
         let storage = view.storage().map_or(0, |storage| storage.length() * 2);
         parts.push(Part::own(Kind::Editors, text + storage + crate::changes::held(&view)));
-        let layout = view.ivars().viewport.held() + crate::minimap::held_lines(&view);
+        let layout = view.ivars().viewport.held();
+        #[cfg(feature = "minimap")]
+        let layout = layout + crate::minimap::held_lines(&view);
         parts.push(Part::own(Kind::Layout, layout));
     }
     parts
@@ -39,14 +41,18 @@ pub fn relieve(view: &EditorTextView) {
     if seen(view) {
         return;
     }
+    release_layout(view);
+}
+
+fn release_layout(view: &EditorTextView) {
     view.ivars().viewport.forget();
+    #[cfg(feature = "minimap")]
     crate::minimap::release_lines(view);
 }
 
 /// Lets go of what a closing editor keeps beside its document, which nothing shows again even while something still
-/// holds the view: the committed text and its hunks, the layout records and the minimap's lines (E327).
+/// holds the view: the committed text and its hunks, the layout records and the minimap's lines.
 pub(crate) fn closed(view: &EditorTextView) {
     crate::changes::release(view);
-    view.ivars().viewport.forget();
-    crate::minimap::release_lines(view);
+    release_layout(view);
 }

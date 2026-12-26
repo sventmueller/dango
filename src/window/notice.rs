@@ -5,12 +5,11 @@ use std::cell::RefCell;
 
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{
-    NSBox, NSBoxType, NSImageView, NSStackView, NSTextField, NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
-};
+use objc2_app_kit::{NSBox, NSBoxType, NSImageView, NSTitlePosition, NSView};
 use objc2_foundation::{NSObjectNSDelayedPerforming, NSSize};
 
-use crate::util::{activate, ns, symbol};
+use crate::util::{activate, label, symbol};
+use ide_ui_common::build;
 use ide_ui_common::ui_size::{self, scaled};
 use ide_ui_common::{paint, scale};
 
@@ -51,11 +50,9 @@ fn show(mtm: MainThreadMarker, over: &NSView, text: &str) -> Retained<NSBox> {
     note.setBorderColor(&paint::border());
     note.setFillColor(&paint::window());
     note.setContentViewMargins(NSSize::new(scaled(12.0), scaled(6.0)));
-    let label = NSTextField::labelWithString(&ns(text), mtm);
+    let label = label(mtm, text);
     ui_size::set_system_font(&label, ide_ui_common::style::LABEL);
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    stack.setSpacing(ide_ui_common::style::space::S);
+    let stack = build::row(mtm, ide_ui_common::style::space::S, &[]);
     if let Some(image) = symbol("arrow.counterclockwise", "") {
         let icon = NSImageView::imageViewWithImage(&image, mtm);
         ui_size::follow_symbol_image(&icon, "arrow.counterclockwise", "");

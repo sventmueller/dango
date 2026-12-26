@@ -17,7 +17,7 @@ use objc2_app_kit::{
 use objc2_foundation::NSRange;
 use splat_i18n::t;
 
-use super::helpers::{self, editor, type_at, wait_until, window_of};
+use super::helpers::{self, editor, editors, type_at, wait_until, window_of};
 use super::{check, finish, give_up, give_up_saying, snapshot};
 use crate::window::{self, WindowController};
 use ide_ui_terminal::probe::TerminalProbe;
@@ -33,7 +33,6 @@ struct Folders {
     untrusted: PathBuf,
 }
 
-/// The folder `name` with the one file `file`, trusted or not.
 fn folder(name: &str, file: &str, trusted: bool) -> PathBuf {
     let text = format!("// {file}\nfn main() {{}}\n");
     let root = helpers::make_project(name, &[(file, &text)]).unwrap_or_else(|_| helpers::root(name));
@@ -143,7 +142,7 @@ fn typed_in(root: &Path, name: &str) -> bool {
         return false;
     };
     let is_unsaved = || {
-        crate::editor::unsaved_in(&controller)
+        crate::editor::unsaved_in(&editors(), &controller)
             .iter()
             .any(|unsaved| unsaved == name)
     };
@@ -277,7 +276,7 @@ fn sheet_in_place(f: Folders) {
 
 fn cancelled(f: Folders) {
     let unsaved = window_of(&f.b)
-        .map(|c| crate::editor::unsaved_in(&c))
+        .map(|c| crate::editor::unsaved_in(&editors(), &c))
         .unwrap_or_default();
     check(
         "„Abbrechen“ keeps the window's folder and its unsaved text",
@@ -297,7 +296,7 @@ fn new_window(f: Folders, ok: bool) {
 fn opened_beside(f: Folders, asked: bool, windows: usize) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let unsaved = window_of(&f.b)
-        .map(|c| crate::editor::unsaved_in(&c))
+        .map(|c| crate::editor::unsaved_in(&editors(), &c))
         .unwrap_or_default();
     check(
         "„In neuem Fenster öffnen“ opens the folder beside and leaves the window as it was",
@@ -400,7 +399,7 @@ fn closed_all(f: Folders, asked: bool, before: String) {
             && window_of(&f.b).is_none()
             && crate::probe::open_windows().len() == 1
             && controller.tabs().windows().len() == 1
-            && crate::editor::unsaved_in(&controller).is_empty()
+            && crate::editor::unsaved_in(&editors(), &controller).is_empty()
             && !on_disk.contains(EDIT)
             && !titles.iter().any(|title| title == "b.rs"),
         format!(

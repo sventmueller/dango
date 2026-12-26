@@ -146,7 +146,6 @@ impl Catalog {
         (is_own || !is_replaced()).then_some(found)
     }
 
-    /// The package `server` is from.
     pub(crate) fn package_of(&self, server: &PackagedServer) -> Option<&Package> {
         self.packages.iter().find(|package| {
             let manifest = package.manifest();

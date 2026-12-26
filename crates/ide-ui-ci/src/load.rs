@@ -18,7 +18,7 @@ pub(crate) fn head(root: &Path) -> Result<(ide_git::Repository, Head), Box<Loade
     head_at(root, &ide_git::Where::Here)
 }
 
-/// HEAD's commit and branch of `root` with git where `place` says, on a remote workspace's server for its copy (E216).
+/// HEAD's commit and branch of `root` with git where `place` says, on a remote workspace's server for its copy.
 pub(crate) fn head_at(root: &Path, place: &ide_git::Where) -> Result<(ide_git::Repository, Head), Box<Loaded>> {
     let Some(git) = ide_ui_git::git().and_then(|git| git.at(place)) else {
         return Err(Box::new(Loaded::NoGit));
@@ -116,7 +116,10 @@ pub(crate) fn load(root: &Path, place: &ide_git::Where, known: Option<(String, S
         Ok(items) => (items, None),
         Err(error) => (Vec::new(), Some(crate::model::problem(&error))),
     };
-    let workflows = ide_ci::manual_workflows(repo.root(), forge.kind);
+    let (workflows, workflows_problem) = match ide_ci::manual_workflows(repo.root(), forge.kind) {
+        Ok(workflows) => (workflows, None),
+        Err(error) => (Vec::new(), Some(error.explain())),
+    };
     Loaded::Ready(Box::new(Snapshot {
         head,
         client,
@@ -127,17 +130,18 @@ pub(crate) fn load(root: &Path, place: &ide_git::Where, known: Option<(String, S
         items,
         items_problem,
         workflows,
+        workflows_problem,
     }))
 }
 
 /// The client of `root`'s remote with the token of its host, as the panel finds them, for work beside the panel such
-/// as the Leitstand's intake from issues (E176); blocks on the network.
+/// as the Leitstand's intake from issues; blocks on the network.
 pub fn client(root: &Path) -> Result<Client, Error> {
     remote_client(root).map(|(_, client)| client)
 }
 
 /// The name of `root`'s remote the panel reads, with the client of its service and the token of its host, for
-/// publishing an order there (E177); blocks on the network.
+/// publishing an order there; blocks on the network.
 pub fn remote_client(root: &Path) -> Result<(String, Client), Error> {
     let (repo, _) = head(root).map_err(|why| match *why {
         Loaded::Failed(error, _) => error,
@@ -159,7 +163,7 @@ pub fn remote_client(root: &Path) -> Result<(String, Client), Error> {
 }
 
 /// Whether `root` has a remote on a service the app knows and a token for its host, without asking the service;
-/// unknown when git could not read it; blocks on `gh` or `glab` (E177).
+/// unknown when git could not read it; blocks on `gh` or `glab`.
 pub fn access(root: &Path) -> ide_ui_factory::model::detail::ForgeAccess {
     use ide_ui_factory::model::detail::ForgeAccess;
     let repo = match head(root) {
@@ -188,7 +192,15 @@ pub fn access(root: &Path) -> ide_ui_factory::model::detail::ForgeAccess {
 /// The branch the remote of `root`'s service points its HEAD at, where a merge request goes by default; `None` also
 /// when git could not read it, since the user then names the branch.
 pub fn default_branch(root: &Path) -> Option<String> {
-    let Ok((repo, _)) = head(root) else { return None };
+    let repo = match head(root) {
+        Ok((repo, _)) => repo,
+        Err(why) => {
+            if let Loaded::Failed(error, _) = *why {
+                ide_core::diag::report("reading the repository for its remote's default branch", error);
+            }
+            return None;
+        }
+    };
     let read = remote(&repo).and_then(|found| match found {
         Some((name, _)) => repo.default_branch(&name),
         None => Ok(None),

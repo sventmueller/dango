@@ -57,7 +57,6 @@ impl Recording {
         }
     }
 
-    /// Whether the recording reached its longest.
     pub(crate) fn is_full(&self) -> bool {
         self.samples.lock().is_ok_and(|samples| samples.len() >= MOST_SAMPLES)
     }

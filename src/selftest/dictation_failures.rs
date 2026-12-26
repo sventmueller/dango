@@ -24,7 +24,8 @@ use splat_i18n::{t, tf};
 
 use super::check;
 use super::helpers::{
-    after, alert_texts, answer_alert, open_beside, stays, tab, wait_until, wait_within, when_alert_shows, window_of,
+    after, alert_texts, answer_alert, dictations, editor_in, open_beside, stays, tab, wait_until, wait_within,
+    when_alert_shows, window_of,
 };
 use crate::util::{constant, main_on_run_loop, ns};
 use ide_ui_dictation::probe::{self as dictation, Answer, Opening};
@@ -34,7 +35,7 @@ use super::dictation_fn::*;
 
 /// Another app starting or quitting leaves fn as it was; asking for its permission again is remembered.
 pub(super) fn fn_settings(target: Target, then: fn()) {
-    let before = fn_state();
+    let before = fn_state(&dictations());
     let workspace = NSWorkspace::sharedWorkspace().notificationCenter();
     let app = NSRunningApplication::currentApplication();
     let value: &AnyObject = &app;
@@ -51,13 +52,13 @@ pub(super) fn fn_settings(target: Target, then: fn()) {
     }
     check(
         "another app starting and quitting leaves fn as it was",
-        fn_state() == before,
-        format!("{before:?} → {:?}", fn_state()),
+        fn_state(&dictations()) == before,
+        format!("{before:?} → {:?}", fn_state(&dictations())),
     );
-    ide_ui_dictation::ask_fn_permission();
+    ide_ui_dictation::ask_fn_permission(&dictations());
     check(
         "asking for fn's permission again is remembered",
-        dictation::fn_asked(),
+        dictation::fn_asked(&dictations()),
         "",
     );
     not_editable(target, then);
@@ -68,8 +69,8 @@ fn not_editable(target: Target, then: fn()) {
     if let Some(view) = view(target) {
         view.setEditable(false);
     }
-    dictation::click(target);
-    let recording = dictation::seen(target).recording;
+    dictation::click(&dictations(), target);
+    let recording = dictation::seen(&dictations(), target).recording;
     if let Some(view) = view(target) {
         view.setEditable(true);
     }
@@ -80,22 +81,22 @@ fn not_editable(target: Target, then: fn()) {
 /// A microphone that refuses says why in the app's words, and the note leaves after a while.
 fn refused(target: Target, then: fn()) {
     dictation::open([Opening::Refused(StartError::PermissionDenied)]);
-    dictation::click(target);
+    dictation::click(&dictations(), target);
     let expected = dictation::failure_text(&Failure::Microphone(StartError::PermissionDenied));
     let wanted = expected.clone();
     wait_until(
-        move || dictation::seen(target).line == wanted,
+        move || dictation::seen(&dictations(), target).line == wanted,
         move |ok| {
             check(
                 "a microphone without permission says so under the field and ends the recording",
-                ok && !dictation::seen(target).recording,
-                format!("{:?}", dictation::seen(target)),
+                ok && !dictation::seen(&dictations(), target).recording,
+                format!("{:?}", dictation::seen(&dictations(), target)),
             );
             wait_within(
                 NOTE,
-                move || dictation::seen(target).line.is_empty(),
+                move || dictation::seen(&dictations(), target).line.is_empty(),
                 move |_| {
-                    let seen = dictation::seen(target);
+                    let seen = dictation::seen(&dictations(), target);
                     check(
                         "a note under the field leaves after a while",
                         seen.line.is_empty(),
@@ -110,22 +111,22 @@ fn refused(target: Target, then: fn()) {
 
 /// A recording that reaches its limit is transcribed and says so.
 fn limit(target: Target, then: fn()) {
-    dictation::limit(Duration::from_secs(1));
+    dictation::limit(&dictations(), Duration::from_secs(1));
     dictation::answer([Answer {
         after: QUICK,
         result: Ok(" bis zur Grenze".into()),
     }]);
-    dictation::click(target);
+    dictation::click(&dictations(), target);
     wait_until(
         move || text(target).contains("bis zur Grenze"),
         move |ok| {
-            let seen = dictation::seen(target);
+            let seen = dictation::seen(&dictations(), target);
             check(
                 "a recording that reaches its limit ends by itself, goes in and says so",
                 ok && !seen.recording && seen.line == t("Die Aufnahme hat ihre Höchstdauer erreicht."),
                 format!("{seen:?}"),
             );
-            dictation::limit(Duration::from_secs(300));
+            dictation::limit(&dictations(), Duration::from_secs(300));
             too_short(target, then);
         },
     );
@@ -135,11 +136,11 @@ fn limit(target: Target, then: fn()) {
 fn too_short(target: Target, then: fn()) {
     let before = text(target);
     dictation::too_short();
-    dictation::click(target);
+    dictation::click(&dictations(), target);
     wait_until(
-        move || dictation::seen(target).listening,
+        move || dictation::seen(&dictations(), target).listening,
         move |_| {
-            dictation::click(target);
+            dictation::click(&dictations(), target);
             wait_until(
                 move || idle(target),
                 move |ended| {
@@ -148,7 +149,7 @@ fn too_short(target: Target, then: fn()) {
                         NO_TEXT,
                         move || text(target) == unchanged,
                         move |kept| {
-                            let seen = dictation::seen(target);
+                            let seen = dictation::seen(&dictations(), target);
                             check(
                                 "a recording too short to transcribe ends without text",
                                 ended && kept && text(target) == before,
@@ -163,7 +164,6 @@ fn too_short(target: Target, then: fn()) {
     );
 }
 
-/// The secure field of the alert in front.
 fn secure_field(view: &NSView) -> Option<Retained<NSSecureTextField>> {
     if let Some(field) = view.downcast_ref::<NSSecureTextField>() {
         return Some(field.retain());
@@ -206,10 +206,10 @@ fn keys(then: fn(), target: Target) {
         Arc::clone(&saw),
     );
     main_on_run_loop(move || {
-        ide_ui_dictation::take_over_key(groq);
+        ide_ui_dictation::take_over_key(&dictations(), groq);
         check(
             "instead of Lowspeak's key the settings take one the user enters",
-            seen_all(&saw, 2) && ide_ui_dictation::has_key(groq),
+            seen_all(&saw, 2) && ide_ui_dictation::has_key(&dictations(), groq),
             format!("{saw:?}"),
         );
         wrong_key(then, target);
@@ -228,7 +228,7 @@ fn wrong_key(then: fn(), target: Target) {
     let problem = t("Das ist kein Schlüssel von OpenAI (sk-…) oder Groq (gsk_…).").to_string();
     key_alert("", problem, NSAlertSecondButtonReturn, Arc::clone(&saw));
     main_on_run_loop(move || {
-        ide_ui_dictation::enter_key(openai);
+        ide_ui_dictation::enter_key(&dictations(), openai);
         check(
             "a key of no known provider is asked for again, saying why",
             seen_all(&saw, 2),
@@ -250,7 +250,7 @@ fn unreadable_key(then: fn(), target: Target) {
     let problem = t("Lowspeaks Schlüssel ließ sich nicht lesen. Gib den Schlüssel selbst ein.").to_string();
     key_alert("", problem, NSAlertSecondButtonReturn, Arc::clone(&saw));
     main_on_run_loop(move || {
-        ide_ui_dictation::take_over_key(openai);
+        ide_ui_dictation::take_over_key(&dictations(), openai);
         dictation::lowspeak_key_readable(true);
         check(
             "when macOS does not hand Lowspeak's key out, the user is asked to enter one, saying why",
@@ -258,7 +258,7 @@ fn unreadable_key(then: fn(), target: Target) {
             format!("{saw:?}"),
         );
         // `settings_buttons` takes Lowspeak's key for Groq over, which it offers only without one of the app's own.
-        let _ = ide_ui_dictation::remove_key(ApiProvider::Groq);
+        let _ = ide_ui_dictation::remove_key(&dictations(), ApiProvider::Groq);
         microphone(then, target);
     });
 }
@@ -320,8 +320,8 @@ fn second_root() -> PathBuf {
 
 fn second_target(root: &Path) -> Option<Target> {
     let controller = window_of(root)?;
-    let view = crate::editor::editor_for(&controller, &root.join(SECOND))?;
-    dictation::target_of(&view)
+    let view = editor_in(&controller, &root.join(SECOND))?;
+    dictation::target_of(&dictations(), &view)
 }
 
 /// A field whose start the busy microphone refuses waits, a click ends the wait, and once the microphone is free the
@@ -351,25 +351,25 @@ fn busy(then: fn(), target: Target) {
 /// microphone goes on.
 fn gives_up(target: Target, other: Target, next: impl FnOnce() + 'static) {
     dictation::open([Opening::After(Duration::from_secs(8))]);
-    dictation::click(target);
+    dictation::click(&dictations(), target);
     wait_until(
-        move || dictation::seen(target).recording,
+        move || dictation::seen(&dictations(), target).recording,
         move |_| {
-            dictation::click(other);
-            let waits = dictation::seen(other);
+            dictation::click(&dictations(), other);
+            let waits = dictation::seen(&dictations(), other);
             wait_until(
-                move || !dictation::seen(other).recording,
+                move || !dictation::seen(&dictations(), other).recording,
                 move |gave_up| {
-                    let holder = dictation::seen(target);
+                    let holder = dictation::seen(&dictations(), target);
                     check(
                         "a field that waits longer than the busy microphone's retries gives up",
                         waits.recording && !waits.listening && gave_up && holder.recording,
                         format!("{waits:?}, {holder:?}"),
                     );
                     wait_until(
-                        move || dictation::seen(target).listening,
+                        move || dictation::seen(&dictations(), target).listening,
                         move |_| {
-                            dictation::click(target);
+                            dictation::click(&dictations(), target);
                             wait_until(move || idle(target), move |_| next());
                         },
                     );
@@ -382,24 +382,24 @@ fn gives_up(target: Target, other: Target, next: impl FnOnce() + 'static) {
 /// The first field holds the microphone while it opens, the second waits and records once it is free.
 fn busy_then_free(then: fn(), target: Target, other: Target, root: PathBuf) {
     dictation::open([Opening::After(Duration::from_millis(1500))]);
-    dictation::click(target);
+    dictation::click(&dictations(), target);
     // The clicks land in the engine's opening, which a set time simulates and no state shows, spaced as a person's.
     after(CLICK_GAP, move || {
-        dictation::click(target);
+        dictation::click(&dictations(), target);
         after(CLICK_GAP, move || {
-            dictation::click(other);
-            let waits = dictation::seen(other);
+            dictation::click(&dictations(), other);
+            let waits = dictation::seen(&dictations(), other);
             after(CLICK_GAP, move || {
-                dictation::click(other);
-                let no_longer = dictation::seen(other);
-                dictation::click(other);
+                dictation::click(&dictations(), other);
+                let no_longer = dictation::seen(&dictations(), other);
+                dictation::click(&dictations(), other);
                 check(
                     "a field waits while the microphone is still busy, and a click ends the wait",
                     waits.recording && !waits.listening && !no_longer.recording,
                     format!("{waits:?}, {no_longer:?}"),
                 );
                 wait_until(
-                    move || dictation::seen(other).listening,
+                    move || dictation::seen(&dictations(), other).listening,
                     move |ok| {
                         check("the waiting field records once the microphone is free", ok, "");
                         closed_field(then, other, root);
@@ -417,7 +417,7 @@ fn closed_field(then: fn(), other: Target, root: PathBuf) {
         after: Duration::from_millis(1200),
         result: Ok(LATE.into()),
     }]);
-    dictation::click(other);
+    dictation::click(&dictations(), other);
     if let Some(controller) = window_of(&root)
         && let Some(id) = tab(&controller, SECOND)
     {
@@ -447,8 +447,8 @@ fn closed_field(then: fn(), other: Target, root: PathBuf) {
 /// The notes as the second half left them, saved, so quitting asks nothing.
 fn save() {
     let root = super::helpers::root("dictation-project");
-    let editor = crate::window::for_project(&root)
-        .and_then(|controller| crate::editor::editor_for(&controller, &root.join("notes.md")));
+    let editor =
+        crate::window::for_project(&root).and_then(|controller| editor_in(&controller, &root.join("notes.md")));
     if let Some(editor) = editor {
         ide_ui_editor::probe::save_view(&editor);
     }
@@ -486,7 +486,7 @@ pub(crate) fn settings_buttons() {
 fn fn_switch() {
     let switch = super::settings_pages::control(objc2::sel!(ideDictationWithFn:), None)
         .and_then(|c| c.downcast::<objc2_app_kit::NSSwitch>().ok());
-    let before = fn_state();
+    let before = fn_state(&dictations());
     let flip = |on: bool| {
         switch.as_ref().is_some_and(|b| {
             b.setState(if on {
@@ -497,12 +497,12 @@ fn fn_switch() {
             super::settings_pages::act(b)
         })
     };
-    let off = flip(false) && fn_state() == FnState::Off;
-    let on = flip(true) && fn_state() == before;
+    let off = flip(false) && fn_state(&dictations()) == FnState::Off;
+    let on = flip(true) && fn_state(&dictations()) == before;
     check(
         "the fn switch turns fn off and on again",
         off && on,
-        format!("{before:?} → {:?}", fn_state()),
+        format!("{before:?} → {:?}", fn_state(&dictations())),
     );
     super::dictation_settings::run();
 }

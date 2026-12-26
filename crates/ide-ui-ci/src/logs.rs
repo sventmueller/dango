@@ -1,23 +1,20 @@
 //! The open log tabs: showing a job's log in its tab and reading it, again while the job runs.
 
 use std::path::Path;
+use std::rc::Rc;
 
 use ide_ci::{Client, Job};
 use ide_ui_common::reading::Ended;
+use ide_ui_common::registry::Handle;
 use ide_ui_common::workspace_host::{TabKind, Tabs, Workspace};
 use objc2::DefinedClass;
 use objc2::rc::Weak;
 use splat_i18n::{t, tf};
 
-use super::host::{State, host};
 use super::log_tab::{LogTab, Prepared};
+use super::panel::State;
 use super::{model, work};
 
-fn with_tab(id: u64, f: impl FnOnce(&LogTab)) {
-    host().state().log_tabs.with(id, f);
-}
-
-/// The key of the log tab of `job` on `host`.
 pub(crate) fn key(host: &str, job: &Job) -> String {
     format!("ci-log:{host}:{}", job.id)
 }
@@ -30,9 +27,22 @@ pub(crate) fn show(state: &State, window: Workspace, window_root: &Path, client:
         return;
     }
     let title = tf("Log: {}", &[&job.name]);
-    let id = state.log_tabs.next_id();
-    let tab = LogTab::new(id, window, window_root.to_path_buf(), client, job, run);
-    state.log_tabs.insert(id, Weak::from(&*tab));
+    let handle = Handle::new(&state.log_tabs, state.log_tabs.next_id(), window.mtm());
+    let panels = Rc::downgrade(&state.panels);
+    let to_agent = Box::new(move |job| {
+        if let Some(panel) = panels.upgrade().and_then(|panels| panels.of(window)) {
+            panel.send_to_agent(Some(job));
+        }
+    });
+    let tab = LogTab::new(
+        handle.clone(),
+        window,
+        window_root.to_path_buf(),
+        client,
+        (job, run),
+        to_agent,
+    );
+    state.log_tabs.insert(handle.id(), Weak::from(&*tab));
     tab.reload();
     let text = tab.ui().text.clone();
     window.add_tab(TabKind::Log, Some(key), &title, tab.into_super());
@@ -77,7 +87,7 @@ impl LogTab {
         self.ivars().stale.set(false);
         let client = self.ivars().client.clone();
         let job = self.ivars().job.borrow().clone();
-        let id = self.ivars().id;
+        let handle = self.ivars().handle.clone();
         let before = self.ivars().shown.get();
         let skipped = job.state == ide_ci::State::Skipped;
         let queued = work::run(
@@ -87,7 +97,7 @@ impl LogTab {
                     .map(|raw| (raw.is_empty(), Prepared::of(ide_ci::log::lines(&raw), before)))
             },
             move |result| {
-                with_tab(id, |tab| {
+                handle.with(|tab| {
                     let ended = tab.ivars().reading.borrow_mut().end(&ticket);
                     match result {
                         Some(Ok((true, _))) if skipped => {

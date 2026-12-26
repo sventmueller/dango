@@ -25,7 +25,6 @@ pub enum RowVersion {
     History { edits: u64, line: u64 },
 }
 
-/// The rows of one screen and its history.
 #[derive(Debug, Clone)]
 pub struct Grid {
     /// The visible rows, top first.
@@ -216,7 +215,6 @@ impl Grid {
         self.reset_rows(region.start..region.start + count, blank);
     }
 
-    /// Blanks the rows of `range` in `blank`.
     pub fn reset_rows(&mut self, range: Range<usize>, blank: StyleId) {
         let end = range.end.min(self.rows.len());
         for index in range.start.min(end)..end {
@@ -266,7 +264,6 @@ impl Grid {
         self.row_in_all(index)
     }
 
-    /// The row the view shows at `line`.
     pub fn view_row(&self, line: usize) -> Option<Cow<'_, Row>> {
         self.row_in_all(self.view_top() + line)
     }
@@ -332,7 +329,6 @@ impl Grid {
         }
     }
 
-    /// The serial of the row the view shows at `line`.
     pub fn view_serial(&self, line: usize) -> Option<u64> {
         self.serial_in_all(self.view_top() + line)
     }

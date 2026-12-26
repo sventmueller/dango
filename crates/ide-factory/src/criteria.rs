@@ -77,7 +77,7 @@ pub fn renumber(old: &[Criterion], texts: Vec<String>) -> Vec<Criterion> {
         .collect()
 }
 
-/// `text`'s lines as criteria over `old`, for "Kriterien ändern" (E184).
+/// `text`'s lines as criteria over `old`, for "Kriterien ändern".
 pub fn changed_criteria(old: &[Criterion], text: &str) -> Vec<Criterion> {
     renumber(old, lines(text))
 }

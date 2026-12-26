@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use ide_ui_terminal::palette;
+use ide_ui_terminal::probe::state;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
@@ -108,7 +109,10 @@ fn offered(controller: Retained<WindowController>, root: PathBuf) {
         ),
     );
     perform(sel!(ideRunTask:));
-    wait_until(palette::is_open, move |shown| listed(controller, root, shown));
+    wait_until(
+        || palette::is_open(&state()),
+        move |shown| listed(controller, root, shown),
+    );
 }
 
 fn listed(controller: Retained<WindowController>, root: PathBuf, shown: bool) {
@@ -123,7 +127,7 @@ fn listed(controller: Retained<WindowController>, root: PathBuf, shown: bool) {
     );
     let (tabs, titled) = (crate::probe::tab_count(&controller), named(&controller, RUNS));
     let found = ide_ui_terminal::probe::palette::drive(RUNS, true);
-    let closed = !palette::is_open();
+    let closed = !palette::is_open(&state());
     let opened = controller.clone();
     wait_until(
         move || crate::probe::tab_count(&opened) > tabs,
@@ -190,7 +194,7 @@ fn refused(root: PathBuf) {
     let message = tf("Der Task „{}“ startet nicht: {}", &[NEEDS_FILE, &why]);
     let answered = answer_alert_saying(message, NSAlertFirstButtonReturn);
     perform(sel!(ideRunTask:));
-    wait_until(palette::is_open, move |_| refusal(root, answered));
+    wait_until(|| palette::is_open(&state()), move |_| refusal(root, answered));
 }
 
 fn refusal(root: PathBuf, answered: Rc<Cell<bool>>) {
@@ -230,7 +234,11 @@ fn without_tasks(what: &'static str, then: impl FnOnce() + 'static) {
     wait_until(
         move || seen.get(),
         move |ok| {
-            check(what, ok && !palette::is_open(), format!("answered {}", answered.get()));
+            check(
+                what,
+                ok && !palette::is_open(&state()),
+                format!("answered {}", answered.get()),
+            );
             then();
         },
     );

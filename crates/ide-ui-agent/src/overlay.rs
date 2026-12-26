@@ -5,12 +5,13 @@ use std::cell::RefCell;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
-use objc2_app_kit::{NSLayoutAttribute, NSStackView, NSTextAlignment, NSTextField, NSView};
+use objc2_app_kit::{NSButton, NSLayoutAttribute, NSStackView, NSTextAlignment, NSTextField, NSView};
 use splat_i18n::{t, tf};
 
 use super::source::Problem;
 use super::style;
 use super::ui;
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::util::ns;
 
@@ -18,8 +19,7 @@ use ide_ui_common::util::ns;
 const TEXT_WIDTH: f64 = 360.0;
 
 fn centered(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSStackView> {
-    let stack = ui::row(mtm, 10.0, views);
-    stack.setOrientation(objc2_app_kit::NSUserInterfaceLayoutOrientation::Vertical);
+    let stack = build::column(mtm, style::chat(10.0), views);
     stack.setAlignment(NSLayoutAttribute::CenterX);
     stack
 }
@@ -83,18 +83,12 @@ fn acp_problem(
     methods: &[ide_thread::AuthMethod],
     width: f64,
 ) -> Option<Shown> {
-    let mut buttons: Vec<Retained<NSView>> = Vec::new();
+    let mut buttons: Vec<Retained<NSButton>> = Vec::new();
     let (symbol, title, detail) = match problem {
         Problem::Missing(plan) => {
             let detail = match plan {
                 Some(plan) => {
-                    buttons.push(ui::view(&ui::button(
-                        mtm,
-                        t("Installieren …"),
-                        target,
-                        sel!(ideAgentInstall:),
-                        0,
-                    )));
+                    buttons.push(ui::button(mtm, t("Installieren …"), target, sel!(ideAgentInstall:), 0));
                     tf(
                         "Weder im PATH der Login-Shell noch von dieser App installiert. Installierbar ist Version {}.",
                         &[plan.version()],
@@ -116,7 +110,7 @@ fn acp_problem(
                 if let Some(description) = &method.description {
                     button.setToolTip(Some(&ns(description)));
                 }
-                buttons.push(ui::view(&button));
+                buttons.push(button);
             }
             let detail = if methods.iter().any(|m| m.terminal.is_some()) {
                 tf(
@@ -140,19 +134,13 @@ fn acp_problem(
         _ => return None,
     };
     if !matches!(problem, Problem::Installing(_)) {
-        buttons.push(ui::view(&ui::button(
-            mtm,
-            t("Erneut versuchen"),
-            target,
-            sel!(ideAgentRetry:),
-            0,
-        )));
+        buttons.push(ui::button(mtm, t("Erneut versuchen"), target, sel!(ideAgentRetry:), 0));
     }
     let icon = ui::icon(mtm, symbol, &title, style::chat(30.0), &paint::text_faint());
     let heading = ui::label(mtm, &title, &style::bold(style::chat(15.0)), &paint::text());
     let text = ui::wrapping(mtm, &detail, &style::chat_body(), &paint::text_muted(), width);
     text.setAlignment(NSTextAlignment::Center);
-    let refs: Vec<&NSView> = buttons.iter().map(|v| &**v).collect();
+    let refs: Vec<&NSView> = buttons.iter().map(|button| -> &NSView { button }).collect();
     let row = ui::row(mtm, 8.0, &refs);
     let progress = matches!(problem, Problem::Installing(_)).then(|| text.clone());
     Some((centered(mtm, &[&icon, &heading, &text, &row]), progress))
@@ -243,32 +231,26 @@ fn overlay(
     let text = ui::wrapping(mtm, &detail, &style::chat_body(), &paint::text_muted(), width);
     text.setAlignment(NSTextAlignment::Center);
     let buttons = buttons(mtm, target, problem);
-    let refs: Vec<&NSView> = buttons.iter().map(|v| &**v).collect();
+    let refs: Vec<&NSView> = buttons.iter().map(|button| -> &NSView { button }).collect();
     let row = ui::row(mtm, 8.0, &refs);
     (centered(mtm, &[&icon, &heading, &text, &row]), None)
 }
 
 /// What the user can do about `problem`: trust the workspace, sign in, or try again.
-fn buttons(mtm: MainThreadMarker, target: &AnyObject, problem: &Problem) -> Vec<Retained<NSView>> {
-    let mut buttons: Vec<Retained<NSView>> = Vec::new();
+fn buttons(mtm: MainThreadMarker, target: &AnyObject, problem: &Problem) -> Vec<Retained<NSButton>> {
+    let mut buttons: Vec<Retained<NSButton>> = Vec::new();
     match problem {
         Problem::Untrusted(_) => {
-            buttons.push(ui::view(&ui::button(
+            buttons.push(ui::button(
                 mtm,
                 t("Arbeitsbereich vertrauen"),
                 target,
                 sel!(ideAgentTrust:),
                 0,
-            )));
+            ));
         }
         Problem::NotTrusted => {
-            buttons.push(ui::view(&ui::button(
-                mtm,
-                t("Ordner vertrauen"),
-                target,
-                sel!(ideAgentTrust:),
-                0,
-            )));
+            buttons.push(ui::button(mtm, t("Ordner vertrauen"), target, sel!(ideAgentTrust:), 0));
         }
         #[cfg(feature = "own-agent")]
         Problem::NoModel => {
@@ -276,34 +258,28 @@ fn buttons(mtm: MainThreadMarker, target: &AnyObject, problem: &Problem) -> Vec<
                 (t("Einstellungen öffnen"), sel!(ideAgentSettings:)),
                 (t("Erneut versuchen"), sel!(ideAgentRetry:)),
             ] {
-                buttons.push(ui::view(&ui::button(mtm, title, target, action, 0)));
+                buttons.push(ui::button(mtm, title, target, action, 0));
             }
         }
         Problem::NotRunThere => {
-            buttons.push(ui::view(&ui::button(
+            buttons.push(ui::button(
                 mtm,
                 t("Auf dem Server ausführen …"),
                 target,
                 sel!(ideAgentRunThere:),
                 0,
-            )));
+            ));
         }
         Problem::TooBroad => {}
         Problem::SignIn(_) => {
-            buttons.push(ui::view(&ui::button(
+            buttons.push(ui::button(
                 mtm,
                 t("claude im Terminal anmelden"),
                 target,
                 sel!(ideAgentSignIn:),
                 0,
-            )));
-            buttons.push(ui::view(&ui::button(
-                mtm,
-                t("Erneut versuchen"),
-                target,
-                sel!(ideAgentRetry:),
-                0,
-            )));
+            ));
+            buttons.push(ui::button(mtm, t("Erneut versuchen"), target, sel!(ideAgentRetry:), 0));
         }
         Problem::NotFound
         | Problem::Start(_)
@@ -311,13 +287,7 @@ fn buttons(mtm: MainThreadMarker, target: &AnyObject, problem: &Problem) -> Vec<
         | Problem::Installing(_)
         | Problem::AcpSignIn
         | Problem::Exited(_) => {
-            buttons.push(ui::view(&ui::button(
-                mtm,
-                t("Erneut versuchen"),
-                target,
-                sel!(ideAgentRetry:),
-                0,
-            )));
+            buttons.push(ui::button(mtm, t("Erneut versuchen"), target, sel!(ideAgentRetry:), 0));
         }
     }
     buttons

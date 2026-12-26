@@ -5,7 +5,14 @@
 
 use serde::{Deserialize, Serialize};
 
-/// What helps against a fault.
+/// The codes of what the factory itself finds missing before a step.
+pub const NO_WORKTREE: &str = "step.no_worktree";
+pub const NO_BASE: &str = "step.no_base";
+pub const NOT_FROZEN: &str = "step.not_frozen";
+
+/// The app answered an action with a result of another one.
+pub const UNEXPECTED_RESULT: &str = "step.unexpected_result";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "String", into = "&'static str")]
 pub enum FaultKind {
@@ -79,7 +86,6 @@ impl Fault {
         self
     }
 
-    /// The same with the fault it comes from.
     #[must_use]
     pub fn from_fault(mut self, of: Fault) -> Fault {
         self.of = Some(Box::new(of));
@@ -105,7 +111,6 @@ impl Fault {
         &self.args
     }
 
-    /// The fault it comes from.
     pub fn of(&self) -> Option<&Fault> {
         self.of.as_deref()
     }

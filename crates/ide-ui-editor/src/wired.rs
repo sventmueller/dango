@@ -48,6 +48,7 @@ define_class!(
             if self.guarded(false, || crate::vim::insert_text(self, text)) {
                 return;
             }
+            #[cfg(feature = "prediction")]
             self.guarded((), || crate::predict::before_edit(self));
             if self.guarded(false, || crate::multi::insert(self, text, range)) {
                 return;
@@ -57,6 +58,7 @@ define_class!(
                 // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
                 let _: () = unsafe { msg_send![super(self), insertText: text, replacementRange: range] };
             }
+            #[cfg(feature = "lsp")]
             self.guarded((), || {
                 if !crate::multi::replaying(self) {
                     crate::lsp::typed(self.editor(), text);
@@ -175,25 +177,26 @@ define_class!(
         fn do_command(&self, command: Sel) {
             #[cfg(feature = "dictation")]
             if (command == objc2::sel!(cancelOperation:) || command == objc2::sel!(complete:))
-                && self.guarded(false, || ide_ui_dictation::cancel_in(self))
+                && self.guarded(false, || ide_ui_dictation::cancel_in(&self.cx().neighbours.dictation, self))
             {
                 return;
             }
             if self.guarded(false, || {
-                crate::lsp::command(self.editor(), command)
-                    || crate::rewrite::command(self, command)
-                    || crate::predict::command(self, command)
+                self.parts().extras().iter().any(|extra| extra.command(self, command))
                     || crate::multi::command(self, command)
                     || crate::vim::command(self, command)
             }) {
                 return;
             }
+            #[cfg(feature = "prediction")]
             self.guarded((), || crate::predict::before_command(self, command));
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let _: () = unsafe { msg_send![super(self), doCommandBySelector: command] };
+            #[cfg(feature = "lsp")]
             self.guarded((), || crate::lsp::after_command(self.editor(), command));
         }
 
+        #[cfg(feature = "lsp")]
         #[unsafe(method(complete:))]
         fn complete(&self, sender: Option<&AnyObject>) {
             if !self.guarded(false, || crate::lsp::complete(self.editor())) {
@@ -207,13 +210,15 @@ define_class!(
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let _: () = unsafe { msg_send![super(self), textViewportLayoutControllerDidLayout: controller] };
             self.guarded((), || {
-                if crate::viewport::laid_out(self) {
-                    crate::scrolling::redraw_beside(self);
+                let moved = crate::viewport::laid_out(self);
+                if moved {
+                    crate::whitespace::redraw(self);
                 }
                 crate::overlay::laid_out(self);
                 crate::highlight::laid_out(self);
-                crate::structure::laid_out(self);
-                crate::rewrite::follow_soon(self);
+                for extra in self.parts().extras() {
+                    extra.laid_out(self, moved);
+                }
             });
         }
 
@@ -231,12 +236,14 @@ define_class!(
             self.guarded((), || crate::wrapping::resize_ended(self));
         }
 
+        #[cfg(feature = "lsp")]
         #[unsafe(method(mouseMoved:))]
         fn mouse_moved(&self, event: &NSEvent) {
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let _: () = unsafe { msg_send![super(self), mouseMoved: event] };
             self.guarded((), || {
                 crate::lsp::mouse_moved(self.editor(), event);
+                #[cfg(feature = "blame")]
                 crate::blame::mouse_moved(self, event);
                 // The text view has just set its I-beam; over a hint that leads somewhere the hand wins.
                 let point = self.convertPoint_fromView(event.locationInWindow(), None);
@@ -260,20 +267,25 @@ define_class!(
         fn mouse_down(&self, event: &NSEvent) {
             let handled = self.guarded(false, || {
                 let point = self.convertPoint_fromView(event.locationInWindow(), None);
-                crate::fold::click(self, point)
-                    || crate::multi::option_mouse(self, event)
-                    || crate::insets::click_gap(self, event)
-                    || crate::lsp::command_click(self.editor(), event)
+                crate::fold::click(self, point) || crate::multi::option_mouse(self, event)
             });
+            #[cfg(feature = "lsp")]
+            let handled = handled
+                || self.guarded(false, || {
+                    crate::insets::click_gap(self, event) || crate::lsp::command_click(self.editor(), event)
+                });
             if handled {
                 return;
             }
+            #[cfg(feature = "lsp")]
             let moved = self.guarded(None, || crate::insets::retarget(self, event));
+            #[cfg(feature = "lsp")]
             let event = moved.as_deref().unwrap_or(event);
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let _: () = unsafe { msg_send![super(self), mouseDown: event] };
         }
 
+        #[cfg(feature = "lsp")]
         #[unsafe(method(setTypingAttributes:))]
         fn set_typing_attributes(&self, attributes: &objc2_foundation::NSDictionary<objc2_foundation::NSString, AnyObject>) {
             let clean = self.guarded(None, || crate::insets::without_kern(attributes));
@@ -304,21 +316,13 @@ define_class!(
                 let cx = self.cx();
                 self.validate_undo(item)
                     .or_else(|| crate::whitespace::validate(cx, item))
-                    .or_else(|| crate::minimap::validate(cx, item))
-                    .or_else(|| crate::sticky::validate(cx, item))
-                    .or_else(|| crate::line_diagnostics::validate(cx, item))
                     .or_else(|| crate::vim::validate(cx, item))
                     .or_else(|| crate::saving::validate(item))
                     .or_else(|| crate::lines::validate(self, item))
                     .or_else(|| crate::local_history::validate(self, item))
                     .or_else(|| crate::host::tools().validate(self, item))
-                    .or_else(|| crate::predict::validate(cx, self, item))
-                    .or_else(|| crate::rewrite::validate(self, item))
-                    .or_else(|| crate::lsp::inlay::validate(self.editor(), item))
-                    .or_else(|| crate::blame::validate(self, item))
                     .or_else(|| crate::markdown::validate(self, item))
-                    .or_else(|| crate::structure::validate(self, item))
-                    .or_else(|| crate::lsp::validate(self.editor(), item.action()))
+                    .or_else(|| self.parts().extras().iter().find_map(|extra| extra.validate(self, item)))
             });
             if let Some(enabled) = answer {
                 enabled
@@ -331,7 +335,7 @@ define_class!(
         #[unsafe(method(scrollRangeToVisible:))]
         fn scroll_range_to_visible(&self, range: NSRange) {
             // AppKit's own lays out and keeps every paragraph up to the range, which in a large file is far more than
-            // the text itself (E235).
+            // the text itself.
             let large = self.guarded(false, || self.document().is_large());
             if !large {
                 // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
@@ -341,10 +345,12 @@ define_class!(
                 if large {
                     crate::place::reveal_far(self, range.location);
                 }
+                #[cfg(feature = "sticky")]
                 crate::sticky::keep_clear(self, range);
             });
         }
 
+        #[cfg(feature = "lsp")]
         #[unsafe(method_id(rectsForCharacterRange:))]
         fn found_rects(&self, range: NSRange) -> Option<Retained<NSArray<NSValue>>> {
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
@@ -357,7 +363,7 @@ define_class!(
 /// A text view over `document` with a TextKit 2 text system of its own, whose copy against a crash is `recovery`.
 pub(crate) fn create(
     mtm: MainThreadMarker,
-    cx: std::rc::Rc<State>,
+    cx: State,
     document: Document,
     workspace: WorkspaceId,
     recovery: RecoveryId,

@@ -1,5 +1,5 @@
 //! Links libghostty-vt where it is built, from `GHOSTTY_VT_DIR` or the cache folder `make ghostty-vt` fills, and
-//! sets `cfg(ghostty)` then; without it the comparison with Ghostty is skipped.
+//! sets `cfg(ghostty)` then; without it the comparison with Ghostty is ignored.
 
 use std::path::PathBuf;
 

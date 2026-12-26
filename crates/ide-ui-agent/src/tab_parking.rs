@@ -141,7 +141,7 @@ impl Parking {
     /// Opens a restored Claude session as a parked one: its conversation read from the transcript, in a remote
     /// workspace from the machine there once its connection is open, its CLI started only once the tab comes to the
     /// front or gets a prompt. Other agents start at once, as does one whose session the registry still runs, such as
-    /// the server across the app's quit (E291), unless it sleeps there, when the tab rests on it (E453).
+    /// the server across the app's quit, unless it sleeps there, when the tab rests on it.
     pub(crate) fn start_parked(&self, tab: &AgentTab) {
         let Some(sessions) = tab.launcher.sessions().cloned() else {
             return self.open_parked(tab);
@@ -247,10 +247,10 @@ impl Parking {
     }
 }
 
-/// The server no longer runs the session of `tab`, as after it started again (F1): the session ends in the tab, which
-/// shows it as resting, and starts again as the server's tab, at once where prompts wait or one's outcome is unclear,
-/// else once the tab comes to the front or gets a prompt. A prompt the server took is its own: it keeps it over its
-/// restart and sends it in the session it starts again (C2), so it does not go back to the queue to go out twice.
+/// The server no longer runs the session of `tab`, as after it started again: the session ends in the tab, which shows
+/// it as resting, and starts again as the server's tab, at once where prompts wait or one's outcome is unclear, else
+/// once the tab comes to the front or gets a prompt. A prompt the server took is its own: it keeps it over its restart
+/// and sends it in the session it starts again, so it does not go back to the queue to go out twice.
 pub(crate) fn lost(tab: &AgentTab) {
     let Some(own) = tab.state.borrow().source().tab_session().cloned() else {
         return;
@@ -267,7 +267,7 @@ pub(crate) fn lost(tab: &AgentTab) {
 }
 
 /// The server runs the server's tab `tab` shows, as another device started it again: a tab that lost its session
-/// joins it now (F1).
+/// joins it now.
 pub fn server_tab_runs(tab: &AgentTab) {
     if tab.parking.resting.borrow().is_lost() && !tab.state.borrow().source().is_live() {
         tab.launcher.start(tab);

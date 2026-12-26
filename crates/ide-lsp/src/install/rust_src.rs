@@ -11,7 +11,6 @@ use crate::rust_toolchain::{rust_src, toolchain};
 use ide_net::Cancel;
 use ide_net::install::{InstallError, Progress, Step};
 
-/// Where static.rust-lang.org keeps the releases.
 const DIST: &str = "https://static.rust-lang.org/dist";
 
 /// The digest of `rust-src-<release>.tar.gz.sha256`: the first word, 64 hex digits.
@@ -38,7 +37,6 @@ impl Installer {
         self.rust_src_of(&found.release, DIST, cancel, progress)
     }
 
-    /// Installs `rust-src` of `release` from `dist`.
     fn rust_src_of(
         &self,
         release: &str,
@@ -55,10 +53,7 @@ impl Installer {
         let url = format!("{dist}/rust-src-{release}.tar.gz");
         progress(Progress::Step(Step::Downloading));
         self.download(&format!("{url}.sha256"), &digest_file.0, cancel, &mut |_| {})?;
-        let expected = fs::read_to_string(&digest_file.0)
-            .ok()
-            .and_then(|text| published(&text))
-            .ok_or(InstallError::Unverifiable)?;
+        let expected = published(&fs::read_to_string(&digest_file.0)?).ok_or(InstallError::Unverifiable)?;
         let actual = self.download(&url, &packed.0, cancel, progress)?;
         progress(Progress::Step(Step::Verifying));
         if actual != expected {

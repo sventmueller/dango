@@ -26,13 +26,14 @@ use std::rc::Rc;
 
 use ide_ui_common::workspace_host::Workspace;
 
-pub use host::{BrowserHost, Host, OrdersHost, SettingsHost, SidebarHost, State, install};
+pub use host::{BrowserHost, Host, OrdersHost, SettingsHost, SidebarHost, install};
 pub use ide_ci::CI_HOSTS;
 pub use load::{access, client, default_branch, remote_client};
 pub use login::CI_OAUTH_CLIENTS;
 pub use logs::came_to_front;
 pub use model::problem;
-pub use ops::{draft as agent_draft, open_agent, open_url};
+pub use ops::{open_agent, open_url};
+pub use panel::State;
 pub use work::run as on_lane;
 pub use work::use_secrets;
 

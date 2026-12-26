@@ -13,7 +13,6 @@ use ide_ui_common::workspace_host::Workspace;
 /// A row of the panel: its level, label, detail and look.
 pub type Row = (usize, String, String, Look);
 
-/// Whether `window` has a Containers panel yet.
 pub fn attached(state: &State, window: Workspace) -> bool {
     of(state, window).is_some()
 }

@@ -27,10 +27,10 @@ pub trait Shell: 'static {
     fn back(&self) -> Back<Self>;
     /// Whether the agent gives prompts no id of its own, so the app's own names a prompt.
     fn app_ids(&self) -> bool;
-    /// Writes the outbox where its prompts changed (E429).
+    /// Writes the outbox where its prompts changed.
     fn save_outbox(&self);
     /// Writes the outbox and tells `done` once it is on the disk or could not get there, on the main thread and in the
-    /// order of the calls (E475).
+    /// order of the calls.
     fn save_then(&self, done: Kept);
     /// Has the queue go out again: in the session that runs, else in one that starts for it.
     fn wake(&self);
@@ -44,7 +44,7 @@ pub trait Shell: 'static {
     fn notice(&self, text: &str);
     fn show_link(&self);
     fn refresh(&self);
-    /// The server no longer runs the tab's session (F1).
+    /// The server no longer runs the tab's session.
     fn lost(&self);
     fn send_queued(&self);
 }
@@ -55,7 +55,7 @@ pub fn reaches_turn(status: ide_thread::Status, sending: bool, joins: bool, wait
     joins && status == ide_thread::Status::Running && !sending && !waits
 }
 
-/// The id a prompt carries before it goes out, under which a server runs it at most once (E424).
+/// The id a prompt carries before it goes out, under which a server runs it at most once.
 pub fn command_id() -> String {
     format!("prompt-{}", ide_thread::ThreadId::new())
 }
@@ -88,8 +88,8 @@ pub fn route(state: &State) -> Route {
 }
 
 /// Sends with `go` the prompt `message`, which the outbox holds under `once`, as soon as that outbox is on the disk, so
-/// that a crash at any point leaves it there under the id it went out with or was to go out with (E475). One the disk
-/// does not take goes back to the user with the reason (E477).
+/// that a crash at any point leaves it there under the id it went out with or was to go out with. One the disk does not
+/// take goes back to the user with the reason.
 fn once_kept<S: Shell>(tab: &S, once: &str, message: &UserMessage, go: impl FnOnce(&S) + 'static) {
     tab.state().borrow_mut().outbox_holding(once);
     let (back, once, message) = (tab.back(), once.to_owned(), message.clone());
@@ -145,8 +145,8 @@ pub fn deliver<S: Shell>(tab: &S, mut message: UserMessage) {
     });
 }
 
-/// Hands `prompt` to the tab's own session `driven` under a new id once the outbox on the disk holds it (E424, E475);
-/// the session's answer says the turn it begins, that it went out, or why not.
+/// Hands `prompt` to the tab's own session `driven` under a new id once the outbox on the disk holds it; the session's
+/// answer says the turn it begins, that it went out, or why not.
 pub fn hand_over<S: Shell>(tab: &S, driven: &Driven, prompt: Prompt) {
     let message = prompt.message.clone();
     let once = command_id();
@@ -187,7 +187,7 @@ fn answered<S: Shell>(tab: &S, once: String, message: UserMessage, handed: Resul
     }
 }
 
-/// Whether `sent` left open whether the message under `once` went out while its server runs an id at most once (E424): it then
+/// Whether `sent` left open whether the message under `once` went out while its server runs an id at most once: it then
 /// stays in the outbox, asked after under the same id once the server answers again, instead of going back to the
 /// composer; whoever sent it from outside the tab hears that it is unclear.
 pub fn kept_unclear<S: Shell, T>(tab: &S, once: &str, sent: &Result<T, Unsent>, runs_once: bool) -> bool {
@@ -206,7 +206,7 @@ pub fn kept_unclear<S: Shell, T>(tab: &S, once: &str, sent: &Result<T, Unsent>, 
 }
 
 /// Settles the prompt under `once` in the outbox as `sent` says: it leaves once it went out or was refused, and stays while it is
-/// unclear whether it did (E424, E429).
+/// unclear whether it did.
 fn outbox_after<S: Shell, T>(tab: &S, once: &str, sent: &Result<T, Unsent>) {
     let mut state = tab.state().borrow_mut();
     match sent {
@@ -216,7 +216,7 @@ fn outbox_after<S: Shell, T>(tab: &S, once: &str, sent: &Result<T, Unsent>) {
 }
 
 /// Takes in that `message`, handed over under `once`, went out, or did not: then its text and attachments go back to the composer, beside what
-/// the user typed since (E429), with the reason where one was given (E477), unless the iPhone that sent it hears why.
+/// the user typed since, with the reason where one was given, unless the iPhone that sent it hears why.
 pub fn delivered<S: Shell>(
     tab: &S,
     once: &str,
@@ -257,12 +257,11 @@ pub fn delivered<S: Shell>(
 }
 
 /// Sends again, under the same id, each prompt whose outcome stayed unclear, where the server runs an id at most
-/// once (E424, E426): one the session took is settled by where it stands now, since its turn may be over (F3); one
-/// the server owns already leaves the outbox; one the session refused gives its text back. One meant for the turn
-/// that ran goes there again, or begins a turn of its own where that one ended (E457). One the server says it
-/// will never know about, or that waited longer than the server remembers ids, goes back to the composer with a
-/// notice, for the user to send it again or let it go (F12). One a session the tab follows took is that session's, as
-/// the tab hears of no turn there.
+/// once: one the session took is settled by where it stands now, since its turn may be over; one the server owns
+/// already leaves the outbox; one the session refused gives its text back. One meant for the turn that ran goes there
+/// again, or begins a turn of its own where that one ended. One the server says it will never know about, or that
+/// waited longer than the server remembers ids, goes back to the composer with a notice, for the user to send it again
+/// or let it go. One a session the tab follows took is that session's, as the tab hears of no turn there.
 pub fn resend_unclear<S: Shell>(tab: &S) {
     let (session, follows) = {
         let state = tab.state().borrow();
@@ -332,7 +331,7 @@ fn resent<S: Shell>(tab: &S, once: &str, message: &UserMessage, handed: Result<H
 }
 
 /// Whether the prompt `message` handed out under `once` went out will stay unclear: it leaves the outbox and goes back to the
-/// composer with a notice, so it is asked after no more and the user decides (F12).
+/// composer with a notice, so it is asked after no more and the user decides.
 fn unknowable<S: Shell>(tab: &S, once: &str, message: &UserMessage) {
     tab.state().borrow_mut().outbox_settled(once);
     let why = splat_i18n::t("Ob die Nachricht ankam, bleibt unklar.");
@@ -359,8 +358,8 @@ pub fn give_up_unclear<S: Shell>(tab: &S) {
 }
 
 /// Asks the session where each message it holds for the tab stands, which settles it without the signal that went
-/// out with it (E427): it went out, the session refused or dropped it, or it still waits. A turn a server that runs
-/// prompts once no longer knows was its own to keep, so it counts as gone out (C2).
+/// out with it: it went out, the session refused or dropped it, or it still waits. A turn a server that runs prompts
+/// once no longer knows was its own to keep, so it counts as gone out.
 pub fn ask_delivery<S: Shell>(tab: &S) {
     let turns = tab.state().borrow().handed_turns();
     for turn in turns {
@@ -382,7 +381,7 @@ fn ask_delivery_of<S: Shell>(tab: &S, turn: TurnId) {
 }
 
 /// What `delivery` of a prompt the tab handed over settles: it went out, or did not; `None` while it waits. A turn a
-/// server that runs prompts once does not know, as one from before it started again, was its own to keep (C2, F3).
+/// server that runs prompts once does not know, as one from before it started again, was its own to keep.
 pub fn settled_by(delivery: Delivery, kept_there: bool) -> Option<Result<Option<String>, Explained>> {
     match delivery {
         Delivery::Sent(id) => Some(Ok(id)),
@@ -395,7 +394,7 @@ pub fn settled_by(delivery: Delivery, kept_there: bool) -> Option<Result<Option<
 
 /// The message the driver took for `turn` went out with `checkpoint` taken before it, or did not: the agent refused
 /// it, or the turn or the session ended before it went out. A message that went out before is left alone. A message
-/// of an agent that gives prompts no id keeps the app's own, which the checkpoint is kept under (I6).
+/// of an agent that gives prompts no id keeps the app's own, which the checkpoint is kept under.
 pub fn went_out<S: Shell>(
     tab: &S,
     turn: TurnId,
@@ -436,8 +435,8 @@ pub fn heard<S: Shell>(tab: &S, signal: Signal) -> Option<Signal> {
     None
 }
 
-/// Shows the tab how its registry reaches its session now (E425, E426, E434): one the server lost starts again (F1);
-/// once it reaches it again, the tab asks where its handed prompt stands and sends what waited.
+/// Shows the tab how its registry reaches its session now: one the server lost starts again; once it reaches it again,
+/// the tab asks where its handed prompt stands and sends what waited.
 pub fn link_changed<S: Shell>(tab: &S) {
     tab.show_link();
     let follows = tab.state().borrow().source().driven().is_some();
@@ -466,10 +465,10 @@ pub fn link_changed<S: Shell>(tab: &S) {
     }
 }
 
-/// The server no longer runs the tab's session `own`, as after it started again (F1): the session ends in the tab;
-/// a prompt the server took is its own, which it keeps over its restart and sends in the session it starts again
-/// (C2), so it does not go back to the queue to go out twice. Whether prompts wait or one's outcome is unclear, so the
-/// tab starts again at once.
+/// The server no longer runs the tab's session `own`, as after it started again: the session ends in the tab; a prompt
+/// the server took is its own, which it keeps over its restart and sends in the session it starts again, so it does not
+/// go back to the queue to go out twice. Whether prompts wait or one's outcome is unclear, so the tab starts again at
+/// once.
 pub fn lose<S: Shell>(tab: &S, own: &Driven) -> bool {
     let handed = match own.runs_once() {
         true => tab.state().borrow().handed_turns(),
@@ -485,14 +484,14 @@ pub fn lose<S: Shell>(tab: &S, own: &Driven) -> bool {
 }
 
 /// Whether a tab that lost its session starts it again at once: where prompts wait or one's outcome is unclear, or
-/// where the user looks at it; else it waits for that (F1).
+/// where the user looks at it; else it waits for that.
 pub fn starts_now(waiting: bool, shown: bool) -> bool {
     waiting || shown
 }
 
 /// Runs `driven`, the tab's own session the registry started; one a start that overtook this one began ends. The
 /// prompts whose outcome stayed unclear are asked after in it under their ids, as after the server that ran the
-/// session before started again (F1); one that knows no ids cannot say, so they go back to the user.
+/// session before started again; one that knows no ids cannot say, so they go back to the user.
 pub fn run<S: Shell>(tab: &S, driven: Driven) {
     let runs_once = driven.runs_once();
     let replaced = tab.state().borrow_mut().started(Source::Session(driven));

@@ -10,7 +10,7 @@ use crate::restart_gate::{Admitted, Running};
 /// How long a look at everything that runs may take, below the 5 seconds a client waits for its answer.
 pub(crate) const LOOK: Duration = Duration::from_secs(4);
 
-/// How long the status waits for what each part of the server knows right now (E472).
+/// How long the status waits for what each part of the server knows right now.
 const GLANCE: Duration = Duration::from_millis(500);
 
 impl Hub {
@@ -46,8 +46,8 @@ impl Hub {
         running
     }
 
-    /// What a restart would end, as far as the server can tell at once (E472): the agents that work, the agents in front
-    /// in terminals and the running orders; a part that does not say within [`GLANCE`] and work that begins right now
+    /// What a restart would end, as far as the server can tell at once: the agents that work, the agents in front in
+    /// terminals and the running orders; a part that does not say within [`GLANCE`] and work that begins right now
     /// leave it unknown rather than hold up the answer. Never on a thread the parts run on.
     pub fn everything_running(&self) -> Running {
         let quiet = self.gate.is_quiet(Instant::now());

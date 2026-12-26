@@ -88,7 +88,6 @@ impl Target {
         self.views().is_some_and(|views| views.show_draft(self, draft))
     }
 
-    /// Shows the project dialog.
     pub(crate) fn show_project(&self) {
         if let Some(views) = self.views() {
             views.show_project(self);

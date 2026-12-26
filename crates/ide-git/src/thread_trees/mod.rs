@@ -87,7 +87,6 @@ fn slug(title: &str, fallback: &str) -> String {
     if slug.is_empty() { fallback.into() } else { slug.into() }
 }
 
-/// What a new worktree is for.
 struct NewTree<'a> {
     /// The branch's first part, `thread` or `order`, which is also the name when the title gives none.
     prefix: &'a str,
@@ -212,7 +211,6 @@ pub fn holds(path: &Path) -> bool {
     path.starts_with(&all) || all.canonicalize().is_ok_and(|real| path.starts_with(real))
 }
 
-/// Forgets what the app kept about `tree`.
 fn forget(tree: &ThreadTree) {
     read::evict(&tree.path);
     let file = tree.path.with_extension("json");
@@ -223,7 +221,7 @@ fn forget(tree: &ThreadTree) {
     }
 }
 
-/// Stages what the thread left uncommitted in its worktree and checks it for secrets (I4), before it is committed.
+/// Stages what the thread left uncommitted in its worktree and checks it for secrets, before it is committed.
 pub fn stage_pending(git: &Git, tree: &ThreadTree) -> crate::Result<SecretScan> {
     let copy = git.discover(&tree.path, Policy::Trusted)?;
     let status = copy.status(StatusOptions::default())?;
@@ -268,7 +266,7 @@ pub fn keep_branch(git: &Git, repo: &Repository, tree: &ThreadTree) -> crate::Re
 }
 
 /// Removes the worktree with whatever it holds and, if `delete_branch`, its branch with commits not merged anywhere;
-/// only after the user confirmed it (E27).
+/// only after the user confirmed it.
 pub fn remove(repo: &Repository, tree: &ThreadTree, delete_branch: bool) -> crate::Result<()> {
     repo.destructive().remove_worktree(&tree.path)?;
     forget(tree);

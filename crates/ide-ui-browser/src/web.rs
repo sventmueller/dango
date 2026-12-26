@@ -396,7 +396,6 @@ pub(crate) fn adopt_download(download: &WKDownload, delegate: &ProtocolObject<dy
     unsafe { download.setDelegate(Some(delegate)) };
 }
 
-/// The value of `key` in an error's details, as text.
 pub(crate) fn error_detail(error: &objc2_foundation::NSError, key: &objc2_foundation::NSString) -> Option<String> {
     let value: Retained<AnyObject> = error.userInfo().objectForKey(key)?;
     if let Some(text) = value.downcast_ref::<objc2_foundation::NSString>() {

@@ -22,7 +22,8 @@ fn record(root: &Path) -> PathBuf {
 
 fn terminal_of(root: &Path) -> Option<Retained<TerminalView>> {
     let controller = window_of(root)?;
-    ide_ui_terminal::all_views()
+    ide_ui_terminal::probe::state()
+        .all()
         .into_iter()
         .find(|view| view.window_id().get() == controller.id().get())
 }

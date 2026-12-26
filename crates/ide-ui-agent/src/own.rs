@@ -23,7 +23,7 @@ use crate::own_agent::{self, ModelChoice};
 use ide_ui_common::paint;
 use ide_ui_common::util::{item, main_soon, ns, separator};
 
-/// The mode menu's entry that takes back what the user granted the thread beyond its sandbox (E359).
+/// The mode menu's entry that takes back what the user granted the thread beyond its sandbox.
 const REVOKE: &str = "revoke-grants";
 
 /// How many models of one endpoint the "+" menu lists.
@@ -118,7 +118,6 @@ fn approvals() -> [(Approval, &'static str, &'static str); 3] {
     ]
 }
 
-/// What the sandbox limits for the own agent.
 fn sandbox_effect() -> String {
     t("Dateien, Webabrufe und Befehle bleiben im Projekt und den erlaubten Ordnern, ohne Netzwerk").to_string()
 }
@@ -133,7 +132,11 @@ pub(crate) fn start_own(tab: &AgentTab, cancel: ide_core::Cancel) {
         .own_choice()
         .cloned()
         .or_else(|| picked_model(tab.identity.agent().id()));
-    let (key, cwd, thread_id) = (tab.key, tab.cwd().to_path_buf(), tab.thread_id().clone());
+    let (starting, cwd, thread_id) = (
+        crate::tab_ref::TabRef::of(tab),
+        tab.cwd().to_path_buf(),
+        tab.thread_id().clone(),
+    );
     let sandbox = tab.state.borrow().sandbox();
     let diagnostics = crate::host::host().agent_diagnostics(&cwd);
     let language = MainThreadMarker::new().and_then(|mtm| crate::host::host().agent_language(&cwd, mtm));
@@ -163,7 +166,7 @@ pub(crate) fn start_own(tab: &AgentTab, cancel: ide_core::Cancel) {
         }
         let git = crate::host::host().git();
         main_soon(move || {
-            if let Some(tab) = crate::tabs::get(key) {
+            if let Some(tab) = starting.get() {
                 crate::own::launch_own(&tab, choice, prepared, git);
             }
         });
@@ -173,7 +176,7 @@ pub(crate) fn start_own(tab: &AgentTab, cancel: ide_core::Cancel) {
 }
 
 /// Starts the session `prepared` describes in the app's registry: its configuration, and the conversation its
-/// store kept, which it continues; the registry takes the checkpoint before each message with `git` (I6).
+/// store kept, which it continues; the registry takes the checkpoint before each message with `git`.
 pub(crate) fn launch_own(
     tab: &AgentTab,
     choice: Option<ModelChoice>,
@@ -216,7 +219,6 @@ pub(crate) fn launch_own(
     }
 }
 
-/// The composer's pills of the tab in `state`.
 pub(crate) fn pills(state: &State) -> Pills {
     let model = state
         .thread()
@@ -350,7 +352,7 @@ pub(crate) fn own_pick_model(tab: &AgentTab, index: usize) {
         .own_choice()
         .is_some_and(|c| c.endpoint == choice.endpoint);
     tab.state.borrow_mut().pick_own(Some(choice.clone()));
-    // Kept for the next sessions once the session reports the model (E431).
+    // Kept for the next sessions once the session reports the model.
     crate::tab_menu::asked(tab, Setting::Model, model, &picked);
     let session = tab.state.borrow().source().own_agent();
     match session {
@@ -527,7 +529,7 @@ pub(crate) fn own_permission(tab: &AgentTab, id: u64, what: u8) -> Result<(), cr
         }
         _ => crate::reply::option_of(&request.options, what),
     };
-    // Without the option the session would hear a dismissal, which ends the turn (E284).
+    // Without the option the session would hear a dismissal, which ends the turn.
     let option = option.ok_or(Refused::Unfit)?;
     let session = tab.state.borrow().source().tab_session().cloned();
     let driven = session.ok_or(Refused::NotWaiting)?;

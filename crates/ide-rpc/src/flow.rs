@@ -10,7 +10,6 @@ pub(crate) const FLOOR: u32 = 1024;
 /// How soon a call past its deadline is looked at again while a frame is under way.
 const LOOK_AGAIN: Duration = Duration::from_millis(100);
 
-/// The frame under way.
 #[derive(Debug, Clone, Copy)]
 struct Frame {
     began: Instant,
@@ -138,7 +137,6 @@ impl Moving {
         self.before + unfinished + self.frame.map_or(Duration::ZERO, |frame| frame.moved())
     }
 
-    /// A wait of `timeout` that starts at `now`.
     pub(crate) fn wait(&self, now: Instant, timeout: Duration) -> Wait {
         Wait {
             since: now,

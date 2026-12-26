@@ -20,7 +20,7 @@ pub fn fields(action: &Action) -> Vec<String> {
 }
 
 /// The files of the record's `found` fields by field, whose asset copies it deletes; `None` when one of them could not
-/// be read now, so the prompt waits for the next round rather than counting an image as lost (F21).
+/// be read now, so the prompt waits for the next round rather than counting an image as lost.
 pub fn from_record(found: Fields) -> Option<Files> {
     let mut files = Files::new();
     for (key, value) in found {
@@ -38,12 +38,12 @@ pub fn from_record(found: Fields) -> Option<Files> {
     Some(files)
 }
 
-/// Whether `files` holds a file for every image `action` announces (E418).
+/// Whether `files` holds a file for every image `action` announces.
 pub fn complete(action: &Action, files: &Files) -> bool {
     (action.images().iter()).all(|image| files.iter().any(|(field, _)| *field == image.field))
 }
 
-/// The refusal of a prompt one of whose images did not come, which the iPhone keeps as a draft (E418).
+/// The refusal of a prompt one of whose images did not come, which the iPhone keeps as a draft.
 pub fn lost() -> Handled {
     Handled::Refused(t("Ein Bild des Prompts kam nicht an.").to_owned())
 }

@@ -5,7 +5,6 @@ use ide_git::CommitOptions;
 use objc2_app_kit::NSControlStateValueOn;
 use splat_i18n::t;
 
-use super::host::with_panel;
 use super::model::Task;
 use super::panel::GitPanel;
 use super::parts::Composer;
@@ -57,10 +56,10 @@ impl Composer {
             self.after.set(None);
             return;
         }
-        let id = panel.id();
+        let handle = panel.handle();
         work::long(
             move || repo.commit(&message, CommitOptions { amend, signoff: false }),
-            move |result| with_panel(id, |panel| panel.composer().committed(panel, result)),
+            move |result| handle.with(|panel| panel.composer().committed(panel, result)),
         );
     }
 
@@ -83,7 +82,6 @@ impl Composer {
 }
 
 mod model;
-/// What the panel says to a commit refused for `refusal`.
 fn refused(refusal: Refusal) -> &'static str {
     match refusal {
         Refusal::NoMessage => t("Die Commit-Nachricht fehlt."),

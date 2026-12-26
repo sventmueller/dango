@@ -8,7 +8,7 @@ use ide_git::{CommitId, FileCommit, FileHistory};
 use crate::work::Source;
 use ide_ui_common::reading::{Ended, Reading, Ticket};
 
-/// How many commits a page of a file's history holds (E567).
+/// How many commits a page of a file's history holds.
 pub(crate) const PAGE: usize = 100;
 
 /// What choosing a row of the list asks for.
@@ -89,7 +89,6 @@ impl Versions {
         is_there
     }
 
-    /// The user chose `row`.
     pub(crate) fn pick(&mut self, row: usize) -> Choice {
         if let Some(commit) = self.commit(row) {
             let hash = commit.commit.hash.clone();
@@ -159,11 +158,9 @@ pub(crate) enum Found {
     /// What the list shows already.
     Same,
     History {
-        /// The root of the file's repository.
         root: PathBuf,
         basis: Basis,
         history: FileHistory,
-        /// The commit the read looked for.
         sought: Option<CommitId>,
     },
 }

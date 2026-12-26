@@ -28,7 +28,6 @@ pub struct Tabstop {
     pub choices: Vec<String>,
 }
 
-/// A parsed snippet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snippet {
     /// What to insert, without snippet syntax.
@@ -233,7 +232,6 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// A tab stop without text of its own.
     fn bare_stop(&mut self, index: u32) {
         let start = self.len;
         if let Some(text) = self.placeholders.get(&index).cloned() {

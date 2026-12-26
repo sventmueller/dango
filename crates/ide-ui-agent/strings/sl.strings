@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "Datoteka še ne obstaja.";
 "Die Eingabe des Modells war kein gültiges JSON." = "Vhodni podatki modela niso bili veljaven JSON.";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "Omejitev dolžine odgovora je odrezala vhodne podatke; nič se ni izvedlo.";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Sporočilo ni bilo poslano in je spet v polju za vnos.";
 "Die Regel ist leer." = "Pravilo je prazno.";
 "Die Seite ließ sich nicht abrufen ({})." = "Strani ni bilo mogoče pridobiti ({}).";
 "Die Seite ließ sich nicht abrufen: {}" = "Strani ni bilo mogoče pridobiti: {}";

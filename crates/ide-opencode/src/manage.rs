@@ -78,7 +78,6 @@ pub enum McpStatus {
     Pending,
     /// The configuration turns it off.
     Disabled,
-    /// Connecting failed, for this reason.
     Failed(String),
     /// It wants a sign-in, for this reason.
     NeedsAuth(String),
@@ -112,7 +111,7 @@ pub(crate) fn mcp_servers(result: Value) -> Result<Vec<McpServer>, SessionError>
 }
 
 /// How OpenCode reaches an MCP server, as `PUT /api/experimental/mcp/{server}` takes it; `Debug` names the
-/// variables and headers without their values, which often are tokens (R42).
+/// variables and headers without their values, which often are tokens.
 #[derive(Clone, PartialEq, Eq)]
 pub enum McpConfig {
     /// A program OpenCode starts.
@@ -168,7 +167,6 @@ impl std::fmt::Debug for McpConfig {
 }
 
 impl McpConfig {
-    /// The request's body.
     pub(crate) fn body(&self) -> Value {
         let config = match self {
             McpConfig::Local {
@@ -248,7 +246,6 @@ impl SessionQuery {
 pub struct SessionSummary {
     /// OpenCode's id, which resuming names.
     pub id: String,
-    /// Its title, if it has one.
     pub title: Option<String>,
     /// The session it was started from, for a subagent's or a fork.
     pub parent: Option<String>,
@@ -314,7 +311,6 @@ pub struct FileChange {
 pub struct Revert {
     /// The first message taken back.
     pub message_id: String,
-    /// The files that change back.
     pub files: Vec<FileChange>,
 }
 

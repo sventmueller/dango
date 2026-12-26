@@ -59,7 +59,7 @@ pub(crate) fn run() {
     ide_ui_agent::probe::set_test_opencode(server);
     helpers::open_project(NAME, PROJECT, &[], |controller| {
         let root = helpers::root(PROJECT);
-        let Some(tab) = ide_ui_agent::open_preset(&controller, OPENCODE) else {
+        let Some(tab) = ide_ui_agent::open_preset(&ide_ui_agent::state(), &controller, OPENCODE) else {
             return give_up(NAME, "the AI tab opens");
         };
         let key = tab.key;

@@ -15,7 +15,6 @@ pub trait Record: Serialize + DeserializeOwned {
     fn key(&self) -> &str;
 }
 
-/// One line of a log.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Line<T> {
@@ -67,7 +66,7 @@ pub enum Loaded<T> {
     Known {
         held: Vec<T>,
         /// When they were last found damaged, in milliseconds since 1970: a call from before it that they do not hold
-        /// may have run (E476).
+        /// may have run.
         unsure: Option<f64>,
     },
     /// What they hold, or since when they may lack calls, could not be read or noted now: they must not be written over.

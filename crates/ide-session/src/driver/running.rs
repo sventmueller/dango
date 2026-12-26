@@ -25,7 +25,6 @@ fn retry_delay(refusals: u32) -> Duration {
 }
 
 enum Phase {
-    /// The checkpoint before its prompt is being taken.
     #[cfg_attr(
         not(feature = "checkpoints"),
         expect(dead_code, reason = "only taken with checkpoints")
@@ -42,14 +41,12 @@ struct Open {
     phase: Phase,
     /// The newest entry before the prompt; the turn's entries come after it.
     since: Option<EntryId>,
-    /// Whether the session was seen working on it.
     seen: bool,
     /// Whether the user or the app stopped it.
     cancel: bool,
     announced: bool,
     /// How often the path refused its prompt as still busy with the turn before.
     busy: u32,
-    /// The checkpoint taken before its prompt.
     #[cfg(feature = "checkpoints")]
     checkpoint: Option<ide_git::Checkpoint>,
 }
@@ -255,7 +252,8 @@ fn flush_after(inbox: &Arc<Inbox>, set: &Arc<AtomicBool>, wait: Duration) {
         theirs.store(false, Ordering::SeqCst);
         woken.poke();
     });
-    if spawned.is_err() {
+    if let Err(error) = spawned {
+        ide_core::diag::report("waiting to send a prompt again", error);
         set.store(false, Ordering::SeqCst);
         inbox.poke();
     }

@@ -12,7 +12,6 @@ const PANEL_MAX_WIDTH: f64 = 560.0;
 pub(super) struct Shape {
     panel: Cell<Option<Panel>>,
     open: Cell<bool>,
-    /// The width of the panel while it is open.
     width: Cell<f64>,
 }
 
@@ -36,7 +35,6 @@ impl Shape {
         self.panel.set(Some(panel));
     }
 
-    /// The panel that shows, if it is open.
     pub(super) fn shown(&self) -> Option<Panel> {
         self.panel.get().filter(|_| self.open.get())
     }

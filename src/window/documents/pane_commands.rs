@@ -31,7 +31,6 @@ impl WindowController {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Room {
     pub(crate) panes: usize,
-    /// The documents of the active pane.
     pub(crate) documents: usize,
     /// Whether the active pane fills the tab.
     pub(crate) zoomed: bool,
@@ -83,7 +82,6 @@ impl Panes<'_> {
         }
     }
 
-    /// Whether the pane of the document `id` holds another one.
     pub(in crate::window) fn holds_more(&self, id: TabId) -> bool {
         self.tabs
             .holding(id)

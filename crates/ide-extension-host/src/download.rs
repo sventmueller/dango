@@ -118,9 +118,7 @@ mod tests {
     fn folders_become_one_and_files_give_way() {
         let dir = ide_core::testing::scratch("merge");
         let write = |path: &str, text: &str| {
-            let path = dir.join(path);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, text).unwrap();
+            ide_core::testing::write(dir.join(path), text);
         };
         write("old/a/kept", "1");
         write("old/a/changed", "1");

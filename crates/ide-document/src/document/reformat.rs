@@ -45,13 +45,11 @@ impl Reformat {
     }
 }
 
-/// Why a `Reformat` was not made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReformatError {
     /// The document's text changed since the snapshot the edits were computed from, so they name places of a text
     /// that is gone; the document stays as it is.
     Changed,
-    /// The document refused the edits.
     Refused(EditError),
 }
 

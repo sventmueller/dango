@@ -37,7 +37,6 @@ pub(crate) fn stream_error(error: &Value) -> ProviderError {
     ProviderError::new(kind, message)
 }
 
-/// The JSON of one event's data.
 pub(crate) fn parse(data: &str) -> Result<Value, ProviderError> {
     serde_json::from_str(data).map_err(|e| ProviderError::new(ErrorKind::Malformed, format!("{e}: {data}")))
 }

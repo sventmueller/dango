@@ -21,20 +21,21 @@ use crate::refreshing::refresh_slot;
 use crate::running::{end, find};
 use crate::servers::{slot, views_of};
 use crate::standing::{DECLINED, unlicensed};
-use ide_ui_common::util::main_soon;
 
 /// Runs `missing` off the main thread and hands what it finds to `then` on the main thread.
 pub(crate) fn look(
+    state: &LspState,
     name: &str,
     missing: impl FnOnce() -> Vec<Install> + Send + 'static,
     then: impl FnOnce(&LspState, Vec<Install>) + Send + 'static,
 ) {
+    let way = state.way();
     let looked = ide_ui_common::util::spawn(name, move || {
         let missing = missing();
         if missing.is_empty() {
             return;
         }
-        main_soon(move || then(&host::state(), missing));
+        way.soon(move |state| then(state, missing));
     });
     if let Err(why) = looked {
         ide_ui_common::diag::report("looking for a language's tools", why);
@@ -42,14 +43,14 @@ pub(crate) fn look(
 }
 
 /// Whether opening a file of the window of `folder` may install something: in a trusted folder of this Mac, unless the
-/// user switched it off; on a remote workspace's copy only a click does (E553).
+/// user switched it off; on a remote workspace's copy only a click does.
 fn unasked(folder: &Path) -> bool {
     host::is_trusted(folder) && host::copy_of(folder).is_none() && Settings::load_user().get(&INSTALL_ON_OPEN)
 }
 
 /// The search for the server of slot `id` of the window of `folder` ended while a file of its language is open: a
 /// missing server is installed, and `update`, the newer version of one that runs.
-pub(crate) fn found(state: &LspState, folder: &Path, id: u64, update: Option<Install>, follower: Follower) {
+pub(crate) fn found(state: &LspState, folder: &Path, id: u64, update: Option<Install>, follower: &Follower) {
     let Some(slot) = slot(state, folder, id) else { return };
     if views_of(folder, id).is_empty() || !unasked(folder) {
         return;
@@ -81,7 +82,7 @@ pub(crate) fn opened(
     folder: &Path,
     path: &Path,
     language: &Language,
-    follower: Follower,
+    follower: &Follower,
 ) {
     if !path.starts_with(folder) || !unasked(folder) {
         return;
@@ -106,21 +107,22 @@ pub(crate) fn opened(
     state.looked_for_tools.borrow_mut().insert(place.clone(), Vec::new());
     let choices = choices(folder);
     let (language, path, root) = (language.clone(), path.to_path_buf(), folder.to_path_buf());
-    let trusted = root.clone();
+    let (trusted, follower) = (root.clone(), follower.clone());
     look(
+        state,
         "lsp-side-tools",
         move || registry().missing_side_tools(&language, &path, &trusted, &choices),
         move |state, missing| {
             state.looked_for_tools.borrow_mut().insert(place, missing.clone());
             for what in missing {
-                begin(state, what, &root, Trigger::Opened, follower);
+                begin(state, what, &root, Trigger::Opened, &follower);
             }
         },
     );
 }
 
 /// Asks for the installation of `what` for the project at `project`, and shows how it stands.
-pub(crate) fn begin(state: &LspState, what: Install, project: &Path, trigger: Trigger, follower: Follower) {
+pub(crate) fn begin(state: &LspState, what: Install, project: &Path, trigger: Trigger, follower: &Follower) {
     let begun = state.installs.borrow_mut().begin(what, project, trigger);
     if let Begun::Started(cancel) = begun {
         if trigger == Trigger::Opened {
@@ -128,6 +130,7 @@ pub(crate) fn begin(state: &LspState, what: Install, project: &Path, trigger: Tr
         }
         let project = project.to_path_buf();
         let consents = Settings::load_user().get(&TOOL_LICENSES);
+        let (way, theirs) = (state.way(), follower.clone());
         let started = ide_ui_common::util::spawn("lsp-install", move || {
             let installer = registry()
                 .installer(Arc::new(ide_net::Http::new("language server installer")))
@@ -135,10 +138,10 @@ pub(crate) fn begin(state: &LspState, what: Install, project: &Path, trigger: Tr
                 .with_consents(consents)
                 .for_project(project);
             let result = installer.install(what, &cancel, &mut |progress| {
-                main_soon(move || progressed(&host::state(), what, progress));
+                way.soon(move |state| progressed(state, what, progress));
             });
             let result = result.map(|_| ()).map_err(|error| Explained::of(&error));
-            main_soon(move || ended(&host::state(), what, result, follower));
+            way.soon(move |state| ended(state, what, result, &theirs));
         });
         if let Err(why) = started {
             return ended(state, what, Err(why), follower);
@@ -147,7 +150,7 @@ pub(crate) fn begin(state: &LspState, what: Install, project: &Path, trigger: Tr
     show(state, what);
 }
 
-/// Whether the status bar said once that the app loads tools by itself (E545).
+/// Whether the status bar said once that the app loads tools by itself.
 const FIRST_TOOLS_SAID: StateKey<bool> = StateKey::new("toolsHintShown", || false);
 
 /// How long the status bar says so.
@@ -163,13 +166,15 @@ fn say_first_tools(state: &LspState, project: &Path) {
     ide_ui_common::unsaved::kept("remembering a hint", kept.set(&FIRST_TOOLS_SAID, &true));
     *state.first_tools.borrow_mut() = Some(project.to_path_buf());
     refresh_all(state);
-    ide_ui_common::util::main_after(FIRST_TOOLS_TIME, hide_first_tools);
+    let way = state.way();
+    ide_ui_common::util::main_after(FIRST_TOOLS_TIME, move || {
+        way.with(hide_first_tools);
+    });
 }
 
-pub(crate) fn hide_first_tools() {
-    let state = host::state();
+pub(crate) fn hide_first_tools(state: &LspState) {
     if state.first_tools.borrow_mut().take().is_some() {
-        refresh_all(&state);
+        refresh_all(state);
     }
 }
 
@@ -187,7 +192,7 @@ fn progressed(state: &LspState, what: Install, progress: Progress) {
 
 /// The installation of `what` ended with `result`: the slots that waited for it look for their server again, and those
 /// whose server runs it start anew to find it.
-fn ended(state: &LspState, what: Install, result: Result<(), Explained>, follower: Follower) {
+fn ended(state: &LspState, what: Install, result: Result<(), Explained>, follower: &Follower) {
     if let Err(why) = &result {
         ide_ui_common::diag::report("installing a tool", &why.0);
     }
@@ -206,7 +211,7 @@ fn ended(state: &LspState, what: Install, result: Result<(), Explained>, followe
             end(state, &slot);
         }
         if waited || runs_it {
-            find(&folder, &slot, follower);
+            find(state, &folder, &slot, follower);
             refresh_slot(state, &folder, slot.id);
         }
     }

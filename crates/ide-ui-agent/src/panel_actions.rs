@@ -18,8 +18,8 @@ use crate::thread_records::environment;
 use crate::{AcpAgent, Agent, Resume, State};
 
 impl PanelOwner for State {
-    fn reload_soon(&self, panel: &AgentPanel) {
-        panel.reload_soon(self);
+    fn reload_soon(self: Rc<Self>, panel: &AgentPanel) {
+        panel.reload_soon(&self);
     }
 
     fn open_row(self: Rc<Self>, panel: usize, node: Node) {
@@ -42,7 +42,7 @@ impl PanelOwner for State {
                     title: Some(entry.title.clone()).filter(|t| !t.is_empty()),
                     agent: None,
                 };
-                crate::open_agent_with(&self, &controller, Agent::of_thread(&entry.agent), Some(resume));
+                crate::open_agent(&self, &controller, Agent::of_thread(&entry.agent), Some(resume));
             }
             Node::Past { resume, .. } => {
                 let agent = match resume.agent.as_deref() {
@@ -51,20 +51,20 @@ impl PanelOwner for State {
                     }
                     id => id.and_then(AcpAgent::find).map_or(Agent::Claude, Agent::Acp),
                 };
-                crate::open_agent_with(&self, &controller, agent, Some(resume));
+                crate::open_agent(&self, &controller, agent, Some(resume));
             }
         }
     }
 
-    fn toggle_archive(&self, panel: usize) {
+    fn toggle_archive(self: Rc<Self>, panel: usize) {
         if let Some(panel) = self.agent_panels.by_key(panel) {
             let archive = !panel.shows_archive();
             panel.reading.borrow_mut().point_at(archive);
-            panel.reload_soon(self);
+            panel.reload_soon(&self);
         }
     }
 
-    fn rename(&self, mtm: MainThreadMarker, panel: usize, id: &ThreadId, listed: Option<&str>) {
+    fn rename(self: Rc<Self>, mtm: MainThreadMarker, panel: usize, id: &ThreadId, listed: Option<&str>) {
         let open = (self.agent_panels.by_key(panel))
             .and_then(|p| p.controller())
             .and_then(|c| self.tabs_of(&c).into_iter().find(|t| t.thread_id() == id));
@@ -82,20 +82,20 @@ impl PanelOwner for State {
         };
         match open {
             Some(tab) => tab.set_title(&name),
-            None => crate::agent_panel::rename(id, &name),
+            None => crate::agent_panel::rename(&self, id, &name),
         }
     }
 
-    fn set_archived(&self, id: &ThreadId, archived: bool) {
-        crate::agent_panel::set_archived(id, archived);
+    fn set_archived(self: Rc<Self>, id: &ThreadId, archived: bool) {
+        crate::agent_panel::set_archived(&self, id, archived);
     }
 
-    fn is_bookmarked(&self, id: &ThreadId) -> bool {
-        is_bookmarked_in(self, id)
+    fn is_bookmarked(self: Rc<Self>, id: &ThreadId) -> bool {
+        is_bookmarked_in(&self, id)
     }
 
-    fn set_bookmarked(&self, id: &ThreadId, on: bool) {
-        set_bookmarked(self, id, on);
+    fn set_bookmarked(self: Rc<Self>, id: &ThreadId, on: bool) {
+        set_bookmarked(&self, id, on);
     }
 
     fn panel(&self, panel: usize) -> Option<Rc<AgentPanel>> {
@@ -106,9 +106,9 @@ impl PanelOwner for State {
         session_menu(target)
     }
 
-    fn open_new(&self, controller: &Workspace, id: &str) {
+    fn open_new(self: Rc<Self>, controller: &Workspace, id: &str) {
         if let Some(agent) = AcpAgent::find(id) {
-            crate::open_agent(controller, Agent::Acp(agent), None);
+            crate::open_agent(&self, controller, Agent::Acp(agent), None);
         }
     }
 

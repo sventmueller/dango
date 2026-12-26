@@ -146,7 +146,6 @@ fn show_field(run: Run) {
     );
 }
 
-/// Whether the text view of the input field of `view` has the keyboard.
 fn field_has_keys(view: &crate::terminal::TerminalView) -> bool {
     let (Some(field), Some(window)) = (field_text(view), view.window()) else {
         return false;
@@ -158,7 +157,6 @@ fn field_has_keys(view: &crate::terminal::TerminalView) -> bool {
     })
 }
 
-/// The text view of the input field of `view`.
 pub(super) fn field_text(view: &crate::terminal::TerminalView) -> Option<objc2::rc::Retained<objc2_app_kit::NSView>> {
     let pane = pane_of(view)?;
     find_view(&pane, &|candidate| {

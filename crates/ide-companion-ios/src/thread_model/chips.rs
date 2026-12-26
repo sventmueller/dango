@@ -72,7 +72,6 @@ fn label(setting: Option<&Setting>) -> Option<&str> {
         .filter(|label| !label.is_empty())
 }
 
-/// `modes` by their sections, in the sections' order.
 pub(crate) fn sections(modes: &[ModeChoice]) -> Vec<Vec<&ModeChoice>> {
     let mut sections: Vec<u8> = modes.iter().map(|mode| mode.section).collect();
     sections.sort_unstable();

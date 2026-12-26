@@ -7,6 +7,7 @@ use std::rc::Rc;
 use ide_extensions::Kind;
 use ide_theme::{Area, MOST_TRANSPARENT, Transparency};
 use ide_ui_common::appearance::Wish;
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::theme::{self, Look};
 use ide_ui_common::util::{Observation, fixed_size, guarded, label, ns, set_action, set_label};
@@ -14,9 +15,8 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSButton, NSControlSize, NSEvent, NSEventType, NSLayoutAttribute, NSMenu, NSMenuDelegate,
-    NSMenuItem, NSPopUpButton, NSSlider, NSStackView, NSSwitch, NSTextAlignment, NSTextField,
-    NSUserInterfaceLayoutOrientation, NSView, NSWorkspace,
+    NSApplication, NSControlSize, NSEvent, NSEventType, NSMenu, NSMenuDelegate, NSMenuItem, NSPopUpButton, NSSlider,
+    NSSwitch, NSTextAlignment, NSTextField, NSView, NSWorkspace,
 };
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
@@ -250,13 +250,7 @@ impl LookSettings {
             themes
         };
         let (single, light, dark, icons) = (themes(), themes(), themes(), menu(&[], changed));
-        let more = |action: Sel| {
-            // SAFETY: The target is set below, checked against the action.
-            let button =
-                unsafe { NSButton::buttonWithTitle_target_action(&ns(t("Weitere laden …")), None, None, mtm) };
-            set_action(&button, self, action);
-            button
-        };
+        let more = |action: Sel| build::button(mtm, t("Weitere laden …"), self, action);
         let (more_themes, more_icons) = (more(sel!(ideLoadThemes:)), more(sel!(ideLoadIcons:)));
         let single_line = line(mtm, &[&single]);
         let (follow, raise) = (self.switch(mtm), self.switch(mtm));
@@ -649,7 +643,7 @@ fn turn(switch: &NSSwitch, on: bool) {
 }
 
 fn small(mtm: MainThreadMarker) -> Retained<NSTextField> {
-    let note = NSTextField::wrappingLabelWithString(&ns(""), mtm);
+    let note = build::wrapping(mtm, "");
     note.setFont(Some(&ide_ui_common::style::small_system()));
     note.setTextColor(Some(&paint::text_muted()));
     note.setPreferredMaxLayoutWidth(PREVIEW.0);
@@ -657,12 +651,5 @@ fn small(mtm: MainThreadMarker) -> Retained<NSTextField> {
 }
 
 fn line(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSView> {
-    let line = NSStackView::new(mtm);
-    line.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    line.setAlignment(NSLayoutAttribute::CenterY);
-    line.setSpacing(ide_ui_common::style::space::S);
-    for view in views {
-        line.addArrangedSubview(view);
-    }
-    line.into_super()
+    build::row(mtm, ide_ui_common::style::space::S, views).into_super()
 }

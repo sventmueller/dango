@@ -85,6 +85,8 @@ pub(crate) struct Timeline {
     pub(super) expanded: RefCell<HashSet<(u64, Part)>>,
     pub(super) inputs: RefCell<Inputs>,
     pinned: pinned::Pinned,
+    /// What the cards draw figures and show pictures large with.
+    kit: Rc<ide_ui_agent_kit::State>,
 }
 
 impl Timeline {
@@ -94,7 +96,7 @@ impl Timeline {
         thread: Arc<Thread>,
         cwd: PathBuf,
         abilities: Abilities,
-        answers: Rc<crate::figures::Figures>,
+        kit: Rc<ide_ui_agent_kit::State>,
     ) -> Timeline {
         let table = TimelineTable::new(mtm);
         let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), ide_ui_common::style::START_FRAME);
@@ -113,7 +115,7 @@ impl Timeline {
             entries: RefCell::new(Entries::new(thread)),
             heights: RefCell::new(Heights::new(screen.width())),
             screen,
-            stock: Stock::new(answers),
+            stock: Stock::new(kit.figures()),
             deferred: Deferred::default(),
             backlog: backlog::Backlog::default(),
             pacer: RefCell::new(pace::Pacer::default()),
@@ -121,6 +123,7 @@ impl Timeline {
             expanded: RefCell::new(HashSet::new()),
             inputs: RefCell::new(Inputs::default()),
             pinned: pinned::Pinned::new(mtm),
+            kit,
         }
     }
 
@@ -154,7 +157,6 @@ impl Timeline {
         self.screen.glide_frame(link);
     }
 
-    /// Opens or closes `part` of entry `id`.
     pub(crate) fn toggle(&self, id: u64, part: Part) {
         {
             let mut expanded = self.expanded.borrow_mut();

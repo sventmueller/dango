@@ -23,7 +23,6 @@ const FORGOTTEN: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy)]
 struct Paced {
-    /// When the latest hop was due.
     due: Instant,
     /// How long taking in the latest hop took on the main thread.
     cost: Duration,
@@ -58,7 +57,6 @@ impl<K: Hash + Eq + Copy> Pace<K> {
         due - now
     }
 
-    /// Notes that taking in the latest hop of `session` took `cost`.
     pub(super) fn took(&self, session: K, cost: Duration) {
         if let Some(paced) = self.sessions.lock_ignoring_poison().get_mut(&session) {
             paced.cost = cost;

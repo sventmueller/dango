@@ -30,19 +30,16 @@ pub(crate) fn workspace_folders(controller: &WindowController) -> (Vec<Option<Pa
     (folders, shown)
 }
 
-/// How many of the window's tab windows are on screen.
 pub(crate) fn windows_on_screen(controller: &WindowController) -> usize {
     let tabs = controller.tabs().all();
     tabs.iter().filter(|tab| tab.window().isVisible()).count()
 }
 
-/// Whether the window's tabs are listed in the Window menu.
 pub(crate) fn listed_in_window_menu(controller: &WindowController) -> bool {
     let tabs = controller.tabs().all();
     tabs.iter().any(|tab| !tab.window().isExcludedFromWindowsMenu())
 }
 
-/// The window's place on screen.
 pub(crate) fn screen_frame(controller: &WindowController) -> Option<objc2_foundation::NSRect> {
     controller.window().map(|window| window.frame())
 }

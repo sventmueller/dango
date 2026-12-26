@@ -42,7 +42,6 @@ impl Publisher {
         }
     }
 
-    /// The signals that waited for this flush.
     pub(super) fn take_held(&mut self) -> Vec<Signal> {
         std::mem::take(&mut self.held)
     }

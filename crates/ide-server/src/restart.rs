@@ -40,7 +40,7 @@ pub(crate) fn if_idle_at(
     let outcome = match connect(endpoint) {
         Err(CliError::NoServer(ConnectError::Older(status))) => older(endpoint, &status.instance, start),
         Err(CliError::NoServer(ConnectError::Unreachable(_))) => started(endpoint, start),
-        // It runs and cannot say now what runs in it, so nothing may end it (E454).
+        // It runs and cannot say now what runs in it, so nothing may end it.
         Err(CliError::NoServer(error)) if !error.is_of_another_version() => Ok(Outcome::Busy(Box::new(Status {
             unknown: true,
             ..Status::default()
@@ -126,7 +126,6 @@ mod tests {
         (endpoint, end)
     }
 
-    /// The hub of [`served`], and what hears how it ends.
     fn hub(orders: Option<Vec<String>>) -> (Arc<Hub>, std::sync::mpsc::Receiver<ide_server::Ending>) {
         struct Orders(Option<Vec<String>>);
         impl ide_server::factory::Factory for Orders {

@@ -1,9 +1,13 @@
 //! What the crates' tests and the app's self-tests share, behind the feature `testing`: a folder of its own for each
-//! test that goes away with it, an executable script in it, a writer that fails, a wait for a condition or an event, a
-//! thread's CPU time for timing budgets, and a test's own clock and order of work (E354).
+//! test that goes away with it, files, executable scripts and git repositories in it, a writer that fails, a wait for a
+//! condition or an event, a thread's CPU time for timing budgets, numbers that look random, and a test's own clock and
+//! order of work (E354).
 #![expect(clippy::panic, reason = "test support: a failure is the test's report")]
 
 mod deterministic;
+mod dice;
+
+pub use dice::Dice;
 
 pub use deterministic::{Deterministic, ITERATIONS_VARIABLE, ManualClock, RunQueue, SEED_VARIABLE, deterministic};
 
@@ -36,9 +40,7 @@ impl Scratch {
 
     /// The folder's path, leaving the folder in place, for what must outlive the test's own scope.
     pub fn keep(self) -> PathBuf {
-        let path = self.0.clone();
-        std::mem::forget(self);
-        path
+        std::mem::ManuallyDrop::new(self).0.clone()
     }
 }
 
@@ -91,13 +93,52 @@ impl Drop for Scratch {
     }
 }
 
+/// Writes `content` to the file `path`, creating the folders on the way.
+#[track_caller]
+pub fn write(path: impl AsRef<Path>, content: impl AsRef<[u8]>) {
+    let path = path.as_ref();
+    let written = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(path, content));
+    written.unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+}
+
+/// Writes `text` to the executable file `path`, creating the folders on the way.
+#[track_caller]
+pub fn executable(path: impl AsRef<Path>, text: impl AsRef<[u8]>) {
+    let path = path.as_ref();
+    write(path, text);
+    std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+}
+
 /// Writes `body` as the executable script `name` in `dir`; its path.
+#[track_caller]
 pub fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
     let path = dir.join(name);
-    std::fs::write(&path, body).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    executable(&path, body);
     path
+}
+
+/// Runs `git args` in `dir`, apart from the user's configuration and with a name and address for commits; what it
+/// printed, without the line's end.
+#[track_caller]
+pub fn git(dir: &Path, args: &[&str]) -> String {
+    let output = std::process::Command::new("/usr/bin/git")
+        .args(["-c", "user.name=Test", "-c", "user.email=test@example.org"])
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap_or_else(|e| panic!("git {args:?} in {}: {e}", dir.display()));
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).trim_end().to_string()
 }
 
 /// A writer that takes a number of bytes and then fails every write, as a full disk or a pipe whose reader died does.
@@ -325,6 +366,17 @@ mod tests {
         });
         greeted(port, b"SSH-", std::time::Duration::from_secs(30));
         server.join().unwrap();
+    }
+
+    #[test]
+    fn a_file_is_written_with_its_folders_and_committed() {
+        let dir = scratch("testing-git");
+        write(dir.join("a/b.txt"), "one");
+        git(&dir, &["init", "--quiet", "--initial-branch=main"]);
+        git(&dir, &["add", "."]);
+        git(&dir, &["commit", "--quiet", "-m", "first"]);
+        assert_eq!(git(&dir, &["show", "HEAD:a/b.txt"]), "one");
+        assert_eq!(git(&dir, &["log", "--format=%an %s"]), "Test first");
     }
 
     #[test]

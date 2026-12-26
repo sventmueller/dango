@@ -9,14 +9,13 @@ use serde_json::{Value, json};
 
 use crate::capabilities::ModelRef;
 
-/// The variable the server takes its password from.
 pub const PASSWORD_VARIABLE: &str = "OPENCODE_SERVER_PASSWORD";
 
 /// The variable OpenCode prefers over `PASSWORD_VARIABLE`, which the login shell must not hand it.
 const PREFERRED_VARIABLE: &str = "OPENCODE_PASSWORD";
 
-/// What an untrusted workspace sets (E22): OpenCode 2.4 then reads neither the project's `opencode.json`,
-/// `.opencode/` and `AGENTS.md` nor its `.claude/` folder, so no project agent, plugin or MCP server loads.
+/// What an untrusted workspace sets: OpenCode 2.4 then reads neither the project's `opencode.json`, `.opencode/` and
+/// `AGENTS.md` nor its `.claude/` folder, so no project agent, plugin or MCP server loads.
 pub const UNTRUSTED_VARIABLES: [(&str, &str); 2] = [
     ("OPENCODE_DISABLE_PROJECT_CONFIG", "true"),
     ("OPENCODE_DISABLE_CLAUDE_CODE", "true"),
@@ -52,7 +51,7 @@ pub struct Launch {
     pub name: String,
     /// The `opencode` executable.
     pub program: PathBuf,
-    /// Its whole environment: the login shell's (E10, E23); a password in it is replaced by the session's own.
+    /// Its whole environment: the login shell's; a password in it is replaced by the session's own.
     pub env: Vec<(String, String)>,
     /// The project folder the server and its session work in.
     pub cwd: PathBuf,
@@ -64,7 +63,7 @@ pub struct Launch {
     pub resume: Option<String>,
     /// The release `version::probe` already read for this program; the handshake reads it itself when `None`.
     pub version: Option<crate::version::Version>,
-    /// Whether the workspace is trusted (E22); an untrusted one starts the server with `UNTRUSTED_VARIABLES`.
+    /// Whether the workspace is trusted; an untrusted one starts the server with `UNTRUSTED_VARIABLES`.
     pub trusted: bool,
 }
 

@@ -78,7 +78,7 @@ fn patience(_folder: &Path) -> Duration {
 use selftest_probe::patience;
 
 /// What follows the folders of the windows, told by their watchers.
-pub(crate) trait FollowsFolder: Sync {
+pub(crate) trait FollowsFolder: Send + Sync {
     /// The folders of `listings` below `root` were read; on the main thread.
     fn listed(&self, root: &Path, listings: &[Listing]);
 
@@ -90,14 +90,14 @@ pub(crate) trait FollowsFolder: Sync {
 pub(crate) fn open_soon(
     root: PathBuf,
     copy: Option<CopyHook>,
-    follows: &'static dyn FollowsFolder,
+    follows: Arc<dyn FollowsFolder>,
 ) -> Result<Answer<std::io::Result<Opened>>, Refused> {
     FOLDERS.ask_within(patience(&root), move || Project::open(&root, copy, follows))
 }
 
 type Heard = Arc<Mutex<dyn FnMut(WatchEvent) + Send>>;
 
-/// What hears of paths someone else changed in a remote workspace's copy (E210).
+/// What hears of paths someone else changed in a remote workspace's copy.
 pub(crate) type CopyHook = ide_ui_remote::WatcherHook;
 
 impl Project {
@@ -106,18 +106,19 @@ impl Project {
     pub(crate) fn open(
         root: &Path,
         copy: Option<CopyHook>,
-        follows: &'static dyn FollowsFolder,
+        follows: Arc<dyn FollowsFolder>,
     ) -> std::io::Result<Opened> {
         ide_core::main_guard::blocking("opening a folder");
         let options = TreeOptions {
             show_ignored: Settings::load_user().get(&keys::SHOW_IGNORED_FILES),
         };
+        let lists = Arc::clone(&follows);
         let mut quick_open = None;
         let mut heard = None;
         let folder = Folder::open(
             root,
             options,
-            |root, listings| follows.listed(root, listings),
+            move |root, listings| lists.listed(root, listings),
             |root, follower| {
                 quick_open = QuickOpen::start(root, |_| ())
                     .inspect_err(|error| crate::diag::report("quick open index", error))
@@ -158,7 +159,7 @@ impl Project {
     }
 
     /// Reads the whole folder again, as after missed changes, such as when a remote workspace's copy changed more at
-    /// once than a watcher reports one by one (E210).
+    /// once than a watcher reports one by one.
     pub(crate) fn rescan(&self) {
         let Some(heard) = self.heard.clone() else { return };
         let started = ide_core::thread::detach("rescanning a folder", move || {
@@ -200,7 +201,7 @@ fn hearing(
     follower: Follower,
     quick_open: Option<Arc<QuickOpen>>,
     copy: Option<CopyHook>,
-    follows: &'static dyn FollowsFolder,
+    follows: Arc<dyn FollowsFolder>,
 ) -> impl FnMut(WatchEvent) + Send + 'static {
     let root = root.to_path_buf();
     move |event| {
@@ -211,8 +212,8 @@ fn hearing(
         if let (Some(copy), WatchEvent::Changed(changes)) = (&copy, &event) {
             copy(&changes.files.keys().cloned().collect::<Vec<_>>());
         }
-        let listed = root.clone();
-        follower.apply(&event, move |listings| follows.listed(&listed, listings));
+        let (listed, lists) = (root.clone(), Arc::clone(&follows));
+        follower.apply(&event, move |listings| lists.listed(&listed, listings));
         follows.changed(&root, &event, !follower.concerns_git(&event));
     }
 }

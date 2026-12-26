@@ -6,33 +6,40 @@
 //! through.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use ide_git_files as git_files;
 
-use crate::rules::GIT_DIR;
-
 /// Bytes of the fixed fields before an entry's object id: times, device, inode, mode, ids and size.
 const STAT: usize = 40;
+
+const LISTING: &str = "listing the files git tracks";
+
 const GITLINK: u32 = 0o160000;
 const DIRECTORY: u32 = 0o040000;
 
 /// The files git tracks below `root`, relative to it with `/` between folders; empty outside a repository or for an
 /// index this cannot read.
 pub(crate) fn files(root: &Path) -> Vec<String> {
-    let Some((top, git_dir)) = repository(root) else {
+    let repository = git_files::find(root).unwrap_or_else(|error| {
+        ide_core::diag::report(LISTING, format!("{}: {error}", root.display()));
+        None
+    });
+    let Some(repository) = repository else {
         return Vec::new();
     };
-    let Ok(prefix) = root.strip_prefix(&top) else {
+    let Ok(prefix) = root.strip_prefix(&repository.root) else {
         return Vec::new();
     };
     let Some(prefix) = prefix.to_str() else {
         return Vec::new();
     };
-    let Ok(bytes) = fs::read(git_dir.join("index")) else {
+    let index = repository.git_dir.join("index");
+    let Some(bytes) = ide_core::diag::unless_missing(LISTING, &index, fs::read(&index)) else {
         return Vec::new();
     };
-    let Some(paths) = parse(&bytes, hash_len(&git_dir)) else {
+    let Some(paths) = parse(&bytes, hash_len(&repository.common)) else {
+        ide_core::diag::report(LISTING, format!("{}: a format this cannot read", index.display()));
         return Vec::new();
     };
     if prefix.is_empty() {
@@ -45,26 +52,11 @@ pub(crate) fn files(root: &Path) -> Vec<String> {
         .collect()
 }
 
-/// The work tree `root` lies in and its git folder, following a `.git` file as worktrees and submodules have.
-fn repository(root: &Path) -> Option<(PathBuf, PathBuf)> {
-    let top = root.ancestors().find(|dir| dir.join(GIT_DIR).exists())?;
-    let dot_git = top.join(GIT_DIR);
-    if dot_git.is_dir() {
-        return Some((top.to_path_buf(), dot_git));
-    }
-    let text = fs::read_to_string(&dot_git).ok()?;
-    let linked = git_files::gitdir_of(&text)?;
-    Some((top.to_path_buf(), git_files::relative_to(top, linked)))
-}
-
-/// The length of an object id in the repository of `git_dir`: 32 bytes for SHA-256, else 20.
-fn hash_len(git_dir: &Path) -> usize {
-    let common = fs::read_to_string(git_dir.join("commondir")).map_or_else(
-        |_| git_dir.to_path_buf(),
-        |dir| git_files::relative_to(git_dir, git_files::git_path(&dir)),
-    );
-    let config = fs::read_to_string(common.join("config")).unwrap_or_default();
-    let sha256 = config.lines().any(|line| {
+/// The length of an object id in the repository whose shared git folder is `common`: 32 bytes for SHA-256, else 20.
+fn hash_len(common: &Path) -> usize {
+    let config = common.join("config");
+    let text = git_files::unless_unread(&config, git_files::file(&config)).unwrap_or_default();
+    let sha256 = text.lines().any(|line| {
         let line = line.trim().to_ascii_lowercase();
         line.starts_with("objectformat") && line.ends_with("sha256")
     });
@@ -159,24 +151,8 @@ fn offset_varint(bytes: &[u8]) -> Option<(usize, usize)> {
 
 #[cfg(test)]
 mod tests {
-    use std::process::Command;
-
     use super::*;
-    use crate::testing::{scratch, write};
-
-    fn git(root: &Path, args: &[&str]) {
-        let status = Command::new("git")
-            .args(["-c", "user.name=t", "-c", "user.email=t@example.org"])
-            .args(args)
-            .current_dir(root)
-            .output()
-            .expect("git runs");
-        assert!(
-            status.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&status.stderr)
-        );
-    }
+    use crate::testing::{git, scratch, write};
 
     fn repo(version: &str) -> ide_core::testing::Scratch {
         let root = scratch("tracked");
@@ -216,9 +192,7 @@ mod tests {
     fn no_repository_or_a_damaged_index_gives_nothing() {
         let root = scratch("tracked-none");
         write(root.path(), "a.txt", "");
-        if repository(root.path()).is_none() {
-            assert!(files(root.path()).is_empty());
-        }
+        assert!(files(root.path()).is_empty());
         assert_eq!(parse(b"DIRC", 20), None);
         assert_eq!(parse(b"NOPE\0\0\0\x02\0\0\0\0", 20), None);
         let mut cut = fs::read(repo("2").path().join(".git/index")).unwrap();

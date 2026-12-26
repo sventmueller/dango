@@ -6,13 +6,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::relevance::{Change, ChangeKind, glob_set};
 
-/// One step of the review row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "step", content = "index")]
 pub enum GateStep {
-    /// The diff touches only the order's path scope; skipped, and logged so, without one (F54).
+    /// The diff touches only the order's path scope; skipped, and logged so, without one.
     PathScope,
-    /// The secrets scan of the diff with the frozen configuration (C52).
+    /// The secrets scan of the diff with the frozen configuration.
     Secrets,
     /// The gate command at this index of the order's gate list.
     Command(usize),
@@ -25,13 +24,12 @@ pub enum GateStep {
 #[serde(rename_all = "snake_case", tag = "scan")]
 pub enum SecretScan {
     Clean,
-    /// Secrets, with where.
     Found {
         count: u32,
         /// Files and lines, without the secrets themselves.
         places: Vec<String>,
     },
-    /// gitleaks is not installed: "not checked", first in the evidence (F75).
+    /// gitleaks is not installed: "not checked", first in the evidence.
     NotInstalled,
 }
 
@@ -50,20 +48,20 @@ pub struct TestCount {
 pub struct CommandOutcome {
     /// The exit status; `None` when the process group was ended.
     pub exit: Option<i32>,
-    /// It ran past its deadline and its process group was ended (C67).
+    /// It ran past its deadline and its process group was ended.
     pub timed_out: bool,
-    /// It printed more than the output limit and was ended (C67).
+    /// It printed more than the output limit and was ended.
     pub output_cut: bool,
     /// The tests it ran, when its tool's output could be read; `None` when no tool could be told.
     pub tests: Option<TestCount>,
-    /// Paths `git status` showed after it; a gate must leave the tree clean (F53).
+    /// Paths `git status` showed after it; a gate must leave the tree clean.
     pub left_behind: Vec<String>,
     pub duration_ms: u64,
-    /// The cut-down log for the builder and the evidence (I8).
+    /// The cut-down log for the builder and the evidence.
     pub excerpt: String,
-    /// Pictures it wrote to its own folder outside the worktree (C69).
+    /// Pictures it wrote to its own folder outside the worktree.
     pub images: Vec<String>,
-    /// The command never ran, as a test service did not start; the excerpt says why (E492).
+    /// The command never ran, as a test service did not start; the excerpt says why.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub services_failed: bool,
 }
@@ -78,7 +76,6 @@ pub enum GateFailure {
     Secrets {
         count: u32,
     },
-    /// The command exited with this status.
     Exit {
         code: i32,
     },
@@ -88,19 +85,34 @@ pub enum GateFailure {
     OutputCut,
     /// The command ended without a status.
     Ended,
-    /// The command ran no test, or only skipped ones (C68).
+    /// The command ran no test, or only skipped ones.
     NoTests,
-    /// The reviewer found criteria not met or a finding of severity high (E179).
+    /// The reviewer found criteria not met or a finding of severity high.
     Reviewer {
         not_met: Vec<String>,
     },
-    /// The command left files behind (F53).
     LeftBehind {
         paths: Vec<String>,
     },
 }
 
-/// The verdict on a gate command's outcome.
+impl GateFailure {
+    /// The word the log writes it under.
+    pub fn key(&self) -> &'static str {
+        match self {
+            GateFailure::OutsideScope { .. } => "outside_scope",
+            GateFailure::Secrets { .. } => "secrets",
+            GateFailure::Exit { .. } => "exit",
+            GateFailure::TimedOut => "timed_out",
+            GateFailure::OutputCut => "output_cut",
+            GateFailure::Ended => "ended",
+            GateFailure::NoTests => "no_tests",
+            GateFailure::Reviewer { .. } => "reviewer",
+            GateFailure::LeftBehind { .. } => "left_behind",
+        }
+    }
+}
+
 pub fn judge_command(outcome: &CommandOutcome) -> Result<(), GateFailure> {
     if outcome.timed_out {
         return Err(GateFailure::TimedOut);
@@ -141,7 +153,7 @@ pub(crate) fn readable(pattern: &str) -> String {
     }
 }
 
-/// An order's path scope (E174): the patterns its diff may touch.
+/// An order's path scope: the patterns its diff may touch.
 #[derive(Debug, Clone)]
 pub struct PathScope {
     patterns: Vec<String>,
@@ -187,8 +199,8 @@ pub fn judge_scope(scope: &PathScope, changes: &[Change]) -> Result<(), GateFail
     }
 }
 
-/// Whether two path scopes may touch the same file, so their orders run one after the other (E174). Patterns are
-/// compared by their literal folder prefix, which errs towards overlapping.
+/// Whether two path scopes may touch the same file, so their orders run one after the other. Patterns are compared by
+/// their literal folder prefix, which errs towards overlapping.
 pub fn scopes_overlap(a: Option<&[String]>, b: Option<&[String]>) -> bool {
     let (Some(a), Some(b)) = (a, b) else {
         return true;
@@ -218,6 +230,24 @@ fn prefixes_overlap(a: &[&str], b: &[&str]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_key_of_a_failure_is_its_word_in_the_log() {
+        let paths = vec!["a".to_string()];
+        for failure in [
+            GateFailure::OutsideScope { paths: paths.clone() },
+            GateFailure::Secrets { count: 1 },
+            GateFailure::Exit { code: 2 },
+            GateFailure::TimedOut,
+            GateFailure::OutputCut,
+            GateFailure::Ended,
+            GateFailure::NoTests,
+            GateFailure::Reviewer { not_met: paths.clone() },
+            GateFailure::LeftBehind { paths },
+        ] {
+            assert_eq!(serde_json::to_value(&failure).unwrap()["failure"], failure.key());
+        }
+    }
 
     fn ok() -> CommandOutcome {
         CommandOutcome {

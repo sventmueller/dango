@@ -102,7 +102,6 @@ fn file_name(path: &Path) -> String {
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
 }
 
-/// The icon's shape as a template image.
 pub fn template(icon: &Icon) -> Option<Retained<NSImage>> {
     template_at(icon, 1.0)
 }

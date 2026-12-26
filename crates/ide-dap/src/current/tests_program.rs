@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use ide_net::Cancel;
 use serde_json::{Map, Value, json};
 
-use super::{BUILD_TIMEOUT, Cargo, CurrentError, build_env, compiler_errors, rust_formatters};
+use super::{BUILD_TIMEOUT, Cargo, CurrentError, build_env, build_errors, messages, rust_formatters};
 use crate::adapter::AdapterKind;
 use crate::discover::Adapters;
 use crate::launch::LaunchConfig;
@@ -25,25 +25,18 @@ pub enum TestProgram {
         build: Vec<String>,
         /// Where Cargo runs.
         cwd: PathBuf,
-        /// The test program's name.
         target: String,
         /// The test program's arguments, such as the test's name with `--exact`.
         args: Vec<String>,
     },
     /// A Go package's folder in Delve's test mode with `args`.
-    Go {
-        package: PathBuf,
-        /// The test binary's arguments.
-        args: Vec<String>,
-    },
-    /// A Python module with `args` in `cwd`.
+    Go { package: PathBuf, args: Vec<String> },
     PythonModule {
         /// The module, such as `pytest`.
         module: String,
         args: Vec<String>,
         cwd: PathBuf,
     },
-    /// A Node program with `args` in `cwd`.
     Node {
         program: PathBuf,
         args: Vec<String>,
@@ -150,12 +143,7 @@ pub(crate) fn native_with(
         if output.ending == ide_process::Ending::Code(127) {
             return Err(CurrentError::Missing("cargo"));
         }
-        let errors = compiler_errors(&output.stdout);
-        return Err(CurrentError::Build(if errors.is_empty() {
-            output.stderr
-        } else {
-            errors
-        }));
+        return Err(CurrentError::Build(build_errors(output)));
     }
     let program = test_executable(&output.stdout, target).ok_or(CurrentError::NoProgram)?;
     Ok(object(json!({"program": program, "cwd": cwd, "args": args})))
@@ -163,9 +151,7 @@ pub(crate) fn native_with(
 
 /// The test program of `target` among the artifacts in Cargo's JSON `stdout`; any test program without one.
 fn test_executable(stdout: &str, target: &str) -> Option<PathBuf> {
-    let artifacts: Vec<Value> = stdout
-        .lines()
-        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+    let artifacts: Vec<Value> = messages(stdout)
         .filter(|m| m.get("reason").and_then(Value::as_str) == Some("compiler-artifact"))
         .filter(|m| m["profile"]["test"].as_bool() == Some(true))
         .collect();

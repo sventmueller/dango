@@ -4,9 +4,8 @@ use std::time::Duration;
 use ide_companion::{TextTail, from_json};
 
 use super::*;
-use crate::testing::{answer, scratch, stage};
+use crate::testing::{answer, scratch, stage, unlinked};
 
-/// A terminal's lines as a detail.
 fn lines(lines: &[&str]) -> Detail {
     Detail::Text(TextTail::of(
         "zsh",
@@ -69,9 +68,9 @@ fn an_answer_that_leaves_open_whether_the_command_took_effect_says_so_to_the_ser
 #[test]
 fn an_unclear_receipt_reads_as_a_refusal_to_an_older_iphone() {
     let stage = stage(Vec::new());
-    let (_cx, fake) = stage.linked("mac");
-    Answer::new("c1").unclear("late");
-    Answer::new("c2").refuse("no");
+    let (cx, fake) = stage.linked("mac");
+    Answer::new(&cx, "c1").unclear("late");
+    Answer::new(&cx, "c2").refuse("no");
     let unclear = receipt_in(&fake.saved(&receipt_record("c1")).unwrap());
     assert_eq!(
         (unclear.outcome, unclear.unclear),
@@ -84,9 +83,9 @@ fn an_unclear_receipt_reads_as_a_refusal_to_an_older_iphone() {
 #[test]
 fn a_receipt_says_privately_whether_the_command_was_carried_out() {
     let stage = stage(Vec::new());
-    let (_cx, fake) = stage.linked("mac");
-    Answer::new("c1").done(Ok(()));
-    Answer::new("c2").refuse("no");
+    let (cx, fake) = stage.linked("mac");
+    Answer::new(&cx, "c1").done(Ok(()));
+    Answer::new(&cx, "c2").refuse("no");
     let done = fake.saved(&receipt_record("c1")).unwrap();
     let receipt = receipt_in(&done);
     assert_eq!((receipt.command.as_str(), receipt.outcome), ("c1", Outcome::Done));
@@ -100,8 +99,8 @@ fn a_receipt_says_privately_whether_the_command_was_carried_out() {
 #[test]
 fn a_small_detail_goes_inline_with_its_receipt_in_one_request() {
     let stage = stage(Vec::new());
-    let (_cx, fake) = stage.linked("mac");
-    Answer::new("c3").detail(Ok(lines(&["one", "two"])));
+    let (cx, fake) = stage.linked("mac");
+    Answer::new(&cx, "c3").detail(Ok(lines(&["one", "two"])));
     let calls = fake.calls();
     let names: Vec<(&str, &str)> = (calls.iter())
         .map(|call| (call.kind.as_str(), call.name.as_str()))
@@ -115,7 +114,7 @@ fn a_small_detail_goes_inline_with_its_receipt_in_one_request() {
     assert_eq!(key, DETAIL_FIELD);
     assert_eq!(value.text().and_then(from_json::<Detail>), Some(lines(&["one", "two"])));
     assert_eq!(receipt_in(&calls[1].fields).outcome, Outcome::Done);
-    Answer::new("c4").detail(Err(Explained("none".into())));
+    Answer::new(&cx, "c4").detail(Err(Explained("none".into())));
     assert!(fake.saved(&detail_record("c4")).is_none());
     assert_eq!(
         receipt_in(&fake.saved(&receipt_record("c4")).unwrap()).outcome,
@@ -126,11 +125,11 @@ fn a_small_detail_goes_inline_with_its_receipt_in_one_request() {
 #[test]
 fn a_detail_too_large_to_go_inline_is_written_to_a_scratch_file() {
     let stage = stage(Vec::new());
-    let (_cx, fake) = stage.linked("mac");
+    let (cx, fake) = stage.linked("mac");
     let command = format!("large-{}", std::process::id());
     let file = std::env::temp_dir().join(format!("companion-detail-{command}.json"));
     let long = "x".repeat(DETAIL_INLINE_BYTES);
-    Answer::new(&command).detail(Ok(lines(&[&long])));
+    Answer::new(&cx, &command).detail(Ok(lines(&[&long])));
     ide_core::testing::eventually(Duration::from_secs(10), "the scratch file", || file.exists());
     let written = std::fs::read_to_string(&file).unwrap();
     assert_eq!(from_json::<Detail>(&written), Some(lines(&[&long])));
@@ -163,9 +162,9 @@ fn a_detail_with_its_file_removes_the_scratch_file_whether_or_not_it_was_saved()
     let refused = asset("refused.json");
     save_detail(&cx, "c6".into(), Vec::new(), Some(refused.clone()));
     assert!(!refused.exists());
-    let unlinked = asset("unlinked.json");
-    save_detail(&State::default(), "c7".into(), Vec::new(), Some(unlinked.clone()));
-    assert!(!unlinked.exists());
+    let left = asset("unlinked.json");
+    save_detail(&unlinked(), "c7".into(), Vec::new(), Some(left.clone()));
+    assert!(!left.exists());
     assert!(fake.saved(&detail_record("c7")).is_none());
 }
 
@@ -199,7 +198,7 @@ fn the_sweep_looks_at_the_details_and_the_receipts() {
         kinds,
         [("query", DETAIL_TYPE.to_owned()), ("query", RECEIPT_TYPE.to_owned())]
     );
-    sweep(&State::default());
+    sweep(&unlinked());
     assert_eq!(fake.calls().len(), 2, "a state without the link sweeps nothing");
 }
 
@@ -241,13 +240,14 @@ fn a_preview_is_read_off_the_main_thread() {
 
 #[test]
 fn a_command_the_server_handed_on_keeps_the_iphones_id_where_it_named_it() {
-    let named = Answer::forwarded(|_| {}, Some("c7".to_owned()));
+    let cx = unlinked();
+    let named = Answer::forwarded(&cx, |_| {}, Some("c7".to_owned()));
     assert_eq!(named.command(), Some("c7"));
     named.done(Ok(()));
-    let unnamed = Answer::forwarded(|_| {}, None);
+    let unnamed = Answer::forwarded(&cx, |_| {}, None);
     assert_eq!(unnamed.command(), None);
     unnamed.done(Ok(()));
-    let direct = Answer::new("c8");
+    let direct = Answer::new(&cx, "c8");
     assert_eq!(direct.command(), Some("c8"));
     drop(direct);
 }

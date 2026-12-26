@@ -65,7 +65,6 @@ impl State {
         None
     }
 
-    /// The running job of `repository` ended.
     fn ended(&mut self, repository: PathBuf) {
         if self.queues.get(&repository).is_some_and(|jobs| !jobs.is_empty()) {
             self.ready.push_back(repository);
@@ -142,10 +141,19 @@ impl Lanes {
 /// What tells the repository of the folder `root` apart from others: the git folder all its worktrees share, or the
 /// folder itself where there is none. Blocks.
 pub(super) fn repository_of(root: &Path) -> PathBuf {
-    let common = ide_git_files::find(root).ok().flatten().map(|found| found.common);
-    common
-        .and_then(|common| common.canonicalize().ok())
-        .unwrap_or_else(|| root.to_path_buf())
+    let what = "telling the repository of a folder apart from others";
+    let common = match ide_git_files::find(root) {
+        Ok(Some(found)) => found.common,
+        Ok(None) => return root.to_path_buf(),
+        Err(error) => {
+            ide_core::diag::report(what, error);
+            return root.to_path_buf();
+        }
+    };
+    common.canonicalize().unwrap_or_else(|error| {
+        ide_core::diag::report(what, error);
+        common
+    })
 }
 
 #[cfg(test)]

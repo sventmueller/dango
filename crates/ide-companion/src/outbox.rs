@@ -13,15 +13,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Action, Command, Session, image_field, mac_prefix};
 
-pub use file::{sweep, write_atomic};
+pub use file::{aside, asides, sweep, write_atomic};
 pub use writes::{Landing, Writes};
 
-/// How many prompts the outbox keeps at most (E421).
+/// How many prompts the outbox keeps at most.
 pub const MOST_ENTRIES: usize = 64;
-/// How large the outbox's file may grow, in bytes (E421).
+/// How large the outbox's file may grow, in bytes.
 pub const MOST_BYTES: usize = 2 * 1024 * 1024;
 /// How often an unclear prompt is asked about again by itself before the prompts behind it in its thread go, so one
-/// whose peer cannot tell does not hold them up until it expires (E412).
+/// whose peer cannot tell does not hold them up until it expires.
 pub const UNCLEAR_TRIES: u32 = 3;
 /// How long a prompt that can no longer go is kept for its row after the user saw it there, in milliseconds.
 pub const HELD_FOR_MS: f64 = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0;
@@ -30,7 +30,7 @@ pub const HELD_FOR_MS: f64 = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Note {
-    /// It may or may not have taken effect, so it goes again only under its id (E412).
+    /// It may or may not have taken effect, so it goes again only under its id.
     Unclear,
     /// It was refused for the reason given and goes again only as a new command.
     Refused(String),
@@ -43,7 +43,6 @@ pub enum Note {
 pub enum Hold {
     /// The Mac would no longer take the command.
     Expired,
-    /// A file of its images is gone.
     ImageGone,
 }
 
@@ -53,7 +52,7 @@ pub struct Entry {
     pub command: Command,
     #[serde(default)]
     pub images: Vec<PathBuf>,
-    /// The thread's user lines when it was sent; `None` where they were not known, so only its id matches (E415).
+    /// The thread's user lines when it was sent; `None` where they were not known, so only its id matches.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub known: Option<Vec<u64>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -169,7 +168,7 @@ impl Entry {
     }
 }
 
-/// The outbox has no room for another prompt (E421).
+/// The outbox has no room for another prompt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Full;
 
@@ -181,7 +180,7 @@ pub struct Outbox {
 
 impl Outbox {
     /// What `path` holds: nothing when it is missing, and nothing after moving a file that does not parse aside, so it
-    /// is not overwritten (E413); an error where the file could not be read, as while the iPhone is locked.
+    /// is not overwritten; an error where the file could not be read, as while the iPhone is locked.
     pub fn load(path: &Path, now: f64) -> std::io::Result<Outbox> {
         let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
@@ -205,6 +204,10 @@ impl Outbox {
         }
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
     /// The file's content, empty once there is nothing in it.
     pub fn encode(&self) -> Vec<u8> {
         if self.entries.is_empty() {
@@ -214,7 +217,7 @@ impl Outbox {
     }
 
     /// Keeps `entry` until its receipt, replacing one of the same id; refuses it without changing anything where it
-    /// does not fit, as no prompt the Mac may not have is ever dropped to make room (C18).
+    /// does not fit, as no prompt the Mac may not have is ever dropped to make room.
     pub fn add(&mut self, entry: Entry, _now: f64) -> Result<(), Full> {
         self.swap(None, entry).map(drop)
     }
@@ -249,7 +252,7 @@ impl Outbox {
     }
 
     /// Sends each prompt to the session its server tab has in `sessions` now, as a server may name a tab anew after a
-    /// restart (C10), and notes the tab of a prompt whose session `sessions` list with one; says whether any changed.
+    /// restart, and notes the tab of a prompt whose session `sessions` list with one; says whether any changed.
     pub fn readdress(&mut self, sessions: &[Session]) -> bool {
         let mut changed = false;
         for kept in &mut self.entries {
@@ -364,7 +367,7 @@ impl Outbox {
     }
 
     /// The prompts that go again under their ids at `now`, by thread in the order they were sent, the threads in the
-    /// order of their first prompt (E414, E421).
+    /// order of their first prompt.
     pub fn queues(&self, now: f64) -> Vec<Vec<Entry>> {
         let mut due: Vec<&Entry> = self.entries.iter().filter(|kept| kept.due(now)).collect();
         due.sort_by(|a, b| a.command.sent.total_cmp(&b.command.sent));
@@ -415,7 +418,7 @@ impl Outbox {
     }
 
     /// Drops the prompts that could not go, whose rows showed it, and that are older than [`HELD_FOR_MS`] at `now`;
-    /// one no row showed stays, so nothing the user wrote goes unseen (C18).
+    /// one no row showed stays, so nothing the user wrote goes unseen.
     fn prune(&mut self, now: f64) {
         self.entries
             .retain(|kept| kept.due(now) || !kept.seen || now - kept.command.sent <= HELD_FOR_MS);
@@ -423,7 +426,7 @@ impl Outbox {
 }
 
 /// How long the deliverer waits after `failures` sends in a row went without an answer: doubling from two seconds
-/// up to a minute (E414).
+/// up to a minute.
 pub fn backoff(failures: u32) -> Duration {
     let seconds = 2u64.saturating_mul(1u64 << failures.min(5)).min(60);
     Duration::from_secs(seconds)

@@ -17,7 +17,6 @@ impl Owner {
         self.0.load()?.context().windows().get(workspace.get())
     }
 
-    /// The listed workspace without a window of row `workspace`.
     fn unopened(&self, workspace: WorkspaceId) -> Option<ide_wire::WorkspaceEntry> {
         self.0.load()?.context().server_workspaces().of_row(workspace.get())
     }

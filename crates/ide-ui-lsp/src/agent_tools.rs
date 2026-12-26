@@ -7,13 +7,12 @@ mod actions;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
-use dispatch2::MainThreadBound;
 use ide_agent_core::language::{
     self as agent, At, Cancellation, Changed, LanguageError, LanguageTools, Location, Reply,
 };
+use ide_core::diag;
 use ide_core::small_file::{self, Links};
 use ide_lsp::lsp_types::{
     DocumentChangeOperation, DocumentChanges, LocationLink, Position, Range, ResourceOp, Uri, WorkspaceEdit,
@@ -30,8 +29,9 @@ use crate::held::commands::Asked;
 use crate::held::servers::State;
 use crate::languages::{beside, language_of};
 use crate::servers::{next_id, serves};
+use crate::state::Way;
 
-/// The largest file opened on a server for the agent, as for an editor (E235).
+/// The largest file opened on a server for the agent, as for an editor.
 const LARGEST: u64 = 16 << 20;
 
 /// The language tools of one project, handed to its own agent's workspace.
@@ -43,11 +43,11 @@ struct Inner {
     /// Tells the code actions this agent listed apart from other agents'.
     owner: u64,
     paths: Arc<Paths>,
-    state: MainThreadBound<Rc<LspState>>,
+    way: Way,
 }
 
 /// The language tools of the project at `root`, for the own agent; on the main thread, with the crate's `state`.
-pub fn agent_language(state: &Rc<LspState>, root: &Path, mtm: MainThreadMarker) -> Arc<dyn LanguageTools> {
+pub fn agent_language(state: &LspState, root: &Path) -> Arc<dyn LanguageTools> {
     Arc::new(Tools {
         inner: Arc::new(Inner {
             owner: next_id(state),
@@ -55,7 +55,7 @@ pub fn agent_language(state: &Rc<LspState>, root: &Path, mtm: MainThreadMarker) 
                 root: root.to_path_buf(),
                 real_root: RealPaths::default(),
             }),
-            state: MainThreadBound::new(state.clone(), mtm),
+            way: state.way(),
         }),
     })
 }
@@ -70,22 +70,31 @@ impl Inner {
         reply: Reply<T>,
         then: impl FnOnce(&LspState, Found, Reply<T>) + Send + 'static,
     ) {
-        let read = small_file::read_to_string(&at.path, LARGEST, Links::Follow).ok();
+        let read = small_file::read_to_string(&at.path, LARGEST, Links::Follow);
+        let read = diag::unless_missing("reading a file for the agent's language tools", &at.path, read);
         let (inner, cancel) = (self.clone(), cancel.clone());
-        main_soon(move || {
-            let Some(mtm) = ide_core::main_thread::marker() else {
-                return;
-            };
-            if cancel.is_cancelled() {
-                reply(Err(LanguageError::Cancelled));
-                return;
-            }
-            let state = inner.state.get(mtm).clone();
-            match inner.found(&state, &at, read.as_deref()) {
-                Ok(found) => then(&state, found, reply),
-                Err(error) => reply(Err(error)),
-            }
-        });
+        self.way
+            .soon(move |state| inner.start(state, &at, read.as_deref(), &cancel, reply, then));
+    }
+
+    /// What `on_main` does there, with `read` the text of `at`'s file.
+    fn start<T>(
+        self: &Arc<Self>,
+        state: &LspState,
+        at: &At,
+        read: Option<&str>,
+        cancel: &Cancellation,
+        reply: Reply<T>,
+        then: impl FnOnce(&LspState, Found, Reply<T>),
+    ) {
+        if cancel.is_cancelled() {
+            reply(Err(LanguageError::Cancelled));
+            return;
+        }
+        match self.found(state, at, read) {
+            Ok(found) => then(state, found, reply),
+            Err(error) => reply(Err(error)),
+        }
     }
 
     /// The running servers of `at`'s file in `state` and where the symbol is.
@@ -327,23 +336,20 @@ fn apply(
         held.extend(Held::of(&found.servers, &uri, &path));
         files.push((paths.to_real(&path), count));
     }
-    let (inner, found, edit) = (inner.clone(), found.clone(), edit.clone());
+    let (way, found, edit) = (inner.way.clone(), found.clone(), edit.clone());
     let then = Arc::new(Mutex::new(Some(then)));
     let refused = then.clone();
     let queued = ide_core::lane::DISK.ask(
         move || held.iter().find(|held| !held.on_disk()).map(Held::path),
         move |stale| {
-            main_soon(move || {
-                let (Some(mtm), Some(then)) = (MainThreadMarker::new(), take(&then)) else {
-                    return;
-                };
+            way.soon(move |state| {
+                let Some(then) = take(&then) else { return };
                 match stale {
                     None => then(Err(unchecked())),
                     Some(Some(path)) => then(Err(LanguageError::Stale(found.paths.to_real(&path)))),
                     Some(None) if !found.unchanged() => then(Err(LanguageError::Stale(found.real.clone()))),
                     Some(None) => {
-                        let state = inner.state.get(mtm).clone();
-                        crate::edits::apply_kept(&state, &found.folder, &edit, true, Some(asked), move |applied, _| {
+                        crate::edits::apply_kept(state, &found.folder, &edit, true, Some(asked), move |applied, _| {
                             then(match applied {
                                 Ok(()) => Ok(Changed {
                                     files,
@@ -404,9 +410,13 @@ impl Held {
     /// Whether the file on disk holds what it is held with; off the main thread.
     fn on_disk(&self) -> bool {
         match self {
-            Held::Borrowed(path, text) => {
-                small_file::read_to_string(path, LARGEST, Links::Follow).ok().as_ref() == Some(text)
-            }
+            Held::Borrowed(path, text) => match small_file::read_to_string(path, LARGEST, Links::Follow) {
+                Ok(on_disk) => on_disk == *text,
+                Err(error) => {
+                    ide_ui_common::diag::report("comparing a file with a language server's text", error);
+                    false
+                }
+            },
             Held::Clean(_, probe) => matches!(
                 probe.check(),
                 Ok(ide_document::DiskCheck::Unchanged | ide_document::DiskCheck::Touched(_))
@@ -478,13 +488,9 @@ impl LanguageTools for Tools {
 
     fn apply_code_action(&self, id: u64, run_command: bool, cancel: &Cancellation, reply: Reply<Changed>) {
         let (inner, cancel) = (self.inner.clone(), cancel.clone());
-        main_soon(move || {
-            let Some(mtm) = ide_core::main_thread::marker() else {
-                return;
-            };
-            let state = inner.state.get(mtm).clone();
-            actions::apply(&state, &inner, id, run_command, &cancel, reply);
-        });
+        self.inner
+            .way
+            .soon(move |state| actions::apply(state, &inner, id, run_command, &cancel, reply));
     }
 }
 

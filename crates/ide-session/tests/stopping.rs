@@ -87,7 +87,6 @@ impl Run {
         self.harness.flush(self.session);
     }
 
-    /// The warnings the thread shows.
     fn warnings(&self) -> Vec<String> {
         warnings(&self.harness.registry, self.session)
     }

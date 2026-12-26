@@ -61,31 +61,13 @@ pub use ide_core::Cancel;
 pub(crate) mod testing {
     use std::path::Path;
 
-    pub(crate) use ide_core::testing::scratch;
+    pub(crate) use ide_core::testing::{git, scratch};
 
     /// Writes `content` to `root/relative`, creating the folders on the way.
     pub(crate) fn write(root: &Path, relative: &str, content: &str) {
-        let path = root.join(relative);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, content).unwrap();
+        ide_core::testing::write(root.join(relative), content);
     }
 
-    /// Runs `git args` in `root` with a name and address for commits, and fails the test if git does.
-    pub(crate) fn git(root: &Path, args: &[&str]) {
-        let out = std::process::Command::new("git")
-            .args(["-c", "user.name=t", "-c", "user.email=t@example.org"])
-            .args(args)
-            .current_dir(root)
-            .output()
-            .expect("git runs");
-        assert!(
-            out.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-    }
-
-    /// A list of the one range `range`.
     pub(crate) fn one(range: std::ops::Range<usize>) -> Vec<std::ops::Range<usize>> {
         vec![range]
     }

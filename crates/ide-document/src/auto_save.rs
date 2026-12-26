@@ -23,17 +23,16 @@ pub enum Obstacle {
     /// It has no file yet.
     Unnamed,
     ReadOnly,
-    /// The user has yet to settle a change of its file made elsewhere, or the file is gone (E24).
+    /// The user has yet to settle a change of its file made elsewhere, or the file is gone.
     Conflict,
     /// The user gave the unsaved text up.
     GivenUp,
-    /// It is no document of its own but a place in a review, where each save counts as an answer (E368).
+    /// It is no document of its own but a place in a review, where each save counts as an answer.
     Excerpt,
     /// An input method has not settled its text yet.
     Composing,
     /// The app asks the user something, which may be whether to save.
     Asking,
-    /// A write of it runs.
     Writing,
 }
 

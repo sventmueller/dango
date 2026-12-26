@@ -104,7 +104,6 @@ const MANAGE: &str = "manage";
 const OUTER: [&str; 3] = ["own", "act", MANAGE];
 
 impl Verb {
-    /// The subject of its method.
     pub fn subject(&self) -> &'static str {
         self.method.split_once('/').map_or(self.method, |(subject, _)| subject)
     }
@@ -186,7 +185,7 @@ impl Verb {
             let (name, carried) = variant(rest.as_deref().map_or(json, RawValue::get))?;
             if name != expected {
                 let why = match (name.as_str(), carried) {
-                    (REFUSED, Some(why)) => serde_json::from_str(why.get()).unwrap_or_default(),
+                    (REFUSED, Some(why)) => serde_json::from_str(why.get()).unwrap_or_else(|_| why.get().to_owned()),
                     _ => "this agent cannot do that".to_owned(),
                 };
                 return Ok(Err(Refusal::coded(refusal::FAILED, why)));
@@ -285,7 +284,6 @@ impl Verb {
         Content::from_text(reply).map(|reply| Reply::Answer(Some(reply)))
     }
 
-    /// The reply `result` is.
     pub(crate) fn answered(&self, result: &Content) -> Json<Reply> {
         let field = |name: &str| Ok(object(result.text())?.remove(name));
         let held: Option<Box<RawValue>>;
@@ -294,7 +292,7 @@ impl Verb {
             Told::Nothing => return self.reply(None),
             Told::Fields => result.text(),
             Told::Prompt => return self.came_to(result),
-            // A field left out is one that is null (E488), which what it carries takes or not.
+            // A field left out is one that is null, which what it carries takes or not.
             Told::Field(name) => {
                 held = field(name)?;
                 held.as_deref().map_or("null", RawValue::get)

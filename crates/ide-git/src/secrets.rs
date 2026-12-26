@@ -14,7 +14,6 @@ use crate::untrusted::Policy;
 /// The exit code gitleaks is told to use for findings, so that 1 still means it failed.
 const LEAKS_FOUND: i32 = 3;
 
-/// The outcome of a secrets check.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SecretScan {
     /// gitleaks is not on the login shell's PATH, so nothing was checked.
@@ -24,7 +23,6 @@ pub enum SecretScan {
     Found(Vec<Finding>),
 }
 
-/// A possible secret.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
     /// The gitleaks rule, such as `github-pat`.
@@ -92,9 +90,9 @@ impl Repository {
     }
 }
 
-/// Checks what `git <command>` prints there, a patch, with gitleaks on this Mac (E212): gitleaks reads the lines the
-/// patch adds over its standard input, as it cannot read the repository there, and each finding is placed back at
-/// its file, line and commit.
+/// Checks what `git <command>` prints there, a patch, with gitleaks on this Mac: gitleaks reads the lines the patch
+/// adds over its standard input, as it cannot read the repository there, and each finding is placed back at its file,
+/// line and commit.
 fn scan_there(repo: &Repository, command: &[&str]) -> Result<SecretScan> {
     let mut args = vec!["-c", "core.quotepath=false", "-c", "diff.suppressBlankEmpty=false"];
     args.extend_from_slice(command);
@@ -141,9 +139,9 @@ fn scan_there(repo: &Repository, command: &[&str]) -> Result<SecretScan> {
     })
 }
 
-/// The gitleaks rules a work order's diff is checked with (C52): frozen from the user's working copy, never read from
-/// the order's worktree, so an allowlist the builder adds to `.gitleaks.toml` or `.gitleaksignore`, or a
-/// `gitleaks:allow` comment it writes, lets nothing through.
+/// The gitleaks rules a work order's diff is checked with: frozen from the user's working copy, never read from the
+/// order's worktree, so an allowlist the builder adds to `.gitleaks.toml` or `.gitleaksignore`, or a `gitleaks:allow`
+/// comment it writes, lets nothing through.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FrozenRules {
     /// The frozen `.gitleaks.toml`; `None` for gitleaks' own rules, or those `GITLEAKS_CONFIG` names in the login
@@ -154,10 +152,10 @@ pub struct FrozenRules {
 }
 
 impl Git {
-    /// Checks `text`, such as a work order's diff, with the `rules` frozen from the user's working copy (C52):
-    /// gitleaks runs in an empty folder of its own with `--config` and `--gitleaks-ignore-path` pointing at the frozen
-    /// files, and with `--ignore-gitleaks-allow`, so nothing in the scanned text or its folder can allow a finding.
-    /// Without gitleaks the answer is `SecretScan::NotInstalled`, which a proof lists first (F75).
+    /// Checks `text`, such as a work order's diff, with the `rules` frozen from the user's working copy: gitleaks runs
+    /// in an empty folder of its own with `--config` and `--gitleaks-ignore-path` pointing at the frozen files, and
+    /// with `--ignore-gitleaks-allow`, so nothing in the scanned text or its folder can allow a finding. Without
+    /// gitleaks the answer is `SecretScan::NotInstalled`, which a proof lists first.
     pub fn scan_text_frozen(&self, text: &str, rules: &FrozenRules) -> Result<SecretScan> {
         let empty = ide_process::private_dir::PrivateDir::new("ide-git-scan")?;
         let ignore = rules.ignore.as_deref().unwrap_or(empty.path());
@@ -181,7 +179,7 @@ impl Git {
 
     /// Checks `text` that is about to leave the Mac outside a commit, such as an editor's file for a prediction, with
     /// gitleaks' own rules or those `GITLEAKS_CONFIG` names: nothing of the file's repository, neither its
-    /// `.gitleaks.toml` and `.gitleaksignore` nor a `gitleaks:allow` in the text, lets a finding through (B103).
+    /// `.gitleaks.toml` and `.gitleaksignore` nor a `gitleaks:allow` in the text, lets a finding through.
     pub fn scan_text(&self, text: &str) -> Result<SecretScan> {
         self.scan_text_frozen(text, &FrozenRules::default())
     }

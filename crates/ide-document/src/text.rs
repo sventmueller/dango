@@ -9,7 +9,6 @@ use ropey::{Rope, RopeSlice};
 /// The unit a column or an offset counts in. A language server negotiates one of these; `Utf32` counts characters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Unit {
-    /// Bytes of UTF-8.
     Utf8,
     /// Code units of UTF-16, as AppKit and most language servers count.
     Utf16,
@@ -31,7 +30,6 @@ pub struct Point {
 }
 
 impl Point {
-    /// The column in `unit`.
     pub fn column(&self, unit: Unit) -> usize {
         match unit {
             Unit::Utf8 => self.utf8,
@@ -106,7 +104,6 @@ impl Text {
         &mut self.rope
     }
 
-    /// The length in bytes of UTF-8.
     pub(crate) fn len_bytes(&self) -> usize {
         self.rope.len_bytes()
     }
@@ -225,17 +222,14 @@ impl Text {
         }
     }
 
-    /// The UTF-16 offset of the byte offset `byte`.
     pub fn byte_to_utf16(&self, byte: usize) -> Result<usize, PositionError> {
         Ok(self.rope.char_to_utf16_cu(self.char_at_byte(byte)?))
     }
 
-    /// The byte offset of the UTF-16 offset `utf16`.
     pub fn utf16_to_byte(&self, utf16: usize) -> Result<usize, PositionError> {
         Ok(self.rope.char_to_byte(self.char_at_utf16(utf16)?))
     }
 
-    /// The line and columns of the byte offset `byte`.
     pub fn point(&self, byte: usize) -> Result<Point, PositionError> {
         let char = self.char_at_byte(byte)?;
         let line = self.rope.char_to_line(char);

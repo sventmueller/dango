@@ -17,7 +17,7 @@ use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSControl, NSSegmentedControl, NSTableView, NSView};
 use objc2_foundation::NSIndexSet;
 
-use super::helpers::{self, alert_texts, answer_alert_saying, wait_until};
+use super::helpers::{self, alert_texts, answer_alert_saying, servers, wait_until};
 use super::settings_general::{act, control_for};
 use super::{check, finish, give_up, snapshot};
 use crate::window;
@@ -70,7 +70,6 @@ impl Net for Served {
     }
 }
 
-/// The files of the package.
 fn files() -> [(&'static str, String); 8] {
     let disc = |colour: &str| {
         format!(
@@ -182,7 +181,6 @@ fn rows() -> isize {
     table().map_or(0, |table| table.numberOfRows())
 }
 
-/// The button of the line titled `title`.
 fn button(title: &str) -> Option<Retained<NSControl>> {
     let table = table()?;
     (0..table.numberOfRows()).find_map(|row| {
@@ -344,9 +342,9 @@ fn unplugged() {
 /// The question for an extension's rights, which grows while it is open and goes once nothing waits any more.
 fn ask() {
     let question = splat_i18n::tf("Darf die Erweiterung „{}“ das?", &["Signal"]);
-    ide_ui_lsp::probe::ask_rights("signal", &["one.example"], false);
+    ide_ui_lsp::probe::ask_rights(&servers(), "signal", &["one.example"], false);
     helpers::look_at_alert(Some(question), |_| {
-        ide_ui_lsp::probe::ask_rights("signal", &["one.example", "two.example"], true);
+        ide_ui_lsp::probe::ask_rights(&servers(), "signal", &["one.example", "two.example"], true);
         wait_until(
             || alert_says("two.example"),
             |grown| {
@@ -358,7 +356,7 @@ fn ask() {
                 if let Some(alert) = ide_ui_settings::probe::window().and_then(|window| window.attachedSheet()) {
                     snapshot(&alert, "extensions-rights");
                 }
-                ide_ui_lsp::probe::ask_rights("signal", &[], false);
+                ide_ui_lsp::probe::ask_rights(&servers(), "signal", &[], false);
                 wait_until(
                     || !alert_says("example"),
                     |closed| {

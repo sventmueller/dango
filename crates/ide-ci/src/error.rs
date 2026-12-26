@@ -18,7 +18,7 @@ pub enum Error {
         /// What the service said.
         message: String,
     },
-    /// The token lacks a scope or permission the call needs, such as GitLab's `api` for writing (E77, E177).
+    /// The token lacks a scope or permission the call needs, such as GitLab's `api` for writing.
     MissingScope {
         /// The host whose token it is.
         host: String,

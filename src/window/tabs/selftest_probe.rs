@@ -120,7 +120,6 @@ impl TabWindow {
         unsafe { self.split.toggleSidebar(None) };
     }
 
-    /// Whether the tab shows the picture of the sidebar.
     pub(crate) fn shows_picture(&self) -> bool {
         !self.picture.isHidden()
     }

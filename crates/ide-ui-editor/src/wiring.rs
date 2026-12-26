@@ -8,9 +8,8 @@ use objc2::DefinedClass;
 
 use crate::followers::Turn;
 use crate::held::writes::Manner;
-use crate::view::{EditorTextView, Follower, Parts};
+use crate::view::{EditorTextView, Extra, Follower, Parts};
 
-/// The parts of every editor.
 pub(crate) const PARTS: &dyn Parts = &Wiring;
 
 struct Wiring;
@@ -18,6 +17,13 @@ struct Wiring;
 impl Parts for Wiring {
     fn followers(&self) -> &'static [Follower] {
         FOLLOWERS
+    }
+
+    fn extras(&self) -> &'static [&'static dyn Extra] {
+        #[cfg(feature = "lsp")]
+        return crate::extras::EXTRAS;
+        #[cfg(not(feature = "lsp"))]
+        &[]
     }
 
     fn text_replaced(&self, view: &EditorTextView) {
@@ -31,10 +37,12 @@ impl Parts for Wiring {
 
     fn redraw_columns(&self, view: &EditorTextView) {
         crate::ruler::fit(view, true);
-        crate::minimap::redraw(view);
-        crate::sticky::refresh(view);
+        for extra in self.extras() {
+            extra.redraw_columns(view);
+        }
     }
 
+    #[cfg(feature = "blame")]
     fn marks_changed(&self, view: &EditorTextView) {
         crate::blame::marks_changed(view);
     }
@@ -48,13 +56,17 @@ impl Parts for Wiring {
     fn recoloured(&self, view: &EditorTextView, lines: &[std::ops::Range<usize>]) {
         if !lines.is_empty() {
             crate::highlight::recoloured(view, lines);
-            crate::minimap::redraw(view);
+            for extra in self.extras() {
+                extra.recoloured(view);
+            }
         }
     }
 
     #[cfg(feature = "syntax")]
     fn outline_moved(&self, view: &EditorTextView) {
-        crate::sticky::schedule(view, true);
+        for extra in self.extras() {
+            extra.outline_moved(view);
+        }
     }
 
     fn saved(&self, view: &EditorTextView, new_path: Option<&Path>, manner: Manner) {
@@ -88,6 +100,7 @@ const FOLLOWERS: &[Follower] = &[
     #[cfg(feature = "lsp")]
     crate::lenses::PLACED,
     crate::bounds::BOUNDS,
+    #[cfg(feature = "lsp")]
     SERVERS,
     #[cfg(feature = "prediction")]
     crate::predict::PROPOSAL,
@@ -119,6 +132,7 @@ const FOLLOWERS: &[Follower] = &[
 ];
 
 /// The language servers take each edit, and the whole text after a restart.
+#[cfg(feature = "lsp")]
 const SERVERS: Follower = Follower::each(
     ide_core::signpost::name!("edit: notify"),
     Turn::Announce,
@@ -156,16 +170,16 @@ fn saved(view: &EditorTextView, new_path: Option<&Path>, manner: Manner) {
         let language = ide_document::syntax::Language::detect(Some(path), "");
         view.document_mut().set_language(language);
         crate::highlight::recolor_all(view);
-        crate::structure::follow_language(view);
-        crate::lsp::opened(view);
+        for extra in view.parts().extras() {
+            extra.language_changed(view);
+            extra.opened(view);
+        }
         crate::indent::configure(view);
         crate::changes::reload(view, true);
         crate::markdown::refresh_bar(view);
     }
-    if manner == Manner::Pause {
-        crate::lsp::saved_unchecked(view);
-    } else {
-        crate::lsp::saved(view);
+    for extra in view.parts().extras() {
+        extra.saved(view, manner);
     }
     crate::excerpt_scroll::saved(view);
     if let (Some(path), Some(workspace)) = (view.document().path().map(Path::to_path_buf), view.workspace()) {

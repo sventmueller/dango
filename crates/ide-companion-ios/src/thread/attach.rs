@@ -26,6 +26,7 @@ use splat_i18n::t;
 
 use super::ThreadController;
 use crate::appearance::{guarded, ns};
+use crate::diag;
 use crate::sent_images;
 use crate::thread_model::draft::Picked;
 use crate::view_kit::{activate, later, round};
@@ -101,15 +102,11 @@ define_class!(
                 // SAFETY: the key is an immutable string UIKit exports.
                 let key = unsafe { UIImagePickerControllerOriginalImage };
                 let image = info.objectForKey(key).and_then(|o| o.downcast::<UIImage>().ok());
-                let (Some(image), Some(owner)) = (image, self.ivars().owner.load()) else {
-                    return;
+                let Some(owner) = self.ivars().owner.load() else { return };
+                let done = later(&*owner, |owner: &ThreadController, made| attach(owner, made, None));
+                let Some(image) = image.map(Shared) else {
+                    return done(None);
                 };
-                let image = Shared(image);
-                let done = later(&*owner, |owner: &ThreadController, made: Option<(PathBuf, Shared)>| {
-                    if let Some((path, thumb)) = made {
-                        attach(owner, path, thumb, None);
-                    }
-                });
                 DispatchQueue::global_queue(GlobalQueueIdentifier::QualityOfService(DispatchQoS::UserInitiated))
                     .exec_async(move || done(prepare(&image.0)));
             });
@@ -241,10 +238,10 @@ impl Attacher {
     }
 }
 
-/// Attaches the JPEG file at `path`, named `name`, to the next prompt of `owner`.
-fn attach(owner: &ThreadController, path: PathBuf, thumb: Shared, name: Option<String>) {
-    let thumb = thumb.0;
-    owner.ivars().composer.attach(owner, Picked { path, name, thumb });
+/// Attaches the JPEG file `made`, named `name`, to the next prompt of `owner`, or says that there is none.
+fn attach(owner: &ThreadController, made: Option<(PathBuf, Shared)>, name: Option<String>) {
+    let picked = made.map(|(path, Shared(thumb))| Picked { path, name, thumb });
+    owner.ivars().composer.attach(owner, picked);
 }
 
 /// Loads the image of `result` off the main thread and attaches it to `owner`'s prompt once it is a JPEG file.
@@ -253,18 +250,17 @@ fn load(owner: &ThreadController, result: &PHPickerResult) {
     let provider = unsafe { result.itemProvider() };
     let kind = ns(IMAGE_TYPE);
     if !provider.hasItemConformingToTypeIdentifier(&kind) {
-        return;
+        return attach(owner, None, None);
     }
     let name = provider.suggestedName().map(|n| format!("{n}.jpg"));
-    let done = Mutex::new(Some(later(
-        owner,
-        move |owner: &ThreadController, made: Option<(PathBuf, Shared)>| {
-            if let Some((path, thumb)) = made {
-                attach(owner, path, thumb, name);
-            }
-        },
-    )));
-    let block = RcBlock::new(move |data: *mut NSData, _: *mut NSError| {
+    let done = Mutex::new(Some(later(owner, move |owner: &ThreadController, made| {
+        attach(owner, made, name);
+    })));
+    let block = RcBlock::new(move |data: *mut NSData, error: *mut NSError| {
+        // SAFETY: the provider passes nil or an error that stays valid for the call.
+        if let Some(why) = unsafe { error.as_ref() } {
+            diag::failed("reading a picked image", &why.localizedDescription());
+        }
         // SAFETY: the provider passes nil or data that stays valid for the call.
         let data = unsafe { data.as_ref() };
         let path = data.and_then(UIImage::imageWithData).and_then(|i| prepare(&i));
@@ -298,7 +294,10 @@ fn prepare(image: &UIImage) -> Option<(PathBuf, Shared)> {
 fn encode(image: &UIImage) -> Option<PathBuf> {
     let data = jpeg(image, LONGEST)?;
     let path = kept_file()?;
-    std::fs::write(&path, data).ok()?;
+    if let Err(why) = std::fs::write(&path, data) {
+        diag::failed("keeping a picked image", &why);
+        return None;
+    }
     crate::protected::protect(&path);
     Some(path)
 }
@@ -308,7 +307,11 @@ pub(crate) fn shrink(from: &Path, to: &Path, longest: CGFloat) -> bool {
     let Some(image) = UIImage::imageWithContentsOfFile(&ns(&from.to_string_lossy())) else {
         return false;
     };
-    jpeg(&image, longest).is_some_and(|data| std::fs::write(to, data).is_ok())
+    let Some(data) = jpeg(&image, longest) else {
+        return false;
+    };
+    let written = std::fs::write(to, data).inspect_err(|why| diag::failed("keeping a small copy of an image", why));
+    written.is_ok()
 }
 
 /// `image` drawn at most `longest` px on its long side, as a JPEG of quality 0.8.
@@ -346,7 +349,7 @@ fn jpeg(image: &UIImage, longest: CGFloat) -> Option<Vec<u8>> {
 }
 
 /// A new file for a picked image, with the app's data rather than the temporary folder, so the outbox can send it
-/// again after a relaunch (E413).
+/// again after a relaunch.
 fn kept_file() -> Option<PathBuf> {
     static FILES: AtomicU64 = AtomicU64::new(0);
     let nanos = std::time::SystemTime::now()
@@ -400,7 +403,11 @@ pub(super) fn keep_photos(arrived: Vec<(String, Vec<PathBuf>)>) {
         return;
     }
     crate::worker::run("companion-photos", move || {
-        let folder = sent_images::folder().filter(|folder| std::fs::create_dir_all(folder).is_ok());
+        let folder = sent_images::folder().filter(|folder| {
+            let made = std::fs::create_dir_all(folder);
+            made.inspect_err(|why| diag::failed("making the folder of the kept photos", why))
+                .is_ok()
+        });
         for (command, images) in arrived {
             for (at, image) in images.into_iter().enumerate() {
                 if let Some(folder) = &folder {

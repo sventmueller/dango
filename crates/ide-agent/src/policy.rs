@@ -79,7 +79,7 @@ pub(crate) enum Action {
         widen: Widen,
     },
     /// Runs a command line whose only destructive git discards the work of a checkpointed workspace, which the
-    /// checkpoint brings back (E173, C47).
+    /// checkpoint brings back.
     Discard(String),
     Fetch {
         host: String,
@@ -121,24 +121,22 @@ pub(crate) enum Verdict {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Refusal {
-    /// The thread may only read.
     ReadOnly,
     /// The thread's sandbox has no network.
     NoNetwork,
     /// The path lies outside the project and the folders the thread's sandbox allows.
     OutsideSandbox(String),
-    /// The command is refused whatever the approvals say (E358).
+    /// The command is refused whatever the approvals say.
     Forbidden(Forbidden),
     /// A work order's sandbox gives no more than it has.
     NoWidening,
-    /// The path lies in a git folder, which the agent's tools never write (E357).
+    /// The path lies in a git folder, which the agent's tools never write.
     GitFolder(String),
-    /// The path holds credentials or keys, which the agent's tools never read (E357).
+    /// The path holds credentials or keys, which the agent's tools never read.
     Secret(String),
 }
 
 impl Refusal {
-    /// What the model reads.
     pub(crate) fn for_model(&self) -> String {
         match self {
             Refusal::ReadOnly => "this thread may only read".into(),
@@ -204,15 +202,15 @@ pub struct Policy {
     /// Whether the thread works on a Software Factory order, whose sandbox is never widened.
     #[serde(default)]
     pub order: bool,
-    /// The rights beyond the sandbox the user granted for this thread; they end with it (E359).
+    /// The rights beyond the sandbox the user granted for this thread; they end with it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub grants: Vec<Grant>,
 }
 
 impl Policy {
-    /// The policy of a work order's session (docs/phase-13.md, E173): the sandbox on, so what lies outside the
-    /// project and its allowed folders and the network are refused, and everything else runs without asking but
-    /// destructive git commands; a builder writes, a reader gets the tools of "Nur fragen". No stored rule applies.
+    /// The policy of a work order's session: the sandbox on, so what lies outside the project and its allowed folders
+    /// and the network are refused, and everything else runs without asking but destructive git commands; a builder
+    /// writes, a reader gets the tools of "Nur fragen". No stored rule applies.
     pub fn order(builds: bool) -> Policy {
         Policy {
             profile: if builds { Profile::Write } else { Profile::Ask },
@@ -263,7 +261,7 @@ impl Policy {
                 if !inside {
                     return self.outside(path, None);
                 }
-                // The server command asks in every mode, as no approval of edits covers what it does (E361).
+                // The server command asks in every mode, as no approval of edits covers what it does.
                 ask(None, None, None, false)
             }
             Action::Command(command) => self.command(command),

@@ -36,7 +36,7 @@ pub(crate) fn command_item(mtm: MainThreadMarker, command: Command) -> Retained<
     ide_ui_common::util::tagged(mtm, command.title(), sel!(ideContainerCommand:), "", command.tag())
 }
 
-/// The Containers menu between Debug and Window (E101): every command of the panel, on its selected row.
+/// The Containers menu between Debug and Window: every command of the panel, on its selected row.
 pub fn menu(mtm: MainThreadMarker) -> Retained<NSMenuItem> {
     let mut items = Vec::new();
     for group in [
@@ -53,7 +53,7 @@ pub fn menu(mtm: MainThreadMarker) -> Retained<NSMenuItem> {
     ide_ui_common::util::submenu(mtm, t("Container"), items).0
 }
 
-/// Whether the Containers menu's `item` applies in `window`; greyed without `docker` (E101).
+/// Whether the Containers menu's `item` applies in `window`; greyed without `docker`.
 pub fn validate(state: &State, window: Workspace, item: &NSMenuItem) -> bool {
     window.parts_ready();
     let (Some(panel), Some(command)) = (of(state, window), Command::from_tag(item.tag())) else {

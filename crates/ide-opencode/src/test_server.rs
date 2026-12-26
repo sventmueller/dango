@@ -49,7 +49,6 @@ pub const FORM: &str = "frm_test1";
 /// The id of the subagent's session of the resumed session `ses_old` whose form waits in the `subagent` scenario.
 pub const CHILD: &str = "ses_old_child";
 
-/// The title of [`CHILD`].
 pub const CHILD_TITLE: &str = "Explore the tests";
 
 /// The id of the form [`CHILD`] waits on.
@@ -85,7 +84,6 @@ pub const VERSION: &str = "opencode v2.2.6";
 /// What `--version` prints in the scenario `old`.
 pub const OLD_VERSION: &str = "opencode v2.1.0";
 
-/// The variable that names the scenario.
 pub const SCENARIO_VARIABLE: &str = "OPENCODE_TEST_SCENARIO";
 
 /// The variable that names the file every request is logged to.
@@ -125,7 +123,6 @@ pub fn version(scenario: &str) -> &'static str {
     if scenario == "old" { OLD_VERSION } else { VERSION }
 }
 
-/// What the turn waits for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Wait {
     Permission,
@@ -133,7 +130,6 @@ enum Wait {
     Interrupt,
 }
 
-/// Where playing the steps stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Played {
     /// The steps ran out or one waits.

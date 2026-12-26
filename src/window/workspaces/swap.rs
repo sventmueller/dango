@@ -68,7 +68,6 @@ fn show_behind(controller: &WindowController, place: NSRect) {
 pub(super) struct Away {
     /// The tabs of the tab group that showed, in the order of its tab bar.
     tabs: Vec<Rc<TabWindow>>,
-    /// The tab that was in front.
     front: Rc<TabWindow>,
     /// The tabs dragged out into windows of their own, with where they were.
     apart: Vec<(Rc<TabWindow>, NSRect)>,

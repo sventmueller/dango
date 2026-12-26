@@ -23,7 +23,6 @@ pub(crate) trait Handler: Send + Sync {
     fn closed(&self);
 }
 
-/// A request waiting for its answer.
 struct Waiting(Reply);
 
 impl Call for Waiting {
@@ -32,7 +31,7 @@ impl Call for Waiting {
     }
 
     fn expired(self, id: RequestId, transport: &Transport<Self>) {
-        let _ = send_control(transport, &cancel_request(id));
+        told("$/cancelRequest", send_control(transport, &cancel_request(id)));
         (self.0)(Err(Error::Timeout));
     }
 
@@ -119,7 +118,7 @@ impl Connection {
     /// Ends request `id` with `why` and asks the other side to stop working on it.
     pub(crate) fn cancel(&self, id: RequestId, why: Error) {
         if let Some(waiting) = self.transport.take(id) {
-            let _ = send_control(&self.transport, &cancel_request(id));
+            told("$/cancelRequest", send_control(&self.transport, &cancel_request(id)));
             contained(|| (waiting.0)(Err(why)));
         }
     }
@@ -156,6 +155,16 @@ fn send(transport: &Transport<Waiting>, message: &Value) -> Result<(), Error> {
 /// Sends a cancellation or an answer, which the transport keeps room for.
 fn send_control(transport: &Transport<Waiting>, message: &Value) -> Result<(), Error> {
     transport.send_control(encode(message)?).map_err(error_of)
+}
+
+/// Reports that `what` did not go out to a server that runs; one that ended is told everything anew when it starts
+/// again.
+pub(crate) fn told(what: &str, sent: Result<(), Error>) {
+    if let Err(error) = sent
+        && !matches!(error, Error::NotRunning | Error::ServerGone)
+    {
+        ide_core::diag::report("lsp: message not sent", format_args!("{what}: {error}"));
+    }
 }
 
 fn error_of(error: SendError) -> Error {
@@ -239,7 +248,7 @@ impl Responder {
                     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
                 }
             };
-            let _ = send_control(&transport, &message);
+            told("an answer", send_control(&transport, &message));
         };
         Responder(ide_rpc::Responder::new(
             answer,

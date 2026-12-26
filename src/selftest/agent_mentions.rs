@@ -7,6 +7,7 @@ use ide_ui_agent::AgentKey;
 
 use super::agent::{NAME, controller_of, picture, tab_of, terminal, when_drawn};
 use super::{check, give_up, helpers};
+use crate::selftest::helpers::editor_in;
 
 pub(super) fn mentions(root: PathBuf, key: AgentKey, first: AgentKey) {
     let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
@@ -33,7 +34,7 @@ pub(super) fn mentions(root: PathBuf, key: AgentKey, first: AgentKey) {
     );
     let readme = root.join("README.md");
     controller.tabs().open_file(&readme);
-    if let Some(editor) = crate::editor::editor_for(&controller, &readme) {
+    if let Some(editor) = editor_in(&controller, &readme) {
         editor.setSelectedRange(objc2_foundation::NSRange::new(0, 7));
     }
     tab.select();

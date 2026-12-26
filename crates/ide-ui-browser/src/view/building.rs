@@ -4,12 +4,13 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
 use ide_browser::address::Address;
+use ide_ui_common::build;
 use ide_ui_common::util::{activate, item, pin_sides, set_target};
 use ide_ui_common::workspace_host::WorkspaceId;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::ProtocolObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, msg_send, sel};
-use objc2_app_kit::{NSBox, NSBoxType, NSMenu, NSView};
+use objc2_app_kit::{NSMenu, NSView};
 use objc2_foundation::NSRect;
 use objc2_web_kit::WKWebViewConfiguration;
 use splat_i18n::t;
@@ -132,8 +133,7 @@ impl BrowserView {
 
     /// Stacks the navigation row, a separator and the notice bar, and gives the rest to the pages, which overlap.
     fn lay_out(&self, row: &NSView, notice: &NSView, pages: &[&NSView]) {
-        let line = NSBox::new(self.mtm());
-        line.setBoxType(NSBoxType::Separator);
+        let line = build::line(self.mtm());
         let mut above = None;
         for view in [row, &line, notice] {
             self.addSubview(view);

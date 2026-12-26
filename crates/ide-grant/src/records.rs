@@ -69,7 +69,6 @@ impl Own {
     }
 }
 
-/// The devices that have access at the server at `client`.
 fn devices_of(client: &Client) -> Vec<String> {
     let devices = match client.call(Call::Devices, ASK) {
         Ok(Reply::Devices(list)) => list.devices,
@@ -108,7 +107,6 @@ pub struct Found {
     pub(crate) grants: Vec<(String, Handed)>,
 }
 
-/// How a server was handed on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Handed {
     Keys(KeyGrant),

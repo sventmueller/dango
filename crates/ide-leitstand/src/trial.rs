@@ -9,6 +9,7 @@ use ide_core::Cancel;
 use ide_core::explain::{Explain, Explained};
 use ide_factory::effect::SandboxRun;
 use ide_factory::gates::CommandOutcome;
+use ide_factory::ids::ConfirmationHash;
 use ide_factory::station::RiskClass;
 use ide_factory::workflow::rules::{Confirmations, Rules};
 use ide_factory::workflow::{UserDefaults, WORKFLOW_FILE, parse};
@@ -145,14 +146,19 @@ fn trial(run: &Run) -> Trial {
     let id = format!("trial-{}", run.stamp);
     let tree = match order::create(&repos.main, &run.root, &id, "", &id, base.as_deref()) {
         Ok(tree) => tree,
-        Err(_) => return failed(t("Der Basis-Branch lässt sich nicht auschecken.").into()),
+        Err(error) => {
+            ide_core::diag::report("making the trial's worktree", format!("{error:?}"));
+            return failed(t("Der Basis-Branch lässt sich nicht auschecken.").into());
+        }
     };
     siblings::link(&run.root, &tree.path);
     let outcome = commands_in(run, &tree.path, &repos, &run.project.join("trial").join(&id));
     if let Err(error) = order::remove(&repos.main, &tree, &[], true) {
         ide_core::diag::report("removing the trial's worktree", error.explain());
     }
-    let _ = ide_factory::order_files::remove_dir(&run.project.join("trial").join(&id));
+    if let Err(error) = ide_factory::order_files::remove_dir(&run.project.join("trial").join(&id)) {
+        ide_core::diag::report("removing the trial's folder", error);
+    }
     outcome
 }
 
@@ -262,7 +268,6 @@ pub fn choose_setup(
     }
 }
 
-/// Starts the trial run of the setup of `root` as it stands.
 pub fn try_setup(leitstand: &Leitstand, root: &Path) {
     let services = leitstand.bridge.services();
     if !services.is_trusted(root) {
@@ -313,7 +318,6 @@ pub fn try_setup(leitstand: &Leitstand, root: &Path) {
     }
 }
 
-/// The trial with the choices `key` of `root` ended.
 pub(super) fn trial_ended(leitstand: &Leitstand, root: &Path, key: u64, trial: Trial) {
     if let Some(setup) = leitstand
         .folders
@@ -356,7 +360,7 @@ pub fn confirm_setup(leitstand: &Leitstand, root: &Path) {
 }
 
 /// The workflow file of `root` is written, with the hash of its check commands, or what went wrong.
-pub(super) fn setup_written(leitstand: &Leitstand, root: &Path, written: Result<String, Explained>) {
+pub(super) fn setup_written(leitstand: &Leitstand, root: &Path, written: Result<ConfirmationHash, Explained>) {
     match written {
         Ok(hash) => {
             if let Some(folder) = leitstand.folders.borrow_mut().get_mut(root) {
@@ -392,7 +396,7 @@ fn write(
     defaults: &UserDefaults,
     confirmed: &Confirmations,
     path: Option<&str>,
-) -> Result<String, Explained> {
+) -> Result<ConfirmationHash, Explained> {
     let file = root.join(WORKFLOW_FILE);
     let read = || match std::fs::read_to_string(&file) {
         Ok(text) => Ok(Some(text)),
@@ -413,7 +417,8 @@ fn write(
         return Err(changed());
     }
     replace(&file, &text).map_err(|error| Explained::of(&error))?;
-    Ok(after.gate_hash().to_string())
+    // Rules built from a file in this process always have the hash of their commands.
+    after.gate_hash().cloned().ok_or_else(changed)
 }
 
 /// Puts `text` in place of the user's file whole, where a link leads and with the permissions it had.
@@ -480,7 +485,7 @@ mod tests {
         }
         replace(&file, text).unwrap();
         assert_eq!(
-            write(&root, &setup, &defaults, &confirmed, None).unwrap(),
+            Some(&write(&root, &setup, &defaults, &confirmed, None).unwrap()),
             load().gate_hash()
         );
     }

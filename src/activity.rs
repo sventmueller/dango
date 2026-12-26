@@ -14,11 +14,13 @@ use splat_i18n::t;
 
 use crate::window::WindowController;
 
-/// What runs in `controller`'s window, by section.
 pub(crate) fn sections(controller: &WindowController) -> Vec<Section> {
     let now = SystemTime::now();
     vec![
-        ide_ui_agent::activity_section(&ide_ui_agent::of_workspace(controller), now),
+        ide_ui_agent::activity_section(
+            &ide_ui_agent::of_workspace(controller.context().agent(), controller),
+            now,
+        ),
         Section::new(t("Aufträge"), order_lines(controller)),
         Section::new(t("Debuggen"), debug_lines(controller)),
         Section::new(t("Prozesse"), process_lines(controller, now)),
@@ -27,10 +29,11 @@ pub(crate) fn sections(controller: &WindowController) -> Vec<Section> {
 
 /// How many things run in `controller`'s window, for the tooltip.
 pub(crate) fn count(controller: &WindowController) -> usize {
-    ide_ui_agent::activity_count(&ide_ui_agent::of_workspace(controller)) + processes().len() + orders(controller).len()
+    ide_ui_agent::activity_count(&ide_ui_agent::of_workspace(controller.context().agent(), controller))
+        + processes().len()
+        + orders(controller).len()
 }
 
-/// The toolbar item of a tab of `controller`'s window.
 pub(crate) fn toolbar_item(controller: &WindowController) -> Retained<NSToolbarItem> {
     let (state, workspace) = (controller.context().activity(), controller.handle().id());
     ide_ui_activity::toolbar_item(state, workspace, count(controller), controller.mtm())
@@ -38,7 +41,7 @@ pub(crate) fn toolbar_item(controller: &WindowController) -> Retained<NSToolbarI
 
 /// Tells the activity view that something changed in `controller`'s window.
 pub(crate) fn refresh(controller: &WindowController) {
-    ide_ui_companion::changed();
+    ide_ui_companion::changed(controller.context().companion());
     ide_ui_activity::changed(controller.context().activity(), controller.handle().id());
 }
 
@@ -96,7 +99,7 @@ fn debug_lines(controller: &WindowController) -> Vec<Line> {
         .collect()
 }
 
-/// The working sessions of the orders of `controller`'s folder (C58), which run without an agent tab.
+/// The working sessions of the orders of `controller`'s folder, which run without an agent tab.
 fn orders(controller: &WindowController) -> Vec<(String, ide_factory::Role, ide_factory::SessionKey)> {
     controller.folder().project_root().map_or_else(Vec::new, |root| {
         crate::leitstand::factory(controller.context(), &root).activity()

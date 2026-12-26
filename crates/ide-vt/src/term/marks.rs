@@ -10,7 +10,6 @@ use super::{Cursor, Terminal};
 use crate::grid::Grid;
 use crate::scan::WorkingDirectory;
 
-/// What a mark marks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MarkKind {
     /// A prompt begins (A).
@@ -21,15 +20,13 @@ pub enum MarkKind {
     Output(Option<String>),
     /// The command ended (D) with its exit code.
     Finished(Option<i32>),
-    /// The user marked the row to come back to it (F87).
+    /// The user marked the row to come back to it.
     Bookmark,
 }
 
-/// A mark at a row and column.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mark {
     pub kind: MarkKind,
-    /// The serial of the row it is on.
     pub serial: u64,
     pub column: usize,
     /// Counts the marks of a terminal from 0, so that it names the mark while older ones go.
@@ -157,8 +154,8 @@ impl Terminal {
         self.marks.push(kind, serial, self.cursor.column);
     }
 
-    /// Sets a bookmark on the main screen's row with global number `line`, or removes the one there (F87); whether
-    /// the row has one now.
+    /// Sets a bookmark on the main screen's row with global number `line`, or removes the one there; whether the row
+    /// has one now.
     pub fn toggle_bookmark(&mut self, line: u64) -> bool {
         let Some(serial) = self.shell().grid.row_global(line).map(|row| row.serial) else {
             return false;
@@ -269,8 +266,8 @@ impl<'a> Shell<'a> {
         lines
     }
 
-    /// The line the user types at the newest prompt while the shell waits for it (E7): none in a full-screen program,
-    /// while a command runs, or once the prompt's input mark left the screen.
+    /// The line the user types at the newest prompt while the shell waits for it: none in a full-screen program, while
+    /// a command runs, or once the prompt's input mark left the screen.
     pub fn typed_line(&self) -> Option<TypedLine> {
         if self.alternate {
             return None;

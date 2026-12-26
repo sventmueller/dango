@@ -3,17 +3,14 @@
 
 use std::path::PathBuf;
 
+use ide_ui_common::build::{self, Follow};
 use ide_ui_common::paint;
 use ide_ui_common::ui_size;
 use ide_ui_common::util::{activate, hide_from_voiceover, label, ns, symbol, symbol_at, tinted};
 use ide_ui_common::workspace_host::{AgentStatus, WorkspaceId};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, Message};
-use objc2_app_kit::{
-    NSAccessibility, NSColor, NSImageView, NSLayoutAttribute, NSLineBreakMode, NSStackView, NSStackViewGravity,
-    NSTableView, NSUserInterfaceLayoutOrientation, NSView,
-};
-use objc2_foundation::NSEdgeInsets;
+use objc2_app_kit::{NSAccessibility, NSColor, NSImageView, NSLineBreakMode, NSStackViewGravity, NSTableView, NSView};
 use splat_i18n::t;
 
 /// The height of a row of two lines at the default interface size.
@@ -28,7 +25,6 @@ const DOT: f64 = 7.0;
 /// The size of the ring around a row's status dot.
 const RING: f64 = 10.0;
 
-/// A workspace as its row shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     pub id: WorkspaceId,
@@ -42,7 +38,7 @@ pub struct Row {
     pub status: Status,
     /// Whether it is the workspace that shows.
     pub shown: bool,
-    /// Its folder is trusted on the iPhone's word, which its tooltip and menu say (docs/phase-25.md, R141).
+    /// Its folder is trusted on the iPhone's word, which its tooltip and menu say.
     pub trusted_on_phone: bool,
 }
 
@@ -204,34 +200,21 @@ pub(super) fn cell(mtm: MainThreadMarker, row: &Row) -> Retained<NSView> {
     ui_size::set_system_font(&detail, ide_ui_common::style::SMALL);
     detail.setTextColor(Some(&paint::text_muted()));
     detail.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
-    let lines = NSStackView::new(mtm);
-    lines.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    lines.setAlignment(NSLayoutAttribute::Leading);
-    lines.setSpacing(ide_ui_common::style::space::NONE);
-    lines.addArrangedSubview(&title);
-    lines.addArrangedSubview(&detail);
+    let lines = build::column(mtm, ide_ui_common::style::space::NONE, &[&title, &detail]);
     for text in [&*title, &*detail] {
         text.setContentCompressionResistancePriority_forOrientation(
             200.0,
             objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
         );
     }
-    let cell = NSStackView::new(mtm);
-    cell.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    ui_size::follow_spacing(&cell, ide_ui_common::style::space::S);
-    cell.setEdgeInsets(NSEdgeInsets {
-        top: 0.0,
-        left: 0.0,
-        bottom: 0.0,
-        right: ROW_INSET,
-    });
+    let cell = build::row(mtm, Follow(ide_ui_common::style::space::S), &[]);
+    cell.setEdgeInsets(build::insets(0.0, 0.0, 0.0, ROW_INSET));
     cell.addView_inGravity(&lines, NSStackViewGravity::Leading);
     if let Some((colour, words)) = status_words(row.status) {
         cell.addView_inGravity(&dot(mtm, &colour, words), NSStackViewGravity::Trailing);
     }
     // A stack view keeps its views inside its cell, so the row starts past the cell's leading edge from a view around it.
     let outer = NSView::new(mtm);
-    cell.setTranslatesAutoresizingMaskIntoConstraints(false);
     outer.addSubview(&cell);
     activate([
         cell.leadingAnchor()
@@ -244,14 +227,12 @@ pub(super) fn cell(mtm: MainThreadMarker, row: &Row) -> Retained<NSView> {
     if let Some(tip) = tip(row) {
         cell.setToolTip(Some(&ns(&tip)));
     }
-    cell.setAccessibilityElement(true);
-    cell.setAccessibilityRole(Some(ide_ui_common::constant!(objc2_app_kit::NSAccessibilityGroupRole)));
     let spoken = [row.title.as_str(), detail_text.as_str()]
         .into_iter()
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(", ");
-    cell.setAccessibilityLabel(Some(&ns(&spoken)));
+    build::group(&cell, &spoken);
     cell
 }
 

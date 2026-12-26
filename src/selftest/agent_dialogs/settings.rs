@@ -514,7 +514,7 @@ fn logout_overlay(first: AgentKey, second: AgentKey) {
 /// `/resume` in a tab without a conversation lists the folder's other sessions of the agent, not its own; continuing
 /// the one open in the first tab brings that tab to the front and the empty tab gives way to it.
 fn resume_overlay(first: AgentKey, second: AgentKey) {
-    ide_ui_agent::agent_panel::wait_for_writes(std::time::Duration::from_secs(2));
+    ide_ui_agent::agent_panel::wait_for_writes(&ide_ui_agent::state(), std::time::Duration::from_secs(2));
     let Some(title) = tab_of(first).map(|t| t.title()) else {
         return give_up(NAME, "the first AI tab is open");
     };

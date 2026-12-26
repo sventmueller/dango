@@ -61,7 +61,6 @@ pub(crate) fn answer_add(owner: &ServersSettings, values: [&str; 3], response: N
     fields.len() == 3
 }
 
-/// The problem the tab shows, if any.
 pub(crate) fn problem(owner: &ServersSettings) -> Option<String> {
     let views = owner.ivars().views.get()?;
     (!views.problem.isHidden()).then(|| views.problem.stringValue().to_string())

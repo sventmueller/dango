@@ -10,14 +10,15 @@ use std::path::PathBuf;
 use ide_agent::{Endpoint, Price, ProviderKind, Rule};
 use ide_core::settings::Settings;
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::source::TableRows;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSComboBox, NSLayoutAttribute, NSModalResponseOK, NSOpenPanel, NSPopUpButton,
-    NSSecureTextField, NSStackView, NSTableView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSBezelStyle, NSButton, NSComboBox, NSModalResponseOK, NSOpenPanel, NSPopUpButton, NSSecureTextField, NSTableView,
+    NSTextField, NSView,
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
@@ -333,7 +334,6 @@ impl AgentSettings {
     }
 }
 
-/// What the endpoints' table says of `endpoint`'s key.
 fn key_state(endpoint: &Endpoint) -> String {
     if !endpoint.kind.takes_key() {
         t("nicht nötig").to_string()
@@ -386,10 +386,9 @@ impl AgentSettings {
 
     fn alert(&self, title: &str, info: &str, fields: &[Retained<NSView>]) -> Alert {
         let mtm = self.mtm();
-        let accessory = NSStackView::new(mtm);
-        accessory.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        accessory.setAlignment(NSLayoutAttribute::Leading);
-        accessory.setSpacing(ide_ui_common::style::space::M);
+        let accessory = build::column(mtm, ide_ui_common::style::space::M, &[]);
+        // The alert gives its accessory the frame it has.
+        accessory.setTranslatesAutoresizingMaskIntoConstraints(true);
         for field in fields {
             accessory.addArrangedSubview(field);
             field.widthAnchor().constraintEqualToConstant(320.0).setActive(true);
@@ -787,9 +786,7 @@ fn stacked(mtm: MainThreadMarker, views: &[Retained<NSView>]) -> Retained<NSView
 }
 
 fn text_button(mtm: MainThreadMarker, owner: &AgentSettings, title: &str, action: Sel) -> Retained<NSButton> {
-    // SAFETY: A nil target sends nothing until `set_action` gives the button its target and action.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-    set_action(&button, owner, action);
+    let button = build::button(mtm, title, owner, action);
     button.setBezelStyle(NSBezelStyle::SmallSquare);
     button
 }

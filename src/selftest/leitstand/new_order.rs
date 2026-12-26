@@ -125,7 +125,6 @@ fn discard(controller: &Retained<WindowController>, then: fn(&Retained<WindowCon
     );
 }
 
-/// A draft filled in from an issue.
 fn from_issue(controller: &Retained<WindowController>) {
     let origin = IssueOrigin::freeze("https://example.invalid/issues/42", 42, Some("octo"), ISSUE);
     let prefill = Prefill::new(" Login fails ", origin);

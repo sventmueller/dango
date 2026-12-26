@@ -7,7 +7,6 @@ pub fn font_size_text(size: f64) -> String {
     tf("{} pt", &[&format!("{size:.0}")])
 }
 
-/// The hidden panels `hidden` with the panel `id` shown when `on`, else hidden.
 pub fn with_panel(mut hidden: Vec<String>, id: &str, on: bool) -> Vec<String> {
     hidden.retain(|hidden| hidden != id);
     if !on {

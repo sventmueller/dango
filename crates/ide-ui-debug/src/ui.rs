@@ -5,12 +5,12 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{
-    NSButton, NSColor, NSControl, NSLayoutConstraintOrientation, NSOutlineView, NSPopUpButton, NSStackView,
-    NSTextField, NSView,
+    NSButton, NSColor, NSLayoutConstraintOrientation, NSOutlineView, NSPopUpButton, NSStackView, NSView,
 };
 use splat_i18n::t;
 
 use super::model::Command;
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::style::{BODY, small_system};
 use ide_ui_common::ui_size;
@@ -31,13 +31,12 @@ pub(crate) struct Ui {
     pub(crate) inspector: InspectorUi,
 }
 
-/// The views of the inspector.
 pub(crate) struct InspectorUi {
     pub(crate) page: Retained<NSView>,
     pub(crate) outline: Retained<NSOutlineView>,
     /// The field for a new watch expression, which the self-test types into.
     #[cfg(feature = "selftest")]
-    pub(crate) watch: Retained<NSTextField>,
+    pub(crate) watch: Retained<objc2_app_kit::NSTextField>,
 }
 
 /// The symbol and the name of a control.
@@ -93,13 +92,11 @@ fn renamed_tip(tip: &str, name: &str) -> String {
 
 /// The command of a control that sent an action.
 pub(crate) fn command_of(sender: Option<&AnyObject>) -> Option<Command> {
-    let tag = sender?.downcast_ref::<NSControl>()?.tag();
-    Command::CONTROLS.get(usize::try_from(tag).ok()?).copied()
+    Command::CONTROLS.get(build::place_of(sender)?).copied()
 }
 
 impl Ui {
-    /// Greys out the controls that cannot run now (E101) and names Stop "Trennen" for a program the session only
-    /// attached to.
+    /// Greys out the controls that cannot run now and names Stop "Trennen" for a program the session only attached to.
     pub(crate) fn enable_controls(&self, can: &dyn Fn(Command) -> bool, detaches: bool) {
         for (command, button) in Command::CONTROLS.into_iter().zip(&self.controls) {
             button.setEnabled(can(command));
@@ -237,7 +234,7 @@ pub(crate) const NOTE_HEIGHT: f64 = 40.0;
 /// A row that says why a list is empty, wrapping onto a second line.
 pub(crate) fn note(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
     let cell = objc2_app_kit::NSTableCellView::new(mtm);
-    let field = NSTextField::wrappingLabelWithString(&ns(text), mtm);
+    let field = build::wrapping(mtm, text);
     field.setTextColor(Some(&paint::text_muted()));
     ui_size::set_font(&field, &small_system());
     field.setContentCompressionResistancePriority_forOrientation(250.0, NSLayoutConstraintOrientation::Horizontal);

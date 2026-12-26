@@ -14,6 +14,7 @@ use super::super::git::{answer_sheet, sheet_ready};
 use super::super::helpers::{next_turn, wait_until, wait_windows_drawn};
 use super::{flows, keys, name, picture, walk, window_of};
 use crate::probe::search as search_selftest;
+use crate::selftest::helpers::editor_in;
 use crate::selftest::{check, give_up};
 use crate::window::Panel;
 use ide_ui_agent::AgentKey;
@@ -54,7 +55,9 @@ pub(crate) fn start(root: PathBuf) {
 fn trust_sheet(root: PathBuf, ok: bool) {
     check("an untrusted folder asks for trust", ok, "");
     walk("the trust sheet misses nothing");
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     if let Some(sheet) = controller.window().and_then(|w| w.attachedSheet()) {
         let _ = keys::press(&sheet, "\r", 36, NSEventModifierFlags::empty());
     }
@@ -79,7 +82,9 @@ fn files(root: PathBuf, ok: bool) {
     check("the files panel lists the folder", ok, "");
     walk("the files panel misses nothing");
     picture(&root, "files");
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     let closed = crate::probe::file_tree_outline(&controller)
         .and_then(|outline| crate::selftest::search::closed_folder_image(&outline));
     check(
@@ -101,7 +106,9 @@ fn files(root: PathBuf, ok: bool) {
 fn search(root: PathBuf, ok: bool) {
     check("the project search finds the file", ok, "");
     walk("the project search misses nothing");
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     let replace = crate::probe::search_panel(&controller).and_then(|panel| search_selftest::replace_chevron(&panel));
     check(
         "the closed replace chevron points the way the interface reads",
@@ -115,7 +122,9 @@ fn search(root: PathBuf, ok: bool) {
 fn quick_open(root: PathBuf, ok: bool) {
     check("Open Quickly finds the file", ok, "");
     walk("Open Quickly misses nothing");
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     if let Some(panel) = flows::child_panel(&controller) {
         let _ = keys::press(&panel, "\u{1b}", 53, NSEventModifierFlags::empty());
     }
@@ -124,7 +133,7 @@ fn quick_open(root: PathBuf, ok: bool) {
     controller.tabs().open_file(&file);
     when(
         root,
-        move |c| crate::editor::editor_for(c, &file).is_some(),
+        move |c| editor_in(c, &file).is_some(),
         |root, _| settled(root, editor),
     );
 }
@@ -132,7 +141,9 @@ fn quick_open(root: PathBuf, ok: bool) {
 fn editor(root: PathBuf) {
     walk("the editor with its status bar misses nothing");
     picture(&root, "editor");
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     controller.sidebar().activate_panel(Panel::Git);
     when(root, |c| git::seen(c).is_some_and(|s| s.changes.len() >= 3), git_panel);
 }
@@ -148,7 +159,9 @@ fn git_panel(root: PathBuf, ok: bool) {
     );
     walk("the Git panel misses nothing");
     picture(&root, "git");
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     git::show_diff(&controller, &root.join(SCRIPT), false);
     let file = root.join(SCRIPT);
     when(root, move |c| git::diff_counts(c, &file, false).is_some(), diff);
@@ -158,7 +171,9 @@ fn diff(root: PathBuf, ok: bool) {
     check("the diff tab reads the diff", ok, "");
     walk("the diff tab misses nothing");
     picture(&root, "diff");
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     git::discard(&controller, std::path::Path::new(SCRIPT));
     when(root, crate::probe::has_sheet, confirm_sheet);
 }
@@ -166,7 +181,9 @@ fn diff(root: PathBuf, ok: bool) {
 fn confirm_sheet(root: PathBuf, ok: bool) {
     check("discarding asks first", ok, "");
     walk("the sheet before discarding misses nothing");
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     if let Some(sheet) = controller.window().and_then(|w| w.attachedSheet()) {
         let _ = keys::press(&sheet, "\u{1b}", 53, NSEventModifierFlags::empty());
     }
@@ -186,7 +203,9 @@ fn confirm_sheet(root: PathBuf, ok: bool) {
 }
 
 fn ci(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     controller.sidebar().activate_panel(Panel::Ci);
     when(
         root,
@@ -198,7 +217,9 @@ fn ci(root: PathBuf) {
 fn ci_panel(root: PathBuf, ok: bool) {
     check("the CI panel lists the runs", ok, "");
     walk("the CI panel misses nothing");
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     ide_ui_ci::probe::press_return_on(&controller, 9001, 72);
     when(
         root,
@@ -214,7 +235,9 @@ fn ci_log(root: PathBuf, ok: bool) {
 }
 
 fn ai(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     let Some(tab) = ide_ui_agent::probe::open_replay(&controller) else {
         return give_up(name(), "an AI tab opens");
     };
@@ -230,15 +253,19 @@ fn ai(root: PathBuf) {
 fn ai_tab(root: PathBuf, key: AgentKey) {
     walk("the AI tab misses nothing");
     picture(&root, "ai");
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     controller.sidebar().activate_panel(Panel::Agents);
     settled(root, move |root| agents_panel(root, key));
 }
 
 fn agents_panel(root: PathBuf, key: AgentKey) {
     walk("the AI panel misses nothing");
-    let Some(controller) = window_of(&root) else { return };
-    let (lines, _) = ide_ui_activity::probe::inspect(controller.handle().id());
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
+    let (lines, _) = ide_ui_activity::probe::inspect(crate::window::app().activity(), controller.handle().id());
     check(
         "the activity popover lists what runs",
         !lines.is_empty(),
@@ -249,7 +276,7 @@ fn agents_panel(root: PathBuf, key: AgentKey) {
 
 fn activity(root: PathBuf, key: AgentKey) {
     walk("the activity popover misses nothing");
-    let button = ide_ui_activity::probe::content().and_then(|view| first_button(&view));
+    let button = ide_ui_activity::probe::content(crate::window::app().activity()).and_then(|view| first_button(&view));
     let Some((button, window)) = button.and_then(|b| b.window().map(|w| (b, w))) else {
         check(
             "the activity popover keeps the focus while its rows update",
@@ -264,7 +291,8 @@ fn activity(root: PathBuf, key: AgentKey) {
     let updated = move || ide_ui_activity::probe::updated_in_place() > before;
     wait_until(updated, move |_| {
         next_turn(move || {
-            let now = ide_ui_activity::probe::content().and_then(|view| first_button(&view));
+            let now =
+                ide_ui_activity::probe::content(crate::window::app().activity()).and_then(|view| first_button(&view));
             let kept = now.as_ref().is_some_and(|button| {
                 let same = Retained::as_ptr(button) as usize == address;
                 let responder = button.window().and_then(|w| w.firstResponder());
@@ -281,7 +309,6 @@ fn activity(root: PathBuf, key: AgentKey) {
     });
 }
 
-/// The first button in `view` or below it.
 fn first_button(view: &NSView) -> Option<Retained<NSButton>> {
     if let Some(button) = view.downcast_ref::<NSButton>() {
         return Some(button.retain());
@@ -290,8 +317,10 @@ fn first_button(view: &NSView) -> Option<Retained<NSButton>> {
 }
 
 fn terminal_tab(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
-    ide_ui_activity::probe::close();
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
+    ide_ui_activity::probe::close(crate::window::app().activity());
     crate::terminal::open_tab(&controller, None);
     let id = ide_ui_terminal::probe::latest().map_or(0, |(id, _)| id);
     when(
@@ -305,7 +334,9 @@ fn terminal(root: PathBuf, ok: bool) {
     check("the terminal's shell starts", ok, "");
     walk("the terminal misses nothing");
     picture(&root, "terminal");
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     match crate::selftest::browser::serve_page() {
         Ok(port) => crate::selftest::browser::PAGE_PORT.store(port, std::sync::atomic::Ordering::SeqCst),
         Err(error) => check("the page server starts", false, error.to_string()),
@@ -325,7 +356,9 @@ fn terminal(root: PathBuf, ok: bool) {
 fn browser(root: PathBuf, ok: bool) {
     check("the browser tab loads the page", ok, "");
     walk("the browser tab misses nothing");
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     controller
         .tabs()
         .open_file_beside(&root.join("notes.txt"), crate::window::panes::Side::Right);

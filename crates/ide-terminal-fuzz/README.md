@@ -9,7 +9,7 @@ flowchart TB
     test["tests/ghostty.rs, proptest"] -->|"config(): TERM_FUZZ_CASES, TERM_FUZZ_SEED"| output["ghostty_output(): up to 60 pieces"]
     output -->|"known_difference: case not compared"| skip["prop_assume drops it"]
     output -->|"ghostty::screen: C API, cell by cell"| ghostty["Ghostty's Screen"]
-    lib -->|"not built: AVAILABLE false, comparison skipped"| ghostty
+    lib -->|"not built: comparison ignored"| ghostty
     output -->|"ide-vt Terminal::advance"| own["own core's Screen"]
     ghostty -->|"render, compare"| verdict["the same screen, or a shrunk failing case"]
     own -->|"render, compare"| verdict

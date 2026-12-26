@@ -64,12 +64,8 @@ pub fn load(path: &Path) -> Result<Stored, LoadError> {
 
 #[derive(Debug)]
 pub(crate) enum SaveError {
-    /// It could not be written as JSON.
     Encode(serde_json::Error),
-    Io {
-        path: PathBuf,
-        error: std::io::Error,
-    },
+    Io { path: PathBuf, error: std::io::Error },
 }
 
 impl std::fmt::Display for SaveError {

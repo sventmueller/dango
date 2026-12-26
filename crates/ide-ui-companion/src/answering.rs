@@ -2,7 +2,8 @@
 //! detail it asked for. Both records live ten minutes; the Mac removes older ones at launch and after each answer.
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::rc::Rc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ide_cloud::Value;
@@ -10,13 +11,13 @@ use ide_companion::{
     DETAIL_ASSET, DETAIL_AT, DETAIL_FIELD, DETAIL_INLINE_BYTES, DETAIL_LIFETIME_MS, DETAIL_TYPE, Detail, Forwarded,
     Outcome, RECEIPT_FIELD, RECEIPT_TYPE, Receipt, detail_record, receipt_record, to_json,
 };
-use ide_core::LockIgnoringPoison;
 use ide_core::explain::Explained;
 use ide_core::main_thread::{main_after, main_soon};
 use splat_i18n::t;
 
-use crate::answer::{Answer, Failed, Off, Sink};
-use crate::back::{Back, spawn, state};
+use crate::answer::{Answer, Off, Sink};
+use crate::back::{on_main, spawn, with_state};
+use crate::failed::Failed;
 use crate::state::{State, private};
 use crate::taken::ended;
 
@@ -49,9 +50,10 @@ impl Answer {
                 Err(Failed::Unclear(why)) => Forwarded::unclear(why.0),
             });
         }
-        let cx = state();
-        ended(&cx, &self.command, &result);
-        receipt(&cx, &self.command, result);
+        with_state(&self.back, |cx| {
+            ended(cx, &self.command, &result);
+            receipt(cx, &self.command, result);
+        });
     }
 
     /// Answers that the command may have taken effect or not, with why in one sentence.
@@ -88,8 +90,12 @@ impl Answer {
         if let Some(to) = self.to {
             return Answer::forward_detail(to, json, None);
         }
-        let cx = state();
-        let cx = &*cx;
+        let back = self.back.clone();
+        with_state(&back, |cx| self.save(cx, json));
+    }
+
+    /// Saves the detail `json` with its receipt, in a file of its own where it is too large for a field.
+    fn save(self, cx: &Rc<State>, json: String) {
         if cx.link().is_none() {
             return;
         }
@@ -133,7 +139,7 @@ pub(crate) fn take_heard() -> Vec<String> {
 
 /// Saves the detail of `command` as `values` and its receipt in one request, so the iPhone finds both at once; `file`
 /// is a scratch file of an asset, removed once saved. A detail CloudKit refused leaves a refusal as the receipt.
-fn save_detail(cx: &State, command: String, values: Vec<(&'static str, Value)>, file: Option<PathBuf>) {
+fn save_detail(cx: &Rc<State>, command: String, values: Vec<(&'static str, Value)>, file: Option<PathBuf>) {
     ended(cx, &command, &Ok(()));
     let Some(link) = cx.link() else {
         if let Some(file) = file {
@@ -149,7 +155,7 @@ fn save_detail(cx: &State, command: String, values: Vec<(&'static str, Value)>, 
         (DETAIL_TYPE, &detail_name, &detail),
         (RECEIPT_TYPE, &receipt_name, &carried_out),
     ];
-    let back = Back;
+    let back = cx.back();
     link.cloud.save_all(&records, move |saved| {
         if let Some(file) = file {
             let _ = ide_core::atomic_write::remove(&file);
@@ -160,7 +166,7 @@ fn save_detail(cx: &State, command: String, values: Vec<(&'static str, Value)>, 
             });
         }
     });
-    sweep_later();
+    sweep_later(cx);
 }
 
 impl Answer {
@@ -170,7 +176,7 @@ impl Answer {
         self,
         off: Off,
         work: impl FnOnce() -> T + Send + 'static,
-        then: impl FnOnce(&State, T, Answer) + Send + 'static,
+        then: impl FnOnce(&Rc<State>, T, Answer) + Send + 'static,
     ) {
         self.off_main(off, work, then, |answer, why| answer.unclear(why));
     }
@@ -180,7 +186,7 @@ impl Answer {
         self,
         off: Off,
         work: impl FnOnce() -> T + Send + 'static,
-        then: impl FnOnce(&State, T, Answer) + Send + 'static,
+        then: impl FnOnce(&Rc<State>, T, Answer) + Send + 'static,
     ) {
         self.off_main(off, work, then, |answer, why| answer.refuse(why));
     }
@@ -189,41 +195,34 @@ impl Answer {
         self,
         off: Off,
         work: impl FnOnce() -> T + Send + 'static,
-        then: impl FnOnce(&State, T, Answer) + Send + 'static,
+        then: impl FnOnce(&Rc<State>, T, Answer) + Send + 'static,
         panicked: fn(Answer, &'static str),
     ) {
-        let back = Back;
-        // Work that does not start is dropped with all it holds, but its answer is still owed to who asked.
+        let back = self.back.clone();
         let owed = Arc::new(Mutex::new(Some(self)));
-        let taken = |owed: &Mutex<Option<Answer>>| owed.lock_ignoring_poison().take();
-        let handed = Arc::clone(&owed);
+        let taken = Arc::clone(&owed);
         let deliver = move |result: Option<T>| {
-            main_soon(move || {
-                back.with(|cx| {
-                    let Some(answer) = taken(&handed) else {
-                        return;
-                    };
-                    match result {
-                        Some(value) => then(cx, value, answer),
-                        None => panicked(answer, t("Auf dem Mac ist dabei ein Fehler aufgetreten.")),
-                    }
-                });
+            on_main(back, move |cx| {
+                let Some(answer) = taken.lock().unwrap_or_else(PoisonError::into_inner).take() else {
+                    return;
+                };
+                match result {
+                    Some(value) => then(cx, value, answer),
+                    None => panicked(answer, t("Auf dem Mac ist dabei ein Fehler aufgetreten.")),
+                }
             });
         };
         let started = match off {
             Off::Lane(lane) => lane.ask(work, deliver).is_ok(),
             Off::Thread(name) => spawn(name, move || deliver(ide_core::lane::contained(work))).is_ok(),
         };
-        if started {
-            return;
-        }
-        if let Some(answer) = taken(&owed) {
+        if !started && let Some(answer) = owed.lock().unwrap_or_else(PoisonError::into_inner).take() {
             answer.refuse(t("Der Mac ist gerade beschäftigt. Bitte gleich noch einmal."));
         }
     }
 
     /// Answers with the preview `work` reads off the main thread and the file it names, which CloudKit uploads as it
-    /// is (E264).
+    /// is.
     pub(super) fn preview_after(
         self,
         work: impl FnOnce() -> Result<(Detail, Option<PathBuf>), Explained> + Send + 'static,
@@ -302,20 +301,20 @@ fn receipt_of(command: &str, result: Result<(), Failed>, at: f64) -> Receipt {
     }
 }
 
-fn sweep_later() {
-    let back = Back;
+fn sweep_later(cx: &Rc<State>) {
+    let back = cx.back();
     main_after(SWEEP_AFTER, move || {
         back.with(sweep);
     });
 }
 
 /// Removes the details and receipts older than their lifetime, whichever Mac wrote them.
-pub(crate) fn sweep(cx: &State) {
+pub(crate) fn sweep(cx: &Rc<State>) {
     let Some(link) = cx.link() else {
         return;
     };
     for kind in [DETAIL_TYPE, RECEIPT_TYPE] {
-        let back = Back;
+        let back = cx.back();
         link.cloud.query(kind, &[DETAIL_AT], move |found| {
             let Ok(records) = found else { return };
             let old = expired(records, now());

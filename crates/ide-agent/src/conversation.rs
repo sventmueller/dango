@@ -80,7 +80,6 @@ pub enum Block {
     },
     /// Reasoning the provider returns only as opaque data, to be sent back unchanged.
     RedactedThinking { data: String },
-    /// A call of one of the agent's tools.
     ToolUse {
         /// The provider's id for the call, which the result names.
         id: String,

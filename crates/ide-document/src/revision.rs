@@ -18,7 +18,6 @@ impl Revision {
         self.0
     }
 
-    /// The revision after one more edit.
     #[must_use]
     pub(crate) const fn next(self) -> Revision {
         Revision(self.0 + 1)

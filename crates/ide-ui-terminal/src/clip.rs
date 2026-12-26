@@ -89,14 +89,14 @@ fn tell(view: &TerminalView, pasted: std::io::Result<PasteAction>) -> Option<Pas
     pasted.ok()
 }
 
-/// Pastes the image `tiff` into `view` once splat's sandboxed decoding service (E22) turned it into PNG, which can take
+/// Pastes the image `tiff` into `view` once splat's sandboxed decoding service turned it into PNG, which can take
 /// seconds.
 fn convert(view: &TerminalView, tiff: Vec<u8>) {
-    let id = view.id();
+    let handle = view.handle();
     let queued = ide_core::lane::WORK.ask(
         move || splat_decoder::png_of_pasted_tiff(&tiff),
         move |png| {
-            main_soon(move || match (super::find(id), png.flatten()) {
+            main_soon(move || match (handle.get(), png.flatten()) {
                 (Some(view), Some(png)) => {
                     view.ivars().process.paste_png(&view, &png);
                 }
@@ -161,7 +161,7 @@ impl Process {
             }
             return true;
         }
-        // The paths of this Mac mean nothing to a shell on another machine (E25).
+        // The paths of this Mac mean nothing to a shell on another machine.
         if !paths.is_empty() && view.ivars().completer.remote() {
             objc2_app_kit::NSBeep();
             return false;
@@ -183,7 +183,7 @@ impl Process {
 }
 
 impl TerminalView {
-    /// Copies the selection as plain text and, where the session knows its colours, as RTF and HTML too (F114).
+    /// Copies the selection as plain text and, where the session knows its colours, as RTF and HTML too.
     pub fn copy_formatted(&self) {
         let Some(styled) = self.with_session(ide_terminal::Session::selected_styled).flatten() else {
             return self.ivars().process.copy_selection();

@@ -19,7 +19,6 @@ pub struct Progress {
 pub enum ProgressState {
     /// It goes on.
     Normal,
-    /// It ran into an error.
     Error,
     /// It goes on without knowing how far it is.
     Indeterminate,
@@ -27,7 +26,7 @@ pub enum ProgressState {
 }
 
 /// A notification a program asked the terminal to show: OSC 9 as iTerm2 reads it, OSC 777 as urxvt does, or OSC 99
-/// as kitty specified it (F225), which alone sets the fields after `body`.
+/// as kitty specified it, which alone sets the fields after `body`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Notification {
     /// The title, which OSC 9 has none of.
@@ -129,7 +128,6 @@ pub(super) fn osc777(rest: &[u8]) -> Option<Notification> {
     })
 }
 
-/// What OSC 9 reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Osc9 {
     Progress(Option<Progress>),

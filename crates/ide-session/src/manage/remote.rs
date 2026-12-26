@@ -12,7 +12,8 @@ use ide_thread::Thread;
 
 use super::model::{MarketChange, PluginChange};
 use super::{Done, Manage, Unavailable, claude, codex, opencode};
-use crate::handle::{Handle, Inner, Offer, Remote};
+use crate::handle::{Handle, Remote};
+use crate::offer::Offer;
 use crate::overlay::{Carried, Facts, ManageCall, ManageReply, PlaceSpec};
 
 fn facts_of(manage: &dyn Manage) -> Facts {
@@ -140,27 +141,29 @@ pub(crate) fn serve(
     env: Vec<(String, String)>,
     caps: Option<ide_thread::Capabilities>,
 ) -> Box<dyn Manage> {
-    match handle.inner() {
-        Inner::Claude(session) => {
-            let session = (!handle.is_ended()).then(|| session.clone());
-            let environment: claude::Env = Arc::new(move |_| env.clone());
-            Box::new(claude::Claude::new(session, place.cwd, place.styles, environment))
-        }
-        Inner::Codex(session) => Box::new(codex::Codex::new(session.clone(), thread, place.cwd)),
-        Inner::OpenCode(session) => Box::new(opencode::OpenCode::new(session.clone(), thread, place.cwd)),
-        Inner::Acp(session) => {
-            let place = super::Place {
-                agent: crate::agents::Agent::of_thread(thread.agent()),
-                cwd: place.cwd,
-                thread,
-                trusted: false,
-                caps,
-                offer: None,
-                environment: |_| Vec::new(),
-                mcp: Arc::new(super::AppFile),
-            };
-            Box::new(super::acp::Acp::new(Some(session.clone()), place))
-        }
-        Inner::Remote(_) => Box::new(Unavailable),
+    if let Some(session) = handle.local::<ide_claude::Session>() {
+        let session = (!handle.is_ended()).then(|| session.clone());
+        let environment: claude::Env = Arc::new(move |_| env.clone());
+        return Box::new(claude::Claude::new(session, place.cwd, place.styles, environment));
     }
+    if let Some(session) = handle.local::<ide_codex::Session>() {
+        return Box::new(codex::Codex::new(session.clone(), thread, place.cwd));
+    }
+    if let Some(session) = handle.local::<ide_opencode::Session>() {
+        return Box::new(opencode::OpenCode::new(session.clone(), thread, place.cwd));
+    }
+    let Some(session) = handle.local::<ide_acp::Session>() else {
+        return Box::new(Unavailable);
+    };
+    let place = super::Place {
+        agent: crate::agents::Agent::of_thread(thread.agent()),
+        cwd: place.cwd,
+        thread,
+        trusted: false,
+        caps,
+        offer: None,
+        environment: |_| Vec::new(),
+        mcp: Arc::new(super::AppFile),
+    };
+    Box::new(super::acp::Acp::new(Some(session.clone()), place))
 }

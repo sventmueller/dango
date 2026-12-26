@@ -12,6 +12,7 @@ use splat_i18n::t;
 
 use crate::context::with_outbox;
 use crate::direct::route::Route;
+use crate::outbox::going::{with_way, word};
 use crate::outbox::{Deliveries, Entry, Outcome, Watcher};
 use crate::remote::{self, Failure};
 use crate::{account_check, later, prompts};
@@ -84,24 +85,15 @@ pub(crate) fn again(mtm: MainThreadMarker, id: &str) {
 /// Sends the first prompt of each thread that waits, while fewer than [`ide_companion::deliver::PARALLEL`] are on
 /// their way and none of that thread is.
 pub(crate) fn pump(mtm: MainThreadMarker) {
-    // After a change of iCloud account the prompts wait until the user decides what becomes of them (E422).
+    // After a change of iCloud account the prompts wait until the user decides what becomes of them.
     if crate::context::launched_with("-demo") || account_check::holds_back(mtm) {
         return;
     }
-    let mut queues = prompts::queues(mtm);
-    if with(mtm, |deliveries| deliveries.decided.get()) == Some(false) {
-        queues.retain(|queue| {
-            let target = queue.first().map_or("", |entry| entry.command.action.target());
-            !Route::to(target).undecided()
-        });
-    }
-    let all = queues.len();
-    queues.retain(|queue| {
-        queue
-            .first()
-            .is_none_or(|entry| remote::has_way(mtm, entry.command.action.target()))
-    });
-    if queues.len() < all {
+    let decided = with(mtm, |deliveries| deliveries.decided.get()) != Some(false);
+    let undecided = |target: &str| Route::to(target).undecided();
+    let has_way = |target: &str| remote::has_way(mtm, target);
+    let (queues, waits) = with_way(prompts::queues(mtm), decided, undecided, has_way);
+    if waits {
         look_again(mtm);
     }
     let going = with(mtm, |deliveries| deliveries.deliverer.borrow_mut().pick(queues)).unwrap_or_default();
@@ -139,17 +131,8 @@ fn deliver(mtm: MainThreadMarker, entry: Entry) {
 
 /// Notes the Mac's answer `done` to prompt `id` in the outbox and on its row, and sends what waits behind it.
 fn answered(mtm: MainThreadMarker, id: &str, done: Result<(), Failure>) {
-    match &done {
-        Ok(()) => {}
-        Err(Failure::Refused(_)) => crate::diag::note(id, "refused"),
-        Err(Failure::Unclear(why)) => {
-            eprintln!("companion: unclear whether prompt {id} took effect: {why}");
-            crate::diag::note(id, "unclear");
-        }
-        Err(Failure::Lost(why)) => {
-            eprintln!("companion: prompt {id} still without an answer: {why}");
-            crate::diag::note(id, "lost");
-        }
+    if let Some(word) = word(&done) {
+        crate::diag::note(id, word);
     }
     let outcome = Delivery::of(done);
     if outcome.settles() {
@@ -173,8 +156,8 @@ fn answered(mtm: MainThreadMarker, id: &str, done: Result<(), Failure>) {
     pump(mtm);
 }
 
-/// Sends the prompts to the sessions their server tabs have in `sessions` now (C10), and refuses those whose tab a
-/// server with a prefix among `answering` no longer lists, which their rows then show.
+/// Sends the prompts to the sessions their server tabs have in `sessions` now, and refuses those whose tab a server
+/// with a prefix among `answering` no longer lists, which their rows then show.
 pub(crate) fn readdress(mtm: MainThreadMarker, sessions: Vec<ide_companion::Session>, answering: HashSet<String>) {
     let first = with_outbox(mtm, |store| !store.deliveries.listed()) == Some(true);
     prompts::then(mtm, move |mtm, _| {

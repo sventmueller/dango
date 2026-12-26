@@ -51,7 +51,7 @@ impl ReviewOwner for Reviewer {
                 tab.edited();
             }
         });
-        let worktree = PathBuf::from(tab.detail()?.worktree()?);
+        let worktree = tab.detail()?.worktree()?.as_path().to_path_buf();
         let (view, height) = host().excerpt(tab.window().id(), (tab.root(), &worktree), file, lines, saved)?;
         Some(ReviewExcerpt { view, height })
     }
@@ -122,7 +122,7 @@ impl OrderTab {
     }
 
     /// The user saved an edit in the review: what they looked through is to be looked through again, and the factory
-    /// commits the new state and reviews it again (E368).
+    /// commits the new state and reviews it again.
     fn edited(&self) {
         self.ivars().viewed.borrow_mut().clear();
         crate::actions::send(&self.ivars().target, InputKind::Edited(self.order().clone()));

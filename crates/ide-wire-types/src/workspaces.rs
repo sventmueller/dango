@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use ide_base::actor::Actor;
 use serde::{Deserialize, Serialize};
 
-/// One workspace as its server keeps it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorkspaceEntry {
     /// Given by the server when the workspace was made, never reused; the key across machines is the server's
@@ -18,13 +17,13 @@ pub struct WorkspaceEntry {
     /// The folder as the user reads it, with `~` for the home folder.
     pub shown: String,
     pub trusted: bool,
-    /// Who gave the trust (E485), as the server tells from the connection; `None` where it is not known.
+    /// Who gave the trust, as the server tells from the connection; `None` where it is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trusted_by: Option<Actor>,
 }
 
 impl WorkspaceEntry {
-    /// Whether the trust was given on a phone, which the Mac shows (docs/phase-25.md, R141).
+    /// Whether the trust was given on a phone, which the Mac shows.
     pub fn trusted_on_phone(&self) -> bool {
         self.trusted && (self.trusted_by.as_ref()).is_some_and(|actor| actor.kind == ide_base::actor::PHONE)
     }
@@ -48,7 +47,7 @@ pub struct NewWorkspace {
     /// Makes the folder first, inside a folder that exists; an existing one is taken as it is.
     #[serde(default)]
     pub make_folder: bool,
-    /// Trusts the folder at once (E22), as the client asked the user before.
+    /// Trusts the folder at once, as the client asked the user before.
     #[serde(default)]
     pub trust: bool,
 }

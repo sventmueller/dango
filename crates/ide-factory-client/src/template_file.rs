@@ -14,7 +14,6 @@ use ide_leitstand::MainThread;
 
 use crate::{Then, lane};
 
-/// The file of the template `kind` in the project at `root`.
 pub fn path(root: &Path, kind: PromptKind) -> PathBuf {
     root.join(TEMPLATE_DIR).join(prompt::template_file(kind))
 }

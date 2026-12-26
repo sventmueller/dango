@@ -62,8 +62,8 @@ impl ide_ui_extensions::Host for AppHost {
         ide_ui_settings::wish(&Settings::load_user())
     }
 
-    fn store(&self, wish: &Wish) -> bool {
-        ide_ui_settings::store_wish(wish)
+    fn store(&self, wish: &Wish) {
+        ide_ui_settings::store_wish(wish);
     }
 
     fn show(&self, wish: &Wish) {

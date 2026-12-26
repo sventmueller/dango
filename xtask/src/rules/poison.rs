@@ -1,17 +1,17 @@
-//! The ratchet on `lock_ignoring_poison` in production code (E336): such a lock hands out after a panic whatever the
+//! The ceiling on `lock_ignoring_poison` in production code (E336): such a lock hands out after a panic whatever the
 //! panicking holder left, which is sound only for data every step leaves whole; data kept consistent across several
 //! fields takes `lock_repairing` with a repair that restores it.
 
 use syn::Expr;
 
-use crate::source::{Build, Cx, Hooks};
+use crate::source::{Build, Cx, Hooks, line};
 
 const METHOD: &str = "lock_ignoring_poison";
 
-/// The calls of `lock_ignoring_poison` in the production code of a file a crate reaches.
+/// The lines that call `lock_ignoring_poison` in the production code of a file a crate reaches.
 #[derive(Default)]
 pub(super) struct IgnoredPoison {
-    pub(super) found: usize,
+    pub(super) found: Vec<usize>,
 }
 
 impl Hooks for IgnoredPoison {
@@ -19,17 +19,16 @@ impl Hooks for IgnoredPoison {
         if cx.build() != Build::Production || cx.krate().is_none() {
             return;
         }
-        let call = match expr {
-            Expr::MethodCall(call) => call.method == METHOD,
+        let called = match expr {
+            Expr::MethodCall(call) => Some(&call.method),
             Expr::Call(call) => match &*call.func {
-                Expr::Path(path) => path.path.segments.last().is_some_and(|last| last.ident == METHOD),
-                _ => false,
+                Expr::Path(path) => path.path.segments.last().map(|last| &last.ident),
+                _ => None,
             },
-            _ => false,
+            _ => None,
         };
-        if call {
-            self.found += 1;
-        }
+        self.found
+            .extend(called.filter(|name| *name == METHOD).map(|name| line(name.span())));
     }
 }
 
@@ -48,6 +47,6 @@ mod tests {
         let ws = snippets(&[("crates/x/src/lib.rs", text)]);
         let mut hooks = IgnoredPoison::default();
         walk(ws.file("crates/x/src/lib.rs").unwrap(), Some(&ws.index), &mut hooks);
-        assert_eq!(hooks.found, 2);
+        assert_eq!(hooks.found, [2, 3]);
     }
 }

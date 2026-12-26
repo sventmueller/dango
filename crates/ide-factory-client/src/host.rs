@@ -41,7 +41,6 @@ impl Calls {
 /// The app as the backends reach it, handed along on the main thread; its Leitstand runs the orders of the folders no
 /// server runs and tells every folder's views of changes.
 pub trait Host: ide_leitstand::Host {
-    /// The calls to the servers.
     fn factory_calls(&self) -> &Calls;
     /// The way back to this host for work that answers later.
     fn factory_back(&self) -> Back;
@@ -55,8 +54,8 @@ pub trait Host: ide_leitstand::Host {
     fn factory_blocked(&self, root: &Path) -> Option<String>;
     /// The registry of the app's own runtime as the AI tabs reach it.
     fn local_sessions(&self) -> Rc<dyn Sessions>;
-    /// The tabs' number of session `number` of the factory `route` leads to, and its registry as they reach it.
-    fn served_session(&self, route: &Route, number: u64) -> (SessionId, Rc<dyn Sessions>);
+    /// The tabs' id of session `there` of the factory `route` leads to, and its registry as they reach it.
+    fn served_session(&self, route: &Route, there: SessionId) -> (SessionId, Rc<dyn Sessions>);
 }
 
 /// The server that runs a folder's orders, over the connection there is now.
@@ -76,12 +75,11 @@ pub trait Return: Send + Sync {
 }
 
 /// The way back from other threads to the host on the main thread, which work carries instead of looking the host up
-/// when its answer arrives (E142, E143).
+/// when its answer arrives.
 #[derive(Clone)]
 pub struct Back(Arc<dyn Return>);
 
 impl Back {
-    /// The way `way` leads.
     pub fn new(way: impl Return + 'static) -> Back {
         Back(Arc::new(way))
     }

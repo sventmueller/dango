@@ -68,7 +68,7 @@ impl Wording for Words {
     }
 }
 
-/// What a destructive git command throws away, for every agent's permission card (E27).
+/// What a destructive git command throws away, for every agent's permission card.
 pub fn destructive_text(why: Destructive) -> String {
     match why {
         Destructive::ForcePush => t("git push --force überschreibt den Verlauf auf dem Server"),
@@ -80,7 +80,7 @@ pub fn destructive_text(why: Destructive) -> String {
     .to_string()
 }
 
-/// The rights beyond the sandbox a grant gives (E359).
+/// The rights beyond the sandbox a grant gives.
 pub fn grant_text(grant: &Grant) -> String {
     let mut parts = Vec::new();
     if grant.network {
@@ -171,7 +171,7 @@ fn refusal(refusal: &Refusal) -> String {
     }
 }
 
-/// Why a command is refused whatever the approvals say (E358).
+/// Why a command is refused whatever the approvals say.
 fn forbidden(why: &Forbidden) -> String {
     match why {
         Forbidden::Delete(path) => tf(

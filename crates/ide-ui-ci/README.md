@@ -8,7 +8,7 @@ The app holds the panels and log tabs in its context as an `Rc<State>` and hands
 flowchart LR
     app["app: window opens, shows the panel, trusts the folder"] -->|"attach, shown, trust_changed"| panel["CiPanel"]
     panel -->|"on_lane: load"| service["GitHub or GitLab"]
-    service -->|"with_panel(id)"| panel
+    service -->|"answer by the panel's handle"| panel
     panel -->|"a job"| log["LogTab"]
     panel -->|"Host"| host["sidebar, settings, Leitstand, browser tab"]
     leitstand["app: Leitstand"] -->|"client, on_lane"| service

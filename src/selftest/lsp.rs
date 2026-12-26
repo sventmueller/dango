@@ -12,7 +12,8 @@ use objc2::rc::Retained;
 use objc2_foundation::NSRange;
 
 use super::{check, finish, give_up, give_up_saying, helpers, skip, snapshot};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
+use crate::selftest::helpers::{editor_in, editors, servers};
 use crate::window::{self, WindowController};
 
 pub(super) const SCENARIO: &str = "lsp";
@@ -47,7 +48,7 @@ pub(super) fn project_window() -> Option<Retained<WindowController>> {
 
 fn view(file: &str) -> Option<Retained<EditorTextView>> {
     let controller = project_window()?;
-    editor::editor_for(&controller, &root().join(file))
+    editor_in(&controller, &root().join(file))
 }
 
 pub(super) fn main_view() -> Option<Retained<EditorTextView>> {
@@ -149,11 +150,11 @@ fn remembered() -> String {
 
 /// Ends the scenario with the open editors saved, so quitting asks nothing.
 pub(super) fn done() {
-    let saved = ide_ui_editor::probe::save_all();
+    let saved = ide_ui_editor::probe::save_all(&editors());
     check(
         "every editor is saved before quitting",
         saved,
-        format!("{} unsaved", ide_ui_editor::probe::dirty_count()),
+        format!("{} unsaved", ide_ui_editor::probe::dirty_count(&editors())),
     );
     finish(SCENARIO);
 }
@@ -218,7 +219,9 @@ fn started(waited: Waited) {
 }
 
 fn diagnosed(waited: Waited) {
-    let Some(view) = main_view() else { return };
+    let Some(view) = main_view() else {
+        return helpers::gone();
+    };
     let marks = ide_ui_lsp::probe::marks_of(&*view);
     let wrong = offset_of(&view, "\"text\"", 0, 0).unwrap_or(0);
     check(
@@ -269,7 +272,9 @@ fn views_seen() {
 
 /// The server's colours show on screen as soon as they come, not only once the lines are laid out anew.
 fn coloured(waited: Waited) {
-    let Some(view) = main_view() else { return };
+    let Some(view) = main_view() else {
+        return helpers::gone();
+    };
     let (namespace, variable) = (shown_colour(&view, "util::double", 4), shown_colour(&view, "total", 5));
     let apart = namespace
         .zip(variable)
@@ -280,7 +285,7 @@ fn coloured(waited: Waited) {
         format!("{waited}: util {namespace:?}, total {variable:?}"),
     );
     let Some(at) = offset_of(&view, "double", 0, 2) else {
-        return;
+        return helpers::gone();
     };
     ask(
         at_main(at, ide_ui_lsp::hover_at_cursor),
@@ -306,7 +311,9 @@ fn shown_colour(view: &EditorTextView, needle: &str, length: usize) -> Option<[u
 }
 
 fn hovered(waited: Waited) {
-    let Some(view) = main_view() else { return };
+    let Some(view) = main_view() else {
+        return helpers::gone();
+    };
     let text = ide_ui_lsp::probe::hover_text(&*view).unwrap_or_default();
     check(
         "hovering shows the function's signature",
@@ -321,7 +328,7 @@ fn hovered(waited: Waited) {
         format!("{tokens} tokens"),
     );
     let Some(end) = offset_of(&view, "total = wrong + total;", 0, 22) else {
-        return;
+        return helpers::gone();
     };
     put_cursor(&view, end);
     ide_ui_editor::probe::type_newline(&view);
@@ -343,7 +350,9 @@ fn hovered(waited: Waited) {
 }
 
 fn completed(waited: Waited) {
-    let Some(view) = main_view() else { return };
+    let Some(view) = main_view() else {
+        return helpers::gone();
+    };
     let shown = ide_ui_lsp::probe::completion::shown(&*view);
     check(
         "completion lists the module's function",
@@ -353,7 +362,7 @@ fn completed(waited: Waited) {
             shown.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
         ),
     );
-    if let Some(panel) = ide_ui_lsp::probe::completion::panel() {
+    if let Some(panel) = ide_ui_lsp::probe::completion::panel(&servers()) {
         snapshot(&panel, "lsp-completion-list");
     }
     helpers::picture_of(&root(), "lsp-completion");
@@ -376,14 +385,13 @@ fn completed(waited: Waited) {
         undo.redo();
     }
     let Some(at) = offset_of(&view, "double", 0, 2) else {
-        return;
+        return helpers::gone();
     };
     ask(
         at_main(at, ide_ui_lsp::definition),
         || {
-            project_window().is_some_and(|c| {
-                editor::editor_for(&c, &root().join(UTIL)).is_some_and(|v| v.selectedRange().location == 7)
-            })
+            project_window()
+                .is_some_and(|c| editor_in(&c, &root().join(UTIL)).is_some_and(|v| v.selectedRange().location == 7))
         },
         defined,
     );
@@ -396,21 +404,25 @@ fn defined(waited: Waited) {
         waited.ok,
         format!("{waited}: {selection:?}"),
     );
-    let Some(controller) = project_window() else { return };
+    let Some(controller) = project_window() else {
+        return helpers::gone();
+    };
     controller.tabs().open_file(&root().join(MAIN));
-    let Some(view) = main_view() else { return };
+    let Some(view) = main_view() else {
+        return helpers::gone();
+    };
     let Some(at) = offset_of(&view, "double", 0, 2) else {
-        return;
+        return helpers::gone();
     };
     ask(
         at_main(at, ide_ui_lsp::references),
-        || !ide_ui_lsp::probe::listed().is_empty(),
+        || !ide_ui_lsp::probe::listed(&servers()).is_empty(),
         referenced,
     );
 }
 
 fn referenced(waited: Waited) {
-    let listed = ide_ui_lsp::probe::listed();
+    let listed = ide_ui_lsp::probe::listed(&servers());
     check(
         "find uses lists both files",
         waited.ok
@@ -419,17 +431,21 @@ fn referenced(waited: Waited) {
         format!("{waited}: {}", listed.join(" | ")),
     );
     helpers::picture_of(&root(), "lsp-references");
-    ide_ui_lsp::probe::close_list();
-    let Some(controller) = project_window() else { return };
+    ide_ui_lsp::probe::close_list(&servers());
+    let Some(controller) = project_window() else {
+        return helpers::gone();
+    };
     if controller.tabs().select_key(&root().join(UTIL).to_string_lossy())
         && let Some(id) = controller.tabs().selected()
     {
         controller.tabs().close(id);
     }
     controller.tabs().open_file(&root().join(MAIN));
-    let Some(view) = main_view() else { return };
+    let Some(view) = main_view() else {
+        return helpers::gone();
+    };
     let Some(at) = offset_of(&view, "double", 0, 2) else {
-        return;
+        return helpers::gone();
     };
     ask(
         at_main(at, ide_ui_lsp::rename),
@@ -450,9 +466,11 @@ fn rename_asked(waited: Waited) {
     {
         window.endSheet_returnCode(&sheet, objc2_app_kit::NSAlertSecondButtonReturn);
     }
-    let Some(view) = main_view() else { return };
+    let Some(view) = main_view() else {
+        return helpers::gone();
+    };
     let Some(at) = offset_of(&view, "double", 0, 2) else {
-        return;
+        return helpers::gone();
     };
     remember(&view);
     ask(
@@ -471,7 +489,9 @@ fn rename_asked(waited: Waited) {
 }
 
 fn renamed(waited: Waited) {
-    let Some(view) = main_view() else { return };
+    let Some(view) = main_view() else {
+        return helpers::gone();
+    };
     let text = view.document().text().to_string();
     let disk = std::fs::read_to_string(root().join(UTIL)).unwrap_or_default();
     check(
@@ -512,7 +532,9 @@ fn util() -> String {
 
 /// Adds badly formatted code and a missing semicolon, for formatting and the diagnostics after it.
 fn ugly() {
-    let Some(view) = main_view() else { return };
+    let Some(view) = main_view() else {
+        return helpers::gone();
+    };
     let end = view.document().text().len_utf16();
     let mut edits = vec![(end..end, "fn  ugly( )  { }\n".to_string())];
     if let Some(call) = offset_of(&view, "util::twice(n)", 0, 14) {
@@ -524,7 +546,9 @@ fn ugly() {
 
 /// Formats in a turn of the run loop of its own, so its undo step stays apart from the edit before it.
 fn format() {
-    let Some(view) = main_view() else { return };
+    let Some(view) = main_view() else {
+        return helpers::gone();
+    };
     remember(&view);
     ask(
         || {
@@ -538,7 +562,9 @@ fn format() {
 }
 
 fn formatted(waited: Waited) {
-    let Some(view) = main_view() else { return };
+    let Some(view) = main_view() else {
+        return helpers::gone();
+    };
     let text = view.document().text().to_string();
     check(
         "format document tidies the file",
@@ -568,7 +594,9 @@ fn formatted(waited: Waited) {
 }
 
 fn outlined(waited: Waited) {
-    let Some(view) = main_view() else { return };
+    let Some(view) = main_view() else {
+        return helpers::gone();
+    };
     let crumbs = ide_ui_lsp::probe::status::crumbs(&*view);
     check(
         "the breadcrumbs name the function around the cursor",

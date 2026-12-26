@@ -35,9 +35,13 @@ mod types;
 
 use std::path::{Path, PathBuf};
 
+use ide_core::diag::unless_missing;
+
 pub use reading::Reading;
 pub use types::{Command, DebugTarget, Location, NoList, Report, Scope, State, Test, TestId, Tool};
-pub(crate) use types::{command, escaped, place};
+pub(crate) use types::{command, escaped, event, events, place};
+
+const LOOKING: &str = "looking for a project's test tools";
 
 /// How deep below the project's folder a tool's own folder is looked for, as in `backend/` or `tools/gg/`.
 const TOOL_DEPTH: usize = 2;
@@ -91,10 +95,10 @@ pub fn tools(root: &Path, path: Option<&str>) -> Vec<(Tool, PathBuf)> {
 
 /// The folders in `folder` that may hold a project, in name order.
 fn subfolders(folder: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return Vec::new();
-    };
+    let entries = unless_missing(LOOKING, folder, std::fs::read_dir(folder));
     let mut out: Vec<PathBuf> = entries
+        .into_iter()
+        .flatten()
         .flatten()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
         .filter(|e| {
@@ -128,7 +132,7 @@ fn tools_in(root: &Path, path: Option<&str>) -> Vec<Tool> {
     {
         out.push(Tool::Pytest);
     }
-    let package = std::fs::read_to_string(root.join("package.json")).unwrap_or_default();
+    let package = js::package_json(root).unwrap_or_default();
     if package.contains("\"vitest\"") {
         out.push(Tool::Vitest);
     }
@@ -158,7 +162,6 @@ impl Tool {
         Tool::Bun,
     ];
 
-    /// The name users read.
     pub fn name(self) -> &'static str {
         match self {
             Tool::Cargo => "cargo test",
@@ -219,9 +222,9 @@ impl Tool {
     pub fn listed(self, root: &Path, output: &str) -> Result<Vec<Test>, NoList> {
         Ok(match self {
             Tool::Cargo => cargo::tests(output),
-            Tool::Nextest => nextest::tests(output),
-            Tool::Go => go::tests(root, output),
-            Tool::Pytest => pytest::tests(root, output),
+            Tool::Nextest => nextest::tests(output)?,
+            Tool::Go => go::tests(output)?,
+            Tool::Pytest => pytest::tests(root, output)?,
             Tool::Vitest => js::vitest_tests(output)?,
             Tool::Jest => js::jest_tests(output),
             Tool::Bun => bun::tests(root, output),

@@ -177,7 +177,6 @@ pub(super) fn plain(string: &NSMutableAttributedString, range: NSRange, size: f6
     }
 }
 
-/// The font traits `styles` of the line laid out at `line`.
 pub(super) fn set(string: &NSMutableAttributedString, line: NSRange, styles: &[Styled], size: f64) {
     plain(string, line, size);
     let (font, strike) = (

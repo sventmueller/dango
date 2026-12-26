@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::OrderId;
+use crate::ids::{Marker, OrderId};
 
 /// Where the comment's text names the merge request; the factory puts the merge request's page there.
 pub const CHANGE_PLACEHOLDER: &str = "{change}";
@@ -22,7 +22,6 @@ pub struct Outgoing {
 }
 
 impl Outgoing {
-    /// The texts for a merge request titled `title` with `body`, and `comment` for the order's issue.
     pub fn new(title: &str, body: &str, comment: &str) -> Outgoing {
         Outgoing {
             title: title.trim().to_string(),
@@ -46,10 +45,10 @@ impl Outgoing {
     }
 }
 
-/// The line that marks a merge request or comment as the order's, so a restart finds what it made (C66); an HTML
-/// comment, which neither service shows.
-pub fn marker(order: &OrderId) -> String {
-    format!("<!-- {}-order: {order} -->", ide_product::COMMAND)
+/// The line that marks a merge request or comment as the order's, so a restart finds what it made; an HTML comment,
+/// which neither service shows.
+pub fn marker(order: &OrderId) -> Marker {
+    Marker::new(format!("<!-- {}-order: {order} -->", ide_product::COMMAND))
 }
 
 /// `text` with the order's marker on a line of its own at its end.
@@ -91,15 +90,12 @@ impl ChangeRef {
     }
 }
 
-/// The step of the publication that failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PublishStep {
-    /// Pushing the branch.
     Push,
     /// Opening the merge request.
     Change,
-    /// Commenting the issue.
     Comment,
 }
 
@@ -107,7 +103,7 @@ pub enum PublishStep {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "failure")]
 pub enum PublishFailure {
-    /// gitleaks is missing, so the outgoing text could not be checked; here that is a failure (F75).
+    /// gitleaks is missing, so the outgoing text could not be checked; here that is a failure.
     ScanUnavailable,
     /// The outgoing text holds secrets.
     SecretsFound { count: u32 },
@@ -164,8 +160,15 @@ mod tests {
     #[test]
     fn the_marker_names_the_order_on_a_line_of_its_own() {
         let order = OrderId("o-7".into());
-        assert_eq!(marker(&order), format!("<!-- {}-order: o-7 -->", ide_product::COMMAND));
+        assert_eq!(
+            marker(&order).as_str(),
+            format!("<!-- {}-order: o-7 -->", ide_product::COMMAND)
+        );
         assert_eq!(marked("Body\n\n", &order), format!("Body\n\n{}", marker(&order)));
-        assert!(!marker(&OrderId("o-70".into())).contains(&marker(&order)));
+        assert!(
+            !marker(&OrderId("o-70".into()))
+                .as_str()
+                .contains(marker(&order).as_str())
+        );
     }
 }

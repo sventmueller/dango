@@ -24,7 +24,6 @@ pub struct Node {
 }
 
 impl Node {
-    /// A node without type or children yet.
     pub fn new(name: impl Into<String>, value: impl Into<String>, reference: i64) -> Node {
         let name = name.into();
         Node {
@@ -45,7 +44,6 @@ impl Node {
         self
     }
 
-    /// Its child with the key `key`.
     fn child(&self, key: &str) -> Option<&Node> {
         self.children.as_ref()?.get(*self.named.get(key)?)
     }
@@ -115,7 +113,6 @@ impl Path {
         }
     }
 
-    /// The path of the child with the key `key` of this row.
     pub(crate) fn child(&self, key: &str) -> Path {
         let below = |keys: &[String]| {
             let mut below = Vec::with_capacity(keys.len() + 1);
@@ -320,7 +317,6 @@ impl Variables {
     }
 }
 
-/// A part of the inspector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Part {
     /// The selected frame's scopes.
@@ -328,10 +324,8 @@ pub enum Part {
     Watches,
 }
 
-/// A row of the inspector.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Row {
-    /// A part's title row.
     Part(Part),
     /// The line a part shows while it has nothing.
     Empty(Part),

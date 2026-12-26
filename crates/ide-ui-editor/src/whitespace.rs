@@ -157,7 +157,7 @@ impl Overlay {
 /// Draws the whitespace of one paragraph, whose layout fragment's top left corner is at `corner` in the editor, on
 /// those of its lines that reach into the heights `shown`.
 fn draw_fragment(fragment: &NSTextLayoutFragment, corner: NSPoint, shown: std::ops::Range<f64>) {
-    let Some(lines) = crate::gaps::line_fragments(fragment) else {
+    let Some(lines) = crate::viewport::line_fragments(fragment) else {
         return;
     };
     let Some(first) = lines.firstObject() else { return };
@@ -220,7 +220,6 @@ fn draw_line(line: &Line<'_>, span: std::ops::Range<usize>, trailing: usize) {
     }
 }
 
-/// An arrow from `left` to `right` at height `y`.
 fn arrow(left: f64, right: f64, y: f64) {
     let path = NSBezierPath::bezierPath();
     path.moveToPoint(NSPoint::new(left, y));

@@ -6,9 +6,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::time::SystemTime;
 
-use ide_agent_host::reach::Unreached;
 use ide_leitstand::wire::Kept;
-use serde_json::Value;
 
 /// What a read finds: no answer yet, the last one, or that the server gave none.
 #[derive(Debug, PartialEq)]
@@ -38,7 +36,6 @@ struct Entry {
     question: Question,
 }
 
-/// The question for a new answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Question {
     #[default]
@@ -99,6 +96,7 @@ impl Answers {
             Some((Some(answer), came)) => match answer.downcast_ref::<T>() {
                 Some(answer) => {
                     let mut answer = answer.clone();
+                    // A clock that was set back ages nothing.
                     let since = now.duration_since(*came).unwrap_or_default();
                     answer.age(u64::try_from(since.as_millis()).unwrap_or(u64::MAX));
                     Read::Answer(answer)
@@ -109,9 +107,8 @@ impl Answers {
         (read, ask)
     }
 
-    /// Keeps `answer`, which came at `now`, for `key`.
-    pub(super) fn keep<T: Kept>(&self, key: &str, answer: Result<Value, Unreached>, now: SystemTime) -> Came {
-        let answer: Option<T> = answer.ok().and_then(|value| serde_json::from_value(value).ok());
+    /// Keeps `answer`, which came at `now`, for `key`; `None` is that the server gave none.
+    pub(super) fn keep<T: Kept>(&self, key: &str, answer: Option<T>, now: SystemTime) -> Came {
         let mut entries = self.0.borrow_mut();
         let entry = entries.entry(key.to_string()).or_default();
         let (outdated, amended) = match std::mem::take(&mut entry.question) {

@@ -11,19 +11,19 @@ const RULE_FILES: [&str; 3] = ["AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md"];
 /// Characters of one rules file that are given at most.
 const MAX_RULES: usize = 60_000;
 
-/// The project's rules files that exist, with their text.
+/// The project's rules files that exist, with their text; one that cannot be read is reported.
 pub(crate) fn project_rules(root: &Path) -> Vec<(String, String)> {
     RULE_FILES
         .iter()
         .filter_map(|name| {
-            let text = std::fs::read_to_string(root.join(name)).ok()?;
-            let text: String = text.chars().take(MAX_RULES).collect();
+            let path = root.join(name);
+            let bytes = ide_core::diag::unless_missing("reading the project's rules", &path, std::fs::read(&path))?;
+            let text: String = String::from_utf8_lossy(&bytes).chars().take(MAX_RULES).collect();
             (!text.trim().is_empty()).then(|| ((*name).to_string(), text))
         })
         .collect()
 }
 
-/// The system prompt of a thread in `root`.
 pub(crate) fn system(root: &Path, profile: Profile, sandbox: bool, rules: &[(String, String)]) -> String {
     let mut prompt = format!(
         "You are a coding agent inside a code editor on macOS, working in the user's project at {}. Answer in the \
@@ -89,5 +89,14 @@ mod tests {
             "a thread that only reads has no commands"
         );
         assert!(system(&dir, Profile::Write, true, &[]).contains("asks for with network or write_paths"));
+    }
+
+    #[test]
+    fn rules_that_are_no_utf_8_are_still_given() {
+        let dir = ide_core::testing::scratch("agent-prompt-latin1");
+        std::fs::write(dir.join("AGENTS.md"), b"Pr\xfcfe zuerst.\n").unwrap();
+        let rules = project_rules(&dir);
+        assert_eq!(rules.len(), 1);
+        assert!(rules[0].1.ends_with("fe zuerst.\n"));
     }
 }

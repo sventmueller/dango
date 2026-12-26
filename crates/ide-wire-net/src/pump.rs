@@ -11,7 +11,7 @@ use rustix::net::sockopt::{
 /// How long the pump waits for a side that does nothing.
 #[derive(Debug, Clone, Copy)]
 struct Patience {
-    /// How long the network may take none of what waits for it before the connection ends (E472).
+    /// How long the network may take none of what waits for it before the connection ends.
     stalled: Duration,
     /// How long a conversation one side of which ended goes on without a byte in either direction.
     linger: Duration,
@@ -45,7 +45,7 @@ fn keep_alive(tcp: &TcpStream) -> rustix::io::Result<()> {
 
 /// Joins the TLS connection `tls` over `tcp` to `plain`, one end of a socket pair, on a thread of its own: what comes
 /// in decrypted goes out at `plain`, what `plain` sends goes out encrypted. Neither direction waits for the other, and
-/// one that ended leaves the other running; a network that takes nothing for half a minute ends both (E472).
+/// one that ended leaves the other running; a network that takes nothing for half a minute ends both.
 pub fn pump(tls: rustls::Connection, tcp: TcpStream, plain: UnixStream) -> io::Result<()> {
     start(tls, tcp, plain, PATIENCE)
 }

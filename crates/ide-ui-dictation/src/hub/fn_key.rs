@@ -23,7 +23,7 @@ use objc2_foundation::{
 use super::engine::LOWSPEAK_APP;
 use super::in_selftest;
 use ide_ui_common::constant;
-use ide_ui_common::util::{main_after, main_soon, ns};
+use ide_ui_common::util::{main_soon, ns};
 
 /// Where fn stands, for the settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,7 +137,7 @@ pub(super) fn launched(state: &Rc<super::State>) {
     arm(state);
 }
 
-fn lowspeak_changed(state: &super::State, notification: &NSNotification, runs: bool) {
+fn lowspeak_changed(state: &Rc<super::State>, notification: &NSNotification, runs: bool) {
     let app = notification
         .userInfo()
         .and_then(|info| info.objectForKey(constant!(objc2_app_kit::NSWorkspaceApplicationKey)))
@@ -152,15 +152,14 @@ fn lowspeak_changed(state: &super::State, notification: &NSNotification, runs: b
 }
 
 /// Where fn stands now.
-pub fn fn_state() -> FnState {
-    let state = super::state();
-    if !setting(&state) {
+pub fn fn_state(state: &super::State) -> FnState {
+    if !setting(state) {
         FnState::Off
     } else if state.fn_key.borrow().lowspeak_runs {
         FnState::LowspeakHasIt
     } else if trusted() {
         FnState::Ready
-    } else if asked(&state) {
+    } else if asked(state) {
         FnState::Refused
     } else {
         FnState::NotAsked
@@ -168,10 +167,11 @@ pub fn fn_state() -> FnState {
 }
 
 /// Starts the event tap when fn should dictate and stops it when not.
-fn arm(state: &super::State) {
+fn arm(state: &Rc<super::State>) {
     let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
+    let Some(back) = super::back(state) else { return };
     let wanted = !in_selftest()
         && setting(state)
         && NSApplication::sharedApplication(mtm).isActive()
@@ -182,7 +182,12 @@ fn arm(state: &super::State) {
         match (&f.hotkey, wanted) {
             (None, true) => {
                 f.gesture.reset();
-                f.hotkey = Some(Hotkey::start(|key| main_soon(move || pressed(key))));
+                f.hotkey = Some(Hotkey::start(move |key| {
+                    let back = back.clone();
+                    main_soon(move || {
+                        back.with(|state| pressed(state, key));
+                    });
+                }));
                 None
             }
             (Some(_), false) => {
@@ -198,14 +203,12 @@ fn arm(state: &super::State) {
 }
 
 /// The user switched fn in the settings.
-pub fn setting_changed(on: bool) {
-    let state = super::state();
+pub fn setting_changed(state: &Rc<super::State>, on: bool) {
     state.fn_key.borrow_mut().setting = Some(on);
-    arm(&state);
+    arm(state);
 }
 
-pub(super) fn pressed(key: Pressed) {
-    let state = super::state();
+pub(super) fn pressed(state: &Rc<super::State>, key: Pressed) {
     let now = Instant::now();
     let command = {
         let mut f = state.fn_key.borrow_mut();
@@ -215,11 +218,11 @@ pub(super) fn pressed(key: Pressed) {
             Pressed::ShiftDown => f.gesture.shift_down(),
         }
     };
-    obey(&state, command);
+    obey(state, command);
 }
 
 /// Does what the gesture of fn asks for.
-fn obey(state: &super::State, command: Command) {
+fn obey(state: &Rc<super::State>, command: Command) {
     match command {
         Command::Start | Command::StartHandsFree => start(state),
         Command::Stop => {
@@ -228,17 +231,16 @@ fn obey(state: &super::State, command: Command) {
                 super::end_with_fn(state, target);
             }
         }
-        Command::AwaitSecondTap(tap) => main_after(SECOND_TAP_WINDOW, move || {
-            let state = super::state();
+        Command::AwaitSecondTap(tap) => super::later(state, SECOND_TAP_WINDOW, move |state| {
             let command = state.fn_key.borrow_mut().gesture.second_tap_missed(tap);
-            obey(&state, command);
+            obey(state, command);
         }),
         Command::Lock | Command::None => {}
     }
 }
 
 /// fn went down: a dictation into the field with the focus; elsewhere, such as in a terminal, fn does nothing.
-fn start(state: &super::State) {
+fn start(state: &Rc<super::State>) {
     let Some(mtm) = ide_core::main_thread::marker() else {
         return;
     };
@@ -262,8 +264,8 @@ pub(super) fn ended(state: &super::State, target: Target) {
     }
 }
 
-/// After the first dictation the app asks for the Accessibility permission that fn needs (E13), once.
-pub(super) fn after_dictation(state: &super::State) {
+/// After the first dictation the app asks for the Accessibility permission that fn needs, once.
+pub(super) fn after_dictation(state: &Rc<super::State>) {
     if in_selftest() || !setting(state) || trusted() || asked(state) {
         return;
     }
@@ -271,12 +273,12 @@ pub(super) fn after_dictation(state: &super::State) {
 }
 
 /// The settings ask again: macOS may not show its question a second time, so its pane opens as well.
-pub fn ask_permission() {
-    request(&super::state(), true);
+pub fn ask_permission(state: &Rc<super::State>) {
+    request(state, true);
 }
 
 /// Asks macOS for the Accessibility permission and keeps that it asked, opening its pane with `open_pane`.
-fn request(state: &super::State, open_pane: bool) {
+fn request(state: &Rc<super::State>, open_pane: bool) {
     super::host().remember_permission_asked();
     state.fn_key.borrow_mut().asked_now = true;
     if in_selftest() {

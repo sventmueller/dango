@@ -1,5 +1,5 @@
 # Citations in the docs that named a missing file or symbol when the rule came in (E342), as `document citation`.
-# cargo xtask rules fails for a new one and for a listed one that holds again; fix a citation and remove its line.
+# cargo xtask rules fails for a new one; cargo xtask rules --lower drops those that hold again.
 docs/development.md crates/ide-git/proptest-regressions/staging/property_tests.txt
 docs/development.md tests/fixtures
 docs/development.md tests/properties.proptest-regressions
@@ -125,7 +125,3 @@ docs/splat-render.md src/editor/render.rs
 docs/splat-render.md src/editor/webkit.rs
 docs/splat-render.md src/preview/
 docs/splat-render.md tests/structure.rs
-xtask/thread-locals.md crates/ide-ui-agent/src/mod.rs
-xtask/thread-locals.md crates/ide-ui-editor/src/insets.rs
-xtask/thread-locals.md src/activity/mod.rs
-xtask/thread-locals.md src/preview/mod.rs

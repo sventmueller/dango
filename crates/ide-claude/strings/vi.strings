@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "Phản hồi không mong đợi: {}";
 "{} wurde nicht gefunden." = "Không tìm thấy {}.";
 "Der Agent arbeitet noch." = "Tác nhân vẫn đang làm việc.";
+"Claude Code hat keinen Grund genannt." = "Claude Code không nêu lý do.";

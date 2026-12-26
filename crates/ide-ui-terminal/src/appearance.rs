@@ -68,7 +68,7 @@ impl Appearance {
         let choice = own.unwrap_or(&config.theme);
         let name = if dark { &choice.dark } else { &choice.light };
         let mut chosen = crate::host::settings_host().themes().get(name, dark, high_contrast);
-        // A profile's own colours stay under a theme of the app (E550).
+        // A profile's own colours stay under a theme of the app.
         if own.is_none()
             && let Some(look) = ide_ui_common::theme::current()
         {

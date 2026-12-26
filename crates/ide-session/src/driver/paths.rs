@@ -22,7 +22,7 @@ impl Driver {
 
     /// The session's handle for what only some paths offer; `None` for the scripted session and a played recording.
     pub fn handle(&self) -> Option<crate::Handle> {
-        crate::Handle::of(&self.agent)
+        crate::Handle::of(self.kind, &**self.agent)
     }
 
     /// The session's handle while it rests and may be released and resumed later.

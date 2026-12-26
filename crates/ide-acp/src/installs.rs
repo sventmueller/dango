@@ -6,7 +6,6 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-/// An installed version of an agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Installed {
     pub version: String,
@@ -32,7 +31,6 @@ pub struct Installs {
 }
 
 impl Installs {
-    /// The agents installed under `root`.
     pub fn new(root: impl Into<PathBuf>) -> Installs {
         Installs { root: root.into() }
     }
@@ -114,10 +112,18 @@ impl Installs {
                 previous,
             },
         )?;
-        for old in fs::read_dir(self.folder(id))?.flatten() {
+        if let Err(error) = self.remove_all_but(id, &keep) {
+            ide_core::diag::report("removing an agent's older versions", error);
+        }
+        Ok(())
+    }
+
+    fn remove_all_but(&self, id: &str, keep: &[String]) -> io::Result<()> {
+        for old in fs::read_dir(self.folder(id))? {
+            let old = old?;
             let name = old.file_name().to_string_lossy().into_owned();
             if old.path().is_dir() && !keep.contains(&name) {
-                let _ = fs::remove_dir_all(old.path());
+                fs::remove_dir_all(old.path())?;
             }
         }
         Ok(())

@@ -387,7 +387,6 @@ fn markers_nested_deep_inside_each_other_all_go_in_one_pass() {
     );
 }
 
-/// The input modes after the program wrote `output`.
 fn modes_after(output: &[u8]) -> InputModes {
     let mut terminal = ide_vt::Terminal::new(ide_vt::Size { columns: 10, lines: 2 }, 0);
     terminal.advance(output);

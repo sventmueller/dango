@@ -123,7 +123,6 @@ fn listener() -> (Answers, Rc<dyn Fn(SpecAnswer)>) {
     (answers, Rc::new(move |answer| sink.borrow_mut().push(answer)))
 }
 
-/// Runs the step, then `then`.
 pub(super) fn run(then: impl FnOnce() + 'static) {
     let Some(mtm) = MainThreadMarker::new() else {
         return give_up(NAME, "the step runs on the main thread");

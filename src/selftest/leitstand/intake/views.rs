@@ -77,7 +77,7 @@ fn window_parts(flow: Flow, id: OrderId, second: Option<OrderId>) {
         format!("{shown:?}"),
     );
     let before = controller.tabs().ids();
-    host.open_merge_request(window, &flow.root, "order/o-1");
+    host.open_merge_request(window, &flow.root, &ide_factory::ids::BranchName::new("order/o-1"));
     let probe = (flow.root.clone(), before);
     wait_within(
         READ,

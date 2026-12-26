@@ -9,10 +9,10 @@ use splat_i18n::{t, tf};
 use crate::window::AppContext;
 
 /// What quitting would stop, by name: AI tabs with a turn, a subagent or background work that runs, coding agents in
-/// terminals, and the sessions of orders (C58), each once.
+/// terminals, and the sessions of orders, each once.
 pub(crate) fn running(cx: &AppContext) -> Vec<String> {
-    let mut running = ide_ui_agent::running();
-    running.extend(crate::terminal::agents_running());
+    let mut running = ide_ui_agent::running(cx.agent());
+    running.extend(crate::terminal::agents_running(cx));
     for order in cx.leitstand().running() {
         if !running.contains(&order) {
             running.push(order);

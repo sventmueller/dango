@@ -40,10 +40,9 @@ pub struct ThreadPatch {
     /// The timelines entries joined or left, with the ids of their entries in order.
     #[serde(default, with = "As::<List<Timeline>>")]
     order: Vec<(Lane, Vec<EntryId>)>,
-    /// The entries that joined or changed.
     #[serde(default)]
     pub(super) entries: Vec<Entry>,
-    /// What texts of other entries gained, for a copy that holds their start (E462).
+    /// What texts of other entries gained, for a copy that holds their start.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) grown: Vec<Growth>,
     /// What the outputs of background items gained, likewise.
@@ -172,7 +171,6 @@ impl Thread {
         true
     }
 
-    /// Where the entry with `id` lies.
     pub(super) fn slot_mut(&mut self, id: EntryId) -> Option<&mut Arc<Entry>> {
         let (lane, index) = self.places.get(&id)?;
         let timeline = match lane {

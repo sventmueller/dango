@@ -5,13 +5,11 @@ use std::ops::Range;
 use ide_ui_terminal_render::constant;
 use objc2::rc::Retained;
 use objc2::{AnyThread, MainThreadMarker};
-use objc2_app_kit::{
-    NSFont, NSImage, NSLayoutAttribute, NSSearchField, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation,
-    NSView,
-};
-use objc2_foundation::{NSCopying, NSEdgeInsets, NSMutableAttributedString, NSRange, NSSize, NSStringCompareOptions};
+use objc2_app_kit::{NSFont, NSImage, NSSearchField, NSTextField, NSView};
+use objc2_foundation::{NSCopying, NSMutableAttributedString, NSRange, NSSize, NSStringCompareOptions};
 use splat_i18n::t;
 
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::util::{label, ns, set_label};
 
@@ -31,18 +29,8 @@ pub(super) fn search_line(mtm: MainThreadMarker, placeholder: &str) -> (Retained
     search.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::FIELD_LARGE)));
     search.setSendsSearchStringImmediately(true);
     set_label(&search, Some(placeholder));
-    let header = NSStackView::new(mtm);
-    header.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    header.setAlignment(NSLayoutAttribute::Leading);
-    header.setSpacing(ide_ui_common::style::space::XS);
-    header.setEdgeInsets(NSEdgeInsets {
-        top: 12.0,
-        left: 16.0,
-        bottom: 8.0,
-        right: 16.0,
-    });
-    header.addArrangedSubview(&mode);
-    header.addArrangedSubview(&search);
+    let header = build::column(mtm, ide_ui_common::style::space::XS, &[&mode, &search]);
+    header.setEdgeInsets(build::insets(12.0, 16.0, 8.0, 16.0));
     search
         .trailingAnchor()
         .constraintEqualToAnchor_constant(&header.trailingAnchor(), -16.0)

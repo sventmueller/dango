@@ -19,3 +19,5 @@
 "Die Antwort auf {} passt nicht zum Formular." = "{} için verilen yanıt formla uyuşmuyor.";
 "Der Befehl ließ sich nicht vollständig lesen" = "Komut tamamen okunamadı";
 "Die Freigabeanfrage ließ sich nicht vollständig lesen" = "İzin isteği tamamen okunamadı";
+"Codex hat keine Verbindung zu OpenAI" = "Codex’in OpenAI ile bağlantısı yok";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ChatGPT uygulaması veya başka bir Codex istemcisi bu Mac’te Remote Control’ü zaten kullanıyor";

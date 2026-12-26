@@ -6,6 +6,7 @@
 use std::any::Any;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::fmt::Display;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -48,7 +49,6 @@ pub fn start<H: Host>(
     start_with(Arc::clone(hub) as Arc<dyn Host>, notifier, services, sleep, mtm)
 }
 
-/// [`start`] with the hub as the factory reaches it.
 pub(crate) fn start_with(
     hub: Arc<dyn Host>,
     notifier: Arc<dyn Notifier>,
@@ -78,7 +78,7 @@ pub(crate) fn start_with(
 }
 
 /// Attaches the folders the server kept from before it started, so their orders run and show without the app; only
-/// those the trust file still trusts (E22).
+/// those the trust file still trusts.
 fn attach_kept(factory: &ServerFactory) {
     let trust = ide_project::TrustStore::open();
     for root in factory.hub.order_folders() {
@@ -106,7 +106,7 @@ impl crate::Factory for Port {
                 factory.attached.borrow_mut().insert(root.clone());
             }
             let value = factory.served.answer(&*factory, call);
-            answer(Content::of(&value).ok());
+            answer(written(Content::of(&value)));
         });
     }
 
@@ -130,6 +130,7 @@ impl crate::Factory for Port {
         companion::answer(Arc::clone(&self.0), root, call, answer);
     }
 
+    // Without the runtime, which goes as the server ends, no order runs.
     fn running(&self, answer: Box<dyn FnOnce(Vec<String>) + Send>) {
         let factory = Arc::clone(&self.0);
         ide_core::main_thread::main_soon(move || {
@@ -163,6 +164,17 @@ impl crate::Factory for Port {
     }
 }
 
+/// An answer as it crosses to a client; `None`, which the client takes for no answer, where it could not be written.
+fn written<E: Display>(answer: Result<Content, E>) -> Option<Content> {
+    match answer {
+        Ok(content) => Some(content),
+        Err(error) => {
+            ide_core::diag::report("writing the factory's answer to a client", error);
+            None
+        }
+    }
+}
+
 impl ServerFactory {
     /// The names of the running orders, which ending the server stops.
     pub fn running(&self) -> Vec<String> {
@@ -173,7 +185,7 @@ impl ServerFactory {
         let (served, leitstand) = (&self.served, &self.leitstand);
         match call {
             crate::OnSession::Command(command, by) => {
-                let answered = |reply: Option<Reply>| answer(reply.and_then(|reply| Content::of(&reply).ok()));
+                let answered = |reply: Option<Reply>| answer(reply.and_then(|reply| written(Content::of(&reply))));
                 match command.on_handle(served.kind(leitstand, id)) {
                     Some(call) => {
                         let done = move |reply: Option<HandleReply>| answered(reply.map(HandleReply::applied));
@@ -183,12 +195,13 @@ impl ServerFactory {
                 }
             }
             crate::OnSession::Handle(call) => {
-                let done = move |reply: Option<HandleReply>| answer(reply.and_then(|reply| Content::of(&reply).ok()));
+                let done =
+                    move |reply: Option<HandleReply>| answer(reply.and_then(|reply| written(Content::of(&reply))));
                 served.handle(leitstand, id, *call, Box::new(done));
             }
             crate::OnSession::End => {
                 served.end(leitstand, id);
-                answer(Content::of(&()).ok());
+                answer(written(Content::of(&())));
             }
         }
     }

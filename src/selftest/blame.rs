@@ -11,10 +11,10 @@ use objc2_app_kit::NSPasteboard;
 use objc2_foundation::{NSPoint, NSRange};
 use splat_i18n::t;
 
-use super::helpers::{self, wait_until};
+use super::helpers::{self, editor_in, editors, wait_until};
 use super::{check, finish, give_up, give_up_saying};
+use crate::editor::EditorTextView;
 use crate::editor::insets::{self, Layer};
-use crate::editor::{self, EditorTextView};
 use crate::window;
 use ide_ui_editor::probe::blame;
 
@@ -34,7 +34,7 @@ fn root() -> PathBuf {
 }
 
 fn blamed() -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*window::for_project(&root())?, &root().join(FILE))
+    editor_in(&*window::for_project(&root())?, &root().join(FILE))
 }
 
 /// Runs git in `dir` as `author`, `days` ago, without the user's configuration.
@@ -127,7 +127,7 @@ fn line_end() {
     let Some(view) = blamed() else {
         return give_up(SCENARIO, "the blamed file opens in an editor");
     };
-    crate::editor::set_blame_at_line_end(true);
+    crate::editor::set_blame_at_line_end(&editors(), true);
     let at = view.line_start(1).unwrap_or(0);
     view.setSelectedRange(NSRange::new(at, 0));
     wait_until(
@@ -435,8 +435,8 @@ fn untrusted(view: &EditorTextView) {
         "",
     );
     crate::trust::trust(&root());
-    crate::editor::set_blame_at_line_end(false);
-    let saved = ide_ui_editor::probe::save_all();
+    crate::editor::set_blame_at_line_end(&editors(), false);
+    let saved = ide_ui_editor::probe::save_all(&editors());
     check("every editor is saved before quitting", saved, "");
     finish(SCENARIO);
 }

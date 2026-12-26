@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use ide_core::LockIgnoringPoison;
-use ide_core::testing::thread_time;
+use ide_core::testing::{Dice, thread_time};
 
 use super::*;
 use crate::disk::tests::scratch;
@@ -120,13 +120,8 @@ fn deleting_what_stands_between_a_lone_cr_and_an_lf_joins_them_into_one_break() 
 #[test]
 fn random_edits_reach_a_language_server_and_a_view_unchanged() {
     let pieces = ["a", "ä", "😀", "\n", "\r\n", "\r", "  ", "x\ny", ""];
-    let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
-    let mut below = |n: usize| {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        usize::try_from(seed % u64::try_from(n.max(1)).unwrap()).unwrap()
-    };
+    let mut dice = Dice::new(0x9e37_79b9_7f4a_7c15);
+    let mut below = |n: usize| dice.below(n);
     let mut document = Document::untitled("start\r\nline\nend");
     let mut server = document.text().to_string();
     let mut view: Vec<u16> = server.encode_utf16().collect();
@@ -616,7 +611,6 @@ fn follow(document: &mut Document) -> Outcome {
     document.take_found(found).unwrap()
 }
 
-/// The conflict between `document` and its file, with the file's version.
 fn conflict(document: &mut Document) -> (Conflict, FileContent) {
     let Outcome::Diverged(disk) = follow(document) else {
         panic!("changes on both sides");

@@ -53,7 +53,7 @@ impl Tabs {
 
 /// Takes in a Mac client's report: what it shows of the workspaces of the list updates them, a remote workspace it
 /// shows from another server becomes a passing entry, and one it names by an id the list no longer has is dropped,
-/// never added (E389).
+/// never added.
 fn merge(kept: &mut Kept, connection: u64, report: Report) {
     kept.companion = Some(report.companion);
     match report.accounts {

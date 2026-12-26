@@ -451,6 +451,7 @@ fn run_tools(shared: &Shared, cancel: &Cancel, calls: &[Call]) -> Vec<Block> {
                             name.as_str(),
                             "read_file" | "grep" | "glob" | "diagnostics" | "web_fetch"
                         )
+                        // A call that cannot be read ends the group and is told on its own.
                         && tools::action(name, input, &shared.workspace).is_ok_and(|action| {
                             shared.lock().policy.verdict(&action, &shared.workspace.places()) == Verdict::Allow
                         })

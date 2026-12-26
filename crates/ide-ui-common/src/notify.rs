@@ -122,8 +122,7 @@ pub fn post_with(id: &str, message: &Message, look: &Look, closed: impl Fn() + S
     center.getNotificationSettingsWithCompletionHandler(&checked);
 }
 
-/// Whether a notification would reach the user now; never while the self-test runs, which must not take the focus
-/// (R12).
+/// Whether a notification would reach the user now; never while the self-test runs, which must not take the focus.
 pub fn may_post() -> bool {
     allowed()
 }

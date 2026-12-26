@@ -22,11 +22,12 @@ impl PrivateDir {
     /// A new folder named after `purpose`, such as `ide-git-trace`, in the user's cache folder below `/var/folders`,
     /// or in the temporary folder when that is out of reach.
     pub fn new(purpose: &str) -> io::Result<PrivateDir> {
-        // `$TMPDIR` is among the folders the own agent's sandbox writes in, the cache folder beside it is not (B101).
-        if let Some(cache) = user_cache()
-            && let Ok(dir) = PrivateDir::new_in(&cache, purpose)
-        {
-            return Ok(dir);
+        // `$TMPDIR` is among the folders the own agent's sandbox writes in, the cache folder beside it is not.
+        if let Some(cache) = user_cache() {
+            match PrivateDir::new_in(&cache, purpose) {
+                Ok(dir) => return Ok(dir),
+                Err(error) => ide_core::diag::report("private folder", format!("{}: {error}", cache.display())),
+            }
         }
         PrivateDir::new_in(&std::env::temp_dir(), purpose)
     }

@@ -6,7 +6,7 @@ use super::*;
 
 /// Whether a click on the middle of the open palette reaches it, so that nothing of its window covers it.
 pub fn in_front() -> bool {
-    let state = crate::host::state();
+    let state = crate::host::host().state();
     with_open(&state, |palette| {
         let root = &palette.root;
         let Some(content) = root.window().and_then(|window| window.contentView()) else {
@@ -23,7 +23,7 @@ pub fn in_front() -> bool {
 
 /// Where the open palette sits, for the detail of a failed check.
 pub fn whereabouts() -> String {
-    let state = crate::host::state();
+    let state = crate::host::host().state();
     with_open(&state, |palette| {
         let root = &palette.root;
         let window = root.window();
@@ -46,7 +46,7 @@ pub fn whereabouts() -> String {
 /// Types `query` into the open palette, as the keyboard would, and runs the entry it selects with `run`; the titles
 /// it found, the best first.
 pub fn drive(query: &str, run: bool) -> Vec<String> {
-    let state = crate::host::state();
+    let state = crate::host::host().state();
     with_open(&state, |palette| palette.field.setStringValue(&ns(query)));
     filter(&state);
     let titles = with_open(&state, |palette| {

@@ -14,7 +14,8 @@ use objc2_foundation::NSRange;
 use super::snappy::measure;
 use super::snappy_recolor::{delete, no_longer, quiet};
 use super::{check, finish, give_up, helpers};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
+use crate::selftest::helpers::editor_in;
 
 const SCENARIO: &str = "snappy-recolor-markdown";
 const PROJECT: &str = "snappy-recolor-markdown-project";
@@ -45,7 +46,7 @@ fn root() -> PathBuf {
 
 fn big() -> Option<Retained<EditorTextView>> {
     let controller = helpers::window_of(&root())?;
-    editor::editor_for(&controller, &root().join(FILE))
+    editor_in(&controller, &root().join(FILE))
 }
 
 /// The UTF-16 offset of `column` in `line`.

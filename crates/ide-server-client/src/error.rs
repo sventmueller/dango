@@ -9,7 +9,6 @@ pub enum CallError {
     Closed,
     /// The deadline passed first.
     Expired,
-    /// The server refused.
     Refused(Refusal),
 }
 
@@ -25,7 +24,7 @@ impl std::fmt::Display for CallError {
 
 impl std::error::Error for CallError {}
 
-/// Why a call of [`crate::Client::ask`] got no answer it can use, told apart further than [`CallError`] (E428, E434).
+/// Why a call of [`crate::Client::ask`] got no answer it can use, told apart further than [`CallError`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AskError {
     /// The call did not go out, so it did not reach the server: the connection was closed, or it still waited for
@@ -35,7 +34,6 @@ pub enum AskError {
     Closed,
     /// The deadline passed first; whether it took effect is unknown.
     Expired,
-    /// The server refused.
     Refused(Refusal),
     /// The server does not take the call, as one of another version: [`refusal::UNKNOWN`] where it does not offer or
     /// know it, which says nothing of other calls, [`refusal::MALFORMED`] where it could not read it.

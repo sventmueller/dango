@@ -2,27 +2,32 @@
 //! as plain data and does with it as AppKit would, and the palette. The hooks behind it live in each file's
 //! `selftest_probe` module.
 
+use std::rc::Rc;
+
 use ide_terminal::ratty::CameraKind;
 use ide_terminal::{LockTimes, PasteAction, Point, Rgb};
 use objc2::rc::Retained;
 use objc2_app_kit::{NSEventModifierFlags, NSEventType, NSPasteboard};
 use objc2_foundation::{NSPoint, NSRect};
 
-use crate::TerminalView;
 use crate::api::selftest_probe as hooks;
+use crate::{State, TerminalView};
 
-/// The view of the terminal opened last, by its number, and the number.
+/// What the terminal views of the running app share.
+pub fn state() -> Rc<State> {
+    crate::host::host().state()
+}
+
+/// The number of the terminal opened last and its view.
 pub fn latest() -> Option<(u64, Retained<TerminalView>)> {
-    let id = crate::host::latest_id()?;
-    crate::find(id).map(|view| (id, view))
+    let view = state().all().pop()?;
+    Some((view.id(), view))
 }
 
-/// The terminal view with the number `id`, if it is open.
 pub fn view(id: u64) -> Option<Retained<TerminalView>> {
-    crate::find(id)
+    state().find(id)
 }
 
-/// The open command palette.
 pub mod palette {
     pub use crate::palette::{drive, in_front, whereabouts};
 }
@@ -43,7 +48,6 @@ pub trait TerminalProbe {
     fn paste_image_from(&self, pasteboard: &NSPasteboard) -> Option<PasteAction>;
     /// Has the view take the focus as in a key window, which a self-test app that never activates does not get.
     fn take_focus(&self);
-    /// Whether a bell rang in the terminal.
     fn has_rung(&self) -> bool;
     /// The lines of the screen as the view last took it for drawing.
     fn drawn_lines(&self) -> Vec<String>;

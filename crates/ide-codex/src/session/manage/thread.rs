@@ -11,6 +11,7 @@ use crate::session::{After, Event, Reply, Session, SessionError, Shared, reply};
 /// Keeps the goal an answer reports and tells the UI.
 fn learn_goal() -> After {
     Box::new(|result, shared| {
+        // The reply tells the caller of a failure.
         if let Ok(result) = result
             && let Ok(goal) = manage::goal(result.clone())
         {
@@ -34,8 +35,10 @@ impl Shared {
         if text(params, "threadId") != self.core.state().thread_id.as_deref() {
             return;
         }
-        let goal = manage::goal(params.clone()).ok().flatten();
-        self.core.state().goal = goal;
+        match manage::goal(params.clone()) {
+            Ok(goal) => self.core.state().goal = goal,
+            Err(error) => return ide_core::diag::report("codex: reading the goal that changed", error),
+        }
         self.core.emit(Event::Goal);
     }
 }

@@ -28,6 +28,21 @@ impl ide_ui_settings::StateHost for AppHost {
     }
 }
 
+impl ide_ui_settings::PartsHost for AppHost {
+    fn editor(&self) -> ide_ui_editor::State {
+        self.context().editor().clone()
+    }
+
+    fn language_servers(&self) -> ide_ui_lsp::LspState {
+        self.context().lsp().clone()
+    }
+
+    #[cfg(feature = "dictation")]
+    fn dictation(&self) -> Rc<ide_ui_dictation::State> {
+        self.context().dictation().clone()
+    }
+}
+
 impl ide_ui_settings::GeneralHost for AppHost {
     fn chat_font_size(&self) -> &'static Key<f64> {
         &crate::agent_tab::CHAT_FONT_SIZE
@@ -42,7 +57,7 @@ impl ide_ui_settings::GeneralHost for AppHost {
     }
 
     fn set_terminal_font_size(&self, size: f64) {
-        crate::terminal::set_font_size(size);
+        crate::terminal::set_font_size(&self.context(), size);
     }
 }
 
@@ -78,7 +93,7 @@ pub(crate) fn changed(cx: &crate::window::AppContext, names: &[String]) {
     }
     if is(AGENTS_OFFERED.declared()) {
         ide_session::agents::set_offer(Settings::load_user().get(&AGENTS_OFFERED));
-        ide_ui_agent::agents_changed();
+        ide_ui_agent::agents_changed(cx.agent());
         crate::window::refresh_agent_choices(cx);
     }
 }

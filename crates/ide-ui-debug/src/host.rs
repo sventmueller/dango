@@ -14,14 +14,14 @@ use crate::panel::DebugPanel;
 /// The debuggers of every window and the Debug menu's target.
 #[derive(Default)]
 pub struct State {
-    pub(crate) panels: Registry<Retained<DebugPanel>>,
+    pub(crate) panels: Rc<Registry<Retained<DebugPanel>>>,
     pub(crate) commands: OnceCell<Retained<NSObject>>,
 }
 
 /// What the debugger needs of the app's editors and terminals; the rest of a window it reaches through
 /// `ide_ui_common::workspace_host`.
 pub trait Host {
-    /// The debugger's state in the running app.
+    /// The debugger's state in the running app, for the self-test, which knows only windows.
     fn state(&self) -> Rc<State>;
     /// The editors of `window` show the debugger's breakpoints, paused line and values anew.
     fn refresh_editors(&self, window: WorkspaceId);
@@ -36,15 +36,15 @@ pub trait Host {
     /// Runs the shell command `line` in a new terminal tab of `window` in `cwd`; `then` gets the shell's process id,
     /// or `None` when the terminal did not start.
     fn open_running(&self, window: WorkspaceId, cwd: &Path, line: String, then: Box<dyn FnOnce(Option<u32>) + Send>);
-    /// The server of the remote workspace whose copy `root` is, where its programs are debugged (E216); `None` for a
-    /// folder of this Mac.
+    /// The server of the remote workspace whose copy `root` is, where its programs are debugged; `None` for a folder of
+    /// this Mac.
     fn server(&self, root: &Path) -> Option<std::sync::Arc<dyn ide_dap::There>>;
-    /// Whether the remote workspace whose copy `root` is may run programs on its server (E209); `None` for a folder
-    /// of this Mac.
+    /// Whether the remote workspace whose copy `root` is may run programs on its server; `None` for a folder of this
+    /// Mac.
     fn runs_there(&self, root: &Path) -> Option<bool>;
     /// Asks whether the remote workspace whose copy `root` is may run programs on its server.
     fn ask_run_there(&self, root: &Path);
-    /// A program of the remote workspace whose copy `root` is ran there and may have changed its files (E210).
+    /// A program of the remote workspace whose copy `root` is ran there and may have changed its files.
     fn ran_there(&self, root: &Path);
 }
 
@@ -52,13 +52,4 @@ ide_ui_common::host_slot! {
     /// Makes `host` the app the debugger belongs to; once, before the first window opens.
     pub fn install(Host);
     pub(crate) fn host() expects "the app installs its host before the first debugger";
-}
-
-pub(crate) fn state() -> Rc<State> {
-    host().state()
-}
-
-/// Runs `f` with the panel `id`, if its window is still open.
-pub(crate) fn with_panel(id: u64, f: impl FnOnce(&DebugPanel)) {
-    state().panels.with(id, f);
 }

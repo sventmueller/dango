@@ -27,7 +27,6 @@ impl Connection {
         }
     }
 
-    /// The open connection and the client over it.
     pub(crate) fn open(cx: &AppContext) -> Option<(Arc<Client>, Connection)> {
         let client = cx.server().client()?;
         let generation = cx.server().generation.get();

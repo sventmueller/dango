@@ -18,14 +18,14 @@ use crate::Host;
 const AGAIN: Duration = Duration::from_secs(10);
 
 impl Leitstand {
-    /// Adds `spend` to the daily account across projects and tells every folder (E168).
+    /// Adds `spend` to the daily account across projects and tells every folder.
     pub(super) fn add_to_day(&self, cx: &dyn Host, service: Option<&str>, spend: &Spend) {
         self.shared.borrow_mut().day.add(self.clock.now().wall, service, spend);
         self.keep_day(cx);
     }
 
     /// Starts the daily account afresh once its day is over, and tells every folder, even while nothing spends: orders
-    /// paused for yesterday's budget go on (E168).
+    /// paused for yesterday's budget go on.
     pub(super) fn roll_day(&self, cx: &dyn Host) {
         let rolled = self.shared.borrow_mut().day.roll(self.clock.now().wall);
         if rolled {

@@ -78,7 +78,6 @@ pub(crate) fn open_remote(
     controller
 }
 
-/// Does `action` to the connection of `controller`'s remote workspace.
 pub(super) fn act(controller: &WindowController, action: RemoteAction) {
     let Some(remote) = crate::window::remote_of(controller) else {
         return;

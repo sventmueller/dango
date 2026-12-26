@@ -12,7 +12,6 @@ use objc2_app_kit::{NSApplication, NSView};
 
 use crate::observe::{Observation, observe};
 
-/// The notification that the theme changed.
 const CHANGED: &str = "IDEThemeChanged";
 
 /// WCAG's contrast for text, and with Increase Contrast.
@@ -88,7 +87,7 @@ const SHAPES: [Role; 21] = [
 #[derive(Debug)]
 pub struct Look {
     theme: Theme,
-    /// Whether faint text of the theme is raised to a readable contrast (E541).
+    /// Whether faint text of the theme is raised to a readable contrast.
     raise: bool,
     shares: Shares,
     usual: Vec<Rgba>,

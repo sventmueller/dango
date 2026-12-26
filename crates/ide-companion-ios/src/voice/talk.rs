@@ -18,11 +18,12 @@ use super::tools;
 use crate::appearance::guarded;
 use crate::context::with_cloud;
 use crate::cost;
+use crate::remote_model::Found;
 use crate::speech::conversation::{Conversation, Speaker, Step};
 use crate::speech::realtime::{self, Event};
 use crate::speech::state::Phase;
 
-/// A command still waiting this long means the Mac is asleep or off (R105).
+/// A command still waiting this long means the Mac is asleep or off.
 const MAC_WAIT: Duration = Duration::from_secs(15);
 /// About fifteen seconds of microphone chunks kept until the session is configured.
 const BACKLOG: usize = 300;
@@ -246,8 +247,8 @@ impl Talk {
         }
     }
 
-    /// Looks after a while whether the Mac took command `id`, which it deletes once carried out (E241), and whether
-    /// its receipt refused it (E408).
+    /// Looks after a while whether the Mac took command `id`, which it deletes once carried out, and whether its
+    /// receipt refused it.
     fn watch(&self, id: String) {
         self.back.later(MAC_WAIT, move |talk| {
             let back = talk.back.clone();
@@ -257,9 +258,15 @@ impl Talk {
                     if matches!(found, Ok(Some(_))) {
                         return back.run(|talk| talk.after(|conversation, _| conversation.mac_silent()));
                     }
-                    crate::remote::answer(&receipts, &id, false, move |read| {
-                        if let Ok(Some((ide_companion::Outcome::Refused(why), _))) = read {
-                            back.run(move |talk| talk.after(|conversation, _| conversation.mac_refused(&why)));
+                    crate::remote::answer(&receipts, &id, move |read| match read {
+                        Ok(Found::Answered(answered)) => {
+                            if let ide_companion::Outcome::Refused(why) = answered.outcome {
+                                back.run(move |talk| talk.after(|conversation, _| conversation.mac_refused(&why)));
+                            }
+                        }
+                        Ok(Found::Nothing) => {}
+                        Ok(Found::Unreadable) | Err(_) => {
+                            back.run(|talk| talk.after(|conversation, _| conversation.mac_unheard()))
                         }
                     });
                 });
@@ -292,7 +299,6 @@ impl Talk {
         audio::deactivate();
     }
 
-    /// Ends the conversation, showing `phase` with `reason`.
     pub(crate) fn end(&self, phase: Phase, reason: &str) {
         self.after(|conversation, _| conversation.end(phase, reason));
     }

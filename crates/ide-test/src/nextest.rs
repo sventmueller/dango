@@ -8,7 +8,7 @@ use std::path::Path;
 use serde::Deserialize;
 
 use crate::changes::Changes;
-use crate::{Command, Report, Scope, State, Test, TestId, command};
+use crate::{Command, NoList, Report, Scope, State, Test, TestId, command};
 
 #[derive(Deserialize)]
 struct Line {
@@ -79,17 +79,20 @@ pub(crate) fn binary_id(package: &str, kind: &str, binary: &str) -> String {
 }
 
 /// The tests of the list that `output` holds on a line of its own, among the lines Cargo and nextest print on stderr.
-pub(crate) fn tests(output: &str) -> Vec<Test> {
-    let Some(list) = output
+pub(crate) fn tests(output: &str) -> Result<Vec<Test>, NoList> {
+    let mut why = NoList::Missing;
+    let list = output
         .lines()
-        .filter(|line| line.starts_with('{'))
-        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-        .find(|value| value.get("rust-suites").is_some())
-    else {
-        return Vec::new();
-    };
-    let Some(suites) = list.get("rust-suites").and_then(|s| s.as_object()) else {
-        return Vec::new();
+        .filter_map(|line| match crate::event::<serde_json::Value>(line) {
+            Ok(value) => value,
+            Err(error) => {
+                why = NoList::Unreadable(error);
+                None
+            }
+        })
+        .find(|value| value.get("rust-suites").is_some());
+    let Some(suites) = list.as_ref().and_then(|list| list.get("rust-suites")?.as_object()) else {
+        return Err(why);
     };
     let mut out = Vec::new();
     for (binary, suite) in suites {
@@ -107,7 +110,7 @@ pub(crate) fn tests(output: &str) -> Vec<Test> {
             });
         }
     }
-    out
+    Ok(out)
 }
 
 /// A run's libtest JSON as it comes, its human output among it skipped: the kind of each test binary, and the
@@ -120,8 +123,11 @@ pub(crate) struct Lines {
 
 impl Lines {
     pub(crate) fn line(&mut self, root: &Path, line: &str, out: &mut Vec<Report>, changes: &mut Changes) {
-        let Ok(line) = serde_json::from_str::<Line>(line) else {
-            return;
+        let line = match crate::event::<Line>(line) {
+            Ok(Some(line)) => line,
+            Ok(None) => return,
+            // The output of a failed test stands among the events, so this may be no event of nextest's.
+            Err(error) => return ide_core::diag::report("reading nextest's events", error),
         };
         if line.kind == "suite" {
             if let Some(suite) = line.nextest {

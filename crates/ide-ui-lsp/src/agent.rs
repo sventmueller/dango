@@ -40,12 +40,12 @@ fn below(shared: &Arc<AgentDiagnostics>, root: &Path) -> Arc<dyn agent::Diagnost
 
 /// The diagnostics of the project at `root`, for the own agent's diagnostics tool; asked on the main thread, read on
 /// any.
-pub fn agent_diagnostics(root: &Path) -> Arc<dyn agent::Diagnostics> {
-    below(&crate::host::state().lsp_diagnostics, root)
+pub fn agent_diagnostics(state: &crate::LspState, root: &Path) -> Arc<dyn agent::Diagnostics> {
+    below(&state.lsp_diagnostics, root)
 }
 
 /// What the running servers of `state` published for the files below `root`, named below `root` as given, for the
-/// Problems panel (E369); empty while no server runs there.
+/// Problems panel; empty while no server runs there.
 pub fn published_below(state: &crate::LspState, root: &Path) -> Vec<agent::Diagnostic> {
     state.lsp_diagnostics.below(root)
 }

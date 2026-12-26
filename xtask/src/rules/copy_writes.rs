@@ -7,7 +7,6 @@ use syn::Expr;
 
 use crate::source::{Build, Cx, Hooks, line};
 
-/// The crate that writes the copy.
 const MIRROR: &str = "crates/ide-mirror/";
 
 /// The function that marks a file of the copy with its mode there.

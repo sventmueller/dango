@@ -195,8 +195,8 @@ impl Repository {
         self.policy
     }
 
-    /// This repository for the orchestrator's commits, merges and worktree commands (E192): through
-    /// [`Git::unattended`], without hooks, with `environment` and failing once `deadline` passed.
+    /// This repository for the orchestrator's commits, merges and worktree commands: through [`Git::unattended`],
+    /// without hooks, with `environment` and failing once `deadline` passed.
     pub fn unattended(&self, environment: Vec<(String, String)>, deadline: std::time::Instant) -> Repository {
         let anchor = Anchor::of(&self.root, &self.git_dir, &self.common_dir);
         Repository {
@@ -259,7 +259,7 @@ impl Repository {
     }
 
     /// For an unattended git, `GIT_DIR` and `GIT_WORK_TREE` naming this repository, so no call reads the working tree's
-    /// `.git`, which may have changed since the repository was found (E192); nothing for the user's git.
+    /// `.git`, which may have changed since the repository was found; nothing for the user's git.
     pub(crate) fn pinned(&self) -> Vec<(OsString, OsString)> {
         if !self.git.is_unattended() {
             return Vec::new();

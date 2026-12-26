@@ -10,6 +10,7 @@ use crate::util::ns;
 
 pub(crate) use super::account_menu::selftest_probe::*;
 pub(crate) use super::activity_bar::choosable as choosable_panels;
+pub(crate) use super::commands::tabs::close_tab_or_front;
 pub(crate) use super::documents::selftest_probe::*;
 pub(crate) use super::folder::selftest_probe::*;
 pub(crate) use super::inspector::selftest_probe::*;
@@ -139,7 +140,6 @@ pub(crate) fn window_tabs(controller: &WindowController) -> Vec<Vec<String>> {
     })
 }
 
-/// The numbers of each window tab's documents.
 pub(crate) fn window_tab_ids(controller: &WindowController) -> Vec<Vec<TabId>> {
     of_each_tab(controller, |tab| tab.documents().iter().map(|doc| doc.id).collect())
 }
@@ -176,7 +176,6 @@ pub(crate) fn sidebar_pictures(controller: &WindowController) -> Vec<bool> {
     of_each_tab(controller, |tab| tab.shows_picture())
 }
 
-/// Whether the window in front shows its tab bar.
 pub(crate) fn tab_bar_visible(controller: &WindowController) -> bool {
     controller
         .window()
@@ -300,7 +299,6 @@ pub(crate) fn tab_previews(controller: &WindowController) -> Vec<(String, bool, 
         .collect()
 }
 
-/// The view of the folder tree.
 pub(crate) fn file_tree_outline(controller: &WindowController) -> Option<Retained<objc2_app_kit::NSOutlineView>> {
     file_tree_view(controller)
 }
@@ -345,7 +343,6 @@ pub(crate) fn toggle_sidebar(controller: &WindowController) {
     }
 }
 
-/// Whether the sidebar of the tab in front is folded away.
 pub(crate) fn sidebar_folded(controller: &WindowController) -> bool {
     controller.tabs().current().is_some_and(|tab| tab.sidebar_collapsed())
 }
@@ -364,7 +361,6 @@ pub(crate) fn click_plus(controller: &WindowController) -> bool {
     true
 }
 
-/// The entries of the "+"'s menu.
 pub(crate) fn plus_menu_titles(controller: &WindowController) -> Vec<String> {
     menu_titles(&new_tab_button::menu_for(controller), &[])
 }
@@ -396,7 +392,6 @@ pub(crate) fn plus_menu_entries(controller: &WindowController) -> Vec<(Vec<Strin
     out
 }
 
-/// The title of the document in front.
 pub(crate) fn front_title(controller: &WindowController) -> Option<String> {
     let id = controller.tabs().selected()?;
     controller

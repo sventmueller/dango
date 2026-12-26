@@ -15,7 +15,7 @@ use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType, NSTextInputClien
 use objc2_foundation::{NSPoint, NSRange};
 
 use super::helpers::text_of as text;
-use super::helpers::{self, wait_until};
+use super::helpers::{self, editor_in, editors, wait_until};
 use super::{check, finish, give_up};
 use crate::editor::{self, EditorTextView};
 use crate::util::ns;
@@ -36,7 +36,7 @@ fn root() -> PathBuf {
 }
 
 fn editor_of(file: &str) -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*window::for_project(&root())?, &root().join(file))
+    editor_in(&*window::for_project(&root())?, &root().join(file))
 }
 
 /// Types `keys` as the input context hands them over: printable characters as text, `<Esc>`, `<Enter>` and `<BS>` as
@@ -122,7 +122,7 @@ fn normal_mode() {
         window.makeFirstResponder(Some(&view));
     }
     view.setSelectedRange(NSRange::new(0, 0));
-    ide_ui_editor::probe::toggle_vim();
+    ide_ui_editor::probe::toggle_vim(&editors());
     let (label, block) = ide_ui_editor::probe::vim_shown(&view);
     check(
         "Editor ▸ Vim-Modus starts in Normal mode with a block caret and the mode in the status bar",
@@ -490,7 +490,7 @@ fn discard(view: Retained<EditorTextView>) {
     keys(&view, "x");
     let copy = ide_ui_editor::probe::recovery_of(&view);
     if let Some(controller) = view.controller() {
-        editor::store_copies(&controller);
+        editor::store_copies(&editors(), &controller);
     }
     keys(&view, ":q!<Enter>");
     let kept = move || {
@@ -517,7 +517,7 @@ fn discard(view: Retained<EditorTextView>) {
 }
 
 fn turn_off(view: Retained<EditorTextView>) {
-    ide_ui_editor::probe::toggle_vim();
+    ide_ui_editor::probe::toggle_vim(&editors());
     let off = ide_ui_editor::probe::vim_mode(&view);
     check(
         "Editor ▸ Vim-Modus turns it off again",
@@ -525,7 +525,7 @@ fn turn_off(view: Retained<EditorTextView>) {
         format!("{off:?}"),
     );
     carets_then_vim(&view);
-    let _ = ide_ui_editor::probe::save_all();
+    let _ = ide_ui_editor::probe::save_all(&editors());
     finish(SCENARIO);
 }
 
@@ -535,10 +535,10 @@ fn carets_then_vim(view: &EditorTextView) {
     ide_ui_editor::probe::folds::set_carets(view, vec![0..0, 1..1]);
     keys(view, "XY");
     let typed = text(view);
-    ide_ui_editor::probe::toggle_vim();
+    ide_ui_editor::probe::toggle_vim(&editors());
     keys(view, "u");
     let undone = text(view);
-    ide_ui_editor::probe::toggle_vim();
+    ide_ui_editor::probe::toggle_vim(&editors());
     check(
         "u in Vim takes back at once what was typed at two carets before Vim came on",
         typed != before && undone == before,

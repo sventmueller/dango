@@ -20,7 +20,7 @@ pub fn display_name(path: &Path) -> String {
         .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
 }
 
-/// Runs `f` as the interval `name` on Instruments' Points of Interest track (SN-M1).
+/// Runs `f` as the interval `name` on Instruments' Points of Interest track.
 pub(crate) fn step(name: ide_core::signpost::Name, f: impl FnOnce()) {
     let _interval = ide_core::signpost::begin(name);
     f();

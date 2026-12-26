@@ -13,6 +13,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+ide-base.workspace = true
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json.workspace = true
 ide-keys.workspace = true

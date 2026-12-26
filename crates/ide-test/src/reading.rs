@@ -26,6 +26,7 @@ pub struct Reading {
     rest: String,
     out: Vec<Report>,
     changes: Changes,
+    unread: Option<String>,
 }
 
 impl Reading {
@@ -46,7 +47,13 @@ impl Reading {
             rest: String::new(),
             out: Vec::new(),
             changes: Changes::default(),
+            unread: None,
         }
+    }
+
+    /// Why the first event that did not read as one did not; the reports then miss what it said.
+    pub fn unread(&self) -> Option<&str> {
+        self.unread.as_deref()
     }
 
     /// Takes `text`, which follows what came before.
@@ -60,28 +67,48 @@ impl Reading {
         complete.push_str(&text[..=end]);
         self.rest.push_str(&text[end + 1..]);
         for line in complete.lines() {
-            self.line(line);
+            if let Err(error) = self.line(line) {
+                self.unread.get_or_insert_with(|| error.to_string());
+            }
         }
     }
 
     /// The text ended: a last line without a line break counts too.
     pub fn end(&mut self) {
         let rest = std::mem::take(&mut self.rest);
-        if !rest.is_empty() {
-            self.line(&rest);
+        // A run that was stopped may leave half an event behind.
+        if !rest.is_empty()
+            && let Err(error) = self.line(&rest)
+            && !error.is_eof()
+        {
+            self.unread.get_or_insert_with(|| error.to_string());
         }
     }
 
-    fn line(&mut self, line: &str) {
+    /// Takes one whole line; an error where it looks like an event of the tool's and does not read as one.
+    fn line(&mut self, line: &str) -> Result<(), serde_json::Error> {
         let (root, out, changes) = (&self.root, &mut self.out, &mut self.changes);
         match &mut self.parser {
             Parser::Cargo(lines) => lines.line(root, line, out, changes),
             Parser::Nextest(lines) => lines.line(root, line, out, changes),
-            Parser::Go(lines) => lines.line(root, line, out, changes),
-            Parser::Pytest(lines) => lines.line(root, line, out, changes),
-            Parser::Js(lines) => lines.line(line, out, changes),
+            Parser::Go(lines) => {
+                if let Some(event) = crate::event(line)? {
+                    lines.event(root, event, out, changes);
+                }
+            }
+            Parser::Pytest(lines) => {
+                if let Some(event) = crate::event(line)? {
+                    lines.event(root, event, out, changes);
+                }
+            }
+            Parser::Js(lines) => {
+                if let Some(event) = crate::event(line)? {
+                    lines.event(event, out, changes);
+                }
+            }
             Parser::Bun(lines) => lines.line(root, line, out, changes),
         }
+        Ok(())
     }
 
     fn shown(&self, report: &Report) -> Report {
@@ -123,5 +150,28 @@ mod tests {
         reading.feed("x");
         reading.end();
         assert_eq!(reading.rest, "");
+    }
+
+    #[test]
+    fn an_event_that_does_not_read_is_kept_as_the_reason_and_the_others_count() {
+        let mut reading = Reading::new(Tool::Pytest, Path::new("/tmp/project"));
+        reading.feed("{\"event\":\"finished\",\"id\":\"test_a.py::test_a\",\"outcome\":\"passed\"}\n");
+        reading.feed("plain text\n");
+        assert_eq!(reading.unread(), None);
+        reading.feed("{\"event\":\"finished\",\"outcome\":\"passed\"}\n");
+        assert!(
+            reading.unread().is_some_and(|why| why.contains("id")),
+            "{:?}",
+            reading.unread()
+        );
+        assert_eq!(reading.reports().len(), 1);
+    }
+
+    #[test]
+    fn half_an_event_at_the_end_of_a_stopped_run_is_no_failure() {
+        let mut reading = Reading::new(Tool::Go, Path::new("/tmp/project"));
+        reading.feed("{\"Action\":\"run\",\"Pack");
+        reading.end();
+        assert_eq!(reading.unread(), None);
     }
 }

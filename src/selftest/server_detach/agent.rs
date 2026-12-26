@@ -27,7 +27,9 @@ fn starts(root: &Path) -> usize {
 }
 
 fn tab_of(root: &Path) -> Option<Rc<AgentTab>> {
-    ide_ui_agent::of_workspace(&*window_of(root)?).into_iter().next()
+    ide_ui_agent::of_workspace(&ide_ui_agent::state(), &*window_of(root)?)
+        .into_iter()
+        .next()
 }
 
 fn shows(root: &Path, words: &str) -> bool {
@@ -66,7 +68,7 @@ pub(super) fn first(root: PathBuf, then: impl FnOnce() + 'static) {
     let Some(controller) = window_of(&root) else {
         return give_up(SCENARIO, "the folder has its window");
     };
-    let Some(tab) = ide_ui_agent::open_tab(&*controller, None) else {
+    let Some(tab) = ide_ui_agent::open_tab(&ide_ui_agent::state(), &*controller, None) else {
         return give_up(SCENARIO, "the AI tab opens");
     };
     ide_ui_agent::probe::tab(&tab).keep_remote_control_off();

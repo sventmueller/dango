@@ -252,3 +252,11 @@ fn a_run_on_a_server_is_planned_without_this_macs_path_but_not_for_a_tool_never_
     );
     assert_eq!(Tool::Bun.coverage_measured(), Err(Unavailable::Unsupported));
 }
+
+#[test]
+fn a_report_that_cannot_be_read_is_told_from_one_never_written() {
+    let dir = ide_core::testing::scratch("coverage-report");
+    let none = read_file(&Format::Lcov, &dir.join("lcov.info"), &dir).unwrap();
+    assert!(none.0.is_empty());
+    assert!(read_file(&Format::Lcov, &dir, &dir).is_err());
+}

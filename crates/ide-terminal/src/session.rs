@@ -262,7 +262,6 @@ impl Session {
         }
     }
 
-    /// Tells the session whether its view has the keyboard focus.
     pub fn focus(&self, focused: bool) {
         if let Some(report) = encode_focus(focused, &self.input_modes()) {
             self.write(report);
@@ -301,8 +300,8 @@ impl Session {
         true
     }
 
-    /// Has the renderer on another thread draw the session's frames (E5): `sink` hears on the reader thread when a
-    /// new one waits in the returned source. The reader thread builds a first frame at once.
+    /// Has the renderer on another thread draw the session's frames: `sink` hears on the reader thread when a new one
+    /// waits in the returned source. The reader thread builds a first frame at once.
     pub fn render_to(&self, sink: Arc<dyn FrameSink>) -> FrameSource {
         let source = self.attach_renderer(sink);
         self.shared.publish();
@@ -399,7 +398,6 @@ impl Session {
         self.shared.own.lock().select(kind, point, side);
     }
 
-    /// Moves the end of the selection to `point`.
     pub fn extend_selection(&self, point: Point, side: CellSide) {
         self.shared.own.lock().extend_selection(point, side);
     }
@@ -408,7 +406,7 @@ impl Session {
         self.shared.own.lock().selection = None;
     }
 
-    /// Scrolls to the prompt `step` prompts from the one at the view's top (F80); whether the view moved.
+    /// Scrolls to the prompt `step` prompts from the one at the view's top; whether the view moved.
     pub fn jump_to_prompt(&self, step: isize) -> bool {
         self.shared.own.lock().terminal.jump_to_prompt(step)
     }
@@ -488,16 +486,19 @@ impl Session {
         self.paste(&paste::quote_paths(paths, style));
     }
 
-    /// Hands the graphics protocols what reads the files a program names and decodes image formats (E27).
+    /// Hands the graphics protocols what reads the files a program names and decodes image formats.
     pub fn set_graphics_loader(&self, loader: std::sync::Arc<dyn ide_vt::graphics::Loader>) {
         let loader: std::sync::Arc<dyn ide_vt::graphics::Loader> = match self.master.try_clone() {
             Ok(master) => std::sync::Arc::new(crate::assets::ProgramFiles { inner: loader, master }),
-            Err(_) => loader,
+            Err(error) => {
+                ide_core::diag::report("finding the images a terminal's program names by its folder", error);
+                loader
+            }
         };
         self.shared.own.lock().terminal.set_graphics_loader(loader);
     }
 
-    /// Keeps the terminal's images within `budget`, which the app's terminals share (E27, E202).
+    /// Keeps the terminal's images within `budget`, which the app's terminals share.
     pub fn set_image_budget(&self, budget: &ide_vt::graphics::ImageBudget) {
         let poller = Arc::clone(&self.poller);
         let wake: ide_vt::graphics::Waker = Arc::new(move || drop(poller.notify()));

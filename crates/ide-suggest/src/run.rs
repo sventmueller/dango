@@ -10,9 +10,7 @@ use ide_core::redact::redact;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub line: String,
-    /// The folder it ran in.
     pub folder: PathBuf,
-    /// The branch of the folder's repository.
     pub branch: Option<String>,
     /// The command before it in the same session.
     pub previous: Option<String>,

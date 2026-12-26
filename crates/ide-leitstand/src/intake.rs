@@ -200,7 +200,7 @@ impl Folders {
 
 impl Leitstand {
     /// Hands the factory of `root` the text of each issue in `issues` that an open order came from and that reads
-    /// differently from what the order froze or last noted (E176).
+    /// differently from what the order froze or last noted.
     fn issue_updates(&self, cx: &dyn Host, root: &Path, issues: &[ide_ci::Issue]) {
         let reads: Vec<InputKind> = {
             let folders = self.folders.borrow();
@@ -225,7 +225,7 @@ impl Leitstand {
     }
 
     /// Reads the issue of `order` of `root` again when the order came from one and is open, the folder is trusted
-    /// and no rate limit holds its reads back; what the issue says now reaches the factory (E176).
+    /// and no rate limit holds its reads back; what the issue says now reaches the factory.
     pub fn check_issue(&self, root: &Path, order: &OrderId) {
         let origin = self
             .with_order(root, order, |o| {
@@ -260,8 +260,8 @@ impl Leitstand {
         }
     }
 
-    /// The issue of `order` as read again; a rate limit holds the folder's reads back, other failures leave the order
-    /// as it is.
+    /// The issue of `order` as read again; a rate limit holds the folder's reads back, a failure leaves the order as it
+    /// is.
     fn issue_checked(
         &self,
         cx: &dyn Host,
@@ -270,11 +270,18 @@ impl Leitstand {
         url: &str,
         read: Option<ide_ci::Result<ide_ci::Issue>>,
     ) {
+        let mut limited = false;
         if let Some(state) = self.intake.borrow_mut().folders.get_mut(root) {
             state.checking.remove(order);
-            state.hold_back(read.as_ref().and_then(|read| read.as_ref().err()), ide_ci::now());
+            limited = state.hold_back(read.as_ref().and_then(|read| read.as_ref().err()), ide_ci::now());
         }
-        let Some(Ok(issue)) = read else { return };
+        let what = "reading an order's issue again";
+        let issue = match read {
+            Some(Ok(issue)) => issue,
+            Some(Err(error)) if !limited => return ide_core::diag::report(what, error),
+            Some(Err(_)) => return,
+            None => return ide_core::diag::report(what, "the call broke off"),
+        };
         if issue.url() == url {
             let body = issue.body().to_string();
             self.input(

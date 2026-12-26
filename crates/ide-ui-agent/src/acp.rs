@@ -19,7 +19,6 @@ use super::tab::AgentTab;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
-/// The composer's pills of the tab in `state`, from what `agent` offers.
 pub(crate) fn pills(state: &State, agent: &AcpAgent) -> Pills {
     let caps = state.acp_caps().cloned().unwrap_or_default();
     let model = caps
@@ -76,8 +75,7 @@ pub(crate) fn pills(state: &State, agent: &AcpAgent) -> Pills {
 }
 
 /// Sets the agent's option `option`, its model or how much it thinks, to `value`, which wins over the pick of the
-/// agent's last session still to be put on this one (E432); the agent's next sessions start with it once this one
-/// took it (E431).
+/// agent's last session still to be put on this one; the agent's next sessions start with it once this one took it.
 pub(crate) fn acp_set_option(tab: &AgentTab, option: &str, value: &str) {
     let caps = tab.state.borrow().acp_caps().cloned().unwrap_or_default();
     let effort = caps.thought_level().is_some_and(|o| o.id == option);
@@ -158,7 +156,7 @@ fn puts(
 }
 
 /// Puts a session on the model, thought level and mode the user picked last for the agent, each as soon as the agent
-/// offers it; a pick the agent did not take is tried again the next time it tells what it offers or rests (E432).
+/// offers it; a pick the agent did not take is tried again the next time it tells what it offers or rests.
 pub(crate) fn acp_apply_choice(tab: &AgentTab) {
     let Some((caps, open)) = tab.state.borrow().apply_picks() else {
         return;
@@ -188,7 +186,7 @@ pub(crate) fn acp_apply_choice(tab: &AgentTab) {
 }
 
 /// Switches the agent to the mode `mode`, which wins over the mode of the agent's last session still to be put on
-/// this one (E432); the agent's next sessions start with it once this one took it (E431).
+/// this one; the agent's next sessions start with it once this one took it.
 pub(crate) fn acp_set_mode(tab: &AgentTab, mode: String) {
     tab.state.borrow_mut().pick_applied(Setting::Mode, true);
     let Some(driven) = tab.state.borrow().source().tab_session().cloned() else {

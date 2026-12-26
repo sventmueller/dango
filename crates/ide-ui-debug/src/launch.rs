@@ -11,7 +11,6 @@ use objc2::DefinedClass;
 use objc2::runtime::ProtocolObject;
 use splat_i18n::{t, tf};
 
-use super::host::with_panel;
 use super::model::session::{Origin, Session as Shown};
 use super::panel::DebugPanel;
 use super::start::{Ended, PENDING, Start};
@@ -64,18 +63,20 @@ impl Start {
         console.push(ConsoleKind::Note, &tf("„{}“ startet …", &[&name]));
         panel.model().started(Shown::new(PENDING, name.clone(), origin));
         controller.show_inspector(true);
-        let (id, setup) = (panel.id(), panel.setup());
+        let (handle, setup) = (panel.handle(), panel.setup());
         let given = setup.clone();
         let started = ide_ui_common::util::spawn("debug-start", move || {
             let mut line = |text: &str| {
-                let text = format!("{text}\n");
-                main_soon(move || with_panel(id, |p| p.starts().note(p, &text)));
+                let (panel, text) = (handle.clone(), format!("{text}\n"));
+                main_soon(move || panel.with(|p| p.starts().note(p, &text)));
             };
+            let reports = handle.clone();
             let events: Events = Box::new(move |session, event| {
-                main_soon(move || with_panel(id, |p| p.event(session.get(), event)));
+                let panel = reports.clone();
+                main_soon(move || panel.with(|p| p.event(session.get(), event)));
             });
             let result = run(setup, &cancel, &mut line, events);
-            main_soon(move || with_panel(id, |p| p.starts().came(p, result, &given)));
+            main_soon(move || handle.with(|p| p.starts().came(p, result, &given)));
         });
         if started.is_err() {
             self.came(
@@ -90,10 +91,8 @@ impl Start {
     /// The adapter has been asked to start the program, after any build: from now on a start without an answer
     /// waits for something else, such as macOS.
     pub(crate) fn adapter_asked(&self, panel: &DebugPanel) {
-        let (id, start) = (panel.id(), self.number());
-        ide_ui_common::util::main_after(ANSWER_WAIT, move || {
-            with_panel(id, |p| p.starts().check_answer(p, start))
-        });
+        let (panel, start) = (panel.handle(), self.number());
+        ide_ui_common::util::main_after(ANSWER_WAIT, move || panel.with(|p| p.starts().check_answer(p, start)));
     }
 
     /// The start has gone unanswered for a while: the panel and the console say the session waits, as when macOS

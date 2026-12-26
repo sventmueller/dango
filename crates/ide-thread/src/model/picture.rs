@@ -45,9 +45,11 @@ impl Picture {
 
     /// The picture in the file at `path`, which an agent named instead of sending it; blocks.
     pub fn read(path: &std::path::Path) -> Option<Picture> {
-        let meta = std::fs::metadata(path).ok()?;
-        let fits = usize::try_from(meta.len()).is_ok_and(|len| len <= PICTURE_BYTES);
-        (meta.is_file() && fits).then(|| std::fs::read(path).ok().and_then(Picture::of))?
+        let bytes = std::fs::metadata(path).and_then(|meta| {
+            let fits = usize::try_from(meta.len()).is_ok_and(|len| len <= PICTURE_BYTES);
+            (meta.is_file() && fits).then(|| std::fs::read(path)).transpose()
+        });
+        ide_core::diag::unless_missing("reading a picture an agent named", path, bytes)?.and_then(Picture::of)
     }
 
     /// Its type, such as `image/png`.

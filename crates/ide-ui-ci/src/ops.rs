@@ -9,20 +9,22 @@ use ide_ui_common::workspace_host::{Trust, Workspace};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::{
-    NSAlertThirdButtonReturn, NSPasteboard, NSPasteboardTypeString, NSPopUpButton, NSSecureTextField, NSStackView,
-    NSTextField, NSUserInterfaceLayoutOrientation, NSWorkspace,
+    NSAlertThirdButtonReturn, NSLayoutAttribute, NSPasteboard, NSPasteboardTypeString, NSPopUpButton,
+    NSSecureTextField, NSTextField, NSWorkspace,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSURL};
 use splat_i18n::{t, tf};
 
-use super::host::{host, with_panel};
+use super::host::host;
 use super::log_tab::LogTab;
 use super::model::Tab;
 use super::panel::CiPanel;
 use super::sign_in::availability;
 use super::{logs, model, work};
+use ide_ui_common::build;
 use ide_ui_common::constant;
 use ide_ui_common::scale;
+use ide_ui_common::style::space;
 use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::ns;
 
@@ -111,7 +113,7 @@ impl CiPanel {
         if let Some(popup) = &popup {
             alert = alert.accessory(popup);
         }
-        let id = self.id();
+        let handle = self.handle();
         alert.sheet(&window, move |response| {
             if !first(response) {
                 return;
@@ -120,7 +122,7 @@ impl CiPanel {
                 .and_then(|p| usize::try_from(p.indexOfSelectedItem()).ok())
                 .and_then(|i| workflows.get(i))
                 .map(|w| w.file.clone());
-            with_panel(id, |panel| {
+            handle.with(|panel| {
                 panel.act(move || client.start_run(&branch, chosen.as_deref()));
             });
         });
@@ -140,14 +142,14 @@ impl CiPanel {
         }
     }
 
-    /// Whether the window's folder has a Leitstand that takes orders: it is trusted and its factory runs (E22).
+    /// Whether the window's folder has a Leitstand that takes orders: it is trusted and its factory runs.
     pub(super) fn has_leitstand(&self) -> bool {
         self.workspace()
             .is_some_and(|w| w.is_trusted() && w.project_root().is_some_and(|root| host().has_leitstand(&root)))
     }
 
     /// Reads the issue the action came from with its text and labels, never its comments, and opens the sheet
-    /// "Neuer Auftrag" filled in from it (E176).
+    /// "Neuer Auftrag" filled in from it.
     pub(crate) fn take_as_order(&self, sender: Option<&AnyObject>) {
         let (Some(item), Some(client)) = (self.item_for_action(sender), self.client()) else {
             return;
@@ -193,7 +195,7 @@ impl CiPanel {
         else {
             return;
         };
-        let id = self.id();
+        let handle = self.handle();
         let message = tf("„{} #{}“ abbrechen?", &[&run.name, &run.number.to_string()]);
         Alert::new(self.mtm(), &message)
             .informative(t(
@@ -203,7 +205,7 @@ impl CiPanel {
             .button(t("Weiterlaufen lassen"), Role::Plain)
             .sheet(&window, move |response| {
                 if first(response) {
-                    with_panel(id, |panel| panel.act(move || client.cancel(&run)));
+                    handle.with(|panel| panel.act(move || client.cancel(&run)));
                 }
             });
     }
@@ -238,10 +240,12 @@ impl CiPanel {
             .find_run(job.run)
             .map(|r| format!("{} #{}", r.name, r.number))
             .unwrap_or_default();
-        logs::show(&host().state(), window, self.root(), client, job, run);
+        if let Some(app) = self.app() {
+            logs::show(&app, window, self.root(), client, job, run);
+        }
     }
 
-    /// Reads the log of the failed `job` and puts its failing part into a new AI tab's composer (I8).
+    /// Reads the log of the failed `job` and puts its failing part into a new AI tab's composer.
     pub(crate) fn send_to_agent(&self, job: Option<Job>) {
         let (Some(job), Some(client)) = (job, self.client()) else {
             return;
@@ -322,20 +326,20 @@ impl CiPanel {
         let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(scaled(300.0), scaled(24.0)));
         let field = NSSecureTextField::initWithFrame(NSSecureTextField::alloc(mtm), frame);
         field.setPlaceholderString(Some(&ns(t("Token"))));
-        let accessory = NSStackView::new(mtm);
-        accessory.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        accessory.addArrangedSubview(&field);
+        let accessory = build::column(mtm, space::M, &[&field]);
+        accessory.setAlignment(NSLayoutAttribute::CenterX);
+        accessory.setTranslatesAutoresizingMaskIntoConstraints(true);
         scale::follow(&accessory);
         accessory.setFrame(frame);
         let alert = alert.accessory(&accessory).focus(&field);
-        let id = self.id();
+        let handle = self.handle();
         let typed: objc2::rc::Retained<NSTextField> = field.into_super();
         alert.sheet(&window, move |response| {
             let token = typed.stringValue().to_string().trim().to_string();
             if first(response) && !token.is_empty() {
-                with_panel(id, |panel| panel.check_and_save(forge, token));
+                handle.with(|panel| panel.check_and_save(forge, token));
             } else if response == NSAlertThirdButtonReturn {
-                with_panel(id, CiPanel::browser_login);
+                handle.with(CiPanel::browser_login);
             }
         });
     }
@@ -380,14 +384,6 @@ impl CiPanel {
 }
 
 impl LogTab {
-    pub(crate) fn send_to_agent(&self) {
-        let job = self.ivars().job.borrow().clone();
-        let panel = Workspace::open(self.ivars().window).and_then(|window| host().state().panels.of(window));
-        if let Some(panel) = panel {
-            panel.send_to_agent(Some(job));
-        }
-    }
-
     pub(crate) fn open_web(&self) {
         let url = self.ivars().job.borrow().url.clone();
         open_url(Workspace::open(self.ivars().window), &url);
@@ -405,8 +401,8 @@ pub fn open_url(window: Option<Workspace>, url: &str) {
     }
 }
 
-/// The composer text for an agent: what failed; the log excerpt goes along as outside text (E22).
-pub fn draft(job: &str, run: &str, place: &str) -> String {
+/// The composer text for an agent: what failed; the log excerpt goes along as outside text.
+fn draft(job: &str, run: &str, place: &str) -> String {
     tf(
         "Der CI-Job „{}“ von „{}“ ({}) ist fehlgeschlagen. Finde die Ursache und schlag eine Korrektur vor; der Log-Ausschnitt hängt an.",
         &[job, run, place],
@@ -419,7 +415,7 @@ pub fn open_agent(window: Workspace) -> Option<Rc<ide_ui_agent::AgentTab>> {
     if std::env::var_os("IDE_SELFTEST").is_some() {
         return ide_ui_agent::probe::open_replay(&window);
     }
-    ide_ui_agent::open_tab(&window, None)
+    ide_ui_agent::open_tab(&ide_ui_agent::state(), &window, None)
 }
 
 #[cfg(test)]

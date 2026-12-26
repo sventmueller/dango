@@ -76,7 +76,6 @@ impl<T: Keyed> Ordered<T> {
         self.get(self.selected?)
     }
 
-    /// Selects item `id`; whether that changed the selection.
     pub fn select(&mut self, id: T::Id) -> bool {
         if self.position(id).is_none() {
             return false;

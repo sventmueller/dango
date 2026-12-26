@@ -7,14 +7,13 @@ use ide_session::SubscriberId;
 use super::backoff::Backoff;
 use super::rejoins::Follows;
 
-/// The reads of one session.
 #[derive(Default)]
 pub(super) struct Reads {
     state: State,
     /// Counts the reads, so a pause that was overtaken ends in nothing.
     round: u64,
     backoff: Backoff,
-    /// The feeds that take the whole thread with the next read, as what they drained is lost (E427, F19).
+    /// The feeds that take the whole thread with the next read, as what they drained is lost.
     owed: Vec<SubscriberId>,
 }
 
@@ -36,7 +35,6 @@ enum State {
     Unreadable,
 }
 
-/// What a read found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Found {
     Everything,
@@ -81,7 +79,6 @@ impl Reads {
         !matches!(&self.state, State::Running { whole, .. } if whole.contains(&feed))
     }
 
-    /// The read under way `found` this; what follows.
     pub(super) fn end(&mut self, found: Found) -> Follows {
         let (again, unreadable) = match std::mem::take(&mut self.state) {
             State::Running { again, unreadable, .. } => (again, unreadable),

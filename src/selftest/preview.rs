@@ -11,6 +11,7 @@ use objc2_foundation::NSRange;
 
 use super::helpers::{self, editor, type_at, utf16_len, window_of};
 use super::{check, finish, give_up, give_up_saying, snapshot};
+use crate::window::app;
 use ide_ui_preview::probe as seen;
 
 const SCENARIO: &str = "preview";
@@ -114,9 +115,11 @@ fn open_preview(root: PathBuf) {
     let path = root.join("doc.md");
     let shown = path.clone();
     helpers::wait_until(
-        move || seen::text(&shown).is_some_and(|(text, _)| text.contains("Absatz 80")),
+        move || seen::text(app().previews(), &shown).is_some_and(|(text, _)| text.contains("Absatz 80")),
         move |ok| {
-            let text = seen::text(&path).map(|(text, _)| text).unwrap_or_default();
+            let text = seen::text(app().previews(), &path)
+                .map(|(text, _)| text)
+                .unwrap_or_default();
             check(
                 "the preview shows the document as text, its table among it",
                 ok && text.starts_with("Vorschau") && text.contains("Formel") && text.contains("1\n2"),
@@ -131,12 +134,12 @@ fn open_preview(root: PathBuf) {
 fn wait_for_figures(root: PathBuf) {
     let since = Instant::now();
     let path = root.join("doc.md");
-    let drawn = move || seen::text(&path).map_or(0, |(_, attachments)| attachments);
+    let drawn = move || seen::text(app().previews(), &path).map_or(0, |(_, attachments)| attachments);
     helpers::wait_within(FIGURES, move || drawn() >= 4, move |_| figures(root, since));
 }
 
 fn figures(root: PathBuf, since: Instant) {
-    let pictures = seen::text(&root.join("doc.md")).map_or(0, |(_, attachments)| attachments);
+    let pictures = seen::text(app().previews(), &root.join("doc.md")).map_or(0, |(_, attachments)| attachments);
     check(
         "formulas, the diagram and the picture of the folder show as pictures",
         pictures >= 4,
@@ -160,9 +163,11 @@ fn typing(root: PathBuf) {
     let path = root.join("doc.md");
     let shown = path.clone();
     helpers::wait_until(
-        move || seen::text(&shown).is_some_and(|(text, _)| text.starts_with("Vorschau neu")),
+        move || seen::text(app().previews(), &shown).is_some_and(|(text, _)| text.starts_with("Vorschau neu")),
         move |ok| {
-            let text = seen::text(&path).map(|(text, _)| text).unwrap_or_default();
+            let text = seen::text(app().previews(), &path)
+                .map(|(text, _)| text)
+                .unwrap_or_default();
             check(
                 "typing in the editor shows in the preview",
                 ok,
@@ -192,12 +197,16 @@ fn scrolling(root: PathBuf) {
     let path = root.join("doc.md");
     let shown = path.clone();
     helpers::wait_until(
-        move || seen::top_line(&shown).is_some_and(|line| line.starts_with("Absatz 40 ")),
+        move || seen::top_line(app().previews(), &shown).is_some_and(|line| line.starts_with("Absatz 40 ")),
         move |ok| {
             check(
                 "the preview scrolls with the editor",
                 ok,
-                format!("top: {:?}, at {:?}", seen::top_line(&path), seen::scrolled(&path)),
+                format!(
+                    "top: {:?}, at {:?}",
+                    seen::top_line(app().previews(), &path),
+                    seen::scrolled(app().previews(), &path)
+                ),
             );
             if let Some(window) = window_of(&root).and_then(|c| c.window()) {
                 snapshot(&window, "preview-scrolled");
@@ -212,16 +221,16 @@ fn scrolling(root: PathBuf) {
 /// across the start of the paragraph at the top, from a place the editor jumped to without laying out the text above.
 fn smooth_scrolling(root: &Path, path: &Path) {
     let Some(view) = window_of(root).and_then(|c| editor(&c, "doc.md")) else {
-        return;
+        return helpers::gone();
     };
     let editor_top = || view.visibleRect().origin.y;
-    let preview_top = || seen::scrolled(path).unwrap_or_default();
+    let preview_top = || seen::scrolled(app().previews(), path).unwrap_or_default();
     let step = |lead: &dyn Fn(f64), top: &dyn Fn() -> f64, other: &dyn Fn() -> f64| {
         let start = top();
         let mut seen = vec![other()];
         for k in 1..=12 {
             lead(start - 4.0 * f64::from(k));
-            ide_ui_preview::probe::settle(path);
+            ide_ui_preview::probe::settle(app().previews(), path);
             seen.push(other());
         }
         seen
@@ -237,7 +246,11 @@ fn smooth_scrolling(root: &Path, path: &Path) {
         follows(&by_editor),
         format!("{by_editor:?}"),
     );
-    let by_preview = step(&|y| seen::scroll_to(path, y), &preview_top, &editor_top);
+    let by_preview = step(
+        &|y| seen::scroll_to(app().previews(), path, y),
+        &preview_top,
+        &editor_top,
+    );
     check(
         "scrolling the preview in small steps moves the editor at every step",
         follows(&by_preview),
@@ -423,25 +436,25 @@ fn untrusted() {
     }
     let shown = path.clone();
     helpers::wait_until(
-        move || seen::text(&shown).is_some_and(|(text, _)| text.starts_with("Fremd")),
+        move || seen::text(app().previews(), &shown).is_some_and(|(text, _)| text.starts_with("Fremd")),
         move |ok| web_pictures(&path, ok),
     );
 }
 
 fn web_pictures(path: &Path, laid_out: bool) {
-    let placeholder = seen::text(path).is_some_and(|(_, attachments)| attachments == 1);
-    let offered = seen::offers_web_pictures(path);
-    let reported = seen::web_pictures_shown(path).unwrap_or_default();
+    let placeholder = seen::text(app().previews(), path).is_some_and(|(_, attachments)| attachments == 1);
+    let offered = seen::offers_web_pictures(app().previews(), path);
+    let reported = seen::web_pictures_shown(app().previews(), path).unwrap_or_default();
     check(
         "in an untrusted folder a picture from the web stays a placeholder and is offered",
         laid_out && placeholder && offered == Some(true) && reported.is_empty(),
         format!("placeholder {placeholder}, offered {offered:?}, asked for {reported:?}"),
     );
-    seen::load_web_pictures(path);
-    let reported = seen::web_pictures_shown(path).unwrap_or_default();
+    seen::load_web_pictures(app().previews(), path);
+    let reported = seen::web_pictures_shown(app().previews(), path).unwrap_or_default();
     check(
         "the offer loads the pictures from the web of this document",
-        seen::offers_web_pictures(path) == Some(false) && reported == [WEB_PICTURE],
+        seen::offers_web_pictures(app().previews(), path) == Some(false) && reported == [WEB_PICTURE],
         format!("{reported:?}"),
     );
     finish(SCENARIO);

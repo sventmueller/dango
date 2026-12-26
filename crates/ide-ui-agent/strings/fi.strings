@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "Tiedostoa ei ole vielä olemassa.";
 "Die Eingabe des Modells war kein gültiges JSON." = "Mallin syöte ei ollut kelvollista JSONia.";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "Vastauksen pituusraja katkaisi syötteen; mitään ei suoritettu.";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Viestiä ei lähetetty, ja se on taas syöttökentässä.";
 "Die Regel ist leer." = "Sääntö on tyhjä.";
 "Die Seite ließ sich nicht abrufen ({})." = "Sivua ei voitu hakea ({}).";
 "Die Seite ließ sich nicht abrufen: {}" = "Sivua ei voitu hakea: {}";

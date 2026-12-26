@@ -25,7 +25,6 @@ impl Cause {
         Cause::new(Said(words.into()))
     }
 
-    /// The error underneath.
     pub fn error(&self) -> &(dyn Error + Send + Sync + 'static) {
         self.0.as_ref()
     }
@@ -123,7 +122,6 @@ pub trait PathFailure: fmt::Debug + Sized {
         false
     }
 
-    /// The error underneath, where one is kept.
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         None
     }

@@ -19,3 +19,5 @@
 "Die Antwort auf {} passt nicht zum Formular." = "La risposta per {} non corrisponde al modulo.";
 "Der Befehl ließ sich nicht vollständig lesen" = "Impossibile leggere il comando per intero";
 "Die Freigabeanfrage ließ sich nicht vollständig lesen" = "Impossibile leggere per intero la richiesta di permesso";
+"Codex hat keine Verbindung zu OpenAI" = "Codex non è connesso a OpenAI";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "l’app ChatGPT o un altro client Codex usa già Remote Control su questo Mac";

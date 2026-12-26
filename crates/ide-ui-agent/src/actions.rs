@@ -10,13 +10,11 @@ use splat_i18n::t;
 use super::composer::{ModePill, ModelPill, Pills, SandboxPill};
 use super::model::{State, find_entry};
 use super::tab::AgentTab;
-use super::ui;
 use crate::Agent;
 use crate::popup::{ask_text, pop_up};
 use crate::work::Part;
 use ide_ui_common::paint;
 
-/// The composer's pills of a tab of `agent` in `state`.
 fn pills(agent: &Agent, state: &State) -> Pills {
     #[cfg(feature = "own-agent")]
     if agent.is_own() {
@@ -92,7 +90,6 @@ impl AgentTab {
         self.refresh_send(&self.views.composer().text());
     }
 
-    /// The send button for `text` in the composer.
     pub(super) fn refresh_send(&self, text: &str) {
         let can_send = self.can_send(text);
         self.views
@@ -100,7 +97,6 @@ impl AgentTab {
             .show_running(self.state.borrow().running(), can_send);
     }
 
-    /// Whether there is something to send with `text` in the composer.
     fn can_send(&self, text: &str) -> bool {
         !text.trim().is_empty()
             || self.views.composer().field.has_attachments()
@@ -177,7 +173,8 @@ impl AgentTab {
     /// Opens a new session of the agent in another tab and moves the keyboard focus to its composer.
     pub fn new_session(&self) {
         if let Some(controller) = self.controller()
-            && let Some(tab) = super::open_agent(&controller, self.identity.agent().clone(), None)
+            && let Some(agents) = self.agents()
+            && let Some(tab) = super::open_agent(&agents, &controller, self.identity.agent().clone(), None)
         {
             tab.focus_composer();
         }
@@ -199,17 +196,16 @@ impl AgentTab {
     /// Names the session `name` in the tab and in the index.
     pub fn set_title(&self, name: &str) {
         self.state.borrow_mut().set_custom_title(name.to_string());
-        crate::agent_panel::rename(self.thread_id(), name);
-        self.persist();
         let Some(state) = self.agents() else { return };
+        crate::agent_panel::rename(&state, self.thread_id(), name);
+        self.persist();
         self.refresh_in(&state);
         if let Some(controller) = self.controller() {
             crate::agent_panel::changed(&state, &controller);
         }
     }
 
-    /// Trusts the tab's workspace; its agent tabs then start their sessions again with the project's configuration
-    /// (E22).
+    /// Trusts the tab's workspace; its agent tabs then start their sessions again with the project's configuration.
     pub(crate) fn trust_workspace(&self) {
         crate::host::host().trust(self.place.workspace().id(), self.cwd());
     }
@@ -237,9 +233,9 @@ impl AgentTab {
 
     /// Opens the activity view of `part` of the session below `anchor`, else below the head's button for it.
     pub fn show_work(&self, part: Part, anchor: Option<&NSView>) {
-        let fallback = ui::view(self.views.header().work_button(part));
+        let anchor = anchor.unwrap_or_else(|| self.views.header().work_button(part));
         if let Some(tabs) = self.agents() {
-            crate::activity::show(&tabs, self.key, part, anchor.unwrap_or(&fallback));
+            crate::activity::show(&tabs, self.key, part, anchor);
         }
     }
 
@@ -257,7 +253,9 @@ impl AgentTab {
             let silent = (!reports && tally.listed == 0).then(|| self.identity.agent().name());
             self.views.header().set_work(part, tally, silent);
         }
-        crate::activity::changed(self.key);
+        if let Some(agents) = self.agents() {
+            crate::activity::changed(&agents, self.key);
+        }
     }
 
     /// Shows only the conversation, without tools, thinking and status lines, or everything again.

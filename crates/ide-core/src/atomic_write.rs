@@ -10,7 +10,7 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// The permissions of a new file in the data folder: nobody but the user reads it (E479).
+/// The permissions of a new file in the data folder: nobody but the user reads it.
 const PRIVATE_MODE: u32 = 0o600;
 
 /// Removes the file at `path`, as a script written with `write` that a later version no longer uses; a file that is
@@ -261,7 +261,7 @@ pub fn scratch_name(name: &str, suffix: &str) -> String {
 }
 
 /// A new, empty file beside the one called `name` in `dir`, named after it, the process and a counter; in the data
-/// folder one only the user may read (E479).
+/// folder one only the user may read.
 fn create_beside(dir: &Path, name: &str) -> io::Result<(PathBuf, File)> {
     create_beside_in(dir, name, &crate::paths::data_dir())
 }
@@ -271,7 +271,6 @@ fn new_file_mode(dir: &Path, data: &Path) -> u32 {
     if dir.starts_with(data) { PRIVATE_MODE } else { 0o666 }
 }
 
-/// [`create_beside`] for the data folder `data`.
 fn create_beside_in(dir: &Path, name: &str, data: &Path) -> io::Result<(PathBuf, File)> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let mode = new_file_mode(dir, data);

@@ -8,11 +8,11 @@ use std::process::{Command, Stdio};
 
 use crate::cli_error::CliError;
 
-/// The unit's name, neutral like the program's (E18).
+/// The unit's name, neutral like the program's.
 const UNIT: &str = "ide-server.service";
 /// The exit code that asks systemd for a restart: `Restart=on-failure` restarts on any code but 0.
 pub(crate) const RESTART_CODE: u8 = 75;
-/// Where the app installs the program (E119), so the unit runs whichever version that link names.
+/// Where the app installs the program, so the unit runs whichever version that link names.
 const INSTALLED: &str = ".local/bin/ide-server";
 
 /// What `setup` found on the host, as the app reads it.
@@ -101,6 +101,7 @@ impl System {
     fn systemctl(&self, args: &[&str]) -> bool {
         quiet(Command::new(&self.systemctl).arg("--user").args(args))
             .status()
+            .inspect_err(|why| not_run(&self.systemctl, why))
             .is_ok_and(|status| status.success())
     }
 
@@ -109,12 +110,20 @@ impl System {
         let output = quiet(Command::new(&self.loginctl).args(["show-user", &user, "--property=Linger", "--value"]))
             .stdout(Stdio::piped())
             .output()
+            .inspect_err(|why| not_run(&self.loginctl, why))
             .ok()?;
         output
             .status
             .success()
             .then(|| linger_of(&String::from_utf8_lossy(&output.stdout)))
             .flatten()
+    }
+}
+
+/// Reports that `program` did not run, unless the host has none, as one without systemd.
+fn not_run(program: &str, why: &std::io::Error) {
+    if why.kind() != std::io::ErrorKind::NotFound {
+        ide_core::diag::report("running a program of systemd", format!("{program}: {why}"));
     }
 }
 

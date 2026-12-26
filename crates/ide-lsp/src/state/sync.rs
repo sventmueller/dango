@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::{Doc, State, Status, Told};
 use crate::capabilities;
 use crate::error::Error;
+use crate::rpc::told;
 use crate::text::Text;
 
 /// What a message carrying the whole `text` of `uri` holds while it waits: the snapshots of one document share their
@@ -99,7 +100,6 @@ impl State {
         capabilities::offers(&self.raw, key) || self.registrations.values().any(|(m, _)| m == method)
     }
 
-    /// The registration options of `method`, if registered.
     pub(crate) fn registered(&self, method: &str) -> Option<&Value> {
         self.registrations
             .values()
@@ -165,7 +165,7 @@ impl State {
 
     pub(crate) fn notify_document(&self, method: &str, params: Value) {
         if self.sync_options().open_close {
-            let _ = self.notify(method, params);
+            told(method, self.notify(method, params));
         }
     }
 
@@ -176,7 +176,7 @@ impl State {
         build: impl FnOnce() -> Value + Send + 'static,
     ) {
         if self.sync_options().open_close {
-            let _ = self.notify_with(method, held, build);
+            told(method, self.notify_with(method, held, build));
         }
     }
 

@@ -27,12 +27,10 @@ const EARLIER_APPLY_STATE: &str = "term-stash-apply.json";
 /// The largest such file read.
 const MAX_APPLY_STATE: u64 = 16 << 20;
 
-/// One entry of the stash.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stash {
     /// Its place, 0 for the newest; `stash@{index}` names it.
     pub index: usize,
-    /// The commit that holds it.
     pub hash: CommitId,
     /// What git wrote for it, such as `On main: message` or `WIP on main: abc1234 subject`.
     pub message: String,
@@ -86,14 +84,12 @@ pub struct StashApply {
     brought: Vec<PathBuf>,
 }
 
-/// The stash of a repository.
 #[derive(Debug, Clone, Copy)]
 pub struct Stashes<'a> {
     repo: &'a Repository,
 }
 
 impl Repository {
-    /// The repository's stash.
     pub fn stashes(&self) -> Stashes<'_> {
         Stashes { repo: self }
     }

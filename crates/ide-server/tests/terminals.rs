@@ -265,7 +265,6 @@ impl Framed {
         frames::read(&mut self.reader).unwrap().unwrap()
     }
 
-    /// The payload of the next frame of `kind`.
     fn next_of(&mut self, kind: u8) -> Vec<u8> {
         loop {
             let (heard, payload) = self.hears();

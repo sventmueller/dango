@@ -5,12 +5,12 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use ide_companion::{Action, Command, Outcome};
+use ide_core::clock::now_ms_f64 as now_ms;
 
 use super::super::commands::Handled;
 use super::super::open::{NewThread, agent_with};
 use super::World;
 use super::tabs::new_thread;
-use ide_core::clock::now_ms_f64 as now_ms;
 
 /// A `git` that stands still, so each prompt waits for the checkpoint before it.
 struct HeldGit {
@@ -97,7 +97,6 @@ impl World {
         once.flush();
     }
 
-    /// The session of the tab command `id` opened.
     fn opened_session(&self, id: &str) -> u64 {
         let tab = self.server().hub.tabs().by_key(id).expect("it opened a tab");
         self.session_of(&tab).expect("the server started it itself")

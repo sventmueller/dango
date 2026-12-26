@@ -15,7 +15,7 @@ use super::STDERR_KEPT;
 use crate::capabilities;
 use crate::encoding::Encoding;
 use crate::error::Error;
-use crate::rpc::{Connection, Handler, Responder};
+use crate::rpc::{Connection, Handler, Responder, told};
 use crate::state::{Event, Inner, State, Status, Told};
 use crate::uri;
 
@@ -142,8 +142,9 @@ impl Inner {
     /// `launch` for a server that is to start again: a launch that fails counts as a crash of a process that never
     /// ran.
     fn relaunch(self: &Arc<Self>, expected: u64) {
-        if self.launch(expected).is_ok() {
-            return;
+        match self.launch(expected) {
+            Ok(()) => return,
+            Err(error) => self.failed(&error),
         }
         let generation = expected + 1;
         {
@@ -178,9 +179,15 @@ impl Inner {
     }
 
     fn initialized(self: &Arc<Self>, generation: u64, answer: Result<Value, Error>) {
-        let Ok(result) = answer else {
-            self.gone(generation);
-            return;
+        let result = match answer {
+            Ok(result) => result,
+            Err(error) => {
+                if error != Error::ServerGone {
+                    self.failed(&error);
+                }
+                self.gone(generation);
+                return;
+            }
         };
         let unreadable;
         {
@@ -205,9 +212,13 @@ impl Inner {
             let Some(connection) = state.connection.clone() else {
                 return;
             };
-            let _ = connection.notify("initialized", json!({}));
+            told("initialized", connection.notify("initialized", json!({})));
             if !state.settings.is_null() {
-                let _ = connection.notify("workspace/didChangeConfiguration", json!({"settings": state.settings}));
+                let settings = json!({"settings": state.settings});
+                told(
+                    "workspace/didChangeConfiguration",
+                    connection.notify("workspace/didChangeConfiguration", settings),
+                );
             }
             state.running_since = Some(Instant::now());
             self.set_status(&mut state, Status::Running);
@@ -220,6 +231,16 @@ impl Inner {
             self.unreadable_capabilities(&unreadable);
         }
         self.emit(Event::Status(Status::Running));
+    }
+
+    /// Says in the server's log why it did not start, which its own standard error does not tell.
+    fn failed(&self, error: &dyn std::error::Error) {
+        let message = format!("{} did not start: {error}", self.config.label);
+        ide_core::diag::report("lsp: start", &message);
+        self.emit(Event::Log {
+            level: lsp_types::MessageType::ERROR,
+            message,
+        });
     }
 
     /// Says which of the server's capabilities `lsp_types` could not read: the editor treats them as not offered.

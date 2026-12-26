@@ -11,7 +11,6 @@ use super::Ctx;
 /// The room between two tiles at the default text size.
 const GAP: f64 = 6.0;
 
-/// `card` with the pictures of `call` under it.
 pub(super) fn under(ctx: &Ctx<'_>, card: Retained<NSView>, call: &ToolCall) -> Retained<NSView> {
     if call.pictures().is_empty() {
         return card;
@@ -24,7 +23,7 @@ pub(super) fn under(ctx: &Ctx<'_>, card: Retained<NSView>, call: &ToolCall) -> R
         } else {
             format!("{} {}", t("Bild"), at + 1)
         };
-        ui::picture_tile(ctx.mtm, picture.data(), &name, None, &pictures)
+        ui::picture_tile(ctx.mtm, ctx.kit, picture.data(), &name, None, &pictures)
     };
     let tiles: Vec<Retained<NSView>> = call.pictures().iter().enumerate().map(tile).collect();
     let mut parts = vec![card];
@@ -32,10 +31,10 @@ pub(super) fn under(ctx: &Ctx<'_>, card: Retained<NSView>, call: &ToolCall) -> R
         let spacer = ui::spacer(ctx.mtm);
         let mut views: Vec<&NSView> = line.iter().map(|tile| &**tile).collect();
         views.push(&spacer);
-        parts.push(ui::view(&ui::row(ctx.mtm, GAP, &views)));
+        parts.push(ui::row(ctx.mtm, GAP, &views).into_super());
     }
     let parts: Vec<&NSView> = parts.iter().map(|part| &**part).collect();
-    ui::view(&ui::column(ctx.mtm, GAP, &parts))
+    ui::column(ctx.mtm, GAP, &parts).into_super()
 }
 
 /// How many tiles fit side by side in `width`.

@@ -12,6 +12,8 @@ use crate::config_hooks::{self, Setting, Switch};
 use crate::error::{Error, Result};
 use crate::untrusted::{self, Policy, UserConfig};
 
+const READING: &str = "reading the user's git configuration";
+
 impl Git {
     /// The settings `call` needs besides [`config_hooks::off`] so that no hook of any configuration git reads for it runs.
     pub(super) fn named_hooks_off(&self, call: &Call<'_>) -> Result<Vec<Setting>> {
@@ -104,12 +106,18 @@ impl Git {
         let read = |scope: &str| {
             let call = Call::new(dir, ["config", "--includes", "-z", "--list", scope], Policy::Trusted)
                 .envs(&untrusted::fixed_environment());
-            // Git fails where the file is missing, which is no news.
-            self.run(call)
-                .inspect_err(|error| ide_core::diag::report("reading the user's git configuration", error))
-                .ok()
-                .filter(|output| output.code == 0)
-                .map(|output| output.stdout)
+            let output = self
+                .run(call)
+                .inspect_err(|error| ide_core::diag::report(READING, error))
+                .ok()?;
+            if output.code == 0 {
+                return Some(output.stdout);
+            }
+            // Git fails where the file is missing as well, which is no news.
+            if output.stderr.contains("bad config") {
+                ide_core::diag::report(READING, output.stderr);
+            }
+            None
         };
         UserConfig::parse(&[read("--system"), read("--global")])
     }

@@ -197,7 +197,6 @@ impl Tabs {
         Ok(lists)
     }
 
-    /// The server's tab `id` with the workspace it is in.
     pub fn tab(&self, id: &str) -> Option<(Workspace, Tab)> {
         let kept = self.kept();
         (kept.workspaces.into_iter()).find_map(|workspace| {
@@ -206,7 +205,6 @@ impl Tabs {
         })
     }
 
-    /// The server's tab `id` as clients list it.
     pub fn entry_of(&self, id: &str) -> Option<TabEntry> {
         self.tab(id).map(|(workspace, tab)| entry(&workspace, &tab))
     }
@@ -313,7 +311,7 @@ impl Tabs {
     }
 
     /// Keeps `start` as what starts the server's tab of agent session `session` again, as its agent confirmed the
-    /// model, effort and mode it runs with (F9).
+    /// model, effort and mode it runs with.
     pub fn set_start_of_session(&self, session: u64, start: serde_json::Value) {
         self.change(|kept| {
             let tabs = kept.workspaces.iter_mut().flat_map(|w| w.tabs.iter_mut());
@@ -362,7 +360,7 @@ impl Tabs {
     }
 
     /// Puts the tab `by` opened without the server on the list of workspace `known.workspace`, or gives the one
-    /// the server has of the same session, terminal or conversation (R162); `start` starts it again after a restart.
+    /// the server has of the same session, terminal or conversation; `start` starts it again after a restart.
     pub fn register(&self, known: KnownTab, start: Option<Start>, by: &Actor) -> Result<TabEntry, Refusal> {
         let kind = kind_of(&known.kind)
             .ok_or_else(|| Refusal::Refused("the server does not know this kind of tab".to_owned()))?;

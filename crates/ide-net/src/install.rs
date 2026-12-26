@@ -34,7 +34,6 @@ pub enum Progress {
 
 #[derive(Debug)]
 pub enum InstallError {
-    /// The user cancelled it.
     Cancelled,
     /// A program it needs is not on the login shell's PATH, such as `go`, `node` or `npm`.
     Missing(&'static str),

@@ -98,7 +98,6 @@ impl Session {
         self.shared.all_pages(method::APP_LIST, params, APPS_TIMEOUT, data)
     }
 
-    /// The experimental features and whether each is on.
     pub fn experimental_features(&self) -> Reply<Vec<ExperimentalFeature>> {
         let mut params = json!({});
         if let Some(thread) = self.session_id() {

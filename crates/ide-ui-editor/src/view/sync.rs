@@ -1,7 +1,7 @@
 //! The document and its view in step. The document owns the text: every edit of the view goes into it and every change
 //! of it into the view, each told apart by the document's revision, and what follows the text hears of both. An editor
 //! whose view shows another revision, and one that a panic in a callback left half way, takes the document's text anew
-//! (Review B9).
+//!.
 
 use std::cell::Cell;
 
@@ -19,7 +19,7 @@ use crate::util::{FlagGuard, OnDrop, ns, undo_step};
 pub(crate) struct Sync {
     /// The document's revision whose text the view shows.
     shown: Cell<Revision>,
-    /// Whether the editor waits to be put back in step (Review B9).
+    /// Whether the editor waits to be put back in step.
     recovery: crate::resync::Recovery,
 }
 
@@ -47,7 +47,7 @@ impl EditorTextView {
     /// Puts the view, its document and everything that follows them back in step, if a panic asked for it.
     pub(super) fn resync_due(&self) {
         let cx = self.cx();
-        if super::find_editor_in(cx, self.ivars().serial).is_none() {
+        if super::find_editor(cx, self.ivars().serial).is_none() {
             return;
         }
         let failed = self.ivars().sync.recovery.resync(

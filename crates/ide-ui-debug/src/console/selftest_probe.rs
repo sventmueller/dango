@@ -3,12 +3,10 @@
 use super::*;
 
 impl ConsoleTab {
-    /// The text the console shows, for the self-test.
     pub(crate) fn shown_text(&self) -> String {
         self.text.string().to_string()
     }
 
-    /// The field for expressions, for the self-test.
     pub(crate) fn input_field(&self) -> Retained<NSTextField> {
         self.input.clone()
     }

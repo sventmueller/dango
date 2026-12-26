@@ -63,7 +63,6 @@ impl Sky {
             .and_then(|(_, value)| value.text().map(str::to_owned))
     }
 
-    /// Whether record `name` is there.
     pub(super) fn has(&self, name: &str) -> bool {
         self.records().kept.contains_key(name)
     }

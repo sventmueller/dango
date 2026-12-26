@@ -76,7 +76,7 @@ fn rows_of(editor: &EditorTextView, seen: &crate::held::viewport::Seen, top: f64
 /// The row of the empty line after a final line break, which TextKit lays out as the last line of `fragment`, the
 /// text's last paragraph, not as a paragraph of its own; `row`, the paragraph's, is cut to end where it begins.
 fn row_after(fragment: &NSTextLayoutFragment, row: &mut Row, line: usize) -> Row {
-    let lines = crate::gaps::line_fragments(fragment);
+    let lines = crate::viewport::line_fragments(fragment);
     let last = lines.as_ref().and_then(|lines| lines.lastObject());
     match last {
         Some(last) if last.characterRange().length == 0 && lines.as_ref().is_some_and(|lines| lines.count() > 1) => {

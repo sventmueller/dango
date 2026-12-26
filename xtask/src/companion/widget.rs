@@ -14,7 +14,6 @@ const EXECUTABLE: &str = "DangoWidget";
 /// The app icon's D in front of the widget's title, rendered from `assets/AppIcon.icon/Assets/dango.svg`.
 const EMBLEMS: [&str; 2] = ["Emblem@2x.png", "Emblem@3x.png"];
 
-/// The extension's bundle id.
 pub(super) fn bundle_id() -> String {
     format!("{COMPANION_BUNDLE_ID}.widget")
 }

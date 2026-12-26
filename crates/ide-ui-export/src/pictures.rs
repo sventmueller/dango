@@ -63,7 +63,6 @@ pub(crate) fn remote_picture(url: &str) -> Option<Picture> {
     picture_of(&rendered.image, rendered.image.size())
 }
 
-/// `picture` at its size on paper.
 pub(crate) fn on_paper(picture: Picture) -> Picture {
     Picture {
         width: picture.width * PRINT_SCALE,

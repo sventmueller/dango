@@ -12,15 +12,13 @@ use ide_keymap::Keymap;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSControlSize, NSEvent, NSEventMask, NSEventModifierFlags, NSLayoutAttribute, NSStackView,
-    NSTextField, NSUserInterfaceLayoutOrientation, NSView,
-};
+use objc2_app_kit::{NSButton, NSControlSize, NSEvent, NSEventMask, NSEventModifierFlags, NSTextField, NSView};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
+use ide_ui_common::build;
 use ide_ui_common::paint;
-use ide_ui_common::util::{guarded, main_soon, ns, set_action, set_label};
+use ide_ui_common::util::{guarded, main_soon, ns, set_label};
 
 use crate::form::{self, Row};
 use crate::model::shortcuts::{self, Changes, Command, Outcome};
@@ -66,7 +64,7 @@ define_class!(
         #[unsafe(method(ideShortcutRecord:))]
         fn record_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let Some(row) = row_of(sender) else { return };
+                let Some(row) = build::place_of(sender) else { return };
                 let again = self.ivars().recording.borrow().as_ref().is_some_and(|now| now.row == row);
                 self.stop();
                 self.ivars().note.setHidden(true);
@@ -81,7 +79,7 @@ define_class!(
         fn clear_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 self.stop();
-                if let Some((row, command)) = row_of(sender).and_then(|row| Some((row, self.command(row)?))) {
+                if let Some((row, command)) = build::place_of(sender).and_then(|row| Some((row, self.command(row)?))) {
                     self.change(row, shortcuts::clear(command.id()), None);
                 }
             });
@@ -91,7 +89,7 @@ define_class!(
         fn reset_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 self.stop();
-                if let Some((row, command)) = row_of(sender).and_then(|row| Some((row, self.command(row)?))) {
+                if let Some((row, command)) = build::place_of(sender).and_then(|row| Some((row, self.command(row)?))) {
                     let host = crate::host::host();
                     self.follow(row, shortcuts::reset(&host.keymap(), command.id(), |chord| host.glyphs(chord)));
                 }
@@ -99,10 +97,6 @@ define_class!(
         }
     }
 );
-
-fn row_of(sender: Option<&AnyObject>) -> Option<usize> {
-    usize::try_from(sender?.downcast_ref::<NSButton>()?.tag()).ok()
-}
 
 impl ShortcutsSettings {
     pub(crate) fn new(mtm: MainThreadMarker) -> Retained<ShortcutsSettings> {
@@ -134,11 +128,8 @@ impl ShortcutsSettings {
         let mtm = self.mtm();
         let mut rows = self.ivars().rows.borrow_mut();
         let tag = isize::try_from(rows.len()).unwrap_or(-1);
-        // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-        let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(""), None, None, mtm) };
-        button.setBezelStyle(NSBezelStyle::Push);
+        let button = build::push_button(mtm, "", self, sel!(ideShortcutRecord:));
         button.setControlSize(NSControlSize::Small);
-        set_action(&button, self, sel!(ideShortcutRecord:));
         button.setTag(tag);
         button
             .widthAnchor()
@@ -156,15 +147,9 @@ impl ShortcutsSettings {
             t("Standardkürzel wiederherstellen"),
             sel!(ideShortcutReset:),
         );
-        let line = NSStackView::new(mtm);
-        line.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        line.setAlignment(NSLayoutAttribute::CenterY);
-        line.setSpacing(ide_ui_common::style::space::S);
+        let line = build::row(mtm, ide_ui_common::style::space::S, &[&button, &clear, &reset]);
         // A hidden button keeps its room, so the shortcuts stand in one column.
         line.setDetachesHiddenViews(false);
-        for view in [&button, &clear, &reset] {
-            line.addArrangedSubview(view);
-        }
         let row = Row::group(mtm, command.title(), &line, &button);
         rows.push(Shown {
             command,

@@ -3,7 +3,6 @@
 use ide_document::Text;
 use tree_sitter::{Node, Point};
 
-/// The document's line `byte` lies on.
 pub(crate) fn line_at(text: &Text, byte: usize) -> usize {
     text.line_of(byte.min(text.rope().len_bytes()))
 }

@@ -8,11 +8,11 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::changes::Changes;
-use crate::{Command, DebugTarget, Location, Report, Scope, State, Test, TestId, command, escaped};
+use crate::{Command, DebugTarget, Location, NoList, Report, Scope, State, Test, TestId, command, escaped};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
-struct Event {
+pub(crate) struct Event {
     action: String,
     #[serde(default)]
     package: String,
@@ -55,12 +55,6 @@ fn package_dir(root: &Path, file: &Path) -> String {
     }
 }
 
-fn events(output: &str) -> impl Iterator<Item = Event> + '_ {
-    output
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Event>(line).ok())
-}
-
 pub(crate) fn readable(output: &str) -> String {
     let mut text = String::new();
     for line in output.lines() {
@@ -75,8 +69,10 @@ pub(crate) fn readable(output: &str) -> String {
     text
 }
 
-pub(crate) fn tests(_root: &Path, output: &str) -> Vec<Test> {
-    events(output)
+pub(crate) fn tests(output: &str) -> Result<Vec<Test>, NoList> {
+    let listed = crate::events::<Event>(output)?;
+    let tests = listed
+        .into_iter()
         .filter(|e| e.action == "output" && e.test.is_none())
         .filter_map(|e| {
             let name = e.output?.trim().to_string();
@@ -89,12 +85,14 @@ pub(crate) fn tests(_root: &Path, output: &str) -> Vec<Test> {
                 location: None,
             })
         })
-        .collect()
+        .collect();
+    Ok(tests)
 }
 
 /// The module path `go.mod` of `root` declares.
 pub(crate) fn module(root: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(root.join("go.mod")).ok()?;
+    let file = root.join("go.mod");
+    let text = ide_core::diag::unless_missing("reading a Go module's path", &file, std::fs::read_to_string(&file))?;
     text.lines()
         .find_map(|line| line.trim().strip_prefix("module "))
         .map(|m| m.trim().to_string())
@@ -125,10 +123,7 @@ impl Lines {
         }
     }
 
-    pub(crate) fn line(&mut self, root: &Path, line: &str, out: &mut Vec<Report>, changes: &mut Changes) {
-        let Ok(event) = serde_json::from_str::<Event>(line) else {
-            return;
-        };
+    pub(crate) fn event(&mut self, root: &Path, event: Event, out: &mut Vec<Report>, changes: &mut Changes) {
         let Some(name) = event.test else { return };
         let index = *self
             .known

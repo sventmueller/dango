@@ -16,7 +16,6 @@ pub struct Options {
     pub regex: bool,
     /// Upper and lower case count.
     pub case_sensitive: bool,
-    /// Only whole words match.
     pub whole_word: bool,
 }
 

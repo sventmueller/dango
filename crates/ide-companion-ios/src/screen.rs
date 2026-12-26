@@ -4,6 +4,7 @@
 use std::ptr::NonNull;
 
 use block2::RcBlock;
+use ide_companion::deliver::Failure;
 use ide_companion::{Action, Change, CiEnd, Detail, Status, Want};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Bool, NSObjectProtocol, ProtocolObject};
@@ -30,7 +31,7 @@ pub(crate) fn load<C: Message + 'static>(
     mtm: MainThreadMarker,
     want: Want,
     demo: bool,
-    show: impl FnOnce(&C, Result<Detail, String>) + 'static,
+    show: impl FnOnce(&C, Result<Detail, Failure>) + 'static,
 ) {
     let weak = Weak::from(this);
     remote::fetch_while(mtm, want, demo, remote::watch(this), move |_, found| {
@@ -52,7 +53,7 @@ pub(crate) fn perform<C: Message + AsRef<UIViewController> + 'static>(
     remote::act_while(mtm, action, demo, remote::watch(from), move |_, done| {
         let Some(from) = weak.load() else { return };
         if let Err(why) = &done {
-            alert(from.as_ref(), t("Nicht ausgeführt"), why);
+            alert(from.as_ref(), t("Nicht ausgeführt"), why.reason());
         }
         then(&from, done.is_ok());
     });
@@ -119,14 +120,12 @@ fn show_state(vc: &UIViewController, state: Option<&UIContentUnavailableConfigur
     vc.setContentUnavailableConfiguration(state.map(ProtocolObject::from_ref));
 }
 
-/// A pull-to-refresh control for `scroll` that calls `refresh`.
 pub(crate) fn refresher(scroll: &UIScrollView, refresh: impl Fn() + 'static) {
     let control = UIRefreshControl::new(scroll.mtm());
     control.addAction_forControlEvents(&action(scroll.mtm(), "", None, refresh), UIControlEvents::ValueChanged);
     scroll.setRefreshControl(Some(&control));
 }
 
-/// Stops `scroll`'s pull-to-refresh spinner.
 pub(crate) fn refreshed(scroll: &UIScrollView) {
     if let Some(control) = scroll.refreshControl() {
         control.endRefreshing();
@@ -250,7 +249,6 @@ pub(crate) fn swipes(
     (!actions.is_empty()).then_some(swipes)
 }
 
-/// Tells the user `message` under `title`.
 pub(crate) fn alert(from: &UIViewController, title: &str, message: &str) {
     let mtm = from.mtm();
     let alert = UIAlertController::alertControllerWithTitle_message_preferredStyle(
@@ -328,19 +326,6 @@ pub(crate) fn change_symbol(change: Change) -> (&'static str, Retained<UIColor>)
         Change::Deleted => ("minus.circle.fill", UIColor::systemRedColor()),
         Change::Renamed => ("arrow.right.circle.fill", UIColor::systemBlueColor()),
         Change::Untracked => ("questionmark.circle.fill", UIColor::systemGrayColor()),
-    }
-}
-
-/// How a CI run or job went, in words.
-pub(crate) fn ci_text(status: Status, end: CiEnd) -> &'static str {
-    match (status, end) {
-        (Status::Running, _) => t("Läuft"),
-        (Status::Waiting, _) => t("Wartet"),
-        (Status::Failed, _) => t("Fehlgeschlagen"),
-        (Status::Idle, CiEnd::Success) => t("Erfolgreich"),
-        (Status::Idle, CiEnd::Cancelled) => t("Abgebrochen"),
-        (Status::Idle, CiEnd::Skipped) => t("Übersprungen"),
-        (Status::Idle, CiEnd::Neutral) => t("Ohne Ergebnis"),
     }
 }
 

@@ -11,9 +11,7 @@ use crate::order::Order;
 pub enum Joins {
     /// The tab of the document `open_beside` named.
     Beside(Order),
-    /// The last tab of the bar.
     Last,
-    /// The tab in front.
     Front,
 }
 

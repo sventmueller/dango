@@ -26,9 +26,9 @@ impl FieldPart {
             if let Some(missing) = &highlight.missing_spec {
                 ide_suggest::warm_spec(missing);
             }
-            let (id, line) = (view.id(), text.to_string());
+            let (handle, line) = (view.handle(), text.to_string());
             ide_ui_common::util::main_after(std::time::Duration::from_millis(250), move || {
-                let Some(view) = crate::find(id) else { return };
+                let Some(view) = handle.get() else { return };
                 let part = &view.ivars().field;
                 if let Some(field) = part.input()
                     && field.text() == line

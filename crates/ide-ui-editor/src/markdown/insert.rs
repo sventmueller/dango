@@ -4,18 +4,17 @@
 use std::path::Path;
 
 use ide_ui_common::alert::{Alert, Role, first};
-use ide_ui_common::scale;
+use ide_ui_common::style::space;
 use ide_ui_common::ui_size::scaled;
+use ide_ui_common::{build, scale};
 use objc2::MainThreadOnly;
-use objc2_app_kit::{
-    NSModalResponseOK, NSOpenPanel, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
-};
-use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize};
+use objc2_app_kit::{NSLayoutAttribute, NSModalResponseOK, NSOpenPanel, NSTextField};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 use splat_markdown::commands;
 
 use super::{apply, doc_dir, text_and_selection};
-use crate::util::ns;
+use crate::util::{label, ns};
 use crate::view::EditorTextView;
 
 /// A starter diagram, as splat offers them.
@@ -70,14 +69,12 @@ pub(super) fn table(view: &EditorTextView) {
     let mtm = view.mtm();
     let rows = number_field(view, "3");
     let columns = number_field(view, "3");
-    let form = NSStackView::new(mtm);
-    form.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    form.setSpacing(ide_ui_common::style::space::S);
+    let form = build::column(mtm, space::S, &[]);
+    form.setAlignment(NSLayoutAttribute::CenterX);
+    // The alert places its accessory by the frame set below.
+    form.setTranslatesAutoresizingMaskIntoConstraints(true);
     for (title, field) in [(t("Zeilen (inklusive Kopfzeile):"), &rows), (t("Spalten:"), &columns)] {
-        let label = NSTextField::labelWithString(&ns(title), mtm);
-        let row = NSStackView::stackViewWithViews(&NSArray::from_slice(&[&*label as &NSView, field]), mtm);
-        row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        form.addArrangedSubview(&row);
+        form.addArrangedSubview(&build::row(mtm, space::M, &[&label(mtm, title), field]));
     }
     scale::follow(&form);
     form.setFrame(NSRect::new(

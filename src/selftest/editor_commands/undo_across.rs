@@ -12,7 +12,8 @@ use ide_lsp::lsp_types::{
 use super::super::helpers::{self, text_of, wait_until};
 use super::super::{check, give_up};
 use super::{SCENARIO, controller, root};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
+use crate::selftest::helpers::{editor_in, servers};
 
 const A: &str = "joint-a.txt";
 const B: &str = "joint-b.txt";
@@ -26,7 +27,7 @@ fn line(name: &str, word: &str) -> String {
 }
 
 fn shown(file: &str) -> Option<objc2::rc::Retained<EditorTextView>> {
-    controller().and_then(|c| editor::editor_for(&c, &root().join(file)))
+    controller().and_then(|c| editor_in(&c, &root().join(file)))
 }
 
 fn text(file: &str) -> String {
@@ -81,7 +82,7 @@ pub(super) fn run() {
         document_changes: Some(DocumentChanges::Edits(documents)),
         change_annotations: None,
     };
-    ide_ui_lsp::probe::apply_workspace_edit(&root(), &edit, |applied| {
+    ide_ui_lsp::probe::apply_workspace_edit(&servers(), &root(), &edit, |applied| {
         check(
             "a workspace edit changes two open files and one no editor shows",
             applied.is_ok() && all_say("new"),

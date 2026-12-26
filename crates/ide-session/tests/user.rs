@@ -25,7 +25,6 @@ fn user() -> UserChoices {
     UserChoices::default()
 }
 
-/// Starts the user's session `launch` describes and follows it.
 fn start(harness: &mut Harness, launch: Launch) -> (SessionId, SubscriberId) {
     let session = harness.registry.start(launch, Box::new(UserRule)).unwrap();
     let watcher = harness.follow(session);
@@ -66,7 +65,6 @@ fn offered(driver: &Driver, request: &str, wanted: impl Fn(&PermissionOption) ->
         .expect("the request offers the option")
 }
 
-/// Whether an answer of the agent in `session` holds `text`.
 fn says(registry: &Registry, session: SessionId, text: &str) -> bool {
     let thread = registry.get(session).unwrap().thread();
     (thread.entries(&Lane::Main).iter())

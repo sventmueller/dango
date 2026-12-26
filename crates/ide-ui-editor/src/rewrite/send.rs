@@ -3,26 +3,21 @@
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::rc::{Rc, Weak};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use dispatch2::MainThreadBound;
 use ide_core::Cancel;
 use ide_core::explain::Explained;
 use ide_document::Text;
 use ide_ui_common::text_view::EditorSerial;
 use ide_writer::rewrite::{Earlier, File, LINES, Passage, Request};
 use ide_writer::{Failure, Source, secrets};
-use objc2::{MainThreadMarker, MainThreadOnly};
 use splat_i18n::t;
 
 use super::source::{PURPOSE, Providers};
 use crate::held::rewrite::diff::Sheet;
 use crate::held::rewrite::flow::Outcome;
 use crate::prediction::links::{Barred, may_go};
-use crate::util::main_soon;
-use crate::view::{EditorTextView, State, find_editor_in};
+use crate::view::{EditorTextView, Way, find_editor};
 
 /// How often the proposal shows anew while the answer comes in.
 const EVERY: Duration = Duration::from_millis(60);
@@ -48,7 +43,7 @@ pub(super) struct Job {
 /// on the main thread.
 #[derive(Clone)]
 pub(super) struct Back {
-    cx: Arc<MainThreadBound<Weak<State>>>,
+    editors: Way,
     serial: EditorSerial,
     run: u64,
 }
@@ -56,7 +51,7 @@ pub(super) struct Back {
 impl Back {
     pub(super) fn new(view: &EditorTextView, run: u64) -> Back {
         Back {
-            cx: Arc::new(MainThreadBound::new(Rc::downgrade(view.cx()), view.mtm())),
+            editors: view.cx().way(),
             serial: view.serial(),
             run,
         }
@@ -64,9 +59,8 @@ impl Back {
 
     /// Runs `f` with the editor and the request's number on the main thread, if the editor is still open.
     fn tell(self, f: impl FnOnce(&EditorTextView, u64) + Send + 'static) {
-        main_soon(move || {
-            let cx = MainThreadMarker::new().and_then(|mtm| self.cx.get(mtm).upgrade());
-            if let Some(view) = cx.and_then(|cx| find_editor_in(&cx, self.serial)) {
+        self.editors.soon(move |cx| {
+            if let Some(view) = find_editor(cx, self.serial) {
                 f(&view, self.run);
             }
         });

@@ -6,7 +6,7 @@ use ide_thread::{Thread, ThreadId};
 
 use super::*;
 use crate::store::fake::Fake;
-use crate::testing::stage;
+use crate::testing::{stage, unlinked};
 
 /// What a session's record was built and written as, with the requests `waits` waiting.
 fn written(revision: u64, waits: Vec<Wait>) -> Written {
@@ -67,7 +67,7 @@ fn field(fields: &Fields, key: &str) -> Option<Value> {
 
 #[test]
 fn a_change_without_the_link_writes_nothing_and_with_it_one_write_follows() {
-    let cx = State::default();
+    let cx = unlinked();
     changed(&cx);
     assert!(!cx.threads.settle.pending());
     let (_stage, cx, _) = linked();
@@ -316,7 +316,7 @@ fn records_an_earlier_run_left_go_unless_a_tab_or_a_notice_still_writes_them() {
     ];
     swept(&cx, names.to_vec());
     assert_eq!(fake.names("delete"), [thread_record("old"), "wait-old".to_owned()]);
-    swept(&State::default(), names.to_vec());
+    swept(&unlinked(), names.to_vec());
     assert_eq!(fake.names("delete").len(), 2);
 }
 
@@ -339,7 +339,7 @@ fn a_record_the_sweep_removed_after_a_tab_wrote_it_is_written_whole_again() {
 fn the_sweep_looks_for_threads_waits_and_asks() {
     let (_stage, cx, fake) = linked();
     fake.holds(THREAD_TYPE, &thread_record("mac-1-2"), Vec::new());
-    sweep(cx.link().unwrap());
+    sweep(&cx, cx.link().unwrap());
     let kinds: Vec<(&str, String, Priority)> = (fake.calls().into_iter())
         .map(|call| (call.op, call.kind, call.priority))
         .collect();
@@ -351,20 +351,21 @@ fn the_sweep_looks_for_threads_waits_and_asks() {
 
 #[test]
 fn app_nap_stays_off_while_an_agent_waits_and_comes_back_once_the_hold_ran_out() {
-    let threads = Threads::default();
-    release_awake(&threads);
-    hold_awake(&threads);
+    let cx = unlinked();
+    let threads = &cx.threads;
+    release_awake(&cx);
+    hold_awake(&cx);
     let until = threads.awake_until.get().unwrap();
     assert!(until > Instant::now());
-    hold_awake(&threads);
+    hold_awake(&cx);
     assert!(
         threads.awake_until.get().unwrap() >= until,
         "a second wait renews the hold"
     );
-    release_awake(&threads);
+    release_awake(&cx);
     assert!(threads.awake_until.get().is_some(), "the hold has not run out");
     threads.awake_until.set(Some(Instant::now()));
-    release_awake(&threads);
+    release_awake(&cx);
     assert!(threads.awake_until.get().is_none());
 }
 

@@ -23,9 +23,9 @@ pub(crate) fn ring(view: &TerminalView) {
         Ring::Flash => {}
     }
     view.ivars().screen.repaint(view);
-    let id = view.id();
+    let handle = view.handle();
     main_after(FLASH, move || {
-        if let Some(view) = crate::find(id) {
+        if let Some(view) = handle.get() {
             view.ivars().screen.repaint(&view);
         }
     });

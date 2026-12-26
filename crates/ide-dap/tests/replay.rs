@@ -68,19 +68,23 @@ fn a_request_the_recording_lacks_is_refused() {
     .unwrap();
     assert!(session.wait_until_ended(drive::WAIT));
     assert!(matches!(session.end().unwrap().reason, EndReason::Failed(ref why) if why.contains("initialize")));
-    assert!(replay::parse("not json\n{\"from\":\"adapter\"}\n").is_empty());
+}
+
+#[test]
+fn a_recording_with_a_line_that_cannot_be_read_names_it_instead_of_playing_without_it() {
+    let whole = r#"{"from":"adapter","message":{"seq":1,"type":"event","event":"initialized"}}"#;
+    assert_eq!(replay::parse(whole).unwrap().len(), 1);
+    for broken in ["not json", r#"{"from":"adapter"}"#] {
+        let error = replay::parse(&format!("{whole}\n{broken}\n")).unwrap_err();
+        assert!(error.to_string().starts_with("line 2: "), "{error}");
+    }
 }
 
 #[test]
 fn lldb_dap_on_a_rust_program_plays_back_from_its_recording() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lldb_rust.ndjson");
     let recording = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let lines = replay::parse(&recording);
-    assert_eq!(
-        lines.len(),
-        recording.lines().count(),
-        "every line of the recording reads"
-    );
+    let lines = replay::parse(&recording).unwrap();
     let launch = lines
         .iter()
         .find_map(|line| match &line.message {

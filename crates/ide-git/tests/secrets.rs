@@ -70,6 +70,7 @@ fn frozen_rules_find_what_the_scanned_folder_allows() {
         .into_iter()
         .find(|d| Path::new(d).join("gitleaks").exists())
     else {
+        eprintln!("gitleaks is not installed here; only the missing case is checked");
         let scratch = Scratch::new("frozen-no-gitleaks");
         let scan = scratch.git().scan_text_frozen("text", &FrozenRules::default()).unwrap();
         assert_eq!(scan, SecretScan::NotInstalled);

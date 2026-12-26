@@ -20,7 +20,7 @@ use splat_i18n::t;
 
 use super::a11y::keys::press;
 use super::debug::{project, script};
-use super::helpers::{editor, wait_until, window_of};
+use super::helpers::{editor, editors, wait_until, window_of};
 use super::{check, finish, give_up};
 use crate::debug::probe::{self as debug, Command};
 use crate::window::{Panel, WindowController};
@@ -80,7 +80,6 @@ pub(super) fn has_sheet(root: &Path) -> bool {
         .is_some_and(|w| w.attachedSheet().is_some())
 }
 
-/// Every view inside `view`.
 fn views_in(view: &NSView, out: &mut Vec<Retained<NSView>>) {
     for child in view.subviews().iter() {
         views_in(&child, out);
@@ -573,7 +572,7 @@ fn rows(root: PathBuf) {
     let shown = controller
         .tabs()
         .selected()
-        .and_then(|tab| crate::editor::editor_of_tab(&controller, tab))
+        .and_then(|tab| crate::editor::editor_of_tab(&editors(), &controller, tab))
         .map(|view| {
             let text = super::helpers::text_of(&view);
             let caret = view.selectedRange().location;

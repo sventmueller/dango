@@ -83,11 +83,9 @@ pub(crate) type Pause<'a> = &'a dyn Fn(Moment) -> io::Result<()>;
 /// The moments of a write at which the tests let another program in or the system fail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Moment {
-    /// Half of the bytes are written.
     Half,
     /// The target was looked at for the last time.
     Checked,
-    /// The new file is in place.
     Placed,
 }
 

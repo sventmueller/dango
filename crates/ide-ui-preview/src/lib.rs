@@ -21,6 +21,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
+use ide_ui_common::back::Back;
 use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::util::main_after;
 use ide_ui_common::workspace_host::{TabId, Tabs, Workspace, WorkspaceId};
@@ -33,9 +34,9 @@ pub use host::{Host, Pictures, Style, install};
 pub use names::{is_html, is_markdown};
 pub use preview::State;
 
-use host::{host, state};
+use host::host;
 use names::display_name;
-use preview::Preview;
+use preview::{Preview, Way};
 
 /// How often the picture files of the open previews are compared with what they show, as in splat.
 const LOOK_AT_IMAGES: Duration = Duration::from_secs(2);
@@ -114,7 +115,7 @@ fn picture_or_quick_look(mtm: MainThreadMarker, path: &Path, name: &str) -> Opti
 
 /// Opens the preview of the Markdown document of `editor` beside it, or closes the one it has, with the keyboard focus
 /// in the editor of a preview that opened.
-pub fn toggle_beside(state: &State, workspace: WorkspaceId, editor: EditorSerial) {
+pub fn toggle_beside(state: &Rc<State>, workspace: WorkspaceId, editor: EditorSerial) {
     if close_beside(state, workspace, editor, false) {
         return;
     }
@@ -128,7 +129,7 @@ pub fn toggle_beside(state: &State, workspace: WorkspaceId, editor: EditorSerial
 
 /// Opens the preview of the Markdown document of `editor` beside it unless one is open; `automatic` for one that
 /// opened with the document and closes with its editor.
-pub fn open_beside(previews: &State, workspace: WorkspaceId, editor: EditorSerial, automatic: bool) {
+pub fn open_beside(previews: &Rc<State>, workspace: WorkspaceId, editor: EditorSerial, automatic: bool) {
     let host = host();
     let Some(path) = host.path(editor).filter(|path| is_markdown(path)) else {
         return;
@@ -138,14 +139,18 @@ pub fn open_beside(previews: &State, workspace: WorkspaceId, editor: EditorSeria
     }
     let mtm = Workspace::new(workspace).mtm();
     let key = previews.next_key.replace(previews.next_key.get() + 1);
-    let preview = Preview::new(mtm, workspace, editor, &path, key, automatic);
+    let way = Way {
+        previews: previews.home.back(previews, mtm),
+        key,
+    };
+    let preview = Preview::new(mtm, workspace, editor, &path, way, automatic);
     let title = tf("Vorschau: {}", &[&display_name(&path)]);
     let page: Retained<NSView> = Retained::into_super(preview.views.page.clone());
     preview.set_tab(host.show_beside(workspace, editor, &title, page));
     previews.open.borrow_mut().push(preview.clone());
     sync::attach(&preview, editor);
     preview.lay_out();
-    look_at_images_later(previews);
+    look_at_images_later(previews, preview.way.previews.clone());
 }
 
 /// Closes the Markdown preview that follows `editor` of `workspace`, or with `automatic` only one that opened by
@@ -165,7 +170,6 @@ pub fn close_beside(previews: &State, workspace: WorkspaceId, editor: EditorSeri
     true
 }
 
-/// Whether a Markdown preview that follows `editor` of `workspace` is open.
 pub fn is_beside(state: &State, workspace: WorkspaceId, editor: EditorSerial) -> bool {
     shown_for(state, workspace, editor).is_some()
 }
@@ -213,7 +217,6 @@ pub fn editor_closing(state: &State, editor: EditorSerial) {
     }
 }
 
-/// Closes the open previews that `matches` accepts; whether there were any.
 fn close(state: &State, matches: impl Fn(&Preview) -> bool) -> bool {
     let closed: Vec<Rc<Preview>> = {
         let mut open = state.open.borrow_mut();
@@ -247,22 +250,23 @@ fn all(state: &State) -> Vec<Rc<Preview>> {
 
 /// Compares the picture files of the open previews with what they show, and looks again where their links lead, every
 /// two seconds while any is open.
-fn look_at_images_later(previews: &State) {
+fn look_at_images_later(previews: &State, back: Back<State>) {
     if previews.looking.replace(true) {
         return;
     }
-    main_after(LOOK_AT_IMAGES, || {
-        let previews = state();
-        previews.looking.set(false);
-        let open = all(&previews);
-        if open.is_empty() {
-            return;
-        }
-        splat_render::images::look_at_images(open.iter().map(|p| (p.viewer(), p.images())));
-        for preview in &open {
-            preview.look_at_links_again();
-        }
-        look_at_images_later(&previews);
+    main_after(LOOK_AT_IMAGES, move || {
+        back.with(|previews| {
+            previews.looking.set(false);
+            let open = all(previews);
+            if open.is_empty() {
+                return;
+            }
+            splat_render::images::look_at_images(open.iter().map(|p| (p.viewer(), p.images())));
+            for preview in &open {
+                preview.look_at_links_again();
+            }
+            look_at_images_later(previews, back.clone());
+        });
     });
 }
 

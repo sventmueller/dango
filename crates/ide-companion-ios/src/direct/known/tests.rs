@@ -197,3 +197,33 @@ fn the_list_from_before_prefixes_and_key_pairs_still_reads() {
     let servers: Vec<Server> = serde_json::from_str(&text).unwrap();
     assert_eq!(servers, [server("a", 1, TAILNET)]);
 }
+
+#[test]
+fn the_sheet_says_what_still_keeps_the_iphone_out() {
+    let plain = explanation(None, None);
+    let standing = |waits: bool| Standing {
+        mark: "ab12".into(),
+        waits,
+    };
+    let admitted = explanation(Some(&standing(false)), None);
+    assert!(admitted.starts_with(&plain) && admitted.ends_with("ab12"));
+    let waiting = explanation(Some(&standing(true)), None);
+    assert!(waiting.len() > admitted.len() && waiting.ends_with("ab12"));
+    let unread = explanation(None, Some(Missing::Unread(&io::Error::other("keychain status -25308"))));
+    assert!(
+        unread.contains("-25308"),
+        "servers that cannot be read must not look unpaired"
+    );
+    let lost = explanation(Some(&standing(false)), Some(Missing::Lost));
+    assert!(lost.contains(pairings_lost()) && lost.ends_with("ab12"));
+}
+
+#[test]
+fn forgetting_a_server_keeps_its_namesakes() {
+    let identity = Identity::new(1).unwrap();
+    let (a, b) = (grant("evo-1", 1, &[TAILNET]), grant("evo-1", 2, &[TAILNET]));
+    let both = with_grants(&[], &[&a, &b], &identity, &[]).unwrap();
+    let left = without(&both, fingerprint(1));
+    assert_eq!(left, both[1..]);
+    assert_eq!(without(&left, fingerprint(1)), left);
+}

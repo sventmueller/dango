@@ -98,7 +98,6 @@ pub(super) fn rule(prefix: &str, emphasis: &str) -> String {
     }
 }
 
-/// The value of the setting `key`.
 pub(super) fn value(key: &str, value: &Value) -> String {
     match (key, value) {
         (_, Value::Bool(true)) => t("An").to_string(),

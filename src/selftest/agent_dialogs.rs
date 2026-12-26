@@ -19,7 +19,7 @@ use ide_ui_agent::AgentKey;
 mod settings;
 
 const NAME: &str = "agent-dialogs";
-/// The commands whose overlays Dango offers in a Claude tab (E146), in the menu's order.
+/// The commands whose overlays Dango offers in a Claude tab, in the menu's order.
 pub(super) const LOCAL: [&str; 15] = [
     "/status",
     "/export",
@@ -111,7 +111,7 @@ pub(crate) fn run() {
         let Some(controller) = controller else {
             return give_up(NAME, "the folder's window is open");
         };
-        let Some(tab) = ide_ui_agent::open_tab(&*controller, None) else {
+        let Some(tab) = ide_ui_agent::open_tab(&ide_ui_agent::state(), &*controller, None) else {
             return give_up(NAME, "the AI tab opens");
         };
         ide_ui_agent::probe::tab(&tab).keep_remote_control_off();
@@ -393,7 +393,7 @@ fn two_tabs(root: PathBuf, first: AgentKey) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let Some(second) = ide_ui_agent::open_tab(&*controller, None) else {
+    let Some(second) = ide_ui_agent::open_tab(&ide_ui_agent::state(), &*controller, None) else {
         return give_up(NAME, "a second AI tab opens");
     };
     ide_ui_agent::probe::tab(&second).keep_remote_control_off();

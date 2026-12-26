@@ -3,7 +3,6 @@ use ide_document::Document;
 use super::*;
 use crate::Syntax;
 
-/// The text objects of `source` in `grammar` after a parse.
 fn parsed(grammar: Grammar, source: &str) -> Vec<TextObject> {
     let document = Document::untitled(source);
     let mut syntax = Syntax::default();

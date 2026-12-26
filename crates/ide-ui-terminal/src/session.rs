@@ -5,7 +5,6 @@ use std::time::Instant;
 
 use ide_terminal::{Clipboard, Event, Foreground, Mark, Options, Session, WorkingDirectory};
 use objc2::DefinedClass;
-use objc2::rc::Weak;
 use objc2_app_kit::NSPasteboard;
 use splat_i18n::{t, tf};
 
@@ -13,7 +12,7 @@ use crate::Change;
 use crate::held::grid::Grid;
 use crate::held::process::Process;
 use crate::held::process::title::Telling;
-use crate::view::TerminalView;
+use crate::view::{TerminalView, ViewHandle};
 use ide_ui_common::util::{main_after, main_soon};
 
 impl Process {
@@ -57,14 +56,12 @@ impl Process {
             &crate::host::sessions_host().spawner(),
             env,
             options,
-            listener(view.id()),
+            listener(view.handle()),
         ) {
             Ok(session) => {
                 session.focus(ivars.presence.focused());
                 session.set_graphics_loader(self.graphics_loader(view));
-                if let Some(budget) = crate::host::sessions_host().image_budget() {
-                    session.set_image_budget(&budget);
-                }
+                session.set_image_budget(&ivars.views.images);
                 session.set_images_visible(crate::held::metal::Metal::in_front(view));
                 *self.session.borrow_mut() = Some(session);
                 ivars.grid.layout(view);
@@ -92,7 +89,7 @@ impl Process {
         if self.remote.get() {
             return;
         }
-        let Some(relay) = crate::host::sessions_host().relay_view(view, options, env, known) else {
+        let Some(relay) = crate::host::sessions_host().relay(view, options, env, known) else {
             return;
         };
         if known.is_some() {
@@ -114,7 +111,7 @@ impl Process {
                 view.ivars().screen.redraw_requested(view);
                 // A program turns echo off for a password, then writes its prompt, which brings this redraw.
                 if view.ivars().presence.focused() {
-                    crate::secure::refresh();
+                    crate::secure::refresh(&view.ivars().views);
                 }
             }
             Event::Title(title) => self.set_title(view, title),
@@ -224,9 +221,9 @@ impl Process {
         match self.title.tell(Instant::now()) {
             Telling::Now(title) => crate::host::events_host().changed(view.id(), Change::Title(title)),
             Telling::Later(wait) => {
-                let id = view.id();
+                let handle = view.handle();
                 main_after(wait, move || {
-                    if let Some(view) = crate::find(id) {
+                    if let Some(view) = handle.get() {
                         let process = &view.ivars().process;
                         process.title.waited();
                         process.show_title(&view);
@@ -279,15 +276,16 @@ fn program_copied(view: &TerminalView, text: &str) {
 }
 
 /// Hands the session's events, which arrive on its reader thread, to the view on the main thread; the new screen of a
-/// view without the keyboard focus may wait while the user gives input elsewhere (E331).
-fn listener(id: u64) -> impl Fn(Event) + Send + Sync + 'static {
+/// view without the keyboard focus may wait while the user gives input elsewhere.
+fn listener(view: ViewHandle) -> impl Fn(Event) + Send + Sync + 'static {
     move |event| {
+        let handle = view.clone();
         main_soon(move || {
-            let Some(view) = crate::find(id) else { return };
+            let Some(view) = handle.get() else { return };
             if event == Event::Redraw && !view.ivars().presence.focused() {
-                let view = Weak::from(&*view);
+                let id = handle.id();
                 let redraw = move || {
-                    if let Some(view) = view.load() {
+                    if let Some(view) = handle.get() {
                         view.ivars().process.handle(&view, Event::Redraw);
                     }
                 };
@@ -309,18 +307,17 @@ impl TerminalView {
         self.spawn_restored(env, Vec::new());
     }
 
-    /// Whether the program in the terminal ended.
     pub fn has_exited(&self) -> bool {
         self.ivars().process.exited()
     }
 
-    /// Starts the program again in a view whose program ended, as when a remote workspace's connection came back
-    /// (E25); nothing while it still runs.
+    /// Starts the program again in a view whose program ended, as when a remote workspace's connection came back;
+    /// nothing while it still runs.
     pub fn restart(&self, env: &[(String, String)]) {
         self.ivars().process.restart(self, env);
     }
 
-    /// Starts the shell like `spawn`, the rows of an earlier session in its place shown above its first prompt (F71).
+    /// Starts the shell like `spawn`, the rows of an earlier session in its place shown above its first prompt.
     pub fn spawn_restored(&self, env: &[(String, String)], restored: Vec<String>) {
         self.ivars().process.spawn(self, env, restored);
     }
@@ -342,7 +339,7 @@ impl TerminalView {
 }
 
 /// Lets go of the session of `view`, a terminal that closes, and with it the screen and history it holds, even while
-/// something still holds the view (E327).
+/// something still holds the view.
 pub fn release_session(view: &TerminalView) {
     let session = view.ivars().process.session.borrow_mut().take();
     drop(session);

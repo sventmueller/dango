@@ -31,6 +31,9 @@
 
 pub mod api;
 mod download;
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub mod fuzzing;
 mod hop;
 pub mod install;
 mod net;

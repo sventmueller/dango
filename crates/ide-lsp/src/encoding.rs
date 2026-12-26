@@ -5,7 +5,6 @@ use lsp_types::PositionEncodingKind;
 /// The unit a server counts columns in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Encoding {
-    /// Bytes of UTF-8.
     Utf8,
     /// UTF-16 code units, the protocol's default and the editor's own unit.
     #[default]

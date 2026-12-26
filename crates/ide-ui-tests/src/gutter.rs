@@ -16,10 +16,10 @@ use objc2_app_kit::NSMenuItem;
 use splat_i18n::t;
 
 use crate::flow::Event;
-use crate::host::{of, with_panel};
+use crate::host::of;
 use crate::panel::TestsPanel;
 
-/// The source of the marks failed asserts leave, beside the language servers' own (E111).
+/// The source of the marks failed asserts leave, beside the language servers' own.
 pub const SOURCE: u64 = u64::MAX;
 
 /// The line of the caret of `editor`, from 1.
@@ -77,7 +77,7 @@ fn locate_soon(panel: &TestsPanel, editor: &EditorTextView) {
         place(panel, &path, &found);
         return;
     }
-    let id = panel.id();
+    let handle = panel.handle();
     let shown_in = dispatch2::MainThreadBound::new(objc2::rc::Weak::from(editor), editor.mtm());
     let asked = path.clone();
     let read = move || {
@@ -88,7 +88,7 @@ fn locate_soon(panel: &TestsPanel, editor: &EditorTextView) {
         ide_ui_common::util::main_soon(move || {
             if let Some((path, found)) = answer {
                 let editor = objc2::MainThreadMarker::new().and_then(|mtm| shown_in.get(mtm).load());
-                with_panel(id, |panel| located(panel, &path, revision, &found, editor.as_deref()));
+                handle.with(|panel| located(panel, &path, revision, &found, editor.as_deref()));
             }
         });
     };
@@ -146,7 +146,7 @@ fn place(panel: &TestsPanel, path: &Path, found: &[(String, u32)]) -> bool {
 
 /// The panel's tests or failures changed: the editors of its folder show their marks again.
 pub(crate) fn marks_changed(panel: &TestsPanel) {
-    for editor in ide_ui_editor::all_editors() {
+    for editor in panel.editor().editors().live() {
         let Some(path) = editor.document().path().map(Path::to_path_buf) else {
             continue;
         };
@@ -159,7 +159,6 @@ pub(crate) fn marks_changed(panel: &TestsPanel) {
     }
 }
 
-/// The panel of the window `editor` is in.
 fn panel_of(state: &crate::host::State, editor: &EditorTextView) -> Option<Retained<TestsPanel>> {
     of(state, Workspace::open(editor.workspace_id())?)
 }
@@ -290,7 +289,7 @@ pub fn coverage_marks(
 
 /// The panel's coverage changed or was hidden: the editors of its folder draw their column again.
 pub(crate) fn coverage_changed(panel: &TestsPanel) {
-    for editor in ide_ui_editor::all_editors() {
+    for editor in panel.editor().editors().live() {
         let inside = editor
             .document()
             .path()

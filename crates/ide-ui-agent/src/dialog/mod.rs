@@ -124,7 +124,6 @@ impl Dialog {
 /// What a button of an overlay does.
 pub(crate) type Action<T> = Rc<dyn Fn(&T)>;
 
-/// A field of a form.
 pub(crate) struct Field {
     key: &'static str,
     control: objc2::rc::Retained<objc2_app_kit::NSControl>,
@@ -143,7 +142,6 @@ pub(crate) struct Open<T> {
     pub(crate) waiting: Cell<bool>,
     /// What each button does, by its tag.
     pub(crate) actions: RefCell<Vec<Action<T>>>,
-    /// The form's fields.
     pub(crate) fields: RefCell<Vec<Field>>,
 }
 

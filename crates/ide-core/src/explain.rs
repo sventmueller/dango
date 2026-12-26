@@ -27,7 +27,6 @@ pub trait Explain {
 pub struct Explained(pub String);
 
 impl Explained {
-    /// What `error` says to the user.
     pub fn of(error: &(impl Explain + ?Sized)) -> Explained {
         Explained(error.explain())
     }

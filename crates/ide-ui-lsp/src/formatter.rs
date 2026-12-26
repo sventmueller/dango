@@ -10,7 +10,7 @@ use crate::host;
 use crate::languages::language_in;
 
 /// Who formats `view`. On a remote workspace's copy the tools beside the language's server do not run, but for Prettier,
-/// which runs on the server where the project or the user asks for it (E216, E553).
+/// which runs on the server where the project or the user asks for it.
 pub(crate) fn of(view: &dyn Editor) -> Formatter {
     let Some(file) = view.document().path().map(std::path::Path::to_path_buf) else {
         return Formatter::Server;

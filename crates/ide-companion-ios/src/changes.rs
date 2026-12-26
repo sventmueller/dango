@@ -2,13 +2,14 @@
 //! file's diff on a tap, and going back to a checkpoint after a confirmation that names it. Only this screen offers
 //! that; neither a notification nor the voice does.
 
-use ide_companion::{Action, Changes, Checkpoint, Detail, Want};
+use ide_companion::{Changes, Checkpoint, Detail, Want};
 use objc2::rc::{Retained, Weak};
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_ui_kit::{NSObjectUIAccessibility, UIBarButtonItem, UIColor, UIListContentConfiguration, UIViewController};
-use splat_i18n::{t, tf};
+use splat_i18n::t;
 
 use crate::appearance::{ns, symbol};
+use crate::changes_model::{self, Then};
 use crate::code::CodeController;
 use crate::list::{ListController, Row, Screen, Section};
 use crate::screen::{self, ago, split_path};
@@ -66,32 +67,18 @@ impl Screen for ThreadChanges {
         let want = Want::Changes {
             session: self.session.clone(),
         };
-        screen::load(
-            list,
-            list.mtm(),
-            want,
-            self.demo,
-            move |list: &ListController, found| match found {
-                Ok(Detail::Changes(changes)) => me.show(list, &changes),
-                Ok(_) => list.fail(t("Die Antwort des Macs ließ sich nicht lesen.")),
-                Err(why) => list.fail(&why),
-            },
-        );
+        list.fetch(want, self.demo, move |list, found| match found {
+            Ok(Detail::Changes(changes)) => me.show(list, &changes),
+            other => list.fail(other),
+        });
     }
 }
 
 impl ThreadChanges {
     fn show(&self, list: &ListController, changes: &Changes) {
         let mtm = list.mtm();
-        if let Some(reason) = &changes.reason {
-            return list.nothing("clock.arrow.circlepath", reason, None);
-        }
-        if changes.checkpoints.is_empty() {
-            return list.nothing(
-                "clock.arrow.circlepath",
-                t("Keine Checkpoints"),
-                Some(t("Vor jedem Prompt wird der Stand des Projekts festgehalten.")),
-            );
+        if let Some((text, more)) = changes_model::nothing(changes) {
+            return list.nothing("clock.arrow.circlepath", text, more);
         }
         list.show(
             changes
@@ -100,14 +87,11 @@ impl ThreadChanges {
                 .map(|c| self.checkpoint(mtm, list, c, &changes.head))
                 .collect(),
         );
-        let Some(then) = list.take_then() else { return };
-        let Some(newest) = changes.checkpoints.first() else {
-            return;
-        };
-        if then == "restore" {
-            self.restore(list, newest, &changes.head);
-        } else if newest.files.iter().any(|f| f.path == then) {
-            list.push(&self.diff(mtm, newest, &then), false);
+        let asked = list.take_then();
+        match asked.and_then(|asked| changes_model::then(&asked, changes)) {
+            Some(Then::Restore(newest)) => self.restore(list, newest, &changes.head),
+            Some(Then::Diff(newest, file)) => list.push(&self.diff(mtm, newest, file), false),
+            None => {}
         }
     }
 
@@ -115,11 +99,7 @@ impl ThreadChanges {
         let content = UIListContentConfiguration::subtitleCellConfiguration(mtm);
         content.setText(Some(&ns(&checkpoint.title)));
         content.textProperties().setNumberOfLines(3);
-        let files = match checkpoint.files.len() {
-            1 => t("1 Datei geändert").to_owned(),
-            n => tf("{} Dateien geändert", &[&n.to_string()]),
-        };
-        content.setSecondaryText(Some(&ns(&files)));
+        content.setSecondaryText(Some(&ns(&changes_model::files(checkpoint))));
         content
             .secondaryTextProperties()
             .setColor(&UIColor::secondaryLabelColor());
@@ -155,28 +135,17 @@ impl ThreadChanges {
     }
 
     fn diff(&self, mtm: MainThreadMarker, checkpoint: &Checkpoint, file: &str) -> Retained<UIViewController> {
-        let want = Want::CheckpointDiff {
-            session: self.session.clone(),
-            checkpoint: checkpoint.id.clone(),
-            file: file.to_owned(),
-        };
+        let want = changes_model::diff(&self.session, checkpoint, file);
         CodeController::new(mtm, split_path(file).0, want, self.demo, Vec::new()).into_super()
     }
 
     fn restore(&self, list: &ListController, checkpoint: &Checkpoint, head: &str) {
-        let action = Action::Restore {
-            session: self.session.clone(),
-            checkpoint: checkpoint.id.clone(),
-            head: head.to_owned(),
-        };
+        let action = changes_model::restore(&self.session, checkpoint, head);
         let demo = self.demo;
         screen::confirm(
             list,
             t("Auf diesen Stand zurücksetzen?"),
-            &tf(
-                "Das Projekt kehrt zum Stand vor „{}“ zurück. Was danach geändert wurde, geht verloren.",
-                &[&checkpoint.title],
-            ),
+            &changes_model::warning(checkpoint),
             t("Zurücksetzen"),
             true,
             list.hold(move |list| {

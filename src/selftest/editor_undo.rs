@@ -2,13 +2,15 @@
 //! characters outside the BMP and all three line breaks, each one undo step; then undoing walks back through every
 //! text in reverse and redoing forward to the last, with the document always holding what the view shows.
 
+use ide_core::testing::Dice;
 use objc2::rc::Retained;
 use objc2_app_kit::NSTextView;
 use objc2_foundation::NSRange;
 
 use super::helpers::text_of as held;
 use super::{check, finish, give_up, helpers};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
+use crate::selftest::helpers::editor_in;
 use crate::window;
 
 const SCENARIO: &str = "editor-undo";
@@ -23,19 +25,7 @@ const PROJECT: &str = "undo-project";
 fn open() -> Option<Retained<EditorTextView>> {
     let root = helpers::root(PROJECT);
     let controller = window::for_project(&root)?;
-    editor::editor_for(&controller, &root.join(FILE))
-}
-
-/// xorshift64, so that every run makes the same edits.
-struct Random(u64);
-
-impl Random {
-    fn next(&mut self, below: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        usize::try_from(self.0 % u64::try_from(below.max(1)).unwrap_or(1)).unwrap_or(0)
-    }
+    editor_in(&controller, &root.join(FILE))
 }
 
 /// The UTF-16 offsets of the character boundaries of `text`.
@@ -63,14 +53,14 @@ pub(crate) fn run() {
             };
             let texts = vec![held(&view)];
             // Opening and the first edit in one turn of the event loop would share an undo group.
-            helpers::next_turn(move || step(Random(0x00da_6e0d_1234_5678), texts, 0));
+            helpers::next_turn(move || step(Dice::new(0x00da_6e0d_1234_5678), texts, 0));
         });
     });
 }
 
 /// One replacement, then the next once an event has passed: AppKit closes an undo group only after the event loop
 /// handled an event, so edits without one between them would undo as one.
-fn step(random: Random, texts: Vec<String>, done: usize) {
+fn step(random: Dice, texts: Vec<String>, done: usize) {
     let Some(view) = open() else {
         return give_up(SCENARIO, "the file stays open");
     };
@@ -80,12 +70,14 @@ fn step(random: Random, texts: Vec<String>, done: usize) {
     walk(&view, &texts);
 }
 
-fn replace(view: &EditorTextView, mut random: Random, mut texts: Vec<String>, done: usize) {
+fn replace(view: &EditorTextView, mut random: Dice, mut texts: Vec<String>, done: usize) {
     let before = shown(view);
     let places = boundaries(&before);
-    let (a, b) = (places[random.next(places.len())], places[random.next(places.len())]);
+    let (a, b) = (places[random.below(places.len())], places[random.below(places.len())]);
     let range = a.min(b)..a.max(b);
-    let new: String = (0..random.next(4)).map(|_| PIECES[random.next(PIECES.len())]).collect();
+    let new: String = (0..random.below(4))
+        .map(|_| PIECES[random.below(PIECES.len())])
+        .collect();
     if !(range.is_empty() && new.is_empty()) {
         view.setSelectedRange(NSRange::new(range.start, range.len()));
         ide_ui_editor::probe::type_text(view, &new);

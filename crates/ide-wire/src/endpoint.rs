@@ -128,7 +128,8 @@ impl Endpoint {
 
     /// The folder the last server to listen put its socket in.
     fn recorded(&self) -> Option<PathBuf> {
-        let named = std::fs::read(self.preferred.join(PLACE)).ok()?;
+        let place = self.preferred.join(PLACE);
+        let named = ide_core::diag::unless_missing("server socket", &place, std::fs::read(&place))?;
         let dir = PathBuf::from(std::ffi::OsString::from_vec(named));
         (dir.is_absolute() && fits(&dir)).then_some(dir)
     }

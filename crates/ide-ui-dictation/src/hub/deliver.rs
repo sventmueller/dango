@@ -1,5 +1,7 @@
 //! The text of a dictation on its way out: into its field, and on from there where the user sent while dictating.
 
+use std::rc::Rc;
+
 use objc2::rc::Retained;
 use objc2_app_kit::{NSBeep, NSPasteboard, NSPasteboardTypeString, NSTextInputClient, NSTextView};
 use splat_i18n::t;
@@ -8,7 +10,7 @@ use super::{State, Target, constant, ns, run, with_hub};
 
 /// The send button of the field `view` while a dictation into it runs: the recording ends, and the field sends once
 /// the text is in it. Whether a dictation ran.
-pub fn send_in(state: &State, view: &NSTextView) -> bool {
+pub fn send_in(state: &Rc<State>, view: &NSTextView) -> bool {
     let acts = with_hub(state, |hub| {
         let target = hub.target_of(view)?;
         let acts = hub.desk.send(target)?;

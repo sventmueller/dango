@@ -36,7 +36,6 @@ impl<T> Writes<T> {
         self.last
     }
 
-    /// Write `number` ended and `landed` or not.
     pub fn ended(&mut self, number: u64, landed: bool) -> Landing<T> {
         if !landed && number < self.last {
             return Landing::Open;

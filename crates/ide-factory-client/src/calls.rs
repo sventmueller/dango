@@ -10,12 +10,13 @@ use std::time::{Duration, Instant, SystemTime};
 use ide_agent_host::reach::Unreached;
 use ide_core::lane::{Serial, SerialJob, Step, Unqueued};
 use ide_leitstand::wire::{Call, Kept};
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::host::{Calls, Done, Host, Route};
 use crate::kept::Read;
 
-/// How many calls may wait for one server before the next is turned down (E435).
+/// How many calls may wait for one server before the next is turned down.
 const DEPTH: usize = 256;
 
 /// How long a call under an id is asked after before it counts as unanswered.
@@ -50,7 +51,10 @@ impl Calls {
             },
             None => job,
         };
-        let serial = Serial::start("factory-call", DEPTH).map_err(|_| Unqueued::Full)?;
+        let serial = Serial::start("factory-call", DEPTH).map_err(|error| {
+            ide_core::diag::report("starting a lane for the calls to a factory", error);
+            Unqueued::Full
+        })?;
         serial.run(job)?;
         lanes.insert(lane, serial);
         Ok(())
@@ -66,12 +70,13 @@ pub(crate) fn call_then(
 ) {
     match cx.factory_route(root) {
         Some(route) => send(cx, route, call, Box::new(done)),
-        None => done(cx, Err(Unreached::Gone)),
+        None => done(cx, Err(Unreached::Unreachable)),
     }
 }
 
 /// Makes `call`, whose answer is nothing, to the server `route` leads to after the calls before it.
 pub fn tell_on(cx: &dyn Host, route: Route, call: Call) {
+    let told = told(call.name());
     send(cx, route, call, Box::new(told));
 }
 
@@ -79,12 +84,48 @@ pub fn tell_on(cx: &dyn Host, route: Route, call: Call) {
 /// are from before it, so those are asked for again.
 pub(crate) fn tell(cx: &dyn Host, root: &Path, call: Call) {
     cx.factory_calls().outdate();
+    let told = told(call.name());
     call_then(cx, root, call, told);
 }
 
-fn told(_: &dyn Host, answer: Result<Value, Unreached>) {
-    if let Err(why) = answer {
-        ide_core::diag::report("a call to the factory", format!("{why:?}"));
+/// Reports the call `name` as failed where no answer came to it.
+fn told(name: String) -> impl FnOnce(&dyn Host, Result<Value, Unreached>) {
+    move |_, answer| {
+        if let Err(why) = answer {
+            unanswered(&name, why);
+        }
+    }
+}
+
+/// Reports that the call `name` got no answer in time; any other reason was reported where it came up, with its words.
+pub fn unanswered(name: &str, why: Unreached) {
+    if matches!(why, Unreached::Unanswered | Unreached::Unreachable) {
+        ide_core::diag::report(
+            &format!("the call {name} to the factory"),
+            format!("no answer: {why:?}"),
+        );
+    }
+}
+
+/// The `answer` to the call `name` as a `T`; one that is none is reported.
+pub(crate) fn readable<T: DeserializeOwned>(name: &str, answer: Value) -> Option<T> {
+    match serde_json::from_value(answer) {
+        Ok(answer) => Some(answer),
+        Err(error) => {
+            ide_core::diag::report(&format!("reading the factory's answer to {name}"), error);
+            None
+        }
+    }
+}
+
+/// What the answer kept for `call` goes by.
+fn key(call: &Call) -> Option<String> {
+    match serde_json::to_string(call) {
+        Ok(key) => Some(key),
+        Err(error) => {
+            ide_core::diag::report(&format!("writing the call {} to the factory", call.name()), error);
+            None
+        }
     }
 }
 
@@ -99,7 +140,9 @@ fn send(cx: &dyn Host, route: Route, call: Call, done: Done) {
         call: Arc::new(call),
         since: Instant::now(),
     };
+    let name = sent.call.name();
     if ask(cx, sent).is_err() {
+        ide_core::diag::report(&format!("the call {name} to the factory"), "its lane takes no more");
         answered(cx, number, Err(Unreached::Gone));
     }
 }
@@ -147,7 +190,7 @@ fn answered(cx: &dyn Host, number: u64, answer: Result<Value, Unreached>) {
 
 /// Lets the answer kept for the read `call` say what the app is about to tell the server.
 pub(crate) fn amend<T: Kept>(cx: &dyn Host, call: &Call, change: impl FnOnce(&mut T)) {
-    if let Ok(key) = serde_json::to_string(call) {
+    if let Some(key) = key(call) {
         cx.factory_calls().kept.amend(&key, change);
     }
 }
@@ -155,14 +198,16 @@ pub(crate) fn amend<T: Kept>(cx: &dyn Host, call: &Call, change: impl FnOnce(&mu
 /// The answer kept for the read `call` about `root`, whose answer is a `T`, which is asked for again; the views of the
 /// folder look again once the new answer says something else.
 pub(crate) fn read<T: Kept>(cx: &dyn Host, root: &Path, call: &Call) -> Read<T> {
-    let Ok(key) = serde_json::to_string(call) else {
+    let Some(key) = key(call) else {
         return Read::Unreached;
     };
     let (read, ask) = cx.factory_calls().kept.read(&key, SystemTime::now());
     if ask {
         let (asked, folder) = (call.clone(), root.to_path_buf());
         call_then(cx, root, call.clone(), move |cx, answer| {
-            let came = cx.factory_calls().kept.keep::<T>(&key, answer, SystemTime::now());
+            // The folder's views say that its server cannot be reached, so that alone is no report.
+            let answer = answer.ok().and_then(|value| readable::<T>(&asked.name(), value));
+            let came = cx.factory_calls().kept.keep(&key, answer, SystemTime::now());
             if came.news {
                 cx.leitstand().changed_elsewhere(&folder);
                 cx.refresh_activity(&folder);
@@ -254,9 +299,9 @@ mod tests {
         let now = SystemTime::now();
         assert!(kept.read::<bool>("has", now).1);
         tell(&cx, Path::new("/w"), Call::Running);
-        assert!(kept.keep::<bool>("has", Ok(Value::Bool(true)), now).outdated);
+        assert!(kept.keep("has", Some(true), now).outdated);
         assert!(kept.read::<bool>("has", now).1);
-        assert!(!kept.keep::<bool>("has", Ok(Value::Bool(true)), now).outdated);
+        assert!(!kept.keep("has", Some(true), now).outdated);
     }
 
     #[test]
@@ -265,7 +310,7 @@ mod tests {
         let root = Path::new("/w");
         let heard = Heard::default();
         call_then(&cx, root, Call::Running, hears(&heard));
-        assert_eq!(*heard.borrow(), [Err(Unreached::Gone)]);
+        assert_eq!(*heard.borrow(), [Err(Unreached::Unreachable)]);
         tell(&cx, root, Call::Running);
         assert_eq!(read::<bool>(&cx, root, &Call::Has(root.into())), Read::Waiting);
         assert_eq!(read::<bool>(&cx, root, &Call::Has(root.into())), Read::Unreached);

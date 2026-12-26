@@ -26,7 +26,7 @@ pub use dialogs::{
 };
 pub use error::ControlError;
 use ide_agent_core::Unreadable;
-pub use ide_agent_core::{PermissionAnswer, PlanAnswer};
+pub use ide_agent_core::{PermissionAnswer, PlanAnswer, UsageWindow};
 use unreadable::null_default;
 pub(crate) use unreadable::unreadable_ask_payload;
 
@@ -55,7 +55,6 @@ pub(crate) enum Request {
     GetTaskOutput(String),
     /// Reads how full the context window is, by category, counted as `count` says.
     GetContextUsage {
-        /// How the categories are counted.
         count: ContextCount,
     },
     /// Reads the session's cost and the plan's usage windows; experimental in the CLI.
@@ -68,7 +67,7 @@ pub(crate) enum Request {
     },
     /// Connects the session to Remote Control on claude.ai, or ends that; internal in the CLI (`xtask/claude-mapping.md`).
     RemoteControl(bool),
-    /// A request of an overlay of the agents' settings (E146).
+    /// A request of an overlay of the agents' settings.
     Dialog(DialogRequest),
 }
 
@@ -144,7 +143,6 @@ impl Request {
         body
     }
 
-    /// The frame that sends it.
     pub(crate) fn frame(&self, request_id: &str) -> Value {
         json!({ "type": "control_request", "request_id": request_id, "request": self.body() })
     }
@@ -183,7 +181,6 @@ pub(crate) struct InitializeResult {
 }
 
 impl InitializeResult {
-    /// Whether Remote Control can be offered at all.
     pub(crate) fn remote_control_offered(&self) -> bool {
         self.remote_control_available == Some(true)
     }
@@ -199,7 +196,7 @@ impl InitializeResult {
     }
 
     /// Whether the CLI runs on a subscription, signed in to Anthropic's own API without an API key; the cost it
-    /// reports is then not what the user pays (E57).
+    /// reports is then not what the user pays.
     pub(crate) fn on_subscription(&self) -> bool {
         let plan = self.account.subscription_type.as_deref().is_some_and(|p| !p.is_empty());
         plan && self.first_party_without_key() && !self.signed_out()
@@ -292,16 +289,6 @@ pub struct UsageReport {
     pub raw: Value,
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct UsageWindow {
-    /// The CLI's name for it, such as `five_hour`.
-    pub name: String,
-    /// The share used, in percent.
-    pub utilization: Option<f64>,
-    /// When it resets, as ISO 8601.
-    pub resets_at: Option<String>,
-}
-
 impl UsageReport {
     fn read(value: Value) -> UsageReport {
         let windows = value
@@ -315,7 +302,10 @@ impl UsageReport {
                         Some(UsageWindow {
                             name: name.clone(),
                             utilization: window.get("utilization").and_then(Value::as_f64),
-                            resets_at: window.get("resets_at").and_then(Value::as_str).map(str::to_string),
+                            resets_at: window
+                                .get("resets_at")
+                                .and_then(Value::as_str)
+                                .and_then(crate::iso::read),
                         })
                     })
                     .collect()
@@ -325,7 +315,11 @@ impl UsageReport {
             session_cost_usd: value.pointer("/session/total_cost_usd").and_then(Value::as_f64),
             session_models: value
                 .pointer("/session/model_usage")
-                .and_then(|models| HashMap::<String, ModelUsage>::deserialize(models).ok())
+                .and_then(|models| {
+                    HashMap::<String, ModelUsage>::deserialize(models)
+                        .map_err(|error| ide_core::diag::report("claude: reading the usage by model", error))
+                        .ok()
+                })
                 .unwrap_or_default(),
             subscription: value
                 .get("subscription_type")
@@ -381,7 +375,6 @@ impl Answer for Value {
 /// What `background_tasks` answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Backgrounded {
-    /// Whether any task moved to the background.
     pub moved: bool,
 }
 
@@ -420,7 +413,6 @@ answer_by_serde!(
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Incoming {
-    /// The CLI asks whether a tool may run.
     CanUseTool(Box<PermissionAsk>),
     /// The CLI runs one of the hooks the app registered.
     HookCallback {
@@ -436,7 +428,9 @@ pub(crate) enum Incoming {
         tool_use_id: String,
     },
     /// Any other request, which the app refuses.
-    Other { subtype: String },
+    Other {
+        subtype: String,
+    },
 }
 
 impl Incoming {
@@ -475,7 +469,6 @@ impl Incoming {
 pub(crate) struct PermissionAsk {
     #[serde(deserialize_with = "null_default")]
     pub(crate) tool_name: String,
-    /// The input it would run with.
     pub(crate) input: Value,
     /// Rules or mode changes the CLI suggests for "always allow".
     #[serde(deserialize_with = "null_default")]
@@ -492,7 +485,6 @@ pub(crate) struct PermissionAsk {
     pub(crate) tool_use_id: String,
     /// The subagent that wants to call it.
     pub(crate) agent_id: Option<String>,
-    /// Whether no "always allow" may be offered.
     #[serde(deserialize_with = "null_default")]
     pub(crate) suppress_always_allow_rule: bool,
     /// Whether allowing must not be preselected.
@@ -558,7 +550,7 @@ impl Suggestion {
 
 impl PermissionAsk {
     /// Whether the user may keep a rule for this call: not where the CLI says so, nor for a destructive git
-    /// command (E27) or one that could not be read or understood (E516).
+    /// command or one that could not be read or understood.
     pub(crate) fn keeps_rules(&self) -> bool {
         !self.suppress_always_allow_rule && !self.always_asks()
     }
@@ -577,11 +569,9 @@ impl PermissionAsk {
     }
 }
 
-/// A permission answer in the CLI's frames.
 pub(crate) trait AnswerFrame {
     /// This answer without rules to keep where `ask` lets the user keep none.
     fn offered_by(&self, ask: &PermissionAsk) -> PermissionAnswer;
-    /// The success payload answering `ask`.
     fn payload(&self, ask: &PermissionAsk) -> Value;
 }
 
@@ -641,9 +631,7 @@ pub const PLAN_REVISE_MESSAGE: &str = "The user wants the plan changed.";
 pub const PLAN_REJECT_MESSAGE: &str =
     "The user rejected the plan. Do not carry it out; wait for the user to say how to go on.";
 
-/// A plan's answer in the CLI's terms.
 pub trait PlanFrame {
-    /// The permission answer that says this.
     fn permission(&self) -> PermissionAnswer;
     /// The decision the thread records.
     fn decision(&self) -> Decision;
@@ -922,7 +910,9 @@ mod tests {
         assert_eq!(usage.session_cost_usd, Some(0.5));
         assert_eq!(usage.session_models["claude-haiku-5-5"].output_tokens, 4);
         assert_eq!(usage.windows.len(), 1);
-        assert_eq!(usage.windows[0].utilization, Some(12.0));
+        let window = &usage.windows[0];
+        assert_eq!((window.name.as_str(), window.utilization), ("five_hour", Some(12.0)));
+        assert_eq!(window.resets_at, crate::iso::read("2026-11-09T20:00:00Z"));
         assert_eq!(
             Request::GetUsage.body(),
             json!({"subtype": "get_usage", "skip_behaviors": true})

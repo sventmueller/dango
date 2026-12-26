@@ -5,6 +5,7 @@ use std::ptr::NonNull;
 
 use block2::RcBlock;
 use dispatch2::{DispatchQueue, MainThreadBound};
+use ide_wire_net::Fingerprint;
 use ide_wire_types::capability::PHONE;
 use objc2::rc::{Retained, Weak};
 use objc2::{MainThreadMarker, MainThreadOnly};
@@ -12,8 +13,9 @@ use objc2_ui_kit::{UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlert
 use splat_i18n::{t, tf};
 
 use super::fit::words;
-use super::known::{title, with_server};
+use super::known::{Missing, explanation, title, with_server, without};
 use super::route::Route;
+use super::stored::Pairings;
 use super::{Connection, Server, keychain, pair};
 use crate::appearance::{guarded, ns};
 use crate::ui_helpers;
@@ -23,18 +25,38 @@ const DEVICE: &str = "iPhone";
 
 /// The sheet of paired servers and what can be done with them, once the keychain told them.
 pub(crate) fn open(from: &UIViewController) {
+    in_background(from, super::pairings, |from, pairings| match pairings {
+        Ok(Pairings { servers, lost }) => {
+            let shows = show(from, &servers, lost.then_some(Missing::Lost));
+            if lost && shows {
+                heard(from);
+            }
+        }
+        Err(why) => {
+            show(from, &[], Some(Missing::Unread(&why)));
+        }
+    });
+}
+
+/// The user reads in the sheet that servers were lost, which the list of workspaces then need not say any longer.
+fn heard(from: &UIViewController) {
     in_background(
         from,
-        || super::saved().unwrap_or_default(),
-        |from, servers| show(from, &servers),
+        || keychain::heard(false),
+        |_, settled| match settled {
+            Ok(true) => crate::signals::refresh_macs(),
+            Ok(false) => {}
+            Err(why) => crate::diag::failed("noting that lost servers were told of", &why),
+        },
     );
 }
 
-fn show(from: &UIViewController, servers: &[Server]) {
+/// Opens the sheet of `servers` with why others are `missing`; whether it shows.
+fn show(from: &UIViewController, servers: &[Server], missing: Option<Missing>) -> bool {
     let mtm = from.mtm();
     let sheet = UIAlertController::alertControllerWithTitle_message_preferredStyle(
         Some(&ns(t("Server direkt"))),
-        Some(&ns(&explanation())),
+        Some(&ns(&explanation(super::standing().as_ref(), missing))),
         UIAlertControllerStyle::ActionSheet,
         mtm,
     );
@@ -54,7 +76,7 @@ fn show(from: &UIViewController, servers: &[Server]) {
             from,
             &tf("„{}“ vergessen", &[&name]),
             UIAlertActionStyle::Destructive,
-            move |_| forget(fingerprint),
+            move |from| forget(from, name.clone(), fingerprint),
         ));
     }
     sheet.addAction(&button(
@@ -70,23 +92,7 @@ fn show(from: &UIViewController, servers: &[Server]) {
         mtm,
     ));
     from.presentViewController_animated_completion(&sheet, true, None);
-}
-
-/// What the sheet says: what it is for, whether a Mac still has to let this iPhone in, and the code that Mac shows.
-fn explanation() -> String {
-    let mut text =
-        t("Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud.").to_owned();
-    if let Some(own) = super::standing() {
-        if own.waits {
-            text.push_str("\n\n");
-            text.push_str(t(
-                "Dein Mac muss diesem iPhone den direkten Zugang noch erlauben. Bis dahin läuft alles über iCloud.",
-            ));
-        }
-        text.push_str("\n\n");
-        text.push_str(&tf("Code dieses iPhones: {}", &[&own.mark]));
-    }
-    text
+    sheet.presentingViewController().is_some()
 }
 
 pub(crate) fn ask_address(from: &UIViewController) {
@@ -127,6 +133,9 @@ fn ask_code(from: &UIViewController, address: String) {
                     // Connections take their credentials from the keychain, so the server is kept before it is asked.
                     keychain::change(|servers| Some(with_server(servers, &server)))
                         .map_err(|why| std::io::Error::new(std::io::ErrorKind::InvalidData, why))?;
+                    if let Err(why) = keychain::heard(true) {
+                        crate::diag::failed("noting that a server was paired again", &why);
+                    }
                     let unfit = super::unfit(&server, ide_product::VERSION);
                     Ok::<_, std::io::Error>((server.name, unfit))
                 },
@@ -185,16 +194,17 @@ fn check(from: &UIViewController, server: Server, name: String) {
     );
 }
 
-fn forget(fingerprint: ide_wire_net::Fingerprint) {
-    crate::worker::run("companion-forget", move || {
-        let without = |servers: &[Server]| {
-            let others = (servers.iter()).filter(|known| known.credentials.fingerprint != fingerprint);
-            Some(others.cloned().collect())
-        };
-        if let Err(why) = keychain::change(without) {
-            eprintln!("companion: cannot forget the server: {why}");
-        }
-    });
+fn forget(from: &UIViewController, name: String, fingerprint: Fingerprint) {
+    in_background(
+        from,
+        move || keychain::change(|servers| Some(without(servers, fingerprint))),
+        move |from, forgotten| {
+            if let Err(why) = forgotten {
+                crate::diag::failed("forgetting a server", &why);
+                ui_helpers::alert(from, &tf("„{}“ nicht vergessen", &[&name]), &why.to_string());
+            }
+        },
+    );
 }
 
 /// Runs `work` off the main thread, which waits for the network, then `done` with its result over `from`, if it is
@@ -218,7 +228,7 @@ fn in_background<T: Send + 'static>(
             });
         });
     if let Err(error) = spawned {
-        eprintln!("companion: cannot reach the server: {error}");
+        crate::diag::failed("starting a thread for a server", &error);
     }
 }
 

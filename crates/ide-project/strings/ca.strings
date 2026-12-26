@@ -1,4 +1,5 @@
 /* Catalan interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "No s’ha pogut llegir 1 element";
 "1 Treffer ersetzt" = "S’ha substituït 1 resultat";
 "1 Treffer in 1 Datei" = "1 resultat en 1 fitxer";
 "1 Treffer in 1 Datei ersetzen?" = "Vols substituir 1 resultat en 1 fitxer?";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "Patró de fitxers no vàlid: {}";
 "Ungültiges Suchmuster: {}" = "Patró de cerca no vàlid: {}";
 "Verlauf der Datei" = "Historial del fitxer";
+"{} Einträge waren nicht lesbar" = "No s’han pogut llegir {} elements";
 "{} Treffer in 1 Datei" = "{} resultats en 1 fitxer";
 "{} Treffer in 1 Datei ersetzen?" = "Vols substituir {} resultats en 1 fitxer?";
 "{} Treffer in 1 Datei ersetzt" = "S’han substituït {} resultats en 1 fitxer";

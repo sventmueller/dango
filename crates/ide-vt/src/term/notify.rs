@@ -52,7 +52,7 @@ impl Text {
 
     fn flush(&mut self) {
         let encoded = std::mem::take(&mut self.encoded);
-        if let Some(bytes) = super::perform::base64(encoded.as_bytes()) {
+        if let Some(bytes) = ide_vt_shapes::base64(encoded.as_bytes()) {
             self.append(&String::from_utf8_lossy(&bytes));
         }
     }
@@ -218,7 +218,7 @@ fn apply(notification: &mut Notification, pairs: &[(&str, &str)]) {
             }
             "w" => notification.expire_ms = value.parse::<u32>().ok().filter(|ms| *ms > 0),
             "s" => {
-                let name = super::perform::base64(value.as_bytes()).unwrap_or_default();
+                let name = ide_vt_shapes::base64(value.as_bytes()).unwrap_or_default();
                 notification.silent = name == b"silent";
             }
             _ => {}

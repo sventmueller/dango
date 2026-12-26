@@ -50,7 +50,7 @@ pub(super) fn taken<T: Clone>(found: &Found<T>) -> Option<T> {
 fn showing(controller: &WindowController, terminal: Option<u64>) -> Option<Retained<TerminalView>> {
     let cx = crate::window::app();
     let documents = controller.tabs().ids();
-    ide_ui_terminal::all_views().into_iter().find(|view| {
+    ide_ui_terminal::probe::state().all().into_iter().find(|view| {
         let open = cx
             .terminals()
             .tab_of(view.id())
@@ -81,7 +81,7 @@ fn opened(controller: Retained<WindowController>) {
     );
 }
 
-/// The iPhone's opening: a terminal tab of the workspace, which the window then shows (E439).
+/// The iPhone's opening: a terminal tab of the workspace, which the window then shows.
 fn phone_opens(controller: Retained<WindowController>, root: PathBuf) {
     let Some(workspace) = crate::window::app().server_workspaces().entry_of(&root) else {
         return give_up(SCENARIO, "the folder is a workspace of the server");
@@ -137,12 +137,17 @@ fn phone_opens(controller: Retained<WindowController>, root: PathBuf) {
     );
 }
 
-/// The Mac's opening: a terminal it opens runs as a tab of the server (E437).
+/// The Mac's opening: a terminal it opens runs as a tab of the server.
 fn mac_opens(controller: Retained<WindowController>, phone: TabEntry) {
-    let before: Vec<u64> = ide_ui_terminal::all_views().iter().map(|view| view.id()).collect();
+    let before: Vec<u64> = ide_ui_terminal::probe::state()
+        .all()
+        .iter()
+        .map(|view| view.id())
+        .collect();
     crate::terminal::open_tab(&controller, None);
     let fresh = move || {
-        ide_ui_terminal::all_views()
+        ide_ui_terminal::probe::state()
+            .all()
             .into_iter()
             .find(|view| !before.contains(&view.id()))
     };
@@ -168,7 +173,7 @@ fn mac_opens(controller: Retained<WindowController>, phone: TabEntry) {
 }
 
 /// The server ordering the window's tabs anew, one way and back, leaves the tab in front where it is and the tab bar
-/// showing the tabs as they are ordered, with no other of them on screen (E439).
+/// showing the tabs as they are ordered, with no other of them on screen.
 fn reorders(controller: Retained<WindowController>, phone: TabEntry, mine: Retained<TerminalView>) {
     let cx = crate::window::app();
     let tabs = showing(&controller, phone.terminal).and_then(|view| cx.terminals().tab_of(view.id()));
@@ -231,7 +236,7 @@ fn reordered(controller: Retained<WindowController>, ids: [TabId; 2], then: impl
     );
 }
 
-/// The iPhone's closing: the window lets the tab go (E438).
+/// The iPhone's closing: the window lets the tab go.
 fn phone_closes(controller: Retained<WindowController>, phone: TabEntry, mine: Retained<TerminalView>) {
     let id = phone.id.clone();
     let _closed = ask(move |client| client.close_tab(&id, ASK).is_ok());
@@ -245,7 +250,7 @@ fn phone_closes(controller: Retained<WindowController>, phone: TabEntry, mine: R
     );
 }
 
-/// The Mac's closing: the server's list lets the tab go (E438).
+/// The Mac's closing: the server's list lets the tab go.
 fn mac_closes(controller: Retained<WindowController>, mine: Retained<TerminalView>) {
     let cx = crate::window::app();
     let Some(id) = cx.server_tabs().tab_of(&Local::Terminal(mine.id())) else {

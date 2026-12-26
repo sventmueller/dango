@@ -75,9 +75,8 @@ pub fn tree_action(controller: &(impl AsWorkspace + ?Sized), tree: &Path, action
 pub fn show_tree_diff(controller: &(impl AsWorkspace + ?Sized), tree: &Path, file: &Path) {
     let controller = &controller.as_workspace();
     let Some(panel) = host::of(controller) else { return };
-    let item = panel.item_for(&RowKey::Worktree(tree.to_path_buf()));
-    // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-    unsafe { panel.built_ui().outline.expandItem(Some(&item)) };
+    let row = RowKey::Worktree(tree.to_path_buf());
+    panel.list().tree().set_open(&panel.built_ui().outline, &row, true);
     let key = RowKey::WorktreeFile(tree.to_path_buf(), file.to_path_buf());
     panel.run_row_action(sel!(ideGitDiff:), vec![key]);
 }

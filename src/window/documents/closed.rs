@@ -52,7 +52,7 @@ impl Tabs<'_> {
         Some(Kept {
             tab: self.controller.restoring().kept_closed(document)?,
             key: document.key(),
-            place: crate::editor::editor_of_tab(self.controller, document.id)
+            place: crate::editor::editor_of_tab(self.controller.context().editor(), self.controller, document.id)
                 .map(|view| crate::editor::whereabouts(&view)),
         })
     }

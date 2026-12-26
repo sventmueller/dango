@@ -89,7 +89,6 @@ impl Connection {
         })
     }
 
-    /// What the server answers `ask`, sent as call `id`.
     fn said(&mut self, id: i64, ask: &Ask) -> Result<Said, CallError> {
         (self.writer.write_all(&handover::frame(id, ask))).map_err(|_| CallError::Closed)?;
         loop {

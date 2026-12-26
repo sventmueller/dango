@@ -266,7 +266,6 @@ fn window() -> [Entry; 7] {
     ]
 }
 
-/// The title of the command `id`.
 fn title(id: &str) -> &str {
     groups()
         .iter()
@@ -341,7 +340,6 @@ pub fn reset(keymap: &Keymap, command: &'static str, glyphs: impl Fn(&Chord) -> 
     give(keymap, command, key, &shown)
 }
 
-/// Leaves `command` without a shortcut.
 pub fn clear(command: &'static str) -> Changes {
     vec![(command, none_for(command))]
 }

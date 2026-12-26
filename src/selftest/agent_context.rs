@@ -64,7 +64,7 @@ fn opened(root: PathBuf, key: AgentKey, clicked: bool, then: fn(PathBuf)) {
     ide_ui_agent::probe::close_context();
     controller.sidebar().activate_panel(Panel::Agents);
     let details = ide_ui_agent::probe::panel::session_details(&controller);
-    let cost = ide_ui_agent::all()
+    let cost = ide_ui_agent::all(&ide_ui_agent::state())
         .into_iter()
         .find(|t| t.key == key)
         .and_then(|t| t.snapshot().usage().cost_usd);

@@ -40,13 +40,13 @@ pub struct State {
     /// The editor's selection, offered as context while the composer has the focus.
     offer: Option<Attachment>,
     commands: commands::Commands,
-    /// The changes of model, effort and mode asked of the session and not confirmed yet (E431).
+    /// The changes of model, effort and mode asked of the session and not confirmed yet.
     asks: settings::Asks,
     /// Changes the session confirmed as it started, until the tab keeps them.
     confirmed: Vec<(settings::Setting, String)>,
-    /// The prompts handed to the session whose going out is not settled yet (E429).
+    /// The prompts handed to the session whose going out is not settled yet.
     in_flight: Vec<outbox::Pending>,
-    /// The commands of those that go out only once the outbox on the disk holds them (E475).
+    /// The commands of those that go out only once the outbox on the disk holds them.
     held: Vec<String>,
 }
 
@@ -73,7 +73,7 @@ pub struct Picks {
     mode: String,
     model: Option<String>,
     effort: Option<String>,
-    /// Which of the user's last picks for its agent still go onto the session, as it offers them (E432).
+    /// Which of the user's last picks for its agent still go onto the session, as it offers them.
     applying: settings::Applying,
 }
 
@@ -97,9 +97,8 @@ struct Turn {
     outgoing: Outgoing,
     /// When the last message went out, which the stop button waits a moment after.
     sent_at: Option<Instant>,
-    /// The checkpoint of the turn that runs.
     checkpoint: Option<Checkpoint>,
-    /// The user asked the agent to compact, which has not shown yet that it does (E286).
+    /// The user asked the agent to compact, which has not shown yet that it does.
     compact_asked: bool,
 }
 
@@ -111,7 +110,6 @@ struct Rewind {
     last_sent: Option<UserMessage>,
 }
 
-/// How the sandbox button looks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SandboxLook {
     pub(crate) symbol: &'static str,
@@ -342,7 +340,7 @@ impl State {
     /// Takes the session off the tab, for the caller to end it; a message its driver still held before its checkpoint
     /// goes back to the head of the queue, for the next session, as does one that waits for the disk. No turn, subagent or
     /// background command runs and no request waits without a session, also where its end never came, as when the server
-    /// that ran it stopped (F1).
+    /// that ran it stopped.
     pub fn end(&mut self) -> Source {
         self.requeue_held();
         let held = self.turn.outgoing.take_back();
@@ -429,7 +427,7 @@ impl State {
         &self.picks
     }
 
-    /// The user's pick, which wins over the pick of the agent's last session still to be put on this one (E432).
+    /// The user's pick, which wins over the pick of the agent's last session still to be put on this one.
     pub fn pick_model(&mut self, model: String) {
         self.picks.model = Some(model);
         self.picks.applying.done(settings::Setting::Model);
@@ -445,8 +443,8 @@ impl State {
         self.picks.applying.done(settings::Setting::Mode);
     }
 
-    /// What the ACP agent offers, with the settings whose last pick still goes onto its session (E432); none while it
-    /// offers no mode or option, or every pick holds.
+    /// What the ACP agent offers, with the settings whose last pick still goes onto its session; none while it offers
+    /// no mode or option, or every pick holds.
     pub fn apply_picks(&self) -> Option<(ide_thread::Capabilities, Vec<settings::Setting>)> {
         let caps = self
             .acp_caps()
@@ -621,7 +619,7 @@ impl State {
     }
 
     /// Whether a turn runs, the agent compacts or a prompt is on its way, so the send button stops instead and
-    /// messages wait (E286).
+    /// messages wait.
     pub fn running(&self) -> bool {
         self.busy() || self.is_sending()
     }
@@ -689,7 +687,7 @@ impl State {
     }
 
     /// The mode pill of a Claude session: its title and symbol; a change the session has not confirmed yet shows as
-    /// the mode asked for, with an ellipsis (E431).
+    /// the mode asked for, with an ellipsis.
     pub fn mode_pill(&self) -> (String, &'static str) {
         let waiting = self.asks.waiting(settings::Setting::Mode);
         let mode_id = waiting.map_or_else(|| self.mode_id(), str::to_string);

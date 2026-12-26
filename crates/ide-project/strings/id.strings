@@ -1,4 +1,5 @@
 /* Indonesian interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "1 item tidak dapat dibaca";
 "1 Treffer ersetzt" = "1 hasil diganti";
 "1 Treffer in 1 Datei" = "1 hasil di 1 file";
 "1 Treffer in 1 Datei ersetzen?" = "Ganti 1 hasil di 1 file?";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "Pola file tidak valid: {}";
 "Ungültiges Suchmuster: {}" = "Pola pencarian tidak valid: {}";
 "Verlauf der Datei" = "Riwayat File";
+"{} Einträge waren nicht lesbar" = "{} item tidak dapat dibaca";
 "{} Treffer in 1 Datei" = "{} hasil di 1 file";
 "{} Treffer in 1 Datei ersetzen?" = "Ganti {} hasil di 1 file?";
 "{} Treffer in 1 Datei ersetzt" = "{} hasil diganti di 1 file";

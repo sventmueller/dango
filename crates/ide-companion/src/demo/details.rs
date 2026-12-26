@@ -105,7 +105,6 @@ impl Demo {
 /// The pictures one of the demo thread's tools returned, PNG files in base64.
 pub(super) const PICTURES: [&str; 2] = [include_str!("picture-0.txt"), include_str!("picture-1.txt")];
 
-/// The demo server's home folder.
 const HOME: &str = "/home/demo";
 
 /// The folders the demo's server lists inside `folder`, its home folder when `None`.

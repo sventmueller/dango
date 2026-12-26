@@ -63,7 +63,6 @@ pub struct MemoryStatus {
     /// How many threads went into them.
     #[serde(rename = "v2ConsolidatedThreads")]
     pub consolidated_threads: u64,
-    /// Whether they are ready for use.
     #[serde(rename = "v2Ready")]
     pub ready: bool,
 }

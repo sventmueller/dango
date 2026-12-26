@@ -76,7 +76,6 @@ pub(crate) fn unpack(archive: &Path, into: &Path, limits: Limits, cancel: &Cance
     Ok(())
 }
 
-/// The bytes of `entry`, unpacked.
 fn data<'a>(file: &'a mut File, entry: &Entry) -> Result<Box<dyn Read + 'a>, Reason> {
     file.seek(SeekFrom::Start(entry.at.into()))?;
     let mut head = [0; 30];

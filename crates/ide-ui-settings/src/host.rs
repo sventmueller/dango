@@ -20,8 +20,19 @@ use crate::state::State;
 
 /// The settings window's state in the running app.
 pub trait StateHost {
-    /// The settings window's state, for callers that only have an id or a worker thread's answer (E143).
+    /// The settings window's state, for callers that only have an id or a worker thread's answer.
     fn state(&self) -> Rc<State>;
+}
+
+/// The parts of the app whose settings the pages show and change while they run.
+pub trait PartsHost {
+    /// The open editors with their edit prediction.
+    fn editor(&self) -> ide_ui_editor::State;
+    /// The language servers of the open folders and the tools they come from.
+    fn language_servers(&self) -> ide_ui_lsp::LspState;
+    /// The dictations and the keys of their providers.
+    #[cfg(feature = "dictation")]
+    fn dictation(&self) -> Rc<ide_ui_dictation::State>;
 }
 
 /// What the General and Terminal tabs change beyond the settings file.
@@ -50,7 +61,7 @@ pub trait ShortcutsHost {
     fn change_shortcuts(&self, changes: &[(&'static str, Option<String>)]) -> Result<(), ide_core::explain::Explained>;
 }
 
-/// The app's server (E295), which the Server page shows and steers.
+/// The app's server, which the Server page shows and steers.
 pub trait ServerHost {
     /// The server's state as it reported it last, while the app is connected to it.
     fn server(&self) -> Option<ServerView>;
@@ -76,16 +87,15 @@ pub trait ServerHost {
     fn allow_device(&self, id: &str);
     /// Allows the network listener, or turns it off for good.
     fn allow_network(&self, allowed: bool);
-    /// Has the network listener take connections in the local network as well, or no longer (E499).
+    /// Has the network listener take connections in the local network as well, or no longer.
     fn allow_local_network(&self, allowed: bool);
 }
 
-/// The settings sync between the user's Macs (E113), which the General tab switches.
+/// The settings sync between the user's Macs, which the General tab switches.
 pub trait SyncHost {
     fn sync_enabled(&self) -> bool;
     /// Whether the sync can be turned on: iCloud Drive is on, or the user picked a folder.
     fn sync_available(&self) -> bool;
-    /// What the sync does now.
     fn sync_status(&self) -> Status;
     /// Turns the sync on or off and remembers it.
     fn set_sync_enabled(&self, on: bool);
@@ -103,7 +113,7 @@ pub trait AgentsHost {
     fn wait_for_environment(&self, limit: Duration);
     /// The folders open in the app's windows.
     fn open_projects(&self) -> Vec<PathBuf>;
-    /// The setting that turns on switching between agent accounts (E238), which the app declares.
+    /// The setting that turns on switching between agent accounts, which the app declares.
     fn agent_accounts(&self) -> &'static ide_core::settings::Key<bool>;
 }
 
@@ -117,9 +127,9 @@ pub trait CiHost {
     fn ci_changed(&self);
 }
 
-/// The Leitstand's defaults for every project (E183), which the Software Factory tab edits.
+/// The Leitstand's defaults for every project, which the Software Factory tab edits.
 pub trait OrdersHost {
-    /// The user's defaults, as stored per Mac (E113).
+    /// The user's defaults, as stored per Mac.
     fn order_defaults(&self) -> UserDefaults;
     /// Stores `defaults` and hands them to every factory.
     fn set_order_defaults(&self, defaults: &UserDefaults);
@@ -127,12 +137,10 @@ pub trait OrdersHost {
     fn models(&self, agent: &Agent) -> Catalog;
 }
 
-/// The dictation's choices in the app's settings (E103), which the Dictation tab edits.
+/// The dictation's choices in the app's settings, which the Dictation tab edits.
 #[cfg(feature = "dictation")]
 pub trait DictationHost {
-    /// The choices `settings` hold.
     fn dictation_choices(&self, settings: &ide_core::settings::Settings) -> lowspeak::dictation::Choices;
-    /// Changes the stored choices with `change` and writes them.
     fn change_dictation(&self, change: Box<dyn FnOnce(&mut lowspeak::dictation::Choices) + '_>) -> std::io::Result<()>;
     /// Whether Lowspeak's choices `lowspeak` wait to be offered for taking over.
     fn lowspeak_offered(
@@ -151,16 +159,26 @@ pub trait DictationHost {
     fn dictate_with_fn(&self) -> &'static Key<bool>;
 }
 
-/// What the settings window needs of the app, which it reaches only through this host (E99).
+/// What the settings window needs of the app, which it reaches only through this host.
 #[cfg(feature = "dictation")]
 pub trait Host:
-    StateHost + GeneralHost + ShortcutsHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost + DictationHost
+    StateHost
+    + PartsHost
+    + GeneralHost
+    + ShortcutsHost
+    + ServerHost
+    + SyncHost
+    + AgentsHost
+    + CiHost
+    + OrdersHost
+    + DictationHost
 {
 }
 
 #[cfg(feature = "dictation")]
 impl<T> Host for T where
     T: StateHost
+        + PartsHost
         + GeneralHost
         + ShortcutsHost
         + ServerHost
@@ -172,16 +190,16 @@ impl<T> Host for T where
 {
 }
 
-/// What the settings window needs of the app, which it reaches only through this host (E99).
+/// What the settings window needs of the app, which it reaches only through this host.
 #[cfg(not(feature = "dictation"))]
 pub trait Host:
-    StateHost + GeneralHost + ShortcutsHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost
+    StateHost + PartsHost + GeneralHost + ShortcutsHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost
 {
 }
 
 #[cfg(not(feature = "dictation"))]
 impl<T> Host for T where
-    T: StateHost + GeneralHost + ShortcutsHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost
+    T: StateHost + PartsHost + GeneralHost + ShortcutsHost + ServerHost + SyncHost + AgentsHost + CiHost + OrdersHost
 {
 }
 

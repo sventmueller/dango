@@ -71,7 +71,6 @@ pub enum Event {
 pub struct Started {
     #[serde(default, deserialize_with = "or_default")]
     pub id: String,
-    /// The model that writes it.
     #[serde(default)]
     pub model: Option<String>,
     /// Its token counts so far.
@@ -158,7 +157,6 @@ pub enum ContentBlock {
     Other,
 }
 
-/// One side of a fallback.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 pub struct FallbackModel {
     #[serde(default, deserialize_with = "or_default")]
@@ -184,7 +182,6 @@ pub enum BlockDelta {
     },
     /// Part of a tool call's input as JSON text.
     InputJsonDelta {
-        /// The JSON text.
         #[serde(default, deserialize_with = "or_default")]
         partial_json: String,
     },

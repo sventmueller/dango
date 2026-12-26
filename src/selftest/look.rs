@@ -253,7 +253,6 @@ fn menus() -> Vec<Retained<NSPopUpButton>> {
         .collect()
 }
 
-/// What the menu at `index` offers.
 pub(super) fn offered(index: usize) -> Vec<String> {
     let menu = menus().into_iter().nth(index);
     menu.map(|menu| menu.itemTitles().iter().map(|title| title.to_string()).collect())
@@ -400,7 +399,7 @@ fn over(root: &std::path::Path, name: &'static str, then: Step) {
 /// Lays a window of `colour` right behind the project's, for the desktop that shows through.
 fn lay_behind(root: &std::path::Path, colour: &NSColor) {
     let (Some((_, front)), Some(mtm)) = (front(root), MainThreadMarker::new()) else {
-        return;
+        return helpers::gone();
     };
     let frame = objc2_foundation::NSInsetRect(front.frame(), -60.0, -60.0);
     // SAFETY: releasedWhenClosed is switched off right below, so Rust's reference stays the owner.
@@ -435,7 +434,7 @@ fn lay_behind(root: &std::path::Path, colour: &NSColor) {
 /// window alone would leave the desktop out.
 fn pictured(root: &std::path::Path, name: &str, behind: usize) {
     let (Some((_, front)), Some(mtm)) = (front(root), MainThreadMarker::new()) else {
-        return;
+        return helpers::gone();
     };
     let name = format!("look-{name}{}", ["", "-white", "-black"][behind]);
     let Some(path) = super::picture_path(&name) else { return };

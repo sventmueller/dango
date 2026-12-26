@@ -12,7 +12,7 @@ pub struct WindowRecord {
     pub tabs: Vec<TabRecord>,
     /// The tab in front, as an index into `tabs`.
     pub selected: Option<usize>,
-    /// The group of workspaces the window was one of, by its place among the groups (E202).
+    /// The group of workspaces the window was one of, by its place among the groups.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<usize>,
     /// The name the user gave the workspace.
@@ -21,7 +21,7 @@ pub struct WindowRecord {
     /// Whether it was the workspace of its group that showed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shown: bool,
-    /// The machine of a remote workspace, whose read-only copy on this Mac `project` is (E207).
+    /// The machine of a remote workspace, whose read-only copy on this Mac `project` is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote: Option<ide_remote::Target>,
 }

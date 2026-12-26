@@ -9,7 +9,7 @@ use objc2_app_kit::{NSColor, NSFontAttributeName};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
 use crate::util::{constant, ns};
-use crate::{EditorTextView, changes, compare, conflict, editing, editor_for, style};
+use crate::{EditorTextView, State, changes, compare, conflict, editing, style};
 use ide_ui_common::workspace_host::{AsWorkspace, TabId};
 
 #[cfg(feature = "lsp")]
@@ -23,8 +23,8 @@ pub use crate::vim::{
 };
 
 /// Turns the Vim mode on or off in every editor, as its menu item does, for the self-test.
-pub fn toggle_vim() {
-    crate::vim::toggle(&crate::host::state());
+pub fn toggle_vim(cx: &State) {
+    crate::vim::toggle(cx);
 }
 
 /// The numbers the line number column of `view` shows, each with its top and height in the editor, for the self-test.
@@ -109,8 +109,8 @@ pub fn visible_line_range(view: &EditorTextView) -> std::ops::Range<usize> {
 }
 
 /// The editors of `workspace` with their tab ids, for the self-test.
-pub fn editors_of(workspace: &(impl AsWorkspace + ?Sized)) -> Vec<(TabId, Retained<EditorTextView>)> {
-    crate::view::editors_in(&crate::host::state(), &workspace.as_workspace())
+pub fn editors_of(cx: &State, workspace: &(impl AsWorkspace + ?Sized)) -> Vec<(TabId, Retained<EditorTextView>)> {
+    crate::view::editors_in(cx, workspace)
         .into_iter()
         .filter_map(|v| Some((v.ivars().tab.get()?, v)))
         .collect()
@@ -132,7 +132,7 @@ pub fn discard_question(view: &EditorTextView) -> (String, String, Vec<(String, 
     conflict::inspect_question(view)
 }
 
-/// Whether each git conflict place of `view` is open, with the UTF-16 offset it starts at, for the self-test (E345).
+/// Whether each git conflict place of `view` is open, with the UTF-16 offset it starts at, for the self-test.
 pub fn git_conflict_places(view: &EditorTextView) -> Option<Vec<(bool, usize)>> {
     conflict::git_places(view)
 }
@@ -143,16 +143,15 @@ pub fn press_conflict_button(view: &EditorTextView, title: &str) -> bool {
 }
 
 /// The text of the tab with the differences for `path`, for the self-test.
-pub fn compared(path: &Path) -> Option<String> {
-    compare::shown(path)
+pub fn compared(cx: &State, path: &Path) -> Option<String> {
+    compare::shown(cx, path)
 }
 
 /// The text of the tab that compares the files `old` and `new`, if there is one, for the self-test.
-pub fn compared_files(old: &Path, new: &Path) -> Option<String> {
-    compare::shown_files(old, new)
+pub fn compared_files(cx: &State, old: &Path, new: &Path) -> Option<String> {
+    compare::shown_files(cx, old, new)
 }
 
-/// What one level of indentation of `view` is, for the self-test.
 pub fn indent_unit(view: &EditorTextView) -> String {
     view.ivars().indent.borrow().clone()
 }
@@ -160,11 +159,6 @@ pub fn indent_unit(view: &EditorTextView) -> String {
 /// The copy against a crash of `view`, for the self-test.
 pub fn recovery_of(view: &EditorTextView) -> RecoveryId {
     view.ivars().file.recovery.clone()
-}
-
-/// The text view of the front editor of `workspace`, for the self-test.
-pub fn editor_of(workspace: &(impl AsWorkspace + ?Sized), path: &Path) -> Option<Retained<EditorTextView>> {
-    editor_for(workspace, path)
 }
 
 /// Types `text` as the keyboard would, through the view's input path.

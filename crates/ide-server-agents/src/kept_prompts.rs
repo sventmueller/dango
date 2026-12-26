@@ -37,7 +37,7 @@ pub const PROMPT_BYTES: usize = 128 << 20;
 /// How many bytes all kept prompts may hold together.
 const KEPT_BYTES: usize = 4 * PROMPT_BYTES;
 
-/// Why a prompt was taken back: the server could not keep it (E477).
+/// Why a prompt was taken back: the server could not keep it.
 pub fn unkept() -> Refusal {
     Refusal::coded(
         refusal::PROMPTS_UNKEPT,
@@ -101,7 +101,7 @@ struct Head {
     tab: Option<String>,
     /// The id of the thread it went to, which its client names as it starts the session again.
     thread: Option<String>,
-    /// Set from right before it went to its agent until the agent shows that it took it (E474).
+    /// Set from right before it went to its agent until the agent shows that it took it.
     handed: Option<Handed>,
     prompt: Prompt,
 }
@@ -109,7 +109,6 @@ struct Head {
 #[derive(Debug, Clone)]
 struct Waiting {
     head: Head,
-    /// The name of its file.
     file: String,
     bytes: usize,
     delivery: Delivery,
@@ -137,7 +136,6 @@ impl Place {
     }
 }
 
-/// Where a prompt stands in its session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stand {
     /// It was not handed to the agent.
@@ -182,7 +180,6 @@ pub struct Kept {
     next: u64,
     /// The folder could not be read, so no prompt is kept until it can.
     blind: bool,
-    /// The processes of the sessions' agents, by session.
     agents: HashMap<u64, (ProcessId, Option<Process>)>,
     /// The client and session of each feed opened under a key, by that key, which a client that connects again opens
     /// its feed under anew.
@@ -498,7 +495,6 @@ impl Kept {
         (self.waiting.iter()).any(|waiting| waiting.head.key == key && !waiting.delivery.is_unclear())
     }
 
-    /// Whether the prompt of call `key` stayed unclear.
     pub fn is_unclear(&self, key: &str) -> bool {
         (self.waiting.iter()).any(|waiting| waiting.head.key == key && waiting.delivery.is_unclear())
     }
@@ -564,12 +560,11 @@ fn weight(prompt: &Prompt) -> usize {
     prompt.message.text.len() + images + buffers
 }
 
-/// What tells a user message from another: its text and its images' bytes (C20).
+/// What tells a user message from another: its text and its images' bytes.
 pub fn print(message: &UserMessage) -> String {
     print_of(&message.text, &message.attachments)
 }
 
-/// The [`print`] of a user message with `text` and `attachments`.
 pub fn print_of(text: &str, attachments: &[Attachment]) -> String {
     let mut print = text.trim().to_owned();
     for attachment in attachments {
@@ -604,7 +599,6 @@ pub fn count_noted(thread: &Thread, noted: &str) -> usize {
         .count()
 }
 
-/// How many user messages of `thread` have `print`.
 pub fn count_prints(thread: &Thread, print: &str) -> usize {
     (thread.entries(&Lane::Main).iter())
         .filter(|entry| matches!(&entry.kind, EntryKind::UserMessage(message) if self::print(message) == print))

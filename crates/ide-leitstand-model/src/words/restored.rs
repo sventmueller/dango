@@ -3,7 +3,7 @@
 use ide_factory::{RestoreProblem, UnreadFile};
 use splat_i18n::{t, tf};
 
-/// What went wrong reading an order's log at the start (E167).
+/// What went wrong reading an order's log at the start.
 pub fn restore_problem(problem: &RestoreProblem) -> String {
     let order = problem
         .order
@@ -31,7 +31,7 @@ pub fn restore_problem(problem: &RestoreProblem) -> String {
     }
 }
 
-/// What became of a file beside the logs that could not be read (E519).
+/// What became of a file beside the logs that could not be read.
 fn kept_file(file: &UnreadFile) -> String {
     if file.drafts() {
         return t("Nicht alle Entwürfe dieses Ordners sind lesbar. Was fehlt, liegt unverändert auf der Festplatte.")

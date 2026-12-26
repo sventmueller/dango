@@ -9,7 +9,7 @@ use objc2::{DefinedClass, MainThreadOnly};
 
 use crate::conflict::Stale;
 use crate::held::shared::{Finding, Look};
-use crate::util::{RETRY, main_after, main_soon};
+use crate::util::{RETRY, main_after};
 use crate::view::{EditorTextView, State};
 
 /// Looks at the file of `view`, an editor of `cx`, if it has one, and follows what changed there once the look is done.
@@ -26,20 +26,21 @@ pub(super) fn look(cx: &State, view: &EditorTextView, why: Look) {
     };
     let asked = file.disk_asked.get() + 1;
     file.disk_asked.set(asked);
-    let serial = view.ivars().serial;
+    let (serial, way) = (view.ivars().serial, cx.way());
     let lanes = [&ide_core::lane::DISK, &ide_core::lane::READS];
     let queued = lanes.into_iter().any(|lane| {
-        let job = job.clone();
+        let (job, way) = (job.clone(), way.clone());
         lane.ask(
             move || job.run(),
             move |found| {
-                main_soon(move || {
-                    take_turn(Some(Finding {
+                way.soon(move |cx| {
+                    let finding = Finding {
                         serial,
                         asked,
                         why,
                         found,
-                    }));
+                    };
+                    take_turn(cx, Some(finding));
                 });
             },
         )
@@ -71,24 +72,23 @@ pub(super) fn written(cx: &State, view: &EditorTextView) {
 }
 
 /// Queues `finding` behind those of other editors, which the main queue takes one per turn; `None` takes the next.
-fn take_turn(finding: Option<Finding>) {
-    let cx = crate::host::state();
+fn take_turn(cx: &State, finding: Option<Finding>) {
     let queue = &cx.editor().disk_found;
     if let Some(finding) = finding {
         queue.waiting.borrow_mut().push_back(finding);
         if !queue.draining.replace(true) {
-            main_soon(|| take_turn(None));
+            cx.way().soon(|cx| take_turn(cx, None));
         }
         return;
     }
     let finding = queue.waiting.borrow_mut().pop_front();
     if let Some(finding) = finding {
-        found(&cx, finding);
+        found(cx, finding);
     }
     if queue.waiting.borrow().is_empty() {
         queue.draining.set(false);
     } else {
-        main_soon(|| take_turn(None));
+        cx.way().soon(|cx| take_turn(cx, None));
     }
 }
 
@@ -99,7 +99,7 @@ fn found(cx: &State, finding: Finding) {
         why,
         found,
     } = finding;
-    let Some(view) = crate::view::find_editor_in(cx, serial) else {
+    let Some(view) = crate::view::find_editor(cx, serial) else {
         return;
     };
     let file = &view.ivars().file;

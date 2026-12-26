@@ -143,7 +143,7 @@ pub(crate) fn revert(view: &EditorTextView) {
         let ending = document.line_endings().dominant.as_str();
         (range, with_breaks(&base_lines, ending))
     };
-    crate::lsp::apply_text_edits(view, vec![edit]);
+    crate::editing::apply(view, vec![edit]);
     super::compare(view);
 }
 
@@ -236,7 +236,7 @@ fn relative(root: &Path, path: &Path) -> Option<PathBuf> {
 fn done(view: &EditorTextView, staging: bool, answer: Option<Result<(), Failure>>) {
     super::reload(view, true);
     if let Some(workspace) = view.workspace() {
-        ide_ui_git::refresh(&workspace);
+        ide_ui_git::refresh(&view.cx().neighbours.git, &workspace);
     }
     let detail = match answer {
         Some(Ok(())) => return,

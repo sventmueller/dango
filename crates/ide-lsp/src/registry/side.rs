@@ -151,7 +151,6 @@ impl Registry {
             })
     }
 
-    /// The program of `tool` on the PATH.
     pub(super) fn on_path(&self, tool: Tool) -> Option<PathBuf> {
         let name = Path::new(tool.pin().program).file_name()?.to_str()?;
         tool::which(name, self.path())

@@ -14,18 +14,29 @@ pub enum Error {
     /// No `git` program was found, or macOS's `/usr/bin/git` stands in for Command Line Tools that are not installed.
     GitMissing,
     /// The folder is not inside a git repository.
-    NotARepository { path: PathBuf },
-    /// The repository has no working tree.
-    BareRepository { path: PathBuf },
+    NotARepository {
+        path: PathBuf,
+    },
+    BareRepository {
+        path: PathBuf,
+    },
     /// git refuses the repository because another user owns it (`safe.directory`).
-    UnsafeRepository { path: PathBuf, output: String },
+    UnsafeRepository {
+        path: PathBuf,
+        output: String,
+    },
     /// The remote did not accept the credentials, or there were none and prompting is off.
-    AuthFailed { output: String },
-    /// A remote workspace's server has no credentials the remote accepts; git there signs in as the server's user
-    /// (E212).
-    NoCredentialsThere { output: String },
+    AuthFailed {
+        output: String,
+    },
+    /// A remote workspace's server has no credentials the remote accepts; git there signs in as the server's user.
+    NoCredentialsThere {
+        output: String,
+    },
     /// The remote could not be reached.
-    Network { output: String },
+    Network {
+        output: String,
+    },
     /// The operation stopped at merge conflicts in these files; the repository is left mid-merge or mid-rebase.
     Conflicts {
         /// The files with conflicts, relative to the repository's root.
@@ -40,9 +51,7 @@ pub enum Error {
     },
     /// Nothing is staged, so a commit would be empty.
     NothingToCommit,
-    /// The commit message is empty.
     EmptyMessage,
-    /// A hook refused the operation.
     HookFailed {
         /// The hook's name, such as `pre-commit`.
         hook: String,
@@ -50,30 +59,43 @@ pub enum Error {
         output: String,
     },
     /// The branch and its upstream have diverged and only a fast-forward was allowed.
-    NotFastForward { output: String },
+    NotFastForward {
+        output: String,
+    },
     /// The branch has no upstream to pull from or push to.
-    NoUpstream { output: String },
-    /// The remote rejected some of the refs.
+    NoUpstream {
+        output: String,
+    },
     PushRejected {
         /// Every ref of the push, including the rejected ones.
         refs: Vec<PushedRef>,
         output: String,
     },
     /// The branch holds commits no other branch has, so deleting it would lose them.
-    NotMerged { branch: String, output: String },
+    NotMerged {
+        branch: String,
+        output: String,
+    },
     /// The file changed since its diff was read, so the hunk no longer fits.
-    PatchDoesNotApply { output: String },
+    PatchDoesNotApply {
+        output: String,
+    },
     /// The file is binary, so it has no hunks.
-    Binary { path: PathBuf },
+    Binary {
+        path: PathBuf,
+    },
     /// These files are untracked, so discarding them deletes them; the app moves them to the Trash instead.
     Untracked {
         /// The untracked files, relative to the repository's root.
         paths: Vec<PathBuf>,
     },
     /// A name that git does not take for a branch, or a thread name that cannot be part of a ref.
-    InvalidName { name: String },
-    /// A path outside the repository or folder.
-    OutsideFolder { path: PathBuf },
+    InvalidName {
+        name: String,
+    },
+    OutsideFolder {
+        path: PathBuf,
+    },
     /// A stash entry is no longer at the place it was listed at, as after a stash made or dropped elsewhere.
     StashMoved,
     /// The caller cancelled the operation, or the process was stopped.
@@ -91,11 +113,12 @@ pub enum Error {
         output: String,
     },
     /// git printed something this crate does not understand.
-    Unexpected { what: String },
+    Unexpected {
+        what: String,
+    },
     /// In an untrusted workspace, a configuration file git would read could not be checked, so git did not run.
     UncheckedConfig {
         path: PathBuf,
-        /// Why it could not be checked.
         why: &'static str,
     },
     /// Reading or writing a file failed.

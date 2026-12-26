@@ -9,7 +9,7 @@ use ide_core::{Processes, Spawner};
 use ide_terminal_config::Config;
 use ide_terminal_config::theme::Themes;
 use ide_ui_common::workspace_host::WindowId;
-use ide_ui_terminal::{Change, Opened, State, TerminalView};
+use ide_ui_terminal::{Change, Opened, State, StateHost, TerminalView};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSApplication, NSStackView, NSView};
@@ -27,10 +27,6 @@ impl ide_ui_terminal::StateHost for Stub {
     fn state(&self) -> Rc<State> {
         STATE.with(Rc::clone)
     }
-
-    fn try_state(&self) -> Option<Rc<State>> {
-        Some(self.state())
-    }
 }
 
 impl ide_ui_terminal::SettingsHost for Stub {
@@ -41,6 +37,8 @@ impl ide_ui_terminal::SettingsHost for Stub {
     fn themes(&self) -> Rc<Themes> {
         THEMES.with(Rc::clone)
     }
+
+    fn switch_off(&self, _path: &[&str]) {}
 }
 
 impl ide_ui_terminal::SessionsHost for Stub {
@@ -59,11 +57,19 @@ impl ide_ui_terminal::SuggestHost for Stub {
     fn suggest(&self, _view: u64, _prefix: &str) -> Option<String> {
         None
     }
+
+    fn context(&self, _view: u64) -> Option<ide_suggest::Context> {
+        None
+    }
 }
 
 impl ide_ui_terminal::MenuHost for Stub {}
 
-impl ide_ui_terminal::PortsHost for Stub {}
+impl ide_ui_terminal::PortsHost for Stub {
+    fn port_holder(&self, _port: u16, answer: Box<dyn FnOnce(Option<ide_ui_terminal::PortHolder>)>) {
+        answer(None);
+    }
+}
 
 static STUB: Stub = Stub;
 
@@ -78,7 +84,9 @@ fn main() {
     let mtm = MainThreadMarker::new().expect("a test without the harness runs on the main thread");
     let _ = NSApplication::sharedApplication(mtm);
     ide_ui_terminal::install(&STUB);
-    let (view, root) = TerminalView::new(mtm, WindowId::new(1), std::env::temp_dir());
+    let state = STUB.state();
+    let (view, root) = TerminalView::new(mtm, &state, WindowId::new(1), std::env::temp_dir());
+    leaves_the_open_ones(&state, mtm);
     let column: Retained<NSStackView> = root.downcast().expect("the pane is a column");
     let own: &NSView = &view;
     assert_eq!(
@@ -109,6 +117,22 @@ fn main() {
     assert_eq!(place(&column, own).1, 3, "the find bar is built once");
     println!("parts: a pane builds its find bar, notice and field when they are needed");
     block_actions_without_blocks(&view);
+}
+
+/// A view is among the open ones while it lives, and work that comes back for it after that finds nothing.
+fn leaves_the_open_ones(state: &State, mtm: MainThreadMarker) {
+    let open = state.all().len();
+    let handle = objc2::rc::autoreleasepool(|_| {
+        let (view, _root) = TerminalView::new(mtm, state, WindowId::new(2), std::env::temp_dir());
+        let handle = view.handle();
+        assert_eq!(state.all().len(), open + 1);
+        assert_eq!(handle.get().as_deref().map(TerminalView::id), Some(view.id()));
+        handle
+    });
+    assert!(handle.get().is_none(), "a closed view is not found");
+    assert!(state.find(handle.id()).is_none());
+    assert_eq!(state.all().len(), open);
+    println!("parts: a view leaves the open ones as it goes");
 }
 
 /// The block and bookmark actions of a view whose shell has given no block yet do nothing and say so.

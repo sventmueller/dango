@@ -2,7 +2,6 @@
 
 use std::path::{Path, PathBuf};
 
-/// A pinned release of an adapter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Pinned {
     pub(crate) version: &'static str,
@@ -19,7 +18,6 @@ pub(crate) const JS_DEBUG: Pinned = Pinned {
     sha256: "c72fab31bcbfdce6ad1f42adfd28eff8d4681dd3b03b5e2e6f9e72e6f9927faf",
 };
 
-/// Where the pinned js-debug's DAP server lives in the tools folder.
 pub(crate) fn js_debug_server(tools: &Path) -> PathBuf {
     server_in(&js_debug_dir(tools, &JS_DEBUG))
 }

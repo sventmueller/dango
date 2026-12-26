@@ -18,7 +18,7 @@ use objc2_ui_kit::{
     UIScrollViewKeyboardDismissMode, UIStackViewAlignment, UIStackViewDistribution, UITextField, UIView,
     UIViewController,
 };
-use splat_i18n::{t, tf};
+use splat_i18n::t;
 
 use crate::appearance::{guarded, ns};
 use crate::ask_model::{Decided, Panel};
@@ -190,8 +190,7 @@ impl AskController {
     /// Question `n`: which of how many and its title, the question in full, its options and the own answer's field.
     fn question(&self, mtm: MainThreadMarker, n: usize) -> Retained<UIView> {
         let panel = self.ivars().panel.borrow();
-        let questions = panel.questions();
-        let Some(asked) = questions.get(n) else {
+        let Some(asked) = panel.questions().get(n) else {
             return UIView::new(mtm);
         };
         let column = stack(
@@ -201,25 +200,8 @@ impl AskController {
             12.0,
             UIStackViewAlignment::Fill,
         );
-        let mut over: Vec<String> = Vec::new();
-        if questions.len() > 1 {
-            over.push(tf(
-                "Frage {} von {}",
-                &[&(n + 1).to_string(), &questions.len().to_string()],
-            ));
-        }
-        over.extend(asked.header.clone());
-        if asked.multi {
-            over.push(t("Mehrere möglich").to_owned());
-        }
-        if !over.is_empty() {
-            let caption = label(
-                mtm,
-                &over.join(" · "),
-                &Text::Footnote.font(),
-                &UIColor::secondaryLabelColor(),
-                0,
-            );
+        if let Some(over) = panel.caption(n) {
+            let caption = label(mtm, &over, &Text::Footnote.font(), &UIColor::secondaryLabelColor(), 0);
             column.addArrangedSubview(&caption);
             column.setCustomSpacing_afterView(4.0, &caption);
         }
@@ -327,19 +309,11 @@ impl AskController {
         background.setStrokeColor(Some(&UIColor::separatorColor()));
         background.setStrokeWidth(1.0);
         skip.setBackground(&background);
-        let several = self.ivars().panel.borrow().questions().len() > 1;
+        let title = self.ivars().panel.borrow().send_title();
         let send = UIButtonConfiguration::filledButtonConfiguration(mtm);
         let buttons: Vec<Retained<UIButton>> = [
             (skip, t("Abbrechen"), Self::cancel as fn(&Self)),
-            (
-                send,
-                if several {
-                    t("Antworten senden")
-                } else {
-                    t("Antwort senden")
-                },
-                Self::submit as fn(&Self),
-            ),
+            (send, title, Self::submit as fn(&Self)),
         ]
         .into_iter()
         .map(|(config, title, act)| {

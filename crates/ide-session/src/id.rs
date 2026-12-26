@@ -40,7 +40,7 @@ impl std::fmt::Display for TurnId {
     }
 }
 
-/// A view, or the orchestrator, that follows one session's events (C71).
+/// A view, or the orchestrator, that follows one session's events.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct SubscriberId(pub(crate) u64);
 

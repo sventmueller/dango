@@ -67,7 +67,6 @@ fn stateful(place: Option<(&str, &Index)>, module: &[String], ty: &Type, depth: 
     })
 }
 
-/// The paths of a type, each as its names.
 struct Paths(Vec<Vec<String>>);
 
 impl<'ast> Visit<'ast> for Paths {

@@ -16,14 +16,14 @@ use super::way::Way;
 /// The start of a session in a server as a worker found it.
 pub(super) type Started = (calls::Start, Option<Result<Opening, Unreached>>);
 
-/// The words for a start whose outcome stayed unclear: it is not made again, so no second agent runs (E428).
+/// The words for a start whose outcome stayed unclear: it is not made again, so no second agent runs.
 pub(super) fn unclear_start() -> LaunchError {
     LaunchError::Start(splat_i18n::t("Der Server hat zu lange nicht geantwortet.").to_owned())
 }
 
 /// Starts `launch` in `client`'s server under `key`, or joins the session there its `resume` names unless it is one of
 /// `known`, and opens a feed under `feed`; `done` hears it. Each ask of the start is one step of the lane that runs it,
-/// so one the server still makes is asked after after a pause (E424).
+/// so one the server still makes is asked after after a pause.
 pub(super) fn start_there(
     client: Arc<Client>,
     launch: PortableLaunch,

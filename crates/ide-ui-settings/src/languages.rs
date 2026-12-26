@@ -2,26 +2,30 @@
 //! the chosen one with what the app does about them, and the switch for installing without asking.
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::rc::{Rc, Weak};
 
 use ide_core::explain::Explained;
 use ide_core::settings::Settings;
 use ide_lsp::{Language, Row as Tools, Standing};
 use ide_ui_common::alert::{Alert, Role, first, text};
+use ide_ui_common::back::Back;
+use ide_ui_common::build;
 use ide_ui_common::paint;
-use ide_ui_common::util::{guarded, label, ns, set_action};
+use ide_ui_common::util::{guarded, label, ns};
 use ide_ui_lsp::keys::INSTALL_ON_OPEN;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSControlSize, NSPasteboard, NSPasteboardTypeString, NSStackView, NSSwitch, NSTableView, NSTextField,
-    NSView,
+    NSControlSize, NSPasteboard, NSPasteboardTypeString, NSStackView, NSSwitch, NSTableView, NSTextField, NSView,
 };
 use objc2_foundation::{NSIndexSet, NSObjectProtocol, NSSize};
 use splat_i18n::{t, tf};
 
 use crate::form::{self, Row};
+use crate::host::host;
 use crate::model::languages::{Act, ToolLine, button, ready, ready_words, tools};
+use crate::state::State;
 
 mod choosing;
 mod packaged;
@@ -32,6 +36,7 @@ const LIST_HEIGHT: f64 = 236.0;
 const LICENSE_SIZE: NSSize = NSSize::new(520.0, 300.0);
 
 pub(crate) struct Ivars {
+    state: Weak<State>,
     rows: RefCell<Vec<Tools>>,
     /// What the group below the list shows now.
     lines: RefCell<Vec<ToolLine>>,
@@ -74,18 +79,16 @@ define_class!(
         #[unsafe(method(ideLanguagesMore:))]
         fn more_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                let state = crate::host::host().state();
-                ide_ui_extensions::offer(state.extensions(), ide_ui_extensions::Kind::Languages);
+                if let Some(state) = self.ivars().state.upgrade() {
+                    ide_ui_extensions::offer(state.extensions(), ide_ui_extensions::Kind::Languages);
+                }
             });
         }
 
         #[unsafe(method(ideLanguagesAct:))]
         fn tool_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let at = sender
-                    .and_then(|sender| sender.downcast_ref::<NSButton>())
-                    .and_then(|button| usize::try_from(button.tag()).ok());
-                let line = at.and_then(|at| self.ivars().lines.borrow().get(at).cloned());
+                let line = build::place_of(sender).and_then(|at| self.ivars().lines.borrow().get(at).cloned());
                 if let Some(line) = line {
                     self.act(&line);
                 }
@@ -94,21 +97,15 @@ define_class!(
     }
 );
 
-/// What a look at the tools of every language found; an open settings window shows it.
-fn found(rows: Vec<Tools>) {
-    if let Some(shown) = crate::host::host().state().shown() {
-        shown.tools_found(rows);
-    }
-}
-
 impl Languages {
-    pub(crate) fn new(mtm: MainThreadMarker) -> Retained<Languages> {
+    pub(crate) fn new(state: &Rc<State>, mtm: MainThreadMarker) -> Retained<Languages> {
         let this = Self::alloc(mtm).set_ivars(Ivars {
+            state: Rc::downgrade(state),
             rows: RefCell::default(),
             lines: RefCell::default(),
             running: Cell::default(),
-            choosing: Choosing::new(mtm),
-            packaged: Packaged::new(mtm),
+            choosing: Choosing::new(state, mtm),
+            packaged: Packaged::new(state, mtm),
             views: OnceCell::new(),
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
@@ -139,9 +136,7 @@ impl Languages {
             mtm,
             t("Öffnest du in einem vertrauten Ordner eine Datei, lädt die App Sprachserver, Prüfwerkzeug und Formatierer ihrer Sprache in geprüften Fassungen."),
         );
-        // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-        let more = unsafe { NSButton::buttonWithTitle_target_action(&ns(t("Weitere laden …")), None, None, mtm) };
-        set_action(&more, self, sel!(ideLanguagesMore:));
+        let more = build::button(mtm, t("Weitere laden …"), self, sel!(ideLanguagesMore:));
         let [packaged, packaged_list] = self.ivars().packaged.sections();
         let sections = vec![
             form::grid(mtm, &[unasked]),
@@ -163,7 +158,15 @@ impl Languages {
         self.refresh();
         self.ivars().choosing.refresh();
         self.ivars().packaged.refresh();
-        ide_ui_lsp::tools_overview(found);
+        let Some(state) = self.ivars().state.upgrade() else {
+            return;
+        };
+        let back = Back::new(&state, self.mtm());
+        ide_ui_lsp::tools_overview(move |rows| {
+            if let Some(shown) = back.with(|state| state.shown()).flatten() {
+                shown.tools_found(rows);
+            }
+        });
     }
 
     pub(crate) fn found(&self, rows: Vec<Tools>) {
@@ -178,6 +181,7 @@ impl Languages {
 
     /// An installation went on or ended; what is on the disk changes only with its end.
     pub(crate) fn changed(&self) {
+        let servers = host().language_servers();
         let running = self
             .ivars()
             .rows
@@ -185,7 +189,7 @@ impl Languages {
             .iter()
             .flat_map(|row| &row.parts)
             .filter_map(|part| part.install)
-            .filter(|what| matches!(ide_ui_lsp::tool_standing(*what), Standing::Running(_)))
+            .filter(|what| matches!(ide_ui_lsp::tool_standing(&servers, *what), Standing::Running(_)))
             .count();
         let before = self.ivars().running.replace(running);
         if running == 0 || running < before {
@@ -211,10 +215,11 @@ impl Languages {
     pub(crate) fn cell(&self, row: usize, column: usize) -> Option<String> {
         let rows = self.ivars().rows.borrow();
         let row = rows.get(row)?;
+        let servers = host().language_servers();
         Some(match column {
             0 => row.language.name().to_owned(),
             _ => ready_words(
-                &ready(row, &ide_ui_lsp::tool_standing),
+                &ready(row, &|tool| ide_ui_lsp::tool_standing(&servers, tool)),
                 Settings::load_user().get(&INSTALL_ON_OPEN),
             ),
         })
@@ -223,11 +228,13 @@ impl Languages {
     /// Shows the tools of the chosen language, unless they show already as they are.
     fn refresh_tools(&self) {
         let Some(views) = self.ivars().views.get() else { return };
+        let servers = host().language_servers();
+        let standing = |tool| ide_ui_lsp::tool_standing(&servers, tool);
         let (language, lines) = {
             let rows = self.ivars().rows.borrow();
             let chosen = usize::try_from(views.table.selectedRow()).ok();
             match chosen.and_then(|chosen| rows.get(chosen)) {
-                Some(row) => (Some(row.language.clone()), tools(row, &ide_ui_lsp::tool_standing)),
+                Some(row) => (Some(row.language.clone()), tools(row, &standing)),
                 None => (None, Vec::new()),
             }
         };
@@ -240,9 +247,7 @@ impl Languages {
             return;
         }
         views.title.setStringValue(&ns(&name));
-        for view in views.tools.arrangedSubviews().iter() {
-            view.removeFromSuperview();
-        }
+        build::clear(&views.tools);
         let rows: Vec<Row> = lines
             .iter()
             .enumerate()
@@ -257,11 +262,9 @@ impl Languages {
         let mtm = self.mtm();
         let control: Retained<NSView> = match button(line.act()) {
             Some(title) => {
-                // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-                let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
+                let button = build::button(mtm, title, self, sel!(ideLanguagesAct:));
                 button.setControlSize(NSControlSize::Small);
                 button.setTag(isize::try_from(at).unwrap_or(-1));
-                set_action(&button, self, sel!(ideLanguagesAct:));
                 button.into_super().into_super()
             }
             None => NSView::new(mtm),
@@ -279,9 +282,9 @@ impl Languages {
         match *line.act() {
             Act::None => {}
             Act::Install(what) | Act::Retry(what) | Act::Update(what) => {
-                ide_ui_lsp::install_tool(what);
+                ide_ui_lsp::install_tool(&host().language_servers(), what);
             }
-            Act::Cancel(what) => ide_ui_lsp::cancel_tool(what),
+            Act::Cancel(what) => ide_ui_lsp::cancel_tool(&host().language_servers(), what),
             Act::Remove(tool) => self.ask_to_remove(tool, line.title()),
             Act::Copy(command) => {
                 let board = NSPasteboard::generalPasteboard();
@@ -304,13 +307,13 @@ impl Languages {
             .button(t("Abbrechen"), Role::Plain)
             .sheet(&window, move |response| {
                 if first(response) {
-                    ide_ui_lsp::remove_tool(tool);
+                    ide_ui_lsp::remove_tool(&host().language_servers(), tool);
                 }
             });
     }
 }
 
-/// Shows the license of `tool` and asks whether the user accepts it (E556).
+/// Shows the license of `tool` and asks whether the user accepts it.
 pub fn ask_license(mtm: MainThreadMarker, tool: ide_lsp::Tool) -> bool {
     let pin = tool.pin();
     let Some(license) = &pin.license else { return true };

@@ -13,3 +13,4 @@
 "Unerwartete Antwort: {}" = "Odottamaton vastaus: {}";
 "{} wurde nicht gefunden." = "Kohdetta ei löytynyt: {}.";
 "Der Agent arbeitet noch." = "Agentti työskentelee vielä.";
+"Claude Code hat keinen Grund genannt." = "Claude Code ei ilmoittanut syytä.";

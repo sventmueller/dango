@@ -59,9 +59,9 @@ pub fn wanted(intake: &IssueIntake, author: Option<&str>, labels: &[String]) -> 
         && intake.authors.iter().any(|a| a.eq_ignore_ascii_case(author))
 }
 
-/// The criteria of an order over `criteria` once its issue changed from `before` to `after` (E176): criteria that
-/// were tasks the issue dropped go, tasks it gained come after the rest, and criteria the planner or the user wrote
-/// stay as they are, their ids kept.
+/// The criteria of an order over `criteria` once its issue changed from `before` to `after`: criteria that were tasks
+/// the issue dropped go, tasks it gained come after the rest, and criteria the planner or the user wrote stay as they
+/// are, their ids kept.
 pub fn updated_criteria(criteria: &[Criterion], before: &str, after: &str) -> Vec<Criterion> {
     let (old, new) = (task_list(before), task_list(after));
     let mut texts: Vec<String> = criteria
@@ -126,7 +126,7 @@ pub fn line_diff(before: &str, after: &str) -> Vec<DiffLine> {
 }
 
 /// The specification of an order from an issue in stage 1, where no planner writes one: its text for G1, which such
-/// an order never skips (E176).
+/// an order never skips.
 pub(crate) fn spec_of(title: &str, goal: &str, criteria: &[Criterion], origin: &IssueOrigin) -> String {
     let items: Vec<String> = criteria.iter().map(|c| format!("- {}", c.text())).collect();
     format!(

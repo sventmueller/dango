@@ -12,7 +12,6 @@ use splat_i18n::tf;
 pub(crate) enum Gutter {
     /// The command ended with an exit code other than 0.
     Failed,
-    /// The command runs.
     Running,
     /// The command ended well, or without an exit code.
     Done,
@@ -66,7 +65,6 @@ pub(crate) fn status_parts(block: &Block, now: SystemTime, home: &Path) -> Vec<S
     parts
 }
 
-/// The block that covers view line `line`.
 pub(crate) fn block_at(view: &BlocksView, line: usize) -> Option<&ShownBlock> {
     view.blocks
         .iter()

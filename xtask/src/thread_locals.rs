@@ -8,7 +8,6 @@ use syn::Item;
 use crate::root;
 use crate::source::{Cx, Hooks, Workspace, walk};
 
-/// The inventory of thread-locals and stateful statics.
 pub(crate) const INVENTORY: &str = "xtask/thread-locals.md";
 
 /// The heading in the inventory above the table of statics; the thread-locals' table is above it.
@@ -20,7 +19,6 @@ const FOLDERS: [&str; 3] = ["src", "crates", "xtask"];
 /// A static by the file it is in, relative to the workspace, and its name.
 pub(crate) type Static = (String, String);
 
-/// What the inventory allows.
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Inventory {
     /// The thread-locals whose target starts with "stays".
@@ -44,12 +42,31 @@ pub(crate) fn inventory(text: &str) -> Inventory {
     }
 }
 
-/// The cells of the table rows in `text`.
+/// The inventory `text` without the rows that allow a static the code no longer has: a thread-local not among
+/// `thread_locals`, a static not among `statics`.
+pub(crate) fn without_gone(text: &str, thread_locals: &BTreeSet<Static>, statics: &BTreeSet<Static>) -> String {
+    let allowed = inventory(text);
+    let mut below = false;
+    let left = text.lines().filter(|line| {
+        below |= line.starts_with(STATICS_HEADING);
+        let (allowed, found) = if below {
+            (&allowed.statics, statics)
+        } else {
+            (&allowed.thread_locals, thread_locals)
+        };
+        let row = cells(line).and_then(|cells| file_and_name(&cells));
+        row.is_none_or(|row| !allowed.contains(&row) || found.contains(&row))
+    });
+    left.map(|line| format!("{line}\n")).collect()
+}
+
 fn rows(text: &str) -> impl Iterator<Item = Vec<String>> + '_ {
-    text.lines().filter_map(|line| {
-        let cells = line.trim().strip_prefix('|')?.strip_suffix('|')?;
-        Some(cells.split('|').map(|cell| cell.trim().to_string()).collect())
-    })
+    text.lines().filter_map(cells)
+}
+
+fn cells(line: &str) -> Option<Vec<String>> {
+    let cells = line.trim().strip_prefix('|')?.strip_suffix('|')?;
+    Some(cells.split('|').map(|cell| cell.trim().to_string()).collect())
 }
 
 /// The file and static of a row, if its first cell names a Rust file.
@@ -78,7 +95,7 @@ pub(crate) fn check() -> Result<(), String> {
 }
 
 /// The statics of the `thread_local!` blocks of `ws`, tests and self-test included.
-fn thread_locals(ws: &Workspace) -> BTreeSet<Static> {
+pub(crate) fn thread_locals(ws: &Workspace) -> BTreeSet<Static> {
     let mut found = Found::default();
     for source in &ws.files {
         walk(source, None, &mut found);
@@ -99,7 +116,7 @@ impl Hooks for Found {
     }
 }
 
-/// What is wrong between the statics `allowed` to stay and those `found`.
+/// The statics `found` that are not `allowed` to stay.
 fn problems(allowed: &BTreeSet<Static>, found: &BTreeSet<Static>) -> Vec<String> {
     let new = found.difference(allowed).map(|(file, name)| {
         format!(
@@ -107,10 +124,7 @@ fn problems(allowed: &BTreeSet<Static>, found: &BTreeSet<Static>) -> Vec<String>
              (src/context.rs)"
         )
     });
-    let gone = allowed
-        .difference(found)
-        .map(|(file, name)| format!("{INVENTORY}: {file} {name} is listed as staying but no longer exists"));
-    new.chain(gone).collect()
+    new.collect()
 }
 
 #[cfg(test)]
@@ -169,13 +183,32 @@ mod tests {
     }
 
     #[test]
-    fn a_new_thread_local_and_a_stale_row_both_fail() {
+    fn a_new_thread_local_fails_and_a_stale_row_does_not() {
         let allowed = BTreeSet::from([("src/a.rs".to_string(), "A".to_string())]);
         let found = BTreeSet::from([("src/b.rs".to_string(), "B".to_string())]);
         let problems = problems(&allowed, &found);
-        assert_eq!(problems.len(), 2);
+        assert_eq!(problems.len(), 1);
         assert!(problems[0].contains("src/b.rs: thread-local B"));
-        assert!(problems[1].contains("no longer exists"));
+    }
+
+    #[test]
+    fn rows_of_statics_that_are_gone_leave_the_inventory() {
+        let text = |a: &str, c: &str| {
+            format!(
+                "# Title\n\n| File | Static | Holds | Lives | Target |\n|---|---|---|---|---|\n{a}\
+                 | `src/b.rs` | `B` | y | app | stays: cache |\n\n## Statics\n\n| File | Static | Holds | Reason |\n\
+                 |---|---|---|---|\n| `src/a.rs` | `A` | x | lock |\n{c}"
+            )
+        };
+        let before = text(
+            "| `src/a.rs` | `A` | x | app | stays: cache |\n",
+            "| `src/c.rs` | `C` | z | lock |\n",
+        );
+        let of = |file: &str, name: &str| BTreeSet::from([(file.to_string(), name.to_string())]);
+        assert_eq!(
+            without_gone(&before, &of("src/b.rs", "B"), &of("src/a.rs", "A")),
+            text("", "")
+        );
     }
 
     #[test]

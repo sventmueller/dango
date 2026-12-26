@@ -17,7 +17,7 @@ use objc2_ui_kit::{
 use splat_i18n::t;
 
 use super::frames::Program;
-use super::keys::{AWAY, BarKey, COMMANDS, FIXED, keys_for};
+use super::keys::{AWAY, BarKey, FIXED, Layout};
 use crate::appearance::ns;
 use crate::screen::action;
 use crate::view_kit::{activate, round, stack};
@@ -27,19 +27,6 @@ const SIDE: f64 = 44.0;
 /// How long a key is held before it repeats, and how often it then does.
 const HOLD: Duration = Duration::from_millis(400);
 const REPEAT: Duration = Duration::from_millis(70);
-
-/// Which keys the bar shows.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Layout {
-    /// All of the program's, over the keyboard.
-    Typing,
-    /// A few large ones and the keyboard's.
-    Away,
-    /// What goes as a command where nothing streams: the large ones and those with a name.
-    Commands,
-    /// Ctrl-C alone, for a Mac that takes no keys.
-    Interrupt,
-}
 
 /// What the bar asks of the screen.
 #[derive(Clone, Copy)]
@@ -156,7 +143,6 @@ impl Bar {
         bar
     }
 
-    /// Offers the keys of `program` in `layout`.
     pub(super) fn show(&self, program: Program, layout: Layout) {
         let same = self.program.replace(program) == program;
         if self.layout.replace(Some(layout)) == Some(layout) && same {
@@ -182,12 +168,7 @@ impl Bar {
         }
         let mtm = self.keys.mtm();
         self.control.replace(None);
-        let keys = match layout {
-            Layout::Typing | Layout::Away => keys_for(program),
-            Layout::Commands => &COMMANDS,
-            Layout::Interrupt => &[BarKey::Interrupt],
-        };
-        for &key in keys {
+        for &key in layout.keys(program) {
             let button = key_button(mtm, key, &self.press);
             self.keys.addArrangedSubview(&button);
             if key == BarKey::Control {

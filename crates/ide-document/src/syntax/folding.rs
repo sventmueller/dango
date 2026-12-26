@@ -69,7 +69,6 @@ impl Indents {
         super::splice_lines(&mut self.lines, edits);
     }
 
-    /// The folds of `text`, as `indentation_folds` finds them.
     pub(crate) fn folds(&mut self, text: &Text, tab_width: usize) -> Vec<Fold> {
         let tab_width = tab_width.max(1);
         if self.tab_width != tab_width || self.lines.len() != text.line_count() {

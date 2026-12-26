@@ -78,7 +78,6 @@ pub(crate) fn paint(canvas: &mut impl Canvas, fonts: &Fonts, theme: &Theme, scre
     }
 }
 
-/// How many cells `cell`'s character takes.
 fn width(cell: &Cell) -> usize {
     if cell.flags.contains(CellFlags::WIDE) { 2 } else { 1 }
 }

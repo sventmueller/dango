@@ -42,13 +42,11 @@ impl Agent {
             .map_or("", |(binary, _)| binary)
     }
 
-    /// The agent whose executable is called `name`.
     pub fn from_binary(name: &str) -> Option<Agent> {
         agent_named(name)
     }
 }
 
-/// Agents by the name of their executable.
 const AGENT_BINARIES: &[(&str, Agent)] = &[
     ("claude", Agent::Claude),
     ("codex", Agent::Codex),
@@ -74,7 +72,6 @@ const SHELLS: &[&str] = &[
     "zsh", "bash", "fish", "sh", "dash", "ksh", "mksh", "tcsh", "csh", "nu", "elvish", "xonsh", "pwsh",
 ];
 
-/// The foreground of the terminal whose master side is `master`.
 pub(crate) fn of_terminal(master: &File) -> Foreground {
     let Some(group) = sys::foreground_group(master) else {
         return Foreground::Unknown;

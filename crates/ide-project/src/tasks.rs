@@ -58,7 +58,7 @@ pub struct Task {
     pub cwd: Option<String>,
     /// Variables it sets besides the login shell's.
     pub env: Vec<(String, String)>,
-    /// Whether it runs in each worktree the app makes for a thread (E573).
+    /// Whether it runs in each worktree the app makes for a thread.
     pub sets_up_worktrees: bool,
     pub origin: Origin,
 }

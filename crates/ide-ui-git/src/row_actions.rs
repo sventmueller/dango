@@ -7,11 +7,11 @@ use objc2::{AnyThread, sel};
 use objc2_app_kit::NSAccessibilityCustomAction;
 use splat_i18n::t;
 
-use super::host::with_panel;
 use super::model::{Mark, Model, RowKey};
+use super::panel::PanelHandle;
 use ide_ui_common::util::ns;
 
-/// Whether the row of `key` is of a file git may know, whose menu then offers its history (E567).
+/// Whether the row of `key` is of a file git may know, whose menu then offers its history.
 pub(super) fn has_history(model: &Model, key: &RowKey) -> bool {
     match key {
         RowKey::File(section, path) => model
@@ -29,14 +29,13 @@ fn is_past(key: &RowKey) -> bool {
     )
 }
 
-/// The entry of a file's menu that shows its history.
 pub(super) fn history_entry() -> (&'static str, Option<Sel>) {
     (t("Verlauf der Datei"), Some(sel!(ideGitFileHistory:)))
 }
 
-/// The menu entries of `key` as actions on the panel `id` for VoiceOver, which reaches no context menu.
+/// The menu entries of `key` as actions on the panel for VoiceOver, which reaches no context menu.
 pub(super) fn custom_actions(
-    id: u64,
+    panel: &PanelHandle,
     key: &RowKey,
     entries: &[(&str, Option<Sel>)],
 ) -> Vec<Retained<NSAccessibilityCustomAction>> {
@@ -46,9 +45,9 @@ pub(super) fn custom_actions(
         .chain(&history)
         .filter_map(|(title, action)| Some((*title, (*action)?)))
         .map(|(title, action)| {
-            let key = key.clone();
+            let (panel, key) = (panel.clone(), key.clone());
             let handler = RcBlock::new(move || -> Bool {
-                ide_ui_common::util::guarded((), || with_panel(id, |p| p.run_row_action(action, vec![key.clone()])));
+                ide_ui_common::util::guarded((), || panel.with(|p| p.run_row_action(action, vec![key.clone()])));
                 Bool::YES
             });
             NSAccessibilityCustomAction::initWithName_handler(

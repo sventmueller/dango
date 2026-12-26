@@ -80,7 +80,6 @@ impl Notice {
     }
 }
 
-/// What sort of failure an error notice reports.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", remote = "Self")]
 pub enum ErrorKind {
@@ -126,7 +125,6 @@ pub enum InfoLevel {
     Notice,
     /// Shown as a hint.
     Suggestion,
-    /// Shown as a warning.
     Warning,
     /// A level a newer version added.
     #[serde(skip)]

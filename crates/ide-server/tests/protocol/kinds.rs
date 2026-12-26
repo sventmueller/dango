@@ -22,7 +22,6 @@ pub(crate) struct Line {
 
 type Read = fn(&str) -> Result<Line, String>;
 
-/// The reader of each file by its name.
 pub(crate) const KINDS: &[(&str, Read)] = &[
     ("calls", message),
     ("replies", reply),
@@ -84,7 +83,6 @@ pub(crate) const KINDS: &[(&str, Read)] = &[
     ("cloud_infos", |text| content::<ide_wire::CloudInfo>(text, CLOUD)),
 ];
 
-/// Reads `text`, a line of the file `file`.
 pub(crate) fn read(file: &str, text: &str) -> Result<Line, String> {
     match KINDS.iter().find(|(name, _)| *name == file) {
         Some((_, read)) => read(text),

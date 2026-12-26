@@ -49,6 +49,9 @@ const POLL: Duration = Duration::from_secs(3);
 /// The command that ends the device flow, when `signIn` did not name one.
 const FINISH_DEVICE_FLOW: &str = "github.copilot.finishDeviceFlow";
 
+const CHECKING: &str = "asking for the Copilot account";
+const FINISHING: &str = "finishing the Copilot sign-in";
+
 /// The server's program: installed into `tools` (the app's tools folder), else on the login shell's PATH in `env`.
 pub fn find(tools: &Path, env: &[(String, String)]) -> Option<PathBuf> {
     ide_lsp::installed_program(tools, Tool::Copilot).or_else(|| tool::which(PROGRAM, tool::var(env, "PATH")))
@@ -60,18 +63,22 @@ fn prefixes(tools: &Path) -> [PathBuf; 2] {
     [tools.join(FOLDER), tools.to_path_buf()]
 }
 
+/// What is reported as failed when an optional package stays.
+const UNUSED: &str = "removing an unused Copilot package";
+
 /// Removes the optional packages that completions do not use from an installation of the server in `tools` from before
 /// tools were pinned, the native program only where the node found has the major version `node` to run the server
 /// without it.
 pub fn remove_unused_packages(tools: &Path, node: Option<u32>) {
     for prefix in prefixes(tools) {
-        let packages = std::fs::read_dir(prefix.join("node_modules/@github"));
+        let folder = prefix.join("node_modules/@github");
+        let packages = ide_core::diag::unless_missing(UNUSED, &folder, std::fs::read_dir(&folder));
         for package in packages.into_iter().flatten().flatten() {
             let name = package.file_name();
             if is_unused(&name.to_string_lossy(), node)
                 && let Err(error) = std::fs::remove_dir_all(package.path())
             {
-                ide_core::diag::report("removing an unused Copilot package", error);
+                ide_core::diag::report(UNUSED, error);
             }
         }
     }
@@ -149,11 +156,17 @@ impl Shared {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        self.supervisor.spawn(command, Kind::Tool, "open").is_ok()
+        match self.supervisor.spawn(command, Kind::Tool, "open") {
+            Ok(_) => true,
+            Err(error) => {
+                ide_core::diag::report("opening GitHub's sign-in page for Copilot", error);
+                false
+            }
+        }
     }
 }
 
-/// Copilot for one project root, which must be trusted (E22); dropping it stops the server.
+/// Copilot for one project root, which must be trusted; dropping it stops the server.
 pub struct Copilot {
     core: Arc<Core>,
     /// Predictions in the order they were asked for, on a thread of the provider's: telling the server the text
@@ -275,15 +288,16 @@ impl Core {
             "arguments": command.get("arguments").cloned().unwrap_or_else(|| json!([])),
         });
         let shared = self.shared.clone();
-        let _ = self
+        let sent = self
             .server
-            .request_value("workspace/executeCommand", params, move |answer| {
-                if let Ok(value) = answer
-                    && value.get("status").is_some()
-                {
-                    shared.set(account::status(&value));
-                }
+            .request_value("workspace/executeCommand", params, move |answer| match answer {
+                Ok(value) if value.get("status").is_some() => shared.set(account::status(&value)),
+                Ok(_) => {}
+                Err(error) => ide_core::diag::report(FINISHING, error),
             });
+        if let Err(error) = sent {
+            ide_core::diag::report(FINISHING, error);
+        }
         let server = self.server.clone();
         let shared = self.shared.clone();
         if let Err(unstarted) = ide_core::thread::detach("copilot-sign-in", move || poll(&server, &shared, &cancel)) {
@@ -365,7 +379,6 @@ impl Drop for Copilot {
 }
 
 fn check(server: &Server, shared: &Arc<Shared>) {
-    const CHECKING: &str = "asking for the Copilot account";
     let shared = shared.clone();
     let sent = server.request_value("checkStatus", json!({}), move |answer| match answer {
         Ok(value) => shared.set(account::status(&value)),
@@ -379,6 +392,7 @@ fn check(server: &Server, shared: &Arc<Shared>) {
 /// Asks for the account until the user signed in, the device code expired or the sign-in was cancelled.
 fn poll(server: &Server, shared: &Shared, cancel: &Cancel) {
     let deadline = Instant::now() + Duration::from_secs(15 * 60);
+    let mut told = false;
     while Instant::now() < deadline {
         let next = Instant::now() + POLL;
         while Instant::now() < next {
@@ -387,13 +401,20 @@ fn poll(server: &Server, shared: &Shared, cancel: &Cancel) {
             }
             std::thread::sleep(Duration::from_millis(100));
         }
-        if let Ok(value) = ide_lsp::wait(|reply| server.request_value("checkStatus", json!({}), reply)) {
-            let account = account::status(&value);
-            let done = matches!(account, Account::SignedIn { .. } | Account::NoSubscription { .. });
-            shared.set(account);
-            if done {
-                return;
+        let account = match ide_lsp::wait(|reply| server.request_value("checkStatus", json!({}), reply)) {
+            Ok(value) => account::status(&value),
+            Err(error) => {
+                if !told {
+                    ide_core::diag::report(CHECKING, error);
+                }
+                told = true;
+                continue;
             }
+        };
+        let done = matches!(account, Account::SignedIn { .. } | Account::NoSubscription { .. });
+        shared.set(account);
+        if done {
+            return;
         }
     }
 }
@@ -428,8 +449,7 @@ mod tests {
 
     fn program(path: &Path, mode: u32) {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, "#!/bin/sh\n").unwrap();
+        ide_core::testing::write(path, "#!/bin/sh\n");
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
     }
 

@@ -11,7 +11,6 @@ use crate::grammar::Grammar;
 use crate::highlight::{LineSpans, Span, embed, spread};
 use crate::position::{line_at, utf16};
 
-/// The colours of one document's lines.
 #[derive(Debug, Default)]
 pub struct GivenColours {
     colours: Colours,

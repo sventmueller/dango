@@ -188,7 +188,7 @@ fn secure_entry(run: Run) {
     let switched = choose();
     let back = choose();
     if ide_ui_terminal::secure::manual() != before {
-        ide_ui_terminal::secure::set_manual(before);
+        ide_ui_terminal::secure::set_manual(&ide_ui_terminal::probe::state(), before);
     }
     check(
         "Secure Keyboard Entry from the app menu turns on and off, and its item's tick follows",

@@ -7,10 +7,11 @@ use ide_companion::{Detail, FileChange, GitView, Want, Workspace};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_ui_kit::{UIBarButtonItem, UIColor, UIListContentConfiguration, UIViewController};
-use splat_i18n::{t, tf};
+use splat_i18n::t;
 
 use crate::appearance::ns;
 use crate::code::CodeController;
+use crate::git_model::{self, Commit, Push, Then};
 use crate::list::{ListController, Row, Screen, Section};
 use crate::screen::{self, split_path};
 
@@ -44,21 +45,14 @@ impl Screen for Git {
         let want = Want::Git {
             workspace: self.workspace.clone(),
         };
-        screen::load(
-            list,
-            list.mtm(),
-            want,
-            self.demo,
-            move |list: &ListController, found| match found {
-                Ok(Detail::Git(view)) => me.show(list, &view),
-                Ok(_) => list.fail(t("Die Antwort des Macs ließ sich nicht lesen.")),
-                Err(why) => {
-                    list.navigationItem().setRightBarButtonItem(None);
-                    list.set_tools(Vec::new());
-                    list.fail(&why);
-                }
-            },
-        );
+        list.fetch(want, self.demo, move |list, found| match found {
+            Ok(Detail::Git(view)) => me.show(list, &view),
+            other => {
+                list.navigationItem().setRightBarButtonItem(None);
+                list.set_tools(Vec::new());
+                list.fail(other);
+            }
+        });
     }
 }
 
@@ -70,7 +64,13 @@ impl Git {
             list.set_tools(Vec::new());
             return list.nothing(crate::appearance::GIT_SYMBOL, reason, None);
         }
-        list.show(vec![self.branch(mtm, view), self.files(mtm, view)]);
+        let branch = Section {
+            rows: (git_model::branch(view).iter())
+                .map(|(label, text)| value(mtm, label, text))
+                .collect(),
+            ..Section::default()
+        };
+        list.show(vec![branch, self.files(mtm, view)]);
         let commit = self.clone();
         let seen = view.clone();
         let item = screen::bar_item(
@@ -80,50 +80,18 @@ impl Git {
             false,
             list.hold(move |list| commit.commit(list, &seen)),
         );
-        item.setEnabled(view.trusted && !view.files.is_empty());
+        item.setEnabled(git_model::can_commit(view));
         list.navigationItem().setRightBarButtonItem(Some(&item));
-        list.set_tools(self.push_tools(list, view));
-        match list.take_then().as_deref() {
-            Some("commit") => {
-                if item.isEnabled() {
-                    self.commit(list, view);
+        list.set_tools(self.push_tools(list, git_model::push(view)));
+        match list.take_then().and_then(|asked| git_model::then(&asked, view)) {
+            Some(Then::Commit) => self.commit(list, view),
+            Some(Then::Push) => {
+                if let Some(push) = git_model::push(view) {
+                    self.push(list, &push);
                 }
             }
-            Some("push") => {
-                if view.trusted && view.ahead > 0 {
-                    self.push(list, view);
-                }
-            }
-            Some(file) => {
-                if let Some(next) = self.diff(mtm, file) {
-                    list.push(&next, false);
-                }
-            }
+            Some(Then::Diff(file)) => list.push(&self.diff(mtm, &file), false),
             None => {}
-        }
-    }
-
-    fn branch(&self, mtm: MainThreadMarker, view: &GitView) -> Section {
-        let mut rows = vec![value(
-            mtm,
-            t("Branch"),
-            view.branch.as_deref().unwrap_or(t("Losgelöster HEAD")),
-        )];
-        if let Some(upstream) = &view.upstream {
-            rows.push(value(mtm, t("Upstream"), upstream));
-            let distance = if view.ahead == 0 && view.behind == 0 {
-                t("Auf dem Stand").to_owned()
-            } else {
-                tf(
-                    "{} voraus · {} zurück",
-                    &[&view.ahead.to_string(), &view.behind.to_string()],
-                )
-            };
-            rows.push(value(mtm, t("Commits"), &distance));
-        }
-        Section {
-            rows,
-            ..Section::default()
         }
     }
 
@@ -137,8 +105,7 @@ impl Git {
         }
         Section {
             header: Some(t("Änderungen").to_owned()),
-            footer: (!view.trusted)
-                .then(|| t("Commit und Push gehen nur in einem Ordner, dem du vertraust.").to_owned()),
+            footer: git_model::note(view).map(str::to_owned),
             rows,
         }
     }
@@ -146,59 +113,38 @@ impl Git {
     fn file_row(&self, mtm: MainThreadMarker, file: &FileChange) -> Row {
         let me = self.clone();
         let path = file.path.clone();
-        Row::file(mtm, file, move |list| me.diff(list.mtm(), &path))
+        Row::file(mtm, file, move |list| Some(me.diff(list.mtm(), &path)))
     }
 
-    fn diff(&self, mtm: MainThreadMarker, file: &str) -> Option<Retained<UIViewController>> {
+    fn diff(&self, mtm: MainThreadMarker, file: &str) -> Retained<UIViewController> {
         let want = Want::WorkingDiff {
             workspace: self.workspace.clone(),
             file: file.to_owned(),
         };
         let title = split_path(file).0;
-        Some(CodeController::new(mtm, title, want, self.demo, Vec::new()).into_super())
+        CodeController::new(mtm, title, want, self.demo, Vec::new()).into_super()
     }
 
-    fn push_tools(&self, list: &ListController, view: &GitView) -> Vec<Retained<UIBarButtonItem>> {
-        if view.ahead == 0 || view.upstream.is_none() {
-            return Vec::new();
-        }
+    fn push_tools(&self, list: &ListController, push: Option<Push>) -> Vec<Retained<UIBarButtonItem>> {
+        let Some(push) = push else { return Vec::new() };
         let mtm = list.mtm();
-        let title = if view.ahead == 1 {
-            t("1 Commit pushen").to_owned()
-        } else {
-            tf("{} Commits pushen", &[&view.ahead.to_string()])
-        };
-        let me = self.clone();
-        let seen = view.clone();
-        let push = screen::bar_item(mtm, &title, None, true, list.hold(move |list| me.push(list, &seen)));
-        push.setEnabled(view.trusted);
+        let (me, title, allowed) = (self.clone(), push.title.clone(), push.allowed);
+        let item = screen::bar_item(mtm, &title, None, true, list.hold(move |list| me.push(list, &push)));
+        item.setEnabled(allowed);
         vec![
             UIBarButtonItem::flexibleSpaceItem(mtm),
-            push,
+            item,
             UIBarButtonItem::flexibleSpaceItem(mtm),
         ]
     }
 
-    fn push(&self, list: &ListController, view: &GitView) {
-        let branch = view.branch.as_deref().unwrap_or("HEAD");
-        let upstream = view.upstream.as_deref().unwrap_or("");
-        let message = if view.ahead == 1 {
-            tf("1 Commit von „{}“ geht nach {}.", &[branch, upstream])
-        } else {
-            tf(
-                "{} Commits von „{}“ gehen nach {}.",
-                &[&view.ahead.to_string(), branch, upstream],
-            )
-        };
-        let action = ide_companion::Action::Push {
-            workspace: self.workspace.clone(),
-            head: view.head.clone(),
-        };
+    fn push(&self, list: &ListController, push: &Push) {
+        let action = push.action(&self.workspace);
         let demo = self.demo;
         screen::confirm(
             list,
-            &tf("„{}“ pushen?", &[branch]),
-            &message,
+            &push.question,
+            &push.message,
             t("Pushen"),
             false,
             list.hold(move |list| {
@@ -212,20 +158,8 @@ impl Git {
     }
 
     fn commit(&self, list: &ListController, view: &GitView) {
-        let files = view.files.len();
-        let summary = match (&view.branch, files) {
-            (Some(branch), 1) => tf("1 Änderung auf {}", &[branch]),
-            (Some(branch), n) => tf("{} Änderungen auf {}", &[&n.to_string(), branch]),
-            (None, 1) => t("1 Änderung").to_owned(),
-            (None, n) => tf("{} Änderungen", &[&n.to_string()]),
-        };
-        let action = commit::Draft {
-            workspace: self.workspace.clone(),
-            head: view.head.clone(),
-            summary,
-            demo: self.demo,
-        };
-        commit::present(list, action, list.hold(|list| list.reload(false)));
+        let commit = Commit::new(&self.workspace, view);
+        commit::present(list, commit, self.demo, list.hold(|list| list.reload(false)));
     }
 }
 

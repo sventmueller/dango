@@ -29,7 +29,6 @@ pub(super) struct Piece {
 }
 
 impl Piece {
-    /// The one stretch `bytes` of `text`.
     pub(super) fn of(grammar: Grammar, text: &Text, bytes: &Range<usize>) -> Option<Piece> {
         let point = |byte: usize| {
             let row = line_at(text, byte);
@@ -161,7 +160,6 @@ fn stretches(node: Node<'_>, whole: bool, ranges: &mut Vec<tree_sitter::Range>) 
     }
 }
 
-/// Adds `ranges` to the piece the pattern `pattern` has in `grammar`.
 fn join(pieces: &mut Vec<Piece>, grammar: Grammar, pattern: usize, ranges: Vec<tree_sitter::Range>) {
     let same = pieces
         .iter_mut()

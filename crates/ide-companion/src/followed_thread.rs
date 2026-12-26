@@ -8,9 +8,9 @@ use std::collections::HashSet;
 use crate::{Kind, Session, mac_prefix};
 
 /// The session that takes the place of `last`, which the workspace's sessions `now` no longer list: the one of the
-/// same server tab (docs/phase-30.md, E442), else the one with the same thread id; where neither names one and a prompt from this screen still `waits`, the only agent thread of the
-/// same agent and Mac that the sessions `before`, when `last` was still listed, did not have. Two such new threads
-/// leave the screen where it is.
+/// same server tab, else the one with the same thread id; where neither names one and a prompt from this screen still
+/// `waits`, the only agent thread of the same agent and Mac that the sessions `before`, when `last` was still listed,
+/// did not have. Two such new threads leave the screen where it is.
 pub fn successor(last: &Session, before: &HashSet<String>, now: &[Session], waits: bool) -> Option<String> {
     if now.iter().any(|session| session.id == last.id) {
         return None;

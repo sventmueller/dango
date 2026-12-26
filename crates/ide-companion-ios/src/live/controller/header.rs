@@ -33,13 +33,7 @@ pub(crate) struct Place {
 impl Place {
     /// What closing a terminal there does.
     pub(crate) fn closing(&self) -> String {
-        match &self.server {
-            Some(server) => tf(
-                "Das Terminal schließt auf {}. Ein Befehl, der darin läuft, endet.",
-                &[server],
-            ),
-            None => t("Das Terminal schließt auf dem Mac. Ein Befehl, der darin läuft, endet.").to_owned(),
-        }
+        crate::words::closes_terminal(self.server.as_deref())
     }
 }
 

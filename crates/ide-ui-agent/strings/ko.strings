@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "파일이 아직 없습니다.";
 "Die Eingabe des Modells war kein gültiges JSON." = "모델의 입력이 유효한 JSON이 아니었습니다.";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "응답의 길이 제한으로 입력이 잘려 아무것도 실행되지 않았습니다.";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "메시지를 보내지 않았으며 입력 필드로 되돌렸습니다.";
 "Die Regel ist leer." = "규칙이 비어 있습니다.";
 "Die Seite ließ sich nicht abrufen ({})." = "페이지를 가져올 수 없습니다({}).";
 "Die Seite ließ sich nicht abrufen: {}" = "페이지를 가져올 수 없습니다: {}";

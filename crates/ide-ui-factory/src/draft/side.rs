@@ -3,6 +3,7 @@
 //! "Verwerfen".
 
 use ide_factory::options::Flow;
+use ide_ui_common::build;
 use ide_ui_common::util::ns;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -105,16 +106,8 @@ impl Side {
         row(&form, t("Erlaubte Pfade"), &scope);
         let budget = field(mtm, me, t("Vorgabe"));
         row(&form, t("Budget in Dollar"), &budget);
-        // SAFETY: The tab answers the action and outlives its views.
-        let skip = unsafe {
-            NSButton::checkboxWithTitle_target_action(
-                &ns(t("Spezifikation ohne Freigabe")),
-                Some(me),
-                Some(sel!(ideFactoryDraftChanged:)),
-                mtm,
-            )
-        };
-        let skip = ui::following(skip);
+        let skip = ui::following(build::checkbox(mtm, t("Spezifikation ohne Freigabe")));
+        ide_ui_common::util::set_action(&skip, me, sel!(ideFactoryDraftChanged:));
         form.row("", &skip);
         let field_widths: Vec<_> = [&*scope, &*budget]
             .into_iter()

@@ -49,6 +49,7 @@ pub(super) struct Front {
 impl Front {
     fn read(json: &[u8]) -> Front {
         let Ok(InFront { front, password }) = serde_json::from_slice(json) else {
+            // The keys for any program serve one that a server of another version describes in another way.
             return Front::default();
         };
         Front {

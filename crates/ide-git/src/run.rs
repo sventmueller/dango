@@ -107,11 +107,11 @@ struct Inner {
     takes_settings: Arc<OnceLock<()>>,
     /// How this program's configured hooks are switched off, once asked.
     hook_switch: Arc<OnceLock<Switch>>,
-    /// The server every command runs on, for a remote workspace (E212).
+    /// The server every command runs on, for a remote workspace.
     server: Option<Arc<dyn Server>>,
     /// Whether a command there may use this Mac's ssh agent, as the user chose for it.
     forward_agent: bool,
-    /// The variables of the askpass helper the commands that reach a remote ask the user through (E362).
+    /// The variables of the askpass helper the commands that reach a remote ask the user through.
     askpass: Vec<(OsString, OsString)>,
 }
 
@@ -124,11 +124,10 @@ type IndexStamp = Option<(SystemTime, u64)>;
 /// The most indexes whose submodules are remembered.
 const GITLINKS_KEPT: usize = 64;
 
-/// The settings of git for the orchestrator (E192), beside [`config_hooks::off`]: no hooks, since a builder could plant
-/// them or point `core.hooksPath` at its worktree; no fsmonitor, which runs a program the repository names; no
-/// credential helper; no remote at all, as the one push runs with the user's git; no signing program; no editor; and no
-/// automatic maintenance, which would leave a detached git behind. `/dev/null` is an empty folder nothing can be written
-/// into.
+/// The settings of git for the orchestrator, beside [`config_hooks::off`]: no hooks, since a builder could plant them
+/// or point `core.hooksPath` at its worktree; no fsmonitor, which runs a program the repository names; no credential
+/// helper; no remote at all, as the one push runs with the user's git; no signing program; no editor; and no automatic
+/// maintenance, which would leave a detached git behind. `/dev/null` is an empty folder nothing can be written into.
 const UNATTENDED: [&str; 11] = [
     "core.hooksPath=/dev/null",
     "core.fsmonitor=false",
@@ -178,7 +177,7 @@ impl Git {
         }
     }
 
-    /// The same git running every command on `server`, in the folder there that a path of the copy stands for (E212).
+    /// The same git running every command on `server`, in the folder there that a path of the copy stands for.
     pub fn there(&self, server: Arc<dyn Server>) -> Git {
         let mut inner = Inner::clone(&self.inner);
         inner.server = Some(server);
@@ -189,7 +188,7 @@ impl Git {
     }
 
     /// The git for a folder at `place`: this one, the same running on the server, or none while the user has not let
-    /// the workspace run anything there (E209).
+    /// the workspace run anything there.
     pub fn at(&self, place: &Where) -> Option<Git> {
         match place {
             Where::Here => Some(self.clone()),
@@ -207,7 +206,7 @@ impl Git {
         self.inner.server.as_ref()
     }
 
-    /// The same git whose commands there may use this Mac's ssh agent, which the user chose for one push (E212).
+    /// The same git whose commands there may use this Mac's ssh agent, which the user chose for one push.
     pub fn forwarding_agent(&self) -> Git {
         let mut inner = Inner::clone(&self.inner);
         inner.forward_agent = true;
@@ -219,8 +218,8 @@ impl Git {
     }
 
     /// The same git whose fetch, pull and push ask the user for a password or passphrase through the askpass helper
-    /// `environment` names, such as `ide_remote::askpass::git_environment` gives, for one operation the user started
-    /// (E362). A git there never gets them, as this Mac's credentials stay on it.
+    /// `environment` names, such as `ide_remote::askpass::git_environment` gives, for one operation the user started. A
+    /// git there never gets them, as this Mac's credentials stay on it.
     pub fn asking(&self, environment: Vec<(String, String)>) -> Git {
         let mut inner = Inner::clone(&self.inner);
         inner.askpass = environment
@@ -243,8 +242,8 @@ impl Git {
         }
     }
 
-    /// The same git for the orchestrator of work orders (E192): every command runs without the repository's hooks,
-    /// fsmonitor, credential helpers, remotes and signing, with `environment` instead of the login shell's, such as
+    /// The same git for the orchestrator of work orders: every command runs without the repository's hooks, fsmonitor,
+    /// credential helpers, remotes and signing, with `environment` instead of the login shell's, such as
     /// `ide_process::order_env::for_orders` gives, and fails with `Error::TimedOut` once `deadline` passed. The git the
     /// user's own commits go through keeps its hooks.
     ///
@@ -270,9 +269,9 @@ impl Git {
         }
     }
 
-    /// The same git bound to the user's working copy `root` lies in (E192): an unattended git then finds that copy and
-    /// the worktrees of its repository only through the records in its git folder, never through a worktree's `.git`
-    /// file, which a builder or a gate could point at a configuration of its own; other folders are no repository.
+    /// The same git bound to the user's working copy `root` lies in: an unattended git then finds that copy and the
+    /// worktrees of its repository only through the records in its git folder, never through a worktree's `.git` file,
+    /// which a builder or a gate could point at a configuration of its own; other folders are no repository.
     pub fn bound_to(&self, root: &Path) -> Git {
         self.anchored(Anchor::at(root))
     }
@@ -289,7 +288,7 @@ impl Git {
     }
 
     /// Whether this git on this Mac leaves `dir` alone: a folder of a remote workspace's copy, whose git runs on its
-    /// server (E212) and where the supervisor would start nothing anyway (E215).
+    /// server and where the supervisor would start nothing anyway.
     pub(crate) fn refuses_here(&self, dir: &Path) -> bool {
         !self.is_there() && self.inner.supervisor.is_fenced(dir)
     }

@@ -36,7 +36,8 @@ fn terminals(folder: &Path) -> Vec<Option<String>> {
         return Vec::new();
     };
     let cx = crate::window::app();
-    ide_ui_terminal::all_views()
+    ide_ui_terminal::probe::state()
+        .all()
         .into_iter()
         .filter(|view| view.window_id().get() == controller.id().get())
         .map(|view| cx.server_tabs().tab_of(&Local::Terminal(view.id())))

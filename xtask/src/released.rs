@@ -143,7 +143,6 @@ fn number(folder: &str) -> Option<Vec<u32>> {
     folder.split('.').map(|part| part.parse().ok()).collect()
 }
 
-/// The folder a line of the list is of.
 fn folder_of(line: &str) -> Option<&str> {
     line.split_once("  ")?.1.split_once('/').map(|(folder, _)| folder)
 }

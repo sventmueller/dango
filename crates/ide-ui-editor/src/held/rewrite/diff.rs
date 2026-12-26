@@ -39,7 +39,6 @@ impl Sheet {
         Sheet::of(&merge::compare(&old, &new, CONTEXT))
     }
 
-    /// Whether the proposal changes anything.
     pub(crate) fn changes(&self) -> bool {
         !self.changed.is_empty()
     }

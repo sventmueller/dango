@@ -62,9 +62,13 @@ pub(crate) fn over(mut kept: Vec<Kept>, now: SystemTime, (most, age): (u64, Dura
 #[cfg(target_os = "ios")]
 pub(crate) fn sweep() {
     let Some(folder) = folder() else { return };
-    let Ok(entries) = std::fs::read_dir(&folder) else {
-        return;
+    let entries = match std::fs::read_dir(&folder) {
+        Ok(entries) => entries,
+        // No photo was sent yet.
+        Err(why) if why.kind() == std::io::ErrorKind::NotFound => return,
+        Err(why) => return crate::diag::failed("listing the kept photos", &why),
     };
+    // A photo that went in the meantime needs no sweeping.
     let kept = (entries.flatten())
         .filter_map(|entry| {
             let meta = entry.metadata().ok()?;
@@ -76,7 +80,9 @@ pub(crate) fn sweep() {
         })
         .collect();
     for path in over(kept, SystemTime::now(), (MOST_BYTES, MOST_AGE)) {
-        let _ = std::fs::remove_file(path);
+        if let Err(why) = std::fs::remove_file(path) {
+            crate::diag::failed("removing an old photo", &why);
+        }
     }
 }
 

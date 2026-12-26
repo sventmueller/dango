@@ -14,7 +14,7 @@ use crate::consent::{self, Consent, Verdict};
 use crate::cost::Usage;
 use crate::speech_check::{Heard, Sound};
 
-/// Quiet this long ends the conversation, since every minute costs (R104).
+/// Quiet this long ends the conversation, since every minute costs.
 const SILENCE: Duration = Duration::from_secs(120);
 /// How often a quiet conversation is looked at.
 const LOOK: Duration = Duration::from_secs(10);
@@ -32,7 +32,6 @@ const PATIENCE: Duration = Duration::from_secs(3);
 
 /// The loudspeaker the answers play on; one that is not open yet plays nothing.
 pub(crate) trait Speaker {
-    /// Whether an answer is still being played.
     fn playing(&self) -> bool;
     /// The frames played since the player last started.
     fn played(&self) -> u64;
@@ -51,7 +50,6 @@ pub(crate) trait Speaker {
 /// What the app has to do for the conversation.
 #[derive(Debug)]
 pub(crate) enum Step {
-    /// Sends the server this message.
     Send(String),
     /// Sends the server what the microphone picked up until now, and from now on at once.
     OpenMicrophone,
@@ -161,7 +159,6 @@ pub(crate) struct Conversation {
 }
 
 impl Conversation {
-    /// A conversation that is being connected at `now`.
     pub(crate) fn new(now: Instant) -> Conversation {
         Conversation {
             connection: Connection::Connecting,
@@ -258,7 +255,6 @@ impl Conversation {
         }
     }
 
-    /// Function call `call` came to `outcome`.
     pub(crate) fn answered(&mut self, call: &str, outcome: Outcome, speaker: &dyn Speaker) {
         if self.is_over() {
             return;
@@ -279,7 +275,7 @@ impl Conversation {
             return;
         }
         // A command the Mac took needs no spoken confirmation: the model announced it, and a second answer would
-        // re-bill the whole conversation (R104).
+        // re-bill the whole conversation.
         let after = if self.tell_when_done { After::Speak } else { self.after };
         match after {
             After::Speak => self.create_when_free(),
@@ -290,11 +286,18 @@ impl Conversation {
         }
     }
 
-    /// The Mac refused a command it was sent, because of `why`.
     pub(crate) fn mac_refused(&mut self, why: &str) {
         self.tell(&format!(
             "The Mac refused the last command: {why} Tell the user briefly that it was not carried out and why."
         ));
+    }
+
+    /// What the Mac said of a command it was sent cannot be read.
+    pub(crate) fn mac_unheard(&mut self) {
+        self.tell(
+            "The Mac's answer to the last command could not be read. Tell the user briefly that it is unclear whether \
+             the command was carried out, and to look in the app before asking for it again.",
+        );
     }
 
     /// The Mac has not taken a command it was sent.
@@ -313,7 +316,6 @@ impl Conversation {
         }
     }
 
-    /// The connection broke because of `why`.
     pub(crate) fn lost(&mut self, why: &str) {
         let reason = if why == "HTTP 401" {
             t("OpenAI hat den Schlüssel abgelehnt.").to_string()

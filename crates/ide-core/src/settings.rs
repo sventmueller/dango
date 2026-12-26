@@ -29,7 +29,7 @@ pub(crate) enum Scope {
     Project,
 }
 
-/// Whether a setting of the user follows them to their other Macs (E113).
+/// Whether a setting of the user follows them to their other Macs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sharing {
     /// The same on every Mac of the user.
@@ -39,7 +39,7 @@ pub enum Sharing {
 }
 
 /// A setting as the registry of every setting knows it, whatever its type: the app gathers those of every crate, and
-/// the sync takes along the ones it marks shared (E113).
+/// the sync takes along the ones it marks shared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Declared {
     /// The name in the JSON file.
@@ -110,14 +110,11 @@ pub mod keys {
     pub const FONT_SIZE: Key<f64> = Key::project("fontSize", Sharing::Shared, || 13.0);
 }
 
-/// Why a setting could not be set for the project.
 #[derive(Debug)]
 pub enum SetError {
     /// The setting, by name, is the user's only.
     UserOnly(&'static str),
-    /// No project is open.
     NoProject,
-    /// The value has no JSON form.
     Encode(serde_json::Error),
     /// The project's settings file could not be written.
     Write(io::Error),
@@ -209,7 +206,6 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// The user's settings from `path`.
     pub fn load(path: PathBuf) -> Settings {
         Settings {
             user: Store::load(path, SETTINGS_MIGRATIONS),
@@ -226,14 +222,12 @@ impl Settings {
         }
     }
 
-    /// These settings inside the project at `root`.
     #[must_use]
     pub fn in_project(mut self, root: &Path) -> Settings {
         self.project = Some(Store::load(Settings::project_file(root), SETTINGS_MIGRATIONS));
         self
     }
 
-    /// The file of the settings of the project at `root`.
     pub fn project_file(root: &Path) -> PathBuf {
         paths::project_dir(root).join("settings.json")
     }
@@ -282,7 +276,7 @@ impl Settings {
         values
     }
 
-    /// The version the settings file has after its migrations, which a synced copy carries (E114).
+    /// The version the settings file has after its migrations, which a synced copy carries.
     pub fn schema_version() -> u64 {
         1 + SETTINGS_MIGRATIONS.len() as u64
     }
@@ -310,7 +304,6 @@ impl Settings {
         project.remove(key.name, SETTINGS_MIGRATIONS).map_err(SetError::Write)
     }
 
-    /// Whether the project's settings have a value of their own for `key`.
     pub fn is_set_for_project<T>(&self, key: &Key<T>) -> bool {
         self.project
             .as_ref()
@@ -352,7 +345,6 @@ pub struct State {
 }
 
 impl State {
-    /// The state kept in the file `path`.
     pub fn load(path: PathBuf) -> State {
         State {
             store: Store::load(path, STATE_MIGRATIONS),

@@ -28,6 +28,7 @@ use crate::inline::{self, Inline};
 use crate::lines::cells::background;
 use crate::lines::model::{Columns, Room};
 use crate::lines::{self, LineTable, Lined, choice};
+use ide_ui_common::build;
 use ide_ui_common::source::{TableRows, TableSource};
 use ide_ui_common::style::space;
 use ide_ui_common::ui_size::{follow_length, scaled};
@@ -174,10 +175,7 @@ define_class!(
 /// The tag of the control that sent an action and whether it is on.
 fn control(sender: Option<&AnyObject>) -> Option<(usize, bool)> {
     let button = sender?.downcast_ref::<NSButton>()?;
-    Some((
-        usize::try_from(button.tag()).ok()?,
-        button.state() == NSControlStateValueOn,
-    ))
+    Some((build::place_of(sender)?, button.state() == NSControlStateValueOn))
 }
 
 impl ReviewDiff {
@@ -605,7 +603,6 @@ impl ReviewDiff {
         }
     }
 
-    /// The excerpts open in the review.
     pub fn excerpt_views(&self) -> Vec<Retained<NSView>> {
         self.ivars()
             .excerpts

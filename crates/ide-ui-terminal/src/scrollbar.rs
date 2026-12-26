@@ -146,10 +146,10 @@ impl Scroller {
             return;
         }
         if offset == 0 && ivars.linger_until.get().is_some_and(|until| until > now) && !ivars.pending.replace(true) {
-            let id = view.id();
+            let handle = view.handle();
             let wait = ivars.linger_until.get().map_or(LINGER, |until| until - now);
             main_after(wait, move || {
-                if let Some(view) = crate::find(id) {
+                if let Some(view) = handle.get() {
                     let scroller = &view.ivars().scroller;
                     if let Some(bar) = scroller.bar.get() {
                         bar.ivars().pending.set(false);

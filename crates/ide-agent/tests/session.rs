@@ -55,7 +55,7 @@ fn calls(tools: &[(&str, &str, Value)]) -> Answer {
     Answer::events(&text)
 }
 
-fn wait_for(run: &Run, what: &str, ready: impl Fn(&ide_thread::Thread) -> bool) -> ide_thread::Thread {
+fn wait_for(run: &Run, what: &str, ready: impl Fn(&ide_thread::Thread) -> bool) -> Arc<ide_thread::Thread> {
     ide_core::testing::eventually_ok(Duration::from_secs(20), || {
         let thread = run.session.snapshot();
         if ready(&thread) {
@@ -761,7 +761,6 @@ fn a_resumed_thread_words_its_cards_notes_again() {
     }
 }
 
-/// The messages the store at `path` holds.
 fn stored_messages(path: &Path) -> usize {
     let stored: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     stored["messages"].as_array().map_or(0, Vec::len)

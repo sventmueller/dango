@@ -12,7 +12,9 @@ use ide_thread::{
     Activity, Answer, Attachment, BackgroundItem, BackgroundKind, DECLINED_ANSWER, Entry, EntryKind, InfoLevel, Lane,
     Notice, PermissionOption, TaskStatus, Thread, TodoStatus, ToolStatus, UserMessage,
 };
-use splat_i18n::{t, tf};
+use splat_i18n::t;
+
+pub use ide_server_agents::shown_user_text;
 
 /// How much of a request's detail, such as a plan, the iPhone gets.
 const DETAIL_CHARS: usize = 20_000;
@@ -111,16 +113,6 @@ fn user_text(message: &UserMessage) -> String {
     }
 }
 
-/// How a user line with `text` and that many `images` shows, which a prompt's line is found by (C20).
-pub fn shown_user_text(text: &str, images: usize) -> String {
-    let note = match images {
-        0 => return text.to_owned(),
-        1 => t("1 Bild").to_owned(),
-        n => tf("{} Bilder", &[&n.to_string()]),
-    };
-    ide_companion::with_images(text, &note)
-}
-
 /// A to-do list as the iPhone draws it, a checklist.
 fn todos(todos: &[ide_thread::Todo]) -> String {
     (todos.iter())
@@ -133,7 +125,7 @@ fn todos(todos: &[ide_thread::Todo]) -> String {
         .join("\n")
 }
 
-/// The token of request `entry` of the thread with id `thread`, as the Mac computes it, so answers stay bound (E283).
+/// The token of request `entry` of the thread with id `thread`, as the Mac computes it, so answers stay bound.
 pub fn token(thread: &str, entry: &Entry) -> Option<String> {
     let request_id = request_id(&entry.kind).filter(|id| !id.is_empty())?;
     let at = (entry.at.duration_since(UNIX_EPOCH).ok())
@@ -291,7 +283,7 @@ fn choice(id: &str, label: &str, allows: bool) -> Choice {
 }
 
 /// Whether the iPhone's close button can decline a request of `kind` from agent `agent` with the turn going on, as
-/// on the Mac (E284): a question always, a permission that offers a refusal, Claude's plan, which goes back to planning.
+/// on the Mac: a question always, a permission that offers a refusal, Claude's plan, which goes back to planning.
 fn declinable(kind: &EntryKind, agent: &str) -> bool {
     match kind {
         EntryKind::Question(_) => true,

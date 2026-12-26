@@ -114,12 +114,14 @@ ide-server-factory = { path = "crates/ide-server-factory" }
 ide-server-net = { path = "crates/ide-server-net" }
 ide-server-sessions = { path = "crates/ide-server-sessions" }
 ide-server-tabs = { path = "crates/ide-server-tabs" }
+ide-server-terminals = { path = "crates/ide-server-terminals" }
 ide-ui-server = { path = "crates/ide-ui-server" }
 ide-ui-terminal-render = { path = "crates/ide-ui-terminal-render" }
 ide-terminal = { path = "crates/ide-terminal" }
 ide-suggest = { path = "crates/ide-suggest" }
 ide-ui-terminal = { path = "crates/ide-ui-terminal" }
 ide-vt = { path = "crates/ide-vt" }
+ide-vt-shapes = { path = "crates/ide-vt-shapes" }
 ide-keys = { path = "crates/ide-keys" }
 block2 = "0.6.2"
 base64 = "0.23.1"

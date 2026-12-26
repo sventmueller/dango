@@ -6,37 +6,36 @@
 #![deny(clippy::indexing_slicing)]
 #![forbid(unsafe_code)]
 
-mod agents;
 pub mod attach;
 pub mod bridge;
 mod build_stamp;
 mod calls;
-mod catalogue;
 mod ci_hosts;
-mod clients;
 pub mod cloud;
 mod connection;
 pub mod factory;
 mod hub;
 mod launching;
-mod naming;
 #[cfg(test)]
 mod net_tests;
 mod origin;
 mod private_data;
+#[cfg(test)]
+mod prompt_tests;
+#[cfg(test)]
+mod question_tests;
 mod restart_gate;
 mod serve;
-mod sessions;
 mod tab_calls;
 pub mod tabs;
-mod terminals;
-mod trust;
 mod work;
 mod workspaces;
 
+use ide_server_agents::{agents, sessions};
 #[cfg(test)]
 use ide_server_common::journal;
-use ide_server_common::{limits, roster, send_order};
+use ide_server_common::{clients, limits, send_order};
+use ide_server_terminals as terminals;
 
 pub use build_stamp::build_stamp;
 pub use hub::{Ending, Hub};
@@ -52,7 +51,7 @@ pub use serve::serve;
 /// debug build's server keeps to the debug build's data.
 pub const BUNDLE_ID_VAR: &str = "IDE_SERVER_BUNDLE_ID";
 
-/// The server's own state, which only it writes (E294): the workspaces and tabs it keeps for when the app is gone.
+/// The server's own state, which only it writes: the workspaces and tabs it keeps for when the app is gone.
 pub fn state_file() -> std::path::PathBuf {
     ide_core::paths::data_dir().join("server-state.json")
 }
@@ -72,7 +71,7 @@ pub fn end_when_idle_in_selftests(hub: &std::sync::Arc<Hub>) {
 }
 
 /// Ends the agents and other long-lived processes a server of this data folder that crashed left running, and records
-/// those of this one for the next (E459); for the process that holds the lock of [`endpoint`], as only one does.
+/// those of this one for the next; for the process that holds the lock of [`endpoint`], as only one does.
 pub fn end_what_a_crash_left() {
     let folder = ide_core::paths::data_dir().join("server-processes");
     ide_process::leftovers::record_alone(ide_process::Supervisor::global(), &folder).keep();
@@ -82,8 +81,8 @@ pub fn end_what_a_crash_left() {
 /// the closed folder.
 const APART: [&str; 4] = ["agents", "checkpoints", "tools", "worktrees"];
 
-/// Lets nobody but the user enter the data folder or read a file in it, also what an older version left open (E479);
-/// for the process that holds the lock of [`endpoint`]. The folder is shut when this returns, its files soon after.
+/// Lets nobody but the user enter the data folder or read a file in it, also what an older version left open; for the
+/// process that holds the lock of [`endpoint`]. The folder is shut when this returns, its files soon after.
 pub fn keep_data_private() {
     let data = ide_core::paths::data_dir();
     let report = |done: std::io::Result<()>| {

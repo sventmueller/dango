@@ -18,7 +18,6 @@ pub(crate) struct WelcomeSeen {
     pub(crate) continued: Vec<String>,
 }
 
-/// What the welcome page of `controller`'s window shows, while it has one.
 pub(crate) fn welcome_seen(controller: &WindowController) -> Option<WelcomeSeen> {
     let page = page(controller)?;
     let text = |id: &str| {

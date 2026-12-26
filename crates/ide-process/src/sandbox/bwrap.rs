@@ -128,7 +128,7 @@ impl Profile {
         }
         let in_sealed = |path: &Path| path.parent().is_some_and(|folder| sealed(folder) && bound(folder));
         for path in unreadable.iter().filter(|path| visible(path) && !in_sealed(path)) {
-            args.cover(path);
+            args.cover(path)?;
         }
         if let Some(confined) = &self.confined {
             for link in &confined.links {
@@ -142,12 +142,12 @@ impl Profile {
         }
         if let Some(data) = &self.server {
             for folder in [data.join("server"), data.join("server-network")] {
-                args.cover(&folder);
+                args.cover(&folder)?;
             }
             let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
             for parent in std::iter::once(user_temp_dir()).chain(runtime) {
                 for fallback in server_fallbacks(&super::resolved(&parent)) {
-                    args.cover(&fallback);
+                    args.cover(&fallback)?;
                 }
             }
         }
@@ -178,7 +178,7 @@ impl Profile {
 
 /// The server's socket folders that took the fallback name in `parent`.
 fn server_fallbacks(parent: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(parent) else {
+    let Some(entries) = ide_core::diag::unless_missing("sandbox", parent, std::fs::read_dir(parent)) else {
         return Vec::new();
     };
     entries
@@ -243,16 +243,22 @@ impl Args {
     }
 
     /// Makes what is at `path` unreadable: a folder by an empty read-only one, anything else but a link by
-    /// `/dev/null`; nothing when nothing is there.
-    fn cover(&mut self, path: &Path) {
+    /// `/dev/null`; nothing when nothing is there. An error when nobody can tell, as it would stay readable.
+    fn cover(&mut self, path: &Path) -> io::Result<()> {
         match std::fs::symlink_metadata(path) {
             Ok(meta) if meta.is_dir() => {
                 self.one("--tmpfs", path);
                 self.one("--remount-ro", path);
             }
             Ok(meta) if !meta.file_type().is_symlink() => self.pair("--ro-bind", Path::new("/dev/null"), path),
-            _ => {}
+            Ok(_) => {}
+            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {}
+            Err(error) => {
+                let why = format!("{} cannot be covered: {error}", path.display());
+                return Err(io::Error::new(error.kind(), why));
+            }
         }
+        Ok(())
     }
 }
 

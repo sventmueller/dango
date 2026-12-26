@@ -11,18 +11,20 @@ use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_cl
 use objc2_app_kit::{
     NSAccessibility, NSAccessibilityRadioButtonRole, NSAccessibilityTabButtonSubrole, NSAccessibilityTabGroupRole,
     NSBezierPath, NSBox, NSBoxType, NSButton, NSEvent, NSFont, NSFontManager, NSFontTraitMask, NSImageView,
-    NSLayoutConstraint, NSLineBreakMode, NSMenu, NSStackView, NSTextField, NSTrackingArea, NSTrackingAreaOptions,
-    NSUserInterfaceLayoutOrientation, NSView,
+    NSLayoutConstraint, NSLineBreakMode, NSMenu, NSTextField, NSTrackingArea, NSTrackingAreaOptions, NSView,
 };
 use objc2_foundation::{NSNumber, NSObjectProtocol, NSPoint, NSRect};
 use splat_i18n::{t, tf};
 
 use super::Side;
 use super::strip::Strip;
-use crate::util::{activate, constant, guarded, item, ns, pin_sides, separator, set_target, symbol, symbol_button};
+use crate::util::{
+    activate, constant, guarded, item, label, ns, pin_sides, separator, set_target, symbol, symbol_button,
+};
 use crate::window::tab_status;
 use crate::window::tabs::Document;
 use crate::window::{TabId, WindowController};
+use ide_ui_common::build::{self, Follow};
 use ide_ui_common::paint;
 use ide_ui_common::ui_size;
 use ide_ui_common::workspace_host::AgentStatus;
@@ -169,7 +171,7 @@ define_class!(
 
 impl PaneTab {
     fn new(mtm: MainThreadMarker, target: &WindowController, id: TabId) -> Retained<PaneTab> {
-        let title = NSTextField::labelWithString(&ns(""), mtm);
+        let title = label(mtm, "");
         title.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
         title.setContentCompressionResistancePriority_forOrientation(
             200.0,
@@ -221,12 +223,11 @@ impl PaneTab {
     /// them.
     fn lay_out(&self) {
         let ivars = self.ivars();
-        let stack = NSStackView::new(self.mtm());
-        stack.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        ui_size::follow_spacing(&stack, ide_ui_common::style::space::SNUG);
-        for view in [&*ivars.icon as &NSView, &ivars.title, &ivars.status] {
-            stack.addArrangedSubview(view);
-        }
+        let stack = build::row(
+            self.mtm(),
+            Follow(ide_ui_common::style::space::SNUG),
+            &[&ivars.icon, &ivars.title, &ivars.status],
+        );
         for view in [&*stack as &NSView, &ivars.close] {
             self.addSubview(view);
             view.setTranslatesAutoresizingMaskIntoConstraints(false);

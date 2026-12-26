@@ -60,7 +60,7 @@ fn long(word: &str) -> bool {
     word.chars().filter(|c| *c >= '\u{0e00}').count() >= 2
 }
 
-/// A sound longer than this is no one speaking to the app and does not keep the conversation open (R104).
+/// A sound longer than this is no one speaking to the app and does not keep the conversation open.
 const LONGEST_TURN: Duration = Duration::from_secs(60);
 
 /// A sound the server made an item of the conversation, whose transcript has not come.
@@ -164,7 +164,6 @@ impl Heard {
         self.since.is_some() && self.sound == sound
     }
 
-    /// Whether a sound lasts now.
     pub(crate) fn sounds(&self) -> bool {
         self.since.is_some()
     }

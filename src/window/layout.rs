@@ -39,7 +39,6 @@ pub(super) struct State {
     expected: RefCell<Option<ide_window_model::record::WindowRecord>>,
 }
 
-/// The restore of a window's layout with the state it owns.
 pub(crate) struct Restoring<'a> {
     controller: &'a WindowController,
     state: &'a State,
@@ -94,16 +93,18 @@ fn reopenable(controller: &WindowController, id: TabId, kind: TabKind, key: Opti
     match kind {
         TabKind::Editor => match key {
             Some(path) => Tab::new(&Editor { path: path.into() }),
-            None => crate::editor::tab_document(controller, id).and_then(|(_, recovery)| {
-                Tab::new(&Untitled {
-                    recovery: recovery.as_str().to_string(),
+            None => {
+                crate::editor::tab_document(controller.context().editor(), controller, id).and_then(|(_, recovery)| {
+                    Tab::new(&Untitled {
+                        recovery: recovery.as_str().to_string(),
+                    })
                 })
-            }),
+            }
         },
         TabKind::Welcome => Tab::new(&Welcome {}),
         TabKind::Agent => {
             let key = key?;
-            ide_ui_agent::of_workspace(controller)
+            ide_ui_agent::of_workspace(controller.context().agent(), controller)
                 .into_iter()
                 .find(|tab| tab.tab_key() == key)
                 .and_then(|tab| tab.session_id())
@@ -254,7 +255,7 @@ fn restore_tab(
         && let Some(id) = first
     {
         controller.restoring().allow_restored_preview(id);
-        if let Some(view) = crate::editor::editor_of_tab(controller, id) {
+        if let Some(view) = crate::editor::editor_of_tab(controller.context().editor(), controller, id) {
             crate::window::markdown::opened(&view);
         }
     }
@@ -297,12 +298,14 @@ fn resume_agent(controller: &WindowController, root: &Path, session: &str) -> bo
     if std::env::var_os("IDE_SELFTEST").is_some_and(|name| name != "server-detach") {
         return crate::selftest::replay_agent(controller, session);
     }
-    let open = ide_ui_agent::of_workspace(controller)
+    let open = ide_ui_agent::of_workspace(controller.context().agent(), controller)
         .iter()
         .any(|tab| tab.session_id().as_deref() == Some(session));
     open || (controller.folder().past_session(session))
         .or_else(|| ide_ui_agent::past_session_in_time(root, session))
-        .is_some_and(|(agent, resume)| ide_ui_agent::restore_agent(controller, agent, resume).is_some())
+        .is_some_and(|(agent, resume)| {
+            ide_ui_agent::restore_agent(controller.context().agent(), controller, agent, resume).is_some()
+        })
 }
 
 impl Restoring<'_> {
@@ -343,15 +346,17 @@ pub(crate) fn record(controller: &WindowController) -> ide_window_model::record:
     for document in controller.tabs().documents() {
         let tab = match document.kind {
             TabKind::Welcome => TabRecord::Welcome,
-            TabKind::Editor => match crate::editor::tab_document(controller, document.id)
-                .or_else(|| controller.restoring().restored_editor_record(document.id))
-            {
-                Some((path, recovery)) => TabRecord::Editor {
-                    path,
-                    recovery: recovery.as_str().to_string(),
-                },
-                None => continue,
-            },
+            TabKind::Editor => {
+                match crate::editor::tab_document(controller.context().editor(), controller, document.id)
+                    .or_else(|| controller.restoring().restored_editor_record(document.id))
+                {
+                    Some((path, recovery)) => TabRecord::Editor {
+                        path,
+                        recovery: recovery.as_str().to_string(),
+                    },
+                    None => continue,
+                }
+            }
             _ => continue,
         };
         if selected == Some(document.id) {

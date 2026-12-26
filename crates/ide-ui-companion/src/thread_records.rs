@@ -7,6 +7,7 @@
 //! is held off for a few seconds, so its notice does not wait for a napping timer.
 
 use std::collections::HashSet;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use ide_cloud::{Priority, Value};
@@ -18,12 +19,12 @@ use ide_core::lane::WORK;
 use ide_core::main_thread::{main_after, main_soon};
 use splat_i18n::tf;
 
-use crate::back::{Back, soon_or_after};
+use crate::back::soon_or_after;
 use crate::host::sidebar_host;
 use crate::latency::latency;
 use crate::snapshot::{agent_session, agent_status, workspace_id};
 use crate::state::{Link, State, private};
-use crate::threads::{Built, Due, Job, Key, Masks, Threads, Wait, Write, Written, build};
+use crate::threads::{Built, Due, Job, Key, Masks, Wait, Write, Written, build};
 use crate::view::Head;
 use crate::viewers::Want;
 
@@ -37,26 +38,26 @@ const STREAM_STEP: Duration = Duration::from_millis(1000);
 const ALERT_RETRY: Duration = Duration::from_secs(10);
 
 /// An agent tab changed or closed; its record follows a moment later.
-pub(crate) fn changed(cx: &State) {
+pub(crate) fn changed(cx: &Rc<State>) {
     if cx.link().is_none() {
         return;
     }
-    if cx.threads.awake_until.get().is_none() && any_waits() {
-        hold_awake(&cx.threads);
+    if cx.threads.awake_until.get().is_none() && any_waits(cx) {
+        hold_awake(cx);
     }
     let Some(wait) = cx.threads.settle.changed(Instant::now(), SETTLE) else {
         return;
     };
-    let back = Back;
+    let back = cx.back();
     soon_or_after(wait, move || {
         back.with(publish);
     });
 }
 
 /// Whether an agent tab of an open workspace waits for the user.
-fn any_waits() -> bool {
+fn any_waits(cx: &State) -> bool {
     sidebar_host().workspaces().into_iter().any(|workspace| {
-        ide_ui_agent::of_workspace(&workspace)
+        ide_ui_agent::of_workspace(cx.agents(), &workspace)
             .iter()
             .any(|tab| agent_status(tab) == ide_companion::Status::Waiting)
     })
@@ -64,18 +65,21 @@ fn any_waits() -> bool {
 
 /// Holds App Nap off for [`WAIT_HOLD`] from now: in a Mac app in the background it stretches the timers of the rounds
 /// to seconds, and the iPhone's notice that an agent waits would wait for them, also while the iPhone app is closed.
-fn hold_awake(threads: &Threads) {
+fn hold_awake(cx: &Rc<State>) {
+    let threads = &cx.threads;
     let first = threads.awake_until.replace(Some(Instant::now() + WAIT_HOLD)).is_none();
     if first {
         threads.awake.set(true, "Telling the iPhone that an agent waits");
+        let back = cx.back();
         main_after(WAIT_HOLD, move || {
-            Back.with(|cx| release_awake(&cx.threads));
+            back.with(release_awake);
         });
     }
 }
 
 /// Lets App Nap back once the hold ran out, or checks again when it was renewed meanwhile.
-fn release_awake(threads: &Threads) {
+fn release_awake(cx: &Rc<State>) {
+    let threads = &cx.threads;
     let Some(until) = threads.awake_until.get() else {
         return;
     };
@@ -84,14 +88,15 @@ fn release_awake(threads: &Threads) {
         threads.awake_until.set(None);
         threads.awake.set(false, "");
     } else {
+        let back = cx.back();
         main_after(left, move || {
-            Back.with(|cx| release_awake(&cx.threads));
+            back.with(release_awake);
         });
     }
 }
 
 /// Writes every agent tab again, such as when the link was turned on after the tabs opened.
-pub(super) fn republish(cx: &State) {
+pub(super) fn republish(cx: &Rc<State>) {
     for written in cx.threads.written.borrow_mut().values_mut() {
         written.forget();
     }
@@ -100,7 +105,7 @@ pub(super) fn republish(cx: &State) {
     flush(cx);
 }
 
-fn publish(cx: &State) {
+fn publish(cx: &Rc<State>) {
     let publisher = cx;
     let threads = &publisher.threads;
     threads.settle.fired(Instant::now());
@@ -113,7 +118,7 @@ fn publish(cx: &State) {
     for workspace in sidebar_host().workspaces() {
         let id = workspace_id(cx, &link.prefix, workspace);
         let name = sidebar_host().title(workspace);
-        for tab in ide_ui_agent::of_workspace(&workspace) {
+        for tab in ide_ui_agent::of_workspace(cx.agents(), &workspace) {
             let Some(session) = agent_session(&id, &tab) else {
                 continue;
             };
@@ -153,7 +158,7 @@ fn publish(cx: &State) {
 
 /// Has a worker build the record of `tab` when an iPhone looks at it (`want`), it waits for the user or its notices
 /// may have to go; true when it waits for a later round, as the last record is too recent or still being saved.
-fn look_at(cx: &State, tab: &ide_ui_agent::AgentTab, head: Head, name: &str, want: &Want) -> bool {
+fn look_at(cx: &Rc<State>, tab: &ide_ui_agent::AgentTab, head: Head, name: &str, want: &Want) -> bool {
     let threads = &cx.threads;
     let session = head.session.clone();
     if threads.building.borrow().contains(&session) {
@@ -220,7 +225,7 @@ fn revision_after(last: Option<u64>) -> u64 {
 }
 
 /// Takes in the record a worker built for session `session`; `None` after a panic, which the next change retries.
-fn built_one(cx: &State, session: &str, built: Option<Built>) {
+fn built_one(cx: &Rc<State>, session: &str, built: Option<Built>) {
     let threads = &cx.threads;
     threads.building.borrow_mut().remove(session);
     let (Some(link), Some(built)) = (cx.link(), built) else {
@@ -271,7 +276,7 @@ fn has_waits(cx: &State, session: &str) -> bool {
 }
 
 /// Puts `write` among the records due for session `session`: the tail, and the whole thread when it carries it.
-fn due(cx: &State, session: &str, write: Write, urgent: bool) {
+fn due(cx: &Rc<State>, session: &str, write: Write, urgent: bool) {
     latency(&format!(
         "thread write {session} {} bytes",
         write.tail.len() + write.thread.as_ref().map_or(0, String::len)
@@ -288,7 +293,7 @@ fn due(cx: &State, session: &str, write: Write, urgent: bool) {
 }
 
 /// Saves the records due in one request, once the one under way ended and its gap passed.
-fn flush(cx: &State) {
+fn flush(cx: &Rc<State>) {
     let Some(link) = cx.link() else {
         return;
     };
@@ -299,8 +304,9 @@ fn flush(cx: &State) {
     };
     if !wait.is_zero() {
         if !threads.flushing.replace(true) {
-            main_after(wait, || {
-                Back.with(|cx| {
+            let back = cx.back();
+            main_after(wait, move || {
+                back.with(|cx| {
                     cx.threads.flushing.set(false);
                     flush(cx);
                 });
@@ -346,7 +352,7 @@ fn flush(cx: &State) {
 }
 
 /// The save of revision `revision` of session `session`'s record ended; one that failed is written whole again.
-fn saved(cx: &State, session: &str, revision: u64, ok: bool) {
+fn saved(cx: &Rc<State>, session: &str, revision: u64, ok: bool) {
     if let Some(written) = cx.threads.written.borrow_mut().get_mut(session)
         && written.revision == revision
     {
@@ -362,7 +368,7 @@ fn saved(cx: &State, session: &str, revision: u64, ok: bool) {
 
 /// Writes a `Wait` record for each request that waits and has none yet, up to the notifications a minute and beyond
 /// that one that says how many more wait, and removes those of requests that no longer wait.
-fn notify(cx: &State, link: &Link) {
+fn notify(cx: &Rc<State>, link: &Link) {
     let threads = &cx.threads;
     let waits: Vec<Wait> = threads
         .written
@@ -399,7 +405,7 @@ fn notify(cx: &State, link: &Link) {
 }
 
 /// Saves the `Wait` or `Ask` record of `wait`; it counts as written once CloudKit took it, else it goes again later.
-fn send_wait(cx: &State, link: &Link, wait: Wait) {
+fn send_wait(cx: &Rc<State>, link: &Link, wait: Wait) {
     let mut fields = vec![
         (WAIT_TITLE, Value::Text(wait.title)),
         (WAIT_TEXT, Value::Text(wait.text)),
@@ -430,8 +436,9 @@ fn send_wait(cx: &State, link: &Link, wait: Wait) {
                     if ok {
                         cx.threads.waits.borrow_mut().insert(record);
                     } else {
-                        main_after(ALERT_RETRY, || {
-                            Back.with(changed);
+                        let back = cx.back();
+                        main_after(ALERT_RETRY, move || {
+                            back.with(changed);
                         });
                     }
                 });
@@ -494,7 +501,7 @@ fn delete(link: &Link, record: &str, what: &'static str) {
 }
 
 /// Removes the thread, wait and notice records an earlier run of this Mac left, which no open tab writes any more.
-pub(super) fn sweep(link: &Link) {
+pub(super) fn sweep(cx: &Rc<State>, link: &Link) {
     let kinds: [(&str, &[&str]); 3] = [
         (THREAD_TYPE, &["thread-", "tail-"]),
         (WAIT_TYPE, &["wait-", "done-", "order-", "ci-", "many-"]),
@@ -502,7 +509,7 @@ pub(super) fn sweep(link: &Link) {
     ];
     for (kind, starts) in kinds {
         let mine: Vec<String> = starts.iter().map(|start| format!("{start}{}-", link.prefix)).collect();
-        let back = Back;
+        let back = cx.back();
         link.cloud
             .at(Priority::Bulk)
             .query(kind, &[WAIT_SESSION], move |found| match found {
@@ -521,7 +528,7 @@ pub(super) fn sweep(link: &Link) {
     }
 }
 
-fn swept(cx: &State, names: Vec<String>) {
+fn swept(cx: &Rc<State>, names: Vec<String>) {
     let publisher = cx;
     let Some(link) = publisher.link() else {
         return;
@@ -552,7 +559,7 @@ fn swept(cx: &State, names: Vec<String>) {
 
 /// The sweep removed record `name`; a tab that wrote it since, whose save the bulk delete may have overtaken, writes
 /// its whole thread again.
-fn unswept(cx: &State, name: &str) {
+fn unswept(cx: &Rc<State>, name: &str) {
     let mut rewrite = false;
     for (session, written) in cx.threads.written.borrow_mut().iter_mut() {
         if thread_record(session) == name || tail_record(session) == name {

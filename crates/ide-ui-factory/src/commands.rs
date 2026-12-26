@@ -5,6 +5,7 @@
 use std::rc::{Rc, Weak};
 
 use ide_factory::OrderId;
+use ide_ui_common::build;
 use ide_ui_common::util::{guarded, item, separator, set_target, submenu, tagged};
 use ide_ui_common::{
     workbench::Panels,
@@ -54,9 +55,7 @@ define_class!(
         #[unsafe(method(ideFactoryMenuCommand:))]
         fn command(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let command = sender
-                    .and_then(|s| s.downcast_ref::<NSMenuItem>())
-                    .and_then(|item| Command::of_tag(item.tag()));
+                let command = Command::of_tag(build::tag_of(sender));
                 if let (Some(command), Some((target, id))) = (command, self.front_order()) {
                     crate::actions::run_on(&target, &id, command);
                 }

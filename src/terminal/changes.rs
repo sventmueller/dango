@@ -12,7 +12,6 @@ use splat_i18n::t;
 use super::signals;
 use crate::window::AppContext;
 
-/// Takes in what the session of view `view` reported.
 pub(crate) fn changed(cx: &Rc<AppContext>, view: u64, change: Change) {
     let terminals = cx.terminals();
     match change {
@@ -24,11 +23,11 @@ pub(crate) fn changed(cx: &Rc<AppContext>, view: u64, change: Change) {
         }
         Change::CommandStarted(line) => {
             terminals.started(view, line);
-            ide_ui_companion::changed();
+            ide_ui_companion::changed(cx.companion());
         }
         Change::CommandFinished(code) => {
             terminals.finished(view, code);
-            ide_ui_companion::changed();
+            ide_ui_companion::changed(cx.companion());
             signals::reported(cx, view, None);
             if let Some(controller) = controller_of(cx, view) {
                 crate::window::remote::sync(&controller, ide_ui_remote::Trigger::CommandEnd);
@@ -53,12 +52,12 @@ pub(crate) fn changed(cx: &Rc<AppContext>, view: u64, change: Change) {
 }
 
 fn controller_of(cx: &AppContext, view: u64) -> Option<Retained<crate::window::WindowController>> {
-    let window = ide_ui_terminal::find(view)?.window_id();
+    let window = cx.terminals().views().find(view)?.window_id();
     cx.windows().get(window.get())
 }
 
 /// The shell of view `view` reported `folder` on another machine (OSC 7): in a remote workspace the terminal is in
-/// the folder of the copy that stands for it (E214).
+/// the folder of the copy that stands for it.
 fn moved_there(cx: &AppContext, view: u64, folder: &std::path::Path) {
     let here = controller_of(cx, view)
         .and_then(|controller| crate::window::remote_of(&controller))
@@ -70,7 +69,7 @@ fn moved_there(cx: &AppContext, view: u64, folder: &std::path::Path) {
 
 /// Shows on the toolbar's switch of view `view`'s window what its input field does now.
 fn show_field(cx: &AppContext, view: u64) {
-    let window = ide_ui_terminal::find(view).map(|v| v.window_id());
+    let window = cx.terminals().views().find(view).map(|v| v.window_id());
     if let Some(controller) = window.and_then(|window| cx.windows().get(window.get())) {
         crate::window::toolbar::show_field(&controller);
     }
@@ -80,7 +79,7 @@ fn show_field(cx: &AppContext, view: u64) {
 fn show_title(cx: &AppContext, view: u64, title: Option<String>) {
     let (Some(tab), Some(window)) = (
         cx.terminals().tab_of(view),
-        ide_ui_terminal::find(view).map(|v| v.window_id()),
+        cx.terminals().views().find(view).map(|v| v.window_id()),
     ) else {
         return;
     };
@@ -100,7 +99,7 @@ pub(crate) fn opened(cx: &Rc<AppContext>, window: WindowId, what: Opened) {
     match what {
         Opened::Url(url) => crate::browser::open_tab(&controller, Some(&url)),
         Opened::File { path, line, column } => crate::remote::open_via_copy(&controller, &path, move |c, path| {
-            crate::editor::reveal_position(c, path, line, column);
+            crate::editor::reveal_position(c.context().editor(), c, path, line, column);
         }),
         Opened::TerminalHere(folder) => super::open_tab(&controller, Some(&folder)),
         Opened::ClosePane(view) => {

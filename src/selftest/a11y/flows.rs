@@ -104,8 +104,12 @@ fn control_tab_leaves(window: &NSWindow, class: &str, back: bool) -> (bool, Stri
 /// ⌘2 puts the focus into the search field; ⌘4 shows the Git panel, Tab reaches its list, Space stages the row Down
 /// selected, Tab reaches the message, and ⌘↩ commits what was typed there; `then` goes on.
 pub(crate) fn commit(root: PathBuf, then: fn(PathBuf)) {
-    let Some(controller) = window_of(&root) else { return };
-    let Some(window) = controller.window() else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
+    let Some(window) = controller.window() else {
+        return crate::selftest::helpers::gone();
+    };
     controller.sidebar().activate_panel(Panel::Files);
     let went = keys::press(&window, "2", 19, COMMAND);
     let field = keys::focused(&window).and_then(|view| view.downcast::<NSTextField>().ok());
@@ -162,7 +166,7 @@ pub(crate) fn commit(root: PathBuf, then: fn(PathBuf)) {
 /// Down to the first file below the section of changes, and Space stages it alone.
 fn stage_one(root: PathBuf, then: fn(PathBuf)) {
     let Some(window) = window_of(&root).and_then(|c| c.window()) else {
-        return;
+        return crate::selftest::helpers::gone();
     };
     let selected = || {
         keys::focused(&window)
@@ -199,8 +203,12 @@ fn stage_one(root: PathBuf, then: fn(PathBuf)) {
 }
 
 fn type_message(root: PathBuf, then: fn(PathBuf)) {
-    let Some(controller) = window_of(&root) else { return };
-    let Some(window) = controller.window() else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
+    let Some(window) = controller.window() else {
+        return crate::selftest::helpers::gone();
+    };
     let (reached, path) = tab_to(&window, "IDEGitCommitTextView", 20);
     check("Tab reaches the commit message", reached, path);
     keys::type_keys(&window, MESSAGE);
@@ -235,7 +243,9 @@ fn secrets(root: PathBuf, then: fn(PathBuf)) {
                 .is_some_and(|s| s.changes.contains(&file))
         },
         move |ok| {
-            let Some(controller) = window_of(&root) else { return };
+            let Some(controller) = window_of(&root) else {
+                return crate::selftest::helpers::gone();
+            };
             if !ok || !gitleaks_installed() {
                 check(
                     "the secrets sheet shows before a commit",
@@ -271,7 +281,9 @@ fn secrets(root: PathBuf, then: fn(PathBuf)) {
 fn secrets_sheet(root: PathBuf, ok: bool, then: fn(PathBuf)) {
     check("the secrets check stops the commit with a sheet", ok, "");
     walk("the secrets sheet misses nothing");
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     if let Some(sheet) = controller.window().and_then(|w| w.attachedSheet()) {
         let _ = keys::press(&sheet, ESCAPE.0, ESCAPE.1, NONE);
     }
@@ -287,8 +299,12 @@ fn secrets_sheet(root: PathBuf, ok: bool, then: fn(PathBuf)) {
 
 /// The flows after the states: Open Quickly, a new tab, the next panel, a prompt, a plan, opening a folder.
 pub(crate) fn start(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
-    let Some(window) = controller.window() else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
+    let Some(window) = controller.window() else {
+        return crate::selftest::helpers::gone();
+    };
     let went = keys::press(&window, "p", 35, COMMAND);
     let Some(panel) = child_panel(&controller) else {
         check("⌘P opens Open Quickly", false, format!("to {went}"));
@@ -306,7 +322,9 @@ pub(crate) fn start(root: PathBuf) {
         },
         move |ok| {
             check("typing into Open Quickly finds the file", ok, "");
-            let Some(controller) = window_of(&root) else { return };
+            let Some(controller) = window_of(&root) else {
+                return crate::selftest::helpers::gone();
+            };
             if let Some(panel) = child_panel(&controller) {
                 let _ = keys::press(&panel, RETURN.0, RETURN.1, NONE);
             }
@@ -331,8 +349,12 @@ pub(crate) fn start(root: PathBuf) {
 /// ⌘T from the keyboard opens the menu of new tabs below the tab bar's "+", which AppKit's menu then lets the arrow
 /// keys walk; no tab opens before an entry is chosen.
 fn new_tab(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
-    let Some(window) = controller.window() else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
+    let Some(window) = controller.window() else {
+        return crate::selftest::helpers::gone();
+    };
     crate::probe::record_new_tab_menu(&controller);
     let before = crate::probe::tab_count(&controller);
     let went = keys::press(&window, "t", 17, COMMAND);
@@ -350,11 +372,15 @@ fn new_tab(root: PathBuf) {
 
 /// ⌥⌘` moves the focus to the other document of a tab that shows two.
 fn next_panel(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     if let Some(notes) = controller.tabs().with_key(&root.join("notes.txt").to_string_lossy()) {
         controller.tabs().select(notes);
     }
-    let Some(window) = controller.window() else { return };
+    let Some(window) = controller.window() else {
+        return crate::selftest::helpers::gone();
+    };
     let before = controller.tabs().selected();
     // The menu shows the shortcut in the keyboard layout's own key, as ⌥⌘< on a German one.
     let (key, modifiers) = keys::shortcut_of(&window, objc2::sel!(ideFocusNextPanel:))
@@ -387,25 +413,31 @@ fn test_launch(root: &std::path::Path) -> Option<ide_acp::Launch> {
 
 /// ⌘Esc puts the focus in the composer of the AI tab, where the prompt is typed and Return sends it.
 fn prompt(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
     if let Ok(register) = ide_acp::Register::parse(REGISTRY) {
         ide_ui_agent::probe::set_test_register(register);
     }
     ide_ui_agent::probe::set_test_launch(test_launch(&root));
-    let Some(tab) = ide_ui_agent::open_preset(&controller, GEMINI) else {
+    let Some(tab) = ide_ui_agent::open_preset(&ide_ui_agent::state(), &controller, GEMINI) else {
         check("an AI tab with the test agent opens", false, "");
         return open_folder(root);
     };
     let key = tab.key;
     let live = move || {
-        ide_ui_agent::all()
+        ide_ui_agent::all(&ide_ui_agent::state())
             .into_iter()
             .any(|t| t.key == key && ide_ui_agent::probe::tab(&t).is_live())
     };
     wait_until(live, move |ok| {
         check("the test agent's session opens", ok, "");
-        let Some(controller) = window_of(&root) else { return };
-        let Some(window) = controller.window() else { return };
+        let Some(controller) = window_of(&root) else {
+            return crate::selftest::helpers::gone();
+        };
+        let Some(window) = controller.window() else {
+            return crate::selftest::helpers::gone();
+        };
         let went = keys::press(&window, ESCAPE.0, ESCAPE.1, COMMAND);
         let focus = class_of_focus(&window);
         check(
@@ -416,7 +448,7 @@ fn prompt(root: PathBuf) {
         keys::type_keys(&window, PROMPT);
         let _ = keys::press(&window, RETURN.0, RETURN.1, NONE);
         let sent = move || {
-            ide_ui_agent::all().into_iter().any(|t| {
+            ide_ui_agent::all(&ide_ui_agent::state()).into_iter().any(|t| {
                 t.key == key
                     && t.snapshot()
                         .entries(&ide_thread::Lane::Main)
@@ -473,8 +505,12 @@ fn tab_keys_free(window: &NSWindow) -> (bool, String) {
 
 /// ⌘O opens the panel to choose a folder; a new window's welcome tab opens a recent folder with Tab and Space.
 fn open_folder(root: PathBuf) {
-    let Some(controller) = window_of(&root) else { return };
-    let Some(window) = controller.window() else { return };
+    let Some(controller) = window_of(&root) else {
+        return crate::selftest::helpers::gone();
+    };
+    let Some(window) = controller.window() else {
+        return crate::selftest::helpers::gone();
+    };
     let seen = std::rc::Rc::new(Cell::new(false));
     let saw = seen.clone();
     let wait = when_alert_shows(None, move |modal| {
@@ -499,8 +535,12 @@ fn open_folder(root: PathBuf) {
     let recent = ide_core::paths::home().join(RECENT);
     let _ = ide_core::settings::State::load_user().note_recent(&recent);
     let before = crate::probe::open_windows();
-    let Some(any) = before.first() else { return };
-    let Some(any_window) = any.window() else { return };
+    let Some(any) = before.first() else {
+        return crate::selftest::helpers::gone();
+    };
+    let Some(any_window) = any.window() else {
+        return crate::selftest::helpers::gone();
+    };
     let went = keys::press(&any_window, "n", 45, NSEventModifierFlags::Shift | COMMAND);
     let opened = crate::probe::open_windows()
         .into_iter()
@@ -549,7 +589,6 @@ fn welcome(root: PathBuf, window: &NSWindow, recent: PathBuf) {
     );
 }
 
-/// The button of `window` titled `title`.
 fn button_titled(window: &NSWindow, title: &str) -> Option<Retained<NSView>> {
     fn find(view: &NSView, title: &str) -> Option<Retained<NSView>> {
         if let Some(button) = view.downcast_ref::<objc2_app_kit::NSButton>()

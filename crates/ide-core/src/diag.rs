@@ -4,6 +4,8 @@
 
 use std::collections::HashMap;
 use std::fmt::Display;
+use std::io;
+use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -46,6 +48,24 @@ pub fn report(what: &str, detail: impl Display) {
         Some(hook) => hook(what, &detail),
         None => eprintln!("{what}: {detail}"),
     }
+}
+
+/// What `result` gave, or `None` where nothing is at `path`; any other failure is reported as `what` with the path.
+pub fn unless_missing<T>(what: &str, path: &Path, result: io::Result<T>) -> Option<T> {
+    match result {
+        Ok(value) => Some(value),
+        Err(error) => {
+            if let Some(detail) = unexpected(path, &error) {
+                report(what, detail);
+            }
+            None
+        }
+    }
+}
+
+/// What a report says of `error` at `path`, unless it only means that nothing is there.
+fn unexpected(path: &Path, error: &io::Error) -> Option<String> {
+    (error.kind() != io::ErrorKind::NotFound).then(|| format!("{}: {error}", path.display()))
 }
 
 /// `Some(held back since the last report)` when a report of `what` may pass at `now`.
@@ -93,5 +113,22 @@ mod tests {
         }
         assert!(admit("diag test one", now).is_none());
         assert!(admit("diag test two", now).is_some());
+    }
+
+    #[test]
+    fn only_a_failure_other_than_a_missing_file_is_worth_a_report() {
+        let dir = crate::testing::scratch("diag-unless-missing");
+        let file = dir.join("file");
+        std::fs::write(&file, "secret").unwrap();
+        let read = |path: &Path| unless_missing("diag test unless missing", path, std::fs::read_to_string(path));
+        assert_eq!(read(&file).as_deref(), Some("secret"));
+        assert_eq!(read(&dir.join("gone")), None);
+        assert_eq!(read(&dir), None);
+
+        let gone = std::fs::read(dir.join("gone")).unwrap_err();
+        assert_eq!(unexpected(&dir.join("gone"), &gone), None);
+        let folder = std::fs::read(&*dir).unwrap_err();
+        let said = unexpected(&dir, &folder).unwrap();
+        assert!(said.starts_with(&dir.display().to_string()), "{said}");
     }
 }

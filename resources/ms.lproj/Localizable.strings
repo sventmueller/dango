@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, {} daripada baris dijalankan oleh ujian";
 "{} misst keine Abdeckung." = "{} tidak mengukur liputan.";
 "{} schrieb keinen Abdeckungsbericht." = "{} tidak menulis laporan liputan.";
+"„{}“ ließ sich nicht lesen: {}" = "“{}” tidak dapat dibaca: {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "Laporan liputan daripada {} tidak dapat dibaca: {}";
+"Die Ausgabe enthält keine Liste von Tests." = "Output tidak mengandungi senarai ujian.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} tidak menulis laporan liputan; ia memerlukan {}.";
 "ACP-Register" = "Registry ACP";
 "Adapter installieren …" = "Pasang Penyesuai…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (Cakera ↔ Editor)";
 "{} Dateien haben ungesicherte Änderungen." = "{} fail mempunyai perubahan yang belum disimpan.";
 "{} Dokumente wiederhergestellt" = "{} dokumen dipulihkan";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "Satu salinan pemulihan tidak dapat dibaca";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "{} salinan pemulihan tidak dapat dibaca";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "Perubahan yang belum disimpan di dalamnya tiada dalam dokumen yang dibuka. Fail dikekalkan.";
 "Änderungen an „{}“ sichern?" = "Simpan perubahan pada “{}”?";
 "Überschreiben" = "Tulis Ganti";
 "„{}“ lässt sich nicht öffnen." = "“{}” tidak dapat dibuka.";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "Mencari…";
 "Keine Treffer" = "Tiada hasil";
 "1 Treffer in 1 Datei" = "1 hasil dalam 1 fail";
+"1 Eintrag war nicht lesbar" = "1 item tidak dapat dibaca";
+"{} Einträge waren nicht lesbar" = "{} item tidak dapat dibaca";
 "{} Treffer in 1 Datei" = "{} hasil dalam 1 fail";
 "{} Treffer in {} Dateien" = "{} hasil dalam {} fail";
 "Mehr als {} Treffer — Suche eingrenzen" = "Lebih daripada {} hasil — kecilkan carian";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issue";
 "Job neu starten" = "Jalankan Semula Job";
 "Job starten" = "Mulakan Job";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "Aliran kerja versi ini tidak dapat dibaca: {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "Tiada aliran kerja bagi keadaan ini yang boleh dimulakan secara manual (workflow_dispatch).";
 "Keine offenen Issues." = "Tiada issue terbuka.";
 "Keine offenen Merge Requests." = "Tiada merge request terbuka.";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "Tunjukkan/Sembunyikan Pemeriksa";
 "Keine Debug-Sitzung" = "Tiada sesi nyahpepijat";
 "Keine Prozesse gefunden" = "Tiada proses ditemui";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "Proses yang sedang berjalan tidak dapat dibaca: {}";
 "Keine überwachten Ausdrücke" = "Tiada ungkapan pantauan";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "Klik di sebelah nombor baris untuk menambah titik henti.";
 "Logmeldung" = "Mesej Log";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "Menunggu kebenaran daripada macOS…";
 "Beenden, während Agenten noch arbeiten?" = "Keluar semasa ejen masih bekerja?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "Keluar akan menghentikan giliran dan proses latar belakang mereka.";
+"Trotzdem beenden?" = "Keluar juga?";
+"Trotzdem beenden" = "Keluar Juga";
+"Fenster trotzdem schließen?" = "Tutup tetingkap juga?";
+"Trotzdem schließen" = "Tutup Juga";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "Semakan perubahan yang belum disimpan gagal. Apa-apa yang belum disimpan akan hilang.";
 "Beenden" = "Keluar";
 "Gespeicherte Regeln von Claude" = "Peraturan Tersimpan Claude";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "Perkara yang anda benarkan untuk Claude dengan “Sentiasa Benarkan” bagi sesuatu projek. Perintah Git yang memusnahkan tetap bertanya setiap kali.";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "Projek belum mempunyai .dango/factory.toml; Simpan akan menciptanya.";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git mengabaikan .dango/factory.toml, jadi pasukan tidak mendapat fail itu.";
 "„{}“ ist in der Datei keine Tabelle." = "“{}” bukan jadual dalam fail.";
-"Bereit zur Abnahme" = "Sedia untuk penerimaan";
 "Automatisch" = "Automatik";
 "Das Budget ist kein Betrag in Dollar." = "Bajet bukan jumlah dalam dolar.";
 "Agent hinzufügen" = "Tambah Ejen";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "Sahkan";
 "Ersten Auftrag anlegen …" = "Cipta Pesanan Kerja Pertama…";
 "Workflow-Datei: {}" = "Fail aliran kerja: {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "Fail aliran kerja tidak dapat dibaca: {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "Pesanan kerja tidak mempunyai branch dengan commit sebagai titik mula.";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "Konfigurasi ejen yang dibekukan untuk pesanan kerja ini tiada.";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "Langkah melaporkan hasil yang bukan miliknya.";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "“{}” tidak dapat disalin ke dalam draf. Buang fail atau tambahkannya semula selepas itu.";
+"Arbeitskopie auf keinem Branch" = "Salinan kerja tidak berada pada mana-mana branch";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "Log pesanan kerja {} tidak boleh dibaca mulai baris {}.";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "Log pesanan kerja {} tidak dapat dibaca.";
 "nur lesbar: von einer neueren Version fortgesetzt" = "baca sahaja: diteruskan oleh versi yang lebih baharu";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git tidak menjawab tepat pada masanya.";
 "Im Terminal läuft inzwischen etwas anderes." = "Sesuatu yang lain kini berjalan dalam terminal.";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "Tiada klien Mac yang menghantar seting ejen terbina dalam.";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "Tiada klien Mac yang menghantar akaun ejen yang dipilih.";
 "Koppeln" = "Pasangkan";
 "Kopplungscode" = "Kod Pemasangan";
 "Netzwerk" = "Rangkaian";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "Belum ada entri.";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "Ejen belum mengesahkan perubahan";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "Baris gilir penuh; mesej tidak dihantar";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "Mesej tidak dihantar dan kembali berada dalam medan input.";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "Sambungan ke pelayan terputus; apl sedang memulihkannya.";
 "Sitzung fehlt auf dem Server" = "Sesi tiada pada pelayan";
 "Der Server führt diese Sitzung nicht mehr." = "Pelayan tidak lagi menjalankan sesi ini.";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "Selepas konflik diselesaikan, tiada apa-apa lagi untuk di-commit. Operasi telah tamat.";
 "Die Datei ist neu und leer." = "Fail ini baharu dan kosong.";
 "Die gelöschte Datei war leer." = "Fail yang dipadamkan itu kosong.";
+"Claude Code hat keinen Grund genannt." = "Claude Code tidak memberikan sebab.";
+"Nicht auf dem neuesten Stand: {}" = "Tidak terkini: {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "Fail telah berubah sejak suntingan anda. Menyimpan akan menggantikannya dengan teks anda.";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "Pelayan yang dipasangkan tidak dapat dibaca buat masa ini: {}";
+"„{}“ nicht vergessen" = "“{}” Tidak Dilupakan";
+"Verbrauch nicht gelesen" = "Penggunaan tidak dibaca";
+"Bild nicht angehängt" = "Imej Tidak Dilampirkan";
+"{} Bilder nicht angehängt" = "{} Imej Tidak Dilampirkan";
+"Eine Nachricht nimmt höchstens {} Bilder." = "Satu mesej boleh memuatkan paling banyak {} imej.";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "iPhone tidak dapat membaca atau menyimpannya. Lampirkannya semula.";
+"Arbeitsbereiche nicht lesbar" = "Ruang Kerja Tidak Dapat Dibaca";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "Sebuah komputer menggunakan versi lebih baharu yang tidak dapat dibaca oleh app ini. Kemas kini app pada iPhone ini.";
+"Wartende Prompts nicht lesbar" = "Prompt yang Menunggu Tidak Dapat Dibaca";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "Prompt yang masih menunggu untuk dihantar pada iPhone ini tidak dapat dibaca lagi. Semak thread anda dan hantar semula jika perlu.";
+"Kopplungen nicht lesbar" = "Pemasangan Tidak Dapat Dibaca";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "Pemasangan yang disimpan telah rosak dan tidak dapat dibaca. Pelayan yang tiada di sini perlu dipasangkan semula.";

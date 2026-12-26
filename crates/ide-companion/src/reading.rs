@@ -48,7 +48,6 @@ pub struct Tag {
     generation: u64,
 }
 
-/// The reads of one thread screen.
 #[derive(Debug, Default)]
 pub struct Reads {
     generation: u64,
@@ -58,7 +57,6 @@ pub struct Reads {
 }
 
 impl Reads {
-    /// The tag of a read of `session` that starts now.
     pub fn begin(&self, session: &str) -> Tag {
         Tag {
             session: session.to_owned(),
@@ -72,7 +70,6 @@ impl Reads {
         self.outcome = Outcome::Pending;
     }
 
-    /// Whether a read tagged `tag` still counts while the screen shows `session`.
     pub fn current(&self, tag: &Tag, session: &str) -> bool {
         tag.generation == self.generation && tag.session == session
     }

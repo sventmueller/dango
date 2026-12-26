@@ -20,9 +20,9 @@ pub(crate) struct PanelCoverage {
 }
 
 impl PanelCoverage {
-    pub(crate) fn new(mtm: MainThreadMarker, window: WindowId) -> PanelCoverage {
+    pub(crate) fn new(mtm: MainThreadMarker, window: WindowId, editor: &ide_ui_editor::State) -> PanelCoverage {
         PanelCoverage {
-            list: CoverageList::new(mtm, window),
+            list: CoverageList::new(mtm, window, editor),
             run: RefCell::new(None),
         }
     }

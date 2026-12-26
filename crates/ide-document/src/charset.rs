@@ -65,7 +65,6 @@ impl Charset {
         }
     }
 
-    /// The encoding stored as `name`.
     pub fn named(name: &str) -> Option<Charset> {
         Charset::ALL.into_iter().find(|charset| charset.name() == name)
     }

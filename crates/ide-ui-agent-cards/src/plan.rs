@@ -135,29 +135,23 @@ pub fn note_list(
         let tag = isize::try_from(note.id).unwrap_or(-1);
         let mut actions: Vec<Retained<NSView>> = Vec::new();
         if in_doc && !note.is_general() {
-            actions.push(ui::view(&ui::link(
-                mtm,
-                t("Zeigen"),
-                target,
-                sel!(ideAgentPlanShowNote:),
-                tag,
-            )));
+            actions.push(
+                ui::link(mtm, t("Zeigen"), target, sel!(ideAgentPlanShowNote:), tag)
+                    .into_super()
+                    .into_super(),
+            );
         }
         if editable {
-            actions.push(ui::view(&ui::link(
-                mtm,
-                t("Bearbeiten"),
-                target,
-                sel!(ideAgentPlanEditNote:),
-                tag,
-            )));
-            actions.push(ui::view(&ui::link(
-                mtm,
-                t("Entfernen"),
-                target,
-                sel!(ideAgentPlanRemoveNote:),
-                tag,
-            )));
+            actions.push(
+                ui::link(mtm, t("Bearbeiten"), target, sel!(ideAgentPlanEditNote:), tag)
+                    .into_super()
+                    .into_super(),
+            );
+            actions.push(
+                ui::link(mtm, t("Entfernen"), target, sel!(ideAgentPlanRemoveNote:), tag)
+                    .into_super()
+                    .into_super(),
+            );
         }
         actions.push(ui::spacer(mtm));
         let actions: Vec<&NSView> = actions.iter().map(|v| &**v).collect();

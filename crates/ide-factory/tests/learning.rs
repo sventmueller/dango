@@ -3,6 +3,7 @@
 
 mod support;
 
+use ide_factory::effect::SessionEffect;
 use ide_factory::evidence::Deviation;
 use ide_factory::learning::{PROPOSAL_SCOPE, proposal_due, proposal_order};
 use ide_factory::metrics::{MIN_ORDERS, Metrics};
@@ -219,7 +220,7 @@ fn a_rule_proposal_waits_at_g1_with_the_scouts_specification_even_in_stage_one()
     app.send(InputKind::Approve(id.clone()));
     app.settle();
     assert_eq!(app.station(&id), Station::Build);
-    let Some(Effect::SendPrompt { text, .. }) = app.take("send_prompt") else {
+    let Some(Effect::Session(SessionEffect::SendPrompt { text, .. })) = app.take("send_prompt") else {
         panic!("the builder gets a prompt");
     };
     assert!(

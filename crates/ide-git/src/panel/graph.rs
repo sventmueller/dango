@@ -14,7 +14,6 @@ pub struct Segment {
     pub color: usize,
 }
 
-/// How one commit's row of the graph looks.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GraphRow {
     /// The lane of the commit's dot.
@@ -148,7 +147,6 @@ pub(crate) fn layout(commits: &[Commit]) -> Vec<GraphRow> {
     rows
 }
 
-/// Whether `commit` is the one HEAD points at.
 fn at_head(commit: &Commit) -> bool {
     commit.refs.iter().any(|r| r == "HEAD" || r.starts_with("HEAD -> "))
 }

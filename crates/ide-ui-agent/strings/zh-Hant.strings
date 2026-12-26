@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "檔案尚不存在。";
 "Die Eingabe des Modells war kein gültiges JSON." = "模型的輸入不是有效的 JSON。";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "回答的長度上限截斷了輸入；沒有執行任何內容。";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "訊息未傳送，已放回輸入欄位。";
 "Die Regel ist leer." = "規則是空的。";
 "Die Seite ließ sich nicht abrufen ({})." = "無法取得頁面（{}）。";
 "Die Seite ließ sich nicht abrufen: {}" = "無法取得頁面：{}";

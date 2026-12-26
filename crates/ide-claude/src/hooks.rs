@@ -6,8 +6,8 @@ use crate::PermissionMode;
 use ide_thread::shell::AlwaysAsk;
 use serde_json::{Value, json};
 
-/// The id of the app's own `PreToolUse` hook, which makes destructive git commands ask (E27), and commands that could
-/// not be understood.
+/// The id of the app's own `PreToolUse` hook, which makes destructive git commands ask, and commands that could not be
+/// understood.
 pub(crate) const DESTRUCTIVE_GIT_HOOK: &str = "ide-destructive-git";
 
 /// The reason that goes with the `ask`; the permission card shows the app's own words instead.

@@ -2220,6 +2220,7 @@ dependencies = [
 name = "ide-companion"
 version = "1.0.0"
 dependencies = [
+ "ide-base",
  "ide-keys",
  "ide-workspace-hack",
  "serde",
@@ -2617,6 +2618,7 @@ name = "ide-mirror"
 version = "1.0.0"
 dependencies = [
  "base64 0.23.1",
+ "ide-base",
  "ide-core",
  "ide-git",
  "ide-process",
@@ -2636,6 +2638,7 @@ name = "ide-net"
 version = "1.0.0"
 dependencies = [
  "flate2",
+ "ide-base",
  "ide-core",
  "ide-process",
  "ide-workspace-hack",
@@ -2794,8 +2797,6 @@ dependencies = [
  "ide-leitstand",
  "ide-process",
  "ide-product",
- "ide-project",
- "ide-remote",
  "ide-rpc",
  "ide-secrets",
  "ide-server",
@@ -2806,8 +2807,8 @@ dependencies = [
  "ide-server-factory",
  "ide-server-net",
  "ide-server-tabs",
+ "ide-server-terminals",
  "ide-session",
- "ide-terminal",
  "ide-thread",
  "ide-wire",
  "ide-wire-net",
@@ -2823,9 +2824,16 @@ dependencies = [
 name = "ide-server-agents"
 version = "1.0.57"
 dependencies = [
+ "ide-acp",
+ "ide-agent-core",
+ "ide-agent-host",
+ "ide-companion",
  "ide-core",
+ "ide-git",
  "ide-process",
+ "ide-remote",
  "ide-server-common",
+ "ide-server-tabs",
  "ide-session",
  "ide-thread",
  "ide-wire",
@@ -2858,13 +2866,22 @@ version = "1.0.57"
 dependencies = [
  "base64 0.23.1",
  "ide-agent-host",
+ "ide-ci",
  "ide-cloud",
  "ide-companion",
  "ide-core",
+ "ide-git",
+ "ide-process",
+ "ide-product",
+ "ide-project",
  "ide-server-agents",
  "ide-server-common",
+ "ide-server-factory",
+ "ide-server-tabs",
+ "ide-server-terminals",
  "ide-session",
  "ide-thread",
+ "ide-wire",
  "ide-workspace-hack",
  "serde",
  "serde_json",
@@ -2967,6 +2984,21 @@ dependencies = [
  "serde",
  "serde_json",
  "splat-i18n",
+]
+
+[[package]]
+name = "ide-server-terminals"
+version = "1.0.57"
+dependencies = [
+ "ide-core",
+ "ide-process",
+ "ide-server-common",
+ "ide-server-tabs",
+ "ide-terminal",
+ "ide-thread",
+ "ide-wire",
+ "ide-workspace-hack",
+ "serde_json",
 ]
 
 [[package]]
@@ -3837,15 +3869,24 @@ name = "ide-vt"
 version = "1.0.0"
 dependencies = [
  "base64 0.23.1",
+ "ide-vt-shapes",
  "ide-workspace-hack",
  "memchr",
  "miniz_oxide 0.9.1",
  "proptest",
- "read-fonts",
  "regex",
  "rustix",
  "serde_json",
  "unicode-width",
+]
+
+[[package]]
+name = "ide-vt-shapes"
+version = "1.0.0"
+dependencies = [
+ "ide-workspace-hack",
+ "read-fonts",
+ "serde_json",
 ]
 
 [[package]]
@@ -8356,6 +8397,7 @@ dependencies = [
  "serde_json",
  "splat-i18n",
  "syn 3.0.10",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]

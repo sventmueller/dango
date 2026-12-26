@@ -41,7 +41,6 @@ use space::{Parts, Space};
 pub use restore::{Restore, RestoreOptions, Restored};
 pub use turn::{Rejection, parts_of, per_hunk};
 
-/// Where the refs live.
 const REFS: &str = "refs/ide-checkpoints/";
 
 /// Untracked files larger than this are left out of a checkpoint unless the caller sets another limit.
@@ -52,7 +51,6 @@ const DEFAULT_MAX_FILE_SIZE: u64 = 16 * 1024 * 1024;
 const FOLDER_EXCLUDES: &str = ".DS_Store\nnode_modules/\n.venv/\nvenv/\n__pycache__/\n.mypy_cache/\n.pytest_cache/\n\
 .tox/\n.gradle/\n.next/\n.nuxt/\n.cache/\nDerivedData/\nPods/\ntarget/\n.build/\n";
 
-/// The checkpoints of one repository or folder.
 #[derive(Debug, Clone)]
 pub struct Checkpoints {
     space: Space,
@@ -93,13 +91,11 @@ impl std::fmt::Display for CheckpointThread {
     }
 }
 
-/// A checkpoint as listed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Checkpoint {
     pub thread: CheckpointThread,
     /// Its number in the thread, counting from 1.
     pub number: u64,
-    /// The commit holding it.
     pub commit: CommitId,
     /// The caller's label, on one line.
     pub label: String,
@@ -112,7 +108,6 @@ pub struct Checkpoint {
     pub base: Option<CommitId>,
 }
 
-/// Why a checkpoint was taken.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CheckpointKind {
@@ -131,7 +126,6 @@ impl CheckpointKind {
     }
 }
 
-/// A new checkpoint.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Created {
     pub checkpoint: Checkpoint,
@@ -255,7 +249,6 @@ impl Checkpoints {
         &self.space.root
     }
 
-    /// Whether the checkpoints live in the user's repository.
     pub fn in_repository(&self) -> bool {
         self.space.repository
     }
@@ -458,18 +451,17 @@ fn create_store(git: &Git, store: &Path, git_dir: &Path, folder: &Path) -> Resul
     ))?;
     std::fs::create_dir_all(partial.join("info"))?;
     std::fs::write(partial.join("info/exclude"), FOLDER_EXCLUDES)?;
-    if std::fs::rename(&partial, git_dir).is_err() {
+    if let Err(error) = std::fs::rename(&partial, git_dir) {
         std::fs::remove_dir_all(&partial)?;
         if !git_dir.join("HEAD").is_file() {
             return Err(Error::Unexpected {
-                what: format!("{} could not be created", git_dir.display()),
+                what: format!("{} could not be created: {error}", git_dir.display()),
             });
         }
     }
     Ok(())
 }
 
-/// `git config <args>` on a folder's store.
 fn store_config<'a>(store: &'a Path, git_dir: &Path, args: &[&OsStr]) -> Call<'a> {
     Call::new(
         store,

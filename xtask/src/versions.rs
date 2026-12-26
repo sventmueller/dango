@@ -13,7 +13,6 @@ use serde_json::Value;
 
 use crate::*;
 
-/// The manifest that holds the version.
 pub(crate) const MANIFEST: &str = "Cargo.toml";
 
 /// The lock files that list the workspace's members.
@@ -27,7 +26,6 @@ const NEUTRAL: &str = "0.0.0";
 
 const SECTION: &str = "[workspace.package]";
 
-/// The line range of `section`'s keys in `manifest`.
 fn section_lines<'a>(manifest: &'a str, section: &str) -> impl Iterator<Item = (usize, &'a str)> {
     manifest
         .lines()
@@ -37,18 +35,15 @@ fn section_lines<'a>(manifest: &'a str, section: &str) -> impl Iterator<Item = (
         .take_while(|(_, line)| !line.trim_start().starts_with('['))
 }
 
-/// The value of a `version = "…"` line.
 fn quoted_version(line: &str) -> Option<&str> {
     let value = line.strip_prefix("version")?.trim_start().strip_prefix('=')?.trim();
     value.strip_prefix('"')?.strip_suffix('"')
 }
 
-/// The version in `[workspace.package]` of `manifest`.
 pub(crate) fn workspace_version(manifest: &str) -> Option<&str> {
     section_lines(manifest, SECTION).find_map(|(_, line)| quoted_version(line))
 }
 
-/// `manifest` with `version` in `[workspace.package]`.
 fn with_workspace_version(manifest: &str, version: &str) -> Result<String, String> {
     let (index, _) = section_lines(manifest, SECTION)
         .find(|(_, line)| quoted_version(line).is_some())
@@ -92,7 +87,6 @@ fn blocks(lock: &str) -> Vec<&str> {
     starts.windows(2).map(|pair| &lock[pair[0]..pair[1]]).collect()
 }
 
-/// `lock` with `version` for each of `members`.
 fn lock_with(lock: &str, members: &BTreeSet<String>, version: &str) -> String {
     blocks(lock)
         .into_iter()
@@ -107,7 +101,6 @@ fn lock_with(lock: &str, members: &BTreeSet<String>, version: &str) -> String {
         .collect()
 }
 
-/// Each of `members` in `lock` with the version it is locked at.
 fn locked_members<'a>(lock: &'a str, members: &BTreeSet<String>) -> Vec<(&'a str, &'a str)> {
     blocks(lock)
         .into_iter()
@@ -129,7 +122,6 @@ pub(crate) fn neutral(path: &str, text: &str, members: &BTreeSet<String>, tracke
     }
 }
 
-/// The version of the checkout in `dir`.
 pub(crate) fn read(dir: &Path) -> Result<String, String> {
     let path = dir.join(MANIFEST);
     let text = files::read_to_string(&path)?;
@@ -243,7 +235,7 @@ struct Package {
     name: String,
     version: String,
     manifest: String,
-    /// Whether it keeps a fixed version: a shared crate, marked `[package.metadata.shared]` (G8), or the workspace-hack.
+    /// Whether it keeps a fixed version: a shared crate, marked `[package.metadata.shared]`, or the workspace-hack.
     fixed: bool,
 }
 

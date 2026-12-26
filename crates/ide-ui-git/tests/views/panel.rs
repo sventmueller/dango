@@ -1,16 +1,15 @@
 //! The Git panel of a workspace the user does not trust: it reads no git, so every action finds no repository and
 //! leaves the panel as it was, while the actions that ask the app still ask it.
 
+use ide_ui_common::source::OutlineSource;
 use ide_ui_common::workspace_host::Workspace;
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, ProtocolObject, Sel};
+use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{MainThreadMarker, Message, msg_send, sel};
-use objc2_app_kit::{NSMenu, NSMenuItem, NSOutlineView, NSOutlineViewDataSource, NSTableRowView, NSTextView, NSView};
+use objc2_app_kit::{NSMenu, NSMenuItem, NSOutlineView, NSTableRowView, NSTextView, NSView};
 use objc2_foundation::{NSNotification, NSString, NSUndoManager};
 
 use crate::stub;
-
-type Panel = ProtocolObject<dyn NSOutlineViewDataSource>;
 
 /// The first outline view in `view` or below it.
 fn outline_in(view: &NSView) -> Option<Retained<NSOutlineView>> {
@@ -21,7 +20,7 @@ fn outline_in(view: &NSView) -> Option<Retained<NSOutlineView>> {
 }
 
 /// Sends the action `action` to the panel, as a button or a menu item with `sender` would.
-fn send(panel: &Panel, action: Sel, sender: Option<&AnyObject>) {
+fn send(panel: &NSObject, action: Sel, sender: Option<&AnyObject>) {
     // SAFETY: Each action the test sends is a method of the panel that takes its sender and returns nothing, so the
     // pointer `performSelector:` hands back is never read.
     let _: *mut AnyObject = unsafe { msg_send![panel, performSelector: action, withObject: sender] };
@@ -76,27 +75,41 @@ fn branch_items(mtm: MainThreadMarker) -> Vec<Retained<NSMenuItem>> {
     items
 }
 
-/// The panel answers its outline view, its menu and its text view.
-fn panel_feeds_its_views(mtm: MainThreadMarker, panel: &Panel, outline: &NSOutlineView) {
+/// The outline view's source shows the panel's rows; before git ran there are none.
+fn the_outline_shows_the_panels_rows(outline: &NSOutlineView) {
     let none: Option<&AnyObject> = None;
-    // SAFETY: The data source and delegate methods the panel implements, with arguments of their types.
+    // SAFETY: A property getter of the outline view, which keeps its source while it lives.
+    let source: Retained<AnyObject> = unsafe { outline.dataSource() }
+        .expect("the panel feeds its outline")
+        .into();
+    // SAFETY: The data source and delegate methods the source implements, with arguments of their types.
     unsafe {
-        let count: isize = msg_send![panel, outlineView: outline, numberOfChildrenOfItem: none];
-        assert!(count >= 0);
-        let item: Retained<AnyObject> = msg_send![panel, outlineView: outline, child: 0isize, ofItem: none];
-        let _: bool = msg_send![panel, outlineView: outline, isItemExpandable: &*item];
-        let _: Option<Retained<NSView>> =
-            msg_send![panel, outlineView: outline, viewForTableColumn: None::<&AnyObject>, item: &*item];
-        let _: Option<Retained<NSTableRowView>> = msg_send![panel, outlineView: outline, rowViewForItem: &*item];
-        let height: f64 = msg_send![panel, outlineView: outline, heightOfRowByItem: &*item];
-        assert!(height > 0.0);
+        let count: isize = msg_send![&*source, outlineView: outline, numberOfChildrenOfItem: none];
+        assert_eq!(count, outline.numberOfRows());
+        for index in 0..count {
+            let item: Retained<AnyObject> = msg_send![&*source, outlineView: outline, child: index, ofItem: none];
+            let cell: Option<Retained<NSView>> =
+                msg_send![&*source, outlineView: outline, viewForTableColumn: None::<&AnyObject>, item: &*item];
+            assert!(cell.is_some(), "row {index} has a cell");
+            let _: Option<Retained<NSTableRowView>> = msg_send![&*source, outlineView: outline, rowViewForItem: &*item];
+            let height: f64 = msg_send![&*source, outlineView: outline, heightOfRowByItem: &*item];
+            assert!(height > 0.0);
+        }
+        let note = NSNotification::notificationWithName_object(&NSString::from_str("no row"), None);
+        let _: () = msg_send![&*source, outlineViewItemDidExpand: &*note];
+        let _: () = msg_send![&*source, outlineViewItemDidCollapse: &*note];
+    }
+}
+
+/// The panel answers its menu and its text view.
+fn panel_answers_its_views(mtm: MainThreadMarker, panel: &NSObject) {
+    // SAFETY: The delegate methods the panel implements, with arguments of their types.
+    unsafe {
         let menu = NSMenu::new(mtm);
         let _: () = msg_send![panel, menuNeedsUpdate: &*menu];
         let note =
             NSNotification::notificationWithName_object(&NSString::from_str("NSTextDidChangeNotification"), None);
         let _: () = msg_send![panel, textDidChange: &*note];
-        let _: () = msg_send![panel, outlineViewItemDidExpand: &*note];
-        let _: () = msg_send![panel, outlineViewItemDidCollapse: &*note];
         let text = NSTextView::new(mtm);
         let undo: Option<Retained<NSUndoManager>> = msg_send![panel, undoManagerForTextView: &*text];
         assert!(undo.is_some(), "the commit message keeps its own undo");
@@ -104,7 +117,7 @@ fn panel_feeds_its_views(mtm: MainThreadMarker, panel: &Panel, outline: &NSOutli
 }
 
 /// Only the commands that need a repository wait for one.
-fn menu_items_wait_for_git(mtm: MainThreadMarker, panel: &Panel) {
+fn menu_items_wait_for_git(mtm: MainThreadMarker, panel: &NSObject) {
     let stash = NSMenuItem::new(mtm);
     // SAFETY: An action selector the panel answers.
     unsafe { stash.setAction(Some(sel!(ideGitStash:))) };
@@ -122,15 +135,16 @@ fn menu_items_wait_for_git(mtm: MainThreadMarker, panel: &Panel) {
 
 pub(crate) fn run(mtm: MainThreadMarker) {
     let workspace = Workspace::open(stub::WORKSPACE).expect("the stub's workspace is open");
-    let page = ide_ui_git::panel_view(&workspace).expect("an open workspace has a Git panel");
+    let state = stub::state();
+    let page = ide_ui_git::panel_view(&state, &workspace).expect("an open workspace has a Git panel");
     assert!(
-        ide_ui_git::panel_accessory(&workspace).is_some(),
+        ide_ui_git::panel_accessory(&state, &workspace).is_some(),
         "the built panel has its title row buttons"
     );
     let outline = outline_in(&page).expect("the panel lists its rows in an outline");
-    // SAFETY: A property getter of the outline view, read on the main thread while the panel that it names lives.
-    let panel = unsafe { outline.dataSource() }.expect("the panel feeds its outline");
-    panel_feeds_its_views(mtm, &panel, &outline);
+    let panel: Retained<NSObject> = OutlineSource::owner(&outline).expect("the outline shows rows of the panel");
+    the_outline_shows_the_panels_rows(&outline);
+    panel_answers_its_views(mtm, &panel);
     menu_items_wait_for_git(mtm, &panel);
     let menu_item = NSMenuItem::new(mtm);
     for action in actions() {
@@ -145,7 +159,6 @@ pub(crate) fn run(mtm: MainThreadMarker) {
     assert_eq!(stub::heard(), ["trust", "run there"]);
     page.setHidden(true);
     page.setHidden(false);
-    let state = stub::state();
     assert!(
         !ide_ui_git::has_commit(&state, &workspace),
         "an untrusted workspace's git stays unread"

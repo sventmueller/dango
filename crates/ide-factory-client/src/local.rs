@@ -134,11 +134,8 @@ impl Drafts for Local {
         self.with(|cx| ide_leitstand::drafts(cx.leitstand(), &self.root))
     }
 
-    fn new_draft_id(&self, then: Then<String>) {
-        then(
-            self.with(|cx| ide_leitstand::draft_id(cx.leitstand(), &self.root))
-                .unwrap_or_default(),
-        );
+    fn new_draft_id(&self, then: Then<Option<String>>) {
+        then(self.with(|cx| ide_leitstand::draft_id(cx.leitstand(), &self.root)));
     }
 
     fn save_draft(&self, draft: Draft) {

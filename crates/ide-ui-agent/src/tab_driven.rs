@@ -11,8 +11,8 @@ use crate::source::Source;
 use crate::tab::AgentTab;
 
 /// Opens an agent tab on the running session `attach` names in `controller`'s workspace, or brings the tab on it
-/// to the front; `done` gets the tab on the main thread, later where the registry is in another process (E430), and
-/// `None` when the session is gone or has ended. `state` holds the agent tabs.
+/// to the front; `done` gets the tab on the main thread, later where the registry is in another process, and `None`
+/// when the session is gone or has ended. `state` holds the agent tabs.
 pub fn attach(
     controller: &(impl AsWorkspace + ?Sized),
     state: &Rc<crate::State>,

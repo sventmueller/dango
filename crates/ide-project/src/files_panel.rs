@@ -38,7 +38,7 @@ pub enum Command {
     OpenBelow,
     /// Open an SVG file's drawing.
     OpenAsPreview,
-    /// Open an HTML page in a browser tab, served by the app (E131).
+    /// Open an HTML page in a browser tab, served by the app.
     OpenInBrowserTab,
     NewFile,
     NewFolder,
@@ -48,23 +48,19 @@ pub enum Command {
     CopyPath,
     /// Copy the path below the folder.
     CopyRelativePath,
-    /// Show the commits that changed the file (E567).
+    /// Show the commits that changed the file.
     FileHistory,
     Rename,
-    /// Move the row to the Trash.
     Trash,
     /// Delete the row on the server of a remote workspace, which has no Trash.
     Delete,
 }
 
-/// A line of the context menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuEntry {
     /// A dividing line.
     Separator,
-    /// An entry that runs a command.
     Item {
-        /// What the entry says.
         title: &'static str,
         /// What it runs.
         command: Command,
@@ -72,7 +68,6 @@ pub enum MenuEntry {
     },
 }
 
-/// What the user wants a name for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Naming {
     /// A new file or folder in `parent`.
@@ -81,8 +76,9 @@ pub enum Naming {
         parent: PathBuf,
         kind: Kind,
     },
-    /// A new name for `path`.
-    Rename { path: PathBuf },
+    Rename {
+        path: PathBuf,
+    },
 }
 
 /// Something the controller does for the model.
@@ -108,23 +104,25 @@ pub enum Effect {
     Copy(String),
     /// Show the commits that changed the file.
     ShowHistory(PathBuf),
-    /// Move the paths to the Trash.
     MoveToTrash(Vec<PathBuf>),
     /// Delete the paths on the server once the user confirms, as [`Model::delete_question`] asks.
     Delete(Vec<PathBuf>),
     /// Ask for a name, prefilled with `current`, under `title`.
     AskName {
-        /// What the name is for.
         naming: Naming,
         /// The question.
         title: &'static str,
         /// The text the field starts with.
         current: String,
     },
-    /// Create the file or folder `path`.
-    Create { path: PathBuf, kind: Kind },
-    /// Rename `from` to `to`.
-    Rename { from: PathBuf, to: PathBuf },
+    Create {
+        path: PathBuf,
+        kind: Kind,
+    },
+    Rename {
+        from: PathBuf,
+        to: PathBuf,
+    },
     /// Tell the user that something did not work.
     Fail {
         /// What went wrong.
@@ -144,7 +142,7 @@ pub struct Model {
     /// Every selected row when the menu opened on one of several selected rows, as in the Finder; empty otherwise.
     selection: Vec<PathBuf>,
     /// The folder is the copy of a remote workspace, whose files are made, renamed and deleted on the server, which
-    /// has no Trash (E211).
+    /// has no Trash.
     remote: bool,
 }
 

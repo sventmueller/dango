@@ -15,7 +15,6 @@ use ide_ui_common::paint;
 use ide_ui_common::ui_size::scaled;
 use ide_ui_common::util::{guarded, ns};
 
-/// The width of one lane.
 const LANE: f64 = 12.0;
 const DOT_RADIUS: f64 = 3.5;
 const LINE_WIDTH: f64 = 1.5;
@@ -70,7 +69,6 @@ impl GraphView {
         view
     }
 
-    /// The width the row's lanes take.
     pub(crate) fn width(row: &GraphRow) -> f64 {
         row.width.max(1) as f64 * lane()
     }

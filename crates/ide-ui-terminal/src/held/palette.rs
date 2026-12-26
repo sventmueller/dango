@@ -10,7 +10,6 @@ use objc2_foundation::NSObject;
 /// What the palette lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    /// What the entry shows.
     pub title: String,
     /// Words that find the entry too without showing, such as its name in the settings file.
     pub hidden: String,
@@ -32,7 +31,6 @@ pub(crate) struct Grouped {
     pub(crate) choose_when_ready: bool,
 }
 
-/// A row of the list and its labels.
 pub(crate) struct Row {
     pub(crate) heading: Retained<NSTextField>,
     pub(crate) view: Retained<NSView>,
@@ -41,7 +39,6 @@ pub(crate) struct Row {
     pub(crate) icon: Option<Retained<NSImageView>>,
 }
 
-/// The open palette.
 pub(crate) struct Palette {
     pub(crate) root: Retained<NSView>,
     pub(crate) field: Retained<NSTextField>,

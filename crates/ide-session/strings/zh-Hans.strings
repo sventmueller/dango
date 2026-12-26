@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "找不到 Claude Code";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "Claude Code 会向 Anthropic 发送：你的描述、此会话的完整对话内容（包括其中的路径）以及其经过清理的错误日志。如果没有 Anthropic 账户，它会改为将报告以 ZIP 格式存储在这台 Mac 上。";
 "Codex hat keine Ausgabestile mehr." = "Codex 不再有输出样式。";
-"Codex hat keine Verbindung zu OpenAI" = "Codex 未连接到 OpenAI";
 "Codex installiert Plugins nur für alle deine Projekte." = "Codex 只能为你的所有项目安装插件。";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "Codex 使用权限配置文件而非单独的规则；配置文件位于 /config 下。";
 "Codex kennt das Plugin „{}“ nicht." = "Codex 不认识插件“{}”。";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "报告位于这台 Mac 上的 {}；未发送任何内容。";
 "Der Bericht ließ sich nicht senden." = "无法发送报告。";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "应用程序当前繁忙。请稍后再试。";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ChatGPT App 或另一个 Codex 客户端已在此 Mac 上使用 Remote Control";
 "Die Frage wurde abgebrochen." = "问题已取消。";
 "Die Sitzung läuft nicht." = "会话未在运行。";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "此回答来自 Claude Code，而不是模型。";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "智能体未报告";
 "{},{} Mio." = "{}.{}M";
 "{},{} Mrd." = "{}.{}B";
+"„{}“ ließ sich nicht lesen: {}" = "无法读取“{}”：{}";

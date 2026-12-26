@@ -57,7 +57,7 @@ impl Default for Source {
     }
 }
 
-/// How git reaches a repository: under which policy, and where it runs (E212).
+/// How git reaches a repository: under which policy, and where it runs.
 #[derive(Debug, Clone)]
 pub(crate) struct At {
     pub(crate) policy: Policy,
@@ -85,7 +85,6 @@ impl At {
         })
     }
 
-    /// The repository `root` lies in.
     pub(crate) fn discover(&self, root: &Path) -> ide_git::Result<Repository> {
         self.git(root)?.discover(root, self.policy)
     }

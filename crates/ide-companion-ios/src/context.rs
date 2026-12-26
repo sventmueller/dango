@@ -5,7 +5,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::sync::Arc;
 
 use ide_cloud::Cloud;
-use ide_companion::{ALIVE_FRESH_MS, Abilities};
+use ide_companion::Abilities;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -21,7 +21,7 @@ pub(crate) struct Context {
     pub(crate) cloud: OnceCell<Cloud>,
     /// Counts the times the app came to the front or left it, so that only the latest round writes the presence.
     pub(crate) rounds: Cell<u64>,
-    reach: Reach,
+    reach: RefCell<Reach>,
     /// The background push being handled, whose reads [`push_hold`] joins while its notifications are posted.
     pub(crate) push: RefCell<Option<Arc<PushWait>>>,
     abilities: RefCell<Abilities>,
@@ -44,7 +44,7 @@ define_class!(
             let this = this.set_ivars(Context {
                 cloud: OnceCell::new(),
                 rounds: Cell::new(0),
-                reach: Reach::default(),
+                reach: RefCell::default(),
                 push: RefCell::new(None),
                 abilities: RefCell::default(),
                 watching: RefCell::default(),
@@ -64,7 +64,6 @@ pub(crate) fn with_context<T>(mtm: MainThreadMarker, f: impl FnOnce(&Context) ->
     f(delegate.downcast_ref::<Keeper>()?.ivars())
 }
 
-/// The app was launched with argument `flag`.
 pub(crate) fn launched_with(flag: &str) -> bool {
     std::env::args().any(|a| a == flag)
 }
@@ -75,8 +74,8 @@ pub(crate) fn with_cloud(mtm: MainThreadMarker, f: impl FnOnce(&Cloud)) {
 }
 
 /// What is known about the Macs' reachability.
-pub(crate) fn with_reach<T>(mtm: MainThreadMarker, f: impl FnOnce(&Reach) -> T) -> Option<T> {
-    with_context(mtm, |c| Some(f(&c.reach)))
+pub(crate) fn with_reach<T>(mtm: MainThreadMarker, f: impl FnOnce(&mut Reach) -> T) -> Option<T> {
+    with_context(mtm, |c| Some(f(&mut c.reach.borrow_mut())))
 }
 
 /// The outbox and its deliverer.
@@ -84,17 +83,9 @@ pub(crate) fn with_outbox<T>(mtm: MainThreadMarker, f: impl FnOnce(&Store) -> T)
     with_context(mtm, |c| Some(f(&c.outbox)))
 }
 
-/// Whether Dango answers on the Mac of `prefix`: `None` while that is not known yet, else `Some` with whether it does
-/// and when it last did, if ever.
+/// Whether the product answers on the Mac of `prefix`, as [`Reach::answers`] tells it.
 pub(crate) fn reachable(mtm: MainThreadMarker, prefix: &str) -> Option<(bool, Option<f64>)> {
-    with_reach(mtm, |reach| {
-        if !reach.known.get() {
-            return None;
-        }
-        let last = reach.seen.borrow().get(prefix).copied();
-        Some((last.is_some_and(|at| local() - at < ALIVE_FRESH_MS), last))
-    })
-    .flatten()
+    with_reach(mtm, |reach| reach.answers(prefix, local())).flatten()
 }
 
 /// The background push being handled, which the read or write about to start keeps from reporting done; `None`

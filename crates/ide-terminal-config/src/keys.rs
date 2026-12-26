@@ -63,7 +63,7 @@ impl From<MetaKeys> for StoredMetaKeys {
     }
 }
 
-/// New terminals start with the input field below the screen (E199, Tapa's E7).
+/// New terminals start with the input field below the screen.
 pub const TERMINAL_INPUT_FIELD: Key<bool> = Key::user("terminalInputField", Sharing::Shared, || false);
 
 /// Vim's keys in the terminal's input field.
@@ -115,7 +115,6 @@ pub const TERMINAL_LIGATURES: Key<bool> = Key::user("terminalLigatures", Sharing
 /// The shape of the terminal's cursor unless a program asks for another.
 pub const TERMINAL_CURSOR: Key<CursorStyle> = Key::user("terminalCursor", Sharing::Shared, || CursorStyle::Block);
 
-/// Whether the terminal's cursor blinks.
 pub const TERMINAL_CURSOR_BLINK: Key<bool> = Key::user("terminalCursorBlink", Sharing::Shared, || true);
 
 /// The most lines of history a terminal keeps.

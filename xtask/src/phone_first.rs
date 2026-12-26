@@ -58,7 +58,6 @@ pub(crate) fn check(
 /// Where the protocol's numbers stand, in the releases up to 1.0.53 and in those after it.
 const PROTOCOL: [&str; 2] = ["crates/ide-wire/src", "crates/ide-wire-types/src"];
 
-/// The number `name` of the protocol at `rev`.
 fn number(sh: &mut dyn Shell, git: &Git, rev: &str, name: &str) -> Result<u32, String> {
     let start = format!("pub const {name}: u32 = ");
     let [until_1_0_53, since] = PROTOCOL;

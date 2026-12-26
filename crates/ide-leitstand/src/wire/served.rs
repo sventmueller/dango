@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use ide_factory::{OrderId, RequestId, SessionEvent};
+use ide_factory::{OrderId, SessionEvent};
 use ide_session::{
     Command as SessionCommand, HandleCall, HandleReply, PathKind, Reply as SessionReply, SessionId, SubscriberId,
 };
@@ -25,7 +25,10 @@ pub struct Served {
 }
 
 fn to<T: serde::Serialize>(value: T) -> Value {
-    serde_json::to_value(value).unwrap_or(Value::Null)
+    serde_json::to_value(value).unwrap_or_else(|error| {
+        ide_core::diag::report("answering a client of the Leitstand", error);
+        Value::Null
+    })
 }
 
 impl Served {
@@ -49,7 +52,7 @@ impl Served {
                 json!(self.revision.get())
             }
             Call::Tab { id, event } => {
-                tab_event(cx, SessionId::new(id), event);
+                tab_event(cx, id, event);
                 Value::Null
             }
             Call::StartUserSession { launch, .. } => {
@@ -136,9 +139,7 @@ fn tab_event(cx: &dyn Host, session: SessionId, event: TabEvent) {
     let event = match event {
         TabEvent::Intervened => SessionEvent::Intervened,
         TabEvent::ModelSwitched(model) => SessionEvent::ModelSwitched { model },
-        TabEvent::Answered(request) => SessionEvent::Answered {
-            request: RequestId(request),
-        },
+        TabEvent::Answered(request) => SessionEvent::Answered { request },
     };
     let back = cx.leitstand().back();
     // The factory hears of it on the next turn, as from an AI tab in the app, so no step runs inside the call.
@@ -181,7 +182,7 @@ fn read_or_command(cx: &dyn Host, call: Call) -> Value {
 fn found(leitstand: &Leitstand, root: &Path, order: &OrderId) -> Option<FoundSession> {
     let found = leitstand.order_session(root, order)?;
     Some(FoundSession {
-        id: found.id.get(),
+        id: found.id,
         badge: found.badge,
         title: found.title,
     })

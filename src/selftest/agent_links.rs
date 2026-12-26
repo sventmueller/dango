@@ -8,6 +8,7 @@ use ide_ui_agent::AgentKey;
 use super::agent::{controller_of, tab_of};
 use super::agent_actions::{NAME, soon, stand_in};
 use super::{check, give_up};
+use crate::selftest::helpers::editor_in;
 
 /// Clicks the link of the last answer once it shows and checks that the editor shows its file, then switches the sandbox.
 pub(super) fn link(root: PathBuf, key: AgentKey) {
@@ -21,7 +22,7 @@ pub(super) fn link(root: PathBuf, key: AgentKey) {
     };
     soon("the answer that links a file shows", shown, move || {
         let readme = root.join("README.md");
-        let open = || controller_of(&root).is_some_and(|c| crate::editor::editor_for(&c, &readme).is_some());
+        let open = || controller_of(&root).is_some_and(|c| editor_in(&c, &readme).is_some());
         let before = open();
         let clicked = tab_of(key).and_then(|tab| ide_ui_agent::probe::timeline(&tab).click_link("README.md"));
         check(

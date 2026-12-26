@@ -37,7 +37,6 @@ impl std::fmt::Debug for Schedule {
 }
 
 impl Schedule {
-    /// Adds `fire` to be called once `delay` passed from what `clock` says now.
     pub fn add(&mut self, clock: &dyn Clock, delay: Duration, fire: impl FnOnce() + Send + 'static) {
         let at = clock.now().checked_add(delay).unwrap_or_else(|| far_future(clock));
         self.next += 1;
@@ -51,7 +50,6 @@ impl Schedule {
         due.iter().filter_map(|key| self.due.remove(key)).collect()
     }
 
-    /// The earliest deadline still waiting.
     pub fn next_deadline(&self) -> Option<Instant> {
         self.due.keys().next().map(|(at, _)| *at)
     }

@@ -56,7 +56,6 @@ impl SandboxMode {
         }
     }
 
-    /// The mode the protocol names `name`.
     pub fn from_wire(name: &str) -> Option<SandboxMode> {
         [
             SandboxMode::ReadOnly,

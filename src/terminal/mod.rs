@@ -20,7 +20,6 @@ use std::time::{Duration, Instant};
 
 use ide_core::lane::Answer;
 use ide_terminal::{Foreground, Session};
-use ide_ui_terminal::{all_views, find};
 use objc2::MainThreadOnly;
 use objc2::rc::Retained;
 use splat_i18n::{t, tf};
@@ -36,6 +35,7 @@ pub(crate) use commands::{
 };
 pub(crate) use config::{settings_changed, switch_off};
 pub(crate) use ide_ui_terminal::TerminalView;
+use ide_ui_terminal::ViewHandle;
 use over::OfWindow;
 pub(crate) use problems::{finished as command_finished, opened as editor_opened};
 pub(crate) use processes::port_holder;
@@ -48,14 +48,15 @@ const ENVIRONMENT_WAIT: Duration = Duration::from_secs(30);
 const TYPE_WAIT: Duration =
     Duration::from_secs(ENVIRONMENT_WAIT.as_secs() + 2 * crate::environment::PROJECT_TIMEOUT.as_secs() + 10);
 
-/// The fish script of the app's own terminal before it took Tapa's terminal crates (E199), which fish would load beside Tapa's.
+/// The fish script of the app's own terminal before it took Tapa's terminal crates, which fish would load beside
+/// Tapa's.
 const OLD_FISH_INTEGRATION: &str = "shell-integration/fish/vendor_conf.d/ide-shell-integration.fish";
 
 /// A terminal as the layout keeps it, opened again as a new shell in the folder it was in.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct KeptTerminal {
     pub(crate) folder: PathBuf,
-    /// The server's terminal it showed, which it joins again while that runs (E290).
+    /// The server's terminal it showed, which it joins again while that runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) server: Option<u64>,
 }
@@ -79,7 +80,7 @@ impl ide_layout::Kind for KeptCli {
 }
 
 /// Readies the terminal crates as the app starts: the suggestions' programs run through the supervisor, and the
-/// shell integration of the app's own terminal from before Tapa's (E199) goes.
+/// shell integration of the app's own terminal from before Tapa's goes.
 pub(crate) fn install() {
     ide_suggest::install_programs(&processes::Programs);
     let old = ide_core::cache_dir().join(OLD_FISH_INTEGRATION);
@@ -94,8 +95,8 @@ pub(crate) fn install() {
 }
 
 /// Gives every open terminal fonts of `size` points.
-pub(crate) fn set_font_size(size: f64) {
-    for view in all_views() {
+pub(crate) fn set_font_size(cx: &AppContext, size: f64) {
+    for view in cx.terminals().views().all() {
         view.set_font_size(size);
     }
 }
@@ -143,7 +144,6 @@ fn new_remote_name() -> u64 {
     u64::try_from(since.as_micros()).unwrap_or(0)
 }
 
-/// The terminal that document `tab` of `controller`'s window shows, if it is a terminal.
 pub(crate) fn of_document(controller: &WindowController, tab: TabId) -> Option<Retained<TerminalView>> {
     let shown = controller.context().terminals().shown_in(controller.id().get(), tab);
     shown.into_iter().next()
@@ -155,7 +155,7 @@ pub(crate) fn closing(controller: &WindowController, tab: TabId) {
     for view in controller.context().terminals().shown_in(controller.id().get(), tab) {
         view.with_session(Session::close);
         problems::forget(controller.context(), view.id());
-        // Quitting closes the windows too, while the terminals the server holds go on for the next launch (E287).
+        // Quitting closes the windows too, while the terminals the server holds go on for the next launch.
         if controller.context().session().is_quitting() {
             continue;
         }
@@ -192,13 +192,13 @@ pub(crate) fn open_again(controller: &WindowController, cwd: Option<&Path>) {
 }
 
 /// Opens a terminal tab of `controller`'s remote workspace whose shell starts in `folder` on the machine there, a
-/// folder outside its copy such as an order's worktree (E305).
+/// folder outside its copy such as an order's worktree.
 pub(crate) fn open_there(controller: &WindowController, folder: &Path) {
     open_in(controller, None, None, Opening::There(folder));
 }
 
 /// Opens a terminal tab in `cwd` for a tab the app's server keeps, `bind` hearing its view's number before its shell
-/// starts, which then runs as that tab's (docs/phase-30.md, E439).
+/// starts, which then runs as that tab's.
 pub(crate) fn open_kept(
     controller: &WindowController,
     cwd: Option<&Path>,
@@ -212,7 +212,6 @@ fn open(controller: &WindowController, cwd: Option<&Path>, server: Option<u64>) 
     open_in(controller, cwd, server, Opening::Own)
 }
 
-/// How [`open_in`] opens a terminal.
 enum Opening<'a> {
     /// As the Mac's own.
     Own,
@@ -223,7 +222,6 @@ enum Opening<'a> {
     Kept(&'a dyn Fn(u64)),
 }
 
-/// `open`, opened as `opening` says.
 fn open_in(
     controller: &WindowController,
     cwd: Option<&Path>,
@@ -240,14 +238,14 @@ fn open_in(
     cx.terminals().read_history(cx.back());
     let mtm = controller.mtm();
     let window = ide_ui_common::workspace_host::WindowId::new(controller.id().get());
-    let (view, root) = TerminalView::new(mtm, window, cwd.clone());
+    let (view, root) = TerminalView::new(mtm, cx.terminals().views(), window, cwd.clone());
     if let Opening::Kept(bind) = opening {
         bind(view.id());
     }
     if let Some(server) = server {
         view.rejoin(server);
     }
-    // A remote workspace's shell runs on its machine, never on this Mac (E209).
+    // A remote workspace's shell runs on its machine, never on this Mac.
     let remote = crate::window::remote_of(controller).filter(|remote| cwd.starts_with(&remote.base));
     // A remote server's tab opens again from its list, not from the window's layout.
     let mirrored_there = remote.is_some() && matches!(opening, Opening::Kept(_));
@@ -268,10 +266,10 @@ fn open_in(
     let content = above(mtm, &banner, &root);
     let restored = controller.restoring().is_restoring();
     if restored {
-        let id = view.id();
+        let handle = view.handle();
         let back = cx.back();
         ide_ui_common::panel::when_first_shown(&content, move || {
-            if let Some(view) = find(id) {
+            if let Some(view) = handle.get() {
                 let _ = back.with(|cx| wake(cx, &view));
             }
         });
@@ -296,8 +294,8 @@ fn open_in(
 }
 
 /// Opens a terminal tab in `cwd` and types `line` into its shell once the shell runs, as a debug adapter's
-/// `runInTerminal` asks; the program then belongs to the terminal like any other (Review C7). `then` gets the shell's
-/// process number, or `None` if it did not start.
+/// `runInTerminal` asks; the program then belongs to the terminal like any other. `then` gets the shell's process
+/// number, or `None` if it did not start.
 pub(crate) fn open_running(
     controller: &WindowController,
     cwd: &Path,
@@ -305,11 +303,11 @@ pub(crate) fn open_running(
     then: impl FnOnce(Option<u32>) + Send + 'static,
 ) {
     let view = open(controller, Some(cwd), None);
-    type_when_started(view.id(), line, Box::new(then), Instant::now() + TYPE_WAIT);
+    type_when_started(view.handle(), line, Box::new(then), Instant::now() + TYPE_WAIT);
 }
 
 /// Opens a terminal tab in `cwd` that runs the shell command `line` and does not open again after a restart, as the
-/// Containers panel's logs and shells (G30); its title is `title`.
+/// Containers panel's logs and shells; its title is `title`.
 pub(crate) fn open_passing(controller: &WindowController, cwd: &Path, title: &str, line: String) {
     let view = open(controller, Some(cwd), None);
     let terminals = controller.context().terminals();
@@ -317,23 +315,23 @@ pub(crate) fn open_passing(controller: &WindowController, cwd: &Path, title: &st
     if let Some(tab) = terminals.tab_of(view.id()) {
         controller.tabs().set_title(tab, title);
     }
-    type_when_started(view.id(), line + "\n", Box::new(|_| {}), Instant::now() + TYPE_WAIT);
+    type_when_started(view.handle(), line + "\n", Box::new(|_| {}), Instant::now() + TYPE_WAIT);
 }
 
 /// Opens a terminal tab in `cwd` whose shell runs the command `line` once it has started, if there is one, as the
-/// iPhone asks (E259); the tab it opened.
+/// iPhone asks; the tab it opened.
 pub(crate) fn open_with(controller: &WindowController, cwd: &Path, line: Option<String>) -> Option<TabId> {
     let view = open(controller, Some(cwd), None);
     if let Some(line) = line {
-        type_when_started(view.id(), line + "\n", Box::new(|_| {}), Instant::now() + TYPE_WAIT);
+        type_when_started(view.handle(), line + "\n", Box::new(|_| {}), Instant::now() + TYPE_WAIT);
     }
     controller.context().terminals().tab_of(view.id())
 }
 
-/// Types `line` into the shell of terminal `id` once it has started, trying until `until` and telling the terminal
+/// Types `line` into the shell of `terminal` once it has started, trying until `until` and telling the terminal
 /// when it gave up.
-fn type_when_started(id: u64, line: String, then: Box<dyn FnOnce(Option<u32>) + Send>, until: Instant) {
-    let typed = find(id).and_then(|view| {
+fn type_when_started(terminal: ViewHandle, line: String, then: Box<dyn FnOnce(Option<u32>) + Send>, until: Instant) {
+    let typed = terminal.get().and_then(|view| {
         view.with_session(|session| {
             session.write(line.clone().into_bytes());
             session.leader()
@@ -341,13 +339,13 @@ fn type_when_started(id: u64, line: String, then: Box<dyn FnOnce(Option<u32>) + 
     });
     match typed {
         Some(pid) => then(Some(pid)),
-        None if Instant::now() < until && find(id).is_some() => {
+        None if Instant::now() < until && terminal.get().is_some() => {
             crate::util::main_after(Duration::from_millis(100), move || {
-                type_when_started(id, line, then, until);
+                type_when_started(terminal, line, then, until);
             });
         }
         None => {
-            if let Some(view) = find(id) {
+            if let Some(view) = terminal.get() {
                 view.notify(t(
                     "Der Befehl wurde nicht eingegeben, weil das Terminal nicht rechtzeitig startete.",
                 ));
@@ -359,8 +357,8 @@ fn type_when_started(id: u64, line: String, then: Box<dyn FnOnce(Option<u32>) + 
 
 /// The programs that run in the terminals of `controller`'s window in place of a shell that waits.
 pub(crate) fn running_in(controller: &WindowController) -> Vec<String> {
-    all_views()
-        .into_iter()
+    let open = controller.context().terminals().views().all();
+    open.into_iter()
         .filter(|view| view.window_id().get() == controller.id().get())
         .filter_map(|view| {
             view.with_session(|session| match session.foreground() {
@@ -373,11 +371,11 @@ pub(crate) fn running_in(controller: &WindowController) -> Vec<String> {
         .collect()
 }
 
-/// The coding agents that run in a terminal of any window, by name, for the question before quitting (E23); one in a
-/// terminal the server holds goes on without the app (E287).
-pub(crate) fn agents_running() -> Vec<String> {
-    all_views()
-        .into_iter()
+/// The coding agents that run in a terminal of any window, by name, for the question before quitting; one in a terminal
+/// the server holds goes on without the app.
+pub(crate) fn agents_running(cx: &AppContext) -> Vec<String> {
+    let open = cx.terminals().views().all();
+    open.into_iter()
         .filter(|view| view.joined().server.is_none())
         .filter_map(|view| {
             view.with_session(|session| match session.foreground() {
@@ -399,26 +397,27 @@ pub(crate) fn wake(cx: &AppContext, view: &TerminalView) {
 /// Starts the shell once the app knows whether it has a server, then as `start_now`; the terminal says so where an
 /// outdated server has to restart first, which may still run its shell.
 fn start(cx: &AppContext, view: &TerminalView) {
-    let id = view.id();
+    let handle = view.handle();
     if let Some(why) = cx.server().outdated() {
         view.notify(&why.0);
     }
     crate::server_link::when_settled(cx, move |cx| {
-        if let Some(view) = find(id).filter(|view| !view.is_started()) {
+        if let Some(view) = handle.get().filter(|view| !view.is_started()) {
             start_now(cx, &view);
         }
     });
 }
 
 /// Starts the shell with the environment of its folder, which may wait for the login shell or run the folder's direnv
-/// or mise off the main thread first (E376).
+/// or mise off the main thread first.
 fn start_now(cx: &AppContext, view: &TerminalView) {
     let cwd = view.cwd();
     if let Some(env) = environment_at_once(&cwd) {
         spawn(cx, view, &env);
         return;
     }
-    let id = view.id();
+    let handle = view.handle();
+    let watched = handle.clone();
     let cancel = ide_core::Cancel::new();
     let asked = cancel.clone();
     let back = cx.back();
@@ -427,7 +426,7 @@ fn start_now(cx: &AppContext, view: &TerminalView) {
         main_soon(move || {
             // The resolve is over, so the watch for the view's closing ends.
             asked.cancel();
-            let Some(view) = find(id) else { return };
+            let Some(view) = handle.get() else { return };
             match env {
                 Some(env) => {
                     let _ = back.with(|cx| spawn(cx, &view, &env));
@@ -440,7 +439,7 @@ fn start_now(cx: &AppContext, view: &TerminalView) {
         });
     });
     match waiting {
-        Ok(_) => cancel_when_closed(id, cancel),
+        Ok(_) => cancel_when_closed(watched, cancel),
         Err(error) => view.notify(&tf("Das Terminal konnte nicht starten: {}", &[&error.to_string()])),
     }
 }
@@ -459,7 +458,7 @@ pub(crate) fn show_starting(cx: &AppContext, id: u64) {
     }
 }
 
-/// Shows over terminal `id` that its shell waits for its folder to be trusted (E441).
+/// Shows over terminal `id` that its shell waits for its folder to be trusted.
 pub(crate) fn show_locked(cx: &AppContext, id: u64) {
     if let Some(cover) = cx.terminals().cover_of(id) {
         cover.locked();
@@ -473,16 +472,16 @@ pub(crate) fn show_started(cx: &AppContext, id: u64) {
     }
 }
 
-/// Cancels `cancel` once terminal `id` closed, so that its direnv or mise stop (E376); looks until `cancel` is.
-fn cancel_when_closed(id: u64, cancel: ide_core::Cancel) {
+/// Cancels `cancel` once `terminal` closed, so that its direnv or mise stop; looks until `cancel` is.
+fn cancel_when_closed(terminal: ViewHandle, cancel: ide_core::Cancel) {
     if cancel.is_cancelled() {
         return;
     }
-    if find(id).is_none() {
+    if terminal.get().is_none() {
         cancel.cancel();
         return;
     }
-    crate::util::main_after(Duration::from_millis(500), move || cancel_when_closed(id, cancel));
+    crate::util::main_after(Duration::from_millis(500), move || cancel_when_closed(terminal, cancel));
 }
 
 /// How long a terminal waits for the disk to say which direnv or mise files apply to its folder.
@@ -511,7 +510,7 @@ pub(crate) fn restart_ended(controller: &WindowController) {
 
 /// The terminals of `controller`'s window, the one in view first, then the newest.
 fn of_window(controller: &WindowController) -> Vec<Retained<TerminalView>> {
-    let mut views = all_views();
+    let mut views = controller.context().terminals().views().all();
     views.retain(|view| view.window_id().get() == controller.id().get());
     views.sort_by_key(|view| (!in_view(view), std::cmp::Reverse(view.id())));
     views

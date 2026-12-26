@@ -12,7 +12,7 @@ use objc2_foundation::{NSNotFound, NSPoint, NSRange};
 
 use super::helpers::text_of as text;
 use super::helpers::type_chars as type_str;
-use super::helpers::{self, utf16_len};
+use super::helpers::{self, editors, utf16_len};
 use super::{check, finish, give_up, snapshot};
 use crate::editor::EditorTextView;
 use crate::util::ns;
@@ -82,7 +82,7 @@ pub(crate) fn run() {
 /// An ⌥-press and release at the left edge of the character at UTF-16 offset `at`, as the mouse sends them.
 fn option_click(view: &EditorTextView, at: usize) {
     let Some(rect) = ide_ui_lsp::rect_of(view, at..at + 1) else {
-        return;
+        return helpers::gone();
     };
     let point = NSPoint::new(rect.origin.x + 1.0, rect.origin.y + rect.size.height / 2.0);
     let event = |kind| {
@@ -166,7 +166,7 @@ fn undo_typed(view: &EditorTextView, original: &str, after: Vec<std::ops::Range<
 /// The same UTF-16 column on the line above would fall inside the first emoji.
 fn caret_above_an_emoji() {
     let Some(view) = helpers::open_file(&root(), "unicode.txt") else {
-        return;
+        return helpers::gone();
     };
     let original = unicode();
     let plain = offset(&original, "abcdefghijkl");
@@ -273,6 +273,6 @@ fn accents() {
         text(&held) == "é1\né2\né3\n",
         format!("{:?}", text(&held)),
     );
-    ide_ui_editor::probe::save_all();
+    ide_ui_editor::probe::save_all(&editors());
     finish(SCENARIO);
 }

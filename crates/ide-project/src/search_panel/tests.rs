@@ -39,6 +39,24 @@ fn done(limit_reached: bool) -> Option<Outcome> {
     }))
 }
 
+#[test]
+fn the_status_says_how_much_could_not_be_read() {
+    let mut model = Model::new("/p".into());
+    let generation = searching(&mut model, "needle");
+    let unread = |unread| {
+        Some(Outcome::Done(Summary {
+            unread,
+            ..Summary::default()
+        }))
+    };
+    model.take(generation, Vec::new(), unread(1));
+    let one = format!("{} · {}", t("Keine Treffer"), t("1 Eintrag war nicht lesbar"));
+    assert_eq!(model.status(), (one, false));
+    let generation = searching(&mut model, "needles");
+    model.take(generation, Vec::new(), unread(2));
+    assert!(model.status().0.contains('2'), "{:?}", model.status());
+}
+
 fn searching(model: &mut Model, text: &str) -> u64 {
     let pending = model.changed();
     let Started::Search { generation } = model.start(pending, &query(text)) else {

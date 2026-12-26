@@ -39,7 +39,6 @@ fn capture(pid: libc::pid_t, window: apps::Window) -> Result<Capture, String> {
     }
 }
 
-/// The middle of the editor region of `window`.
 fn editor_center(window: apps::Window) -> objc2_core_foundation::CGPoint {
     let frame = window.frame;
     objc2_core_foundation::CGPoint::new(

@@ -20,29 +20,29 @@ pub const SETTINGS: &[Declared] = &[
 /// Shows spaces, tabs and whitespace at the end of lines in editors.
 pub const SHOW_WHITESPACE: Key<bool> = Key::user("showWhitespace", Sharing::Shared, || false);
 
-/// Whether editors show the minimap beside the text (E107).
+/// Whether editors show the minimap beside the text.
 pub const MINIMAP: Key<bool> = Key::user("minimap", Sharing::Shared, || false);
 
-/// Whether editors colour brackets by their depth, and red where one certainly has no partner (E351).
+/// Whether editors colour brackets by their depth, and red where one certainly has no partner.
 pub const BRACKET_COLORS: Key<bool> = Key::user("bracketColors", Sharing::Shared, || true);
 
-/// Whether editors use Vim's modes and keys (E106).
+/// Whether editors use Vim's modes and keys.
 pub const VIM_MODE: Key<bool> = Key::user("vimMode", Sharing::Shared, || false);
 
-/// Whether Vim's unnamed register is the clipboard too (E106).
+/// Whether Vim's unnamed register is the clipboard too.
 pub const VIM_CLIPBOARD: Key<bool> = Key::user("vimClipboard", Sharing::Shared, || false);
 
-/// Whether a line's most serious diagnostic shows at its end (E130).
+/// Whether a line's most serious diagnostic shows at its end.
 pub const DIAGNOSTICS_AT_LINE_END: Key<bool> = Key::user("diagnosticsAtLineEnd", Sharing::Shared, || false);
 
-/// How many header lines Sticky Scroll holds at the top of an editor, 0 for none (E108).
+/// How many header lines Sticky Scroll holds at the top of an editor, 0 for none.
 pub const STICKY_SCROLL_LINES: Key<usize> = Key::user("stickyScrollLines", Sharing::Shared, || 5);
 
-/// Shows who changed the cursor's line last at its end, after the cursor rests there (E86).
+/// Shows who changed the cursor's line last at its end, after the cursor rests there.
 pub const BLAME_AT_LINE_END: Key<bool> = Key::user("blameAtLineEnd", Sharing::Shared, || false);
 
 /// Whether long lines wrap at the editor's width; Markdown wraps always.
 pub const WRAP_LINES: Key<bool> = Key::user("wrapLines", Sharing::Shared, || false);
 
-/// When editors save without being asked to (E562).
+/// When editors save without being asked to.
 pub const AUTO_SAVE: Key<AutoSave> = Key::user("autoSave", Sharing::Shared, AutoSave::default);

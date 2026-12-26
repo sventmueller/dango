@@ -1492,6 +1492,7 @@ dependencies = [
 name = "ide-companion"
 version = "1.0.0"
 dependencies = [
+ "ide-base",
  "ide-keys",
  "ide-workspace-hack",
  "serde",
@@ -1712,6 +1713,7 @@ name = "ide-mirror"
 version = "1.0.0"
 dependencies = [
  "base64",
+ "ide-base",
  "ide-core",
  "ide-git",
  "ide-process",
@@ -1738,6 +1740,7 @@ name = "ide-net"
 version = "1.0.0"
 dependencies = [
  "flate2",
+ "ide-base",
  "ide-core",
  "ide-process",
  "ide-workspace-hack",
@@ -1746,6 +1749,14 @@ dependencies = [
  "sha2",
  "splat-i18n",
  "ureq",
+]
+
+[[package]]
+name = "ide-net-fuzz"
+version = "0.0.0"
+dependencies = [
+ "ide-net",
+ "libfuzzer-sys",
 ]
 
 [[package]]
@@ -2193,14 +2204,22 @@ name = "ide-vt"
 version = "1.0.0"
 dependencies = [
  "base64",
+ "ide-vt-shapes",
  "ide-workspace-hack",
  "memchr",
  "miniz_oxide 0.9.1",
- "read-fonts",
  "regex",
  "rustix",
- "serde_json",
  "unicode-width",
+]
+
+[[package]]
+name = "ide-vt-shapes"
+version = "1.0.0"
+dependencies = [
+ "ide-workspace-hack",
+ "read-fonts",
+ "serde_json",
 ]
 
 [[package]]

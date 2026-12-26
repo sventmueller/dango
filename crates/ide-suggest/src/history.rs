@@ -129,8 +129,8 @@ impl History {
         typable(line, prefix)
     }
 
-    /// The command most likely to come next in `context` without any input (F210): what followed the previous
-    /// command most often, in the same folder before anywhere, up to its first masked secret.
+    /// The command most likely to come next in `context` without any input: what followed the previous command most
+    /// often, in the same folder before anywhere, up to its first masked secret.
     pub fn next_command(&self, context: &Context) -> Option<String> {
         let context = as_kept(context);
         let previous = context.previous.as_deref()?;
@@ -495,12 +495,14 @@ fn write(connection: &mut Connection, batch: &[Entry]) -> rusqlite::Result<()> {
 /// The file's `user_version` once every command in it has its secrets masked.
 const MASKED: i64 = 1;
 
-/// Masks the secrets of the commands an older version stored as they ran, once per file; how many changed.
+/// Masks the secrets of the commands an older version stored as they ran, once per file; how many changed. Commands
+/// that cannot be read stay as they are, and the file then counts as not masked.
 fn mask_stored(connection: &mut Connection) -> rusqlite::Result<usize> {
     let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if version >= MASKED {
         return Ok(0);
     }
+    let mut unread = 0;
     let changed: Vec<(i64, String, Option<String>)> = {
         let mut select = connection.prepare("SELECT id, line, previous FROM commands")?;
         let rows = select.query_map([], |row| {
@@ -510,7 +512,7 @@ fn mask_stored(connection: &mut Connection) -> rusqlite::Result<usize> {
                 row.get::<_, Option<String>>(2)?,
             ))
         })?;
-        rows.flatten()
+        readable(rows, &mut unread)
             .filter_map(|(id, line, previous)| {
                 let (new_line, new_previous) = (masked(&line), previous.as_deref().and_then(masked));
                 (new_line.is_some() || new_previous.is_some())
@@ -525,7 +527,14 @@ fn mask_stored(connection: &mut Connection) -> rusqlite::Result<usize> {
             update.execute(params![id, line, previous])?;
         }
     }
-    transaction.pragma_update(None, "user_version", MASKED)?;
+    if unread == 0 {
+        transaction.pragma_update(None, "user_version", MASKED)?;
+    } else {
+        ide_core::diag::report(
+            "masking the secrets of the command history",
+            format_args!("{unread} commands could not be read and stay as they are"),
+        );
+    }
     transaction.commit()?;
     if !changed.is_empty() {
         // The rows as they were stay in the write-ahead log until it is copied into the file and emptied.
@@ -556,9 +565,27 @@ fn read(connection: &Connection, most: usize) -> rusqlite::Result<Vec<Entry>> {
             started: u64::try_from(row.get::<_, i64>(5)?).unwrap_or(0),
         })
     })?;
-    let mut entries: Vec<Entry> = rows.flatten().collect();
+    let mut unread = 0;
+    let mut entries: Vec<Entry> = readable(rows, &mut unread).collect();
+    if unread > 0 {
+        ide_core::diag::report(
+            "reading the command history",
+            format_args!("{unread} commands could not be read"),
+        );
+    }
     entries.reverse();
     Ok(entries)
+}
+
+/// The `rows` that can be read, counting the others in `unread`.
+fn readable<T>(rows: impl Iterator<Item = rusqlite::Result<T>>, unread: &mut usize) -> impl Iterator<Item = T> {
+    rows.filter_map(move |row| match row {
+        Ok(row) => Some(row),
+        Err(_) => {
+            *unread += 1;
+            None
+        }
+    })
 }
 
 #[cfg(test)]

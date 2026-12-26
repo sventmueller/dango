@@ -5,8 +5,7 @@ use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
     NSAccessibility, NSButton, NSCellImagePosition, NSColor, NSControl, NSEventModifierFlags, NSImage, NSImageScaling,
-    NSImageSymbolConfiguration, NSMenu, NSMenuDelegate, NSMenuItem, NSOutlineView, NSOutlineViewDataSource,
-    NSOutlineViewDelegate, NSTableView, NSTableViewDataSource, NSTableViewDelegate, NSTextField, NSView,
+    NSImageSymbolConfiguration, NSMenu, NSMenuDelegate, NSMenuItem, NSTableView, NSTextField, NSView,
 };
 use objc2_foundation::{NSRect, NSString};
 
@@ -42,30 +41,6 @@ pub fn set_double_action(view: &NSTableView, target: &AnyObject, action: Sel) {
     unsafe {
         view.setTarget(Some(target));
         view.setDoubleAction(Some(action));
-    }
-}
-
-pub fn set_outline_source<T>(view: &NSOutlineView, owner: &T)
-where
-    T: NSOutlineViewDataSource + NSOutlineViewDelegate + Message,
-{
-    // SAFETY: `owner` implements both protocols, which the types guarantee; NSOutlineView declares both properties
-    // `weak`, so AppKit holds the owner as a zeroing weak reference and asks nothing of one that is gone.
-    unsafe {
-        view.setDataSource(Some(ProtocolObject::from_ref(owner)));
-        view.setDelegate(Some(ProtocolObject::from_ref(owner)));
-    }
-}
-
-pub fn set_table_source<T>(view: &NSTableView, owner: &T)
-where
-    T: NSTableViewDataSource + NSTableViewDelegate + Message,
-{
-    // SAFETY: `owner` implements both protocols, which the types guarantee; NSTableView declares both properties
-    // `weak`, so AppKit holds the owner as a zeroing weak reference and asks nothing of one that is gone.
-    unsafe {
-        view.setDataSource(Some(ProtocolObject::from_ref(owner)));
-        view.setDelegate(Some(ProtocolObject::from_ref(owner)));
     }
 }
 
@@ -242,6 +217,10 @@ pub fn size_symbol(button: &NSButton, points: f64) {
 /// Shows `name` with the tool tip `description` on `button` for a moment, as the answer to a click that changes
 /// nothing on screen, then puts its own picture and tool tip back.
 pub fn acknowledge(button: &NSButton, name: &str, description: &str) {
+    // Still shown from the click before, whose end puts back what the button really shows.
+    if button.toolTip().is_some_and(|tip| tip.to_string() == description) {
+        return;
+    }
     let mtm = button.mtm();
     let before = (button.image(), button.toolTip());
     if let Some(image) = symbol(name, description) {
@@ -287,13 +266,14 @@ pub fn set_title_element(control: &NSControl, title: &NSTextField) {
 }
 
 /// A label that does not wrap or take input.
+#[expect(clippy::disallowed_methods, reason = "every other view gets its labels from here")]
 pub fn label(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
     NSTextField::labelWithString(&ns(text), mtm)
 }
 
 /// The head of a section, in small capitals as the sidebar's sections read.
 pub fn section_label(mtm: MainThreadMarker, title: &str) -> Retained<NSTextField> {
-    let label = NSTextField::labelWithString(&ns(&title.to_uppercase()), mtm);
+    let label = label(mtm, &title.to_uppercase());
     interface_size::keep(&*label, Aspect::Font, |label| {
         label.setFont(Some(&crate::style::bold(interface_size::scaled(10.0))));
     });

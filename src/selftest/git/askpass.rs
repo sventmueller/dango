@@ -14,6 +14,7 @@ use super::{
     README, SCENARIO, answer_sheet, fixture_git, sheet_pictures, sheet_ready, sheet_views, wait_for, window_of,
 };
 use crate::editor;
+use crate::selftest::helpers::editor_in;
 use crate::selftest::{check, give_up, give_up_saying, helpers};
 use ide_ui_git::probe::{self as panel, Control};
 
@@ -207,7 +208,7 @@ fn line_link(root: PathBuf) {
             move || ide_ui_editor::probe::changes_seen(&view).head,
             move |ok| {
                 check("the README's editor knows the last commit", ok, "");
-                let view = window_of(&root).and_then(|c| editor::editor_for(&c, &file));
+                let view = window_of(&root).and_then(|c| editor_in(&c, &file));
                 let Some(view) = view else {
                     return give_up(SCENARIO, "the README's editor is open");
                 };

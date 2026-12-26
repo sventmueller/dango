@@ -20,7 +20,6 @@ use crate::util::{main_after, main_soon, ns};
 use crate::window::WindowController;
 
 impl SearchPanel {
-    /// The search of `controller`'s folder at `root`.
     pub(crate) fn new(mtm: MainThreadMarker, controller: &WindowController, root: &Path) -> Retained<Self> {
         let search_panels = controller.context().search_panels();
         let id = search_panels.next_id.get();
@@ -366,7 +365,7 @@ impl SearchPanel {
         let (Some((path, line, columns)), Some(controller)) = (target, self.ivars().controller.load()) else {
             return;
         };
-        crate::editor::reveal(&controller, &path, line, columns, focus);
+        crate::editor::reveal(controller.context().editor(), &controller, &path, line, columns, focus);
         if !focus && let Some(window) = views.page.window() {
             window.makeFirstResponder(Some(&views.outline));
         }
@@ -444,7 +443,7 @@ impl SearchPanel {
         let Some(controller) = self.ivars().controller.load() else {
             return;
         };
-        // A remote workspace's closed files change on its server (E211).
+        // A remote workspace's closed files change on its server.
         let store = crate::window::remote_of(&controller).map(|remote| remote.store());
         let with = views.replace.stringValue().to_string();
         let id = self.ivars().id;

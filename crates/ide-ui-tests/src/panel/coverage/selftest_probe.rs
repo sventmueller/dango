@@ -20,7 +20,7 @@ impl TestsPanel {
         self.tell(Event::CoverageRead {
             generation,
             tool: Tool::Cargo,
-            coverage,
+            coverage: Ok(coverage),
             written,
         });
     }

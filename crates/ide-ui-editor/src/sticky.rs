@@ -70,16 +70,12 @@ pub(crate) fn validate(cx: &State, item: &NSMenuItem) -> Option<bool> {
 }
 
 /// The headers over the text of `editor`, without height while there are none.
-pub(crate) fn attach(
-    mtm: MainThreadMarker,
-    scroll: &NSScrollView,
-    editor: &EditorTextView,
-) -> Option<Retained<NSView>> {
+pub(crate) fn attach(mtm: MainThreadMarker, scroll: &NSScrollView, editor: &EditorTextView) -> Retained<NSView> {
     let sticky = Sticky::new(mtm, scroll, editor);
     let height = sticky.heightAnchor().constraintEqualToConstant(0.0);
     height.setActive(true);
     sticky.set_height_constraint(height);
-    Some(Retained::into_super(sticky))
+    Retained::into_super(sticky)
 }
 
 fn of(view: &EditorTextView) -> Option<Retained<Sticky>> {
@@ -157,7 +153,7 @@ enum Blocks {
     Indented,
 }
 
-/// The blocks of `view`: the symbols of the server or of the parse (E233), else the folds.
+/// The blocks of `view`: the symbols of the server or of the parse, else the folds.
 fn blocks(view: &EditorTextView) -> Blocks {
     let language = view.document().language();
     if language.as_ref().is_some_and(|language| language.is_markdown()) {
@@ -432,7 +428,7 @@ fn row_height(editor: &EditorTextView) -> f64 {
     let top = NSPoint::new(0.0, editor.visibleRect().origin.y - editor.textContainerOrigin().y);
     layout
         .textLayoutFragmentForPosition(top)
-        .and_then(|fragment| crate::gaps::line_fragments(&fragment))
+        .and_then(|fragment| crate::viewport::line_fragments(&fragment))
         .and_then(|lines| lines.firstObject())
         .map_or(0.0, |line| line.typographicBounds().size.height)
 }

@@ -91,12 +91,10 @@ impl<E: Send + 'static> Events<E> {
         move |event| events.0.lock_ignoring_poison().push(event)
     }
 
-    /// Whether an event `wanted` accepts was told.
     pub fn has(&self, wanted: impl Fn(&E) -> bool) -> bool {
         self.0.lock_ignoring_poison().iter().any(wanted)
     }
 
-    /// The events told so far.
     pub fn lock(&self) -> MutexGuard<'_, Vec<E>> {
         self.0.lock_ignoring_poison()
     }

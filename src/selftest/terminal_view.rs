@@ -99,7 +99,7 @@ fn perform(target: &AnyObject, action: Sel) -> bool {
 /// The browser tabs of the window of terminal view `view`, by what they show.
 fn browsed(view: &TerminalView, part: &str) -> bool {
     let window = ide_ui_common::workspace_host::WorkspaceId::new(view.window_id().get());
-    ide_ui_browser::probe::inspect(window)
+    ide_ui_browser::probe::inspect(crate::window::app().browser(), window)
         .iter()
         .any(|tab| tab.address.contains(part) || tab.url.as_deref().is_some_and(|url| url.contains(part)))
 }
@@ -464,14 +464,14 @@ fn press_button(view: &TerminalView, number: i64, at: NSPoint) {
 /// Turns the wheel `lines` lines over `at`, with `flags` held.
 fn wheel(view: &TerminalView, lines: i32, at: NSPoint, flags: NSEventModifierFlags) {
     let Some(cg) = CGEvent::new_scroll_wheel_event2(None, CGScrollEventUnit::Line, 1, lines, 0, 0) else {
-        return;
+        return helpers::gone();
     };
     CGEvent::set_flags(
         Some(&cg),
         objc2_core_graphics::CGEventFlags(u64::try_from(flags.bits()).unwrap_or(0)),
     );
     let Some(event) = window_server_event(view, &cg, at) else {
-        return;
+        return helpers::gone();
     };
     // SAFETY: `scrollWheel:` takes the event, which lives for the call.
     let () = unsafe { msg_send![view, scrollWheel: &*event] };
@@ -623,9 +623,10 @@ fn wheel_until(
     );
 }
 
-/// A mouse click `count` times at `at` with `flags`.
 fn click(view: &TerminalView, at: NSPoint, flags: NSEventModifierFlags, count: isize) {
-    let Some(window) = view.window() else { return };
+    let Some(window) = view.window() else {
+        return helpers::gone();
+    };
     for kind in [NSEventType::LeftMouseDown, NSEventType::LeftMouseUp] {
         let event = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
             kind,
@@ -638,7 +639,7 @@ fn click(view: &TerminalView, at: NSPoint, flags: NSEventModifierFlags, count: i
             count,
             1.0,
         );
-        let Some(event) = event else { return };
+        let Some(event) = event else { return helpers::gone() };
         // SAFETY: Each of these takes the event, which lives for the call.
         let () = unsafe {
             if kind == NSEventType::LeftMouseDown {
@@ -688,7 +689,6 @@ fn select_words(id: u64, root: PathBuf) {
     );
 }
 
-/// The line typed at the shell's prompt of `view`.
 fn typed(view: &TerminalView) -> Option<String> {
     view.with_session(|session| session.typed_line())
         .flatten()

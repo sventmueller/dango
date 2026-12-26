@@ -43,7 +43,6 @@ pub struct Next {
 }
 
 impl Credentials {
-    /// Those of a device that shares `key` with the server.
     pub fn shared(device: String, key: Key, fingerprint: Fingerprint) -> Credentials {
         Credentials {
             device,
@@ -151,7 +150,7 @@ impl Answer {
 /// Who pairs, by the names both sides put into what they compute.
 const PARTIES: (&[u8], &[u8]) = (b"dango-device", b"dango-server");
 
-/// One side of a pairing in progress: CPace over Ristretto255 with the code as its password (docs/phase-32.md, E489).
+/// One side of a pairing in progress: CPace over Ristretto255 with the code as its password.
 pub struct Pairing {
     state: CPace,
     side: Side,

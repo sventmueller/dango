@@ -22,14 +22,13 @@ pub(crate) struct Service {
     /// The package whose program the service runs. One other than the app's is built by itself, so that the features
     /// of its dependencies never reach the app.
     pub(crate) package: &'static str,
-    /// The program the service runs.
     pub(crate) program: &'static str,
     /// The entitlements it is signed with, each set to true.
     pub(crate) entitlements: &'static [&'static str],
 }
 
 /// The app's XPC services, signed before the app. A service that reads untrusted data, such as a decoder, runs in
-/// the App Sandbox, which the app itself never does (E2): `entitlements: &["com.apple.security.app-sandbox"]`.
+/// the App Sandbox, which the app itself never does: `entitlements: &["com.apple.security.app-sandbox"]`.
 pub(crate) const SERVICES: &[Service] = &[
     Service {
         // Decodes the pictures of the previews (docs/splat-render.md); the app finds it as its identifier with
@@ -40,7 +39,7 @@ pub(crate) const SERVICES: &[Service] = &[
         entitlements: &["com.apple.security.app-sandbox"],
     },
     Service {
-        // Runs extensions and their grammars (E548); the app finds it as its identifier with `.extensions`.
+        // Runs extensions and their grammars; the app finds it as its identifier with `.extensions`.
         name: "Extensions",
         package: EXTENSION_SERVICE,
         program: EXTENSION_SERVICE,
@@ -106,7 +105,7 @@ pub(crate) fn executable(app: &Path) -> PathBuf {
 }
 
 /// The entitlements a build is signed with, each set to true. Never the App Sandbox: the terminal, agents, git and
-/// language servers run as child processes, which would inherit it (E2).
+/// language servers run as child processes, which would inherit it.
 pub(crate) fn entitlements(build: Build) -> &'static [&'static str] {
     // The hardened runtime keeps the microphone closed without audio input, and a profiler out of a self-test without
     // get-task-allow.
@@ -473,7 +472,6 @@ pub(crate) fn signing_identity() -> Result<String, String> {
     signing_identity_named(&mut System, &identity_name())
 }
 
-/// `signing_identity` for the certificate called `name`.
 fn signing_identity_named(sh: &mut dyn Shell, name: &str) -> Result<String, String> {
     if let Some(hash) = find_identity(sh, name)? {
         return Ok(hash);

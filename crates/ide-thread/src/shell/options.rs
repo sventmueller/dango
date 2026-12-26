@@ -22,7 +22,6 @@ enum Takes {
     Value,
 }
 
-/// An option as given.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Given {
     names: &'static str,

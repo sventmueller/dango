@@ -76,13 +76,8 @@ fn settle(gathered: &Mutex<Gathered>, finish: &Finish, actions: Vec<(Server, Cod
     let Some((inner, found, reply)) = finish.lock_or_reset("code actions for the agent").take() else {
         return;
     };
-    main_soon(move || {
-        let Some(mtm) = ide_core::main_thread::marker() else {
-            return;
-        };
-        let state = inner.state.get(mtm).clone();
-        reply(Ok(keep(&state, inner.owner, &found, all)));
-    });
+    let owner = inner.owner;
+    inner.way.soon(move |state| reply(Ok(keep(state, owner, &found, all))));
 }
 
 /// Keeps `actions`, the enabled ones with the preferred first, as what agent `owner` listed last, each with a new id.
@@ -287,8 +282,7 @@ impl Ask {
         let answered = reply.clone();
         let name = command.command.clone();
         let arguments = command.arguments.unwrap_or_default();
-        let running =
-            MainThreadMarker::new().map(|mtm| crate::edits::command_sent(self.inner.state.get(mtm), &self.server));
+        let running = (self.inner.way).with(|state| crate::edits::command_sent(state, &self.server));
         let started = self.server.execute_command(&command.command, arguments, move |answer| {
             if let Some(running) = running {
                 crate::edits::command_over(running);

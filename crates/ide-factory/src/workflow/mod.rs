@@ -40,7 +40,7 @@ pub const VERSION: u32 = 1;
 /// version 1, so there is none yet.
 const MIGRATIONS: &[fn(&mut DocumentMut)] = &[];
 
-/// What is wrong with the workflow file, with the key and place, for a sentence in the user's language (E141).
+/// What is wrong with the workflow file, with the key and place, for a sentence in the user's language.
 #[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct WorkflowError {
     /// The dotted key, such as `limits.turn_minutes`; empty for the file as a whole.
@@ -60,13 +60,11 @@ pub enum WorkflowErrorKind {
         /// The parser's words.
         message: String,
     },
-    /// A key this version does not know.
     UnknownKey,
     WrongKind {
         /// What it should hold.
         expected: Expected,
     },
-    /// The file is of a newer version than this build reads.
     NewerVersion {
         found: u64,
         /// The newest this build reads.
@@ -85,15 +83,12 @@ pub enum WorkflowErrorKind {
     CopyOutsideRepository {
         path: String,
     },
-    /// A path to copy names the whole repository.
     CopyWholeRepository {
         path: String,
     },
-    /// The folder for gate pictures lies inside the repository.
     ImagesInsideRepository {
         path: String,
     },
-    /// An environment variable's name is not a valid name.
     BadVariableName {
         name: String,
     },
@@ -115,18 +110,17 @@ pub enum WorkflowErrorKind {
 pub struct GateCommand {
     /// Its name in the evidence.
     pub name: String,
-    /// The shell command, run in the gate sandbox (E187).
+    /// The shell command, run in the gate sandbox.
     pub run: String,
     /// The classes it runs for; all when the file names none.
     pub classes: Vec<RiskClass>,
 }
 
-/// How tightly the gate sandbox holds a gate's commands (E187).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GateSandbox {
     /// The whole profile: writes only in the worktree, build and temp folders, the network limited to the file's
-    /// list, the home folder and Unix sockets closed but for listed ones (E187).
+    /// list, the home folder and Unix sockets closed but for listed ones.
     #[default]
     Strict,
     /// The same with local ports and pseudo-terminals, which test suites of servers and terminals need.
@@ -160,7 +154,6 @@ impl GateSandbox {
     }
 }
 
-/// Automatic intake from issues (E176).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct IssueIntake {
     /// The label that marks an issue for the factory.
@@ -169,7 +162,6 @@ pub struct IssueIntake {
     pub authors: Vec<String>,
 }
 
-/// The workflow file as read.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Workflow {
     gates: Vec<GateCommand>,
@@ -207,22 +199,22 @@ impl Workflow {
         &self.gates
     }
 
-    /// Environment variables for gates, such as a shared build cache (F70).
+    /// Environment variables for gates, such as a shared build cache.
     pub fn gate_env(&self) -> &BTreeMap<String, String> {
         &self.gate_env
     }
 
-    /// The folder outside the worktree where gates write pictures for the evidence (C69).
+    /// The folder outside the worktree where gates write pictures for the evidence.
     pub fn images(&self) -> Option<&str> {
         self.images.as_deref()
     }
 
-    /// Hosts gates may reach (E187); agents get no network (E491).
+    /// Hosts gates may reach; agents get no network.
     pub fn network(&self) -> &[String] {
         &self.network
     }
 
-    /// Unix sockets gates may reach (C50).
+    /// Unix sockets gates may reach.
     pub fn sockets(&self) -> &[String] {
         &self.sockets
     }
@@ -232,7 +224,7 @@ impl Workflow {
         self.sandbox
     }
 
-    /// The test services every gate command gets (E492).
+    /// The test services every gate command gets.
     pub fn services(&self) -> &[TestService] {
         &self.services
     }
@@ -242,7 +234,7 @@ impl Workflow {
         self.location
     }
 
-    /// Paths copied from the main checkout into a new worktree (E188).
+    /// Paths copied from the main checkout into a new worktree.
     pub fn copy(&self) -> &[String] {
         &self.copy
     }
@@ -271,7 +263,7 @@ impl Workflow {
         self.intake.as_ref()
     }
 
-    /// Tools switched on per role that are off by default, such as an MCP server (E191).
+    /// Tools switched on per role that are off by default, such as an MCP server.
     pub fn tools(&self, role: Role) -> &[String] {
         self.tools.get(&role).map_or(&[], Vec::as_slice)
     }
@@ -296,7 +288,6 @@ impl Workflow {
         &self.relevance
     }
 
-    /// The recurring cleanup orders (B47).
     pub fn recurring(&self) -> &[recurring::RecurringOrder] {
         &self.recurring
     }
@@ -364,6 +355,7 @@ fn migrate_with(migrations: &[fn(&mut DocumentMut)], text: &str, version: u64) -
     if steps.is_empty() {
         return None;
     }
+    // `parse` read this text already, so it reads here too.
     let mut document: DocumentMut = text.parse().ok()?;
     for step in steps {
         step(&mut document);

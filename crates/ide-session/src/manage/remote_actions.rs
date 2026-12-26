@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::mpsc::channel;
 
 use ide_core::explain::Explained;
@@ -11,9 +12,9 @@ use ide_core::main_soon;
 use ide_thread::{ThreadId, UserMessage};
 
 use super::Done;
-use super::actions::{ActionPlace, ActionTab, Actions};
+use super::actions::{ActionPlace, ActionTab, Actions, Forget, Reach};
 use crate::agents::Agent;
-use crate::handle::{Handle, HandleCall, HandleReply, Inner, Remote};
+use crate::handle::{Handle, HandleCall, HandleReply, Remote};
 use crate::history::Resume;
 use crate::overlay::{ActCall, Acted};
 
@@ -22,8 +23,8 @@ pub(crate) struct RemoteActions {
     remote: Remote,
     thread_id: ThreadId,
     cwd: PathBuf,
-    forget: fn(&ThreadId, bool),
-    reach: fn(&ThreadId) -> Option<Rc<dyn ActionTab>>,
+    forget: Forget,
+    reach: Reach,
 }
 
 impl RemoteActions {
@@ -47,7 +48,7 @@ impl RemoteActions {
     /// Sends `call`, which concerns the tab, without waiting for it; once it answered, tells and sends in the tab, on
     /// the main thread, what it would have.
     fn ask(&self, call: ActCall, done: Done<()>) {
-        let (thread_id, reach) = (self.thread_id.clone(), self.reach);
+        let (thread_id, reach) = (self.thread_id.clone(), self.reach.clone());
         self.remote.then(HandleCall::Act(call), acted, move |acted| {
             main_soon(move || {
                 done(acted.map(|acted| {
@@ -62,7 +63,7 @@ impl RemoteActions {
     /// Archives or deletes the stored thread there, then forgets it here as `CodexActions` does.
     fn end(&self, call: ActCall, archived: bool, done: Done<()>) {
         let agent_id = self.remote.text(HandleCall::SessionId);
-        let (cwd, thread_id, forget) = (self.cwd.clone(), self.thread_id.clone(), self.forget);
+        let (cwd, thread_id, forget) = (self.cwd.clone(), self.thread_id.clone(), self.forget.clone());
         let lists = self.remote.kind.traits().lists_threads;
         self.send(
             call,
@@ -172,13 +173,15 @@ pub(crate) fn serve(call: ActCall, handle: &Handle, done: Box<dyn FnOnce(HandleR
         tab: Rc::downgrade(&tab),
         thread_id: ThreadId::new(),
         cwd: PathBuf::new(),
-        forget: |_, _| {},
-        reach: |_| None,
+        forget: Arc::new(|_, _| {}),
+        reach: Arc::new(|_| None),
     };
-    let actions: Box<dyn Actions> = match handle.inner() {
-        Inner::Codex(session) => Box::new(super::codex_actions::CodexActions::serving(session.clone(), place)),
-        Inner::OpenCode(session) => Box::new(super::opencode_actions::OpenCodeActions::new(session.clone())),
-        Inner::Claude(_) | Inner::Acp(_) | Inner::Remote(_) => Box::new(super::actions::NoActions),
+    let actions: Box<dyn Actions> = if let Some(session) = handle.local::<ide_codex::Session>() {
+        Box::new(super::codex_actions::CodexActions::serving(session.clone(), place))
+    } else if let Some(session) = handle.local::<ide_opencode::Session>() {
+        Box::new(super::opencode_actions::OpenCodeActions::new(session.clone()))
+    } else {
+        Box::new(super::actions::NoActions)
     };
     let reply = |result: Result<(), Explained>| HandleReply::Acted(result.map(|()| Acted::default()));
     match call {
@@ -257,7 +260,7 @@ mod tests {
     #[test]
     fn a_session_without_actions_there_refuses_them() {
         let (tx, rx) = channel();
-        let handle = Handle::remote(PathKind::Acp, std::sync::Arc::new(Silent));
+        let handle = Handle::remote(PathKind::Acp, Arc::new(Silent));
         serve(
             ActCall::Compact,
             &handle,
@@ -296,11 +299,9 @@ mod tests {
         }
     }
 
-    fn actions_over(link: &std::sync::Arc<Notes>, kind: PathKind) -> RemoteActions {
+    fn actions_over(link: &Arc<Notes>, kind: PathKind) -> RemoteActions {
         let handle = Handle::remote(kind, link.clone());
-        let Inner::Remote(remote) = handle.inner() else {
-            panic!("a session of another process");
-        };
+        let remote = handle.elsewhere().expect("a session of another process");
         let tab: Rc<dyn ActionTab> = Rc::new(Kept::default());
         RemoteActions::new(
             remote.clone(),
@@ -309,8 +310,8 @@ mod tests {
                 tab: Rc::downgrade(&tab),
                 thread_id: ThreadId::new(),
                 cwd: PathBuf::new(),
-                forget: |_, _| {},
-                reach: |_| None,
+                forget: Arc::new(|_, _| {}),
+                reach: Arc::new(|_| None),
             },
         )
     }
@@ -322,7 +323,7 @@ mod tests {
             title: Some("Fork".into()),
             ..Acted::default()
         };
-        let link = std::sync::Arc::new(Notes(std::sync::Mutex::default(), Ok(answer)));
+        let link = Arc::new(Notes(std::sync::Mutex::default(), Ok(answer)));
         for (kind, agent) in [(PathKind::Codex, CODEX_PRESET), (PathKind::OpenCode, OPENCODE_PRESET)] {
             let actions = actions_over(&link, kind);
             let (tx, rx) = channel();
@@ -363,10 +364,10 @@ mod tests {
 
     #[test]
     fn a_refused_action_tells_why_and_forgets_nothing() {
-        let link = std::sync::Arc::new(Notes(std::sync::Mutex::default(), Err(Explained("no".into()))));
+        let link = Arc::new(Notes(std::sync::Mutex::default(), Err(Explained("no".into()))));
         let (tx, rx) = channel();
         let mut place = actions_over(&link, PathKind::Codex);
-        place.forget = |_, _| panic!("the thread stays");
+        place.forget = Arc::new(|_, _| panic!("the thread stays"));
         place.delete(Box::new(move |result| drop(tx.send(result))));
         assert_eq!(rx.try_recv().unwrap(), Err(Explained("no".into())));
     }
@@ -393,7 +394,7 @@ mod tests {
             ActCall::Plan("p".into()),
         ] {
             let (tx, rx) = channel();
-            let handle = Handle::remote(PathKind::Acp, std::sync::Arc::new(Silent));
+            let handle = Handle::remote(PathKind::Acp, Arc::new(Silent));
             serve(call.clone(), &handle, Box::new(move |reply| drop(tx.send(reply))));
             assert_eq!(
                 rx.try_recv().unwrap(),

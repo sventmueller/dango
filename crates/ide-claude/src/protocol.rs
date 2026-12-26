@@ -33,7 +33,6 @@ pub enum Message {
     /// The end of a turn.
     Result(TurnResult),
     System(System),
-    /// A streaming event of the message being generated.
     StreamEvent(StreamEvent),
     /// A tool is still running.
     ToolProgress(ToolProgress),
@@ -189,12 +188,10 @@ pub enum Block {
         #[serde(default)]
         source: Option<ImageSource>,
     },
-    /// Any other block.
     #[serde(other)]
     Other,
 }
 
-/// Where an image's bytes are.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ImageSource {
     /// `base64` when `data` holds the bytes.
@@ -251,7 +248,6 @@ pub struct User {
     pub(crate) uuid: Option<String>,
 }
 
-/// The body of a user-role message.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub(crate) struct UserBody {
     /// A string or a list of blocks.
@@ -264,7 +260,17 @@ impl UserBody {
     pub(crate) fn blocks(&self) -> Vec<Block> {
         match &self.content {
             Value::String(text) => vec![Block::Text { text: text.clone() }],
-            Value::Array(items) => items.iter().map(|item| typed(item).unwrap_or(Block::Other)).collect(),
+            Value::Array(items) => items
+                .iter()
+                .map(|item| {
+                    Block::deserialize(item).unwrap_or_else(|_| {
+                        // serde's error may quote the message, so only the block's type is named.
+                        let kind = item.get("type").and_then(Value::as_str).unwrap_or("without a type");
+                        ide_core::diag::report("claude: a part of a message that does not fit its type", kind);
+                        Block::Other
+                    })
+                })
+                .collect(),
             _ => Vec::new(),
         }
     }
@@ -305,7 +311,6 @@ pub struct TurnResult {
     pub(crate) session_id: Option<String>,
 }
 
-/// Totals for one model.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ModelUsage {
@@ -379,7 +384,6 @@ pub struct AuthStatus {
     pub(crate) error: Option<String>,
 }
 
-/// The conversation was discarded.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ConversationReset {
     #[serde(default)]

@@ -16,7 +16,7 @@ use ide_ui_common::constant;
 use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::util::{guarded, main_soon};
 
-use super::host::{host, with};
+use super::host::host;
 use super::page::Views;
 use super::preview::Preview;
 
@@ -27,13 +27,12 @@ pub(crate) fn attach(preview: &Rc<Preview>, editor: EditorSerial) {
     }
     stop(preview);
     preview.sync.follows.set(Some(editor));
-    let key = preview.key;
     if let Some(scroll) = host().text_view(editor).and_then(|view| view.enclosingScrollView()) {
-        observe(preview, &scroll, move || with(key, |p| scrolled(p, true)));
+        let way = preview.way.clone();
+        observe(preview, &scroll, move || way.with(|p| scrolled(p, true)));
     }
-    observe(preview, &preview.views.scroll, move || {
-        with(key, |p| scrolled(p, false))
-    });
+    let way = preview.way.clone();
+    observe(preview, &preview.views.scroll, move || way.with(|p| scrolled(p, false)));
 }
 
 /// One side scrolled: the other follows once the run loop comes round, once however often it scrolled meanwhile.
@@ -47,8 +46,8 @@ fn scrolled(preview: &Preview, editor: bool) {
     if by_editor || by_preview {
         return;
     }
-    let key = preview.key;
-    main_soon(move || with(key, |p| follow_due(p)));
+    let way = preview.way.clone();
+    main_soon(move || way.with(|p| follow_due(p)));
 }
 
 /// Lets the other side follow what scrolled since the last time.

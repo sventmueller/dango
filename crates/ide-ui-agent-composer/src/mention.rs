@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 
 use ide_thread::Attachment;
 
-/// What a mention names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mention {
     /// A file, relative to the project folder or absolute, whole or some of its lines.

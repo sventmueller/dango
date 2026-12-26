@@ -48,7 +48,11 @@ pub(crate) fn write_with(
     {
         return Err(WriteError::Changed);
     }
-    let existing = fs::metadata(&target).ok();
+    let existing = match fs::metadata(&target) {
+        Ok(meta) => Some(meta),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
+    };
     if existing.as_ref().is_some_and(|meta| !meta.is_file() && !meta.is_dir()) {
         return Err(io::Error::from(io::ErrorKind::Unsupported).into());
     }
@@ -137,31 +141,41 @@ fn take_after(target: &Path, meta: &Metadata, file: &File) -> io::Result<bool> {
         return Ok(false);
     }
     // A file its owner may write but not read keeps its content to itself, and so what it carries.
-    if let Ok(old) = File::open(target) {
-        // Nothing a file carries beside its content is worth a failed save.
-        if let Err(error) = ide_core::file_attributes::copy(&old, file) {
-            ide_core::diag::report("keeping a saved file's attributes", error);
+    match File::open(target) {
+        Ok(old) => {
+            // Nothing a file carries beside its content is worth a failed save.
+            if let Err(error) = ide_core::file_attributes::copy(&old, file) {
+                ide_core::diag::report("keeping a saved file's attributes", error);
+            }
+            // A file taken out of a remote workspace's copy keeps that mark, but what is saved here is this Mac's own.
+            ide_mirror::copy_mark::clear(file);
         }
-        // A file taken out of a remote workspace's copy keeps that mark, but what is saved here is this Mac's own.
-        ide_mirror::copy_mark::clear(file);
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {}
+        Err(error) => ide_core::diag::report("keeping a saved file's attributes", error),
     }
     file.set_permissions(fs::Permissions::from_mode(meta.permissions().mode() & 0o7777))?;
     Ok(true)
 }
+
+/// What is reported when a file of a failed save stays behind.
+const DISCARDING: &str = "removing the file of a failed save";
 
 /// Removes the new file `temporary`, also where the access control list it took over forbids that.
 fn discard(temporary: &Path, file: &File, folder: &Path) {
     match fs::remove_file(temporary) {
         Ok(()) => return,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return,
-        Err(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {}
+        Err(error) => return ide_core::diag::report(DISCARDING, error),
     }
-    if let Ok((path, plain)) = create(folder, "plain", "tmp", 0o600) {
+    let removed = create(folder, "plain", "tmp", 0o600).and_then(|(path, plain)| {
         let released = ide_core::file_attributes::copy_access(&plain, file);
-        let _ = fs::remove_file(path);
-        if let Err(error) = released.and_then(|()| fs::remove_file(temporary)) {
-            ide_core::diag::report("removing the file of a failed save", error);
-        }
+        fs::remove_file(path)?;
+        released?;
+        fs::remove_file(temporary)
+    });
+    if let Err(error) = removed {
+        ide_core::diag::report(DISCARDING, error);
     }
 }
 
@@ -243,12 +257,14 @@ fn is_kept(file: &File, target: &Path, before: Stamp, kept: &Path, expected: &Ex
 }
 
 /// The stamp of the overwritten file `target`, `meta` once it was written, if it holds `bytes`; else `None`, so
-/// that the next look reads what another program wrote into it meanwhile.
+/// that the next look reads what another program wrote into it meanwhile. A file that may be written but not read is
+/// taken to hold them.
 fn stamp_if_held(target: &Path, meta: &Metadata, bytes: &[u8]) -> Option<Stamp> {
-    match read_plain(target) {
-        Ok(held) if held.as_deref() != Some(bytes) => None,
-        _ => Some(Stamp::from(meta)),
-    }
+    let held = match read_plain(target) {
+        Ok(held) => held.as_deref() == Some(bytes),
+        Err(error) => error.kind() == io::ErrorKind::PermissionDenied,
+    };
+    held.then(|| Stamp::from(meta))
 }
 
 /// Copies the content of the file `target` into a new file only its user may read and hands it to the disk: beside
@@ -286,7 +302,6 @@ fn reserve(file: &File, length: u64) -> io::Result<()> {
     }
 }
 
-/// Makes the content of `kept` that of `file` again.
 fn put_back(kept: &Path, file: &mut File) -> io::Result<()> {
     let mut kept = File::open(kept)?;
     file.rewind()?;
@@ -424,6 +439,7 @@ mod tests {
         fs::write(&path, "old").unwrap();
         let other_case = dir.join("readme.md");
         if !other_case.exists() {
+            eprintln!("skipped: the volume of {} tells case apart", dir.display());
             return;
         }
         assert_eq!(FileKey::of(&other_case).unwrap(), FileKey::of(&path).unwrap());

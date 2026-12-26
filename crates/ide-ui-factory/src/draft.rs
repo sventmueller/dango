@@ -7,6 +7,7 @@ use std::cell::{OnceCell, RefCell};
 
 use ide_factory::options::Flow;
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::scale;
 use ide_ui_common::ui_size::{self, scaled};
@@ -16,7 +17,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSColor, NSControlTextEditingDelegate, NSLayoutConstraint, NSLayoutConstraintOrientation, NSPopUpButton,
+    NSColor, NSControlTextEditingDelegate, NSLayoutConstraint, NSLayoutConstraintOrientation, NSPopUpButton,
     NSStackView, NSTextField, NSTextFieldDelegate, NSView,
 };
 use objc2_foundation::{NSNotification, NSObjectProtocol, NSSize};
@@ -38,7 +39,7 @@ const SIDE: f64 = 380.0;
 /// The narrowest the side column and the description's column get; below that the window grows.
 const NARROWEST: f64 = 300.0;
 
-/// The key of the tab of the draft `id`, which the window finds it by and the layout keeps (E64).
+/// The key of the tab of the draft `id`, which the window finds it by and the layout keeps.
 pub(crate) fn tab_key(id: &str) -> String {
     format!("draft:{id}")
 }
@@ -104,7 +105,7 @@ define_class!(
         #[unsafe(method(ideFactoryDraftFlow:))]
         fn flow_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let direct = sender.and_then(|s| s.downcast_ref::<NSButton>()).is_some_and(|b| b.tag() == 1);
+                let direct = build::tag_of(sender) == 1;
                 self.ivars().draft.borrow_mut().set_flow(if direct { Flow::Direct } else { Flow::Planned });
                 self.changed();
             });
@@ -178,7 +179,10 @@ define_class!(
 /// Opens a new draft in `target`'s window, filled in from an issue where `prefill` says, once the factory gave it an
 /// id.
 pub(crate) fn new(target: &Target, prefill: Option<Prefill>) {
-    let then = crate::actions::under_way(target, move |target, id: String| {
+    let then = crate::actions::under_way(target, move |target, id: Option<String>| {
+        let Some(id) = id else {
+            return crate::actions::tell(target, t("Der Server ist nicht erreichbar."));
+        };
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
@@ -193,7 +197,7 @@ pub(crate) fn new(target: &Target, prefill: Option<Prefill>) {
 }
 
 /// Opens the tab of the draft `id` in `target`'s window, or brings it to the front; whether it shows. A draft that is
-/// gone, started or discarded meanwhile, opens nothing.
+/// gone, started or discarded meanwhile, or not read yet, opens nothing.
 pub(crate) fn open(target: &Target, id: &str) -> bool {
     if target.window().select_tab(&tab_key(id)) {
         return true;
@@ -205,12 +209,10 @@ pub(crate) fn open(target: &Target, id: &str) -> bool {
 }
 
 impl DraftTab {
-    /// The window shows it as the tab `id`.
     pub(crate) fn opened_as(&self, id: TabId) {
         self.ivars().tab.set(Some(id));
     }
 
-    /// The keyboard goes to the title.
     pub(crate) fn focus_title(&self) {
         let title = &self.ui().title;
         title.window().map(|w| w.makeFirstResponder(Some(title)));
@@ -283,12 +285,7 @@ impl DraftTab {
         let columns = ui::row(mtm, space::GROUP);
         columns.setAlignment(objc2_app_kit::NSLayoutAttribute::Top);
         columns.setDistribution(objc2_app_kit::NSStackViewDistribution::Fill);
-        let insets = objc2_foundation::NSEdgeInsets {
-            top: space::M,
-            left: space::GROUP,
-            bottom: space::GROUP,
-            right: space::GROUP,
-        };
+        let insets = build::insets(space::M, space::GROUP, space::GROUP, space::GROUP);
         ui_size::follow_insets(&columns, insets);
         columns.addArrangedSubview(&main);
         columns.addArrangedSubview(&side.column);
@@ -472,9 +469,16 @@ impl DraftTab {
         if self.ui().description.copying() {
             lines.push(t("Dateien werden in den Entwurf kopiert …").to_string());
         }
+        let missing = self.ui().description.missing();
+        lines.extend(missing.iter().map(|name| {
+            tf(
+                "„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu.",
+                &[name],
+            )
+        }));
         lines.extend(self.ivars().refused.borrow().iter().cloned());
         let refused = !self.ivars().refused.borrow().is_empty();
-        let ok = draft.can_start(&cx) && !refused;
+        let ok = draft.can_start(&cx) && !refused && missing.is_empty();
         // What a new draft still lacks is no error yet, so it shows in grey until the user wrote or tried to start.
         let error = !ok && (refused || !untouched(&draft));
         self.ui()
@@ -491,7 +495,8 @@ impl DraftTab {
         self.changed();
         let draft = self.ivars().draft.borrow().clone();
         // A start before the dropped files are read would leave them out, and with them their check for secrets.
-        if self.ui().description.arriving() || !draft.can_start(&self.ivars().cx.borrow()) {
+        let description = &self.ui().description;
+        if description.arriving() || !description.missing().is_empty() || !draft.can_start(&self.ivars().cx.borrow()) {
             return;
         }
         self.ui().side.starting();

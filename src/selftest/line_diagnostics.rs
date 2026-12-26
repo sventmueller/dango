@@ -13,10 +13,10 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSApplication;
 use objc2_foundation::NSRange;
 
-use super::helpers::{self, wait_until, wait_within};
+use super::helpers::{self, editor_in, editors, wait_until, wait_within};
 use super::{check, finish, give_up, give_up_saying};
+use crate::editor::EditorTextView;
 use crate::editor::insets::{self, Inset, Layer, Place};
-use crate::editor::{self, EditorTextView};
 use crate::window;
 
 const SCENARIO: &str = "editor-line-diagnostics";
@@ -32,7 +32,7 @@ fn root() -> PathBuf {
 }
 
 fn view() -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*window::for_project(&root())?, &root().join(FILE))
+    editor_in(&*window::for_project(&root())?, &root().join(FILE))
 }
 
 fn diagnostic(line: u32, severity: DiagnosticSeverity, message: &str) -> Diagnostic {
@@ -163,7 +163,7 @@ fn appearances() {
         NSAppearanceNameDarkAqua,
     };
     let Some(controller) = window::for_project(&root()) else {
-        return;
+        return helpers::gone();
     };
     for (name, label) in [
         (crate::util::constant!(NSAppearanceNameDarkAqua), "dark"),
@@ -177,10 +177,10 @@ fn appearances() {
         ),
     ] {
         super::agent::appearance(&controller, name);
-        ide_ui_editor::probe::insets::force_increased_contrast(label.ends_with("contrast"));
+        ide_ui_editor::probe::insets::force_increased_contrast(&editors(), label.ends_with("contrast"));
         helpers::picture_of(&root(), &format!("line-diagnostics-{label}"));
     }
-    ide_ui_editor::probe::insets::force_increased_contrast(false);
+    ide_ui_editor::probe::insets::force_increased_contrast(&editors(), false);
     if let Some(window) = controller.window() {
         objc2_app_kit::NSAppearanceCustomization::setAppearance(&*window, None);
     }
@@ -207,7 +207,7 @@ fn resting(editor_view: &EditorTextView) {
     );
 }
 
-/// The keystroke budget (E25): 500 diagnostics at line ends in a file of 10 000 lines keep a keystroke within
+/// The keystroke budget: 500 diagnostics at line ends in a file of 10 000 lines keep a keystroke within
 /// `insets::keystroke()`.
 fn budget() {
     let big: String = (0..10_000)
@@ -222,7 +222,7 @@ fn budget() {
     };
     controller.tabs().open_file(&path);
     let opened = path.clone();
-    let big_view = move || window::for_project(&root()).and_then(|c| editor::editor_for(&c, &opened));
+    let big_view = move || window::for_project(&root()).and_then(|c| editor_in(&c, &opened));
     let ready = big_view.clone();
     wait_until(
         move || ready().is_some_and(|v| v.line_start(9_999).is_some()),
@@ -251,7 +251,7 @@ fn budget() {
                     && median.saturating_sub(plain) < super::insets::added(),
                 format!("{count} shown, median {median:?}, slowest {slowest:?}; without {plain:?}, {plain_slowest:?}"),
             );
-            let _ = ide_ui_editor::probe::save_all();
+            let _ = ide_ui_editor::probe::save_all(&editors());
             finish(SCENARIO);
         },
     );

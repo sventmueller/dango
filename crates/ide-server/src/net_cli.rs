@@ -34,8 +34,7 @@ fn pairing(client: &ide_server::Client) -> Result<String, CliError> {
 }
 
 /// Registers the iPhones a Mac lets in, which standard input names as the JSON of an [`Enroll`], and prints what came
-/// of it as JSON (E304), starting the server first where none runs; prints nothing when they could not reach the
-/// server.
+/// of it as JSON, starting the server first where none runs; prints nothing when they could not reach the server.
 pub(crate) fn grant(endpoint: &Endpoint) -> Result<(), CliError> {
     let mut input = String::new();
     std::io::Read::read_to_string(&mut std::io::stdin(), &mut input)?;

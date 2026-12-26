@@ -7,13 +7,12 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, Message, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSBoxType, NSImageView, NSLayoutAttribute, NSLayoutConstraint, NSLineBreakMode,
-    NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView, NSWorkspace,
+    NSAccessibility, NSImageView, NSLayoutConstraint, NSLineBreakMode, NSTextField, NSView, NSWorkspace,
 };
-use objc2_foundation::{NSArray, NSEdgeInsets, NSURL};
+use objc2_foundation::{NSArray, NSURL};
 use splat_i18n::{t, tf};
 
-use ide_ui_common::constant;
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::ui_size::{follow_symbol_image, symbol_button};
 use ide_ui_common::util::{borderless_button, label, ns};
@@ -51,32 +50,19 @@ impl Notice {
             sel!(ideBrowserCloseNotice:),
         );
         close.setContentTintColor(Some(&paint::text_muted()));
-        let row = NSStackView::new(mtm);
-        row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        row.setAlignment(NSLayoutAttribute::CenterY);
-        row.setSpacing(ide_ui_common::style::space::M);
-        row.setEdgeInsets(NSEdgeInsets {
-            top: 5.0,
-            left: 12.0,
-            bottom: 5.0,
-            right: 10.0,
-        });
-        let spacer = NSView::new(mtm);
-        spacer.setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Horizontal);
-        for view in [&*icon as &NSView, &text, &show, &spacer, &close] {
-            row.addArrangedSubview(view);
-        }
+        let spacer = build::spacer(mtm);
+        let row = build::row(
+            mtm,
+            ide_ui_common::style::space::M,
+            &[&icon, &text, &show, &spacer, &close],
+        );
+        row.setEdgeInsets(build::insets(5.0, 12.0, 5.0, 10.0));
         ide_ui_common::scale::follow(&row);
-        let line = NSBox::new(mtm);
-        line.setBoxType(NSBoxType::Separator);
+        let line = build::line(mtm);
         let view = NSView::new(mtm);
-        view.setAccessibilityElement(true);
-        view.setAccessibilityRole(Some(constant!(objc2_app_kit::NSAccessibilityGroupRole)));
-        view.setAccessibilityLabel(Some(&ns(t("Download"))));
-        for subview in [&*row as &NSView, &line] {
-            view.addSubview(subview);
-            subview.setTranslatesAutoresizingMaskIntoConstraints(false);
-        }
+        build::group(&view, t("Download"));
+        view.addSubview(&row);
+        view.addSubview(&line);
         for constraint in [
             row.topAnchor().constraintEqualToAnchor(&view.topAnchor()),
             row.leadingAnchor().constraintEqualToAnchor(&view.leadingAnchor()),

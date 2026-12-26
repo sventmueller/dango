@@ -11,6 +11,7 @@ use std::path::Path;
 use ide_core::explain::Explained;
 use ide_factory::event::PromptKind;
 use ide_factory::workflow::WORKFLOW_FILE;
+use ide_ui_common::build;
 use ide_ui_common::paint;
 use ide_ui_common::ui_size::{self, scaled};
 use ide_ui_common::util::{guarded, ns, set_action};
@@ -19,9 +20,8 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBackingStoreType, NSBox, NSBoxType, NSControl, NSLayoutConstraintOrientation, NSMenuItem, NSPopUpButton,
-    NSProgressIndicator, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView, NSWindow,
-    NSWindowStyleMask,
+    NSBackingStoreType, NSControl, NSLayoutConstraintOrientation, NSMenuItem, NSPopUpButton, NSProgressIndicator,
+    NSStackView, NSTextField, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
@@ -72,7 +72,7 @@ struct ProjectUi {
 }
 
 /// A value's row: its control showing the value in effect, what the control showed of the file, its title, and the
-/// mark "Projekt" with "Zurücksetzen" while the project sets it (E227).
+/// mark "Projekt" with "Zurücksetzen" while the project sets it.
 struct ValueRow {
     value: ProjectValue,
     control: Control,
@@ -81,7 +81,6 @@ struct ValueRow {
     reset: Retained<objc2_app_kit::NSButton>,
 }
 
-/// What shows a value in its row.
 enum Control {
     /// A field the user types the value into.
     Field(Retained<NSTextField>),
@@ -108,10 +107,7 @@ define_class!(
         #[unsafe(method(ideFactoryProjectReset:))]
         fn reset_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let value = sender
-                    .and_then(|s| s.downcast_ref::<objc2_app_kit::NSButton>())
-                    .and_then(|button| ProjectValue::of_tag(button.tag()));
-                if let Some(value) = value {
+                if let Some(value) = ProjectValue::of_tag(build::tag_of(sender)) {
                     self.reset(value);
                 }
             });
@@ -156,6 +152,9 @@ impl ProjectSheet {
             unsafe { msg_send![super(ProjectSheet::alloc(mtm).set_ivars(ivars)), init] };
         let _ = sheet.ivars().ui.set(sheet.build(mtm));
         sheet.show_values();
+        if let Some(why) = sheet.ivars().opened.unread() {
+            sheet.problem(&tf("Die Workflow-Datei ist nicht lesbar: {}", &[&why.0]));
+        }
         sheet
     }
 
@@ -208,7 +207,7 @@ impl ProjectSheet {
         }
         let template = self.files_part(mtm, &form, &mut rows);
         let body = ui::column(mtm, space::M);
-        ui_size::follow_insets(&body, insets(space::M, space::GROUP));
+        ui_size::follow_insets(&body, sides(space::M));
         body.addArrangedSubview(&form.grid);
         let panel = panel(mtm, &folder);
         let progress = saving::progress(mtm);
@@ -227,7 +226,7 @@ impl ProjectSheet {
     /// problems; the problems' label.
     fn header(&self, mtm: MainThreadMarker, folder: &str) -> (Retained<NSStackView>, Retained<NSTextField>) {
         let header = ui::column(mtm, space::S);
-        ui_size::follow_insets(&header, insets(space::GROUP, space::GROUP));
+        ui_size::follow_insets(&header, sides(space::GROUP));
         header.addArrangedSubview(&ui::title(mtm, &tf("Software Factory für {}", &[folder])));
         for note in self.ivars().file.borrow().notes() {
             header.addArrangedSubview(&ui::note(mtm, note, CONTENT));
@@ -262,25 +261,18 @@ impl ProjectSheet {
         let save = ui::button(mtm, t("Sichern"), me, sel!(ideFactoryProjectSave:), 0);
         save.setKeyEquivalent(&ns("\r"));
         let footer = ui::row(mtm, space::M);
-        ui_size::follow_insets(&footer, insets(space::M, space::GROUP));
+        ui_size::follow_insets(&footer, sides(space::M));
         footer.addArrangedSubview(&open);
-        let spacer = NSView::new(mtm);
-        spacer.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
-        footer.addArrangedSubview(&spacer);
+        footer.addArrangedSubview(&build::spacer(mtm));
         footer.addArrangedSubview(progress);
         footer.addArrangedSubview(&cancel);
         footer.addArrangedSubview(&save);
-        let line = NSBox::new(mtm);
-        line.setBoxType(NSBoxType::Separator);
-        let content = NSStackView::new(mtm);
-        content.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        content.setSpacing(space::NONE);
-        let parts: [&NSView; 4] = [header, &scroll, &line, &footer];
+        let content = build::column(mtm, space::NONE, &[]);
+        // The window sizes its content view by autoresizing.
+        content.setTranslatesAutoresizingMaskIntoConstraints(true);
+        let parts: [&NSView; 4] = [header, &scroll, &build::line(mtm), &footer];
         for view in parts {
-            content.addArrangedSubview(view);
-            view.widthAnchor()
-                .constraintEqualToAnchor(&content.widthAnchor())
-                .setActive(true);
+            build::add_full_width(&content, view);
         }
         Retained::into_super(content)
     }
@@ -573,13 +565,9 @@ fn after_template(shown: bool, made: std::io::Result<()>) -> AfterTemplate {
     }
 }
 
-fn insets(vertical: f64, horizontal: f64) -> NSEdgeInsets {
-    NSEdgeInsets {
-        top: vertical,
-        left: horizontal,
-        bottom: vertical,
-        right: horizontal,
-    }
+/// The room around a part of the sheet, `vertical` above and below it.
+fn sides(vertical: f64) -> NSEdgeInsets {
+    build::insets(vertical, space::GROUP, vertical, space::GROUP)
 }
 
 fn panel(mtm: MainThreadMarker, folder: &str) -> Retained<NSWindow> {

@@ -1,5 +1,6 @@
-//! The debugger of one window: its model, the views of the panel and the inspector, and the AppKit callbacks of both
-//! lists, which hand their events to the model (E98); `controller.rs` carries out what it returns.
+//! The debugger of one window: its model, the views of the panel and the inspector with their two lists (`list`), and
+//! the actions of its controls, which hand their events to the model (E98); `controller.rs` carries out what it
+//! returns.
 
 use std::cell::{OnceCell, RefCell};
 use std::path::{Path, PathBuf};
@@ -9,35 +10,36 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSControl, NSControlTextEditingDelegate, NSMenu, NSMenuDelegate, NSOutlineView, NSOutlineViewDataSource,
-    NSOutlineViewDelegate, NSTableColumn, NSTextField, NSTextFieldDelegate, NSTextView, NSView,
+    NSControl, NSControlTextEditingDelegate, NSMenu, NSMenuDelegate, NSTextField, NSTextFieldDelegate, NSTextView,
 };
-use objc2_foundation::{NSNotification, NSObjectProtocol};
+use objc2_foundation::NSObjectProtocol;
 
 use super::configurations::Configurations;
 use super::consoles::Consoles;
-use super::lists::{List, Lists, RowKey, row_key};
 use super::model::Model;
-use super::model::rows::Key;
-use super::model::variables::Row;
 use super::picking::Picking;
 use super::redraw::Redraw;
 use super::running::Running;
 use super::start::Start;
 use super::ui::Ui;
-use ide_ui_common::panel::RowItem;
-use ide_ui_common::registry::WorkspacePart;
-use ide_ui_common::ui_size;
+use ide_ui_common::registry::{Handle, Registry, WorkspacePart};
 use ide_ui_common::util::guarded;
 use ide_ui_common::workspace_host::Workspace;
 
+mod list;
+
+pub(crate) use list::{DebugList, Lists, rows};
+
+/// The way back to a window's debugger from an answer that arrives later or on another thread.
+pub(crate) type PanelHandle = Handle<Retained<DebugPanel>>;
+
 pub struct PanelIvars {
-    id: u64,
+    handle: PanelHandle,
     window: Workspace,
     root: PathBuf,
     ui: OnceCell<Ui>,
+    lists: OnceCell<Lists>,
     model: RefCell<Model>,
-    pub(crate) lists: Lists,
     pub(crate) redraw: Redraw,
     pub(crate) running: Running,
     start: Start,
@@ -48,7 +50,7 @@ pub struct PanelIvars {
 
 define_class!(
     // SAFETY: NSObject has no subclassing requirements and `DebugPanel` does not implement Drop.
-    /// The debugger panel of one window, the data source and delegate of its lists and the inspector's.
+    /// The debugger panel of one window.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "IDEDebugPanel"]
@@ -56,32 +58,6 @@ define_class!(
     pub struct DebugPanel;
 
     unsafe impl NSObjectProtocol for DebugPanel {}
-
-    unsafe impl NSOutlineViewDataSource for DebugPanel {
-        #[unsafe(method(outlineView:numberOfChildrenOfItem:))]
-        fn children_count(&self, view: &NSOutlineView, item: Option<&AnyObject>) -> isize {
-            guarded(0, || isize::try_from(self.child_keys(view, item).len()).unwrap_or(0))
-        }
-
-        #[unsafe(method_id(outlineView:child:ofItem:))]
-        fn child(&self, view: &NSOutlineView, index: isize, item: Option<&AnyObject>) -> Retained<AnyObject> {
-            let found = guarded(None, || {
-                let children = self.child_keys(view, item);
-                let key = children.get(usize::try_from(index).ok()?)?;
-                Some(self.item_for(key))
-            });
-            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
-        }
-
-        #[unsafe(method(outlineView:isItemExpandable:))]
-        fn expandable(&self, view: &NSOutlineView, item: &AnyObject) -> bool {
-            guarded(false, || {
-                let expands = self.expands(view, item);
-                self.ivars().lists.told_openable(item, expands);
-                expands
-            })
-        }
-    }
 
     unsafe impl NSControlTextEditingDelegate for DebugPanel {
         #[unsafe(method(control:textView:doCommandBySelector:))]
@@ -104,59 +80,6 @@ define_class!(
     }
 
     unsafe impl NSTextFieldDelegate for DebugPanel {}
-
-    unsafe impl NSOutlineViewDelegate for DebugPanel {
-        #[unsafe(method_id(outlineView:rowViewForItem:))]
-        fn row_view_for(&self, view: &NSOutlineView, _item: &AnyObject) -> Option<Retained<objc2_app_kit::NSTableRowView>> {
-            guarded(None, || Some(ide_ui_common::panel::PanelRow::kept(view)))
-        }
-
-        #[unsafe(method_id(outlineView:viewForTableColumn:item:))]
-        fn view_for(
-            &self,
-            view: &NSOutlineView,
-            _column: Option<&NSTableColumn>,
-            item: &AnyObject,
-        ) -> Option<Retained<NSView>> {
-            guarded(None, || self.row_view(view, item))
-        }
-
-        #[unsafe(method(outlineView:heightOfRowByItem:))]
-        fn row_height(&self, _view: &NSOutlineView, item: &AnyObject) -> f64 {
-            guarded(24.0, || {
-                let key = row_key(item);
-                ui_size::scaled(if matches!(key, Some(RowKey::Panel(Key::Empty(_)) | RowKey::Inspector(Row::Empty(_)))) {
-                    super::ui::NOTE_HEIGHT
-                } else if matches!(key, Some(RowKey::Panel(Key::Session(_)))) {
-                    super::ui::SESSION_HEIGHT
-                } else {
-                    24.0
-                })
-            })
-        }
-
-        #[unsafe(method(outlineView:shouldSelectItem:))]
-        fn should_select(&self, _view: &NSOutlineView, item: &AnyObject) -> bool {
-            guarded(false, || {
-                !row_key(item).is_some_and(|key| key.is_section())
-            })
-        }
-
-        #[unsafe(method(outlineViewSelectionDidChange:))]
-        fn selection_changed(&self, notification: &NSNotification) {
-            guarded((), || self.selection_changed_in(notification));
-        }
-
-        #[unsafe(method(outlineViewItemDidCollapse:))]
-        fn did_collapse(&self, notification: &NSNotification) {
-            guarded((), || self.note_expansion(notification, false));
-        }
-
-        #[unsafe(method(outlineViewItemDidExpand:))]
-        fn did_expand(&self, notification: &NSNotification) {
-            guarded((), || self.note_expansion(notification, true));
-        }
-    }
 
     unsafe impl NSMenuDelegate for DebugPanel {
         #[unsafe(method(menuNeedsUpdate:))]
@@ -256,16 +179,22 @@ impl WorkspacePart for DebugPanel {
 }
 
 impl DebugPanel {
-    pub(crate) fn new(mtm: MainThreadMarker, controller: &Workspace, root: PathBuf, id: u64) -> Retained<DebugPanel> {
+    /// The debugger of `controller` for the folder `root`, one of `panels` from now on.
+    pub(crate) fn new(
+        mtm: MainThreadMarker,
+        panels: &Rc<Registry<Retained<DebugPanel>>>,
+        controller: &Workspace,
+        root: PathBuf,
+    ) -> Retained<DebugPanel> {
         let mut model = Model::new(ide_dap::persisted::load(&root));
         model.fit_filters(ide_dap::Languages::of(&root));
         let ivars = PanelIvars {
-            id,
+            handle: Handle::new(panels, panels.next_id(), mtm),
             window: *controller,
             root,
             ui: OnceCell::new(),
+            lists: OnceCell::new(),
             model: RefCell::new(model),
-            lists: Lists::default(),
             redraw: Redraw::default(),
             running: Running::default(),
             start: Start::default(),
@@ -275,12 +204,15 @@ impl DebugPanel {
         };
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         let panel: Retained<DebugPanel> = unsafe { msg_send![super(DebugPanel::alloc(mtm).set_ivars(ivars)), init] };
-        let _ = panel.ivars().ui.set(panel.build_ui(mtm));
+        let (ui, lists) = panel.build_ui(mtm);
+        let _ = panel.ivars().ui.set(ui);
+        let _ = panel.ivars().lists.set(lists);
+        panels.insert(panel.handle().id(), panel.clone());
         panel
     }
 
-    pub(crate) fn id(&self) -> u64 {
-        self.ivars().id
+    pub(crate) fn handle(&self) -> PanelHandle {
+        self.ivars().handle.clone()
     }
 
     /// The languages of the project, which decide the exception filters it offers.
@@ -300,13 +232,20 @@ impl DebugPanel {
         self.ivars().ui.get().expect("the panel builds its views in `new`")
     }
 
+    /// What both lists show.
+    #[expect(clippy::expect_used, reason = "as in `ui`")]
+    pub(crate) fn lists(&self) -> &Lists {
+        self.ivars().lists.get().expect("the panel builds its lists in `new`")
+    }
+
     /// The panel's model, to change; the lists ask for their rows anew.
     pub(crate) fn model(&self) -> std::cell::RefMut<'_, Model> {
-        self.ivars().lists.model_changes();
+        for list in self.lists().both() {
+            list.model_changes();
+        }
         self.ivars().model.borrow_mut()
     }
 
-    /// The panel's model, to read.
     pub fn read(&self) -> std::cell::Ref<'_, Model> {
         self.ivars().model.borrow()
     }
@@ -318,37 +257,5 @@ impl DebugPanel {
     /// The start under way, if any, and what starts a session.
     pub(crate) fn starts(&self) -> &Start {
         &self.ivars().start
-    }
-
-    /// Whether the views are built; the lists ask their data source already while they are.
-    pub(crate) fn is_built(&self) -> bool {
-        self.ivars().ui.get().is_some()
-    }
-
-    /// Which of the panel's lists `view` is.
-    pub(crate) fn list_of(&self, view: &NSOutlineView) -> List {
-        let ui = self.ivars().ui.get();
-        if ui.is_some_and(|ui| std::ptr::eq(view, &*ui.inspector.outline)) {
-            List::Inspector
-        } else {
-            List::Panel
-        }
-    }
-
-    /// The rows below `item` in `view`; none while the views are being built.
-    fn child_keys(&self, view: &NSOutlineView, item: Option<&AnyObject>) -> Rc<[RowKey]> {
-        if !self.is_built() {
-            return Rc::from([]);
-        }
-        self.ivars().lists.below(self.list_of(view), item, || self.read())
-    }
-
-    pub(crate) fn expands(&self, view: &NSOutlineView, item: &AnyObject) -> bool {
-        row_key(item).is_some_and(|key| key.list() == self.list_of(view) && key.opens(&self.read()))
-    }
-
-    /// The object that stands for `key` in its list.
-    pub(crate) fn item_for(&self, key: &RowKey) -> Retained<RowItem> {
-        self.ivars().lists.tree().item(self.mtm(), key)
     }
 }

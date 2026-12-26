@@ -10,6 +10,7 @@ use objc2::rc::Retained;
 use super::{wait_drawn, wait_until, wait_windows_drawn, window_of};
 use crate::editor::EditorTextView;
 use crate::selftest::agent::tab_of;
+use crate::selftest::helpers::editor_in;
 use crate::window::{TabId, WindowController};
 
 /// `wait_drawn` for the window of `root`, or `then` at once when it has none.
@@ -43,7 +44,6 @@ pub(crate) fn on_screen(controller: &WindowController) -> bool {
     !controller.workspace().is_away() && crate::probe::windows_on_screen(controller) > 0
 }
 
-/// The window of the remote workspace.
 pub(crate) fn remote_window() -> Option<Retained<WindowController>> {
     crate::probe::open_windows()
         .into_iter()
@@ -68,7 +68,6 @@ pub(crate) fn drawn_and_given_back(then: impl FnOnce() + 'static) {
     });
 }
 
-/// The tab of `controller` that shows the file `name` of `root`.
 pub(crate) fn tab_of_file(controller: &WindowController, root: &Path, name: &str) -> Option<TabId> {
     controller.tabs().with_key(&root.join(name).to_string_lossy())
 }
@@ -90,7 +89,7 @@ pub(crate) fn open_file(root: &Path, file: &str) -> Option<Retained<EditorTextVi
     let controller = crate::window::for_project(root)?;
     let path = root.join(file);
     controller.tabs().open_file(&path);
-    crate::editor::editor_for(&controller, &path)
+    editor_in(&controller, &path)
 }
 
 /// The visible lines of the terminal `id` that hold text, for a check's detail.
@@ -113,4 +112,11 @@ pub(crate) fn press_newest(key: AgentKey, label: &'static str, then: impl FnOnce
         move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::timeline(&t).press_last(label, 0)),
         then,
     );
+}
+
+/// Ends the running scenario as failed, for a step that finds nothing where the step before it left a window or a view.
+#[track_caller]
+pub(crate) fn gone() {
+    let scenario = std::env::var("IDE_SELFTEST").unwrap_or_default();
+    crate::selftest::give_up(&scenario, "what the step works on is there");
 }

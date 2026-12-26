@@ -1,8 +1,8 @@
 //! What every AppKit part of Dango and Tapa shares: building controls, menu items, alerts (`alert`) and Auto Layout
-//! constraints, the warning about a setting that was not kept (`unsaved`), the panels' outline views and their row items (`panel`, `file_outline`), the data sources of tables and
-//! outlines (`source`), notifications (`notify`, I9),
-//! hops to the main thread, callbacks that contain a panic, the system log, one undoable step in a text view, sizes,
-//! fonts and colours with the contrast rules of agent accents (`style`, `colour`, `ui_size`, E66), the colours of the
+//! constraints, the pieces every view is built from (`build`), the warning about a setting that was not kept
+//! (`unsaved`), the panels' outline views and their row items (`panel`, `file_outline`), the data sources of tables
+//! and outlines (`source`), notifications (`notify`, I9), hops to the main thread and the way back to what lives there
+//! (`back`), callbacks that contain a panic, the system log, one undoable step in a text view, sizes, fonts and colours with the contrast rules of agent accents (`style`, `colour`, `ui_size`, E66), the colours of the
 //! system or the chosen theme by what they are for (`paint`, `theme`, E538) and what lies behind
 //! them in a window (`ground`, E542), ids for open objects
 //! (`registry`), and the workspace as the UI crates reach it (`workspace_host`); `workbench` is what only Dango's
@@ -22,6 +22,8 @@
 
 pub mod alert;
 pub mod appearance;
+pub mod back;
+pub mod build;
 pub mod colour;
 pub mod defer;
 pub mod diag;
@@ -37,6 +39,7 @@ mod observe;
 pub mod paint;
 pub mod panel;
 mod panel_row;
+pub mod previews;
 pub use ide_core::reading;
 pub mod recent;
 pub mod registry;

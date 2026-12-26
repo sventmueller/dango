@@ -106,7 +106,6 @@ pub enum Push<'a> {
     Silent,
     /// A visible notification on creation, its title and text taken from the record's string fields of these names.
     Alert {
-        /// The field holding the title.
         title: &'a str,
         /// The field holding the text.
         body: &'a str,

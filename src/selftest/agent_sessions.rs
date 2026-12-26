@@ -29,7 +29,7 @@ pub(super) fn panel(root: PathBuf, key: AgentKey) {
             .and_then(|seen| seen.rows.iter().position(|(_, _, t)| t == title))
             .and_then(|n| isize::try_from(n).ok())
     };
-    let tabs = ide_ui_agent::all().len();
+    let tabs = ide_ui_agent::all(&ide_ui_agent::state()).len();
     let Some(row) = row_of(&tab.title()) else {
         return give_up_saying(NAME, "the AI panel lists the session", tab.title());
     };
@@ -83,7 +83,6 @@ fn rename_in_panel(root: PathBuf, key: AgentKey, tabs: usize) {
     helpers::wait_until(move || archived(&id), move |_| archive(root, key, tabs));
 }
 
-/// The row of the session titled `title` in the AI panel of `root`'s window.
 fn row_of_in(root: &PathBuf, title: &str) -> Option<isize> {
     let controller = controller_of(root)?;
     ide_ui_agent::probe::panel::inspect(&controller)
@@ -125,7 +124,7 @@ fn archive(root: PathBuf, key: AgentKey, tabs: usize) {
                 "the archive's menu brings a session back, and a click on an open session shows its tab",
                 back.get(2).map(String::as_str) == Some("Aus dem Archiv holen")
                     && !archived(tab.thread_id())
-                    && ide_ui_agent::all().len() == tabs,
+                    && ide_ui_agent::all(&ide_ui_agent::state()).len() == tabs,
                 format!("{back:?}"),
             );
             leave(root, key);
@@ -232,7 +231,7 @@ fn no_model(root: PathBuf, key: AgentKey) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
-    let Some(own) = ide_ui_agent::open_own(&controller, None) else {
+    let Some(own) = ide_ui_agent::open_own(&ide_ui_agent::state(), &controller, None) else {
         return give_up(NAME, "the AI tab opens");
     };
     let own = own.key;
@@ -264,12 +263,12 @@ fn signed_out(root: PathBuf, key: AgentKey) {
         &answer,
         r#"{"commands": [], "models": [], "account": {"tokenSource": "none"}}"#,
     );
-    let before = ide_ui_agent::all().len();
+    let before = ide_ui_agent::all(&ide_ui_agent::state()).len();
     tab.new_session();
-    let Some(new) = ide_ui_agent::all()
+    let Some(new) = ide_ui_agent::all(&ide_ui_agent::state())
         .last()
         .map(|t| t.key)
-        .filter(|_| ide_ui_agent::all().len() > before)
+        .filter(|_| ide_ui_agent::all(&ide_ui_agent::state()).len() > before)
     else {
         return give_up(NAME, "a new session opens a tab");
     };
@@ -363,10 +362,10 @@ fn reopen(root: PathBuf, key: AgentKey) {
             "the closed session opens again from the panel",
             || {
                 // The server resumes a conversation it finds a transcript of; the stand-in writes none, so the
-                // server starts it again under the same id (E437).
+                // server starts it again under the same id.
                 (stand_in().args().iter())
                     .any(|a| *a == format!("--resume={SESSION}") || *a == format!("--session-id={SESSION}"))
-                    && ide_ui_agent::all()
+                    && ide_ui_agent::all(&ide_ui_agent::state())
                         .iter()
                         .any(|t| t.session_id().as_deref() == Some(SESSION) && ide_ui_agent::probe::tab(t).is_live())
             },
@@ -385,7 +384,7 @@ fn reopen(root: PathBuf, key: AgentKey) {
                             .args()
                             .iter()
                             .any(|a| *a == format!("--resume={TERMINAL_SESSION}"))
-                            && ide_ui_agent::all().iter().any(|t| {
+                            && ide_ui_agent::all(&ide_ui_agent::state()).iter().any(|t| {
                                 ide_ui_agent::probe::tab(t).is_live()
                                     && ide_ui_agent::probe::tab(t)
                                         .entry_ids(
@@ -411,7 +410,7 @@ fn reopen(root: PathBuf, key: AgentKey) {
 
 /// The code of a prompt the app took no checkpoint before goes back through the CLI's own file history.
 fn cli_rewind() {
-    let tab = ide_ui_agent::all()
+    let tab = ide_ui_agent::all(&ide_ui_agent::state())
         .into_iter()
         .find(|t| t.session_id().as_deref() == Some(TERMINAL_SESSION));
     let prompt = tab.as_ref().and_then(|t| {
@@ -458,7 +457,7 @@ fn untrusted() {
     let Some(controller) = controller_of(&folder) else {
         return give_up(NAME, "the untrusted folder opens beside");
     };
-    let Some(tab) = ide_ui_agent::open_tab(&controller, None) else {
+    let Some(tab) = ide_ui_agent::open_tab(&ide_ui_agent::state(), &controller, None) else {
         return give_up(NAME, "the AI tab opens");
     };
     let shown = ide_ui_agent::probe::tab(&tab).problem_texts();

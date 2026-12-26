@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use ide_factory::Asked;
 use ide_factory::budget::UsageReport;
-use ide_factory::event::Phase;
+use ide_factory::input::RequestKind;
 use ide_factory::quota::{QuotaKey, QuotaStatus};
 use ide_session::{End, Script, ScriptTurn, Step};
 use ide_thread::LimitStatus;
@@ -15,7 +15,7 @@ use ide_thread::LimitStatus;
 use super::usage::window_seconds;
 use super::*;
 use crate::session_links::Stop;
-use crate::session_start::starting;
+use crate::state::Folder;
 
 const WAIT: Duration = Duration::from_secs(20);
 
@@ -64,7 +64,7 @@ impl Harness {
             key: SessionKey("k-1".into()),
             role: ide_factory::Role::Builder,
             agent: Agent::Claude,
-            index: None,
+            start: Some(StartId(1)),
             subscriber,
             prompts: BTreeMap::new(),
             requests: BTreeMap::new(),
@@ -182,7 +182,7 @@ fn a_session_starts_its_turn_ends_with_its_prompt_and_answer_and_a_question_wait
 #[test]
 fn a_session_given_its_id_at_launch_can_be_resumed_from_its_start() {
     let mut harness = Harness::new(Vec::new());
-    harness.link.resume = Some("7f1c2a7e-0b4d-4c1e-9a55-3f6d2b8e9c10".into());
+    harness.link.resume = Some(ResumeId::new("7f1c2a7e-0b4d-4c1e-9a55-3f6d2b8e9c10"));
     harness.until("the start", |mapped| {
         mapped.iter().any(|i| matches!(i, InputKind::SessionStarted { .. }))
     });
@@ -190,7 +190,7 @@ fn a_session_given_its_id_at_launch_can_be_resumed_from_its_start() {
         InputKind::SessionStarted { resume, .. } => resume.clone(),
         _ => None,
     });
-    assert_eq!(resume.as_deref(), Some("7f1c2a7e-0b4d-4c1e-9a55-3f6d2b8e9c10"));
+    assert_eq!(resume, Some(ResumeId::new("7f1c2a7e-0b4d-4c1e-9a55-3f6d2b8e9c10")));
 }
 
 #[test]
@@ -233,22 +233,59 @@ fn a_launch_error_is_a_readiness_routing_records() {
     assert_eq!(service(&Agent::Claude, true), "claude-subscription");
 }
 
+/// The log of the order "o-1", whose last entry asks for a session of its builder; it is paused, as reading the log
+/// back would otherwise pause it and end the wait.
+fn starting_log() -> String {
+    let created = serde_json::json!({
+        "event": "created", "title": "CSV", "goal": "CSV", "criteria": [],
+        "options": {
+            "risk": ide_factory::options::RiskChoice::default(), "scope": [], "budget": null, "casting": {},
+            "skip_spec_approval": false,
+        },
+        "base": {"branch": "main", "commit": "c0"}, "stage": "one",
+    });
+    let starting = serde_json::json!({
+        "event": "phase", "phase": {"phase": "starting", "role": "builder", "index": 1},
+    });
+    let paused = serde_json::json!({
+        "event": "condition", "condition": {"condition": "paused", "why": {"reason": "quota"}},
+    });
+    let entered = serde_json::json!({"event": "entered", "station": "build"});
+    [created, entered, paused, starting]
+        .into_iter()
+        .zip(0u64..)
+        .map(|(event, seq)| {
+            let at = serde_json::json!({"mono": seq, "wall": seq});
+            let entry = serde_json::json!({"v": 1, "order": "o-1", "seq": seq, "at": at, "event": event});
+            format!("{entry}\n")
+        })
+        .collect()
+}
+
 #[test]
-fn a_session_launches_only_while_its_order_waits_for_exactly_it_and_the_app_does_not_quit() {
-    use ide_factory::Role::{Builder, Reviewer};
-    let starting = Phase::Starting {
-        role: Builder,
-        index: 1,
+fn a_session_is_awaited_only_for_the_start_its_order_waits_for_and_while_the_app_does_not_quit() {
+    let leitstand = Leitstand::default();
+    let (root, order) = (Path::new("/w"), OrderId("o-1".into()));
+    let restored = ide_factory::Factory::restore(
+        ide_factory::Stage::One,
+        Default::default(),
+        &[starting_log()],
+        Stamp::new(2, 2),
+    );
+    let folder = Folder {
+        factory: restored.factory,
+        ..Folder::empty("/p".into())
     };
-    assert!(still_wanted(Some(&starting), Builder, 1, false));
-    assert!(!still_wanted(Some(&starting), Builder, 1, true), "quitting");
-    assert!(!still_wanted(Some(&starting), Builder, 0, false), "another entry");
-    assert!(!still_wanted(Some(&starting), Reviewer, 1, false), "another role");
-    let aborted = Phase::Cleaning {
-        op: ide_factory::OperationId("op-2".into()),
-    };
-    assert!(!still_wanted(Some(&aborted), Builder, 1, false), "the order moved on");
-    assert!(!still_wanted(None, Builder, 1, false), "the order is gone");
+    leitstand.folders.borrow_mut().insert(root.into(), folder);
+    assert!(leitstand.waits_for(root, &order, StartId(3)));
+    assert!(!leitstand.waits_for(root, &order, StartId(2)), "an earlier start");
+    assert!(
+        !leitstand.waits_for(root, &OrderId("o-2".into()), StartId(3)),
+        "no such order"
+    );
+    assert!(!leitstand.waits_for(Path::new("/other"), &order, StartId(3)));
+    leitstand.shared.borrow_mut().quitting = true;
+    assert!(!leitstand.waits_for(root, &order, StartId(3)), "quitting");
 }
 
 #[test]
@@ -298,13 +335,13 @@ fn bare_link(agent: Agent) -> Link {
         title: "CSV".into(),
         key: SessionKey("k-1".into()),
         role: ide_factory::Role::Builder,
-        index: Some(1),
+        start: Some(StartId(1)),
         agent,
         subscriber: serde_json::from_value(serde_json::json!(1)).unwrap(),
         prompts: BTreeMap::new(),
         requests: BTreeMap::new(),
         started: false,
-        resume: Some("kept".into()),
+        resume: Some(ResumeId::new("kept")),
         activity: None,
         usage: None,
         limits: Vec::new(),
@@ -364,7 +401,7 @@ fn a_session_that_fails_before_its_start_ends_with_the_reason_in_the_users_words
         mapped.inputs,
         [InputKind::SessionFailed {
             order: OrderId("o-1".into()),
-            role: ide_factory::Role::Builder,
+            start: StartId(1),
             readiness: Readiness::StartFailed(tf("Die Sitzung ist nicht gestartet: {}", &["no sign-in"])),
         }],
         "the gap before the start never reaches the factory"
@@ -411,7 +448,7 @@ fn a_started_session_reports_its_activity_requests_gaps_and_end_in_order() {
     assert!(mapped.ended && link.started);
     assert!(matches!(
         &mapped.inputs[0],
-        InputKind::SessionStarted { resume: Some(resume), .. } if resume == "sid"
+        InputKind::SessionStarted { resume: Some(resume), .. } if resume.as_str() == "sid"
     ));
     // Usage reports come with the batch and are not this test's subject.
     let events: Vec<_> = events(&mapped)
@@ -476,7 +513,11 @@ fn a_session_started_without_an_id_of_its_own_resumes_the_one_it_was_given() {
             _ => None,
         })
         .collect();
-    assert_eq!(starts, [Some("kept".to_string())], "a second ready is no second start");
+    assert_eq!(
+        starts,
+        [Some(ResumeId::new("kept"))],
+        "a second ready is no second start"
+    );
     let again = map(&mut link, &[], &view_of(&thread, 0, None));
     assert!(events(&again).is_empty(), "an unchanged activity is not reported again");
 }
@@ -570,6 +611,31 @@ fn the_last_agent_message_is_the_answer_of_a_turn() {
 }
 
 #[test]
+fn a_turn_without_an_answer_has_none_of_the_turn_before() {
+    use ide_thread::{AgentMessage, Update, UserMessage};
+    let mut thread = bare_thread();
+    let mut put = |key: &str, entry| {
+        thread.apply(Update::Put {
+            lane: Lane::Main,
+            key: Some(key.into()),
+            at: std::time::SystemTime::UNIX_EPOCH,
+            entry,
+        });
+        last_answer(&thread)
+    };
+    let said = |text: &str| {
+        EntryKind::AgentMessage(AgentMessage {
+            markdown: text.into(),
+            streaming: false,
+        })
+    };
+    put("u1", EntryKind::UserMessage(UserMessage::default()));
+    assert_eq!(put("m1", said("A plan.")).as_deref(), Some("A plan."));
+    assert_eq!(put("u2", EntryKind::UserMessage(UserMessage::default())), None);
+    assert_eq!(put("m2", said("Another.")).as_deref(), Some("Another."));
+}
+
+#[test]
 fn every_launch_error_outcome_role_and_window_has_its_factory_term() {
     let kind = ide_session::PathKind::Codex;
     assert!(matches!(
@@ -606,26 +672,6 @@ fn every_launch_error_outcome_role_and_window_has_its_factory_term() {
     assert_eq!(role_of(Role::Builder), ide_session::Role::Builder);
     assert_eq!(role_of(Role::Reviewer), ide_session::Role::Reviewer);
     assert_eq!(role_of(Role::Scout), ide_session::Role::Scout);
-    assert_eq!(
-        starting(
-            &Phase::Starting {
-                role: Role::Scout,
-                index: 2
-            },
-            Role::Scout
-        ),
-        Some(2)
-    );
-    assert_eq!(
-        starting(
-            &Phase::Starting {
-                role: Role::Scout,
-                index: 2
-            },
-            Role::Planner
-        ),
-        None
-    );
     assert_eq!(window_seconds("5h"), 5 * 60 * 60);
     assert_eq!(window_seconds("weekly"), 7 * 24 * 60 * 60);
     assert_eq!(window_seconds("one_hour"), 60 * 60);
@@ -678,11 +724,13 @@ fn without_a_registry_nothing_works_and_nothing_is_answered_or_stopped() {
         leitstand.sessions.borrow_mut().stop_session(&key, stop);
     }
     let answer = ide_factory::effect::Answer::Text("yes".into());
-    assert!(
-        !leitstand
+    assert_eq!(
+        leitstand
             .sessions
             .borrow_mut()
-            .answer(&key, &RequestId("q".into()), &answer)
+            .answer(&key, &RequestId("q".into()), &answer),
+        Some(SessionEvent::Exited),
+        "the order hears that nobody takes the answer"
     );
     assert!(!leitstand.sessions.borrow_mut().decide(&key, "p", true));
     leitstand.end_unwanted_starts(Path::new("/w"));
@@ -691,6 +739,31 @@ fn without_a_registry_nothing_works_and_nothing_is_answered_or_stopped() {
     assert!(!sessions.works_in(Path::new("/w")));
     assert!(sessions.driver(&key).is_none());
     sessions.stop_all();
+}
+
+#[test]
+fn a_question_whose_answer_was_lost_is_asked_again_while_it_waits() {
+    let mut thread = bare_thread();
+    put_question(&mut thread, "q-1", "Which separator?");
+    let question = RequestId("q-1".into());
+    assert_eq!(
+        unanswered(&thread, &question, ide_session::RequestKind::Question),
+        Some(SessionEvent::Request {
+            request: question.clone(),
+            kind: RequestKind::Question,
+            asked: Asked {
+                text: "Which separator?".into(),
+                tool: None,
+            },
+        })
+    );
+    assert_eq!(
+        unanswered(&thread, &question, ide_session::RequestKind::Plan),
+        None,
+        "the factory would refuse a plan again and again"
+    );
+    let gone = RequestId("q-2".into());
+    assert_eq!(unanswered(&thread, &gone, ide_session::RequestKind::Question), None);
 }
 
 #[test]

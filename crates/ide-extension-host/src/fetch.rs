@@ -112,7 +112,6 @@ impl Fetch<'_> {
         Ok((reply.headers, body))
     }
 
-    /// The JSON at `url`.
     pub(crate) fn json(&self, url: &str) -> Result<serde_json::Value, Reason> {
         let wanted = Wanted {
             method: HttpMethod::Get,

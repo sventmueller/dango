@@ -36,7 +36,7 @@ pub fn find_workspace(cx: &State, prefix: &str, workspace: &str) -> Option<Works
 pub fn find_tab(cx: &State, prefix: &str, session: &str) -> Option<(Workspace, Rc<ide_ui_agent::AgentTab>)> {
     sidebar_host().workspaces().into_iter().find_map(|workspace| {
         let id = workspace_id(cx, prefix, workspace);
-        ide_ui_agent::of_workspace(&workspace)
+        ide_ui_agent::of_workspace(cx.agents(), &workspace)
             .into_iter()
             .find(|tab| agent_session(&id, tab).as_deref() == Some(session))
             .map(|tab| (workspace, tab))

@@ -18,7 +18,7 @@ use ide_ui_common::workspace_host::{TabId, Workspace, WorkspaceId};
 /// What an editor holds beside its text system.
 pub struct ViewIvars {
     /// The editors' state it is one of.
-    pub(crate) cx: std::rc::Rc<super::State>,
+    pub(crate) cx: super::State,
     /// The parts above it, for what AppKit does not ask them itself.
     pub(super) parts: &'static dyn Parts,
     pub(crate) document: RefCell<Document>,
@@ -36,7 +36,6 @@ pub struct ViewIvars {
     pub(crate) spacing: RefCell<crate::held::indent::State>,
     /// The lines that wait to be coloured.
     pub(crate) paint: crate::held::paint::Paint,
-    /// The views around and over the text.
     pub(crate) around: super::around::Around,
     /// What it knows of its file beside the document.
     pub(crate) file: super::file::File,
@@ -47,11 +46,11 @@ pub struct ViewIvars {
     pub(crate) serial: EditorSerial,
     /// Where the text differs from its file's last commit.
     pub(crate) marks: RefCell<crate::held::changes::Marks>,
-    /// Vim's state while the Vim mode is on (E105).
+    /// Vim's state while the Vim mode is on.
     pub(crate) vim: RefCell<crate::held::vim::State>,
     /// The ranges that fold and those folded.
     pub(crate) folds: RefCell<crate::held::folds::Folds>,
-    /// Tree-sitter's parse of the document (E233).
+    /// Tree-sitter's parse of the document.
     #[cfg(feature = "syntax")]
     pub(crate) parse: RefCell<crate::held::structure::Parse>,
     /// The carets beyond the first.
@@ -61,21 +60,21 @@ pub struct ViewIvars {
     /// Text shown that is not in the file.
     #[cfg(feature = "lsp")]
     pub(crate) added: Added,
-    /// Who changed which line last (E86).
+    /// Who changed which line last.
     #[cfg(feature = "blame")]
     pub(crate) blame: RefCell<crate::held::blame::State>,
-    /// What edit prediction proposes and asks (E92).
+    /// What edit prediction proposes and asks.
     #[cfg(feature = "prediction")]
     pub(crate) predict: RefCell<crate::prediction::ViewState>,
     /// The notifications the editor follows, its scroll view's size and scrolling, which end with it.
     pub(crate) watches: RefCell<Vec<crate::util::Observation>>,
     /// The revision and frame size at which TextKit last laid out the whole text.
     pub(crate) laid_out: Cell<Option<(ide_document::Revision, NSSize)>>,
-    /// The fragments on screen as TextKit last laid them out (SN-S0).
+    /// The fragments on screen as TextKit last laid them out.
     pub(crate) viewport: crate::held::viewport::Cache,
     /// What waits for later.
     pub(crate) due: Due,
-    /// The lines edits stay within when it is an excerpt of a review (E368).
+    /// The lines edits stay within when it is an excerpt of a review.
     pub(crate) excerpt: crate::held::excerpt::Held,
 }
 
@@ -83,9 +82,9 @@ pub struct ViewIvars {
 #[cfg(feature = "lsp")]
 #[derive(Default)]
 pub(crate) struct Added {
-    /// Such as inlay hints and blame (E81).
+    /// Such as inlay hints and blame.
     pub(crate) insets: RefCell<super::insets::Insets>,
-    /// The code lenses above its lines (E372).
+    /// The code lenses above its lines.
     pub(crate) lenses: RefCell<crate::held::lenses::Lenses>,
     pub(crate) late_insets: crate::late::Late,
     pub(crate) late_lenses: crate::late::Late,
@@ -98,9 +97,9 @@ pub(crate) struct Due {
     pub(crate) selection: Cell<bool>,
     /// The edits the carets beyond the first have yet to follow.
     pub(crate) carets: crate::late::Late,
-    /// Whether the view waits for its next layout pass to take its scroll view's new width (SN-S3).
+    /// Whether the view waits for its next layout pass to take its scroll view's new width.
     pub(crate) width: Cell<bool>,
-    /// The lines edited lately, which wait before showing a diagnostic at their end (E130).
+    /// The lines edited lately, which wait before showing a diagnostic at their end.
     #[cfg(feature = "lsp")]
     pub(crate) line_edits: RefCell<crate::held::diagnostics::Edits>,
 }
@@ -109,7 +108,7 @@ impl ViewIvars {
     /// What a view over `document` holds before anything shows, whose copy against a crash is `recovery` and whose text
     /// system `content` is.
     fn new(
-        cx: std::rc::Rc<super::State>,
+        cx: super::State,
         parts: &'static dyn Parts,
         document: Document,
         workspace: WorkspaceId,
@@ -118,7 +117,6 @@ impl ViewIvars {
     ) -> ViewIvars {
         let serial = ide_ui_common::text_view::new_serial();
         ViewIvars {
-            cx,
             parts,
             sync: super::sync::Sync::of(&document),
             document: RefCell::new(document),
@@ -133,7 +131,7 @@ impl ViewIvars {
             around: super::around::Around::default(),
             file: super::file::File::new(recovery),
             #[cfg(feature = "lsp")]
-            lsp: RefCell::new(ide_ui_lsp::ViewState::new(serial)),
+            lsp: RefCell::new(ide_ui_lsp::ViewState::new(serial, &cx.neighbours.servers)),
             serial,
             marks: RefCell::new(crate::held::changes::Marks::default()),
             vim: RefCell::new(Default::default()),
@@ -153,6 +151,7 @@ impl ViewIvars {
             viewport: crate::held::viewport::Cache::default(),
             due: Due::default(),
             excerpt: crate::held::excerpt::Held::default(),
+            cx,
         }
     }
 }
@@ -167,14 +166,17 @@ impl Making {
     /// Makes a TextKit 2 text system of its own for a text view over `document`, whose copy against a crash is
     /// `recovery` and whose parts `parts` are.
     pub(crate) fn new(
-        cx: std::rc::Rc<super::State>,
+        cx: super::State,
         parts: &'static dyn Parts,
         document: Document,
         workspace: WorkspaceId,
         recovery: RecoveryId,
     ) -> Making {
         let content = NSTextContentStorage::new();
+        #[cfg(feature = "lsp")]
         let layout = crate::gaps::GapLayoutManager::new();
+        #[cfg(not(feature = "lsp"))]
+        let layout = objc2_app_kit::NSTextLayoutManager::new();
         content.addTextLayoutManager(&layout);
         let container = NSTextContainer::initWithSize(NSTextContainer::alloc(), NSSize::new(1.0e7, f64::MAX));
         container.setWidthTracksTextView(false);
@@ -220,11 +222,10 @@ impl EditorTextView {
     }
 
     /// The editors' state it is one of.
-    pub(crate) fn cx(&self) -> &std::rc::Rc<super::State> {
+    pub(crate) fn cx(&self) -> &super::State {
         &self.ivars().cx
     }
 
-    /// The parts above it.
     pub(crate) fn parts(&self) -> &'static dyn Parts {
         self.ivars().parts
     }

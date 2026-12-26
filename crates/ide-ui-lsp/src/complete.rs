@@ -80,9 +80,7 @@ pub(crate) fn complete(state: &LspState, view: &dyn Editor) -> bool {
     request(state, view, Ask::Invoked) || open_for(&state.completion, view).is_some()
 }
 
-/// Why completions are asked for.
 enum Ask {
-    /// The user asked.
     Invoked,
     /// A server wants to be asked again after the open list was typed on.
     Again,
@@ -91,7 +89,7 @@ enum Ask {
 }
 
 /// The servers, by slot, that a request with `trigger` goes to: all for an invoked completion, else those that
-/// registered the character (E140).
+/// registered the character.
 fn addressed(trigger: Option<&str>, servers: &[(u64, Vec<String>)]) -> Vec<u64> {
     servers
         .iter()
@@ -587,13 +585,14 @@ impl CompletionList {
             previous.cancel();
         }
         let asked = self.ivars().asked.get();
+        let way = state.way();
         let ticket = server.resolve_completion(&uri, item, move |answer| {
             let Ok(item) = answer else { return };
-            main_soon(move || {
+            way.soon(move |state| {
                 let Some(mtm) = ide_core::main_thread::marker() else {
                     return;
                 };
-                let list = list(&editor::state().completion, mtm);
+                let list = list(&state.completion, mtm);
                 if list.ivars().asked.get() == asked {
                     list.ivars().resolved.borrow_mut().insert(index, item);
                 }

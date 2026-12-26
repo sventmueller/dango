@@ -16,21 +16,20 @@ use ide_core::lane::READS;
 use ide_net::Http;
 use ide_ui_agent::Agent;
 use ide_ui_common::alert::Alert;
+use ide_ui_common::build;
 use ide_ui_common::disk;
 use ide_ui_common::paint;
+use ide_ui_common::style::space;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
-use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSColor, NSControlSize, NSLayoutAttribute, NSProgressIndicator, NSProgressIndicatorStyle,
-    NSStackView, NSSwitch, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
-};
+use objc2_app_kit::{NSButton, NSColor, NSControlSize, NSLayoutAttribute, NSStackView, NSSwitch, NSView};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
 
 use crate::state::{AGENT_TAB, State};
 use crate::writer::{self, WriterShown};
-use ide_ui_common::util::{activate, fixed_size, guarded, main_soon, ns, set_action};
+use ide_ui_common::util::{activate, fixed_size, guarded, label, main_on_run_loop, main_soon, ns, set_action};
 
 use super::form::{self, WIDTH};
 use crate::model::agents::missing;
@@ -107,8 +106,7 @@ define_class!(
         #[unsafe(method(ideAgentsOfferToggled:))]
         fn offer_toggled(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let id = usize::try_from(tag(sender))
-                    .ok()
+                let id = build::place_of(sender)
                     .and_then(|n| self.ivars().offers.borrow().get(n).map(|(id, _)| id.clone()));
                 if let Some(id) = id {
                     offers::toggled(&id, form::is_on(sender));
@@ -120,7 +118,7 @@ define_class!(
         #[unsafe(method(ideAgentsInstall:))]
         fn install_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(preset) = usize::try_from(tag(sender)).ok().and_then(|n| PRESETS.get(n))
+                if let Some(preset) = build::place_of(sender).and_then(|n| PRESETS.get(n))
                     && let Some(state) = self.state()
                 {
                     install(&state, self, preset.id, preset.name, Plan::of_preset(preset));
@@ -131,7 +129,7 @@ define_class!(
         #[unsafe(method(ideAgentsRollback:))]
         fn rollback_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(preset) = usize::try_from(tag(sender)).ok().and_then(|n| PRESETS.get(n)) {
+                if let Some(preset) = build::place_of(sender).and_then(|n| PRESETS.get(n)) {
                     if let Err(error) = installs().rollback(preset.id) {
                         Alert::new(self.mtm(), &tf("{} konnte nicht zurückgesetzt werden", &[preset.name]))
                             .informative(&error.to_string())
@@ -167,7 +165,7 @@ define_class!(
             guarded((), || {
                 let Some(state) = self.state() else { return };
                 let shown = &state.agent_registry.shown;
-                let id = usize::try_from(tag(sender)).ok().and_then(|n| shown.borrow().get(n).cloned());
+                let id = build::place_of(sender).and_then(|n| shown.borrow().get(n).cloned());
                 let entry = id.and_then(|id| ide_session::install::cached_register().and_then(|(r, _)| r.entry(&id).cloned()));
                 if let Some(entry) = entry
                     && let Ok(plan) = Plan::of_entry(&entry)
@@ -188,11 +186,6 @@ define_class!(
     }
 );
 
-fn tag(sender: Option<&AnyObject>) -> isize {
-    // SAFETY: Every sender of these actions is a control, which answers `tag`.
-    sender.map_or(-1, |s| unsafe { msg_send![s, tag] })
-}
-
 fn installs() -> Installs {
     Installs::new(Installs::default_root())
 }
@@ -206,24 +199,11 @@ fn link(mtm: MainThreadMarker, title: &str, target: &AgentsSettings, action: Sel
     button
 }
 
-fn push(mtm: MainThreadMarker, title: &str, target: &AgentsSettings, action: Sel, tag: isize) -> Retained<NSButton> {
-    // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-    set_action(&button, target, action);
-    button.setTag(tag);
-    button.setBezelStyle(NSBezelStyle::Push);
-    button
-}
-
 /// The dot before an agent's name, or the spinner while something runs.
 fn mark_view(mtm: MainThreadMarker, mark: Mark) -> Retained<NSView> {
     let view: Retained<NSView> = if mark == Mark::Busy {
-        let spinner = NSProgressIndicator::new(mtm);
-        spinner.setStyle(NSProgressIndicatorStyle::Spinning);
-        spinner.setControlSize(NSControlSize::Small);
-        spinner.setDisplayedWhenStopped(false);
-        // SAFETY: A nil sender is what AppKit's own callers pass.
-        unsafe { spinner.startAnimation(None) };
+        let spinner = build::spinner(mtm, NSControlSize::Small);
+        build::spin(&spinner, true);
         Retained::into_super(spinner)
     } else {
         let color = match mark {
@@ -274,7 +254,7 @@ fn install(state: &Rc<State>, target: &AgentsSettings, id: &str, name: &str, pla
                 .informative(&error.0)
                 .run_modal();
         }
-        ide_ui_agent::agents_changed();
+        ide_ui_agent::agents_changed(&ide_ui_agent::state());
         tab.changed(&state);
         refresh_register(&state, &tab);
     });
@@ -290,7 +270,7 @@ fn fetch(state: &Rc<State>, target: &AgentsSettings) {
     let shared = MainThreadBound::new((target.retain(), Rc::downgrade(state)), target.mtm());
     if let Err(why) = ide_ui_common::util::spawn("acp-register", move || {
         let result = Register::fetch(&Http::new("agent register")).map(|r| r.entries.len());
-        main_soon(move || {
+        main_on_run_loop(move || {
             let Some(mtm) = MainThreadMarker::new() else { return };
             let (tab, state) = shared.get(mtm);
             let Some(state) = state.upgrade() else { return };
@@ -358,7 +338,7 @@ fn unknown_state(has_environment: bool) -> (Mark, String) {
     (Mark::Busy, words.to_string())
 }
 
-/// What the tab says about Claude's own connection (E21), whose program is at `program`.
+/// What the tab says about Claude's own connection, whose program is at `program`.
 fn claude_state(program: Option<&Path>) -> (Mark, String) {
     match program {
         Some(path) => (
@@ -563,7 +543,6 @@ impl AgentsSettings {
         offers::show(&self.ivars().offers.borrow());
     }
 
-    /// The switch that says whether new tabs offer the agent `id`, called `name`.
     fn offer_switch(&self, id: &str, name: &str) -> Retained<NSSwitch> {
         let mut offers = self.ivars().offers.borrow_mut();
         let switch = form::switch(self.mtm(), self, sel!(ideAgentsOfferToggled:), offers::offered(id));
@@ -588,7 +567,8 @@ impl AgentsSettings {
         let mut buttons = Vec::new();
         let mut room = WIDTH - 2.0 * PADDING;
         for (title, action, tag) in actions {
-            let button = push(mtm, title, self, *action, *tag);
+            let button = build::push_button(mtm, title, self, *action);
+            button.setTag(*tag);
             // The agents' buttons have the same titles; the agent's name tells them apart for VoiceOver.
             ide_ui_common::util::set_label(&button, Some(&format!("{title}: {name}")));
             room -= button.fittingSize().width + SPACING;
@@ -604,31 +584,19 @@ impl AgentsSettings {
             views.push(mark_view(mtm, mark));
             room -= MARK + SPACING;
         }
-        let title = NSTextField::labelWithString(&ns(name), mtm);
+        let title = label(mtm, name);
         title.setFont(Some(&ide_ui_agent::style::body()));
-        let detail = NSTextField::wrappingLabelWithString(&ns(state), mtm);
+        let detail = build::wrapping(mtm, state);
         detail.setFont(Some(&ide_ui_agent::style::small()));
         detail.setTextColor(Some(&paint::text_muted()));
         detail.setPreferredMaxLayoutWidth(room - SPACING);
-        let text = NSStackView::new(mtm);
-        text.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        text.setAlignment(NSLayoutAttribute::Leading);
-        text.setSpacing(ide_ui_common::style::space::XXS);
-        text.addArrangedSubview(&title);
-        text.addArrangedSubview(&detail);
-        let text: Retained<NSView> = Retained::into_super(text);
+        let text: Retained<NSView> = build::column(mtm, space::XXS, &[&title, &detail]).into_super();
         views.push(text.clone());
-        views.push(ide_ui_agent::agent_panel::spacer(mtm));
+        views.push(build::spacer(mtm));
         views.extend(buttons);
-        let line = NSStackView::new(mtm);
-        line.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        line.setAlignment(NSLayoutAttribute::CenterY);
-        line.setSpacing(SPACING);
-        line.setEdgeInsets(ide_ui_agent::insets(INSET, PADDING, INSET, PADDING));
-        for view in &views {
-            line.addArrangedSubview(view);
-        }
-        line.setTranslatesAutoresizingMaskIntoConstraints(false);
+        let views: Vec<&NSView> = views.iter().map(|view| &**view).collect();
+        let line = build::row(mtm, SPACING, &views);
+        line.setEdgeInsets(build::insets(INSET, PADDING, INSET, PADDING));
         // A stack centring its views keeps its insets across them only as loosely as it hugs them, which measuring
         // the tab for the window's height overrides.
         activate([
@@ -643,24 +611,18 @@ impl AgentsSettings {
 /// The room between the parts of a line.
 const SPACING: f64 = 8.0;
 
-/// The column a group's lines stand in.
 fn group_lines(mtm: MainThreadMarker) -> Retained<NSStackView> {
-    let lines = NSStackView::new(mtm);
-    lines.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+    let lines = build::column(mtm, space::NONE, &[]);
     lines.setAlignment(NSLayoutAttribute::CenterX);
-    lines.setSpacing(ide_ui_common::style::space::NONE);
     lines
 }
 
 /// Puts `lines` into `group` in place of what it showed, with a line between each two.
 fn fill(group: &NSStackView, lines: &[Retained<NSView>]) {
-    for view in group.arrangedSubviews().iter() {
-        group.removeArrangedSubview(&view);
-        view.removeFromSuperview();
-    }
+    build::clear(group);
     for (n, line) in lines.iter().enumerate() {
         if n > 0 {
-            let rule = ide_ui_agent::separator(group.mtm());
+            let rule = build::line(group.mtm());
             group.addArrangedSubview(&rule);
             rule.widthAnchor()
                 .constraintEqualToConstant(WIDTH - 2.0 * PADDING)

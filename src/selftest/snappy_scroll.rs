@@ -15,6 +15,7 @@ use super::snappy_input::steps;
 use super::{check, finish, give_up, helpers};
 use crate::editor;
 use crate::probe::TickReading;
+use crate::selftest::helpers::editor_in;
 use crate::window::{self, Panel, WindowController};
 use ide_ui_common::workspace_host::WindowId;
 use ide_ui_editor::probe::folds as edit;
@@ -129,11 +130,11 @@ pub(crate) fn run() {
 
 fn view(root: &Path) -> Option<Retained<editor::EditorTextView>> {
     let controller = window::for_project(root)?;
-    editor::editor_for(&controller, &root.join(FILE))
+    editor_in(&controller, &root.join(FILE))
 }
 
 fn fold(root: &Path) {
-    let Some(view) = view(root) else { return };
+    let Some(view) = view(root) else { return helpers::gone() };
     for block in (0..BLOCKS).step_by(3) {
         if let Some(at) = view.line_start(block * LINES) {
             view.setSelectedRange(NSRange::new(at, 0));

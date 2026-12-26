@@ -10,7 +10,6 @@ use objc2_app_kit::NSMenuItem;
 use splat_i18n::t;
 
 use super::configurations::{Choice, Ended, Found, IDLE_TAG, read};
-use super::host::with_panel;
 use super::panel::DebugPanel;
 use super::there::Place;
 
@@ -33,7 +32,8 @@ pub(crate) fn load(panel: &DebugPanel) {
             ..Variables::default()
         },
     };
-    let (id, root, allowed) = (panel.id(), panel.root().to_path_buf(), place.allowed());
+    let (handle, root, allowed) = (panel.handle(), panel.root().to_path_buf(), place.allowed());
+    let answered = handle.clone();
     let asked = disk::asked(
         &READS,
         READING,
@@ -43,12 +43,12 @@ pub(crate) fn load(panel: &DebugPanel) {
                 ide_core::diag::report(READING, "reading it panicked");
                 Found::default()
             });
-            with_panel(id, |panel| arrived(panel, round, found));
+            answered.with(|panel| arrived(panel, round, found));
         },
     );
     if !asked {
         ide_core::main_thread::main_after(AGAIN, move || {
-            with_panel(id, |panel| {
+            handle.with(|panel| {
                 if panel.ivars().configurations.is_newest(round) {
                     load(panel);
                 }

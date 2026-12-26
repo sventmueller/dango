@@ -33,7 +33,7 @@ use crate::window::AppContext;
 use crate::window::Back;
 use ide_ui_common::reading::Ticket;
 
-/// Whether this Mac syncs its settings (E112); off at first.
+/// Whether this Mac syncs its settings; off at first.
 pub(crate) const ENABLED: Key<bool> = Key::user("settingsSync", ide_core::settings::Sharing::PerMac, || false);
 /// The folder the user picked in place of iCloud Drive's, after macOS refused access to it.
 pub(crate) const FOLDER: Key<Option<PathBuf>> =
@@ -63,7 +63,7 @@ impl SettingsSync {
     }
 }
 
-/// The folder in iCloud Drive, named like the app's data folder, so debug and release builds keep apart (E18).
+/// The folder in iCloud Drive, named like the app's data folder, so debug and release builds keep apart.
 fn icloud_folder() -> PathBuf {
     let name = ide_core::paths::data_dir()
         .file_name()

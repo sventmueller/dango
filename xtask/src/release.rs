@@ -121,7 +121,6 @@ pub(crate) fn release(options: Options) -> Result<PathBuf, String> {
     Ok(out)
 }
 
-/// Where the deltas for `processor` are made.
 fn deltas_work(processor: Processor) -> PathBuf {
     target_dir().join("release-deltas").join(processor.arch())
 }
@@ -302,9 +301,9 @@ fn preflight(sh: &mut dyn Shell) -> String {
     .concat()
 }
 
-/// Runs the translation test with the check of every interface language on (E15), which `make check` leaves out, as a
-/// test of xtask, since building the app's tests takes minutes; a release stops on a missing or stale text before the build for both
-/// processors.
+/// Runs the translation test with the check of every interface language on, which `make check` leaves out, as a test of
+/// xtask, since building the app's tests takes minutes; a release stops on a missing or stale text before the build for
+/// both processors.
 fn check_translations(sh: &mut dyn Shell) -> Result<(), String> {
     println!("checking that every interface language translates every text");
     sh.run(&mut translation_test()).map_err(|e| {

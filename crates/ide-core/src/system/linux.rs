@@ -43,7 +43,6 @@ fn all() -> impl Iterator<Item = (u32, Stat)> {
     })
 }
 
-/// The processes in process group `group`.
 pub fn group_members(group: i32) -> Vec<i32> {
     let Ok(group) = u32::try_from(group) else {
         return Vec::new();

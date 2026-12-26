@@ -11,28 +11,32 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBezelStyle, NSBox, NSBoxType, NSButton, NSControlSize, NSFont, NSForegroundColorAttributeName,
-    NSLayoutAttribute, NSLineBreakMode, NSScrollView, NSStackView, NSStackViewGravity, NSStandardKeyBindingResponding,
-    NSTextField, NSTextView, NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView,
-    NSWritingDirection,
+    NSAccessibility, NSButton, NSFont, NSForegroundColorAttributeName, NSLineBreakMode, NSScrollView,
+    NSStackViewGravity, NSStandardKeyBindingResponding, NSTextField, NSTextView, NSUserInterfaceLayoutDirection,
+    NSView, NSWritingDirection,
 };
-use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSRange, NSSize};
+use objc2_foundation::{NSObjectProtocol, NSRange, NSSize};
 use splat_i18n::{t, tf};
 
 use super::model;
+use ide_ui_common::build;
 use ide_ui_common::constant;
 use ide_ui_common::paint;
 use ide_ui_common::reading::Reading;
-use ide_ui_common::util::{guarded, label, ns, pin_edges, pin_sides, set_action, with_editing};
+use ide_ui_common::registry::Handle;
+use ide_ui_common::style::space;
+use ide_ui_common::util::{guarded, label, ns, pin_edges, pin_sides, with_editing};
 use ide_ui_common::workspace_host::{Workspace, WorkspaceId};
 
 pub(crate) struct LogIvars {
-    pub(crate) id: u64,
+    pub(crate) handle: Handle<Weak<LogTab>>,
     pub(crate) window: WorkspaceId,
     pub(crate) window_root: PathBuf,
     pub(crate) client: Client,
     pub(crate) job: RefCell<Job>,
     run: String,
+    /// Hands the failing part of a job's log to an agent.
+    to_agent: Box<dyn Fn(Job)>,
     ui: OnceCell<LogUi>,
     #[cfg(feature = "selftest")]
     lines: RefCell<Vec<LogLine>>,
@@ -80,23 +84,25 @@ define_class!(
 );
 
 impl LogTab {
-    /// The tab `id` in `window` for the log of `job` of the run named `run`.
+    /// The tab of `handle` in `window` for the log of `job` of the run named `run`, which goes to an agent through
+    /// `to_agent`.
     pub(crate) fn new(
-        id: u64,
+        handle: Handle<Weak<LogTab>>,
         window: Workspace,
         window_root: PathBuf,
         client: Client,
-        job: Job,
-        run: String,
+        (job, run): (Job, String),
+        to_agent: Box<dyn Fn(Job)>,
     ) -> Retained<LogTab> {
         let mtm: MainThreadMarker = window.mtm();
         let ivars = LogIvars {
-            id,
+            handle,
             window: window.id(),
             window_root,
             client,
             job: RefCell::new(job),
             run,
+            to_agent,
             ui: OnceCell::new(),
             #[cfg(feature = "selftest")]
             lines: RefCell::new(Vec::new()),
@@ -118,6 +124,11 @@ impl LogTab {
         };
         ide_ui_common::panel::watch_view(&tab, came, None);
         tab
+    }
+
+    fn send_to_agent(&self) {
+        let job = self.ivars().job.borrow().clone();
+        (self.ivars().to_agent)(job);
     }
 
     /// Whether the tab shows: in the window tab in front and not hidden.
@@ -317,27 +328,12 @@ impl LogUi {
         title.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
         let state = label(mtm, "");
         state.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
-        let button = |title: &str, action| {
-            // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-            let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-            set_action(&button, tab, action);
-            button.setBezelStyle(NSBezelStyle::Push);
-            button.setControlSize(NSControlSize::Small);
-            button.setFont(Some(&ide_ui_common::style::small_system()));
-            button
-        };
+        let button = |title: &str, action| build::small_button(mtm, title, tab, action);
         let reload = button(t("Neu laden"), sel!(ideCiLogReload:));
         let agent = button(t("An Agent senden"), sel!(ideCiLogAgent:));
         let web = button(t("Im Browser öffnen"), sel!(ideCiLogWeb:));
-        let header = NSStackView::new(mtm);
-        header.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        header.setSpacing(ide_ui_common::style::space::M);
-        header.setEdgeInsets(NSEdgeInsets {
-            top: 8.0,
-            left: 12.0,
-            bottom: 8.0,
-            right: 12.0,
-        });
+        let header = build::row(mtm, space::M, &[]);
+        header.setEdgeInsets(build::insets(8.0, 12.0, 8.0, 12.0));
         header.addView_inGravity(&title, NSStackViewGravity::Leading);
         header.addView_inGravity(&state, NSStackViewGravity::Leading);
         for view in [&*agent as &NSView, &reload, &web] {
@@ -345,14 +341,9 @@ impl LogUi {
         }
         ide_ui_common::scale::follow(&header);
         let (scroll, text) = text_view(mtm, &ivars.job.borrow().name);
-        let line = NSBox::new(mtm);
-        line.setBoxType(NSBoxType::Separator);
-        let stack = NSStackView::new(mtm);
-        stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        stack.setAlignment(NSLayoutAttribute::Leading);
-        stack.setSpacing(ide_ui_common::style::space::NONE);
+        let line = build::line(mtm);
+        let stack = build::column(mtm, space::NONE, &[&header, &line, &scroll]);
         for view in [&*header as &NSView, &line, &scroll] {
-            stack.addArrangedSubview(view);
             pin_sides(view, &stack, 0.0);
         }
         scroll.setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Vertical);

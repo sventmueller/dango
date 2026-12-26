@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "Claude Code niet gevonden";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "Claude Code stuurt naar Anthropic: je beschrijving, het hele gesprek van deze sessie met de paden erin, en zijn opgeschoonde foutenlog. Zonder Anthropic-account bewaart het het rapport in plaats daarvan als ZIP op deze Mac.";
 "Codex hat keine Ausgabestile mehr." = "Codex heeft geen uitvoerstijlen meer.";
-"Codex hat keine Verbindung zu OpenAI" = "Codex heeft geen verbinding met OpenAI";
 "Codex installiert Plugins nur für alle deine Projekte." = "Codex installeert plug-ins alleen voor al je projecten.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "Codex kent toestemmingsprofielen in plaats van losse regels; het profiel staat onder /config.";
 "Codex kennt das Plugin „{}“ nicht." = "Codex kent de plug-in '{}' niet.";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "Het rapport staat op deze Mac in {}; er is niets verstuurd.";
 "Der Bericht ließ sich nicht senden." = "Het rapport kon niet worden verstuurd.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "De app is nu bezet. Probeer het zo meteen opnieuw.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "de ChatGPT-app of een andere Codex-client gebruikt Remote Control al op deze Mac";
 "Die Frage wurde abgebrochen." = "De vraag is geannuleerd.";
 "Die Sitzung läuft nicht." = "De sessie is niet actief.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "Dit antwoord kwam van Claude Code, niet van het model.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "Niet gemeld door de agent";
 "{},{} Mio." = "{},{} mln.";
 "{},{} Mrd." = "{},{} mld.";
+"„{}“ ließ sich nicht lesen: {}" = "'{}' kon niet worden gelezen: {}";

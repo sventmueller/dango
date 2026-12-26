@@ -23,7 +23,6 @@
 "Claude Code nicht gefunden" = "Claude Code Tidak Ditemukan";
 "Claude Code sendet an Anthropic: deine Beschreibung, die ganze Unterhaltung dieser Sitzung mit den Pfaden darin und sein bereinigtes Fehlerprotokoll. Ohne Anthropic-Konto legt es den Bericht stattdessen als ZIP auf diesem Mac ab." = "Claude Code mengirim ke Anthropic: deskripsi Anda, seluruh percakapan sesi ini beserta jalur di dalamnya, dan log kesalahannya yang sudah dibersihkan. Tanpa akun Anthropic, laporan disimpan sebagai ZIP di Mac ini.";
 "Codex hat keine Ausgabestile mehr." = "Codex tidak lagi memiliki gaya keluaran.";
-"Codex hat keine Verbindung zu OpenAI" = "Codex tidak terhubung ke OpenAI";
 "Codex installiert Plugins nur für alle deine Projekte." = "Codex hanya menginstal plugin untuk semua proyek Anda.";
 "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config." = "Codex menggunakan profil izin sebagai pengganti aturan satu per satu; profilnya ada di /config.";
 "Codex kennt das Plugin „{}“ nicht." = "Codex tidak mengenal plugin “{}”.";
@@ -41,7 +40,6 @@
 "Der Bericht liegt auf diesem Mac unter {}; gesendet wurde nichts." = "Laporan ada di Mac ini di {}; tidak ada yang dikirim.";
 "Der Bericht ließ sich nicht senden." = "Laporan tidak dapat dikirim.";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "App sedang sibuk. Coba lagi sebentar lagi.";
-"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "app ChatGPT atau klien Codex lain sudah memakai Remote Control di Mac ini";
 "Die Frage wurde abgebrochen." = "Pertanyaan dibatalkan.";
 "Die Sitzung läuft nicht." = "Sesi tidak berjalan.";
 "Diese Antwort kam von Claude Code, nicht vom Modell." = "Jawaban ini berasal dari Claude Code, bukan dari model.";
@@ -170,3 +168,4 @@
 "Vom Agenten nicht gemeldet" = "Tidak dilaporkan oleh agen";
 "{},{} Mio." = "{},{} jt";
 "{},{} Mrd." = "{},{} M";
+"„{}“ ließ sich nicht lesen: {}" = "“{}” tidak dapat dibaca: {}";

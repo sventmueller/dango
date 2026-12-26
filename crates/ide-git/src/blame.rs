@@ -80,8 +80,8 @@ impl Repository {
 
 impl Git {
     /// The commit HEAD points at and what the file `path` holds there, with one git command in its folder, as the
-    /// change marks of a file on a server read it (E212); `None` before the first commit or for a file the commit does
-    /// not hold.
+    /// change marks of a file on a server read it; `None` before the first commit or for a file the commit does not
+    /// hold.
     pub fn head_file(&self, path: &Path, policy: Policy) -> Result<Option<(CommitId, Vec<u8>)>> {
         let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
             return Ok(None);
@@ -94,11 +94,10 @@ impl Git {
     }
 }
 
-/// A file as HEAD and the index hold it, which the change marks of a trusted folder compare with (E365).
+/// A file as HEAD and the index hold it, which the change marks of a trusted folder compare with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeadAndIndex {
     pub commit: CommitId,
-    /// The file in HEAD.
     pub head: Vec<u8>,
     /// The file as staged; `None` when the index does not hold it as one version, as while it has conflicts.
     pub index: Option<Vec<u8>>,
@@ -159,7 +158,6 @@ fn parse_batch(out: &[u8]) -> Option<(CommitId, Vec<u8>)> {
     (file.kind == "blob").then(|| (CommitId::from_git(commit.name), file.body.to_vec()))
 }
 
-/// One object `git cat-file --batch` printed.
 struct BatchObject<'a> {
     name: &'a str,
     kind: &'a str,
@@ -168,7 +166,6 @@ struct BatchObject<'a> {
     rest: &'a [u8],
 }
 
-/// The first object of `out`.
 fn batch_object(out: &[u8]) -> Option<BatchObject<'_>> {
     let end = out.iter().position(|&byte| byte == b'\n')?;
     let header = std::str::from_utf8(out.get(..end)?).ok()?;

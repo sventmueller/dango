@@ -53,12 +53,7 @@ impl Tabs<'_> {
             self.select(id);
             return;
         }
-        crate::editor::open_tab(
-            self.controller,
-            path,
-            Settings::load_user().get(&keys::FONT_SIZE),
-            false,
-        );
+        self.open_editor(path, false);
     }
 
     /// Opens `path` in the preview tab, as a single click in the folder tree does, or selects the tab that has it.
@@ -70,7 +65,12 @@ impl Tabs<'_> {
         if self.select_key(&path.to_string_lossy()) {
             return;
         }
-        crate::editor::open_tab(self.controller, path, Settings::load_user().get(&keys::FONT_SIZE), true);
+        self.open_editor(path, true);
+    }
+
+    fn open_editor(&self, path: &Path, preview: bool) {
+        let size = Settings::load_user().get(&keys::FONT_SIZE);
+        crate::editor::open_tab(self.controller.context().editor(), self.controller, path, size, preview);
     }
 
     fn showing_file(&self, path: &Path) -> Option<TabId> {

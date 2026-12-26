@@ -8,7 +8,6 @@ use ide_wire::{ClientKind, DeviceKind};
 pub enum Origin {
     /// The local socket, which the ssh bridge ends at as well: the user of the server's machine.
     Local,
-    /// A device over the network.
     Device(Peer),
 }
 
@@ -29,7 +28,7 @@ impl Origin {
         }
     }
 
-    /// Whom what comes from here is put down to (E485).
+    /// Whom what comes from here is put down to.
     pub fn actor(&self) -> Actor {
         let Origin::Device(peer) = self else {
             return Actor::of(actor::LOCAL);
@@ -73,7 +72,6 @@ pub struct Asker {
 }
 
 impl Asker {
-    /// `actor` on an iPhone.
     pub fn phone(actor: Actor) -> Asker {
         Asker { actor, on_phone: true }
     }

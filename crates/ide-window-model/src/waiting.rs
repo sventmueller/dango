@@ -26,7 +26,6 @@ pub struct Waiting<I, P> {
 /// The documents each opened tab of a layout started with, by the tab's index in the layout.
 pub type Started<I> = Vec<(usize, Vec<I>)>;
 
-/// What a waiting tab opens with.
 #[derive(Clone)]
 pub struct Opening {
     pub root: PathBuf,
@@ -104,12 +103,10 @@ impl<I: Copy + PartialEq, P: Copy> Waiting<I, P> {
         }
     }
 
-    /// Whether tabs still wait.
     pub fn is_waiting(&self) -> bool {
         self.later.borrow().as_ref().is_some_and(|state| !state.tabs.is_empty())
     }
 
-    /// Whether a waiting tab has a document `shows` accepts.
     pub fn waits_with(&self, shows: impl Fn(&Tab) -> bool) -> bool {
         self.later
             .borrow()

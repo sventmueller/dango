@@ -31,8 +31,10 @@ const GZIP: [u8; 2] = [0x1f, 0x8b];
 /// Where a package is taken from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
-    /// The gallery's package `id` in `version`.
-    Gallery { id: ExtensionId, version: Version },
+    Gallery {
+        id: ExtensionId,
+        version: Version,
+    },
     /// The package's own folder on this Mac.
     Folder(PathBuf),
     /// A tar archive, maybe compressed with gzip, of the package's folder or its content.
@@ -52,7 +54,6 @@ pub struct Installer<'a> {
     pub env: &'a [(String, String)],
 }
 
-/// What was fetched into the staging folder.
 struct Fetched {
     origin: Origin,
     archive_sha256: Option<String>,

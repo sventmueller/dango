@@ -13,8 +13,10 @@ mod support;
 
 use ide_factory::budget::{Budget, BudgetScope, UsageReport};
 use ide_factory::effect::Effect;
+use ide_factory::effect::{OperationEffect, SessionEffect};
 use ide_factory::event::{OpResult, Phase};
 use ide_factory::fault::Fault;
+use ide_factory::ids::CommitHash;
 use ide_factory::options::OptionChange;
 use ide_factory::panel::Hold;
 use ide_factory::relevance::{Change, ChangeKind};
@@ -55,26 +57,23 @@ fn split_waiting() -> (App, OrderId) {
     (app, id)
 }
 
-/// The texts of the prompts sent for `order`.
 fn prompts(app: &App, order: &OrderId) -> Vec<String> {
     app.effects
         .iter()
         .filter_map(|e| match e {
-            Effect::SendPrompt { order: o, text, .. } if o == order => Some(text.clone()),
+            Effect::Session(SessionEffect::SendPrompt { order: o, text, .. }) if o == order => Some(text.clone()),
             _ => None,
         })
         .collect()
 }
 
-/// The base the worktree of `order` was prepared at.
-fn prepared_at(app: &App, order: &OrderId) -> Option<String> {
+fn prepared_at(app: &App, order: &OrderId) -> Option<CommitHash> {
     app.effects.iter().find_map(|e| match e {
-        Effect::PrepareWorktree { order: o, base, .. } if o == order => Some(base.clone()),
+        Effect::Operation(OperationEffect::PrepareWorktree { order: o, base, .. }) if o == order => Some(base.clone()),
         _ => None,
     })
 }
 
-/// Takes the pending effect of `name` for `order` out of the queue.
 fn take_for(app: &mut App, name: &str, order: &OrderId) -> Effect {
     let at = app
         .pending
@@ -202,25 +201,24 @@ fn independent_parts_build_side_by_side_and_a_dependent_one_on_the_new_base() {
         Some(&child(1))
     );
     app.takeovers.push_back(OpResult::TakenOver {
-        commit: "landed-parser".into(),
+        commit: CommitHash::new("landed-parser"),
     });
     app.accept(&child(1));
     app.settle();
     assert_eq!(app.station(&child(1)), Station::Done);
     assert_eq!(app.condition(&child(3)), Condition::Waiting(WaitReason::Acceptance));
     assert_eq!(
-        prepared_at(&app, &child(3)).as_deref(),
-        Some("landed-parser"),
+        prepared_at(&app, &child(3)),
+        Some(CommitHash::new("landed-parser")),
         "the dependent part starts on the base its predecessor left"
     );
     let taken = app
         .effects
         .iter()
-        .position(|e| matches!(e, Effect::TakeOver { order, .. } if *order == child(1)));
-    let prepared = app
-        .effects
-        .iter()
-        .position(|e| matches!(e, Effect::PrepareWorktree { order, .. } if *order == child(3)));
+        .position(|e| matches!(e, Effect::Operation(OperationEffect::TakeOver { order, .. }) if *order == child(1)));
+    let prepared = app.effects.iter().position(
+        |e| matches!(e, Effect::Operation(OperationEffect::PrepareWorktree { order, .. }) if *order == child(3)),
+    );
     assert!(taken < prepared);
     app.accept(&child(2));
     app.settle();
@@ -236,7 +234,9 @@ fn a_failed_part_holds_only_its_successor() {
     app.send(InputKind::Approve(id.clone()));
     app.hold.insert("prepare_worktree");
     app.settle();
-    let Effect::PrepareWorktree { op, .. } = take_for(&mut app, "prepare_worktree", &child(1)) else {
+    let Effect::Operation(OperationEffect::PrepareWorktree { op, .. }) =
+        take_for(&mut app, "prepare_worktree", &child(1))
+    else {
         unreachable!("taken by its kind")
     };
     app.send(InputKind::Done {

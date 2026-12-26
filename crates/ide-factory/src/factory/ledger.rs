@@ -4,14 +4,14 @@
 use std::collections::BTreeMap;
 
 use super::{Cx, Refused};
-use crate::effect::{Effect, Notice};
+use crate::effect::{AppEffect, CheckEffect, Notice, SessionEffect};
 use crate::event::{Event, Phase};
 use crate::evidence::Manifest;
 use crate::fault::Fault;
-use crate::ids::{OrderId, RequestId, RunId};
+use crate::ids::{CommitHash, OrderId, RequestId, ResumeId, RunId};
 use crate::input::InputKind;
 use crate::log::LogFailure;
-use crate::order::Order;
+use crate::order::{Ground, Order};
 use crate::relevance::Change;
 use crate::routing::Choice;
 use crate::station::{Asked, Condition, FailReason, PauseReason, Station, WaitReason};
@@ -23,10 +23,10 @@ use crate::workflow::GateCommand;
 pub(super) enum Merge {
     #[default]
     Due,
-    /// The order's base and head before the merge, for comparing the diffs (C56).
+    /// The order's base and head before the merge, for comparing the diffs.
     Running {
-        base: String,
-        head: String,
+        base: CommitHash,
+        head: CommitHash,
     },
     Done,
 }
@@ -35,19 +35,18 @@ pub(super) enum Merge {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Origin {
     /// It goes on with the role's earlier thread, which this resumes.
-    Resumed(String),
+    Resumed(ResumeId),
     /// The entry is new to the role; whether it is of a builder's vendor.
     Routed { same_vendor: bool },
 }
 
-/// The session being started.
 #[derive(Debug, Clone)]
 pub(super) struct Starting {
     pub(super) choice: Choice,
     pub(super) origin: Origin,
 }
 
-/// Whether the station passes to another entry (E170).
+/// Whether the station passes to another entry.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum Relay {
     #[default]
@@ -64,7 +63,6 @@ pub(super) struct RunningGate {
     pub(super) command: GateCommand,
     /// For the guard over its deadline.
     pub(super) started: Millis,
-    /// A stop was asked for.
     pub(super) stopping: bool,
 }
 
@@ -84,8 +82,7 @@ pub(super) enum Pace {
 #[derive(Debug, Clone, Default)]
 pub(super) struct Scratch {
     /// The diff's paths and the head they belong to.
-    pub(super) diff: Option<(String, Vec<Change>)>,
-    /// The reviewer's input.
+    pub(super) diff: Option<(CommitHash, Vec<Change>)>,
     pub(super) review_input: Option<(String, String)>,
     /// The manifest read last.
     pub(super) manifest: Option<Manifest>,
@@ -114,7 +111,7 @@ pub(super) struct Ledger {
     pub(super) orders: BTreeMap<OrderId, Order>,
     pub(super) scratch: BTreeMap<OrderId, Scratch>,
     /// Each order as it was before each step whose entries are not known to be on disk yet, by the first entry's
-    /// place, to go back to when they cannot be written (E167).
+    /// place, to go back to when they cannot be written.
     pub(super) unlogged: BTreeMap<OrderId, Vec<Kept>>,
     pub(super) runs: u64,
 }
@@ -163,12 +160,8 @@ impl Ledger {
 
     /// Whether `kind` is the result of a run the order no longer waits for.
     pub(super) fn stale(&self, kind: &InputKind) -> bool {
-        let (id, run) = match kind {
-            InputKind::Scanned(id, run, _) | InputKind::Diff(id, run, _) | InputKind::Compared(id, run, _) => (id, run),
-            InputKind::GateDone { order, run_id, .. } => (order, run_id),
-            _ => return false,
-        };
-        self.scratch.get(id).and_then(|s| s.run) != Some(*run)
+        kind.run()
+            .is_some_and(|(id, run)| self.scratch.get(id).and_then(|s| s.run) != Some(run))
     }
 
     pub(super) fn set_phase(&mut self, cx: &mut Cx, id: &OrderId, phase: Phase) {
@@ -201,7 +194,7 @@ impl Ledger {
         self.set_phase(cx, id, Phase::Idle);
         self.set_condition(cx, id, condition);
         if let Some(notice) = notice.filter(|_| new) {
-            cx.effect(Effect::Notify {
+            cx.effect(AppEffect::Notify {
                 order: id.clone(),
                 notice,
             });
@@ -249,7 +242,7 @@ impl Ledger {
         let condition = Condition::Paused(reason);
         let new = self.orders.get(id).is_some_and(|o| *o.condition() != condition);
         if budget && new {
-            cx.effect(Effect::Notify {
+            cx.effect(AppEffect::Notify {
                 order: id.clone(),
                 notice: Notice::BudgetSpent,
             });
@@ -261,7 +254,7 @@ impl Ledger {
         self.stop_work(cx, id);
         self.set_phase(cx, id, Phase::Idle);
         self.set_condition(cx, id, Condition::Failed(reason));
-        cx.effect(Effect::Notify {
+        cx.effect(AppEffect::Notify {
             order: id.clone(),
             notice: Notice::Failed,
         });
@@ -277,13 +270,23 @@ impl Ledger {
         self.fail(cx, id, FailReason::Effect { effect, fault });
     }
 
-    /// Stops the running turn and gate of order `id`, if any.
+    /// What the work of order `id` stands on; an order that lacks some of it stops with what is missing.
+    pub(super) fn ground(&mut self, cx: &mut Cx, id: &OrderId) -> Option<Ground> {
+        match self.orders.get(id)?.ground() {
+            Ok(ground) => Some(ground),
+            Err(missing) => {
+                self.fail(cx, id, missing.reason());
+                None
+            }
+        }
+    }
+
     pub(super) fn stop_work(&mut self, cx: &mut Cx, id: &OrderId) {
         let Some(order) = self.orders.get(id) else { return };
         if let Some(turn) = order.crew().turn()
             && let Some(slot) = order.crew().session(turn.role())
         {
-            cx.effect(Effect::StopTurn {
+            cx.effect(SessionEffect::StopTurn {
                 order: id.clone(),
                 session: slot.session().clone(),
             });
@@ -291,7 +294,7 @@ impl Ledger {
             self.emit(cx, id, Event::TurnStopped { prompt, why: None });
         }
         if matches!(self.orders.get(id).map(Order::phase), Some(Phase::Gate { .. })) {
-            cx.effect(Effect::StopGate { order: id.clone() });
+            cx.effect(CheckEffect::StopGate { order: id.clone() });
             self.scratch(id).run = None;
         }
     }
@@ -313,7 +316,7 @@ impl Ledger {
     }
 
     /// Orders that run, for parallelism and the wake lock: past intake, not finished, condition running, not held in a
-    /// slot before the build (E174), and not split, as their parts do the work (E222).
+    /// slot before the build, and not split, as their parts do the work.
     pub(super) fn running(&self) -> usize {
         self.orders
             .values()
@@ -340,8 +343,7 @@ impl Ledger {
     }
 
     /// Takes the order back to what its log says, since its entries from `failure.seq` on are not on disk and none of
-    /// their effects ran, and pauses it without an entry that could fail again; what earlier steps began goes on
-    /// (E167).
+    /// their effects ran, and pauses it without an entry that could fail again; what earlier steps began goes on.
     pub(super) fn log_failed(&mut self, failure: LogFailure) {
         let LogFailure { order: id, seq } = failure;
         let kept = self.unlogged.remove(&id).unwrap_or_default();
@@ -359,7 +361,6 @@ impl Ledger {
         }
     }
 
-    /// Pauses every order that runs, for `reason`.
     pub(super) fn pause_running(&mut self, cx: &mut Cx, reason: PauseReason) {
         let ids: Vec<OrderId> = self.orders.keys().cloned().collect();
         for id in ids {

@@ -149,9 +149,8 @@ pub(crate) fn refresh_panels(cx: &AppContext) {
 }
 
 /// Runs `then` once `folder` is a workspace on the server: at once when the list holds it, else on the main thread's
-/// next turn after the server made it, waiting a while for a server that does not answer yet (E384); the main thread
-/// never waits for the server (E197). A failure is shown, and `then` does not run. At once as well where the server keeps
-/// no list.
+/// next turn after the server made it, waiting a while for a server that does not answer yet; the main thread never
+/// waits for the server. A failure is shown, and `then` does not run. At once as well where the server keeps no list.
 pub(crate) fn ensure(cx: &Rc<AppContext>, folder: &Path, then: impl FnOnce(&Rc<AppContext>) + 'static) {
     if cx.server_workspaces().entry_of(folder).is_some() || keeps_none(cx) {
         then(cx);

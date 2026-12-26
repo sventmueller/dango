@@ -9,7 +9,7 @@ const FIRST: Duration = Duration::from_secs(1);
 const LONGEST: Duration = Duration::from_secs(60);
 /// How long a connection must stay up before its next drop starts the pauses from the shortest.
 const STEADY: Duration = Duration::from_secs(60);
-/// The same for one that ended while a session on it was still to be joined, as joining it may be what ends it (E471).
+/// The same for one that ended while a session on it was still to be joined, as joining it may be what ends it.
 const STEADY_JOINING: Duration = Duration::from_secs(600);
 
 /// The pauses between the attempts to reach a server again: doubling from a second up to a minute.
@@ -20,7 +20,7 @@ pub struct Backoff {
 
 impl Backoff {
     /// The pauses after a connection that stayed up for `up` and ended while sessions on it were still `joining` or
-    /// not: they grow on while it keeps ending soon (E425).
+    /// not: they grow on while it keeps ending soon.
     pub fn after(self, up: Duration, joining: bool) -> Backoff {
         let steady = if joining { STEADY_JOINING } else { STEADY };
         if up < steady { self } else { Backoff::default() }
@@ -31,7 +31,6 @@ impl Backoff {
         self.attempts == 0
     }
 
-    /// The pause before the next attempt.
     pub fn next_pause(&mut self) -> Duration {
         let pause = FIRST
             .checked_mul(1 << self.attempts.min(16))
@@ -62,7 +61,6 @@ impl Reconnects {
         self.pausing.set(None);
     }
 
-    /// Whether a pause runs.
     pub fn is_pausing(&self) -> bool {
         self.pausing.get().is_some()
     }

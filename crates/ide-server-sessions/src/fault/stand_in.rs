@@ -125,7 +125,6 @@ impl StandIn {
         heard.lines().map(str::to_owned).collect()
     }
 
-    /// How often the prompt `text` reached the agent.
     pub(super) fn prompted(&self, text: &str) -> usize {
         let quoted = format!("\"text\":\"{text}\"");
         (self.frames().iter())

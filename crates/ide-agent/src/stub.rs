@@ -70,7 +70,6 @@ impl Answer {
         }
     }
 
-    /// JSON with `status`.
     pub fn json(status: u16, body: &Value) -> Answer {
         Answer {
             status,
@@ -79,7 +78,6 @@ impl Answer {
         }
     }
 
-    /// The same with one more header.
     pub fn with_header(mut self, name: &str, value: &str) -> Answer {
         self.headers.push((name.to_string(), value.to_string()));
         self
@@ -97,7 +95,6 @@ pub struct Stub {
 }
 
 impl Stub {
-    /// A stub that answers each request with what `script` makes of it.
     pub fn start(script: impl Fn(&Seen) -> Answer + Send + Sync + 'static) -> std::io::Result<Stub> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let address = listener.local_addr()?;

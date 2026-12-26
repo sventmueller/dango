@@ -52,7 +52,7 @@ pub(crate) fn closes_group_instead(controller: &WindowController, window: &NSWin
 }
 
 /// Whether closing `controller`'s window quits the app instead, as in Tapa: while workspaces are on, closing the
-/// app's last window keeps every workspace, tab and session for the next start, which a quit writes down (E64).
+/// app's last window keeps every workspace, tab and session for the next start, which a quit writes down.
 pub(crate) fn closes_app_instead(controller: &WindowController) -> bool {
     let group = controller.context().workspaces().of(controller.id());
     let others_shown = controller
@@ -163,7 +163,9 @@ impl Workspace<'_> {
                 && let Some(this) = this.load()
             {
                 // Closing may wait for a save of this workspace, during which nothing saves what the user gave up.
-                others.iter().for_each(|other| crate::editor::discard_changes(&**other));
+                for other in &others {
+                    crate::editor::discard_changes(other.context().editor(), &**other);
+                }
                 this.close_window_with(others);
             }
         });
@@ -174,7 +176,7 @@ impl Workspace<'_> {
     /// with this one included.
     pub(in crate::window) fn keep_texts(&self) {
         for member in members(self.controller) {
-            crate::editor::store_copies(&*member);
+            crate::editor::store_copies(member.context().editor(), &*member);
         }
     }
 
@@ -222,7 +224,7 @@ impl Workspace<'_> {
 
     /// Closes a workspace off screen without asking, as its group closes: unsaved changes are let go.
     pub(in crate::window) fn close_quietly(&self) {
-        crate::editor::discard_changes(self.controller);
+        crate::editor::discard_changes(self.controller.context().editor(), self.controller);
         let windows: Vec<objc2::rc::Weak<NSWindow>> = self
             .controller
             .tabs()
@@ -234,7 +236,7 @@ impl Workspace<'_> {
     }
 
     /// Removes the workspace: its window closes alone with its own questions, and once it closed, the server takes
-    /// it off its list (E378).
+    /// it off its list.
     pub(crate) fn remove(&self) {
         *self.state.removing.borrow_mut() = super::listed::listed_as(self.controller);
         self.close_removed();

@@ -14,18 +14,18 @@ pub const LOCAL: &str = "local";
 
 /// This app's windows as its server keeps them.
 pub fn report(cx: &State) -> Report {
-    cx.modes_reported.set(modes_now());
+    cx.modes_reported.set(modes_now(cx));
     let workspaces = (crate::snapshot::shown_here().into_iter()).map(|workspace| reported(cx, workspace));
     Report {
         workspaces: workspaces.collect(),
         companion: cx.wanted.get(),
-        accounts: crate::accounts::shown(LOCAL),
+        accounts: crate::accounts::shown(cx.agents(), LOCAL),
     }
 }
 
 fn reported(cx: &State, workspace: Workspace) -> ReportedWorkspace {
     let id = workspace_id(cx, LOCAL, workspace);
-    let shown = shown_workspace(workspace, &id, "");
+    let shown = shown_workspace(cx.agents(), workspace, &id, "");
     let remote = places_host().remote(workspace);
     let folder = match &remote {
         Some(remote) => remote.base.clone(),
@@ -103,7 +103,7 @@ fn terminals(workspace: Workspace, id: &str) -> Vec<ReportedTab> {
 }
 
 fn agents(cx: &State, workspace: Workspace, id: &str) -> Vec<ReportedTab> {
-    (ide_ui_agent::of_workspace(&workspace).iter())
+    (ide_ui_agent::of_workspace(cx.agents(), &workspace).iter())
         .filter_map(|tab| {
             let thread = tab.view_snapshot();
             let status = agent_status(tab);
@@ -129,11 +129,11 @@ fn agents(cx: &State, workspace: Workspace, id: &str) -> Vec<ReportedTab> {
 }
 
 /// A digest of the modes the agent tabs of the shown workspaces offer and run in.
-pub(crate) fn modes_now() -> u64 {
+pub(crate) fn modes_now(cx: &State) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::hash::DefaultHasher::new();
     for workspace in crate::snapshot::shown_here() {
-        for tab in ide_ui_agent::of_workspace(&workspace).iter() {
+        for tab in ide_ui_agent::of_workspace(cx.agents(), &workspace).iter() {
             for mode in ide_ui_agent::modes(tab) {
                 (mode.id, mode.checked, mode.enabled).hash(&mut hasher);
             }
@@ -149,7 +149,7 @@ mod tests {
     #[test]
     fn the_report_says_whether_the_user_wants_the_companion() {
         let _stage = crate::testing::stage(Vec::new());
-        let cx = State::default();
+        let cx = crate::testing::unlinked();
         assert_eq!(report(&cx).workspaces.len(), 0);
         assert!(!report(&cx).companion);
         cx.wanted.set(true);

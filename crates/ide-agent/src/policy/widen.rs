@@ -9,14 +9,12 @@ use serde::{Deserialize, Serialize};
 /// Rights beyond the thread's sandbox.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Grant {
-    /// Whether the command reaches the network.
     pub network: bool,
     /// The folders it writes in besides the project and the allowed folders, resolved.
     pub paths: Vec<PathBuf>,
 }
 
 impl Grant {
-    /// Whether the grant gives nothing.
     pub fn is_empty(&self) -> bool {
         !self.network && self.paths.is_empty()
     }

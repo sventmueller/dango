@@ -8,7 +8,8 @@ mod popover;
 #[cfg(feature = "selftest")]
 pub mod probe;
 
-pub use host::{Host, State, install};
+pub use activity::State;
+pub use host::{Host, install};
 pub use popover::{changed, list_changed, show_list, toggle, toolbar_item, workspace_closed};
 #[cfg(feature = "selftest")]
 pub use probe::{lines, press, updated_in_place, view};

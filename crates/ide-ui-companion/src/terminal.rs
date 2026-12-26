@@ -1,6 +1,8 @@
 //! A terminal's last lines for the iPhone, stopping what it runs (E253), a line, keys or a text typed into it
 //! (E259, E501) and a new terminal that runs a command.
 
+use std::rc::Rc;
+
 use ide_companion::{Action, Detail, TERMINAL_LINES, TextTail, Typing, Unfit};
 use ide_core::explain::Explained;
 use splat_i18n::t;
@@ -14,8 +16,8 @@ use crate::state::State;
 use crate::terminal_lines::{find, gone, live, read_tail, running_of};
 
 /// Answers with the last lines of terminal `session` and has the Mac keep them in its live record for a while, which
-/// the iPhone reads while its screen shows (E269).
-pub(super) fn tail(cx: &State, prefix: &str, session: &str, answer: Answer) {
+/// the iPhone reads while its screen shows.
+pub(super) fn tail(cx: &Rc<State>, prefix: &str, session: &str, answer: Answer) {
     let Some(tail) = read_tail(cx, prefix, session) else {
         return answer.refuse(gone());
     };

@@ -13,8 +13,9 @@ use objc2::rc::Retained;
 use objc2::runtime::Bool;
 use objc2_app_kit::{
     NSTextElementProvider, NSTextLayoutFragment, NSTextLayoutFragmentEnumerationOptions, NSTextLayoutFragmentState,
+    NSTextLineFragment,
 };
-use objc2_foundation::{NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize};
 
 use crate::held::viewport::{Key, Place, Seen, within};
 use crate::view::EditorTextView;
@@ -72,10 +73,17 @@ fn fresh(view: &EditorTextView) -> Option<Rc<Seen>> {
     (seen.key.is_some() && seen.key == key(view) && covers(&seen.covered, visible) && laid_out()).then_some(seen)
 }
 
-/// Moves `y` and cuts `height`, a paragraph's place, past the room above its first line, such as a code lens's row
-/// (E372), which is no part of the line.
+/// The line fragments of `fragment`; none before TextKit laid it out, when it answers nil although its header says it
+/// never does.
+pub(crate) fn line_fragments(fragment: &NSTextLayoutFragment) -> Option<Retained<NSArray<NSTextLineFragment>>> {
+    // SAFETY: `textLineFragments` takes no arguments and returns an array of line fragments, or nil before layout.
+    unsafe { objc2::msg_send![fragment, textLineFragments] }
+}
+
+/// Moves `y` and cuts `height`, a paragraph's place, past the room above its first line, such as a code lens's row,
+/// which is no part of the line.
 pub(crate) fn skip_lead(fragment: &NSTextLayoutFragment, y: &mut f64, height: &mut f64) {
-    let lead = crate::gaps::line_fragments(fragment)
+    let lead = line_fragments(fragment)
         .and_then(|lines| lines.firstObject())
         .map_or(0.0, |first| first.typographicBounds().origin.y.clamp(0.0, *height));
     *y += lead;

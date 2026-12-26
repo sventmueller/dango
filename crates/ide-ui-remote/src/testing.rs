@@ -61,6 +61,10 @@ impl crate::host::RemotesHost for Stub {
         REMOTES.with(|remotes| remotes.by_token(token))
     }
 
+    fn take_server(&self, token: &str) -> Option<ide_remote::Target> {
+        REMOTES.with(|remotes| remotes.take_server(token))
+    }
+
     fn of_folder(&self, folder: &Path) -> Option<Rc<Remote>> {
         REMOTES.with(|remotes| remotes.of_folder(folder))
     }
@@ -124,9 +128,27 @@ impl crate::host::EventsHost for Stub {
         note(format!("runs there changed {}", remote.target().host));
     }
 
+    fn running_allowed(&self, remote: &Rc<Remote>) {
+        note(format!("running allowed {}", remote.target().host));
+    }
+
+    fn server_removed(&self, account: &str) {
+        note(format!("server removed {account}"));
+    }
+
     fn is_quitting(&self) -> bool {
         QUITTING.with(std::cell::Cell::get)
     }
+}
+
+/// The token of a new connection to `target` that belongs to no workspace.
+pub(crate) fn server_token(target: &Target) -> String {
+    REMOTES.with(|remotes| {
+        let _unopened = remotes.connection_to(target);
+        let servers = remotes.servers.borrow();
+        let held = servers.iter().find(|(_, held)| *held == target);
+        held.map(|(token, _)| token.clone()).unwrap()
+    })
 }
 
 /// Has the app quit on this thread from now on, or not.
@@ -155,7 +177,6 @@ pub(crate) struct Bench {
 }
 
 impl Bench {
-    /// The workspace on `host`, in the folder `folder` there.
     pub(crate) fn new(name: &str, host: &str, folder: &str) -> Bench {
         let dir = ide_core::testing::scratch(name);
         let base = dir.join("key").join("app");
@@ -183,7 +204,6 @@ impl Bench {
         Bench { remote, dir }
     }
 
-    /// The token its questions come with.
     pub(crate) fn token(&self) -> String {
         let command = self.remote.connection().command("true");
         command

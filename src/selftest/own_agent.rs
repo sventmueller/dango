@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 
 use super::agent::{controller_of, picture, tab_of};
 use super::{check, give_up, give_up_saying, helpers};
+use crate::selftest::helpers::{editor_in, servers};
 use ide_ui_agent::AgentKey;
 use ide_ui_agent::own_agent::{self, ModelChoice};
 use ide_ui_settings::probe::{self, AgentList};
@@ -123,6 +124,7 @@ pub(crate) fn run() {
     };
     let url = stub.url();
     // The stub serves until the app quits.
+    #[expect(clippy::disallowed_methods, reason = "the stub serves until the app quits")]
     std::mem::forget(stub);
     let made = helpers::make_project(
         "own-project",
@@ -243,7 +245,7 @@ fn sandbox_folders(root: &std::path::Path) {
         root,
         &choice,
         true,
-        ide_ui_lsp::agent_diagnostics(root),
+        ide_ui_lsp::agent_diagnostics(&servers(), root),
         None,
     )
     .map(|config| {
@@ -302,7 +304,7 @@ fn open(root: PathBuf) {
         let Some(controller) = controller else {
             return give_up(NAME, "the folder's window is open");
         };
-        let Some(tab) = ide_ui_agent::open_own(&controller, None) else {
+        let Some(tab) = ide_ui_agent::open_own(&ide_ui_agent::state(), &controller, None) else {
             return give_up(NAME, "an own-agent tab opens");
         };
         let key = tab.key;
@@ -393,7 +395,7 @@ fn done(root: PathBuf, key: AgentKey) {
     code_rewind(root, key);
 }
 
-/// The prompt's rewind menu takes the code back to before it (I6, E40), from the app's own checkpoint.
+/// The prompt's rewind menu takes the code back to before it, from the app's own checkpoint.
 fn code_rewind(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
@@ -461,7 +463,7 @@ fn rewind_code(root: PathBuf, key: AgentKey, prompt: u64, lib: PathBuf) {
 }
 
 fn notes_editor(root: &PathBuf) -> Option<objc2::rc::Retained<crate::editor::EditorTextView>> {
-    crate::editor::editor_for(&*controller_of(root)?, &root.join(NOTES))
+    editor_in(&*controller_of(root)?, &root.join(NOTES))
 }
 
 /// Gives the notes' editor `text` without saving it.
@@ -508,7 +510,12 @@ fn reopen(root: PathBuf, thread_id: ide_thread::ThreadId) {
         transcript: None,
         agent: None,
     };
-    let Some(tab) = ide_ui_agent::open_agent(&controller, ide_ui_agent::Agent::Own, Some(resume)) else {
+    let Some(tab) = ide_ui_agent::open_agent(
+        &ide_ui_agent::state(),
+        &controller,
+        ide_ui_agent::Agent::Own,
+        Some(resume),
+    ) else {
         return give_up(NAME, "the AI tab opens");
     };
     let key = tab.key;

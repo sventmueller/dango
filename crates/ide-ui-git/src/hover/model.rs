@@ -1,6 +1,5 @@
 //! What a row does once the pointer's wait on it is over, decided without AppKit.
 
-/// What follows the end of a wait.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Waited {
     /// The pointer left the row.

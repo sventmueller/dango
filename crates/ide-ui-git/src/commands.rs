@@ -3,6 +3,7 @@
 //! selected in its list.
 
 use std::cell::OnceCell;
+use std::rc::Rc;
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
@@ -118,11 +119,11 @@ define_class!(
     }
 );
 
-/// The Git menu, between the app's own menus and Window.
-pub fn menu(mtm: MainThreadMarker) -> Retained<NSMenuItem> {
+/// The Git menu of the panels of `state`, between the app's own menus and Window.
+pub fn menu(state: &Rc<crate::State>, mtm: MainThreadMarker) -> Retained<NSMenuItem> {
     let commands = COMMANDS.with(|cell| {
         cell.get_or_init(|| {
-            let this = GitCommands::alloc(mtm).set_ivars(std::rc::Rc::downgrade(&crate::host::state()));
+            let this = GitCommands::alloc(mtm).set_ivars(Rc::downgrade(state));
             // SAFETY: NSObject's initializer, called once on the newly allocated object.
             unsafe { msg_send![super(this), init] }
         })
@@ -167,19 +168,19 @@ pub fn menu(mtm: MainThreadMarker) -> Retained<NSMenuItem> {
 
 impl GitCommands {
     fn front_panel(&self) -> Option<Retained<GitPanel>> {
-        let shared = self.ivars().upgrade()?;
+        let app = self.ivars().upgrade()?;
         let workspace = Workspace::frontmost()?;
         crate::host::host().panel_ready(workspace.id());
-        shared.panels.of(workspace)
+        app.panels.of(workspace)
     }
 
     /// Opens the Git panel of the workspace in front, where the command's result appears, and runs `f` on it.
     fn front(&self, f: impl FnOnce(&GitPanel)) {
-        let (Some(shared), Some(workspace)) = (self.ivars().upgrade(), Workspace::frontmost()) else {
+        let (Some(app), Some(workspace)) = (self.ivars().upgrade(), Workspace::frontmost()) else {
             return;
         };
         crate::host::host().panel_ready(workspace.id());
-        let Some(panel) = GitPanel::attach(&shared, &workspace) else {
+        let Some(panel) = GitPanel::attach(&app, &workspace) else {
             return;
         };
         crate::host::host().show_panel(workspace.id());

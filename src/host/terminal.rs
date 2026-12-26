@@ -2,8 +2,7 @@
 
 use std::rc::Rc;
 
-/// The terminal views' host (E99, E199): it holds the way back to the app context, so the views look nothing up
-/// (E143).
+/// The terminal views' host: it holds the way back to the app context, so the views look nothing up.
 pub(crate) struct TerminalHost(crate::window::Back);
 
 impl TerminalHost {
@@ -15,11 +14,7 @@ impl TerminalHost {
 
 impl ide_ui_terminal::StateHost for TerminalHost {
     fn state(&self) -> Rc<ide_ui_terminal::State> {
-        self.try_state().unwrap_or_default()
-    }
-
-    fn try_state(&self) -> Option<Rc<ide_ui_terminal::State>> {
-        self.0.with(|cx| cx.terminals().views().clone())
+        self.0.with(|cx| cx.terminals().views().clone()).unwrap_or_default()
     }
 }
 
@@ -42,7 +37,7 @@ impl ide_ui_terminal::SessionsHost for TerminalHost {
         std::sync::Arc::new(ide_process::Supervisor::global().clone())
     }
 
-    fn relay_view(
+    fn relay(
         &self,
         view: u64,
         options: &ide_terminal::Options,
@@ -52,10 +47,6 @@ impl ide_ui_terminal::SessionsHost for TerminalHost {
         self.0
             .with(|cx| crate::server_terminal::relay_view(cx, view, options))
             .flatten()
-    }
-
-    fn image_budget(&self) -> Option<ide_terminal::graphics::ImageBudget> {
-        self.0.with(|cx| cx.terminals().views().image_budget().clone())
     }
 
     fn defer(&self, key: ide_ui_common::defer::Key, job: Box<dyn FnOnce()>) {

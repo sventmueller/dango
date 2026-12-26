@@ -67,7 +67,6 @@ pub(crate) fn open_document(controller: &WindowController, path: &Path, preview:
     ide_ui_preview::open_document(controller.handle().id(), path, preview)
 }
 
-/// Opens the drawing of the SVG file `path` in a tab of its own.
 #[cfg(feature = "selftest")]
 pub(crate) fn open_drawing(controller: &WindowController, path: &Path) {
     ide_ui_preview::open_drawing(controller.handle().id(), path);
@@ -125,7 +124,6 @@ pub(crate) fn close_beside(view: &EditorTextView, automatic: bool) -> bool {
     })
 }
 
-/// Whether the Markdown preview that follows `view` in the window of `controller` is open.
 pub(crate) fn is_beside(controller: &WindowController, view: &EditorTextView) -> bool {
     ide_ui_preview::is_beside(controller.context().previews(), controller.handle().id(), view.serial())
 }
@@ -140,8 +138,8 @@ fn open_html(controller: &WindowController, path: &Path, editor_tab: Option<TabI
     });
 }
 
-/// Runs `open` in a pane beside the editor's, which follows the editor (E145), or where documents open by default for
-/// an editor not in a tab yet.
+/// Runs `open` in a pane beside the editor's, which follows the editor, or where documents open by default for an
+/// editor not in a tab yet.
 pub(crate) fn beside(controller: &WindowController, editor_tab: Option<TabId>, open: impl FnOnce()) {
     match editor_tab {
         Some(tab) => controller.tabs().open_companion(tab, open),

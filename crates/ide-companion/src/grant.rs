@@ -8,9 +8,10 @@
 //! [`KeyGrant`] for a server, since both lack the key it looks for, and a Mac from before them finds no fingerprint in
 //! the name of a [`PhoneKey`]'s record.
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::time::Duration;
 
+pub use ide_base::addresses::{is_private, is_tailnet};
 use serde::{Deserialize, Serialize};
 
 /// The record type of a grant; one record per server, named by [`grant_record`].
@@ -29,7 +30,6 @@ const PHONE_PREFIX: &str = "phone-key-";
 /// A server the iPhone may reach directly, in the shape the iPhone keeps its paired servers in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Grant {
-    /// The name the server goes by.
     pub name: String,
     /// Where it is reached, each as `host:port`, of the kinds [`handed_only`] lets through.
     pub addresses: Vec<String>,
@@ -69,7 +69,6 @@ pub struct KeyGrant {
     pub prefix: Option<String>,
 }
 
-/// An iPhone a server was handed to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GrantedPhone {
     /// The iPhone's [`PhoneKey::phone`].
@@ -131,31 +130,12 @@ pub fn key_mark(public: &str) -> String {
     groups.join(" ")
 }
 
-/// The name of the record with the key of the iPhone `phone`.
 pub fn phone_record(phone: &str) -> String {
     format!("{PHONE_PREFIX}{phone}")
 }
 
-/// The iPhone whose key the record named `record` holds.
 pub fn phone_of_record(record: &str) -> Option<&str> {
     record.strip_prefix(PHONE_PREFIX).filter(|phone| !phone.is_empty())
-}
-
-/// Whether `address` belongs to Tailscale's ranges, 100.64.0.0/10 and fd7a:115c:a1e0::/48.
-pub fn is_tailnet(address: IpAddr) -> bool {
-    match address {
-        IpAddr::V4(v4) => matches!(v4.octets(), [100, 64..=127, ..]),
-        IpAddr::V6(v6) => matches!(v6.segments(), [0xfd7a, 0x115c, 0xa1e0, ..]),
-    }
-}
-
-/// Whether `address` is one of a private network, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 or fd00::/8, and not of the
-/// tailnet, whose range is in the last one.
-pub fn is_private(address: IpAddr) -> bool {
-    match address {
-        IpAddr::V4(v4) => v4.is_private(),
-        IpAddr::V6(v6) => v6.octets()[0] == 0xfd && !is_tailnet(address),
-    }
 }
 
 /// Whether `host` is a machine's name in a tailnet, such as `mac.tail1234.ts.net`.
@@ -170,7 +150,7 @@ pub fn is_tailnet_name(host: &str) -> bool {
 }
 
 /// The ones of `addresses` a hand-over may name, each with its port: names and addresses in the tailnet, and addresses
-/// in private networks (E500).
+/// in private networks.
 pub fn handed_only(addresses: Vec<String>) -> Vec<String> {
     addresses.into_iter().filter(|address| may_be_handed(address)).collect()
 }
@@ -182,12 +162,10 @@ fn may_be_handed(address: &str) -> bool {
     (address.rsplit_once(':')).is_some_and(|(host, port)| port.parse::<u16>().is_ok() && is_tailnet_name(host))
 }
 
-/// The name of the grant record of the server with certificate `fingerprint`.
 pub fn grant_record(fingerprint: &str) -> String {
     format!("{GRANT_PREFIX}{fingerprint}")
 }
 
-/// The fingerprint a grant record's name `record` carries.
 pub fn granted_fingerprint(record: &str) -> Option<&str> {
     record
         .strip_prefix(GRANT_PREFIX)
@@ -338,7 +316,6 @@ mod tests {
         ];
         let all = handed.iter().chain(&kept_back).map(|address| (*address).to_owned());
         assert_eq!(handed_only(all.collect()), handed);
-        assert!(!is_private("fd7a:115c:a1e0::1".parse().unwrap()), "it is the tailnet's");
     }
 
     fn to_value(grant: &Grant) -> serde_json::Value {

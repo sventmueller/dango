@@ -31,7 +31,6 @@ pub(crate) struct Delta {
     pub(crate) signature: String,
 }
 
-/// What `create` makes the deltas to and with.
 pub(crate) struct Made<'a> {
     pub(crate) version: &'a str,
     pub(crate) processor: Processor,

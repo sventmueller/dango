@@ -8,14 +8,13 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2_app_kit::{
     NSAccessibility, NSAnimatablePropertyContainer, NSButton, NSControlSize, NSImageSymbolConfiguration,
-    NSProgressIndicator, NSProgressIndicatorStyle, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation,
-    NSWorkspace,
+    NSProgressIndicator, NSStackView, NSTextField, NSWorkspace,
 };
 use splat_i18n::t;
 
 use super::desk::Phase;
-use ide_ui_common::util::{ns, set_action, symbol};
-use ide_ui_common::{paint, ui_size};
+use ide_ui_common::util::{label, ns, symbol, symbol_button};
+use ide_ui_common::{build, paint, ui_size};
 
 /// How long one half of the button's pulse takes while it listens.
 pub(super) const PULSE: Duration = Duration::from_millis(650);
@@ -51,26 +50,11 @@ pub struct Mic {
 impl Mic {
     /// The controls at `points`, sending `action` to `target`; the tag names the field once it is registered.
     pub(crate) fn new(mtm: MainThreadMarker, points: f64, target: &AnyObject, action: Sel) -> Mic {
-        let image = symbol("mic", t("Diktat starten")).unwrap_or_default();
-        // SAFETY: Without a target the button sends nothing until `set_action` gives it one, right below.
-        let button = unsafe { NSButton::buttonWithImage_target_action(&image, None, None, mtm) };
-        set_action(&button, target, action);
-        button.setBordered(false);
-        button.setSymbolConfiguration(Some(&NSImageSymbolConfiguration::configurationWithPointSize_weight(
-            points,
-            ide_ui_common::constant!(objc2_app_kit::NSFontWeightRegular),
-        )));
+        let button = symbol_button(mtm, "mic", t("Diktat starten"), points, Some(target), action);
         button.setContentTintColor(Some(&paint::text_muted()));
-        let spinner = NSProgressIndicator::new(mtm);
-        spinner.setStyle(NSProgressIndicatorStyle::Spinning);
-        spinner.setControlSize(NSControlSize::Small);
-        spinner.setDisplayedWhenStopped(false);
+        let spinner = build::spinner(mtm, NSControlSize::Small);
         spinner.setHidden(true);
-        let view = NSStackView::new(mtm);
-        view.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        view.setSpacing(ide_ui_common::style::space::XS);
-        view.addArrangedSubview(&spinner);
-        view.addArrangedSubview(&button);
+        let view = build::row(mtm, ide_ui_common::style::space::XS, &[&spinner, &button]);
         let mic = Mic { view, button, spinner };
         mic.show(&Shown {
             phase: Phase::Idle,
@@ -120,13 +104,7 @@ impl Mic {
             self.button.setAlphaValue(1.0);
         }
         self.spinner.setHidden(!shown.transcribing);
-        if shown.transcribing {
-            // SAFETY: Starting the animation takes no sender.
-            unsafe { self.spinner.startAnimation(None) };
-        } else {
-            // SAFETY: Stopping the animation takes no sender, and a nil one is allowed.
-            unsafe { self.spinner.stopAnimation(None) };
-        }
+        build::spin(&self.spinner, shown.transcribing);
     }
 
     /// One step of the pulse while the field listens; `bright` says which way.
@@ -138,7 +116,7 @@ impl Mic {
 
 /// The line that says what dictation does, in the field's status bar.
 pub(super) fn line(mtm: MainThreadMarker) -> Retained<NSTextField> {
-    let line = NSTextField::labelWithString(&ns(""), mtm);
+    let line = label(mtm, "");
     line.setFont(Some(&objc2_app_kit::NSFont::systemFontOfSize(
         ide_ui_common::style::SMALL,
     )));

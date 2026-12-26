@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The issue an order came from, as it read when the order came in (E176, E177).
+/// The issue an order came from, as it read when the order came in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IssueOrigin {
     /// The issue's page, which also tells it apart across repositories.

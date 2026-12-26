@@ -93,7 +93,6 @@ fn canonical(name: &str, route: Route) -> &str {
     }
 }
 
-/// The overlay the command `name` opens, with `rest` typed after it.
 fn dialog_named(name: &str, rest: &str) -> Option<Dialog> {
     Some(match name {
         "status" => Dialog::Status,

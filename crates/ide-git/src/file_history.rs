@@ -17,7 +17,6 @@ use crate::status::{EntryKind, StatusOptions, Untracked};
 /// Starts each commit in git's output, so that it cannot be taken for one of its file's fields.
 const RECORD: u8 = 0x1e;
 
-/// A commit of a file's history and what it did to the file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileCommit {
     pub commit: Commit,

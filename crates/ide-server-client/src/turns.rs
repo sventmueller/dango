@@ -56,7 +56,6 @@ impl Shared {
     }
 }
 
-/// The turns of one connection.
 #[derive(Clone, Default)]
 pub struct Turns(Arc<Shared>);
 
@@ -103,7 +102,6 @@ impl Turns {
         Expected(Arc::clone(&self.0), number)
     }
 
-    /// How many wait for a turn now.
     pub fn waiting(&self) -> usize {
         self.0.line().waiting.len()
     }

@@ -34,11 +34,9 @@ pub enum TerminalProgram {
         program: PathBuf,
         args: Vec<String>,
     },
-    /// `ssh` with its arguments.
     Ssh(Vec<String>),
 }
 
-/// The answer to [`crate::Call::OpenTerminal`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenedTerminal {
     #[serde(rename = "terminal")]
@@ -54,7 +52,6 @@ pub struct TerminalList {
     pub terminals: Vec<TerminalInfo>,
 }
 
-/// One terminal the server holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TerminalInfo {
     #[serde(rename = "terminal")]
@@ -62,9 +59,7 @@ pub struct TerminalInfo {
     #[serde(rename = "folder")]
     pub cwd: PathBuf,
     pub title: String,
-    /// The program in front.
     pub front: TerminalFront,
-    /// Whether that program reads a password.
     pub password: bool,
     pub running: bool,
     #[serde(default)]
@@ -97,7 +92,6 @@ reads_unknown_as!(TerminalFront, |came| {
 });
 
 impl TerminalFront {
-    /// The program's name, where it is known.
     pub fn name(&self) -> Option<&str> {
         match self {
             TerminalFront::Agent(name)

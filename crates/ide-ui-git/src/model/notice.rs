@@ -14,7 +14,6 @@ impl Notice {
         self.shown.as_ref()
     }
 
-    /// Whether `message` is what shows.
     pub(crate) fn says(&self, message: &str) -> bool {
         self.shown.as_ref().is_some_and(|problem| problem.message == message)
     }

@@ -8,8 +8,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use ide_core::explain::Explain;
 use ide_factory::event::TurnOutcome;
-use ide_factory::input::RequestKind;
+use ide_factory::ids::{ResumeId, StartId};
 use ide_factory::quota::QuotaObservation;
 use ide_factory::routing::{Agent, Readiness};
 use ide_factory::{InputKind, OrderId, PromptId, RequestId, SessionEvent, SessionKey, Stamp};
@@ -21,7 +22,7 @@ use splat_i18n::{t, tf};
 use super::delivery::{Delivery, SessionNews};
 use super::job::Place;
 use super::session_links::{Activity, Link, Sessions};
-use super::session_start::{Program, Ready, still_wanted};
+use super::session_start::{Program, Ready};
 use super::{Back, Leitstand};
 use crate::Host;
 
@@ -32,7 +33,7 @@ pub use attach::{Found, SessionAccess};
 mod requests;
 #[cfg(test)]
 use requests::permission_subject;
-use requests::{asked, questions};
+use requests::{asked, questions, request_kind, unanswered};
 mod usage;
 use usage::{changed_limits, changed_usage};
 
@@ -74,7 +75,6 @@ impl Sessions {
     }
 }
 
-/// The session's role in `ide_session`'s terms.
 fn role_of(role: ide_factory::Role) -> ide_session::Role {
     match role {
         ide_factory::Role::Planner => ide_session::Role::Planner,
@@ -84,7 +84,7 @@ fn role_of(role: ide_factory::Role) -> ide_session::Role {
     }
 }
 
-/// Why a session did not start, in the user's words, as routing records it (E170, E141).
+/// Why a session did not start, in the user's words, as routing records it.
 fn readiness_of(error: &LaunchError) -> Readiness {
     match error {
         LaunchError::NotFound(_) => Readiness::NotInstalled,
@@ -103,27 +103,21 @@ fn readiness_of(error: &LaunchError) -> Readiness {
 }
 
 impl Leitstand {
-    /// Whether the order of `root` still waits for a session of `role` from the entry at `index`.
-    fn waits_for(&self, root: &Path, order: &OrderId, role: ide_factory::Role, index: usize) -> bool {
-        let quitting = self.shared.borrow().quitting;
-        let folders = self.folders.borrow();
-        let phase = folders
-            .get(root)
-            .and_then(|f| f.factory.order(order))
-            .map(|o| o.phase());
-        still_wanted(phase.as_ref(), role, index, quitting)
+    /// Whether the order of `root` still waits for the session of `start`, while the app does not quit; a session
+    /// nobody waits for would run on in a worktree that may be going.
+    fn waits_for(&self, root: &Path, order: &OrderId, start: StartId) -> bool {
+        !self.shared.borrow().quitting && self.with_order(root, order, |o| o.awaited_start()).flatten() == Some(start)
     }
 
-    /// Starts the session `ready` describes in the order's bounds (E173), unless the order stopped waiting for it while
-    /// its program was looked for; where orders may not refuse it themselves, what reaches beyond them goes to the user
-    /// (C72).
+    /// Starts the session `ready` describes in the order's bounds, unless the order stopped waiting for it while its
+    /// program was looked for; where orders may not refuse it themselves, what reaches beyond them goes to the user.
     pub(super) fn launch(&self, cx: &dyn Host, ready: Ready) {
-        if !self.waits_for(&ready.root, &ready.order, ready.role, ready.index) {
+        if !self.waits_for(&ready.root, &ready.order, ready.start) {
             return;
         }
         let failed = |readiness| InputKind::SessionFailed {
             order: ready.order.clone(),
-            role: ready.role,
+            start: ready.start,
             readiness,
         };
         let mut mcp_servers = Vec::new();
@@ -151,12 +145,12 @@ impl Leitstand {
             worktree: ready.worktree.clone(),
             build_dir: ready.desk.as_deref().map(super::desk::asks),
             read_roots,
-            // `gates.network` is for the checks only: Codex and the own agent refuse a list of domains (E491).
+            // `gates.network` is for the checks only: Codex and the own agent refuse a list of domains.
             allowed_domains: Vec::new(),
             // Orders refuse by themselves only on the path whose bounds the paid group `factory` proved: Claude kept
             // every one of them.
             refuse_outside: matches!(path, AgentPath::Claude { .. }),
-            frozen: ready.frozen.clone(),
+            frozen: Some(ready.frozen.clone()),
             repository: Some(ready.root.clone()),
             mcp_servers,
         };
@@ -166,8 +160,8 @@ impl Leitstand {
         let mut launch = Launch::ordered(path, &ready.worktree, ready.env.clone(), order);
         launch.model.clone_from(&ready.entry.model);
         launch.effort.clone_from(&ready.entry.effort);
-        launch.resume.clone_from(&ready.resume);
-        launch.session_id.clone_from(&ready.session_id);
+        launch.resume = ready.resume.as_ref().map(|id| id.as_str().to_string());
+        launch.session_id = ready.session_id.as_ref().map(|id| id.as_str().to_string());
         launch.git = Some(git);
         let started = {
             let mut sessions = self.sessions.borrow_mut();
@@ -183,7 +177,7 @@ impl Leitstand {
                     let place = Place {
                         root: ready.root.clone(),
                         worktree: ready.worktree,
-                        frozen: ready.frozen,
+                        frozen: Some(ready.frozen),
                         folder,
                     };
                     self.folders.open_desk(&ready.order, place, ready.login, &ready.title);
@@ -194,7 +188,7 @@ impl Leitstand {
                     title: ready.title,
                     key: SessionKey(format!("{}-{id}", self.clock.run())),
                     role: ready.role,
-                    index: Some(ready.index),
+                    start: Some(ready.start),
                     agent: ready.entry.agent,
                     subscriber,
                     prompts: BTreeMap::new(),
@@ -283,35 +277,34 @@ impl Leitstand {
             .inputs
             .iter()
             .any(|input| matches!(input, InputKind::SessionStarted { .. }));
-        let link = {
+        let awaited = {
             let sessions = self.sessions.borrow();
-            sessions
-                .links
-                .get(&id)
-                .and_then(|l| Some((l.root.clone(), l.order.clone(), l.role, l.index?)))
+            let link = sessions.links.get(&id);
+            link.and_then(|l| Some((l.root.clone(), l.order.clone(), l.start?)))
         };
-        started && link.is_some_and(|(root, order, role, index)| !self.waits_for(&root, &order, role, index))
+        started && awaited.is_some_and(|(root, order, start)| !self.waits_for(&root, &order, start))
     }
 
     /// Ends the sessions of `root` that are still starting while their orders no longer wait for them, such as after
     /// an abort, so none runs on in a worktree that goes.
     pub(super) fn end_unwanted_starts(&self, root: &Path) {
-        let starting: Vec<(SessionId, OrderId, ide_factory::Role, usize)> = self
+        let starting: Vec<(SessionId, OrderId, StartId)> = self
             .sessions
             .borrow()
             .links
             .iter()
             .filter(|(_, link)| link.root == root && !link.started)
-            .filter_map(|(id, link)| Some((*id, link.order.clone(), link.role, link.index?)))
+            .filter_map(|(id, link)| Some((*id, link.order.clone(), link.start?)))
             .collect();
-        for (id, order, role, index) in starting {
-            if !self.waits_for(root, &order, role, index) {
+        for (id, order, start) in starting {
+            if !self.waits_for(root, &order, start) {
                 self.sessions.borrow_mut().end_unwanted(id);
             }
         }
     }
 
-    /// Sends a prompt; the turn it starts ends with the same prompt id. False when no session takes it.
+    /// Sends a prompt; the turn it starts ends with the same prompt id. Otherwise the event that tells the order why no
+    /// turn started.
     pub(super) fn send_prompt(
         &self,
         root: &Path,
@@ -319,20 +312,25 @@ impl Leitstand {
         prompt: PromptId,
         text: String,
         schema: Option<String>,
-    ) -> bool {
+    ) -> Result<(), SessionEvent> {
         let building = self.sessions.borrow().building(key);
         let text = match building.and_then(|order| self.folders.take_checks(root, &order)) {
             Some(note) => format!("{text}\n\n{note}"),
             None => text,
         };
         let mut sessions = self.sessions.borrow_mut();
-        let Some(id) = sessions.find(key) else { return false };
+        let id = sessions.find(key).ok_or(SessionEvent::Exited)?;
         #[cfg(feature = "selftest")]
         self.probe.note_prompt(sessions.links.get(&id).map(|l| &l.order), &text);
-        let schema = schema.and_then(|s| serde_json::from_str(&s).ok());
-        let Some(driver) = sessions.registry.as_mut().and_then(|r| r.get_mut(id)) else {
-            return false;
-        };
+        // Without the schema the turn still runs, and the factory reads its answer as text.
+        let schema = schema.and_then(|text| {
+            let read = serde_json::from_str(&text);
+            read.inspect_err(|error| ide_core::diag::report("reading the schema of an order's answer", error))
+                .ok()
+        });
+        let driver = (sessions.registry.as_mut())
+            .and_then(|registry| registry.get_mut(id))
+            .ok_or(SessionEvent::Exited)?;
         let mut message = Prompt::new(text);
         message.schema = schema;
         let sent = match driver.send(message.clone()) {
@@ -342,30 +340,41 @@ impl Leitstand {
             }
             other => other,
         };
-        let Ok(turn) = sent else { return false };
-        if let Some(link) = sessions.links.get_mut(&id) {
-            link.prompts.insert(turn, prompt);
+        match sent {
+            Ok(turn) => {
+                if let Some(link) = sessions.links.get_mut(&id) {
+                    link.prompts.insert(turn, prompt);
+                }
+                Ok(())
+            }
+            Err(SendError::Ended) => Err(SessionEvent::Exited),
+            Err(why) => {
+                ide_core::diag::report("sending an order's prompt", &why);
+                Err(SessionEvent::TurnEnded {
+                    prompt: Some(prompt),
+                    outcome: TurnOutcome::Failed(why.explain()),
+                    answer: None,
+                })
+            }
         }
-        true
     }
 }
 
 impl Sessions {
-    /// Answers the request `request` of session `key` with `answer`; true when it reached the agent.
+    /// Answers the request `request` of session `key` with `answer`; what its order hears where that did not reach the
+    /// agent, so it does not wait for a turn that waits for the answer.
     pub(super) fn answer(
         &mut self,
         key: &SessionKey,
         request: &RequestId,
         answer: &ide_factory::effect::Answer,
-    ) -> bool {
-        let sessions = self;
-        let Some(id) = sessions.find(key) else { return false };
-        let kind = sessions
-            .links
-            .get(&id)
-            .and_then(|l| l.requests.get(&request.0).copied());
-        let Some(driver) = sessions.registry.as_mut().and_then(|r| r.get_mut(id)) else {
-            return false;
+    ) -> Option<SessionEvent> {
+        let Some(id) = self.find(key) else {
+            return Some(SessionEvent::Exited);
+        };
+        let kind = self.links.get(&id).and_then(|l| l.requests.get(&request.0).copied());
+        let Some(driver) = self.registry.as_mut().and_then(|r| r.get_mut(id)) else {
+            return Some(SessionEvent::Exited);
         };
         let (text, refuse) = match answer {
             ide_factory::effect::Answer::Text(text) => (text.clone(), false),
@@ -388,15 +397,17 @@ impl Sessions {
             }
             Some(ide_session::RequestKind::Plan) => driver.answer_plan(&request.0, ide_session::PlanAnswer::Approve),
         };
-        reached(&answered)
+        if reached(&answered) {
+            return None;
+        }
+        unanswered(driver.thread(), request, kind?)
     }
 
     /// Allows or refuses a permission request of session `key` the user decides, which the factory hears of as
-    /// answered (C72).
+    /// answered.
     pub(super) fn decide(&mut self, key: &SessionKey, request: &str, allow: bool) -> bool {
-        let sessions = self;
-        let Some(id) = sessions.find(key) else { return false };
-        let Some(driver) = sessions.registry.as_mut().and_then(|r| r.get_mut(id)) else {
+        let Some(id) = self.find(key) else { return false };
+        let Some(driver) = self.registry.as_mut().and_then(|r| r.get_mut(id)) else {
             return false;
         };
         reached(&driver.answer_permission(request, allow, None))
@@ -423,13 +434,13 @@ pub(super) fn map(link: &mut Link, signals: &[Signal], view: &View<'_>) -> Mappe
         match signal {
             Signal::Ready if !link.started => {
                 link.started = true;
-                let resume = view.session_id.map(str::to_string).or_else(|| link.resume.clone());
-                mapped.inputs.push(InputKind::SessionStarted {
+                let resume = view.session_id.map(ResumeId::new).or_else(|| link.resume.clone());
+                mapped.inputs.extend(link.start.map(|start| InputKind::SessionStarted {
                     order: link.order.clone(),
-                    role: link.role,
+                    start,
                     session: link.key.clone(),
                     resume,
-                });
+                }));
                 events.extend(changed_state(link, view));
             }
             Signal::TurnEnded(end) => events.push(SessionEvent::TurnEnded {
@@ -441,11 +452,7 @@ pub(super) fn map(link: &mut Link, signals: &[Signal], view: &View<'_>) -> Mappe
                 link.requests.insert(request.clone(), *kind);
                 events.push(SessionEvent::Request {
                     request: RequestId(request.clone()),
-                    kind: match kind {
-                        ide_session::RequestKind::Question => RequestKind::Question,
-                        ide_session::RequestKind::Permission => RequestKind::OutsideBounds,
-                        ide_session::RequestKind::Plan => RequestKind::Plan,
-                    },
+                    kind: request_kind(*kind),
                     asked: asked(view.thread, request),
                 });
             }
@@ -453,18 +460,34 @@ pub(super) fn map(link: &mut Link, signals: &[Signal], view: &View<'_>) -> Mappe
             Signal::NeedsPause(_) => events.push(SessionEvent::Gap { reconciled: false }),
             Signal::Failed { message: why, .. } | Signal::Ended { stderr: why } if !link.started => {
                 mapped.ended = true;
-                mapped.inputs.push(InputKind::SessionFailed {
+                mapped.inputs.extend(link.start.map(|start| InputKind::SessionFailed {
                     order: link.order.clone(),
-                    role: link.role,
+                    start,
                     readiness: not_started(why),
-                });
+                }));
                 return mapped;
             }
             Signal::Ended { .. } => {
                 mapped.ended = true;
                 events.push(SessionEvent::Exited);
             }
-            _ => {}
+            // The request waits on, which the signal after it tells.
+            Signal::AnswerFailed { message, .. } => ide_core::diag::report("answering an order's request", message),
+            Signal::CheckpointFailed { message, .. } => {
+                ide_core::diag::report("recording a checkpoint of an order", message);
+            }
+            // The end of the turn or of the session tells the order what the failure means for it.
+            Signal::Failed { message, .. } => ide_core::diag::report("running an order's session", message),
+            Signal::Ready
+            | Signal::Capabilities
+            | Signal::TurnStarted(_)
+            | Signal::Decided { .. }
+            | Signal::StreamGap
+            | Signal::Delivered { .. }
+            | Signal::CheckpointFinished { .. }
+            | Signal::RuleAdded(_)
+            | Signal::RemoteControl
+            | Signal::SignIn { .. } => {}
         }
     }
     mapped.quotas = changed_limits(link, view);
@@ -506,12 +529,14 @@ fn outcome_of(outcome: &Outcome) -> TurnOutcome {
     }
 }
 
-/// The agent's last answer on the main timeline, for the planner and the reviewer.
+/// The agent's last answer to the newest prompt on the main timeline, for the planner and the reviewer; `None` when it
+/// gave none, rather than its answer to an earlier prompt.
 fn last_answer(thread: &Thread) -> Option<String> {
     thread
         .entries(&Lane::Main)
         .iter()
         .rev()
+        .take_while(|entry| !matches!(entry.kind, EntryKind::UserMessage(_)))
         .find_map(|entry| match &entry.kind {
             EntryKind::AgentMessage(message) => Some(message.markdown.to_string()),
             _ => None,
@@ -538,7 +563,7 @@ fn changed_activity(link: &mut Link, view: &View<'_>) -> Option<SessionEvent> {
         });
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     let activity = Activity {
-        // A compaction outside a turn is work too (E286).
+        // A compaction outside a turn is work too.
         running: thread.busy() && thread.status() != Status::RequiresAction,
         tool_since,
         subagents: count(thread.subagents().iter().filter(|s| !s.status.is_final()).count()),
@@ -564,7 +589,7 @@ fn changed_activity(link: &mut Link, view: &View<'_>) -> Option<SessionEvent> {
     })
 }
 
-/// The billing service of a session's agent, by whether it runs on a subscription (E171, C65).
+/// The billing service of a session's agent, by whether it runs on a subscription.
 pub(super) fn service(agent: &Agent, subscription: bool) -> String {
     format!("{agent}-{}", if subscription { "subscription" } else { "api" })
 }

@@ -21,7 +21,7 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::{CFRunLoop, kCFRunLoopDefaultMode};
 use objc2_foundation::{NSPoint, NSRange, NSRect, NSSize, NSString};
-use support::{STUB, WORKSPACE};
+use support::{STUB, WORKSPACE, state};
 
 const TEXT: &str = "one\ntwo\nthree\nfour\nfive\n";
 /// `TEXT` after the typing within the excerpt of its second and third line.
@@ -66,7 +66,8 @@ fn shown(
     path: &Path,
     lines: std::ops::Range<usize>,
 ) -> (Retained<NSWindow>, Retained<NSView>, Retained<EditorTextView>) {
-    let excerpt = ide_ui_editor::excerpt(workspace, path, lines, 13.0).expect("a file that reads makes an excerpt");
+    let excerpt =
+        ide_ui_editor::excerpt(&state(), workspace, path, lines, 13.0).expect("a file that reads makes an excerpt");
     assert!(excerpt.height > 0.0, "the excerpt stands as tall as its lines");
     let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 300.0));
     // SAFETY: NSWindow's designated initializer on a newly allocated window.
@@ -117,7 +118,7 @@ fn second_copy(workspace: &Workspace, file: &Path, second: &NSView, copy: &Edito
         "a copy of the file takes no typing while another holds unsaved changes"
     );
     assert!(
-        ide_ui_editor::excerpt(workspace, file, 1..2, 13.0).is_none(),
+        ide_ui_editor::excerpt(&state(), workspace, file, 1..2, 13.0).is_none(),
         "a file with unsaved changes gets no further excerpt"
     );
     let answer = Rc::new(Cell::new(None));
@@ -128,11 +129,11 @@ fn second_copy(workspace: &Workspace, file: &Path, second: &NSView, copy: &Edito
         Some(true),
         "an excerpt without unsaved changes may close at once"
     );
-    let before = ide_ui_editor::all_editors().len();
+    let before = state().editors().live().len();
     ide_ui_editor::excerpt_closed(second);
     ide_ui_editor::excerpt_closed(second);
     assert_eq!(
-        ide_ui_editor::all_editors().len() + 1,
+        state().editors().live().len() + 1,
         before,
         "the closed excerpt leaves the editors, once"
     );
@@ -145,7 +146,7 @@ fn saved(folder: &Path, file: &Path, excerpt: &NSView, editor: &EditorTextView) 
     ide_ui_editor::on_excerpt_saved(excerpt, Box::new(move || tell.set(true)));
     let wrote = Rc::new(Cell::new(None));
     let heard = Rc::clone(&wrote);
-    ide_ui_editor::save_below(folder, Box::new(move |all| heard.set(Some(all))));
+    ide_ui_editor::save_below(&state(), folder, Box::new(move |all| heard.set(Some(all))));
     assert!(
         run_until(|| wrote.get().is_some() && told.get()),
         "the save ends and the review hears of it"
@@ -170,8 +171,8 @@ fn closed_with_changes(file: &Path, excerpt: &NSView, editor: &EditorTextView) {
     let unsaved = text(editor);
     ide_ui_editor::excerpt_closed(excerpt);
     let in_tab = || {
-        ide_ui_editor::all_editors()
-            .iter()
+        let open = state().editors().live();
+        open.iter()
             .any(|view| view.document().path() == Some(file) && view.document().is_dirty() && text(view) == unsaved)
     };
     assert!(run_until(in_tab), "the file's tab holds the excerpt's unsaved changes");

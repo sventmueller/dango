@@ -177,7 +177,7 @@ fn quick_open(root: PathBuf) {
 }
 
 /// The folder renamed on disk leaves a note in the Files panel in place of an empty list, and the list comes back with
-/// the folder (B93).
+/// the folder.
 fn gone(root: PathBuf) {
     let away = root.with_file_name(format!("{PROJECT}-away"));
     if let Err(error) = std::fs::rename(&root, &away) {
@@ -186,7 +186,7 @@ fn gone(root: PathBuf) {
     let probe = root.clone();
     helpers::wait_within(
         LISTING,
-        move || controller_of(&probe).is_some_and(|c| ide_ui_files::probe::folder_gone(&*c)),
+        move || controller_of(&probe).is_some_and(|c| ide_ui_files::probe::folder_gone(c.context().files(), &*c)),
         move |shown| {
             let back = std::fs::rename(&away, &root).is_ok();
             let probe = root.clone();
@@ -194,7 +194,8 @@ fn gone(root: PathBuf) {
                 LISTING,
                 move || {
                     controller_of(&probe).is_some_and(|c| {
-                        !ide_ui_files::probe::folder_gone(&*c) && crate::probe::tree_rows(&c) == expected_rows()
+                        !ide_ui_files::probe::folder_gone(c.context().files(), &*c)
+                            && crate::probe::tree_rows(&c) == expected_rows()
                     })
                 },
                 move |listed| {

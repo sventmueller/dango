@@ -1,4 +1,5 @@
 /* Brazilian Portuguese interface texts; the keys are the German texts in the code. */
+"1 Eintrag war nicht lesbar" = "Não foi possível ler 1 item";
 "1 Treffer ersetzt" = "1 resultado substituído";
 "1 Treffer in 1 Datei" = "1 resultado em 1 arquivo";
 "1 Treffer in 1 Datei ersetzen?" = "Substituir 1 resultado em 1 arquivo?";
@@ -26,6 +27,7 @@
 "Ungültiges Dateimuster: {}" = "Padrão de arquivo inválido: {}";
 "Ungültiges Suchmuster: {}" = "Padrão de busca inválido: {}";
 "Verlauf der Datei" = "Histórico do Arquivo";
+"{} Einträge waren nicht lesbar" = "Não foi possível ler {} itens";
 "{} Treffer in 1 Datei" = "{} resultados em 1 arquivo";
 "{} Treffer in 1 Datei ersetzen?" = "Substituir {} resultados em 1 arquivo?";
 "{} Treffer in 1 Datei ersetzt" = "{} resultados substituídos em 1 arquivo";

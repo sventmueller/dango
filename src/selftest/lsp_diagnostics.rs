@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use objc2::rc::Retained;
 
-use super::helpers::{self, wait_within};
+use super::helpers::{self, editor_in, wait_within};
 use super::{check, finish, give_up};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
 use crate::window::{self, WindowController};
 
 const SCENARIO: &str = "lsp-diagnostics";
@@ -61,7 +61,7 @@ fn root() -> PathBuf {
 }
 
 fn view(file: &str) -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*window::for_project(&root())?, &root().join(file))
+    editor_in(&*window::for_project(&root())?, &root().join(file))
 }
 
 pub(crate) fn run() {

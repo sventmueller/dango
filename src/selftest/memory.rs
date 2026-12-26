@@ -132,12 +132,12 @@ fn tabs(folders: Rc<Vec<PathBuf>>, readings: Readings) {
         move || {
             shown(&first)
                 && (others.iter()).all(|folder| helpers::window_of(folder).is_some_and(|w| w.workspace().is_away()))
-                && !ide_ui_browser::probe::web_content_pids().is_empty()
+                && !ide_ui_browser::probe::web_content_pids(crate::window::app().browser()).is_empty()
         },
         move |loaded| {
             settled(move || {
                 read(&readings, "terminal, editor and browser tabs".into());
-                let pids = ide_ui_browser::probe::web_content_pids();
+                let pids = ide_ui_browser::probe::web_content_pids(crate::window::app().browser());
                 check(
                     "the browser tabs of the hidden workspaces run their pages",
                     loaded,
@@ -160,10 +160,11 @@ fn discard(
     let all = workspaces.clone();
     let ended = pids.clone();
     let discarded = move || {
-        all.iter().for_each(|id| ide_ui_browser::probe::discard_now(*id));
+        all.iter()
+            .for_each(|id| ide_ui_browser::probe::discard_now(crate::window::app().browser(), *id));
         let tabs: Vec<bool> = all
             .iter()
-            .flat_map(|id| ide_ui_browser::probe::discarded(*id))
+            .flat_map(|id| ide_ui_browser::probe::discarded(crate::window::app().browser(), *id))
             .collect();
         let running = (ended.iter()).any(|pid| u32::try_from(*pid).is_ok_and(ide_core::system::exists));
         !tabs.is_empty() && tabs.iter().all(|d| *d) && !running
@@ -182,13 +183,16 @@ fn discard(
             let Some(first) = workspaces.first().copied() else {
                 return give_up(NAME, "a workspace closes");
             };
-            ide_ui_browser::probe::restore(first);
+            ide_ui_browser::probe::restore(crate::window::app().browser(), first);
             let page = url.clone();
             helpers::wait_until(
                 move || {
-                    ide_ui_browser::probe::discarded(first).iter().all(|d| !*d)
-                        && (ide_ui_browser::probe::inspect(first).iter()).any(|seen| seen.url.as_deref() == Some(&page))
-                        && !ide_ui_browser::probe::web_content_pids().is_empty()
+                    ide_ui_browser::probe::discarded(crate::window::app().browser(), first)
+                        .iter()
+                        .all(|d| !*d)
+                        && (ide_ui_browser::probe::inspect(crate::window::app().browser(), first).iter())
+                            .any(|seen| seen.url.as_deref() == Some(&page))
+                        && !ide_ui_browser::probe::web_content_pids(crate::window::app().browser()).is_empty()
                 },
                 move |restored| {
                     check(
@@ -196,7 +200,7 @@ fn discard(
                         restored,
                         format!(
                             "{:?}",
-                            ide_ui_browser::probe::inspect(first)
+                            ide_ui_browser::probe::inspect(crate::window::app().browser(), first)
                                 .first()
                                 .map(|seen| seen.url.clone())
                         ),
@@ -414,7 +418,7 @@ fn report(readings: &[(String, f64)], closed: bool) {
 
 /// The footprint of the app and of the WebContent processes of its browser tabs.
 fn read(readings: &Readings, what: String) {
-    let pages: u64 = ide_ui_browser::probe::web_content_pids()
+    let pages: u64 = ide_ui_browser::probe::web_content_pids(crate::window::app().browser())
         .into_iter()
         .filter_map(|pid| u32::try_from(pid).ok().and_then(physical_footprint))
         .sum();

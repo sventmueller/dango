@@ -56,17 +56,19 @@ fn feed(base: &Path, relative: &Path, hasher: &mut Sha256) -> io::Result<()> {
             Err(error) => return absent(error, hasher),
         }
     } else {
+        // A file dated before 1970 counts as of then; its size still tells most changes.
         let modified = meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map_or(0, |d| d.as_nanos());
+            .modified()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos());
         hasher.update(relative.to_string_lossy().as_bytes());
         hasher.update(meta.len().to_le_bytes());
         hasher.update(modified.to_le_bytes());
     }
     Ok(())
 }
+
+const MEASURING: &str = "measuring the worktrees of orders";
 
 /// How many bytes the files below a folder take, counted step by step.
 pub(super) struct Size {
@@ -90,9 +92,11 @@ impl Size {
     pub(super) fn step(&mut self) -> bool {
         for _ in 0..Size::STEP {
             let Some(folder) = self.left.pop() else { break };
-            let Ok(entries) = std::fs::read_dir(folder) else {
+            let entries = std::fs::read_dir(&folder);
+            let Some(entries) = ide_core::diag::unless_missing(MEASURING, &folder, entries) else {
                 continue;
             };
+            // A build goes on in the worktrees meanwhile, so what is gone by now takes no space.
             for entry in entries.flatten() {
                 match entry.file_type() {
                     Ok(kind) if kind.is_dir() => self.left.push(entry.path()),
@@ -120,20 +124,20 @@ pub(super) fn dependencies(root: &Path) -> io::Result<Vec<String>> {
             }
         }
     }
-    let cargo = regex::Regex::new(r#"path\s*=\s*"([^"]+)""#).ok();
+    let cargo = regex::Regex::new(r#"path\s*=\s*"([^"]+)""#).map_err(io::Error::other)?;
     let mut found = Vec::new();
     for manifest in manifests {
         let Some(text) = there(std::fs::read_to_string(&manifest))? else {
             continue;
         };
         let folder = manifest.parent().unwrap_or(root);
-        for captures in cargo.iter().flat_map(|re| re.captures_iter(&text)) {
+        for captures in cargo.captures_iter(&text) {
             found.extend(outside(root, folder, &captures[1]));
         }
     }
-    let npm = regex::Regex::new(r#""file:([^"]+)""#).ok();
+    let npm = regex::Regex::new(r#""file:([^"]+)""#).map_err(io::Error::other)?;
     if let Some(text) = there(std::fs::read_to_string(root.join("package.json")))? {
-        for captures in npm.iter().flat_map(|re| re.captures_iter(&text)) {
+        for captures in npm.captures_iter(&text) {
             found.extend(outside(root, root, &captures[1]));
         }
     }

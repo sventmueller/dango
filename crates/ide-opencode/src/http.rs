@@ -272,28 +272,28 @@ impl Events {
         self.closer.try_clone()
     }
 
-    /// The next event; `None` once the stream ended.
-    pub(crate) fn next_event(&mut self) -> Option<ServerEvent> {
+    /// The next event, or why the stream ended.
+    pub(crate) fn next_event(&mut self) -> Result<ServerEvent, HttpError> {
         read_event(&mut self.reader)
     }
 }
 
 /// The next event of an event stream, per the HTML standard's parsing rules for the fields this API uses; an event
 /// whose data outgrows the largest answer ends the stream as a broken one does.
-pub(crate) fn read_event(reader: &mut impl BufRead) -> Option<ServerEvent> {
+pub(crate) fn read_event(reader: &mut impl BufRead) -> Result<ServerEvent, HttpError> {
     read_event_within(reader, BODY_LIMIT)
 }
 
 /// [`read_event`] with `limit` bytes of data at most.
-fn read_event_within(reader: &mut impl BufRead, limit: usize) -> Option<ServerEvent> {
+fn read_event_within(reader: &mut impl BufRead, limit: usize) -> Result<ServerEvent, HttpError> {
     let mut event = ServerEvent::default();
     let mut has_data = false;
     loop {
         // An event's data comes on one line, so the line may be as long as the data with its field name.
-        let line = read_line_within(reader, limit.saturating_add(LINE_LIMIT)).ok()?;
+        let line = read_line_within(reader, limit.saturating_add(LINE_LIMIT))?;
         if line.is_empty() {
             if has_data {
-                return Some(event);
+                return Ok(event);
             }
             event = ServerEvent::default();
             continue;
@@ -306,7 +306,7 @@ fn read_event_within(reader: &mut impl BufRead, limit: usize) -> Option<ServerEv
         match field {
             "data" => {
                 if event.data.len() + usize::from(has_data) + value.len() > limit {
-                    return None;
+                    return Err(HttpError::Protocol("an event too long".into()));
                 }
                 if has_data {
                     event.data.push('\n');
@@ -321,7 +321,6 @@ fn read_event_within(reader: &mut impl BufRead, limit: usize) -> Option<ServerEv
 }
 
 impl Endpoint {
-    /// The server at `url`, which `password` opens.
     pub(crate) fn new(url: &str, password: &str) -> Result<Endpoint, HttpError> {
         Ok(Endpoint {
             addr: loopback(url)?,
@@ -397,6 +396,7 @@ impl Endpoint {
         if status != 200 {
             let mut text = Vec::new();
             body.take(LINE_LIMIT as u64).read_to_end(&mut text)?;
+            // The answer is read, and the connection goes with the process at the latest.
             let _ = closer.shutdown(Shutdown::Both);
             return Ok(Err(Response { status, body: text }));
         }
@@ -462,7 +462,7 @@ mod tests {
         assert_eq!(first.data, "{\"a\":\n1}");
         let second = read_event(&mut reader).unwrap();
         assert_eq!((second.event, second.data.as_str()), (None, "x"));
-        assert_eq!(read_event(&mut reader), None);
+        assert!(read_event(&mut reader).is_err());
     }
 
     #[test]
@@ -470,7 +470,10 @@ mod tests {
         let wire = "data: 1234\ndata: 5\n\ndata: 1234\ndata: 56\n\ndata: next\n\n";
         let mut reader = Cursor::new(wire.as_bytes());
         assert_eq!(read_event_within(&mut reader, 6).unwrap().data, "1234\n5");
-        assert_eq!(read_event_within(&mut reader, 6), None);
+        assert_eq!(
+            read_event_within(&mut reader, 6),
+            Err(HttpError::Protocol("an event too long".into()))
+        );
     }
 
     #[test]

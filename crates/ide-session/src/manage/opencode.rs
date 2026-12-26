@@ -29,7 +29,6 @@ impl OpenCode {
         OpenCode { session, thread, cwd }
     }
 
-    /// The provider of the session's model.
     fn provider(&self) -> Option<String> {
         self.session
             .capabilities()
@@ -52,7 +51,6 @@ pub(super) fn why(error: &ide_opencode::SessionError) -> Explained {
     }
 }
 
-/// `reply`'s answer through `done`, mapped by `map`.
 pub(super) fn answer<T: Send + 'static, U: Send + 'static>(
     reply: ide_opencode::Reply<T>,
     done: Done<U>,
@@ -225,7 +223,10 @@ impl Manage for OpenCode {
         let session = self.session.clone();
         self.session.check_plugins(None).then(move |checked| match checked {
             Ok(listed) => done(Ok(lists::plugins(&listed))),
-            Err(_) => answer(session.plugins(), done, |listed| lists::plugins(&listed)),
+            Err(error) => {
+                ide_core::diag::report("checking OpenCode's plugins for updates", error);
+                answer(session.plugins(), done, |listed| lists::plugins(&listed));
+            }
         });
     }
 

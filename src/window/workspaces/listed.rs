@@ -38,7 +38,7 @@ pub(crate) fn listed_as(target: &WindowController) -> Option<(Option<String>, St
 }
 
 /// Whether `controller`'s workspace is listed while the server does not answer, or keeps no list, so the list shows as it
-/// was last and changes nothing (E384); the user is told so.
+/// was last and changes nothing; the user is told so.
 pub(super) fn read_only(controller: &WindowController) -> bool {
     if entry_of(controller).is_none() || controller.context().server_workspaces().is_live() {
         return false;

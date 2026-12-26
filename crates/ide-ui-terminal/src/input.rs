@@ -167,8 +167,8 @@ fn send(view: &TerminalView, key: &Key) -> bool {
     view.with_session(|session| session.key(key)).unwrap_or(false)
 }
 
-/// What ⌥ and ⌘ with the arrows and ⌫ send at a shell prompt, as in text fields on a Mac (F214); none in a
-/// full-screen program, which reads those keys itself.
+/// What ⌥ and ⌘ with the arrows and ⌫ send at a shell prompt, as in text fields on a Mac; none in a full-screen
+/// program, which reads those keys itself.
 fn text_navigation(view: &TerminalView, event: &NSEvent) -> Option<&'static [u8]> {
     let alternate = view.with_session(|session| session.input_modes().alternate_screen)?;
     if alternate {

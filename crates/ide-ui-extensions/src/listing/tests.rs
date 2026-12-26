@@ -207,7 +207,7 @@ fn installed_lines_leave_out_what_this_app_cannot_use() {
     ]);
     let lines = installed(&stock, &[], &Working::new(), &Query::default());
     let names: Vec<&str> = lines.iter().map(|line| line.title.as_str()).collect();
-    if cfg!(feature = "languages") {
+    if Kind::Languages.is_used() {
         assert_eq!(names, ["BIRCH", "DUSK", "FERN"]);
     } else {
         assert_eq!(names, ["DUSK"]);

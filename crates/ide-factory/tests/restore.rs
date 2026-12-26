@@ -4,7 +4,9 @@
 
 mod support;
 
+use ide_factory::effect::SessionEffect;
 use ide_factory::event::{Event, OpResult, Phase};
+use ide_factory::ids::{CommitHash, TreeHash};
 use ide_factory::log::{read, repair};
 use ide_factory::{Condition, Factory, InputKind, PauseReason, Stage, Stamp, Station};
 use proptest::prelude::*;
@@ -33,7 +35,7 @@ fn quitting_pauses_running_orders_and_a_restart_brings_them_back_paused() {
     let resumed = next
         .effects
         .iter()
-        .any(|e| matches!(e, ide_factory::Effect::StartSession { resume: Some(token), .. } if token == "resume-1"));
+        .any(|e| matches!(e, ide_factory::Effect::Session(SessionEffect::StartSession { resume: Some(token), .. }) if token.as_str() == "resume-1"));
     assert!(resumed, "the builder's session is resumed, not started anew");
 }
 
@@ -79,12 +81,15 @@ fn a_commit_that_happened_before_its_end_was_logged_is_not_made_again() {
     let mut next = restart(&app);
     assert_eq!(next.asked("verify"), 1);
     next.verified.push_back(Some(OpResult::Committed {
-        commit: "c1".into(),
-        tree: "t1".into(),
+        commit: CommitHash::new("c1"),
+        tree: TreeHash::new("t1"),
     }));
     next.settle();
     assert_eq!(next.get(&id).phase(), Phase::Refs);
-    assert_eq!(next.get(&id).work().head(), Some(("c1", "t1")));
+    assert_eq!(
+        next.get(&id).work().head(),
+        Some((&CommitHash::new("c1"), &TreeHash::new("t1")))
+    );
     next.send(InputKind::Resume(Some(id.clone())));
     next.settle();
     assert_eq!(next.asked("commit"), 0);
@@ -161,8 +166,9 @@ fn a_take_over_interrupted_before_its_end_was_logged_is_checked() {
     app.accept(&id);
     app.settle();
     let mut next = restart(&app);
-    next.verified
-        .push_back(Some(OpResult::TakenOver { commit: "m".into() }));
+    next.verified.push_back(Some(OpResult::TakenOver {
+        commit: CommitHash::new("m"),
+    }));
     next.settle();
     assert!(next.get(&id).work().taken_over());
     next.send(InputKind::Resume(Some(id.clone())));

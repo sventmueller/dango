@@ -19,3 +19,5 @@
 "Die Antwort auf {} passt nicht zum Formular." = "الإجابة عن {} لا تناسب النموذج.";
 "Der Befehl ließ sich nicht vollständig lesen" = "تعذّرت قراءة الأمر كاملًا";
 "Die Freigabeanfrage ließ sich nicht vollständig lesen" = "تعذّرت قراءة طلب الإذن كاملًا";
+"Codex hat keine Verbindung zu OpenAI" = "لا يوجد اتصال بين Codex وOpenAI";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "تطبيق ChatGPT أو عميل Codex آخر يستخدم Remote Control على جهاز Mac هذا بالفعل";

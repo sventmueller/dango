@@ -43,7 +43,6 @@ pub const DICTATION_LOCAL: isize = crate::dictation::LOCAL;
 pub struct LocalShown {
     /// What the tab says about the provider.
     pub about: String,
-    /// The local server's address.
     pub url: String,
     pub model: String,
     /// The models the model field offers.
@@ -72,14 +71,12 @@ pub fn page_count() -> Option<usize> {
     hooks::tabs().map(|tabs| tabs.tabViewItems().count())
 }
 
-/// The name of the page at `index`.
 pub fn page_title(index: usize) -> Option<String> {
     let tabs = hooks::tabs()?;
     let item = tabs.tabViewItems().iter().nth(index)?;
     Some(item.label().to_string())
 }
 
-/// The index of the page on view.
 pub fn selected_page() -> Option<isize> {
     hooks::tabs().map(|tabs| tabs.selectedTabViewItemIndex())
 }
@@ -96,12 +93,10 @@ pub fn select_page(index: isize) {
     hooks::select_page(index);
 }
 
-/// The height of the sidebar's rows.
 pub fn sidebar_row_height() -> Option<f64> {
     hooks::sidebar().map(|sidebar| sidebar.rowHeight())
 }
 
-/// The sidebar's row of the page at `index` as it is laid out.
 pub fn sidebar_row(index: isize) -> Option<SidebarRow> {
     let sidebar = hooks::sidebar()?;
     let rect = sidebar.convertRect_toView(sidebar.rectOfRow(index), None);
@@ -262,7 +257,6 @@ pub fn answer_add_ci_host((place, api): (&str, &str), service: isize, response: 
     hooks::ci_tab().is_some_and(|owner| ci::selftest::answer_add(&owner, (place, api), service, response))
 }
 
-/// The problem the CI tab shows, if any.
 pub fn ci_problem() -> Option<String> {
     ci::selftest::problem(&*hooks::ci_tab()?)
 }
@@ -352,7 +346,6 @@ pub fn rewriting_reach() -> Option<(f64, f64)> {
     writer::selftest::reach(Part::Rewriting)
 }
 
-/// What the Agents tab shows, line by line.
 pub fn agents_lines() -> Vec<String> {
     hooks::agents_lines()
 }
@@ -403,7 +396,6 @@ pub fn prediction_shown() -> Option<(String, String, String, bool)> {
     predict::shown()
 }
 
-/// What the tab of edit prediction shows of the local server.
 pub fn prediction_local() -> Option<LocalShown> {
     predict::local_shown()
 }

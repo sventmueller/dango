@@ -2,11 +2,11 @@
 //! page on the git lane, shows the diff of the chosen one, and runs what a commit's menu offers. It runs git only where
 //! the user trusts the workspace (E22), in a remote one on its server (E212).
 
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 
 use block2::RcBlock;
-use ide_git::{CommitId, FileCommit, FileHistory, Policy};
+use ide_git::{Commit, CommitId, FileCommit, FileHistory, Policy};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{Bool, Sel};
 use objc2::{AnyThread, DefinedClass, MainThreadOnly, msg_send, sel};
@@ -20,15 +20,14 @@ use super::diff_tab::DiffTab;
 use super::diff_tab::model::file_name;
 use super::history_tab::model::{Basis, Choice, Found, State, key};
 use super::history_tab::view::{self, Ui};
-use super::history_tab::{HistoryIvars, HistoryTab, rows};
-use super::host::{with_panel, with_tab};
+use super::history_tab::{HistoryIvars, HistoryTab, Panel, rows};
 use super::model::{Phase, RowKey};
-use super::panel::GitPanel;
+use super::panel::{GitPanel, PanelHandle};
 use super::row_actions::has_history;
-use super::shared::Shared;
 use super::text::{Problem, ago, problem};
 use super::work::{self, At, Source};
 use ide_ui_common::reading::{Ended, Ticket};
+use ide_ui_common::registry::Handle;
 use ide_ui_common::source::TableSource;
 use ide_ui_common::util::{context_menu, guarded, item, ns, separator, set_target};
 use ide_ui_common::workspace_host::Tabs;
@@ -134,7 +133,6 @@ fn has_keyboard(view: &NSView) -> bool {
     first.is_some_and(|first| std::ptr::eq(Retained::as_ptr(&first).cast::<NSView>(), view))
 }
 
-/// Shows the history of the file of the row `key` of `panel`.
 pub(crate) fn show_of(panel: &GitPanel, key: &RowKey) {
     if let Some(asked) = asked(panel, key) {
         show(panel, asked);
@@ -143,7 +141,7 @@ pub(crate) fn show_of(panel: &GitPanel, key: &RowKey) {
 
 /// Shows the history `asked` for in its tab, opening one if there is none; an open one tries again what failed.
 pub(crate) fn show(panel: &GitPanel, asked: Asked) {
-    let (Some(workspace), Some(shared)) = (panel.controller(), panel.shared()) else {
+    let (Some(workspace), Some(app)) = (panel.controller(), panel.app()) else {
         return;
     };
     if !offered(panel) {
@@ -156,7 +154,7 @@ pub(crate) fn show(panel: &GitPanel, asked: Asked) {
             let ivars = tab.ivars();
             ivars.controller == workspace && ivars.file == asked.file && ivars.start == asked.start
         };
-        if let Some(tab) = shared.history_tabs.live().into_iter().find(|tab| shows(tab)) {
+        if let Some(tab) = app.shared.history_tabs.live().into_iter().find(|tab| shows(tab)) {
             let choose = |hash| tab.ivars().state.borrow_mut().versions.choose(hash);
             if asked.chosen.is_some_and(choose) {
                 tab.show_chosen();
@@ -167,32 +165,58 @@ pub(crate) fn show(panel: &GitPanel, asked: Asked) {
         return;
     }
     let title = tf("{} (Verlauf)", &[&file_name(&asked.file)]);
-    let tab = HistoryTab::new(panel, &shared, asked);
+    let tab = HistoryTab::new(panel, &app, asked);
     tab.reload();
     let _ = workspace.add_tab(crate::host::style().diff_tab, Some(key), &title, tab.into_super());
 }
 
 /// Has the tabs of the workspace whose base path is `window_root` read their histories again, which list the same
 /// commits until HEAD moves.
-pub(crate) fn refresh_for(shared: &Shared, window_root: &Path) {
-    for tab in shared.history_tabs.live() {
+pub(crate) fn refresh_for(app: &crate::State, window_root: &Path) {
+    for tab in app.shared.history_tabs.live() {
         if tab.ivars().window_root == window_root {
             tab.reload();
         }
     }
 }
 
+impl Panel for PanelHandle {
+    fn diff(&self, root: &Path, path: &Path) -> Option<Retained<DiffTab>> {
+        let panel = self.get()?;
+        let app = panel.app()?;
+        Some(super::diff::of_versions(
+            &app,
+            &panel.ivars().controller,
+            panel.root(),
+            root,
+            path,
+        ))
+    }
+
+    fn can(&self, root: &Path, action: Sel, version: &FileCommit) -> bool {
+        self.get().is_some_and(|panel| {
+            panel.repo().is_some_and(|repo| repo.root() == root)
+                && commit_actions::can(&panel.read(), action, &version.commit, version.in_head)
+        })
+    }
+
+    fn run(&self, action: Sel, commit: &Commit) {
+        self.with(|panel| commit_actions::run(panel, action, commit));
+    }
+}
+
 impl HistoryTab {
-    fn new(panel: &GitPanel, shared: &Shared, asked: Asked) -> Retained<HistoryTab> {
+    fn new(panel: &GitPanel, app: &crate::State, asked: Asked) -> Retained<HistoryTab> {
         let mtm = panel.mtm();
         let mut state = State::default();
         if let Some(hash) = asked.chosen {
             state.versions.choose(hash);
         }
+        let tabs = &app.shared.history_tabs;
         let ivars = HistoryIvars {
-            id: shared.history_tabs.next_id(),
+            handle: Handle::new(tabs, tabs.next_id(), mtm),
             controller: panel.ivars().controller,
-            panel: panel.id(),
+            panel: Box::new(panel.handle()),
             window_root: panel.root().to_path_buf(),
             from: asked.from,
             file: asked.file,
@@ -211,7 +235,7 @@ impl HistoryTab {
         TableSource::attach(&ui.table, &*tab, rows());
         context_menu(mtm, &ui.table, &*tab);
         let _ = tab.ivars().ui.set(ui);
-        shared.history_tabs.insert(tab.ivars().id, Weak::from(&*tab));
+        tabs.insert(tab.ivars().handle.id(), Weak::from(&*tab));
         tab
     }
 
@@ -240,14 +264,14 @@ impl HistoryTab {
         let Some((ticket, known)) = begun else { return };
         let (from, file, start) = (ivars.from.clone(), ivars.file.clone(), ivars.start.clone());
         let trusted = ivars.trusted.clone();
-        let id = ivars.id;
+        let handle = ivars.handle.clone();
         let (limit, sought) = {
             let versions = &ivars.state.borrow().versions;
             (versions.limit(), versions.sought().cloned())
         };
         let queued = work::local(
             move || read(&at, (&from, &trusted), &file, start.as_ref(), (limit, sought), known),
-            move |result| with_tab(id, |tab: &HistoryTab| tab.loaded(&ticket, result)),
+            move |result| handle.with(|tab| tab.loaded(&ticket, result)),
         );
         if !queued {
             ivars.state.borrow_mut().read_not_queued();
@@ -320,13 +344,7 @@ impl HistoryTab {
         let ivars = self.ivars();
         if ivars.diff.get().is_none() {
             let state = ivars.state.borrow();
-            let mut built = None;
-            with_panel(ivars.panel, |panel| {
-                built = panel.shared().zip(state.root()).map(|(shared, root)| {
-                    super::diff::of_versions(&shared, &ivars.controller, &ivars.window_root, root, state.path())
-                });
-            });
-            let built = built?;
+            let built = ivars.panel.diff(state.root()?, state.path())?;
             self.ui().hold_diff(&built);
             let _ = ivars.diff.set(built);
         }
@@ -355,11 +373,11 @@ impl HistoryTab {
         let age = ago(super::history::now() - version.commit.author_time);
         let cell = view::commit_cell(mtm, version, &age);
         cell.setToolTip(Some(&ns(&super::history::told(&version.commit, self.dates()))));
-        let id = self.ivars().id;
+        let handle = &self.ivars().handle;
         let actions: Vec<Retained<NSAccessibilityCustomAction>> =
             commit_actions::fitting(&version.commit, version.in_head)
                 .into_iter()
-                .filter_map(|(title, action)| Some(custom_action(id, title, action?, version.commit.hash.clone())))
+                .filter_map(|(title, action)| Some(custom_action(handle, title, action?, version.commit.hash.clone())))
                 .collect();
         cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&actions)));
         cell.into_super()
@@ -415,19 +433,11 @@ impl HistoryTab {
         if !commit_actions::changes(action) {
             return true;
         }
-        let can = Cell::new(false);
-        with_panel(self.ivars().panel, |panel| {
-            let shown = panel.repo().is_some_and(|repo| {
-                let state = self.ivars().state.borrow();
-                state.root() == Some(repo.root())
-            });
-            let state = panel.read();
-            can.set(shown && commit_actions::can(&state, action, &version.commit, version.in_head));
-        });
-        can.get()
+        let state = self.ivars().state.borrow();
+        let root = state.root();
+        root.is_some_and(|root| self.ivars().panel.can(root, action, version))
     }
 
-    /// Runs `action` of a commit's menu on the commit `hash`.
     pub(crate) fn run(&self, action: Sel, hash: &CommitId) {
         let (version, root) = {
             let state = self.ivars().state.borrow();
@@ -442,17 +452,21 @@ impl HistoryTab {
             return;
         }
         crate::host::host().show_panel(workspace.id());
-        with_panel(self.ivars().panel, |panel| {
-            commit_actions::run(panel, action, &version.commit);
-        });
+        self.ivars().panel.run(action, &version.commit);
     }
 }
 
-/// The entry `title` of the menu of the commit `hash` in the tab `id` as an action for VoiceOver, which reaches no
-/// context menu.
-fn custom_action(id: u64, title: &str, action: Sel, hash: CommitId) -> Retained<NSAccessibilityCustomAction> {
+/// The entry `title` of the menu of the commit `hash` in `tab` as an action for VoiceOver, which reaches no context
+/// menu.
+fn custom_action(
+    tab: &Handle<Weak<HistoryTab>>,
+    title: &str,
+    action: Sel,
+    hash: CommitId,
+) -> Retained<NSAccessibilityCustomAction> {
+    let tab = tab.clone();
     let handler = RcBlock::new(move || -> Bool {
-        guarded((), || with_tab(id, |tab: &HistoryTab| tab.run(action, &hash)));
+        guarded((), || tab.with(|tab| tab.run(action, &hash)));
         Bool::YES
     });
     NSAccessibilityCustomAction::initWithName_handler(NSAccessibilityCustomAction::alloc(), &ns(title), Some(&handler))

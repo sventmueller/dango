@@ -243,7 +243,6 @@ impl Document {
     }
 }
 
-/// Where a text that begins at `from` ends.
 fn after(from: Point, text: &[u8]) -> Point {
     match memchr::memrchr(b'\n', text) {
         Some(last) => Point::new(

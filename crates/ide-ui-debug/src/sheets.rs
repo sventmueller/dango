@@ -8,7 +8,6 @@ use objc2_app_kit::{NSAccessibility, NSPopUpButton};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
-use super::host::with_panel;
 use super::panel::DebugPanel;
 use super::start::ENVIRONMENT_WAIT;
 use super::there::Place;
@@ -18,15 +17,23 @@ use ide_ui_common::util::{main_soon, ns};
 /// Lets the user pick a running process to attach to, in a sheet with a list; `then` gets its number.
 pub(crate) fn pick_process(panel: &DebugPanel, then: impl FnOnce(&DebugPanel, u32) + 'static) {
     panel.ivars().picking.wait(then);
-    let (id, server) = (panel.id(), Place::of(panel).server());
+    let (handle, server) = (panel.handle(), Place::of(panel).server());
     let listed = ide_ui_common::util::spawn("debug-processes", move || {
         let env = ide_ui_common::workspace_host::environment(ENVIRONMENT_WAIT);
         let found = match server {
             Some(server) => ide_dap::processes_there(&Adapters::new(Supervisor::global(), env), server.as_ref()),
             None => ide_dap::processes(Supervisor::global(), &env),
-        }
-        .unwrap_or_default();
-        main_soon(move || with_panel(id, |p| show_processes(p, found)));
+        };
+        main_soon(move || {
+            handle.with(|panel| match found {
+                Ok(found) => show_processes(panel, found),
+                Err(error) => {
+                    panel.ivars().picking.take();
+                    let why = ide_core::explain::Explain::explain(&error);
+                    panel.tell(&tf("Die laufenden Prozesse ließen sich nicht lesen: {}", &[&why]));
+                }
+            });
+        });
     });
     if let Err(why) = listed {
         panel.tell(&why.0);
@@ -69,7 +76,7 @@ fn show_processes(panel: &DebugPanel, found: Vec<ide_dap::Process>) {
     }
     ide_ui_common::scale::follow(&list);
     let pids: Vec<u32> = found.iter().map(|p| p.pid).collect();
-    let id = panel.id();
+    let handle = panel.handle();
     Alert::new(mtm, t("An Prozess anhängen"))
         .informative(t(
             "Der Debugger hängt sich an das laufende Programm. Es gehört nicht der App: Trennen lässt es weiterlaufen.",
@@ -82,7 +89,7 @@ fn show_processes(panel: &DebugPanel, found: Vec<ide_dap::Process>) {
             let chosen = usize::try_from(list.indexOfSelectedItem())
                 .ok()
                 .and_then(|i| pids.get(i).copied());
-            with_panel(id, |panel| {
+            handle.with(|panel| {
                 let then = panel.ivars().picking.take();
                 if let (true, Some(pid), Some(then)) = (agreed && !empty, chosen, then) {
                     then(panel, pid);

@@ -5,7 +5,6 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(usize)]
 pub enum Role {
-    /// The window behind everything.
     Window,
     /// Behind code, chat and pages.
     Editor,
@@ -13,11 +12,8 @@ pub enum Role {
     Sidebar,
     /// The strip with the window's buttons and tools.
     TitleBar,
-    /// Behind the tabs.
     TabBar,
-    /// The tab on view.
     TabActive,
-    /// The other tabs.
     TabInactive,
     /// The bar below the documents.
     StatusBar,
@@ -39,21 +35,16 @@ pub enum Role {
     BorderFaint,
     /// Around what has the keyboard.
     BorderFocused,
-    /// Running text.
     Text,
-    /// Text of second rank.
     TextMuted,
     /// Text of third rank and placeholders.
     TextFaint,
     /// What an empty field says.
     Placeholder,
-    /// Text of what cannot be used.
     TextDisabled,
-    /// Text on a selected row.
     TextOnSelected,
     /// What is active or wants a click.
     Accent,
-    /// Links.
     Link,
     /// Symbols.
     Icon,
@@ -87,39 +78,28 @@ pub enum Role {
     Modified,
     /// Lines and files deleted.
     Deleted,
-    /// Files renamed.
     Renamed,
-    /// Files in conflict.
     Conflict,
     /// Files kept out of version control.
     Ignored,
     /// Code without a colour of its own.
     EditorText,
-    /// The line with the caret.
     ActiveLine,
-    /// Line numbers.
     LineNumber,
-    /// The number of the line with the caret.
     LineNumberActive,
-    /// Lines that show the indentation.
     IndentGuide,
     /// The indentation line around the caret.
     IndentGuideActive,
-    /// The line at the wrap column.
     WrapGuide,
     /// Shown whitespace.
     Invisible,
-    /// Behind a search hit.
     SearchMatch,
     /// Behind another use of the name at the caret.
     Occurrence,
-    /// The scroll bar's thumb.
     ScrollThumb,
     /// The caret.
     Cursor,
-    /// Behind selected text.
     TextSelection,
-    /// Behind the terminal.
     TerminalGround,
     /// The terminal's text without a colour of its own.
     TerminalText,

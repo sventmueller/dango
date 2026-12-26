@@ -9,6 +9,7 @@ use ide_document::{ChangedOnDisk, Document};
 
 use super::*;
 use crate::held::recovery::{Job, LONGEST};
+use crate::view::{EditorState, Kept};
 
 struct Plain;
 
@@ -32,15 +33,15 @@ fn only_a_key_still_to_come_is_asked_for_again() {
         asked.set(asked.get() + 1);
         Err(NoCopies::Waiting)
     };
-    assert_eq!(settle(&place, waiting).err(), Some(Unsealed::Waiting));
-    assert_eq!(settle(&place, waiting).err(), Some(Unsealed::Waiting));
+    assert!(matches!(settle(&place, waiting), Sealing::Waiting));
+    assert!(matches!(settle(&place, waiting), Sealing::Waiting));
     assert_eq!(asked.get(), 2);
     let refused = || {
         asked.set(asked.get() + 1);
         Err(NoCopies::Never(String::from("denied")))
     };
     for _ in 0..3 {
-        assert_eq!(settle(&place, refused).err(), Some(Unsealed::Never));
+        assert!(matches!(settle(&place, refused), Sealing::Never));
     }
     assert_eq!(asked.get(), 3, "the refusal stays");
     let place = OnceCell::new();
@@ -48,8 +49,9 @@ fn only_a_key_still_to_come_is_asked_for_again() {
         let dir = std::env::temp_dir().join("ide-ui-editor-sealing");
         Ok(Recovery::sealed(dir, Arc::new(Plain)))
     };
-    assert!(settle(&place, found).is_ok());
-    assert!(settle(&place, || -> Result<Recovery, NoCopies> { panic!("asked again") }).is_ok());
+    assert!(matches!(settle(&place, found), Sealing::At(_)));
+    let known = settle(&place, || -> Result<Recovery, NoCopies> { panic!("asked again") });
+    assert!(matches!(known, Sealing::At(_)));
 }
 
 /// A lane the test runs by hand: it holds the jobs until the test runs them, in any order, and refuses while full.
@@ -83,7 +85,7 @@ impl HeldLane {
 
 struct Bench {
     lane: Rc<HeldLane>,
-    copies: RecoveryCopies,
+    cx: State,
     recovery: Recovery,
     dir: ide_core::testing::Scratch,
     id: RecoveryId,
@@ -103,9 +105,16 @@ impl Bench {
         }));
         let recovery = Recovery::sealed(dir.join("recovery"), Arc::new(Plain));
         copies.place.set(Some(recovery.clone())).unwrap();
+        let editor = EditorState {
+            recovery_copies: copies,
+            ..EditorState::default()
+        };
         Bench {
             lane,
-            copies,
+            cx: State::new(Kept {
+                editor,
+                ..Kept::default()
+            }),
             recovery,
             dir,
             id: RecoveryId::new(),
@@ -119,7 +128,7 @@ impl Bench {
             title: None,
             project: None,
         };
-        write_copy(&self.copies, self.recovery.clone(), self.id.clone(), content);
+        write_copy(&self.cx, self.recovery.clone(), self.id.clone(), content);
     }
 
     /// The text and base of the copy on disk, as a restart after a crash finds it.
@@ -141,7 +150,8 @@ impl Bench {
     }
 
     fn is_due(&self) -> bool {
-        self.copies
+        self.cx
+            .copies()
             .due
             .borrow_mut()
             .due(Instant::now() + LONGEST)
@@ -156,7 +166,7 @@ fn file_with(dir: &Path, text: &str) -> PathBuf {
 }
 
 /// Text typed while a save of earlier text runs stays recoverable: the save ends without removing the copy, the copy
-/// due next holds the new text over the saved one, and saving that leaves no copy behind (E307).
+/// due next holds the new text over the saved one, and saving that leaves no copy behind.
 #[test]
 fn text_typed_during_a_save_stays_recoverable() {
     for written_before in [false, true] {
@@ -172,7 +182,7 @@ fn text_typed_during_a_save_stays_recoverable() {
             assert_eq!(bench.copy(), Some(("B".into(), "start".into())));
         }
         document.end_save(save_a.run().unwrap());
-        after_save(&bench.copies, &bench.id, document.is_dirty());
+        after_save(&bench.cx, &bench.id, document.is_dirty());
         bench.lane.run_all();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "A");
         assert!(document.is_dirty(), "B is not saved");
@@ -189,14 +199,14 @@ fn text_typed_during_a_save_stays_recoverable() {
         );
 
         document.end_save(document.begin_save(ChangedOnDisk::Refuse, None).unwrap().run().unwrap());
-        after_save(&bench.copies, &bench.id, document.is_dirty());
+        after_save(&bench.cx, &bench.id, document.is_dirty());
         bench.lane.run_all();
         assert_eq!(bench.copy(), None, "no outdated copy is left");
     }
 }
 
 /// With the lane full, a removal waits for room instead of happening at once on the calling thread, an older write
-/// queued before it does not bring the copy back, and the removal still happens once there is room (E307, E312).
+/// queued before it does not bring the copy back, and the removal still happens once there is room.
 #[test]
 fn a_full_lane_keeps_writes_and_removals_in_order() {
     let bench = Bench::new("full-lane");
@@ -209,13 +219,13 @@ fn a_full_lane_keeps_writes_and_removals_in_order() {
     bench.store(&document);
     bench.lane.refusing.set(Some(Refused::Full));
     document.end_save(document.begin_save(ChangedOnDisk::Refuse, None).unwrap().run().unwrap());
-    after_save(&bench.copies, &bench.id, document.is_dirty());
+    after_save(&bench.cx, &bench.id, document.is_dirty());
     assert_eq!(
         bench.copy(),
         Some(("B".into(), "start".into())),
         "nothing removed on this thread"
     );
-    assert!(bench.copies.removals.borrow().contains(&bench.id));
+    assert!(bench.cx.copies().removals.borrow().contains(&bench.id));
     bench.lane.run_all();
     assert_eq!(
         bench.copy(),
@@ -223,8 +233,8 @@ fn a_full_lane_keeps_writes_and_removals_in_order() {
         "the older write of C gave way"
     );
     bench.lane.refusing.set(None);
-    for id in std::mem::take(&mut *bench.copies.removals.borrow_mut()) {
-        drop_copy(&bench.copies, id);
+    for id in std::mem::take(&mut *bench.cx.copies().removals.borrow_mut()) {
+        drop_copy(&bench.cx, id);
     }
     bench.lane.run_all();
     assert_eq!(bench.copy(), None);
@@ -237,11 +247,11 @@ fn a_removal_waiting_for_room_gives_way_to_newer_text() {
     let path = file_with(&bench.dir, "start");
     let mut document = Document::open(&path).unwrap();
     bench.lane.refusing.set(Some(Refused::Stopped));
-    after_save(&bench.copies, &bench.id, false);
+    after_save(&bench.cx, &bench.id, false);
     bench.lane.refusing.set(None);
     document.replace_all("D").unwrap();
     bench.store(&document);
-    assert!(bench.copies.removals.borrow().is_empty());
+    assert!(bench.cx.copies().removals.borrow().is_empty());
     bench.lane.run_all();
     assert_eq!(bench.copy(), Some(("D".into(), "start".into())));
 }
@@ -257,7 +267,7 @@ fn only_the_latest_request_of_a_copy_acts() {
     bench.store(&document);
     bench.lane.run_all();
 
-    drop_copy(&bench.copies, bench.id.clone());
+    drop_copy(&bench.cx, bench.id.clone());
     document.replace_all("F").unwrap();
     bench.store(&document);
     assert_eq!(bench.lane.waiting(), 2);
@@ -271,7 +281,7 @@ fn only_the_latest_request_of_a_copy_acts() {
 
     document.replace_all("G").unwrap();
     bench.store(&document);
-    drop_copy(&bench.copies, bench.id.clone());
+    drop_copy(&bench.cx, bench.id.clone());
     bench.lane.run_newest();
     bench.lane.run_oldest();
     assert_eq!(bench.copy(), None, "the older write of G did not bring the copy back");

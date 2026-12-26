@@ -2,7 +2,7 @@
 //! the supervisor with the login shell's environment (E10, E22, E23) and installed only when the user asks, or a
 //! fill-in-the-middle model under Ollama or LM Studio. Also the user's consent for a provider outside the Mac (E101).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use ide_core::settings::Settings;
@@ -14,22 +14,11 @@ use splat_i18n::{t, tf};
 use crate::prediction::model::{self, Choice};
 pub(crate) use crate::prediction::{Blocked, Slot};
 pub use crate::prediction::{Chosen, CopilotState};
-use crate::util::main_soon;
 use crate::view::State;
 use ide_ui_common::workspace_host::try_environment;
 
-/// The settings as last read.
-pub fn chosen() -> Chosen {
-    crate::host::state().predictions().chosen()
-}
-
-/// Reads the settings again after they changed, and lets the editors follow.
-pub fn settings_changed() {
-    settings_changed_in(&crate::host::state());
-}
-
 /// Reads the settings again after they changed, and lets the editors of `cx` follow.
-pub(super) fn settings_changed_in(cx: &State) {
+pub fn settings_changed(cx: &State) {
     let p = cx.predictions();
     p.chosen.borrow_mut().take();
     p.local.borrow_mut().take();
@@ -37,13 +26,13 @@ pub(super) fn settings_changed_in(cx: &State) {
 }
 
 /// Keeps whether text goes to a provider outside the Mac unchecked while gitleaks is missing.
-pub fn set_unchecked(unchecked: bool) {
+pub fn set_unchecked(cx: &State, unchecked: bool) {
     let mut settings = Settings::load_user();
     ide_ui_common::unsaved::kept(
         "saving whether edit prediction sends unchecked",
         settings.set(&model::UNCHECKED, &unchecked),
     );
-    settings_changed();
+    settings_changed(cx);
 }
 
 /// The secrets check with gitleaks from the login shell's PATH, through the app's git; blocks, for worker threads.
@@ -94,43 +83,33 @@ fn copilot_for(cx: &State, root: &Path) -> Result<Arc<dyn Provider>, Blocked> {
 }
 
 /// Copilot of `root`, once it runs.
-pub fn copilot(root: &Path) -> Option<Arc<Copilot>> {
-    crate::host::state().predictions().copilot(root)
-}
-
-/// Where Copilot of `root` stands now.
-pub fn copilot_state(root: &Path) -> CopilotState {
-    crate::host::state().predictions().copilot_state(root)
-}
-
-/// The folders Copilot runs or starts for.
-pub fn copilot_roots() -> Vec<PathBuf> {
-    crate::host::state().predictions().copilot_roots()
+pub fn copilot(cx: &State, root: &Path) -> Option<Arc<Copilot>> {
+    cx.predictions().copilot(root)
 }
 
 /// Starts Copilot's server for the trusted folder `root`, off the main thread, unless it is missing.
 fn start(cx: &State, root: &Path) {
-    if !crate::host::tools().is_trusted(root) {
+    if !crate::host::prediction_host().is_trusted(root) {
         return;
     }
     cx.predictions().insert_slot(root, Slot::Starting);
     let root = root.to_path_buf();
-    let failed = root.clone();
+    let (failed, way) = (root.clone(), cx.way());
     if let Err(why) = crate::util::spawn("copilot-start", move || {
         let environment = try_environment(std::time::Duration::from_secs(10)).unwrap_or_default();
         let Some(program) = copilot::find(&ide_lsp::default_tools(), &environment) else {
-            main_soon(move || set_slot(&crate::host::state(), &root, Slot::Missing));
+            way.soon(move |cx| set_slot(cx, &root, Slot::Missing));
             return;
         };
         let tools = ide_lsp::default_tools();
         let node = ide_net::node::Resolver::new(Supervisor::global(), tools.clone()).major_found(&environment);
         copilot::remove_unused_packages(&tools, node);
-        let account_root = root.clone();
+        let (account_root, back) = (root.clone(), way.clone());
         let started = Copilot::start(Supervisor::global(), &program, &root, environment, move |account| {
             let root = account_root.clone();
-            main_soon(move || account_changed(&crate::host::state(), &root, account));
+            back.soon(move |cx| account_changed(cx, &root, account));
         });
-        main_soon(move || {
+        way.soon(move |cx| {
             let slot = match started {
                 Ok(copilot) => Slot::Running(Arc::new(copilot)),
                 Err(error) => Slot::Failed(tf(
@@ -138,7 +117,7 @@ fn start(cx: &State, root: &Path) {
                     &[&ide_core::explain::Explain::explain(&error)],
                 )),
             };
-            set_slot(&crate::host::state(), &root, slot);
+            set_slot(cx, &root, slot);
         });
     }) {
         set_slot(cx, &failed, Slot::Failed(why.0));
@@ -157,19 +136,14 @@ fn account_changed(cx: &State, root: &Path, account: Account) {
         .borrow_mut()
         .insert(root.to_path_buf(), account);
     super::follow_settings(cx);
-    crate::host::tools().prediction_changed();
+    crate::host::prediction_host().prediction_changed();
     if signed_in {
         super::ask_again(cx, root);
     }
 }
 
 /// Installs Copilot's server into the app's tools folder, after the user asked for it, then starts it for `root`.
-pub fn install(root: &Path) {
-    install_in(&crate::host::state(), root);
-}
-
-/// Installs Copilot's server as `install` does, with the context at hand.
-pub(super) fn install_in(cx: &State, root: &Path) {
+pub fn install(cx: &State, root: &Path) {
     let cancel = ide_lsp::Cancel::new();
     set_slot(
         cx,
@@ -177,7 +151,7 @@ pub(super) fn install_in(cx: &State, root: &Path) {
         Slot::Installing(cancel.clone(), t("Installiere …").to_string()),
     );
     let root = root.to_path_buf();
-    let failed = root.clone();
+    let (failed, way) = (root.clone(), cx.way());
     if let Err(why) = crate::util::spawn("copilot-install", move || {
         let environment = try_environment(std::time::Duration::ZERO).unwrap_or_default();
         let installer = ide_lsp::Installer::new(
@@ -186,40 +160,30 @@ pub(super) fn install_in(cx: &State, root: &Path) {
             ide_lsp::default_tools(),
             Arc::new(ide_net::Http::new("Copilot installer")),
         );
-        let progress_root = root.clone();
+        let (progress_root, back) = (root.clone(), way.clone());
         let mut report = move |progress: ide_lsp::Progress| {
             if let ide_lsp::Progress::Output(line) = progress {
                 let root = progress_root.clone();
                 let line: String = line.chars().take(80).collect();
-                main_soon(move || {
-                    let cx = crate::host::state();
+                back.soon(move |cx| {
                     if let Some(Slot::Installing(_, shown)) = cx.predictions().copilots.borrow_mut().get_mut(&root) {
                         *shown = tf("Installiere … {}", &[&line]);
                     }
-                    super::follow_settings(&cx);
+                    super::follow_settings(cx);
                 });
             }
         };
         let result = installer.install(copilot::INSTALL, &cancel, &mut report);
-        main_soon(move || {
-            let cx = crate::host::state();
-            match result {
-                Ok(_) => {
-                    cx.predictions().remove_slot(&root);
-                    start(&cx, &root);
-                    super::follow_settings(&cx);
-                }
-                Err(error) => {
-                    ide_core::diag::report("installing Copilot", error.to_string());
-                    set_slot(
-                        &cx,
-                        &root,
-                        Slot::Failed(tf(
-                            "Installation fehlgeschlagen: {}",
-                            &[&ide_core::explain::Explain::explain(&error)],
-                        )),
-                    );
-                }
+        way.soon(move |cx| match result {
+            Ok(_) => {
+                cx.predictions().remove_slot(&root);
+                start(cx, &root);
+                super::follow_settings(cx);
+            }
+            Err(error) => {
+                ide_core::diag::report("installing Copilot", error.to_string());
+                let why = ide_core::explain::Explain::explain(&error);
+                set_slot(cx, &root, Slot::Failed(tf("Installation fehlgeschlagen: {}", &[&why])));
             }
         });
     }) {
@@ -228,28 +192,22 @@ pub(super) fn install_in(cx: &State, root: &Path) {
 }
 
 /// Stops the installation of Copilot for `root`, if one runs.
-pub fn cancel_install(root: &Path) {
-    if let Some(Slot::Installing(cancel, _)) = crate::host::state().predictions().copilots.borrow().get(root) {
+pub fn cancel_install(cx: &State, root: &Path) {
+    if let Some(Slot::Installing(cancel, _)) = cx.predictions().copilots.borrow().get(root) {
         cancel.cancel();
     }
 }
 
 /// Starts Copilot for `root` if the settings choose it and nothing runs there yet, so its state can show.
-pub fn wake(root: &Path) {
-    let cx = crate::host::state();
+pub fn wake(cx: &State, root: &Path) {
     let p = cx.predictions();
     if p.chosen().choice == Choice::Copilot && !p.copilots.borrow().contains_key(root) {
-        start(&cx, root);
+        start(cx, root);
     }
 }
 
-/// Keeps the user's consent for the chosen provider.
-pub fn consent() {
-    consent_in(&crate::host::state());
-}
-
-/// Keeps the user's consent for the provider `cx` has chosen.
-pub(super) fn consent_in(cx: &State) {
+/// Keeps the user's consent for the provider the settings name.
+pub fn consent(cx: &State) {
     let Some(id) = cx.predictions().chosen().consent_id() else {
         return;
     };
@@ -262,23 +220,21 @@ pub(super) fn consent_in(cx: &State) {
             settings.set(&model::CONSENT, &all),
         );
     }
-    settings_changed_in(cx);
+    settings_changed(cx);
 }
 
 /// Takes back every consent given, sending unchecked among them.
-pub fn revoke_all() {
+pub fn revoke_all(cx: &State) {
     let mut settings = Settings::load_user();
     ide_ui_common::unsaved::kept(
         "taking back the consent for edit prediction",
         settings.set(&model::CONSENT, &Vec::new()),
     );
     ide_ui_common::unsaved::kept("taking back sending unchecked", settings.set(&model::UNCHECKED, &false));
-    let cx = crate::host::state();
     cx.predictions().asked_consent.set(false);
-    settings_changed_in(&cx);
+    settings_changed(cx);
 }
 
-/// The provider's name for the user.
 pub fn name(choice: Choice) -> &'static str {
     match choice {
         Choice::Off => t("Aus"),
@@ -479,7 +435,7 @@ mod tests {
         let chosen = cx.predictions().chosen();
         assert!(cx.predictions().local_for(&chosen).is_ok());
         assert!(cx.predictions().local.borrow().is_some());
-        settings_changed_in(&cx);
+        settings_changed(&cx);
         assert!(cx.predictions().chosen.borrow().is_none());
         assert!(cx.predictions().local.borrow().is_none());
     }

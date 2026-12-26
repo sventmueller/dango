@@ -24,8 +24,8 @@ use objc2_foundation::NSRange;
 use splat_i18n::{t, tf};
 
 use super::helpers::{
-    alert_texts, answer_alert, answer_alert_saying, in_any_mode_after, text_of, type_at, utf16_len, wait_until,
-    when_alert_shows,
+    alert_texts, answer_alert, answer_alert_saying, editor_in, editors, in_any_mode_after, servers, text_of, type_at,
+    utf16_len, wait_until, when_alert_shows,
 };
 use super::{check, finish, give_up, give_up_saying, helpers};
 use crate::editor::{self, EditorTextView};
@@ -216,7 +216,6 @@ fn outdent(script: &EditorTextView, before: &str, indented: &str) {
     next(comments);
 }
 
-/// Commenting lines out and in again.
 fn comments() {
     let Some(main) = helpers::open_file(&root(), "src/main.rs") else {
         return give_up(SCENARIO, "src/main.rs opens in an editor");
@@ -239,7 +238,6 @@ fn comments() {
     next(go_to_line);
 }
 
-/// The editable field of the alert in front.
 fn alert_field(view: &NSView) -> Option<Retained<NSTextField>> {
     if let Some(field) = view.downcast_ref::<NSTextField>()
         && field.isEditable()
@@ -507,7 +505,7 @@ fn gutter() {
     );
     last_line_number(&main);
     find_bar::run(&main, move || {
-        editor::new_untitled(&controller, 13.0);
+        editor::new_untitled(&editors(), &controller, 13.0);
         wait_until(
             || self::controller().is_some_and(|c| helpers::editor(&c, t("Ohne Titel")).is_some()),
             |_| empty_line_number(),
@@ -746,7 +744,7 @@ fn close_dirty() {
         return give_up(SCENARIO, "the folder's window is open and notes.md in an editor");
     };
     type_at(&notes, NSRange::new(0, 0), "x");
-    let Some(tab) = ide_ui_editor::probe::editors_of(&controller)
+    let Some(tab) = ide_ui_editor::probe::editors_of(&editors(), &controller)
         .into_iter()
         .find_map(|(tab, view)| std::ptr::eq(&*view, &*notes).then_some(tab))
     else {
@@ -774,20 +772,20 @@ fn positions() {
         return give_up(SCENARIO, "the folder's window is open");
     };
     let main_path = root().join("src/main.rs");
-    editor::reveal_position(&controller, &main_path, 2, 9);
+    editor::reveal_position(&editors(), &controller, &main_path, 2, 9);
     let Some(main) = helpers::open_file(&root(), "src/main.rs") else {
         return give_up(SCENARIO, "src/main.rs opens in an editor");
     };
     let at = selection(&main).0;
-    editor::reveal_position(&controller, &main_path, 2, 999);
+    editor::reveal_position(&editors(), &controller, &main_path, 2, 999);
     let end = selection(&main).0;
     check(
         "line and column from a compiler put the cursor there, a column past the end at the line's end",
         at == line_start(&main, 1) + 8 && end == line_start(&main, 2) - 1,
         format!("{at} {end}"),
     );
-    let unsaved = editor::unsaved_below(&root());
-    let saved = ide_ui_editor::probe::save_below_now(&root());
+    let unsaved = editor::unsaved_below(&editors(), &root());
+    let saved = ide_ui_editor::probe::save_below_now(&editors(), &root());
     let names: Vec<String> = unsaved.iter().map(|p| editor::display_name(p)).collect();
     check(
         "the changed files below the folder are listed and saved",
@@ -795,7 +793,7 @@ fn positions() {
         format!("{names:?}, saved {saved}"),
     );
     let _ = std::fs::write(&main_path, "fn main() {}\n");
-    editor::check_disk_below(&root());
+    editor::check_disk_below(&editors(), &root());
     let taken = main.clone();
     wait_until(
         move || text_of(&taken) == "fn main() {}\n",
@@ -828,10 +826,10 @@ fn file_operations() {
         )])),
         change_annotations: None,
     };
-    ide_ui_lsp::probe::apply_workspace_edit(&root(), &edit, |applied| {
+    ide_ui_lsp::probe::apply_workspace_edit(&servers(), &root(), &edit, |applied| {
         let titles = controller().map(|c| crate::probe::tab_titles(&c)).unwrap_or_default();
         let renamed = root().join("renamed.txt");
-        let follows = controller().and_then(|c| editor::editor_for(&c, &renamed)).is_some();
+        let follows = controller().and_then(|c| editor_in(&c, &renamed)).is_some();
         check(
             "a workspace edit renames an open file, and its editor and tab follow",
             applied.is_ok()
@@ -889,11 +887,11 @@ fn button_titles(view: &NSView) -> Vec<String> {
 }
 
 fn done() {
-    let saved = ide_ui_editor::probe::save_all();
+    let saved = ide_ui_editor::probe::save_all(&editors());
     check(
         "every editor is saved before quitting",
         saved,
-        format!("{} unsaved", ide_ui_editor::probe::dirty_count()),
+        format!("{} unsaved", ide_ui_editor::probe::dirty_count(&editors())),
     );
     finish(SCENARIO);
 }

@@ -320,9 +320,17 @@ pub(crate) fn load(name: &str) -> Option<Arc<Spec>> {
         return known;
     }
     let entry = found(specs(), name)?;
-    let spec = unpack(&entry)
-        .and_then(|json| serde_json::from_slice::<Spec>(&json).ok())
-        .map(Arc::new);
+    let spec = match unpack(&entry).map(|json| serde_json::from_slice::<Spec>(&json)) {
+        Some(Ok(spec)) => Some(Arc::new(spec)),
+        Some(Err(error)) => {
+            ide_core::diag::report("reading a command spec", format_args!("{name}: {error}"));
+            None
+        }
+        None => {
+            ide_core::diag::report("reading a command spec", format_args!("{name}: it does not unpack"));
+            None
+        }
+    };
     cache().lock_or_reset(PARSED).insert(name, spec.clone());
     spec
 }
@@ -337,7 +345,6 @@ fn found<'a>(specs: &'a [u8], name: &str) -> Option<Entry<'a>> {
     entry(specs, first_not_below(specs, name.as_bytes())).filter(|entry| entry.name == name.as_bytes())
 }
 
-/// The JSON of the spec `name` in `specs`.
 #[cfg(test)]
 fn json_in(specs: &[u8], name: &str) -> Option<String> {
     String::from_utf8(unpack(&found(specs, name)?)?).ok()
@@ -348,7 +355,6 @@ pub(crate) fn names_starting(prefix: &str, limit: usize) -> Vec<&'static str> {
     names_in(specs(), prefix, limit)
 }
 
-/// `names_starting` in `specs`.
 fn names_in<'a>(specs: &'a [u8], prefix: &str, limit: usize) -> Vec<&'a str> {
     let prefix = prefix.as_bytes();
     let mut names = Vec::new();

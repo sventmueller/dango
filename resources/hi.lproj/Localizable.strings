@@ -40,6 +40,9 @@
 "{}, {} der Zeilen von Tests ausgeführt" = "{}, {} पंक्तियाँ टेस्ट द्वारा चलाई गईं";
 "{} misst keine Abdeckung." = "{} कवरेज नहीं मापता।";
 "{} schrieb keinen Abdeckungsbericht." = "{} ने कोई कवरेज रिपोर्ट नहीं लिखी।";
+"„{}“ ließ sich nicht lesen: {}" = "“{}” पढ़ा नहीं जा सका : {}";
+"Der Abdeckungsbericht von {} ließ sich nicht lesen: {}" = "{} की कवरेज रिपोर्ट पढ़ी नहीं जा सकी : {}";
+"Die Ausgabe enthält keine Liste von Tests." = "आउटपुट में टेस्ट की कोई सूची नहीं है।";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} ने कोई कवरेज रिपोर्ट नहीं लिखी; इसके लिए {} चाहिए।";
 "ACP-Register" = "ACP रजिस्ट्री";
 "Adapter installieren …" = "एडैप्टर इंस्टॉल करें…";
@@ -449,6 +452,9 @@
 "{} (Platte ↔ Editor)" = "{} (डिस्क ↔ एडिटर)";
 "{} Dateien haben ungesicherte Änderungen." = "{} फ़ाइलों में बिना सहेजे गए बदलाव हैं।";
 "{} Dokumente wiederhergestellt" = "{} दस्तावेज़ पुनर्स्थापित किए गए";
+"Eine Wiederherstellungskopie ließ sich nicht lesen" = "एक रिकवरी कॉपी पढ़ी नहीं जा सकी";
+"{} Wiederherstellungskopien ließen sich nicht lesen" = "{} रिकवरी कॉपी पढ़ी नहीं जा सकीं";
+"Nicht gesicherte Änderungen daraus fehlen in den geöffneten Dokumenten. Die Dateien bleiben erhalten." = "उनके असहेजे बदलाव खुले दस्तावेज़ों में मौजूद नहीं हैं। फ़ाइलें रखी जाती हैं।";
 "Änderungen an „{}“ sichern?" = "“{}” में किए गए बदलाव सहेजें?";
 "Überschreiben" = "ओवरराइट करें";
 "„{}“ lässt sich nicht öffnen." = "“{}” को खोला नहीं जा सकता।";
@@ -924,6 +930,8 @@
 "Suche läuft …" = "खोज जारी है…";
 "Keine Treffer" = "कोई परिणाम नहीं";
 "1 Treffer in 1 Datei" = "1 फ़ाइल में 1 परिणाम";
+"1 Eintrag war nicht lesbar" = "1 आइटम पढ़ा नहीं जा सका";
+"{} Einträge waren nicht lesbar" = "{} आइटम पढ़े नहीं जा सके";
 "{} Treffer in 1 Datei" = "1 फ़ाइल में {} परिणाम";
 "{} Treffer in {} Dateien" = "{} परिणाम, {} फ़ाइलों में";
 "Mehr als {} Treffer — Suche eingrenzen" = "{} से अधिक परिणाम — खोज सीमित करें";
@@ -1388,6 +1396,7 @@
 "Issues" = "Issues";
 "Job neu starten" = "जॉब दोबारा चलाएँ";
 "Job starten" = "जॉब शुरू करें";
+"Die Workflows dieses Stands ließen sich nicht lesen: {}" = "इस संस्करण के वर्कफ़्लो पढ़े नहीं जा सके : {}";
 "Kein Workflow dieses Stands lässt sich von Hand starten (workflow_dispatch)." = "इस स्थिति का कोई भी वर्कफ़्लो मैन्युअल रूप से शुरू नहीं किया जा सकता (workflow_dispatch)।";
 "Keine offenen Issues." = "कोई खुला Issue नहीं।";
 "Keine offenen Merge Requests." = "कोई खुला Merge Request नहीं।";
@@ -1661,6 +1670,7 @@
 "Inspektor ein-/ausblenden" = "इंस्पेक्टर दिखाएँ या छिपाएँ";
 "Keine Debug-Sitzung" = "कोई डीबग सेशन नहीं";
 "Keine Prozesse gefunden" = "कोई प्रोसेस नहीं मिली";
+"Die laufenden Prozesse ließen sich nicht lesen: {}" = "चल रही प्रोसेस पढ़ी नहीं जा सकीं : {}";
 "Keine überwachten Ausdrücke" = "कोई वॉच एक्सप्रेशन नहीं";
 "Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen." = "ब्रेकपॉइंट जोड़ने के लिए पंक्ति संख्या पर क्लिक करें।";
 "Logmeldung" = "लॉग संदेश";
@@ -1703,6 +1713,11 @@
 "Wartet auf Freigabe durch macOS …" = "macOS से अनुमति की प्रतीक्षा…";
 "Beenden, während Agenten noch arbeiten?" = "क्या एजेंट के काम करते रहते हुए बंद करें?";
 "Beenden stoppt ihre Züge und Hintergrundprozesse." = "बंद करने से उनके टर्न और बैकग्राउंड प्रोसेस रुक जाते हैं।";
+"Trotzdem beenden?" = "क्या फिर भी ऐप बंद करें?";
+"Trotzdem beenden" = "फिर भी ऐप बंद करें";
+"Fenster trotzdem schließen?" = "क्या फिर भी विंडो बंद करें?";
+"Trotzdem schließen" = "फिर भी बंद करें";
+"Die Prüfung auf ungesicherte Änderungen ist fehlgeschlagen. Was nicht gesichert ist, geht dabei verloren." = "बिना सहेजे गए बदलावों की जाँच विफल रही। जो सहेजा नहीं गया है, वह खो जाएगा।";
 "Beenden" = "बंद करें";
 "Gespeicherte Regeln von Claude" = "Claude के सहेजे गए नियम";
 "Was du Claude mit „Immer erlauben“ für ein Projekt freigegeben hast. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "किसी प्रोजेक्ट के लिए “हमेशा अनुमति दें” से Claude को दी गई अनुमतियाँ। विनाशकारी Git कमांड फिर भी हर बार पूछती हैं।";
@@ -2368,7 +2383,6 @@
 "Das Projekt hat noch keine .dango/factory.toml; Sichern legt sie an." = "प्रोजेक्ट में अभी .dango/factory.toml नहीं है; सहेजने पर यह बन जाएगी।";
 "Git ignoriert .dango/factory.toml; das Team bekommt die Datei so nicht." = "Git .dango/factory.toml को अनदेखा करता है, इसलिए टीम को यह फ़ाइल नहीं मिलती।";
 "„{}“ ist in der Datei keine Tabelle." = "फ़ाइल में “{}” टेबल नहीं है।";
-"Bereit zur Abnahme" = "स्वीकृति के लिए तैयार";
 "Automatisch" = "स्वचालित";
 "Das Budget ist kein Betrag in Dollar." = "बजट डॉलर में राशि नहीं है।";
 "Agent hinzufügen" = "एजेंट जोड़ें";
@@ -2410,6 +2424,12 @@
 "Bestätigen" = "पुष्टि करें";
 "Ersten Auftrag anlegen …" = "पहला वर्क ऑर्डर बनाएँ…";
 "Workflow-Datei: {}" = "वर्कफ़्लो फ़ाइल : {}";
+"Die Workflow-Datei ist nicht lesbar: {}" = "वर्कफ़्लो फ़ाइल पढ़ी नहीं जा सकती : {}";
+"Der Auftrag hat keinen Branch mit einem Commit, von dem er ausgehen kann." = "वर्क ऑर्डर की कोई ऐसी ब्रांच नहीं है जिसमें शुरू करने के लिए कमिट हो।";
+"Die eingefrorene Agenten-Konfiguration des Auftrags fehlt." = "वर्क ऑर्डर का फ़्रीज़ किया गया एजेंट कॉन्फ़िगरेशन मौजूद नहीं है।";
+"Der Schritt meldete ein Ergebnis, das nicht zu ihm passt." = "चरण ने ऐसा परिणाम बताया जो उसका नहीं है।";
+"„{}“ ließ sich nicht in den Entwurf kopieren. Entferne die Datei oder füge sie danach neu hinzu." = "“{}” को ड्राफ़्ट में कॉपी नहीं किया जा सका। फ़ाइल हटाएँ या उसके बाद उसे फिर से जोड़ें।";
+"Arbeitskopie auf keinem Branch" = "वर्किंग ट्री किसी ब्रांच पर नहीं";
 "Das Protokoll des Auftrags {} ist ab Zeile {} unlesbar." = "वर्क ऑर्डर {} का लॉग पंक्ति {} से आगे पढ़ा नहीं जा सकता।";
 "Das Protokoll des Auftrags {} ließ sich nicht lesen." = "वर्क ऑर्डर {} का लॉग पढ़ा नहीं जा सका।";
 "nur lesbar: von einer neueren Version fortgesetzt" = "केवल पढ़ने योग्य : नए संस्करण ने जारी रखा";
@@ -3358,6 +3378,7 @@
 "Git hat nicht rechtzeitig geantwortet." = "Git ने समय पर जवाब नहीं दिया।";
 "Im Terminal läuft inzwischen etwas anderes." = "टर्मिनल में अब कुछ और चल रहा है।";
 "Kein Mac-Client hat die Einstellungen des eigenen Agenten geschickt." = "किसी Mac क्लाइंट ने बिल्ट-इन एजेंट की सेटिंग्ज़ नहीं भेजीं।";
+"Kein Mac-Client hat das gewählte Konto des Agenten geschickt." = "किसी Mac क्लाइंट ने एजेंट का चुना गया खाता नहीं भेजा।";
 "Koppeln" = "पेयर करें";
 "Kopplungscode" = "पेयरिंग कोड";
 "Netzwerk" = "नेटवर्क";
@@ -3653,6 +3674,7 @@
 "Noch kein Eintrag." = "अभी कोई प्रविष्टि नहीं।";
 "Der Agent hat den Wechsel noch nicht bestätigt" = "एजेंट ने अभी तक बदलाव की पुष्टि नहीं की है";
 "Die Warteschlange ist voll; die Nachricht wurde nicht gesendet" = "कतार भरी हुई है; संदेश नहीं भेजा गया";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "संदेश नहीं भेजा गया और वापस इनपुट फ़ील्ड में है।";
 "Die Verbindung zum Server ist unterbrochen; die App stellt sie wieder her." = "सर्वर से कनेक्शन टूट गया है; ऐप इसे फिर से बना रहा है।";
 "Sitzung fehlt auf dem Server" = "सर्वर पर सेशन नहीं है";
 "Der Server führt diese Sitzung nicht mehr." = "सर्वर अब यह सेशन नहीं चला रहा।";
@@ -3933,3 +3955,19 @@
 "Nach dem Lösen der Konflikte bleibt nichts zu committen. Der Vorgang ist beendet." = "कॉन्फ़्लिक्ट हल करने के बाद कमिट करने को कुछ नहीं बचा। ऑपरेशन समाप्त हो गया।";
 "Die Datei ist neu und leer." = "फ़ाइल नई और खाली है।";
 "Die gelöschte Datei war leer." = "हटाई गई फ़ाइल खाली थी।";
+"Claude Code hat keinen Grund genannt." = "Claude Code ने कोई कारण नहीं बताया।";
+"Nicht auf dem neuesten Stand: {}" = "अप टू डेट नहीं : {}";
+"Die Datei hat sich seit deiner Änderung geändert. Sichern ersetzt sie durch deinen Text." = "आपके बदलाव के बाद फ़ाइल बदल गई है। सहेजने पर वह आपके टेक्स्ट से बदल जाएगी।";
+"Die gekoppelten Server lassen sich gerade nicht lesen: {}" = "पेयर किए गए सर्वर अभी पढ़े नहीं जा सकते : {}";
+"„{}“ nicht vergessen" = "“{}” को नहीं भूला गया";
+"Verbrauch nicht gelesen" = "उपयोग पढ़ा नहीं गया";
+"Bild nicht angehängt" = "छवि संलग्न नहीं हुई";
+"{} Bilder nicht angehängt" = "{} छवियाँ संलग्न नहीं हुईं";
+"Eine Nachricht nimmt höchstens {} Bilder." = "एक संदेश में अधिकतम {} छवियाँ हो सकती हैं।";
+"Das iPhone konnte es nicht lesen oder nicht sichern. Hänge es noch einmal an." = "iPhone इसे पढ़ या सहेज नहीं सका। इसे फिर से संलग्न करें।";
+"Arbeitsbereiche nicht lesbar" = "वर्कस्पेस पढ़े नहीं जा सकते";
+"Ein Rechner nutzt eine neuere Version, die diese App nicht lesen kann. Aktualisiere die App auf diesem iPhone." = "कोई कंप्यूटर ऐसा नया संस्करण इस्तेमाल कर रहा है जिसे यह ऐप नहीं पढ़ सकता। इस iPhone पर ऐप अपडेट करें।";
+"Wartende Prompts nicht lesbar" = "प्रतीक्षारत प्रॉम्प्ट पढ़े नहीं जा सकते";
+"Prompts, die auf diesem iPhone noch auf das Senden warteten, ließen sich nicht mehr lesen. Prüfe deine Threads und sende sie bei Bedarf noch einmal." = "इस iPhone पर भेजे जाने की प्रतीक्षा कर रहे प्रॉम्प्ट अब पढ़े नहीं जा सके। अपने थ्रेड देखें और ज़रूरत हो तो उन्हें फिर से भेजें।";
+"Kopplungen nicht lesbar" = "पेयरिंग पढ़ी नहीं जा सकतीं";
+"Die gespeicherten Kopplungen waren beschädigt und ließen sich nicht lesen. Ein Server, der hier fehlt, muss neu gekoppelt werden." = "सहेजी गई पेयरिंग क्षतिग्रस्त थीं और पढ़ी नहीं जा सकीं। जो सर्वर यहाँ नहीं दिख रहा है, उसे दोबारा पेयर करना होगा।";

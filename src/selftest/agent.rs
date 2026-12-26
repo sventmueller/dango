@@ -103,14 +103,16 @@ pub(super) use super::helpers::when_drawn;
 
 /// Runs `then` once the activity popover is drawn as it stands, at once when it is not shown.
 fn when_activity_drawn(then: impl FnOnce() + 'static) {
-    match ide_ui_activity::probe::content().and_then(|view| view.window()) {
+    match ide_ui_activity::probe::content(crate::window::app().activity()).and_then(|view| view.window()) {
         Some(window) => helpers::wait_drawn(&window, then),
         None => then(),
     }
 }
 
 pub(super) fn tab_of(key: AgentKey) -> Option<Rc<AgentTab>> {
-    ide_ui_agent::all().into_iter().find(|t| t.key == key)
+    ide_ui_agent::all(&ide_ui_agent::state())
+        .into_iter()
+        .find(|t| t.key == key)
 }
 
 pub(super) fn controller_of(root: &PathBuf) -> Option<objc2::rc::Retained<WindowController>> {
@@ -127,7 +129,7 @@ pub(super) fn view_picture(view: &objc2_app_kit::NSView, name: &str) {
     view.layoutSubtreeIfNeeded();
     let bounds = view.bounds();
     let Some(bitmap) = view.bitmapImageRepForCachingDisplayInRect(bounds) else {
-        return;
+        return helpers::gone();
     };
     view.cacheDisplayInRect_toBitmapImageRep(bounds, &bitmap);
     // SAFETY: An empty properties dictionary is valid for PNG.
@@ -435,7 +437,9 @@ fn same(a: f64, b: f64) -> bool {
 /// Widens and narrows the window of `tab`: the sidebar keeps its width, the AI tab takes the change and its column
 /// fills it but for its margin.
 fn follows_window(controller: &WindowController, tab: &AgentTab) {
-    let Some(window) = controller.window() else { return };
+    let Some(window) = controller.window() else {
+        return helpers::gone();
+    };
     let start = window.frame();
     let measure = |width: f64| {
         let frame = NSRect::new(start.origin, NSSize::new(width, start.size.height));
@@ -576,7 +580,7 @@ fn activity(root: PathBuf, key: AgentKey) {
     let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
-    let (lines, tooltip) = ide_ui_activity::probe::inspect(controller.handle().id());
+    let (lines, tooltip) = ide_ui_activity::probe::inspect(crate::window::app().activity(), controller.handle().id());
     check(
         "the activity popover lists the background shell",
         lines.iter().any(|l| l.contains("30-tick")),
@@ -592,10 +596,10 @@ fn activity(root: PathBuf, key: AgentKey) {
     );
     let key = tab.key;
     when_activity_drawn(move || {
-        if let Some(view) = ide_ui_activity::probe::content() {
+        if let Some(view) = ide_ui_activity::probe::content(crate::window::app().activity()) {
             view_picture(&view, "agent-activity");
         }
-        ide_ui_activity::probe::close();
+        ide_ui_activity::probe::close(crate::window::app().activity());
         panel(root, key);
     });
 }
@@ -745,8 +749,11 @@ fn requests(root: PathBuf, first: AgentKey) {
     });
     check(
         "two AI tabs are open in the window",
-        ide_ui_agent::of_workspace(&controller).len() == 2,
-        format!("{}", ide_ui_agent::of_workspace(&controller).len()),
+        ide_ui_agent::of_workspace(&ide_ui_agent::state(), &controller).len() == 2,
+        format!(
+            "{}",
+            ide_ui_agent::of_workspace(&ide_ui_agent::state(), &controller).len()
+        ),
     );
     super::agent_park::lets_go(&first);
     ide_ui_agent::probe::tab(&first).feed(RETRY);
@@ -834,8 +841,8 @@ pub(super) fn terminal(root: PathBuf, first: AgentKey) {
         format!("{shells:?} → {tab:?}"),
     );
     super::agent_steer::from_outside(&controller, first);
-    let (lines, _) = ide_ui_activity::probe::inspect(controller.handle().id());
-    ide_ui_activity::probe::close();
+    let (lines, _) = ide_ui_activity::probe::inspect(crate::window::app().activity(), controller.handle().id());
+    ide_ui_activity::probe::close(crate::window::app().activity());
     check(
         "the activity view shows a terminal's tab",
         lines
@@ -862,17 +869,17 @@ fn overview(root: PathBuf, key: AgentKey) {
         return give_up(NAME, "the AI tab is open");
     };
     first.show_work(Part::All, None);
-    let overview = ide_ui_activity::probe::lines().unwrap_or_default();
+    let overview = ide_ui_activity::probe::lines(crate::window::app().activity()).unwrap_or_default();
     check(
         "the session's overview lists its subagents and tasks",
         overview.iter().any(|l| l.contains("list files")) && overview.iter().any(|l| l.contains("review code")),
         overview.join(" | "),
     );
     when_activity_drawn(move || {
-        if let Some(view) = ide_ui_activity::probe::content() {
+        if let Some(view) = ide_ui_activity::probe::content(crate::window::app().activity()) {
             view_picture(&view, "agent-tasks");
         }
-        ide_ui_activity::probe::close();
+        ide_ui_activity::probe::close(crate::window::app().activity());
         work_lists(root, key);
     });
 }
@@ -883,15 +890,15 @@ fn work_lists(root: PathBuf, key: AgentKey) {
         return give_up(NAME, "the AI tab is open");
     };
     tab.show_work(Part::Subagents, None);
-    let subagents = ide_ui_activity::probe::lines().unwrap_or_default();
+    let subagents = ide_ui_activity::probe::lines(crate::window::app().activity()).unwrap_or_default();
     check(
         "the subagent list holds the session's subagents and no shell",
         subagents.iter().any(|l| l.contains("list files")) && !subagents.iter().any(|l| l.contains("30-tick")),
         subagents.join(" | "),
     );
-    ide_ui_activity::probe::close();
+    ide_ui_activity::probe::close(crate::window::app().activity());
     tab.show_work(Part::Background, None);
-    let background = ide_ui_activity::probe::lines().unwrap_or_default();
+    let background = ide_ui_activity::probe::lines(crate::window::app().activity()).unwrap_or_default();
     check(
         "the background list keeps the stopped shell, as stopped, and no subagent",
         background
@@ -907,10 +914,10 @@ fn work_lists(root: PathBuf, key: AgentKey) {
         format!("{tip:?}, enabled {enabled}, accent {accent}"),
     );
     when_activity_drawn(move || {
-        if let Some(view) = ide_ui_activity::probe::content() {
+        if let Some(view) = ide_ui_activity::probe::content(crate::window::app().activity()) {
             view_picture(&view, "agent-background-list");
         }
-        ide_ui_activity::probe::close();
+        ide_ui_activity::probe::close(crate::window::app().activity());
         browser(root);
     });
 }

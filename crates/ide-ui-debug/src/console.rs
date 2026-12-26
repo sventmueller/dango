@@ -11,13 +11,14 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSScrollView, NSStackView, NSTextField, NSTextFieldDelegate, NSTextStorage, NSTextView,
-    NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSBox, NSLayoutAttribute, NSScrollView, NSTextField, NSTextFieldDelegate, NSTextStorage,
+    NSTextView, NSView,
 };
 use objc2_foundation::{NSAttributedString, NSDictionary, NSRange, NSSize, NSString};
 use splat_i18n::{t, tf};
 
 use super::model::console::Console;
+use ide_ui_common::build;
 use ide_ui_common::constant;
 use ide_ui_common::paint;
 use ide_ui_common::ui_size;
@@ -101,7 +102,6 @@ impl ConsoleTab {
         console
     }
 
-    /// The field an expression is typed into.
     pub(crate) fn input(&self) -> &NSTextField {
         &self.input
     }
@@ -273,7 +273,6 @@ fn line_text(line: &ConsoleLine) -> String {
     text
 }
 
-/// A line of the console in the colour of its kind.
 fn styled(text: &str, kind: ConsoleKind) -> Retained<NSAttributedString> {
     let color = match kind {
         ConsoleKind::Input | ConsoleKind::Output => paint::text(),
@@ -323,16 +322,10 @@ fn views(
     let finished = label(mtm, t("Beendet: nur der Verlauf, ohne laufende Sitzung."));
     finished.setTextColor(Some(&paint::text_muted()));
     finished.setFont(Some(&ide_ui_common::style::small_system()));
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    stack.setSpacing(ide_ui_common::style::space::S);
-    stack.setEdgeInsets(objc2_foundation::NSEdgeInsets {
-        top: 0.0,
-        left: 0.0,
-        bottom: 8.0,
-        right: 0.0,
-    });
-    stack.addArrangedSubview(&scroll);
+    let stack = build::column(mtm, ide_ui_common::style::space::S, &[&scroll]);
+    stack.setTranslatesAutoresizingMaskIntoConstraints(true);
+    stack.setAlignment(NSLayoutAttribute::CenterX);
+    stack.setEdgeInsets(build::insets(0.0, 0.0, 8.0, 0.0));
     let input_frame = ide_ui_common::util::framed_field(&input, 5.0);
     for below in [&*input_frame as &NSView, &finished] {
         stack.addArrangedSubview(below);

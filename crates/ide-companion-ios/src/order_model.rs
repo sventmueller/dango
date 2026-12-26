@@ -1,6 +1,9 @@
 //! What the order screen shows of an order and in which order (E254), without UIKit.
 
+pub(crate) mod state;
+
 use ide_companion::{DraftEdit, OrderAction, OrderDraft, OrderView};
+use splat_i18n::t;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Part {
@@ -20,11 +23,8 @@ pub(crate) enum Part {
     DraftCriteria,
     /// Whether a draft runs with planning.
     DraftCourse,
-    /// The files a draft brings along.
     DraftFiles,
-    /// A draft's start button.
     DraftStart,
-    /// The row that discards a draft.
     DraftDiscard,
 }
 
@@ -44,6 +44,33 @@ pub(crate) fn parts(view: &OrderView) -> Vec<Part> {
         (Part::Actions, !others(view).is_empty()),
     ];
     filled.into_iter().filter(|(_, f)| *f).map(|(p, _)| p).collect()
+}
+
+/// The header over `part`.
+pub(crate) fn header(part: Part) -> Option<&'static str> {
+    Some(match part {
+        Part::State | Part::Primary | Part::Actions | Part::DraftStart | Part::DraftDiscard => return None,
+        Part::Requests => t("Rückfragen"),
+        Part::Description | Part::DraftDescription => t("Beschreibung"),
+        Part::Criteria | Part::DraftCriteria => t("Kriterien"),
+        Part::Checks => t("Prüfungen"),
+        Part::Files => t("Geänderte Dateien"),
+        Part::DraftTitle => t("Titel"),
+        Part::DraftCourse => t("Ablauf"),
+        Part::DraftFiles => t("Anhänge"),
+    })
+}
+
+pub(crate) fn action_title(action: OrderAction) -> &'static str {
+    match action {
+        OrderAction::Approve => t("Spezifikation freigeben"),
+        OrderAction::Comment => t("Kommentieren …"),
+        OrderAction::Back => t("Zurück an den Builder …"),
+        OrderAction::Accept => t("Abnehmen"),
+        OrderAction::Continue => t("Fortsetzen"),
+        OrderAction::Resume => t("Wieder aufnehmen"),
+        OrderAction::Abort => t("Auftrag abbrechen …"),
+    }
 }
 
 fn draft_parts(draft: &OrderDraft) -> Vec<Part> {
@@ -152,6 +179,24 @@ mod tests {
         assert_eq!(primary(&order), Some(OrderAction::Resume));
         assert_eq!(others(&order), [OrderAction::Back]);
         assert_eq!(primary(&view(&[OrderAction::Abort])), None);
+    }
+
+    #[test]
+    fn what_ends_or_sends_back_an_order_asks_first() {
+        let asks = |action: OrderAction| action_title(action).ends_with('…');
+        assert!(
+            [OrderAction::Comment, OrderAction::Back, OrderAction::Abort]
+                .map(asks)
+                .iter()
+                .all(|asks| *asks)
+        );
+        assert!(
+            ![OrderAction::Approve, OrderAction::Accept, OrderAction::Resume]
+                .map(asks)
+                .contains(&true)
+        );
+        assert_eq!(header(Part::Primary), None);
+        assert_eq!(header(Part::DraftCriteria), header(Part::Criteria));
     }
 
     #[test]

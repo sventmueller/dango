@@ -16,7 +16,7 @@ pub struct Replay {
     pub(crate) thread: Thread,
     /// The thread as a client in another process keeps it, which takes a patch per update.
     copy: Thread,
-    /// A copy that takes what its texts gained as additions (E462), a patch per update.
+    /// A copy that takes what its texts gained as additions, a patch per update.
     growing: Follower,
     /// One that takes a patch for every [`BEHIND`] updates, whose changes coalesced meanwhile.
     behind: Follower,
@@ -74,7 +74,6 @@ impl Replay {
         }
     }
 
-    /// The thread as the updates left it.
     pub fn thread(&self) -> &Thread {
         &self.thread
     }

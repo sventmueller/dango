@@ -26,7 +26,6 @@ pub enum Comes {
     Copy,
     /// The layout opens it later.
     Later,
-    /// From its file.
     File,
 }
 

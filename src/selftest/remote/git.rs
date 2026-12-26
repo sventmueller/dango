@@ -159,7 +159,7 @@ fn wait_for_panel(
         move || {
             if last.get().elapsed() > READ_AGAIN {
                 last.set(Instant::now());
-                ide_ui_git::refresh(&*probe);
+                ide_ui_git::refresh(probe.context().git(), &*probe);
             }
             panel::seen(&*probe).is_some_and(|seen| !seen.busy && wanted(&seen))
         },

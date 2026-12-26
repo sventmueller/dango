@@ -16,22 +16,16 @@ use crate::types::{Breakpoint, Capabilities, End, Output, Program, Stop, Termina
 pub enum Event {
     /// The adapter answered `initialize`; buttons and menu items follow its capabilities from now on.
     Initialized(Capabilities),
-    /// The adapter changed its capabilities.
     Capabilities(Capabilities),
     /// The program was launched or attached to and the breakpoints are set; it runs.
     Running,
-    /// The program stopped.
     Stopped(Stop),
-    /// The program continues.
     Continued {
         /// The thread that continues, if the adapter says.
         thread: Option<ThreadId>,
-        /// Whether all threads continue.
         all_threads: bool,
     },
-    /// A thread started.
     ThreadStarted(ThreadId),
-    /// A thread ended.
     ThreadExited(ThreadId),
     /// A line for the debug console.
     Output(Output),
@@ -51,7 +45,7 @@ pub enum Event {
     /// The program ended with this exit code; `Ended` follows.
     Exited(i64),
     /// The adapter wants the program run in a terminal tab; the app opens one and answers through the second field.
-    /// The program then belongs to the terminal, like any shell (Review C7).
+    /// The program then belongs to the terminal, like any shell.
     RunInTerminal(TerminalRequest, TerminalAnswer),
     /// The adapter started a session of its own beneath this one, such as js-debug for each Node process; it reports
     /// with its own id through the same callback. The parent keeps it alive and stops it with itself.

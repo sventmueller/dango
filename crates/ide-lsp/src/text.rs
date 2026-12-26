@@ -45,7 +45,6 @@ impl Text {
         self.rope.len_bytes()
     }
 
-    /// `position`, counted in `from`, recounted in `to`.
     pub(crate) fn convert(&self, position: Position, from: Encoding, to: Encoding) -> Position {
         let character = self.line(position.line).map_or(position.character, |line| {
             encoding::convert(&line, position.character, from, to)
@@ -75,7 +74,6 @@ impl Text {
         self.rope.insert(from, new);
     }
 
-    /// The character index of `position`.
     fn char_at(&self, position: Position, encoding: Encoding) -> usize {
         let (line, _, byte) = self.locate(position, encoding);
         self.rope.byte_to_char(self.rope.line_to_byte(line) + byte)

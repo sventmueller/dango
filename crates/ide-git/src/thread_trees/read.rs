@@ -132,9 +132,9 @@ fn read_one(git: &Git, repo: &Repository, tree: ThreadTree, tips: Tips) -> TreeS
             return fallback(tree, prior);
         }
     };
-    let index = std::fs::metadata(copy.git_dir().join("index"))
-        .and_then(|m| m.modified())
-        .ok();
+    let index = copy.git_dir().join("index");
+    let modified = std::fs::metadata(&index).and_then(|m| m.modified());
+    let index = ide_core::diag::unless_missing("looking for changes in a thread worktree", &index, modified);
     let same_tips = prior.as_ref().filter(|p| p.tips == tips);
     let mut known = true;
     let (ahead, behind, since) = match (same_tips, &tips.0) {

@@ -42,7 +42,7 @@ pub(crate) struct Ui {
     pub(crate) problem_output: Retained<NSButton>,
     pub(crate) message: Retained<NSTextView>,
     pub(crate) placeholder: Retained<NSTextField>,
-    /// Asks a model for the commit message (E88).
+    /// Asks a model for the commit message.
     #[cfg(feature = "messages")]
     pub(crate) ai: Retained<NSButton>,
     #[cfg(feature = "messages")]

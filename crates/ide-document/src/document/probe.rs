@@ -100,14 +100,12 @@ impl DiskLook {
 }
 
 impl DiskFound {
-    /// Whether taking it edits the document's text.
     pub fn edits_text(&self) -> bool {
         matches!(&self.found, Found::Settled(settled) if settled.edits())
     }
 }
 
 impl Document {
-    /// What to look at the file with, for a document that has one.
     pub fn disk_probe(&self) -> Option<DiskProbe> {
         let path = self.path.clone()?;
         let (stamp, fingerprint) = self

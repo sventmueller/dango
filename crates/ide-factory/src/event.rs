@@ -8,68 +8,70 @@ use crate::budget::{Budget, Spend, UsageReport};
 use crate::choices::{OptionChange, RiskChoice};
 use crate::criteria::Criterion;
 use crate::evidence::{Deviation, Evidence, GateRecord, Invalidation};
-use crate::ids::{HunkId, OperationId, PromptId, RequestId, SessionKey};
+use crate::ids::{
+    BranchName, CheckpointThreadName, CommitHash, Fingerprint, FrozenDir, HunkId, Marker, OperationId, PromptId,
+    RequestId, ResumeId, Revision, SessionKey, TreeHash, WorktreePath, empty_as_none,
+};
 use crate::limits::Overdue;
+use crate::publish::PublishStep;
 use crate::relevance::Classification;
 use crate::routing::{Agent, RankEntry, Readiness, TieBreak, Vendor};
 use crate::station::{Condition, RiskClass, Role, Stage, Station, TakeOverBlocker};
 use crate::verdict::Round;
 use crate::worktree_location::WorktreeLocation;
 
-/// The branch and commit an order starts from and is taken over into (F49).
+/// The branch and commit an order starts from and is taken over into.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BaseRef {
-    pub branch: String,
-    /// Its commit when the order started, or when its target was last merged in.
-    pub commit: String,
+    /// `None` where the working copy was on no branch.
+    #[serde(with = "empty_as_none")]
+    pub branch: Option<BranchName>,
+    /// Its commit when the order started, or when its target was last merged in; `None` in a repository without one.
+    #[serde(with = "empty_as_none")]
+    pub commit: Option<CommitHash>,
 }
 
-/// The options of an order (E185).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct OrderOptions {
-    /// The expected risk class.
     pub risk: RiskChoice,
     /// The path scope; empty for none.
     pub scope: Vec<String>,
-    /// An own budget.
     pub budget: Option<Budget>,
     /// Fixed entries per role.
     pub casting: std::collections::BTreeMap<Role, RankEntry>,
     pub skip_spec_approval: bool,
-    /// The issue the order came from (E176).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issue: Option<crate::issue_origin::IssueOrigin>,
-    /// A scout's proposal of a rule change (B47): the scout writes the specification, which waits at G1 in every
-    /// stage.
+    /// A scout's proposal of a rule change: the scout writes the specification, which waits at G1 in every stage.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rule_proposal: bool,
-    /// With or without the planner (E220).
+    /// With or without the planner.
     #[serde(default, skip_serializing_if = "crate::choices::Flow::is_planned")]
     pub flow: crate::choices::Flow,
-    /// The files the order brings along, frozen with their hash (E219).
+    /// The files the order brings along, frozen with their hash.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<crate::choices::Attachment>,
-    /// The split it is a sub-order of (E222).
+    /// The split it is a sub-order of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<Box<crate::split::PartOf>>,
 }
 
 impl OrderOptions {
-    /// The split the order is a sub-order of, with its parent and the sub-orders it waits for (E222).
+    /// The split the order is a sub-order of, with its parent and the sub-orders it waits for.
     pub fn part(&self) -> Option<&crate::split::PartOf> {
         self.part.as_deref()
     }
 }
 
-/// Why a station or step was skipped, as the log says it (E185, F54).
+/// Why a station or step was skipped, as the log says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SkipWhy {
     /// In stage 1 the user's text is the specification.
     UserWroteSpec,
-    /// G1 was skipped for class low, as the project allows (E190).
+    /// G1 was skipped for class low, as the project allows.
     SpecApprovalSkipped,
-    /// The order has no path scope, so the path scope gate does not run (F54).
+    /// The order has no path scope, so the path scope gate does not run.
     NoPathScope,
     /// No reviewer agent in stage 1.
     NoReviewerInStageOne,
@@ -84,15 +86,14 @@ pub enum PromptKind {
     Build,
     /// Back to the builder with findings or a comment.
     Rework,
-    /// Going on after a pause, a retry or a restart (E167).
+    /// Going on after a pause, a retry or a restart.
     Resume,
-    /// Another entry takes over the station, with a summary (E170).
+    /// Another entry takes over the station, with a summary.
     Handoff,
-    /// The reviewer's verdict (E179).
+    /// The reviewer's verdict.
     Review,
 }
 
-/// How a turn ended (E165, C60).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "outcome", content = "detail")]
 pub enum TurnOutcome {
@@ -101,91 +102,96 @@ pub enum TurnOutcome {
     /// It failed, with the agent's words.
     Failed(String),
     Cancelled,
-    /// The connection to the agent was lost.
     ConnectionLost,
 }
 
-/// A side effect with an operation id (C66).
+/// A side effect with an operation id.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "action")]
 pub enum Action {
-    /// Create the worktree and branch, copy files, run the setup command (E188).
+    /// Create the worktree and branch, copy files, run the setup command.
     PrepareWorktree {
-        branch: String,
+        branch: BranchName,
         /// The commit it starts at.
-        base: String,
+        base: CommitHash,
         location: WorktreeLocation,
     },
-    /// Commit the worktree's changes after a turn (E163).
+    /// Commit the worktree's changes after a turn.
     Commit {
-        branch: String,
+        branch: BranchName,
         /// Its head before.
-        parent: String,
+        parent: CommitHash,
     },
-    /// Merge the target branch into the order's branch (F49).
+    /// Merge the target branch into the order's branch.
     MergeTarget {
         /// The order's branch.
-        branch: String,
+        branch: BranchName,
         /// Its head before.
-        head: String,
-        target: String,
+        head: CommitHash,
+        target: BranchName,
     },
-    /// Reverse the hunks the user rejected at G2 in the worktree, which is clean at `head` before (C55).
+    /// Reverse the hunks the user rejected at G2 in the worktree, which is clean at `head` before.
     RejectHunks {
         /// The branch's head the worktree is at.
-        head: String,
+        head: CommitHash,
         hunks: Vec<HunkId>,
     },
-    /// Take the order's branch over into the target branch (E164).
+    /// Take the order's branch over into the target branch.
     TakeOver {
-        target: String,
+        target: BranchName,
         /// The commit taken over.
-        head: String,
+        head: CommitHash,
         /// The target's head the take-over expects.
-        expected: String,
+        expected: CommitHash,
     },
-    /// Remove the order's checkpoints (C70).
     RemoveCheckpoints {
         /// The checkpoint threads.
-        threads: Vec<String>,
+        threads: Vec<CheckpointThreadName>,
     },
     /// Remove the worktree and its build folder.
     RemoveWorktree {
-        path: String,
+        path: WorktreePath,
         /// The branch, which is deleted once taken over or aborted.
-        branch: String,
+        branch: BranchName,
     },
-    /// Push the order's accepted commit as its branch to the service, with the user's credentials (E177).
+    /// Push the order's accepted commit as its branch to the service, with the user's credentials.
     Push {
         /// The branch on the service.
-        branch: String,
+        branch: BranchName,
         /// The commit G2 accepted.
-        commit: String,
+        commit: CommitHash,
     },
-    /// Open a merge request of the branch into its base, or take the one there is (E177).
+    /// Open a merge request of the branch into its base, or take the one there is.
     OpenChange {
         /// The order's branch.
-        branch: String,
+        branch: BranchName,
         /// The branch it goes into.
-        base: String,
+        base: BranchName,
         /// The marker in its text ([`crate::publish::marker`]).
-        marker: String,
+        marker: Marker,
     },
-    /// Comment on the issue the order came from (E177).
     CommentIssue {
         issue: u64,
         /// The marker in the comment.
-        marker: String,
+        marker: Marker,
     },
 }
 
 impl Action {
-    /// Whether it writes to GitHub or GitLab, after G2 on the user's click (E177).
-    pub fn publishes(&self) -> bool {
-        matches!(
-            self,
-            Action::Push { .. } | Action::OpenChange { .. } | Action::CommentIssue { .. }
-        )
+    /// The step of publishing it is, which writes to GitHub or GitLab after G2 on the user's click.
+    pub fn publish_step(&self) -> Option<PublishStep> {
+        match self {
+            Action::Push { .. } => Some(PublishStep::Push),
+            Action::OpenChange { .. } => Some(PublishStep::Change),
+            Action::CommentIssue { .. } => Some(PublishStep::Comment),
+            Action::PrepareWorktree { .. }
+            | Action::Commit { .. }
+            | Action::MergeTarget { .. }
+            | Action::RejectHunks { .. }
+            | Action::TakeOver { .. }
+            | Action::RemoveCheckpoints { .. }
+            | Action::RemoveWorktree { .. } => None,
+        }
     }
 
     /// Whether it removes what a finished or aborted order left behind.
@@ -193,7 +199,7 @@ impl Action {
         matches!(self, Action::RemoveCheckpoints { .. } | Action::RemoveWorktree { .. })
     }
 
-    /// The state a restart checks before it repeats the action, so nothing happens twice (E167).
+    /// The state a restart checks before it repeats the action, so nothing happens twice.
     pub fn target(&self, op: &OperationId) -> TargetState {
         match self {
             Action::PrepareWorktree { branch, .. } => TargetState::WorktreeReady { branch: branch.clone() },
@@ -208,11 +214,11 @@ impl Action {
             },
             Action::MergeTarget { branch, target, .. } => TargetState::BranchContains {
                 branch: branch.clone(),
-                other: target.clone(),
+                other: target.clone().into(),
             },
             Action::TakeOver { target, head, .. } => TargetState::BranchContains {
                 branch: target.clone(),
-                other: head.clone(),
+                other: head.clone().into(),
             },
             Action::RemoveCheckpoints { threads } => TargetState::CheckpointsGone {
                 threads: threads.clone(),
@@ -233,7 +239,6 @@ impl Action {
         }
     }
 
-    /// The state the action expects before it starts.
     pub fn pre(&self) -> PreState {
         match self {
             Action::PrepareWorktree { base, .. } => PreState::Commit(base.clone()),
@@ -249,15 +254,13 @@ impl Action {
     }
 }
 
-/// The state an action expects before it starts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "pre", content = "commit")]
 pub enum PreState {
     /// This commit exists.
-    Commit(String),
+    Commit(CommitHash),
     /// The branch's head is this commit.
-    Head(String),
-    /// Nothing in particular.
+    Head(CommitHash),
     Nothing,
 }
 
@@ -265,36 +268,50 @@ pub enum PreState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "target")]
 pub enum TargetState {
-    /// A worktree is checked out on this branch and its preparation finished: files copied, setup command run (E188,
-    /// C69). The app marks a worktree once it is prepared; one without the mark is removed, so it is prepared again.
+    /// A worktree is checked out on this branch and its preparation finished: files copied, setup command run. The app
+    /// marks a worktree once it is prepared; one without the mark is removed, so it is prepared again.
     #[serde(alias = "worktree_on")]
-    WorktreeReady { branch: String },
-    /// The order's worktree is at `head` with the hunks reversed, not yet committed (C55).
-    HunksReversed { head: String, hunks: Vec<HunkId> },
+    WorktreeReady {
+        branch: BranchName,
+    },
+    /// The order's worktree is at `head` with the hunks reversed, not yet committed.
+    HunksReversed {
+        head: CommitHash,
+        hunks: Vec<HunkId>,
+    },
     /// The branch has a commit on `parent` whose trailer names the operation.
     CommitWithTrailer {
-        branch: String,
+        branch: BranchName,
         /// The commit's parent.
-        parent: String,
+        parent: CommitHash,
         /// The operation in its trailer ([`crate::OPERATION_TRAILER`]).
         operation: OperationId,
     },
     /// The branch contains `other`, a branch or commit.
     BranchContains {
-        branch: String,
+        branch: BranchName,
         /// What it contains.
-        other: String,
+        other: Revision,
     },
-    /// The checkpoint threads are gone.
-    CheckpointsGone { threads: Vec<String> },
-    /// The worktree folder is gone.
-    WorktreeGone { path: String },
-    /// The service has the branch at this commit.
-    RemoteBranchAt { branch: String, commit: String },
+    CheckpointsGone {
+        threads: Vec<CheckpointThreadName>,
+    },
+    WorktreeGone {
+        path: WorktreePath,
+    },
+    RemoteBranchAt {
+        branch: BranchName,
+        commit: CommitHash,
+    },
     /// The service has a merge request of the branch, in any state, with the marker in its text.
-    ChangeFor { branch: String, marker: String },
-    /// The issue has a comment with the marker.
-    IssueComment { issue: u64, marker: String },
+    ChangeFor {
+        branch: BranchName,
+        marker: Marker,
+    },
+    IssueComment {
+        issue: u64,
+        marker: Marker,
+    },
 }
 
 impl TargetState {
@@ -313,16 +330,16 @@ impl TargetState {
 pub enum OpResult {
     /// The worktree is ready; with the setup command's outcome when there was one.
     Prepared {
-        path: String,
+        path: WorktreePath,
         /// The tree of the base commit.
-        tree: String,
+        tree: TreeHash,
         setup: Option<crate::gates::CommandOutcome>,
-        /// The files copied, with their hashes, for the manifest (C69).
+        /// The files copied, with their hashes, for the manifest.
         copied: Vec<crate::evidence::ManifestEntry>,
     },
     Committed {
-        commit: String,
-        tree: String,
+        commit: CommitHash,
+        tree: TreeHash,
     },
     NothingToCommit,
     /// The rejected hunks are reversed in the worktree.
@@ -330,10 +347,10 @@ pub enum OpResult {
     /// The target was merged in, or there was nothing to merge.
     Merged {
         /// The order's head after.
-        head: String,
-        tree: String,
+        head: CommitHash,
+        tree: TreeHash,
         /// The target's commit merged in, the order's new base.
-        base: String,
+        base: CommitHash,
         /// Whether the target had moved, so a merge commit was made.
         moved: bool,
     },
@@ -344,7 +361,7 @@ pub enum OpResult {
     /// The order is in the target branch.
     TakenOver {
         /// The target's head after.
-        commit: String,
+        commit: CommitHash,
     },
     /// The take-over cannot go ahead now.
     Blocked {
@@ -384,18 +401,15 @@ pub enum Event {
         /// The stage the app ran in.
         stage: Stage,
     },
-    /// An option changed (E185).
     OptionChanged {
         change: OptionChange,
     },
-    /// The criteria changed (E184).
     CriteriaChanged {
         criteria: Vec<Criterion>,
     },
     Entered {
         station: Station,
     },
-    /// A station or step was skipped.
     Skipped {
         station: Station,
         why: SkipWhy,
@@ -411,12 +425,10 @@ pub enum Event {
     Begun {
         op: OperationId,
         action: Action,
-        /// The state it expects before.
         pre: PreState,
         /// The state that shows it happened.
         target: TargetState,
     },
-    /// A side effect finished.
     Finished {
         op: OperationId,
         /// What it achieved.
@@ -426,12 +438,11 @@ pub enum Event {
     Dropped {
         op: OperationId,
     },
-    /// The agent configuration was frozen outside the builder's reach (E172).
+    /// The agent configuration was frozen outside the builder's reach.
     Frozen {
         /// Where it lies.
-        dir: String,
+        dir: FrozenDir,
     },
-    /// A session started for a role (E170).
     SessionStarted {
         role: Role,
         /// The entry of the ranked list.
@@ -441,20 +452,20 @@ pub enum Event {
         vendor: Vendor,
         /// The app's id of the session.
         session: SessionKey,
-        /// What resumes it after its process ended (A15).
-        resume: Option<String>,
+        /// What resumes it after its process ended.
+        resume: Option<ResumeId>,
         /// Its quota was unknown when routing chose it.
         quota_unknown: bool,
         /// The reviewer is of a builder's vendor.
         same_vendor: bool,
-        /// The entry routing's tie-break passed over for this one (E170).
+        /// The entry routing's tie-break passed over for this one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tie_break: Option<TieBreak>,
         /// It goes on with the role's earlier thread, whose usage reports count from that thread's start.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         resumed: bool,
     },
-    /// A session could not start; routing passes to the next entry (E170).
+    /// A session could not start; routing passes to the next entry.
     SessionFailed {
         role: Role,
         /// The entry's place.
@@ -472,23 +483,21 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         open: bool,
     },
-    /// A turn ended (E189).
     TurnEnded {
         prompt: PromptId,
         outcome: TurnOutcome,
     },
-    /// The factory stopped a turn (E168).
+    /// The factory stopped a turn.
     TurnStopped {
         prompt: PromptId,
         /// Why, when a limit stopped it; `None` when the user or a pause did.
         why: Option<Overdue>,
     },
-    /// Background work still running after the turn was stopped before the gate (E189).
+    /// Background work still running after the turn was stopped before the gate.
     LeftoversStopped {
         /// How many entries.
         background: u32,
     },
-    /// A retry is scheduled (E168).
     Retry {
         /// The attempt it will be, counted from one.
         attempt: u32,
@@ -499,7 +508,6 @@ pub enum Event {
     /// A role's session used this much since the last report.
     Spent {
         role: Role,
-        /// The billing service.
         service: Option<String>,
         spend: Spend,
         /// The path had no reliable figure.
@@ -509,7 +517,6 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         total: Option<UsageReport>,
     },
-    /// The diff was classified (E172).
     Classified {
         /// What changed that matters.
         classification: Classification,
@@ -520,7 +527,6 @@ pub enum Event {
     Gate {
         record: GateRecord,
     },
-    /// A review round ended (E179).
     Reviewed {
         round: Round,
     },
@@ -541,9 +547,8 @@ pub enum Event {
     Deviated {
         deviation: Deviation,
     },
-    /// The planner's specification (E178).
+    /// The planner's specification.
     Specified {
-        /// Its Markdown.
         markdown: String,
         /// The risk class it proposes.
         risk: Option<RiskClass>,
@@ -552,97 +557,92 @@ pub enum Event {
     Approved,
     /// The user commented the specification or sent the order back to the builder.
     Commented {
-        /// The role it goes to.
         role: Role,
         text: String,
     },
-    /// The user opened the diff, which G2 needs at class high (R70).
+    /// The user opened the diff, which G2 needs at class high.
     DiffOpened,
-    /// G2: the user accepted, rejecting these hunks (C55).
+    /// G2: the user accepted, rejecting these hunks.
     Accepted {
         /// The fingerprint accepted.
-        fingerprint: String,
-        /// The hunks rejected.
+        fingerprint: Fingerprint,
         rejected: Vec<HunkId>,
     },
-    /// G2 stands after the base moved without changing the diff (C56).
+    /// G2 stands after the base moved without changing the diff.
     AcceptanceKept,
-    /// The user keeps the order's branch instead of taking it over (E177).
+    /// The user keeps the order's branch instead of taking it over.
     BranchKept {
         /// The choice is void, since the partial acceptance it was made with failed.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         dropped: bool,
     },
-    /// The user asked for the order to go to GitHub or GitLab with these texts, or to try again (E177).
+    /// The user asked for the order to go to GitHub or GitLab with these texts, or to try again.
     PublishRequested {
         /// The texts, without the marker.
         texts: crate::publish::Outgoing,
     },
-    /// Publishing stopped; nothing more goes out until the user tries again (E177).
+    /// Publishing stopped; nothing more goes out until the user tries again.
     PublishFailed {
         failure: crate::publish::PublishFailure,
     },
-    /// The user took the station over by hand (E184).
+    /// The user took the station over by hand.
     ByHand,
-    /// The user handed the station back to the Leitstand (E184).
+    /// The user handed the station back to the Leitstand.
     BackToLeitstand,
-    /// The user wrote into a session (E184).
+    /// The user wrote into a session.
     Intervened {
         role: Role,
     },
-    /// The user switched a session's model (E184).
+    /// The user switched a session's model.
     ModelSwitched {
         role: Role,
         model: String,
         vendor: Vendor,
     },
-    /// Another entry took over a station (E170).
+    /// Another entry took over a station.
     AgentSwitched {
         role: Role,
-        /// The agent before.
         from: Agent,
         /// The entry before, which this station run does not use again.
         index: usize,
         /// Whether its quota ran out, as opposed to a failure.
         quota: bool,
     },
-    /// A session waits on the user (E189).
+    /// A session waits on the user.
     Asked {
         request: RequestId,
     },
     Answered {
         request: RequestId,
     },
-    /// The builder confirmed the criteria, objected to them, or said neither, in a turn that asked for its word
-    /// (E178).
+    /// The builder confirmed the criteria, objected to them, or said neither, in a turn that asked for its word.
     CriteriaReplied {
         /// What it said.
         reply: crate::contract::CriteriaReply,
     },
-    /// The user overruled the builder's objection: the criteria stand as they are (E178).
+    /// The user overruled the builder's objection: the criteria stand as they are.
     ObjectionOverruled,
-    /// The order's issue reads differently from what the order froze; it is taken over only on the user's word
-    /// (E176).
+    /// The order's issue reads differently from what the order froze; it is taken over only on the user's word.
     IssueChanged {
         /// The issue's description as it reads now.
         body: String,
     },
-    /// The user took the issue's change over: the order's origin, and its goal, are the issue's new text (E176).
+    /// The user took the issue's change over: the order's origin, and its goal, are the issue's new text.
     IssueTaken {
         /// The issue as it reads now, frozen with its hash.
         origin: crate::issue_origin::IssueOrigin,
     },
-    /// The base was merged in and is now this commit (F49, C56).
+    /// The base was merged in and is now this commit.
     Rebased {
         /// The new base commit.
-        base: String,
+        base: CommitHash,
     },
     /// The worktree gained a commit made by the factory or the merge.
     Head {
-        commit: String,
-        tree: String,
+        commit: CommitHash,
+        tree: TreeHash,
     },
-    /// The planner asked the user before writing the specification (E221).
+    /// The planner asked the user before writing the specification.
     Clarifying {
         questions: Vec<String>,
     },
@@ -650,7 +650,7 @@ pub enum Event {
     Clarified {
         answers: Vec<String>,
     },
-    /// The planner proposed a split instead of a specification (E222).
+    /// The planner proposed a split instead of a specification.
     SplitProposed {
         parts: Vec<crate::split::Part>,
     },
@@ -665,7 +665,7 @@ pub enum Event {
         /// Their orders, in the same order.
         children: Vec<crate::ids::OrderId>,
     },
-    /// The user let a sub-order start without the predecessor that stopped (E222).
+    /// The user let a sub-order start without the predecessor that stopped.
     DependencyDropped {
         /// The predecessor.
         order: crate::ids::OrderId,
@@ -679,17 +679,17 @@ pub enum Phase {
     /// Nothing; the next step is decided from the station.
     #[default]
     Idle,
-    /// A free slot (E168).
+    /// A free slot.
     Slot,
-    /// The take-over of the sub-orders a sub-order builds on (E222).
+    /// The take-over of the sub-orders a sub-order builds on.
     Predecessors,
-    /// The sub-orders of an order that was split (E222).
+    /// The sub-orders of an order that was split.
     Parts,
-    /// The worktree (E188).
+    /// The worktree.
     Preparing {
         op: OperationId,
     },
-    /// The frozen agent configuration (E172).
+    /// The frozen agent configuration.
     Freezing,
     /// A session of `role`, from the entry at `index`.
     Starting {
@@ -708,29 +708,27 @@ pub enum Phase {
     Committing {
         op: OperationId,
     },
-    /// The ref watch after a turn (E173).
+    /// The ref watch after a turn.
     Refs,
     /// The diff's paths.
     Diffing,
     /// The secrets scan of the diff.
     Scanning,
-    /// A gate command.
     Gate {
         index: usize,
     },
     /// The reviewer's input: diff and commit messages.
     ReviewInput,
-    /// Hunks rejected at G2 (C55).
+    /// Hunks rejected at G2.
     Rejecting,
-    /// The manifest of inputs outside the tree, for sealing or checking the evidence (C69).
+    /// The manifest of inputs outside the tree, for sealing or checking the evidence.
     Manifest,
-    /// The take-over queue of the target branch (E174).
+    /// The take-over queue of the target branch.
     Queue,
-    /// Merging the target in.
     Merging {
         op: OperationId,
     },
-    /// Comparing the diff against the old and the new base (C56).
+    /// Comparing the diff against the old and the new base.
     Comparing,
     TakingOver {
         op: OperationId,
@@ -743,9 +741,9 @@ pub enum Phase {
     Verifying {
         op: OperationId,
     },
-    /// The secrets scan of the text that goes to GitHub or GitLab (E177, F75).
+    /// The secrets scan of the text that goes to GitHub or GitLab.
     PublishScan,
-    /// A step of publishing: push, merge request or comment (E177).
+    /// A step of publishing: push, merge request or comment.
     Publishing {
         op: OperationId,
     },
@@ -762,7 +760,7 @@ mod tests {
         assert_eq!(
             read,
             TargetState::WorktreeReady {
-                branch: "order/o1".into()
+                branch: BranchName::new("order/o1")
             }
         );
     }

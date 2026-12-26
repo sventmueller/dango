@@ -37,7 +37,6 @@ struct Baseline {
     measurements: Vec<Measurement>,
 }
 
-/// What a measurement is next to its baseline.
 #[derive(Debug, PartialEq)]
 enum Verdict {
     /// No accepted value of this name and unit.

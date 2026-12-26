@@ -6,16 +6,17 @@ use objc2::DefinedClass;
 
 #[cfg(not(feature = "lsp"))]
 use crate::highlight::repaint;
+use crate::multi;
 use crate::util::step;
 use crate::view::EditorTextView;
-use crate::{blame, insets, multi, predict};
 
 /// The selection moved and settled.
 pub(crate) fn moved(view: &EditorTextView) {
-    step(name!("selection: typing insets"), || insets::strip_typing(view));
     step(name!("selection: found match"), || clear_found(view));
     step(name!("selection: carets"), || multi::selection_changed(view));
-    step(name!("selection: prediction"), || predict::moved(view));
+    for extra in view.parts().extras() {
+        extra.selection_moved(view);
+    }
     step(name!("selection: git conflict"), || crate::conflict::caret_moved(view));
     // Setting a file's text puts the cursor at its end for a moment, which is no place the user went to.
     if !view.ivars().applying.get() {
@@ -35,10 +36,9 @@ pub(crate) fn settled(view: &EditorTextView) {
     if !view.ivars().due.selection.replace(false) {
         return;
     }
-    step(name!("selection: blame"), || blame::cursor_moved(view));
-    step(name!("selection: language server"), || {
-        crate::lsp::selection_moved(view)
-    });
+    for extra in view.parts().extras() {
+        extra.selection_settled(view);
+    }
 }
 
 fn clear_found(view: &EditorTextView) {

@@ -14,7 +14,7 @@ pub mod foreground;
 pub mod frames;
 mod screen_lock;
 pub use ide_vt::glyph;
-/// The images and loaders of the graphics protocols (E27).
+/// The images and loaders of the graphics protocols.
 pub use ide_vt::graphics;
 pub use ide_vt::model;
 pub use ide_vt::search::Options as FindOptions;

@@ -43,7 +43,6 @@ impl Probe {
         self.agents.borrow().clone()
     }
 
-    /// The order's session was sent `text`.
     pub(super) fn note_prompt(&self, order: Option<&OrderId>, text: &str) {
         if let Some(order) = order {
             self.prompts.borrow_mut().push((order.clone(), text.to_string()));
@@ -123,7 +122,7 @@ pub fn seed_logs(root: &Path, logs: &[(OrderId, String)]) -> std::io::Result<()>
     Ok(())
 }
 
-/// What the leitstand-test sees of the wake lock (E169, R12).
+/// What the leitstand-test sees of the wake lock.
 pub fn wake_lock(leitstand: &Leitstand) -> WakeLock {
     let shared = leitstand.shared.borrow();
     WakeLock {
@@ -133,7 +132,7 @@ pub fn wake_lock(leitstand: &Leitstand) -> WakeLock {
     }
 }
 
-/// Tells every folder that the Mac goes to sleep or woke up, as the workspace's notifications do (E168).
+/// Tells every folder that the Mac goes to sleep or woke up, as the workspace's notifications do.
 pub fn simulate_sleep(leitstand: &Leitstand, cx: &dyn Host, asleep: bool) {
     leitstand.sleep(cx, asleep);
 }
@@ -143,7 +142,6 @@ pub fn started_at(leitstand: &Leitstand) -> u64 {
     leitstand.clock.run()
 }
 
-/// The ids of the orders of `root`'s factory.
 pub fn order_ids(leitstand: &Leitstand, root: &Path) -> Vec<OrderId> {
     leitstand
         .folders

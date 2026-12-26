@@ -8,7 +8,7 @@ use super::WindowController;
 pub(crate) fn reveal_line_in(c: &WindowController, path: &Path, line: usize) {
     c.tabs().open_file(path);
     // The keyboard focus stays where it is, such as in the list of frames the user goes through.
-    crate::editor::with_opened(c, path, move |editor| {
+    crate::editor::with_opened(c.context().editor(), c, path, move |editor| {
         let at = {
             let document = editor.document();
             let text = document.text();

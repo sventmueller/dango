@@ -8,21 +8,15 @@ use objc2_app_kit::{
     NSTextField, NSView,
 };
 
+use ide_ui_common::build;
 use ide_ui_common::constant;
 use ide_ui_common::paint;
 use ide_ui_common::ui_size::{scaled, system};
-use ide_ui_common::util::{activate, ns, symbol};
-
-/// An empty view that takes the room a row's stack leaves.
-pub fn spacer(mtm: MainThreadMarker) -> Retained<NSView> {
-    let view = NSView::new(mtm);
-    view.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
-    view
-}
+use ide_ui_common::util::{activate, label, symbol};
 
 /// A label of `text` in the small secondary font.
 pub fn small_label(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
-    let label = NSTextField::labelWithString(&ns(text), mtm);
+    let label = label(mtm, text);
     label.setFont(Some(&crate::style::small()));
     label.setTextColor(Some(&paint::text_muted()));
     label
@@ -58,7 +52,7 @@ const DOT_POINTS: f64 = 7.0;
 /// A row of the panel's list, at the interface size; the list builds its rows anew when that changes.
 pub(super) fn cell(mtm: MainThreadMarker, look: &Look<'_>) -> Retained<NSView> {
     let cell = NSTableCellView::new(mtm);
-    let title = NSTextField::labelWithString(&ns(look.title), mtm);
+    let title = label(mtm, look.title);
     title.setFont(Some(&system(crate::style::BODY)));
     title.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     let color = if look.dim { paint::text_muted() } else { paint::text() };
@@ -74,24 +68,17 @@ pub(super) fn cell(mtm: MainThreadMarker, look: &Look<'_>) -> Retained<NSView> {
     } else {
         icon(mtm, "circle", DOT_POINTS, &paint::text_faint())
     };
-    let mut views: Vec<Retained<NSView>> = vec![Retained::into_super(Retained::into_super(dot))];
-    views.push(Retained::into_super(Retained::into_super(title.clone())));
-    if let Some((name, color)) = &look.badge {
-        views.push(Retained::into_super(Retained::into_super(icon(mtm, name, 9.0, color))));
+    let badge = look.badge.as_ref().map(|(name, color)| icon(mtm, name, 9.0, color));
+    let spacer = build::spacer(mtm);
+    let mut views: Vec<&NSView> = vec![&dot, &title];
+    if let Some(badge) = &badge {
+        views.push(badge);
     }
-    views.push(spacer(mtm));
-    views.push(Retained::into_super(Retained::into_super(detail)));
-    let stack = objc2_app_kit::NSStackView::new(mtm);
-    stack.setOrientation(objc2_app_kit::NSUserInterfaceLayoutOrientation::Horizontal);
-    stack.setAlignment(objc2_app_kit::NSLayoutAttribute::CenterY);
-    stack.setSpacing(scaled(ide_ui_common::style::space::S));
-    for view in &views {
-        stack.addArrangedSubview(view);
-    }
+    views.extend([&*spacer, &*detail as &NSView]);
+    let stack = build::row(mtm, scaled(ide_ui_common::style::space::S), &views);
     cell.addSubview(&stack);
     // SAFETY: The label is a subview of the cell, which keeps it.
     unsafe { cell.setTextField(Some(&title)) };
-    stack.setTranslatesAutoresizingMaskIntoConstraints(false);
     activate([
         stack
             .leadingAnchor()

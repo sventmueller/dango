@@ -11,7 +11,6 @@ pub(crate) fn encrypted(record: &CKRecord) -> Retained<ProtocolObject<dyn CKReco
     record.encryptedValues()
 }
 
-/// The field `key` of a record or of its encrypted values.
 pub(crate) fn get(
     fields: &(impl CKRecordKeyValueSetting + Message),
     key: &NSString,

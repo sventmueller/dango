@@ -212,7 +212,6 @@ impl TaskSheet {
         }
     }
 
-    /// Opens the sheet of `tasks` over `thread`.
     pub(super) fn open(&self, thread: &ThreadController, tasks: Vec<Task>) {
         let weak = Weak::from(thread);
         let sheet = present(thread, tasks, move |id| {
@@ -235,7 +234,7 @@ impl TaskSheet {
                 if let Some(sheet) = thread.ivars().sheet.open_now() {
                     sheet.not_stopped(&id);
                 }
-                thread.alert(&why);
+                thread.alert(&why.to_string());
             }
         });
     }

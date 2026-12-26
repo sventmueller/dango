@@ -9,7 +9,6 @@ use std::time::Duration;
 use ide_git::Policy;
 
 use super::access;
-use super::host::with_panel;
 use super::model::{Loaded, Phase, RowKey, Section};
 use super::panel::GitPanel;
 use super::text::{Problem, problem};
@@ -56,8 +55,8 @@ impl Watch {
     /// Reads git again once changes on disk have settled.
     fn schedule(&self, panel: &GitPanel) {
         if self.schedule_once() {
-            let id = panel.id();
-            main_after(DEBOUNCE, move || with_panel(id, refresh_changed));
+            let handle = panel.handle();
+            main_after(DEBOUNCE, move || handle.with(refresh_changed));
         }
     }
 
@@ -70,14 +69,14 @@ impl Watch {
         };
         let newest = panel.read().newest();
         let status = access::status_options();
-        let id = panel.id();
+        let handle = panel.handle();
         let since = Since {
             pending: self.pending.replace(Pending::Files(BTreeSet::new())),
             base: self.base.clone(),
         };
         let queued = work::local(
             move || load(&root, &at, status, newest, &since),
-            move |loaded| with_panel(id, |panel| panel.watch().loaded(panel, &ticket, loaded)),
+            move |loaded| handle.with(|panel| panel.watch().loaded(panel, &ticket, loaded)),
         );
         if !queued {
             self.drop_read();
@@ -118,7 +117,7 @@ impl Watch {
         if again {
             self.schedule(panel);
         }
-        let Some(state) = panel.shared() else { return };
+        let Some(state) = panel.app() else { return };
         #[cfg(feature = "worktrees")]
         if let Some(controller) = panel.controller()
             && panel.read().phase == Phase::Ready
@@ -147,9 +146,9 @@ impl Watch {
     /// Says the ages of the commits again every `AGE_INTERVAL` while the panel shows; on demand the timer stops with the
     /// first turn that finds it out of view, and its coming into view starts it again.
     fn schedule_ages(&self, panel: &GitPanel) {
-        let id = panel.id();
+        let handle = panel.handle();
         main_after(AGE_INTERVAL, move || {
-            with_panel(id, |panel| {
+            handle.with(|panel| {
                 let watch = panel.watch();
                 if watch.refresh_ages(panel) || !crate::host::style().on_demand {
                     watch.schedule_ages(panel);
@@ -185,9 +184,8 @@ impl GitPanel {
         let root = workspace.project_root()?;
         let root = ide_ui_common::disk::real_path(&root);
         let scope = super::graph_scope::kept(&root);
-        let panel = GitPanel::new(workspace.mtm(), state.panels.next_id(), &state.shared, workspace, root);
+        let panel = GitPanel::new(workspace.mtm(), state, workspace, root);
         panel.state().choose_scope(scope);
-        state.panels.insert(panel.id(), panel.clone());
         panel.start_refresh();
         Some(panel)
     }

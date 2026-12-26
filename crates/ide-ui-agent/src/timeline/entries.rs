@@ -25,7 +25,6 @@ pub(super) struct Taken {
     pub(super) appended: bool,
     /// The entries that lost their row.
     pub(super) gone: Vec<EntryId>,
-    /// The rows whose entries changed.
     pub(super) changed: HashSet<usize>,
     /// The rows of subagents' cards whose subagents did something.
     pub(super) owners: HashSet<usize>,

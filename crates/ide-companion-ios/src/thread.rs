@@ -48,7 +48,7 @@ use self::tasks::TaskSheet;
 use crate::appearance::{guarded, ns};
 use crate::context::with_cloud;
 use crate::feed::{Feed, Row};
-use crate::link;
+use crate::link::{self, NotSent};
 use crate::signals::{CHANGED, THREAD_PUSHED};
 use crate::staleness::footer::{self, Aged, Footer};
 use crate::thread_model::chips::Choice;
@@ -61,10 +61,10 @@ use crate::thread_model::rows::{ESTIMATE, Tap};
 use crate::view_kit::{activate, later};
 
 pub(crate) struct Ivars {
-    /// The thread's session id, which changes only where its server renames the thread (E404).
+    /// The thread's session id, which changes only where its server renames the thread.
     session: RefCell<String>,
     demo: bool,
-    /// What the snapshots say of the thread's session (E404, E442).
+    /// What the snapshots say of the thread's session.
     listing: RefCell<Listing>,
     heading: RefCell<Heading>,
     feed: RefCell<Feed>,
@@ -368,7 +368,6 @@ impl ThreadController {
         }
     }
 
-    /// The cell of `row`.
     fn cell(&self, row: &Row) -> Retained<UITableViewCell> {
         let (mtm, composer) = (self.mtm(), &self.ivars().composer);
         let expanded = match row {
@@ -448,7 +447,6 @@ impl ThreadController {
         self.redraw_with(rows);
     }
 
-    /// Shows the feed with `rows`, the rows it makes now.
     fn redraw_with(&self, rows: Vec<Row>) {
         let ivars = self.ivars();
         let (Some(history), Some(bar)) = (ivars.history.get(), ivars.bar.get()) else {
@@ -607,7 +605,7 @@ impl ThreadController {
             Err(why) => {
                 this.ivars().feed.borrow_mut().set_stopping(false);
                 this.update_bar();
-                this.alert(&why);
+                this.alert(&why.to_string());
             }
         });
     }
@@ -623,24 +621,29 @@ impl ThreadController {
             Err(why) => {
                 this.ivars().feed.borrow_mut().unconfigure();
                 this.update_bar();
-                this.alert(&why);
+                this.alert(&why.to_string());
             }
         });
     }
 
     /// Writes `action` as a command for the Mac and calls `done` on the main thread with whether it was stored; the demo
     /// stores nothing and calls nothing.
-    fn send(&self, action: Action, done: impl FnOnce(&Self, Result<(), String>) + Send + 'static) {
+    fn send(&self, action: Action, done: impl FnOnce(&Self, Result<(), NotSent>) + Send + 'static) {
         if self.ivars().demo {
             return;
         }
-        let done = later(self, done);
+        let mut unsent = Some((later(self, done), action));
         let here = crate::context::sender(self.mtm());
-        with_cloud(self.mtm(), move |cloud| {
+        with_cloud(self.mtm(), |cloud| {
+            let Some((done, action)) = unsent.take() else { return };
             link::send(cloud, here, action, Vec::new(), move |stored| {
-                done(stored.map(|_| ()).map_err(|why| why.to_string()))
+                done(stored.map(drop));
             });
         });
+        if let Some((done, _)) = unsent {
+            let why = t("iCloud hat den Befehl nicht angenommen.").to_owned();
+            done(Err(NotSent::Silent(why)));
+        }
     }
 
     fn alert(&self, why: &str) {

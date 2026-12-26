@@ -136,7 +136,6 @@ impl Text {
         Some(after)
     }
 
-    /// The text as one `str`.
     pub fn as_str(&self) -> &str {
         self
     }

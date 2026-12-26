@@ -20,7 +20,6 @@ pub struct AgentError {
 }
 
 impl AgentError {
-    /// A failure of kind `kind` that reads `text`.
     pub fn new(kind: ErrorKind, text: impl Into<String>) -> AgentError {
         AgentError {
             kind,

@@ -19,7 +19,6 @@ use crate::util::main_soon;
 
 /// The windows of an app context, whose parts wait for the user's trust in their folders.
 pub(crate) trait HearsTrust: Sized + 'static {
-    /// The user trusts `folder` now.
     fn trust_changed(cx: &Rc<AppContext<Self>>, folder: &Path);
 }
 
@@ -104,7 +103,7 @@ pub(crate) fn is_trusted_on_disk(folder: &Path) -> bool {
     TrustStore::open().is_trusted(folder)
 }
 
-/// Whether `folder` holds too much to be trusted as a whole, like the home folder or Downloads (E22), asking the disk.
+/// Whether `folder` holds too much to be trusted as a whole, like the home folder or Downloads, asking the disk.
 pub(crate) fn too_broad(folder: &Path) -> bool {
     ide_core::main_guard::blocking("whether a folder is too broad to trust");
     TrustStore::open().refuses(folder)

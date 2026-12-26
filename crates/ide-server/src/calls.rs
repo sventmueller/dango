@@ -235,8 +235,8 @@ impl Subject {
 
 impl SessionCall {
     /// Whether the call only reads, so that an answer the connection has no room for now becomes a refusal the client
-    /// asks again after (E471, E473); one of a call that changed something ends the connection, as a refusal would say
-    /// it did not run.
+    /// asks again after; one of a call that changed something ends the connection, as a refusal would say it did not
+    /// run.
     pub(crate) fn may_come_again(&self) -> bool {
         match self {
             SessionCall::List => true,
@@ -299,17 +299,14 @@ impl AddonCall {
     }
 }
 
-/// The refusal of the method `name`, which the server does not know.
 pub(crate) fn unknown(name: &str) -> Refusal {
     Refusal::coded(refusal::UNKNOWN, format!("the server does not know the call `{name}`"))
 }
 
-/// The refusal of a call to `addon`, which the server does not have.
 pub(crate) fn no_addon(addon: &str) -> Refusal {
     Refusal::coded(refusal::UNKNOWN, format!("the server has no `{addon}`"))
 }
 
-/// Reads `call` of the add-on `addon` as a `T`, or says why it is none.
 pub(crate) fn read_addon<T: serde::de::DeserializeOwned>(addon: &str, call: &Content) -> Result<T, Refusal> {
     call.read_method().map_err(|why| match call.method() {
         Some(name) if why.is(refusal::UNKNOWN) => unknown(&format!("{addon}/{name}")),

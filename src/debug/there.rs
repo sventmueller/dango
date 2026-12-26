@@ -45,7 +45,7 @@ impl ide_dap::There for Server {
     }
 
     /// The self-test's tools folder there, from `IDE_REMOTE_TOOLS`, which also takes what Go and Delve write for
-    /// themselves, so that a run against the test machine leaves nothing outside its folder (E218).
+    /// themselves, so that a run against the test machine leaves nothing outside its folder.
     fn tools(&self) -> Option<String> {
         #[cfg(feature = "selftest")]
         if let Some(tools) = std::env::var_os("IDE_REMOTE_TOOLS") {

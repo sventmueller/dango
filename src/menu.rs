@@ -49,6 +49,12 @@ pub(crate) fn install(
     let view_item = crate::editor::with_view_items(mtm, view_menu(mtm, &keys));
     let view_item = crate::terminal::with_view_items(mtm, view_item, shows_shortcuts);
     let edit_item = edit_menu(mtm, &keys);
+    #[cfg(feature = "dictation")]
+    if let Some(menu) = edit_item.submenu() {
+        menu.addItem(&separator(mtm));
+        let shortcut = keys.get("dictation.toggle");
+        menu.addItem(&ide_ui_dictation::menu_item(cx.dictation(), mtm, &shortcut));
+    }
     for menu in [view_item.submenu(), edit_item.submenu()].into_iter().flatten() {
         menu.setDelegate(Some(shows_shortcuts));
     }
@@ -61,12 +67,12 @@ pub(crate) fn install(
         view_item,
         go_menu(mtm, &keys, cx.navigation()),
         crate::editor::predict::with_menu_items(mtm, code_menu(mtm, &keys)),
-        ide_ui_git::menu(mtm),
+        ide_ui_git::menu(cx.git(), mtm),
         crate::tasks::with_menu_items(
             mtm,
             crate::tests_panel::with_menu_items(
                 mtm,
-                crate::debug::menu(mtm, &|command| keys.get(command)),
+                crate::debug::menu(cx, mtm, &|command| keys.get(command)),
                 &|command| keys.get(command),
             ),
             cx.tasks(),
@@ -82,8 +88,8 @@ pub(crate) fn install(
     app.setHelpMenu(Some(&help_menu));
 }
 
-/// Hides AppKit's own "Tableiste ausblenden" in the view `menu`, since the tab bar always shows (E60) and gives way to
-/// the panes' bars only when the window is split (E145); whether `menu` is the view menu.
+/// Hides AppKit's own "Tableiste ausblenden" in the view `menu`, since the tab bar always shows and gives way to the
+/// panes' bars only when the window is split; whether `menu` is the view menu.
 pub(crate) fn hide_tab_bar_toggle(menu: &NSMenu) -> bool {
     let items = menu.itemArray();
     if !items.iter().any(|entry| entry.action() == Some(sel!(ideShowPanel:))) {
@@ -261,15 +267,6 @@ fn edit_menu(mtm: MainThreadMarker, keys: &Keys) -> Retained<NSMenuItem> {
         ),
     ];
     let items = [items, crate::terminal::block_items(mtm)].concat();
-    #[cfg(feature = "dictation")]
-    let items = [
-        items,
-        vec![
-            separator(mtm),
-            ide_ui_dictation::menu_item(mtm, &keys.get("dictation.toggle")),
-        ],
-    ]
-    .concat();
     submenu(mtm, t("Bearbeiten"), items).0
 }
 
@@ -493,7 +490,7 @@ fn code_menu(mtm: MainThreadMarker, keys: &Keys) -> Retained<NSMenuItem> {
     .0
 }
 
-/// The commands on whole lines of the editor in front (E560).
+/// The commands on whole lines of the editor in front.
 fn lines_menu(mtm: MainThreadMarker, keys: &Keys) -> Retained<NSMenuItem> {
     let entry = |title: &str, action: Sel, command: &str| item(mtm, title, Some(action), &keys.get(command));
     submenu(
@@ -558,7 +555,7 @@ fn caret_items(mtm: MainThreadMarker, keys: &Keys) -> [Retained<NSMenuItem>; 4] 
     .map(|(title, action, command)| item(mtm, title, Some(action), &keys.get(command)))
 }
 
-/// The commands on the panes of a window tab (E145).
+/// The commands on the panes of a window tab.
 fn pane_menu(mtm: MainThreadMarker, keys: &Keys) -> Retained<NSMenuItem> {
     let entry = |title: &str, action, command: &str| item(mtm, title, Some(action), &keys.get(command));
     submenu(
@@ -654,7 +651,7 @@ fn help_menu(mtm: MainThreadMarker) -> (Retained<NSMenuItem>, Retained<NSMenu>) 
 }
 
 /// Hidden items with the actions of AppKit's "Show Next Tab" and "Show Previous Tab", so that AppKit adds neither to
-/// the Window menu with ⌃Tab and ⌃⇧Tab, which the HIG keeps for moving the focus (E101).
+/// the Window menu with ⌃Tab and ⌃⇧Tab, which the HIG keeps for moving the focus.
 fn tab_stand_ins(mtm: MainThreadMarker) -> [Retained<NSMenuItem>; 2] {
     [sel!(selectNextTab:), sel!(selectPreviousTab:)].map(|action| {
         let entry = item(mtm, "", Some(action), "");

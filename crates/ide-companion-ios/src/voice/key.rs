@@ -14,6 +14,8 @@ use objc2_security::{
     kSecClassGenericPassword, kSecMatchLimit, kSecMatchLimitOne, kSecReturnData, kSecValueData,
 };
 
+use crate::speech::key_form::Refused;
+
 const ACCOUNT: &str = "api-key";
 
 type Query = NSMutableDictionary<NSString, AnyObject>;
@@ -46,8 +48,16 @@ fn query() -> Retained<Query> {
     query
 }
 
-/// The stored key, `None` when there is none.
+/// The stored key, `None` when there is none or the keychain does not give it.
 pub(crate) fn load() -> Option<String> {
+    read().unwrap_or_else(|why| {
+        crate::diag::failed("reading the key for the voice", &why);
+        None
+    })
+}
+
+/// The stored key, or why the keychain does not give it.
+pub(crate) fn read() -> Result<Option<String>, Refused> {
     let query = query();
     // SAFETY: the keys and values are immutable constants the Security framework exports.
     unsafe {
@@ -57,16 +67,20 @@ pub(crate) fn load() -> Option<String> {
     let mut found: *const CFType = ptr::null();
     // SAFETY: the query is a valid dictionary and `found` receives a +1 reference or stays null.
     let status = unsafe { SecItemCopyMatching(bridged(&query), &raw mut found) };
-    if status != errSecSuccess || found.is_null() {
-        return None;
+    if status == errSecItemNotFound {
+        return Ok(None);
+    }
+    if status != errSecSuccess {
+        return Err(Refused::Status(status));
     }
     // SAFETY: with kSecReturnData and one match the result is an owned CFData, toll-free bridged with NSData.
-    let data = unsafe { Retained::from_raw(found.cast_mut().cast::<NSData>()) }?;
-    String::from_utf8(data.to_vec()).ok().filter(|k| !k.is_empty())
+    let data = unsafe { Retained::from_raw(found.cast_mut().cast::<NSData>()) };
+    let secret = data.map(|data| String::from_utf8(data.to_vec())).transpose();
+    Ok(secret.map_err(|_| Refused::NotText)?.filter(|key| !key.is_empty()))
 }
 
 /// Replaces the stored key with `secret`.
-pub(crate) fn save(secret: &str) -> Result<(), String> {
+pub(crate) fn save(secret: &str) -> Result<(), Refused> {
     delete()?;
     let query = query();
     let data = NSData::with_bytes(secret.as_bytes());
@@ -83,18 +97,18 @@ pub(crate) fn save(secret: &str) -> Result<(), String> {
     if status == errSecSuccess {
         Ok(())
     } else {
-        Err(format!("keychain status {status}"))
+        Err(Refused::Status(status))
     }
 }
 
 /// Removes the stored key; a missing one is no error.
-pub(crate) fn delete() -> Result<(), String> {
+pub(crate) fn delete() -> Result<(), Refused> {
     let query = query();
     // SAFETY: the query is a valid dictionary.
     let status = unsafe { SecItemDelete(bridged(&query)) };
     if status == errSecSuccess || status == errSecItemNotFound {
         Ok(())
     } else {
-        Err(format!("keychain status {status}"))
+        Err(Refused::Status(status))
     }
 }

@@ -37,23 +37,21 @@ pub(super) fn log_file(project: &Path, order: &OrderId) -> PathBuf {
     orders(project).join(format!("{}.jsonl", order.0))
 }
 
-/// The specification of `order` (E178).
 pub(super) fn spec_file(project: &Path, order: &OrderId) -> PathBuf {
     orders(project).join(format!("{}.spec.md", order.0))
 }
 
-/// Where the agent configuration of `order` is frozen, outside anything its builder may write (E172).
+/// Where the agent configuration of `order` is frozen, outside anything its builder may write.
 pub(super) fn frozen(project: &Path, order: &OrderId) -> PathBuf {
     project.join("frozen").join(&order.0)
 }
 
-/// The copies of the files `order` brings along from outside the project (E219), which its agents read but do not
-/// write.
+/// The copies of the files `order` brings along from outside the project, which its agents read but do not write.
 pub(super) fn attachments(project: &Path, order: &OrderId) -> PathBuf {
     project.join("attachments").join(&order.0)
 }
 
-/// The folder of the drafts of orders, one folder each (E219).
+/// The folder of the drafts of orders, one folder each.
 pub(super) fn drafts(project: &Path) -> PathBuf {
     project.join("drafts")
 }
@@ -63,7 +61,7 @@ pub(super) fn run_folder(project: &Path, order: &OrderId, run: u64) -> PathBuf {
     project.join("runs").join(&order.0).join(run.to_string())
 }
 
-/// The folder where the builder of `order` asks for checks (E493), which goes with the order's runs.
+/// The folder where the builder of `order` asks for checks, which goes with the order's runs.
 pub(super) fn desk(project: &Path, order: &OrderId) -> PathBuf {
     project.join("runs").join(&order.0).join("desk")
 }
@@ -99,8 +97,8 @@ fn quotas_file(base: &Path) -> PathBuf {
 }
 
 /// The texts of every order log of the project, in the order of their names, as they were read; each log is put back
-/// in shape first, so the next entry starts a line of its own and is read after a restart (E167). With them, the logs
-/// that could not be read or put back in shape, whose orders would otherwise be missing without a word.
+/// in shape first, so the next entry starts a line of its own and is read after a restart. With them, the logs that
+/// could not be read or put back in shape, whose orders would otherwise be missing without a word.
 pub(super) fn read_logs(project: &Path) -> (Vec<String>, Vec<RestoreProblem>) {
     let unreadable = |log: usize, order: Option<OrderId>, error: io::Error| {
         ide_core::diag::report("reading an order log", error);
@@ -156,8 +154,7 @@ fn read_log(path: &Path) -> io::Result<String> {
 }
 
 /// Cuts a log back to the lines a restart reads, through a file beside it; what no longer counts is kept in a file
-/// of its own for a look by hand, and nothing is cut before it is there. A log a newer build wrote in stays whole
-/// (E519).
+/// of its own for a look by hand, and nothing is cut before it is there. A log a newer build wrote in stays whole.
 fn repair(file: &Path, text: &str) -> io::Result<()> {
     let Some(repair) = ide_factory::log::repair(text) else {
         return Ok(());
@@ -175,6 +172,7 @@ fn keep_dropped(log: &Path, dropped: &[u8]) -> io::Result<()> {
         let mut file = match std::fs::OpenOptions::new().write(true).create_new(true).open(&aside) {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                // One that cannot be read counts as another, so nothing is taken for kept that may not be.
                 if std::fs::read(&aside).is_ok_and(|kept| kept == dropped) {
                     return Ok(());
                 }
@@ -232,7 +230,6 @@ pub(super) fn group(project: &Path, entries: &[LogEntry]) -> Vec<Group> {
     groups.into_values().collect()
 }
 
-/// What appending a step's groups came to.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Appended {
     /// The orders whose log is on disk up to the entry before this place.
@@ -310,7 +307,9 @@ fn append(file: &Path, first: u64, text: &str) -> io::Result<bool> {
     bytes.extend_from_slice(text.as_bytes());
     let written = log.write_all(&bytes).and_then(|()| log.sync_data());
     if let Err(error) = written {
-        let _ = log.set_len(length).and_then(|()| log.sync_data());
+        if let Err(error) = log.set_len(length).and_then(|()| log.sync_data()) {
+            ide_core::diag::report("cutting a failed entry off an order log", error);
+        }
         return Err(error);
     }
     Ok(true)
@@ -372,7 +371,6 @@ fn set_aside(file: &Path, wall: u64) -> io::Result<String> {
     Ok(free)
 }
 
-/// A kept file that could not be read.
 struct Unread(UnreadFile);
 
 impl Unread {
@@ -433,7 +431,7 @@ fn save<T: Serialize + DeserializeOwned + Default>(file: &Path, value: &T) {
     }
 }
 
-/// The confirmations of the project (E190); ones that cannot be read confirm nothing.
+/// The confirmations of the project; ones that cannot be read confirm nothing.
 pub(super) fn load_confirmations(project: &Path, wall: u64) -> (Confirmations, Option<RestoreProblem>) {
     match load_or_set_aside(&confirmations_file(project), wall) {
         Ok(confirmations) => (confirmations, None),
@@ -445,9 +443,9 @@ pub(super) fn save_confirmations(project: &Path, confirmations: &Confirmations) 
     save(&confirmations_file(project), confirmations);
 }
 
-/// When each recurring order of the project last came (B47). Dates set aside at `wall` start anew from then, which is
-/// kept at once, as an order without a date would be due; where that fails the damaged ones go back, so the next start
-/// finds them.
+/// When each recurring order of the project last came. Dates set aside at `wall` start anew from then, which is kept at
+/// once, as an order without a date would be due; where that fails the damaged ones go back, so the next start finds
+/// them.
 pub(super) fn load_dates(project: &Path, wall: u64) -> (Dates, Option<RestoreProblem>) {
     let file = schedule_file(project);
     let unread = match load_or_set_aside(&file, wall) {
@@ -472,7 +470,7 @@ pub(super) fn save_schedule(project: &Path, schedule: &Schedule) {
     save(&schedule_file(project), schedule);
 }
 
-/// The daily account across projects (E168).
+/// The daily account across projects.
 pub(super) fn load_day(base: &Path) -> io::Result<DailyAccount> {
     load(&day_file(base))
 }
@@ -486,9 +484,9 @@ pub(super) fn save_day(base: &Path, day: &DailyAccount) -> io::Result<()> {
     write(&day_file(base), day)
 }
 
-/// The quota book across projects (C65); the agents' next answers fill an empty one again.
+/// The quota book across projects; the agents' next answers fill an empty one again.
 pub(super) fn load_quotas(base: &Path, wall: u64) -> QuotaBook {
-    load_or_set_aside(&quotas_file(base), wall).unwrap_or_default()
+    load_or_set_aside(&quotas_file(base), wall).unwrap_or_else(|Unread(_)| QuotaBook::default())
 }
 
 pub(super) fn save_quotas(base: &Path, quotas: &QuotaBook) {

@@ -133,7 +133,6 @@ impl TickTarget {
     }
 }
 
-/// The missed ticks of one window.
 #[derive(Default)]
 pub(crate) struct Ticks {
     count: Rc<Count>,

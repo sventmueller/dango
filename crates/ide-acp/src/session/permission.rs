@@ -17,7 +17,6 @@ use super::{AcpError, Choice, Session, SessionError, Shared, State};
 pub(super) type Respond =
     Box<dyn FnOnce(acp::RequestPermissionOutcome) -> Result<(), agent_client_protocol::Error> + Send>;
 
-/// The answer to the agent's request through the connection's `responder`.
 pub(super) fn through(responder: Responder<acp::RequestPermissionResponse>) -> Respond {
     Box::new(|outcome| responder.respond(acp::RequestPermissionResponse::new(outcome)))
 }
@@ -39,7 +38,7 @@ impl ide_agent_core::Ask for Ask {
 
 /// What the agent is told for `choice` among `options`, and what the thread records. Declining picks the option that
 /// refuses this once, never one that refuses from now on; only without one it cancels the request, which agents take
-/// as stopping the turn (E284).
+/// as stopping the turn.
 pub(super) fn outcome(
     options: &[acp::PermissionOption],
     choice: Choice,
@@ -74,7 +73,11 @@ pub(super) fn outcome(
 
 /// Tells the agent that the user gave no answer.
 fn cancel(respond: Respond) {
-    let _ = respond(acp::RequestPermissionOutcome::Cancelled);
+    if let Err(error) = respond(acp::RequestPermissionOutcome::Cancelled)
+        && !super::closed(&error)
+    {
+        ide_core::diag::report("acp: withdrawing a permission request", error);
+    }
 }
 
 impl State {
@@ -98,7 +101,7 @@ impl Shared {
             let whose = state.conversation.whose(&request.session_id);
             if request.options.is_empty() || whose != Whose::Ours {
                 // Nothing to choose from means nothing the user could allow, and a question beside the conversation
-                // runs no tools; either request is refused (E146).
+                // runs no tools; either request is refused.
                 let aside = state.side.as_ref().is_some_and(|side| side.is(&request.session_id));
                 if whose == Whose::Unknown && !aside {
                     let session = &request.session_id.0;

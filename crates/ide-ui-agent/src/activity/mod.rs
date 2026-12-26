@@ -28,12 +28,12 @@ pub(crate) fn show(tabs: &Rc<crate::State>, key: AgentKey, part: Part, anchor: &
             session_lines(&on, part, SystemTime::now()),
         )]
     };
-    ide_ui_activity::show_list(key.get(), Rc::new(sections), anchor);
+    ide_ui_activity::show_list(tabs.activity(), key.get(), Rc::new(sections), anchor);
 }
 
 /// Tells the activity view that the session in tab `key` changed.
-pub(crate) fn changed(key: AgentKey) {
-    ide_ui_activity::list_changed(key.get());
+pub(crate) fn changed(tabs: &crate::State, key: AgentKey) {
+    ide_ui_activity::list_changed(tabs.activity(), key.get());
 }
 
 /// What the activity view lists of `tabs`: each session with what of its subagents and background work runs.
@@ -62,7 +62,7 @@ pub fn activity_count(tabs: &[Rc<AgentTab>]) -> usize {
         .sum()
 }
 
-/// How a session stands; compacting outside a turn is work too (E286).
+/// How a session stands; compacting outside a turn is work too.
 fn session_status(status: Status, busy: bool) -> &'static str {
     match status {
         Status::Idle if busy => t("Arbeitet"),

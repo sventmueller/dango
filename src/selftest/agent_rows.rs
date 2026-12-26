@@ -75,7 +75,7 @@ fn squeezed_output(root: PathBuf, key: AgentKey) {
     });
 }
 
-/// A thousand entries: built and scrolled without building a card for each (E25).
+/// A thousand entries: built and scrolled without building a card for each.
 fn long(root: PathBuf) {
     let Some(tab) = controller_of(&root).and_then(|controller| probe::open_replay(&controller)) else {
         return give_up(NAME, "the AI tab opens in the folder's window");

@@ -45,7 +45,6 @@ const PATIENCE: Duration = Duration::from_secs(10);
 /// The folder in a version that holds the package itself.
 const PACKAGE: &str = "package";
 
-/// An app that uses the store.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct App {
     /// Its bundle id.
@@ -55,7 +54,6 @@ pub struct App {
 }
 
 impl App {
-    /// The app this process is.
     pub fn current() -> App {
         let identity = ide_core::identity::identity();
         App {
@@ -65,7 +63,6 @@ impl App {
     }
 }
 
-/// Whether this app uses a version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Use {
     /// Only another app chose it, or none.
@@ -81,11 +78,9 @@ pub struct User {
     pub app: App,
     pub key: Key,
     pub enabled: bool,
-    /// Whether the app runs now.
     pub running: bool,
 }
 
-/// An installed version.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Installed {
     pub key: Key,
@@ -228,7 +223,7 @@ impl Store {
         })
     }
 
-    /// The package `key`, once its files prove unchanged (E535). They stay as long as the package or a clone is held.
+    /// The package `key`, once its files prove unchanged. They stay as long as the package or a clone is held.
     pub fn package(&self, key: &Key) -> Result<Package, Error> {
         let lease = {
             let _change = self.change()?;
@@ -486,12 +481,12 @@ impl Drop for Store {
         // The packages it handed out may outlive it, and then the file has to name them until the process ends.
         let held = self.held();
         if held.iter().all(|(_, lease)| lease.strong_count() == 0) {
-            let _ = fs::remove_file(&self.running);
+            let removed = fs::remove_file(&self.running);
+            diag::unless_missing("extensions kept", &self.running, removed);
         }
     }
 }
 
-/// Removes the file or folder at `path`.
 fn remove(path: &Path) -> io::Result<()> {
     if fs::symlink_metadata(path)?.is_dir() {
         fs::remove_dir_all(path)

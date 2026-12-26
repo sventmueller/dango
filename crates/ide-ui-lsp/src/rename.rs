@@ -42,12 +42,10 @@ fn word_at(text: &str, index: usize) -> String {
     String::from_utf16_lossy(&units[start..end.max(start)])
 }
 
-/// The server of `view` that renames symbols.
 fn renaming(view: &dyn Editor) -> Option<(ide_lsp::Server, ide_lsp::lsp_types::Uri)> {
     server_offering(&state_of(view), view, "renameProvider", "textDocument/rename")
 }
 
-/// The server of `view` that formats it.
 fn formatting(state: &LspState, view: &dyn Editor) -> Option<(ide_lsp::Server, ide_lsp::lsp_types::Uri)> {
     server_offering(state, view, "documentFormattingProvider", "textDocument/formatting")
 }
@@ -203,7 +201,7 @@ pub fn format(view: &dyn Editor, then: Option<Then>) {
 }
 
 /// Says that `tool`, which formats `view`, is missing or does not run yet, and goes on with `then`: no other tool formats
-/// in its place, as that would put the project into another style (E546).
+/// in its place, as that would put the project into another style.
 fn not_ready(view: &dyn Editor, tool: &str, then: Option<Then>) {
     crate::status::note(view, &tf("Ohne Formatieren: {} ist noch nicht bereit", &[tool]));
     if let Some(then) = then {
@@ -261,7 +259,7 @@ pub(crate) fn companion_formats(state: &LspState, view: &dyn Editor) -> bool {
 }
 
 /// Runs ESLint's `source.fixAll.eslint` on the whole document, applied only to the revision it was asked for, then
-/// `then`; also when it fails or takes longer than `FORMAT_WAIT` (E132).
+/// `then`; also when it fails or takes longer than `FORMAT_WAIT`.
 fn fix_all(state: &LspState, view: &dyn Editor, server: &ide_lsp::Server, uri: &ide_lsp::lsp_types::Uri, then: Then) {
     use ide_lsp::lsp_types::{CodeActionKind, Position, Range};
     let serial = view.lsp().borrow().serial;

@@ -101,7 +101,6 @@ impl<T, I: Copy + Eq> Closed<T, I> {
         self.entries.push(entry);
     }
 
-    /// Takes out the one closed last.
     pub fn pop(&mut self) -> Option<Entry<T, I>> {
         self.entries.pop()
     }

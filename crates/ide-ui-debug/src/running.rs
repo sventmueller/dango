@@ -45,7 +45,6 @@ impl Running {
         top.map(|link| link.session.clone()).collect()
     }
 
-    /// The session `id` runs beneath.
     pub(crate) fn parent_of(&self, id: u64) -> Option<u64> {
         self.0.borrow().iter().find(|link| link.id == id)?.parent
     }

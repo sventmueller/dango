@@ -42,7 +42,6 @@ fn spot_at(view: &TerminalView, location: NSPoint) -> Option<Spot> {
     ))
 }
 
-/// Whether the program asked for the mouse.
 fn program_takes_mouse(view: &TerminalView) -> bool {
     view.with_session(|session| session.input_modes().mouse != MouseTracking::Off)
         .unwrap_or(false)

@@ -11,7 +11,7 @@ use ide_wire_net::{Credentials, Fingerprint};
 use super::Server;
 use super::identity::Identity;
 use super::ids::Ids;
-use super::stored::{self, Store};
+use super::stored::{self, Pairings, Store};
 
 use ide_product::COMPANION_BUNDLE_ID;
 use objc2::rc::Retained;
@@ -54,7 +54,6 @@ fn query(account: &str) -> Retained<Query> {
     query
 }
 
-/// The keychain itself.
 struct Keychain;
 
 /// Held over a whole change, and apart from the routes, which the main thread asks for and must not wait here.
@@ -133,6 +132,18 @@ pub(crate) fn load() -> io::Result<Vec<Server>> {
     stored::servers(&Keychain)
 }
 
+/// The stored servers, and whether others were lost with damaged data.
+pub(super) fn pairings() -> io::Result<Pairings> {
+    let _one_at_a_time = one_at_a_time();
+    stored::pairings(&Keychain)
+}
+
+/// The user heard that servers were lost, or `paired` one again by hand, as [`stored::heard`] has it.
+pub(super) fn heard(paired: bool) -> io::Result<bool> {
+    let _one_at_a_time = one_at_a_time();
+    stored::heard(&Keychain, paired)
+}
+
 /// Keeps what `change` makes of the stored servers, unless that is `None`; whether it made anything. One change at a
 /// time, as the connections move their keys on threads of their own. It waits for the keychain, so not on the main thread.
 pub(super) fn change(change: impl FnOnce(&[Server]) -> Option<Vec<Server>>) -> io::Result<bool> {
@@ -163,7 +174,7 @@ pub(super) struct Kept(pub(super) Fingerprint);
 
 impl Keyring for Kept {
     fn read(&self) -> Option<Credentials> {
-        (load().ok()?.into_iter())
+        (super::saved().ok()?.into_iter())
             .find(|server| server.credentials.fingerprint == self.0)
             .map(|server| server.credentials)
     }

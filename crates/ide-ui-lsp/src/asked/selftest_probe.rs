@@ -3,8 +3,8 @@
 use super::*;
 
 /// Installs the slot's missing server, as the status bar's button does, for the self-test.
-pub(crate) fn install_now(slot: &Slot) {
-    install(&crate::host::state(), None, slot);
+pub(crate) fn install_now(state: &LspState, slot: &Slot) {
+    install(state, None, slot);
 }
 
 /// Whether the license of `tool` is accepted, asking as the button that installs it does, but installing nothing.

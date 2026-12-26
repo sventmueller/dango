@@ -16,7 +16,6 @@ pub enum ChangeKind {
     Deleted,
     /// Moved from the path given, possibly with changes.
     Renamed(String),
-    /// Copied from the path given.
     Copied(String),
     /// Changed between file, link and submodule.
     TypeChanged,
@@ -55,8 +54,8 @@ impl Change {
     }
 }
 
-/// The agent and scanner configuration (C52, C57): frozen from the main checkout per order, never loaded from the
-/// worktree, and not deselectable. The own agent reads `AGENTS.md`, `CLAUDE.md` and `.claude/CLAUDE.md`.
+/// The agent and scanner configuration: frozen from the main checkout per order, never loaded from the worktree, and
+/// not deselectable. The own agent reads `AGENTS.md`, `CLAUDE.md` and `.claude/CLAUDE.md`.
 pub const AGENT_CONFIG: &[&str] = &[
     "**/CLAUDE.md",
     "**/CLAUDE.local.md",
@@ -71,7 +70,6 @@ pub const AGENT_CONFIG: &[&str] = &[
     ".gitleaksignore",
 ];
 
-/// The workflow file and its templates (E161).
 pub const WORKFLOW_PATHS: &[&str] = &[".dango/factory.toml", ".dango/factory/**"];
 
 /// CI configuration that counts whatever the tool.
@@ -91,7 +89,7 @@ const CI_CONFIG: &[&str] = &[
     "**/Justfile",
 ];
 
-/// A test tool whose default paths apply, after `ide-test`'s tools (E110).
+/// A test tool whose default paths apply, after `ide-test`'s tools.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TestTool {
@@ -298,7 +296,7 @@ impl Relevance {
 /// What a diff changes that matters for the checks, and its measured risk class.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Classification {
-    /// Changed agent or scanner configuration; the order waits for the user before the review (E172).
+    /// Changed agent or scanner configuration; the order waits for the user before the review.
     pub agent_config: Vec<String>,
     /// Changed existing tests.
     pub tests: Vec<String>,

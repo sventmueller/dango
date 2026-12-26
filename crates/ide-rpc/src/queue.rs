@@ -150,7 +150,6 @@ struct State {
 }
 
 impl State {
-    /// What `held` adds to the bytes held.
     fn adds(&self, held: Held) -> usize {
         match held.key.and_then(|key| self.shared.get(&key)) {
             Some(shared) => held.bytes.saturating_sub(shared.bytes),

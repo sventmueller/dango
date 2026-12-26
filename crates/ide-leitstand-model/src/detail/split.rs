@@ -95,7 +95,6 @@ impl PartChoice {
         self.struck
     }
 
-    /// The comment for its builder.
     pub fn comment(&self) -> &str {
         &self.comment
     }

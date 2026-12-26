@@ -5,21 +5,18 @@ use std::path::PathBuf;
 use dispatch2::MainThreadBound;
 use ide_core::settings::{State, remembered};
 use objc2::{MainThreadOnly, sel};
-use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSFont, NSLayoutAttribute, NSStackView, NSTextField, NSUserInterfaceItemIdentification,
-    NSUserInterfaceLayoutOrientation, NSView,
-};
+use objc2_app_kit::{NSBezelStyle, NSButton, NSFont, NSTextField, NSUserInterfaceItemIdentification, NSView};
 use splat_i18n::t;
 
 use super::super::WindowController;
 use super::layout;
 use crate::util::{borderless_button, label, ns};
+use ide_ui_common::build;
 use ide_ui_common::{paint, scale};
 
 /// How many recent folders the welcome tab lists.
 const SHOWN_RECENT: usize = 8;
 
-/// The recent folder that `button` of the page opens.
 pub(crate) fn folder_of(button: &NSButton) -> Option<PathBuf> {
     button.identifier().map(|folder| PathBuf::from(folder.to_string()))
 }
@@ -32,34 +29,21 @@ pub(super) fn fill(target: &WindowController, view: &NSView) {
     tagline.setTextColor(Some(&paint::text_muted()));
     let header = layout::header(mtm, &[&title, &tagline]);
 
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    stack.setAlignment(NSLayoutAttribute::Leading);
-    stack.setSpacing(ide_ui_common::style::space::L);
+    let stack = build::column(mtm, ide_ui_common::style::space::L, &[]);
     let starts = label(mtm, t("Loslegen"));
     starts.setFont(Some(&NSFont::boldSystemFontOfSize(ide_ui_common::style::HEADING)));
     stack.addArrangedSubview(&starts);
     scale::set_room_after(&stack, ide_ui_common::style::space::M, &starts);
-    // SAFETY: A nil target sends the action along the responder chain, which ends at the app delegate that answers it.
-    let open = unsafe {
-        NSButton::buttonWithTitle_target_action(&ns(t("Ordner öffnen …")), None, Some(sel!(ideOpenFolder:)), mtm)
-    };
+    let open = build::chain_button(mtm, t("Ordner öffnen …"), sel!(ideOpenFolder:));
     open.setBezelStyle(NSBezelStyle::Push);
     open.setImage(crate::util::symbol("folder", t("Ordner öffnen …")).as_deref());
     open.setImagePosition(objc2_app_kit::NSCellImagePosition::ImageLeading);
     open.setKeyEquivalent(&ns("\r"));
-    // SAFETY: A nil target sends the action along the responder chain, which ends at the app delegate that answers it.
-    let server = unsafe {
-        NSButton::buttonWithTitle_target_action(&ns(t("Server hinzufügen …")), None, Some(sel!(ideAddServer:)), mtm)
-    };
+    let server = build::chain_button(mtm, t("Server hinzufügen …"), sel!(ideAddServer:));
     server.setBezelStyle(NSBezelStyle::Push);
     server.setImage(crate::util::symbol("server.rack", t("Server hinzufügen …")).as_deref());
     server.setImagePosition(objc2_app_kit::NSCellImagePosition::ImageLeading);
-    let steps = NSStackView::new(mtm);
-    steps.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    steps.setSpacing(ide_ui_common::style::space::M);
-    steps.addArrangedSubview(&open);
-    steps.addArrangedSubview(&server);
+    let steps = build::row(mtm, ide_ui_common::style::space::M, &[&open, &server]);
     stack.addArrangedSubview(&steps);
 
     let recent = State::load_user().get(&remembered::RECENT_PROJECTS);

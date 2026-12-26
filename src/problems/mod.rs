@@ -29,7 +29,7 @@ pub(crate) fn attach(controller: &WindowController) {
     };
     let cx = controller.context();
     listen(cx);
-    let panel = ProblemsPanel::new(controller.mtm(), controller.handle(), root);
+    let panel = ProblemsPanel::new(controller.mtm(), cx.editor().clone(), controller.handle(), root);
     if let Some(page) = panel.page() {
         controller.sidebar().set_panel_page(Panel::Problems, page);
     }

@@ -3,13 +3,13 @@
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSColor, NSFont, NSLineBreakMode, NSStackView, NSUserInterfaceLayoutOrientation, NSView};
-use objc2_foundation::NSSize;
+use objc2_app_kit::{NSColor, NSFont, NSLineBreakMode, NSStackView, NSView};
 
 use super::model::{Mark, RowKey};
-use ide_ui_common::paint;
+use ide_ui_common::style::space;
 use ide_ui_common::ui_size::{self, font_like, scaled, system};
 use ide_ui_common::util::label;
+use ide_ui_common::{build, paint};
 
 const SECTION_HEIGHT: f64 = 26.0;
 /// The height of a worktree's row, whose text has two lines.
@@ -76,16 +76,9 @@ pub(super) fn file_text(
         100.0,
         objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
     );
-    let text = NSStackView::new(mtm);
-    text.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    text.setSpacing(scaled(ide_ui_common::style::space::SNUG));
-    for view in [&*icon as &NSView, &name, &folder] {
-        text.addArrangedSubview(view);
-    }
-    (text, name)
+    (build::row(mtm, scaled(space::SNUG), &[&icon, &name, &folder]), name)
 }
 
-/// The mark of a file a commit or stash entry changed in `change`'s way.
 pub(super) fn change_mark(change: ide_git::Change) -> Mark {
     use ide_git::Change;
     match change {
@@ -131,17 +124,11 @@ pub(super) fn pill_with(
     (fill, color): (&NSColor, &NSColor),
     resistance: f32,
 ) -> Retained<NSView> {
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    let row = build::row(mtm, scaled(space::XXS), &[]);
     let with_symbol = symbol_name.is_some();
-    row.setSpacing(scaled(ide_ui_common::style::space::XXS));
     let vertical = scaled(if with_symbol { 0.0 } else { 1.0 });
-    row.setEdgeInsets(objc2_foundation::NSEdgeInsets {
-        top: vertical,
-        left: scaled(if with_symbol { 5.0 } else { 6.0 }),
-        bottom: vertical,
-        right: scaled(6.0),
-    });
+    let leading = scaled(if with_symbol { 5.0 } else { 6.0 });
+    row.setEdgeInsets(build::insets(vertical, leading, vertical, scaled(6.0)));
     if let Some(image) = symbol_name.and_then(|name| ide_ui_common::util::symbol(name, "")) {
         let icon = objc2_app_kit::NSImageView::imageViewWithImage(&image, mtm);
         icon.setSymbolConfiguration(Some(
@@ -177,13 +164,10 @@ pub(super) fn pill_with(
         );
         row.addArrangedSubview(&words);
     }
-    let pill = objc2_app_kit::NSBox::new(mtm);
-    pill.setBoxType(objc2_app_kit::NSBoxType::Custom);
-    pill.setTitlePosition(objc2_app_kit::NSTitlePosition::NoTitle);
+    let pill = build::bare_box(mtm);
     pill.setBorderWidth(0.0);
     pill.setCornerRadius(scaled(if with_symbol { BADGE_HEIGHT / 2.0 } else { 7.0 }));
     pill.setFillColor(fill);
-    pill.setContentViewMargins(NSSize::new(0.0, 0.0));
     if let Some(content) = pill.contentView() {
         content.addSubview(&row);
         ide_ui_common::util::pin_edges(&row, &content);

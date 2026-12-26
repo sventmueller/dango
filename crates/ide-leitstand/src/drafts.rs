@@ -3,7 +3,8 @@
 //! freezes the files with their hash, checks text files for secrets with the rules of the user's working copy (E163),
 //! copies the outside files to the order's folder, which its agents read, and hands the order to its factory.
 
-use std::path::{Path, PathBuf};
+use std::io;
+use std::path::{Component, Path, PathBuf};
 
 use crate::model::draft::KeptFile;
 use crate::model::draft::{Draft, DraftFile};
@@ -20,8 +21,17 @@ use crate::Host;
 
 const DRAFT_FILE: &str = "draft.json";
 
-fn folder(project: &Path, id: &str) -> PathBuf {
-    store::drafts(project).join(id)
+/// The folder of draft `id`; an id that is no single name, such as an empty one, would lead to that of every draft or
+/// out of it.
+fn folder(project: &Path, id: &str) -> io::Result<PathBuf> {
+    let mut parts = Path::new(id).components();
+    match (parts.next(), parts.next()) {
+        (Some(Component::Normal(name)), None) if name == id => Ok(store::drafts(project).join(name)),
+        _ => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("no draft's id: {id:?}"),
+        )),
+    }
 }
 
 /// Every draft of the project, oldest first, and the problem where one cannot be read, which is left where it is.
@@ -42,14 +52,14 @@ pub(super) fn read(project: &Path) -> (Vec<Draft>, Option<RestoreProblem>) {
     (drafts, problem)
 }
 
-fn write(project: &Path, draft: &Draft) -> std::io::Result<()> {
-    let bytes = serde_json::to_vec_pretty(draft).map_err(std::io::Error::other)?;
-    order_files::write_in(&folder(project, draft.id()), DRAFT_FILE, &bytes)
+fn write(project: &Path, draft: &Draft) -> io::Result<()> {
+    let bytes = serde_json::to_vec_pretty(draft).map_err(io::Error::other)?;
+    order_files::write_in(&folder(project, draft.id())?, DRAFT_FILE, &bytes)
 }
 
 /// Copies `source` into the folder of draft `id`; the copy's path.
-pub(super) fn keep(project: &Path, id: &str, source: &KeptFile) -> std::io::Result<PathBuf> {
-    let dir = folder(project, id);
+pub(super) fn keep(project: &Path, id: &str, source: &KeptFile) -> io::Result<PathBuf> {
+    let dir = folder(project, id)?;
     match source {
         KeptFile::File(path) => {
             let name = path
@@ -63,7 +73,7 @@ pub(super) fn keep(project: &Path, id: &str, source: &KeptFile) -> std::io::Resu
 
 /// Removes the draft `id` with its copies; what is missing already is no error.
 fn remove(project: &Path, id: &str) {
-    if let Err(error) = order_files::remove_dir(&folder(project, id)) {
+    if let Err(error) = folder(project, id).and_then(|dir| order_files::remove_dir(&dir)) {
         ide_core::diag::report("discarding a draft", error);
     }
 }
@@ -84,7 +94,8 @@ pub(super) fn freeze(
     let mut frozen = Vec::new();
     for file in draft.files() {
         let disk = file.on_disk(root);
-        let Ok(bytes) = order_files::read(&disk) else {
+        let read = order_files::read(&disk);
+        let Some(bytes) = ide_core::diag::unless_missing("reading a draft's file", &disk, read) else {
             problems.push(OptionProblem::MissingAttachment { path: file.name() });
             continue;
         };
@@ -127,7 +138,9 @@ pub(super) fn freeze(
     if problems.is_empty() {
         Ok(frozen)
     } else {
-        let _ = order_files::remove_dir(&store::attachments(project, order));
+        if let Err(error) = order_files::remove_dir(&store::attachments(project, order)) {
+            ide_core::diag::report("removing the copies of a draft that did not start", error);
+        }
         Err(problems)
     }
 }
@@ -146,7 +159,9 @@ pub fn drafts(leitstand: &Leitstand, root: &Path) -> Vec<Draft> {
 pub fn save_draft(leitstand: &Leitstand, root: &Path, draft: Draft) {
     let (project, listed) = {
         let mut folders = leitstand.folders.borrow_mut();
-        let Some(folder) = folders.get_mut(root) else { return };
+        let Some(folder) = folders.get_mut(root) else {
+            return ide_core::diag::report("keeping a draft", "its folder has no factory");
+        };
         let listed = match folder.drafts.iter_mut().find(|d| d.id() == draft.id()) {
             Some(kept) => std::mem::replace(kept, draft.clone()).label() != draft.label(),
             None => {
@@ -169,7 +184,6 @@ pub fn save_draft(leitstand: &Leitstand, root: &Path, draft: Draft) {
     }
 }
 
-/// A new draft's id for `root`.
 pub fn draft_id(leitstand: &Leitstand, root: &Path) -> String {
     let taken: Vec<String> = drafts(leitstand, root).iter().map(|d| d.id().to_string()).collect();
     let mut n = leitstand.clock.now().wall;
@@ -182,6 +196,7 @@ pub fn draft_id(leitstand: &Leitstand, root: &Path) -> String {
 /// Copies `source` into the folder of draft `id` of `root`; the copy's path. A dropped file is copied at once, so
 /// the draft holds what the user saw when they dropped it.
 pub fn keep_file(leitstand: &Leitstand, root: &Path, id: &str, source: &KeptFile) -> Option<PathBuf> {
+    // The tab of the draft says that the file did not come along.
     let project = leitstand.folders.borrow().get(root)?.project.clone();
     keep(&project, id, source)
         .map_err(|error| ide_core::diag::report("copying a file into a draft", error))
@@ -207,9 +222,6 @@ pub fn discard_draft(leitstand: &Leitstand, root: &Path, id: &str) {
 /// Starts `draft` of `root` as an order: freezes its files on the disk lane, then hands the order to the factory
 /// and drops the draft; the draft's tab hears the outcome through the host's `draft_started`.
 pub fn start_draft(leitstand: &Leitstand, root: &Path, draft: Draft) {
-    let Some(project) = leitstand.folders.borrow().get(root).map(|f| f.project.clone()) else {
-        return;
-    };
     let order = leitstand.order_id(root);
     let owed = {
         let kept = (root.to_path_buf(), draft.clone(), order.clone());
@@ -217,6 +229,10 @@ pub fn start_draft(leitstand: &Leitstand, root: &Path, draft: Draft) {
             let (root, draft, order) = kept;
             Delivery::DraftFrozen(Box::new((root, draft, order, Err(vec![why.explain()]))))
         })
+    };
+    // Without its factory the draft's tab hears that the start did not run, as `owed` goes unanswered.
+    let Some(project) = leitstand.folders.borrow().get(root).map(|f| f.project.clone()) else {
+        return;
     };
     let root = root.to_path_buf();
     leitstand.bridge.with_environment(move |login| {
@@ -263,8 +279,9 @@ pub(super) fn draft_frozen(leitstand: &Leitstand, cx: &dyn Host, frozen: (PathBu
     cx.draft_started(&root, draft.id(), outcome);
 }
 
-/// What a draft of `root` checks against (E185, E227): the stage, the folder's rules, what the app last found of
-/// each path and whether the folder still needs its setup. Whether the working copy has uncommitted changes is read when the order comes in.
+/// What a draft of `root` checks against: the stage, the folder's rules, what the app last found of each path and
+/// whether the folder still needs its setup. Whether the working copy has uncommitted changes is read when the order
+/// comes in.
 pub fn draft_context(leitstand: &Leitstand, root: &Path) -> crate::model::draft::DraftContext {
     let folders = leitstand.folders.borrow();
     let (stage, rules, agents) = folders.get(root).map_or_else(Default::default, |f| {

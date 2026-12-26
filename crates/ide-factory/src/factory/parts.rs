@@ -9,9 +9,9 @@ use super::ledger::Scratch;
 use super::{Cx, Factory, Refused};
 use crate::budget::{Budget, Spend};
 use crate::criteria::renumber;
-use crate::effect::{Effect, Notice};
+use crate::effect::{AppEffect, Notice};
 use crate::event::{BaseRef, Event, OrderOptions, Phase};
-use crate::ids::OrderId;
+use crate::ids::{BranchName, CommitHash, OrderId};
 use crate::log::{LOG_VERSION, LogEntry};
 use crate::options::Flow;
 use crate::order::Order;
@@ -26,7 +26,6 @@ enum Gate {
     Ready,
     /// Some still run or wait.
     Wait,
-    /// This one stopped.
     Held(OrderId, PredecessorStop),
 }
 
@@ -65,7 +64,6 @@ impl<'a> Families<'a> {
             .unwrap_or_default()
     }
 
-    /// The order `child` is a sub-order of.
     pub fn parent_of(&self, child: &OrderId) -> Option<&'a Order> {
         let part = self.orders.get(child)?.options().part()?;
         self.orders.get(&part.parent)
@@ -80,7 +78,7 @@ impl<'a> Families<'a> {
             .unwrap_or_default()
     }
 
-    /// The first sub-order of `parent` that waits for G2, which the parent's tab offers next (O9).
+    /// The first sub-order of `parent` that waits for G2, which the parent's tab offers next.
     pub fn next_acceptance(&self, parent: &OrderId) -> Option<&'a Order> {
         self.children_of(parent)
             .into_iter()
@@ -99,7 +97,7 @@ impl<'a> Families<'a> {
         spend
     }
 
-    /// The budget `order` spends against and what counts against it: a sub-order shares its parent's (E222).
+    /// The budget `order` spends against and what counts against it: a sub-order shares its parent's.
     pub fn budget_of(&self, order: &Order) -> (Budget, Spend) {
         let owner = order
             .options()
@@ -189,8 +187,11 @@ fn create_part(factory: &mut Factory, cx: &mut Cx, parent: &OrderId, index: usiz
         foreign: order.options().issue.is_some(),
         comment: part.comment.clone(),
     };
-    let commit =
-        newest_base(factory, &order.base().branch, order.created()).unwrap_or_else(|| order.base().commit.clone());
+    let base = order.base();
+    let landed = base
+        .branch
+        .as_ref()
+        .and_then(|branch| newest_base(factory, branch, order.created()));
     let options = OrderOptions {
         risk: order.options().risk,
         scope: part.paths.clone(),
@@ -213,8 +214,8 @@ fn create_part(factory: &mut Factory, cx: &mut Cx, parent: &OrderId, index: usiz
         criteria: renumber(&[], part.criteria.clone()),
         options,
         base: BaseRef {
-            branch: order.base().branch.clone(),
-            commit,
+            branch: base.branch.clone(),
+            commit: landed.or_else(|| base.commit.clone()),
         },
         stage: order.stage(),
     };
@@ -231,7 +232,7 @@ fn create_part(factory: &mut Factory, cx: &mut Cx, parent: &OrderId, index: usiz
             risk: part.risk,
         },
     );
-    cx.effect(Effect::WriteSpec {
+    cx.effect(AppEffect::WriteSpec {
         order: child.clone(),
         markdown,
     });
@@ -239,17 +240,17 @@ fn create_part(factory: &mut Factory, cx: &mut Cx, parent: &OrderId, index: usiz
 }
 
 /// The commit the latest take-over into `branch` since `since` made, the base a sub-order starts from.
-fn newest_base(factory: &Factory, branch: &str, since: Stamp) -> Option<String> {
+fn newest_base(factory: &Factory, branch: &BranchName, since: Stamp) -> Option<CommitHash> {
     let key = |at: Stamp| (at.wall, at.mono);
     factory
         .ledger
         .orders
         .values()
-        .filter(|o| o.base().branch == branch)
+        .filter(|o| o.base().branch.as_ref() == Some(branch))
         .filter_map(|o: &Order| o.family().landed())
         .filter(|(_, at)| key(*at) >= key(since))
         .max_by_key(|(_, at)| key(*at))
-        .map(|(commit, _)| commit.to_string())
+        .map(|(commit, _)| commit.clone())
 }
 
 fn gate(factory: &Factory, order: &Order) -> Gate {
@@ -301,8 +302,9 @@ pub(super) fn predecessors_done(factory: &mut Factory, cx: &mut Cx, id: &OrderId
             false
         }
         Gate::Ready => {
-            let newer =
-                newest_base(factory, &order.base().branch, order.created()).filter(|base| *base != order.base().commit);
+            let newer = (order.base().branch.as_ref())
+                .and_then(|branch| newest_base(factory, branch, order.created()))
+                .filter(|base| order.base().commit.as_ref() != Some(base));
             if let Some(base) = newer {
                 factory.ledger.emit(cx, id, Event::Rebased { base });
             }
@@ -384,7 +386,7 @@ fn finish_parent(factory: &mut Factory, cx: &mut Cx, id: &OrderId) {
     if any_done {
         factory.ledger.run(cx, id);
         factory.ledger.enter(cx, id, Station::Done);
-        cx.effect(Effect::Notify {
+        cx.effect(AppEffect::Notify {
             order: id.clone(),
             notice: Notice::Done,
         });

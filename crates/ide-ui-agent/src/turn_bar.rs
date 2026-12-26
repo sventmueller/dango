@@ -30,7 +30,6 @@ pub(crate) trait TurnReviewed {
     fn close_review(&self);
 }
 
-/// The review of the last turn as the tab shows it.
 pub(crate) struct Shown {
     /// The folder the turn's paths are relative to.
     pub(crate) root: PathBuf,

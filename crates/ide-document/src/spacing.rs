@@ -8,9 +8,7 @@ use crate::document::LineEnding;
 /// How the lines of a text indent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Indent {
-    /// One tab per level.
     Tabs,
-    /// This many spaces per level.
     Spaces(usize),
 }
 
@@ -85,7 +83,6 @@ pub fn trailing_whitespace(text: &str) -> Vec<Range<usize>> {
     found
 }
 
-/// Whether `text` has text after its last line break.
 pub fn lacks_final_newline(text: &str) -> bool {
     !text.is_empty() && !text.ends_with(['\n', '\r'])
 }

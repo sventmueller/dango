@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "El fitxer encara no existeix.";
 "Die Eingabe des Modells war kein gültiges JSON." = "L’entrada del model no era un JSON vàlid.";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "El límit de longitud de la resposta ha tallat l’entrada; no s’ha executat res.";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "El missatge no s’ha enviat i torna a ser al camp d’entrada.";
 "Die Regel ist leer." = "La regla és buida.";
 "Die Seite ließ sich nicht abrufen ({})." = "No s’ha pogut obtenir la pàgina ({}).";
 "Die Seite ließ sich nicht abrufen: {}" = "No s’ha pogut obtenir la pàgina: {}";

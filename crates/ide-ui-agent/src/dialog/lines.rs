@@ -18,12 +18,12 @@ pub(crate) const HEADING: &str = "IDEOverlayHeading";
 /// A line of text in the secondary colour.
 pub(crate) fn text(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
     let view = ui::wrapping(mtm, text, &chat_body(), &paint::text_muted(), chat(TEXT_WIDTH));
-    crate::ui::view(&view)
+    view.into_super().into_super()
 }
 
 /// A spinner and "Lädt …", while an answer is on its way.
 pub(crate) fn waiting(mtm: MainThreadMarker) -> Retained<NSView> {
     let spinner = ui::spinner(mtm);
     let label = ui::label(mtm, t("Lädt …"), &chat_body(), &paint::text_muted());
-    crate::ui::view(&ui::row(mtm, 8.0, &[&spinner, &label]))
+    ui::row(mtm, 8.0, &[&spinner, &label]).into_super()
 }

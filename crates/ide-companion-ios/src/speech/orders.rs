@@ -19,7 +19,6 @@ const FILES: usize = 20;
 /// How many acceptance criteria of an order a read names.
 const CRITERIA: usize = 10;
 
-/// The declarations of these functions.
 pub(super) fn schema(function: impl Fn(&str, &str, Value, &[&str]) -> Value) -> Vec<Value> {
     let session = json!({"type": "string", "description": "The order's session id from list_workspaces or overview."});
     let workspace = json!({"type": "string", "description": "The workspace id from list_workspaces or overview."});
@@ -132,7 +131,7 @@ impl OrderAnswer {
     }
 
     /// The answer as an action, once the order as the Mac reads it now, `found`, shows that the request still waits
-    /// and a permission was confirmed with the user's explicit yes (R103); otherwise the refusal.
+    /// and a permission was confirmed with the user's explicit yes; otherwise the refusal.
     pub(crate) fn action(self, found: Result<Detail, impl Display>) -> Result<Action, Outcome> {
         let view = match found {
             Ok(Detail::Order(view)) => view,
@@ -170,7 +169,6 @@ impl OrderAnswer {
 /// What the model hears when the Mac's answer is about something it was not asked.
 const SOMETHING_ELSE: &str = "the Mac answered with something else";
 
-/// What `read_order` tells of `found`.
 pub(crate) fn read_order(found: Result<Detail, impl Display>) -> Outcome {
     match found {
         Ok(Detail::Order(view)) => Outcome::result(order(&view)),

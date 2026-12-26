@@ -8,7 +8,6 @@ use objc2_foundation::{NSObjectProtocol, NSRect};
 use splat_i18n::t;
 
 use super::clock;
-use super::host::with_panel;
 use super::model::{self, Key, Phase};
 use super::panel::{CiPanel, RunList};
 use super::rows::{self, rules};
@@ -163,8 +162,8 @@ impl CiPanel {
 
     fn plan_tick(&self) {
         let wait = clock::wait(&self.read());
-        let id = self.id();
-        main_after(wait, move || with_panel(id, CiPanel::tick));
+        let handle = self.handle();
+        main_after(wait, move || handle.with(CiPanel::tick));
     }
 
     fn tick(&self) {

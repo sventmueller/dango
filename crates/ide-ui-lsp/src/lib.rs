@@ -122,6 +122,7 @@ pub use host::{
     install,
 };
 pub use hover::{dismiss as dismiss_hover, hover_at_cursor, hover_rest, mouse_moved, rect_of, show as show_hover};
+pub use ide_secrets::SecretStore;
 pub use ide_ui_common::text_view::{EditorSerial, new_serial, text_range};
 pub use joint::held as undo_held;
 pub use languages::LANGUAGE_SERVERS;
@@ -152,8 +153,14 @@ pub fn painted(state: &ViewState, range: std::ops::Range<usize>) -> Vec<Painted>
 /// Searches the symbols of the window folder `folder` for `query`, those in the language of `active` first among
 /// equal matches; `answer` hears what was found each time a server answers, on the main thread, until the next search
 /// of the folder.
-pub fn search_symbols(folder: &Path, query: &str, active: Option<&Path>, answer: impl Fn(SymbolAnswer) + 'static) {
-    project_symbols::search(folder, query, active, answer, &events::Events);
+pub fn search_symbols(
+    state: &LspState,
+    folder: &Path,
+    query: &str,
+    active: Option<&Path>,
+    answer: impl Fn(SymbolAnswer) + 'static,
+) {
+    project_symbols::search(state, folder, query, active, answer, &events::follower(state));
 }
 
 /// The settings this crate declares, for the app's registry of every setting.
@@ -161,11 +168,12 @@ pub const SETTINGS: &[ide_core::settings::Declared] = &[LANGUAGE_SERVERS.declare
 
 /// Looks off the main thread for the tools of every built-in language, as for a file in the home folder, and hands them
 /// to `done` on the main thread; how the installation of each stands is told by [`tool_standing`].
-pub fn tools_overview(done: fn(Vec<ide_lsp::Row>)) {
+pub fn tools_overview(done: impl FnOnce(Vec<ide_lsp::Row>) + Clone + Send + 'static) {
+    let theirs = done.clone();
     let looked = ide_ui_common::util::spawn("lsp-overview", move || {
         let php = ide_core::settings::Settings::load_user().get(&keys::PHP_SERVER);
         let rows = registry().overview(&ide_core::paths::home(), &php);
-        main_soon(move || done(rows));
+        main_soon(move || theirs(rows));
     });
     if let Err(why) = looked {
         ide_ui_common::diag::report("listing the tools of the languages", why);
@@ -278,12 +286,12 @@ pub fn actions_moved(view: &dyn Editor) {
     occurrences::moved(view);
 }
 
-/// Lists the code actions of `kind` at the cursor of `view` in a menu there (E82).
+/// Lists the code actions of `kind` at the cursor of `view` in a menu there.
 pub fn code_actions(view: &dyn Editor, kind: ActionKind) {
     actions::open(&state_of(view), view, kind);
 }
 
-/// Shows the signature of the call around the cursor of `view` (E84).
+/// Shows the signature of the call around the cursor of `view`.
 pub fn signature_help(view: &dyn Editor) {
     signature::show(&state_of(view), view);
 }
@@ -329,7 +337,7 @@ pub fn scrolled(view: &dyn Editor) {
 }
 
 /// Shows `failures`, lines from 1 with their messages, as errors in `view` from `source`, beside the servers' own
-/// diagnostics; the Tests panel marks failed tests in the editor this way (E111).
+/// diagnostics; the Tests panel marks failed tests in the editor this way.
 pub fn show_failures(view: &dyn Editor, source: u64, failures: &[(u32, String)]) {
     use ide_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
     let diagnostics: Vec<Diagnostic> = failures

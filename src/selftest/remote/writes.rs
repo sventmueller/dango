@@ -42,7 +42,7 @@ impl Names {
 /// The steps that change files there, then `then`.
 pub(super) fn run(controller: Retained<WindowController>, remote: Rc<Remote>, then: impl FnOnce() + 'static) {
     let names = Rc::new(Names::of(&remote.base));
-    let made = ide_ui_files::probe::create(&*controller, &names.file, false);
+    let made = ide_ui_files::probe::create(controller.context().files(), &*controller, &names.file, false);
     check("the file list makes a file", made, names.file.display().to_string());
     let probe = names.clone();
     wait_within(
@@ -56,7 +56,7 @@ pub(super) fn run(controller: Retained<WindowController>, remote: Rc<Remote>, th
                     landed && sum.as_deref() == Some(sum_of(b"").as_str()),
                     format!("{} {sum:?}", file.display()),
                 );
-                let titles = ide_ui_files::probe::menu_titles(&*controller, &file);
+                let titles = ide_ui_files::probe::menu_titles(controller.context().files(), &*controller, &file);
                 check(
                     "its menu deletes on the server in place of the Trash",
                     titles.iter().any(|title| title == t("Löschen …"))
@@ -120,8 +120,8 @@ fn renamed(
     names: Rc<Names>,
     then: impl FnOnce() + 'static,
 ) {
-    ide_ui_files::probe::rename(&*controller, &names.file, &names.renamed);
-    ide_ui_files::probe::create(&*controller, &names.folder, true);
+    ide_ui_files::probe::rename(controller.context().files(), &*controller, &names.file, &names.renamed);
+    ide_ui_files::probe::create(controller.context().files(), &*controller, &names.folder, true);
     let probe = names.clone();
     wait_within(
         CONNECT,
@@ -149,8 +149,8 @@ fn deleted(
     names: Rc<Names>,
     then: impl FnOnce() + 'static,
 ) {
-    ide_ui_files::probe::delete(&*controller, &names.renamed);
-    ide_ui_files::probe::delete(&*controller, &names.folder);
+    ide_ui_files::probe::delete(controller.context().files(), &*controller, &names.renamed);
+    ide_ui_files::probe::delete(controller.context().files(), &*controller, &names.folder);
     let probe = names.clone();
     wait_within(
         CONNECT,

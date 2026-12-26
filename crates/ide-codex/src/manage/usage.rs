@@ -18,10 +18,8 @@ fn or_empty<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<Dai
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UsageSummary {
-    /// All tokens.
     #[serde(default)]
     pub lifetime_tokens: Option<u64>,
-    /// The most tokens of one day.
     #[serde(default)]
     pub peak_daily_tokens: Option<u64>,
     #[serde(default)]
@@ -29,7 +27,6 @@ pub struct UsageSummary {
     /// The days in a row up to today.
     #[serde(default)]
     pub current_streak_days: Option<u64>,
-    /// The most days in a row.
     #[serde(default)]
     pub longest_streak_days: Option<u64>,
 }

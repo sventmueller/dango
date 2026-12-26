@@ -12,12 +12,12 @@ pub struct Font {
     pub family: String,
     /// The size in points.
     pub size: f64,
-    /// Ligatures where the face has them (F13).
+    /// Ligatures where the face has them.
     pub ligatures: bool,
-    /// OpenType features (F13): `ss01` turns one on, `-calt` off, `cv05=2` picks an alternate.
+    /// OpenType features: `ss01` turns one on, `-calt` off, `cv05=2` picks an alternate.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<String>,
-    /// Axes of a variable font by their tag, such as `wght = 450` (F13).
+    /// Axes of a variable font by their tag, such as `wght = 450`.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub variations: BTreeMap<String, f64>,
     /// Extra space between lines, as a multiple of the face's own.
@@ -83,13 +83,13 @@ fn four_letters(tag: &str) -> Option<u32> {
         .then(|| u32::from_be_bytes(bytes))
 }
 
-/// The colours for the light and the dark appearance, following the system (F162).
+/// The colours for the light and the dark appearance, following the system.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ThemeChoice {
     pub light: String,
     pub dark: String,
-    /// The least contrast text keeps against its background, 1 to 21; 1 leaves the theme's colours alone (F164).
+    /// The least contrast text keeps against its background, 1 to 21; 1 leaves the theme's colours alone.
     pub minimum_contrast: f64,
 }
 
@@ -103,7 +103,6 @@ impl Default for ThemeChoice {
     }
 }
 
-/// How the cursor looks (F166).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Cursor {
@@ -124,7 +123,6 @@ impl Default for Cursor {
     }
 }
 
-/// The cursor's shape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CursorStyle {
@@ -144,20 +142,20 @@ pub struct Terminal {
     pub scrollback: usize,
     /// Which ⌥ keys send Meta instead of typing characters.
     pub option_as_meta: OptionAsMeta,
-    /// Copies a selection as soon as it is made (F218).
+    /// Copies a selection as soon as it is made.
     pub copy_on_select: bool,
     /// Lets programs read the pasteboard through OSC 52; off, because a program on a remote host could read it.
     pub allow_clipboard_read: bool,
     /// Lets programs switch on the kitty keyboard protocol.
     pub kitty_keyboard: bool,
-    /// Shell integration for zsh, bash and fish (F77).
+    /// Shell integration for zsh, bash and fish.
     pub shell_integration: bool,
-    /// The shell integration's `ssh` takes it along to the shell on the other host (F89).
+    /// The shell integration's `ssh` takes it along to the shell on the other host.
     pub ssh_integration: bool,
     /// Marks each command as a block: the bar in the gutter, the header of a command scrolled away and its actions
-    /// under the pointer (F78–F87).
+    /// under the pointer.
     pub blocks: bool,
-    /// Shows a paste first that would run commands or press keys, unless the program reads it as bracketed paste (F98).
+    /// Shows a paste first that would run commands or press keys, unless the program reads it as bracketed paste.
     pub paste_protection: bool,
 }
 
@@ -201,19 +199,18 @@ impl OptionAsMeta {
     }
 }
 
-/// The input field and suggestions (E7, E8).
+/// The input field and suggestions.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Input {
     /// New sessions start with the input field on.
     pub field: bool,
-    /// Vim keys in the input field (F95).
     pub vim: bool,
     /// Suggestions while typing and the next command without input.
     pub suggestions: bool,
     /// The completion menu opens by itself while typing at the shell's prompt without the field.
     pub menu_as_you_type: bool,
-    /// The parts of a command in the input field in colours of their own (F92).
+    /// The parts of a command in the input field in colours of their own.
     pub highlighting: bool,
     /// A command the shell cannot run underlined in red in the input field.
     pub underline_errors: bool,

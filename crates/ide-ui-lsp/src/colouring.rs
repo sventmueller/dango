@@ -10,8 +10,9 @@ use ide_extensions::{Language, Package};
 
 use crate::editor::{Editor, state_of};
 use crate::engine;
-use crate::events::Events;
+use crate::events::follower;
 use crate::held::packaged::{ColourKey, Engine};
+use crate::held::servers::Follower;
 use crate::languages::first_line;
 use crate::packages::packaged_grammar;
 
@@ -21,9 +22,9 @@ pub struct PackageColours {
     package: Package,
     language: Language,
     engine: Arc<Engine>,
+    follower: Follower,
 }
 
-/// A grammar that is ready to colour documents.
 pub struct ReadyGrammar {
     highlighter: Arc<Highlighter>,
     grammar: Arc<Grammar>,
@@ -56,6 +57,7 @@ pub fn package_colours(view: &dyn Editor, has_grammar: bool) -> Option<PackageCo
         package,
         language,
         engine: state.packaged.engine.clone(),
+        follower: follower(&state),
     })
 }
 
@@ -73,7 +75,7 @@ impl PackageColours {
     }
 
     fn ready(&self) -> Result<ReadyGrammar, Error> {
-        let extensions = engine::open(&self.engine, &Events)?;
+        let extensions = engine::open(&self.engine, &self.follower)?;
         let mut all = self.engine.highlighting();
         let highlighter = match &all.highlighter {
             Some(highlighter) => highlighter.clone(),

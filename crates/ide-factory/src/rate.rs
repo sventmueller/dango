@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 /// How many orders a first-pass rate must rest on before routing's tie-break uses it, and how many orders a folder
-/// needs before a scout proposes rules (B47).
+/// needs before a scout proposes rules.
 pub const MIN_ORDERS: u32 = 5;
 
 /// A first-pass rate with the number of orders it rests on.

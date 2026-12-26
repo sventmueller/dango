@@ -1,9 +1,8 @@
 use std::os::unix::fs::PermissionsExt;
-use std::process::Command;
 
 use super::*;
 use crate::testing::{Canned, THEME, folder, gzip, install_with, manifest, put, store, theme_archive, theme_package};
-use ide_core::testing::{Scratch, scratch};
+use ide_core::testing::{Scratch, git, scratch};
 use ide_net::unpack::testing::{Entry, tar};
 
 fn gallery(id: &str, version: &str) -> (Source, String) {
@@ -240,27 +239,6 @@ fn a_folder_without_a_manifest_is_no_package() {
     let source = Source::Folder(folder(&[("readme", "x")]).to_path_buf());
     let result = install_with(&store, &Canned::default(), &source);
     assert!(matches!(result, Err(Error::NotAPackage)));
-}
-
-/// Runs git in `dir` for a test's repository; what it printed.
-fn git(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("/usr/bin/git")
-        .args([
-            "-c",
-            "user.name=T",
-            "-c",
-            "user.email=t@example.com",
-            "-c",
-            "commit.gpgSign=false",
-        ])
-        .args(args)
-        .current_dir(dir)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    String::from_utf8_lossy(&output.stdout).trim().to_string()
 }
 
 #[test]

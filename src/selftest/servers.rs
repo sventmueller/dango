@@ -7,7 +7,7 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSModalResponse};
 use std::path::Path;
 
-use super::helpers::{answer_alert_saying, wait_until};
+use super::helpers::{answer_alert_saying, servers, wait_until};
 use super::{check, finish, give_up, snapshot};
 use ide_lsp::Tool;
 use ide_ui_lsp::LANGUAGE_SERVERS;
@@ -137,9 +137,9 @@ fn add() {
     );
     check(
         "the added server takes the files of its extensions, the built-in ones keep theirs",
-        language_name(Path::new("lib/app.exs")).as_deref() == Some("Elixir")
-            && language_name(Path::new("main.py")).as_deref() == Some("Python"),
-        format!("{:?}", language_name(Path::new("lib/app.exs"))),
+        language_name(&servers(), Path::new("lib/app.exs")).as_deref() == Some("Elixir")
+            && language_name(&servers(), Path::new("main.py")).as_deref() == Some("Python"),
+        format!("{:?}", language_name(&servers(), Path::new("lib/app.exs"))),
     );
     if let Some(window) = probe::window() {
         snapshot(&window, "settings-servers-custom");
@@ -160,7 +160,7 @@ fn shown_custom() -> isize {
 fn given_back() -> bool {
     shown_custom() == 0
         && Settings::load_user().get(&LANGUAGE_SERVERS).is_empty()
-        && language_name(Path::new("lib/app.exs")).is_none()
+        && language_name(&servers(), Path::new("lib/app.exs")).is_none()
 }
 
 fn removed() {

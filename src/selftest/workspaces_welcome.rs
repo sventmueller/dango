@@ -161,7 +161,9 @@ fn page(root: PathBuf) {
 }
 
 fn pictures(controller: &WindowController) {
-    let Some(window) = controller.window() else { return };
+    let Some(window) = controller.window() else {
+        return helpers::gone();
+    };
     snapshot(&window, &format!("{}-page", scenario()));
     window.setAppearance(NSAppearance::appearanceNamed(constant!(NSAppearanceNameDarkAqua)).as_deref());
     snapshot(&window, &format!("{}-page-dark", scenario()));

@@ -63,7 +63,6 @@ impl ReviewDiff {
         found.is_some_and(|(f, viewed)| self.mark_viewed(f, viewed))
     }
 
-    /// The file and the number of the hunk `id`.
     fn probe_hunk(&self, id: &str) -> Option<(usize, usize)> {
         let state = self.ivars().state.borrow();
         state

@@ -8,7 +8,6 @@ use crate::Status;
 /// How many rows the app hands over, as many as the widget's largest size shows.
 pub const WIDGET_ROWS: usize = 7;
 
-/// The widget's whole content.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct WidgetState {
     /// When the app read the snapshots, in milliseconds since 1970, which the widget shows once it is old.

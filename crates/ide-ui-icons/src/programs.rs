@@ -25,7 +25,6 @@ pub const SHELL: Icon = symbol("shell", "terminal", Tint::Plain);
 pub const REMOTE: Icon = symbol("remote", "network", Tint::Blue);
 /// A program without an icon of its own.
 pub const PROGRAM: Icon = symbol("program", "gearshape", Tint::Plain);
-/// A browser tab.
 pub const BROWSER: Icon = symbol("browser", "globe", Tint::Blue);
 
 /// Programs by the name of their executable.

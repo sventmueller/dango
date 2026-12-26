@@ -57,7 +57,7 @@ fn theme(entry: Entry) -> Theme {
             theme.set(role, found);
         }
     }
-    // The app is laid out for one ground behind bars, pages and documents, as macOS has it (E539).
+    // The app is laid out for one ground behind bars, pages and documents, as macOS has it.
     if colour("editor.background").is_some() {
         let ground = theme.ground(Role::Editor);
         theme.set(Role::Editor, ground);

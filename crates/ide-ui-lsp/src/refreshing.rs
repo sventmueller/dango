@@ -117,7 +117,7 @@ fn ask_again(serial: EditorSerial) {
     }
 }
 
-/// Asks every server of `view` that offers pulled diagnostics for them (E140); ESLint sends no others (E132).
+/// Asks every server of `view` that offers pulled diagnostics for them; ESLint sends no others.
 fn pull_diagnostics(state: &LspState, view: &dyn Editor, serial: EditorSerial) {
     for (source, server, uri) in servers_of(state, view) {
         if !server.offers("diagnosticProvider", "textDocument/diagnostic") {

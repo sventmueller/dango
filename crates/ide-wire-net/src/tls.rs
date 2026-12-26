@@ -210,7 +210,6 @@ mod server {
         }
     }
 
-    /// What the file at `path` holds, `None` where there is none.
     fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
         match std::fs::read(path) {
             Ok(bytes) => Ok(Some(bytes)),

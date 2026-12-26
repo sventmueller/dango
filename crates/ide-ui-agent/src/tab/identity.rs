@@ -16,7 +16,6 @@ pub(crate) struct Identity {
     agent: Agent,
     cwd: PathBuf,
     thread: ThreadId,
-    /// The state that holds the agent tabs.
     agents: Weak<State>,
     /// The tab itself, for what holds on to it without keeping it open, such as its overlay.
     me: OnceCell<Weak<AgentTab>>,

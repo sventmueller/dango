@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use ide_factory::OrderId;
 
-use crate::host::{Notification, host};
+use crate::host::host;
 use crate::model::draft::Draft;
 use crate::state::State;
 use crate::target::{Target, Views};
@@ -43,8 +43,7 @@ impl Views for State {
     }
 }
 
-/// The factory of `root` took a step: every panel and tab of the folder shows it, and the user hears about an order
-/// that began to wait, failed or is ready for acceptance (E175).
+/// The factory of `root` took a step: every panel and tab of the folder shows it.
 pub(crate) fn changed(state: &State, root: &Path) {
     let panel = state.panels.for_root(root).into_iter().next();
     if let Some(panel) = panel.filter(|_| host().factory(root).loaded()) {
@@ -55,7 +54,10 @@ pub(crate) fn changed(state: &State, root: &Path) {
             here.into_iter().map(|(_, id)| id).collect()
         };
         for id in here {
-            draft::open(&panel.target(), &id);
+            // The factory may have read its folder before the app has its drafts, so one not found yet waits on.
+            if !draft::open(&panel.target(), &id) {
+                state.waiting_drafts.borrow_mut().push((root.to_path_buf(), id));
+            }
         }
     }
     for panel in state.panels.for_root(root) {
@@ -70,24 +72,6 @@ pub(crate) fn changed(state: &State, root: &Path) {
     for tab in state.drafts.live().into_iter().filter(|tab| tab.root() == root) {
         tab.take_outside_change();
         tab.show_state();
-    }
-    // Without a server the host answers at once and calls back in here, so nothing may be borrowed meanwhile.
-    let shown = host().factory(root).panel().unwrap_or_default();
-    let notices = state
-        .notices
-        .borrow_mut()
-        .entry(root.to_path_buf())
-        .or_default()
-        .update(&shown);
-    for notice in notices {
-        host().notify(
-            root,
-            Notification {
-                order: notice.order().clone(),
-                title: notice.title().to_string(),
-                body: notice.body().to_string(),
-            },
-        );
     }
 }
 

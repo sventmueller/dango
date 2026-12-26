@@ -46,7 +46,6 @@ pub(crate) fn stored_rules() -> Option<Retained<stored_rules::StoredRules>> {
     agents_tab().map(|agents| agents.stored_rules())
 }
 
-/// What the Agents tab shows, line by line.
 pub(crate) fn agents_lines() -> Vec<String> {
     agents_tab().map(|agents| agents.lines()).unwrap_or_default()
 }
@@ -65,12 +64,10 @@ pub(crate) fn open_register() -> bool {
     true
 }
 
-/// The CI tab of the open settings window.
 pub(crate) fn ci_tab() -> Option<Retained<ci::CiSettings>> {
     shown().map(|shown| shown.built().controller.ivars().ci.clone())
 }
 
-/// The Agent tab of the open settings window.
 pub(crate) fn agent_tab() -> Option<Retained<agent::AgentSettings>> {
     shown().map(|shown| shown.built().controller.ivars().agent.clone())
 }

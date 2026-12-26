@@ -33,7 +33,6 @@ struct Dictation<R> {
     send: bool,
 }
 
-/// What a recording that ended is worth.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Worth {
     /// A slip of the finger, dropped without a word.
@@ -43,7 +42,6 @@ pub(crate) enum Worth {
     Speech,
 }
 
-/// What a recording of `samples` samples that ran for `ran` is worth.
 pub(crate) fn worth(ran: Duration, samples: usize) -> Worth {
     if ran < SHORTEST {
         Worth::Slip
@@ -65,7 +63,6 @@ pub(crate) enum Tapped {
     Ignored,
     /// The user reads why the thread's last dictation failed.
     Explain(String),
-    /// A dictation begins.
     Begin,
 }
 
@@ -145,7 +142,6 @@ impl<R> Dictations<R> {
         }
     }
 
-    /// A dictation into thread `session` begins, transcribed with `key`.
     pub(crate) fn begin(&mut self, session: &str, key: String) {
         self.running = Some(Dictation {
             session: session.to_owned(),
@@ -224,7 +220,6 @@ impl<R> Dictations<R> {
         })
     }
 
-    /// The dictation failed because of `why`.
     pub(crate) fn fail(&mut self, why: &str) {
         if let Some(running) = self.running.take() {
             self.failed = Some((running.session, why.to_owned()));

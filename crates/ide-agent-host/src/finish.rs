@@ -11,10 +11,10 @@ use ide_thread::{Status, Thread};
 pub const FINISHED_SETTLE: Duration = Duration::from_secs(3);
 
 /// How long a session stays idle before it counts as finished after subagents or background work ran in its work
-/// cycle: the agent often takes up their results in a new turn some seconds later (E285).
+/// cycle: the agent often takes up their results in a new turn some seconds later.
 pub const DELEGATED_SETTLE: Duration = Duration::from_secs(20);
 
-/// A session's work cycle from the moment it got busy to a quiet that held, which decides when it finished (E285).
+/// A session's work cycle from the moment it got busy to a quiet that held, which decides when it finished.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Cycle {
     /// Counts the times the session's work stopped or started, which tells a pending settle whether the session

@@ -4,6 +4,8 @@
 #![expect(dead_code, reason = "each test file uses its own part of the harness")]
 #![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
+use ide_factory::effect::{CheckEffect, OperationEffect, SessionEffect};
+use ide_factory::ids::{BranchName, CommitHash, Fingerprint, FrozenDir, ResumeId, TreeHash, WorktreePath};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use ide_factory::budget::UsageReport;
@@ -29,7 +31,7 @@ pub(crate) const WORKFLOW: &str = "[[gates.command]]\nname = \"check\"\nrun = \"
 pub(crate) fn rules_with(defaults: &UserDefaults, text: &str) -> Rules {
     let workflow = parse(text).expect("the test's workflow file parses").workflow;
     let first = Rules::new(defaults, Some(&workflow), &Confirmations::default());
-    let confirmed = Confirmations::new([first.gate_hash().to_string()]);
+    let confirmed = Confirmations::new(first.gate_hash().cloned());
     Rules::new(defaults, Some(&workflow), &confirmed)
 }
 
@@ -38,7 +40,6 @@ pub(crate) fn rules(text: &str) -> Rules {
     rules_with(&UserDefaults::default(), text)
 }
 
-/// A verdict that meets every criterion of `order`.
 pub(crate) fn passing_verdict(order: &Order) -> String {
     let items: Vec<String> = order
         .criteria()
@@ -110,7 +111,6 @@ impl App {
         App::with(Factory::new(stage, rules))
     }
 
-    /// An app around `factory`.
     pub(crate) fn with(factory: Factory) -> App {
         let mut app = App {
             factory,
@@ -219,7 +219,7 @@ impl App {
         Order::replay(&read.entries).expect("the log begins with the order's creation")
     }
 
-    /// Asserts that every order is what its log says: the factory's central promise (E167).
+    /// Asserts that every order is what its log says: the factory's central promise.
     pub(crate) fn assert_replays(&self) {
         for order in self.factory.orders() {
             assert_eq!(
@@ -256,31 +256,32 @@ impl App {
     /// Answers one effect as the healthy app would.
     pub(crate) fn reply(&mut self, effect: &Effect) -> Option<InputKind> {
         match effect {
-            Effect::PrepareWorktree { order, op, .. } => Some(InputKind::Done {
+            Effect::Operation(OperationEffect::PrepareWorktree { order, op, .. }) => Some(InputKind::Done {
                 order: order.clone(),
                 op: op.clone(),
                 result: OpResult::Prepared {
-                    path: format!("/worktrees/{order}"),
-                    tree: "tree-base".into(),
+                    path: WorktreePath::new(format!("/worktrees/{order}")),
+                    tree: TreeHash::new("tree-base"),
                     setup: None,
                     copied: Vec::new(),
                 },
             }),
-            Effect::FreezeConfig { order, .. } => {
-                Some(InputKind::Frozen(order.clone(), Ok(format!("/frozen/{order}"))))
-            }
-            Effect::StartSession { order, role, .. } => {
+            Effect::Check(CheckEffect::FreezeConfig { order, .. }) => Some(InputKind::Frozen(
+                order.clone(),
+                Ok(FrozenDir::new(format!("/frozen/{order}"))),
+            )),
+            Effect::Session(SessionEffect::StartSession { order, start, .. }) => {
                 self.sessions += 1;
                 Some(InputKind::SessionStarted {
                     order: order.clone(),
-                    role: *role,
+                    start: *start,
                     session: SessionKey(format!("s{}", self.sessions)),
-                    resume: Some(format!("resume-{}", self.sessions)),
+                    resume: Some(ResumeId::new(format!("resume-{}", self.sessions))),
                 })
             }
-            Effect::SendPrompt {
+            Effect::Session(SessionEffect::SendPrompt {
                 order, session, prompt, ..
-            } => {
+            }) => {
                 if let Some(report) = self.usage {
                     self.send(InputKind::Session(
                         order.clone(),
@@ -300,7 +301,7 @@ impl App {
                     },
                 ))
             }
-            Effect::Verify { order, op, .. } => Some(InputKind::Verified {
+            Effect::Operation(OperationEffect::Verify { order, op, .. }) => Some(InputKind::Verified {
                 order: order.clone(),
                 op: op.clone(),
                 reached: self.verified.pop_front().unwrap_or(None),
@@ -321,30 +322,29 @@ impl App {
         Ok(value(self))
     }
 
-    /// Answers an effect on the repository or the gates.
     fn reply_repository(&mut self, effect: &Effect) -> Option<InputKind> {
         match effect {
-            Effect::CompareRefs { order } => Some(InputKind::Refs(
+            Effect::Check(CheckEffect::CompareRefs { order }) => Some(InputKind::Refs(
                 order.clone(),
                 self.checked(effect, |app| app.refs.pop_front().unwrap_or_default()),
             )),
-            Effect::ScanSecrets { order, run_id, .. } => Some(InputKind::Scanned(
+            Effect::Check(CheckEffect::ScanSecrets { order, run_id, .. }) => Some(InputKind::Scanned(
                 order.clone(),
                 *run_id,
                 self.checked(effect, |app| app.scans.pop_front().unwrap_or(SecretScan::Clean)),
             )),
-            Effect::Commit { order, op, .. } => {
+            Effect::Operation(OperationEffect::Commit { order, op, .. }) => {
                 self.commits += 1;
                 Some(InputKind::Done {
                     order: order.clone(),
                     op: op.clone(),
                     result: OpResult::Committed {
-                        commit: format!("c{}", self.commits),
-                        tree: format!("t{}", self.commits),
+                        commit: CommitHash::new(format!("c{}", self.commits)),
+                        tree: TreeHash::new(format!("t{}", self.commits)),
                     },
                 })
             }
-            Effect::DiffNames { order, run_id, .. } => Some(InputKind::Diff(
+            Effect::Check(CheckEffect::DiffNames { order, run_id, .. }) => Some(InputKind::Diff(
                 order.clone(),
                 *run_id,
                 self.checked(effect, |app| {
@@ -355,31 +355,31 @@ impl App {
                         .unwrap_or_else(|| vec![Change::new("src/lib.rs", ChangeKind::Modified)])
                 }),
             )),
-            Effect::RunGate {
+            Effect::Check(CheckEffect::RunGate {
                 order, run_id, index, ..
-            } => Some(InputKind::GateDone {
+            }) => Some(InputKind::GateDone {
                 order: order.clone(),
                 run_id: *run_id,
                 index: *index,
                 outcome: self.checked(effect, |app| app.gates.pop_front().unwrap_or_else(passing_gate)),
             }),
-            Effect::CollectReviewInput { order, .. } => Some(InputKind::ReviewInput(
+            Effect::Check(CheckEffect::CollectReviewInput { order, .. }) => Some(InputKind::ReviewInput(
                 order.clone(),
                 self.checked(effect, |_| ReviewInput {
                     diff: "+fn csv() {}".into(),
                     commits: "CSV export".into(),
                 }),
             )),
-            Effect::ReadManifest { order, .. } => Some(InputKind::Manifest(
+            Effect::Check(CheckEffect::ReadManifest { order, .. }) => Some(InputKind::Manifest(
                 order.clone(),
                 self.checked(effect, |_| Manifest::default()),
             )),
-            Effect::RejectHunks { order, op, .. } => Some(InputKind::Done {
+            Effect::Operation(OperationEffect::RejectHunks { order, op, .. }) => Some(InputKind::Done {
                 order: order.clone(),
                 op: op.clone(),
                 result: OpResult::Reversed,
             }),
-            Effect::MergeTarget { order, op, .. } => {
+            Effect::Operation(OperationEffect::MergeTarget { order, op, .. }) => {
                 let (head, tree, base) = self.head_of(order);
                 let result = self.merges.pop_front().unwrap_or(OpResult::Merged {
                     head,
@@ -393,34 +393,31 @@ impl App {
                     result,
                 })
             }
-            Effect::CompareDiffs { order, run_id, .. } => {
+            Effect::Check(CheckEffect::CompareDiffs { order, run_id, .. }) => {
                 Some(InputKind::Compared(order.clone(), *run_id, self.identical))
             }
-            Effect::TakeOver { order, op, .. } => Some(InputKind::Done {
+            Effect::Operation(OperationEffect::TakeOver { order, op, .. }) => Some(InputKind::Done {
                 order: order.clone(),
                 op: op.clone(),
                 result: self.takeovers.pop_front().unwrap_or(OpResult::TakenOver {
-                    commit: "merged".into(),
+                    commit: CommitHash::new("merged"),
                 }),
             }),
-            Effect::RemoveCheckpoints { order, op, .. } | Effect::RemoveWorktree { order, op, .. } => {
-                Some(InputKind::Done {
-                    order: order.clone(),
-                    op: op.clone(),
-                    result: OpResult::Removed,
-                })
-            }
+            Effect::Operation(OperationEffect::RemoveCheckpoints { order, op, .. })
+            | Effect::Operation(OperationEffect::RemoveWorktree { order, op, .. }) => Some(InputKind::Done {
+                order: order.clone(),
+                op: op.clone(),
+                result: OpResult::Removed,
+            }),
             _ => None,
         }
     }
 
-    fn head_of(&self, order: &OrderId) -> (String, String, String) {
+    fn head_of(&self, order: &OrderId) -> (CommitHash, TreeHash, CommitHash) {
         let order = self.factory.order(order).expect("the order exists");
-        let (head, tree) = order
-            .work()
-            .head()
-            .map_or(("".into(), "".into()), |(c, t)| (c.to_string(), t.to_string()));
-        (head, tree, order.base().commit.clone())
+        let (head, tree) = order.work().head().expect("its worktree is prepared");
+        let base = order.base().commit.clone().expect("it has a base");
+        (head.clone(), tree.clone(), base)
     }
 
     fn answer_for(&mut self, order: &OrderId, session: &SessionKey) -> Option<String> {
@@ -455,8 +452,8 @@ impl App {
             id: id.clone(),
             order: sheet,
             base: BaseRef {
-                branch: "main".into(),
-                commit: "base0".into(),
+                branch: Some(BranchName::new("main")),
+                commit: Some(CommitHash::new("base0")),
             },
             dirty: false,
         });
@@ -475,19 +472,12 @@ impl App {
         self.get(id).condition().clone()
     }
 
-    /// The effects of `name` asked for so far.
     pub(crate) fn asked(&self, name: &str) -> usize {
         self.effects.iter().filter(|e| kind(e) == name).count()
     }
 
-    /// The current evidence's fingerprint.
-    pub(crate) fn fingerprint(&self, id: &OrderId) -> String {
-        self.get(id)
-            .review()
-            .evidence()
-            .expect("sealed")
-            .fingerprint()
-            .to_string()
+    pub(crate) fn fingerprint(&self, id: &OrderId) -> Fingerprint {
+        self.get(id).review().evidence().expect("sealed").fingerprint().clone()
     }
 
     /// Accepts the current evidence whole.
@@ -500,7 +490,6 @@ impl App {
         });
     }
 
-    /// The session of the running turn.
     pub(crate) fn turn_session(&self, id: &OrderId) -> SessionKey {
         let order = self.get(id);
         let role = order.crew().turn().expect("a turn runs").role();

@@ -12,34 +12,42 @@ use splat_i18n::tf;
 
 use crate::editor::Editor;
 use crate::held::packaged::Extra;
-use crate::held::servers::{Absent, Follow, Slot, State};
+use crate::held::servers::{Absent, Follow, Follower, Slot, State};
 use crate::refreshing::{refresh_in, refresh_slot, withdraw};
 use crate::running::found_server;
 use crate::servers::{slot, views_of};
+use crate::state::Way;
 use crate::{
     LspState, actions, asking, bridge, decorate, edits, host, inlay, install, lens, navigate, packaged, running, status,
 };
 
 /// Follows the servers that run.
-pub(crate) struct Events;
+struct Events(Way);
+
+/// Hears of the servers of `state` that run.
+pub(crate) fn follower(state: &LspState) -> Follower {
+    Arc::new(Events(state.way()))
+}
 
 impl Follow for Events {
     fn reported(&self, folder: PathBuf, id: u64, event: Event) {
-        deliver(folder, id, event);
+        deliver(&self.0, folder, id, event);
     }
 
     fn found(&self, folder: &Path, id: u64, found: Result<ServerConfig, Absent>) {
-        let state = host::state();
-        let update = found.as_ref().ok().and_then(ServerConfig::update);
-        if found_server(&state, folder, id, found, &Events) {
-            install::found(&state, folder, id, update, &Events);
-            refresh_slot(&state, folder, id);
-            host::extensions_changed();
-        }
+        self.0.with(|state| {
+            let update = found.as_ref().ok().and_then(ServerConfig::update);
+            let follower = follower(state);
+            if found_server(state, folder, id, found, &follower) {
+                install::found(state, folder, id, update, &follower);
+                refresh_slot(state, folder, id);
+                host::extensions_changed();
+            }
+        });
     }
 
     fn loading(&self, extension: ExtensionId, server: String, status: ide_extension_host::Status) {
-        host::soon(move |state| {
+        self.0.soon(move |state| {
             let key = (extension.as_str().to_owned(), server);
             state.packaged.loading.borrow_mut().insert(key, status);
             refresh_extension(state, extension.as_str());
@@ -47,7 +55,7 @@ impl Follow for Events {
     }
 
     fn asked(&self, request: ide_extension_host::Request) {
-        host::soon(move |state| {
+        self.0.soon(move |state| {
             let extension = request.extension.clone();
             asking::asked(state, request);
             refresh_extension(state, extension.as_str());
@@ -55,15 +63,15 @@ impl Follow for Events {
     }
 
     fn taught(&self, folder: PathBuf, server: Arc<PackagedServer>, extra: Option<Extra>) {
-        host::soon(move |state| {
-            for id in running::taught(state, &folder, &server, extra, &Events) {
+        self.0.soon(move |state| {
+            for id in running::taught(state, &folder, &server, extra, &follower(state)) {
                 refresh_slot(state, &folder, id);
             }
         });
     }
 
     fn stopped(&self, extension: ExtensionId) {
-        host::soon(move |state| {
+        self.0.soon(move |state| {
             for (folder, id) in running::stop_extension(state, extension.as_str()) {
                 for view in views_of(&folder, id) {
                     forget_from(state, &*view, id);
@@ -104,41 +112,45 @@ fn refresh_extension(state: &LspState, extension: &str) {
 }
 
 /// `event_arrived`, where a set of diagnostics waits while the user gives input and a newer set of the same document
-/// replaces it before it shows, as the server's newest set is the whole truth for the document (E331).
-fn deliver(folder: PathBuf, id: u64, event: Event) {
+/// replaces it before it shows, as the server's newest set is the whole truth for the document.
+fn deliver(way: &Way, folder: PathBuf, id: u64, event: Event) {
     let Event::Diagnostics { uri, .. } = &event else {
-        return event_arrived(&folder, id, event);
+        way.with(|state| event_arrived(state, &folder, id, event));
+        return;
     };
     let key = ide_ui_common::defer::Key::Diagnostics {
         folder: folder.clone(),
         slot: id,
         uri: uri.as_str().to_string(),
     };
-    host::defer(key, Box::new(move || event_arrived(&folder, id, event)));
+    let way = way.clone();
+    host::defer(
+        key,
+        Box::new(move || {
+            way.with(|state| event_arrived(state, &folder, id, event));
+        }),
+    );
 }
 
 /// What the server of slot `id` of the window of `folder` reported, taken in on the main thread.
-fn event_arrived(folder: &Path, id: u64, event: Event) {
-    let state = host::state();
-    let Some(slot) = slot(&state, folder, id) else { return };
+fn event_arrived(state: &LspState, folder: &Path, id: u64, event: Event) {
+    let Some(slot) = slot(state, folder, id) else { return };
     match event {
         Event::Diagnostics { .. } if gave_up(&slot) => {}
-        Event::Diagnostics { uri, diagnostics, .. } => {
-            diagnostics_arrived(&state, folder, id, &uri, diagnostics.into())
-        }
+        Event::Diagnostics { uri, diagnostics, .. } => diagnostics_arrived(state, folder, id, &uri, diagnostics.into()),
         #[cfg(feature = "selftest")]
         Event::Log { message, .. } if std::env::var_os("IDE_SELFTEST_SERVER_LOG").is_some() => {
             eprintln!("server log [{}]: {message}", slot.language.name());
         }
         Event::Notice { method, params } if method == TSSERVER_REQUEST => {
-            bridge::forward(&state, folder, &slot, &params);
+            bridge::forward(state, folder, &slot, &params);
         }
         Event::Notice { method, .. } => {
             let text = notice_text(&slot.language, &method);
             ide_ui_common::diag::report("language server notice", &method);
             *slot.message.borrow_mut() = Some(text);
             for view in views_of(folder, id) {
-                status::refresh_in(&state, &*view);
+                status::refresh_in(state, &*view);
             }
         }
         Event::Status(Status::Starting) => slot.progress.borrow_mut().clear(),
@@ -147,7 +159,7 @@ fn event_arrived(folder: &Path, id: u64, event: Event) {
                 state.lsp_diagnostics.started(id, &slot.root);
             }
             for view in views_of(folder, id) {
-                refresh_in(&state, &*view);
+                refresh_in(state, &*view);
             }
         }
         Event::Progress { token, progress } => {
@@ -162,15 +174,15 @@ fn event_arrived(folder: &Path, id: u64, event: Event) {
             ide_ui_common::diag::report("language server", message);
         }
         Event::Crashed { stderr, restarting, .. } => {
-            crashed(&state, &slot, &stderr, restarting);
+            crashed(state, &slot, &stderr, restarting);
             if !restarting {
                 for view in views_of(folder, id) {
-                    forget_from(&state, &*view, id);
+                    forget_from(state, &*view, id);
                 }
             }
         }
-        Event::Refresh(kind) => refreshed(&state, folder, id, kind),
-        Event::ApplyEdit { edit, reply, .. } => apply_asked(&state, folder, &slot, &edit, reply),
+        Event::Refresh(kind) => refreshed(state, folder, id, kind),
+        Event::ApplyEdit { edit, reply, .. } => apply_asked(state, folder, &slot, &edit, reply),
         Event::MessageRequest {
             message,
             actions,
@@ -185,7 +197,7 @@ fn event_arrived(folder: &Path, id: u64, event: Event) {
         }
         Event::Status(_) | Event::Log { .. } | Event::CapabilitiesChanged => {}
     }
-    refresh_slot(&state, folder, id);
+    refresh_slot(state, folder, id);
 }
 
 /// Applies `edit`, which the server of `slot` in the window of `folder` sent on its own, and answers it with `reply`; the
@@ -311,7 +323,7 @@ fn progress_text(title: &str, message: Option<&str>, percentage: Option<u32>) ->
     text
 }
 
-/// What the status bar says for a server's own request `method`, such as ESLint missing in the project (E132).
+/// What the status bar says for a server's own request `method`, such as ESLint missing in the project.
 fn notice_text(language: &Language, method: &str) -> String {
     match method {
         "eslint/noLibrary" => splat_i18n::t("ESLint im Projekt nicht installiert").to_string(),

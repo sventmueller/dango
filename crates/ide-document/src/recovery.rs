@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use ide_core::diag::unless_missing;
 use serde::{Deserialize, Serialize};
 use splat_file_state::{Encoding, FileFormat};
 
@@ -121,7 +122,6 @@ impl Recovered {
 
 /// Seals the files of the copies and opens them again.
 pub trait Sealer: Send + Sync {
-    /// `plain` sealed.
     fn seal(&self, plain: &[u8]) -> io::Result<Vec<u8>>;
 
     /// What [`seal`](Sealer::seal) sealed; an error for anything else.
@@ -205,7 +205,12 @@ impl Recovery {
     ) -> io::Result<()> {
         fs::DirBuilder::new().recursive(true).mode(0o700).create(&self.dir)?;
         self.write(id, TEXT, snapshot.text.to_string().as_bytes())?;
-        let stored_base = self.description(id).ok().and_then(|description| description.base);
+        let described = unless_missing(
+            "reading a recovery copy",
+            &self.file(id, DESCRIPTION),
+            self.description(id),
+        );
+        let stored_base = described.and_then(|description| description.base);
         let base = match &snapshot.base {
             Some((text, generation)) if stored_base != Some(*generation) || !self.file(id, BASE).exists() => {
                 self.write(id, BASE, text.to_string().as_bytes())?;
@@ -257,8 +262,14 @@ impl Recovery {
             };
             match path.extension().and_then(|e| e.to_str()) {
                 Some(DESCRIPTION) => {
-                    let Ok(description) = self.description(&id) else {
-                        continue;
+                    let description = match self.description(&id) {
+                        Ok(description) => description,
+                        // `damaged` names it.
+                        Err(error) if error.kind() == io::ErrorKind::InvalidData => continue,
+                        Err(error) => {
+                            ide_core::diag::report("reading a recovery copy", error);
+                            continue;
+                        }
                     };
                     if description.version <= FORMAT_VERSION && self.file(&id, TEXT).exists() {
                         found.push(pending(id, &description));
@@ -274,9 +285,9 @@ impl Recovery {
 
     /// A text without a description, as an untitled document of the time it was written.
     fn orphan(&self, id: RecoveryId) -> Pending {
-        let saved = fs::metadata(self.file(&id, TEXT))
-            .and_then(|meta| meta.modified())
-            .unwrap_or(UNIX_EPOCH);
+        let text = self.file(&id, TEXT);
+        let modified = fs::metadata(&text).and_then(|meta| meta.modified());
+        let saved = unless_missing("dating a recovery copy", &text, modified).unwrap_or(UNIX_EPOCH);
         Pending {
             id,
             path: None,
@@ -338,7 +349,7 @@ impl Recovery {
             let broken = match kind {
                 Some(DESCRIPTION) => match self.description(&id) {
                     Ok(description) => description.version <= FORMAT_VERSION && !self.file(&id, TEXT).exists(),
-                    Err(_) => true,
+                    Err(error) => error.kind() == io::ErrorKind::InvalidData,
                 },
                 Some(BASE) => !self.file(&id, DESCRIPTION).exists() && !self.file(&id, TEXT).exists(),
                 _ => false,
@@ -351,9 +362,14 @@ impl Recovery {
         Ok(found)
     }
 
+    /// Where `set_aside` moves the copies that cannot be read.
+    pub fn damaged_dir(&self) -> PathBuf {
+        self.dir.join(DAMAGED)
+    }
+
     /// Moves the files of the copy `id` to `damaged/`, out of the way of every later look but kept.
     pub fn set_aside(&self, id: &RecoveryId) -> io::Result<()> {
-        let aside = self.dir.join(DAMAGED);
+        let aside = self.damaged_dir();
         fs::DirBuilder::new().recursive(true).mode(0o700).create(&aside)?;
         for kind in [DESCRIPTION, TEXT, BASE] {
             let from = self.file(id, kind);
@@ -425,7 +441,6 @@ impl Debounce {
         }
     }
 
-    /// The document of `id` changed at `now`.
     pub fn changed(&mut self, id: &RecoveryId, now: Instant) {
         self.waiting
             .entry(id.clone())
@@ -651,6 +666,23 @@ mod tests {
         assert!(recovery.file(&newer, TEXT).exists(), "a newer app may still read it");
         assert_eq!(RecoveryId::parse(good.as_str()), Some(good));
         assert_eq!(RecoveryId::parse("../x"), None);
+    }
+
+    #[test]
+    fn a_copy_that_cannot_be_read_just_now_is_not_taken_for_damaged() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch("recovery-unreadable");
+        let recovery = Recovery::new(dir.to_path_buf());
+        let id = RecoveryId::new();
+        recovery
+            .store(&id, &Document::untitled("text").snapshot(), None, None)
+            .unwrap();
+        let description = recovery.file(&id, DESCRIPTION);
+        fs::set_permissions(&description, fs::Permissions::from_mode(0o000)).unwrap();
+        assert!(recovery.damaged().unwrap().is_empty());
+        assert!(recovery.pending().unwrap().is_empty());
+        fs::set_permissions(&description, fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(recovery.pending().unwrap().len(), 1);
     }
 
     #[test]

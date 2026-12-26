@@ -11,6 +11,7 @@ use objc2_foundation::NSRect;
 use super::{check, finish, give_up, helpers, snapshot};
 use crate::editor::insets::{self, Layer};
 use crate::editor::{self, EditorTextView};
+use crate::selftest::helpers::editor_in;
 use crate::window;
 
 const SCENARIO: &str = "inlay-repo";
@@ -31,7 +32,7 @@ fn root() -> PathBuf {
 
 fn view() -> Option<Retained<EditorTextView>> {
     let controller = window::for_project(&root())?;
-    editor::editor_for(&controller, &root().join(FILE))
+    editor_in(&controller, &root().join(FILE))
 }
 
 pub(crate) fn run() {
@@ -159,7 +160,9 @@ fn look() {
 
 /// Sends `view` the mouse moving to `point`, as the window does.
 fn move_mouse(view: &EditorTextView, point: objc2_foundation::NSPoint) {
-    let Some(window) = view.window() else { return };
+    let Some(window) = view.window() else {
+        return helpers::gone();
+    };
     let at = view.convertPoint_toView(point, None);
     let event = objc2_app_kit::NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
         objc2_app_kit::NSEventType::MouseMoved,

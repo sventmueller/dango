@@ -42,7 +42,6 @@ pub struct Status {
     pub entries: Vec<StatusEntry>,
 }
 
-/// The current branch as status reports it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BranchStatus {
     /// The commit HEAD points at; `None` before the first commit.
@@ -68,7 +67,6 @@ pub struct StatusEntry {
     pub submodule: Option<Submodule>,
 }
 
-/// The kind of a status entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EntryKind {
     /// A tracked file with changes.
@@ -85,7 +83,6 @@ pub enum EntryKind {
         /// The similarity in percent.
         score: u8,
     },
-    /// A file with a merge conflict.
     Unmerged(Conflict),
     /// A file git does not track.
     Untracked,
@@ -133,14 +130,11 @@ pub enum Conflict {
     BothModified,
 }
 
-/// What changed inside a submodule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Submodule {
-    /// It points at another commit.
     pub(crate) commit_changed: bool,
     /// Its tracked files changed.
     pub(crate) modified: bool,
-    /// It has untracked files.
     pub(crate) untracked: bool,
 }
 

@@ -165,7 +165,6 @@ fn kept(attachment: Attachment, cwd: &Path, as_files: bool) -> Attachment {
     }
 }
 
-/// The pasteboard's types that hold a picture.
 fn image_types() -> [&'static NSPasteboardType; 2] {
     [constant!(NSPasteboardTypePNG), constant!(NSPasteboardTypeTIFF)]
 }
@@ -187,14 +186,17 @@ fn picture_type(path: &Path) -> Option<&'static str> {
 
 /// A file as an attachment: pictures as images, read from disk, anything else as a mention of its path.
 fn file_attachment(path: &Path) -> Attachment {
-    if let Some(media_type) = picture_type(path)
-        && let Ok(data) = picture(path)
-    {
-        return Attachment::Image {
-            name: path.file_name().map(|n| n.to_string_lossy().into_owned()),
-            media_type: media_type.into(),
-            data,
-        };
+    if let Some(media_type) = picture_type(path) {
+        match picture(path) {
+            Ok(data) => {
+                return Attachment::Image {
+                    name: path.file_name().map(|n| n.to_string_lossy().into_owned()),
+                    media_type: media_type.into(),
+                    data,
+                };
+            }
+            Err(error) => ide_core::diag::report("attaching a picture by its path instead of its bytes", error),
+        }
     }
     Attachment::File {
         path: path.to_path_buf(),

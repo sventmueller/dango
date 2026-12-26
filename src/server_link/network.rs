@@ -61,7 +61,7 @@ fn listening(mut settings: NetworkSettings, allowed: bool) -> NetworkSettings {
     settings
 }
 
-/// Has the listener take connections in the local network as well, or no longer (E499).
+/// Has the listener take connections in the local network as well, or no longer.
 pub(crate) fn allow_local(cx: &AppContext, allowed: bool) {
     let Some(network) = cx.server().network() else { return };
     ask(

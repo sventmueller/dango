@@ -17,18 +17,15 @@ const FILE: &str = "record.json";
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Origin {
     Gallery,
-    /// A folder on this Mac.
     Folder {
         path: PathBuf,
     },
-    /// An archive on this Mac.
     Archive {
         path: PathBuf,
     },
-    /// A git repository.
     Git {
         address: String,
-        /// The commit it was at, in full (E534).
+        /// The commit it was at, in full.
         revision: String,
     },
 }
@@ -78,7 +75,6 @@ pub(super) fn keys(versions: &Path) -> io::Result<Vec<Key>> {
     Ok(keys)
 }
 
-/// The names of the folders in `folder`.
 fn names(folder: &Path) -> io::Result<Vec<OsString>> {
     let mut names = Vec::new();
     for entry in fs::read_dir(folder)? {

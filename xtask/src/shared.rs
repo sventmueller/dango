@@ -13,7 +13,7 @@ use serde_json::Value;
 use crate::deps::HACK;
 use crate::source::{Build, Cx, Hooks, Workspace, line, walk};
 
-/// The crate with the product's names and identifiers, which only crates of one app may use (E18).
+/// The crate with the product's names and identifiers, which only crates of one app may use.
 const PRODUCT: &str = "ide-product";
 
 /// The display names of the apps that build the shared crates.
@@ -32,7 +32,6 @@ pub(crate) struct Member {
     pub(crate) from_tapa: Vec<String>,
 }
 
-/// The members of the workspace in `metadata`, whose root is `root`.
 pub(crate) fn members(metadata: &Value, root: &Path) -> Vec<Member> {
     let packages = metadata["packages"].as_array().cloned().unwrap_or_default();
     let tapa = root.parent().unwrap_or(root).join("tapa");

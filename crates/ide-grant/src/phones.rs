@@ -61,7 +61,6 @@ struct Known {
 }
 
 impl Known {
-    /// Takes `public` for its key.
     fn set_public(&mut self, public: &str) {
         for device in [device_of(&self.public), device_of(public)].into_iter().flatten() {
             if !self.devices.contains(&device) {
@@ -200,7 +199,6 @@ impl Phones {
         }
     }
 
-    /// Remembers the user's answer about `asked` at `now`.
     pub fn answer(&mut self, asked: &Asked, allowed: bool, now: u64) {
         let mut known = (self.known.iter().position(|known| known.phone == asked.phone))
             .map_or_else(|| Known::of(asked), |place| self.known.remove(place));

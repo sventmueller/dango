@@ -20,7 +20,6 @@ pub struct Structure {
 }
 
 impl Structure {
-    /// The structure of `tree`, a parse of `text` in `grammar`.
     pub(crate) fn of(grammar: Grammar, tree: &Tree, text: &Text) -> Structure {
         Structure {
             folds: crate::folds::folds(grammar, tree, text),

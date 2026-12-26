@@ -12,7 +12,7 @@ use objc2_app_kit::{
 use crate::followers::Turn;
 use crate::saving::Manner;
 use crate::util::{constant, observe};
-use crate::view::{EditorTextView, Follower, State, find_editor_in};
+use crate::view::{EditorTextView, Follower, State, find_editor};
 
 /// How many seconds typing rests before the text is saved, and how long a save waits for what passes.
 const PAUSE: f64 = 1.0;
@@ -116,14 +116,14 @@ pub(crate) fn came_back(view: &EditorTextView) {
     }
     let because = view.ivars().file.unsaved_because.take();
     if let Some(because) = because.filter(|_| view.document().is_dirty()) {
-        crate::lsp::status::note(view, &because);
+        crate::status::note(view, &because);
     }
 }
 
 /// Saves `view` in `manner` unless something keeps it, and asks again in a moment where that passes. The run loop still
 /// holds an editor that closed meanwhile, whose text goes nowhere anymore.
 fn attempt(view: &EditorTextView, manner: Manner) {
-    if find_editor_in(view.cx(), view.ivars().serial).is_none() {
+    if find_editor(view.cx(), view.ivars().serial).is_none() {
         return;
     }
     match verdict(obstacles(view)) {
@@ -159,26 +159,12 @@ pub(crate) fn again(view: &EditorTextView, manner: Manner) {
 /// Saves `view` formatted, as ⌘S does; what keeps it, and whether the user is back in it, is looked at once more when the
 /// formatter answered.
 fn save_as_asked(view: &EditorTextView) {
-    let write = |view: &EditorTextView| match verdict(obstacles(view)) {
+    crate::saving::once_formatted(view, |view| match verdict(obstacles(view)) {
         _ if !is_left(view) => {}
         Verdict::Save => crate::saving::save_automatically(view, Manner::Leaving),
         Verdict::Later => again(view, Manner::Leaving),
         Verdict::No => {}
-    };
-    #[cfg(feature = "lsp")]
-    {
-        let editor = Weak::from(view);
-        crate::lsp::save(
-            view,
-            Box::new(move |_| {
-                if let Some(view) = editor.load() {
-                    write(&view);
-                }
-            }),
-        );
-    }
-    #[cfg(not(feature = "lsp"))]
-    write(view);
+    });
 }
 
 fn obstacles(view: &EditorTextView) -> impl Iterator<Item = Obstacle> {

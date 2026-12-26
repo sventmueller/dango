@@ -14,7 +14,7 @@ The features are off by default: `secrets` for the check before a commit or a pu
 flowchart LR
     app["app: panel's place, folder changes, trust, menu"] -->|"panel_view, changed, trust_changed, refresh"| panel["GitPanel"]
     panel -->|"run on the git lane under the workspace's Policy"| git["ide_git: status, log, stash, worktrees"]
-    git -->|"answer by panel id, main_soon"| panel
+    git -->|"answer by the panel's handle, main_soon"| panel
     panel -->|"Host: add_preview_tab, keep_tab"| diff["DiffTab in the workspace's tabs"]
     panel -->|"messages: message::source::PURPOSE"| model["ide_writer: own agent's provider or claude -p"]
     panel -->|"Host: style, save_below, open_thread, show_order"| host["the app's editors, threads and panels"]

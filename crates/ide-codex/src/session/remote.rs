@@ -7,10 +7,11 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use super::transport::report;
 use super::{After, Event, Reply, Session, SessionError, Shared};
 use crate::protocol::{method, text};
 use crate::remote::Failure;
-use crate::{RemoteControl, wire::Message, ws};
+use crate::{RemoteControl, ws};
 
 /// The pauses before each read of the daemon's log once it reports `errored`: it writes the failure only after the
 /// status, and keeps trying while it stays `errored`.
@@ -35,15 +36,24 @@ impl Shared {
             }
             return;
         }
+        // A writer that is gone failed to send the upgrade, whose answer then never came.
         let _ = upgraded.send(());
         let mut pong = |opcode, payload: Vec<u8>| {
-            if opcode == ws::PING {
-                let _ = self.send_bytes(ws::frame(ws::PONG, &payload, true));
+            if opcode == ws::PING
+                && let Err(error) = self.send_bytes(ws::frame(ws::PONG, &payload, true))
+            {
+                report("answering the shared server's ping", &error);
             }
         };
-        while let Ok(Some(text)) = ws::read_message(reader, ws::Peer::Server, &mut pong) {
-            if let Some(message) = Message::parse(&text) {
-                self.dispatch(message);
+        loop {
+            match ws::read_message(reader, ws::Peer::Server, &mut pong) {
+                Ok(Some(text)) => self.heard(&text),
+                Ok(None) => break,
+                Err(_) if self.core.is_stopping() => break,
+                Err(error) => {
+                    ide_core::diag::report("codex: reading from the shared server", error);
+                    break;
+                }
             }
         }
     }

@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
 
+use ide_core::diag;
 use serde::{Deserialize, Serialize};
 
 use crate::list::Stat;
@@ -40,7 +41,7 @@ impl Here {
     /// What the file at `path` is now, without following a link.
     pub(crate) fn of(path: &Path) -> Option<Here> {
         use std::os::unix::fs::MetadataExt;
-        let meta = std::fs::symlink_metadata(path).ok()?;
+        let meta = diag::unless_missing("remote copy", path, std::fs::symlink_metadata(path))?;
         Some(Here {
             inode: meta.ino(),
             ctime: meta.ctime(),
@@ -62,10 +63,10 @@ pub(crate) struct Manifest {
     pub(crate) version: u32,
     pub(crate) identity: Option<Identity>,
     pub(crate) files: BTreeMap<String, Kept>,
-    /// Files left out by rule that the user asked for one by one (E210), kept from then on.
+    /// Files left out by rule that the user asked for one by one, kept from then on.
     #[serde(default)]
     pub(crate) asked: BTreeSet<String>,
-    /// The identity whose user let the workspace run programs there, Git first (E209); another one asks again.
+    /// The identity whose user let the workspace run programs there, Git first; another one asks again.
     #[serde(default)]
     pub(crate) runs_there: Option<Identity>,
 }

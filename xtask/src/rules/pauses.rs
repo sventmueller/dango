@@ -1,21 +1,22 @@
-//! The ratchet on the self-test's fixed pauses: calls of `helpers::after` and of `sleep`, which wait a set time where a
+//! The ceiling on the self-test's fixed pauses: calls of `helpers::after` and of `sleep`, which wait a set time where a
 //! wait for a state (`wait_until`, `wait_for`, `wait_on`, `wait_drawn`, `next_turn`) neither waits too long on a fast
 //! Mac nor too short on a loaded one; `stays`, which checks that something does not happen over a bounded time, is no
 //! pause either.
 
 use syn::Expr;
+use syn::spanned::Spanned as _;
 
-use crate::source::{Build, Cx, Hooks};
+use crate::source::{Build, Cx, Hooks, line};
 
 use super::SELFTEST;
 
 /// The polling of the condition waits themselves, which is no fixed pause of a scenario.
 const POLL: [&str; 4] = ["crate", "selftest", "helpers", "poll"];
 
-/// The fixed pauses of the self-test's code.
+/// The lines of the fixed pauses in a file of the self-test.
 #[derive(Default)]
 pub(super) struct Pauses {
-    pub(super) found: usize,
+    pub(super) found: Vec<usize>,
 }
 
 /// Whether the file at `relative` is the self-test's.
@@ -37,7 +38,7 @@ impl Hooks for Pauses {
             _ => false,
         };
         if pause {
-            self.found += 1;
+            self.found.push(line(call.span()));
         }
     }
 }
@@ -59,7 +60,7 @@ mod tests {
         ]);
         let mut hooks = Pauses::default();
         walk(ws.file(file).unwrap(), Some(&ws.index), &mut hooks);
-        hooks.found
+        hooks.found.len()
     }
 
     #[test]

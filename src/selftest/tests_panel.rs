@@ -9,9 +9,9 @@ use std::time::Duration;
 use objc2::rc::Retained;
 use objc2_foundation::NSRange;
 
-use super::helpers::{self, wait_within};
+use super::helpers::{self, editor_in, wait_within};
 use super::{check, finish, give_up, snapshot};
-use crate::editor::{self, EditorTextView};
+use crate::editor::EditorTextView;
 use crate::window::{self, Panel, WindowController};
 
 const SCENARIO: &str = "tests-panel";
@@ -33,7 +33,7 @@ fn controller() -> Option<Retained<WindowController>> {
 }
 
 fn editor_view() -> Option<Retained<EditorTextView>> {
-    editor::editor_for(&*controller()?, &root().join(FILE))
+    editor_in(&*controller()?, &root().join(FILE))
 }
 
 fn rows() -> Vec<(usize, String, ide_test::State)> {
@@ -211,7 +211,7 @@ fn with_coverage() {
 }
 
 /// A test run's output opens at its start, in a field the key view loop passes over: macOS centred the first key view of
-/// the alert, which scrolled a long output to its middle (B28).
+/// the alert, which scrolled a long output to its middle.
 fn output_shown() {
     let text = "--- FAIL: TestPass\n".repeat(300);
     let (shown, stop, start) = objc2::MainThreadMarker::new().map_or((String::new(), true, usize::MAX), |mtm| {

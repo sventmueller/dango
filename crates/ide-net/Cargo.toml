@@ -14,9 +14,12 @@ workspace = true
 
 [features]
 # The builder of test archives, which other crates' tests use too.
-testing = []
+testing = ["ide-base/testing"]
+# Entry points for the fuzz targets in `fuzz/`.
+fuzzing = []
 
 [dependencies]
+ide-base.workspace = true
 ide-core.workspace = true
 ide-process.workspace = true
 serde.workspace = true
@@ -28,4 +31,5 @@ ureq = { version = "3.5.2", default-features = false, features = ["rustls", "pla
 ide-workspace-hack.workspace = true
 
 [dev-dependencies]
+ide-base = { workspace = true, features = ["testing"] }
 ide-core = { path = "../ide-core", features = ["testing"] }

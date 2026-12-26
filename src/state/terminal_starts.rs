@@ -11,15 +11,14 @@ pub(crate) enum Standing {
     /// The server lost its terminal, as it does when it restarts with the Mac: it starts once the server's list, which
     /// may keep its tab, was followed.
     AwaitsList,
-    /// It waits for its folder to be trusted (E441).
+    /// It waits for its folder to be trusted.
     Locked,
-    /// Its open got no answer; it starts again under the same key as the lists are read (F4).
+    /// Its open got no answer; it starts again under the same key as the lists are read.
     Unanswered,
     /// It joins this terminal of the server as its shell starts.
     Prepared(u64),
 }
 
-/// The starts of the terminal views, by view.
 #[derive(Default)]
 pub(crate) struct TerminalStarts(RefCell<HashMap<u64, Standing>>);
 

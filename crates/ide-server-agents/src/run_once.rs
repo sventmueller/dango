@@ -45,7 +45,7 @@ pub const STOPPED: &str =
 pub const TOO_LARGE: &str =
     "the request ran, but the server did not keep its answer, which was too large; read again what it changed";
 
-/// Why a call sent before the file of the calls was found damaged is not run (E476).
+/// Why a call sent before the file of the calls was found damaged is not run.
 pub const LOST: &str =
     "the server lost which requests it ran; whether this one took effect is unknown, so it is not run again";
 
@@ -100,7 +100,7 @@ pub const TAB_OPENED: &str = "tab";
 /// The sort of the calls that started one, which may go under the id of the open.
 pub const TAB_STARTED: &str = "tab_start";
 
-/// What the server knows of a prompt a call sent, which tells after a restart whether it reached its agent (F2).
+/// What the server knows of a prompt a call sent, which tells after a restart whether it reached its agent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Prompted {
     /// Its text with its images, as `kept_prompts::noted_print` shortens it.
@@ -152,7 +152,7 @@ struct Entry {
     reply: Option<Reply>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     prompt: Option<Prompted>,
-    /// Who made it (E485); `None` from a server that did not keep that.
+    /// Who made it; `None` from a server that did not keep that.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     by: Option<Actor>,
     /// How many bytes its answer takes, and the rest of it.
@@ -275,7 +275,7 @@ impl Once {
     }
 
     /// Keeps the calls in `file` from now on, taking in those it holds that did not expire at `now`; one that ran
-    /// when the file was written ended unclear. A file that cannot be read is not written over (C25).
+    /// when the file was written ended unclear. A file that cannot be read is not written over.
     pub fn keep_in(&self, file: PathBuf, now: f64) {
         self.calls.keep_in(file, now);
     }
@@ -366,7 +366,6 @@ impl Once {
         self.calls.change(table, key);
     }
 
-    /// What call `key` sent as a prompt, where it noted it.
     pub fn prompt(&self, key: &str) -> Option<Prompted> {
         self.lock().taken.get(key).and_then(|entry| entry.prompt.clone())
     }

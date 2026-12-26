@@ -127,9 +127,7 @@ pub(crate) fn write(root: &Path, path: &str, content: &str) {
 }
 
 pub(crate) fn write_bytes(root: &Path, path: &str, content: &[u8]) {
-    let full = root.join(path);
-    std::fs::create_dir_all(full.parent().unwrap()).unwrap();
-    std::fs::write(full, content).unwrap();
+    ide_core::testing::write(root.join(path), content);
 }
 
 pub(crate) fn read(root: &Path, path: &str) -> String {

@@ -152,6 +152,7 @@
 "Die Datei gibt es noch nicht." = "הקובץ עדיין לא קיים.";
 "Die Eingabe des Modells war kein gültiges JSON." = "הקלט של המודל לא היה JSON תקין.";
 "Die Längengrenze der Antwort hat die Eingabe abgeschnitten; nichts lief." = "מגבלת האורך של התשובה קטעה את הקלט; שום דבר לא הורץ.";
+"Die Nachricht wurde nicht gesendet und steht wieder im Eingabefeld." = "ההודעה לא נשלחה והוחזרה לשדה הקלט.";
 "Die Regel ist leer." = "הכלל ריק.";
 "Die Seite ließ sich nicht abrufen ({})." = "לא ניתן היה לאחזר את העמוד ({}).";
 "Die Seite ließ sich nicht abrufen: {}" = "לא ניתן היה לאחזר את העמוד: {}";

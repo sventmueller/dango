@@ -68,7 +68,6 @@ pub trait Net: Send + Sync {
     /// Starts fetching `url`, asking for `accept`; an error for anything but success.
     fn get(&self, url: &str, accept: &str) -> io::Result<Download>;
 
-    /// Fetches `url` as text of at most `limit` bytes.
     fn get_text(&self, url: &str, limit: u64) -> io::Result<String> {
         let mut text = String::new();
         let read = self.get(url, "*/*")?.body.take(limit + 1).read_to_string(&mut text)?;

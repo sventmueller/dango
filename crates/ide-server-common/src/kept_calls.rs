@@ -52,9 +52,9 @@ pub trait Entry: Sized + Send + 'static {
 /// The calls by their ids. What changes in `taken` reaches the disk by [`Calls::change`] and [`Calls::take`].
 pub struct Table<E> {
     pub taken: HashMap<String, E>,
-    /// The file could not be read, so what it holds is unknown and it is not written over (C25).
+    /// The file could not be read, so what it holds is unknown and it is not written over.
     blind: Option<PathBuf>,
-    /// When the file was found damaged: a call from before it that the table does not know may have run (E476).
+    /// When the file was found damaged: a call from before it that the table does not know may have run.
     unsure: Option<f64>,
 }
 
@@ -112,7 +112,6 @@ struct Waiting {
     stale: bool,
     /// The log outgrew the table.
     outgrown: bool,
-    /// The writer's thread runs.
     writing: bool,
 }
 

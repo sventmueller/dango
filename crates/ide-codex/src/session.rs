@@ -6,6 +6,7 @@
 
 mod answer;
 mod aside;
+mod extras;
 mod manage;
 mod open;
 mod overrides;
@@ -42,7 +43,7 @@ use crate::protocol::{Completed, method, text};
 use crate::reply;
 use crate::requests::Offer;
 use crate::wire::{Id, Message, RpcError};
-use transport::{After, Pending, REQUEST_TIMEOUT, WRITE_QUEUE};
+use transport::{After, Pending, REQUEST_TIMEOUT, WRITE_QUEUE, report};
 
 pub use crate::error::{CodexError, SessionError};
 pub use crate::reply::Reply;
@@ -160,12 +161,16 @@ impl Shared {
             self.finish();
             return;
         }
-        ide_agent_core::lines::read_lines(&mut reader, MAX_MESSAGE, "codex", |text| {
-            if let Some(message) = Message::parse(text) {
-                self.dispatch(message);
-            }
-        });
+        ide_agent_core::lines::read_lines(&mut reader, MAX_MESSAGE, "codex", |text| self.heard(text));
         self.finish();
+    }
+
+    fn heard(self: &Arc<Self>, text: &str) {
+        match Message::parse(text) {
+            Some(message) => self.dispatch(message),
+            None if text.trim().is_empty() => {}
+            None => ide_core::diag::report("codex: what is not a message", format_args!("{} bytes", text.len())),
+        }
     }
 
     fn dispatch(self: &Arc<Self>, message: Message) {
@@ -180,6 +185,9 @@ impl Shared {
             } => self.answered(id, Err(SessionError::Own(CodexError::Server(error)))),
             Message::Notification { method, params } => self.on_notification(&method, &params),
             Message::Request { id, method, params } => self.on_request(id, &method, &params),
+            Message::Error { id: None, error } => {
+                ide_core::diag::report("codex: the server could not read a message", error);
+            }
             Message::Response { .. } | Message::Error { .. } => {}
         }
     }
@@ -281,7 +289,9 @@ impl Shared {
         });
         if unknown.is_some() {
             let error = RpcError::new(RpcError::METHOD_NOT_FOUND, format!("{method} is not supported"));
-            let _ = self.write(&Message::Error { id: unknown, error });
+            if let Err(error) = self.write(&Message::Error { id: unknown, error }) {
+                report("declining an unknown request", &error);
+            }
         }
     }
 
@@ -302,7 +312,9 @@ impl Shared {
     fn withdraw_asks(&self) {
         self.core.update(|state| {
             let dismissed = state.take_main_asks().into_iter().map(|ask| {
-                let _ = self.respond(ask.id, crate::requests::response(&ask.offer.kind, None));
+                if let Err(error) = self.respond(ask.id, crate::requests::response(&ask.offer.kind, None)) {
+                    report("dismissing a request for the user", &error);
+                }
                 withdrawn(ask.offer.key)
             });
             let mut updates: Vec<Update> = dismissed.collect();
@@ -366,7 +378,11 @@ fn write_lines(mut stdin: ChildStdin, queue: &Receiver<Vec<u8>>, upgrade: Option
         let asked = stdin
             .write_all(&crate::ws::upgrade_request())
             .and_then(|()| stdin.flush());
-        if asked.is_err() || upgraded.recv().is_err() {
+        if let Err(error) = asked {
+            return ide_core::diag::report("codex: asking the shared server for a WebSocket", error);
+        }
+        // Without an answer to the upgrade the reader tells why.
+        if upgraded.recv().is_err() {
             return;
         }
     }
@@ -407,7 +423,7 @@ impl Session {
         let (writer, queue) = Writer::new(WRITE_QUEUE);
         let (upgraded, upgrade) = channel();
         let upgrade = launch.shared.then_some(upgrade);
-        let state = State::new(thread, ide_agent_core::mapping::origin_at(SystemTime::now()));
+        let state = State::new(thread, ide_agent_core::mapping::new_origin());
         let shared = Arc::new(Shared {
             core: Core::new("codex", supervisor, started.id, started.stderr, state, sink),
             launch,
@@ -479,6 +495,7 @@ impl Session {
 
 impl AgentSession for Session {
     ide_agent_core::core_calls!(shared.core);
+    ide_agent_core::shared_extras!();
 
     fn is_ready(&self) -> bool {
         !self.is_ended() && self.shared.core.state().thread_id.is_some()

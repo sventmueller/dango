@@ -29,7 +29,7 @@ pub(super) fn chip(mtm: MainThreadMarker) -> Retained<UIButton> {
 }
 
 /// Has `button` show `chip` and offer its models and efforts, calling `choose` with the one picked; a thread that
-/// offers none still names its model, on a chip without a menu (E407).
+/// offers none still names its model, on a chip without a menu.
 pub(super) fn show(button: &UIButton, chip: &Chip, choose: impl Fn(Choice) + Clone + 'static) {
     let mtm = button.mtm();
     let config = UIButtonConfiguration::grayButtonConfiguration(mtm);

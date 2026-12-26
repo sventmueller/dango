@@ -13,11 +13,14 @@ mod gone;
 mod header;
 mod host;
 mod hover;
+mod line;
 mod menu;
 mod pane_choice;
 mod panel;
 mod server;
 mod view;
+
+use std::rc::Rc;
 
 use objc2::rc::Retained;
 use objc2_app_kit::NSView;
@@ -25,17 +28,22 @@ use objc2_app_kit::NSView;
 use ide_ui_common::workspace_host::AsWorkspace;
 
 pub use folder::{Folder, Follower, Listing};
-pub use host::{DiskHost, EventsHost, Host, OpenHost, Side, State, StateHost, Style, install};
+pub use host::{DiskHost, EventsHost, Host, OpenHost, Side, Style, StyleHost, install};
 pub use panel::{FileTree, attach, detach, of, show_ignored_changed, watch_narrowly};
+pub use view::State;
 
 #[cfg(feature = "selftest")]
 pub mod probe;
 
 /// The view of the workspace's file list, built for its base path the first time, which starts its watcher, and the
 /// same view after; `None` once the workspace closed or its folder cannot be read, and while the disk takes long to
-/// open it, after which [`EventsHost::list_ready`] says that the view is there.
-pub fn panel_view(state: &State, workspace: &(impl AsWorkspace + ?Sized)) -> Option<Retained<NSView>> {
-    Some(panel::attach_watching(state, workspace.as_workspace())?.page())
+/// open it, after which [`EventsHost::list_ready`] says that the view is there. `events` hears what the watcher sees.
+pub fn panel_view(
+    state: &Rc<State>,
+    workspace: &(impl AsWorkspace + ?Sized),
+    events: &'static dyn EventsHost,
+) -> Option<Retained<NSView>> {
+    Some(panel::attach_watching(state, workspace.as_workspace(), events)?.page())
 }
 
 /// The buttons of the title row of the workspace's file list, once [`panel_view`] built it.

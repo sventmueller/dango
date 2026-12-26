@@ -132,7 +132,6 @@ impl<T> Scheduler<T> {
         }
     }
 
-    /// Queues `request` of `priority`, made at `now`.
     pub fn push(&mut self, priority: Priority, request: T, now: Instant) {
         self.lanes[priority.index()].queue.push_back((request, now));
     }

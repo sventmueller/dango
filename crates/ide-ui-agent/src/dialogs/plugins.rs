@@ -52,7 +52,7 @@ fn show(tab: &AgentTab, open: &Open, plugins: &Rc<Plugins>, query: &str) {
             show(tab, &open, &shown, &query);
         }
     });
-    views.push(ui::view(&ui::row(mtm, 8.0, &[&search, &find])));
+    views.push(ui::row(mtm, 8.0, &[&search, &find]).into_super());
     let scopes = install_scopes(&caps);
     let items: Vec<(&str, Blocked)> = scopes.iter().map(|(s, why)| (scope_name(*s), *why)).collect();
     let scope = rows::choice(mtm, open, "scope", t("Installieren für"), &items);
@@ -220,7 +220,7 @@ fn markets(tab: &AgentTab, open: &Open, plugins: &Plugins, blocked: Blocked) -> 
     if let Some(field) = (&*source as &objc2::runtime::AnyObject).downcast_ref::<objc2_app_kit::NSTextField>() {
         rows::block(field, blocked);
     }
-    views.push(ui::view(&ui::row(mtm, 8.0, &[&source, &add])));
+    views.push(ui::row(mtm, 8.0, &[&source, &add]).into_super());
     views
 }
 

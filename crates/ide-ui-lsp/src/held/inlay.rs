@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use ide_document::Revision;
 use ide_ui_common::text_view::EditorSerial;
 
-/// Where the inlay hint requests of the editors stand.
 #[derive(Default)]
 pub(crate) struct InlayRequests {
     /// The last question of each editor by serial, so that the answer to an older one is dropped.

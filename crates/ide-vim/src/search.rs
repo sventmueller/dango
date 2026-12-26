@@ -3,7 +3,7 @@
 //! such as `\v` or `\<`, is in the help (R24).
 
 use modalkit::key::TerminalKey;
-use regex::{Regex, RegexBuilder};
+use regex::{Captures, Regex, RegexBuilder};
 
 use crate::Note;
 
@@ -27,9 +27,7 @@ pub(crate) struct Found {
 pub(crate) enum Step {
     /// The prompt goes on, or was left.
     Typing,
-    /// The search found this match.
     Jump(Found),
-    /// An Ex command was entered.
     Command(String),
     /// Nothing was found, or the pattern is not valid.
     Failed(Note),
@@ -138,24 +136,15 @@ fn find(pattern: &str, text: &str, cursor: (usize, usize), forward: bool, count:
         .multi_line(true)
         .build()
         .map_err(|error| invalid(pattern, &error))?;
-    // The line break at the text's end begins no further line, though `^` matches after it.
-    let beyond = |start: usize| start == text.len() && text.ends_with('\n');
-    let matches: Vec<(usize, usize)> = regex
-        .find_iter(text)
-        .map(|m| (m.start(), m.end()))
-        .filter(|m| !beyond(m.0))
-        .collect();
-    let mut at = byte_of(text, cursor);
     let mut found = None;
+    let mut at = byte_of(text, cursor);
     for _ in 0..count.max(1) {
         let next = if forward {
-            matches.iter().find(|m| m.0 > at).or_else(|| matches.first())
+            after(&regex, text, at)
         } else {
-            matches.iter().rev().find(|m| m.0 < at).or_else(|| matches.last())
+            before(&regex, text, at)
         };
-        let Some(&next) = next else {
-            return Err(Note::PatternNotFound(pattern.to_string()));
-        };
+        let next = next.ok_or_else(|| Note::PatternNotFound(pattern.to_string()))?;
         at = next.0;
         found = Some(next);
     }
@@ -164,6 +153,31 @@ fn find(pattern: &str, text: &str, cursor: (usize, usize), forward: bool, count:
         start: place_of(text, start),
         end: place_of(text, end),
     })
+}
+
+/// Whether a match at `start` lies behind the text's last line break, which begins no further line though `^` matches
+/// after it.
+fn beyond(text: &str, start: usize) -> bool {
+    start == text.len() && text.ends_with('\n')
+}
+
+/// The first match that begins behind byte `at`, else the first of all.
+fn after(regex: &Regex, text: &str, at: usize) -> Option<(usize, usize)> {
+    let behind = at + text[at..].chars().next().map_or(1, char::len_utf8);
+    let next = (behind <= text.len()).then(|| regex.find_at(text, behind)).flatten();
+    let next = next.filter(|m| !beyond(text, m.start()));
+    let next = next.or_else(|| regex.find(text).filter(|m| !beyond(text, m.start())));
+    next.map(|m| (m.start(), m.end()))
+}
+
+/// The last match that begins before byte `at`, else the last of all.
+fn before(regex: &Regex, text: &str, at: usize) -> Option<(usize, usize)> {
+    let mut matches = regex.find_iter(text).filter(|m| !beyond(text, m.start())).peekable();
+    let mut last = None;
+    while let Some(m) = matches.next_if(|m| m.start() < at) {
+        last = Some(m);
+    }
+    last.or_else(|| matches.last()).map(|m| (m.start(), m.end()))
 }
 
 /// `:s/old/new/[g]` on the cursor's line `line` or `:%s/…` on every line of `text`: the text after it, or why not;
@@ -175,16 +189,15 @@ pub(crate) fn substitute(command: &str, text: &str, line: usize) -> Option<Resul
     };
     let rest = rest.strip_prefix('s')?;
     let separator = rest.chars().next().filter(|c| !c.is_alphanumeric())?;
-    let parts = split_unescaped(&rest[separator.len_utf8()..], separator);
-    let (old, new) = (parts.first()?, parts.get(1).copied().unwrap_or_default());
-    let global = parts.get(2).is_some_and(|flags| flags.contains('g'));
-    let (escaped, separator) = (format!("\\{separator}"), separator.to_string());
-    let old = old.replace(&escaped, &regex::escape(&separator));
+    let given = &rest[separator.len_utf8()..];
+    let (old, rest) = part(given, separator, &regex::escape(&separator.to_string()));
+    let (new, flags) = part(rest, separator, &separator.to_string());
+    let global = flags.contains('g');
     let regex = match Regex::new(&old) {
         Ok(regex) => regex,
         Err(error) => return Some(Err(invalid(&old, &error))),
     };
-    let replacement = new.replace(&escaped, &separator).replace('&', "${0}");
+    let with = Replacement::read(&new);
     // Only a pattern that names the line break reaches it, as in Vim, where `\s` and `[^x]` do not.
     let with_break = old.contains("\\n");
     let mut matched = false;
@@ -200,11 +213,8 @@ pub(crate) fn substitute(command: &str, text: &str, line: usize) -> Option<Resul
                 return line_with_break.to_string();
             }
             matched = true;
-            let replaced = if global {
-                regex.replace_all(content, replacement.as_str())
-            } else {
-                regex.replace(content, replacement.as_str())
-            };
+            let limit = usize::from(!global);
+            let replaced = regex.replacen(content, limit, |found: &Captures<'_>| with.fill(found));
             format!("{replaced}{line_break}")
         })
         .collect();
@@ -214,20 +224,78 @@ pub(crate) fn substitute(command: &str, text: &str, line: usize) -> Option<Resul
     Some(Ok(lines.concat()))
 }
 
-/// The parts of `text` between its separators, of which one after a backslash is part of the text.
-fn split_unescaped(text: &str, separator: char) -> Vec<&str> {
-    let (mut parts, mut from) = (Vec::new(), 0);
+/// The part of a command up to its next `separator`, and what follows that; `\` before a separator makes it a
+/// character of the part, which `escaped` stands for.
+fn part<'a>(text: &'a str, separator: char, escaped: &str) -> (String, &'a str) {
+    let mut taken = String::new();
     let mut chars = text.char_indices();
     while let Some((at, c)) = chars.next() {
         if c == separator {
-            parts.push(&text[from..at]);
-            from = at + c.len_utf8();
-        } else if c == '\\' {
-            chars.next();
+            return (taken, &text[at + c.len_utf8()..]);
+        }
+        if c != '\\' {
+            taken.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some((_, next)) if next == separator => taken.push_str(escaped),
+            Some((_, next)) => taken.extend([c, next]),
+            None => taken.push(c),
         }
     }
-    parts.push(&text[from..]);
-    parts
+    (taken, "")
+}
+
+/// What `:s` puts in place of a match, as Vim writes it: `&` and `\0` are the match, `\1` to `\9` its groups, `\n` and
+/// `\r` a line break, `\t` a tab, and any other character after `\` is that character.
+struct Replacement(Vec<Piece>);
+
+enum Piece {
+    Text(String),
+    Group(usize),
+}
+
+impl Replacement {
+    fn read(written: &str) -> Replacement {
+        let mut pieces = Vec::new();
+        let mut text = String::new();
+        let mut chars = written.chars();
+        while let Some(c) = chars.next() {
+            let group = match c {
+                '&' => 0,
+                '\\' => match chars.next() {
+                    Some(digit @ '0'..='9') => digit as usize - '0' as usize,
+                    other => {
+                        text.push(match other {
+                            Some('n' | 'r') => '\n',
+                            Some('t') => '\t',
+                            Some(literal) => literal,
+                            None => '\\',
+                        });
+                        continue;
+                    }
+                },
+                literal => {
+                    text.push(literal);
+                    continue;
+                }
+            };
+            if !text.is_empty() {
+                pieces.push(Piece::Text(std::mem::take(&mut text)));
+            }
+            pieces.push(Piece::Group(group));
+        }
+        pieces.push(Piece::Text(text));
+        Replacement(pieces)
+    }
+
+    fn fill(&self, found: &Captures<'_>) -> String {
+        let pieces = self.0.iter().map(|piece| match piece {
+            Piece::Text(text) => text.as_str(),
+            Piece::Group(group) => found.get(*group).map_or("", |group| group.as_str()),
+        });
+        pieces.collect()
+    }
 }
 
 fn invalid(pattern: &str, error: &regex::Error) -> Note {
@@ -304,5 +372,28 @@ mod tests {
             Ok(first),
             "the search wraps around"
         );
+    }
+
+    #[test]
+    fn a_replacement_reads_as_vim_writes_it() {
+        let replaced = |command: &str, text: &str| substitute(command, text, 0).and_then(Result::ok).unwrap();
+        assert_eq!(replaced("s/foo/&bar/", "a foo b\n"), "a foobar b\n");
+        assert_eq!(replaced(r"s/foo/\&/", "foo\n"), "&\n");
+        assert_eq!(replaced("s/foo/$name $0/", "foo\n"), "$name $0\n");
+        assert_eq!(replaced(r"s/(\w+) (\w+)/\2 \1\9/", "one two\n"), "two one\n");
+        assert_eq!(replaced(r"s/,/\n/g", "a,b,c\n"), "a\nb\nc\n");
+        assert_eq!(replaced(r"s/a\/b/c\/d/", "a/b\n"), "c/d\n");
+        assert_eq!(replaced("s#a/b#c#", "a/b a/b\n"), "c a/b\n");
+        assert_eq!(replaced(r"%s/o/0/g", "foo\nboo\n"), "f00\nb00\n");
+    }
+
+    #[test]
+    fn a_search_backwards_takes_the_nearest_match_before_the_cursor_and_wraps() {
+        let text = "beta\nbeta\nbeta\n";
+        let start = |cursor, count| find("beta", text, cursor, false, count).map(|found| found.start);
+        assert_eq!(start((1, 0), 1), Ok((0, 0)));
+        assert_eq!(start((0, 0), 1), Ok((2, 0)));
+        assert_eq!(start((2, 0), 3), Ok((2, 0)));
+        assert_eq!(find("$", "ä", (0, 0), true, 1).map(|found| found.start), Ok((0, 1)));
     }
 }

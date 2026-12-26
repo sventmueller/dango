@@ -2,6 +2,7 @@
 //! pipeline of the current branch failed. Each comes from comparing two snapshots and goes as a `Wait` record of its
 //! own, which the Mac removes after ten minutes.
 
+use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ide_agent_host::notices::between;
@@ -9,7 +10,6 @@ use ide_cloud::Value;
 use ide_companion::{Snapshot, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE};
 use ide_core::main_thread::main_after;
 
-use crate::back::Back;
 use crate::state::{Link, State};
 
 /// How long a notice's record stays.
@@ -22,7 +22,7 @@ fn millis_now() -> u64 {
 }
 
 /// Writes the notices the step to `snapshot` gives, each removed again after ten minutes.
-pub(super) fn publish(cx: &State, link: &Link, snapshot: &Snapshot) {
+pub(super) fn publish(cx: &Rc<State>, link: &Link, snapshot: &Snapshot) {
     let notices = &cx.notices;
     let now = millis_now();
     let told = between(
@@ -33,7 +33,7 @@ pub(super) fn publish(cx: &State, link: &Link, snapshot: &Snapshot) {
     );
     notices.before.replace(Some(snapshot.clone()));
     for (n, told) in (now..).zip(told) {
-        // Beyond the notifications a minute these go untold; the overview on the iPhone still shows them (E275).
+        // Beyond the notifications a minute these go untold; the overview on the iPhone still shows them.
         #[expect(clippy::cast_precision_loss, reason = "milliseconds since 1970 stay far below 2^53")]
         if !cx.alerts.borrow_mut().allow(n as f64) {
             continue;
@@ -49,7 +49,7 @@ pub(super) fn publish(cx: &State, link: &Link, snapshot: &Snapshot) {
                 ide_core::diag::report("writing a notice for the iPhone", why);
             }
         });
-        let back = Back;
+        let back = cx.back();
         main_after(LIFETIME, move || {
             back.with(|cx| {
                 if let Some(link) = cx.link() {

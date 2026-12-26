@@ -191,6 +191,13 @@ pub(crate) fn toggle_comment(view: &EditorTextView) {
 }
 
 /// Replaces `range` like typing would, as one undoable step.
+/// Replaces `edits`, UTF-16 ranges that do not overlap, as one undoable step; whether the view took every one.
+pub(crate) fn apply(view: &EditorTextView, edits: Vec<(Range<usize>, String)>) -> bool {
+    view.storage().is_some_and(|storage| {
+        ide_ui_common::text_view::apply_edits(view, &storage, ide_document::back_to_front(edits))
+    })
+}
+
 fn replace(view: &EditorTextView, range: NSRange, text: &str) {
     if view.shouldChangeTextInRange_replacementString(range, Some(&ns(text))) {
         if let Some(storage) = view.storage() {

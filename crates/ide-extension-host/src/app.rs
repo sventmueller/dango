@@ -11,14 +11,12 @@ use crate::rights::Request;
 /// What extensions may do in a folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
-    /// The user trusted it (E22).
     Trusted,
     Untrusted,
-    /// It lies on a server, where no code of extensions runs (E553).
+    /// It lies on a server, where no code of extensions runs.
     Remote,
 }
 
-/// The settings an extension asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingsQuery {
     /// `lsp` for those of a language server, `language` for those of a language.
@@ -45,7 +43,7 @@ pub trait App: Send + Sync {
     /// Whether code of extensions may run for the folder; asked anew for every step.
     fn access(&self, workspace: &Path) -> Access;
 
-    /// The login shell's environment (E10).
+    /// The login shell's environment.
     fn environment(&self) -> Vec<(String, String)>;
 
     /// The user's settings for `query`: for `lsp` an object that may have `binary`, `initialization_options` and

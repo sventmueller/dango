@@ -5,12 +5,10 @@ use std::path::Path;
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{
-    NSFont, NSImageView, NSLayoutAttribute, NSLineBreakMode, NSStackView, NSTextField,
-    NSUserInterfaceLayoutOrientation, NSView,
-};
+use objc2_app_kit::{NSFont, NSImageView, NSLineBreakMode, NSStackView, NSTextField, NSView};
 use splat_i18n::t;
 
+use ide_ui_common::build::{self, Follow};
 use ide_ui_common::paint;
 use ide_ui_common::ui_size;
 use ide_ui_common::util::{label, ns, symbol_at};
@@ -32,10 +30,7 @@ struct Chip {
 
 impl Chip {
     fn new(mtm: MainThreadMarker, symbol: &str, description: &str) -> Chip {
-        let root = NSStackView::new(mtm);
-        root.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        root.setAlignment(NSLayoutAttribute::CenterY);
-        ui_size::follow_spacing(&root, ide_ui_common::style::space::XS);
+        let root = build::row(mtm, Follow(ide_ui_common::style::space::XS), &[]);
         let size = NSFont::smallSystemFontSize();
         if let Some(image) = symbol_at(symbol, description, size - 1.0) {
             let icon = NSImageView::imageViewWithImage(&image, mtm);
@@ -52,7 +47,6 @@ impl Chip {
             objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
         );
         root.addArrangedSubview(&text);
-        root.setTranslatesAutoresizingMaskIntoConstraints(false);
         let height = root.heightAnchor().constraintEqualToConstant(HEIGHT);
         ui_size::follow_length(&height, HEIGHT);
         height.setActive(true);
@@ -73,18 +67,11 @@ pub(crate) struct Chips {
 
 impl Chips {
     pub(crate) fn new(mtm: MainThreadMarker) -> Chips {
-        let row = NSStackView::new(mtm);
-        row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        row.setAlignment(NSLayoutAttribute::CenterY);
-        ui_size::follow_spacing(&row, ide_ui_common::style::space::XL);
-        row.setDetachesHiddenViews(true);
         let folder = Chip::new(mtm, "folder", t("Ordner"));
         let branch = Chip::new(mtm, "arrow.triangle.branch", t("Git-Branch"));
-        row.addArrangedSubview(&folder.root);
-        row.addArrangedSubview(&branch.root);
-        let spacer = NSView::new(mtm);
-        spacer.setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Horizontal);
-        row.addArrangedSubview(&spacer);
+        let views: [&NSView; 3] = [&folder.root, &branch.root, &build::spacer(mtm)];
+        let row = build::row(mtm, Follow(ide_ui_common::style::space::XL), &views);
+        row.setDetachesHiddenViews(true);
         Chips { row, folder, branch }
     }
 

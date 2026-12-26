@@ -1,7 +1,6 @@
 //! What this crate's tests share: small packages written for them, as folders and as archives.
 
 use std::collections::HashMap;
-use std::fs;
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -24,25 +23,20 @@ pub(crate) const THEME: &str = r##"{"name": "Dusk", "themes": [
 pub(crate) const ICONS: &str = r#"{"name": "Dusk", "themes": [{"name": "Dusk", "appearance": "dark",
     "file_suffixes": {"rs": "rust"}, "file_icons": {"rust": {"path": "./icons/rust.svg"}}}]}"#;
 
-/// The manifest of the theme package `id` in `version`.
 pub(crate) fn manifest(id: &str, version: &str) -> String {
     format!(
         "id = \"{id}\"\nname = \"{id}\"\nversion = \"{version}\"\nschema_version = 1\nthemes = [\"themes/dusk.json\"]\n"
     )
 }
 
-/// A new folder with `files`, by path and text.
 pub(crate) fn folder(files: &[(&str, &str)]) -> Scratch {
     let dir = scratch("extensions-package");
     for (name, text) in files {
-        let path = dir.join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
+        ide_core::testing::write(dir.join(name), text);
     }
     dir
 }
 
-/// A folder with the theme package `id` in `version`.
 pub(crate) fn theme_package(id: &str, version: &str) -> Scratch {
     folder(&[("extension.toml", &manifest(id, version)), ("themes/dusk.json", THEME)])
 }
@@ -64,7 +58,6 @@ pub(crate) fn gzip(bytes: &[u8]) -> Vec<u8> {
     encoder.finish().unwrap()
 }
 
-/// The store in `root` as the app `id` opens it.
 pub(crate) fn store(root: &Path, id: &str) -> Store {
     let app = App {
         id: id.into(),
@@ -73,7 +66,6 @@ pub(crate) fn store(root: &Path, id: &str) -> Store {
     Store::open(root, app).unwrap()
 }
 
-/// Installs from `source` with `net` as the network.
 pub(crate) fn install_with(store: &Store, net: &dyn Net, source: &Source) -> Result<Key, Error> {
     let env: Vec<(String, String)> = [
         ("PATH", "/usr/bin:/bin"),

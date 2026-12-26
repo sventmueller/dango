@@ -172,8 +172,7 @@ fn command(run: &Run, title: &str) -> bool {
     else {
         return false;
     };
-    // SAFETY: The window answers `ideTerminalCommand:`, which takes the menu item that sends it.
-    let () = unsafe { msg_send![&*controller, ideTerminalCommand: &*item] };
+    helpers::send_to(&controller, sel!(ideTerminalCommand:), Some(&item));
     true
 }
 
@@ -181,7 +180,7 @@ fn command(run: &Run, title: &str) -> bool {
 /// it does; giving the keyboard away first has the view take it anew.
 fn bring_back(run: &Run) {
     let (Some(controller), Some(view)) = (controller_of(run), ide_ui_terminal::probe::view(run.id)) else {
-        return;
+        return helpers::gone();
     };
     controller.tabs().select(run.tab);
     if let Some(window) = view.window() {
@@ -207,7 +206,6 @@ fn switch(action: Sel, on: bool) -> bool {
     unsafe { NSApplication::sharedApplication(mtm).sendAction_to_from(action, target.as_deref(), Some(sender)) }
 }
 
-/// The view of the settings window's Terminal tab.
 fn terminal_page() -> Option<Retained<NSView>> {
     ide_ui_settings::probe::page_view(ide_ui_settings::probe::TERMINAL_TAB)
 }
@@ -257,14 +255,12 @@ fn press_on(target: &NSView, code: u16, characters: &str) {
     }
 }
 
-/// The text of the run's pasteboard of `kind`.
 fn pasteboard_text(kind: &NSPasteboardType) -> Option<String> {
     NSPasteboard::generalPasteboard()
         .stringForType(kind)
         .map(|text| text.to_string())
 }
 
-/// The plain text on the run's pasteboard.
 fn pasted_text() -> Option<String> {
     pasteboard_text(constant!(NSPasteboardTypeString))
 }

@@ -9,21 +9,20 @@ use serde_json::json;
 
 use crate::adapter::{Adapter, AdapterKind};
 use crate::current::{self, CurrentError};
-use crate::discover::{Adapters, Missing};
+use crate::discover::{Adapters, FindError, Missing};
 use crate::launch::LaunchConfig;
 use crate::session::{Event, Session, Setup};
 use crate::types::{Request, SessionId};
 
-/// Why a session did not start.
 #[derive(Debug)]
 pub enum StartError {
-    /// The folder is not trusted, so nothing it configures runs (E22).
+    /// The folder is not trusted, so nothing it configures runs.
     Untrusted,
     /// The configuration waits for the user to pick a process (`LaunchConfig::process_pick`).
     NeedsProcess,
     /// The adapter is not installed.
     Missing(Missing),
-    /// The adapter is not installed on the server of a remote workspace (E216).
+    /// The adapter is not installed on the server of a remote workspace.
     MissingThere(Missing),
     /// Building the program the configuration names failed.
     Build(CurrentError),
@@ -52,6 +51,15 @@ impl std::error::Error for StartError {
             StartError::Untrusted | StartError::NeedsProcess | StartError::Missing(_) | StartError::MissingThere(_) => {
                 None
             }
+        }
+    }
+}
+
+impl From<FindError> for StartError {
+    fn from(error: FindError) -> StartError {
+        match error {
+            FindError::Missing(missing) => StartError::Missing(missing),
+            FindError::Io(error) => StartError::Io(error),
         }
     }
 }
@@ -93,7 +101,7 @@ pub fn prepare(
     if config.kind == AdapterKind::Lldb && config.request == Request::Launch {
         current::resolve_cargo(adapters, root, &mut config.arguments, cancel, line).map_err(StartError::Build)?;
     }
-    let adapter = adapters.find(config.kind, root).map_err(StartError::Missing)?;
+    let adapter = adapters.find(config.kind, root)?;
     fill_in(adapters, root, &mut config);
     Ok((adapter, config))
 }

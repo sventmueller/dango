@@ -10,7 +10,6 @@ pub struct Screen {
     pub rows: Vec<Vec<Cell>>,
 }
 
-/// One cell of a [`Screen`].
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Cell {
     /// The character with its combining ones; empty for the right half of a wide one.
@@ -36,8 +35,6 @@ impl Screen {
         out + &cells
     }
 }
-
-pub const AVAILABLE: bool = cfg!(ghostty);
 
 /// The screen libghostty-vt leaves after `bytes` on a terminal of `columns` × `lines`; none without the library.
 pub fn screen(bytes: &[u8], columns: u16, lines: u16) -> Option<Screen> {

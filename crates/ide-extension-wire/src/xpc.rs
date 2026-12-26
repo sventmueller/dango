@@ -57,7 +57,6 @@ impl Message {
         Message(unsafe { xpc_dictionary_create(std::ptr::null(), std::ptr::null(), 0) })
     }
 
-    /// A message that says `key`.
     fn saying(key: &CStr) -> Message {
         let message = Message::new();
         // SAFETY: The message is a dictionary, the key ends with a NUL.
@@ -142,7 +141,6 @@ impl Connection {
         self.tell(REST);
     }
 
-    /// Asks the service to end.
     pub fn end(&self) {
         self.tell(END);
     }

@@ -39,7 +39,6 @@ pub(crate) struct Panes {
     /// The view the root's view fills.
     frame: Retained<NSView>,
     tree: Rc<RefCell<PaneTree<TabId>>>,
-    /// The documents the panes hold.
     documents: RefCell<HashMap<TabId, Rc<Document>>>,
     panes: RefCell<HashMap<PaneId, Rc<Pane>>>,
     splits: RefCell<HashMap<SplitId, Rc<Split>>>,
@@ -78,7 +77,6 @@ impl Panes {
         answer
     }
 
-    /// The view in the panes that has the keyboard focus.
     fn focus_inside(&self) -> Option<Retained<NSView>> {
         let responder = self.frame.window()?.firstResponder()?;
         let view = Retained::downcast::<NSView>(responder).ok()?;
@@ -296,7 +294,7 @@ impl Panes {
     }
 
     /// Shows each pane's own format bar over the Markdown document in front of it, focused or not, while the window
-    /// tab is split, so no pane moves as the focus does (E195); hides them all while it is not.
+    /// tab is split, so no pane moves as the focus does; hides them all while it is not.
     pub(crate) fn show_format_bars(&self, controller: &WindowController) {
         let fronts = self.read(format_panes);
         for id in self.all() {
@@ -482,9 +480,8 @@ impl Panes {
     }
 }
 
-/// The panes that may show a format bar of their own, with the document in front of each (E195): every pane but a
-/// preview's beside its document while `tree` is split, none while it is not, where one bar spans the document and its
-/// preview.
+/// The panes that may show a format bar of their own, with the document in front of each: every pane but a preview's
+/// beside its document while `tree` is split, none while it is not, where one bar spans the document and its preview.
 fn format_panes<D: Copy + Eq>(tree: &PaneTree<D>) -> Vec<(PaneId, D)> {
     if !tree.is_split() {
         return Vec::new();

@@ -2,8 +2,10 @@
 
 use std::collections::VecDeque;
 
+use ide_factory::effect::{CheckEffect, OperationEffect};
 use ide_factory::event::{BaseRef, OpResult};
 use ide_factory::fault::{Fault, FaultKind};
+use ide_factory::ids::{BranchName, CommitHash, FrozenDir, TreeHash, WorktreePath};
 use ide_factory::options::NewOrder;
 use ide_factory::workflow::rules::Rules;
 use ide_factory::{Effect, Factory, Input, InputKind, OrderId, Stage, Stamp};
@@ -41,8 +43,8 @@ fn waiting_with_log() -> (Factory, Vec<ide_factory::log::LogEntry>) {
             ..NewOrder::default()
         },
         base: BaseRef {
-            branch: "main".into(),
-            commit: "c0".into(),
+            branch: Some(BranchName::new("main")),
+            commit: Some(CommitHash::new("c0")),
         },
         dirty: false,
     }]);
@@ -52,18 +54,20 @@ fn waiting_with_log() -> (Factory, Vec<ide_factory::log::LogEntry>) {
         log.extend(step.log);
         for effect in step.effects {
             match effect {
-                Effect::PrepareWorktree { order, op, .. } => pending.push_back(InputKind::Done {
-                    result: OpResult::Prepared {
-                        path: format!("/tmp/{order}"),
-                        tree: "tree-base".into(),
-                        setup: None,
-                        copied: Vec::new(),
-                    },
-                    order,
-                    op,
-                }),
-                Effect::FreezeConfig { order, .. } => {
-                    let frozen = format!("/tmp/frozen-{order}");
+                Effect::Operation(OperationEffect::PrepareWorktree { order, op, .. }) => {
+                    pending.push_back(InputKind::Done {
+                        result: OpResult::Prepared {
+                            path: WorktreePath::new(format!("/tmp/{order}")),
+                            tree: TreeHash::new("tree-base"),
+                            setup: None,
+                            copied: Vec::new(),
+                        },
+                        order,
+                        op,
+                    })
+                }
+                Effect::Check(CheckEffect::FreezeConfig { order, .. }) => {
+                    let frozen = FrozenDir::new(format!("/tmp/frozen-{order}"));
                     pending.push_back(InputKind::Frozen(order, Ok(frozen)));
                 }
                 _ => {}
@@ -79,7 +83,7 @@ pub(crate) fn cleanup_failed(words: &str) -> Factory {
     let at = |ms: u64| Stamp::new(1_700_000_100_000 + ms, 1_700_000_100_000 + ms);
     let step = factory.handle(Input::new(at(0), InputKind::Abort(OrderId("o1".into()))));
     let failed = step.effects.into_iter().find_map(|effect| match effect {
-        Effect::RemoveCheckpoints { order, op, .. } => Some(InputKind::Done {
+        Effect::Operation(OperationEffect::RemoveCheckpoints { order, op, .. }) => Some(InputKind::Done {
             order,
             op,
             result: OpResult::Failed {

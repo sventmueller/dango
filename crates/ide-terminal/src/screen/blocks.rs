@@ -17,7 +17,6 @@ use crate::snapshot::{Highlight, Point};
 /// The blocks of an own core and what the user did to them.
 #[derive(Debug, Default)]
 pub(crate) struct Blocks {
-    /// The ids of the collapsed blocks.
     folded: BTreeSet<u64>,
     /// The block the user chose, and how many blocks there were then; a new block ends the choice.
     chosen: Option<(u64, usize)>,

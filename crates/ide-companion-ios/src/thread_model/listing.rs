@@ -99,7 +99,6 @@ impl Listing {
         std::mem::replace(&mut self.standing, Standing::Runs) != Standing::Runs
     }
 
-    /// The thread's session as the snapshot last listed it.
     pub(crate) fn last(&self) -> Option<&Session> {
         self.seen.as_ref().map(|(listed, _)| listed)
     }

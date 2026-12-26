@@ -1,15 +1,11 @@
 //! The rows of the panel and the inspector, what selecting, opening and Return do with them, and their context menus.
 
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
-use objc2::{DefinedClass, MainThreadOnly, sel};
-use objc2_app_kit::{
-    NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSMenu, NSMenuItem, NSOutlineView, NSView,
-};
-use objc2_foundation::NSNotification;
+use objc2::{MainThreadOnly, sel};
+use objc2_app_kit::{NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSMenu, NSOutlineView, NSView};
 use splat_i18n::t;
 
-use super::lists::{List, RowKey, row_key};
+use super::lists::RowKey;
 use super::model::rows::Key;
 use super::model::variables::{Path, Row};
 use super::panel::DebugPanel;
@@ -33,18 +29,13 @@ fn color(tint: Tint) -> Retained<NSColor> {
 }
 
 impl DebugPanel {
-    pub(super) fn row_view(&self, view: &NSOutlineView, item: &AnyObject) -> Option<Retained<NSView>> {
-        if !self.is_built() {
-            return None;
-        }
-        let key = row_key(item)?;
-        let list = self.list_of(view);
+    /// The cell of `key`'s row, which `tree` keeps while the row shows the same.
+    pub(crate) fn row_view(&self, tree: &KeyedTree<RowKey>, key: &RowKey) -> Option<Retained<NSView>> {
         let shown = match key {
-            RowKey::Inspector(row) if list == List::Inspector => inspector_row(&self.read().variables, row)?,
-            RowKey::Panel(key) if list == List::Panel => panel_row(&self.read(), key)?,
-            _ => return None,
+            RowKey::Inspector(row) => inspector_row(&self.read().variables, row)?,
+            RowKey::Panel(key) => panel_row(&self.read(), key)?,
         };
-        self.ivars().lists.cell(key, &shown, || self.build(&shown))
+        tree.cell(key, &shown, || Some(self.build(&shown)))
     }
 
     fn build(&self, shown: &Shown) -> Retained<NSView> {
@@ -88,16 +79,8 @@ impl DebugPanel {
     }
 
     /// The user chose a row of the panel: a thread or frame shows its place and its variables.
-    pub(super) fn selection_changed_in(&self, notification: &NSNotification) {
-        let Some(view) = notification.object().and_then(|o| o.downcast::<NSOutlineView>().ok()) else {
-            return;
-        };
-        if !self.is_built() {
-            return;
-        }
-        if !std::ptr::eq(&*view, &*self.ui().outline) || self.ivars().lists.tree().is_arranging() {
-            return;
-        }
+    pub(crate) fn row_selected(&self) {
+        let view = self.ui().outline.clone();
         let effects = match KeyedTree::key_at(&view, view.selectedRow()) {
             Some(RowKey::Panel(Key::Frame(id, thread, index))) => self.model().select(id, thread, index),
             Some(RowKey::Panel(Key::Thread(id, thread))) => self.model().select(id, thread, 0),
@@ -107,14 +90,10 @@ impl DebugPanel {
     }
 
     /// The user opened or closed a row: sections remember it, the inspector's rows ask for their children.
-    pub(super) fn note_expansion(&self, notification: &NSNotification, open: bool) {
-        if self.ivars().lists.tree().is_arranging() || !self.is_built() {
-            return;
-        }
-        let toggled = self.ivars().lists.tree().toggled(notification, open);
-        let effects = match toggled.map(|toggled| toggled.key) {
-            Some(RowKey::Panel(Key::Section(section))) => self.model().fold(section.name(), !open),
-            Some(RowKey::Inspector(Row::Node(path))) if open => self.model().open(&path),
+    pub(crate) fn row_toggled(&self, key: RowKey, open: bool) {
+        let effects = match key {
+            RowKey::Panel(Key::Section(section)) => self.model().fold(section.name(), !open),
+            RowKey::Inspector(Row::Node(path)) if open => self.model().open(&path),
             _ => return,
         };
         self.apply(effects);
@@ -194,8 +173,7 @@ fn menu_belongs_to(menu: &NSMenu, view: &NSOutlineView) -> bool {
 /// A checkbox titled `title` for an exception filter or a breakpoint, tagged with its place.
 fn switch(panel: &DebugPanel, title: &str, on: bool, index: usize, action: objc2::runtime::Sel) -> Retained<NSView> {
     let mtm = panel.mtm();
-    // SAFETY: A nil target sends the action along the responder chain; `set_action` aims it at the panel.
-    let button = unsafe { NSButton::checkboxWithTitle_target_action(&ns(title), None, Some(action), mtm) };
+    let button = ide_ui_common::build::checkbox(mtm, title);
     ide_ui_common::util::set_action(&button, panel, action);
     button.setTag(isize::try_from(index).unwrap_or(-1));
     button.setState(if on {
@@ -207,15 +185,4 @@ fn switch(panel: &DebugPanel, title: &str, on: bool, index: usize, action: objc2
     ide_ui_common::ui_size::set_font(&button, &ide_ui_common::style::small_system());
     button.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingMiddle);
     button.into_super().into_super()
-}
-
-/// The place among its kind of the row a menu item or control acts on, from its tag.
-pub(crate) fn tag_of(sender: Option<&AnyObject>) -> Option<usize> {
-    let sender = sender?;
-    let tag = if let Some(item) = sender.downcast_ref::<NSMenuItem>() {
-        item.tag()
-    } else {
-        sender.downcast_ref::<objc2_app_kit::NSControl>()?.tag()
-    };
-    usize::try_from(tag).ok()
 }

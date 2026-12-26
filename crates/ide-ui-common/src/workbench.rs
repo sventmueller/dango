@@ -1,5 +1,5 @@
 //! What only Dango's folder windows have beyond the shared [`crate::workspace_host`] (G6 of phase 15): the panels
-//! beside the activity bar, the inspector, preview tabs, the native windows of a window's tabs, the folder a window
+//! beside the activity bar, the inspector, the native windows of a window's tabs, the folder a window
 //! shows, the user's shortcuts and whether the app quits. Only Dango's app installs a [`WorkbenchHost`] and only
 //! Dango's own crates call it; Tapa's app never sees it. A workspace is one folder window there (E202), so its
 //! [`WorkspaceId`] carries the window's number.
@@ -10,16 +10,16 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSView, NSWindow};
 use splat_i18n::t;
 
-use crate::workspace_host::{AsWorkspace, TabId, TabKind, WindowId, Workspace, WorkspaceId};
+use crate::workspace_host::{AsWorkspace, WindowId, Workspace, WorkspaceId};
 
 /// What the panel beside the activity bar shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Panel {
-    /// The folder windows that share one place on screen (E202).
+    /// The folder windows that share one place on screen.
     Workspaces,
     Files,
     Search,
-    /// The problems the language servers and the terminals' commands report for the folder (E369).
+    /// The problems the language servers and the terminals' commands report for the folder.
     Problems,
     Agents,
     Git,
@@ -27,7 +27,7 @@ pub enum Panel {
     Debug,
     Tests,
     Containers,
-    /// The Software Factory's orders of the folder (E175).
+    /// The Software Factory's orders of the folder.
     Leitstand,
 }
 
@@ -130,7 +130,7 @@ pub trait PanelsHost {
     /// Shows `count` on `panel`'s symbol in the activity bar; none for 0.
     fn set_symbol_count(&self, workspace: WorkspaceId, panel: Panel, count: usize);
     /// Names `words` with the label and tooltip of `panel`'s symbol, such as waiting orders, since the activity bar shows
-    /// no badges (E69); `None` names only the panel.
+    /// no badges; `None` names only the panel.
     fn set_symbol_status(&self, workspace: WorkspaceId, panel: Panel, words: Option<&str>);
     /// Puts `view` at the trailing end of `panel`'s title row.
     fn set_panel_accessory(&self, workspace: WorkspaceId, panel: Panel, view: &NSView);
@@ -144,22 +144,9 @@ pub trait InspectorHost {
 
 /// What Dango's crates ask of a folder window beyond the shared seam, answered by Dango's app.
 pub trait WorkbenchHost: PanelsHost + InspectorHost {
-    /// The window that shows `root`.
     fn for_project(&self, root: &Path) -> Option<WorkspaceId>;
     /// The native windows of the window's tabs, in their order.
     fn tab_windows(&self, workspace: WorkspaceId) -> Vec<Retained<NSWindow>>;
-    /// Adds `view` as a preview tab, which the next preview replaces unless the user keeps it; a plain tab when the
-    /// user turned previews off.
-    fn add_preview_tab(
-        &self,
-        workspace: WorkspaceId,
-        kind: TabKind,
-        key: Option<String>,
-        title: &str,
-        view: Retained<NSView>,
-    ) -> Option<TabId>;
-    /// Turns the preview tab `tab` into one that stays.
-    fn keep_tab(&self, workspace: WorkspaceId, tab: TabId);
     /// The user's shortcuts as the menus were built with them.
     fn keymap(&self) -> ide_keymap::Keymap;
     /// Whether the app is quitting, when nothing should be written that the next start would read.
@@ -182,7 +169,6 @@ pub const fn window_of(workspace: WorkspaceId) -> WindowId {
     WindowId::new(workspace.get())
 }
 
-/// The window that shows `root`.
 pub fn for_project(root: &Path) -> Option<Workspace> {
     host().for_project(root).map(Workspace::new)
 }
@@ -196,24 +182,8 @@ pub fn keymap() -> ide_keymap::Keymap {
     host().keymap()
 }
 
-/// A folder window's tabs beyond the shared ones: preview tabs and the native windows of its tabs.
+/// A folder window's tabs beyond the shared ones.
 pub trait WorkbenchTabs: AsWorkspace {
-    /// Adds `view` as a preview tab; its id, or `None` once the window closed.
-    fn add_preview_tab(
-        &self,
-        kind: TabKind,
-        key: Option<String>,
-        title: &str,
-        view: Retained<NSView>,
-    ) -> Option<TabId> {
-        host().add_preview_tab(self.as_workspace().id(), kind, key, title, view)
-    }
-
-    /// Turns the preview tab `tab` into one that stays.
-    fn keep_tab(&self, tab: TabId) {
-        host().keep_tab(self.as_workspace().id(), tab);
-    }
-
     /// The native windows of the window's tabs, in their order.
     fn tab_windows(&self) -> Vec<Retained<NSWindow>> {
         host().tab_windows(self.as_workspace().id())
@@ -243,7 +213,7 @@ pub trait Panels: AsWorkspace {
         host().set_symbol_count(self.as_workspace().id(), panel, count);
     }
 
-    /// Names `words` with the label and tooltip of `panel`'s symbol, since the activity bar shows no badges (E69); `None`
+    /// Names `words` with the label and tooltip of `panel`'s symbol, since the activity bar shows no badges; `None`
     /// names only the panel.
     fn set_symbol_status(&self, panel: Panel, words: Option<&str>) {
         host().set_symbol_status(self.as_workspace().id(), panel, words);

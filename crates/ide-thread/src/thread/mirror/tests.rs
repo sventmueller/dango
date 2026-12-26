@@ -1,18 +1,10 @@
 use std::time::SystemTime;
 
+use ide_core::testing::Dice;
+
 use super::*;
 use crate::model::{AgentMessage, BackgroundKind, EntryKind, OutputTail, TaskStatus};
 use crate::update::{SubagentPatch, Update};
-
-/// A generator of the same numbers in every run.
-struct Dice(u64);
-
-impl Dice {
-    fn roll(&mut self, sides: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-        usize::try_from(self.0 >> 33).unwrap() % sides
-    }
-}
 
 fn message(text: &str) -> EntryKind {
     EntryKind::AgentMessage(AgentMessage {
@@ -47,7 +39,7 @@ fn background(id: usize) -> BackgroundItem {
 }
 
 fn some_lane(dice: &mut Dice) -> Lane {
-    match dice.roll(4) {
+    match dice.below(4) {
         0 => Lane::Subagent("helper".into()),
         1 => Lane::Subagent("scout".into()),
         _ => Lane::Main,
@@ -56,8 +48,8 @@ fn some_lane(dice: &mut Dice) -> Lane {
 
 /// One of the changes an agent makes, on the keys `k0` to `k59`.
 fn update(dice: &mut Dice, step: usize) -> Update {
-    let key = format!("k{}", dice.roll(60));
-    match dice.roll(12) {
+    let key = format!("k{}", dice.below(60));
+    match dice.below(12) {
         0..=3 => put(some_lane(dice), Some(key), "new"),
         4 => put(some_lane(dice), None, "without a key"),
         5..=7 => Update::Append {
@@ -66,7 +58,7 @@ fn update(dice: &mut Dice, step: usize) -> Update {
         },
         8 | 9 => Update::Remove { key },
         10 => Update::Subagent(SubagentPatch::new("scout", SystemTime::UNIX_EPOCH)),
-        _ => Update::Background((0..dice.roll(4)).map(background).collect()),
+        _ => Update::Background((0..dice.below(4)).map(background).collect()),
     }
 }
 
@@ -105,17 +97,17 @@ fn ids(thread: &Thread, lane: &Lane) -> Vec<EntryId> {
 
 #[test]
 fn a_patched_copy_has_the_indexes_a_repair_would_build() {
-    let mut dice = Dice(7);
+    let mut dice = Dice::new(7);
     let mut thread = Thread::new(ThreadId::from("t1"), "claude", "/work");
     let mut copy = thread.clone();
     for step in 0..2_000 {
-        let updates: Vec<Update> = (0..=dice.roll(4)).map(|_| update(&mut dice, step)).collect();
+        let updates: Vec<Update> = (0..=dice.below(4)).map(|_| update(&mut dice, step)).collect();
         let changes = thread.apply_all(updates);
         let patch = thread.patch(&changes).expect("nothing is cleared");
         assert!(copy.apply_patch(patch.clone()));
         assert_repaired(&copy, step);
         assert_same_timelines(&copy, &thread, step);
-        if dice.roll(5) == 0 {
+        if dice.below(5) == 0 {
             assert!(copy.apply_patch(patch));
             assert_repaired(&copy, step);
             assert_same_timelines(&copy, &thread, step);
@@ -129,16 +121,16 @@ fn a_patched_copy_has_the_indexes_a_repair_would_build() {
 fn shuffled(copy: &Thread, lane: &Lane, dice: &mut Dice) -> ThreadPatch {
     let mut patch = copy.patch(&[]).expect("nothing is cleared");
     let mut order = ids(copy, lane);
-    for _ in 0..dice.roll(4) {
+    for _ in 0..dice.below(4) {
         if !order.is_empty() {
-            let (from, to) = (dice.roll(order.len()), dice.roll(order.len()));
+            let (from, to) = (dice.below(order.len()), dice.below(order.len()));
             order.swap(from, to);
         }
     }
-    if dice.roll(3) == 0 {
-        order.truncate(dice.roll(order.len() + 1));
+    if dice.below(3) == 0 {
+        order.truncate(dice.below(order.len() + 1));
     }
-    for offset in 0..dice.roll(3) {
+    for offset in 0..dice.below(3) {
         let id = EntryId(copy.next + u64::try_from(offset).unwrap());
         patch.entries.push(Entry {
             id,
@@ -148,7 +140,7 @@ fn shuffled(copy: &Thread, lane: &Lane, dice: &mut Dice) -> ThreadPatch {
             follows: None,
             key: Some(format!("n{}", id.0)),
         });
-        order.insert(dice.roll(order.len() + 1), id);
+        order.insert(dice.below(order.len() + 1), id);
     }
     patch.order = vec![(lane.clone(), order)];
     patch
@@ -156,7 +148,7 @@ fn shuffled(copy: &Thread, lane: &Lane, dice: &mut Dice) -> ThreadPatch {
 
 #[test]
 fn a_patch_in_any_order_leaves_the_indexes_a_repair_would_build() {
-    let mut dice = Dice(11);
+    let mut dice = Dice::new(11);
     let mut copy = long(40);
     for step in 0..500 {
         let lane = some_lane(&mut dice);
