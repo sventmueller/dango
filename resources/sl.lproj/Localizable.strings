@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "Nov worktree";
 "Neuer Worktree …" = "Nov worktree …";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Nepripravljene spremembe bodo izgubljene, nesledene datoteke in mape bodo premaknjene v Koš.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Nepripravljene spremembe bodo izgubljene, nesledene datoteke in mape bodo izbrisane s strežnika.";
 "Worktree wird angelegt …" = "Ustvarjanje worktreeja …";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "Želite zavreči spremembe v datotekah in mapah ({})?";
 "… und {} weitere Dateien" = "… preostale datoteke: {}";

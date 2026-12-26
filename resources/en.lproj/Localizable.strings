@@ -2938,6 +2938,7 @@
 "Neuer Worktree" = "New Worktree";
 "Neuer Worktree …" = "New Worktree…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Unstaged changes will be lost; untracked files and folders go to the Trash.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Unstaged changes will be lost; untracked files and folders are deleted on the server.";
 "Worktree wird angelegt …" = "Creating worktree…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "Discard changes to {} files and folders?";
 "… und {} weitere Dateien" = "… and {} more files";

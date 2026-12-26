@@ -88,7 +88,7 @@ impl Batch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::viewers::Want;
+    use ide_companion::viewers::Want;
 
     fn due(session: &str, bytes: usize, urgent: bool) -> Due {
         Due {

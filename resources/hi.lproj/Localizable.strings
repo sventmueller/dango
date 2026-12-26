@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "नया वर्कट्री";
 "Neuer Worktree …" = "नया वर्कट्री…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "स्टेज न किए गए बदलाव खो जाएँगे, अनट्रैक्ड फ़ाइलें और फ़ोल्डर ट्रैश में चले जाएँगे।";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "स्टेज न किए गए बदलाव खो जाएँगे, अनट्रैक्ड फ़ाइलें और फ़ोल्डर सर्वर से डिलीट हो जाएँगे।";
 "Worktree wird angelegt …" = "वर्कट्री बनाया जा रहा है…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "{} फ़ाइलों और फ़ोल्डरों के बदलाव त्यागें?";
 "… und {} weitere Dateien" = "… और फ़ाइलें: {}";

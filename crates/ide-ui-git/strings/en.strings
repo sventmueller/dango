@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "This folder is not under Git version control yet.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "This text went to {}, exactly as gitleaks checked it.";
 "Diff zeigen" = "Show Diff";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "There is no Trash there; deleting cannot be undone.";
 "Ein Worktree braucht einen ersten Commit." = "A worktree needs a first commit.";
 "Einspaltig" = "Unified";
 "Entfernen" = "Remove";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "Unstaged Changes";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "Unstaged changes will be lost; untracked files go to the Trash.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Unstaged changes will be lost; untracked files and folders go to the Trash.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Unstaged changes will be lost; untracked files and folders are deleted on the server.";
 "Nichts vorgemerkt." = "Nothing is staged.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "Nothing is staged. Stage changes first (+).";
 "Nur Vorgemerktes stashen" = "Stash Staged Changes Only";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "Discard changes to “{}”?";
 "Änderungen stashen" = "Stash Changes";
 "Übernehmen …" = "Take Over…";
+"„{}“ auf dem Server löschen?" = "Delete “{}” on the server?";
 "„{}“ hat ungesicherte Änderungen." = "“{}” has unsaved changes.";
 "„{}“ in den Papierkorb legen?" = "Move “{}” to the Trash?";
 "„{}“ ist kein gültiger Name für einen Tag." = "“{}” is not a valid tag name.";

@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "Новый worktree";
 "Neuer Worktree …" = "Новый worktree…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Неиндексированные изменения будут потеряны, неотслеживаемые файлы и папки будут перемещены в Корзину.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Неиндексированные изменения будут потеряны, неотслеживаемые файлы и папки будут удалены с сервера.";
 "Worktree wird angelegt …" = "Создание worktree…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "Отбросить изменения в файлах и папках: {}?";
 "… und {} weitere Dateien" = "… и еще файлов: {}";

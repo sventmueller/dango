@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "Ten folder nie jest jeszcze objęty kontrolą wersji Git.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "Ten tekst trafił do {} dokładnie w takiej postaci, w jakiej sprawdził go gitleaks.";
 "Diff zeigen" = "Pokaż różnice";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "Tam nie ma Kosza; usunięcia nie można cofnąć.";
 "Ein Worktree braucht einen ersten Commit." = "Worktree potrzebuje pierwszego commitu.";
 "Einspaltig" = "Jedna kolumna";
 "Entfernen" = "Usuń";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "Nieprzygotowane zmiany";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "Nieprzygotowane zmiany zostaną utracone, a nieśledzone pliki trafią do Kosza.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Nieprzygotowane zmiany zostaną utracone, a nieśledzone pliki i foldery trafią do Kosza.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Nieprzygotowane zmiany zostaną utracone, a nieśledzone pliki i foldery zostaną usunięte z serwera.";
 "Nichts vorgemerkt." = "Nic nie przygotowano.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "Nic nie przygotowano. Najpierw przygotuj zmiany (+).";
 "Nur Vorgemerktes stashen" = "Zapisz w stashu tylko przygotowane";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "Odrzucić zmiany w „{}”?";
 "Änderungen stashen" = "Zapisz zmiany w stashu";
 "Übernehmen …" = "Przejmij…";
+"„{}“ auf dem Server löschen?" = "Usunąć „{}” na serwerze?";
 "„{}“ hat ungesicherte Änderungen." = "„{}” ma niezachowane zmiany.";
 "„{}“ in den Papierkorb legen?" = "Przenieść „{}” do Kosza?";
 "„{}“ ist kein gültiger Name für einen Tag." = "„{}” nie jest prawidłową nazwą tagu.";

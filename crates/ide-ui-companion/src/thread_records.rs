@@ -26,7 +26,7 @@ use crate::snapshot::{agent_session, agent_status, workspace_id};
 use crate::state::{Link, State, private};
 use crate::threads::{Built, Due, Job, Key, Masks, Wait, Write, Written, build};
 use crate::view::Head;
-use crate::viewers::Want;
+use ide_companion::viewers::Want;
 
 /// How often the Mac writes the threads at most; the first change after a quiet window goes at once.
 const SETTLE: Duration = Duration::from_millis(200);

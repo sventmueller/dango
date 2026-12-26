@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "新增工作樹";
 "Neuer Worktree …" = "新增工作樹…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "未暫存的變更將會遺失，未追蹤的檔案和資料夾會被丟到垃圾桶。";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "未暫存的變更將會遺失，未追蹤的檔案和資料夾會從伺服器上刪除。";
 "Worktree wird angelegt …" = "正在建立工作樹…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "要捨棄 {} 個檔案和資料夾的變更嗎？";
 "… und {} weitere Dateien" = "… 另有 {} 個檔案";

@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "Nový worktree";
 "Neuer Worktree …" = "Nový worktree…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Zmeny nepripravené na commit sa stratia, nesledované súbory a priečinky sa presunú do koša.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Zmeny nepripravené na commit sa stratia, nesledované súbory a priečinky sa vymažú zo servera.";
 "Worktree wird angelegt …" = "Vytvára sa worktree…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "Zahodiť zmeny v súboroch a priečinkoch (počet: {})?";
 "… und {} weitere Dateien" = "… zostávajúce súbory: {}";

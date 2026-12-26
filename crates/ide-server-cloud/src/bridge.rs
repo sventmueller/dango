@@ -8,6 +8,7 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use ide_cloud::{Priority, Value};
+use ide_companion::viewers::{self, Viewers};
 use ide_companion::{
     ALIVE_EVERY_MS, ALIVE_PREFIX, ASK_ALLOW, ASK_DENY, ASK_ENTRY, ASK_TOKEN, ASK_TYPE, Action, COMMAND_AHEAD_MS,
     COMMAND_FIELD, COMMAND_TYPE, Command, DETAIL_AT, DETAIL_FIELD, DETAIL_LIFETIME_MS, DETAIL_TYPE, Detail, FIELD,
@@ -27,7 +28,7 @@ use super::run_once::Begun;
 use super::store::Store;
 use super::store::{Cadence, Error, Found, Save};
 use super::threads::thread_view;
-use super::{images, snapshot};
+use super::{images, names, snapshot};
 
 /// How long the bridge waits before it looks again whether iCloud is ready.
 const NOT_READY_LOOK: Duration = Duration::from_secs(5);
@@ -70,6 +71,12 @@ pub struct Bridge<S: Store> {
     alive: f64,
     /// The JSON last written per thread record.
     threads: HashMap<String, String>,
+    /// The iPhones in front and the threads they show, which alone are written.
+    viewers: Viewers,
+    /// The sessions an iPhone watched in the last round.
+    watched: HashSet<String>,
+    /// The sessions whose thread was last written with a request that waits.
+    asking: HashSet<String>,
     /// The notices written of requests that wait, so each goes once.
     waits: HashSet<String>,
     /// The terminals the iPhone watches, until when, and the lines last written for each.
@@ -203,6 +210,9 @@ impl<S: Store> Bridge<S> {
             published: 0.0,
             alive: 0.0,
             threads: HashMap::new(),
+            viewers: Viewers::default(),
+            watched: HashSet::new(),
+            asking: HashSet::new(),
             waits: HashSet::new(),
             live: HashMap::new(),
             written: Vec::new(),
@@ -247,6 +257,7 @@ impl<S: Store> Bridge<S> {
         let now = now_ms();
         let seen = presence(&found);
         let fresh = self.cadence.is_fresh(seen, now);
+        self.look_who_watches(&found, now);
         let commands = self.commands(hub, found)?;
         // Without an answer from the agents' thread the commands wait for the next round.
         if let Some(agents) = sessions::running(hub.agents()).filter(|_| !commands.is_empty()) {
@@ -271,11 +282,25 @@ impl<S: Store> Bridge<S> {
             snapshot::prune(hub, &agents);
             snapshot::name_conversations(hub, &agents);
             self.publish(hub, &agents, now)?;
-            self.write_threads(hub, &agents)?;
+            self.write_threads(hub, &agents, &self.viewers.want(now))?;
         }
         self.write_live(hub, now)?;
         self.sweep(now)?;
         Ok(self.cadence.next(seen, now))
+    }
+
+    /// Takes in what the presence records of `found` say about who looks at this server's threads.
+    fn look_who_watches(&mut self, found: &[Found], now: f64) {
+        let mut here = Vec::new();
+        for record in found.iter().filter(|record| record.name.starts_with(HERE_PREFIX)) {
+            let hinted = text_of(record, COMMAND_FIELD)
+                .map(ide_companion::commands)
+                .unwrap_or_default();
+            let seen = presence(std::slice::from_ref(record));
+            (self.viewers).take(&record.name, seen, &hinted, &self.ids.prefix, now);
+            here.push(record.name.clone());
+        }
+        self.viewers.keep_only(&here);
     }
 
     /// The commands of `found` and of the presence records' hints that are for this server and new, oldest first;
@@ -530,13 +555,25 @@ impl<S: Store> Bridge<S> {
         Ok(())
     }
 
-    /// Writes the threads that changed, a notice for each request that newly waits, and deletes those of sessions
-    /// that ended; what a request wrote counts as written only once that request succeeded.
-    fn write_threads(&mut self, hub: &dyn Host, agents: &[sessions::Agent]) -> Result<(), Error> {
+    /// Writes the threads that changed and that an iPhone looks at (`want`) or that wait for the user, a notice for
+    /// each request that newly waits, and deletes those of sessions that ended; what a request wrote counts as written
+    /// only once that request succeeded.
+    fn write_threads(&mut self, hub: &dyn Host, agents: &[sessions::Agent], want: &viewers::Want) -> Result<(), Error> {
+        self.renew_watched(hub, want);
         let mut staged = Staged::default();
+        let mut asking = HashSet::new();
         for agent in agents {
+            let session = names::of_agent(hub, &self.ids, agent, None);
+            let waits = !agent.thread.pending_requests().is_empty();
+            if waits {
+                asking.insert(session.clone());
+            }
+            // A request answered since the last write has to leave the iPhone's copy too.
+            if !waits && !self.asking.contains(&session) && !want.includes(&session) {
+                staged.current.insert(thread_record(&session));
+                continue;
+            }
             let mut shown = thread_view(hub, &self.ids, agent);
-            let session = shown.session.clone();
             // A question still streaming in has no answers yet, and its notice would stay without its text.
             for request in shown.requests.iter().filter(|request| !request.choices.is_empty()) {
                 let name = wait_record(&session, &request.token);
@@ -552,7 +589,11 @@ impl<S: Store> Bridge<S> {
                 &mut staged,
             );
         }
-        for (session, json) in super::saved::threads(hub, &self.ids, agents) {
+        for (session, json) in super::saved::threads(hub, &self.ids, agents, want) {
+            let Some(json) = json else {
+                staged.current.insert(thread_record(&session));
+                continue;
+            };
             self.stage_thread(
                 &session,
                 hub.companion().revisions().stamped_now(&session, &json),
@@ -564,6 +605,7 @@ impl<S: Store> Bridge<S> {
             self.cloud.save_all(Priority::State, &request)?;
             self.count_as_written(request);
         }
+        self.asking = asking;
         let ended: Vec<String> = self
             .threads
             .keys()
@@ -575,6 +617,19 @@ impl<S: Store> Bridge<S> {
             self.threads.retain(|record, _| current.contains(record));
         }
         Ok(())
+    }
+
+    /// Has each session an iPhone newly watches written once with a new revision, as its record can be old or gone and
+    /// the iPhone waits for one written since.
+    fn renew_watched(&mut self, hub: &dyn Host, want: &viewers::Want) {
+        let watched = match want {
+            viewers::Want::Only(sessions) => sessions.clone(),
+            viewers::Want::Nothing | viewers::Want::All => HashSet::new(),
+        };
+        for session in watched.difference(&self.watched) {
+            hub.companion().revisions().renew(session);
+        }
+        self.watched = watched;
     }
 
     /// Notes the notices and thread records of `request`, which was saved.

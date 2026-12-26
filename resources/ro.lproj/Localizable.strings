@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "Worktree nou";
 "Neuer Worktree …" = "Worktree nou…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Modificările nepregătite se vor pierde, iar fișierele și dosarele neversionate sunt mutate în Coș.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Modificările nepregătite se vor pierde, iar fișierele și dosarele neversionate vor fi șterse de pe server.";
 "Worktree wird angelegt …" = "Se creează worktree-ul…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "Renunțați la modificările din fișiere și dosare ({})?";
 "… und {} weitere Dateien" = "… fișiere rămase: {}";

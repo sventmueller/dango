@@ -83,12 +83,18 @@ fn a_commit_that_happened_before_its_end_was_logged_is_not_made_again() {
     next.verified.push_back(Some(OpResult::Committed {
         commit: CommitHash::new("c1"),
         tree: TreeHash::new("t1"),
+        base: Some(CommitHash::new("tip")),
     }));
     next.settle();
     assert_eq!(next.get(&id).phase(), Phase::Refs);
     assert_eq!(
         next.get(&id).work().head(),
         Some((&CommitHash::new("c1"), &TreeHash::new("t1")))
+    );
+    assert_eq!(
+        next.get(&id).base().commit,
+        Some(CommitHash::new("tip")),
+        "the commit the worktree was made at becomes the base"
     );
     next.send(InputKind::Resume(Some(id.clone())));
     next.settle();

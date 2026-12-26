@@ -598,13 +598,15 @@ fn threads_and_waiting_requests_are_written_when_they_change_and_deleted_when_th
     });
     let agents = vec![working];
     store.script().unsaved = true;
-    assert!(bridge.write_threads(&hub, &agents).is_err());
+    assert!(bridge.write_threads(&hub, &agents, &viewers::Want::All).is_err());
     assert!(
         bridge.threads.is_empty() && bridge.waits.is_empty() && bridge.written.is_empty(),
         "nothing counts as written before the save succeeded"
     );
     store.script().unsaved = false;
-    bridge.write_threads(&hub, &agents).expect("written");
+    bridge
+        .write_threads(&hub, &agents, &viewers::Want::All)
+        .expect("written");
     let session = ids().agent(5);
     let threads = store.saved(THREAD_TYPE);
     assert_eq!(threads.len(), 1);
@@ -620,11 +622,81 @@ fn threads_and_waiting_requests_are_written_when_they_change_and_deleted_when_th
     assert_eq!(fields[0].1, Value::Text("Studio · Fix".into()));
     assert_eq!(fields[1].1, Value::Text("Run ls".into()));
     assert_eq!(fields[2].1, Value::Text(session.clone()));
-    bridge.write_threads(&hub, &agents).expect("unchanged");
+    bridge
+        .write_threads(&hub, &agents, &viewers::Want::All)
+        .expect("unchanged");
     assert_eq!(store.script().saves.len(), 2, "nothing new to write");
-    bridge.write_threads(&hub, &[]).expect("ended");
+    bridge.write_threads(&hub, &[], &viewers::Want::All).expect("ended");
     assert_eq!(store.deleted(), [(Priority::Bulk, vec![thread_record(&session)])]);
     assert!(bridge.threads.is_empty());
+}
+
+#[test]
+fn only_a_watched_thread_is_written_and_once_anew_when_the_watch_begins() {
+    let hub = Server::new();
+    let store = Fake::ready();
+    let (mut bridge, _wakes) = bridge(&store, Device::Mac);
+    let agents = vec![
+        agent(5, "claude", "/w/app", None, "Fix"),
+        agent(6, "claude", "/w/app", None, "Other"),
+    ];
+    let watched = viewers::Want::Only([ids().agent(5)].into());
+    let texts = |store: &Fake| -> Vec<(String, String)> {
+        (store.saved(THREAD_TYPE).into_iter())
+            .map(|(_, (_, name, fields))| (name, fields[0].1.text().expect("the thread's JSON").to_owned()))
+            .collect()
+    };
+    let mut write = |want: &viewers::Want| bridge.write_threads(&hub, &agents, want).expect("written");
+    write(&viewers::Want::Nothing);
+    assert_eq!(texts(&store), [], "no iPhone looks");
+    write(&watched);
+    write(&watched);
+    let first = texts(&store);
+    assert_eq!(first.len(), 1, "unchanged, it is written once: {first:?}");
+    assert_eq!(first[0].0, thread_record(&ids().agent(5)));
+    write(&viewers::Want::Nothing);
+    assert_eq!(store.deleted(), [], "a thread nobody watches keeps its record");
+    write(&watched);
+    let again = texts(&store);
+    assert_eq!(again.len(), 2, "a new watch has it written anew");
+    assert_ne!(
+        again[0].1, again[1].1,
+        "with a new revision, which the iPhone waits for"
+    );
+}
+
+#[test]
+fn a_round_writes_the_thread_the_iphones_presence_names() {
+    let hub = Server::new();
+    let store = Fake::ready();
+    let (mut bridge, _wakes) = bridge(&store, Device::Mac);
+    let now = now_ms();
+    let session = ids().agent(5);
+    let watch = Action::Watch {
+        sessions: vec![session.clone(), "other-1.2-3".into()],
+    };
+    let here = found(
+        &format!("{HERE_PREFIX}phone"),
+        vec![
+            (
+                COMMAND_FIELD.to_owned(),
+                Value::Text(to_json(&vec![command("w1", now, watch)])),
+            ),
+            (SEEN_FIELD.to_owned(), Value::Number(now)),
+        ],
+    );
+    bridge.look_who_watches(std::slice::from_ref(&here), now);
+    assert_eq!(bridge.viewers.want(now), viewers::Want::Only([session].into()));
+    assert!(
+        bridge.commands(&hub, vec![here]).expect("read").is_empty(),
+        "a watch is no command"
+    );
+    bridge.look_who_watches(&[], now);
+    assert_eq!(
+        bridge.viewers.want(now),
+        viewers::Want::Nothing,
+        "its presence record is gone"
+    );
 }
 
 #[test]
@@ -807,7 +879,7 @@ fn the_records_an_earlier_run_left_are_taken_over_and_deleted_in_time() {
     let hub = Server::new();
     let (mut bridge, _wakes) = bridge(&store, Device::Mac);
     bridge.take_over().expect("taken over");
-    bridge.write_threads(&hub, &[]).expect("written");
+    bridge.write_threads(&hub, &[], &viewers::Want::All).expect("written");
     bridge.sweep(now_ms()).expect("swept");
     let deleted: Vec<String> = store.deleted().into_iter().flat_map(|(_, names)| names).collect();
     for gone in ["thread-abc.def.0-a3", "receipt-c-1", "wait-abc.def.0-a3-t1"] {

@@ -168,6 +168,52 @@ fn exclude_from_backup(folder: &Path) {
 #[cfg(not(target_vendor = "apple"))]
 fn exclude_from_backup(_folder: &Path) {}
 
+/// The commit the worktree `tree` was made at where that lies after `parent`, the commit its order froze: an older
+/// version made worktrees at the tip of the target branch, which had moved on.
+fn made_later(repo: &Repository, tree: &ThreadTree, parent: &CommitHash) -> ide_git::Result<Option<CommitHash>> {
+    let made_at = hash(&tree.base);
+    if made_at == *parent {
+        return Ok(None);
+    }
+    let shared = repo.merge_base(parent.as_str(), made_at.as_str())?;
+    Ok(shared
+        .is_some_and(|shared| shared.as_str() == parent.as_str())
+        .then_some(made_at))
+}
+
+/// [`commit`] for an order's worktree `tree`: one without a commit yet that was made after `parent` commits on where it
+/// was made, and the result names that commit as the order's base.
+pub(super) fn commit_turn(
+    copy: &Repository,
+    tree: Option<&ThreadTree>,
+    branch: &BranchName,
+    op: &OperationId,
+    message: &str,
+    parent: &CommitHash,
+) -> OpResult {
+    let later = || -> ide_git::Result<Option<CommitHash>> {
+        let Some(tree) = tree.filter(|tree| tree.branch == branch.as_str()) else {
+            return Ok(None);
+        };
+        if copy.head()?.as_ref() != Some(&tree.base) {
+            return Ok(None);
+        }
+        made_later(copy, tree, parent)
+    };
+    let later = match later() {
+        Ok(later) => later,
+        Err(error) => return failed(&error),
+    };
+    match commit(copy, branch, op, message, later.as_ref().unwrap_or(parent)) {
+        OpResult::Committed { commit, tree, .. } => OpResult::Committed {
+            commit,
+            tree,
+            base: later,
+        },
+        other => other,
+    }
+}
+
 /// Commits what the worktree holds with `message` and the operation in its trailer, without hooks, if its head is
 /// still `parent`.
 pub(super) fn commit(
@@ -193,6 +239,7 @@ pub(super) fn commit(
             Ok(Some(tree)) => OpResult::Committed {
                 commit: hash(&commit),
                 tree,
+                base: None,
             },
             Ok(None) => stopped(Stopped::NoBranch(branch.to_string())),
             Err(error) => failed(&error),
@@ -479,13 +526,28 @@ pub(super) fn verify(
             operation,
         } => {
             let trailer = format!("{OPERATION_TRAILER}: {operation}");
-            main.branch_head(branch.as_str())?
-                .filter(|head| head.parents.iter().any(|p| hash(p) == *parent))
-                .filter(|head| head.message.lines().any(|line| line.trim() == trailer))
-                .map(|head| OpResult::Committed {
-                    commit: hash(&head.commit),
-                    tree: TreeHash::new(head.tree),
-                })
+            let made = main
+                .branch_head(branch.as_str())?
+                .filter(|head| head.message.lines().any(|line| line.trim() == trailer));
+            let Some(head) = made else { return Ok(None) };
+            let on = |commit: &CommitHash| head.parents.iter().any(|p| hash(p) == *commit);
+            let base = if on(parent) {
+                None
+            } else {
+                let later = match tree_of(root, order)? {
+                    Some(tree) => made_later(main, &tree, parent)?,
+                    None => None,
+                };
+                let Some(later) = later.filter(on) else {
+                    return Ok(None);
+                };
+                Some(later)
+            };
+            Some(OpResult::Committed {
+                commit: hash(&head.commit),
+                tree: TreeHash::new(head.tree),
+                base,
+            })
         }
         TargetState::BranchContains { branch, other } => {
             let Some(tip) = tip(main, branch)? else {

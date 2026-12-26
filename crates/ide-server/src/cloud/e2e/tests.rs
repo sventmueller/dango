@@ -191,6 +191,7 @@ fn a_server_restart_answers_what_ran_before_and_reconciles_what_was_cut_off() {
 #[test]
 fn history_never_falls_back_between_the_direct_way_and_icloud() {
     let mut world = World::new("e2e-history", "t-history");
+    world.watch();
     world.round();
     assert!(matches!(world.read_icloud(), Some(Taken::Changed(_))));
     world.send("seen directly");

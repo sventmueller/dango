@@ -59,6 +59,8 @@ fn many_long_threads_are_written_within_cloudkits_limits_of_a_request() {
             agent
         })
         .collect();
-    bridge.write_threads(&hub, &agents).expect("split into requests");
+    bridge
+        .write_threads(&hub, &agents, &viewers::Want::All)
+        .expect("split into requests");
     assert_eq!(store.0.saved(THREAD_TYPE).len(), 12);
 }

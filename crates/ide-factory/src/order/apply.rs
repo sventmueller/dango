@@ -394,7 +394,10 @@ impl Order {
                 self.work.copied.clone_from(copied);
                 self.work.head = self.base.commit.clone().map(|commit| (commit, tree.clone()));
             }
-            OpResult::Committed { commit, tree } => {
+            OpResult::Committed { commit, tree, base } => {
+                if let Some(base) = base {
+                    self.base.commit = Some(base.clone());
+                }
                 self.work.head = Some((commit.clone(), tree.clone()));
                 if self.acceptance.partial && self.station() == Station::Acceptance {
                     self.acceptance.partial_tree = Some(tree.clone());

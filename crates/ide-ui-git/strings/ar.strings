@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "هذا المجلد غير خاضع لإدارة الإصدارات في Git بعد.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "أُرسل هذا النص إلى {} تمامًا كما فحصه gitleaks.";
 "Diff zeigen" = "إظهار الفروقات";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "لا توجد سلة مهملات هناك؛ ولا يمكن التراجع عن الحذف.";
 "Ein Worktree braucht einen ersten Commit." = "يحتاج Worktree إلى Commit أول.";
 "Einspaltig" = "موحّد";
 "Entfernen" = "إزالة";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "التغييرات غير المجهزة";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "ستُفقد التغييرات غير المجهزة، وتُنقل الملفات غير المتتبَّعة إلى سلة المهملات.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "ستُفقد التغييرات غير المجهزة، وتُنقل الملفات والمجلدات غير المتتبَّعة إلى سلة المهملات.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "ستُفقد التغييرات غير المجهزة، وتُحذف الملفات والمجلدات غير المتتبَّعة من الخادم.";
 "Nichts vorgemerkt." = "لا يوجد شيء مجهز.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "لا يوجد شيء مجهز. جهّز التغييرات أولًا (+).";
 "Nur Vorgemerktes stashen" = "تنفيذ Stash للتغييرات المجهزة فقط";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "هل تريد تجاهل التغييرات في “{}”؟";
 "Änderungen stashen" = "تنفيذ Stash للتغييرات";
 "Übernehmen …" = "ضم…";
+"„{}“ auf dem Server löschen?" = "هل تريد حذف “{}” على الخادم؟";
 "„{}“ hat ungesicherte Änderungen." = "يحتوي “{}” على تغييرات غير محفوظة.";
 "„{}“ in den Papierkorb legen?" = "هل تريد نقل “{}” إلى سلة المهملات؟";
 "„{}“ ist kein gültiger Name für einen Tag." = "“{}” ليس اسمًا صالحًا لـTag.";

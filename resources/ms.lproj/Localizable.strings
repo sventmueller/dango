@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "Worktree Baharu";
 "Neuer Worktree …" = "Worktree Baharu…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Perubahan yang belum di-stage akan hilang; fail dan folder yang tidak dijejak dipindahkan ke Sampah.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Perubahan yang belum di-stage akan hilang; fail dan folder yang tidak dijejak dipadamkan daripada pelayan.";
 "Worktree wird angelegt …" = "Mencipta worktree…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "Buang perubahan pada {} fail dan folder?";
 "… und {} weitere Dateien" = "… dan {} fail lagi";

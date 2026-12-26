@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "Yeni Worktree";
 "Neuer Worktree …" = "Yeni Worktree…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Hazırlanmamış değişiklikler kaybolacak, izlenmeyen dosyalar ve klasörler Çöp Sepeti’ne taşınacak.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Hazırlanmamış değişiklikler kaybolacak, izlenmeyen dosyalar ve klasörler sunucudan silinecek.";
 "Worktree wird angelegt …" = "Worktree oluşturuluyor…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "{} dosya ve klasördeki değişiklikler atılsın mı?";
 "… und {} weitere Dateien" = "… ve {} dosya daha";

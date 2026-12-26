@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "Αυτός ο φάκελος δεν βρίσκεται ακόμη υπό έλεγχο εκδόσεων με το Git.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "Αυτό το κείμενο στάλθηκε στο {} ακριβώς όπως το έλεγξε το gitleaks.";
 "Diff zeigen" = "Εμφάνιση διαφορών";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "Εκεί δεν υπάρχει Κάδος· η διαγραφή δεν αναιρείται.";
 "Ein Worktree braucht einen ersten Commit." = "Ένα worktree χρειάζεται ένα πρώτο commit.";
 "Einspaltig" = "Μία στήλη";
 "Entfernen" = "Αφαίρεση";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "Αλλαγές εκτός stage";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "Οι αλλαγές εκτός stage θα χαθούν και τα μη παρακολουθούμενα αρχεία θα μεταφερθούν στον Κάδο.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Οι αλλαγές εκτός stage θα χαθούν και τα μη παρακολουθούμενα αρχεία και οι φάκελοι θα μεταφερθούν στον Κάδο.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Οι αλλαγές εκτός stage θα χαθούν και τα μη παρακολουθούμενα αρχεία και οι φάκελοι θα διαγραφούν από τον διακομιστή.";
 "Nichts vorgemerkt." = "Τίποτα σε stage.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "Τίποτα σε stage. Κάντε πρώτα stage αλλαγές (+).";
 "Nur Vorgemerktes stashen" = "Stash μόνο των αλλαγών σε stage";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "Απόρριψη αλλαγών στο «{}»;";
 "Änderungen stashen" = "Stash αλλαγών";
 "Übernehmen …" = "Ενσωμάτωση…";
+"„{}“ auf dem Server löschen?" = "Διαγραφή του «{}» στον διακομιστή;";
 "„{}“ hat ungesicherte Änderungen." = "Το «{}» έχει μη αποθηκευμένες αλλαγές.";
 "„{}“ in den Papierkorb legen?" = "Μεταφορά του «{}» στον Κάδο;";
 "„{}“ ist kein gültiger Name für einen Tag." = "Το «{}» δεν είναι έγκυρο όνομα για tag.";

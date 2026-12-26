@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "このフォルダはまだGitでバージョン管理されていません。";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "このテキストは、gitleaksが確認したとおりの内容で{}に送信されました。";
 "Diff zeigen" = "差分を表示";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "サーバにはゴミ箱がないため、削除は取り消せません。";
 "Ein Worktree braucht einen ersten Commit." = "ワークツリーには最初のコミットが必要です。";
 "Einspaltig" = "1列";
 "Entfernen" = "削除";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "ステージされていない変更";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "ステージされていない変更は失われ、追跡されていないファイルはゴミ箱に入れられます。";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "ステージされていない変更は失われ、追跡されていないファイルとフォルダはゴミ箱に入れられます。";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "ステージされていない変更は失われ、追跡されていないファイルとフォルダはサーバから削除されます。";
 "Nichts vorgemerkt." = "何もステージされていません。";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "何もステージされていません。先に変更をステージしてください（+）。";
 "Nur Vorgemerktes stashen" = "ステージ済みの変更のみスタッシュ";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "“{}”への変更を破棄しますか?";
 "Änderungen stashen" = "変更をスタッシュ";
 "Übernehmen …" = "取り込む…";
+"„{}“ auf dem Server löschen?" = "サーバ上の“{}”を削除しますか?";
 "„{}“ hat ungesicherte Änderungen." = "“{}”には保存されていない変更があります。";
 "„{}“ in den Papierkorb legen?" = "“{}”をゴミ箱に入れますか?";
 "„{}“ ist kein gültiger Name für einen Tag." = "“{}”はタグ名として無効です。";

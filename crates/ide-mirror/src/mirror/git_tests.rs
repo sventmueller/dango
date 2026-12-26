@@ -218,6 +218,13 @@ fn status_hunks_commit_discard_and_stash_run_there_and_the_copy_follows() {
         bench.copy("a.txt")
     );
 
+    std::fs::write(bench.server.join("untracked.txt"), "new\n").unwrap();
+    ide_git::delete_untracked(&repository, &["untracked.txt"]).unwrap();
+    assert!(
+        !bench.server.join("untracked.txt").exists(),
+        "an untracked file is deleted there, not in the copy"
+    );
+
     std::fs::write(bench.server.join("a.txt"), "stashed\n").unwrap();
     assert!(repository.stashes().push(&StashOptions::default()).unwrap());
     let stashes = repository.stashes().list().unwrap();

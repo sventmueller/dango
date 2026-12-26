@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "Den här mappen versionshanteras inte med Git än.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "Den här texten skickades till {}, precis som gitleaks kontrollerade den.";
 "Diff zeigen" = "Visa diff";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "Där finns ingen papperskorg; raderingen kan inte ångras.";
 "Ein Worktree braucht einen ersten Commit." = "Ett worktree behöver en första commit.";
 "Einspaltig" = "En kolumn";
 "Entfernen" = "Ta bort";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "Ej stageade ändringar";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "Ej stageade ändringar går förlorade, ospårade filer flyttas till papperskorgen.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Ej stageade ändringar går förlorade, ospårade filer och mappar flyttas till papperskorgen.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Ej stageade ändringar går förlorade, ospårade filer och mappar raderas från servern.";
 "Nichts vorgemerkt." = "Inget är stageat.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "Inget är stageat. Stagea ändringar först (+).";
 "Nur Vorgemerktes stashen" = "Stasha endast stageade ändringar";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "Vill du förkasta ändringarna i ”{}”?";
 "Änderungen stashen" = "Stasha ändringar";
 "Übernehmen …" = "Ta över…";
+"„{}“ auf dem Server löschen?" = "Radera ”{}” på servern?";
 "„{}“ hat ungesicherte Änderungen." = "”{}” har osparade ändringar.";
 "„{}“ in den Papierkorb legen?" = "Vill du flytta ”{}” till papperskorgen?";
 "„{}“ ist kein gültiger Name für einen Tag." = "”{}” är inte ett giltigt namn på en tagg.";

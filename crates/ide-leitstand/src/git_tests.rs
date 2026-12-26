@@ -192,6 +192,49 @@ fn a_worktree_starts_at_the_commit_its_order_froze_though_the_target_moved_on() 
 }
 
 #[test]
+fn a_worktree_an_older_version_made_at_the_moved_target_commits_there() {
+    let (_scratch, root, repos) = repository("older-worktree");
+    let frozen = at(&repos);
+    std::fs::write(root.join("later.txt"), "taken over meanwhile\n").unwrap();
+    raw(&root, &["add", "."]);
+    raw(&root, &["commit", "--quiet", "-m", "another order"]);
+    let (tip, order) = (at(&repos), OrderId("o-13".into()));
+    let tree = worktree(&repos, &root, &order);
+    let copy = open_in(&repos, &tree.path).unwrap();
+    std::fs::write(tree.path.join("b.txt"), "from the builder\n").unwrap();
+    let turn = |op: &str, message: &str, parent: &CommitHash| {
+        let op = OperationId(op.into());
+        commit_turn(&copy, Some(&tree), &order.branch(), &op, message, parent)
+    };
+    let made = turn("op-1", "Turn 1", &frozen);
+    let OpResult::Committed { commit: head, base, .. } = &made else {
+        panic!("a commit: {made:?}");
+    };
+    assert_eq!(
+        base.as_ref(),
+        Some(&tip),
+        "the order's base is where the worktree was made"
+    );
+    let names = diff_names(&repos, &tip, head).unwrap();
+    assert_eq!(names.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(), ["b.txt"]);
+    let action = Action::Commit {
+        branch: order.branch(),
+        parent: frozen.clone(),
+    };
+    let target = action.target(&OperationId("op-1".into()));
+    assert_eq!(
+        verify(&repos, &root, &order, &action, &target).unwrap().as_ref(),
+        Some(&made),
+        "a restart finds the commit"
+    );
+
+    std::fs::write(tree.path.join("c.txt"), "more\n").unwrap();
+    assert_eq!(turn("op-2", "Turn 2", &frozen), stopped(Stopped::OtherCommit));
+    let next = turn("op-2", "Turn 2", head);
+    assert!(matches!(next, OpResult::Committed { base: None, .. }), "{next:?}");
+}
+
+#[test]
 fn the_worktree_of_a_stopped_preparation_is_removed_without_its_path() {
     let (_scratch, root, repos) = repository("no-path");
     let order = OrderId("o-13".into());

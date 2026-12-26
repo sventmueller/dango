@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "이 폴더는 아직 Git으로 버전 관리되지 않습니다.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "이 텍스트는 gitleaks가 검사한 그대로 {}에 전송되었습니다.";
 "Diff zeigen" = "차이점 보기";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "그곳에는 휴지통이 없으므로 삭제를 취소할 수 없습니다.";
 "Ein Worktree braucht einen ersten Commit." = "워크트리에는 첫 번째 커밋이 필요합니다.";
 "Einspaltig" = "1열";
 "Entfernen" = "제거";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "스테이징되지 않은 변경 사항";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "스테이징되지 않은 변경 사항을 잃게 되며, 추적되지 않는 파일은 휴지통으로 이동합니다.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "스테이징되지 않은 변경 사항을 잃게 되며, 추적되지 않는 파일과 폴더는 휴지통으로 이동합니다.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "스테이징되지 않은 변경 사항을 잃게 되며, 추적되지 않는 파일과 폴더는 서버에서 삭제됩니다.";
 "Nichts vorgemerkt." = "스테이징된 항목이 없습니다.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "스테이징된 항목이 없습니다. 먼저 변경 사항을 스테이징하십시오(+).";
 "Nur Vorgemerktes stashen" = "스테이징된 항목만 스태시";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "‘{}’의 변경 사항을 폐기하겠습니까?";
 "Änderungen stashen" = "변경 사항 스태시";
 "Übernehmen …" = "가져오기…";
+"„{}“ auf dem Server löschen?" = "서버에서 ‘{}’을(를) 삭제하겠습니까?";
 "„{}“ hat ungesicherte Änderungen." = "‘{}’에 저장되지 않은 변경 사항이 있습니다.";
 "„{}“ in den Papierkorb legen?" = "‘{}’을(를) 휴지통으로 이동하겠습니까?";
 "„{}“ ist kein gültiger Name für einen Tag." = "‘{}’은(는) 유효한 태그 이름이 아닙니다.";

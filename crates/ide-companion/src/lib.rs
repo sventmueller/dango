@@ -25,6 +25,7 @@ mod servers;
 mod snapshot;
 mod tail;
 mod typing;
+pub mod viewers;
 mod widget;
 pub mod wire;
 

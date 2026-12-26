@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "Tento priečinok ešte nie je pod správou verzií Gitu.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "Tento text dostal {} presne v podobe, v akej ho skontroloval gitleaks.";
 "Diff zeigen" = "Zobraziť rozdiely";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "Tam nie je žiadny kôš; vymazanie sa nedá vrátiť.";
 "Ein Worktree braucht einen ersten Commit." = "Worktree potrebuje prvý commit.";
 "Einspaltig" = "Jeden stĺpec";
 "Entfernen" = "Odstrániť";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "Zmeny nepripravené na commit";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "Zmeny nepripravené na commit sa stratia, nesledované súbory sa presunú do koša.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Zmeny nepripravené na commit sa stratia, nesledované súbory a priečinky sa presunú do koša.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Zmeny nepripravené na commit sa stratia, nesledované súbory a priečinky sa vymažú zo servera.";
 "Nichts vorgemerkt." = "Nič nie je pripravené na commit.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "Nič nie je pripravené na commit. Najprv pripravte zmeny (+).";
 "Nur Vorgemerktes stashen" = "Odložiť do stashu len pripravené zmeny";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "Zahodiť zmeny v „{}“?";
 "Änderungen stashen" = "Odložiť zmeny do stashu";
 "Übernehmen …" = "Prevziať…";
+"„{}“ auf dem Server löschen?" = "Vymazať „{}“ na serveri?";
 "„{}“ hat ungesicherte Änderungen." = "Dokument „{}“ má neuložené zmeny.";
 "„{}“ in den Papierkorb legen?" = "Presunúť „{}“ do koša?";
 "„{}“ ist kein gültiger Name für einen Tag." = "„{}“ nie je platný názov tagu.";

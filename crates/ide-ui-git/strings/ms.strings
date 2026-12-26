@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "Folder ini belum di bawah kawalan versi Git.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "Teks ini dihantar kepada {}, tepat seperti yang disemak oleh gitleaks.";
 "Diff zeigen" = "Tunjukkan Diff";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "Tiada Sampah di sana; pemadaman tidak boleh dibuat asal.";
 "Ein Worktree braucht einen ersten Commit." = "Worktree memerlukan commit pertama.";
 "Einspaltig" = "Satu Lajur";
 "Entfernen" = "Keluarkan";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "Perubahan Belum Di-stage";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "Perubahan yang belum di-stage akan hilang; fail yang tidak dijejak dipindahkan ke Sampah.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Perubahan yang belum di-stage akan hilang; fail dan folder yang tidak dijejak dipindahkan ke Sampah.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Perubahan yang belum di-stage akan hilang; fail dan folder yang tidak dijejak dipadamkan daripada pelayan.";
 "Nichts vorgemerkt." = "Tiada apa-apa di-stage.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "Tiada apa-apa di-stage. Stage perubahan dahulu (+).";
 "Nur Vorgemerktes stashen" = "Stash Perubahan Di-stage Sahaja";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "Buang perubahan pada “{}”?";
 "Änderungen stashen" = "Stash Perubahan";
 "Übernehmen …" = "Ambil Alih…";
+"„{}“ auf dem Server löschen?" = "Padam “{}” pada pelayan?";
 "„{}“ hat ungesicherte Änderungen." = "“{}” mempunyai perubahan yang belum disimpan.";
 "„{}“ in den Papierkorb legen?" = "Pindahkan “{}” ke Sampah?";
 "„{}“ ist kein gültiger Name für einen Tag." = "“{}” bukan nama tag yang sah.";

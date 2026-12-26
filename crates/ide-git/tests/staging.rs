@@ -8,7 +8,7 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use common::{Scratch, numbered, read, write, write_bytes};
-use ide_git::{Change, DiffSource, Error, FileDiff, LineKind, Repository, StatusOptions};
+use ide_git::{Change, DiffSource, Error, FileDiff, LineKind, Repository, StatusOptions, delete_untracked};
 
 /// A file of 40 lines with three separate changes, so the diff has three hunks.
 fn three_changes() -> String {
@@ -350,4 +350,26 @@ fn discarding_a_file_only_marked_to_be_added_does_not_empty_it() {
     assert_eq!(read(root, "new.txt"), "only copy\n");
     assert_eq!(read(root, "renamed.txt"), numbered(20));
     assert_eq!(read(root, "a.txt"), "A\n", "nothing changes when a file is refused");
+}
+
+#[test]
+fn deleting_untracked_files_takes_only_those_named_and_leaves_tracked_and_ignored_ones() {
+    let scratch = Scratch::new("delete-untracked");
+    let repository = scratch.repository("r", &[("kept.txt", "kept\n"), (".gitignore", "*.log\n")]);
+    let root = repository.root();
+    for path in ["new[1].txt", "new1.txt", "-f", "folder/a.txt", "folder/b.log"] {
+        write(root, path, "new\n");
+    }
+    write(root, "kept.txt", "changed\n");
+    delete_untracked(&repository, &["new[1].txt", "-f", "folder/", "kept.txt"]).unwrap();
+    assert!(!root.join("new[1].txt").exists() && !root.join("-f").exists());
+    assert!(root.join("new1.txt").exists(), "a name is no pattern");
+    assert!(!root.join("folder/a.txt").exists() && root.join("folder/b.log").exists());
+    assert_eq!(read(root, "kept.txt"), "changed\n");
+
+    scratch.raw(root, &["init", "--quiet", "nested"]);
+    write(root, "nested/work.txt", "not committed\n");
+    let left = delete_untracked(&repository, &["nested/"]);
+    assert!(matches!(left, Err(Error::Untracked { .. })), "{left:?}");
+    assert!(root.join("nested/work.txt").exists());
 }

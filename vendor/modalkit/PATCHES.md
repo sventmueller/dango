@@ -33,6 +33,7 @@ changes below again and diff the result against this list.
 - `src/editing/buffer/mod.rs`: `EditBuffer::get_leader_state` is public.
 - `src/editing/rope/mod.rs`: `EditRope::as_rope` for comparing a copy leaf by leaf and `From<Rope> for EditRope` for a copy that shares the editor's leaves; `aw`/`aW` take the blanks after the word, or before it when none follow (`with_blanks`); `{`, `}`, `(` and `)` are implemented and exclusive.
 - `src/editing/rope/prose.rs` (new): the paragraph and sentence motions after Vim's `findpar()` and `findsent()`.
+- `src/env/vim/keybindings.rs`: `ap` passes `false` too, so that the host, which finds paragraphs for indenting, tells it from `ip`.
 - `src/env/vim/keybindings.rs`: `aw` and `aW` pass `false` to `edit_range_end!`, which `EditRope::range` reads as
   "with the white space around"; `test_normal_ops` and `test_change_ops` expect that.
 - `src/editing/store/register.rs`: without the `clipboard` feature, `"+` and `"*` live in a register the host keeps in

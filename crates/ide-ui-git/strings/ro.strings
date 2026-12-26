@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "Acest dosar nu este încă versionat cu Git.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "Acest text a fost trimis către {} exact așa cum l-a verificat gitleaks.";
 "Diff zeigen" = "Afișați diferențele";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "Acolo nu există Coș; ștergerea nu poate fi anulată.";
 "Ein Worktree braucht einen ersten Commit." = "Un worktree are nevoie de un prim commit.";
 "Einspaltig" = "Unificat";
 "Entfernen" = "Eliminați";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "Modificări nepregătite";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "Modificările nepregătite se vor pierde, iar fișierele neversionate sunt mutate în Coș.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Modificările nepregătite se vor pierde, iar fișierele și dosarele neversionate sunt mutate în Coș.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Modificările nepregătite se vor pierde, iar fișierele și dosarele neversionate vor fi șterse de pe server.";
 "Nichts vorgemerkt." = "Nimic pregătit pentru commit.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "Nimic pregătit pentru commit. Pregătiți mai întâi modificările (+).";
 "Nur Vorgemerktes stashen" = "Puneți în stash doar modificările pregătite";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "Renunțați la modificările din „{}”?";
 "Änderungen stashen" = "Puneți modificările în stash";
 "Übernehmen …" = "Preluați…";
+"„{}“ auf dem Server löschen?" = "Ștergeți „{}” de pe server?";
 "„{}“ hat ungesicherte Änderungen." = "„{}” are modificări nesalvate.";
 "„{}“ in den Papierkorb legen?" = "Mutați „{}” în Coș?";
 "„{}“ ist kein gültiger Name für einen Tag." = "„{}” nu este un nume de tag valid.";

@@ -54,9 +54,11 @@ impl Leitstand {
                 worktree,
             } => {
                 let (id, branch) = (op.clone(), order.branch());
+                let (folder, own) = (root.to_path_buf(), order.clone());
                 self.operate(root, order, op, move |main| {
-                    match git::open_in(main, worktree.as_path()) {
-                        Ok(copy) => git::commit(&copy, &branch, &id, &message, &parent),
+                    let copy = git::open_in(main, worktree.as_path());
+                    match copy.and_then(|copy| Ok((copy, git::tree_of(&folder, &own)?))) {
+                        Ok((copy, tree)) => git::commit_turn(&copy, tree.as_ref(), &branch, &id, &message, &parent),
                         Err(error) => git::failed(&error),
                     }
                 });

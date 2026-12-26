@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "Worktree ใหม่";
 "Neuer Worktree …" = "Worktree ใหม่…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "การเปลี่ยนแปลงที่ยังไม่ได้ Stage จะสูญหาย และไฟล์และโฟลเดอร์ที่ไม่ได้ติดตามจะถูกย้ายไปที่ถังขยะ";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "การเปลี่ยนแปลงที่ยังไม่ได้ Stage จะสูญหาย และไฟล์และโฟลเดอร์ที่ไม่ได้ติดตามจะถูกลบออกจากเซิร์ฟเวอร์";
 "Worktree wird angelegt …" = "กำลังสร้าง Worktree…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "ละทิ้งการเปลี่ยนแปลงของไฟล์และโฟลเดอร์ {} รายการหรือไม่";
 "… und {} weitere Dateien" = "… และอีก {} ไฟล์";

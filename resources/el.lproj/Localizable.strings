@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "Νέο worktree";
 "Neuer Worktree …" = "Νέο worktree…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Οι αλλαγές εκτός stage θα χαθούν και τα μη παρακολουθούμενα αρχεία και οι φάκελοι θα μεταφερθούν στον Κάδο.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Οι αλλαγές εκτός stage θα χαθούν και τα μη παρακολουθούμενα αρχεία και οι φάκελοι θα διαγραφούν από τον διακομιστή.";
 "Worktree wird angelegt …" = "Δημιουργία worktree…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "Απόρριψη αλλαγών σε {} αρχεία και φακέλους;";
 "… und {} weitere Dateien" = "… και ακόμη αρχεία: {}";

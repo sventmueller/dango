@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "Worktree mới";
 "Neuer Worktree …" = "Worktree mới…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Các thay đổi chưa stage sẽ bị mất, các tệp và thư mục chưa theo dõi sẽ được chuyển vào Thùng rác.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Các thay đổi chưa stage sẽ bị mất, các tệp và thư mục chưa theo dõi sẽ bị xóa khỏi máy chủ.";
 "Worktree wird angelegt …" = "Đang tạo worktree…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "Loại bỏ thay đổi trong {} tệp và thư mục?";
 "… und {} weitere Dateien" = "… và {} tệp nữa";

@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "Tämä kansio ei ole vielä Gitin versionhallinnassa.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "Tämä teksti lähti palveluun {} juuri sellaisena kuin gitleaks sen tarkisti.";
 "Diff zeigen" = "Näytä erot";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "Siellä ei ole roskakoria; poistoa ei voi kumota.";
 "Ein Worktree braucht einen ersten Commit." = "Worktree tarvitsee ensimmäisen commitin.";
 "Einspaltig" = "Yksi sarake";
 "Entfernen" = "Poista";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "Valmistelemattomat muutokset";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "Valmistelemattomat muutokset menetetään, ja seuraamattomat tiedostot siirretään roskakoriin.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Valmistelemattomat muutokset menetetään, ja seuraamattomat tiedostot ja kansiot siirretään roskakoriin.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Valmistelemattomat muutokset menetetään, ja seuraamattomat tiedostot ja kansiot poistetaan palvelimelta.";
 "Nichts vorgemerkt." = "Mitään ei ole valmisteltu.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "Mitään ei ole valmisteltu. Valmistele ensin muutoksia (+).";
 "Nur Vorgemerktes stashen" = "Siirrä vain valmistellut stashiin";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "Hylätäänkö kohteen ”{}” muutokset?";
 "Änderungen stashen" = "Siirrä muutokset stashiin";
 "Übernehmen …" = "Ota käyttöön…";
+"„{}“ auf dem Server löschen?" = "Poistetaanko ”{}” palvelimelta?";
 "„{}“ hat ungesicherte Änderungen." = "Dokumentissa ”{}” on tallentamattomia muutoksia.";
 "„{}“ in den Papierkorb legen?" = "Siirretäänkö ”{}” roskakoriin?";
 "„{}“ ist kein gültiger Name für einen Tag." = "”{}” ei kelpaa tagin nimeksi.";

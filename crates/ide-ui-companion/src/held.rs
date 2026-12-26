@@ -11,7 +11,7 @@ use ide_core::reading::Reading;
 
 use crate::awake::Awake;
 use crate::ran::Ran;
-use crate::viewers::{Viewers, Want};
+use ide_companion::viewers::{Viewers, Want};
 
 /// What this Mac knows of the iPhone's commands and who sends them.
 #[derive(Default)]

@@ -340,6 +340,9 @@ pub enum OpResult {
     Committed {
         commit: CommitHash,
         tree: TreeHash,
+        /// The commit the worktree was made at, where that is not the base the order froze; it becomes the order's base.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        base: Option<CommitHash>,
     },
     NothingToCommit,
     /// The rejected hunks are reversed in the worktree.

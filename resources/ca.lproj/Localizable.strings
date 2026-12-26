@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "Nou worktree";
 "Neuer Worktree …" = "Nou worktree…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Es perdran els canvis no preparats i els fitxers i les carpetes sense seguiment es traslladaran a la paperera.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Es perdran els canvis no preparats i els fitxers i les carpetes sense seguiment s’eliminaran del servidor.";
 "Worktree wird angelegt …" = "Creant el worktree…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "Vols descartar els canvis de {} fitxers i carpetes?";
 "… und {} weitere Dateien" = "… fitxers restants: {}";

@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "Deze map staat nog niet onder versiebeheer van Git.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "Deze tekst ging naar {}, precies zoals gitleaks hem heeft gecontroleerd.";
 "Diff zeigen" = "Toon diff";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "Daar is geen prullenmand; het verwijderen kan niet ongedaan worden gemaakt.";
 "Ein Worktree braucht einen ersten Commit." = "Een worktree heeft een eerste commit nodig.";
 "Einspaltig" = "Eén kolom";
 "Entfernen" = "Verwijder";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "Niet-gestagede wijzigingen";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "Niet-gestagede wijzigingen gaan verloren, niet-gevolgde bestanden gaan naar de prullenmand.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Niet-gestagede wijzigingen gaan verloren, niet-gevolgde bestanden en mappen gaan naar de prullenmand.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Niet-gestagede wijzigingen gaan verloren, niet-gevolgde bestanden en mappen worden op de server verwijderd.";
 "Nichts vorgemerkt." = "Niets gestaged.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "Niets gestaged. Stage eerst wijzigingen (+).";
 "Nur Vorgemerktes stashen" = "Stash alleen gestagede wijzigingen";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "Wijzigingen in '{}' weggooien?";
 "Änderungen stashen" = "Stash wijzigingen";
 "Übernehmen …" = "Neem over…";
+"„{}“ auf dem Server löschen?" = "'{}' op de server verwijderen?";
 "„{}“ hat ungesicherte Änderungen." = "'{}' heeft niet-bewaarde wijzigingen.";
 "„{}“ in den Papierkorb legen?" = "'{}' naar de prullenmand verplaatsen?";
 "„{}“ ist kein gültiger Name für einen Tag." = "'{}' is geen geldige naam voor een tag.";

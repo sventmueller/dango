@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "Ce dossier n’est pas encore versionné avec Git.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "Ce texte a été envoyé à {} tel que gitleaks l’a vérifié.";
 "Diff zeigen" = "Afficher le diff";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "Il n’y a pas de corbeille là-bas ; la suppression est irréversible.";
 "Ein Worktree braucht einen ersten Commit." = "Un worktree nécessite un premier commit.";
 "Einspaltig" = "Unifiée";
 "Entfernen" = "Supprimer";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "Modifications non indexées";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "Les modifications non indexées seront perdues ; les fichiers non suivis seront placés dans la corbeille.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Les modifications non indexées seront perdues ; les fichiers et dossiers non suivis seront placés dans la corbeille.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Les modifications non indexées seront perdues ; les fichiers et dossiers non suivis seront supprimés du serveur.";
 "Nichts vorgemerkt." = "Rien n’est indexé.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "Rien n’est indexé. Indexez d’abord des modifications (+).";
 "Nur Vorgemerktes stashen" = "Créer un stash des seules modifications indexées";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "Abandonner les modifications de « {} » ?";
 "Änderungen stashen" = "Placer les modifications dans un stash";
 "Übernehmen …" = "Intégrer…";
+"„{}“ auf dem Server löschen?" = "Supprimer « {} » sur le serveur ?";
 "„{}“ hat ungesicherte Änderungen." = "« {} » contient des modifications non enregistrées.";
 "„{}“ in den Papierkorb legen?" = "Placer « {} » dans la corbeille ?";
 "„{}“ ist kein gültiger Name für einen Tag." = "« {} » n’est pas un nom de tag valide.";

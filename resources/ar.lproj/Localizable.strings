@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "Worktree جديد";
 "Neuer Worktree …" = "Worktree جديد…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "ستُفقد التغييرات غير المجهزة، وتُنقل الملفات والمجلدات غير المتتبَّعة إلى سلة المهملات.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "ستُفقد التغييرات غير المجهزة، وتُحذف الملفات والمجلدات غير المتتبَّعة من الخادم.";
 "Worktree wird angelegt …" = "جارٍ إنشاء Worktree…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "هل تريد تجاهل التغييرات في {} من الملفات والمجلدات؟";
 "… und {} weitere Dateien" = "… ملفات أخرى: {}";

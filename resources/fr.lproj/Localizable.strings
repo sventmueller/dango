@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "Nouveau worktree";
 "Neuer Worktree …" = "Nouveau worktree…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Les modifications non indexées seront perdues ; les fichiers et dossiers non suivis seront placés dans la corbeille.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Les modifications non indexées seront perdues ; les fichiers et dossiers non suivis seront supprimés du serveur.";
 "Worktree wird angelegt …" = "Création du worktree…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "Abandonner les modifications de {} fichiers et dossiers ?";
 "… und {} weitere Dateien" = "… fichiers restants : {}";

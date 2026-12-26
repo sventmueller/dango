@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "新規ワークツリー";
 "Neuer Worktree …" = "新規ワークツリー…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "ステージされていない変更は失われ、追跡されていないファイルとフォルダはゴミ箱に入れられます。";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "ステージされていない変更は失われ、追跡されていないファイルとフォルダはサーバから削除されます。";
 "Worktree wird angelegt …" = "ワークツリーを作成中…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "{}個のファイルとフォルダの変更を破棄しますか?";
 "… und {} weitere Dateien" = "…ほか{}個のファイル";

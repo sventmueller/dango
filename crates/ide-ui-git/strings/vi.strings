@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "Thư mục này chưa được quản lý phiên bản bằng Git.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "Văn bản này đã được gửi đến {}, đúng như gitleaks đã kiểm tra.";
 "Diff zeigen" = "Hiển thị khác biệt";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "Ở đó không có Thùng rác; không thể hoàn tác việc xóa.";
 "Ein Worktree braucht einen ersten Commit." = "Worktree cần có commit đầu tiên.";
 "Einspaltig" = "Một cột";
 "Entfernen" = "Xóa";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "Thay đổi chưa stage";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "Các thay đổi chưa stage sẽ bị mất, các tệp chưa theo dõi sẽ được chuyển vào Thùng rác.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Các thay đổi chưa stage sẽ bị mất, các tệp và thư mục chưa theo dõi sẽ được chuyển vào Thùng rác.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Các thay đổi chưa stage sẽ bị mất, các tệp và thư mục chưa theo dõi sẽ bị xóa khỏi máy chủ.";
 "Nichts vorgemerkt." = "Chưa stage gì.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "Chưa stage gì. Hãy stage thay đổi trước (+).";
 "Nur Vorgemerktes stashen" = "Chỉ stash thay đổi đã stage";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "Loại bỏ thay đổi trong “{}”?";
 "Änderungen stashen" = "Stash thay đổi";
 "Übernehmen …" = "Tiếp nhận…";
+"„{}“ auf dem Server löschen?" = "Xóa “{}” trên máy chủ?";
 "„{}“ hat ungesicherte Änderungen." = "“{}” có thay đổi chưa lưu.";
 "„{}“ in den Papierkorb legen?" = "Chuyển “{}” vào Thùng rác?";
 "„{}“ ist kein gültiger Name für einen Tag." = "“{}” không phải tên tag hợp lệ.";

@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "Esta pasta ainda não está sob controlo de versões do Git.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "Este texto foi enviado para {} exatamente como o gitleaks o verificou.";
 "Diff zeigen" = "Mostrar diff";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "Lá não existe Lixo; não é possível anular a remoção.";
 "Ein Worktree braucht einen ersten Commit." = "Um worktree precisa de um primeiro commit.";
 "Einspaltig" = "Unificada";
 "Entfernen" = "Remover";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "Alterações não preparadas";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "As alterações não preparadas serão perdidas; os ficheiros não seguidos vão para o Lixo.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "As alterações não preparadas serão perdidas; os ficheiros e pastas não seguidos vão para o Lixo.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "As alterações não preparadas serão perdidas; os ficheiros e pastas não seguidos serão apagados do servidor.";
 "Nichts vorgemerkt." = "Nada preparado.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "Nada preparado. Prepare primeiro as alterações (+).";
 "Nur Vorgemerktes stashen" = "Fazer stash só das alterações preparadas";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "Descartar as alterações em “{}”?";
 "Änderungen stashen" = "Fazer stash das alterações";
 "Übernehmen …" = "Incorporar…";
+"„{}“ auf dem Server löschen?" = "Apagar “{}” no servidor?";
 "„{}“ hat ungesicherte Änderungen." = "“{}” tem alterações não guardadas.";
 "„{}“ in den Papierkorb legen?" = "Mover “{}” para o Lixo?";
 "„{}“ ist kein gültiger Name für einen Tag." = "“{}” não é um nome de tag válido.";

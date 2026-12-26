@@ -327,6 +327,16 @@ fn an_indent_reaches_every_line_of_a_text_object() {
     assert_eq!(reached(paragraphs, (1, 0), ">ip"), [Effect::Indent(0..3, 1)]);
     assert_eq!(reached(paragraphs, (1, 0), "=ip"), [Effect::Reindent(0..3)]);
     assert_eq!(reached(paragraphs, (1, 0), "<3ip"), [Effect::Indent(0..5, -1)]);
+    assert_eq!(reached(paragraphs, (1, 0), ">ap"), [Effect::Indent(0..4, 1)]);
+    assert_eq!(
+        reached(paragraphs, (4, 0), ">ap"),
+        [Effect::Indent(3..5, 1)],
+        "the last paragraph takes the blank lines before it"
+    );
+    assert_eq!(reached(paragraphs, (3, 0), "=ap"), [Effect::Reindent(3..5)]);
+    let three = "a\n\nb\n\nc\n";
+    assert_eq!(reached(three, (0, 0), ">2ap"), [Effect::Indent(0..4, 1)]);
+    assert_eq!(reached("a\n\n\n", (1, 0), ">ap"), [], "no paragraph follows");
     let block = "f {\n  a\n  b\n}\n";
     assert_eq!(reached(block, (1, 2), ">i{"), [Effect::Indent(1..3, 1)]);
     assert_eq!(reached(block, (1, 2), ">a{"), [Effect::Indent(0..4, 1)]);

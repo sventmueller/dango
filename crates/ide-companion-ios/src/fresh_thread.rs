@@ -1,11 +1,11 @@
-//! Reading a thread that has no screen, as the voice assistant does: a Mac leaves a thread nobody watches as it last wrote
-//! it (E276), so this iPhone watches it for the read and waits until the Mac wrote it.
+//! Reading a thread that has no screen, as the voice assistant does: a Mac or server leaves a thread nobody watches as it
+//! last wrote it (E276), so this iPhone watches it for the read and waits until the Mac wrote it.
 
 use std::time::Duration;
 
 use dispatch2::{DispatchQueue, DispatchTime};
 use ide_cloud::Cloud;
-use ide_companion::ThreadView;
+use ide_companion::{ThreadRead, ThreadView};
 use objc2::MainThreadMarker;
 
 use crate::context::{sender, with_cloud};
@@ -34,7 +34,7 @@ pub(crate) fn read(
         return link::thread(cloud, &session, done);
     }
     link::thread_read(cloud, &session.clone(), true, move |before| {
-        let before = before.ok().and_then(|read| read.tail);
+        let before = before.map(texts).unwrap_or_default();
         after(Duration::ZERO, move |mtm| {
             presence::asked(mtm, &session, true);
             look(session, before, LOOKS, Box::new(done));
@@ -42,15 +42,24 @@ pub(crate) fn read(
     });
 }
 
-/// Looks after a pause whether the Mac wrote session `session` since its tail was `before`, `left` times at most.
-fn look(session: String, before: Option<String>, left: usize, done: Done) {
+/// What a read brought: the tail and the whole thread, which alone changes where a server writes no tails.
+type Texts = (Option<String>, Option<String>);
+
+fn texts(read: ThreadRead) -> Texts {
+    (read.tail, read.thread)
+}
+
+/// Looks after a pause whether the Mac wrote session `session` since its records were `before`, `left` times at most.
+fn look(session: String, before: Texts, left: usize, done: Done) {
     after(PAUSE, move |mtm| {
         let mut waiting = Some((before, done));
         with_cloud(mtm, |cloud| {
             let Some((before, done)) = waiting.take() else { return };
             let read_from = session.clone();
             link::thread_read(cloud, &read_from, true, move |read| {
-                let written = read.as_ref().is_ok_and(|read| read.tail != before);
+                let written = read
+                    .as_ref()
+                    .is_ok_and(|read| (&read.tail, &read.thread) != (&before.0, &before.1));
                 if !written && left > 1 {
                     return look(session, before, left - 1, done);
                 }

@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "此檔案夾尚未使用 Git 進行版本控制。";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "此文字已依 gitleaks 檢查過的原樣傳送給 {}。";
 "Diff zeigen" = "顯示差異";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "那裡沒有垃圾桶；刪除無法還原。";
 "Ein Worktree braucht einen ersten Commit." = "工作樹需要第一個提交。";
 "Einspaltig" = "單欄";
 "Entfernen" = "移除";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "未暫存的變更";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "未暫存的變更將會遺失，未追蹤的檔案會被丟到垃圾桶。";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "未暫存的變更將會遺失，未追蹤的檔案和資料夾會被丟到垃圾桶。";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "未暫存的變更將會遺失，未追蹤的檔案和資料夾會從伺服器上刪除。";
 "Nichts vorgemerkt." = "沒有暫存任何項目。";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "沒有暫存任何項目。請先暫存變更（+）。";
 "Nur Vorgemerktes stashen" = "僅儲藏已暫存的變更";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "要捨棄「{}」的變更嗎？";
 "Änderungen stashen" = "儲藏變更";
 "Übernehmen …" = "整合…";
+"„{}“ auf dem Server löschen?" = "要刪除伺服器上的「{}」嗎？";
 "„{}“ hat ungesicherte Änderungen." = "「{}」有未儲存的變更。";
 "„{}“ in den Papierkorb legen?" = "要將「{}」丟到垃圾桶嗎？";
 "„{}“ ist kein gültiger Name für einen Tag." = "「{}」不是有效的標籤名稱。";

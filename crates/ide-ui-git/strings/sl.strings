@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "Ta mapa še ni pod nadzorom različic Git.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "To besedilo je prejel {}, natanko tako, kot ga je preveril gitleaks.";
 "Diff zeigen" = "Prikaži razlike";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "Tam ni Koša; brisanja ni mogoče razveljaviti.";
 "Ein Worktree braucht einen ersten Commit." = "Worktree potrebuje prvi commit.";
 "Einspaltig" = "En stolpec";
 "Entfernen" = "Odstrani";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "Nepripravljene spremembe";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "Nepripravljene spremembe bodo izgubljene, nesledene datoteke bodo premaknjene v Koš.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Nepripravljene spremembe bodo izgubljene, nesledene datoteke in mape bodo premaknjene v Koš.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Nepripravljene spremembe bodo izgubljene, nesledene datoteke in mape bodo izbrisane s strežnika.";
 "Nichts vorgemerkt." = "Nič ni pripravljeno za commit.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "Nič ni pripravljeno za commit. Najprej pripravite spremembe (+).";
 "Nur Vorgemerktes stashen" = "Pospravi v stash samo pripravljeno";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "Želite zavreči spremembe v »{}«?";
 "Änderungen stashen" = "Pospravi spremembe v stash";
 "Übernehmen …" = "Prevzemi …";
+"„{}“ auf dem Server löschen?" = "Izbrišem »{}« na strežniku?";
 "„{}“ hat ungesicherte Änderungen." = "»{}« ima neshranjene spremembe.";
 "„{}“ in den Papierkorb legen?" = "Želite premakniti »{}« v Koš?";
 "„{}“ ist kein gültiger Name für einen Tag." = "»{}« ni veljavno ime oznake.";

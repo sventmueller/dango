@@ -1,14 +1,14 @@
-//! Who looks at this Mac's agent threads (E276, E277): the iPhones whose presence records are fresh and the sessions
+//! Who looks at the agent threads of a Mac or server: the iPhones whose presence records are fresh and the sessions
 //! each says it shows with `Watch`. A phone that never sent `Watch` is of a version before it and gets every thread, as
 //! before, while it is in front.
 
 use std::collections::{HashMap, HashSet};
 
-use ide_companion::{Action, Command, HERE_LIFETIME_MS, WATCH_LIFETIME_MS};
+use crate::{Action, Command, HERE_LIFETIME_MS, WATCH_LIFETIME_MS};
 
 /// Which threads to write.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Want {
+pub enum Want {
     /// None: no iPhone is in front.
     Nothing,
     /// Every thread, for an iPhone that does not send `Watch`.
@@ -18,7 +18,7 @@ pub(crate) enum Want {
 }
 
 impl Want {
-    pub(crate) fn includes(&self, session: &str) -> bool {
+    pub fn includes(&self, session: &str) -> bool {
         match self {
             Want::Nothing => false,
             Want::All => true,
@@ -29,7 +29,7 @@ impl Want {
 
 /// The iPhones by presence record.
 #[derive(Debug, Default)]
-pub(crate) struct Viewers {
+pub struct Viewers {
     phones: HashMap<String, Phone>,
 }
 
@@ -51,7 +51,7 @@ struct Phone {
 impl Viewers {
     /// Takes in presence record `record`, seen at `seen` and carrying `hinted`, read at `now` by the Mac whose ids start
     /// with `prefix`; true when what to write may have changed.
-    pub(crate) fn take(&mut self, record: &str, seen: Option<f64>, hinted: &[Command], prefix: &str, now: f64) -> bool {
+    pub fn take(&mut self, record: &str, seen: Option<f64>, hinted: &[Command], prefix: &str, now: f64) -> bool {
         let phone = self.phones.entry(record.to_owned()).or_default();
         let before = (phone.seen, phone.watches, phone.watch_sent);
         if let Some(seen) = seen {
@@ -76,11 +76,11 @@ impl Viewers {
     }
 
     /// Forgets the presence records not among `records`, as the last query listed them.
-    pub(crate) fn keep_only(&mut self, records: &[String]) {
+    pub fn keep_only(&mut self, records: &[String]) {
         self.phones.retain(|record, _| records.contains(record));
     }
 
-    pub(crate) fn want(&self, now: f64) -> Want {
+    pub fn want(&self, now: f64) -> Want {
         let mut sessions = HashSet::new();
         for phone in self.phones.values() {
             let present = now - phone.seen < HERE_LIFETIME_MS;
@@ -103,7 +103,7 @@ impl Viewers {
 }
 
 /// Whether `command` only says what an iPhone watches, which is never carried out.
-pub(crate) fn is_watch(command: &Command) -> bool {
+pub fn is_watch(command: &Command) -> bool {
     matches!(command.action, Action::Watch { .. })
 }
 

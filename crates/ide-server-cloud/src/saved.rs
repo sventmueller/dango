@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use ide_companion::viewers::Want;
 use ide_companion::{Backing, Kind, fit};
 use ide_server_agents::sessions::Agent;
 use ide_server_tabs::{Tab, Workspace};
@@ -56,8 +57,9 @@ pub(crate) fn whole(
     Some((thread, shown))
 }
 
-/// The thread records' JSON of every Claude tab whose transcript the server can read, by session.
-pub(crate) fn threads(hub: &dyn Host, ids: &Ids, agents: &[Agent]) -> Vec<(String, String)> {
+/// The Claude tabs no session runs, by session, with the thread record's JSON of those `want` includes whose transcript
+/// the server can read.
+pub(crate) fn threads(hub: &dyn Host, ids: &Ids, agents: &[Agent], want: &Want) -> Vec<(String, Option<String>)> {
     let kept = hub.tabs().kept();
     let waiting: Vec<Waiting<'_>> = waiting(hub, &kept.workspaces, ids, agents).collect();
     let env = if waiting.is_empty() {
@@ -65,12 +67,24 @@ pub(crate) fn threads(hub: &dyn Host, ids: &Ids, agents: &[Agent]) -> Vec<(Strin
     } else {
         hub.agents().login_environment()
     };
-    all(hub.companion().saved(), &env, ids, &waiting)
+    all(hub.companion().saved(), &env, ids, &waiting, want)
 }
 
-fn all(saved: &Saved, env: &[(String, String)], ids: &Ids, waiting: &[Waiting<'_>]) -> Vec<(String, String)> {
-    let found: Vec<(String, String)> = (waiting.iter())
-        .filter_map(|waiting| Some((waiting.session.clone(), built(saved, env, ids, waiting)?)))
+fn all(
+    saved: &Saved,
+    env: &[(String, String)],
+    ids: &Ids,
+    waiting: &[Waiting<'_>],
+    want: &Want,
+) -> Vec<(String, Option<String>)> {
+    let found: Vec<(String, Option<String>)> = (waiting.iter())
+        .filter_map(|waiting| {
+            let session = waiting.session.clone();
+            if !want.includes(&session) {
+                return Some((session, None));
+            }
+            Some((session, Some(built(saved, env, ids, waiting)?)))
+        })
         .collect();
     saved.retain(|session| found.iter().any(|(known, _)| known == session));
     found

@@ -178,7 +178,7 @@ pub struct Abilities {
     all_seal: bool,
     /// Every active Mac takes `Watch`, and there is one.
     all_watch: bool,
-    /// The prefixes of the Macs whose app leaves out threads nobody watches; a server writes them all.
+    /// The prefixes of the Macs and servers that leave out threads nobody watches.
     withholding: Vec<String>,
 }
 
@@ -198,7 +198,7 @@ impl Abilities {
             all_seal: all(|snapshot| snapshot.sealed),
             all_watch: all(|snapshot| snapshot.watch),
             withholding: (snapshots.0.iter())
-                .filter(|snapshot| snapshot.watch && !snapshot.can.iter().any(|can| can == CAN_CREATE))
+                .filter(|snapshot| snapshot.watch)
                 .filter_map(prefix)
                 .collect(),
         }
@@ -376,7 +376,7 @@ mod tests {
         };
         let abilities = Abilities::of(&Snapshots(vec![watching.clone(), server]));
         assert!(abilities.watch() && abilities.withholds("mac1-1.2-7"));
-        assert!(!abilities.withholds("mac2-1.2-7"), "a server writes every thread");
+        assert!(abilities.withholds("mac2-1.2-7"), "a server leaves them out as well");
         let abilities = Abilities::of(&Snapshots(vec![watching, on("mac2", true)]));
         assert!(
             !abilities.watch() && !abilities.withholds("mac1-1.2-7"),

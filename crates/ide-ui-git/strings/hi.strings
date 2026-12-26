@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "यह फ़ोल्डर अभी Git वर्ज़न कंट्रोल में नहीं है।";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "यह टेक्स्ट {} को ठीक उसी रूप में भेजा गया, जिसमें gitleaks ने इसे जाँचा था।";
 "Diff zeigen" = "अंतर दिखाएँ";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "वहाँ कोई ट्रैश नहीं है; डिलीट करना वापस नहीं लिया जा सकता।";
 "Ein Worktree braucht einen ersten Commit." = "वर्कट्री के लिए पहला कमिट ज़रूरी है।";
 "Einspaltig" = "एक कॉलम";
 "Entfernen" = "हटाएँ";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "स्टेज न किए गए बदलाव";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "स्टेज न किए गए बदलाव खो जाएँगे, अनट्रैक्ड फ़ाइलें ट्रैश में चली जाएँगी।";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "स्टेज न किए गए बदलाव खो जाएँगे, अनट्रैक्ड फ़ाइलें और फ़ोल्डर ट्रैश में चले जाएँगे।";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "स्टेज न किए गए बदलाव खो जाएँगे, अनट्रैक्ड फ़ाइलें और फ़ोल्डर सर्वर से डिलीट हो जाएँगे।";
 "Nichts vorgemerkt." = "कुछ भी स्टेज नहीं किया गया।";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "कुछ भी स्टेज नहीं किया गया। पहले बदलाव स्टेज करें (+)।";
 "Nur Vorgemerktes stashen" = "सिर्फ़ स्टेज किए गए बदलाव स्टैश करें";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "“{}” के बदलाव त्यागें?";
 "Änderungen stashen" = "बदलाव स्टैश करें";
 "Übernehmen …" = "शामिल करें…";
+"„{}“ auf dem Server löschen?" = "सर्वर पर “{}” डिलीट करें?";
 "„{}“ hat ungesicherte Änderungen." = "“{}” में बिना सहेजे गए बदलाव हैं।";
 "„{}“ in den Papierkorb legen?" = "“{}” को ट्रैश में ले जाएँ?";
 "„{}“ ist kein gültiger Name für einen Tag." = "“{}” टैग के लिए मान्य नाम नहीं है।";

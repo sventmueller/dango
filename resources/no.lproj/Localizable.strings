@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "Nytt worktree";
 "Neuer Worktree …" = "Nytt worktree…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Endringer som ikke er staget, går tapt; filer og mapper som ikke er sporet, flyttes til papirkurven.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Endringer som ikke er staget, går tapt; filer og mapper som ikke er sporet, slettes på serveren.";
 "Worktree wird angelegt …" = "Oppretter worktree…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "Vil du forkaste endringer i {} filer og mapper?";
 "… und {} weitere Dateien" = "… flere filer: {}";

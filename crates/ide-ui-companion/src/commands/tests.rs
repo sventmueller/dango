@@ -529,7 +529,7 @@ mod carried {
                 sessions: vec!["mac-1-2".into(), "else-1-2".into()],
             },
         );
-        assert_eq!(cx.commands.want(), crate::viewers::Want::Nothing);
+        assert_eq!(cx.commands.want(), ide_companion::viewers::Want::Nothing);
         take_presence(&cx, vec![("here-phone".to_owned(), Some(now), vec![watch])]);
         let wanted = cx.commands.want();
         assert!(wanted.includes("mac-1-2") && !wanted.includes("else-1-2"));

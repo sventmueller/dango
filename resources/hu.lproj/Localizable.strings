@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "Új worktree";
 "Neuer Worktree …" = "Új worktree…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Az elő nem készített módosítások elvesznek, a verziókövetés alatt nem álló fájlok és mappák a kukába kerülnek.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Az elő nem készített módosítások elvesznek, a verziókövetés alatt nem álló fájlok és mappák törlődnek a szerverről.";
 "Worktree wird angelegt …" = "Worktree létrehozása…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "Elveti {} fájl és mappa módosításait?";
 "… und {} weitere Dateien" = "… és még {} fájl";

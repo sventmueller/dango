@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "Uusi worktree";
 "Neuer Worktree …" = "Uusi worktree…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Valmistelemattomat muutokset menetetään, ja seuraamattomat tiedostot ja kansiot siirretään roskakoriin.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Valmistelemattomat muutokset menetetään, ja seuraamattomat tiedostot ja kansiot poistetaan palvelimelta.";
 "Worktree wird angelegt …" = "Luodaan worktreeta…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "Hylätäänkö {} tiedoston ja kansion muutokset?";
 "… und {} weitere Dateien" = "… lisää tiedostoja: {}";

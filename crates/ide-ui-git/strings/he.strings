@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "תיקיה זו עדיין אינה מנוהלת ב-Git.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "טקסט זה נשלח אל {}, בדיוק כפי ש-gitleaks בדק אותו.";
 "Diff zeigen" = "הצגת ההבדלים";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "אין שם פח; אי אפשר לבטל את המחיקה.";
 "Ein Worktree braucht einen ersten Commit." = "ליצירת Worktree נדרש Commit ראשון.";
 "Einspaltig" = "מאוחד";
 "Entfernen" = "הסרה";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "שינויים שלא סומנו";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "שינויים שלא סומנו ל-Commit יאבדו, וקבצים שאינם במעקב יועברו לפח.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "שינויים שלא סומנו ל-Commit יאבדו, וקבצים ותיקיות שאינם במעקב יועברו לפח.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "שינויים שלא סומנו ל-Commit יאבדו, וקבצים ותיקיות שאינם במעקב יימחקו מהשרת.";
 "Nichts vorgemerkt." = "לא סומן דבר.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "לא סומן דבר. יש לסמן תחילה שינויים ל-Commit (+).";
 "Nur Vorgemerktes stashen" = "העברת המסומנים ל-Commit בלבד ל-Stash";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "לבטל את השינויים ב-״{}״?";
 "Änderungen stashen" = "העברת השינויים ל-Stash";
 "Übernehmen …" = "שילוב…";
+"„{}“ auf dem Server löschen?" = "למחוק את ״{}״ בשרת?";
 "„{}“ hat ungesicherte Änderungen." = "ב-״{}״ יש שינויים שלא נשמרו.";
 "„{}“ in den Papierkorb legen?" = "להעביר את ״{}״ לפח?";
 "„{}“ ist kein gültiger Name für einen Tag." = "״{}״ אינו שם תקין ל-Tag.";

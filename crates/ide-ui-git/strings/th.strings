@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "โฟลเดอร์นี้ยังไม่ได้ใช้ Git ควบคุมเวอร์ชั่น";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "ข้อความนี้ถูกส่งไปยัง {} ตามที่ gitleaks ตรวจสอบแล้วทุกประการ";
 "Diff zeigen" = "แสดงความแตกต่าง";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "ที่นั่นไม่มีถังขยะ การลบจึงเลิกทำไม่ได้";
 "Ein Worktree braucht einen ersten Commit." = "Worktree ต้องมี Commit แรก";
 "Einspaltig" = "คอลัมน์เดียว";
 "Entfernen" = "เอาออก";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "การเปลี่ยนแปลงที่ยังไม่ได้ Stage";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "การเปลี่ยนแปลงที่ยังไม่ได้ Stage จะสูญหาย และไฟล์ที่ไม่ได้ติดตามจะถูกย้ายไปที่ถังขยะ";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "การเปลี่ยนแปลงที่ยังไม่ได้ Stage จะสูญหาย และไฟล์และโฟลเดอร์ที่ไม่ได้ติดตามจะถูกย้ายไปที่ถังขยะ";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "การเปลี่ยนแปลงที่ยังไม่ได้ Stage จะสูญหาย และไฟล์และโฟลเดอร์ที่ไม่ได้ติดตามจะถูกลบออกจากเซิร์ฟเวอร์";
 "Nichts vorgemerkt." = "ไม่มีสิ่งที่ Stage ไว้";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "ไม่มีสิ่งที่ Stage ไว้ ให้ Stage การเปลี่ยนแปลงก่อน (+)";
 "Nur Vorgemerktes stashen" = "Stash เฉพาะที่ Stage แล้ว";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "ละทิ้งการเปลี่ยนแปลงของ “{}” หรือไม่";
 "Änderungen stashen" = "Stash การเปลี่ยนแปลง";
 "Übernehmen …" = "นำมาใช้…";
+"„{}“ auf dem Server löschen?" = "ลบ “{}” บนเซิร์ฟเวอร์ใช่ไหม";
 "„{}“ hat ungesicherte Änderungen." = "“{}” มีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก";
 "„{}“ in den Papierkorb legen?" = "ย้าย “{}” ไปที่ถังขยะหรือไม่";
 "„{}“ ist kein gültiger Name für einen Tag." = "“{}” ไม่ใช่ชื่อ Tag ที่ใช้ได้";

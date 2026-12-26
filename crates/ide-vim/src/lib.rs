@@ -505,9 +505,9 @@ impl Vim {
             return Some(first..last + 1);
         }
         let reached = match target {
-            EditTarget::Range(range, _, count) if *range != RangeType::Line => {
+            EditTarget::Range(range, inner, count) if *range != RangeType::Line => {
                 let lines = match range {
-                    RangeType::Paragraph => self.paragraph_lines(line, context.resolve(count)),
+                    RangeType::Paragraph => self.paragraph_lines(line, context.resolve(count), !inner)?,
                     _ => self.object_lines(target, context)?,
                 };
                 self.buffer.set_leader(self.group, Cursor::new(lines.start, 0));
@@ -531,23 +531,33 @@ impl Vim {
         Some(first..last + 1)
     }
 
-    /// The lines of the paragraph, or of the blank lines, around `line` and as many more in turn as `count` asks for;
-    /// `modalkit` finds no paragraphs and does not tell `ap` from `ip`.
-    fn paragraph_lines(&self, line: usize, count: usize) -> std::ops::Range<usize> {
+    /// The lines of the paragraph, or of the blank lines, around `line` and as many more in turn as `count` asks for, as
+    /// `modalkit` finds no paragraphs. `around` takes the blank lines after each paragraph along, or those before it at
+    /// the end of the text; none for blank lines no paragraph follows.
+    fn paragraph_lines(&self, line: usize, count: usize, around: bool) -> Option<std::ops::Range<usize>> {
         let (text, lines) = (self.buffer.get(), self.buffer.get_lines());
         let alike = |a: usize, b: usize| text.is_blank_line(a) == text.is_blank_line(b);
-        let first = (0..line).rev().take_while(|&l| alike(l, line)).last().unwrap_or(line);
+        let start_of = |line: usize| (0..line).rev().take_while(|&l| alike(l, line)).last().unwrap_or(line);
+        let mut first = start_of(line);
         let mut end = line;
-        for _ in 0..count.max(1) {
-            if end >= lines {
-                break;
-            }
+        let blocks = count.max(1).saturating_mul(if around { 2 } else { 1 });
+        let mut taken = 0;
+        while taken < blocks && end < lines {
             let begun = end;
             while end < lines && alike(end, begun) {
                 end += 1;
             }
+            taken += 1;
         }
-        first..end.max(line + 1)
+        if around && taken % 2 == 1 {
+            if text.is_blank_line(line) {
+                return None;
+            }
+            if first > 0 {
+                first = start_of(first - 1);
+            }
+        }
+        Some(first..end.max(line + 1))
     }
 
     /// The lines of the text object `target` around the cursor; the inside of brackets leaves out the lines that hold

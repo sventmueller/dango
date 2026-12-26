@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "Nieuwe worktree";
 "Neuer Worktree …" = "Nieuwe worktree…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Niet-gestagede wijzigingen gaan verloren, niet-gevolgde bestanden en mappen gaan naar de prullenmand.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Niet-gestagede wijzigingen gaan verloren, niet-gevolgde bestanden en mappen worden op de server verwijderd.";
 "Worktree wird angelegt …" = "Worktree aanmaken…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "Wijzigingen in {} bestanden en mappen weggooien?";
 "… und {} weitere Dateien" = "… meer bestanden: {}";

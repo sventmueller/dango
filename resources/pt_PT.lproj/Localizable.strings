@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "Novo worktree";
 "Neuer Worktree …" = "Novo worktree…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "As alterações não preparadas serão perdidas; os ficheiros e pastas não seguidos vão para o Lixo.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "As alterações não preparadas serão perdidas; os ficheiros e pastas não seguidos serão apagados do servidor.";
 "Worktree wird angelegt …" = "A criar worktree…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "Descartar as alterações em {} ficheiros e pastas?";
 "… und {} weitere Dateien" = "… ficheiros restantes: {}";

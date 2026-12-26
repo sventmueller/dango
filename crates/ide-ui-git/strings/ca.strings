@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "Aquesta carpeta encara no té control de versions amb Git.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "Aquest text s’ha enviat a {} tal com l’ha comprovat gitleaks.";
 "Diff zeigen" = "Mostra les diferències";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "Allà no hi ha paperera; l’eliminació no es pot desfer.";
 "Ein Worktree braucht einen ersten Commit." = "Un worktree necessita un primer commit.";
 "Einspaltig" = "Unificada";
 "Entfernen" = "Elimina";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "Canvis no preparats";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "Es perdran els canvis no preparats i els fitxers sense seguiment es traslladaran a la paperera.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Es perdran els canvis no preparats i els fitxers i les carpetes sense seguiment es traslladaran a la paperera.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Es perdran els canvis no preparats i els fitxers i les carpetes sense seguiment s’eliminaran del servidor.";
 "Nichts vorgemerkt." = "No hi ha res preparat.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "No hi ha res preparat. Primer prepara canvis (+).";
 "Nur Vorgemerktes stashen" = "Fes stash només dels canvis preparats";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "Vols descartar els canvis fets a “{}”?";
 "Änderungen stashen" = "Fes stash dels canvis";
 "Übernehmen …" = "Incorpora…";
+"„{}“ auf dem Server löschen?" = "Vols eliminar “{}” al servidor?";
 "„{}“ hat ungesicherte Änderungen." = "“{}” té canvis no desats.";
 "„{}“ in den Papierkorb legen?" = "Vols traslladar “{}” a la paperera?";
 "„{}“ ist kein gültiger Name für einen Tag." = "“{}” no és un nom d’etiqueta vàlid.";

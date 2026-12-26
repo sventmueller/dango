@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "Эта папка еще не находится под управлением Git.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "Этот текст был отправлен в {} именно в том виде, в каком его проверил gitleaks.";
 "Diff zeigen" = "Показать различия";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "Там нет Корзины; удаление нельзя отменить.";
 "Ein Worktree braucht einen ersten Commit." = "Для worktree нужен первый коммит.";
 "Einspaltig" = "Один столбец";
 "Entfernen" = "Удалить";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "Неиндексированные изменения";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "Неиндексированные изменения будут потеряны, неотслеживаемые файлы будут перемещены в Корзину.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Неиндексированные изменения будут потеряны, неотслеживаемые файлы и папки будут перемещены в Корзину.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Неиндексированные изменения будут потеряны, неотслеживаемые файлы и папки будут удалены с сервера.";
 "Nichts vorgemerkt." = "Нет индексированных изменений.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "Нет индексированных изменений. Сначала проиндексируйте изменения (+).";
 "Nur Vorgemerktes stashen" = "Сохранить в stash только индексированные";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "Отбросить изменения в «{}»?";
 "Änderungen stashen" = "Сохранить изменения в stash";
 "Übernehmen …" = "Перенести…";
+"„{}“ auf dem Server löschen?" = "Удалить «{}» на сервере?";
 "„{}“ hat ungesicherte Änderungen." = "В «{}» есть несохраненные изменения.";
 "„{}“ in den Papierkorb legen?" = "Переместить «{}» в Корзину?";
 "„{}“ ist kein gültiger Name für einen Tag." = "«{}» — недопустимое имя тега.";

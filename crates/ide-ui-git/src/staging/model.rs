@@ -62,10 +62,49 @@ pub(crate) fn toggle(keys: Vec<RowKey>) -> Toggle {
     Toggle::Each { stage, unstage }
 }
 
-/// The question before discarding `rows`, `first` among them: its message, its explanation and the button's title.
-pub(crate) fn discard_texts(first: &FileRow, rows: &[FileRow]) -> (String, &'static str, &'static str) {
-    let name = first.path().display().to_string();
+/// The paths of the files `new` git keeps no content of, and of those among them it has marked to be added, which are
+/// unstaged before they are deleted on a server.
+pub(crate) fn to_delete(new: &[FileRow]) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let path = |row: &FileRow| row.path().to_path_buf();
+    let marked = new.iter().filter(|row| !row.untracked()).map(path).collect();
+    (new.iter().map(path).collect(), marked)
+}
+
+/// The question before discarding `rows`, `first` among them, `on_server` or on this Mac: its message, its explanation
+/// and the button's title.
+pub(crate) fn discard_texts(first: &FileRow, rows: &[FileRow], on_server: bool) -> (String, String, &'static str) {
     let untracked = rows.iter().filter(|r| r.only_copy()).count();
+    let no_trash = t("Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen.");
+    match (rows.len(), untracked) {
+        (1, 1) if on_server => (
+            tf("„{}“ auf dem Server löschen?", &[&first.path().display().to_string()]),
+            no_trash.to_owned(),
+            t("Löschen"),
+        ),
+        (n, 1..) if on_server => {
+            let gone = t(
+                "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht.",
+            );
+            (several(rows, n), format!("{gone}\n{no_trash}"), t("Verwerfen"))
+        }
+        _ => {
+            let (message, info, action) = trash_texts(first, rows, untracked);
+            (message, info.to_owned(), action)
+        }
+    }
+}
+
+fn several(rows: &[FileRow], n: usize) -> String {
+    if rows.iter().any(FileRow::is_folder) {
+        tf("Änderungen an {} Dateien und Ordnern verwerfen?", &[&n.to_string()])
+    } else {
+        tf("Änderungen an {} Dateien verwerfen?", &[&n.to_string()])
+    }
+}
+
+/// [`discard_texts`] where the `untracked` files among `rows` go to the Trash.
+fn trash_texts(first: &FileRow, rows: &[FileRow], untracked: usize) -> (String, &'static str, &'static str) {
+    let name = first.path().display().to_string();
     let folders = rows.iter().any(FileRow::is_folder);
     match (rows.len(), untracked) {
         (1, 1) => (
@@ -83,14 +122,14 @@ pub(crate) fn discard_texts(first: &FileRow, rows: &[FileRow]) -> (String, &'sta
             t("Verwerfen"),
         ),
         (n, _) if folders => (
-            tf("Änderungen an {} Dateien und Ordnern verwerfen?", &[&n.to_string()]),
+            several(rows, n),
             t(
                 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb.",
             ),
             t("Verwerfen"),
         ),
         (n, _) => (
-            tf("Änderungen an {} Dateien verwerfen?", &[&n.to_string()]),
+            several(rows, n),
             t("Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb."),
             t("Verwerfen"),
         ),
@@ -121,18 +160,18 @@ mod tests {
         let folder = row("node_modules/", EntryKind::Untracked, Mark::Untracked);
         let file = row("new.txt", EntryKind::Untracked, Mark::Untracked);
         let changed = row("a.rs", EntryKind::Ordinary, Mark::Modified);
-        let (_, info, _) = discard_texts(&folder, std::slice::from_ref(&folder));
+        let (_, info, _) = discard_texts(&folder, std::slice::from_ref(&folder), false);
         assert_eq!(
             info,
             t("Der Ordner ist nicht versioniert; Git kann ihn und was darin liegt nicht wiederherstellen.")
         );
-        let (_, info, _) = discard_texts(&file, std::slice::from_ref(&file));
+        let (_, info, _) = discard_texts(&file, std::slice::from_ref(&file), false);
         assert_eq!(
             info,
             t("Die Datei ist nicht versioniert; Git kann sie nicht wiederherstellen.")
         );
         let several = [changed.clone(), folder.clone()];
-        let (message, info, _) = discard_texts(&several[0], &several);
+        let (message, info, _) = discard_texts(&several[0], &several, false);
         assert_eq!(message, "Änderungen an 2 Dateien und Ordnern verwerfen?");
         assert_eq!(
             info,
@@ -140,14 +179,14 @@ mod tests {
                 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb."
             )
         );
-        let (message, _, _) = discard_texts(&changed, &[changed.clone(), file]);
+        let (message, _, _) = discard_texts(&changed, &[changed.clone(), file], false);
         assert_eq!(message, "Änderungen an 2 Dateien verwerfen?");
     }
 
     #[test]
     fn discarding_one_file_names_it() {
         let changed = row("a.rs", EntryKind::Ordinary, Mark::Modified);
-        let (message, info, action) = discard_texts(&changed, std::slice::from_ref(&changed));
+        let (message, info, action) = discard_texts(&changed, std::slice::from_ref(&changed), false);
         assert_eq!(message, "Änderungen an „a.rs“ verwerfen?");
         assert_eq!(
             info,
@@ -155,7 +194,7 @@ mod tests {
         );
         assert_eq!(action, t("Verwerfen"));
         let file = row("new.txt", EntryKind::Untracked, Mark::Untracked);
-        let (message, _, action) = discard_texts(&file, std::slice::from_ref(&file));
+        let (message, _, action) = discard_texts(&file, std::slice::from_ref(&file), false);
         assert_eq!(message, "„new.txt“ in den Papierkorb legen?");
         assert_eq!(action, t("In den Papierkorb legen"));
     }
@@ -164,9 +203,34 @@ mod tests {
     fn discarding_a_file_only_marked_to_be_added_says_it_goes_to_the_trash() {
         let mut marked = row("new.txt", EntryKind::Ordinary, Mark::Added);
         marked.entry.worktree = FileState::Added;
-        let (message, _, action) = discard_texts(&marked, std::slice::from_ref(&marked));
+        let (message, _, action) = discard_texts(&marked, std::slice::from_ref(&marked), false);
         assert_eq!(message, "„new.txt“ in den Papierkorb legen?");
         assert_eq!(action, t("In den Papierkorb legen"));
+    }
+
+    #[test]
+    fn discarding_on_a_server_says_that_nothing_goes_to_a_trash() {
+        let file = row("new.txt", EntryKind::Untracked, Mark::Untracked);
+        let mut marked = row("marked.txt", EntryKind::Ordinary, Mark::Added);
+        marked.entry.worktree = FileState::Added;
+        let changed = row("a.rs", EntryKind::Ordinary, Mark::Modified);
+        let (message, info, action) = discard_texts(&file, std::slice::from_ref(&file), true);
+        assert_eq!(message, "„new.txt“ auf dem Server löschen?");
+        assert!(info.contains("keinen Papierkorb"), "{info}");
+        assert_eq!(action, t("Löschen"));
+        let several = [changed.clone(), file.clone()];
+        let (message, info, _) = discard_texts(&changed, &several, true);
+        assert_eq!(message, "Änderungen an 2 Dateien verwerfen?");
+        assert!(
+            info.contains("auf dem Server gelöscht") && info.contains("keinen Papierkorb"),
+            "{info}"
+        );
+        let (_, info, _) = discard_texts(&changed, std::slice::from_ref(&changed), true);
+        assert!(!info.contains("Papierkorb"), "{info}");
+        assert_eq!(
+            to_delete(&[file, marked]),
+            (vec!["new.txt".into(), "marked.txt".into()], vec!["marked.txt".into()])
+        );
     }
 
     #[test]

@@ -46,7 +46,7 @@ use crate::ran;
 use crate::report::LOCAL;
 use crate::state::State;
 use crate::taken::{KeptCommands, keep_ran};
-use crate::viewers::is_watch;
+use ide_companion::viewers::is_watch;
 
 /// How often the Mac reads the commands that wait, in case a push did not come.
 const POLL: Duration = Duration::from_secs(30);

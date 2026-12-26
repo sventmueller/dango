@@ -69,6 +69,18 @@ fn env(config: &Path) -> Vec<(String, String)> {
     vec![("CLAUDE_CONFIG_DIR".into(), config.display().to_string())]
 }
 
+/// The records of `waiting` while an iPhone looks at every one of them.
+fn read(saved: &Saved, env: &[(String, String)], ids: &Ids, waiting: &[Waiting<'_>]) -> Vec<(String, String)> {
+    let unwatched = all(saved, env, ids, waiting, &Want::Nothing);
+    assert!(
+        unwatched.len() == waiting.len() && unwatched.iter().all(|(_, json)| json.is_none()),
+        "a tab nobody watches is known but not read"
+    );
+    (all(saved, env, ids, waiting, &Want::All).into_iter())
+        .filter_map(|(session, json)| Some((session, json?)))
+        .collect()
+}
+
 fn texts(json: &str) -> Vec<String> {
     let view: ThreadView = from_json(json).unwrap();
     view.lines.into_iter().map(|line| line.text).collect()
@@ -84,7 +96,7 @@ fn a_claude_tab_without_a_session_shows_its_transcript_and_reads_it_again_once_i
     let hub = crate::testing::Server::new();
     let waiting: Vec<Waiting<'_>> = waiting(&hub, &workspaces, &ids, &[]).collect();
     let saved = Saved::default();
-    let found = all(&saved, &env(config.path()), &ids, &waiting);
+    let found = read(&saved, &env(config.path()), &ids, &waiting);
     assert_eq!(found.len(), 1);
     let (session, json) = &found[0];
     assert_eq!(*session, ids.client("local-7.1-2"), "the id the snapshot lists it by");
@@ -95,7 +107,7 @@ fn a_claude_tab_without_a_session_shows_its_transcript_and_reads_it_again_once_i
     assert_eq!(texts(json), ["Fix the parser", "Done."]);
 
     transcript(config.path(), folder.path(), "c1", "Done, and tested.");
-    let again = all(&saved, &env(config.path()), &ids, &waiting);
+    let again = read(&saved, &env(config.path()), &ids, &waiting);
     assert_eq!(texts(&again[0].1), ["Fix the parser", "Done, and tested."]);
 }
 
@@ -139,7 +151,7 @@ fn only_a_shown_local_claude_tab_without_a_session_and_with_a_transcript_counts(
         "the server runs one, Codex keeps no such transcript, one is remote"
     );
     assert!(
-        all(&Saved::default(), &env(config.path()), &ids, &waiting).is_empty(),
+        read(&Saved::default(), &env(config.path()), &ids, &waiting).is_empty(),
         "a tab whose transcript is gone has no thread"
     );
 }
@@ -159,7 +171,7 @@ fn a_kept_claude_tab_with_nothing_running_shows_its_transcript_under_its_tab_id(
     let ids = ids();
     let hub = crate::testing::Server::new();
     let waiting: Vec<Waiting<'_>> = waiting(&hub, &workspaces, &ids, &[]).collect();
-    let found = all(&Saved::default(), &env(config.path()), &ids, &waiting);
+    let found = read(&Saved::default(), &env(config.path()), &ids, &waiting);
     assert_eq!(found.len(), 1, "no client needs to show it (docs/phase-30.md, E442)");
     assert_eq!(found[0].0, ids.tab("t9"));
     assert_eq!(texts(&found[0].1), ["Fix the parser", "Done."]);

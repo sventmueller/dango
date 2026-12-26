@@ -41,6 +41,17 @@ impl Revisions {
         }
     }
 
+    /// Has the next stamp of `session` be a new one though its text is the same, so that whoever waits for it sees it
+    /// was written.
+    pub(crate) fn renew(&self, session: &str) {
+        let mut known = self
+            .known
+            .lock_repairing("the revisions of the threads", |known| known.clear());
+        if let Some(entry) = known.get_mut(session) {
+            entry.hash = !entry.hash;
+        }
+    }
+
     /// [`Self::stamped`] at the current time.
     pub(crate) fn stamped_now(&self, session: &str, json: &str) -> String {
         #[expect(

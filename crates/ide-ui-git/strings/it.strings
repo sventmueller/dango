@@ -84,6 +84,7 @@
 "Dieser Ordner wird noch nicht mit Git versioniert." = "Questa cartella non è ancora sotto il controllo di versione di Git.";
 "Dieser Text ging an {}, so wie gitleaks ihn geprüft hat." = "Questo testo è stato inviato a {}, esattamente come gitleaks lo ha controllato.";
 "Diff zeigen" = "Mostra diff";
+"Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen." = "Lì non c’è il Cestino; l’eliminazione non si può annullare.";
 "Ein Worktree braucht einen ersten Commit." = "Un worktree richiede un primo commit.";
 "Einspaltig" = "Unificata";
 "Entfernen" = "Rimuovi";
@@ -150,6 +151,7 @@
 "Nicht vorgemerkte Änderungen" = "Modifiche non in stage";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb." = "Le modifiche non in stage andranno perse, i file non tracciati vanno nel Cestino.";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "Le modifiche non in stage andranno perse, i file e le cartelle non tracciati vanno nel Cestino.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "Le modifiche non in stage andranno perse, i file e le cartelle non tracciati vengono eliminati dal server.";
 "Nichts vorgemerkt." = "Niente in stage.";
 "Nichts vorgemerkt. Merke zuerst Änderungen vor (+)." = "Niente in stage. Prima metti in stage delle modifiche (+).";
 "Nur Vorgemerktes stashen" = "Esegui stash solo delle modifiche in stage";
@@ -257,6 +259,7 @@
 "Änderungen an „{}“ verwerfen?" = "Scartare le modifiche a “{}”?";
 "Änderungen stashen" = "Esegui stash delle modifiche";
 "Übernehmen …" = "Riprendi…";
+"„{}“ auf dem Server löschen?" = "Eliminare “{}” sul server?";
 "„{}“ hat ungesicherte Änderungen." = "“{}” ha modifiche non salvate.";
 "„{}“ in den Papierkorb legen?" = "Spostare “{}” nel Cestino?";
 "„{}“ ist kein gültiger Name für einen Tag." = "“{}” non è un nome di tag valido.";

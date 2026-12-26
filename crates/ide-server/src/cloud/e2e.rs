@@ -23,8 +23,8 @@ use ide_companion::deliver::{Delivery, Failure};
 use ide_companion::prompts::{Retry, Sending, retry};
 use ide_companion::wire::PhoneCall;
 use ide_companion::{
-    Answered, COMMAND_FIELD, COMMAND_TYPE, Command, Device, RECEIPT_FIELD, Receipt, Role, Snapshot, THREAD_FIELD,
-    Taken, ThreadRead, from_json, receipt_record, thread_record, to_json,
+    Action, Answered, COMMAND_FIELD, COMMAND_TYPE, Command, Device, HERE_PREFIX, RECEIPT_FIELD, Receipt, Role,
+    SEEN_FIELD, Snapshot, THREAD_FIELD, Taken, ThreadRead, from_json, receipt_record, thread_record, to_json,
 };
 use ide_core::testing::{Deterministic, Scratch};
 use ide_server_agents::testing::{claude_stand_in, start_launch};
@@ -363,6 +363,23 @@ impl World {
         let session = self.phone.session.clone();
         let json = self.server().call(&PhoneCall::Thread { session })?;
         self.take(&tag, json)
+    }
+
+    /// Says in the presence record that the iPhone is in front and shows its thread, as the app does.
+    fn watch(&mut self) {
+        let now = ide_core::clock::now_ms_f64();
+        let watch = Command {
+            id: format!("watch-{now}"),
+            sent: now,
+            action: Action::Watch {
+                sessions: vec![self.phone.session.clone()],
+            },
+        };
+        let fields = vec![
+            (COMMAND_FIELD.to_owned(), shared_icloud::sealed(to_json(&vec![watch]))),
+            (SEEN_FIELD.to_owned(), ide_cloud::Value::Number(now)),
+        ];
+        self.sky.put(COMMAND_TYPE, &format!("{HERE_PREFIX}phone"), fields);
     }
 
     /// The thread as iCloud holds it.

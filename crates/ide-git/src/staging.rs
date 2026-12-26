@@ -90,6 +90,28 @@ impl Repository {
     }
 }
 
+/// Deletes the untracked `paths` for good, a folder with what git does not ignore in it, for a server without a
+/// Trash; `paths` only marked with `git add -N` are to be unstaged first. A repository inside a folder stays, which
+/// is an error.
+pub fn delete_untracked<P: AsRef<Path>>(repository: &Repository, paths: &[P]) -> Result<()> {
+    let paths = all_relative(repository.root(), paths)?;
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let with_paths =
+        |words: &[&str]| -> Vec<OsString> { (words.iter().map(OsString::from)).chain(literal_args(&paths)).collect() };
+    repository
+        .git()
+        .ok(repository.call(with_paths(&["clean", "--force", "-d", "--quiet", "--"])))?;
+    let args = with_paths(&["ls-files", "-z", "--others", "--exclude-standard", "--"]);
+    let output = repository.git().ok(repository.call(args))?;
+    let left: Vec<PathBuf> = nul_fields(&output.stdout).map(from_bytes).collect();
+    if left.is_empty() {
+        return Ok(());
+    }
+    Err(Error::Untracked { paths: left })
+}
+
 /// Applies the hunks of `diff` at `hunks` with `call`, a `git apply` that says where; backwards when `reverse`.
 pub(crate) fn apply_hunks(git: &Git, call: Call<'_>, diff: &FileDiff, hunks: &[usize], reverse: bool) -> Result<()> {
     let (patch, zero_context) = hunk_patch(diff, hunks, reverse)?;

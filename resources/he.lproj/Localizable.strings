@@ -2883,6 +2883,7 @@
 "Neuer Worktree" = "‏Worktree חדש";
 "Neuer Worktree …" = "‏Worktree חדש…";
 "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb." = "שינויים שלא סומנו ל-Commit יאבדו, וקבצים ותיקיות שאינם במעקב יועברו לפח.";
+"Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner werden auf dem Server gelöscht." = "שינויים שלא סומנו ל-Commit יאבדו, וקבצים ותיקיות שאינם במעקב יימחקו מהשרת.";
 "Worktree wird angelegt …" = "יוצר Worktree…";
 "Änderungen an {} Dateien und Ordnern verwerfen?" = "לבטל את השינויים ב-{} קבצים ותיקיות?";
 "… und {} weitere Dateien" = "… קבצים נוספים: {}";

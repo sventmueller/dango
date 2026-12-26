@@ -55,7 +55,6 @@ mod thread_records;
 mod threads;
 mod upload;
 mod view;
-mod viewers;
 mod writer;
 
 pub use answer::{Answer, Off};

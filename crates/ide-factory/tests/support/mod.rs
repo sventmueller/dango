@@ -341,6 +341,7 @@ impl App {
                     result: OpResult::Committed {
                         commit: CommitHash::new(format!("c{}", self.commits)),
                         tree: TreeHash::new(format!("t{}", self.commits)),
+                        base: None,
                     },
                 })
             }

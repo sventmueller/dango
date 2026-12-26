@@ -42,15 +42,15 @@ impl GitPanel {
         self.run_local(Repository::unstage_all);
     }
 
-    /// Asks, then drops unstaged changes and moves untracked files to the Trash.
+    /// Asks, then drops unstaged changes and moves untracked files to the Trash, or deletes them on a server.
     pub(crate) fn discard(&self, keys: &[RowKey]) {
         let rows = model::to_discard(&self.read().model, keys);
         let (Some(first), Some(window)) = (rows.first(), self.controller().and_then(|c| c.window())) else {
             return;
         };
-        let (message, info, action) = model::discard_texts(first, &rows);
+        let (message, info, action) = model::discard_texts(first, &rows, on_server(self));
         let handle = self.handle();
-        sheets::confirm(&window, &message, info, action, move || {
+        sheets::confirm(&window, &message, &info, action, move || {
             handle.with(|panel| discard_confirmed(panel, rows));
         });
     }
@@ -79,11 +79,26 @@ pub(crate) fn toggle(panel: &GitPanel, keys: Vec<RowKey>) {
     }
 }
 
+/// Whether the panel's repository is on the server of a remote workspace, which has no Trash.
+fn on_server(panel: &GitPanel) -> bool {
+    (panel.repo()).is_some_and(|repo| crate::host::host().place(repo.root()).is_remote())
+}
+
 fn discard_confirmed(panel: &GitPanel, rows: Vec<FileRow>) {
     let Some(root) = panel.repo().map(|r| r.root().to_path_buf()) else {
         return;
     };
     let (new, tracked): (Vec<FileRow>, Vec<FileRow>) = rows.into_iter().partition(FileRow::only_copy);
+    let paths: Vec<PathBuf> = tracked.iter().map(|r| r.path().to_path_buf()).collect();
+    if on_server(panel) {
+        let (gone, marked) = model::to_delete(&new);
+        panel.run_local(move |repo| {
+            repo.unstage(&marked)?;
+            ide_git::delete_untracked(repo, &gone)?;
+            repo.discard(&paths)
+        });
+        return;
+    }
     let mut marked: Vec<PathBuf> = Vec::new();
     let manager = NSFileManager::defaultManager();
     for row in &new {
@@ -100,7 +115,6 @@ fn discard_confirmed(panel: &GitPanel, rows: Vec<FileRow>) {
             marked.push(row.path().to_path_buf());
         }
     }
-    let paths: Vec<PathBuf> = tracked.iter().map(|r| r.path().to_path_buf()).collect();
     if paths.is_empty() && marked.is_empty() {
         panel.start_refresh();
     } else {
