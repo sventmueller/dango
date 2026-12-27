@@ -3,6 +3,7 @@
 //! behind and no longer holds the sidebar, so it goes to the tab in front. Its release is addressed to the same window
 //! behind, where the view tracking the press in front never sees it and would take the release of the next click
 //! instead, such as on a tab's close button; so the press gets its release in front at once and the late one is dropped.
+//! The release of any other press stays, also when that press itself brought another tab to the front.
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;

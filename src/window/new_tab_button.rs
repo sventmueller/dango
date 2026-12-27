@@ -36,18 +36,19 @@ pub(crate) fn install() {
     if MONITOR.with(|monitor| monitor.borrow().is_some()) {
         return;
     }
-    let block = RcBlock::new(|event: NonNull<NSEvent>| -> *mut NSEvent {
+    let press_moved = Cell::new(false);
+    let block = RcBlock::new(move |event: NonNull<NSEvent>| -> *mut NSEvent {
         guarded(event.as_ptr(), || {
             // SAFETY: AppKit passes a live event for the call.
             let given = unsafe { event.as_ref() };
             let moved = super::stale_press::retargeted(given);
             if given.r#type() == NSEventType::LeftMouseUp {
-                return if moved.is_some() {
-                    std::ptr::null_mut()
-                } else {
-                    event.as_ptr()
-                };
+                // A press on a tab behind brings that tab to the front, and AppKit ends the drag of it only with this
+                // release.
+                let late = moved.is_some() && press_moved.get();
+                return if late { std::ptr::null_mut() } else { event.as_ptr() };
             }
+            press_moved.set(moved.is_some());
             if pressed(moved.as_deref().unwrap_or(given)) {
                 return std::ptr::null_mut();
             }
