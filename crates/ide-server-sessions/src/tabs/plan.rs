@@ -92,6 +92,8 @@ pub struct Kept {
     pub bound: HashMap<String, Local>,
     /// The title of each agent tab both sides agreed on last.
     pub titles: HashMap<String, String>,
+    /// The tabs other agents opened.
+    pub led: HashSet<String>,
     /// The order of each workspace's tabs as the server gave it last, or as the Mac has them while it could not take
     /// the server's.
     pub orders: HashMap<String, Vec<String>>,
@@ -235,6 +237,9 @@ pub fn plan(list: &TabList, server: Option<&Path>, shown: &[Shown], kept: &mut K
     let on_mac: HashSet<&Local> = shown.iter().map(|tab| &tab.local).collect();
     let mut gone = Vec::new();
     for entry in &list.tabs {
+        if entry.led {
+            kept.led.insert(entry.id.clone());
+        }
         if let Some(local) = kept.bound.get(&entry.id)
             && !on_mac.contains(local)
         {

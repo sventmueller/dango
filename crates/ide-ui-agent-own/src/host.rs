@@ -15,6 +15,11 @@ pub trait OwnAgentHost {
         let _ = (root, mtm);
         None
     }
+    /// The app's tools for the own agent's `thread`, which works in `root`; none where the app offers it none.
+    fn app_tools(&self, root: &Path, thread: &str) -> Option<ide_agent::AppTools> {
+        let _ = (root, thread);
+        None
+    }
     fn show_agent_settings(&self, mtm: MainThreadMarker);
     /// The files the editors show with unsaved changes, which the own agent never writes over; main thread only.
     fn unsaved_documents(&self) -> Vec<PathBuf>;

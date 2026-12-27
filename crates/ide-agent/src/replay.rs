@@ -21,14 +21,20 @@ struct Kept<'a> {
     content: &'a str,
     is_error: bool,
     note: Option<&'a ToolNote>,
+    pictures: &'a [Block],
 }
 
 /// The updates that show `messages` as a finished timeline, the cards' notes in `wording`.
 pub(crate) fn updates(messages: &[Message], workspace: &Workspace, wording: &dyn Wording) -> Vec<Update> {
     let results: HashMap<&str, Kept<'_>> = messages
         .iter()
-        .flat_map(|m| &m.content)
-        .filter_map(|block| match block {
+        .flat_map(|m| {
+            m.content
+                .iter()
+                .enumerate()
+                .map(|(at, block)| (block, &m.content[at + 1..]))
+        })
+        .filter_map(|(block, after)| match block {
             Block::ToolResult {
                 tool_use_id,
                 content,
@@ -41,6 +47,7 @@ pub(crate) fn updates(messages: &[Message], workspace: &Workspace, wording: &dyn
                     content,
                     is_error: *is_error,
                     note: note.as_ref(),
+                    pictures: returned(after),
                 },
             )),
             _ => None,
@@ -99,6 +106,12 @@ pub(crate) fn updates(messages: &[Message], workspace: &Workspace, wording: &dyn
     updates
 }
 
+/// The images at the start of `after`, what follows a tool result.
+fn returned(after: &[Block]) -> &[Block] {
+    let count = after.iter().take_while(|block| matches!(block, Block::Image { .. }));
+    &after[..count.count()]
+}
+
 /// The images that follow a text of a user message in `content`, up to the next text, to show with it again; messages
 /// sent before an answer came are stored as one.
 fn images(content: &[Block]) -> Vec<ide_thread::Attachment> {
@@ -149,6 +162,12 @@ fn card(
     call.title = title;
     call.view = view;
     call.input = input.clone();
+    let returned = result.iter().flat_map(|kept| kept.pictures);
+    let pictures = returned.filter_map(|block| match block {
+        Block::Image { data, .. } => ide_thread::Picture::decoded(data),
+        _ => None,
+    });
+    call.set_pictures(pictures.collect());
     let worded = |kept: Kept<'_>| kept.note.map(|note| ToolOutput::Text(wording.tool(note)));
     (call.status, call.output) = match result {
         Some(kept) if !kept.is_error => (
@@ -314,5 +333,46 @@ mod tests {
             })
             .collect();
         assert_eq!(shown, [("first".into(), 1), ("second".into(), 0), ("third".into(), 2)]);
+    }
+
+    #[test]
+    fn a_picture_a_tool_returned_shows_on_its_card() {
+        let dir = ide_core::testing::scratch("agent-replay-tool-picture");
+        let workspace = Workspace::new(
+            dir.path(),
+            Vec::new(),
+            ide_process::Supervisor::new(),
+            crate::Http::new(),
+        )
+        .unwrap();
+        let call = Message {
+            role: Role::Assistant,
+            content: vec![crate::anthropic::tool_use(
+                "t1".into(),
+                "browser_screenshot".into(),
+                "{}",
+            )],
+        };
+        let result = Message {
+            role: Role::User,
+            content: vec![
+                Block::ToolResult {
+                    tool_use_id: "t1".into(),
+                    name: "browser_screenshot".into(),
+                    content: String::new(),
+                    is_error: false,
+                    note: None,
+                },
+                Block::Image {
+                    media_type: "image/png".into(),
+                    data: "iVBORw0KGgo=".into(),
+                },
+            ],
+        };
+        let shown = updates(&[call, result], &workspace, &crate::Plain);
+        assert!(matches!(
+            &shown[..],
+            [Update::Put { entry: EntryKind::ToolCall(call), .. }] if call.pictures().len() == 1
+        ));
     }
 }

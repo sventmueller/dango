@@ -28,6 +28,8 @@ Dango reúne el código, los agentes que lo cambian y todo lo que los rodea en u
   - [La línea de tiempo](#la-línea-de-tiempo)
   - [Permisos y modos](#permisos-y-modos)
   - [Puntos de control y worktrees](#puntos-de-control-y-worktrees)
+  - [Herramientas para agentes](#herramientas-para-agentes)
+  - [Traspasar un hilo](#traspasar-un-hilo)
   - [Cuentas](#cuentas)
 - [Software Factory](#software-factory)
 - [App para iPhone](#app-para-iphone)
@@ -58,6 +60,7 @@ Dango reúne el código, los agentes que lo cambian y todo lo que los rodea en u
 
 - **Todos los agentes en una línea de tiempo.** Claude mediante su propio comando `claude`, Codex, Antigravity y OpenCode mediante el Agent Client Protocol, más desde el registro ACP, y un agente integrado en la app para Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama y LM Studio. Respuestas, llamadas a herramientas, solicitudes de permiso, planes, tareas pendientes, subagentes y tareas en segundo plano tienen el mismo aspecto, sea cual sea el agente.
 - **Revisar y rebobinar.** Antes de cada prompt, Dango guarda un punto de control. Lo que un agente ha cambiado se puede revisar y rebobinar por mensaje, y un hilo puede trabajar en su propio worktree de Git y entregar su trabajo fusionando o con cherry-pick.
+- **Agentes que usan Dango.** Cada agente recibe las herramientas de Dango sin configurar nada: arranca otros agentes y los sigue, consulta los servidores de lenguaje, mira tu página en una pestaña de navegador propia y lee terminales y logs de CI. Todo lo que tiene algún efecto te pregunta primero. Un hilo que llega a su límite sigue con otro agente.
 - **Espacios de trabajo, locales y remotos.** Cada proyecto es un espacio de trabajo en la barra lateral de la ventana; un clic cambia de uno a otro, y los demás siguen ejecutándose. Un espacio de trabajo también puede estar en un servidor: Dango se conecta con tu propio `ssh`, ejecuta allí los terminales, Git y los agentes y guarda una copia de solo lectura en el Mac. Archivos, terminales, páginas web, hilos de IA, diffs y vistas previas son pestañas de macOS, y una pestaña se divide en áreas. La barra lateral contiene Espacios de trabajo, Archivos, Búsqueda, Agentes, Software Factory, Git, Pruebas, Depurar, Contenedores y CI.
 - **La Software Factory.** Una orden de trabajo es un objetivo con criterios que puedes comprobar. Agentes con funciones fijas la planifican, la construyen y la revisan en su propio worktree; tú apruebas el plan y aceptas el resultado, y no se fusiona nada sin ti.
 - **La app para iPhone.** Tus espacios de trabajo, hilos de agentes, órdenes de trabajo, Git, CI, terminales y archivos en el teléfono, a través de tu propio iCloud: responde a la pregunta de un agente, envía un prompt, mira lo que ha cambiado o habla con la app en el coche. Todavía no está en el App Store; consulta [Instalar la app en tu iPhone](#instalar-la-app-en-tu-iphone).
@@ -135,6 +138,24 @@ Los hilos nuevos empiezan en el modo «Manual»: el agente pregunta antes de cam
 ### Puntos de control y worktrees
 
 Antes de cada prompt, Dango guarda un punto de control, como commit bajo `refs/ide-checkpoints/` en el repositorio del proyecto, o en su propia carpeta para un proyecto sin Git; un push o fetch normal nunca se los lleva. Lo que un agente ha cambiado se puede revisar y rebobinar por mensaje. Un hilo puede trabajar en su propio worktree de Git: el panel de Git muestra lo que ha cambiado e incorpora el trabajo fusionando o con cherry-pick.
+
+### Herramientas para agentes
+
+Los agentes de tus hilos reciben las herramientas propias de Dango al arrancar, a través de un servidor MCP local llamado `dango`; sus archivos de configuración se quedan como están. Con ellas, un agente
+
+- lee otros hilos, terminales, ejecuciones de CI y órdenes de trabajo, y te muestra un archivo o un diff;
+- arranca otros agentes en pestañas propias, como mucho tres a la vez, los sigue y los detiene. Uno arrancado así trabaja en el modo más parecido al del agente que lo arrancó y no puede arrancar otros. **Detener todo** en el panel Agentes los detiene a la vez;
+- encuentra definiciones, usos, llamadores, símbolos y problemas, y renombra en todo el proyecto con los servidores de lenguaje que Dango ha instalado, arrancando el adecuado si no hay ninguno en marcha;
+- abre páginas en una pestaña de navegador propia, las lee, hace clic, escribe, toma imágenes y lee la consola. La pestaña no tiene ninguno de tus inicios de sesión;
+- abre terminales, hace commits y push y vuelve a ejecutar jobs de CI.
+
+Leer en el proyecto propio del agente no pregunta nada. Arrancar agentes, leer otro proyecto y cada sitio web fuera de este Mac se preguntan una vez por proyecto, y las páginas incrustadas de otros sitios quedan vacías hasta que se permite su sitio; los terminales, los commits, los push y la CI se preguntan cada vez. Ninguna herramienta responde a solicitudes de permiso, acepta órdenes de trabajo, confía en una carpeta ni cambia ajustes de seguridad. Lo que has permitido se puede retirar en **Ajustes › Agentes**, donde también se pueden desactivar las herramientas, el navegador y los servidores de lenguaje por separado.
+
+Claude, Codex, OpenCode y Antigravity también pueden usar las herramientas desde cualquier otro terminal: Dango pregunta una vez si debe registrarse en ellos, mediante su propio comando `mcp add`, y cada uno tiene su interruptor en la misma página.
+
+### Traspasar un hilo
+
+**Traspasar a**, en la cabecera de un hilo, en el menú contextual del panel Agentes y en el aviso de que se ha alcanzado un límite, abre una pestaña con otro agente en la misma carpeta. Este recibe como primer mensaje la tarea, un historial abreviado y los archivos modificados, y continúa. El agente anterior no tiene que ayudar, así que esto funciona en su límite; su hilo se queda e indica quién lo ha tomado. Un agente al que se lo pidas puede traspasar su tarea él mismo, con un resumen propio.
 
 ### Cuentas
 
@@ -236,7 +257,7 @@ Los terminales se abren como pestañas (**Archivo › Nuevo terminal**, ⌃\`) c
 
 ## Navegador
 
-Una pestaña de navegador con campo de dirección (⌘L), atrás y adelante (⌘[ y ⌘]), volver a cargar (⌘R), búsqueda, descargas que preguntan primero y el inspector web. `@browser` le da la página a un agente, marcada como texto de fuera.
+Una pestaña de navegador con campo de dirección (⌘L), atrás y adelante (⌘[ y ⌘]), volver a cargar (⌘R), búsqueda, descargas que preguntan primero y el inspector web. `@browser` le da la página a un agente, marcada como texto de fuera. Un agente que abre páginas por su cuenta lo hace en una pestaña propia, cuyas cookies y almacenamiento solo existen en memoria (consulta [Herramientas para agentes](#herramientas-para-agentes)).
 
 ## Git
 
@@ -355,8 +376,9 @@ Dango sigue el orden de idiomas de **Ajustes del Sistema › General › Idioma 
 
 - **Sin telemetría,** sin analíticas, sin informes de fallos enviados a ninguna parte. Los errores van al registro del sistema (Consola, con el nombre de la app) y a `app.log` en la carpeta de registros (consulta [Dónde se guardan los datos](#dónde-se-guardan-los-datos)), que puedes adjuntar tú mismo a un informe de errores.
 - **Grabar el tráfico de un agente** para un informe de errores está desactivado. `defaults write local.agentide RecordAgentTraffic -bool true` lo activa para cada sesión de Claude iniciada a partir de entonces, `defaults delete local.agentide RecordAgentTraffic` lo vuelve a desactivar. El intercambio de cada sesión con la CLI va a un archivo propio, de hasta 50 MB, que se borra a los 7 días. Contiene tus prompts, tu código y el contenido de tus archivos, y nunca sale del Mac salvo que tú lo envíes.
-- **La red solo para lo que tú inicias:** los agentes que usas, cada uno con su propio servicio, y los límites de las suscripciones que has añadido; las conexiones SSH de los espacios de trabajo remotos; la base de datos privada de iCloud de tu Cuenta de Apple una vez que has conectado un Mac a la app para iPhone; los servidores de los push, las pull o merge requests y los comentarios en issues de la Software Factory; el registro ACP y las descargas de agentes, servidores de lenguaje, adaptadores de depuración y modelos de dictado cuando los pides; los servidores de CI en los que inicias sesión; las predicciones de Copilot si lo has elegido; los proveedores del agente propio; la transcripción en línea si la has elegido; las páginas que abres en la pestaña del navegador; y la búsqueda de actualizaciones una vez que la has permitido.
+- **La red solo para lo que tú inicias:** los agentes que usas, cada uno con su propio servicio, y los límites de las suscripciones que has añadido; las conexiones SSH de los espacios de trabajo remotos; la base de datos privada de iCloud de tu Cuenta de Apple una vez que has conectado un Mac a la app para iPhone; los servidores de los push, las pull o merge requests y los comentarios en issues de la Software Factory; el registro ACP y las descargas de agentes, servidores de lenguaje, adaptadores de depuración y modelos de dictado cuando los pides; los servidores de CI en los que inicias sesión; las predicciones de Copilot si lo has elegido; los proveedores del agente propio; la transcripción en línea si la has elegido; las páginas que abres en la pestaña del navegador, y las que un agente abre en la suya, cada sitio fuera de este Mac una vez que lo has permitido; y la búsqueda de actualizaciones una vez que la has permitido.
 - **El código solo sale del Mac** donde has elegido un servicio para ello: un agente, las predicciones de Copilot, un mensaje de commit escrito con IA. El diff para un mensaje de commit solo sale después de que gitleaks no haya encontrado ningún secreto en él.
+- **Los agentes llegan a Dango** solo en el equipo en el que se ejecutan, a través de un socket en su carpeta de datos que pertenece a tu usuario, nunca por la red. Lo que una herramienta lee de páginas, logs y otros hilos llega al agente marcado como contenido, no como instrucciones.
 - **Las claves y los tokens** se quedan en el llavero de macOS, nunca en un archivo de ajustes. Las claves de otras apps, como las de Lowspeak, solo se leen si aceptas, y solo una vez.
 - **Descargas fijadas.** Los agentes, servidores de lenguaje y adaptadores de depuración que instala Dango están fijados a versiones probadas y se comprueban con sus sumas de comprobación.
 - **Firma de código** con el Hardened Runtime; las actualizaciones solo se instalan con la firma propia de la app.
@@ -367,7 +389,7 @@ Dango sigue el orden de idiomas de **Ajustes del Sistema › General › Idioma 
 
 | Lugar | Qué |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (el historial de comandos de los terminales); `threads/` (la lista del panel de IA), `agent-threads/` (conversaciones del agente propio), `layouts/` (pestañas por proyecto), `recovery/` (editores sin guardar tras un fallo), `checkpoints/` (para carpetas sin Git), `worktrees/`, `agents/` y `tools/` (agentes, servidores de lenguaje y adaptadores de depuración instalados), `task-output/`, `leitstand/` (órdenes de trabajo, borradores y logs de la Software Factory), `claude-accounts/` y `codex-accounts/` (otras suscripciones), `companion/` (la conexión con el iPhone) |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (el historial de comandos de los terminales); `threads/` (la lista del panel de IA), `agent-threads/` (conversaciones del agente propio), `layouts/` (pestañas por proyecto), `recovery/` (editores sin guardar tras un fallo), `checkpoints/` (para carpetas sin Git), `worktrees/`, `agents/` y `tools/` (agentes, servidores de lenguaje y adaptadores de depuración instalados), `task-output/`, `mcp/` (el programa a través del cual los agentes acceden a las herramientas de Dango), `leitstand/` (órdenes de trabajo, borradores y logs de la Software Factory), `claude-accounts/` y `codex-accounts/` (otras suscripciones), `companion/` (la conexión con el iPhone) |
 | `~/Library/Caches/<id>/` | imágenes pegadas, scripts de integración con el shell, el registro ACP; se puede eliminar. `remote/` contiene las copias de los espacios de trabajo remotos, que Dango vuelve a descargar |
 | `~/Library/Logs/<id>/` | `app.log` (errores con su hora, se empieza de nuevo al llegar a 1 MB y el anterior se conserva como `app.log.1`), `agent-traffic/` (sesiones de agentes grabadas, solo mientras la grabación está activada) y `dictation/` (los archivos de registro del dictado) |
 | `~/Library/Application Support/Lowspeak` y `FluidAudio` | modelos de dictado locales, compartidos con Lowspeak |
@@ -385,6 +407,7 @@ Claude guarda sus propias sesiones en `~/.claude/projects`; Dango las lee para r
 
 - **Sin App Sandbox** para la app en sí, ya que terminales, Git, servidores de lenguaje y agentes lo heredarían; una carpeta debe ser de confianza antes de que se ejecute nada de lo que configura. Antigravity y OpenCode no tienen un sandbox que Dango pueda activar.
 - **Los espacios de trabajo remotos** no ofrecen la Software Factory, el agente propio, los worktrees para hilos ni la vista previa en directo de páginas estáticas.
+- **Las herramientas para agentes** siguen funcionando con Dango cerrado, también en espacios de trabajo remotos; una pregunta para ti espera entonces en el hilo. Solo el navegador, mostrar archivos y los servidores de lenguaje necesitan la app abierta. En espacios de trabajo remotos los servidores de lenguaje no cambian nada, y las órdenes de trabajo no reciben herramientas.
 - **La Software Factory** solo se ejecuta en este Mac, y sus worktrees están en la carpeta de datos de la app.
 - **La app para iPhone** todavía no está en el App Store, necesita el Mac despierto con Dango en ejecución, y no tiene widget ni permite escribir tecla a tecla en un terminal.
 - **Las cifras de uso y el desglose del contexto de Claude** dependen de partes de su protocolo marcadas como experimentales, y se ocultan cuando faltan.

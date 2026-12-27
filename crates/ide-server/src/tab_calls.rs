@@ -292,9 +292,15 @@ fn agent_launch(
         Some(Start::Agent(value)) => serde_json::from_value::<PortableLaunch>(value.clone()).ok(),
         _ => None,
     };
+    // The user's own picks could free an agent beyond the one that started it.
+    let led = (tab.opened_by.as_ref()).is_some_and(|by| by.kind == ide_thread::actor::AGENT);
+    let choices = kept.as_ref().filter(|_| led).map(|kept| kept.choices.clone());
     let mut launch = (given.or(kept))
         .or_else(|| launching::launch(work, &agent, place))
         .ok_or_else(|| why(t("Dieser Agent ist auf dem Server nicht installiert.")))?;
+    if let Some(choices) = choices {
+        launch.choices = choices;
+    }
     launch.trusted = place.trusted;
     launch.checkpoints &= place.trusted;
     if let Some(conversation) = tab.conversation() {

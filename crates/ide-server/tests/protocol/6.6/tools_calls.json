@@ -1,0 +1,4 @@
+[
+{"method":"site","params":{"agent":"text","origin":"text","errand":"a","asks":true}},
+{"method":"forget","params":{}}
+]

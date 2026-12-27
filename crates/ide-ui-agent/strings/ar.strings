@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "الأمر “{}” في الحافظة.";
 "„{}“ ließ sich nicht anlegen: {}" = "تعذّر إنشاء “{}”: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "ينقص الأمر علامة اقتباس الإغلاق.";
+"An {} weitergegeben" = "تم التسليم إلى {}";
+"Weitergeben an" = "تسليم إلى";
+"Kein anderer Agent installiert" = "لا يوجد وكيل آخر مثبّت";
+"Von Agenten gestartet: {}" = "بدأها الوكلاء: {}";
+"Alle stoppen" = "إيقاف الكل";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "تم بلوغ حد الاستخدام. يمكن لوكيل آخر المتابعة في المجلد نفسه.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "أوقفه الوكيل الذي بدأه";

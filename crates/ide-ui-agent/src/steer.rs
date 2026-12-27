@@ -254,6 +254,11 @@ pub fn modes(tab: &AgentTab) -> Vec<ide_session::modes::Mode> {
     ide_session::modes::claude(&current, true)
 }
 
+/// Whether the user switched the sandbox of `tab` on.
+pub fn sandboxed(tab: &AgentTab) -> bool {
+    tab.state.borrow().sandbox()
+}
+
 /// Has `tab` run in mode `id` of [`modes`] as its mode pill would, remembered for new threads; a refusal of the agent
 /// shows in the thread's state, not on this Mac.
 pub fn set_mode(tab: &AgentTab, id: &str) -> Result<(), &'static str> {

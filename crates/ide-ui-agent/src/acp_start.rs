@@ -20,7 +20,7 @@ impl Launcher {
         let back = TabRef::of(tab);
         let cwd = tab.cwd().to_path_buf();
         let agent = tab.identity.agent().clone();
-        let trusted = crate::tab_trust::trusted(tab);
+        let trusted = crate::tab_trust::launches_trusted(tab);
         let remote = crate::choices::of(agent.id()).remote;
         // A remote workspace's session runs on its server, which knows none of this Mac's accounts.
         let here = (matches!(agent, Agent::Codex) && !crate::remote_transcript::is_remote(&cwd))
@@ -41,8 +41,8 @@ impl Launcher {
                 ide_session::prepare::prepare(&agent, &env, &cwd, trusted, remote, &*crate::host::host().mcp_store());
             let git = crate::checkpoint::Git::find();
             main_soon(move || {
-                if let Some(tab) = back.get() {
-                    tab.launcher.launch_prepared(&tab, prepared, thread, git);
+                if let Some(tab) = back.get().filter(|_| !cancel.is_cancelled()) {
+                    tab.launcher.launch_prepared(&tab, prepared, thread, git, cancel);
                 }
             });
         }) {
@@ -70,6 +70,7 @@ impl Launcher {
         prepared: Result<ide_session::prepare::Prepared, Option<Availability>>,
         thread: Thread,
         git: crate::checkpoint::Git,
+        cancel: ide_core::Cancel,
     ) {
         let mut prepared = match prepared {
             Ok(prepared) => prepared,
@@ -97,21 +98,18 @@ impl Launcher {
         let Some(sessions) = self.sessions().cloned() else {
             return tab.start_failed(launch_problem(LaunchError::Start(String::new()), kind));
         };
-        let mut launch = prepared.launch(resume, thread, crate::tab_trust::trusted(tab));
+        let Some(out) = self.goes_out(tab, cancel, tab.state.borrow().sandbox()) else {
+            return;
+        };
+        let mut launch = prepared.launch(resume, thread, crate::tab_trust::launches_trusted(tab));
+        launch.choices.sandbox = kind.traits().from_preset && tab.state.borrow().sandbox();
+        launch.tools = crate::host::host().tool_server(tab.cwd(), tab.thread_id());
         git.hand_to(&mut launch);
-        let (back, sandbox) = (TabRef::of(tab), tab.state.borrow().sandbox());
         crate::driven::Driven::start_then(&sessions, launch, move |started| {
-            let Some(tab) = back.get() else {
-                if let Ok((driven, _)) = started {
-                    driven.leave();
-                }
+            let Some((tab, started)) = out.settle(started) else {
                 return;
             };
             match started {
-                Ok((driven, _)) if tab.state.borrow().sandbox() != sandbox => {
-                    driven.leave();
-                    tab.launcher.start(&tab);
-                }
                 Ok((driven, first)) => {
                     tab.launcher.run(&tab, driven.clone());
                     if let Some(first) = first {

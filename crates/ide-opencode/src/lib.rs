@@ -125,6 +125,7 @@
 
 #![forbid(unsafe_code)]
 
+mod asking;
 pub mod capabilities;
 mod error;
 #[cfg(feature = "fuzzing")]
@@ -146,7 +147,7 @@ pub use capabilities::{Agent, AgentMode, Capabilities, Command, Model, ModelRef,
 pub use error::{OpenCodeError, ServerError, SessionError};
 pub use http::HttpError;
 pub use ide_agent_core::{AgentSession, OptionAnswers, PromptSigns, QuestionAnswers, Resyncing, SessionSettings};
-pub use launch::Launch;
+pub use launch::{Asks, Launch, Tools};
 pub use manage::{
     Credential, CredentialKind, FileChange, McpConfig, McpServer, McpStatus, Plugin, PluginSource, PluginState, Revert,
     SavedPermission, ServerInfo, SessionPage, SessionQuery, SessionSummary, Skill,

@@ -8,7 +8,7 @@ use ide_rpc::Place;
 use ide_server_common::seats::Seats;
 use ide_session::{Command, HandleCall};
 use ide_thread::actor::{self, Actor};
-use ide_wire::capability::{ACCOUNTS, AUTOMATIONS, CI, ORDERS, PHONE, TERMINALS, WINDOW};
+use ide_wire::capability::{ACCOUNTS, AUTOMATIONS, CI, ORDERS, PHONE, TERMINALS, TOOLS, WINDOW};
 use ide_wire::session::{Kind, Verb};
 use ide_wire::{Call, Content, FACTORY_SESSIONS, Reach, Refusal, Reply, SERVER_SESSIONS, TerminalSpec, refusal};
 
@@ -233,6 +233,9 @@ impl Connection {
             AddonCall::Automations(call) => {
                 return self.answer_automations(hub, &call, self.answering(Place::control(), id, false, admitted));
             }
+            AddonCall::Tools(call) => {
+                return self.answer_tools(hub, &call, self.answering(Place::control(), id, false, admitted));
+            }
             AddonCall::Unknown(addon) => Err(calls::no_addon(&addon)),
         };
         self.reply(id, reply_of(answered.map(|()| None)));
@@ -293,6 +296,22 @@ impl Connection {
             });
         };
         self.at_most_once(hub, (AUTOMATIONS, once), answer, run);
+    }
+
+    /// Answers a call about the agents' tools off the reader, as the user may have to decide first.
+    fn answer_tools(&self, hub: &Arc<Hub>, call: &Content, answer: Told) {
+        let call = match calls::read_addon(TOOLS, call) {
+            Ok(call) => call,
+            Err(why) => return answer(Reply::Refused(why)),
+        };
+        let why = "only a client with windows of the user decides about the agents' tools";
+        if let Err(why) = with_windows(hub, self.id(), why) {
+            return answer(Reply::Refused(why));
+        }
+        let served = Arc::clone(hub);
+        aside(&self.aside, "server-tools", answer, move || {
+            reply_of(crate::tools::answer(&served, call).map(Some))
+        });
     }
 
     /// Runs a call of the add-on `of`, once where it carries the client's id `once`.

@@ -37,6 +37,7 @@ use found::{Found, Have};
 use register_window::{refresh_register, show_register};
 
 mod accounts;
+mod app_tools;
 mod found;
 mod offers;
 mod register_window;
@@ -82,6 +83,7 @@ pub(crate) struct AgentsIvars {
     looks: Cell<u64>,
     /// The switches that say whether new tabs offer an agent, each with the agent's id; their tags count them.
     offers: RefCell<Vec<(String, Retained<NSSwitch>)>>,
+    app_tools: RefCell<Option<app_tools::Views>>,
     rules: Retained<super::stored_rules::StoredRules>,
     pub(crate) rewriting: WriterShown,
     state: Weak<State>,
@@ -101,6 +103,25 @@ define_class!(
         #[unsafe(method(ideAgentsAccountsToggled:))]
         fn accounts_toggled(&self, sender: Option<&AnyObject>) {
             guarded((), || accounts::toggled(sender));
+        }
+
+        #[unsafe(method(ideAgentsToolsToggled:))]
+        fn app_tools_toggled(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(tag) = build::place_of(sender) {
+                    app_tools::toggled(tag, sender);
+                }
+                if let Some(state) = self.state() {
+                    self.show_app_tools(&state);
+                }
+            });
+        }
+
+        #[unsafe(method(ideAgentsToolsForget:))]
+        fn forget_permits(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                crate::host::host().forget_agent_permits();
+            });
         }
 
         #[unsafe(method(ideAgentsOfferToggled:))]
@@ -381,6 +402,7 @@ impl AgentsSettings {
             found: RefCell::default(),
             looks: Cell::new(0),
             offers: RefCell::default(),
+            app_tools: RefCell::default(),
             rules: super::stored_rules::StoredRules::new(mtm),
             rewriting: WriterShown::default(),
         });
@@ -388,7 +410,7 @@ impl AgentsSettings {
         unsafe { msg_send![super(this), init] }
     }
 
-    /// The tab: what it is about, the agents in a group, the registry in another, the accounts, Claude's stored rules
+    /// The tab: what it is about, the agents in a group, the registry in another, the app's tools, the accounts, Claude's stored rules
     /// and who rewrites in the editor.
     pub(crate) fn view(&self, state: &State) -> Retained<NSView> {
         let mtm = self.mtm();
@@ -413,6 +435,10 @@ impl AgentsSettings {
             .map(|lines| form::boxed(mtm, lines).into_super())
             .collect();
         views.extend(groups.iter().cloned());
+        let (tools, shown) = app_tools::sections(self);
+        views.extend(tools);
+        *self.ivars().app_tools.borrow_mut() = Some(shown);
+        self.show_app_tools(state);
         views.extend(accounts::views(self));
         views.extend(self.ivars().rules.views());
         views.extend(writer::views(&writer::REWRITING, &self.ivars().rewriting, mtm));
@@ -431,6 +457,7 @@ impl AgentsSettings {
     /// Shows the agents again as the disk was found last, and once it was asked anew.
     pub(crate) fn reload(&self, state: &State) {
         self.ivars().rules.reload();
+        self.show_app_tools(state);
         if self.ivars().agents.get().is_none() {
             return;
         }
@@ -541,6 +568,13 @@ impl AgentsSettings {
     /// Shows whether new tabs offer each agent, as the settings are now.
     pub(crate) fn show_offers(&self) {
         offers::show(&self.ivars().offers.borrow());
+    }
+
+    /// Shows who gets the app's tools, as the settings and the agents outside the app are now.
+    pub(crate) fn show_app_tools(&self, state: &State) {
+        if let Some(views) = &*self.ivars().app_tools.borrow() {
+            app_tools::show(views, state);
+        }
     }
 
     fn offer_switch(&self, id: &str, name: &str) -> Retained<NSSwitch> {

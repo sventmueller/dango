@@ -50,6 +50,13 @@ pub struct Launch {
     pub trusted: bool,
     /// How the agent starts when the workspace is not trusted.
     pub untrusted: Untrusted,
+    /// The modes the session opens in, the first one the agent offers, by [`mode_name`]; the agent's own without any.
+    pub modes: Vec<String>,
+}
+
+/// The name of the mode `id`, which some agents write as an address with the name after its `#`.
+pub fn mode_name(id: &str) -> &str {
+    id.rsplit('#').next().unwrap_or(id)
 }
 
 impl Launch {
@@ -76,6 +83,7 @@ impl Launch {
             mcp_servers: Vec::new(),
             trusted: false,
             untrusted: Untrusted::Refused,
+            modes: Vec::new(),
         }
     }
 

@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "“{}”をクリップボードにコピーしました。";
 "„{}“ ließ sich nicht anlegen: {}" = "“{}”を作成できませんでした: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "コマンドに閉じる引用符がありません。";
+"An {} weitergegeben" = "{}に引き継ぎました";
+"Weitergeben an" = "引き継ぎ先";
+"Kein anderer Agent installiert" = "ほかのエージェントはインストールされていません";
+"Von Agenten gestartet: {}" = "エージェントが開始: {}";
+"Alle stoppen" = "すべて停止";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "使用量の上限に達しました。別のエージェントが同じフォルダで作業を続けられます。";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "開始元のエージェントが停止しました";

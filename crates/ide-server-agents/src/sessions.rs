@@ -125,6 +125,30 @@ pub fn checkpoints(agents: &Agents, id: u64) -> Option<Kept> {
     receiver.recv_timeout(ASK).ok().flatten()
 }
 
+/// Whether agent session `id` works, a prompt that waits included; `None` when no answer came in time.
+pub fn works(agents: &Agents, id: u64) -> Option<bool> {
+    let (sender, receiver) = mpsc::channel();
+    agents.works(
+        id,
+        Box::new(move |works| {
+            let _ = sender.send(works);
+        }),
+    );
+    receiver.recv_timeout(ASK).ok()
+}
+
+/// Whether agent session `id` runs in its agent's sandbox; `None` when no answer came in time.
+pub fn sandboxed(agents: &Agents, id: u64) -> Option<bool> {
+    let (sender, receiver) = mpsc::channel();
+    agents.sandboxed(
+        id,
+        Box::new(move |sandboxed| {
+            let _ = sender.send(sandboxed);
+        }),
+    );
+    receiver.recv_timeout(ASK).ok()
+}
+
 /// Agent session `id` with its thread, while the server runs it.
 pub fn agent(agents: &Agents, id: u64) -> Option<Agent> {
     threads(agents, Some(vec![id]))?.pop()

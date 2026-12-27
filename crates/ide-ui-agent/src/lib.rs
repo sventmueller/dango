@@ -18,6 +18,8 @@
 //! [`past_session`] finds the session a [`KeptSession`] names, on a worker, and [`restore_agent`] opens its tab again, the
 //! conversation parked until the tab comes to the front.
 //!
+//! [`hand_over`] has another agent go on with a tab's thread in a tab of its own (E584).
+//!
 //! # Status
 //!
 //! Each tab shows its [`AgentStatus`] on its tab and in the workspace's row of the sidebar through
@@ -35,7 +37,7 @@
 //! - `state`: what the app keeps of the tabs, generic over the tab;
 //! - `tab`: [`AgentTab`], made of those parts, and what it tells of itself;
 //! - `host` and `tabs`: the app, and the open tabs in it;
-//! - what a tab does, such as `sending`, `requests`, `own`, `dialogs`, `menus`, `tab_session`, `feed`, `commands` and
+//! - what a tab does, such as `sending`, `handover`, `requests`, `own`, `dialogs`, `menus`, `tab_session`, `feed`, `commands` and
 //!   `submit`. Much of it are methods of the tab or its parts, which one part calls on another through the tab; such
 //!   calls are no path, so the check for cycles does not see them;
 //! - `target`, `root` and `dictated`: how AppKit and a dictation find a tab again;
@@ -67,11 +69,15 @@ mod dialogs;
 mod dictated;
 mod environment;
 mod feed;
+mod handover;
 mod header;
 mod host;
 mod installing;
 mod key;
+mod launch_out;
 mod leave;
+mod led;
+mod limit_note;
 mod limits;
 mod look;
 mod measures;
@@ -164,6 +170,7 @@ pub use ide_ui_agent_own as own_agent;
 pub use ide_ui_common::workspace_host::AgentStatus;
 pub use installing::install;
 pub use key::{AgentKey, KeptSession};
+pub use led::led_working;
 pub use limits::about_switching;
 pub use look::AgentLook;
 pub use model::outbox::ASK_WITHIN;
@@ -177,7 +184,7 @@ pub use reply::{PlanReply, Refused, Reply, declinable, hears_reasons};
 pub use source::Resume;
 pub use steer::{
     Setting, Settings, answer_questions, answer_request, answer_request_text, configure, decline_request, finished,
-    hear_answer, modes, prompt_commands, send_remote_then, set_mode, settings,
+    hear_answer, modes, prompt_commands, sandboxed, send_remote_then, set_mode, settings,
 };
 pub use stop::Stop;
 pub use tab::{AgentTab, State};

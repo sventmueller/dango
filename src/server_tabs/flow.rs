@@ -175,6 +175,7 @@ mod tests {
             terminal,
             trusted: true,
             once: None,
+            led: false,
         }
     }
 

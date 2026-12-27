@@ -28,6 +28,8 @@ Dango đặt mã, các tác nhân thay đổi mã và mọi thứ xung quanh ch�
   - [Dòng thời gian](#dòng-thời-gian)
   - [Quyền và chế độ](#quyền-và-chế-độ)
   - [Điểm kiểm tra và worktree](#điểm-kiểm-tra-và-worktree)
+  - [Công cụ cho tác nhân](#công-cụ-cho-tác-nhân)
+  - [Chuyển giao một luồng](#chuyển-giao-một-luồng)
   - [Tài khoản](#tài-khoản)
 - [Software Factory](#software-factory)
 - [Ứng dụng iPhone](#ứng-dụng-iphone)
@@ -58,6 +60,7 @@ Dango đặt mã, các tác nhân thay đổi mã và mọi thứ xung quanh ch�
 
 - **Mọi tác nhân trong một dòng thời gian.** Claude qua lệnh `claude` riêng của nó, Codex, Antigravity và OpenCode qua Agent Client Protocol, thêm nhiều tác nhân khác từ sổ đăng ký ACP, và một tác nhân tích hợp sẵn trong ứng dụng cho Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama và LM Studio. Câu trả lời, lệnh gọi công cụ, yêu cầu cấp quyền, kế hoạch, việc cần làm, tác nhân phụ và tác vụ nền trông giống nhau dù tác nhân nào đang chạy.
 - **Xem lại và tua lại.** Trước mỗi prompt, Dango lưu một điểm kiểm tra. Những gì tác nhân đã thay đổi có thể được xem lại và tua lại theo từng tin nhắn, và một luồng có thể làm việc trong Git worktree riêng rồi bàn giao công việc bằng hợp nhất hoặc cherry-pick.
+- **Tác nhân dùng được Dango.** Mọi tác nhân đều có các công cụ của Dango mà không cần thiết lập: nó khởi động và theo dõi các tác nhân khác, hỏi các máy chủ ngôn ngữ, xem trang của bạn trong tab trình duyệt riêng và đọc terminal cùng nhật ký CI. Bất cứ việc gì gây tác động đều hỏi bạn trước. Một luồng chạm giới hạn thì tiếp tục với tác nhân khác.
 - **Không gian làm việc, cục bộ và từ xa.** Mỗi dự án là một không gian làm việc trong thanh bên của cửa sổ; một cú bấm để chuyển, và các không gian khác vẫn tiếp tục chạy. Một không gian làm việc cũng có thể nằm trên máy chủ: Dango kết nối bằng `ssh` của chính bạn, chạy terminal, Git và tác nhân ở đó và giữ một bản sao chỉ đọc trên máy Mac. Tệp, terminal, trang trình duyệt, luồng AI, diff và bản xem trước là các tab macOS, và một tab có thể chia thành các ngăn. Thanh bên chứa Không gian làm việc, Tệp, Tìm kiếm, Tác nhân, Software Factory, Git, Kiểm thử, Gỡ lỗi, Container và CI.
 - **Software Factory.** Một phiếu công việc là một mục tiêu với các tiêu chí có thể kiểm tra. Các tác nhân trong những vai trò cố định lập kế hoạch, xây dựng và xem xét nó trong một worktree riêng; bạn phê duyệt kế hoạch và nghiệm thu kết quả, và không có gì được hợp nhất nếu không có bạn.
 - **Ứng dụng iPhone.** Không gian làm việc, luồng tác nhân, phiếu công việc, Git, CI, terminal và tệp của bạn trên điện thoại, qua iCloud của chính bạn: trả lời câu hỏi của tác nhân, gửi prompt, xem những gì nó đã thay đổi, hoặc nói chuyện với ứng dụng khi đang lái xe. Ứng dụng chưa có trên App Store; xem [Cài ứng dụng lên iPhone của bạn](#cài-ứng-dụng-lên-iphone-của-bạn).
@@ -135,6 +138,24 @@ Luồng mới bắt đầu ở chế độ “Thủ công”: tác nhân hỏi t
 ### Điểm kiểm tra và worktree
 
 Trước mỗi prompt, Dango lưu một điểm kiểm tra, dưới dạng commit trong `refs/ide-checkpoints/` của kho lưu trữ dự án, hoặc trong thư mục riêng của nó đối với dự án không dùng Git; một lần push hoặc fetch thông thường không bao giờ mang chúng theo. Những gì tác nhân đã thay đổi có thể được xem lại và tua lại theo từng tin nhắn. Một luồng có thể làm việc trong Git worktree riêng: khung Git hiển thị những gì luồng đó đã thay đổi và tiếp nhận công việc bằng hợp nhất hoặc cherry-pick.
+
+### Công cụ cho tác nhân
+
+Các tác nhân trong luồng của bạn nhận công cụ riêng của Dango ngay khi khởi động, qua một máy chủ MCP cục bộ tên là `dango`; tệp cấu hình của chúng vẫn giữ nguyên. Với các công cụ này, một tác nhân
+
+- đọc các luồng khác, terminal, lần chạy CI và phiếu công việc, và hiển thị cho bạn một tệp hoặc diff;
+- khởi động các tác nhân khác trong tab riêng, tối đa ba tác nhân cùng lúc, theo dõi và dừng chúng. Tác nhân được khởi động theo cách này làm việc ở chế độ gần nhất với chế độ của tác nhân đã khởi động nó và không thể khởi động tác nhân khác. **Dừng tất cả** trong khung Tác nhân dừng chúng cùng lúc;
+- tìm định nghĩa, nơi sử dụng, nơi gọi, ký hiệu và vấn đề, và đổi tên trên toàn dự án bằng các máy chủ ngôn ngữ Dango đã cài, khởi động máy chủ phù hợp nếu chưa có máy chủ nào chạy;
+- mở trang trong tab trình duyệt riêng, đọc, nhấp, gõ, chụp ảnh và đọc bảng điều khiển. Tab này không có thông tin đăng nhập nào của bạn;
+- mở terminal, commit, push và chạy lại các job CI.
+
+Việc đọc trong dự án của chính tác nhân không hỏi gì. Khởi động tác nhân, đọc dự án khác và mỗi trang web bên ngoài máy Mac này được hỏi một lần cho mỗi dự án, và các trang nhúng từ trang web khác vẫn để trống cho đến khi trang web của chúng được cho phép; terminal, commit, push và CI hỏi mọi lần. Không công cụ nào trả lời yêu cầu cấp quyền, nghiệm thu phiếu công việc, tin cậy thư mục hay thay đổi cài đặt bảo mật. Những gì bạn đã cho phép có thể được thu hồi trong **Cài đặt › Tác nhân**, nơi cũng có thể tắt các công cụ, riêng trình duyệt và máy chủ ngôn ngữ tắt được độc lập.
+
+Claude, Codex, OpenCode và Antigravity cũng dùng được các công cụ này từ bất kỳ terminal nào khác: Dango hỏi một lần xem có nên tự đăng ký với chúng qua lệnh `mcp add` của chính chúng hay không, và mỗi tác nhân có công tắc riêng trên cùng trang đó.
+
+### Chuyển giao một luồng
+
+**Chuyển giao cho** ở phần đầu của luồng, trong menu ngữ cảnh của khung Tác nhân và trong ghi chú về việc đã chạm giới hạn sẽ mở một tab với tác nhân khác trong cùng thư mục. Tác nhân đó nhận tác vụ, lịch sử rút gọn và các tệp đã thay đổi trong tin nhắn đầu tiên, rồi tiếp tục làm. Tác nhân trước không cần hỗ trợ, nên cách này dùng được cả khi nó đã chạm giới hạn; luồng của nó vẫn còn và ghi rõ ai đã tiếp nhận. Tác nhân mà bạn yêu cầu có thể tự chuyển giao tác vụ của mình, kèm bản tóm tắt do nó viết.
 
 ### Tài khoản
 
@@ -236,7 +257,7 @@ Terminal mở dưới dạng tab (**Tệp › Terminal mới**, ⌃\`) với log
 
 ## Trình duyệt
 
-Tab trình duyệt với trường địa chỉ (⌘L), lùi và tiến (⌘[ và ⌘]), tải lại (⌘R), tìm kiếm, tải xuống có hỏi trước, và Trình kiểm tra web. `@browser` chuyển trang cho tác nhân, kèm dấu là văn bản từ bên ngoài.
+Tab trình duyệt với trường địa chỉ (⌘L), lùi và tiến (⌘[ và ⌘]), tải lại (⌘R), tìm kiếm, tải xuống có hỏi trước, và Trình kiểm tra web. `@browser` chuyển trang cho tác nhân, kèm dấu là văn bản từ bên ngoài. Tác nhân tự mở trang thì mở trong tab riêng, có cookie và bộ lưu trữ chỉ nằm trong bộ nhớ (xem [Công cụ cho tác nhân](#công-cụ-cho-tác-nhân)).
 
 ## Git
 
@@ -355,8 +376,9 @@ Dango theo thứ tự ngôn ngữ trong **Cài đặt hệ thống › Cài đ�
 
 - **Không có dữ liệu đo từ xa,** không phân tích, không gửi báo cáo sự cố đi bất cứ đâu. Lỗi được ghi vào nhật ký hệ thống (Console.app, dưới tên của ứng dụng) và vào `app.log` trong thư mục nhật ký (xem [Nơi lưu dữ liệu](#nơi-lưu-dữ-liệu)), tệp bạn có thể tự đính kèm vào báo cáo lỗi.
 - **Ghi lại lưu lượng của tác nhân** cho báo cáo lỗi được tắt. `defaults write local.agentide RecordAgentTraffic -bool true` bật tính năng này cho mọi phiên Claude bắt đầu từ lúc đó, `defaults delete local.agentide RecordAgentTraffic` tắt lại. Trao đổi của mỗi phiên với CLI được ghi vào một tệp riêng, tối đa 50 MB, và bị xóa sau 7 ngày. Tệp chứa lời nhắc, mã và nội dung tệp của bạn và không bao giờ rời khỏi máy Mac trừ khi bạn gửi nó đi.
-- **Chỉ dùng mạng cho những gì bạn khởi động:** các tác nhân bạn dùng, mỗi tác nhân giao tiếp với dịch vụ riêng của nó, và giới hạn của các gói đăng ký bạn đã thêm; các kết nối SSH của không gian làm việc từ xa; cơ sở dữ liệu iCloud riêng tư trong Tài khoản Apple của bạn khi bạn đã kết nối một máy Mac với ứng dụng iPhone; các máy chủ nhận lần push, pull request hoặc merge request và bình luận issue của Software Factory; sổ đăng ký ACP và việc tải xuống tác nhân, máy chủ ngôn ngữ, bộ chuyển đổi gỡ lỗi và mô hình đọc chính tả khi bạn yêu cầu; các máy chủ CI bạn đăng nhập; dự đoán chỉnh sửa từ Copilot nếu bạn đã chọn; các nhà cung cấp của tác nhân tích hợp; chép lời trực tuyến nếu bạn đã chọn; các trang bạn mở trong tab trình duyệt; và việc kiểm tra bản cập nhật khi bạn đã cho phép.
+- **Chỉ dùng mạng cho những gì bạn khởi động:** các tác nhân bạn dùng, mỗi tác nhân giao tiếp với dịch vụ riêng của nó, và giới hạn của các gói đăng ký bạn đã thêm; các kết nối SSH của không gian làm việc từ xa; cơ sở dữ liệu iCloud riêng tư trong Tài khoản Apple của bạn khi bạn đã kết nối một máy Mac với ứng dụng iPhone; các máy chủ nhận lần push, pull request hoặc merge request và bình luận issue của Software Factory; sổ đăng ký ACP và việc tải xuống tác nhân, máy chủ ngôn ngữ, bộ chuyển đổi gỡ lỗi và mô hình đọc chính tả khi bạn yêu cầu; các máy chủ CI bạn đăng nhập; dự đoán chỉnh sửa từ Copilot nếu bạn đã chọn; các nhà cung cấp của tác nhân tích hợp; chép lời trực tuyến nếu bạn đã chọn; các trang bạn mở trong tab trình duyệt, cùng các trang tác nhân mở trong tab riêng của nó, mỗi trang web bên ngoài máy Mac này sau khi bạn đã cho phép; và việc kiểm tra bản cập nhật khi bạn đã cho phép.
 - **Mã rời khỏi máy Mac** chỉ đến nơi bạn đã chọn một dịch vụ cho việc đó: một tác nhân, dự đoán của Copilot, một thông điệp commit do AI viết. Diff cho thông điệp commit chỉ được gửi đi sau khi gitleaks không tìm thấy thông tin bí mật nào trong đó.
+- **Tác nhân truy cập Dango** chỉ trên máy mà chúng đang chạy, qua một socket trong thư mục dữ liệu của ứng dụng thuộc về người dùng của bạn, không bao giờ qua mạng. Những gì công cụ đọc từ trang, nhật ký và luồng khác được chuyển cho tác nhân kèm dấu là nội dung, không phải chỉ dẫn.
 - **Khóa và token** được giữ trong Chuỗi khóa của macOS, không bao giờ nằm trong tệp cài đặt. Khóa của các ứng dụng khác, chẳng hạn khóa của Lowspeak, chỉ được đọc khi bạn đồng ý, và chỉ một lần.
 - **Bản tải xuống được ghim phiên bản.** Các tác nhân, máy chủ ngôn ngữ và bộ chuyển đổi gỡ lỗi Dango cài được ghim vào các phiên bản đã kiểm thử và được đối chiếu với tổng kiểm tra của chúng.
 - **Ký mã** với Hardened Runtime; bản cập nhật chỉ được cài khi có chữ ký riêng của ứng dụng.
@@ -367,7 +389,7 @@ Dango theo thứ tự ngôn ngữ trong **Cài đặt hệ thống › Cài đ�
 
 | Vị trí | Nội dung |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (lịch sử lệnh của các terminal); `threads/` (danh sách của khung AI), `agent-threads/` (cuộc hội thoại của tác nhân tích hợp), `layouts/` (các tab theo từng dự án), `recovery/` (trình soạn thảo chưa lưu sau sự cố), `checkpoints/` (cho thư mục không dùng Git), `worktrees/`, `agents/` và `tools/` (tác nhân, máy chủ ngôn ngữ và bộ chuyển đổi gỡ lỗi đã cài), `task-output/`, `leitstand/` (phiếu công việc, bản nháp và nhật ký của Software Factory), `claude-accounts/` và `codex-accounts/` (các gói đăng ký khác), `companion/` (kết nối iPhone) |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (lịch sử lệnh của các terminal); `threads/` (danh sách của khung AI), `agent-threads/` (cuộc hội thoại của tác nhân tích hợp), `layouts/` (các tab theo từng dự án), `recovery/` (trình soạn thảo chưa lưu sau sự cố), `checkpoints/` (cho thư mục không dùng Git), `worktrees/`, `agents/` và `tools/` (tác nhân, máy chủ ngôn ngữ và bộ chuyển đổi gỡ lỗi đã cài), `task-output/`, `mcp/` (chương trình để tác nhân truy cập các công cụ của Dango), `leitstand/` (phiếu công việc, bản nháp và nhật ký của Software Factory), `claude-accounts/` và `codex-accounts/` (các gói đăng ký khác), `companion/` (kết nối iPhone) |
 | `~/Library/Caches/<id>/` | hình ảnh đã dán, tập lệnh tích hợp shell, sổ đăng ký ACP; có thể xóa. `remote/` chứa bản sao của các không gian làm việc từ xa, được Dango tải lại |
 | `~/Library/Logs/<id>/` | `app.log` (các lỗi kèm thời gian, bắt đầu lại khi đạt 1 MB, tệp trước được giữ lại là `app.log.1`), `agent-traffic/` (các phiên tác nhân đã ghi, chỉ khi tính năng ghi đang bật) và `dictation/` (tệp nhật ký của tính năng đọc chính tả) |
 | `~/Library/Application Support/Lowspeak` và `FluidAudio` | mô hình đọc chính tả cục bộ, dùng chung với Lowspeak |
@@ -386,6 +408,7 @@ Claude giữ các phiên của riêng nó trong `~/.claude/projects`; Dango đ�
 - **Không có App Sandbox** cho chính ứng dụng, vì terminal, Git, máy chủ ngôn ngữ và tác nhân sẽ thừa hưởng nó; bạn phải tin cậy một thư mục trước khi bất cứ thứ gì nó cấu hình được chạy. Antigravity và OpenCode không có sandbox mà Dango có thể bật.
 - **Không gian làm việc từ xa** không có Software Factory, tác nhân tích hợp, worktree cho luồng hay xem trước trực tiếp trang tĩnh.
 - **Software Factory** chỉ chạy trên máy Mac này, và các worktree của nó nằm trong thư mục dữ liệu của ứng dụng.
+- **Công cụ cho tác nhân** vẫn hoạt động khi Dango đã đóng, kể cả trong không gian làm việc từ xa; câu hỏi dành cho bạn khi đó chờ trong luồng. Chỉ trình duyệt, việc hiển thị tệp và các máy chủ ngôn ngữ cần ứng dụng đang mở. Trong không gian làm việc từ xa, các máy chủ ngôn ngữ không thay đổi gì, và phiếu công việc không nhận được công cụ.
 - **Ứng dụng iPhone** chưa có trên App Store, cần máy Mac thức và Dango đang chạy, và không có widget cũng như không gõ từng phím vào terminal được.
 - **Số liệu sử dụng và phân tích ngữ cảnh của Claude** dựa vào các phần trong giao thức của nó được đánh dấu là thử nghiệm và bị ẩn khi các phần đó không có.
 - **Tua lại cuộc hội thoại** hoạt động với Claude, Codex và OpenCode; với các tác nhân khác chỉ có mã được tua lại.

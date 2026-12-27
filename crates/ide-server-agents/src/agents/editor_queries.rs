@@ -102,8 +102,8 @@ impl Buffers for ClientBuffers {
 }
 
 /// The launch `portable` describes, its own agent asking the editors of the clients of `host`; a remote workspace's
-/// session takes this machine's login environment, which `git` holds, with the active account, and the programs found
-/// there.
+/// session takes this machine's login environment, which `git` holds, with the active account, the programs found
+/// there and, where it is to have tools, the server's own.
 pub(super) fn launch(
     mut portable: PortableLaunch,
     host: &Weak<dyn Host>,
@@ -111,6 +111,10 @@ pub(super) fn launch(
 ) -> Result<(Launch, Option<RunsWith>), LaunchError> {
     let account = if portable.there.is_some() {
         portable.settle(&git.environment());
+        if portable.tools.is_some() {
+            let thread = portable.thread_id();
+            portable.tools = host.upgrade().and_then(|host| host.tools(&thread, &portable.folder));
+        }
         super::account::ready(&mut portable, host)?
     } else {
         None
@@ -123,7 +127,12 @@ pub(super) fn launch(
         host: Weak::clone(host),
         root: portable.folder.clone(),
     });
-    let launch = portable.into_launch_with(Supervisor::global(), diagnostics, buffers)?;
+    // The tools' program names the thread it speaks for last; the server believes it only below that thread's agent.
+    let owner = (portable.tools.as_ref()).and_then(|tools| tools.args.last().cloned());
+    let mut launch = portable.into_launch_with(Supervisor::global(), diagnostics, buffers)?;
+    if let Some(owner) = owner {
+        launch.belong_to(owner);
+    }
     Ok((launch, account))
 }
 
@@ -147,6 +156,10 @@ mod tests {
 
         fn info(&self) -> Option<ClientInfo> {
             None
+        }
+
+        fn can(&self, _addon: &str) -> bool {
+            true
         }
 
         fn has_windows(&self) -> bool {
@@ -176,6 +189,10 @@ mod tests {
 
         fn info(&self) -> Option<ClientInfo> {
             None
+        }
+
+        fn can(&self, _addon: &str) -> bool {
+            true
         }
 
         fn has_windows(&self) -> bool {

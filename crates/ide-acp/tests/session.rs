@@ -57,7 +57,11 @@ fn start(launch: Launch) -> (Session, Arc<Events>, Supervisor) {
 }
 
 fn ready(scenario: &str, cwd: &Path) -> (Session, Arc<Events>, Supervisor) {
-    let (session, events, supervisor) = start(launch(scenario, cwd));
+    opened(launch(scenario, cwd))
+}
+
+fn opened(launch: Launch) -> (Session, Arc<Events>, Supervisor) {
+    let (session, events, supervisor) = start(launch);
     wait("a session", || session.is_ready());
     (session, events, supervisor)
 }
@@ -98,7 +102,9 @@ fn tool(thread: &Thread, id: &str) -> ide_thread::ToolCall {
 #[test]
 fn the_session_offers_what_the_agent_reported() {
     let dir = scratch("acp-session");
-    let (session, _, _) = ready("basic", &dir);
+    let mut launch = launch("basic", &dir);
+    launch.modes = vec!["unknown to it".into()];
+    let (session, _, _) = opened(launch);
     wait("the commands", || !session.capabilities().commands.is_empty());
     let caps = session.capabilities();
     assert_eq!(caps.protocol_version, Some(1));
@@ -321,11 +327,12 @@ fn a_session_continued_on_a_filled_thread_replaces_its_conversation() {
 #[test]
 fn modes_and_options_change_on_request() {
     let dir = scratch("acp-session");
-    let (session, _, _) = ready("basic", &dir);
-    session.set_mode("code").unwrap();
-    wait("the new mode", || {
-        session.capabilities().mode.as_deref() == Some("code")
-    });
+    let mut launch = launch("basic", &dir);
+    launch.modes = vec!["unknown to it".into(), "code".into(), "ask".into()];
+    let (session, _, _) = opened(launch);
+    assert_eq!(session.capabilities().mode.as_deref(), Some("code"));
+    session.set_mode("ask").unwrap();
+    wait("the new mode", || session.capabilities().mode.as_deref() == Some("ask"));
     session.set_option("model", "deep").unwrap();
     wait("the new model", || {
         session

@@ -1,3 +1,4 @@
-- Bir Claude veya Codex aboneliği sınırına ulaştığında oturumlar bir sonraki aboneliğinizle devam edebilir. Hesap menüsünde işaretleyene kadar bu özellik kapalıdır.
-- Linux sunucuları, Mac’iniz uyurken bile betikleri ve ajan istemlerini zamanlamaya göre çalıştırır.
-- Bir sunucunun menüsündeki “Otomasyonlar ve Abonelikler…”, orada nelerin etkin olduğunu, son ve sonraki çalışmayı ve sunucunun kullandığı abonelikleri gösterir.
+- Ajanlar artık Dango’nun kendisini kullanabiliyor: başka ajanlar başlatıyor, kendi tarayıcı sekmeleri ve dil sunucularıyla çalışıyor, terminalleri ve CI’ı okuyorlar. Dango, etkisi olan her şeyden önce size soruyor. Bunu ayarlardan kapatabilirsiniz.
+- “Şuna Devret”, bir sohbeti olduğu gibi başka bir ajana verir; örneğin biri sınırına ulaştığında.
+- Claude, Codex, OpenCode ve Antigravity bu araçları başka terminallerden de kullanabilir. Dango, kendini onlara kaydetmeden önce size bir kez sorar.
+- Dango, arka planında hâlâ komutlar çalışan bir sohbeti artık yeniden başlatmıyor.

@@ -1,3 +1,4 @@
-- Ko naročnina na Claude ali Codex doseže omejitev, se seje lahko nadaljujejo z naslednjo. Možnost je izklopljena, dokler je ne označite v meniju računov.
-- Strežniki Linux izvajajo skripte in pozive agentom po urniku, tudi ko Mac spi.
-- »Avtomatizacije in naročnine …« v meniju strežnika prikaže, kaj je tam aktivno, zadnji in naslednji zagon ter naročnine, s katerimi dela strežnik.
+- Agenti lahko zdaj uporabljajo sam Dango: zaganjajo druge agente, delajo z lastnim zavihkom brskalnika in jezikovnimi strežniki ter berejo terminale in CI. Dango vas vpraša pred vsem, kar ima učinek. To lahko izklopite v nastavitvah.
+- »Predaj agentu« preda nit s pogovorom drugemu agentu, na primer ko eden doseže svojo omejitev.
+- Claude, Codex, OpenCode in Antigravity lahko ta orodja uporabljajo tudi iz drugih terminalov. Dango vas enkrat vpraša, preden se pri njih registrira.
+- Dango niti ne zažene več znova, dokler se v njenem ozadju še izvajajo ukazi.

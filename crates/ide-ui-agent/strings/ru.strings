@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "«{}» в буфере обмена.";
 "„{}“ ließ sich nicht anlegen: {}" = "Не удалось создать «{}»: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "В команде не хватает закрывающей кавычки.";
+"An {} weitergegeben" = "Передано агенту {}";
+"Weitergeben an" = "Передать агенту";
+"Kein anderer Agent installiert" = "Другие агенты не установлены";
+"Von Agenten gestartet: {}" = "Запущено агентами: {}";
+"Alle stoppen" = "Остановить все";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Достигнут лимит использования. Другой агент может продолжить в той же папке.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Остановлен агентом, который его запустил";

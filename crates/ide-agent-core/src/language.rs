@@ -1,6 +1,7 @@
-//! The language servers as the own agent's tools ask them, without the agent: where a symbol is defined and used,
-//! renaming it, and the code actions at a line. The app answers each request once, on a thread of its own, and checks
-//! before it changes a file that the text the server answered for is still the file's text.
+//! The language servers as an agent's tools ask them, without the agent: where a symbol is defined, used and called,
+//! the project's symbols, the problems of a file, renaming a symbol, and the code actions at a line. The app answers
+//! each request once, on a thread of its own, and checks before it changes a file that the text the server answered for
+//! is still the file's text.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,6 +9,8 @@ use std::sync::{Arc, Mutex};
 
 use ide_core::LockRepairing;
 use serde::{Deserialize, Serialize};
+
+use crate::diagnostics::Diagnostic;
 
 /// The symbol a request is about: its name as it is written on a line of a file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +36,31 @@ pub struct Location {
     pub utf16: u32,
     /// The line's text as the server holds it, where it holds the file; else the agent reads the file.
     pub text: Option<String>,
+}
+
+/// A function that calls the one asked about, or that it calls.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Call {
+    pub name: String,
+    /// More about it, such as its signature, where it is known.
+    pub detail: Option<String>,
+    /// Where it is defined.
+    pub place: Location,
+    /// The lines of the calls, counted from 1: in the file of `place` for a caller, in the asked function's for a callee.
+    pub calls: Vec<u32>,
+}
+
+/// A symbol of the project or of what it depends on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Symbol {
+    pub name: String,
+    /// What it is, in lowercase words such as `function` or `enum member`.
+    pub kind: String,
+    /// What contains it, such as a module or a type.
+    pub container: Option<String>,
+    pub place: Location,
+    /// Whether it belongs to other people's code, such as a standard library or an installed package.
+    pub dependency: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,6 +164,22 @@ pub trait LanguageTools: Send + Sync {
     fn code_actions(&self, at: At, cancel: &Cancellation, reply: Reply<Vec<CodeAction>>);
     /// Applies the listed action `id` as one undoable step, then runs its server command if `run_command`.
     fn apply_code_action(&self, id: u64, run_command: bool, cancel: &Cancellation, reply: Reply<Changed>);
+
+    /// The functions that call the one `at` names, or those it calls if `outgoing`.
+    fn calls(&self, _at: At, _outgoing: bool, _cancel: &Cancellation, reply: Reply<Vec<Call>>) {
+        reply(Err(LanguageError::NoServer));
+    }
+
+    /// The symbols whose names match `query`, the project's own before those of its dependencies.
+    fn symbols(&self, _query: String, _cancel: &Cancellation, reply: Reply<Vec<Symbol>>) {
+        reply(Err(LanguageError::NoServer));
+    }
+
+    /// The problems of the file `path`, by its real path, once the servers checked its present text; without one those
+    /// known now in the whole project.
+    fn problems(&self, _path: Option<PathBuf>, _cancel: &Cancellation, reply: Reply<Vec<Diagnostic>>) {
+        reply(Err(LanguageError::NoServer));
+    }
 }
 
 /// The UTF-16 range of occurrence `occurrence` (from 1) of `symbol` on `line`, a whole word where one is; `None` when
@@ -193,6 +237,37 @@ mod tests {
         );
         assert_eq!(locate(line, "", 1), None);
         assert_eq!(locate("x", "x", 0), Some((0, 1)), "occurrence 0 is the first");
+    }
+
+    /// Tools that know none of the requests with a default.
+    struct Bare;
+
+    impl LanguageTools for Bare {
+        fn definition(&self, _: At, _: &Cancellation, _: Reply<Vec<Location>>) {}
+        fn references(&self, _: At, _: &Cancellation, _: Reply<Vec<Location>>) {}
+        fn rename(&self, _: At, _: String, _: &Cancellation, _: Reply<Changed>) {}
+        fn code_actions(&self, _: At, _: &Cancellation, _: Reply<Vec<CodeAction>>) {}
+        fn apply_code_action(&self, _: u64, _: bool, _: &Cancellation, _: Reply<Changed>) {}
+    }
+
+    #[test]
+    fn tools_without_calls_symbols_or_problems_say_that_no_server_answers() {
+        fn heard<T: Send + 'static>(ask: impl FnOnce(Reply<T>)) -> Option<LanguageError> {
+            let (sender, heard) = std::sync::mpsc::channel();
+            ask(Box::new(move |answer| sender.send(answer.err()).unwrap()));
+            heard.try_recv().unwrap()
+        }
+        let cancel = Cancellation::new();
+        let at = At {
+            path: "/p/a.rs".into(),
+            line: 1,
+            symbol: None,
+            occurrence: 1,
+        };
+        let none = Some(LanguageError::NoServer);
+        assert_eq!(heard(|reply| Bare.calls(at, false, &cancel, reply)), none);
+        assert_eq!(heard(|reply| Bare.symbols("x".into(), &cancel, reply)), none);
+        assert_eq!(heard(|reply| Bare.problems(None, &cancel, reply)), none);
     }
 
     #[test]

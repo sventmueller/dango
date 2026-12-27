@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "“{}” è negli appunti.";
 "„{}“ ließ sich nicht anlegen: {}" = "Impossibile creare “{}”: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "Nel comando mancano le virgolette di chiusura.";
+"An {} weitergegeben" = "Passato a {}";
+"Weitergeben an" = "Passa a";
+"Kein anderer Agent installiert" = "Nessun altro agente installato";
+"Von Agenten gestartet: {}" = "Avviati da agenti: {}";
+"Alle stoppen" = "Interrompi tutto";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Limite di utilizzo raggiunto. Un altro agente può continuare nella stessa cartella.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Interrotto dall’agente che lo ha avviato";

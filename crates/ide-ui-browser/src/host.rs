@@ -2,6 +2,9 @@
 //! `ide_ui_common::workspace_host`: the settings and limits the tabs follow.
 
 use ide_browser::SearchEngine;
+use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace, WorkspaceId};
+use objc2::rc::Retained;
+use objc2_app_kit::NSView;
 
 use crate::rules::{Keys, Limits};
 
@@ -20,6 +23,17 @@ pub trait Host {
     /// The space before the back button; none by default, so its symbol lines up with the tabs.
     fn leading_inset(&self) -> f64 {
         0.0
+    }
+    /// Adds `view` as the tab of an agent's browser beside the user's tabs, which keep the keyboard and stay in front;
+    /// its id, or `None` once the workspace closed. By default the tab comes forward and the one before it returns.
+    fn add_agent_tab(&self, workspace: WorkspaceId, key: &str, title: &str, view: Retained<NSView>) -> Option<TabId> {
+        let workspace = Workspace::new(workspace);
+        let front = workspace.selected_tab();
+        let tab = workspace.add_tab(TabKind::Browser, Some(key.to_string()), title, view)?;
+        if let Some(front) = front {
+            workspace.select_tab_by_id(front);
+        }
+        Some(tab)
     }
     /// Whether a self-test drives the app, which asks nothing and keeps nothing; asked only with the feature `selftest`.
     fn is_selftest(&self) -> bool {

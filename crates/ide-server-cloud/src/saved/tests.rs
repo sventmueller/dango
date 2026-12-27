@@ -33,6 +33,7 @@ fn tab(client: &str, conversation: &str, agent: &str) -> Tab {
             finished: 0,
             thread: None,
             modes: Vec::new(),
+            sandboxed: false,
             command: None,
         }),
         more: serde_json::Map::new(),

@@ -95,6 +95,10 @@ pub(crate) fn start(launch: Launch, log: PathBuf) -> Run {
 
 pub(crate) fn ready(scenario: &str, name: &str) -> Run {
     let (launch, log) = launch(scenario, name);
+    opened(launch, log)
+}
+
+pub(crate) fn opened(launch: Launch, log: PathBuf) -> Run {
     let run = start(launch, log);
     wait("an open session", || run.session.is_ready());
     run

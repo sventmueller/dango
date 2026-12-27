@@ -1,10 +1,12 @@
 //! What the app keeps for the settings window. It knows of the window only what [`Shown`] says, so that the host and
 //! every page can stand on it.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
+use ide_core::reading::Reading;
+use ide_mcp::harness::Standing;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSPanel, NSWindow};
 
@@ -45,6 +47,8 @@ pub(crate) enum Changed {
     /// The settings of the General, Editor, Terminal and Shortcuts tabs and which agents new tabs offer.
     General,
     Agents,
+    /// Who gets the app's tools, or how an agent outside the app stands to them.
+    AppTools,
     Ci,
     Prediction,
     /// An installation of a language's tool.
@@ -85,6 +89,7 @@ pub struct State {
     extensions: Rc<ide_ui_extensions::State>,
     pub(crate) shown: RefCell<Option<Rc<dyn Shown>>>,
     pub(crate) agent_registry: AgentRegistryWindow,
+    outside_agents: OutsideAgents,
     /// The windows of the servers on other machines, each kept once it was opened.
     pub(crate) kept: RefCell<Vec<Rc<dyn KeptShown>>>,
 }
@@ -93,6 +98,11 @@ impl State {
     /// What the app keeps of extensions, which two of the pages show.
     pub fn extensions(&self) -> &Rc<ide_ui_extensions::State> {
         &self.extensions
+    }
+
+    /// How the agents outside the app stand to its tools.
+    pub fn outside_agents(&self) -> &OutsideAgents {
+        &self.outside_agents
     }
 
     /// The settings window, if it was opened.
@@ -112,6 +122,16 @@ impl State {
             shown.select(index);
         }
     }
+}
+
+/// The agents outside the app as the app found them last, and the work that looks at them.
+#[derive(Default)]
+pub struct OutsideAgents {
+    /// How each stands to the app's tools, by its id; empty before the first look.
+    pub standings: RefCell<BTreeMap<&'static str, Standing>>,
+    pub looking: RefCell<Reading<()>>,
+    /// Whether the question whether they get the tools is planned or shows.
+    pub asking: Cell<bool>,
 }
 
 /// The agent registry window, what its installations have got to and what it lists.

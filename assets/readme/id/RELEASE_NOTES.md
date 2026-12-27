@@ -1,3 +1,4 @@
-- Saat langganan Claude atau Codex mencapai batasnya, sesi dapat berlanjut dengan langganan berikutnya. Fitur ini nonaktif sampai Anda mencentangnya di menu akun.
-- Server Linux menjalankan skrip dan prompt untuk agen sesuai jadwal, bahkan saat Mac Anda tidur.
-- “Otomatisasi dan Langganan…” di menu server menampilkan apa yang aktif di sana, proses terakhir dan berikutnya, serta langganan yang digunakan server.
+- Agen kini dapat memakai Dango sendiri: mereka memulai agen lain, bekerja dengan tab browser sendiri dan server bahasa, serta membaca terminal dan CI. Dango bertanya kepada Anda sebelum apa pun yang berdampak. Anda dapat mematikannya di pengaturan.
+- “Serahkan ke” memberikan thread beserta percakapannya kepada agen lain, misalnya ketika satu agen mencapai batasnya.
+- Claude, Codex, OpenCode, dan Antigravity juga dapat memakai alat ini dari terminal lain. Dango bertanya sekali sebelum mendaftarkan diri pada mereka.
+- Dango tidak lagi memulai ulang thread selagi perintah masih berjalan di latar belakangnya.

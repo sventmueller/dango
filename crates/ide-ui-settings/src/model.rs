@@ -2,6 +2,7 @@
 //! entries the forms write back.
 
 pub mod agents;
+pub mod app_tools;
 pub mod ci;
 #[cfg(feature = "dictation")]
 pub mod dictation;

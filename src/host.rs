@@ -627,6 +627,15 @@ impl ide_ui_agent::ChoicesHost for AppHost {
         std::sync::Arc::new(crate::agent_tab::AppMcpStore)
     }
 
+    fn tool_server(&self, _cwd: &Path, thread: &ide_thread::ThreadId) -> Option<ide_session::ToolServer> {
+        crate::mcp::for_thread(thread.as_str())
+    }
+
+    fn is_led(&self, thread: &ide_thread::ThreadId) -> bool {
+        let local = ide_server_sessions::tabs::Local::Agent(thread.to_string());
+        self.context().server_tabs().bindings.is_led(&local)
+    }
+
     fn remember_claude_rules(&self, cwd: &Path) {
         ide_ui_settings::remember_claude_rules(cwd);
     }
@@ -753,6 +762,10 @@ impl ide_ui_agent::OwnAgentHost for AppHost {
         _mtm: MainThreadMarker,
     ) -> Option<std::sync::Arc<dyn ide_agent::LanguageTools>> {
         Some(ide_ui_lsp::agent_language(self.context().lsp(), root))
+    }
+
+    fn app_tools(&self, root: &Path, thread: &str) -> Option<ide_agent::AppTools> {
+        crate::mcp::for_own_agent(root, thread)
     }
 
     fn show_agent_settings(&self, mtm: MainThreadMarker) {

@@ -173,10 +173,6 @@ impl Connection {
     }
 
     /// Whether the client can do `name`, as far as the handshake told.
-    pub(crate) fn can(&self, name: &str) -> bool {
-        self.can.get().is_some_and(|known| known.can(name))
-    }
-
     fn send(&self, message: &Message, place: Place) {
         let Some(transport) = self.transport.get() else {
             return;
@@ -289,6 +285,11 @@ impl Connection {
         };
         // Urgent like the answer to a sign of life the client sent right behind its hello, which else passes it.
         self.reply_at(Place::control().urgent(), id, Reply::Welcome(welcome));
+        if self.has_windows()
+            && let Some(stream) = self.stream.get()
+        {
+            crate::tools::app_came(hub, self.id(), stream);
+        }
         hub.greeted(self);
     }
 
@@ -338,6 +339,10 @@ impl Client for Connection {
         }
         let place = crate::send_order::of_event(&event);
         self.send(&Message::Event(event), place);
+    }
+
+    fn can(&self, addon: &str) -> bool {
+        self.can.get().is_some_and(|known| known.can(addon))
     }
 
     fn ask(&self, addon: &str, call: Content, wait: Duration, heard: Heard) {

@@ -208,7 +208,7 @@ fn transcript(messages: &[Message], window: u64) -> String {
                     format!("[summary of an earlier part]\n{text}")
                 }
                 (Role::User, Block::Text { text, .. }) => format!("[user]\n{}", clip(text, PART_CHARS * 4)),
-                (Role::User, Block::Image { .. }) => "[the user attached an image]".into(),
+                (Role::User, Block::Image { .. }) => "[an image]".into(),
                 (Role::Assistant, Block::Text { text, .. }) => format!("[agent]\n{}", clip(text, PART_CHARS * 2)),
                 (_, Block::ToolUse { name, input, .. }) => {
                     format!("[agent calls {name}] {}", clip(&input.to_string(), PART_CHARS))

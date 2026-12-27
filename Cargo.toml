@@ -51,6 +51,7 @@ ide-leitstand = { path = "crates/ide-leitstand" }
 ide-leitstand-model = { path = "crates/ide-leitstand-model" }
 ide-leitstand-wire = { path = "crates/ide-leitstand-wire" }
 ide-lsp = { path = "crates/ide-lsp" }
+ide-mcp = { path = "crates/ide-mcp" }
 ide-docker = { path = "crates/ide-docker" }
 ide-test = { path = "crates/ide-test" }
 ide-vim = { path = "crates/ide-vim" }
@@ -240,6 +241,9 @@ ide-factory-client.workspace = true
 ide-git = { workspace = true, features = ["orders"] }
 ide-leitstand.workspace = true
 ide-lsp.workspace = true
+base64.workspace = true
+ide-agent-core.workspace = true
+ide-mcp.workspace = true
 ide-docker.workspace = true
 ide-test.workspace = true
 ide-vim.workspace = true

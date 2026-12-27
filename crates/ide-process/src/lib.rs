@@ -37,5 +37,6 @@ pub mod supervisor;
 pub mod tail;
 pub mod tool;
 
+pub use agent_tree::Held;
 pub use ide_base::framing;
-pub use supervisor::{Ending, Event, Kind, ProcessId, ProcessInfo, Spawned, Subscription, Supervisor};
+pub use supervisor::{Ending, Event, Kind, OWNER, ProcessId, ProcessInfo, Spawned, Subscription, Supervisor};

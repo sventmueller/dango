@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "'{}' staat op het klembord.";
 "„{}“ ließ sich nicht anlegen: {}" = "'{}' kon niet worden aangemaakt: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "In de opdracht ontbreekt een sluitend aanhalingsteken.";
+"An {} weitergegeben" = "Overgedragen aan {}";
+"Weitergeben an" = "Draag over aan";
+"Kein anderer Agent installiert" = "Geen andere agent geïnstalleerd";
+"Von Agenten gestartet: {}" = "Gestart door agents: {}";
+"Alle stoppen" = "Stop alles";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Gebruikslimiet bereikt. Een andere agent kan in dezelfde map verdergaan.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Gestopt door de agent die deze heeft gestart";

@@ -61,7 +61,7 @@ pub enum Block {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         signature: Option<String>,
     },
-    /// An image the user attached.
+    /// An image: one the user attached, or right after a tool result what the call returned beside its text.
     Image {
         /// Its type, such as `image/png`.
         media_type: String,
@@ -190,6 +190,59 @@ pub(crate) fn unanswered(messages: &[Message]) -> Option<Message> {
     })
 }
 
+/// The most pictures of tool results a conversation holds, and how many stay once there are more.
+const RESULT_PICTURES: (usize, usize) = (8, 2);
+
+/// Whether each block of `content` is a picture a tool call returned.
+pub(crate) fn of_results(content: &[Block]) -> Vec<bool> {
+    let mut after_result = false;
+    (content.iter())
+        .map(|block| {
+            let picture = matches!(block, Block::Image { .. });
+            if !picture {
+                after_result = matches!(block, Block::ToolResult { .. });
+            }
+            picture && after_result
+        })
+        .collect()
+}
+
+/// Drops the pictures tool calls returned but for the last `keep`, saying `why` in the results; whether any went.
+pub(crate) fn drop_pictures(messages: &mut [Message], keep: usize, why: &str) -> bool {
+    let all = (messages.iter()).flat_map(|message| of_results(&message.content));
+    let mut left = all.filter(|of_result| *of_result).count().saturating_sub(keep);
+    let any = left > 0;
+    for message in messages {
+        let pictures = of_results(&message.content);
+        let mut kept: Vec<Block> = Vec::with_capacity(message.content.len());
+        for (block, picture) in std::mem::take(&mut message.content).into_iter().zip(pictures) {
+            if !picture || left == 0 {
+                kept.push(block);
+                continue;
+            }
+            left -= 1;
+            if let Some(Block::ToolResult { content, .. }) = kept.last_mut() {
+                content.push_str(why);
+            }
+        }
+        message.content = kept;
+    }
+    any
+}
+
+/// Lets go of the older pictures once tool calls returned many, since every request carries them all.
+pub(crate) fn bound_pictures(messages: &mut [Message]) {
+    let (most, keep) = RESULT_PICTURES;
+    let held = (messages.iter()).flat_map(|message| of_results(&message.content));
+    if held.filter(|of_result| *of_result).count() > most {
+        drop_pictures(
+            messages,
+            keep,
+            "\n[The picture was dropped; take a new one if you need it.]",
+        );
+    }
+}
+
 /// Consecutive messages of the same role as one, which every protocol takes.
 pub(crate) fn merged(messages: &[Message]) -> Vec<Message> {
     let mut out: Vec<Message> = Vec::with_capacity(messages.len());
@@ -234,6 +287,44 @@ mod tests {
         assert_eq!(failed, ["t1", "t2"]);
         assert!(unanswered(&[Message::user("hi")]).is_none());
         assert!(unanswered(&[]).is_none());
+    }
+
+    fn pictured(id: &str) -> [Block; 2] {
+        let result = Block::ToolResult {
+            tool_use_id: id.into(),
+            name: "browser_screenshot".into(),
+            content: "taken".into(),
+            is_error: false,
+            note: None,
+        };
+        let image = Block::Image {
+            media_type: "image/png".into(),
+            data: "AAAA".into(),
+        };
+        [result, image]
+    }
+
+    #[test]
+    fn older_pictures_of_calls_go_once_there_are_many_and_the_users_stay() {
+        let [_, attached] = pictured("");
+        let user = Message {
+            role: Role::User,
+            content: vec![Block::text("look"), attached],
+        };
+        let mut messages = vec![user.clone()];
+        messages.extend((0..8).map(|n| Message {
+            role: Role::User,
+            content: pictured(&n.to_string()).into(),
+        }));
+        let before = messages.clone();
+        bound_pictures(&mut messages);
+        assert_eq!(messages, before);
+        messages.push(before[1].clone());
+        bound_pictures(&mut messages);
+        let pictures: Vec<usize> = messages.iter().map(|message| message.content.len() - 1).collect();
+        assert_eq!(pictures, [1, 0, 0, 0, 0, 0, 0, 0, 1, 1]);
+        assert_eq!(messages[0], user);
+        assert!(matches!(&messages[1].content[0], Block::ToolResult { content, .. } if content.contains("dropped")));
     }
 
     #[test]

@@ -17,7 +17,7 @@ use ide_ui_common::util::ns;
 use ide_ui_common::workspace_host::Workspace;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSAccessibility, NSMenu, NSOutlineView, NSScrollView, NSStackView};
+use objc2_app_kit::{NSAccessibility, NSMenu, NSMenuItem, NSOutlineView, NSScrollView, NSStackView};
 use splat_i18n::t;
 
 use crate::thread_records::Store;
@@ -40,12 +40,16 @@ pub(crate) trait PanelOwner {
     fn set_archived(self: Rc<Self>, id: &ThreadId, archived: bool);
     fn is_bookmarked(self: Rc<Self>, id: &ThreadId) -> bool;
     fn set_bookmarked(self: Rc<Self>, id: &ThreadId, on: bool);
+    /// The entry that hands the thread `id` over to another agent, where a tab of the panel's window has it open.
+    fn hand_over_item(&self, panel: usize, id: &ThreadId) -> Option<Retained<NSMenuItem>>;
     fn panel(&self, panel: usize) -> Option<Rc<AgentPanel>>;
     /// The agents a session can start with now, then the way to the settings that install the others.
     fn session_menu(&self, target: &agents::Target) -> Retained<NSMenu>;
     /// Starts a session in the window of `controller` with the agent `id` from the registry.
     fn open_new(self: Rc<Self>, controller: &Workspace, id: &str);
     fn manage_agents(&self, mtm: MainThreadMarker);
+    /// Stops the agents other agents started.
+    fn stop_led(&self);
 }
 
 /// The panel of one window.
@@ -137,6 +141,11 @@ impl AgentPanel {
         HeldReload::watch(&panel.view, came.clone());
         crate::in_view::watch_view(&panel.view, came, None);
         panel.sessions_source.set_panel(panel.id, owner.clone());
+        let led = panel.agents.led();
+        panel.view.addArrangedSubview(led);
+        led.widthAnchor()
+            .constraintEqualToAnchor_constant(&panel.view.widthAnchor(), -SIDE - ACCESSORY_INSET)
+            .setActive(true);
         let scroll = scroll(mtm, &panel.sessions);
         panel.view.addArrangedSubview(&scroll);
         scroll.setTranslatesAutoresizingMaskIntoConstraints(false);

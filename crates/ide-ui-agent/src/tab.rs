@@ -2,7 +2,7 @@
 //! needs of the others the tab hands it.
 
 use std::cell::RefCell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -44,6 +44,14 @@ pub(crate) trait OpensTabs {
     /// Opens a tab with a new session of `agent`, or with its past session `resume`, or brings the one on that to the
     /// front.
     fn open(&self, workspace: &Workspace, agent: Agent, resume: Option<Resume>) -> Option<Rc<AgentTab>>;
+    /// Opens a tab titled `title` for a new session of `agent` in `cwd`, which its launcher starts only when asked.
+    fn open_unstarted(
+        &self,
+        workspace: &Workspace,
+        agent: Agent,
+        cwd: PathBuf,
+        title: Option<&str>,
+    ) -> Option<Rc<AgentTab>>;
 }
 
 pub struct AgentTab {

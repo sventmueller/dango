@@ -28,6 +28,8 @@ Dango kokoaa koodin, sitä muuttavat agentit ja kaiken niiden ympärillä olevan
   - [Aikajana](#aikajana)
   - [Luvat ja tilat](#luvat-ja-tilat)
   - [Tarkistuspisteet ja worktreet](#tarkistuspisteet-ja-worktreet)
+  - [Työkalut agenteille](#työkalut-agenteille)
+  - [Ketjun luovuttaminen](#ketjun-luovuttaminen)
   - [Tilit](#tilit)
 - [Software Factory](#software-factory)
 - [iPhone-appi](#iphone-appi)
@@ -58,6 +60,7 @@ Dango kokoaa koodin, sitä muuttavat agentit ja kaiken niiden ympärillä olevan
 
 - **Kaikki agentit yhdellä aikajanalla.** Claude oman `claude`-komentonsa kautta, Codex, Antigravity ja OpenCode Agent Client Protocolin kautta, lisää ACP-rekisteristä sekä sovellukseen sisäänrakennettu agentti, joka käyttää palveluja Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama ja LM Studio. Vastaukset, työkalukutsut, lupapyynnöt, suunnitelmat, tehtävälistat, aliagentit ja taustatehtävät näyttävät samalta, toimipa mikä agentti tahansa.
 - **Tarkista ja kelaa taaksepäin.** Ennen jokaista kehotetta Dango tallentaa tarkistuspisteen. Agentin muutokset voi tarkistaa ja kelata taaksepäin viesti kerrallaan, ja ketju voi työskennellä omassa Git-worktreessaan ja luovuttaa työnsä yhdistämällä tai cherry-pickillä.
+- **Agentit, jotka käyttävät Dangoa.** Jokainen agentti saa Dangon työkalut ilman asetuksia: se käynnistää ja seuraa muita agentteja, kysyy kielipalvelimilta, katsoo sivuasi omassa selainvälilehdessään ja lukee päätteitä ja CI-lokeja. Kaikki, millä on vaikutusta, kysyy sinulta ensin. Rajansa saavuttanut ketju jatkaa toisen agentin kanssa.
 - **Työtilat, paikalliset ja etätyötilat.** Jokainen projekti on työtila ikkunan sivupalkissa; yksi osoitus vaihtaa, ja muut jatkavat toimintaansa. Työtila voi olla myös palvelimella: Dango yhdistää omalla `ssh`-komennollasi, ajaa päätteet, Gitin ja agentit siellä ja pitää Macissa vain luettavaa kopiota. Tiedostot, päätteet, selainsivut, AI-ketjut, eronäkymät ja esikatselut ovat macOS-välilehtiä, ja välilehden voi jakaa ruutuihin. Sivupalkissa ovat Työtilat, Tiedostot, Haku, Agentit, Software Factory, Git, Testit, Virheenjäljitys, Kontit ja CI.
 - **Software Factory.** Työtilaus on tavoite, jolla on tarkistettavat kriteerit. Kiinteissä rooleissa toimivat agentit suunnittelevat, rakentavat ja katselmoivat sen omassa worktreessaan; sinä hyväksyt suunnitelman ja otat tuloksen vastaan, eikä mitään yhdistetä ilman sinua.
 - **iPhone-appi.** Työtilasi, agenttiketjusi, työtilauksesi, Git, CI, päätteet ja tiedostot puhelimessa oman iCloudisi kautta: vastaa agentin kysymykseen, lähetä kehote, katso, mitä se muutti, tai puhu appille autossa. Se ei ole vielä App Storessa; katso [Appin asentaminen iPhoneen](#appin-asentaminen-iphoneen).
@@ -135,6 +138,24 @@ Uudet ketjut alkavat tilassa ”Manuaalinen”: agentti kysyy ennen kuin muuttaa
 ### Tarkistuspisteet ja worktreet
 
 Ennen jokaista kehotetta Dango tallentaa tarkistuspisteen commitina polkuun `refs/ide-checkpoints/` projektin repositoriossa tai omaan kansioonsa, jos projektissa ei ole Gitiä; tavallinen push tai fetch ei koskaan siirrä niitä. Agentin muutokset voi tarkistaa ja kelata taaksepäin viesti kerrallaan. Ketju voi työskennellä omassa Git-worktreessaan: Git-paneeli näyttää, mitä se muutti, ja ottaa työn käyttöön yhdistämällä tai cherry-pickillä.
+
+### Työkalut agenteille
+
+Ketjujesi agentit saavat käynnistyessään Dangon omat työkalut paikallisen `dango`-nimisen MCP-palvelimen kautta; niiden määritystiedostot pysyvät ennallaan. Niiden avulla agentti
+
+- lukee muita ketjuja, päätteitä, CI-ajoja ja työtilauksia ja näyttää sinulle tiedoston tai diffin;
+- käynnistää muita agentteja omiin välilehtiinsä, enintään kolme kerrallaan, seuraa niitä ja pysäyttää ne. Näin käynnistetty agentti toimii tilassa, joka on lähinnä käynnistäneen agentin tilaa, eikä se voi käynnistää muita. **Pysäytä kaikki** Agentit-paneelissa pysäyttää ne yhdessä;
+- etsii määrittelyt, käytöt, kutsujat, symbolit ja ongelmat ja nimeää uudelleen koko projektissa Dangon asentamilla kielipalvelimilla ja käynnistää sopivan, jos yksikään ei ole käynnissä;
+- avaa sivuja omaan selainvälilehteensä, lukee niitä, napsauttaa, kirjoittaa, ottaa kuvia ja lukee konsolia. Välilehdessä ei ole yhtään kirjautumistasi;
+- avaa päätteitä, tekee committeja ja pusheja ja ajaa CI-työt uudelleen.
+
+Lukeminen agentin omassa projektissa ei kysy mitään. Agenttien käynnistäminen, toisen projektin lukeminen ja jokainen tämän Macin ulkopuolinen verkkosivusto kysyvät kerran projektia kohti, ja muilta sivustoilta upotetut sivut pysyvät tyhjinä, kunnes niiden sivusto on sallittu; päätteet, commitit, pushit ja CI kysyvät joka kerta. Mikään työkalu ei vastaa lupapyyntöihin, hyväksy työtilauksia, luota kansioon tai muuta turvallisuusasetuksia. Sallimasi voi perua kohdassa **Asetukset › Agentit**, jossa työkalut voi myös poistaa käytöstä, selaimen ja kielipalvelimet erikseen.
+
+Claude, Codex, OpenCode ja Antigravity voivat käyttää työkaluja myös mistä tahansa muusta päätteestä: Dango kysyy kerran, rekisteröityykö se niihin niiden oman `mcp add` -komennon kautta, ja jokaisella on oma kytkimensä samalla sivulla.
+
+### Ketjun luovuttaminen
+
+**Luovuta agentille** ketjun yläpalkissa, Agentit-paneelin kontekstivalikossa ja saavutetusta rajasta kertovassa ilmoituksessa avaa välilehden, jossa toinen agentti on samassa kansiossa. Se saa ensimmäisenä viestinään tehtävän, lyhennetyn historian ja muutetut tiedostot ja jatkaa työtä. Aiemman agentin ei tarvitse auttaa, joten tämä toimii myös sen ollessa rajallaan; sen ketju säilyy ja kertoo, kuka jatkoi. Agentti, jolta pyydät sitä, voi luovuttaa tehtävänsä itse oman yhteenvetonsa kanssa.
 
 ### Tilit
 
@@ -236,7 +257,7 @@ Päätteet avautuvat välilehtinä (**Tiedosto › Uusi pääte**, ⌃\`) kirjau
 
 ## Selain
 
-Selainvälilehti, jossa on osoitekenttä (⌘L), takaisin ja eteenpäin (⌘[ ja ⌘]), uudelleenlataus (⌘R), haku, ensin kysyvät lataukset ja Web Inspector. `@browser` antaa sivun agentille ulkopuoliseksi tekstiksi merkittynä.
+Selainvälilehti, jossa on osoitekenttä (⌘L), takaisin ja eteenpäin (⌘[ ja ⌘]), uudelleenlataus (⌘R), haku, ensin kysyvät lataukset ja Web Inspector. `@browser` antaa sivun agentille ulkopuoliseksi tekstiksi merkittynä. Itse sivuja avaava agentti tekee sen omassa välilehdessään, jonka evästeet ja tallennustila ovat vain muistissa (katso [Työkalut agenteille](#työkalut-agenteille)).
 
 ## Git
 
@@ -355,8 +376,9 @@ Dango seuraa kielijärjestystä kohdassa **Järjestelmäasetukset › Yleiset �
 
 - **Ei telemetriaa,** ei analytiikkaa eikä kaatumisraportteja minnekään. Virheet menevät järjestelmälokiin (Console.app, sovelluksen nimellä) ja lokikansion tiedostoon `app.log` (katso [Missä tiedot ovat](#missä-tiedot-ovat)), jonka voit itse liittää virheraporttiin.
 - **Agentin liikenteen tallennus** virheraporttia varten on pois päältä. `defaults write local.agentide RecordAgentTraffic -bool true` ottaa sen käyttöön jokaiselle sen jälkeen aloitetulle Claude-istunnolle, `defaults delete local.agentide RecordAgentTraffic` poistaa sen taas käytöstä. Kunkin istunnon viestintä CLI:n kanssa menee omaan tiedostoonsa, enintään 50 MB, joka poistetaan 7 päivän kuluttua. Se sisältää kehotteesi, koodisi ja tiedostojen sisältöä eikä koskaan poistu Macilta, ellet itse lähetä sitä.
-- **Verkkoa vain siihen, minkä itse käynnistät:** käyttämäsi agentit, kukin yhteydessä omaan palveluunsa, ja lisäämiesi tilausten rajat; etätyötilojen SSH-yhteydet; Apple-tilisi yksityinen iCloud-tietokanta, kun olet yhdistänyt Macin iPhone-appiin; Software Factoryn pushien, pull- tai merge requestien ja issue-kommenttien palvelimet; ACP-rekisteri sekä agenttien, kielipalvelimien, virheenjäljityssovittimien ja sanelumallien lataukset, kun pyydät niitä; CI-palvelimet, joille kirjaudut; Copilotin muokkausennusteet, jos valitsit sen; oman agentin palveluntarjoajat; verkkolitterointi, jos valitsit sen; selainvälilehdessä avaamasi sivut; sekä päivitysten etsintä, kun olet sallinut sen.
+- **Verkkoa vain siihen, minkä itse käynnistät:** käyttämäsi agentit, kukin yhteydessä omaan palveluunsa, ja lisäämiesi tilausten rajat; etätyötilojen SSH-yhteydet; Apple-tilisi yksityinen iCloud-tietokanta, kun olet yhdistänyt Macin iPhone-appiin; Software Factoryn pushien, pull- tai merge requestien ja issue-kommenttien palvelimet; ACP-rekisteri sekä agenttien, kielipalvelimien, virheenjäljityssovittimien ja sanelumallien lataukset, kun pyydät niitä; CI-palvelimet, joille kirjaudut; Copilotin muokkausennusteet, jos valitsit sen; oman agentin palveluntarjoajat; verkkolitterointi, jos valitsit sen; selainvälilehdessä avaamasi sivut ja ne, jotka agentti avaa omassaan, jokainen tämän Macin ulkopuolinen sivusto vasta, kun olet sallinut sen; sekä päivitysten etsintä, kun olet sallinut sen.
 - **Koodi lähtee Macista** vain sinne, mihin olet valinnut sille palvelun: agentille, Copilotin ennusteisiin, AI:n kirjoittamaan commit-viestiin. Commit-viestiä varten erot lähtevät vasta, kun gitleaks ei ole löytänyt niistä salaisuuksia.
+- **Agentit tavoittavat Dangon** vain sillä koneella, jolla ne toimivat, sen datakansiossa olevan, käyttäjällesi kuuluvan socketin kautta, eivät koskaan verkon yli. Se, mitä työkalu lukee sivuilta, lokeista ja muista ketjuista, menee agentille sisällöksi merkittynä, ei ohjeina.
 - **Avaimet ja tokenit** pysyvät macOS:n Avainnipussa, eivät koskaan asetustiedostossa. Muiden sovellusten avaimia, kuten Lowspeakin, luetaan vain suostumuksellasi ja vain kerran.
 - **Kiinnitetyt lataukset.** Dangon asentamat agentit, kielipalvelimet ja virheenjäljityssovittimet on kiinnitetty testattuihin versioihin ja tarkistettu tarkistussummiaan vasten.
 - **Koodin allekirjoitus** Hardened Runtimella; päivitykset asentuvat vain sovelluksen omalla allekirjoituksella.
@@ -367,7 +389,7 @@ Dango seuraa kielijärjestystä kohdassa **Järjestelmäasetukset › Yleiset �
 
 | Paikka | Mitä |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (päätteiden komentohistoria); `threads/` (AI-paneelin luettelo), `agent-threads/` (oman agentin keskustelut), `layouts/` (välilehdet projekteittain), `recovery/` (tallentamattomat editorit kaatumisen jälkeen), `checkpoints/` (kansioille ilman Gitiä), `worktrees/`, `agents/` ja `tools/` (asennetut agentit, kielipalvelimet ja virheenjäljityssovittimet), `task-output/`, `leitstand/` (Software Factoryn työtilaukset, luonnokset ja lokit), `claude-accounts/` ja `codex-accounts/` (lisätilaukset), `companion/` (iPhone-yhteys) |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (päätteiden komentohistoria); `threads/` (AI-paneelin luettelo), `agent-threads/` (oman agentin keskustelut), `layouts/` (välilehdet projekteittain), `recovery/` (tallentamattomat editorit kaatumisen jälkeen), `checkpoints/` (kansioille ilman Gitiä), `worktrees/`, `agents/` ja `tools/` (asennetut agentit, kielipalvelimet ja virheenjäljityssovittimet), `task-output/`, `mcp/` (ohjelma, jonka kautta agentit tavoittavat Dangon työkalut), `leitstand/` (Software Factoryn työtilaukset, luonnokset ja lokit), `claude-accounts/` ja `codex-accounts/` (lisätilaukset), `companion/` (iPhone-yhteys) |
 | `~/Library/Caches/<id>/` | liitetyt kuvat, komentotulkin integrointiskriptit, ACP-rekisteri; voi poistaa. `remote/` sisältää etätyötilojen kopiot, jotka Dango hakee uudelleen |
 | `~/Library/Logs/<id>/` | `app.log` (virheet kellonaikoineen, aloitetaan alusta 1 MB:n kohdalla, edellinen säilytetään nimellä `app.log.1`), `agent-traffic/` (tallennetut agentti-istunnot, vain kun tallennus on päällä) ja `dictation/` (sanelun lokitiedostot) |
 | `~/Library/Application Support/Lowspeak` ja `FluidAudio` | paikalliset sanelumallit, yhteiset Lowspeakin kanssa |
@@ -386,6 +408,7 @@ Claude säilyttää omat istuntonsa kansiossa `~/.claude/projects`; Dango lukee 
 - **Ei App Sandboxia** itse sovellukselle, koska päätteet, Git, kielipalvelimet ja agentit perisivät sen; kansioon on luotettava, ennen kuin mitään sen määrittämää ajetaan. Antigravityllä ja OpenCodella ei ole hiekkalaatikkoa, jonka Dango voisi kytkeä päälle.
 - **Etätyötiloissa** ei ole Software Factorya, omaa agenttia, worktreeitä ketjuille eikä staattisten sivujen live-esikatselua.
 - **Software Factory** toimii vain tässä Macissa, ja sen worktreet ovat sovelluksen datakansiossa.
+- **Agenttien työkalut** toimivat myös Dangon ollessa suljettuna ja etätyötiloissa; kysymys sinulle odottaa silloin ketjussa. Vain selain, tiedostojen näyttäminen ja kielipalvelimet tarvitsevat avoimen apin. Etätyötiloissa kielipalvelimet eivät muuta mitään, eivätkä työtilaukset saa työkaluja.
 - **iPhone-appi** ei ole vielä App Storessa, tarvitsee hereillä olevan Macin, jossa Dango on käynnissä, eikä siinä ole widgetiä eikä näppäin kerrallaan kirjoittamista päätteeseen.
 - **Clauden käyttöluvut ja kontekstin erittely** perustuvat sen protokollan kokeellisiksi merkittyihin osiin, ja ne piilotetaan, kun niitä ei ole.
 - **Keskustelun kelaus taaksepäin** toimii Claudella, Codexilla ja OpenCodella; muilla agenteilla kelataan taaksepäin vain koodi.

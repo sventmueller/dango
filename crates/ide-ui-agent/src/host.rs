@@ -70,6 +70,16 @@ pub trait ChoicesHost {
     fn learned_models(&self, agent: &str, models: &[ModelChoice]) {
         let _ = (agent, models);
     }
+    /// The app's own tools for the agent of `thread`, which works in `cwd`; none where the app offers it none.
+    fn tool_server(&self, cwd: &Path, thread: &ide_thread::ThreadId) -> Option<ide_session::ToolServer> {
+        let _ = (cwd, thread);
+        None
+    }
+    /// Whether another agent opened `thread`.
+    fn is_led(&self, thread: &ide_thread::ThreadId) -> bool {
+        let _ = thread;
+        false
+    }
     /// Where the MCP servers an ACP agent gets are switched off, and the user's own list of them.
     fn mcp_store(&self) -> Arc<dyn McpStore> {
         Arc::new(ide_session::manage::AppFile)

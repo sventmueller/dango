@@ -28,6 +28,8 @@ Dango menyatukan kode, agen yang mengubahnya, dan semua hal di sekitarnya dalam 
   - [Lini masa](#lini-masa)
   - [Izin dan mode](#izin-dan-mode)
   - [Checkpoint dan worktree](#checkpoint-dan-worktree)
+  - [Alat untuk agen](#alat-untuk-agen)
+  - [Menyerahkan utas](#menyerahkan-utas)
   - [Akun](#akun)
 - [Software Factory](#software-factory)
 - [App iPhone](#app-iphone)
@@ -58,6 +60,7 @@ Dango menyatukan kode, agen yang mengubahnya, dan semua hal di sekitarnya dalam 
 
 - **Semua agen dalam satu lini masa.** Claude melalui perintah `claude` miliknya sendiri, Codex, Antigravity, dan OpenCode melalui Agent Client Protocol, lebih banyak lagi dari registri ACP, serta agen yang dibangun ke dalam app untuk Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama, dan LM Studio. Jawaban, panggilan alat, permintaan izin, rencana, daftar tugas, subagen, dan tugas latar belakang tampak sama, agen mana pun yang berjalan.
 - **Tinjau dan batalkan.** Sebelum setiap prompt, Dango menyimpan checkpoint. Apa yang diubah agen dapat ditinjau dan dibatalkan per pesan, dan sebuah utas dapat bekerja di worktree Git miliknya sendiri lalu menyerahkan hasilnya melalui gabungkan atau cherry-pick.
+- **Agen yang memakai Dango.** Setiap agen mendapat alat Dango tanpa penyiapan: ia memulai dan mengikuti agen lain, bertanya ke server bahasa, melihat halaman Anda di tab browser miliknya sendiri, dan membaca terminal serta log CI. Apa pun yang berdampak ditanyakan dulu kepada Anda. Utas yang mencapai batasnya berlanjut dengan agen lain.
 - **Ruang kerja, lokal dan jarak jauh.** Setiap proyek adalah ruang kerja di bar samping jendela; satu klik beralih, dan yang lain tetap berjalan. Ruang kerja juga dapat berada di server: Dango terhubung dengan `ssh` milik Anda sendiri, menjalankan terminal, Git, dan agen di sana, dan menyimpan salinan hanya-baca di Mac. File, terminal, halaman web, utas AI, diff, dan pratinjau adalah tab macOS, dan sebuah tab dapat dipisah menjadi beberapa area. Bar samping berisi Ruang Kerja, File, Pencarian, Agen, Software Factory, Git, Tes, Debug, Container, dan CI.
 - **Software Factory.** Order kerja adalah tujuan dengan kriteria yang dapat Anda periksa. Agen dengan peran tetap merencanakan, membangun, dan meninjaunya di worktree tersendiri; Anda menyetujui rencananya dan menerima hasilnya, dan tidak ada yang digabungkan tanpa Anda.
 - **App iPhone.** Ruang kerja, utas agen, order kerja, Git, CI, terminal, dan file Anda di ponsel, melalui iCloud Anda sendiri: jawab pertanyaan agen, kirim prompt, lihat apa yang diubahnya, atau berbicaralah dengan app di mobil. App ini belum ada di App Store; lihat [Memasang app di iPhone Anda](#memasang-app-di-iphone-anda).
@@ -135,6 +138,24 @@ Utas baru dimulai dalam mode “Manual”: agen bertanya sebelum mengubah file a
 ### Checkpoint dan worktree
 
 Sebelum setiap prompt, Dango menyimpan checkpoint, sebagai commit di bawah `refs/ide-checkpoints/` di repositori proyek, atau di folder tersendiri untuk proyek tanpa Git; push atau fetch biasa tidak pernah membawanya. Apa yang diubah agen dapat ditinjau dan dibatalkan per pesan. Sebuah utas dapat bekerja di worktree Git tersendiri: panel Git menampilkan apa yang diubahnya dan mengambil alih hasilnya melalui gabungkan atau cherry-pick.
+
+### Alat untuk agen
+
+Agen di utas Anda mendapat alat milik Dango sendiri saat dimulai, melalui server MCP lokal bernama `dango`; file konfigurasi mereka tetap seperti semula. Dengan alat itu, agen
+
+- membaca utas lain, terminal, run CI, dan order kerja, serta menampilkan file atau diff kepada Anda;
+- memulai agen lain di tabnya masing-masing, paling banyak tiga sekaligus, mengikuti dan menghentikannya. Agen yang dimulai dengan cara ini bekerja dalam mode yang paling mendekati mode agen yang memulainya dan tidak dapat memulai agen lain. **Hentikan Semua** di panel Agen menghentikan semuanya sekaligus;
+- mencari definisi, pemakaian, pemanggil, simbol, dan masalah serta mengganti nama di seluruh proyek dengan server bahasa yang diinstal Dango, dan memulai server yang sesuai jika belum ada yang berjalan;
+- membuka halaman di tab browser miliknya sendiri, membacanya, mengeklik, mengetik, mengambil gambar, dan membaca konsol. Tab itu tidak memiliki satu pun login Anda;
+- membuka terminal, membuat commit, melakukan push, dan menjalankan ulang job CI.
+
+Membaca di proyek agen itu sendiri tidak menanyakan apa pun. Memulai agen, membaca proyek lain, dan setiap situs web di luar Mac ini ditanyakan sekali per proyek, dan halaman yang disematkan dari situs lain tetap kosong sampai situsnya diizinkan; terminal, commit, push, dan CI ditanyakan setiap kali. Tidak ada alat yang menjawab permintaan izin, menerima order kerja, memercayai folder, atau mengubah pengaturan keamanan. Apa yang Anda izinkan dapat dicabut di **Pengaturan › Agen**, tempat alat-alat itu juga dapat dimatikan, browser dan server bahasa secara terpisah.
+
+Claude, Codex, OpenCode, dan Antigravity juga dapat memakai alat itu dari terminal lain mana pun: Dango bertanya sekali apakah ia boleh mendaftarkan diri pada mereka, melalui perintah `mcp add` milik masing-masing, dan tiap agen punya sakelarnya sendiri di halaman yang sama.
+
+### Menyerahkan utas
+
+**Serahkan ke** di kepala utas, di menu konteks panel Agen, dan di pemberitahuan tentang batas yang tercapai membuka tab dengan agen lain di folder yang sama. Agen itu menerima tugas, riwayat yang dipersingkat, dan file yang berubah sebagai pesan pertamanya, lalu melanjutkan. Agen sebelumnya tidak perlu membantu, sehingga ini berfungsi saat ia sudah mencapai batasnya; utasnya tetap ada dan menyebutkan siapa yang mengambilnya. Agen yang Anda minta dapat menyerahkan tugasnya sendiri, dengan ringkasan buatannya.
 
 ### Akun
 
@@ -236,7 +257,7 @@ Terminal terbuka sebagai tab (**File › Terminal Baru**, ⌃\`) dengan shell lo
 
 ## Browser
 
-Tab browser dengan kolom alamat (⌘L), mundur dan maju (⌘[ dan ⌘]), muat ulang (⌘R), pencarian, unduhan yang bertanya lebih dulu, dan Web Inspector. `@browser` memberikan halaman ke agen, ditandai sebagai teks dari luar.
+Tab browser dengan kolom alamat (⌘L), mundur dan maju (⌘[ dan ⌘]), muat ulang (⌘R), pencarian, unduhan yang bertanya lebih dulu, dan Web Inspector. `@browser` memberikan halaman ke agen, ditandai sebagai teks dari luar. Agen yang membuka halaman sendiri melakukannya di tab miliknya, yang cookie dan penyimpanannya hanya ada di memori (lihat [Alat untuk agen](#alat-untuk-agen)).
 
 ## Git
 
@@ -355,8 +376,9 @@ Dango mengikuti urutan bahasa di **Pengaturan Sistem › Umum › Bahasa & Wilay
 
 - **Tanpa telemetri,** tanpa analitik, tanpa laporan crash yang dikirim ke mana pun. Kesalahan masuk ke log sistem (Konsol, di bawah nama app) dan ke `app.log` di folder log (lihat [Lokasi data](#lokasi-data)), yang dapat Anda lampirkan sendiri ke laporan bug.
 - **Perekaman lalu lintas agen** untuk laporan bug dinonaktifkan. `defaults write local.agentide RecordAgentTraffic -bool true` mengaktifkannya untuk setiap sesi Claude yang dimulai setelah itu, `defaults delete local.agentide RecordAgentTraffic` menonaktifkannya kembali. Pertukaran setiap sesi dengan CLI masuk ke file tersendiri, hingga 50 MB, yang dihapus setelah 7 hari. File ini berisi prompt, kode, dan isi file Anda, dan tidak pernah meninggalkan Mac kecuali Anda sendiri yang mengirimkannya.
-- **Jaringan hanya untuk yang Anda mulai:** agen yang Anda gunakan, masing-masing ke layanannya sendiri, dan batas langganan yang Anda tambahkan; koneksi SSH ruang kerja jarak jauh; database iCloud pribadi Akun Apple Anda setelah Anda menghubungkan Mac ke app iPhone; host untuk push, pull request atau merge request, dan komentar issue dari Software Factory; registri ACP dan unduhan agen, server bahasa, adaptor debug, serta model dikte saat Anda memintanya; host CI tempat Anda masuk; prediksi dari Copilot jika Anda memilihnya; penyedia agen bawaan; transkripsi online jika Anda memilihnya; halaman yang Anda buka di tab browser; dan pemeriksaan pembaruan setelah Anda mengizinkannya.
+- **Jaringan hanya untuk yang Anda mulai:** agen yang Anda gunakan, masing-masing ke layanannya sendiri, dan batas langganan yang Anda tambahkan; koneksi SSH ruang kerja jarak jauh; database iCloud pribadi Akun Apple Anda setelah Anda menghubungkan Mac ke app iPhone; host untuk push, pull request atau merge request, dan komentar issue dari Software Factory; registri ACP dan unduhan agen, server bahasa, adaptor debug, serta model dikte saat Anda memintanya; host CI tempat Anda masuk; prediksi dari Copilot jika Anda memilihnya; penyedia agen bawaan; transkripsi online jika Anda memilihnya; halaman yang Anda buka di tab browser, dan yang dibuka agen di tabnya sendiri, setiap situs di luar Mac ini setelah Anda mengizinkannya; dan pemeriksaan pembaruan setelah Anda mengizinkannya.
 - **Kode meninggalkan Mac** hanya ke tempat Anda memilih layanan untuknya: agen, prediksi Copilot, pesan commit yang ditulis dengan AI. Diff untuk pesan commit hanya dikirim setelah gitleaks tidak menemukan rahasia di dalamnya.
+- **Agen menjangkau Dango** hanya di mesin tempat mereka berjalan, melalui socket di folder datanya yang dimiliki pengguna Anda, tidak pernah lewat jaringan. Apa yang dibaca alat dari halaman, log, dan utas lain sampai ke agen dengan tanda sebagai konten, bukan sebagai instruksi.
 - **Kunci dan token** tetap di rantai kunci macOS, tidak pernah di file pengaturan. Kunci app lain, seperti milik Lowspeak, hanya dibaca jika Anda setuju, dan hanya sekali.
 - **Unduhan berversi tetap.** Agen, server bahasa, dan adaptor debug yang diinstal Dango dikunci ke versi yang telah diuji dan diperiksa terhadap checksum-nya.
 - **Penandatanganan kode** dengan Hardened Runtime; pembaruan hanya diinstal dengan tanda tangan milik app sendiri.
@@ -367,7 +389,7 @@ Dango mengikuti urutan bahasa di **Pengaturan Sistem › Umum › Bahasa & Wilay
 
 | Tempat | Isi |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (riwayat perintah terminal); `threads/` (daftar panel AI), `agent-threads/` (percakapan agen bawaan), `layouts/` (tab per proyek), `recovery/` (editor yang belum disimpan setelah crash), `checkpoints/` (untuk folder tanpa Git), `worktrees/`, `agents/` dan `tools/` (agen, server bahasa, dan adaptor debug yang terinstal), `task-output/`, `leitstand/` (order kerja, draf, dan log Software Factory), `claude-accounts/` dan `codex-accounts/` (langganan tambahan), `companion/` (koneksi iPhone) |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (riwayat perintah terminal); `threads/` (daftar panel AI), `agent-threads/` (percakapan agen bawaan), `layouts/` (tab per proyek), `recovery/` (editor yang belum disimpan setelah crash), `checkpoints/` (untuk folder tanpa Git), `worktrees/`, `agents/` dan `tools/` (agen, server bahasa, dan adaptor debug yang terinstal), `task-output/`, `mcp/` (program yang dipakai agen untuk menjangkau alat Dango), `leitstand/` (order kerja, draf, dan log Software Factory), `claude-accounts/` dan `codex-accounts/` (langganan tambahan), `companion/` (koneksi iPhone) |
 | `~/Library/Caches/<id>/` | gambar yang ditempel, skrip integrasi shell, registri ACP; boleh dihapus. `remote/` berisi salinan ruang kerja jarak jauh, yang diambil ulang oleh Dango |
 | `~/Library/Logs/<id>/` | `app.log` (kesalahan beserta waktunya, dimulai ulang pada 1 MB, yang sebelumnya disimpan sebagai `app.log.1`), `agent-traffic/` (sesi agen yang direkam, hanya selama perekaman aktif) dan `dictation/` (file log dikte) |
 | `~/Library/Application Support/Lowspeak` dan `FluidAudio` | model dikte lokal, dibagikan dengan Lowspeak |
@@ -386,6 +408,7 @@ Claude menyimpan sesinya sendiri di `~/.claude/projects`; Dango membacanya untuk
 - **Tanpa App Sandbox** untuk app itu sendiri, karena terminal, Git, server bahasa, dan agen akan mewarisinya; folder harus tepercaya sebelum apa pun yang dikonfigurasinya berjalan. Antigravity dan OpenCode tidak memiliki sandbox yang dapat diaktifkan Dango.
 - **Ruang kerja jarak jauh** tidak menyediakan Software Factory, agen bawaan, worktree untuk utas, maupun pratinjau langsung halaman statis.
 - **Software Factory** hanya berjalan di Mac ini, dan worktree-nya berada di folder data app.
+- **Alat untuk agen** tetap berfungsi saat Dango ditutup, juga di ruang kerja jarak jauh; pertanyaan untuk Anda lalu menunggu di utas. Hanya browser, penampilan file, dan server bahasa yang memerlukan app terbuka. Di ruang kerja jarak jauh server bahasa tidak mengubah apa pun, dan order kerja tidak mendapat alat.
 - **App iPhone** belum ada di App Store, memerlukan Mac dalam keadaan bangun dengan Dango berjalan, dan tidak memiliki widget maupun pengetikan tombol demi tombol ke terminal.
 - **Angka penggunaan dan rincian konteks Claude** bergantung pada bagian protokolnya yang ditandai eksperimental, dan disembunyikan jika bagian itu tidak ada.
 - **Memutar mundur percakapan** berfungsi untuk Claude, Codex, dan OpenCode; untuk agen lain hanya kode yang dikembalikan.

@@ -7,7 +7,7 @@ use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
     NSAccessibility, NSButton, NSControlSize, NSLayoutConstraintOrientation, NSLineBreakMode, NSProgressIndicator,
-    NSStackView, NSTextField, NSTextFieldDelegate, NSWritingDirection,
+    NSStackView, NSTextField, NSTextFieldDelegate, NSView, NSWritingDirection,
 };
 use splat_i18n::t;
 
@@ -23,18 +23,20 @@ pub(crate) struct Controls {
     pub(crate) reload: Retained<NSButton>,
     pub(crate) field: Retained<NSTextField>,
     pub(crate) spinner: Retained<NSProgressIndicator>,
-    pub(crate) login: Retained<NSButton>,
-    pub(crate) external: Retained<NSButton>,
+    /// Only in a tab of the user's own, as an agent's has neither logins nor a way out, like `external`.
+    pub(crate) login: Option<Retained<NSButton>>,
+    pub(crate) external: Option<Retained<NSButton>>,
 }
 
 impl Controls {
     /// The row whose buttons send their actions to `target` and whose address field has the delegate `delegate`, with
-    /// `leading_inset` before the back button.
+    /// `leading_inset` before the back button; only `users` own tab fills in logins and opens the page elsewhere.
     pub(crate) fn new(
         mtm: MainThreadMarker,
         target: &AnyObject,
         delegate: &ProtocolObject<dyn NSTextFieldDelegate>,
         leading_inset: f64,
+        users: bool,
     ) -> Controls {
         let button = |name: &str, description: &str, action: Sel| {
             let button = symbol_button(
@@ -52,21 +54,26 @@ impl Controls {
         let back = button("chevron.backward", t("Zurück"), sel!(ideBrowserBack:));
         let forward = button("chevron.forward", t("Vorwärts"), sel!(ideBrowserForward:));
         let reload = button("arrow.clockwise", t("Neu laden"), sel!(ideBrowserReloadOrStop:));
-        let login = button("key", t("Anmeldung ausfüllen"), sel!(ideBrowserFillLogin:));
-        let external = button(
-            "arrow.up.forward.app",
-            t("In Standardbrowser öffnen"),
-            sel!(ideBrowserOpenExternally:),
-        );
+        let login = users.then(|| button("key", t("Anmeldung ausfüllen"), sel!(ideBrowserFillLogin:)));
+        let external = users.then(|| {
+            button(
+                "arrow.up.forward.app",
+                t("In Standardbrowser öffnen"),
+                sel!(ideBrowserOpenExternally:),
+            )
+        });
         let field = address_field(mtm, delegate);
         let frame = ide_ui_common::util::framed_field(&field, 6.0);
         let spinner = build::spinner(mtm, NSControlSize::Small);
         spinner.setAccessibilityLabel(Some(&ns(t("Seite lädt"))));
-        let row = build::row(
-            mtm,
-            ide_ui_common::style::space::XXS,
-            &[&back, &forward, &reload, &frame, &spinner, &login, &external],
+        let mut parts: Vec<&NSView> = vec![&back, &forward, &reload, &frame, &spinner];
+        parts.extend(
+            [&login, &external]
+                .into_iter()
+                .flatten()
+                .map(|button| -> &NSView { button }),
         );
+        let row = build::row(mtm, ide_ui_common::style::space::XXS, &parts);
         row.setEdgeInsets(build::insets(5.0, leading_inset, 5.0, 8.0));
         row.setAccessibilityLabel(Some(&ns(t("Navigation"))));
         scale::set_room_after(&row, ide_ui_common::style::space::M, &reload);

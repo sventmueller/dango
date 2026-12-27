@@ -28,6 +28,8 @@ Dango spája kód, agentov, ktorí ho menia, a všetko okolo nich do jedného ok
   - [Časová os](#časová-os)
   - [Povolenia a režimy](#povolenia-a-režimy)
   - [Kontrolné body a worktree](#kontrolné-body-a-worktree)
+  - [Nástroje pre agentov](#nástroje-pre-agentov)
+  - [Odovzdanie vlákna](#odovzdanie-vlákna)
   - [Účty](#účty)
 - [Software Factory](#software-factory)
 - [Aplikácia pre iPhone](#aplikácia-pre-iphone)
@@ -58,6 +60,7 @@ Dango spája kód, agentov, ktorí ho menia, a všetko okolo nich do jedného ok
 
 - **Všetci agenti v jednej časovej osi.** Claude cez vlastný príkaz `claude`, Codex, Antigravity a OpenCode cez Agent Client Protocol, ďalší z registra ACP a agent zabudovaný v aplikácii pre Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama a LM Studio. Odpovede, volania nástrojov, žiadosti o povolenie, plány, zoznamy úloh, subagenti a úlohy na pozadí vyzerajú rovnako, nech beží ktorýkoľvek agent.
 - **Kontrola a pretočenie späť.** Pred každým promptom si Dango uloží kontrolný bod. To, čo agent zmenil, možno skontrolovať a pretočiť späť po jednotlivých správach, a vlákno môže pracovať vo vlastnom git worktree a odovzdať svoju prácu zlúčením alebo cherry-pickom.
+- **Agenti, ktorí používajú Dango.** Každý agent dostane nástroje Danga bez nastavovania: spúšťa a sleduje ďalších agentov, pýta sa jazykových serverov, pozerá sa na vašu stránku vo vlastnom tabe prehliadača a číta terminály a logy CI. Na všetko, čo má nejaký účinok, sa vás najprv opýta. Vlákno, ktoré narazí na svoj limit, pokračuje s iným agentom.
 - **Pracovné priestory, lokálne aj vzdialené.** Každý projekt je pracovným priestorom v postrannom paneli okna; prepnete jedným kliknutím a ostatné bežia ďalej. Pracovný priestor môže byť aj na serveri: Dango sa pripojí vaším vlastným `ssh`, spúšťa tam terminály, git a agentov a na Macu uchováva kópiu iba na čítanie. Súbory, terminály, stránky prehliadača, AI vlákna, diffy a náhľady sú taby macOS a tab sa dá rozdeliť na oblasti. Postranný panel obsahuje Pracovné priestory, Súbory, Vyhľadávanie, Agenti, Software Factory, Git, Testy, Ladenie, Kontajnery a CI.
 - **Software Factory.** Zákazka je cieľ s kritériami, ktoré sa dajú overiť. Agenti v pevne určených rolách ju naplánujú, zostavia a skontrolujú vo vlastnom worktree; vy schvaľujete plán a prijímate výsledok a nič sa nezlúči bez vás.
 - **Aplikácia pre iPhone.** Vaše pracovné priestory, vlákna agentov, zákazky, git, CI, terminály a súbory v telefóne, cez váš vlastný iCloud: odpovedzte na otázku agenta, pošlite prompt, pozrite sa, čo zmenil, alebo sa s aplikáciou rozprávajte v aute. Zatiaľ nie je v App Store; pozrite [Ako dostať aplikáciu do iPhonu](#ako-dostať-aplikáciu-do-iphonu).
@@ -135,6 +138,24 @@ Nové vlákna začínajú v režime „Manuálne“: agent sa pýta, skôr než 
 ### Kontrolné body a worktree
 
 Pred každým promptom si Dango uloží kontrolný bod, ako commit pod `refs/ide-checkpoints/` v repozitári projektu, alebo vo vlastnom priečinku pri projekte bez gitu; bežný push ani fetch ich nikdy neprenesie. To, čo agent zmenil, možno skontrolovať a pretočiť späť po jednotlivých správach. Vlákno môže pracovať vo vlastnom git worktree: panel Git ukáže, čo v ňom zmenilo, a prevezme prácu zlúčením alebo cherry-pickom.
+
+### Nástroje pre agentov
+
+Agenti vašich vlákien dostanú vlastné nástroje Danga hneď pri spustení, cez lokálny server MCP s názvom `dango`; ich konfiguračné súbory zostávajú bez zmeny. S nimi agent
+
+- číta iné vlákna, terminály, behy CI a zákazky a ukáže vám súbor alebo diff;
+- spúšťa ďalších agentov vo vlastných taboch, najviac troch naraz, sleduje ich a zastavuje. Takto spustený agent pracuje v režime najbližšom režimu agenta, ktorý ho spustil, a sám ďalších spúšťať nemôže. **Zastaviť všetko** v paneli Agenti ich zastaví všetkých naraz;
+- hľadá definície, použitia, volajúcich, symboly a problémy a premenúva v celom projekte pomocou jazykových serverov, ktoré nainštalovalo Dango, a spustí ten správny, ak žiadny nebeží;
+- otvára stránky vo vlastnom tabe prehliadača, číta ich, kliká, píše, robí snímky a číta konzolu. Tab nemá žiadne z vašich prihlásení;
+- otvára terminály, commituje, pushuje a znova spúšťa joby CI.
+
+Pri čítaní vo vlastnom projekte agenta sa nič nepýta. Spúšťanie agentov, čítanie iného projektu a každý web mimo tohto Macu sa pýtajú raz pre každý projekt a stránky vložené z iných webov zostávajú prázdne, kým ich web nepovolíte; terminály, commity, pushe a CI sa pýtajú zakaždým. Žiadny nástroj neodpovedá na žiadosti o povolenie, neprijíma zákazky, neoznačí priečinok za dôveryhodný ani nemení nastavenia zabezpečenia. Čo ste povolili, možno vziať späť v **Nastavenia › Agenti**, kde sa dajú nástroje aj vypnúť, prehliadač a jazykové servery samostatne.
+
+Claude, Codex, OpenCode a Antigravity môžu tieto nástroje používať aj z akéhokoľvek iného terminálu: Dango sa raz opýta, či sa u nich má zaregistrovať ich vlastným príkazom `mcp add`, a každý z nich má na tej istej stránke svoj prepínač.
+
+### Odovzdanie vlákna
+
+**Odovzdať agentovi** v hlavičke vlákna, v kontextovej ponuke panela Agenti a v upozornení na dosiahnutý limit otvorí tab s iným agentom v tom istom priečinku. Ten dostane ako prvú správu úlohu, skrátenú históriu a zmenené súbory a pokračuje. Predchádzajúci agent pomáhať nemusí, takže to funguje aj na jeho limite; jeho vlákno zostáva a uvádza, kto ho prevzal. Agent, ktorého o to požiadate, môže svoju úlohu odovzdať sám, s vlastným zhrnutím.
 
 ### Účty
 
@@ -236,7 +257,7 @@ Terminály sa otvárajú ako taby (**Súbor › Nový terminál**, ⌃\`) s prih
 
 ## Prehliadač
 
-Tab prehliadača s poľom adresy (⌘L), späť a dopredu (⌘[ a ⌘]), opätovným načítaním (⌘R), vyhľadávaním, sťahovaním, ktoré sa najprv opýta, a webovým inšpektorom. `@browser` odovzdá stránku agentovi, označenú ako text zvonku.
+Tab prehliadača s poľom adresy (⌘L), späť a dopredu (⌘[ a ⌘]), opätovným načítaním (⌘R), vyhľadávaním, sťahovaním, ktoré sa najprv opýta, a webovým inšpektorom. `@browser` odovzdá stránku agentovi, označenú ako text zvonku. Agent, ktorý si stránky otvára sám, to robí vo vlastnom tabe, ktorého cookies a úložisko existujú iba v pamäti (pozri [Nástroje pre agentov](#nástroje-pre-agentov)).
 
 ## Git
 
@@ -355,8 +376,9 @@ Dango sa riadi poradím jazykov v **Systémové nastavenia › Všeobecné › J
 
 - **Žiadna telemetria,** žiadna analytika, žiadne hlásenia o pádoch odosielané kamkoľvek. Chyby idú do systémového logu (aplikácia Konzola, pod názvom aplikácie) a do `app.log` v priečinku s logmi (pozrite [Kde sú uložené údaje](#kde-sú-uložené-údaje)), ktorý môžete sami priložiť k hláseniu chyby.
 - **Nahrávanie prevádzky agenta** pre hlásenie chyby je vypnuté. `defaults write local.agentide RecordAgentTraffic -bool true` ho zapne pre každú reláciu Claude spustenú odvtedy, `defaults delete local.agentide RecordAgentTraffic` ho znova vypne. Výmena každej relácie s CLI ide do vlastného súboru s veľkosťou do 50 MB, ktorý sa po 7 dňoch vymaže. Obsahuje vaše prompty, kód a obsah súborov a nikdy neopustí Mac, pokiaľ ho sami neodošlete.
-- **Sieť iba pre to, čo spustíte:** agenti, ktorých používate, každý so svojou vlastnou službou, a limity predplatných, ktoré ste pridali; spojenia SSH vzdialených pracovných priestorov; súkromná databáza iCloud vášho účtu Apple, keď ste Mac pripojili k aplikácii pre iPhone; hostitelia, na ktoré Software Factory pushuje, otvára pull requesty alebo merge requesty a pridáva komentáre k issues; register ACP a sťahovanie agentov, jazykových serverov, ladiacich adaptérov a modelov na diktovanie, keď oň požiadate; hostitelia CI, do ktorých sa prihlásite; predpovede pri písaní z Copilot, ak ste si ho vybrali; poskytovatelia vlastného agenta; online prepis, ak ste si ho vybrali; stránky, ktoré otvoríte v tabe prehliadača; a kontrola aktualizácií, keď ste ju povolili.
+- **Sieť iba pre to, čo spustíte:** agenti, ktorých používate, každý so svojou vlastnou službou, a limity predplatných, ktoré ste pridali; spojenia SSH vzdialených pracovných priestorov; súkromná databáza iCloud vášho účtu Apple, keď ste Mac pripojili k aplikácii pre iPhone; hostitelia, na ktoré Software Factory pushuje, otvára pull requesty alebo merge requesty a pridáva komentáre k issues; register ACP a sťahovanie agentov, jazykových serverov, ladiacich adaptérov a modelov na diktovanie, keď oň požiadate; hostitelia CI, do ktorých sa prihlásite; predpovede pri písaní z Copilot, ak ste si ho vybrali; poskytovatelia vlastného agenta; online prepis, ak ste si ho vybrali; stránky, ktoré otvoríte v tabe prehliadača, a tie, ktoré agent otvorí vo svojom, každý web mimo tohto Macu až potom, čo ste ho povolili; a kontrola aktualizácií, keď ste ju povolili.
 - **Kód opúšťa Mac** iba tam, kde ste si na to vybrali službu: agent, predpovede Copilot, správa commitu napísaná pomocou AI. Diff pre správu commitu sa odošle až vtedy, keď v ňom gitleaks nenašiel žiadne tajné údaje.
+- **Agenti sa k Dangu dostanú** iba na počítači, na ktorom bežia, cez socket v jeho dátovom priečinku, ktorý patrí vášmu používateľovi, nikdy po sieti. Čo nástroj prečíta zo stránok, logov a iných vlákien, dostane agent označené ako obsah, nie ako pokyny.
 - **Kľúče a tokeny** zostávajú v kľúčenke macOS, nikdy nie v súbore s nastaveniami. Kľúče iných aplikácií, napríklad Lowspeak, sa prečítajú iba s vaším súhlasom, a iba raz.
 - **Sťahovanie pevne určených verzií.** Agenti, jazykové servery a ladiace adaptéry, ktoré Dango inštaluje, sú pevne nastavené na otestované verzie a overené podľa svojich kontrolných súčtov.
 - **Podpisovanie kódu** s Hardened Runtime; aktualizácie sa inštalujú iba s vlastným podpisom aplikácie.
@@ -367,7 +389,7 @@ Dango sa riadi poradím jazykov v **Systémové nastavenia › Všeobecné › J
 
 | Miesto | Čo |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (história príkazov terminálov); `threads/` (zoznam panela AI), `agent-threads/` (konverzácie vlastného agenta), `layouts/` (taby pre každý projekt), `recovery/` (neuložené editory po páde), `checkpoints/` (pre priečinky bez gitu), `worktrees/`, `agents/` a `tools/` (nainštalovaní agenti, jazykové servery a ladiace adaptéry), `task-output/`, `leitstand/` (zákazky, koncepty a logy Software Factory), `claude-accounts/` a `codex-accounts/` (ďalšie predplatné), `companion/` (spojenie s iPhonom) |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (história príkazov terminálov); `threads/` (zoznam panela AI), `agent-threads/` (konverzácie vlastného agenta), `layouts/` (taby pre každý projekt), `recovery/` (neuložené editory po páde), `checkpoints/` (pre priečinky bez gitu), `worktrees/`, `agents/` a `tools/` (nainštalovaní agenti, jazykové servery a ladiace adaptéry), `task-output/`, `mcp/` (program, cez ktorý sa agenti dostávajú k nástrojom Danga), `leitstand/` (zákazky, koncepty a logy Software Factory), `claude-accounts/` a `codex-accounts/` (ďalšie predplatné), `companion/` (spojenie s iPhonom) |
 | `~/Library/Caches/<id>/` | vložené obrázky, skripty integrácie shellu, register ACP; možno ich vymazať. `remote/` obsahuje kópie vzdialených pracovných priestorov, ktoré Dango znova načíta |
 | `~/Library/Logs/<id>/` | `app.log` (chyby s časom, pri 1 MB sa začína odznova, predchádzajúci sa uchováva ako `app.log.1`), `agent-traffic/` (nahrané relácie agentov, iba kým je nahrávanie zapnuté) a `dictation/` (logy diktovania) |
 | `~/Library/Application Support/Lowspeak` a `FluidAudio` | lokálne modely na diktovanie, zdieľané s Lowspeak |
@@ -386,6 +408,7 @@ Claude si uchováva vlastné relácie v `~/.claude/projects`; Dango ich číta, 
 - **Žiadny App Sandbox** pre samotnú aplikáciu, pretože by ho zdedili terminály, git, jazykové servery a agenti; priečinku musíte dôverovať skôr, než sa spustí čokoľvek, čo konfiguruje. Antigravity a OpenCode nemajú sandbox, ktorý by Dango mohlo zapnúť.
 - **Vzdialené pracovné priestory** neponúkajú Software Factory, vlastného agenta, worktree pre vlákna ani živý náhľad statických stránok.
 - **Software Factory** beží iba na tomto Macu a jej worktree sú v priečinku s údajmi aplikácie.
+- **Nástroje pre agentov** fungujú ďalej, aj keď je Dango zatvorené, a tiež vo vzdialených pracovných priestoroch; otázka na vás vtedy čaká vo vlákne. Otvorenú apku potrebuje iba prehliadač, zobrazovanie súborov a jazykové servery. Vo vzdialených pracovných priestoroch jazykové servery nič nemenia a zákazky nástroje nedostanú.
 - **Aplikácia pre iPhone** zatiaľ nie je v App Store, potrebuje prebudený Mac so spusteným Dango a nemá widget ani písanie do terminálu kláves po klávese.
 - **Údaje o využití a rozpis kontextu pri Claude** sa opierajú o časti jeho protokolu označené ako experimentálne a skryjú sa, keď chýbajú.
 - **Pretočenie konverzácie späť** funguje pri Claude, Codex a OpenCode; pri ostatných agentoch sa pretočí späť iba kód.

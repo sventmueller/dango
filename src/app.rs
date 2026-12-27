@@ -99,6 +99,7 @@ define_class!(
                 let early = std::mem::take(&mut *cx.early_opens().paths.borrow_mut());
                 crate::handed::open_paths(&cx, mtm, early);
                 crate::command_line::launched();
+                crate::mcp::launched(&cx);
                 crate::companion::launched(&cx);
                 crate::server_link::launched(&cx);
                 crate::servers::launched(&cx);

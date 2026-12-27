@@ -115,8 +115,14 @@ impl BrowserView {
 
     fn build(&self, mtm: MainThreadMarker, configuration: &WKWebViewConfiguration) {
         let web = web::new_view(mtm, configuration);
-        let controls = Controls::new(mtm, self, ProtocolObject::from_ref(self), self.around().leading_inset());
-        let failure = FailurePage::new(mtm, self);
+        let controls = Controls::new(
+            mtm,
+            self,
+            ProtocolObject::from_ref(self),
+            self.around().leading_inset(),
+            true,
+        );
+        let failure = FailurePage::new(mtm, self, true);
         let notice = Notice::new(mtm, self);
         self.lay_out(&controls.row, notice.view(), &[&web, failure.view()]);
         self.attach_web(&web);

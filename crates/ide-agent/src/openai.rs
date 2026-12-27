@@ -90,7 +90,10 @@ fn message(message: &Message) -> Vec<Value> {
                 })
                 .collect();
             if !images.is_empty() {
-                let mut parts = vec![json!({"type": "text", "text": text})];
+                let mut parts = Vec::new();
+                if !text.is_empty() {
+                    parts.push(json!({"type": "text", "text": text}));
+                }
                 parts.extend(images);
                 out.push(json!({"role": "user", "content": parts}));
             } else if !text.is_empty() {

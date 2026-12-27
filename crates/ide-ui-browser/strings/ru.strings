@@ -55,3 +55,5 @@
 "Zeitüberschreitung" = "Время ожидания истекло";
 "Zurück" = "Назад";
 "„{}“ geladen" = "Файл «{}» загружен";
+"Browser des Agenten" = "Браузер агента";
+"Agent: {}" = "Агент: {}";

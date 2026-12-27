@@ -238,7 +238,8 @@ fn pending_permission(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
     {
         note(tf("Pfad: {}", &[&path]));
     }
-    if ctx.thread.agent() == ide_session::agents::CLAUDE {
+    let edits = ctx.thread.agent() == ide_session::agents::CLAUDE && !request.is_of_app();
+    if edits {
         if let Some(ToolView::Edit { edits, .. }) = view
             && let [edit] = edits.as_slice()
         {
@@ -258,7 +259,8 @@ fn pending_permission(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
     } else if !request.input.is_null() && request.tool_call.is_none() {
         // ACP answers a permission with one of the agent's options and cannot carry a changed input; the tool's own
         // card shows the input where there is one.
-        let text = editable_input(&request.tool_name, &request.input);
+        let command = shell::command_of(&request.input).filter(|_| request.is_of_app());
+        let text = command.unwrap_or_else(|| editable_input(&request.tool_name, &request.input));
         parts.push(super::mono_text(ctx, &text, inner, &paint::text()).as_view());
     }
     parts.push(permission_buttons(ctx, id, request));
@@ -302,9 +304,14 @@ fn permission_head(
         style::chat(13.0),
         &paint::orange(),
     );
+    // The app asks a whole question itself.
+    let asks = match &request.title {
+        Some(title) if request.is_of_app() => title.clone(),
+        _ => tf("{} möchte {} verwenden", &[&who, &tool]),
+    };
     let title = ui::wrapping(
         mtm,
-        &tf("{} möchte {} verwenden", &[&who, &tool]),
+        &asks,
         &style::bold(style::chat(style::BODY)),
         &paint::text(),
         inner - style::chat(8.0 + 18.0),

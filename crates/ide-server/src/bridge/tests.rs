@@ -73,6 +73,7 @@ fn report(tab: Backing) -> Report {
                 backing: tab,
                 thread: None,
                 modes: Vec::new(),
+                sandboxed: false,
                 command: None,
                 tab: None,
             }],

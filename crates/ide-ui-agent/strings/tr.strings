@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "“{}” panoda.";
 "„{}“ ließ sich nicht anlegen: {}" = "“{}” oluşturulamadı: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "Komutta kapanış tırnağı eksik.";
+"An {} weitergegeben" = "Şuna devredildi: {}";
+"Weitergeben an" = "Şuna Devret";
+"Kein anderer Agent installiert" = "Yüklü Başka Ajan Yok";
+"Von Agenten gestartet: {}" = "Ajanların başlattığı: {}";
+"Alle stoppen" = "Tümünü Durdur";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Kullanım sınırına ulaşıldı. Aynı klasörde başka bir ajan devam edebilir.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Onu başlatan ajan tarafından durduruldu";

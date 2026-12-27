@@ -22,6 +22,7 @@ use crate::state::panels::{Navigation, ProblemsPanels, Rotors, SitePreviews, Tas
 use crate::state::records::{DataWatch, Looks, Saving, SettingsSync};
 use crate::state::servers::{Asks, Browsing, Link, Lists, ServerTabs, Wake};
 use crate::state::terminals::Terminals;
+use crate::state::tool_server::ToolServer;
 
 /// The file lists and the documents as they read.
 #[derive(Default)]
@@ -144,6 +145,7 @@ pub(crate) struct AppContext<W: 'static> {
     browser: Rc<ide_ui_browser::State>,
     access: Access<W>,
     leitstand: Runtime,
+    tool_server: ToolServer,
     feedback: house::Opened,
     housekeeping: Housekeeping,
 }
@@ -286,6 +288,11 @@ impl<W: 'static> AppContext<W> {
 
     pub(crate) fn browser(&self) -> &Rc<ide_ui_browser::State> {
         &self.browser
+    }
+
+    /// What the app keeps for the agents that use its tools.
+    pub(crate) fn tool_server(&self) -> &ToolServer {
+        &self.tool_server
     }
 
     pub(crate) fn secrets(&self) -> &Secrets {

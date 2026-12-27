@@ -119,7 +119,7 @@ impl Instrumented {
     fn bundle_objects(&self) -> Result<String, String> {
         let programs = std::iter::once(PROGRAM)
             .chain(SERVICES.iter().map(|service| service.program))
-            .chain(std::iter::once(bundle::server_app::PROGRAM));
+            .chain([bundle::TOOL_SERVER, bundle::server_app::PROGRAM]);
         let mut flags = Vec::new();
         for program in programs {
             let object = self.target.join("release").join(program);

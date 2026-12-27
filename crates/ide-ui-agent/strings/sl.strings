@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "»{}« je v odložišču.";
 "„{}“ ließ sich nicht anlegen: {}" = "»{}« ni bilo mogoče ustvariti: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "V ukazu manjka zaključni narekovaj.";
+"An {} weitergegeben" = "Predano agentu {}";
+"Weitergeben an" = "Predaj agentu";
+"Kein anderer Agent installiert" = "Noben drug agent ni nameščen";
+"Von Agenten gestartet: {}" = "Zagnali agenti: {}";
+"Alle stoppen" = "Ustavi vse";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Omejitev porabe je dosežena. Drug agent lahko nadaljuje v isti mapi.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Ustavil ga je agent, ki ga je zagnal";

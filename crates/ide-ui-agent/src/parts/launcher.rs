@@ -1,7 +1,7 @@
 //! What a tab keeps to start its session.
 
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use ide_session::accounts::{Harness, OWN};
 use ide_thread::RateLimit;
@@ -18,6 +18,13 @@ pub(crate) struct Launcher {
     pub(crate) runs_with: RefCell<Option<(Harness, String)>>,
     /// Whether the session starts again as the running turn ends.
     pub(crate) after_turn: Cell<bool>,
+    /// Whether the session that started last was launched without the user's trust in its folder.
+    pub(crate) restricted: Cell<bool>,
+    /// Whether the session is being stopped for another agent that takes over, so no other account goes on with it
+    /// and what the user sends waits for that agent.
+    pub(crate) yields: Cell<bool>,
+    /// The launch that is out in the registry, until its outcome came.
+    pub(crate) out: RefCell<Weak<()>>,
 }
 
 impl Launcher {
@@ -28,6 +35,9 @@ impl Launcher {
             limits: RefCell::default(),
             runs_with: RefCell::default(),
             after_turn: Cell::new(false),
+            restricted: Cell::new(false),
+            yields: Cell::new(false),
+            out: RefCell::default(),
         }
     }
 

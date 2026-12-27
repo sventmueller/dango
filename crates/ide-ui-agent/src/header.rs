@@ -1,5 +1,5 @@
 //! The head of the agent tab: the session's title, then Remote Control, the focus view, the session's subagents and
-//! background processes, bookmark, history and a new session.
+//! background processes, bookmark, handing over to another agent, history and a new session.
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -37,6 +37,21 @@ fn work_button(mtm: MainThreadMarker, target: &AnyObject, part: Part) -> Retaine
         ide_ui_common::style::symbol::SMALL,
         target,
         action,
+        0,
+    );
+    button.setEnabled(false);
+    button
+}
+
+/// The button that offers the agents the thread can go to, unavailable until the user asked for something.
+fn hand_over_button(mtm: MainThreadMarker, target: &AnyObject) -> Retained<NSButton> {
+    let button = ui::symbol_button(
+        mtm,
+        "arrowshape.turn.up.right",
+        t("Weitergeben an"),
+        ide_ui_common::style::symbol::SMALL,
+        target,
+        sel!(ideAgentHandOver:),
         0,
     );
     button.setEnabled(false);
@@ -154,6 +169,8 @@ pub(crate) struct Header {
     /// Opens the list of the session's background processes.
     pub(crate) background: Retained<NSButton>,
     remote: Retained<NSButton>,
+    /// Offers the agents the thread can be handed over to.
+    hand_over: Retained<NSButton>,
     history: Retained<NSButton>,
     new: Retained<NSButton>,
 }
@@ -176,6 +193,7 @@ impl Header {
             sel!(ideAgentBookmark:),
             0,
         );
+        let hand_over = hand_over_button(mtm, target);
         let history = ui::symbol_button(
             mtm,
             "clock.arrow.circlepath",
@@ -230,6 +248,7 @@ impl Header {
                 &background,
                 &focus,
                 &bookmark,
+                &hand_over,
                 &history,
                 &new,
             ],
@@ -250,6 +269,7 @@ impl Header {
             subagents,
             background,
             remote,
+            hand_over,
             history,
             new,
         };
@@ -270,6 +290,7 @@ impl Header {
             &self.background,
             &self.focus,
             &self.bookmark,
+            &self.hand_over,
             &self.history,
             &self.new,
         ] {
@@ -376,6 +397,12 @@ impl Header {
         } else {
             objc2_app_kit::NSControlStateValueOff
         });
+    }
+
+    /// Shows whether the thread can be handed over to another agent; `None` where it never can.
+    pub(crate) fn set_hand_over(&self, offered: Option<bool>) {
+        self.hand_over.setHidden(offered.is_none());
+        self.hand_over.setEnabled(offered == Some(true));
     }
 
     pub(crate) fn set_bookmarked(&self, on: bool) {

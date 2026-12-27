@@ -1,3 +1,4 @@
-- Cuando una suscripción de Claude o Codex llega a su límite, las sesiones pueden continuar con la siguiente. Está desactivado hasta que lo marques en el menú de cuentas.
-- Los servidores Linux ejecutan scripts y prompts para agentes según una planificación, incluso mientras tu Mac está en reposo.
-- «Automatizaciones y suscripciones…» en el menú de un servidor muestra lo que está activo allí, la última ejecución y la siguiente, y las suscripciones con las que trabaja el servidor.
+- Los agentes ya pueden usar el propio Dango: inician otros agentes, trabajan con una pestaña de navegador propia y con los servidores de lenguaje, y leen terminales y CI. Dango te pregunta antes de cualquier acción que tenga efecto. Puedes desactivarlo en los ajustes.
+- «Traspasar a» pasa un hilo con su conversación a otro agente, por ejemplo cuando uno ha llegado a su límite.
+- Claude, Codex, OpenCode y Antigravity también pueden usar estas herramientas desde otros terminales. Dango te pregunta una vez antes de registrarse en ellos.
+- Dango ya no reinicia un hilo mientras aún se ejecutan comandos en segundo plano.

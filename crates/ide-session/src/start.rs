@@ -47,6 +47,7 @@ pub(crate) fn start(launch: Launch, supervisor: &Supervisor, inbox: &Arc<Inbox>)
         choices,
         there,
         record_traffic,
+        tools,
         #[cfg(feature = "checkpoints")]
             git: _,
         #[cfg(feature = "orders")]
@@ -58,7 +59,17 @@ pub(crate) fn start(launch: Launch, supervisor: &Supervisor, inbox: &Arc<Inbox>)
         return Err(LaunchError::NotFound(program));
     }
     let thread = thread.map_or_else(|| Thread::new(ThreadId::new(), agent_id(&path), &folder), taken_over);
+    let ordered = {
+        #[cfg(feature = "orders")]
+        let ordered = order.is_some();
+        #[cfg(not(feature = "orders"))]
+        let ordered = false;
+        ordered
+    };
+    // The agent runs on another machine then, where the program is not.
+    let remote = ide_remote::registry::bin_for(&folder).is_some();
     let common = Common {
+        tools: tools.filter(|_| trusted && !ordered && !remote),
         there: there.or_else(|| ide_remote::registry::path_map(&folder)),
         folder,
         env,
@@ -172,6 +183,9 @@ fn claude_launch(
     launch.record_traffic = common
         .record_traffic
         .then(|| ide_core::logs_dir().join(ide_claude::record::FOLDER));
+    if let Some(tools) = &common.tools {
+        tools.hand_to_claude(&mut launch);
+    }
     launch
 }
 
@@ -220,6 +234,9 @@ fn codex(
         launch.approval = Some(mode.approval);
         launch.sandbox = Some(mode.sandbox);
     }
+    if let Some(tools) = &common.tools {
+        tools.hand_to_codex(&mut launch);
+    }
     #[cfg(feature = "orders")]
     order::codex(&mut launch, common.order.as_ref())?;
     ide_codex::Session::start(supervisor, launch, common.thread, inbox.sink())
@@ -244,7 +261,22 @@ fn opencode(
     launch.model = common.model;
     launch.resume = common.resume;
     launch.agent = common.choices.mode;
+    if let Some(freedom) = common.choices.freedom {
+        launch.asks = freedom.opencode_asks();
+        if freedom == crate::Freedom::Plan {
+            launch.agent = Some("plan".into());
+        }
+    }
     launch.trusted = common.trusted;
+    if let Some(tools) = common.tools {
+        let mut command = vec![tools.program.to_string_lossy().into_owned()];
+        command.extend(tools.args);
+        launch.tools = Some(ide_opencode::Tools {
+            name: tools.name,
+            command,
+            asked: tools.asked,
+        });
+    }
     ide_opencode::Session::start(supervisor, launch, common.thread, inbox.sink())
         .map(Backend::new)
         .map_err(|error| match error {
@@ -264,6 +296,14 @@ fn acp(
     launch.there = common.there.clone();
     if ide_remote::registry::bin_for(&common.folder).is_some() {
         launch.mcp_servers.clear();
+    }
+    if let Some(tools) = &common.tools {
+        launch.mcp_servers.retain(|server| server.name != tools.name);
+        launch.mcp_servers.push(tools.for_acp());
+    }
+    if let Some(freedom) = common.choices.freedom {
+        let modes = freedom.modes_of(&launch.agent).into_iter();
+        launch.modes = modes.map(str::to_owned).collect();
     }
     launch.cwd = common.folder;
     launch.trusted = common.trusted;
@@ -302,9 +342,11 @@ mod tests {
             choices: UserChoices {
                 mode: Some("acceptEdits".into()),
                 sandbox: false,
+                freedom: None,
             },
             there: None,
             record_traffic: false,
+            tools: None,
             #[cfg(feature = "orders")]
             order: None,
         }

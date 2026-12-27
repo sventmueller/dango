@@ -53,6 +53,7 @@ fn reported(client: &str, kind: Kind, backing: Backing, tab: Option<&str>) -> Re
         backing,
         thread: None,
         modes: Vec::new(),
+        sandboxed: false,
         command: None,
         tab: tab.map(str::to_owned),
     }

@@ -264,6 +264,16 @@ define_class!(
             self.on_tab(AgentTab::toggle_bookmark);
         }
 
+        #[unsafe(method(ideAgentHandOver:))]
+        fn hand_over(&self, sender: Option<&AnyObject>) {
+            self.on_menu(sender, crate::handover::pop_up_menu);
+        }
+
+        #[unsafe(method(ideAgentHandOverTo:))]
+        fn hand_over_to(&self, sender: Option<&AnyObject>) {
+            self.on_index(sender, crate::handover::pick);
+        }
+
         #[unsafe(method(ideAgentHistory:))]
         fn history(&self, sender: Option<&AnyObject>) {
             self.on_menu(sender, |tab, view| tab.menus.history(tab, view));

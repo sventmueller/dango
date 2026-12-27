@@ -28,6 +28,8 @@ Dango kodu, onu değiştiren ajanları ve çevrelerindeki her şeyi, her projeni
   - [Zaman çizelgesi](#zaman-çizelgesi)
   - [Ajan izinleri ve modlar](#ajan-izinleri-ve-modlar)
   - [Kontrol noktaları ve worktree’ler](#kontrol-noktaları-ve-worktreeler)
+  - [Ajanlar için araçlar](#ajanlar-için-araçlar)
+  - [Sohbeti devretme](#sohbeti-devretme)
   - [Hesaplar](#hesaplar)
 - [Software Factory](#software-factory)
 - [iPhone uygulaması](#iphone-uygulaması)
@@ -58,6 +60,7 @@ Dango kodu, onu değiştiren ajanları ve çevrelerindeki her şeyi, her projeni
 
 - **Tüm ajanlar tek bir zaman çizelgesinde.** Kendi `claude` komutu üzerinden Claude, Agent Client Protocol üzerinden Codex, Antigravity ve OpenCode, ACP kayıt defterinden daha fazlası ve Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama ve LM Studio için uygulamaya yerleşik bir ajan. Yanıtlar, araç çağrıları, izin istekleri, planlar, yapılacaklar, alt ajanlar ve arka plan görevleri hangi ajan çalışırsa çalışsın aynı görünür.
 - **Gözden geçirin ve geri sarın.** Dango her istemden önce bir kontrol noktası tutar. Bir ajanın değiştirdikleri ileti bazında gözden geçirilip geri sarılabilir; bir sohbet kendine ait bir Git worktree’sinde çalışıp işini birleştirme ya da cherry-pick ile teslim edebilir.
+- **Dango’yu kullanan ajanlar.** Her ajan Dango’nun araçlarını hiçbir kurulum gerekmeden alır: başka ajanları başlatıp izler, dil sunucularına sorar, sayfanıza kendine ait bir tarayıcı sekmesinde bakar, terminalleri ve CI günlüklerini okur. Etkisi olan her şey önce size sorulur. Sınırına ulaşan bir sohbet başka bir ajanla devam eder.
 - **Yerel ve uzak çalışma alanları.** Her proje, pencerenin kenar çubuğunda bir çalışma alanıdır; tek tıklama geçiş yapar, diğerleri çalışmaya devam eder. Bir çalışma alanı bir sunucuda da olabilir: Dango kendi `ssh`’nizle bağlanır, terminalleri, Git’i ve ajanları orada çalıştırır ve Mac’te salt okunur bir kopya tutar. Dosyalar, terminaller, tarayıcı sayfaları, AI sohbetleri, diff’ler ve önizlemeler macOS sekmeleridir ve bir sekme bölmelere ayrılabilir. Kenar çubuğunda Çalışma Alanları, Dosyalar, Arama, Ajanlar, Software Factory, Git, Testler, Hata Ayıkla, Container’lar ve CI bulunur.
 - **Software Factory.** Bir iş emri, denetleyebileceğiniz ölçütleri olan bir hedeftir. Sabit rollerdeki ajanlar onu kendine ait bir worktree’de planlar, yapar ve inceler; planı siz onaylar, sonucu siz kabul edersiniz ve siz olmadan hiçbir şey birleştirilmez.
 - **iPhone uygulaması.** Çalışma alanlarınız, ajan sohbetleriniz, iş emirleriniz, Git, CI, terminaller ve dosyalar, kendi iCloud’unuz üzerinden telefonda: bir ajanın sorusunu yanıtlayın, bir istem gönderin, neyi değiştirdiğine bakın ya da arabada uygulamayla konuşun. Henüz App Store’da değil; bkz. [Uygulamayı iPhone’unuza yükleme](#uygulamayı-iphoneunuza-yükleme).
@@ -135,6 +138,24 @@ Yeni sohbetler “Elle” modunda başlar: ajan dosyaları değiştirmeden ya da
 ### Kontrol noktaları ve worktree’ler
 
 Dango her istemden önce bir kontrol noktası tutar: projenin deposunda `refs/ide-checkpoints/` altında bir commit olarak ya da Git kullanmayan bir proje için kendi klasöründe; normal bir push ya da fetch bunları asla taşımaz. Bir ajanın değiştirdikleri ileti bazında gözden geçirilip geri sarılabilir. Bir sohbet kendine ait bir Git worktree’sinde çalışabilir: Git paneli neyi değiştirdiğini gösterir ve işi birleştirme ya da cherry-pick ile aktarır.
+
+### Ajanlar için araçlar
+
+Sohbetlerinizin ajanları başlarken `dango` adlı yerel bir MCP sunucusu üzerinden Dango’nun kendi araçlarını alır; yapılandırma dosyaları olduğu gibi kalır. Bu araçlarla bir ajan
+
+- başka sohbetleri, terminalleri, CI çalıştırmalarını ve iş emirlerini okur, size bir dosya ya da diff gösterir;
+- aynı anda en fazla üç olmak üzere başka ajanları kendi sekmelerinde başlatır, onları izler ve durdurur. Böyle başlatılan bir ajan, onu başlatan ajanın moduna en yakın modda çalışır ve başka ajan başlatamaz. Ajanlar panelindeki **Tümünü Durdur** hepsini birlikte durdurur;
+- Dango’nun kurduğu dil sunucularıyla tanımları, kullanımları, çağıranları, sembolleri ve sorunları bulur, proje genelinde yeniden adlandırır; hiçbiri çalışmıyorsa doğru olanı başlatır;
+- sayfaları kendine ait bir tarayıcı sekmesinde açar, okur, tıklar, yazar, görüntü alır ve konsolu okur. Sekmede oturum açma bilgilerinizin hiçbiri yoktur;
+- terminal açar, commit ve push yapar, CI işlerini yeniden çalıştırır.
+
+Ajanın kendi projesinde okumak için hiçbir şey sorulmaz. Ajan başlatmak, başka bir projeyi okumak ve bu Mac’in ötesindeki her web sitesi proje başına bir kez sorulur; başka sitelerden gömülen sayfalar, siteleri izin alana kadar boş kalır; terminaller, commit, push ve CI her seferinde sorulur. Hiçbir araç izin isteklerini yanıtlamaz, iş emirlerini kabul etmez, bir klasöre güvenmez ya da güvenlik ayarlarını değiştirmez. Verdiğiniz izinler **Ayarlar › Ajanlar** içinde geri alınabilir; araçlar da, tarayıcı ve dil sunucuları ise ayrı ayrı, orada kapatılabilir.
+
+Claude, Codex, OpenCode ve Antigravity araçları başka herhangi bir terminalden de kullanabilir: Dango, kendini onların kendi `mcp add` komutuyla kaydedip kaydetmeyeceğini bir kez sorar ve her birinin aynı sayfada kendi anahtarı vardır.
+
+### Sohbeti devretme
+
+Bir sohbetin başlığındaki, Ajanlar panelinin bağlam menüsündeki ve sınıra ulaşıldığını bildiren nottaki **Şuna Devret**, aynı klasörde başka bir ajanla bir sekme açar. Bu ajan ilk iletisi olarak görevi, kısaltılmış bir geçmişi ve değişen dosyaları alır ve devam eder. Önceki ajanın yardım etmesi gerekmez, bu yüzden sınırına ulaşmışken de işe yarar; onun sohbeti kalır ve işi kimin aldığını belirtir. İstediğiniz bir ajan, görevini kendi özetiyle birlikte kendisi de devredebilir.
 
 ### Hesaplar
 
@@ -236,7 +257,7 @@ Terminaller giriş kabuğu ve ortamıyla sekme olarak açılır (**Dosya › Yen
 
 ## Tarayıcı
 
-Adres alanı (⌘L), geri ve ileri (⌘[ ve ⌘]), yeniden yükleme (⌘R), arama, önce soru soran indirmeler ve Web Denetçisi içeren bir tarayıcı sekmesi. `@browser` sayfayı dışarıdan gelen metin olarak işaretleyip bir ajana verir.
+Adres alanı (⌘L), geri ve ileri (⌘[ ve ⌘]), yeniden yükleme (⌘R), arama, önce soru soran indirmeler ve Web Denetçisi içeren bir tarayıcı sekmesi. `@browser` sayfayı dışarıdan gelen metin olarak işaretleyip bir ajana verir. Sayfaları kendisi açan bir ajan bunu, çerezleri ve depolaması yalnızca bellekte duran kendi sekmesinde yapar (bkz. [Ajanlar için araçlar](#ajanlar-için-araçlar)).
 
 ## Git
 
@@ -355,8 +376,9 @@ Uygulamanın veri klasöründeki `keybindings.json` (bkz. [Verilerin bulunduğu 
 
 - **Telemetri yok;** analiz yok, hiçbir yere çökme raporu gönderilmez. Hatalar sistem günlüğüne (Console.app, uygulamanın adı altında) ve günlük klasöründeki `app.log` dosyasına gider (bkz. [Verilerin bulunduğu yerler](#verilerin-bulunduğu-yerler)); bu dosyayı bir hata raporuna kendiniz ekleyebilirsiniz.
 - **Bir ajanın trafiğinin kaydedilmesi** hata raporu için kapalıdır. `defaults write local.agentide RecordAgentTraffic -bool true` bundan sonra başlatılan her Claude oturumu için açar, `defaults delete local.agentide RecordAgentTraffic` yeniden kapatır. Her oturumun CLI ile alışverişi kendi dosyasına yazılır; dosya en fazla 50 MB olur ve 7 gün sonra silinir. İstemlerinizi, kodunuzu ve dosya içeriklerinizi barındırır ve siz göndermedikçe Mac’ten asla çıkmaz.
-- **Ağ yalnızca sizin başlattıklarınız için:** kullandığınız ajanlar, her biri kendi hizmetiyle konuşur ve eklediğiniz aboneliklerin sınırları; uzak çalışma alanlarının SSH bağlantıları; bir Mac’i iPhone uygulamasına bağladıktan sonra Apple Hesabınızın özel iCloud veritabanı; Software Factory’nin push’larının, pull ya da merge request’lerinin ve issue yorumlarının sunucuları; istediğinizde ACP kayıt defteri ve ajanların, dil sunucularının, hata ayıklama bağdaştırıcılarının ve dikte modellerinin indirmeleri; giriş yaptığınız CI sunucuları; seçtiyseniz Copilot’tan düzenleme tahminleri; yerleşik ajanın sağlayıcıları; seçtiyseniz çevrimiçi yazıya dökme; tarayıcı sekmesinde açtığınız sayfalar; ve izin verdikten sonra güncelleme denetimi.
+- **Ağ yalnızca sizin başlattıklarınız için:** kullandığınız ajanlar, her biri kendi hizmetiyle konuşur ve eklediğiniz aboneliklerin sınırları; uzak çalışma alanlarının SSH bağlantıları; bir Mac’i iPhone uygulamasına bağladıktan sonra Apple Hesabınızın özel iCloud veritabanı; Software Factory’nin push’larının, pull ya da merge request’lerinin ve issue yorumlarının sunucuları; istediğinizde ACP kayıt defteri ve ajanların, dil sunucularının, hata ayıklama bağdaştırıcılarının ve dikte modellerinin indirmeleri; giriş yaptığınız CI sunucuları; seçtiyseniz Copilot’tan düzenleme tahminleri; yerleşik ajanın sağlayıcıları; seçtiyseniz çevrimiçi yazıya dökme; tarayıcı sekmesinde açtığınız sayfalar ve bir ajanın kendi sekmesinde açtıkları, bu Mac’in ötesindeki her site siz izin verdikten sonra; ve izin verdikten sonra güncelleme denetimi.
 - **Kod Mac’ten** yalnızca sizin bir hizmet seçtiğiniz yerde çıkar: bir ajan, Copilot’un tahminleri, AI ile yazılan bir commit iletisi. Commit iletisi için diff ancak gitleaks içinde gizli bilgi bulamadıktan sonra gönderilir.
+- **Ajanlar Dango’ya** yalnızca çalıştıkları makinede, veri klasöründeki ve kullanıcınıza ait bir socket üzerinden ulaşır, asla ağ üzerinden değil. Bir aracın sayfalardan, günlüklerden ve başka sohbetlerden okudukları ajana talimat olarak değil, içerik olarak işaretlenmiş halde gider.
 - **Anahtarlar ve token’lar** macOS Anahtar Zinciri’nde kalır, asla bir ayar dosyasında değil. Lowspeak’inki gibi başka uygulamaların anahtarları yalnızca siz kabul ettiğinizde ve yalnızca bir kez okunur.
 - **Sabitlenmiş indirmeler.** Dango’nun kurduğu ajanlar, dil sunucuları ve hata ayıklama bağdaştırıcıları test edilmiş sürümlere sabitlenir ve sağlama toplamlarıyla doğrulanır.
 - **Kod imzalama** Hardened Runtime ile; güncellemeler yalnızca uygulamanın kendi imzasıyla kurulur.
@@ -367,7 +389,7 @@ Uygulamanın veri klasöründeki `keybindings.json` (bkz. [Verilerin bulunduğu 
 
 | Yer | İçerik |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (terminallerin komut geçmişi); `threads/` (AI panelinin listesi), `agent-threads/` (yerleşik ajan konuşmaları), `layouts/` (proje başına sekmeler), `recovery/` (çökme sonrasında kaydedilmemiş düzenleyiciler), `checkpoints/` (Git kullanmayan klasörler için), `worktrees/`, `agents/` ve `tools/` (kurulu ajanlar, dil sunucuları ve hata ayıklama bağdaştırıcıları), `task-output/`, `leitstand/` (Software Factory’nin iş emirleri, taslakları ve günlükleri), `claude-accounts/` ve `codex-accounts/` (ek abonelikler), `companion/` (iPhone bağlantısı) |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (terminallerin komut geçmişi); `threads/` (AI panelinin listesi), `agent-threads/` (yerleşik ajan konuşmaları), `layouts/` (proje başına sekmeler), `recovery/` (çökme sonrasında kaydedilmemiş düzenleyiciler), `checkpoints/` (Git kullanmayan klasörler için), `worktrees/`, `agents/` ve `tools/` (kurulu ajanlar, dil sunucuları ve hata ayıklama bağdaştırıcıları), `task-output/`, `mcp/` (ajanların Dango’nun araçlarına ulaşmasını sağlayan program), `leitstand/` (Software Factory’nin iş emirleri, taslakları ve günlükleri), `claude-accounts/` ve `codex-accounts/` (ek abonelikler), `companion/` (iPhone bağlantısı) |
 | `~/Library/Caches/<id>/` | yapıştırılan görüntüler, kabuk entegrasyonu betikleri, ACP kayıt defteri; silinebilir. `remote/`, Dango’nun yeniden getirdiği uzak çalışma alanı kopyalarını tutar |
 | `~/Library/Logs/<id>/` | `app.log` (zamanlarıyla birlikte hatalar; 1 MB’ta yeniden başlar, öncekisi `app.log.1` olarak saklanır), `agent-traffic/` (kaydedilen ajan oturumları, yalnızca kayıt açıkken) ve `dictation/` (diktenin günlük dosyaları) |
 | `~/Library/Application Support/Lowspeak` ve `FluidAudio` | Lowspeak ile paylaşılan yerel dikte modelleri |
@@ -386,6 +408,7 @@ Claude kendi oturumlarını `~/.claude/projects` altında tutar; Dango bir oturu
 - **Uygulamanın kendisi için App Sandbox yok,** çünkü terminaller, Git, dil sunucuları ve ajanlar onu devralırdı; bir klasörün yapılandırdığı herhangi bir şey çalışmadan önce o klasöre güvenilmesi gerekir. Antigravity ve OpenCode’un, Dango’nun açabileceği bir korumalı alanı yoktur.
 - **Uzak çalışma alanları** Software Factory’yi, yerleşik ajanı, sohbetler için worktree’leri ve statik sayfaların canlı önizlemesini sunmaz.
 - **Software Factory** yalnızca bu Mac’te çalışır ve worktree’leri uygulamanın veri klasöründe bulunur.
+- **Ajanlar için araçlar** Dango kapalıyken ve uzak çalışma alanlarında da çalışmaya devam eder; size sorulan soru o sırada sohbette bekler. Yalnızca tarayıcı, dosya gösterme ve dil sunucuları açık uygulamaya ihtiyaç duyar. Uzak çalışma alanlarında dil sunucuları hiçbir şeyi değiştirmez ve iş emirleri araç almaz.
 - **iPhone uygulaması** henüz App Store’da değildir, Dango’nun çalıştığı uyanık bir Mac gerektirir ve widget’ı ya da bir terminale tuş tuş yazma olanağı yoktur.
 - **Claude’un kullanım rakamları ve bağlam dökümü,** protokolünün deneysel olarak işaretlenmiş kısımlarına dayanır ve bunlar yoksa gizlenir.
 - **Konuşmayı geri sarma** Claude, Codex ve OpenCode’da çalışır; diğer ajanlarda yalnızca kod geri sarılır.

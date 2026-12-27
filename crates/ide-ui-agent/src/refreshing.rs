@@ -59,6 +59,7 @@ impl AgentTab {
         self.views.header().set_title(&title);
         self.views.header().set_bookmarked(self.state.borrow().bookmarked());
         self.refresh_remote();
+        crate::handover::refresh(self);
         self.refresh_work();
         self.place.set_title(&crate::format::first_line(&title, 32));
         if matches!(self.identity.agent(), Agent::Claude)

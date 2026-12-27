@@ -147,13 +147,14 @@ pub(crate) struct FailurePage {
     heading: Retained<NSTextField>,
     detail: Retained<NSTextField>,
     retry: Retained<NSButton>,
-    /// Accepts a development server's certificate macOS does not trust.
-    proceed: Retained<NSButton>,
+    /// Accepts a development server's certificate macOS does not trust, which only the user's own tab offers.
+    proceed: Option<Retained<NSButton>>,
 }
 
 impl FailurePage {
-    /// The page, empty; its buttons send `ideBrowserRetry:` and `ideBrowserProceed:` to `target`.
-    pub(crate) fn new(mtm: MainThreadMarker, target: &AnyObject) -> FailurePage {
+    /// The page, empty; its buttons send `ideBrowserRetry:` and, where it `proceeds`, `ideBrowserProceed:` to
+    /// `target`.
+    pub(crate) fn new(mtm: MainThreadMarker, target: &AnyObject, proceeds: bool) -> FailurePage {
         let image = NSImageView::new(mtm);
         ui_size::keep(&*image, ui_size::Aspect::Symbol, |image: &NSImageView| {
             image.setSymbolConfiguration(Some(&NSImageSymbolConfiguration::configurationWithPointSize_weight(
@@ -171,11 +172,13 @@ impl FailurePage {
         detail.setPreferredMaxLayoutWidth(DETAIL_WIDTH);
         detail.setSelectable(true);
         let retry = build::push_button(mtm, t("Erneut versuchen"), target, sel!(ideBrowserRetry:));
-        let proceed = build::push_button(mtm, t("Trotzdem öffnen"), target, sel!(ideBrowserProceed:));
+        let proceed = proceeds.then(|| build::push_button(mtm, t("Trotzdem öffnen"), target, sel!(ideBrowserProceed:)));
         let buttons = build::row(mtm, ide_ui_common::style::space::L, &[]);
         // Arranged views stand at the leading end of the row, which is as wide as the text.
         buttons.addView_inGravity(&retry, NSStackViewGravity::Center);
-        buttons.addView_inGravity(&proceed, NSStackViewGravity::Center);
+        if let Some(proceed) = &proceed {
+            buttons.addView_inGravity(proceed, NSStackViewGravity::Center);
+        }
         let parts: [&NSView; 4] = [&image, &heading, &detail, &buttons];
         let stack = build::column(mtm, ide_ui_common::style::space::L, &parts);
         stack.setAlignment(NSLayoutAttribute::CenterX);
@@ -224,7 +227,9 @@ impl FailurePage {
         self.detail.setStringValue(&ns(&detail));
         let retry = !matches!(failure, Failure::Start | Failure::Unsupported | Failure::OutsideProject);
         self.retry.setHidden(!retry);
-        self.proceed.setHidden(!proceed);
+        if let Some(button) = &self.proceed {
+            button.setHidden(!proceed);
+        }
         self.view.setHidden(false);
     }
 

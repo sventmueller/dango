@@ -53,8 +53,10 @@ pub struct Launch {
     /// Whether the resumed session continues under a new session id, as a branch; only with `resume`.
     pub(crate) fork_session: bool,
     /// Tools allowed without asking, as permission rules such as `Bash(git status:*)`.
-    pub(crate) allowed_tools: Vec<String>,
+    pub allowed_tools: Vec<String>,
     pub(crate) disallowed_tools: Vec<String>,
+    /// MCP servers for this session alone, as `--mcp-config` takes them.
+    pub mcp_config: Option<serde_json::Value>,
     /// More folders the tools may use.
     pub(crate) add_dirs: Vec<PathBuf>,
     /// Whether the session may switch to `bypassPermissions` while it runs, which the CLI refuses unless told so at
@@ -119,6 +121,7 @@ impl Launch {
             fork_session: false,
             allowed_tools: Vec::new(),
             disallowed_tools: Vec::new(),
+            mcp_config: None,
             add_dirs: Vec::new(),
             allow_bypass: false,
             sandbox: false,
@@ -241,6 +244,9 @@ impl Launch {
         }
         for dir in (self.add_dirs.iter()).chain(bounds.into_iter().flat_map(|b| &b.dirs)) {
             args.push(format!("--add-dir={}", dir.to_string_lossy()));
+        }
+        if let Some(config) = self.mcp_config.as_ref().filter(|_| self.trusted && bounds.is_none()) {
+            args.push(format!("--mcp-config={config}"));
         }
         if !self.trusted || bounds.is_some() {
             // Without --mcp-config this loads no MCP server at all, the project's `.mcp.json` included.

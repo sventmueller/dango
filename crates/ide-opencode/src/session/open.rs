@@ -9,7 +9,7 @@ use std::time::Duration;
 use std::time::SystemTime;
 
 use ide_thread::{Status, Update};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::children::{self, Origin};
 use super::payload::SessionHead;
@@ -135,8 +135,38 @@ pub(super) fn messages(shared: &Shared, id: &str) -> Result<Vec<Value>, SessionE
     Ok(all)
 }
 
+/// Gives the running server the launch's tool server, which no configuration file keeps; the session works without it.
+fn add_tools(shared: &Shared) {
+    let Some(crate::launch::Tools { name, command, .. }) = &shared.launch.tools else {
+        return;
+    };
+    let target = format!("/api/experimental/mcp/{}?{}", encode(name), shared.location());
+    // `codemode` off lists each tool by itself, and `timeout` covers calls that wait for the user.
+    let config = json!({"config": {
+        "type": "local", "command": command, "disabled": false, "codemode": false,
+        "timeout": {"execution": 4_000_000},
+    }});
+    if let Err(error) = shared.request_now("PUT", &target, Some(&config)) {
+        ide_core::diag::report("opencode: adding the app's tools", error);
+    }
+}
+
+/// Has the session `id`, which opened as `info`, ask for what `asks` says.
+fn ask_first(shared: &Shared, id: &str, info: &Value, asks: crate::Asks) -> Result<(), SessionError> {
+    let agents = shared.request_now("GET", &format!("/api/agent?{}", shared.location()), None)?;
+    let agent = text(info, "agent")
+        .or(shared.launch.agent.as_deref())
+        .unwrap_or("build");
+    let own = crate::asking::of_agent(&agents, agent);
+    let rules = json!(crate::asking::rules(&own, asks, shared.launch.tools.as_ref()));
+    let target = format!("/api/session/{}", encode(id));
+    shared.request_now("PATCH", &target, Some(&json!({"permissions": rules})))?;
+    Ok(())
+}
+
 fn open_session(shared: &Arc<Shared>) -> Result<(), SessionError> {
     let launch = &shared.launch;
+    add_tools(shared);
     let (info, history) = match &launch.resume {
         Some(id) => {
             let info = data(
@@ -158,6 +188,9 @@ fn open_session(shared: &Arc<Shared>) -> Result<(), SessionError> {
     };
     let head: SessionHead = read(&info);
     let id = head.id().unwrap_or_default().to_string();
+    if let Some(asks) = launch.asks {
+        ask_first(shared, &id, &info, asks)?;
+    }
     shared.core.update(|state| {
         state.caps.learn_session(&info);
         state.mapper.set_session(&id);

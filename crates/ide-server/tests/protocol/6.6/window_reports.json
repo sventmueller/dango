@@ -1,0 +1,3 @@
+[
+{"workspaces":[{"client":"text","folder":"text","name":"text","path":"text","remote":null,"trusted":true,"runs_untrusted":true,"orders":true,"agents":[],"git":null,"ci":null,"tabs":[{"client":"text","kind":"agent","title":"text","detail":"text","status":"running","agent":"text","finished":3,"backing":"client","thread":"text","sandboxed":true}],"unsaved":[]}],"companion":true}
+]

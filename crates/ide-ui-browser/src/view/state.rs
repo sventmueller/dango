@@ -1,22 +1,46 @@
 //! What the app keeps of its browser tabs, whose views reach it as they keep it.
 
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use objc2::rc::{Retained, Weak};
 use objc2_foundation::NSURL;
 use objc2_web_kit::WKWebView;
 
 use super::BrowserView;
+use crate::agent::Agents;
 use crate::{downloads, trust};
 
-/// The browser tabs of every workspace, the downloads that run and the certificates of development servers.
-#[derive(Default)]
+/// The browser tabs of every workspace and those of agents, the downloads that run and the certificates of development
+/// servers.
 pub struct State {
     pub(crate) tabs: BrowserTabs,
     pub(super) downloads: downloads::Downloading,
-    pub(super) certificates: trust::Certificates,
+    pub(crate) certificates: Rc<trust::Certificates>,
+    pub(crate) agents: Rc<Agents>,
     #[cfg(feature = "selftest")]
-    pub(crate) dialogs: std::rc::Rc<crate::dialogs::Dialogs>,
+    pub(crate) dialogs: Rc<crate::dialogs::Dialogs>,
+}
+
+impl Default for State {
+    fn default() -> State {
+        let certificates = Rc::<trust::Certificates>::default();
+        State {
+            tabs: BrowserTabs::default(),
+            downloads: downloads::Downloading::default(),
+            agents: Rc::new(Agents::new(Rc::clone(&certificates))),
+            certificates,
+            #[cfg(feature = "selftest")]
+            dialogs: Rc::default(),
+        }
+    }
+}
+
+impl State {
+    /// The tabs of agents, which the calls in [`crate::agent`] take.
+    pub fn agents(&self) -> &Rc<Agents> {
+        &self.agents
+    }
 }
 
 #[derive(Default)]

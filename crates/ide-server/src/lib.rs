@@ -17,6 +17,7 @@ mod ci_hosts;
 pub mod cloud;
 mod connection;
 pub mod factory;
+mod home;
 mod hub;
 mod launching;
 #[cfg(test)]
@@ -31,6 +32,8 @@ mod restart_gate;
 mod serve;
 mod tab_calls;
 pub mod tabs;
+mod tool_book;
+pub mod tools;
 mod work;
 mod workspaces;
 
@@ -61,13 +64,12 @@ pub fn serve_alone(hub: &std::sync::Arc<Hub>, file: &std::path::Path) {
     automations::start(hub, file.with_file_name("server-automations.json"));
 }
 
+pub use home::HOME_VAR;
+
 /// The server's own state, which only it writes: the workspaces and tabs it keeps for when the app is gone.
 pub fn state_file() -> std::path::PathBuf {
     ide_core::paths::data_dir().join("server-state.json")
 }
-
-/// The variable that moves the server's data under another home folder, as self-tests set it for the app too.
-pub const HOME_VAR: &str = "IDE_SELFTEST_HOME";
 
 /// How long a self-test's server waits without a client before it ends: longer than its app takes to launch again, as
 /// scenarios that quit or crash and then launch once more do.

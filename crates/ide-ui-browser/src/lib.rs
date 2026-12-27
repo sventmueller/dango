@@ -2,7 +2,7 @@
 //!
 //! What pages may do, decided here: every tab of the app shares WebKit's default website data store, so logins to a
 //! dev server survive a restart as in Safari; the app itself keeps nothing of the pages. Pages get no way into the
-//! app (no script message handlers) and open other apps' schemes never. A local file opens only inside its workspace;
+//! app (no script message handlers, but for the console of an agent's tab) and open other apps' schemes never. A local file opens only inside its workspace;
 //! what its page may read there, whether it runs JavaScript in a workspace the user does not trust and which files
 //! another app may open are the app's `Limits`, the strictest by default. Pop-ups and `target=_blank` open as tabs,
 //! downloads ask where to save, uploads take only what the user picks, camera and microphone stay off. A certificate
@@ -10,9 +10,16 @@
 //! kept in memory until the app quits. A login from macOS AutoFill goes only into the main frame of the host it was
 //! asked for (see `autofill`).
 //!
+//! A coding agent has a tab of its own (`agent`, E583), which shares nothing with the user's: its cookies and storage
+//! live in memory with it, no login, certificate of a client or download reaches it, and every site its page moves to
+//! is asked for through the app first. `agent` holds the calls, `agent::view` the tab with its delegates,
+//! `agent::page` and the scripts beside it what runs in the page, and `site`, `wait`, `fault` what is decided without
+//! WebKit.
+//!
 //! The crate knows workspaces only by their ids (`ide_ui_common::workspace_host`); the app adds and closes their tabs and
 //! holds the browser's `State`, which it hands in (E99).
 
+pub mod agent;
 mod autofill;
 mod controls;
 mod dialogs;
@@ -20,6 +27,7 @@ mod downloads;
 mod failure;
 mod host;
 mod notice;
+mod observed;
 mod rules;
 mod tabs;
 mod trust;

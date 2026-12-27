@@ -17,6 +17,7 @@
 #![forbid(unsafe_code)]
 
 mod anthropic;
+mod app_tools;
 mod attached;
 pub mod chat;
 mod compact;
@@ -49,6 +50,7 @@ mod turn;
 pub mod words;
 pub mod workspace;
 
+pub use app_tools::AppTools;
 pub use chat::{Cancel, Delta, ErrorKind, ProviderError, Reply, Request, Stop, ToolSpec, TurnUsage};
 pub use conversation::{Block, Message, Role};
 pub use http::Http;

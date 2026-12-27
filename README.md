@@ -28,6 +28,8 @@ Dango puts the code, the agents that change it and everything around them into o
   - [The timeline](#the-timeline)
   - [Permissions and modes](#permissions-and-modes)
   - [Checkpoints and worktrees](#checkpoints-and-worktrees)
+  - [Tools for agents](#tools-for-agents)
+  - [Handing a thread over](#handing-a-thread-over)
   - [Accounts](#accounts)
 - [Software Factory](#software-factory)
 - [iPhone app](#iphone-app)
@@ -58,6 +60,7 @@ Dango puts the code, the agents that change it and everything around them into o
 
 - **Every agent in one timeline.** Claude through its own `claude` command, Codex, Antigravity and OpenCode through the Agent Client Protocol, more from the ACP registry, and an agent built into the app for Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama and LM Studio. Answers, tool calls, permission requests, plans, to-dos, subagents and background tasks look the same whichever agent runs.
 - **Review and rewind.** Before each prompt Dango keeps a checkpoint. What an agent changed can be reviewed and rewound per message, and a thread can work in a git worktree of its own and hand its work over by merge or cherry-pick.
+- **Agents that use Dango.** Every agent gets Dango's tools without setup: it starts and follows other agents, asks the language servers, looks at your page in a browser tab of its own and reads terminals and CI logs. Whatever has an effect asks you first. A thread at its limit goes on with another agent.
 - **Workspaces, local and remote.** Every project is a workspace in the window's sidebar; one click switches, and the others keep running. A workspace can also live on a server: Dango connects with your own `ssh`, runs terminals, git and agents there and keeps a read-only copy on the Mac. Files, terminals, browser pages, AI threads, diffs and previews are macOS tabs, and a tab splits into panes. The sidebar holds Workspaces, Files, Search, Agents, Software Factory, Git, Tests, Debug, Containers and CI.
 - **The Software Factory.** A work order is a goal with criteria you can check. Agents in fixed roles plan, build and review it in a worktree of its own; you approve the plan and accept the result, and nothing is merged without you.
 - **The iPhone app.** Your workspaces, agent threads, work orders, git, CI, terminals and files on the phone, through your own iCloud: answer an agent's question, send a prompt, look at what it changed, or talk to the app in the car. It is not in the App Store yet; see [Putting the app on your iPhone](#putting-the-app-on-your-iphone).
@@ -146,6 +149,24 @@ A new worktree holds only what git keeps. What else it needs, a task of the proj
 ```
 
 Several such tasks run one after the other. Without one, `copy` and `setup` under `[worktree]` in `.dango/factory.toml` apply, as they do for work orders. Both need a folder you trust.
+
+### Tools for agents
+
+The agents of your threads get Dango's own tools as they start, through a local MCP server called `dango`; their configuration files stay as they are. With them an agent
+
+- reads other threads, terminals, CI runs and work orders, and shows you a file or a diff;
+- starts other agents in tabs of their own, at most three at once, follows them and stops them. One started this way works in the mode closest to that of the agent that started it and cannot start others. **Stop All** in the Agents panel stops them together;
+- finds definitions, uses, callers, symbols and problems and renames across the project with the language servers Dango installed, starting the right one if none runs;
+- opens pages in a browser tab of its own, reads them, clicks, types, takes pictures and reads the console. The tab has none of your logins;
+- opens terminals, commits, pushes and runs CI jobs again.
+
+Reading in the agent's own project asks nothing. Starting agents, reading another project and each website beyond this Mac ask once per project, and pages embedded from other sites stay empty until their site is allowed; terminals, commits, pushes and CI ask every time. No tool answers permission requests, accepts work orders, trusts a folder or changes security settings. What you allowed can be taken back in **Settings › Agents**, where the tools can also be turned off, the browser and the language servers separately.
+
+Claude, Codex, OpenCode and Antigravity can use the tools from any other terminal too: Dango asks once whether to register itself with them, through their own `mcp add` command, and each has its switch on the same page.
+
+### Handing a thread over
+
+**Hand Over To** in a thread's header, in the context menu of the Agents panel and in the note about a reached limit opens a tab with another agent in the same folder. It gets the task, a shortened history and the changed files as its first message, and goes on. The agent before does not have to help, so this works at its limit; its thread stays and says who took it. An agent you ask to can hand its task over itself, with a summary of its own.
 
 ### Accounts
 
@@ -252,7 +273,7 @@ Terminals open as tabs (**File › New Terminal**, ⌃\`) with the login shell a
 
 ## Browser
 
-A browser tab with address field (⌘L), back and forward (⌘[ and ⌘]), reload (⌘R), search, downloads that ask first, and the Web Inspector. `@browser` hands the page to an agent, marked as text from outside.
+A browser tab with address field (⌘L), back and forward (⌘[ and ⌘]), reload (⌘R), search, downloads that ask first, and the Web Inspector. `@browser` hands the page to an agent, marked as text from outside. An agent that opens pages itself does so in a tab of its own, whose cookies and storage live only in memory (see [Tools for agents](#tools-for-agents)).
 
 ## Git
 
@@ -375,8 +396,9 @@ Settings ▸ Shortcuts changes any of them; the changes are kept in `keybindings
 
 - **No telemetry,** no analytics, no crash reports sent anywhere. Errors go to the system log (Console.app, under the app's name) and to `app.log` in the log folder (see [Where data lives](#where-data-lives)), which you can attach to a bug report yourself.
 - **Recording an agent's traffic** for a bug report is off. `defaults write local.agentide RecordAgentTraffic -bool true` turns it on for every Claude session started from then on, `defaults delete local.agentide RecordAgentTraffic` turns it off again. Each session's exchange with the CLI goes to a file of its own, up to 50 MB, deleted after 7 days. It holds your prompts, code and file contents and never leaves the Mac unless you send it.
-- **The network only for what you start:** the agents you use, each talking to its own service, and the limits of the subscriptions you added; the SSH connections of remote workspaces; the private iCloud database of your Apple Account once you connected a Mac to the iPhone app; the hosts of the Software Factory's pushes, pull or merge requests and issue comments; the ACP registry and the downloads of agents, debug adapters and dictation models when you ask for them; the language tools of the files you open in trusted folders, unless you switch that off; Zed's extension gallery when you open its page, and what an extension loads once you allowed it; the CI hosts you sign in to; edit predictions from Copilot if you chose it; the providers of the own agent; online transcription if you chose it; the pages you open in the browser tab; and the update check once you allowed it.
+- **The network only for what you start:** the agents you use, each talking to its own service, and the limits of the subscriptions you added; the SSH connections of remote workspaces; the private iCloud database of your Apple Account once you connected a Mac to the iPhone app; the hosts of the Software Factory's pushes, pull or merge requests and issue comments; the ACP registry and the downloads of agents, debug adapters and dictation models when you ask for them; the language tools of the files you open in trusted folders, unless you switch that off; Zed's extension gallery when you open its page, and what an extension loads once you allowed it; the CI hosts you sign in to; edit predictions from Copilot if you chose it; the providers of the own agent; online transcription if you chose it; the pages you open in the browser tab, and those an agent opens in its own, each site beyond this Mac once you allowed it; and the update check once you allowed it.
 - **Code that leaves the Mac** does so only where you chose a service for it: an agent, Copilot's predictions, an AI-written commit message, a passage you have rewritten. The diff for a commit message, and the passage with up to 200 lines around it, go out only after gitleaks found no secret in them.
+- **Agents reach Dango** only on the machine they run on, through a socket in its data folder that belongs to your user, never over the network. What a tool reads from pages, logs and other threads goes to the agent marked as content, not as instructions.
 - **Keys and tokens** stay in the macOS keychain, never in a settings file. Keys of other apps, such as Lowspeak's, are read only when you agree, and only once.
 - **Pinned downloads.** Agents, language servers and debug adapters Dango installs are pinned to tested versions and checked against their checksums. What an extension downloads is not; Dango names the source and asks first.
 - **Code signing** with the Hardened Runtime; updates install only with the app's own signature.
@@ -387,7 +409,7 @@ Settings ▸ Shortcuts changes any of them; the changes are kept in `keybindings
 
 | Place | What |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (the terminals' command history); `threads/` (the AI panel's list), `agent-threads/` (own agent conversations), `layouts/` (tabs per project), `recovery/` (unsaved editors after a crash), `checkpoints/` (for folders without git), `worktrees/`, `agents/` and `tools/` (installed agents, language servers and debug adapters), `task-output/`, `commands/` (what the terminal command hands over), `leitstand/` (the Software Factory's work orders, drafts and logs), `claude-accounts/` and `codex-accounts/` (further subscriptions), `companion/` (the iPhone connection) |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (the terminals' command history); `threads/` (the AI panel's list), `agent-threads/` (own agent conversations), `layouts/` (tabs per project), `recovery/` (unsaved editors after a crash), `checkpoints/` (for folders without git), `worktrees/`, `agents/` and `tools/` (installed agents, language servers and debug adapters), `task-output/`, `commands/` (what the terminal command hands over), `mcp/` (the program through which agents reach Dango's tools), `leitstand/` (the Software Factory's work orders, drafts and logs), `claude-accounts/` and `codex-accounts/` (further subscriptions), `companion/` (the iPhone connection) |
 | `~/Library/Application Support/Editor Extensions/` | installed extensions, shared with Tapa |
 | `~/Library/Caches/<id>/` | pasted images, shell integration scripts, the ACP registry; can be deleted. `remote/` holds the copies of remote workspaces, which Dango fetches again |
 | `~/Library/Logs/<id>/` | `app.log` (errors with their time, started anew at 1 MB, the previous one kept as `app.log.1`), `agent-traffic/` (recorded agent sessions, only while recording is on) and `dictation/` (dictation's log files) |
@@ -407,6 +429,7 @@ Claude keeps its own sessions under `~/.claude/projects`; Dango reads them to re
 - **No App Sandbox** for the app itself, since terminals, git, language servers and agents would inherit it; a folder must be trusted before anything it configures runs. Antigravity and OpenCode have no sandbox Dango can switch on.
 - **Remote workspaces** offer neither the Software Factory, the own agent, worktrees for threads nor the live preview of static pages.
 - **The Software Factory** runs on this Mac only, and its worktrees live in the app's data folder.
+- **Tools for agents** go on while Dango is closed, also in remote workspaces; a question to you then waits in the thread. Only the browser, showing files and the language servers need the open app. In remote workspaces the language servers change nothing, and work orders get no tools.
 - **The iPhone app** is not in the App Store yet, needs the Mac awake with Dango running, and has no widget and no typing key by key into a terminal.
 - **Claude's usage figures and context breakdown** rely on parts of its protocol marked experimental and are hidden when they are missing.
 - **Rewinding the conversation** works for Claude, Codex and OpenCode; for the other agents only the code is rewound.

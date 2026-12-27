@@ -1,3 +1,4 @@
-- Gdy subskrypcja Claude lub Codex osiągnie limit, sesje mogą działać dalej z następną. Opcja jest wyłączona, dopóki nie zaznaczysz jej w menu kont.
-- Serwery Linux uruchamiają skrypty i prompty dla agentów według harmonogramu, także gdy Mac jest uśpiony.
-- „Automatyzacje i subskrypcje…” w menu serwera pokazuje, co jest tam aktywne, ostatnie i następne uruchomienie oraz subskrypcje, z którymi pracuje serwer.
+- Agenci mogą teraz korzystać z samego Dango: uruchamiają innych agentów, pracują z własną kartą przeglądarki i serwerami językowymi oraz czytają terminale i CI. Dango pyta przed wszystkim, co ma jakiś skutek. Możesz to wyłączyć w ustawieniach.
+- „Przekaż do” przekazuje wątek wraz z rozmową innemu agentowi, na przykład gdy któryś osiągnął swój limit.
+- Claude, Codex, OpenCode i Antigravity mogą używać tych narzędzi także z innych terminali. Dango pyta raz, zanim się u nich zarejestruje.
+- Dango nie uruchamia już wątku ponownie, gdy w tle nadal działają w nim polecenia.

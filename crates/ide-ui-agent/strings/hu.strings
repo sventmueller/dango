@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "A „{}” a vágólapon van.";
 "„{}“ ließ sich nicht anlegen: {}" = "A(z) „{}” nem hozható létre: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "A parancsból hiányzik a záró idézőjel.";
+"An {} weitergegeben" = "Átadva a következőnek: {}";
+"Weitergeben an" = "Átadás";
+"Kein anderer Agent installiert" = "Nincs más telepített ügynök";
+"Von Agenten gestartet: {}" = "Ügynökök által indítva: {}";
+"Alle stoppen" = "Összes leállítása";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "A használati korlát elérve. Egy másik ügynök ugyanabban a mappában folytathatja.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Az őt elindító ügynök állította le";

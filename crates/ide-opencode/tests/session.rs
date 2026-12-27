@@ -27,7 +27,7 @@ use ide_thread::{
     TodoStatus, ToolOutput, ToolStatus, ToolView,
 };
 use serde_json::json;
-use support::run::{Events, Run, folder, idle, kinds, launch, ready, start};
+use support::run::{Events, Run, folder, idle, kinds, launch, opened, ready, start};
 
 fn pending_request(session: &Session) -> Option<String> {
     session.with_thread(|t| {
@@ -335,12 +335,19 @@ fn a_crash_ends_the_session_with_its_last_words_and_a_failed_turn_says_why() {
     assert_eq!(run.session.send(message("hello?")), Err(SessionError::Closed));
 }
 
+/// Whether the session's rules asked for everything first once it was open.
+fn asks_first(run: &Run, session: &str) {
+    let rules = run.last("PATCH", &format!("/api/session/{session}"))["body"]["permissions"].clone();
+    assert_eq!(rules[0], json!({"action": "*", "resource": "*", "effect": "ask"}));
+}
+
 #[test]
 fn resuming_shows_the_history_and_the_permission_that_still_waits() {
     let (mut launch, log) = launch("basic", "resume");
     launch.resume = Some("ses_old".into());
-    let run = start(launch, log);
-    wait("an open session", || run.session.is_ready());
+    launch.asks = Some(ide_opencode::Asks::Everything);
+    let run = opened(launch, log);
+    asks_first(&run, "ses_old");
     wait("the waiting permission", || pending_request(&run.session).is_some());
     let entries = kinds(&run.session);
     assert!(matches!(&entries[0], EntryKind::UserMessage(m) if m.text == "Earlier question"));

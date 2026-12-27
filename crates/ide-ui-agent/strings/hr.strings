@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "“{}” je u memorijskom pretincu.";
 "„{}“ ließ sich nicht anlegen: {}" = "“{}” nije moguće stvoriti: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "U naredbi nedostaje završni navodnik.";
+"An {} weitergegeben" = "Predano agentu {}";
+"Weitergeben an" = "Predaj agentu";
+"Kein anderer Agent installiert" = "Nije instaliran nijedan drugi agent";
+"Von Agenten gestartet: {}" = "Pokrenuli agenti: {}";
+"Alle stoppen" = "Zaustavi sve";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Dosegnuto je ograničenje korištenja. Drugi agent može nastaviti u istoj mapi.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Zaustavio agent koji ga je pokrenuo";

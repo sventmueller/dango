@@ -7,15 +7,15 @@ use std::rc::Rc;
 
 use block2::DynBlock;
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, Bool, NSObject, ProtocolObject, Sel};
+use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSControl, NSControlTextEditingDelegate, NSEvent, NSMenu, NSMenuItem, NSMenuItemValidation, NSTextFieldDelegate,
     NSTextView, NSView, NSWorkspace,
 };
 use objc2_foundation::{
-    NSArray, NSDictionary, NSError, NSKeyValueObservingOptions, NSObjectProtocol, NSString, NSURL,
-    NSURLAuthenticationChallenge, NSURLCredential, NSURLSessionAuthChallengeDisposition,
+    NSArray, NSDictionary, NSError, NSObjectProtocol, NSString, NSURL, NSURLAuthenticationChallenge, NSURLCredential,
+    NSURLSessionAuthChallengeDisposition,
 };
 use objc2_web_kit::{
     WKDownload, WKDownloadDelegate, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
@@ -29,7 +29,7 @@ use super::controls::Controls;
 use super::failure::{Failure, FailurePage};
 use super::notice::Notice;
 use super::rules::Rules;
-use super::{dialogs, downloads, trust, web};
+use super::{dialogs, downloads, observed, trust, web};
 use ide_browser::address::{self, Address};
 use ide_ui_common::constant;
 use ide_ui_common::util::{guarded, ns};
@@ -46,19 +46,6 @@ mod navigation;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 mod state;
-
-/// The longest tab title, in characters.
-pub(crate) const TITLE_LIMIT: usize = 32;
-
-/// The properties of the web view the controls follow.
-const OBSERVED: [&str; 5] = ["title", "URL", "loading", "canGoBack", "canGoForward"];
-
-/// Tells this view's observations apart from those of its superclass.
-static OBSERVATION: u8 = 0;
-
-fn observation() -> *mut c_void {
-    std::ptr::addr_of!(OBSERVATION).cast_mut().cast()
-}
 
 struct Parts {
     /// None while the tab is discarded.
@@ -338,7 +325,7 @@ define_class!(
             change: Option<&NSDictionary<NSString, AnyObject>>,
             context: *mut c_void,
         ) {
-            if guarded(false, || context == observation()) {
+            if guarded(false, || context == observed::context()) {
                 guarded((), || self.refresh());
                 return;
             }
@@ -702,14 +689,16 @@ impl BrowserView {
         let external = url
             .as_deref()
             .is_some_and(|url| address::opens_externally(url, pages_only));
-        controls.external.setEnabled(external);
+        if let Some(button) = &controls.external {
+            button.setEnabled(external);
+        }
         let web_page = url
             .as_deref()
             .and_then(address::scheme_of)
             .is_some_and(|scheme| matches!(scheme.as_str(), "http" | "https"));
-        controls
-            .login
-            .setEnabled(web_page && self.ivars().failure.borrow().is_none());
+        if let Some(button) = &controls.login {
+            button.setEnabled(web_page && self.ivars().failure.borrow().is_none());
+        }
         self.update_title(&state);
     }
 
@@ -717,7 +706,8 @@ impl BrowserView {
         let failed = self.ivars().failure.borrow().is_some();
         let title = if failed { "" } else { state.title.as_str() };
         let url = self.current_url();
-        let title = address::tab_title(title, url.as_deref(), TITLE_LIMIT).unwrap_or_else(|| t("Browser").to_string());
+        let title =
+            address::tab_title(title, url.as_deref(), web::TITLE_LIMIT).unwrap_or_else(|| t("Browser").to_string());
         if *self.ivars().title.borrow() == title {
             return;
         }

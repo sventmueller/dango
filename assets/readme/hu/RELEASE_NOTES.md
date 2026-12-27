@@ -1,3 +1,4 @@
-- Ha egy Claude- vagy Codex-előfizetés eléri a korlátját, a munkamenetek a következővel folytatódhatnak. Ez ki van kapcsolva, amíg be nem jelöli a fiókok menüjében.
-- A Linux-szerverek ütemezés szerint futtatnak szkripteket és ügynököknek szóló promptokat, akkor is, amikor a Mac alszik.
-- A szerver menüjének „Automatizálások és előfizetések…” pontja megmutatja, mi aktív ott, az utolsó és a következő futást, valamint a szerver által használt előfizetéseket.
+- Az ügynökök mostantól magát a Dangót is használhatják: más ügynököket indítanak, saját böngészőlappal és a nyelvi szerverekkel dolgoznak, valamint olvassák a terminálokat és a CI-t. A Dango minden hatással járó lépés előtt megkérdez. Ez a beállításokban kikapcsolható.
+- Az „Átadás” egy szálat a beszélgetésével együtt másik ügynöknek ad át, például ha az egyik elérte a korlátját.
+- A Claude, a Codex, az OpenCode és az Antigravity más terminálokból is használhatja ezeket az eszközöket. A Dango egyszer megkérdez, mielőtt bejegyzi magát náluk.
+- A Dango már nem indít újra egy szálat, amíg a hátterében még parancsok futnak.

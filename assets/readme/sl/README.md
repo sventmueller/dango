@@ -28,6 +28,8 @@ Dango združi kodo, agente, ki jo spreminjajo, in vse okoli njih v eno okno, v k
   - [Časovnica](#časovnica)
   - [Dovoljenja in načini](#dovoljenja-in-načini)
   - [Kontrolne točke in worktreeji](#kontrolne-točke-in-worktreeji)
+  - [Orodja za agente](#orodja-za-agente)
+  - [Predaja niti](#predaja-niti)
   - [Računi](#računi)
 - [Software Factory](#software-factory)
 - [Aplikacija za iPhone](#aplikacija-za-iphone)
@@ -58,6 +60,7 @@ Dango združi kodo, agente, ki jo spreminjajo, in vse okoli njih v eno okno, v k
 
 - **Vsi agenti v eni časovnici.** Claude prek lastnega ukaza `claude`, Codex, Antigravity in OpenCode prek Agent Client Protocol, drugi iz registra ACP in agent, vgrajen v aplikacijo, za Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama in LM Studio. Odgovori, klici orodij, zahteve za dovoljenje, načrti, opravki, podagenti in opravila v ozadju so videti enako, ne glede na to, kateri agent teče.
 - **Pregled in previjanje nazaj.** Pred vsakim pozivom Dango shrani kontrolno točko. Kar je agent spremenil, lahko pregledate in previjete nazaj po posameznih sporočilih, nit pa lahko dela v lastnem worktreeju Git in svoje delo preda z združitvijo ali cherry-pickom.
+- **Agenti, ki uporabljajo Dango.** Vsak agent dobi Dangova orodja brez nastavljanja: zažene in spremlja druge agente, vpraša jezikovne strežnike, si ogleda vašo stran v lastnem zavihku brskalnika ter bere terminale in dnevnike CI. Za vse, kar ima učinek, najprej vpraša vas. Nit, ki doseže svojo omejitev, nadaljuje z drugim agentom.
 - **Delovni prostori, lokalni in oddaljeni.** Vsak projekt je delovni prostor v stranski vrstici okna; en klik preklopi, drugi pa tečejo naprej. Delovni prostor je lahko tudi na strežniku: Dango se poveže z vašim lastnim `ssh`, tam zaganja terminale, Git in agente ter v Macu hrani kopijo samo za branje. Datoteke, terminali, strani brskalnika, niti AI, diffi in predogledi so zavihki macOS, zavihek pa se razdeli na območja. V stranski vrstici so Delovni prostori, Datoteke, Iskanje, Agenti, Software Factory, Git, Testi, Odpravljanje napak, Vsebniki in CI.
 - **Software Factory.** Delovni nalog je cilj z merili, ki jih je mogoče preveriti. Agenti v stalnih vlogah ga načrtujejo, zgradijo in pregledajo v lastnem worktreeju; vi odobrite načrt in sprejmete rezultat, brez vas pa se nič ne združi.
 - **Aplikacija za iPhone.** Vaši delovni prostori, niti agentov, delovni nalogi, Git, CI, terminali in datoteke v telefonu, prek vašega lastnega iClouda: odgovorite na vprašanje agenta, pošljite poziv, poglejte, kaj je spremenil, ali se v avtomobilu pogovarjajte z aplikacijo. V App Storu je še ni; glejte [Namestitev aplikacije v iPhone](#namestitev-aplikacije-v-iphone).
@@ -135,6 +138,24 @@ Nove niti se začnejo v načinu »Ročno«: agent vpraša, preden spremeni datot
 ### Kontrolne točke in worktreeji
 
 Pred vsakim pozivom Dango shrani kontrolno točko, kot commit pod `refs/ide-checkpoints/` v repozitoriju projekta ali v lastni mapi za projekt brez Gita; običajen push ali fetch jih nikoli ne prenese. Kar je agent spremenil, lahko pregledate in previjete nazaj po posameznih sporočilih. Nit lahko dela v lastnem worktreeju Git: podokno Git pokaže, kaj je spremenila, in prevzame delo z združitvijo ali cherry-pickom.
+
+### Orodja za agente
+
+Agenti vaših niti ob zagonu dobijo Dangova lastna orodja prek lokalnega strežnika MCP z imenom `dango`; njihove konfiguracijske datoteke ostanejo, kakršne so. Z njimi agent
+
+- bere druge niti, terminale, zagone CI in delovne naloge ter vam pokaže datoteko ali diff;
+- zažene druge agente v lastnih zavihkih, največ tri hkrati, jih spremlja in ustavi. Tako zagnan agent dela v načinu, ki je najbližji načinu agenta, ki ga je zagnal, in sam ne more zagnati drugih. **Ustavi vse** v podoknu Agenti jih ustavi vse skupaj;
+- z jezikovnimi strežniki, ki jih je namestil Dango, poišče definicije, uporabe, klicatelje, simbole in težave ter preimenuje v celotnem projektu in zažene pravega, če noben ne teče;
+- odpira strani v lastnem zavihku brskalnika, jih bere, klika, tipka, dela posnetke in bere konzolo. Zavihek nima nobene od vaših prijav;
+- odpira terminale, naredi commit in push ter znova zažene jobe CI.
+
+Branje v agentovem lastnem projektu ne vpraša ničesar. Zagon agentov, branje drugega projekta in vsako spletno mesto zunaj tega Maca vprašajo enkrat na projekt, strani, vdelane z drugih spletnih mest, pa ostanejo prazne, dokler njihovega mesta ne dovolite; terminali, commiti, pushi in CI vprašajo vsakič. Nobeno orodje ne odgovarja na zahteve za dovoljenje, ne sprejema delovnih nalogov, ne zaupa mapi in ne spreminja varnostnih nastavitev. Kar ste dovolili, lahko prekličete v **Nastavitve › Agenti**, kjer lahko orodja tudi izklopite, brskalnik in jezikovne strežnike posebej.
+
+Claude, Codex, OpenCode in Antigravity lahko ta orodja uporabljajo tudi iz katerega koli drugega terminala: Dango enkrat vpraša, ali naj se pri njih registrira z njihovim lastnim ukazom `mcp add`, in vsak ima na isti strani svoje stikalo.
+
+### Predaja niti
+
+**Predaj agentu** v glavi niti, v kontekstnem meniju podokna Agenti in v obvestilu o doseženi omejitvi odpre zavihek z drugim agentom v isti mapi. Ta kot prvo sporočilo dobi nalogo, skrajšano zgodovino in spremenjene datoteke ter nadaljuje. Prejšnjemu agentu ni treba pomagati, zato to deluje tudi pri njegovi omejitvi; njegova nit ostane in pove, kdo jo je prevzel. Agent, ki ga za to prosite, lahko nalogo preda sam, z lastnim povzetkom.
 
 ### Računi
 
@@ -236,7 +257,7 @@ Terminali se odprejo kot zavihki (**Datoteka › Nov terminal**, ⌃\`) s prijav
 
 ## Brskalnik
 
-Zavihek brskalnika z naslovnim poljem (⌘L), nazaj in naprej (⌘[ in ⌘]), ponovnim nalaganjem (⌘R), iskanjem, prenosi, ki najprej vprašajo, in spletnim inšpektorjem. `@browser` preda stran agentu, označeno kot besedilo od zunaj.
+Zavihek brskalnika z naslovnim poljem (⌘L), nazaj in naprej (⌘[ in ⌘]), ponovnim nalaganjem (⌘R), iskanjem, prenosi, ki najprej vprašajo, in spletnim inšpektorjem. `@browser` preda stran agentu, označeno kot besedilo od zunaj. Agent, ki strani odpira sam, to počne v lastnem zavihku, katerega piškotki in shramba živijo le v pomnilniku (glejte [Orodja za agente](#orodja-za-agente)).
 
 ## Git
 
@@ -355,8 +376,9 @@ Dango sledi vrstnemu redu jezikov v **Nastavitve sistema › Splošno › Jezik 
 
 - **Brez telemetrije,** brez analitike, brez poročil o sesutjih, poslanih kamor koli. Napake gredo v sistemski dnevnik (aplikacija Konzola, pod imenom aplikacije) in v `app.log` v mapi z dnevniki (glejte [Kje so shranjeni podatki](#kje-so-shranjeni-podatki)), ki ga lahko sami priložite poročilu o napaki.
 - **Snemanje prometa agenta** za poročilo o napaki je izklopljeno. `defaults write local.agentide RecordAgentTraffic -bool true` ga vklopi za vsako sejo Claude, zagnano od takrat naprej, `defaults delete local.agentide RecordAgentTraffic` ga spet izklopi. Izmenjava vsake seje s CLI gre v lastno datoteko, do 50 MB, ki se po 7 dneh izbriše. Vsebuje vaše pozive, kodo in vsebino datotek in nikoli ne zapusti Maca, razen če jo pošljete sami.
-- **Omrežje le za tisto, kar zaženete:** agenti, ki jih uporabljate, vsak s svojo storitvijo, in omejitve naročnin, ki ste jih dodali; povezave SSH oddaljenih delovnih prostorov; zasebna zbirka podatkov iCloud vašega Apple Accounta, ko ste Mac povezali z aplikacijo za iPhone; gostitelji pushev, pull requestov ali merge requestov in komentarjev issuejev v Software Factory; register ACP in prenosi agentov, jezikovnih strežnikov, adapterjev za razhroščevanje in modelov za narekovanje, ko jih zahtevate; gostitelji CI, v katere se vpišete; napovedovanje med tipkanjem iz Copilota, če ste ga izbrali; ponudniki lastnega agenta; spletni prepis, če ste ga izbrali; strani, ki jih odprete v zavihku brskalnika; in preverjanje posodobitev, ko ste ga dovolili.
+- **Omrežje le za tisto, kar zaženete:** agenti, ki jih uporabljate, vsak s svojo storitvijo, in omejitve naročnin, ki ste jih dodali; povezave SSH oddaljenih delovnih prostorov; zasebna zbirka podatkov iCloud vašega Apple Accounta, ko ste Mac povezali z aplikacijo za iPhone; gostitelji pushev, pull requestov ali merge requestov in komentarjev issuejev v Software Factory; register ACP in prenosi agentov, jezikovnih strežnikov, adapterjev za razhroščevanje in modelov za narekovanje, ko jih zahtevate; gostitelji CI, v katere se vpišete; napovedovanje med tipkanjem iz Copilota, če ste ga izbrali; ponudniki lastnega agenta; spletni prepis, če ste ga izbrali; strani, ki jih odprete v zavihku brskalnika, in tiste, ki jih agent odpre v svojem, vsako spletno mesto zunaj tega Maca šele, ko ste ga dovolili; in preverjanje posodobitev, ko ste ga dovolili.
 - **Koda zapusti Mac** le tam, kjer ste za to izbrali storitev: agent, napovedi Copilota, sporočilo commita, ki ga je napisala AI. Diff za sporočilo commita gre ven šele, ko gitleaks v njem ne najde nobene skrivnosti.
+- **Agenti dosežejo Dango** le v računalniku, v katerem tečejo, prek vtičnice v njegovi podatkovni mapi, ki pripada vašemu uporabniku, nikoli po omrežju. Kar orodje prebere s strani, iz dnevnikov in drugih niti, gre agentu z oznako, da je to vsebina in ne navodila.
 - **Ključi in žetoni** ostanejo v verigi ključev macOS, nikoli v datoteki z nastavitvami. Ključi drugih aplikacij, kot so Lowspeakovi, se preberejo le, če se strinjate, in le enkrat.
 - **Prenosi določenih različic.** Agenti, jezikovni strežniki in adapterji za razhroščevanje, ki jih namesti Dango, so vezani na preizkušene različice in preverjeni z njihovimi kontrolnimi vsotami.
 - **Podpisovanje kode** s Hardened Runtime; posodobitve se namestijo le z lastnim podpisom aplikacije.
@@ -367,7 +389,7 @@ Dango sledi vrstnemu redu jezikov v **Nastavitve sistema › Splošno › Jezik 
 
 | Mesto | Kaj |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (zgodovina ukazov terminalov); `threads/` (seznam podokna AI), `agent-threads/` (pogovori lastnega agenta), `layouts/` (zavihki po projektih), `recovery/` (neshranjeni urejevalniki po sesutju), `checkpoints/` (za mape brez Gita), `worktrees/`, `agents/` in `tools/` (nameščeni agenti, jezikovni strežniki in adapterji za razhroščevanje), `task-output/`, `leitstand/` (delovni nalogi, osnutki in dnevniki Software Factory), `claude-accounts/` in `codex-accounts/` (dodatne naročnine), `companion/` (povezava z iPhonom) |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (zgodovina ukazov terminalov); `threads/` (seznam podokna AI), `agent-threads/` (pogovori lastnega agenta), `layouts/` (zavihki po projektih), `recovery/` (neshranjeni urejevalniki po sesutju), `checkpoints/` (za mape brez Gita), `worktrees/`, `agents/` in `tools/` (nameščeni agenti, jezikovni strežniki in adapterji za razhroščevanje), `task-output/`, `mcp/` (program, prek katerega agenti dosežejo Dangova orodja), `leitstand/` (delovni nalogi, osnutki in dnevniki Software Factory), `claude-accounts/` in `codex-accounts/` (dodatne naročnine), `companion/` (povezava z iPhonom) |
 | `~/Library/Caches/<id>/` | prilepljene slike, skripti za integracijo z lupino, register ACP; lahko se izbriše. `remote/` vsebuje kopije oddaljenih delovnih prostorov, ki jih Dango znova prenese |
 | `~/Library/Logs/<id>/` | `app.log` (napake s časom, pri 1 MB začet znova, prejšnji shranjen kot `app.log.1`), `agent-traffic/` (posnete seje agentov, le dokler je snemanje vklopljeno) in `dictation/` (dnevniške datoteke narekovanja) |
 | `~/Library/Application Support/Lowspeak` in `FluidAudio` | lokalni modeli za narekovanje, v skupni rabi z Lowspeakom |
@@ -386,6 +408,7 @@ Claude hrani svoje seje pod `~/.claude/projects`; Dango jih prebere, da nadaljuj
 - **Brez App Sandbox** za samo aplikacijo, ker bi ga podedovali terminali, Git, jezikovni strežniki in agenti; mapi morate zaupati, preden se zažene karkoli, kar nastavi. Antigravity in OpenCode nimata peskovnika, ki bi ga Dango lahko vklopil.
 - **Oddaljeni delovni prostori** ne ponujajo niti Software Factory niti lastnega agenta, worktreejev za niti ali predogleda statičnih strani v živo.
 - **Software Factory** teče le v tem Macu, njeni worktreeji pa so v mapi s podatki aplikacije.
+- **Orodja za agente** delujejo naprej, ko je Dango zaprt, tudi v oddaljenih delovnih prostorih; vprašanje za vas takrat čaka v niti. Odprto aplikacijo potrebujejo le brskalnik, prikaz datotek in jezikovni strežniki. V oddaljenih delovnih prostorih jezikovni strežniki ničesar ne spreminjajo, delovni nalogi pa orodij ne dobijo.
 - **Aplikacije za iPhone** še ni v App Storu, potrebuje buden Mac, v katerem teče Dango, in nima pripomočka ter ne omogoča tipkanja v terminal tipko za tipko.
 - **Claudovi podatki o porabi in razčlenitev konteksta** temeljijo na delih njegovega protokola, označenih kot poskusni, in so skriti, kadar manjkajo.
 - **Previjanje pogovora nazaj** deluje za Claude, Codex in OpenCode; pri drugih agentih se previje nazaj le koda.

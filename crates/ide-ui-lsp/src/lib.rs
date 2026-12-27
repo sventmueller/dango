@@ -29,7 +29,7 @@
 //!    `formatting`, each functions over an editor and its servers.
 //! 5. `running`, which starts and ends servers and tells a `Follow` of them, and `project_symbols`, which starts its own;
 //!    `asking`, the dialog for an extension's rights, and `bridge`, which carries a server's questions to TypeScript's.
-//! 6. `refreshing`; `install`; `events`, which hands what the servers report to the parts; `lifecycle`; `asked`, what the user
+//! 6. `agent_tools`, which starts servers for the agents and asks them; `refreshing`; `install`; `events`, which hands what the servers report to the parts; `lifecycle`; `asked`, what the user
 //!    clicks; `following`, which has open editors follow a changed choice; `packages`, which takes the installed extensions; and here what the
 //!    editor calls.
 

@@ -40,6 +40,8 @@ pub struct PortableLaunch {
     pub there: Option<(PathBuf, PathBuf)>,
     #[serde(default)]
     pub record_traffic: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<crate::ToolServer>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -176,6 +178,7 @@ impl Launch {
             checkpoints,
             there: None,
             record_traffic: self.record_traffic,
+            tools: self.tools.clone(),
         })
     }
 }
@@ -237,7 +240,27 @@ impl PortablePath {
     }
 }
 
+impl PortablePath {
+    /// The agent a new thread names.
+    fn agent(&self) -> &str {
+        match self {
+            PortablePath::Claude { .. } => ide_claude::AGENT,
+            PortablePath::Codex { .. } => ide_codex::AGENT,
+            PortablePath::OpenCode { .. } => ide_opencode::AGENT,
+            PortablePath::Acp(launch) => &launch.agent,
+            #[cfg(feature = "own-agent")]
+            PortablePath::Own { .. } => ide_agent::session::AGENT_ID,
+        }
+    }
+}
+
 impl PortableLaunch {
+    /// The id of the thread the session will have, which a launch without a thread gets now.
+    pub fn thread_id(&mut self) -> ide_thread::ThreadId {
+        let new = || Thread::new(ide_thread::ThreadId::new(), self.path.agent(), &self.folder);
+        self.thread.get_or_insert_with(new).id().clone()
+    }
+
     /// Lays the travelling variables of a remote workspace's launch over `login`, the environment of this machine's
     /// login shell, and finds its programs on that `PATH`; a launch of the client's own machine stays as it is.
     pub fn settle(&mut self, login: &[(String, String)]) {
@@ -358,6 +381,7 @@ impl PortableLaunch {
         launch.thread = self.thread;
         launch.trusted = self.trusted;
         launch.record_traffic = self.record_traffic;
+        launch.tools = self.tools;
         launch.there = self
             .there
             .map(|(here, there)| ide_remote::path_map::PathMap::new(here, there));

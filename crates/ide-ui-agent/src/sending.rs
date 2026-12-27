@@ -12,6 +12,17 @@ use crate::tab::AgentTab;
 /// Sends `message` now, into the running turn where the agent takes it there, or queues it while a turn runs or
 /// the session is not there yet.
 pub(crate) fn dispatch(tab: &AgentTab, message: UserMessage) {
+    // The user goes on here, so the thread no longer counts as handed over.
+    if is_handed_over(tab) {
+        ide_session::handover::remember(tab.thread_id().as_str(), None);
+    }
+    if tab.launcher.yields.get() {
+        if makes_room(tab, &message) {
+            tab.state.borrow_mut().enqueue(message);
+            tab.refresh_queue();
+        }
+        return;
+    }
     let route = crate::flow::route(&tab.state.borrow());
     match route {
         crate::flow::Route::Deliver => deliver(tab, message),
@@ -31,8 +42,16 @@ pub(crate) fn dispatch(tab: &AgentTab, message: UserMessage) {
     }
 }
 
-/// Sends the first queued message once the session rests.
+fn is_handed_over(tab: &AgentTab) -> bool {
+    ide_session::handover::handed_to(tab.thread_id().as_str()).is_some()
+}
+
+/// Sends the first queued message once the session rests, unless another agent takes or took the thread over: two must
+/// not work in one folder at once.
 pub(crate) fn send_queued(tab: &AgentTab) {
+    if tab.launcher.yields.get() || is_handed_over(tab) {
+        return;
+    }
     let Some(next) = tab.state.borrow_mut().next_queued() else {
         return;
     };

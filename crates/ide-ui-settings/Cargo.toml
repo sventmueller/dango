@@ -22,6 +22,7 @@ ide-browser.workspace = true
 ide-factory.workspace = true
 ide-keymap.workspace = true
 ide-lsp.workspace = true
+ide-mcp.workspace = true
 ide-net.workspace = true
 ide-predict.workspace = true
 ide-product.workspace = true

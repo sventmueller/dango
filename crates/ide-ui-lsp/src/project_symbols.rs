@@ -24,8 +24,8 @@ use crate::running::{end_later, slot_at};
 use crate::servers::{serves, slot, workspace, workspace_or_new};
 use ide_ui_common::util::main_soon;
 
-/// Servers that may start at the same time for a search.
-const STARTING_AT_ONCE: usize = 2;
+/// Servers that may start at the same time for a search, and for the agents together.
+pub(crate) const STARTING_AT_ONCE: usize = 2;
 
 /// Symbols one answer lists at most.
 const LIMIT: usize = 100;
@@ -109,15 +109,22 @@ fn start_survey(state: &LspState, folder: &Path) {
     let failed = folder.clone();
     let way = state.way();
     if let Err(why) = ide_ui_common::util::spawn("lsp-symbol-survey", move || {
-        let mut plan = ide_lsp::symbol_search::survey(&folder, &custom);
-        if copy {
-            plan.retain(|planned| ide_lsp::runs_in_copy(&planned.language));
-        }
+        let plan = planned(&folder, &custom, copy);
         way.soon(move |state| surveyed(state, &folder, plan));
     }) {
         ide_ui_common::diag::report("surveying a folder for symbol search", why);
         surveyed(state, &failed, Vec::new());
     }
+}
+
+/// The servers a search of `folder` needs, with the user's servers `custom`; in a remote workspace's `copy` only those
+/// that run there. Walks the folder, so only off the main thread.
+pub(crate) fn planned(folder: &Path, custom: &[std::sync::Arc<ide_lsp::CustomServer>], copy: bool) -> Vec<Planned> {
+    let mut plan = ide_lsp::symbol_search::survey(folder, custom);
+    if copy {
+        plan.retain(|planned| ide_lsp::runs_in_copy(&planned.language));
+    }
+    plan
 }
 
 /// The survey of `folder` found `plan`: the search starts its servers and asks them.
@@ -232,7 +239,7 @@ pub(super) fn pump(state: &LspState, folder: &Path) {
 }
 
 /// Whether a slot in `state` is still on its way to answering requests.
-fn starting(state: &State) -> bool {
+pub(crate) fn starting(state: &State) -> bool {
     match state {
         State::Finding(_) => true,
         State::Running(server) => matches!(server.status(), Status::Starting | Status::Restarting { .. }),

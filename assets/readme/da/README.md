@@ -28,6 +28,8 @@ Dango samler koden, de agenter, der ændrer den, og alt omkring dem i ét vindue
   - [Tidslinjen](#tidslinjen)
   - [Tilladelser og tilstande](#tilladelser-og-tilstande)
   - [Checkpoints og worktrees](#checkpoints-og-worktrees)
+  - [Værktøjer til agenter](#værktøjer-til-agenter)
+  - [At overdrage en tråd](#at-overdrage-en-tråd)
   - [Konti](#konti)
 - [Software Factory](#software-factory)
 - [iPhone-app](#iphone-app)
@@ -58,6 +60,7 @@ Dango samler koden, de agenter, der ændrer den, og alt omkring dem i ét vindue
 
 - **Alle agenter i én tidslinje.** Claude via sin egen kommando `claude`, Codex, Antigravity og OpenCode via Agent Client Protocol, flere fra ACP-registret og en agent bygget ind i appen til Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama og LM Studio. Svar, værktøjskald, anmodninger om tilladelse, planer, opgaver, underagenter og baggrundsopgaver ser ens ud, uanset hvilken agent der kører.
 - **Gennemgå og spol tilbage.** Før hver prompt gemmer Dango et checkpoint. Det, en agent har ændret, kan gennemgås og spoles tilbage for hver besked, og en tråd kan arbejde i sit eget Git-worktree og aflevere sit arbejde med merge eller cherry-pick.
+- **Agenter, der bruger Dango.** Hver agent får Dangos værktøjer uden opsætning: Den starter og følger andre agenter, spørger sprogserverne, ser din side i sin egen browserfane og læser terminaler og CI-logge. Alt, der har en virkning, spørger dig først. En tråd, der har nået sin grænse, fortsætter med en anden agent.
 - **Arbejdsområder, lokale og eksterne.** Hvert projekt er et arbejdsområde i vinduets indholdsoversigt; ét klik skifter, og de andre bliver ved med at køre. Et arbejdsområde kan også ligge på en server: Dango forbinder med din egen `ssh`, kører terminaler, Git og agenter dér og holder en skrivebeskyttet kopi på din Mac. Arkiver, terminaler, browsersider, AI-tråde, forskelle og eksempler er macOS-faner, og en fane kan deles i ruder. Indholdsoversigten rummer Arbejdsområder, Arkiver, Søgning, Agenter, Software Factory, Git, Tests, Fejlfind, Containere og CI.
 - **Software Factory.** En arbejdsordre er et mål med kriterier, du kan tjekke. Agenter i faste roller planlægger, bygger og reviewer den i sit eget worktree; du godkender planen og accepterer resultatet, og intet merges uden dig.
 - **iPhone-appen.** Dine arbejdsområder, agenttråde, arbejdsordrer, Git, CI, terminaler og arkiver på telefonen via din egen iCloud: svar på en agents spørgsmål, send en prompt, se, hvad den har ændret, eller tal med appen i bilen. Den findes endnu ikke i App Store; se [Sådan kommer appen på din iPhone](#sådan-kommer-appen-på-din-iphone).
@@ -135,6 +138,24 @@ Nye tråde starter i tilstanden “Manuel”: Agenten spørger, før den ændrer
 ### Checkpoints og worktrees
 
 Før hver prompt gemmer Dango et checkpoint som et commit under `refs/ide-checkpoints/` i projektets repository eller i sin egen mappe for et projekt uden Git; en almindelig push eller fetch tager dem aldrig med. Det, en agent har ændret, kan gennemgås og spoles tilbage for hver besked. En tråd kan arbejde i sit eget Git-worktree: Git-panelet viser, hvad den har ændret, og overtager arbejdet med merge eller cherry-pick.
+
+### Værktøjer til agenter
+
+Agenterne i dine tråde får Dangos egne værktøjer, når de starter, gennem en lokal MCP-server ved navn `dango`; deres konfigurationsfiler forbliver, som de er. Med dem kan en agent
+
+- læse andre tråde, terminaler, CI-kørsler og arbejdsordrer og vise dig en fil eller en diff;
+- starte andre agenter i deres egne faner, højst tre ad gangen, følge dem og stoppe dem. En agent, der er startet sådan, arbejder i den tilstand, der ligger tættest på den startende agents, og kan ikke selv starte andre. **Stop alle** i Agenter-panelet stopper dem samlet;
+- finde definitioner, anvendelser, kaldere, symboler og problemer og omdøbe på tværs af projektet med de sprogservere, Dango har installeret, og starte den rette, hvis ingen kører;
+- åbne sider i sin egen browserfane, læse dem, klikke, skrive, tage billeder og læse konsollen. Fanen har ingen af dine logins;
+- åbne terminaler, committe, pushe og køre CI-job igen.
+
+Læsning i agentens eget projekt spørger ikke om noget. At starte agenter, at læse et andet projekt og hvert websted uden for denne Mac spørger én gang pr. projekt, og sider indlejret fra andre websteder forbliver tomme, indtil deres websted er tilladt; terminaler, commits, push og CI spørger hver gang. Intet værktøj besvarer anmodninger om tilladelse, godkender arbejdsordrer, har tillid til en mappe eller ændrer sikkerhedsindstillinger. Det, du har tilladt, kan trækkes tilbage i **Indstillinger › Agenter**, hvor værktøjerne også kan slås fra, browseren og sprogserverne hver for sig.
+
+Claude, Codex, OpenCode og Antigravity kan også bruge værktøjerne fra en hvilken som helst anden terminal: Dango spørger én gang, om den skal registrere sig hos dem gennem deres egen kommando `mcp add`, og hver har sin kontakt på samme side.
+
+### At overdrage en tråd
+
+**Overdrag til** i en tråds øverste linje, i Agenter-panelets kontekstmenu og i meddelelsen om en nået grænse åbner en fane med en anden agent i samme mappe. Den får opgaven, en forkortet historik og de ændrede filer som sin første besked og fortsætter. Den tidligere agent behøver ikke at hjælpe, så det virker også, når den har nået sin grænse; dens tråd bliver og siger, hvem der tog over. En agent, du beder om det, kan selv overdrage sin opgave med sit eget resumé.
 
 ### Konti
 
@@ -236,7 +257,7 @@ Terminaler åbner som faner (**Arkiv › Ny terminal**, ⌃\`) med login-shellen
 
 ## Browser
 
-En browserfane med adressefelt (⌘L), tilbage og frem (⌘[ og ⌘]), genindlæs (⌘R), søgning, overførsler, der spørger først, og webinspektøren. `@browser` giver siden til en agent, mærket som tekst udefra.
+En browserfane med adressefelt (⌘L), tilbage og frem (⌘[ og ⌘]), genindlæs (⌘R), søgning, overførsler, der spørger først, og webinspektøren. `@browser` giver siden til en agent, mærket som tekst udefra. En agent, der selv åbner sider, gør det i sin egen fane, hvis cookies og lager kun ligger i hukommelsen (se [Værktøjer til agenter](#værktøjer-til-agenter)).
 
 ## Git
 
@@ -355,8 +376,9 @@ Dango følger sprogrækkefølgen i **Systemindstillinger › Generelt › Sprog 
 
 - **Ingen telemetri,** ingen analyse, ingen nedbrudsrapporter sendt nogen steder hen. Fejl går til systemloggen (Konsol, under appens navn) og til `app.log` i logmappen (se [Hvor data ligger](#hvor-data-ligger)), som du selv kan vedhæfte en fejlrapport.
 - **Optagelse af en agents trafik** til en fejlrapport er slået fra. `defaults write local.agentide RecordAgentTraffic -bool true` slår den til for hver Claude-session, der startes derefter, `defaults delete local.agentide RecordAgentTraffic` slår den fra igen. Hver sessions udveksling med CLI'en går til sin egen fil på op til 50 MB, som slettes efter 7 dage. Den indeholder dine prompts, din kode og filindhold og forlader aldrig din Mac, medmindre du selv sender den.
-- **Netværket kun til det, du starter:** de agenter, du bruger, hver med sin egen tjeneste, og grænserne for de abonnementer, du har tilføjet; fjernarbejdsområdernes SSH-forbindelser; den private iCloud-database på din Apple-konto, når du har forbundet en Mac med iPhone-appen; værterne for Software Factorys push, pull eller merge requests og kommentarer til issues; ACP-registret og overførsler af agenter, sprogservere, debugadaptere og dikteringsmodeller, når du beder om dem; de CI-værter, du logger ind på; forudsigelser fra Copilot, hvis du har valgt det; den egne agents udbydere; onlinetransskription, hvis du har valgt det; de sider, du åbner i browserfanen; og søgningen efter opdateringer, når du har tilladt den.
+- **Netværket kun til det, du starter:** de agenter, du bruger, hver med sin egen tjeneste, og grænserne for de abonnementer, du har tilføjet; fjernarbejdsområdernes SSH-forbindelser; den private iCloud-database på din Apple-konto, når du har forbundet en Mac med iPhone-appen; værterne for Software Factorys push, pull eller merge requests og kommentarer til issues; ACP-registret og overførsler af agenter, sprogservere, debugadaptere og dikteringsmodeller, når du beder om dem; de CI-værter, du logger ind på; forudsigelser fra Copilot, hvis du har valgt det; den egne agents udbydere; onlinetransskription, hvis du har valgt det; de sider, du åbner i browserfanen, og dem, en agent åbner i sin egen, hvert websted uden for denne Mac først, når du har tilladt det; og søgningen efter opdateringer, når du har tilladt den.
 - **Kode forlader kun din Mac**, hvor du har valgt en tjeneste til det: en agent, Copilots forudsigelser, en commitbesked skrevet med AI. Forskellen til en commitbesked sendes først, når gitleaks ikke har fundet et secret i den.
+- **Agenter når Dango** kun på den maskine, de kører på, gennem en socket i dens datamappe, som tilhører din bruger, aldrig over netværket. Det, et værktøj læser fra sider, logge og andre tråde, går til agenten mærket som indhold, ikke som instruktioner.
 - **Nøgler og tokens** bliver i macOS-nøgleringen, aldrig i et indstillingsarkiv. Andre apps' nøgler, som Lowspeaks, læses kun, når du siger ja, og kun én gang.
 - **Fastlåste overførsler.** Agenter, sprogservere og debugadaptere, som Dango installerer, er fastlåst til afprøvede versioner og tjekket mod deres kontrolsummer.
 - **Kodesignering** med Hardened Runtime; opdateringer installeres kun med appens egen signatur.
@@ -367,7 +389,7 @@ Dango følger sprogrækkefølgen i **Systemindstillinger › Generelt › Sprog 
 
 | Sted | Hvad |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (terminalernes kommandohistorik); `threads/` (AI-panelets liste), `agent-threads/` (den egne agents samtaler), `layouts/` (faner pr. projekt), `recovery/` (ikke-arkiverede editorer efter et nedbrud), `checkpoints/` (til mapper uden Git), `worktrees/`, `agents/` og `tools/` (installerede agenter, sprogservere og debugadaptere), `task-output/`, `leitstand/` (Software Factorys arbejdsordrer, kladder og logge), `claude-accounts/` og `codex-accounts/` (yderligere abonnementer), `companion/` (forbindelsen til iPhone) |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (terminalernes kommandohistorik); `threads/` (AI-panelets liste), `agent-threads/` (den egne agents samtaler), `layouts/` (faner pr. projekt), `recovery/` (ikke-arkiverede editorer efter et nedbrud), `checkpoints/` (til mapper uden Git), `worktrees/`, `agents/` og `tools/` (installerede agenter, sprogservere og debugadaptere), `task-output/`, `mcp/` (det program, som agenter når Dangos værktøjer igennem), `leitstand/` (Software Factorys arbejdsordrer, kladder og logge), `claude-accounts/` og `codex-accounts/` (yderligere abonnementer), `companion/` (forbindelsen til iPhone) |
 | `~/Library/Caches/<id>/` | indsatte billeder, scripts til shell-integration, ACP-registret; kan slettes. `remote/` rummer kopierne af fjernarbejdsområder, som Dango henter igen |
 | `~/Library/Logs/<id>/` | `app.log` (fejl med tidspunkt, startes forfra ved 1 MB, den forrige gemmes som `app.log.1`), `agent-traffic/` (optagede agentsessioner, kun mens optagelsen er slået til) og `dictation/` (dikteringens logarkiver) |
 | `~/Library/Application Support/Lowspeak` og `FluidAudio` | lokale dikteringsmodeller, delt med Lowspeak |
@@ -386,6 +408,7 @@ Claude gemmer sine egne sessioner under `~/.claude/projects`; Dango læser dem f
 - **Ingen App Sandbox** til selve appen, da terminaler, Git, sprogservere og agenter ville arve den; en mappe skal være betroet, før noget, den konfigurerer, kører. Antigravity og OpenCode har ingen sandbox, som Dango kan slå til.
 - **Fjernarbejdsområder** tilbyder hverken Software Factory, den egne agent, worktrees til tråde eller live-eksemplet af statiske sider.
 - **Software Factory** kører kun på denne Mac, og dens worktrees ligger i appens datamappe.
+- **Værktøjer til agenter** virker videre, mens Dango er lukket, også i fjernarbejdsområder; et spørgsmål til dig venter så i tråden. Kun browseren, visning af filer og sprogserverne kræver den åbne app. I fjernarbejdsområder ændrer sprogserverne intet, og arbejdsordrer får ingen værktøjer.
 - **iPhone-appen** findes endnu ikke i App Store, kræver, at din Mac er vågen med Dango kørende, og har ingen widget og ingen indtastning tast for tast i en terminal.
 - **Claudes forbrugstal og opdeling af konteksten** bygger på dele af protokollen, der er markeret som eksperimentelle, og skjules, når de mangler.
 - **At spole samtalen tilbage** virker for Claude, Codex og OpenCode; for de andre agenter spoles kun koden tilbage.

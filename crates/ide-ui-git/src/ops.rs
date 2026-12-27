@@ -1,7 +1,10 @@
 //! What the Git panel does with a row, a merge or rebase that waits, and a folder without a repository; and what every
 //! git command of the panel shares: one runs at a time, and a problem it meets shows above the list.
 
+use std::path::Path;
+
 use ide_git::{Picked, Repository};
+use ide_ui_common::disk;
 use objc2::runtime::Sel;
 use objc2::sel;
 use splat_i18n::t;
@@ -64,6 +67,22 @@ impl GitPanel {
             _ => None,
         });
         files::open_there(controller, paths.collect());
+    }
+
+    /// Opens the diff of the uncommitted changes of `file`, those not staged first; whether it has any.
+    pub(crate) fn show_changes_of(&self, file: &Path) -> bool {
+        let Some(repo) = self.repo() else { return false };
+        let (file, root) = (disk::real_path(file), disk::real_path(repo.root()));
+        let Ok(path) = file.strip_prefix(&root) else {
+            return false;
+        };
+        let section = [Section::Changes, Section::Conflicts, Section::Staged]
+            .into_iter()
+            .find(|section| self.read().model.file(*section, path).is_some());
+        if let Some(section) = section {
+            self.show_diff(&RowKey::File(section, path.to_path_buf()), false);
+        }
+        section.is_some()
     }
 
     pub(crate) fn show_diff(&self, key: &RowKey, preview: bool) {

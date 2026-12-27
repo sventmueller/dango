@@ -1,6 +1,8 @@
 //! Going on with another account once the plan of a tab's account is used up.
 
-use ide_thread::UserMessage;
+use std::time::SystemTime;
+
+use ide_thread::{RateLimit, UserMessage};
 use splat_i18n::{t, tf};
 
 use crate::host::LimitReached;
@@ -17,13 +19,23 @@ pub fn about_switching(mtm: MainThreadMarker) -> Alert {
         .button(t("Abbrechen"), Role::CancelOnEscape)
 }
 
+/// The limit that refused the last turn of `tab`.
+fn refused(tab: &AgentTab) -> Option<RateLimit> {
+    let limits = tab.launcher.limits.borrow();
+    ide_session::limit::refused_by(tab.state.borrow().thread(), &limits)
+}
+
+/// Whether `tab` rests because the plan of its account is used up, until the limit starts over.
+pub(crate) fn rests_at_one(tab: &AgentTab) -> bool {
+    !tab.state.borrow().running()
+        && refused(tab).is_some_and(|limit| limit.resets_at.is_none_or(|resets| resets > SystemTime::now()))
+}
+
 /// Switches the account where the turn of `tab` that just ended was refused by its plan's limit and the user wants
 /// that: the agent is then asked to go on, before what waits in the queue; whether the session has to start again.
 pub(crate) fn switch(tab: &AgentTab) -> bool {
     let reached = {
-        let limits = tab.launcher.limits.borrow();
-        let state = tab.state.borrow();
-        let refused = ide_session::limit::refused_by(state.thread(), &limits);
+        let refused = refused(tab);
         let runs_with = tab.launcher.runs_with.borrow().clone();
         refused.zip(runs_with).map(|(limit, (harness, account))| LimitReached {
             harness,

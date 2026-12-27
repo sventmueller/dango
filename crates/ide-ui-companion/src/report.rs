@@ -53,6 +53,7 @@ fn reported(cx: &State, workspace: Workspace) -> ReportedWorkspace {
             backing: Backing::Client,
             thread: None,
             modes: Vec::new(),
+            sandboxed: false,
             command: None,
             tab: None,
         }),
@@ -96,6 +97,7 @@ fn terminals(workspace: Workspace, id: &str) -> Vec<ReportedTab> {
                 .map_or(Backing::Client, Backing::Terminal),
             thread: None,
             modes: Vec::new(),
+            sandboxed: false,
             command: None,
             tab: places_host().server_tab(workspace, terminal.tab),
         })
@@ -122,18 +124,20 @@ fn agents(cx: &State, workspace: Workspace, id: &str) -> Vec<ReportedTab> {
                 modes: (ide_ui_agent::modes(tab).into_iter())
                     .map(crate::view::mode_choice)
                     .collect(),
+                sandboxed: ide_ui_agent::sandboxed(tab),
                 tab: tab.tab().and_then(|at| places_host().server_tab(workspace, at)),
             })
         })
         .collect()
 }
 
-/// A digest of the modes the agent tabs of the shown workspaces offer and run in.
+/// A digest of the modes the agent tabs of the shown workspaces offer and run in, and of their sandboxes.
 pub(crate) fn modes_now(cx: &State) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::hash::DefaultHasher::new();
     for workspace in crate::snapshot::shown_here() {
         for tab in ide_ui_agent::of_workspace(cx.agents(), &workspace).iter() {
+            ide_ui_agent::sandboxed(tab).hash(&mut hasher);
             for mode in ide_ui_agent::modes(tab) {
                 (mode.id, mode.checked, mode.enabled).hash(&mut hasher);
             }

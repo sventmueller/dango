@@ -104,6 +104,7 @@ fn session() -> Enums {
         open::<ide_session::Outcome>(),
         of::<ide_session::OwnCommand>(""),
         of::<ide_session::LaunchError>(""),
+        of::<ide_session::Freedom>(""),
         open::<ide_session::PathKind>(),
         of::<ide_session::PermissionReply>(""),
         of::<ide_session::PlanAnswer>(""),
@@ -251,5 +252,9 @@ fn kept() -> Enums {
     vec![
         of::<ide_accounts::wire::Call>("method"),
         of::<ide_automations::wire::Call>("method"),
+        of::<ide_mcp::wire::Errand>("method"),
+        of::<ide_mcp::wire::Verdict>(""),
+        of::<ide_mcp::wire::Call>("method"),
+        of::<ide_mcp::link::Part>(""),
     ]
 }

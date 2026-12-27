@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "“{}” ada di papan klip.";
 "„{}“ ließ sich nicht anlegen: {}" = "“{}” tidak dapat dibuat: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "Perintah tidak memiliki tanda kutip penutup.";
+"An {} weitergegeben" = "Diserahkan ke {}";
+"Weitergeben an" = "Serahkan ke";
+"Kein anderer Agent installiert" = "Tidak Ada Agen Lain yang Terinstal";
+"Von Agenten gestartet: {}" = "Dimulai oleh agen: {}";
+"Alle stoppen" = "Hentikan Semua";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Batas penggunaan tercapai. Agen lain dapat melanjutkan di folder yang sama.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Dihentikan oleh agen yang memulainya";

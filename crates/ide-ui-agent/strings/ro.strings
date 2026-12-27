@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "„{}” este în clipboard.";
 "„{}“ ließ sich nicht anlegen: {}" = "„{}” nu a putut fi creat: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "Din comandă lipsesc ghilimelele de închidere.";
+"An {} weitergegeben" = "Predată către {}";
+"Weitergeben an" = "Predați către";
+"Kein anderer Agent installiert" = "Niciun alt agent instalat";
+"Von Agenten gestartet: {}" = "Pornite de agenți: {}";
+"Alle stoppen" = "Opriți tot";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Limita de utilizare a fost atinsă. Alt agent poate continua în același dosar.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Oprit de agentul care l-a pornit";

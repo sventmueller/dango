@@ -1,0 +1,29 @@
+[package]
+name = "ide-mcp"
+version.workspace = true
+description = "The app as a tool server for coding agents over the Model Context Protocol: the tools it offers, what each may do unasked, the program an agent starts, what that says to the app, and how the program is registered with the agents"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# The program an agent starts as its tool server; the app copies it out of its bundle (docs/phase-40.md, E579).
+[[bin]]
+name = "ide-mcp"
+path = "src/main.rs"
+
+[dependencies]
+ide-core.workspace = true
+ide-process.workspace = true
+ide-product.workspace = true
+ide-thread.workspace = true
+ide-wire.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }

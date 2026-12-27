@@ -1,3 +1,4 @@
-- Quand un abonnement Claude ou Codex atteint sa limite, les sessions peuvent continuer avec le suivant. L'option reste désactivée tant que vous ne la cochez pas dans le menu des comptes.
-- Les serveurs Linux exécutent des scripts et des prompts d'agent selon une planification, même quand votre Mac est en veille.
-- « Automatisations et abonnements… » dans le menu d'un serveur montre ce qui y est actif, la dernière et la prochaine exécution, et les abonnements utilisés par le serveur.
+- Les agents peuvent désormais utiliser Dango lui-même : ils lancent d’autres agents, travaillent avec leur propre onglet de navigateur et les serveurs de langage, et lisent les terminaux et la CI. Dango vous demande avant toute action qui a un effet. Vous pouvez désactiver cela dans les réglages.
+- « Transmettre à » passe un fil avec sa conversation à un autre agent, par exemple quand l’un a atteint sa limite.
+- Claude, Codex, OpenCode et Antigravity peuvent aussi utiliser ces outils depuis d’autres terminaux. Dango vous le demande une fois avant de s’enregistrer auprès d’eux.
+- Dango ne redémarre plus un fil tant que des commandes s’y exécutent encore en arrière-plan.

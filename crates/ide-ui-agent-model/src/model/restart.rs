@@ -25,6 +25,23 @@ impl State {
         }
     }
 
+    /// When the session starts again as its folder is trusted now; `restricted` where it was launched without that
+    /// trust. One launched with it goes on, as the news also comes when the disk only answered late, and a restart ends
+    /// the commands it runs in the background.
+    pub fn trust_due(&self, restricted: bool) -> RestartDue {
+        let source = &self.run.source;
+        if matches!(source, Source::Driven(_)) {
+            return RestartDue::Never;
+        }
+        let runs = source.is_live() || matches!(source, Source::Starting(_));
+        let again = if runs { restricted } else { self.problem.is_some() };
+        match (again, runs && self.running()) {
+            (false, _) => RestartDue::Never,
+            (true, true) => RestartDue::AfterTurn,
+            (true, false) => RestartDue::Now,
+        }
+    }
+
     /// Whether the agent cuts its stored thread now, while messages wait for the session that starts after it.
     pub fn is_reverting(&self) -> bool {
         self.rewind.reverting

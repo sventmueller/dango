@@ -364,6 +364,7 @@ fn tab() -> crate::TabEntry {
         terminal: None,
         trusted: false,
         once: Some("k".into()),
+        led: false,
     }
 }
 

@@ -108,3 +108,15 @@ fn a_commit_a_hook_refuses_can_be_tried_again() {
     std::fs::remove_file(&hook).unwrap();
     assert!(commit(&repo, "First", &head, Here::Mac).is_ok());
 }
+
+#[test]
+fn an_address_is_shown_without_the_login_in_it() {
+    for (url, shown) in [
+        ("https://me:secret@example.org/a@b.git", "https://example.org/a@b.git"),
+        ("ssh://git@example.org", "ssh://example.org"),
+        ("git@example.org:me/shop.git", "git@example.org:me/shop.git"),
+        ("/srv/shop.git", "/srv/shop.git"),
+    ] {
+        assert_eq!(without_login(url), shown);
+    }
+}

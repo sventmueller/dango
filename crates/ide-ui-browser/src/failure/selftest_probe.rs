@@ -4,7 +4,7 @@ use super::*;
 
 impl FailurePage {
     pub(crate) fn offers_proceed(&self) -> bool {
-        !self.view.isHidden() && !self.proceed.isHidden()
+        !self.view.isHidden() && self.proceed.as_ref().is_some_and(|button| !button.isHidden())
     }
 
     pub(crate) fn is_shown(&self) -> bool {

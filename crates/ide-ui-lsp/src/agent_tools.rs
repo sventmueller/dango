@@ -1,23 +1,28 @@
-//! The language servers as the own agent's language tools ask them (E361): the request starts on the main thread with
-//! the running servers of the file, the main one first (E140), the file opened there if no editor holds it; a change
-//! applies only to the text the server answered for, through the edit path of the editors (E236), and only while the
-//! folder is trusted (E22).
+//! The language servers as every agent's language tools ask them (E361, E582): a request starts the main server of its
+//! file if none runs, waits until it is ready, and goes on the main thread to the running servers of the file, the main
+//! one first (E140), the file opened there if no editor holds it; a change applies only to the text the server answered
+//! for, through the edit path of the editors (E236), and only while the folder is trusted (E22).
 
 mod actions;
+mod calls;
+mod gather;
+mod problems;
+mod ready;
+mod symbols;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use ide_agent_core::diagnostics::Diagnostic;
 use ide_agent_core::language::{
-    self as agent, At, Cancellation, Changed, LanguageError, LanguageTools, Location, Reply,
+    self as agent, At, Call, Cancellation, Changed, LanguageError, LanguageTools, Location, Reply, Symbol,
 };
-use ide_core::diag;
 use ide_core::small_file::{self, Links};
 use ide_lsp::lsp_types::{
     DocumentChangeOperation, DocumentChanges, LocationLink, Position, Range, ResourceOp, Uri, WorkspaceEdit,
 };
-use ide_lsp::{Language, Server, uri};
+use ide_lsp::{Calls, Language, Server, uri};
 use ide_ui_common::disk::RealPaths;
 use ide_ui_common::util::main_soon;
 use objc2::MainThreadMarker;
@@ -34,7 +39,7 @@ use crate::state::Way;
 /// The largest file opened on a server for the agent, as for an editor.
 const LARGEST: u64 = 16 << 20;
 
-/// The language tools of one project, handed to its own agent's workspace.
+/// The language tools of one project, for one agent.
 struct Tools {
     inner: Arc<Inner>,
 }
@@ -46,7 +51,7 @@ struct Inner {
     way: Way,
 }
 
-/// The language tools of the project at `root`, for the own agent; on the main thread, with the crate's `state`.
+/// The language tools of the project at `root`, for an agent; on the main thread, with the crate's `state`.
 pub fn agent_language(state: &LspState, root: &Path) -> Arc<dyn LanguageTools> {
     Arc::new(Tools {
         inner: Arc::new(Inner {
@@ -61,8 +66,8 @@ pub fn agent_language(state: &LspState, root: &Path) -> Arc<dyn LanguageTools> {
 }
 
 impl Inner {
-    /// Runs `then` on the main thread with the servers of `at`'s file, its text read here first for a server that
-    /// does not hold it; `reply` hears why not where nothing serves the file or the request was cancelled meanwhile.
+    /// Runs `then` on the main thread with the servers of `at`'s file, once its main one is ready; `reply` hears why not
+    /// where nothing serves the file or the request was cancelled meanwhile.
     fn on_main<T: Send + 'static>(
         self: &Arc<Self>,
         at: At,
@@ -70,11 +75,17 @@ impl Inner {
         reply: Reply<T>,
         then: impl FnOnce(&LspState, Found, Reply<T>) + Send + 'static,
     ) {
-        let read = small_file::read_to_string(&at.path, LARGEST, Links::Follow);
-        let read = diag::unless_missing("reading a file for the agent's language tools", &at.path, read);
         let (inner, cancel) = (self.clone(), cancel.clone());
-        self.way
-            .soon(move |state| inner.start(state, &at, read.as_deref(), &cancel, reply, then));
+        self.way.soon(move |state| {
+            let (path, there, waiting) = (inner.paths.to_window(&at.path), inner.clone(), cancel.clone());
+            ready::file(&inner, state, &path, &waiting, move |state, ready| match ready {
+                // The file is read only now, as the agent may write it while its server starts.
+                Ok(_) => ready::read(state, at.path.clone(), move |state, read| {
+                    there.start(state, &at, read.as_deref(), &cancel, reply, then);
+                }),
+                Err(error) => reply(Err(error)),
+            });
+        });
     }
 
     /// What `on_main` does there, with `read` the text of `at`'s file.
@@ -97,11 +108,13 @@ impl Inner {
         }
     }
 
-    /// The running servers of `at`'s file in `state` and where the symbol is.
-    fn found(self: &Arc<Self>, state: &LspState, at: &At, read: Option<&str>) -> Result<Found, LanguageError> {
-        let path = self.paths.to_window(&at.path);
+    /// Opens the file `real`, by its real path and with the text `read` on disk, on its running servers in `state` where
+    /// no editor holds it.
+    fn open(&self, state: &LspState, real: &Path, read: Option<&str>) -> Result<Open, LanguageError> {
+        let path = self.paths.to_window(real);
         let (servers, folder) = servers_of(state, &path).ok_or(LanguageError::NoServer)?;
         let uri = uri::from_path(&path);
+        let mut new = false;
         for (server, language_id) in &servers {
             let Some(text) = read else { continue };
             // A file the servers hold without an editor catches up with the disk only after the watcher saw it, so a
@@ -109,12 +122,23 @@ impl Inner {
             if server.is_borrowed(&uri) && server.text(&uri).as_deref() != Some(text) {
                 server.close_borrowed(&uri);
             }
-            if !server.is_open(&uri) {
-                server.open_borrowed(&uri, language_id, text);
-            }
+            new |= server.open_borrowed(&uri, language_id, text);
         }
         let servers: Vec<Server> = servers.into_iter().map(|(server, _)| server).collect();
         let text = servers[0].text(&uri).ok_or(LanguageError::NoServer)?;
+        Ok(Open {
+            servers,
+            folder,
+            uri,
+            text,
+            new,
+        })
+    }
+
+    /// The running servers of `at`'s file in `state` and where the symbol is.
+    fn found(self: &Arc<Self>, state: &LspState, at: &At, read: Option<&str>) -> Result<Found, LanguageError> {
+        let open = self.open(state, &at.path, read)?;
+        let text = open.text;
         let line = at.line.saturating_sub(1);
         let line_text = text
             .lines()
@@ -126,9 +150,9 @@ impl Inner {
         };
         Ok(Found {
             paths: self.paths.clone(),
-            servers,
-            folder,
-            uri,
+            servers: open.servers,
+            folder: open.folder,
+            uri: open.uri,
             real: at.path.clone(),
             range: Range::new(Position::new(line, start), Position::new(line, end)),
             fingerprint: fingerprint(&text),
@@ -137,7 +161,20 @@ impl Inner {
     }
 }
 
-/// The running servers of `path` in `state`, the main one first, each with its id for the language, and the folder of
+/// A file open on its servers.
+struct Open {
+    /// The running servers, the main one first.
+    servers: Vec<Server>,
+    /// The window's folder whose servers they are.
+    folder: PathBuf,
+    uri: Uri,
+    /// The text the main server holds.
+    text: String,
+    /// Whether a server got this text only now.
+    new: bool,
+}
+
+/// The running servers of `path` in `state`, the main one of the innermost project first, each with its id for the language, and the folder of
 /// their window; `None` where none runs or the folder is not trusted.
 fn servers_of(state: &LspState, path: &Path) -> Option<(Vec<(Server, String)>, PathBuf)> {
     let (language, language_id) = language_of(state, path)?;
@@ -159,7 +196,8 @@ fn servers_of(state: &LspState, path: &Path) -> Option<(Vec<(Server, String)>, P
         other.map_or(&language_id, |(_, id)| id).clone()
     };
     let (language, companions, beside) = (&language, &companions, &beside);
-    let slots = workspace.slots.borrow();
+    let mut slots = workspace.slots.borrow().clone();
+    slots.sort_by_key(|slot| std::cmp::Reverse(slot.root.components().count()));
     let running = |main: bool| {
         slots
             .iter()
@@ -210,29 +248,36 @@ fn failed(error: &ide_lsp::Error) -> LanguageError {
     }
 }
 
+/// The texts the servers hold of the files looked up so far, by their names.
+type Texts = BTreeMap<String, Option<String>>;
+
 /// `links` as the agent reads them, each with its line where a server holds the file; on the main thread.
 fn places(paths: &Paths, servers: &[Server], links: Vec<(Uri, Position)>) -> Vec<Location> {
-    let mut texts: BTreeMap<String, Option<String>> = BTreeMap::new();
+    let mut texts = Texts::new();
     links
         .into_iter()
-        .filter_map(|(target, position)| {
-            let path = uri::to_path(&target)?;
-            let text = texts
-                .entry(target.as_str().to_string())
-                .or_insert_with(|| servers.iter().find_map(|server| server.text(&target)));
-            let line = text.as_deref().and_then(|text| {
-                text.lines()
-                    .nth(usize::try_from(position.line).ok()?)
-                    .map(str::to_string)
-            });
-            Some(Location {
-                path: paths.to_real(&path),
-                line: position.line.saturating_add(1),
-                utf16: position.character,
-                text: line,
-            })
-        })
+        .filter_map(|(target, position)| place(paths, servers, &mut texts, &target, position))
         .collect()
+}
+
+/// `position` in `target` as the agent reads it, with its line where one of `servers` holds the file, which `texts`
+/// remembers; `None` where `target` is no file.
+fn place(paths: &Paths, servers: &[Server], texts: &mut Texts, target: &Uri, position: Position) -> Option<Location> {
+    let path = uri::to_path(target)?;
+    let text = texts
+        .entry(target.as_str().to_string())
+        .or_insert_with(|| servers.iter().find_map(|server| server.text(target)));
+    let line = text.as_deref().and_then(|text| {
+        text.lines()
+            .nth(usize::try_from(position.line).ok()?)
+            .map(str::to_string)
+    });
+    Some(Location {
+        path: paths.to_real(&path),
+        line: position.line.saturating_add(1),
+        utf16: position.character,
+        text: line,
+    })
 }
 
 /// `answer`, places the servers of `found` named, as the agent reads them.
@@ -309,12 +354,12 @@ fn touched(edit: &WorkspaceEdit) -> Vec<(Uri, usize)> {
 
 /// Applies `edit`, which the servers made for the text `found` holds and the editors as they were `asked`, as one undoable
 /// step: only while that text is unchanged, every file it touches lies in the project, and each file a server holds without an editor or an editor
-/// shows without unsaved changes is still on disk what they hold; `then` hears what it changed, on the main thread.
+/// shows without unsaved changes is still on disk what they hold, and nobody took the call back by then; `then` hears what it changed, on the main thread.
 fn apply(
     inner: &Arc<Inner>,
     found: &Arc<Found>,
     edit: &WorkspaceEdit,
-    asked: Asked,
+    (asked, cancel): (Asked, &Cancellation),
     then: impl FnOnce(Result<Changed, LanguageError>) + Send + 'static,
 ) {
     if !found.unchanged() {
@@ -337,6 +382,7 @@ fn apply(
         files.push((paths.to_real(&path), count));
     }
     let (way, found, edit) = (inner.way.clone(), found.clone(), edit.clone());
+    let cancel = cancel.clone();
     let then = Arc::new(Mutex::new(Some(then)));
     let refused = then.clone();
     let queued = ide_core::lane::DISK.ask(
@@ -345,6 +391,7 @@ fn apply(
             way.soon(move |state| {
                 let Some(then) = take(&then) else { return };
                 match stale {
+                    _ if cancel.is_cancelled() => then(Err(LanguageError::Cancelled)),
                     None => then(Err(unchecked())),
                     Some(Some(path)) => then(Err(LanguageError::Stale(found.paths.to_real(&path)))),
                     Some(None) if !found.unchanged() => then(Err(LanguageError::Stale(found.real.clone()))),
@@ -492,6 +539,29 @@ impl LanguageTools for Tools {
             .way
             .soon(move |state| actions::apply(state, &inner, id, run_command, &cancel, reply));
     }
+
+    fn calls(&self, at: At, outgoing: bool, cancel: &Cancellation, reply: Reply<Vec<Call>>) {
+        let there = cancel.clone();
+        let direction = if outgoing { Calls::Outgoing } else { Calls::Incoming };
+        self.inner.on_main(at, cancel, reply, move |_, found, reply| {
+            calls::ask(found, direction, &there, reply);
+        });
+    }
+
+    fn symbols(&self, query: String, cancel: &Cancellation, reply: Reply<Vec<Symbol>>) {
+        let (inner, cancel) = (self.inner.clone(), cancel.clone());
+        self.inner
+            .way
+            .soon(move |state| symbols::search(&inner, state, &query, &cancel, reply));
+    }
+
+    fn problems(&self, path: Option<PathBuf>, cancel: &Cancellation, reply: Reply<Vec<Diagnostic>>) {
+        let (inner, cancel) = (self.inner.clone(), cancel.clone());
+        self.inner.way.soon(move |state| match path {
+            Some(path) => problems::of_file(&inner, state, path, &cancel, reply),
+            None => problems::of_project(&inner, state, &cancel, reply),
+        });
+    }
 }
 
 /// The server answered a rename with `answer`: its edit applies, on the main thread.
@@ -510,7 +580,7 @@ fn renamed(
         return;
     }
     match answer {
-        Ok(Some(edit)) => apply(inner, found, &edit, found.asked.clone(), reply),
+        Ok(Some(edit)) => apply(inner, found, &edit, (found.asked.clone(), cancel), reply),
         Ok(None) => reply(Err(LanguageError::NoSymbol)),
         Err(error) => reply(Err(failed(&error))),
     }

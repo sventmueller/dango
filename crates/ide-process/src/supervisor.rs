@@ -18,6 +18,7 @@ mod repair;
 use repair::Locked;
 
 pub use crate::kind::Kind;
+pub use descendants::OWNER;
 pub(crate) use descendants::WeakSupervisor;
 pub use ide_core::{Ending, ProcessId};
 
@@ -195,6 +196,7 @@ impl Supervisor {
         if let Some(refused) = self.register.0.locked().fences.refusal(&command, kind) {
             return Err(refused);
         }
+        let owner = descendants::take_owner(&mut command);
         command.process_group(0);
         let mut child = command.spawn()?;
         let (stdin, stdout, stderr) = (child.stdin.take(), child.stdout.take(), child.stderr.take());
@@ -204,6 +206,9 @@ impl Supervisor {
         }
         let info = self.add(pid, kind, label, Origin::Started);
         let id = info.id;
+        if let Some(owner) = owner {
+            self.own(id, &owner);
+        }
         if awaited {
             self.register.0.locked().awaited.insert(id);
         }

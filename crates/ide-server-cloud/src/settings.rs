@@ -70,6 +70,12 @@ pub(crate) fn offered(hub: &dyn Host, agent: &sessions::Agent) -> Offered {
     }
 }
 
+/// The ids of the modes `agent` runs in now, more than one where it has several kinds of them.
+pub fn modes_now(hub: &dyn Host, agent: &sessions::Agent) -> Vec<String> {
+    let modes = offered(hub, agent).modes.into_iter();
+    modes.filter(|mode| mode.checked).map(|mode| mode.id).collect()
+}
+
 /// The model and effort `thread` names, without choices, as for a session whose agent offers none.
 pub(crate) fn current(thread: &Thread) -> Offered {
     Offered {

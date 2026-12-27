@@ -73,6 +73,32 @@ fn thread(hub: &dyn Host, session: &str) -> Option<String> {
     Some(hub.companion().revisions().stamped_now(session, &json))
 }
 
+/// Where a push from the trusted project in `folder` goes, as an agent's question about it shows it.
+pub fn push_target(hub: &dyn Host, folder: &std::path::Path) -> Result<String, Explained> {
+    let place = ide_server_tabs::place::Place::unlisted(folder.to_path_buf(), true);
+    ide_agent_host::git::push_target(&super::git::repo(hub, &place)?)
+}
+
+/// Carries out `action` for `actor`, an agent of this machine, wherever the iPhone's commands run.
+pub fn carry_out_for(hub: &dyn Host, action: &ide_companion::Action, actor: Actor) -> Handled {
+    let identity = hub.companion().identity();
+    let Some(agents) = sessions::running(hub.agents()) else {
+        return commands::refused(t("Der Server antwortet nicht."));
+    };
+    let by = By {
+        key: None,
+        actor,
+        sent: None,
+    };
+    match commands::carry_out_keyed(hub, &identity, &agents, action, Vec::new(), &by) {
+        Handled::Forward { connection, action } => {
+            let command = ide_thread::ThreadId::new().to_string();
+            forward(hub, &identity, connection, action, &command)
+        }
+        handled => handled,
+    }
+}
+
 /// Carries out `command` of `actor` and waits for it, as the direct way answers at once; one that came before, either way, is
 /// answered as it ended, not run again.
 pub fn carry_out_now(hub: &dyn Host, command: &Command, actor: Actor) -> Answered {

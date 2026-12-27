@@ -137,6 +137,7 @@ impl AgentPanel {
         if self.held.holds(&self.sessions) {
             return;
         }
+        self.show_led(state);
         let tabs = state.tabs_of(&controller);
         let open: Vec<&dyn OpenTab> = tabs.iter().map(|tab| &**tab as &dyn OpenTab).collect();
         let model = Model::build(&Inputs {

@@ -80,6 +80,7 @@ fn add_slot(state: &LspState, folder: &Path, language: Language, root: &str, ser
         root: PathBuf::from(root),
         state: RefCell::new(server),
         progress: RefCell::new(BTreeMap::new()),
+        settling: Cell::default(),
         #[cfg(feature = "selftest")]
         progress_at: Cell::new(None),
         message: RefCell::new(None),

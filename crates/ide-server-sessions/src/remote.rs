@@ -63,6 +63,15 @@ impl Hosts {
                 });
                 return;
             }
+            let event = match event {
+                Some(Event::Addon { addon, event }) => {
+                    ide_core::main_thread::main_soon(move || {
+                        back.with(|cx| cx.told_there(&addon, &event));
+                    });
+                    return;
+                }
+                event => event,
+            };
             let Some(Event::SessionFed { id }) = event else {
                 return;
             };
@@ -72,6 +81,17 @@ impl Hosts {
                     super::resting::fed(cx, &Some(folder), id);
                     if let Some(app) = app {
                         super::following::read(cx, SessionId::new(app));
+                    }
+                });
+            });
+        });
+        let (asked, folder, link) = (back.clone(), bin.to_path_buf(), Arc::downgrade(&client));
+        client.on_question(move |question| {
+            let (back, folder, link) = (asked.clone(), folder.clone(), link.clone());
+            ide_core::main_thread::main_soon(move || {
+                back.with(|cx| {
+                    if let Some(client) = link.upgrade() {
+                        cx.asked_there(&folder, &client, question);
                     }
                 });
             });

@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "“{}” đã ở trong bảng nhớ tạm.";
 "„{}“ ließ sich nicht anlegen: {}" = "Không thể tạo “{}”: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "Lệnh thiếu dấu ngoặc kép đóng.";
+"An {} weitergegeben" = "Đã chuyển giao cho {}";
+"Weitergeben an" = "Chuyển giao cho";
+"Kein anderer Agent installiert" = "Không có tác nhân nào khác được cài đặt";
+"Von Agenten gestartet: {}" = "Do tác nhân khởi chạy: {}";
+"Alle stoppen" = "Dừng tất cả";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Đã đạt giới hạn sử dụng. Tác nhân khác có thể tiếp tục trong cùng thư mục.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Đã bị dừng bởi tác nhân đã khởi chạy nó";

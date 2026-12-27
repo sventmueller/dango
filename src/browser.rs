@@ -5,7 +5,10 @@ use ide_browser::SearchEngine;
 use ide_core::settings::Settings;
 use ide_keymap::Keymap;
 use ide_ui_browser::{FilesRead, Host, Keys, Limits};
+use ide_ui_common::workspace_host::{TabKind, WorkspaceId};
 use objc2::MainThreadOnly;
+use objc2::rc::Retained;
+use objc2_app_kit::NSView;
 
 use crate::window::{TabId, WindowController};
 #[cfg(feature = "selftest")]
@@ -79,6 +82,12 @@ impl Host for crate::app_host::AppHost {
 
     fn leading_inset(&self) -> f64 {
         8.0
+    }
+
+    fn add_agent_tab(&self, workspace: WorkspaceId, key: &str, title: &str, view: Retained<NSView>) -> Option<TabId> {
+        let controller = self.window(workspace)?;
+        let tabs = controller.tabs();
+        Some(tabs.open_quietly(|| tabs.add(TabKind::Browser, Some(key.to_string()), title, view)))
     }
 
     fn is_selftest(&self) -> bool {

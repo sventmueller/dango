@@ -60,6 +60,11 @@ pub fn asked_for_figure(key: &splat_render::js::Key) -> bool {
     ide_ui_agent_kit::probe::asked_for_figure(&crate::host::state().kit, key)
 }
 
+/// The name of the agent that took the thread of `tab`, as its note says.
+pub fn handed_to(tab: &AgentTab) -> Option<String> {
+    ide_session::handover::handed_to(tab.thread_id().as_str())
+}
+
 /// What the self-test reads from `tab` and does with it.
 pub fn tab(tab: &AgentTab) -> TabProbe<'_> {
     TabProbe::of(tab)

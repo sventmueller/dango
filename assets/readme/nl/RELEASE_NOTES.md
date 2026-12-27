@@ -1,3 +1,4 @@
-- Als een abonnement van Claude of Codex de limiet bereikt, kunnen sessies verdergaan met je volgende abonnement. Dit staat uit totdat je het aanvinkt in het accountmenu.
-- Linux-servers voeren scripts en prompts voor agents uit volgens een schema, ook terwijl je Mac slaapt.
-- ‘Automatiseringen en abonnementen…’ in het menu van een server toont wat daar actief is, de laatste en volgende uitvoering en de abonnementen waarmee de server werkt.
+- Agents kunnen nu Dango zelf gebruiken: ze starten andere agents, werken met een eigen browsertabblad en de taalservers, en lezen terminals en CI. Dango vraagt het je vóór alles wat effect heeft. Je kunt dit uitschakelen in de instellingen.
+- ‘Draag over aan’ geeft een thread met het gesprek door aan een andere agent, bijvoorbeeld als er een zijn limiet heeft bereikt.
+- Claude, Codex, OpenCode en Antigravity kunnen deze hulpmiddelen ook vanuit andere terminals gebruiken. Dango vraagt het je één keer voordat het zich bij hen aanmeldt.
+- Dango herstart een thread niet meer terwijl er op de achtergrond nog opdrachten lopen.

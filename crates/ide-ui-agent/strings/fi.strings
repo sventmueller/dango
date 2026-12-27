@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "”{}” on leikepöydällä.";
 "„{}“ ließ sich nicht anlegen: {}" = "Kohdetta ”{}” ei voitu luoda: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "Komennosta puuttuu lainausmerkkien lopetus.";
+"An {} weitergegeben" = "Luovutettu agentille {}";
+"Weitergeben an" = "Luovuta agentille";
+"Kein anderer Agent installiert" = "Muita agentteja ei ole asennettu";
+"Von Agenten gestartet: {}" = "Agenttien käynnistämät: {}";
+"Alle stoppen" = "Pysäytä kaikki";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Käyttöraja on saavutettu. Toinen agentti voi jatkaa samassa kansiossa.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Sen käynnistänyt agentti pysäytti sen";

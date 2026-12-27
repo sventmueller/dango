@@ -35,6 +35,8 @@ mod agent_spec;
 mod agent_stand_in;
 mod agent_steer;
 mod agent_text_size;
+mod agent_tools;
+mod agent_tools_live;
 mod app_context;
 mod app_menus;
 pub(crate) mod application;

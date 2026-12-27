@@ -1,3 +1,4 @@
-- När ett abonnemang på Claude eller Codex når sin gräns kan sessioner fortsätta med nästa. Det är avstängt tills du markerar det i kontomenyn.
-- Linux-servrar kör skript och promptar till agenter enligt ett schema, även när din Mac är i vila.
-- ”Automatiseringar och abonnemang…” i en servers meny visar vad som är aktivt där, senaste och nästa körning och de abonnemang servern arbetar med.
+- Agenter kan nu använda själva Dango: de startar andra agenter, arbetar med en egen webbläsarflik och språkservrarna och läser terminaler och CI. Dango frågar dig före allt som har en verkan. Du kan stänga av det i inställningarna.
+- ”Lämna över till” ger en tråd med dess samtal vidare till en annan agent, till exempel när en har nått sin gräns.
+- Claude, Codex, OpenCode och Antigravity kan också använda verktygen från andra terminaler. Dango frågar dig en gång innan det registrerar sig hos dem.
+- Dango startar inte längre om en tråd medan kommandon fortfarande körs i bakgrunden.

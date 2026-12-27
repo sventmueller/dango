@@ -371,9 +371,10 @@ impl TabProbe<'_> {
     pub fn launch_with(&self, program: Option<PathBuf>) {
         let env = crate::environment::environment_for(self.tab.cwd(), std::time::Duration::ZERO);
         let thread = self.tab.snapshot();
+        let cancel = self.tab.state.borrow().source().starting().unwrap_or_default();
         self.tab
             .launcher
-            .launch(self.tab, program, env, thread, crate::checkpoint::Git::find());
+            .launch(self.tab, program, env, thread, crate::checkpoint::Git::find(), cancel);
     }
 
     /// The ids of the entries of the main timeline that `matches` picks, oldest first.

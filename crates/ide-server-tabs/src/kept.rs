@@ -230,6 +230,8 @@ pub struct ClientTab {
     pub thread: Option<String>,
     /// The permission modes an agent tab offers.
     pub modes: Vec<ide_companion::ModeChoice>,
+    /// Whether the user switched its sandbox on there.
+    pub sandboxed: bool,
     /// The id of the iPhone's command that opened the tab's session.
     pub command: Option<String>,
 }
@@ -282,6 +284,7 @@ impl Tab {
                 finished: tab.finished,
                 thread: tab.thread,
                 modes: tab.modes,
+                sandboxed: tab.sandboxed,
                 command: tab.command,
             }),
         }

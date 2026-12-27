@@ -1,6 +1,6 @@
 //! What joined the messages after the first released folder, and why a peer of a release without it is not harmed.
 
-use ide_wire::capability::{ACCOUNTS, AUTOMATIONS, CI};
+use ide_wire::capability::{ACCOUNTS, AUTOMATIONS, CI, TOOLS};
 
 /// Why a field or variant may be sent although a released peer does not know it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -141,4 +141,57 @@ pub(crate) const ADDED: &[(&str, &str, Tie)] = &[
     ("ListedAutomation", "next", Tie::Guarded(AUTOMATIONS)),
     ("PromptAgent", "id", Tie::Guarded(AUTOMATIONS)),
     ("PromptAgent", "name", Tie::Guarded(AUTOMATIONS)),
+    ("Errand", "method", Tie::Guarded(TOOLS)),
+    ("Errand", "params", Tie::Guarded(TOOLS)),
+    ("enum Errand", "carry", Tie::Guarded(TOOLS)),
+    ("enum Errand", "ask", Tie::Guarded(TOOLS)),
+    ("enum Errand", "drop", Tie::Guarded(TOOLS)),
+    ("Carry", "id", Tie::Guarded(TOOLS)),
+    ("Carry", "agent", Tie::Guarded(TOOLS)),
+    ("Carry", "tool", Tie::Guarded(TOOLS)),
+    ("Carry", "arguments", Tie::Guarded(TOOLS)),
+    ("Carry", "project", Tie::Guarded(TOOLS)),
+    ("Carry", "cwd", Tie::Guarded(TOOLS)),
+    ("Ask", "id", Tie::Guarded(TOOLS)),
+    ("Ask", "project", Tie::Guarded(TOOLS)),
+    ("Ask", "title", Tie::Guarded(TOOLS)),
+    ("Ask", "detail", Tie::Guarded(TOOLS)),
+    ("Ask", "always", Tie::Guarded(TOOLS)),
+    ("drop", "id", Tie::Guarded(TOOLS)),
+    ("enum Verdict", "once", Tie::Guarded(TOOLS)),
+    ("enum Verdict", "always", Tie::Guarded(TOOLS)),
+    ("enum Verdict", "no", Tie::Guarded(TOOLS)),
+    ("Outcome", "parts", Tie::Guarded(TOOLS)),
+    ("Outcome", "failed", Tie::Guarded(TOOLS)),
+    ("enum Part", "text", Tie::Guarded(TOOLS)),
+    ("enum Part", "picture", Tie::Guarded(TOOLS)),
+    ("Part.picture", "media_type", Tie::Guarded(TOOLS)),
+    ("Part.picture", "base64", Tie::Guarded(TOOLS)),
+    ("enum Call", "site", Tie::Guarded(TOOLS)),
+    ("enum Call", "forget", Tie::Guarded(TOOLS)),
+    ("site", "agent", Tie::Guarded(TOOLS)),
+    ("site", "origin", Tie::Guarded(TOOLS)),
+    ("site", "errand", Tie::Guarded(TOOLS)),
+    ("site", "asks", Tie::Guarded(TOOLS)),
+    // An older server starts no agents for others.
+    ("ReportedTab", "sandboxed", Tie::Skippable),
+    // An older app counts such a thread as one the user opened.
+    ("TabEntry", "led", Tie::Skippable),
+    // An older server starts the agent without the app's tools.
+    ("PortableLaunch", "tools", Tie::Skippable),
+    // An older server starts the agent in its own mode.
+    ("UserChoices", "freedom", Tie::Skippable),
+    ("enum Freedom", "ask", Tie::Skippable),
+    ("enum Freedom", "auto", Tie::Skippable),
+    ("enum Freedom", "edits", Tie::Skippable),
+    ("enum Freedom", "full", Tie::Skippable),
+    ("enum Freedom", "plan", Tie::Skippable),
+    ("ToolServer", "args", Tie::Skippable),
+    ("ToolServer", "asked", Tie::Skippable),
+    ("ToolServer", "name", Tie::Skippable),
+    ("ToolServer", "program", Tie::Skippable),
+    ("ToolServer", "unasked", Tie::Skippable),
+    ("PortableConfig", "app_tools", Tie::Skippable),
+    ("AppTools", "folder", Tie::Skippable),
+    ("AppTools", "thread", Tie::Skippable),
 ];

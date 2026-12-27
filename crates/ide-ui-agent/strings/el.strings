@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "Το «{}» βρίσκεται στο πρόχειρο.";
 "„{}“ ließ sich nicht anlegen: {}" = "Δεν ήταν δυνατή η δημιουργία του «{}»: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "Από την εντολή λείπει το κλείσιμο των εισαγωγικών.";
+"An {} weitergegeben" = "Παραδόθηκε στον {}";
+"Weitergeben an" = "Παράδοση σε";
+"Kein anderer Agent installiert" = "Δεν υπάρχει άλλος εγκατεστημένος πράκτορας";
+"Von Agenten gestartet: {}" = "Ξεκίνησαν από πράκτορες: {}";
+"Alle stoppen" = "Διακοπή όλων";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Φτάσατε το όριο χρήσης. Ένας άλλος πράκτορας μπορεί να συνεχίσει στον ίδιο φάκελο.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Διακόπηκε από τον πράκτορα που το ξεκίνησε";

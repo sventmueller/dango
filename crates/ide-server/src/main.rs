@@ -63,6 +63,7 @@ fn dispatch(command: &str, rest: &[String], endpoint: &Endpoint) -> Result<Optio
         "workspace" => workspace_cli::workspace(endpoint, rest),
         "setup" => service::setup(),
         "uninstall" => service::uninstall(),
+        ide_server::tools::COMMAND => Ok(ide_server::tools::serve_agent(rest)?),
         "version" => {
             println!("{}", ide_product::VERSION);
             Ok(())
@@ -97,6 +98,7 @@ fn serve(endpoint: &Endpoint) -> Result<(), CliError> {
     });
     ide_server::end_when_idle_in_selftests(&hub);
     hub.keep_tabs(ide_server::state_file());
+    ide_server::tools::start(&hub, true);
     // A self-test's server on this Mac stands for one on another machine.
     if cfg!(not(target_vendor = "apple")) || std::env::var_os(ide_server::HOME_VAR).is_some() {
         ide_server::serve_alone(&hub, &ide_server::state_file());

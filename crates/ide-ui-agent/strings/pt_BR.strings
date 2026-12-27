@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "“{}” está na área de transferência.";
 "„{}“ ließ sich nicht anlegen: {}" = "Não foi possível criar “{}”: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "Faltam as aspas de fechamento no comando.";
+"An {} weitergegeben" = "Passado para {}";
+"Weitergeben an" = "Passar Para";
+"Kein anderer Agent installiert" = "Nenhum Outro Agente Instalado";
+"Von Agenten gestartet: {}" = "Iniciados por agentes: {}";
+"Alle stoppen" = "Parar Tudo";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Limite de uso atingido. Outro agente pode continuar na mesma pasta.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Parado pelo agente que o iniciou";

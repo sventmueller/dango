@@ -32,6 +32,9 @@ pub struct PortableConfig {
     pub checkpointed: bool,
     /// Whether the sender's workspace read the language servers' diagnostics, which the receiver then asks for.
     pub diagnostics: bool,
+    /// Where the app gives its own tools, if it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_tools: Option<crate::AppTools>,
     pub policy: Policy,
     pub prices: PriceTable,
     pub listed_price: Option<Price>,
@@ -68,6 +71,7 @@ impl Config {
             rules_from: workspace.rules_from_folder().map(std::path::Path::to_path_buf),
             checkpointed: workspace.is_checkpointed(),
             diagnostics: workspace.diagnostics().is_some(),
+            app_tools: workspace.app_tools().map(|app| app.given.clone()),
             policy: self.policy.clone(),
             prices: self.prices.clone(),
             listed_price: self.listed_price,
@@ -102,6 +106,9 @@ impl PortableConfig {
         }
         if let Some(buffers) = buffers {
             workspace = workspace.with_buffers(buffers);
+        }
+        if let Some(tools) = self.app_tools {
+            workspace = workspace.with_app_tools(tools);
         }
         let key = self.key.as_deref().and_then(ApiKey::new);
         Ok(Config {

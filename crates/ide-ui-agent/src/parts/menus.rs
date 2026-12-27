@@ -10,6 +10,8 @@ pub(crate) struct Offered {
     pub(crate) efforts: Vec<String>,
     pub(crate) modes: Vec<String>,
     pub(crate) past: Vec<crate::Resume>,
+    /// The agents the thread can be handed over to.
+    pub(crate) others: Vec<crate::Agent>,
 }
 
 /// The tab's menus and what they offered last.

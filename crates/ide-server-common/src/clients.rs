@@ -25,6 +25,9 @@ pub trait Client: Send + Sync {
     /// user's own computer does.
     fn has_windows(&self) -> bool;
 
+    /// Whether both sides know `addon`.
+    fn can(&self, addon: &str) -> bool;
+
     /// Sends `event` once the handshake succeeded, where the client takes such events.
     fn send_event(&self, event: Event);
 

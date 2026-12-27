@@ -113,6 +113,7 @@ impl AgentTab {
             (state.compacting(), crate::tab::listed(state.queue()))
         };
         self.views.show_queue(compacting, &queue);
+        super::handover::refresh(self);
     }
 
     /// Drops the message at `index` from the messages waiting for the running turn to end.

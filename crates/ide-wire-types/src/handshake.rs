@@ -88,6 +88,7 @@ impl Hello {
                 capability::ORDERS,
                 capability::PHONE,
                 capability::WINDOW,
+                capability::TOOLS,
             ]),
             ClientKind::Phone => core,
             _ => core.with(&[capability::EVENTS]),

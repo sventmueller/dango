@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "«{}» está en el portapapeles.";
 "„{}“ ließ sich nicht anlegen: {}" = "No se ha podido crear «{}»: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "Al comando le faltan las comillas de cierre.";
+"An {} weitergegeben" = "Traspasado a {}";
+"Weitergeben an" = "Traspasar a";
+"Kein anderer Agent installiert" = "No hay ningún otro agente instalado";
+"Von Agenten gestartet: {}" = "Iniciados por agentes: {}";
+"Alle stoppen" = "Detener todo";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Se ha alcanzado el límite de uso. Otro agente puede continuar en la misma carpeta.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Detenido por el agente que lo inició";

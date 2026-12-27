@@ -22,6 +22,7 @@ impl Header {
             &self.background,
             &self.focus,
             &self.bookmark,
+            &self.hand_over,
             &self.history,
             &self.new,
         ]

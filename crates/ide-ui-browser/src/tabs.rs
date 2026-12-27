@@ -9,7 +9,8 @@ use splat_i18n::t;
 
 use super::host::host;
 use super::rules::{Keys, Limits, Rules};
-use super::view::{Around, BrowserTabs, BrowserView, Loader, State, TITLE_LIMIT, Wake};
+use super::view::{Around, BrowserTabs, BrowserView, Loader, State, Wake};
+use super::web::TITLE_LIMIT;
 use ide_browser::SearchEngine;
 use ide_browser::address::{self, Address};
 use ide_ui_common::back::Back;
@@ -221,12 +222,17 @@ fn front(tabs: &BrowserTabs, workspace: WorkspaceId) -> Option<Retained<BrowserV
 pub fn perform(state: &State, workspace: WorkspaceId, action: objc2::runtime::Sel) {
     if let Some(view) = front(&state.tabs, workspace) {
         view.perform(action);
+    } else if let Some(view) = state.agents.front(workspace) {
+        view.perform(action);
     }
 }
 
 /// Whether the browser command `action` of the menu bar applies to the tab in front of `workspace`.
 pub fn validate(state: &State, workspace: WorkspaceId, action: objc2::runtime::Sel) -> bool {
-    front(&state.tabs, workspace).is_some_and(|view| view.validate(Some(action)))
+    match front(&state.tabs, workspace) {
+        Some(view) => view.validate(Some(action)),
+        None => (state.agents.front(workspace)).is_some_and(|view| view.validate(action)),
+    }
 }
 
 /// The open browser tabs of `workspace` among `tabs`; forgets closed ones.

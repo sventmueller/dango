@@ -31,6 +31,8 @@ pub(crate) const NO_FILES: &str = "No files match.";
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Outcome {
     pub(crate) content: String,
+    /// What the model sees beside `content`, which the card shows too.
+    pub(crate) pictures: Vec<ide_thread::Picture>,
     pub(crate) is_error: bool,
     /// What the card shows, beyond the model's text.
     pub(crate) output: Option<ToolOutput>,
@@ -114,8 +116,22 @@ fn spec(name: &str, description: &str, schema: Value) -> ToolSpec {
     }
 }
 
-/// The tools of `profile`, in a fixed order so the prompt cache holds.
-pub(crate) fn specs(profile: Profile) -> Vec<ToolSpec> {
+/// The tools of `profile` in `workspace`, the app's after the agent's own, in a fixed order so the prompt cache holds.
+pub(crate) fn offered(profile: Profile, workspace: &Workspace) -> Vec<ToolSpec> {
+    let mut tools = specs(profile);
+    if let Some(app) = workspace.app_tools() {
+        let asks_servers = workspace.language().is_some();
+        let more = app.specs(profile, asks_servers);
+        // Without language servers of its own the agent takes the app's tools for them.
+        let has = |name: &str| more.iter().any(|tool| tool.name == name);
+        tools.retain(|tool| !has(&tool.name) && !(tool.name == "rename" && has("rename_symbol")));
+        tools.extend(more);
+    }
+    tools
+}
+
+/// The tools of `profile`.
+fn specs(profile: Profile) -> Vec<ToolSpec> {
     let mut tools = vec![
         spec(
             "read_file",
@@ -357,6 +373,13 @@ pub(crate) fn checked(name: &str, input: &Value, workspace: &Workspace) -> Resul
         guard(&real, false)?;
         Ok((Action::Read { path, inside }, None))
     };
+    // Its own language tools come first only while it has servers to ask.
+    if let Some(app) = app_for(name, workspace) {
+        return app
+            .action(name, input)
+            .map(|action| (action, None))
+            .ok_or_else(|| ToolNote::UnknownTool(name.to_string()));
+    }
     match name {
         "read_file" => read(false),
         "grep" | "glob" | "diagnostics" => read(true),
@@ -383,6 +406,16 @@ pub(crate) fn checked(name: &str, input: &Value, workspace: &Workspace) -> Resul
     }
 }
 
+/// The app's tools where they answer for `name` rather than the agent itself.
+fn app_for<'a>(name: &str, workspace: &'a Workspace) -> Option<&'a crate::app_tools::Connected> {
+    let own = |tool: &ToolSpec| tool.name == name;
+    let asks_servers = workspace.language().is_some();
+    let app = workspace.app_tools()?;
+    let given = ide_mcp::catalog::find(name).is_some()
+        && (app.specs(Profile::Write, asks_servers).iter().any(own) || !specs(Profile::Write).iter().any(own));
+    given.then_some(app)
+}
+
 /// Where a write goes: the path the policy judged, so a link swapped in since then leads nowhere else.
 fn target(input: &Value, context: &Context<'_>) -> Result<PathBuf, ToolNote> {
     match context.checked {
@@ -393,6 +426,16 @@ fn target(input: &Value, context: &Context<'_>) -> Result<PathBuf, ToolNote> {
 
 /// Runs a call the policy allowed.
 pub(crate) fn run(name: &str, input: &Value, context: &Context<'_>) -> Outcome {
+    if let Some(app) = app_for(name, context.workspace) {
+        let (text, pictures, is_error) = app.run(name, input, context.cancel);
+        return Outcome {
+            content: text.clone(),
+            pictures,
+            is_error,
+            output: Some(ide_thread::ToolOutput::Text(text)),
+            ..Outcome::default()
+        };
+    }
     let result = match name {
         "read_file" => files::read(input, context.workspace, context.reads),
         "edit_file" => target(input, context).and_then(|path| files::edit(input, context, &path)),

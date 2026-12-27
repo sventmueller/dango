@@ -99,12 +99,25 @@ pub fn open_agent_in(
     cwd: std::path::PathBuf,
     title: Option<&str>,
 ) -> Option<Rc<AgentTab>> {
-    let controller = &controller.as_workspace();
+    open_titled(&controller.as_workspace(), state, agent, cwd, title, |tab| {
+        tab.launcher.start(tab)
+    })
+}
+
+/// Opens an agent tab with a new session of `agent` in `cwd`, titled `title`, which `start` starts.
+fn open_titled(
+    controller: &Workspace,
+    state: &Rc<State>,
+    agent: Agent,
+    cwd: PathBuf,
+    title: Option<&str>,
+    start: fn(&AgentTab),
+) -> Option<Rc<AgentTab>> {
     let tab = open_in(controller, state, agent, cwd, None)?;
     if let Some(title) = title {
         tab.set_custom_title(state, title);
     }
-    started(controller, state, &tab, |tab| tab.launcher.start(tab));
+    started(controller, state, &tab, start);
     Some(tab)
 }
 
@@ -213,6 +226,16 @@ struct Opener(Weak<State>);
 impl OpensTabs for Opener {
     fn open(&self, workspace: &Workspace, agent: Agent, resume: Option<Resume>) -> Option<Rc<AgentTab>> {
         open_agent(&self.0.upgrade()?, workspace, agent, resume)
+    }
+
+    fn open_unstarted(
+        &self,
+        workspace: &Workspace,
+        agent: Agent,
+        cwd: PathBuf,
+        title: Option<&str>,
+    ) -> Option<Rc<AgentTab>> {
+        open_titled(workspace, &self.0.upgrade()?, agent, cwd, title, |_| {})
     }
 }
 

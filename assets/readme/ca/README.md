@@ -28,6 +28,8 @@ El Dango reuneix el codi, els agents que el canvien i tot el que els envolta en 
   - [La línia de temps](#la-línia-de-temps)
   - [Permisos i modes](#permisos-i-modes)
   - [Punts de control i worktrees](#punts-de-control-i-worktrees)
+  - [Eines per als agents](#eines-per-als-agents)
+  - [Traspassar un fil](#traspassar-un-fil)
   - [Comptes](#comptes)
 - [Software Factory](#software-factory)
 - [App per a l’iPhone](#app-per-a-liphone)
@@ -58,6 +60,7 @@ El Dango reuneix el codi, els agents que el canvien i tot el que els envolta en 
 
 - **Tots els agents en una línia de temps.** Claude amb la seva pròpia ordre `claude`, Codex, Antigravity i OpenCode amb l’Agent Client Protocol, més des del registre ACP, i un agent integrat a l’app per a Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama i LM Studio. Respostes, crides a eines, sol·licituds de permís, plans, tasques, subagents i tasques en segon pla tenen el mateix aspecte, sigui quin sigui l’agent.
 - **Revisar i retrocedir.** Abans de cada prompt, el Dango desa un punt de control. El que ha canviat un agent es pot revisar i retrocedir per missatge, i un fil pot treballar en el seu propi worktree de Git i lliurar la feina fusionant o amb cherry-pick.
+- **Agents que fan servir el Dango.** Cada agent rep les eines del Dango sense configurar res: engega altres agents i els segueix, consulta els servidors de llenguatge, mira la teva pàgina en una pestanya de navegador pròpia i llegeix terminals i logs de CI. Tot el que té algun efecte t’ho pregunta primer. Un fil que arriba al límit continua amb un altre agent.
 - **Espais de treball, locals i remots.** Cada projecte és un espai de treball a la barra lateral de la finestra; un clic hi canvia, i els altres continuen funcionant. Un espai de treball també pot ser en un servidor: el Dango s’hi connecta amb el teu propi `ssh`, hi executa terminals, Git i agents, i en manté una còpia de només lectura al Mac. Fitxers, terminals, pàgines web, fils d’IA, diffs i previsualitzacions són pestanyes de macOS, i una pestanya es divideix en àrees. La barra lateral conté Espais de treball, Fitxers, Cerca, Agents, Software Factory, Git, Proves, Depura, Contenidors i CI.
 - **La Software Factory.** Una ordre de treball és un objectiu amb criteris que es poden comprovar. Agents amb rols fixos la planifiquen, la construeixen i la revisen en el seu propi worktree; tu n’aproves el pla i n’acceptes el resultat, i no es fusiona res sense tu.
 - **L’app per a l’iPhone.** Els teus espais de treball, fils d’agents, ordres de treball, Git, CI, terminals i fitxers al telèfon, a través del teu propi iCloud: respon la pregunta d’un agent, envia un prompt, mira què ha canviat o parla amb l’app al cotxe. Encara no és a l’App Store; consulta [Instal·lar l’app a l’iPhone](#installar-lapp-a-liphone).
@@ -135,6 +138,24 @@ Els fils nous comencen en el mode “Manual”: l’agent pregunta abans de canv
 ### Punts de control i worktrees
 
 Abans de cada prompt, el Dango desa un punt de control, com a commit sota `refs/ide-checkpoints/` al repositori del projecte, o a la seva pròpia carpeta per a un projecte sense Git; un push o un fetch normal mai no se’ls emporta. El que ha canviat un agent es pot revisar i retrocedir per missatge. Un fil pot treballar en el seu propi worktree de Git: el tauler de Git mostra el que ha canviat i n’incorpora la feina fusionant o amb cherry-pick.
+
+### Eines per als agents
+
+Els agents dels teus fils reben les eines pròpies del Dango en engegar-se, a través d’un servidor MCP local anomenat `dango`; els seus fitxers de configuració es queden tal com són. Amb aquestes eines, un agent
+
+- llegeix altres fils, terminals, execucions de CI i ordres de treball, i et mostra un fitxer o un diff;
+- engega altres agents en pestanyes pròpies, com a màxim tres alhora, els segueix i els atura. Un agent engegat així treballa en el mode més semblant al de l’agent que l’ha engegat i no en pot engegar d’altres. **Atura-ho tot** al tauler Agents els atura tots alhora;
+- troba definicions, usos, cridadors, símbols i problemes, i canvia noms a tot el projecte amb els servidors de llenguatge que ha instal·lat el Dango, engegant el que cal si no n’hi ha cap en marxa;
+- obre pàgines en una pestanya de navegador pròpia, les llegeix, hi fa clic, hi escriu, en fa imatges i llegeix la consola. La pestanya no té cap dels teus inicis de sessió;
+- obre terminals, fa commits i push i torna a executar jobs de CI.
+
+Llegir al projecte propi de l’agent no pregunta res. Engegar agents, llegir un altre projecte i cada lloc web fora d’aquest Mac es pregunten una vegada per projecte, i les pàgines incrustades d’altres llocs es queden buides fins que se’n permet el lloc; els terminals, els commits, els push i la CI es pregunten cada vegada. Cap eina no respon sol·licituds de permís, no accepta ordres de treball, no confia en una carpeta ni canvia la configuració de seguretat. El que has permès es pot retirar a **Configuració › Agents**, on també es poden desactivar les eines, el navegador i els servidors de llenguatge per separat.
+
+Claude, Codex, OpenCode i Antigravity també poden fer servir les eines des de qualsevol altre terminal: el Dango pregunta una vegada si s’hi ha de registrar, mitjançant la seva pròpia ordre `mcp add`, i cadascun té el seu interruptor a la mateixa pàgina.
+
+### Traspassar un fil
+
+**Traspassa a**, a la capçalera d’un fil, al menú contextual del tauler Agents i a l’avís que s’ha arribat a un límit, obre una pestanya amb un altre agent a la mateixa carpeta. Aquest rep com a primer missatge la tasca, un historial abreujat i els fitxers canviats, i continua. L’agent anterior no ha d’ajudar, de manera que això funciona quan és al límit; el seu fil es conserva i diu qui l’ha agafat. Un agent a qui ho demanis pot traspassar la seva tasca ell mateix, amb un resum propi.
 
 ### Comptes
 
@@ -236,7 +257,7 @@ Els terminals s’obren com a pestanyes (**Arxiu › Nou terminal**, ⌃\`) amb 
 
 ## Navegador
 
-Una pestanya de navegador amb camp d’adreça (⌘L), enrere i endavant (⌘[ i ⌘]), torna a carregar (⌘R), cerca, baixades que pregunten primer i l’inspector web. `@browser` dona la pàgina a un agent, marcada com a text de fora.
+Una pestanya de navegador amb camp d’adreça (⌘L), enrere i endavant (⌘[ i ⌘]), torna a carregar (⌘R), cerca, baixades que pregunten primer i l’inspector web. `@browser` dona la pàgina a un agent, marcada com a text de fora. Un agent que obre pàgines pel seu compte ho fa en una pestanya pròpia, les galetes i l’emmagatzematge de la qual només viuen a la memòria (consulta [Eines per als agents](#eines-per-als-agents)).
 
 ## Git
 
@@ -355,8 +376,9 @@ El Dango segueix l’ordre d’idiomes de **Configuració del Sistema › Genera
 
 - **Sense telemetria,** sense analítiques, sense informes de fallades enviats enlloc. Els errors van al registre del sistema (Consola, amb el nom de l’app) i a `app.log` a la carpeta de registres (consulta [On són les dades](#on-són-les-dades)), que pots adjuntar tu mateix a un informe d’error.
 - **L’enregistrament del trànsit d’un agent** per a un informe d’error està desactivat. `defaults write local.agentide RecordAgentTraffic -bool true` l’activa per a cada sessió de Claude iniciada a partir d’aleshores, `defaults delete local.agentide RecordAgentTraffic` el torna a desactivar. L’intercanvi de cada sessió amb la CLI va a un fitxer propi, de fins a 50 MB, que s’esborra al cap de 7 dies. Conté les teves indicacions, el teu codi i el contingut dels fitxers, i no surt mai del Mac tret que l’enviïs tu.
-- **La xarxa només per al que inicies tu:** els agents que fas servir, cadascun amb el seu propi servei, i els límits de les subscripcions que has afegit; les connexions SSH dels espais de treball remots; la base de dades privada d’iCloud del teu compte d’Apple un cop has connectat un Mac a l’app per a l’iPhone; els servidors dels push, de les pull requests o merge requests i dels comentaris a issues de la Software Factory; el registre ACP i les baixades d’agents, servidors de llenguatge, adaptadors de depuració i models de dictat quan els demanes; els servidors de CI on inicies sessió; les prediccions de Copilot si l’has triat; els proveïdors de l’agent propi; la transcripció en línia si l’has triada; les pàgines que obres a la pestanya del navegador; i la cerca d’actualitzacions un cop l’has permesa.
+- **La xarxa només per al que inicies tu:** els agents que fas servir, cadascun amb el seu propi servei, i els límits de les subscripcions que has afegit; les connexions SSH dels espais de treball remots; la base de dades privada d’iCloud del teu compte d’Apple un cop has connectat un Mac a l’app per a l’iPhone; els servidors dels push, de les pull requests o merge requests i dels comentaris a issues de la Software Factory; el registre ACP i les baixades d’agents, servidors de llenguatge, adaptadors de depuració i models de dictat quan els demanes; els servidors de CI on inicies sessió; les prediccions de Copilot si l’has triat; els proveïdors de l’agent propi; la transcripció en línia si l’has triada; les pàgines que obres a la pestanya del navegador, i les que un agent obre a la seva, cada lloc fora d’aquest Mac un cop l’has permès; i la cerca d’actualitzacions un cop l’has permesa.
 - **El codi només surt del Mac** on has triat un servei per a això: un agent, les prediccions de Copilot, un missatge de commit escrit amb IA. El diff per a un missatge de commit només surt quan gitleaks no hi ha trobat cap secret.
+- **Els agents arriben al Dango** només a la màquina on s’executen, a través d’un socket a la seva carpeta de dades que pertany al teu usuari, mai per la xarxa. El que una eina llegeix de pàgines, logs i altres fils arriba a l’agent marcat com a contingut, no com a instruccions.
 - **Les claus i els tokens** es queden al clauer del macOS, mai en un fitxer de configuració. Les claus d’altres apps, com les del Lowspeak, només es llegeixen si hi estàs d’acord, i només una vegada.
 - **Baixades fixades.** Els agents, servidors de llenguatge i adaptadors de depuració que instal·la el Dango estan fixats a versions provades i es comproven amb les seves sumes de verificació.
 - **Signatura de codi** amb el Hardened Runtime; les actualitzacions només s’instal·len amb la signatura pròpia de l’app.
@@ -367,7 +389,7 @@ El Dango segueix l’ordre d’idiomes de **Configuració del Sistema › Genera
 
 | Lloc | Què |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (l’historial d’ordres dels terminals); `threads/` (la llista del tauler d’IA), `agent-threads/` (converses de l’agent propi), `layouts/` (pestanyes per projecte), `recovery/` (editors sense desar després d’una fallada), `checkpoints/` (per a carpetes sense Git), `worktrees/`, `agents/` i `tools/` (agents, servidors de llenguatge i adaptadors de depuració instal·lats), `task-output/`, `leitstand/` (les ordres de treball, els esborranys i els logs de la Software Factory), `claude-accounts/` i `codex-accounts/` (altres subscripcions), `companion/` (la connexió amb l’iPhone) |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (l’historial d’ordres dels terminals); `threads/` (la llista del tauler d’IA), `agent-threads/` (converses de l’agent propi), `layouts/` (pestanyes per projecte), `recovery/` (editors sense desar després d’una fallada), `checkpoints/` (per a carpetes sense Git), `worktrees/`, `agents/` i `tools/` (agents, servidors de llenguatge i adaptadors de depuració instal·lats), `task-output/`, `mcp/` (el programa a través del qual els agents arriben a les eines del Dango), `leitstand/` (les ordres de treball, els esborranys i els logs de la Software Factory), `claude-accounts/` i `codex-accounts/` (altres subscripcions), `companion/` (la connexió amb l’iPhone) |
 | `~/Library/Caches/<id>/` | imatges enganxades, scripts d’integració amb el shell, el registre ACP; es pot eliminar. `remote/` conté les còpies dels espais de treball remots, que el Dango torna a obtenir |
 | `~/Library/Logs/<id>/` | `app.log` (els errors amb la seva hora, es comença de nou a 1 MB i l’anterior es conserva com a `app.log.1`), `agent-traffic/` (sessions d’agents enregistrades, només mentre l’enregistrament està activat) i `dictation/` (els fitxers de registre del dictat) |
 | `~/Library/Application Support/Lowspeak` i `FluidAudio` | models de dictat locals, compartits amb el Lowspeak |
@@ -385,6 +407,7 @@ Claude desa les seves pròpies sessions a `~/.claude/projects`; el Dango les lle
 
 - **Sense App Sandbox** per a l’app mateixa, ja que terminals, Git, servidors de llenguatge i agents l’heretarien; una carpeta ha de ser de confiança abans que s’executi res del que configura. Antigravity i OpenCode no tenen cap sandbox que el Dango pugui activar.
 - **Els espais de treball remots** no ofereixen ni la Software Factory, ni l’agent propi, ni worktrees per als fils, ni la previsualització en directe de pàgines estàtiques.
+- **Les eines per als agents** continuen funcionant amb el Dango tancat, també en espais de treball remots; una pregunta per a tu espera llavors al fil. Només el navegador, mostrar fitxers i els servidors de llenguatge necessiten l’app oberta. En espais de treball remots els servidors de llenguatge no canvien res, i les ordres de treball no reben eines.
 - **La Software Factory** només s’executa en aquest Mac, i els seus worktrees es troben a la carpeta de dades de l’app.
 - **L’app per a l’iPhone** encara no és a l’App Store, necessita el Mac despert amb el Dango en execució, i no té widget ni permet escriure tecla a tecla en un terminal.
 - **Les xifres d’ús i el desglossament del context de Claude** depenen de parts del seu protocol marcades com a experimentals, i s’amaguen quan falten.

@@ -199,6 +199,7 @@ pub(super) fn add_slot(state: &LspState, folder: &Path, language: ide_lsp::Langu
         root: folder.to_path_buf(),
         state: std::cell::RefCell::new(server),
         progress: std::cell::RefCell::default(),
+        settling: std::cell::Cell::default(),
         #[cfg(feature = "selftest")]
         progress_at: std::cell::Cell::new(None),
         message: std::cell::RefCell::new(None),
@@ -243,7 +244,7 @@ pub(super) fn replies<T: Send + 'static>() -> (Reply<T>, std::sync::mpsc::Receiv
     )
 }
 
-const LIB: &str = "fn total() -> u32 {\n    total() + 1\n}\n";
+pub(super) const LIB: &str = "fn total() -> u32 {\n    total() + 1\n}\n";
 
 #[test]
 fn the_servers_of_a_file_are_the_running_ones_of_its_trusted_folder() {
@@ -459,9 +460,15 @@ fn a_change_is_refused_for_changed_text_and_for_files_outside_the_project() {
     let found = Arc::new(found(&inner, &state, &at(&real, 2, Some("total")), LIB));
     let refusal = |edit: &WorkspaceEdit| {
         let (sender, heard) = std::sync::mpsc::channel();
-        apply(&inner, &found, edit, found.asked.clone(), move |answer| {
-            let _ = sender.send(answer);
-        });
+        apply(
+            &inner,
+            &found,
+            edit,
+            (found.asked.clone(), &Cancellation::new()),
+            move |answer| {
+                let _ = sender.send(answer);
+            },
+        );
         heard.try_recv().ok()
     };
     let outside = root.parent().unwrap().join("elsewhere.rs");

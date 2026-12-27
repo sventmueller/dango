@@ -45,6 +45,7 @@ mod leitstand;
 mod leitstand_ui;
 mod look;
 mod markdown;
+mod mcp;
 mod memory;
 mod menu;
 mod navigation;

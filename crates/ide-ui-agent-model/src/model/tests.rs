@@ -312,6 +312,23 @@ fn what_a_session_takes_at_its_start_waits_for_the_running_turn_only() {
 }
 
 #[test]
+fn a_session_launched_with_trust_goes_on_as_its_folder_is_told_trusted_again() {
+    use super::restart::RestartDue;
+    let mut waiting = state();
+    assert_eq!(waiting.trust_due(false), RestartDue::Never, "nothing runs or failed");
+    waiting.set_problem(Some(crate::source::Problem::NotTrusted));
+    assert_eq!(waiting.trust_due(false), RestartDue::Now, "it waited for the trust");
+    let (_sessions, mut state) = with_session();
+    for status in [Status::Idle, Status::Running] {
+        state.turn.status = status;
+        assert_eq!(state.trust_due(false), RestartDue::Never, "{status:?}");
+    }
+    assert_eq!(state.trust_due(true), RestartDue::AfterTurn);
+    state.turn.status = Status::Idle;
+    assert_eq!(state.trust_due(true), RestartDue::Now);
+}
+
+#[test]
 fn messages_wait_while_the_agent_cuts_its_thread_and_go_out_once_it_is_over() {
     use crate::flow::{Route, route};
     let (_sessions, mut state) = with_session();

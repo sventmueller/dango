@@ -28,6 +28,8 @@ Dango aduce codul, agenții care îl modifică și tot ce îi înconjoară într
   - [Cronologia](#cronologia)
   - [Permisiuni și moduri](#permisiuni-și-moduri)
   - [Puncte de control și worktree-uri](#puncte-de-control-și-worktree-uri)
+  - [Instrumente pentru agenți](#instrumente-pentru-agenți)
+  - [Predarea unei conversații](#predarea-unei-conversații)
   - [Conturi](#conturi)
 - [Software Factory](#software-factory)
 - [Aplicația pentru iPhone](#aplicația-pentru-iphone)
@@ -58,6 +60,7 @@ Dango aduce codul, agenții care îl modifică și tot ce îi înconjoară într
 
 - **Toți agenții într-o singură cronologie.** Claude prin propria comandă `claude`, Codex, Antigravity și OpenCode prin Agent Client Protocol, alții din registrul ACP și un agent integrat în aplicație pentru Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama și LM Studio. Răspunsurile, apelurile de instrumente, cererile de permisiune, planurile, listele De făcut, subagenții și sarcinile din fundal arată la fel, indiferent ce agent rulează.
 - **Examinare și derulare înapoi.** Înaintea fiecărui prompt, Dango păstrează un punct de control. Ce a modificat un agent poate fi examinat și derulat înapoi pentru fiecare mesaj, iar o conversație poate lucra într-un worktree Git propriu și își poate preda munca prin comasare sau cherry-pick.
+- **Agenți care folosesc Dango.** Fiecare agent primește instrumentele Dango fără nicio configurare: pornește alți agenți și îi urmărește, întreabă serverele de limbaj, se uită la pagina dvs. într-o filă de browser proprie și citește terminalele și jurnalele CI. Tot ce are un efect vă întreabă mai întâi. O conversație ajunsă la limită continuă cu alt agent.
 - **Spații de lucru, locale și la distanță.** Fiecare proiect este un spațiu de lucru în bara laterală a ferestrei; un clic comută, iar celelalte continuă să ruleze. Un spațiu de lucru se poate afla și pe un server: Dango se conectează cu propriul dvs. `ssh`, rulează acolo terminalele, Git și agenții și păstrează pe Mac o copie doar pentru citire. Fișierele, terminalele, paginile web, conversațiile IA, diferențele și previzualizările sunt file macOS, iar o filă se împarte în zone. Bara laterală conține Spații de lucru, Fișiere, Căutare, Agenți, Software Factory, Git, Teste, Depanare, Containere și CI.
 - **Software Factory.** Un ordin de lucru este un obiectiv cu criterii pe care le puteți verifica. Agenți cu roluri fixe îl planifică, îl construiesc și îl evaluează într-un worktree propriu; dvs. aprobați planul și acceptați rezultatul, iar nimic nu este comasat fără dvs.
 - **Aplicația pentru iPhone.** Spațiile de lucru, conversațiile agenților, ordinele de lucru, Git, CI, terminalele și fișierele pe telefon, prin propriul dvs. iCloud: răspundeți la întrebarea unui agent, trimiteți un prompt, vedeți ce a modificat sau vorbiți cu aplicația în mașină. Nu este încă în App Store; consultați [Instalarea aplicației pe iPhone](#instalarea-aplicației-pe-iphone).
@@ -135,6 +138,24 @@ Conversațiile noi încep în modul „Manual”: agentul întreabă înainte s�
 ### Puncte de control și worktree-uri
 
 Înaintea fiecărui prompt, Dango păstrează un punct de control, ca commit sub `refs/ide-checkpoints/` în depozitul proiectului, sau într-un dosar propriu pentru un proiect fără Git; un push sau fetch obișnuit nu le ia niciodată cu el. Ce a modificat un agent poate fi examinat și derulat înapoi pentru fiecare mesaj. O conversație poate lucra într-un worktree Git propriu: panoul Git arată ce a modificat și preia munca prin comasare sau cherry-pick.
+
+### Instrumente pentru agenți
+
+Agenții din conversațiile dvs. primesc instrumentele proprii ale Dango la pornire, printr-un server MCP local numit `dango`; fișierele lor de configurare rămân așa cum sunt. Cu ele, un agent
+
+- citește alte conversații, terminale, rulări CI și ordine de lucru și vă arată un fișier sau un diff;
+- pornește alți agenți în file proprii, cel mult trei odată, îi urmărește și îi oprește. Un agent pornit astfel lucrează în modul cel mai apropiat de al agentului care l-a pornit și nu poate porni alții. **Opriți tot** din panoul Agenți îi oprește împreună;
+- găsește definiții, utilizări, apelanți, simboluri și probleme și redenumește în tot proiectul cu serverele de limbaj instalate de Dango, pornindu-l pe cel potrivit dacă nu rulează niciunul;
+- deschide pagini într-o filă de browser proprie, le citește, face clic, tastează, face imagini și citește consola. Fila nu are niciuna dintre autentificările dvs.;
+- deschide terminale, face commit-uri și push-uri și rulează din nou joburi CI.
+
+Citirea în proiectul propriu al agentului nu întreabă nimic. Pornirea de agenți, citirea altui proiect și fiecare site web din afara acestui Mac se întreabă o singură dată pentru fiecare proiect, iar paginile încorporate de pe alte site-uri rămân goale până când site-ul lor este permis; terminalele, commit-urile, push-urile și CI se întreabă de fiecare dată. Niciun instrument nu răspunde la cereri de permisiune, nu acceptă ordine de lucru, nu acordă încredere unui dosar și nu schimbă configurările de securitate. Ce ați permis se poate retrage în **Configurări › Agenți**, unde instrumentele pot fi și dezactivate, browserul și serverele de limbaj separat.
+
+Claude, Codex, OpenCode și Antigravity pot folosi instrumentele și din orice alt terminal: Dango întreabă o singură dată dacă să se înregistreze la ele, prin propria lor comandă `mcp add`, și fiecare are comutatorul său pe aceeași pagină.
+
+### Predarea unei conversații
+
+**Predați către**, din antetul unei conversații, din meniul contextual al panoului Agenți și din nota despre o limită atinsă, deschide o filă cu alt agent în același dosar. Acesta primește ca prim mesaj sarcina, un istoric prescurtat și fișierele modificate și continuă. Agentul dinainte nu trebuie să ajute, așa că funcționează și când el este la limită; conversația lui rămâne și spune cine a preluat-o. Un agent căruia i-o cereți își poate preda singur sarcina, cu un rezumat propriu.
 
 ### Conturi
 
@@ -236,7 +257,7 @@ Terminalele se deschid ca file (**Fișier › Terminal nou**, ⌃\`) cu shellul 
 
 ## Browser
 
-O filă de browser cu câmp de adresă (⌘L), înapoi și înainte (⌘[ și ⌘]), reîncărcare (⌘R), căutare, descărcări care întreabă mai întâi și inspectorul web. `@browser` transmite pagina unui agent, marcată ca text din afară.
+O filă de browser cu câmp de adresă (⌘L), înapoi și înainte (⌘[ și ⌘]), reîncărcare (⌘R), căutare, descărcări care întreabă mai întâi și inspectorul web. `@browser` transmite pagina unui agent, marcată ca text din afară. Un agent care deschide singur pagini o face într-o filă proprie, ale cărei cookie-uri și date stocate există doar în memorie (vedeți [Instrumente pentru agenți](#instrumente-pentru-agenți)).
 
 ## Git
 
@@ -355,8 +376,9 @@ Dango urmează ordinea limbilor din **Configurări sistem › General › Limbă
 
 - **Fără telemetrie,** fără analize, fără rapoarte de blocare trimise undeva. Erorile ajung în jurnalul sistemului (Consolă, sub numele aplicației) și în `app.log` din dosarul de jurnale (consultați [Unde se află datele](#unde-se-află-datele)), pe care îl puteți atașa singur la un raport de eroare.
 - **Înregistrarea traficului unui agent** pentru un raport de eroare este dezactivată. `defaults write local.agentide RecordAgentTraffic -bool true` o activează pentru fiecare sesiune Claude pornită de atunci înainte, `defaults delete local.agentide RecordAgentTraffic` o dezactivează din nou. Schimbul fiecărei sesiuni cu CLI-ul ajunge într-un fișier propriu, de până la 50 MB, șters după 7 zile. Conține prompturile, codul și conținutul fișierelor dvs. și nu părăsește niciodată Mac-ul decât dacă îl trimiteți.
-- **Rețeaua doar pentru ce porniți dvs.:** agenții pe care îi folosiți, fiecare cu propriul serviciu, și limitele abonamentelor pe care le-ați adăugat; conexiunile SSH ale spațiilor de lucru la distanță; baza de date iCloud privată a contului dvs. Apple, după ce ați conectat un Mac la aplicația pentru iPhone; gazdele push-urilor, pull sau merge requesturilor și comentariilor la issue-uri ale Software Factory; registrul ACP și descărcările de agenți, servere de limbaj, adaptoare de depanare și modele de dictare când le cereți; gazdele CI la care vă autentificați; predicțiile Copilot, dacă l-ați ales; furnizorii agentului propriu; transcrierea online, dacă ați ales-o; paginile pe care le deschideți în fila browserului; și căutarea de actualizări după ce ați permis-o.
+- **Rețeaua doar pentru ce porniți dvs.:** agenții pe care îi folosiți, fiecare cu propriul serviciu, și limitele abonamentelor pe care le-ați adăugat; conexiunile SSH ale spațiilor de lucru la distanță; baza de date iCloud privată a contului dvs. Apple, după ce ați conectat un Mac la aplicația pentru iPhone; gazdele push-urilor, pull sau merge requesturilor și comentariilor la issue-uri ale Software Factory; registrul ACP și descărcările de agenți, servere de limbaj, adaptoare de depanare și modele de dictare când le cereți; gazdele CI la care vă autentificați; predicțiile Copilot, dacă l-ați ales; furnizorii agentului propriu; transcrierea online, dacă ați ales-o; paginile pe care le deschideți în fila browserului și cele pe care un agent le deschide în a sa, fiecare site din afara acestui Mac după ce l-ați permis; și căutarea de actualizări după ce ați permis-o.
 - **Codul părăsește Mac-ul** doar acolo unde ați ales un serviciu pentru asta: un agent, predicțiile Copilot, un mesaj de commit scris cu IA. Diferențele pentru un mesaj de commit pleacă doar după ce gitleaks nu a găsit niciun secret în ele.
+- **Agenții ajung la Dango** doar pe calculatorul pe care rulează, printr-un socket din dosarul său de date care aparține utilizatorului dvs., niciodată prin rețea. Ce citește un instrument din pagini, jurnale și alte conversații ajunge la agent marcat drept conținut, nu drept instrucțiuni.
 - **Cheile și tokenurile** rămân în portcheiul macOS, niciodată într-un fișier de configurări. Cheile altor aplicații, cum ar fi cele ale Lowspeak, sunt citite doar dacă sunteți de acord și doar o singură dată.
 - **Descărcări fixate.** Agenții, serverele de limbaj și adaptoarele de depanare pe care le instalează Dango sunt fixați la versiuni testate și verificați după sumele lor de control.
 - **Semnarea codului** cu Hardened Runtime; actualizările se instalează doar cu semnătura proprie a aplicației.
@@ -367,7 +389,7 @@ Dango urmează ordinea limbilor din **Configurări sistem › General › Limbă
 
 | Loc | Ce |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (istoricul comenzilor din terminale); `threads/` (lista panoului IA), `agent-threads/` (conversațiile agentului propriu), `layouts/` (file pentru fiecare proiect), `recovery/` (editoare nesalvate după o blocare), `checkpoints/` (pentru dosare fără Git), `worktrees/`, `agents/` și `tools/` (agenți, servere de limbaj și adaptoare de depanare instalate), `task-output/`, `leitstand/` (ordinele de lucru, ciornele și jurnalele Software Factory), `claude-accounts/` și `codex-accounts/` (abonamente suplimentare), `companion/` (conexiunea cu iPhone-ul) |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (istoricul comenzilor din terminale); `threads/` (lista panoului IA), `agent-threads/` (conversațiile agentului propriu), `layouts/` (file pentru fiecare proiect), `recovery/` (editoare nesalvate după o blocare), `checkpoints/` (pentru dosare fără Git), `worktrees/`, `agents/` și `tools/` (agenți, servere de limbaj și adaptoare de depanare instalate), `task-output/`, `mcp/` (programul prin care agenții ajung la instrumentele Dango), `leitstand/` (ordinele de lucru, ciornele și jurnalele Software Factory), `claude-accounts/` și `codex-accounts/` (abonamente suplimentare), `companion/` (conexiunea cu iPhone-ul) |
 | `~/Library/Caches/<id>/` | imagini lipite, scripturi de integrare cu shellul, registrul ACP; poate fi șters. `remote/` conține copiile spațiilor de lucru la distanță, pe care Dango le descarcă din nou |
 | `~/Library/Logs/<id>/` | `app.log` (erorile cu ora lor, reluat de la zero la 1 MB, cel anterior păstrat ca `app.log.1`), `agent-traffic/` (sesiunile de agent înregistrate, doar cât timp înregistrarea este activată) și `dictation/` (fișierele jurnal ale dictării) |
 | `~/Library/Application Support/Lowspeak` și `FluidAudio` | modele locale de dictare, partajate cu Lowspeak |
@@ -385,6 +407,7 @@ Claude își păstrează propriile sesiuni în `~/.claude/projects`; Dango le ci
 
 - **Fără App Sandbox** pentru aplicația însăși, deoarece terminalele, Git, serverele de limbaj și agenții l-ar moșteni; un dosar trebuie să fie de încredere înainte să ruleze ceva din ce configurează. Antigravity și OpenCode nu au un sandbox pe care Dango să-l poată activa.
 - **Spațiile de lucru la distanță** nu oferă nici Software Factory, nici agentul propriu, nici worktree-uri pentru conversații, nici previzualizarea în timp real a paginilor statice.
+- **Instrumentele pentru agenți** funcționează în continuare când Dango este închis, și în spațiile de lucru la distanță; o întrebare pentru dvs. așteaptă atunci în conversație. Doar browserul, afișarea fișierelor și serverele de limbaj au nevoie de aplicația deschisă. În spațiile de lucru la distanță serverele de limbaj nu modifică nimic, iar ordinele de lucru nu primesc instrumente.
 - **Software Factory** rulează doar pe acest Mac, iar worktree-urile sale se află în dosarul de date al aplicației.
 - **Aplicația pentru iPhone** nu este încă în App Store, are nevoie de Mac-ul treaz cu Dango pornit și nu are widget și nici tastare tastă cu tastă într-un terminal.
 - **Cifrele de consum și defalcarea contextului lui Claude** se bazează pe părți ale protocolului său marcate ca experimentale și sunt ascunse când acestea lipsesc.

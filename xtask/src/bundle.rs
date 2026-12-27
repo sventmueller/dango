@@ -51,6 +51,14 @@ pub(crate) const SERVICES: &[Service] = &[
     },
 ];
 
+/// The program agents start to reach the app's tools, both the package and the program's name.
+pub(crate) const TOOL_SERVER: &str = "ide-mcp";
+
+/// Where the bundle keeps it; the app copies it to its data folder, whose path lasts across updates.
+pub(crate) fn tool_server(app: &Path) -> PathBuf {
+    app.join("Contents/Helpers").join(TOOL_SERVER)
+}
+
 impl Service {
     pub(crate) fn bundle(&self, app: &Path) -> PathBuf {
         app.join("Contents/XPCServices").join(format!("{}.xpc", self.name))
@@ -325,6 +333,9 @@ fn lay_out(
         files::write(&plist, service.info_plist(build, version))?;
         run(Command::new("plutil").args(["-lint", "-s"]).arg(&plist))?;
     }
+    let helper = tool_server(&app);
+    files::create_dir_all(helper.parent().ok_or("no Helpers folder")?)?;
+    files::copy(&programs[1 + SERVICES.len()], &helper)?;
     let source = root.join("resources");
     if source.exists() {
         files::copy_dir(&source, &resources)?;
@@ -347,7 +358,7 @@ fn lay_out(
     Ok(app)
 }
 
-/// The programs a bundle carries: the app's, its services' and last the server app's.
+/// The programs a bundle carries: the app's, its services', the tool server and last the server app's.
 pub(crate) fn program_names() -> Vec<&'static str> {
     packaged().map(|(_, name)| name).collect()
 }
@@ -356,7 +367,7 @@ pub(crate) fn program_names() -> Vec<&'static str> {
 fn packaged() -> impl Iterator<Item = (&'static str, &'static str)> {
     std::iter::once((PACKAGE, PROGRAM))
         .chain(SERVICES.iter().map(|service| (service.package, service.program)))
-        .chain(std::iter::once((PACKAGE, server_app::PROGRAM)))
+        .chain([(TOOL_SERVER, TOOL_SERVER), (PACKAGE, server_app::PROGRAM)])
 }
 
 /// Has `build` build the programs of each package with its features, in a cargo run of its own, since cargo joins the
@@ -428,6 +439,7 @@ pub(crate) fn sign(
         .iter()
         .map(|service| (service.bundle(app), plist(service.entitlements)))
         .collect();
+    parts.push((tool_server(app), None));
     if updates::framework(app).exists() {
         let code = updates::framework(app).join("Versions/B");
         parts.extend([
@@ -547,6 +559,7 @@ pub(crate) fn create_identity(sh: &mut dyn Shell, dir: &Path, name: &str) -> Res
 pub(crate) fn check_processor(sh: &mut dyn Shell, app: &Path, processor: Processor) -> Result<(), String> {
     let mut programs = vec![executable(app)];
     programs.extend(SERVICES.iter().map(|service| service.executable(app)));
+    programs.push(tool_server(app));
     programs.push(server_app::executable(app, Build::Distribution(processor)));
     if updates::framework(app).exists() {
         programs.extend(updates::sparkle_programs(app));

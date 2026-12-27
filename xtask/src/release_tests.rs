@@ -116,7 +116,7 @@ fn a_dry_run_packs_the_signed_app_into_a_checked_image_without_asking_apple() {
         app.with_extension("mount").join(format!("{NAME}.app")).display()
     );
     assert!(sh.commands.contains(&verified), "{:?}", sh.commands);
-    let checked_twice = 2 * (2 + SERVICES.len());
+    let checked_twice = 2 * (3 + SERVICES.len());
     assert_eq!(sh.of("lipo").len(), checked_twice);
     assert!(!dir.join("dmg-staging").exists() && !dir.join(format!("{NAME}-writable.dmg")).exists());
     assert!(

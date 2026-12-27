@@ -141,6 +141,7 @@ pub(crate) fn start_own(tab: &AgentTab, cancel: ide_core::Cancel) {
     let sandbox = tab.state.borrow().sandbox();
     let diagnostics = crate::host::host().agent_diagnostics(&cwd);
     let language = MainThreadMarker::new().and_then(|mtm| crate::host::host().agent_language(&cwd, mtm));
+    let app_tools = crate::host::host().app_tools(&cwd, thread_id.as_str());
     if let Err(why) = ide_ui_common::util::spawn("own-agent-start", move || {
         let store = own_agent::store_path(&thread_id);
         let stored = store.exists().then(|| ide_agent::store::load(&store));
@@ -159,6 +160,9 @@ pub(crate) fn start_own(tab: &AgentTab, cancel: ide_core::Cancel) {
             if let Some(language) = language {
                 config.workspace = config.workspace.with_language(language);
             }
+            if let Some(tools) = app_tools {
+                config.workspace = config.workspace.with_app_tools(tools);
+            }
             let stored = stored.transpose().map_err(|e| Explained(own_agent::load_error(&e)))?;
             Ok((config, stored))
         });
@@ -167,7 +171,7 @@ pub(crate) fn start_own(tab: &AgentTab, cancel: ide_core::Cancel) {
         }
         let git = crate::host::host().git();
         main_soon(move || {
-            if let Some(tab) = starting.get() {
+            if let Some(tab) = starting.get().filter(|_| !cancel.is_cancelled()) {
                 crate::own::launch_own(&tab, choice, prepared, git);
             }
         });

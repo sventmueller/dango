@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "“{}” is on the clipboard.";
 "„{}“ ließ sich nicht anlegen: {}" = "“{}” could not be created: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "The command is missing a closing quotation mark.";
+"An {} weitergegeben" = "Handed Over to {}";
+"Weitergeben an" = "Hand Over To";
+"Kein anderer Agent installiert" = "No Other Agent Installed";
+"Von Agenten gestartet: {}" = "Started by agents: {}";
+"Alle stoppen" = "Stop All";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Usage limit reached. Another agent can carry on in the same folder.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Stopped by the agent that started it";

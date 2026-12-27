@@ -1,3 +1,4 @@
-- Când un abonament Claude sau Codex își atinge limita, sesiunile pot continua cu următorul. Opțiunea este dezactivată până o bifați în meniul de conturi.
-- Serverele Linux rulează scripturi și prompturi pentru agenți după o planificare, chiar și când Mac-ul este în repaus.
-- „Automatizări și abonamente…” din meniul unui server arată ce este activ acolo, ultima și următoarea rulare și abonamentele cu care lucrează serverul.
+- Agenții pot folosi acum chiar Dango: pornesc alți agenți, lucrează cu o filă de browser proprie și cu serverele de limbaj și citesc terminale și CI. Dango vă întreabă înainte de orice acțiune care are efect. Puteți dezactiva acest lucru în configurări.
+- „Predați către” dă o conversație întreagă altui agent, de exemplu când unul și-a atins limita.
+- Claude, Codex, OpenCode și Antigravity pot folosi aceste instrumente și din alte terminale. Dango vă întreabă o singură dată înainte de a se înregistra la ele.
+- Dango nu mai repornește o conversație cât timp în fundalul ei încă rulează comenzi.

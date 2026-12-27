@@ -60,7 +60,7 @@ pub use host::{
 };
 pub use languages::ask_license;
 pub use look::{store_wish, wish};
-pub use state::State;
+pub use state::{OutsideAgents, State};
 pub use stored_rules::remember as remember_claude_rules;
 
 /// Brings the settings window to the front, building it the first time.
@@ -138,6 +138,11 @@ pub fn show_agents(state: &Rc<State>, mtm: MainThreadMarker) {
 pub fn agents_changed(state: &State) {
     host::host().agents_changed();
     reload(state, Changed::Agents);
+}
+
+/// How the agents outside the app stand to its tools changed; an open settings window shows it.
+pub fn app_tools_changed(state: &State) {
+    reload(state, Changed::AppTools);
 }
 
 /// Something else changed the settings, another Mac, a menu or the sidebar; an open settings window shows the

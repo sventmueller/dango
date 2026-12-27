@@ -254,6 +254,7 @@ mod tests {
             terminal: None,
             trusted: true,
             once: None,
+            led: false,
         }
     }
 

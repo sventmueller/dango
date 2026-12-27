@@ -28,6 +28,8 @@ Dango meletakkan kod, ejen yang mengubahnya dan segala-galanya di sekelilingnya 
   - [Garis masa](#garis-masa)
   - [Keizinan dan mod](#keizinan-dan-mod)
   - [Titik semak dan worktree](#titik-semak-dan-worktree)
+  - [Alat untuk ejen](#alat-untuk-ejen)
+  - [Menyerahkan thread](#menyerahkan-thread)
   - [Akaun](#akaun)
 - [Software Factory](#software-factory)
 - [Apl iPhone](#apl-iphone)
@@ -58,6 +60,7 @@ Dango meletakkan kod, ejen yang mengubahnya dan segala-galanya di sekelilingnya 
 
 - **Setiap ejen dalam satu garis masa.** Claude melalui perintah `claude` miliknya sendiri, Codex, Antigravity dan OpenCode melalui Agent Client Protocol, lebih banyak lagi daripada registry ACP, dan ejen yang terbina dalam apl untuk Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama dan LM Studio. Jawapan, panggilan alat, permintaan keizinan, pelan, senarai tugasan, subejen dan tugas latar belakang kelihatan sama, tidak kira ejen mana yang berjalan.
 - **Semak dan putar balik.** Sebelum setiap prompt, Dango menyimpan titik semak. Apa yang diubah oleh ejen boleh disemak dan diputar balik bagi setiap mesej, dan thread boleh bekerja dalam worktree Git tersendiri dan menyerahkan kerjanya melalui gabung atau cherry-pick.
+- **Ejen yang menggunakan Dango.** Setiap ejen mendapat alat Dango tanpa persediaan: ia memulakan dan mengikuti ejen lain, bertanya kepada pelayan bahasa, melihat halaman anda dalam tab pelayarnya sendiri dan membaca terminal serta log CI. Apa sahaja yang memberi kesan akan ditanya kepada anda dahulu. Thread yang mencapai hadnya diteruskan dengan ejen lain.
 - **Ruang kerja, setempat dan jauh.** Setiap projek ialah ruang kerja dalam bar sisi tetingkap; satu klik menukarnya, dan yang lain terus berjalan. Ruang kerja juga boleh berada pada pelayan: Dango bersambung dengan `ssh` anda sendiri, menjalankan terminal, Git dan ejen di sana dan menyimpan salinan baca sahaja pada Mac. Fail, terminal, halaman pelayar, thread AI, paparan perbezaan dan pratonton ialah tab macOS, dan tab boleh dipisahkan kepada beberapa kawasan. Bar sisi memuatkan Ruang Kerja, Fail, Carian, Ejen, Software Factory, Git, Ujian, Nyahpepijat, Container dan CI.
 - **Software Factory.** Pesanan kerja ialah matlamat dengan kriteria yang boleh anda semak. Ejen dalam peranan tetap merancang, membina dan menyemaknya dalam worktree tersendiri; anda meluluskan pelan dan menerima hasilnya, dan tiada apa-apa digabungkan tanpa anda.
 - **Apl iPhone.** Ruang kerja, thread ejen, pesanan kerja, Git, CI, terminal dan fail anda pada telefon, melalui iCloud anda sendiri: jawab soalan ejen, hantar prompt, lihat apa yang diubahnya, atau bercakap dengan apl di dalam kereta. Ia belum ada di App Store; lihat [Memasang apl pada iPhone anda](#memasang-apl-pada-iphone-anda).
@@ -135,6 +138,24 @@ Thread baharu bermula dalam mod “Manual”: ejen bertanya sebelum mengubah fai
 ### Titik semak dan worktree
 
 Sebelum setiap prompt, Dango menyimpan titik semak, sebagai commit di bawah `refs/ide-checkpoints/` dalam repositori projek, atau dalam foldernya sendiri untuk projek tanpa Git; push atau fetch biasa tidak pernah membawanya. Apa yang diubah oleh ejen boleh disemak dan diputar balik bagi setiap mesej. Thread boleh bekerja dalam worktree Git tersendiri: panel Git menunjukkan apa yang diubahnya dan mengambil alih kerja itu melalui gabung atau cherry-pick.
+
+### Alat untuk ejen
+
+Ejen dalam thread anda mendapat alat Dango sendiri semasa dimulakan, melalui pelayan MCP setempat bernama `dango`; fail konfigurasi mereka kekal seperti sedia ada. Dengan alat itu, ejen
+
+- membaca thread lain, terminal, larian CI dan pesanan kerja, serta menunjukkan fail atau diff kepada anda;
+- memulakan ejen lain dalam tab masing-masing, paling banyak tiga serentak, mengikuti dan menghentikannya. Ejen yang dimulakan dengan cara ini bekerja dalam mod yang paling hampir dengan mod ejen yang memulakannya dan tidak boleh memulakan ejen lain. **Henti Semua** dalam panel Ejen menghentikan semuanya sekali gus;
+- mencari takrifan, penggunaan, pemanggil, simbol dan masalah serta menamakan semula di seluruh projek dengan pelayan bahasa yang dipasang oleh Dango, dan memulakan pelayan yang sesuai jika tiada yang berjalan;
+- membuka halaman dalam tab pelayarnya sendiri, membacanya, mengklik, menaip, mengambil gambar dan membaca konsol. Tab itu tiada satu pun daftar masuk anda;
+- membuka terminal, membuat commit, push dan menjalankan semula job CI.
+
+Membaca dalam projek ejen itu sendiri tidak bertanya apa-apa. Memulakan ejen, membaca projek lain dan setiap laman web di luar Mac ini ditanya sekali bagi setiap projek, dan halaman yang dibenamkan daripada laman lain kekal kosong sehingga lamannya dibenarkan; terminal, commit, push dan CI ditanya setiap kali. Tiada alat yang menjawab permintaan keizinan, menerima pesanan kerja, mempercayai folder atau mengubah seting keselamatan. Apa yang anda benarkan boleh ditarik balik dalam **Seting › Ejen**, tempat alat itu juga boleh dimatikan, pelayar dan pelayan bahasa secara berasingan.
+
+Claude, Codex, OpenCode dan Antigravity juga boleh menggunakan alat itu dari mana-mana terminal lain: Dango bertanya sekali sama ada ia patut mendaftarkan dirinya dengan mereka, melalui perintah `mcp add` masing-masing, dan setiap satu mempunyai suisnya pada halaman yang sama.
+
+### Menyerahkan thread
+
+**Serahkan Kepada** dalam pengepala thread, dalam menu konteks panel Ejen dan dalam makluman tentang had yang dicapai membuka tab dengan ejen lain dalam folder yang sama. Ia menerima tugas, sejarah yang dipendekkan dan fail yang berubah sebagai mesej pertamanya, lalu meneruskan kerja. Ejen sebelumnya tidak perlu membantu, jadi ini berfungsi walaupun ia sudah mencapai hadnya; thread ejen itu kekal dan menyatakan siapa yang mengambilnya. Ejen yang anda minta boleh menyerahkan tugasnya sendiri, dengan ringkasannya sendiri.
 
 ### Akaun
 
@@ -236,7 +257,7 @@ Terminal dibuka sebagai tab (**Fail › Terminal Baharu**, ⌃\`) dengan shell l
 
 ## Pelayar
 
-Tab pelayar dengan medan alamat (⌘L), undur dan maju (⌘[ dan ⌘]), muat semula (⌘R), carian, muat turun yang bertanya dahulu, dan Pemeriksa Web. `@browser` menyerahkan halaman kepada ejen, ditanda sebagai teks dari luar.
+Tab pelayar dengan medan alamat (⌘L), undur dan maju (⌘[ dan ⌘]), muat semula (⌘R), carian, muat turun yang bertanya dahulu, dan Pemeriksa Web. `@browser` menyerahkan halaman kepada ejen, ditanda sebagai teks dari luar. Ejen yang membuka halaman sendiri berbuat demikian dalam tabnya sendiri, yang kuki dan storannya hanya wujud dalam memori (lihat [Alat untuk ejen](#alat-untuk-ejen)).
 
 ## Git
 
@@ -355,8 +376,9 @@ Dango mengikut susunan bahasa dalam **Seting Sistem › Umum › Bahasa & Rantau
 
 - **Tiada telemetri,** tiada analitik, tiada laporan ranap yang dihantar ke mana-mana. Ralat pergi ke log sistem (Console.app, di bawah nama apl) dan ke `app.log` dalam folder log (lihat [Lokasi data](#lokasi-data)), yang boleh anda lampirkan sendiri pada laporan pepijat.
 - **Rakaman trafik ejen** untuk laporan pepijat dimatikan. `defaults write local.agentide RecordAgentTraffic -bool true` menghidupkannya bagi setiap sesi Claude yang dimulakan selepas itu, `defaults delete local.agentide RecordAgentTraffic` mematikannya semula. Pertukaran setiap sesi dengan CLI pergi ke failnya sendiri, sehingga 50 MB, dan dipadam selepas 7 hari. Ia mengandungi gesaan, kod dan kandungan fail anda dan tidak pernah meninggalkan Mac melainkan anda menghantarnya.
-- **Rangkaian hanya untuk perkara yang anda mulakan:** ejen yang anda gunakan, setiap satu bercakap dengan perkhidmatannya sendiri, dan had langganan yang anda tambah; sambungan SSH ruang kerja jauh; pangkalan data iCloud peribadi Akaun Apple anda sebaik sahaja anda menyambungkan Mac ke apl iPhone; hos bagi push, pull request atau merge request dan ulasan issue Software Factory; registry ACP dan muat turun ejen, pelayan bahasa, penyesuai nyahpepijat dan model perencanaan apabila anda memintanya; hos CI yang anda daftar masuk; ramalan semasa menaip daripada Copilot jika anda memilihnya; penyedia ejen terbina dalam; transkripsi dalam talian jika anda memilihnya; halaman yang anda buka dalam tab pelayar; dan semakan kemas kini sebaik sahaja anda membenarkannya.
+- **Rangkaian hanya untuk perkara yang anda mulakan:** ejen yang anda gunakan, setiap satu bercakap dengan perkhidmatannya sendiri, dan had langganan yang anda tambah; sambungan SSH ruang kerja jauh; pangkalan data iCloud peribadi Akaun Apple anda sebaik sahaja anda menyambungkan Mac ke apl iPhone; hos bagi push, pull request atau merge request dan ulasan issue Software Factory; registry ACP dan muat turun ejen, pelayan bahasa, penyesuai nyahpepijat dan model perencanaan apabila anda memintanya; hos CI yang anda daftar masuk; ramalan semasa menaip daripada Copilot jika anda memilihnya; penyedia ejen terbina dalam; transkripsi dalam talian jika anda memilihnya; halaman yang anda buka dalam tab pelayar, dan halaman yang dibuka oleh ejen dalam tabnya sendiri, setiap laman di luar Mac ini sebaik sahaja anda membenarkannya; dan semakan kemas kini sebaik sahaja anda membenarkannya.
 - **Kod yang meninggalkan Mac** hanya berbuat demikian ke tempat anda memilih perkhidmatan untuknya: ejen, ramalan Copilot, mesej commit yang ditulis oleh AI. Diff untuk mesej commit hanya dihantar selepas gitleaks tidak menemui sebarang rahsia di dalamnya.
+- **Ejen mencapai Dango** hanya pada mesin tempat mereka berjalan, melalui socket dalam folder datanya yang dimiliki pengguna anda, tidak pernah melalui rangkaian. Apa yang dibaca oleh alat daripada halaman, log dan thread lain sampai kepada ejen dengan ditanda sebagai kandungan, bukan arahan.
 - **Kunci dan token** kekal dalam Rantai Kunci macOS, tidak pernah dalam fail seting. Kunci apl lain, seperti kunci Lowspeak, hanya dibaca apabila anda bersetuju, dan hanya sekali.
 - **Muat turun dengan versi yang ditetapkan.** Ejen, pelayan bahasa dan penyesuai nyahpepijat yang dipasang oleh Dango ditetapkan pada versi yang telah diuji dan disemak berbanding checksum masing-masing.
 - **Tandatangan kod** dengan Hardened Runtime; kemas kini hanya dipasang dengan tandatangan apl itu sendiri.
@@ -367,7 +389,7 @@ Dango mengikut susunan bahasa dalam **Seting Sistem › Umum › Bahasa & Rantau
 
 | Tempat | Kandungan |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (sejarah perintah terminal); `threads/` (senarai panel AI), `agent-threads/` (perbualan ejen terbina dalam), `layouts/` (tab bagi setiap projek), `recovery/` (editor yang belum disimpan selepas ranap), `checkpoints/` (untuk folder tanpa Git), `worktrees/`, `agents/` dan `tools/` (ejen, pelayan bahasa dan penyesuai nyahpepijat yang dipasang), `task-output/`, `leitstand/` (pesanan kerja, draf dan log Software Factory), `claude-accounts/` dan `codex-accounts/` (langganan tambahan), `companion/` (sambungan iPhone) |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (sejarah perintah terminal); `threads/` (senarai panel AI), `agent-threads/` (perbualan ejen terbina dalam), `layouts/` (tab bagi setiap projek), `recovery/` (editor yang belum disimpan selepas ranap), `checkpoints/` (untuk folder tanpa Git), `worktrees/`, `agents/` dan `tools/` (ejen, pelayan bahasa dan penyesuai nyahpepijat yang dipasang), `task-output/`, `mcp/` (program yang digunakan ejen untuk mencapai alat Dango), `leitstand/` (pesanan kerja, draf dan log Software Factory), `claude-accounts/` dan `codex-accounts/` (langganan tambahan), `companion/` (sambungan iPhone) |
 | `~/Library/Caches/<id>/` | imej yang ditampal, skrip integrasi shell, registry ACP; boleh dipadam. `remote/` memuatkan salinan ruang kerja jauh, yang diambil semula oleh Dango |
 | `~/Library/Logs/<id>/` | `app.log` (ralat beserta masanya, dimulakan semula pada 1 MB, yang sebelumnya disimpan sebagai `app.log.1`), `agent-traffic/` (sesi ejen yang dirakam, hanya semasa rakaman dihidupkan) dan `dictation/` (fail log perencanaan) |
 | `~/Library/Application Support/Lowspeak` dan `FluidAudio` | model perencanaan setempat, dikongsi dengan Lowspeak |
@@ -386,6 +408,7 @@ Claude menyimpan sesinya sendiri di bawah `~/.claude/projects`; Dango membacanya
 - **Tiada App Sandbox** untuk apl itu sendiri, kerana terminal, Git, pelayan bahasa dan ejen akan mewarisinya; folder mesti dipercayai sebelum apa-apa yang dikonfigurasikannya dijalankan. Antigravity dan OpenCode tiada sandbox yang boleh dihidupkan oleh Dango.
 - **Ruang kerja jauh** tidak menawarkan Software Factory, ejen terbina dalam, worktree untuk thread mahupun pratonton langsung halaman statik.
 - **Software Factory** hanya berjalan pada Mac ini, dan worktreenya berada dalam folder data apl.
+- **Alat untuk ejen** terus berfungsi semasa Dango ditutup, juga dalam ruang kerja jauh; soalan untuk anda kemudian menunggu dalam thread. Hanya pelayar, paparan fail dan pelayan bahasa memerlukan app yang terbuka. Dalam ruang kerja jauh pelayan bahasa tidak mengubah apa-apa, dan pesanan kerja tidak mendapat alat.
 - **Apl iPhone** belum ada di App Store, memerlukan Mac dalam keadaan jaga dengan Dango berjalan, dan tiada widget serta tiada penaipan kekunci demi kekunci ke dalam terminal.
 - **Angka penggunaan dan pecahan konteks Claude** bergantung pada bahagian protokolnya yang ditanda sebagai eksperimen, dan disembunyikan apabila bahagian itu tiada.
 - **Memutar balik perbualan** berfungsi untuk Claude, Codex dan OpenCode; bagi ejen lain, hanya kod yang diputar balik.

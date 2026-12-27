@@ -86,6 +86,16 @@ pub struct PermissionRequest {
     pub answered_by: Option<Actor>,
 }
 
+/// What the ids of requests begin with that the app puts to the user itself, on behalf of the thread's agent.
+pub const APP_REQUEST: &str = "app-request-";
+
+impl PermissionRequest {
+    /// Whether the app asks rather than the agent: the title is then a whole question, and nothing in it can be edited.
+    pub fn is_of_app(&self) -> bool {
+        self.request_id.starts_with(APP_REQUEST)
+    }
+}
+
 /// One answer the user can give to a permission request.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", remote = "Self")]

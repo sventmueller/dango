@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "“{}”已在剪贴板中。";
 "„{}“ ließ sich nicht anlegen: {}" = "无法创建“{}”：{}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "命令缺少右引号。";
+"An {} weitergegeben" = "已移交给 {}";
+"Weitergeben an" = "移交给";
+"Kein anderer Agent installiert" = "未安装其他智能体";
+"Von Agenten gestartet: {}" = "由智能体启动：{}";
+"Alle stoppen" = "全部停止";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "已达到用量上限。其他智能体可以在同一文件夹中继续。";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "已被启动它的智能体停止";

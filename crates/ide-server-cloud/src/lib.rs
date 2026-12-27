@@ -30,7 +30,7 @@ pub mod outcome;
 pub mod prompt_lines;
 pub mod run_once;
 mod saved;
-mod settings;
+pub mod settings;
 mod slow_cache;
 pub mod snapshot;
 mod stable_hash;

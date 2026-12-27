@@ -8,8 +8,9 @@ use agent_client_protocol::v1::schema as acp;
 use agent_client_protocol::{Agent, ConnectionTo};
 use ide_thread::{Status, Update};
 
-use super::{AcpError, Event, SessionError, Shared, State, handover, within};
+use super::{AcpError, Event, SETTING, SessionError, Shared, State, handover, within};
 use crate::capabilities::Learn;
+use crate::launch::mode_name;
 
 /// How long the agent may take to answer `initialize`.
 const INITIALIZE: Duration = Duration::from_secs(60);
@@ -93,6 +94,31 @@ impl State {
     }
 }
 
+/// Puts the opened session into the first of the modes `wanted` its agent offers, before any prompt.
+async fn choose_mode(
+    connection: &ConnectionTo<Agent>,
+    (session, modes, _): &mut Opened,
+    wanted: &[String],
+) -> Result<(), SessionError> {
+    let Some(modes) = modes else { return Ok(()) };
+    let offered = |name: &String| {
+        let offers = modes.available_modes.iter().map(|mode| &mode.id);
+        offers.into_iter().find(|id| mode_name(&id.0) == name).cloned()
+    };
+    let Some(mode) = wanted.iter().find_map(offered) else {
+        return Ok(());
+    };
+    if modes.current_mode_id != mode {
+        let request = acp::SetSessionModeRequest::new(session.clone(), mode.clone());
+        within(SETTING, connection.send_request(request).block_task())
+            .await
+            .ok_or(SessionError::Own(AcpError::Timeout("session/set_mode")))?
+            .map_err(|e| SessionError::Own(AcpError::Agent(e.message)))?;
+        modes.current_mode_id = mode;
+    }
+    Ok(())
+}
+
 /// Opens the conversation: loads the one to continue where the agent can, else starts a new one.
 pub(super) async fn open(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), SessionError> {
     let launch = &shared.launch;
@@ -127,7 +153,11 @@ pub(super) async fn open(shared: &Shared, connection: &ConnectionTo<Agent>) -> R
         }
     };
     let failed = match answer {
-        Ok(Ok(opened)) => {
+        Ok(Ok(mut opened)) => {
+            if let Err(error) = choose_mode(connection, &mut opened, &launch.modes).await {
+                shared.core.update(State::fail_opening);
+                return Err(error);
+            }
             shared.core.update(|state| state.finish_opening(opened));
             shared.core.emit(Event::Capabilities);
             return Ok(());

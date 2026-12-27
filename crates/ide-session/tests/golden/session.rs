@@ -394,10 +394,12 @@ fn launch(path: PortablePath) -> PortableLaunch {
         choices: UserChoices {
             mode: Some("plan".into()),
             sandbox: true,
+            freedom: None,
         },
         checkpoints: true,
         there: Some(("/Users/ada/garden".into(), "/home/ada/garden".into())),
         record_traffic: true,
+        tools: None,
     }
 }
 

@@ -115,7 +115,13 @@ fn book(queue: &Arc<Queue>, setup: &Setup, generation: u64, carried: Carried) ->
         numbered: Arc::clone(&setup.numbered),
         kept: Arc::clone(&setup.kept),
         listed: Arc::clone(&setup.listed),
+        hearers: super::asking::Hearers::new(),
     }
+}
+
+fn after_job(book: &mut Book) {
+    super::asking::let_go(book);
+    super::calls::tell_changes(book);
 }
 
 /// Runs jobs until the queue closes, false then, or until the book is past use, true then.
@@ -124,14 +130,14 @@ pub(super) fn serve(queue: &Queue, book: &mut Book) -> bool {
         let session = job.session();
         let ran = catch_unwind(AssertUnwindSafe(|| {
             job.run(book);
-            super::calls::tell_changes(book);
+            after_job(book);
         }));
         if ran.is_ok() {
             continue;
         }
         let contained = || {
             contain(book, session);
-            super::calls::tell_changes(book);
+            after_job(book);
         };
         if catch_unwind(AssertUnwindSafe(contained)).is_err() {
             ide_core::diag::report(

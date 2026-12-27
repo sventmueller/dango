@@ -82,6 +82,14 @@ impl Host for AppContext {
         crate::leitstand::remote::factory_way(self, session)
     }
 
+    fn asked_there(&self, bin: &Path, client: &Arc<Client>, question: ide_server::Question) {
+        crate::mcp::errands::asked_there(self, bin, client, question);
+    }
+
+    fn told_there(&self, addon: &str, event: &ide_wire::Content) {
+        crate::mcp::errands::told(self, addon, event);
+    }
+
     fn greeting(&self) -> Greeting {
         crate::ci_rules::tell
     }

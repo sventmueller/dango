@@ -1,3 +1,4 @@
-- Quando un abbonamento Claude o Codex raggiunge il limite, le sessioni possono continuare con quello successivo. L'opzione è disattivata finché non la selezioni nel menu degli account.
-- I server Linux eseguono script e prompt per gli agenti secondo una pianificazione, anche mentre il Mac è in stop.
-- “Automazioni e abbonamenti…” nel menu di un server mostra cosa è attivo, l'ultima e la prossima esecuzione e gli abbonamenti con cui lavora il server.
+- Ora gli agenti possono usare Dango stesso: avviano altri agenti, lavorano con una scheda del browser propria e con i server linguistici, e leggono terminali e CI. Dango ti chiede prima di ogni azione che abbia un effetto. Puoi disattivarlo nelle impostazioni.
+- «Passa a» consegna un thread con la sua conversazione a un altro agente, per esempio quando uno ha raggiunto il suo limite.
+- Claude, Codex, OpenCode e Antigravity possono usare questi strumenti anche da altri terminali. Dango te lo chiede una volta prima di registrarsi presso di loro.
+- Dango non riavvia più un thread mentre vi sono ancora comandi in esecuzione in background.

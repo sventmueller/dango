@@ -15,6 +15,8 @@ use crate::tabs::Tabs;
 use crate::tabs::place::Place;
 use crate::work::Work;
 
+/// Where a self-test's home holds its stand-ins.
+const STAND_INS: &str = "stand-ins";
 /// How long starting an agent may take.
 const START: Duration = Duration::from_secs(30);
 /// How long a new session's prompt waits for its agent to offer the model and effort picked last.
@@ -43,7 +45,7 @@ pub(crate) fn launch(work: &Work, agent: &str, place: &Place) -> Option<Portable
     let (path, session_id) = match found {
         ide_session::agents::Agent::Claude => (
             PortablePath::Claude {
-                program: "claude".into(),
+                program: program("claude"),
                 remote_control: None,
                 rewind: None,
             },
@@ -51,14 +53,14 @@ pub(crate) fn launch(work: &Work, agent: &str, place: &Place) -> Option<Portable
         ),
         ide_session::agents::Agent::Codex => (
             PortablePath::Codex {
-                program: "codex".into(),
+                program: program("codex"),
                 shared: false,
             },
             None,
         ),
         ide_session::agents::Agent::OpenCode => (
             PortablePath::OpenCode {
-                program: "opencode".into(),
+                program: program("opencode"),
             },
             None,
         ),
@@ -85,7 +87,19 @@ pub(crate) fn launch(work: &Work, agent: &str, place: &Place) -> Option<Portable
         checkpoints: place.trusted,
         there: Some((place.folder.clone(), place.folder.clone())),
         record_traffic: false,
+        // Named anew for the thread as the session starts.
+        tools: (work.agents().host().upgrade())
+            .and_then(|host| host.tools(&ide_thread::ThreadId::new(), &place.folder)),
     })
+}
+
+/// The program of an agent, found on the login shell's `PATH` as the session starts; a self-test lays a stand-in into its
+/// home, so that no agent of the user runs.
+fn program(name: &str) -> std::path::PathBuf {
+    std::env::var_os(crate::home::HOME_VAR)
+        .map(|home| std::path::Path::new(&home).join(STAND_INS).join(name))
+        .filter(|stand_in| stand_in.is_file())
+        .unwrap_or_else(|| name.into())
 }
 
 /// The model, effort and mode the user picked last for `agent` in the app, with the mode the iPhone last switched a

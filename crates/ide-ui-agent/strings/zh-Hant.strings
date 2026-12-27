@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "「{}」已在剪貼板中。";
 "„{}“ ließ sich nicht anlegen: {}" = "無法製作「{}」：{}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "指令缺少結尾引號。";
+"An {} weitergegeben" = "已交接給 {}";
+"Weitergeben an" = "交接給";
+"Kein anderer Agent installiert" = "未安裝其他代理程式";
+"Von Agenten gestartet: {}" = "由代理程式啟動：{}";
+"Alle stoppen" = "全部停止";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "已達用量上限。其他代理程式可以在同一個檔案夾中接手。";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "已由啟動它的代理程式停止";

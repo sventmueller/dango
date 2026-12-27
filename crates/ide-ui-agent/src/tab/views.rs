@@ -1,5 +1,5 @@
 //! The views of an agent tab and how they stand: the head, the conversation or what keeps the session from running, and
-//! below them the queue, the note about trust, the composer and the status line.
+//! below them the queue, the notes about a reached limit and about trust, the composer and the status line.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -21,6 +21,7 @@ use super::queue::QueueRows;
 use crate::composer::Composer;
 use crate::field::{ComposeField, ComposerSetup};
 use crate::header::Header;
+use crate::limit_note::LimitNote;
 use crate::measures::{INPUT_INSET, INPUT_WIDTH};
 use crate::overlay::ProblemCard;
 use crate::source::Problem;
@@ -50,6 +51,7 @@ pub(crate) struct Views {
     timeline: Timeline,
     problem: ProblemCard,
     queue: QueueRows,
+    limit_note: LimitNote,
     trust_note: TrustNote,
     composer: Composer,
     status: StatusLine,
@@ -120,6 +122,7 @@ impl Views {
             timeline,
             problem: ProblemCard::new(mtm),
             queue: QueueRows::new(mtm),
+            limit_note: LimitNote::new(mtm, &target),
             trust_note: TrustNote::new(mtm, &target),
             composer,
             status,
@@ -202,6 +205,7 @@ impl Views {
         self.timeline.text_size_changed();
         self.composer.text_size_changed();
         self.status.text_size_changed();
+        self.limit_note.text_size_changed();
         self.trust_note.text_size_changed();
     }
 
@@ -213,6 +217,11 @@ impl Views {
         self.trust_note.show(note);
         let blocked = matches!(problem, Some((Problem::Untrusted(_) | Problem::NotFound, _)));
         self.composer.card().setHidden(blocked);
+    }
+
+    /// Shows or hides the note about the plan's limit or the thread's hand-over.
+    pub(crate) fn show_limit(&self, note: Option<&crate::limit_note::Note>) {
+        self.limit_note.show(note);
     }
 
     /// Says how far the installation of the agent got; whether an overlay shows that.
@@ -237,6 +246,7 @@ impl Views {
                 self.timeline.pinned_view() as &NSView,
                 self.queue.view() as &NSView,
                 &self.composer.field.suggestions.view,
+                self.limit_note.view(),
                 self.trust_note.view(),
                 self.composer.card(),
                 &self.status.view,

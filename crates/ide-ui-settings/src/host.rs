@@ -121,6 +121,8 @@ pub trait SyncHost {
 
 /// What the Agents tab needs of the app beyond the agents' own crates.
 pub trait AgentsHost {
+    /// Has agents ask again for everything the user allowed them for good.
+    fn forget_agent_permits(&self);
     /// The agents changed, such as an installation that finished: the windows offer them anew.
     fn agents_changed(&self);
     /// The login shell's environment, once it was read.
@@ -131,6 +133,9 @@ pub trait AgentsHost {
     fn open_projects(&self) -> Vec<PathBuf>;
     /// The setting that turns on switching between agent accounts, which the app declares.
     fn agent_accounts(&self) -> &'static ide_core::settings::Key<bool>;
+    /// The user changed who gets the app's tools or which of them: the app follows, and registers itself with the
+    /// agents outside it or takes that back.
+    fn app_tools_changed(&self);
 }
 
 /// The CI panels, whose settings the CI tab edits.

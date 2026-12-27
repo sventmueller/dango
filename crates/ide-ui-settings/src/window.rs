@@ -87,8 +87,10 @@ impl Shown for SettingsWindow {
                 controller.ivars().terminal.reload();
                 controller.ivars().shortcuts.reload();
                 controller.ivars().agents.show_offers();
+                controller.ivars().agents.show_app_tools(state);
             }
             Changed::Agents => controller.ivars().agents.reload(state),
+            Changed::AppTools => controller.ivars().agents.show_app_tools(state),
             Changed::Ci => controller.ivars().ci.reload(),
             Changed::Tools => controller.ivars().servers.languages().changed(),
             Changed::Prediction => predict::reload(&self.prediction),

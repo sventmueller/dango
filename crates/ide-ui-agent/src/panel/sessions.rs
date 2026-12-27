@@ -1,6 +1,6 @@
 //! The panel's one list of the folder's sessions, bookmarked ones first, else newest first: those of AI tabs and those
-//! of the CLIs alike, the open ones with a green circle. A click opens one; the context menu renames, bookmarks and
-//! archives a session and shows the archive.
+//! of the CLIs alike, the open ones with a green circle. A click opens one; the context menu renames, bookmarks, hands
+//! over and archives a session and shows the archive.
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -97,11 +97,18 @@ impl Model {
         };
         let listed = inputs.index.list(&filter);
         let tab_of = |id: &ThreadId| inputs.tabs.iter().copied().find(|t| t.thread() == id);
+        // The server lists a session it started under an id of its own, not the one of the tab that joined it.
+        let joined = |entry: &IndexEntry| {
+            let session = entry.session.as_deref();
+            let shows = |tab: &&dyn OpenTab| session.is_some() && tab.session().as_deref() == session;
+            tab_of(&entry.id).is_none() && inputs.tabs.iter().any(shows)
+        };
         // Without the CLI's session nothing of a thread can be shown again once its tab is closed.
         let entries: Vec<&IndexEntry> = ide_session::history::without_mislabelled(
             (listed.iter().copied())
                 .filter(|e| e.cwd.as_deref() == Some(inputs.root))
                 .filter(|e| e.session.is_some() || tab_of(&e.id).is_some())
+                .filter(|e| !joined(e))
                 .collect(),
         );
         for entry in &entries {
@@ -467,6 +474,9 @@ impl Source {
                 },
                 sel!(ideAgentPanelBookmark:),
             );
+            if let Some(entry) = owner.hand_over_item(panel.id, &ThreadId::from(thread.as_str())) {
+                menu.addItem(&entry);
+            }
             add(
                 if archived {
                     t("Aus dem Archiv holen")
@@ -601,6 +611,52 @@ mod tests {
         index.upsert(entry("tab", root, 1, Some("s1"))).unwrap();
         let model = build(&index, root, false, vec![past("s1", 5), past("s2", 6)], &[]);
         assert_eq!(model.order, ["past:s2", "thread:tab"]);
+    }
+
+    struct Joined(AgentKey, ThreadId);
+
+    impl OpenTab for Joined {
+        fn key(&self) -> AgentKey {
+            self.0
+        }
+
+        fn thread(&self) -> &ThreadId {
+            &self.1
+        }
+
+        fn title(&self) -> String {
+            "open".into()
+        }
+
+        fn session(&self) -> Option<String> {
+            Some("s1".into())
+        }
+
+        fn entry(&self) -> IndexEntry {
+            entry("here", Path::new("/project"), 3, Some("s1"))
+        }
+    }
+
+    #[test]
+    fn a_session_the_server_started_shows_once_while_a_tab_has_it_open() {
+        let scratch = Scratch::new("sessions-joined");
+        let root = Path::new("/project");
+        let mut index = ThreadIndex::open(scratch.path());
+        index.upsert(entry("there", root, 1, Some("s1"))).unwrap();
+        index.upsert(entry("other", root, 2, Some("s2"))).unwrap();
+        let tab = Joined(AgentKey::new(1), ThreadId::from("here"));
+        let model = Model::build(&Inputs {
+            index: &index,
+            root,
+            tabs: &[&tab],
+            archived: false,
+            terminal: Vec::new(),
+            codex: Vec::new(),
+            bookmarks: &BTreeSet::new(),
+        });
+        assert_eq!(model.order, ["thread:here", "thread:other"]);
+        let closed = build(&index, root, false, Vec::new(), &[]);
+        assert_eq!(closed.order, ["thread:other", "thread:there"]);
     }
 
     #[test]

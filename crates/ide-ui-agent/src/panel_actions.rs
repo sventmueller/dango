@@ -18,6 +18,10 @@ use crate::thread_records::environment;
 use crate::{AcpAgent, Agent, Resume, State};
 
 impl PanelOwner for State {
+    fn stop_led(&self) {
+        crate::led::stop_all(self);
+    }
+
     fn reload_soon(self: Rc<Self>, panel: &AgentPanel) {
         panel.reload_soon(&self);
     }
@@ -96,6 +100,15 @@ impl PanelOwner for State {
 
     fn set_bookmarked(self: Rc<Self>, id: &ThreadId, on: bool) {
         set_bookmarked(&self, id, on);
+    }
+
+    fn hand_over_item(&self, panel: usize, id: &ThreadId) -> Option<Retained<NSMenuItem>> {
+        let controller = self.agent_panels.by_key(panel)?.controller()?;
+        let tab = self
+            .tabs_of(&controller)
+            .into_iter()
+            .find(|tab| tab.thread_id() == id)?;
+        crate::handover::menu_entry(&tab)
     }
 
     fn panel(&self, panel: usize) -> Option<Rc<AgentPanel>> {

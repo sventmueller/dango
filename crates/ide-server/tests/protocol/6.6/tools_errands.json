@@ -1,0 +1,5 @@
+[
+{"method":"carry","params":{"id":"a","agent":"text","tool":"browser_open","arguments":{"url":"text"},"project":"text","cwd":"text"}},
+{"method":"ask","params":{"id":"a","project":"text","title":"text","detail":"text","always":true}},
+{"method":"drop","params":{"id":"a"}}
+]

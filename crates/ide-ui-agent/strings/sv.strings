@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "”{}” finns i urklipp.";
 "„{}“ ließ sich nicht anlegen: {}" = "”{}” kunde inte skapas: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "Kommandot saknar ett avslutande citattecken.";
+"An {} weitergegeben" = "Överlämnad till {}";
+"Weitergeben an" = "Lämna över till";
+"Kein anderer Agent installiert" = "Ingen annan agent installerad";
+"Von Agenten gestartet: {}" = "Startade av agenter: {}";
+"Alle stoppen" = "Stoppa alla";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Användningsgränsen har nåtts. En annan agent kan fortsätta i samma mapp.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Stoppad av agenten som startade den";

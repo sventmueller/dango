@@ -7,12 +7,12 @@ use std::rc::Weak;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSButton, NSStackView, NSView};
+use objc2_app_kit::{NSButton, NSStackView, NSTextField, NSView};
 use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint};
 use splat_i18n::t;
 
 use super::PanelOwner;
-use ide_ui_common::build::tag_of;
+use ide_ui_common::build::{self, tag_of};
 use ide_ui_common::paint;
 use ide_ui_common::util::{guarded, set_action};
 use ide_ui_common::workspace_host::Workspace;
@@ -58,6 +58,15 @@ define_class!(
             });
         }
 
+        #[unsafe(method(ideAgentsStopLed:))]
+        fn stop_led(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(owner) = self.ivars().owner.upgrade() {
+                    owner.stop_led();
+                }
+            });
+        }
+
         #[unsafe(method(ideAgentsManage:))]
         fn manage(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
@@ -80,6 +89,9 @@ impl Target {
 pub(crate) struct Agents {
     target: Retained<Target>,
     mtm: MainThreadMarker,
+    /// How many agents work for others, beside the button that stops them; hidden while none does.
+    led: Retained<NSStackView>,
+    led_count: Retained<NSTextField>,
 }
 
 impl Agents {
@@ -92,7 +104,28 @@ impl Agents {
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         let target: Retained<Target> = unsafe { msg_send![super(this), init] };
-        Agents { target, mtm }
+        let led_count = super::rows::small_label(mtm, "");
+        let stop = build::small_button(mtm, t("Alle stoppen"), &target, sel!(ideAgentsStopLed:));
+        let led = build::row(mtm, 6.0, &[&led_count, &build::spacer(mtm), &stop]);
+        led.setHidden(true);
+        Agents {
+            target,
+            mtm,
+            led,
+            led_count,
+        }
+    }
+
+    pub(crate) fn led(&self) -> &NSStackView {
+        &self.led
+    }
+
+    /// Shows `count`, or hides the row.
+    pub(crate) fn show_led(&self, count: Option<String>) {
+        self.led.setHidden(count.is_none());
+        if let Some(count) = count {
+            self.led_count.setStringValue(&ide_ui_common::util::ns(&count));
+        }
     }
 
     /// The button that opens a new session, with the choice of agent.

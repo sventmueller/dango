@@ -146,6 +146,24 @@ impl AgentDiagnostics {
         }
     }
 
+    /// The number the next list gets.
+    pub(crate) fn next_number(&self) -> u64 {
+        self.issued.load(Ordering::Relaxed)
+    }
+
+    /// The number of the latest list published for `path`, a real path.
+    pub(crate) fn newest(&self, path: &Path) -> Option<u64> {
+        let published = self.published.lock_or_reset("diagnostics for the own agent");
+        published.get(path)?.values().map(|(number, ..)| *number).max()
+    }
+
+    /// The problems published for `path`, a real path.
+    pub(crate) fn about(&self, path: &Path) -> Vec<agent::Diagnostic> {
+        let published = self.published.lock_or_reset("diagnostics for the own agent");
+        let sources = published.get(path).into_iter().flat_map(BTreeMap::values);
+        sources.flat_map(|(_, found, _)| found.iter().cloned()).collect()
+    }
+
     /// What the servers published for `path`, a real path, as they sent it.
     pub(crate) fn sent(&self, path: &Path) -> Arc<[Diagnostic]> {
         self.published
@@ -252,6 +270,8 @@ mod tests {
         assert_eq!(found, ["lint", "types"]);
         shared.publish_as(0, &file, 7, vec![].into());
         assert_eq!(shared.below(&root).len(), 2, "an older list replaces nothing");
+        assert_eq!((shared.newest(&file), shared.about(&file).len()), (Some(2), 2));
+        assert_eq!(shared.newest(&root), None);
         shared.publish_as(3, &file, 7, vec![].into());
         assert_eq!(shared.below(&root)[0].message, "lint");
         shared.publish_as(4, &file, 7, vec![said("types")].into());

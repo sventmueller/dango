@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, Weak};
 
@@ -36,6 +37,7 @@ fn book(host: Weak<dyn Host>, told: &Arc<Told>) -> (Book, Arc<super::super::Queu
         numbered: Arc::default(),
         kept: Arc::default(),
         listed: Arc::default(),
+        hearers: HashMap::new(),
     };
     (book, inbox)
 }

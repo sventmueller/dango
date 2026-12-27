@@ -7,9 +7,9 @@ use std::sync::Arc;
 use ide_agent_host::reach::{Rested, Sleeper};
 use ide_core::explain::Explained;
 use ide_secrets::SecretStore;
-use ide_server_client::Client;
+use ide_server_client::{Client, Question};
 use ide_session::SessionId;
-use ide_wire::TabEntry;
+use ide_wire::{Content, TabEntry};
 
 use crate::tabs::{Local, TabStart};
 use crate::{Agents, Way};
@@ -40,6 +40,15 @@ pub trait Host: AgentTabs + ListedTabs {
     fn server_installed(&self, folder: &Path) -> bool;
     /// The way to `session`, one of a factory's in a server, and its number there.
     fn factory_way(&self, session: SessionId) -> Option<(Arc<dyn Way>, u64)>;
+    /// Answers `question` of the server of the machine whose stand-ins are in `bin`, which `client` reaches.
+    fn asked_there(&self, bin: &Path, client: &Arc<Client>, question: Question) {
+        let _ = (bin, question);
+        let _ = client;
+    }
+    /// That server told the news `event` of `addon`.
+    fn told_there(&self, addon: &str, event: &Content) {
+        let _ = (addon, event);
+    }
     /// What a machine's server is told first on every connection, off the main thread.
     fn greeting(&self) -> Greeting;
 }

@@ -12,9 +12,9 @@ use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::NSEventModifierFlags;
 use objc2_foundation::{NSBundle, NSNumber, NSString, NSURL, NSURLRequest};
 use objc2_web_kit::{
-    WKDownload, WKDownloadDelegate, WKNavigationAction, WKNavigationActionPolicy, WKNavigationResponse,
-    WKNavigationResponsePolicy, WKNavigationType, WKWebView, WKWebViewConfiguration, WKWebpagePreferences,
-    WKWebsiteDataStore,
+    WKAudiovisualMediaTypes, WKDownload, WKDownloadDelegate, WKInactiveSchedulingPolicy, WKNavigationAction,
+    WKNavigationActionPolicy, WKNavigationResponse, WKNavigationResponsePolicy, WKNavigationType, WKWebView,
+    WKWebViewConfiguration, WKWebpagePreferences, WKWebsiteDataStore,
 };
 
 use super::rules::{FilesRead, Limits};
@@ -83,11 +83,32 @@ pub fn set_local_cookie(
 
 /// The configuration of a new tab. It adds no script message handler, so no page can call into the app.
 pub(crate) fn configuration(mtm: MainThreadMarker) -> Retained<WKWebViewConfiguration> {
+    configured(mtm, &store(mtm))
+}
+
+/// The configuration of an agent's tab: cookies and storage of its own that live in memory with it, nothing full
+/// screen, nothing that plays by itself, and a page that runs on while its tab is behind others.
+pub(crate) fn private_configuration(mtm: MainThreadMarker) -> Retained<WKWebViewConfiguration> {
+    // SAFETY: Each call makes a store of its own that lives in memory only, on the main thread.
+    let store = unsafe { WKWebsiteDataStore::nonPersistentDataStore(mtm) };
+    let config = configured(mtm, &store);
+    // SAFETY: Plain flags, set before any view uses the configuration.
+    unsafe {
+        config.setMediaTypesRequiringUserActionForPlayback(WKAudiovisualMediaTypes::All);
+        let preferences = config.preferences();
+        preferences.setElementFullscreenEnabled(false);
+        preferences.setJavaScriptCanOpenWindowsAutomatically(false);
+        preferences.setInactiveSchedulingPolicy(WKInactiveSchedulingPolicy::None);
+    }
+    config
+}
+
+fn configured(mtm: MainThreadMarker, store: &WKWebsiteDataStore) -> Retained<WKWebViewConfiguration> {
     // SAFETY: A plain configuration object, created on the main thread.
     let config = unsafe { WKWebViewConfiguration::new(mtm) };
-    // SAFETY: The shared store and plain flags, set before any view uses the configuration.
+    // SAFETY: A store of the main thread and plain flags, set before any view uses the configuration.
     unsafe {
-        config.setWebsiteDataStore(&store(mtm));
+        config.setWebsiteDataStore(store);
         if let Some(name) = safari_name() {
             config.setApplicationNameForUserAgent(Some(&ns(name)));
         }
@@ -220,6 +241,9 @@ pub(crate) fn limit_scripts(action: &WKNavigationAction, preferences: &WKWebpage
         preferences.setAllowsContentJavaScript(runs_scripts(&scheme, source.as_deref(), trusted));
     }
 }
+
+/// The longest tab title, in characters.
+pub(crate) const TITLE_LIMIT: usize = 32;
 
 /// What the view shows: its URL, title, whether it loads and where it can go.
 #[derive(Clone)]

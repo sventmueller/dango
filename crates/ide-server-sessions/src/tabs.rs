@@ -61,6 +61,12 @@ impl Bindings {
         self.kept.borrow().tab_of(local)
     }
 
+    /// Whether another agent opened the tab `local` shows.
+    pub fn is_led(&self, local: &Local) -> bool {
+        let kept = self.kept.borrow();
+        kept.tab_of(local).is_some_and(|id| kept.led.contains(&id))
+    }
+
     /// The stand-ins folder of the machine whose server keeps the tab `id`; `None` for one of the app's.
     pub fn host_of(&self, id: &str) -> Option<PathBuf> {
         self.hosted.borrow().get(id).cloned()

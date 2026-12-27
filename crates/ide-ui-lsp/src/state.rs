@@ -37,6 +37,8 @@ pub struct Kept {
     pub(crate) lsp_diagnostics: Arc<AgentDiagnostics>,
     pub(crate) agent_actions: agent_actions::Listed,
     pub(crate) server_leases: symbols::Leases,
+    /// The servers started for agents that may still start, each by the folder of its window and its slot.
+    pub(crate) agent_starts: RefCell<Vec<(PathBuf, u64)>>,
     pub(crate) inlay_requests: inlay::InlayRequests,
     pub(crate) formatting: formatting::Formatting,
     pub(crate) completion: completion::Completion,

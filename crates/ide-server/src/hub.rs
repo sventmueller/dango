@@ -45,6 +45,7 @@ pub struct Hub {
     automations: Arc<crate::automation_book::Automations>,
     companion: Companion,
     gate: Gate,
+    tool_server: crate::tool_book::ToolServer,
 }
 
 type CloudReport = Box<dyn Fn() -> ide_wire::CloudInfo + Send + Sync>;
@@ -72,6 +73,7 @@ impl Hub {
             automations: Arc::default(),
             companion: Companion::default(),
             gate: Gate::default(),
+            tool_server: crate::tool_book::ToolServer::default(),
         });
         let listening = Arc::downgrade(&hub);
         hub.tabs().on_list_changed(move |revision| {
@@ -185,7 +187,8 @@ impl Hub {
 
     /// What the server offers its clients now.
     pub(crate) fn offers(&self) -> Capabilities {
-        let mut offers = Capabilities::core().with(&[capability::PHONE, capability::WINDOW, capability::CI]);
+        let mut offers =
+            Capabilities::core().with(&[capability::PHONE, capability::WINDOW, capability::CI, capability::TOOLS]);
         if self.factory.may_run() {
             offers = offers.with(&[capability::ORDERS]);
         }
@@ -267,6 +270,10 @@ impl Hub {
 
     pub(crate) fn companion(&self) -> &Companion {
         &self.companion
+    }
+
+    pub(crate) fn tool_server(&self) -> &crate::tool_book::ToolServer {
+        &self.tool_server
     }
 
     pub(crate) fn connected(&self) -> &Clients {

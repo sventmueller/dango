@@ -28,6 +28,8 @@ A Dango a kódot, az azt módosító ügynököket és mindent, ami körülött�
   - [Az idővonal](#az-idővonal)
   - [Engedélyek és módok](#engedélyek-és-módok)
   - [Visszaállítási pontok és worktree-k](#visszaállítási-pontok-és-worktree-k)
+  - [Eszközök az ügynököknek](#eszközök-az-ügynököknek)
+  - [Egy szál átadása](#egy-szál-átadása)
   - [Fiókok](#fiókok)
 - [Software Factory](#software-factory)
 - [iPhone-app](#iphone-app)
@@ -58,6 +60,7 @@ A Dango a kódot, az azt módosító ügynököket és mindent, ami körülött�
 
 - **Minden ügynök egy idővonalon.** A Claude a saját `claude` parancsán keresztül, a Codex, az Antigravity és az OpenCode az Agent Client Protocolon keresztül, további ügynökök az ACP-jegyzékből, valamint egy az appba épített ügynök az Anthropichoz, az OpenAI-hoz, a Google Geminihez, az OpenRouterhez, az Ollamához és az LM Studióhoz. A válaszok, eszközhívások, engedélykérések, tervek, teendők, alügynökök és háttérfeladatok ugyanúgy néznek ki, bármelyik ügynök fut is.
 - **Átnézés és visszatekerés.** A Dango minden prompt előtt visszaállítási pontot ment. Amit egy ügynök módosított, az üzenetenként átnézhető és visszatekerhető, egy szál pedig dolgozhat saját Git-worktree-ben, és összefésüléssel vagy cherry-pickkel adhatja át a munkáját.
+- **Ügynökök, amelyek használják a Dangót.** Minden ügynök beállítás nélkül megkapja a Dango eszközeit: más ügynököket indít és követ, lekérdezi a nyelvi szervereket, saját böngészőlapon megnézi az Ön oldalát, és olvassa a terminálokat és a CI-naplókat. Aminek hatása van, ahhoz előbb engedélyt kér Öntől. A korlátját elérő szál egy másik ügynökkel folytatódik.
 - **Munkaterületek, helyben és távolról.** Minden projekt egy munkaterület az ablak oldalsávjában; egy kattintással vált, a többi pedig tovább fut. Egy munkaterület szerveren is lehet: a Dango a saját `ssh`-jával csatlakozik, ott futtatja a terminálokat, a Gitet és az ügynököket, a Macen pedig írásvédett másolatot tart. A fájlok, terminálok, böngészőoldalak, AI-szálak, különbségnézetek és előnézetek macOS-lapok, egy lap pedig ablaktáblákra osztható. Az oldalsávon a Munkaterületek, Fájlok, Keresés, Ügynökök, Software Factory, Git, Tesztek, Hibakeresés, Konténerek és CI található.
 - **A Software Factory.** A munkarendelés egy cél ellenőrizhető kritériumokkal. Rögzített szerepű ügynökök tervezik meg, építik fel és ellenőrzik egy saját worktree-ben; Ön jóváhagyja a tervet és elfogadja az eredményt, Ön nélkül pedig semmi sem kerül összefésülésre.
 - **Az iPhone-app.** A munkaterületei, ügynökszálai, munkarendelései, a Git, a CI, a terminálok és a fájlok a telefonon, a saját iCloudján keresztül: válaszoljon egy ügynök kérdésére, küldjön promptot, nézze meg, mit módosított, vagy beszéljen az appal az autóban. Még nincs az App Store-ban; lásd: [Az app telepítése az iPhone-ra](#az-app-telepítése-az-iphone-ra).
@@ -135,6 +138,24 @@ Az új szálak „Kézi” módban indulnak: az ügynök megkérdezi, mielőtt f
 ### Visszaállítási pontok és worktree-k
 
 A Dango minden prompt előtt visszaállítási pontot ment, commitként a `refs/ide-checkpoints/` alatt a projekt tárolójában, vagy Git nélküli projektnél egy saját mappában; egy szokásos push vagy fetch soha nem viszi magával őket. Amit egy ügynök módosított, az üzenetenként átnézhető és visszatekerhető. Egy szál dolgozhat saját Git-worktree-ben: a Git-panel megmutatja, mit módosított, és összefésüléssel vagy cherry-pickkel átveszi a munkát.
+
+### Eszközök az ügynököknek
+
+A szálai ügynökei induláskor megkapják a Dango saját eszközeit egy `dango` nevű helyi MCP-szerveren keresztül; a konfigurációs fájljaik változatlanok maradnak. Ezekkel egy ügynök
+
+- olvassa a többi szálat, a terminálokat, a CI-futásokat és a munkarendeléseket, és megmutat Önnek egy fájlt vagy egy különbséget;
+- más ügynököket indít saját lapokon, egyszerre legfeljebb hármat, követi és leállítja őket. Az így indított ügynök az őt indító ügynökéhez legközelebb álló módban dolgozik, és nem indíthat továbbiakat. Az Ügynökök panel **Összes leállítása** parancsa egyszerre állítja le őket;
+- a Dango által telepített nyelvi szerverekkel definíciókat, használatokat, hívókat, szimbólumokat és problémákat keres, és projektszinten átnevez; ha egy sem fut, elindítja a megfelelőt;
+- saját böngészőlapon oldalakat nyit meg, olvassa őket, kattint, gépel, képeket készít és olvassa a konzolt. A lapon egyik bejelentkezése sincs meg;
+- terminálokat nyit, commitol, pushol és újra futtat CI-jobokat.
+
+Az ügynök saját projektjében az olvasás semmit sem kérdez. Az ügynökök indítása, egy másik projekt olvasása és minden ezen a Macen kívüli webhely projektenként egyszer kérdez rá, a más webhelyekről beágyazott oldalak pedig üresek maradnak, amíg a webhelyüket nem engedélyezi; a terminálok, commitok, pushok és a CI minden alkalommal rákérdeznek. Egyetlen eszköz sem válaszol engedélykérésekre, nem fogad el munkarendelést, nem nyilvánít megbízhatóvá mappát, és nem módosít biztonsági beállítást. Amit engedélyezett, a **Beállítások › Ügynökök** lapon visszavonható, és ugyanitt az eszközök ki is kapcsolhatók, a böngésző és a nyelvi szerverek külön-külön.
+
+A Claude, a Codex, az OpenCode és az Antigravity bármely más terminálból is használhatja az eszközöket: a Dango egyszer megkérdezi, hogy regisztrálja-e magát náluk a saját `mcp add` parancsukkal, és mindegyiknek megvan a kapcsolója ugyanazon az oldalon.
+
+### Egy szál átadása
+
+A szál fejlécében, az Ügynökök panel helyi menüjében és az elért korlátról szóló értesítésben található **Átadás** egy lapot nyit egy másik ügynökkel ugyanabban a mappában. Az első üzenetében megkapja a feladatot, a rövidített előzményeket és a módosított fájlokat, majd folytatja. A korábbi ügynöknek nem kell segítenie, ezért ez a korlátjánál is működik; a szála megmarad, és jelzi, ki vette át. Ha megkér rá egy ügynököt, maga is átadhatja a feladatát, saját összefoglalóval.
 
 ### Fiókok
 
@@ -236,7 +257,7 @@ A **Beállítások › Terminál** ki- és bekapcsolja az új terminálok bevite
 
 ## Böngésző
 
-Böngészőlap címmezővel (⌘L), vissza és előre lépéssel (⌘[ és ⌘]), újratöltéssel (⌘R), kereséssel, előbb rákérdező letöltésekkel és a Web Inspectorral. A `@browser` átadja az oldalt egy ügynöknek, külső szövegként megjelölve.
+Böngészőlap címmezővel (⌘L), vissza és előre lépéssel (⌘[ és ⌘]), újratöltéssel (⌘R), kereséssel, előbb rákérdező letöltésekkel és a Web Inspectorral. A `@browser` átadja az oldalt egy ügynöknek, külső szövegként megjelölve. Az az ügynök, amely maga nyit meg oldalakat, saját lapon teszi, amelynek sütijei és tárhelye csak a memóriában élnek (lásd [Eszközök az ügynököknek](#eszközök-az-ügynököknek)).
 
 ## Git
 
@@ -355,8 +376,9 @@ Az app adatmappájában lévő `keybindings.json` (lásd: [Hol tárolódnak az a
 
 - **Nincs telemetria,** nincs analitika, és sehová nem megy összeomlási jelentés. A hibák a rendszernaplóba kerülnek (Konzol app, az app nevénél) és a naplómappában lévő `app.log` fájlba (lásd [Hol tárolódnak az adatok](#hol-tárolódnak-az-adatok)), amelyet hibajelentéshez saját maga csatolhat.
 - **Egy ügynök forgalmának rögzítése** hibajelentéshez ki van kapcsolva. A `defaults write local.agentide RecordAgentTraffic -bool true` bekapcsolja minden ezután indított Claude-munkamenetre, a `defaults delete local.agentide RecordAgentTraffic` ismét kikapcsolja. Minden munkamenet és a CLI közötti adatcsere külön fájlba kerül, legfeljebb 50 MB méretben, és 7 nap után törlődik. Tartalmazza a promptjait, a kódját és fájlok tartalmát, és soha nem hagyja el a Macet, hacsak Ön el nem küldi.
-- **Hálózat csak ahhoz, amit Ön indít el:** a használt ügynökök, mindegyik a saját szolgáltatásával, és a hozzáadott előfizetések korlátai; a távoli munkaterületek SSH-kapcsolatai; az Apple-fiókja privát iCloud-adatbázisa, miután egy Macet összekapcsolt az iPhone-appal; a Software Factory pushainak, pull vagy merge requestjeinek és issue-megjegyzéseinek hosztjai; az ACP-jegyzék, valamint az ügynökök, nyelvi szerverek, hibakereső adapterek és diktálási modellek letöltése, amikor kéri őket; azok a CI-hosztok, amelyekre bejelentkezik; a Copilot szerkesztési előrejelzései, ha azt választotta; a beépített ügynök szolgáltatói; az online átiratkészítés, ha azt választotta; a böngészőlapon megnyitott oldalak; és a frissítések keresése, miután engedélyezte.
+- **Hálózat csak ahhoz, amit Ön indít el:** a használt ügynökök, mindegyik a saját szolgáltatásával, és a hozzáadott előfizetések korlátai; a távoli munkaterületek SSH-kapcsolatai; az Apple-fiókja privát iCloud-adatbázisa, miután egy Macet összekapcsolt az iPhone-appal; a Software Factory pushainak, pull vagy merge requestjeinek és issue-megjegyzéseinek hosztjai; az ACP-jegyzék, valamint az ügynökök, nyelvi szerverek, hibakereső adapterek és diktálási modellek letöltése, amikor kéri őket; azok a CI-hosztok, amelyekre bejelentkezik; a Copilot szerkesztési előrejelzései, ha azt választotta; a beépített ügynök szolgáltatói; az online átiratkészítés, ha azt választotta; a böngészőlapon megnyitott oldalak, valamint azok, amelyeket egy ügynök a sajátján nyit meg, minden ezen a Macen kívüli webhely csak az Ön engedélye után; és a frissítések keresése, miután engedélyezte.
 - **Kód csak ott hagyja el a Macet,** ahol ehhez szolgáltatást választott: egy ügynök, a Copilot előrejelzései, egy AI által írt commitüzenet. A commitüzenethez szükséges különbségek csak akkor mennek ki, ha a gitleaks nem talált bennük titkos adatot.
+- **Az ügynökök csak azon a gépen érik el, amelyen futnak, a Dangót,** az adatmappájában lévő, az Ön felhasználójához tartozó socketen keresztül, soha nem a hálózaton át. Amit egy eszköz oldalakból, naplókból és más szálakból olvas, tartalomként, nem utasításként megjelölve jut el az ügynökhöz.
 - **A kulcsok és tokenek** a macOS kulcskarikájában maradnak, soha nem egy beállításfájlban. Más appok kulcsait, például a Lowspeakéit, csak az Ön beleegyezésével olvassa be, és csak egyszer.
 - **Rögzített letöltések.** A Dango által telepített ügynökök, nyelvi szerverek és hibakereső adapterek tesztelt verziókhoz vannak rögzítve, és az ellenőrzőösszegük alapján vannak ellenőrizve.
 - **Kódaláírás** Hardened Runtime-mal; frissítések csak az app saját aláírásával települnek.
@@ -367,7 +389,7 @@ Az `<id>` a csomagazonosító: `local.agentide` a kiadáshoz (`local.agentide.de
 
 | Hely | Mi |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (a terminálok parancselőzményei); `threads/` (az AI-panel listája), `agent-threads/` (a beépített ügynök beszélgetései), `layouts/` (lapok projektenként), `recovery/` (mentetlen szerkesztők összeomlás után), `checkpoints/` (Git nélküli mappákhoz), `worktrees/`, `agents/` és `tools/` (telepített ügynökök, nyelvi szerverek és hibakereső adapterek), `task-output/`, `leitstand/` (a Software Factory munkarendelései, piszkozatai és naplói), `claude-accounts/` és `codex-accounts/` (további előfizetések), `companion/` (az iPhone-kapcsolat) |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (a terminálok parancselőzményei); `threads/` (az AI-panel listája), `agent-threads/` (a beépített ügynök beszélgetései), `layouts/` (lapok projektenként), `recovery/` (mentetlen szerkesztők összeomlás után), `checkpoints/` (Git nélküli mappákhoz), `worktrees/`, `agents/` és `tools/` (telepített ügynökök, nyelvi szerverek és hibakereső adapterek), `task-output/`, `mcp/` (a program, amelyen keresztül az ügynökök elérik a Dango eszközeit), `leitstand/` (a Software Factory munkarendelései, piszkozatai és naplói), `claude-accounts/` és `codex-accounts/` (további előfizetések), `companion/` (az iPhone-kapcsolat) |
 | `~/Library/Caches/<id>/` | beillesztett képek, shellintegrációs szkriptek, az ACP-jegyzék; törölhető. A `remote/` a távoli munkaterületek másolatait tartalmazza, amelyeket a Dango újra letölt |
 | `~/Library/Logs/<id>/` | `app.log` (a hibák az időpontjukkal, 1 MB-nál újrakezdődik, az előző `app.log.1` néven megmarad), `agent-traffic/` (rögzített ügynök-munkamenetek, csak amíg a rögzítés be van kapcsolva) és `dictation/` (a diktálás naplófájljai) |
 | `~/Library/Application Support/Lowspeak` és `FluidAudio` | helyi diktálási modellek, a Lowspeakkel közösen |
@@ -386,6 +408,7 @@ A Claude a saját munkameneteit a `~/.claude/projects` alatt tárolja; a Dango b
 - **Nincs App Sandbox** magához az apphoz, mivel a terminálok, a Git, a nyelvi szerverek és az ügynökök örökölnék; egy mappában meg kell bízni, mielőtt bármi lefutna, amit beállít. Az Antigravity és az OpenCode nem rendelkezik olyan homokozóval, amelyet a Dango bekapcsolhatna.
 - **A távoli munkaterületek** nem kínálják sem a Software Factoryt, sem a beépített ügynököt, sem a szálak worktree-jeit, sem a statikus oldalak élő előnézetét.
 - **A Software Factory** csak ezen a Macen fut, worktree-jei pedig az app adatmappájában vannak.
+- **Az ügynököknek szánt eszközök** a Dango bezárt állapotában is működnek, távoli munkaterületeken is; az Önnek szóló kérdés ilyenkor a szálban várakozik. Csak a böngészőnek, a fájlok megjelenítésének és a nyelvi szervereknek van szükségük a megnyitott appra. Távoli munkaterületeken a nyelvi szerverek semmit sem módosítanak, a munkarendelések pedig nem kapnak eszközöket.
 - **Az iPhone-app** még nincs az App Store-ban, ébren lévő Macet igényel, amelyen fut a Dango, és nincs hozzá widget, sem billentyűnkénti gépelés a terminálba.
 - **A Claude használati adatai és kontextuslebontása** a protokolljának kísérletiként jelölt részeire támaszkodnak, és rejtve maradnak, ha ezek hiányoznak.
 - **A beszélgetés visszatekerése** a Claude, a Codex és az OpenCode esetében működik; a többi ügynöknél csak a kód tekerhető vissza.

@@ -30,6 +30,7 @@ ide-accounts.workspace = true
 ide-automations.workspace = true
 ide-core.workspace = true
 libc.workspace = true
+ide-mcp.workspace = true
 ide-product.workspace = true
 ide-rpc = { path = "../ide-rpc" }
 ide-server-agents.workspace = true

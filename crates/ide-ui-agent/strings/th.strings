@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "“{}” อยู่ในคลิปบอร์ดแล้ว";
 "„{}“ ließ sich nicht anlegen: {}" = "ไม่สามารถสร้าง “{}” ได้: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "คำสั่งขาดเครื่องหมายคำพูดปิด";
+"An {} weitergegeben" = "ส่งต่อให้ {} แล้ว";
+"Weitergeben an" = "ส่งต่อให้";
+"Kein anderer Agent installiert" = "ไม่ได้ติดตั้งเอเจนต์อื่น";
+"Von Agenten gestartet: {}" = "เริ่มโดยเอเจนต์: {}";
+"Alle stoppen" = "หยุดทั้งหมด";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "ถึงขีดจำกัดการใช้งานแล้ว เอเจนต์อื่นสามารถทำต่อในโฟลเดอร์เดียวกันได้";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "ถูกหยุดโดยเอเจนต์ที่เริ่มเอเจนต์นี้";

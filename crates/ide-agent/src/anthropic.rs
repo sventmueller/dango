@@ -10,7 +10,7 @@ use ide_agent_core::anthropic::{BlockDelta, ContentBlock, Event, Usage};
 use serde_json::{Map, Value, json};
 
 use crate::chat::{Cancel, Delta, ErrorKind, ProviderError, Reply, Request, Stop, TurnUsage};
-use crate::conversation::{Block, Message, Role, merged};
+use crate::conversation::{Block, Message, Role, merged, of_results};
 use crate::http::{self, Http};
 use crate::keys::ApiKey;
 use crate::models::ModelInfo;
@@ -122,7 +122,7 @@ fn messages(messages: &[Message]) -> Vec<Value> {
     merged(messages)
         .iter()
         .filter_map(|message| {
-            let content: Vec<Value> = message.content.iter().filter_map(block).collect();
+            let content = blocks(&message.content);
             if content.is_empty() {
                 return None;
             }
@@ -133,6 +133,26 @@ fn messages(messages: &[Message]) -> Vec<Value> {
             Some(json!({"role": role, "content": content}))
         })
         .collect()
+}
+
+/// `content` in the API's shape, the pictures a tool returned inside its result, which must come before all else.
+fn blocks(content: &[Block]) -> Vec<Value> {
+    let mut out: Vec<Value> = Vec::with_capacity(content.len());
+    for (one, of_result) in content.iter().zip(of_results(content)) {
+        let Some(value) = block(one) else { continue };
+        match out.last_mut() {
+            Some(result) if of_result => {
+                if let Some(text) = result["content"].as_str() {
+                    result["content"] = json!([{"type": "text", "text": text}]);
+                }
+                if let Some(parts) = result["content"].as_array_mut() {
+                    parts.push(value);
+                }
+            }
+            _ => out.push(value),
+        }
+    }
+    out
 }
 
 fn block(block: &Block) -> Option<Value> {
@@ -530,6 +550,27 @@ mod tests {
         assert_eq!(sent[1]["content"][0]["signature"], "sig");
         assert_eq!(sent[2]["content"][0]["type"], "tool_result");
         assert_eq!(sent[2]["content"][1]["text"], "and?");
+    }
+
+    #[test]
+    fn a_picture_a_tool_returned_goes_inside_its_result() {
+        let result = |id: &str| Block::ToolResult {
+            tool_use_id: id.into(),
+            name: "browser_screenshot".into(),
+            content: "taken".into(),
+            is_error: false,
+            note: None,
+        };
+        let image = Block::Image {
+            media_type: "image/png".into(),
+            data: "AAAA".into(),
+        };
+        let sent = blocks(&[result("a"), image.clone(), result("b"), Block::text("look"), image]);
+        let types: Vec<&str> = sent.iter().filter_map(|block| block["type"].as_str()).collect();
+        assert_eq!(types, ["tool_result", "tool_result", "text", "image"]);
+        assert_eq!(sent[0]["content"][0]["text"], "taken");
+        assert_eq!(sent[0]["content"][1]["source"]["data"], "AAAA");
+        assert_eq!(sent[1]["content"], "taken");
     }
 
     #[test]

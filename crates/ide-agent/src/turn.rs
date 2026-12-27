@@ -20,6 +20,7 @@ use crate::notes::{Note, ToolNote};
 use crate::policy::{Action, Grant, Rule, Verdict, Widen};
 use crate::state::{Served, Shared, State, Waiting, count, notice, put_notice, usage};
 use crate::tools::{self, Context, Outcome};
+use base64::Engine;
 
 /// Tries of one request before a passing failure counts.
 const ATTEMPTS: u32 = 5;
@@ -85,6 +86,7 @@ pub(crate) fn run(shared: &Shared, cancel: &Cancel) {
                 role: Role::User,
                 content: results,
             });
+            crate::conversation::bound_pictures(&mut state.conversation);
             state.set_step_unsaved(false);
         }
         shared.save();
@@ -191,6 +193,11 @@ fn request(shared: &Shared, cancel: &Cancel) -> Option<Reply> {
             }
             streamed = Streamed::default();
         }
+        if refuses_pictures(&error) && !cancel.is_cancelled() && forget_pictures(shared) {
+            streamed.remove(shared);
+            attempt = 0;
+            continue;
+        }
         if error.is_retryable() && attempt < ATTEMPTS && !cancel.is_cancelled() {
             streamed.remove(shared);
             if wait_to_retry(shared, cancel, &error, attempt) {
@@ -202,6 +209,20 @@ fn request(shared: &Shared, cancel: &Cancel) -> Option<Reply> {
         fail(shared, streamed, &error);
         return None;
     }
+}
+
+/// Whether `error` may come from a picture a tool returned, which not every model takes.
+fn refuses_pictures(error: &ProviderError) -> bool {
+    matches!(
+        error.kind,
+        ErrorKind::BadRequest | ErrorKind::NotFound | ErrorKind::TooLarge
+    )
+}
+
+/// Takes the pictures tools returned out of the conversation, telling the model; false where there are none.
+fn forget_pictures(shared: &Shared) -> bool {
+    let why = "\n[The service took no picture; read the page with `browser_read` instead.]";
+    crate::conversation::drop_pictures(&mut shared.lock().conversation, 0, why)
 }
 
 /// Tells the user that the request is made again and waits for it; whether the user cancelled meanwhile.
@@ -275,7 +296,7 @@ fn stream_once(shared: &Shared, cancel: &Cancel, streamed: &mut Streamed) -> Res
         )
     };
     let system = crate::prompt::system(shared.workspace.root(), policy.profile, policy.sandbox, &shared.rules);
-    let tools = tools::specs(policy.profile);
+    let tools = tools::offered(policy.profile, &shared.workspace);
     let effort = effort.filter(|_| crate::takes_effort(provider.endpoint().kind, &model));
     let request = Request {
         model: &model,
@@ -412,26 +433,32 @@ fn name_calls(state: &State, announced: &mut Vec<Announced>, message: &mut Messa
 fn cut_off(shared: &Shared, calls: &[Call]) -> Vec<Block> {
     calls
         .iter()
-        .map(|call| {
+        .flat_map(|call| {
             fail_card(shared, &call.id, &ToolNote::CutOff);
             result(call, Outcome::failed(ToolNote::CutOff))
         })
         .collect()
 }
 
-fn result(call: &Call, outcome: Outcome) -> Block {
+/// What the model gets of a call: its result, then the pictures it returned.
+fn result(call: &Call, outcome: Outcome) -> Vec<Block> {
     let total = outcome.content.chars().count();
     let mut content: String = outcome.content.chars().take(MAX_RESULT).collect();
     if total > MAX_RESULT {
         content.push_str("\n[… cut]");
     }
-    Block::ToolResult {
+    let mut blocks = vec![Block::ToolResult {
         tool_use_id: call.id.clone(),
         name: call.name.clone(),
         content,
         is_error: outcome.is_error,
         note: outcome.note,
-    }
+    }];
+    blocks.extend(outcome.pictures.iter().map(|picture| Block::Image {
+        media_type: picture.media_type().to_owned(),
+        data: base64::engine::general_purpose::STANDARD.encode(picture.data()),
+    }));
+    blocks
 }
 
 fn fail_card(shared: &Shared, id: &str, note: &ToolNote) {
@@ -491,7 +518,7 @@ fn run_tools(shared: &Shared, cancel: &Cancel, calls: &[Call]) -> Vec<Block> {
             } else {
                 call(shared, cancel, id, name, input)
             };
-            results.push(result(this, outcome));
+            results.extend(result(this, outcome));
             at += 1;
         }
     }
@@ -530,7 +557,7 @@ fn read_group(shared: &Shared, cancel: &Cancel, calls: &[Call]) -> Vec<Block> {
         workers
             .into_iter()
             .zip(calls)
-            .map(|(worker, call)| {
+            .flat_map(|(worker, call)| {
                 let outcome = worker.join().unwrap_or_else(|_| {
                     rejected(shared, &call.id, ToolNote::NotStarted("tool worker panicked".into()))
                 });
@@ -643,6 +670,7 @@ fn execute(shared: &Shared, cancel: &Cancel, id: &str, name: &str, input: &Value
             }),
             ended: Some(SystemTime::now()),
             results: outcome.results,
+            pictures: (!outcome.pictures.is_empty()).then(|| outcome.pictures.clone()),
             ..ToolPatch::default()
         },
     }];

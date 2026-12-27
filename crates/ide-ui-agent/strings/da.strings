@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "“{}” er i udklipsholderen.";
 "„{}“ ließ sich nicht anlegen: {}" = "“{}” kunne ikke oprettes: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "Kommandoen mangler et afsluttende anførselstegn.";
+"An {} weitergegeben" = "Overdraget til {}";
+"Weitergeben an" = "Overdrag til";
+"Kein anderer Agent installiert" = "Ingen anden agent installeret";
+"Von Agenten gestartet: {}" = "Startet af agenter: {}";
+"Alle stoppen" = "Stop alle";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Forbrugsgrænsen er nået. En anden agent kan fortsætte i den samme mappe.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Stoppet af den agent, der startede den";

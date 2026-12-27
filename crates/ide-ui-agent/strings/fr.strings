@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "« {} » est dans le presse-papiers.";
 "„{}“ ließ sich nicht anlegen: {}" = "Impossible de créer « {} » : {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "Il manque un guillemet fermant dans la commande.";
+"An {} weitergegeben" = "Transmis à {}";
+"Weitergeben an" = "Transmettre à";
+"Kein anderer Agent installiert" = "Aucun autre agent installé";
+"Von Agenten gestartet: {}" = "Lancés par des agents : {}";
+"Alle stoppen" = "Tout arrêter";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Limite d’utilisation atteinte. Un autre agent peut continuer dans le même dossier.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Arrêté par l’agent qui l’a lancé";

@@ -16,6 +16,7 @@ fn reported_tab(client: &str, kind: Kind, backing: Backing) -> ReportedTab {
         backing,
         thread: None,
         modes: Vec::new(),
+        sandboxed: false,
         command: None,
         tab: None,
     }

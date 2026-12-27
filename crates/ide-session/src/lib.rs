@@ -4,8 +4,8 @@
 //! `ide_agent_core::AgentSession`, which the driver calls without asking which path it drives; a view reaches what
 //! only some paths offer through neutral types of this crate, never through the session crates: a session's
 //! [`Handle`], the overlays' [`manage`]ment, the [`agents`] a tab can run and [`prepare`] to start them, [`install`]
-//! for those the app installs, the past sessions of a folder ([`history`]) and the app's [`words`] for what the agents
-//! name only in English.
+//! for those the app installs, the past sessions of a folder ([`history`]), the prompt that hands a conversation over to
+//! another agent ([`handover`]) and the app's [`words`] for what the agents name only in English.
 //!
 //! # Starting
 //!
@@ -96,7 +96,9 @@ pub mod choices;
 mod command;
 mod driver;
 mod feed;
+pub mod freedom;
 mod handle;
+pub mod handover;
 pub mod history;
 mod id;
 mod inbox;
@@ -125,12 +127,14 @@ mod serving;
 #[cfg(feature = "selftest")]
 pub mod stand_in;
 mod start;
+mod tool_server;
 pub mod turn;
 pub mod words;
 
 pub use command::{Command, Reply};
 pub use driver::{AnswerError, Delivery, Driver, Gate, PermissionReply, Prompt, SendError, StreamState, TrustGate};
 pub use feed::{Batch, Delta, FeedMark, Marked, Signal};
+pub use freedom::Freedom;
 pub use handle::{Handle, HandleCall, HandleLink, HandleReply, no_session_to_sign_in};
 pub use id::{SessionId, SubscriberId, TurnId};
 pub use ide_agent_core::{
@@ -150,6 +154,7 @@ pub use registry::Registry;
 pub use rule::{Request, RequestKind, RequestRule, UserRule, Verdict};
 #[cfg(any(test, feature = "selftest"))]
 pub use script::{End, Script, ScriptTurn, Step};
+pub use tool_server::ToolServer;
 pub use turn::{Outcome, TurnEnd};
 
 /// The login shell's environment as the app knows it, waiting up to the given time for it; empty while it is not

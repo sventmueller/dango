@@ -11,6 +11,7 @@ fn entry(id: &str, kind: TabKind) -> TabEntry {
         terminal: None,
         trusted: true,
         once: None,
+        led: false,
     }
 }
 
@@ -391,4 +392,17 @@ fn a_close_the_server_did_not_take_is_sent_again_while_its_list_shows_the_tab() 
     let json = serde_json::to_string(&due).unwrap();
     let back: Vec<Closing> = serde_json::from_str(&json).unwrap();
     assert_eq!(back, due, "kept on disk over a relaunch");
+}
+
+#[test]
+fn the_list_says_which_threads_agents_started() {
+    let mut led = entry("t2", TabKind::Agent);
+    led.led = true;
+    let mut kept = bound(&[
+        ("t1", Local::Agent("mine".into())),
+        ("t2", Local::Agent("theirs".into())),
+    ]);
+    let tabs = list(vec![entry("t1", TabKind::Agent), led]);
+    plan_in(&tabs, &[agent("mine", "t1"), agent("theirs", "t2")], &mut kept);
+    assert_eq!(kept.led.iter().collect::<Vec<_>>(), ["t2"]);
 }

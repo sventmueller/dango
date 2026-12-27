@@ -65,6 +65,28 @@ pub struct Launch {
     pub version: Option<crate::version::Version>,
     /// Whether the workspace is trusted; an untrusted one starts the server with `UNTRUSTED_VARIABLES`.
     pub trusted: bool,
+    /// A tool server the running server gets for this session alone.
+    pub tools: Option<Tools>,
+    /// What the session asks for although its agent may do it; it does not open where OpenCode refuses that. `None`
+    /// leaves the agent's own rules.
+    pub asks: Option<Asks>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asks {
+    /// Everything but reading.
+    Everything,
+    /// Everything but reading and changing files of the project.
+    AllButEdits,
+}
+
+/// A server of tools beside OpenCode's own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tools {
+    pub name: String,
+    pub command: Vec<String>,
+    /// The tools that change files, which [`Asks::Everything`] covers.
+    pub asked: Vec<String>,
 }
 
 impl Launch {
@@ -80,6 +102,8 @@ impl Launch {
             resume: None,
             version: None,
             trusted: false,
+            tools: None,
+            asks: None,
         }
     }
 

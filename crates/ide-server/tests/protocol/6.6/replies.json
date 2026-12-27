@@ -1,0 +1,3 @@
+[
+{"method":"tab/list","response":{"jsonrpc":"2.0","id":7,"result":{"workspaces":[{"workspace":"text","revision":3,"tabs":[{"tab":"text","kind":"agent","title":"text","agent":"text","conversation":"text","session":3,"terminal":3,"trusted":true,"once":"text","led":true}],"epoch":"text"}]}}}
+]

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use ide_wire::capability::{ACCOUNTS, AUTOMATIONS, CI, CLOUD, ORDERS, PHONE, SESSIONS, WINDOW};
+use ide_wire::capability::{ACCOUNTS, AUTOMATIONS, CI, CLOUD, ORDERS, PHONE, SESSIONS, TOOLS, WINDOW};
 use ide_wire::session::{Kind, Verb};
 use ide_wire::{Answered, Call, Content, Event, Incoming, Message, Reply};
 use serde::de::DeserializeOwned;
@@ -98,6 +98,10 @@ pub(crate) const KINDS: &[(&str, Read)] = &[
     ("automations_runs", |text| {
         content::<ide_automations::Run>(text, AUTOMATIONS)
     }),
+    ("tools_errands", |text| content::<ide_mcp::wire::Errand>(text, TOOLS)),
+    ("tools_verdicts", |text| content::<ide_mcp::wire::Verdict>(text, TOOLS)),
+    ("tools_outcomes", |text| content::<ide_mcp::link::Outcome>(text, TOOLS)),
+    ("tools_calls", |text| content::<ide_mcp::wire::Call>(text, TOOLS)),
     ("cloud_infos", |text| content::<ide_wire::CloudInfo>(text, CLOUD)),
 ];
 

@@ -9,6 +9,7 @@ use ide_thread::Thread;
 use serde::{Deserialize, Serialize};
 
 use crate::path::PathKind;
+use crate::tool_server::ToolServer;
 
 mod portable;
 
@@ -115,9 +116,13 @@ pub struct UserChoices {
     /// The mode: Claude's permission mode, a Codex preset of `ide_codex::MODES`, an OpenCode agent; the path's own
     /// when `None`.
     pub mode: Option<String>,
-    /// Whether Claude's shell commands run in its sandbox.
+    /// Whether the agent's sandbox is on: Claude is started in it by this, an agent over ACP has it in its launch.
     #[serde(default)]
     pub sandbox: bool,
+    /// How free the agent that started the session is, for OpenCode and ACP agents, whose modes are known only once
+    /// they run; the others get the `mode` closest to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub freedom: Option<crate::Freedom>,
 }
 
 pub struct Launch {
@@ -148,6 +153,8 @@ pub struct Launch {
     /// Whether the session's traffic with the agent is recorded in the log folder of the machine it runs on; only
     /// Claude's is so far.
     pub record_traffic: bool,
+    /// The app's tools for the agent; only a trusted local workspace's session of the user gets them.
+    pub tools: Option<ToolServer>,
     /// git for the checkpoint before each prompt; none are taken without it.
     #[cfg(feature = "checkpoints")]
     pub git: Option<ide_git::Git>,
@@ -177,11 +184,26 @@ impl Launch {
             choices,
             there: None,
             record_traffic: false,
+            tools: None,
             #[cfg(feature = "checkpoints")]
             git: None,
             #[cfg(feature = "orders")]
             order: None,
         }
+    }
+
+    /// Notes `thread` as the one whose agent is started, by which the processes below it are known as its own.
+    pub fn belong_to(&mut self, thread: String) {
+        let env = match &mut self.path {
+            // An agent over ACP starts in the environment of its own launch.
+            AgentPath::Acp(launch) => &mut launch.env,
+            AgentPath::Claude { .. } | AgentPath::Codex { .. } | AgentPath::OpenCode { .. } => &mut self.env,
+            #[cfg(feature = "own-agent")]
+            AgentPath::Own(_) | AgentPath::OwnStored(..) => &mut self.env,
+            #[cfg(any(test, feature = "selftest"))]
+            AgentPath::Scripted(_) | AgentPath::Replay(_) => &mut self.env,
+        };
+        env.push((ide_process::OWNER.to_owned(), thread));
     }
 
     /// The launch once more without its thread, to start the agent again; `None` for a recording and the own agent,
@@ -231,6 +253,7 @@ impl Launch {
             choices: self.choices.clone(),
             there: self.there.clone(),
             record_traffic: self.record_traffic,
+            tools: self.tools.clone(),
             #[cfg(feature = "checkpoints")]
             git: None,
             #[cfg(feature = "orders")]
@@ -333,6 +356,28 @@ pub(crate) struct Common {
     /// The paths of the remote workspace the session works in, as the client names them.
     pub(crate) there: Option<ide_remote::path_map::PathMap>,
     pub(crate) record_traffic: bool,
+    pub(crate) tools: Option<ToolServer>,
     #[cfg(feature = "orders")]
     pub(crate) order: Option<crate::order::Order>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_agent_over_acp_is_told_whose_it_is_in_the_environment_it_starts_in() {
+        let acp = ide_acp::Launch::new("someone", "Someone", "/bin/agent", Vec::new(), Vec::new(), "/w");
+        let started = |path| {
+            let mut launch = Launch::new(path, "/w", Vec::new(), UserChoices::default());
+            launch.belong_to("t1".into());
+            match launch.path {
+                AgentPath::Acp(acp) => acp.env,
+                _ => launch.env,
+            }
+        };
+        let owned = [(ide_process::OWNER.to_owned(), "t1".to_owned())];
+        assert_eq!(started(AgentPath::Acp(Box::new(acp))), owned);
+        assert_eq!(started(AgentPath::claude("/bin/claude")), owned);
+    }
 }

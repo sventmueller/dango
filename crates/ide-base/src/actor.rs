@@ -16,6 +16,12 @@ pub const PHONE: &str = "phone";
 /// The server itself, such as for a prompt it sends again after a restart.
 pub const SERVER: &str = "server";
 
+/// Another agent, which acts through the server's tools.
+pub const AGENT: &str = "agent";
+
+/// The entry of [`Actor::more`] in which an [`AGENT`] that leads what it opened names itself.
+const LEADER: &str = "leader";
+
 /// The device a prompt, an answer to a request or a folder's trust came from.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Actor {
@@ -40,6 +46,22 @@ impl Actor {
             ..Actor::default()
         }
     }
+
+    /// The agent called `name`, which leads what it opens as `leader`.
+    pub fn agent(name: &str, leader: Option<&str>) -> Actor {
+        let more = leader.map(|leader| (LEADER.to_owned(), Value::from(leader)));
+        Actor {
+            kind: AGENT.to_owned(),
+            name: Some(name.to_owned()),
+            more: more.into_iter().collect(),
+            ..Actor::default()
+        }
+    }
+
+    /// Which agent leads what this one opened, where an agent did and still does.
+    pub fn leader(&self) -> Option<&str> {
+        self.more.get(LEADER)?.as_str().filter(|_| self.kind == AGENT)
+    }
 }
 
 #[cfg(test)]
@@ -53,5 +75,18 @@ mod tests {
         assert_eq!((actor.kind.as_str(), actor.device.as_deref()), ("phone", Some("d1")));
         assert_eq!(serde_json::to_string(&actor).unwrap(), came);
         assert_eq!(serde_json::to_string(&Actor::of(LOCAL)).unwrap(), r#"{"kind":"local"}"#);
+    }
+
+    #[test]
+    fn only_an_agent_leads() {
+        let agent = Actor::agent("Fix", Some("t1"));
+        let kept: Actor = serde_json::from_str(&serde_json::to_string(&agent).unwrap()).unwrap();
+        assert_eq!((kept.leader(), &kept), (Some("t1"), &agent));
+        assert_eq!(Actor::agent("Fix", None).leader(), None);
+        let other = Actor {
+            kind: PHONE.to_owned(),
+            ..agent
+        };
+        assert_eq!(other.leader(), None);
     }
 }

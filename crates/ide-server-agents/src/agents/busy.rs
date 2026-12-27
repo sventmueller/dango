@@ -1,5 +1,7 @@
 //! Which of the server's sessions work, read on the registry's thread, so the calls before the question count (E454).
 
+use ide_session::SessionId;
+
 use super::queue::{Kind, Queued};
 use super::sessions::Session;
 use super::{Agents, Book};
@@ -13,16 +15,28 @@ impl Agents {
     pub fn working(&self, done: Names) {
         self.post(Queued::plain(Kind::Request(0), Box::new(move |book| done(names(book)))));
     }
+
+    /// Hands `done` whether session `id` works, as [`Agents::working`] counts.
+    pub fn works(&self, id: u64, done: Box<dyn FnOnce(bool) + Send>) {
+        let session = SessionId::new(id);
+        let job = Queued::plain(Kind::Request(0), Box::new(move |book| done(works(book, session))));
+        self.post(job.of(session));
+    }
+}
+
+fn works(book: &Book, session: SessionId) -> bool {
+    (book.registry.get(session)).is_some_and(|driver| {
+        driver.is_working()
+            || (!driver.is_ended() && driver.thread().busy())
+            || (book.sessions.get(session)).is_some_and(Session::is_finishing)
+    })
 }
 
 fn names(book: &Book) -> Vec<String> {
     (book.registry.ids().into_iter())
         .filter_map(|session| {
             let driver = book.registry.get(session)?;
-            let works = driver.is_working()
-                || (!driver.is_ended() && driver.thread().busy())
-                || (book.sessions.get(session)).is_some_and(Session::is_finishing);
-            works.then(|| crate::name_of(driver.thread()))
+            works(book, session).then(|| crate::name_of(driver.thread()))
         })
         .chain(book.sessions.all_closing().map(super::checkpoints::Closing::name))
         .collect()

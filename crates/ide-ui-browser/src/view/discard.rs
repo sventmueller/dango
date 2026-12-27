@@ -11,10 +11,11 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::NSWindowOrderingMode;
-use objc2_foundation::{NSArray, NSError, NSNumber, NSObjectNSKeyValueObserverRegistration, NSTimer};
+use objc2_foundation::{NSArray, NSError, NSNumber, NSTimer};
 use objc2_web_kit::{WKContentWorld, WKWebView};
 
-use super::{BrowserView, NSKeyValueObservingOptions, NSObject, OBSERVED, ProtocolObject, observation, web};
+use super::{BrowserView, ProtocolObject, web};
+use crate::observed;
 use ide_browser::address::{self, Address};
 use ide_ui_common::util::{activate, guarded, ns};
 #[cfg(feature = "selftest")]
@@ -114,26 +115,11 @@ impl BrowserView {
             web.setNavigationDelegate(Some(ProtocolObject::from_ref(self)));
             web.setUIDelegate(Some(ProtocolObject::from_ref(self)));
         }
-        let observer: &NSObject = self;
-        for key in OBSERVED {
-            // SAFETY: `detach_web` removes the observation first; the context marks it as this view's.
-            unsafe {
-                web.addObserver_forKeyPath_options_context(
-                    observer,
-                    &ns(key),
-                    NSKeyValueObservingOptions::empty(),
-                    observation(),
-                );
-            }
-        }
+        observed::follow(web, self);
     }
 
     pub(super) fn detach_web(&self, web: &WKWebView) {
-        let observer: &NSObject = self;
-        for key in OBSERVED {
-            // SAFETY: `attach_web` registered this view for exactly these key paths with this context.
-            unsafe { web.removeObserver_forKeyPath_context(observer, &ns(key), observation()) };
-        }
+        observed::unfollow(web, self);
         // SAFETY: Clearing the delegates asks for nothing.
         unsafe {
             web.setNavigationDelegate(None);

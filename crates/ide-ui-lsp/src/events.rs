@@ -12,7 +12,7 @@ use splat_i18n::tf;
 
 use crate::editor::Editor;
 use crate::held::packaged::Extra;
-use crate::held::servers::{Absent, Follow, Follower, Slot, State};
+use crate::held::servers::{Absent, Follow, Follower, Settling, Slot, State};
 use crate::refreshing::{refresh_in, refresh_slot, withdraw};
 use crate::running::found_server;
 use crate::servers::{slot, views_of};
@@ -162,7 +162,10 @@ fn event_arrived(state: &LspState, folder: &Path, id: u64, event: Event) {
                 status::refresh_in(state, &*view);
             }
         }
-        Event::Status(Status::Starting) => slot.progress.borrow_mut().clear(),
+        Event::Status(Status::Starting) => {
+            slot.progress.borrow_mut().clear();
+            slot.settling.set(Settling::Busy);
+        }
         Event::Status(Status::Running) => {
             if matches!(&*slot.state.borrow(), State::Running(server) if server.status() == Status::Running) {
                 state.lsp_diagnostics.started(id, &slot.root);
@@ -268,6 +271,9 @@ fn progressed(slot: &Slot, token: NumberOrString, progress: WorkDoneProgress) {
     let mut all = slot.progress.borrow_mut();
     match progress {
         WorkDoneProgress::Begin(begin) => {
+            if slot.settling.get() != Settling::Done {
+                slot.settling.set(Settling::Busy);
+            }
             let text = progress_text(&begin.title, begin.message.as_deref(), begin.percentage);
             all.insert(token, (begin.title, text));
         }
@@ -373,6 +379,7 @@ mod tests {
             root: "/nowhere".into(),
             state: RefCell::new(State::Finding(Cancel::new())),
             progress: RefCell::default(),
+            settling: Cell::default(),
             #[cfg(feature = "selftest")]
             progress_at: Cell::new(None),
             message: RefCell::default(),

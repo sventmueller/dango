@@ -7,7 +7,7 @@
 use serde_json::{Value, json};
 
 use crate::chat::{Cancel, Delta, ErrorKind, ProviderError, Reply, Request, Stop, TurnUsage};
-use crate::conversation::{Block, Message, Role, merged};
+use crate::conversation::{Block, Message, Role, merged, of_results};
 use crate::http::{self, Http};
 use crate::keys::ApiKey;
 use crate::models::ModelInfo;
@@ -60,7 +60,9 @@ fn signed(mut part: Value, signature: Option<&String>) -> Value {
 /// One message as Gemini content.
 fn content(message: &Message) -> Option<Value> {
     let mut parts = Vec::new();
-    for block in &message.content {
+    // The answers to calls stand together, so what they returned beside them follows.
+    let mut pictures = Vec::new();
+    for (block, of_result) in message.content.iter().zip(of_results(&message.content)) {
         match block {
             Block::Text { text, signature } if !text.is_empty() || signature.is_some() => {
                 parts.push(signed(json!({"text": text}), signature.as_ref()));
@@ -84,7 +86,8 @@ fn content(message: &Message) -> Option<Value> {
                 parts.push(signed(json!({"functionCall": call}), signature.as_ref()));
             }
             Block::Image { media_type, data } => {
-                parts.push(json!({"inlineData": {"mimeType": media_type, "data": data}}));
+                let to = if of_result { &mut pictures } else { &mut parts };
+                to.push(json!({"inlineData": {"mimeType": media_type, "data": data}}));
             }
             Block::ToolResult {
                 tool_use_id,
@@ -107,6 +110,7 @@ fn content(message: &Message) -> Option<Value> {
             _ => {}
         }
     }
+    parts.append(&mut pictures);
     if parts.is_empty() {
         return None;
     }

@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "הפקודה ״{}״ נמצאת בלוח העריכה.";
 "„{}“ ließ sich nicht anlegen: {}" = "לא היה ניתן ליצור את ״{}״: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "בפקודה חסרות מירכאות סוגרות.";
+"An {} weitergegeben" = "הועבר אל {}";
+"Weitergeben an" = "העברה אל";
+"Kein anderer Agent installiert" = "לא מותקן סוכן אחר";
+"Von Agenten gestartet: {}" = "הופעלו על‑ידי סוכנים: {}";
+"Alle stoppen" = "עצירת הכל";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "הגעת למגבלת השימוש. סוכן אחר יכול להמשיך באותה תיקיה.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "נעצר על‑ידי הסוכן שהפעיל אותו";

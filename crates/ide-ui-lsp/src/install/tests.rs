@@ -20,6 +20,7 @@ fn slot_of(language: Language, state: State) -> Slot {
         root: std::env::temp_dir(),
         state: RefCell::new(state),
         progress: RefCell::default(),
+        settling: std::cell::Cell::default(),
         #[cfg(feature = "selftest")]
         progress_at: std::cell::Cell::new(None),
         message: RefCell::new(None),

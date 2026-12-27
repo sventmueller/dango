@@ -254,6 +254,14 @@ pub fn show_file_history(state: &State, workspace: &(impl AsWorkspace + ?Sized),
     }
 }
 
+/// Opens the diff of the uncommitted changes of `file`, by its real path; whether it has any.
+pub fn show_changes_of(state: &State, workspace: &(impl AsWorkspace + ?Sized), file: &Path) -> bool {
+    let Some(panel) = state.panels.of(workspace.as_workspace()) else {
+        return false;
+    };
+    panel.show_changes_of(file)
+}
+
 /// Reads git again for the workspace's Git panel, as after a change it made.
 pub fn refresh(state: &State, workspace: &(impl AsWorkspace + ?Sized)) {
     if let Some(panel) = state.panels.of(workspace.as_workspace()) {

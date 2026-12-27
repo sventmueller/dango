@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "„{}“ je v schránke.";
 "„{}“ ließ sich nicht anlegen: {}" = "„{}“ sa nepodarilo vytvoriť: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "V príkaze chýba koncová úvodzovka.";
+"An {} weitergegeben" = "Odovzdané agentovi {}";
+"Weitergeben an" = "Odovzdať agentovi";
+"Kein anderer Agent installiert" = "Nie je nainštalovaný iný agent";
+"Von Agenten gestartet: {}" = "Spustené agentmi: {}";
+"Alle stoppen" = "Zastaviť všetko";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Limit využitia je vyčerpaný. V tom istom priečinku môže pokračovať iný agent.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Zastavený agentom, ktorý ho spustil";

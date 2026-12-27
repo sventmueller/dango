@@ -5,7 +5,7 @@ use ide_wire::{Event, capability};
 
 use crate::state::servers::{AtOnce, HearsServer};
 use crate::window::AppContext;
-use crate::{companion, leitstand, server_agents, server_tabs, server_workspaces};
+use crate::{companion, leitstand, mcp, server_agents, server_tabs, server_workspaces};
 
 pub(crate) struct OnServer;
 
@@ -16,7 +16,10 @@ impl HearsServer<AppContext> for OnServer {
     }
 
     fn heard(&self, cx: &AppContext, event: Option<&Event>) -> bool {
-        companion::server::heard(cx, event) || server_workspaces::heard(cx, event) || server_tabs::heard(cx, event)
+        mcp::errands::heard(cx, event)
+            || companion::server::heard(cx, event)
+            || server_workspaces::heard(cx, event)
+            || server_tabs::heard(cx, event)
     }
 
     fn taker(&self, addon: &str) -> Option<fn(&AppContext, Question)> {
@@ -24,6 +27,7 @@ impl HearsServer<AppContext> for OnServer {
             capability::WINDOW => Some(server_agents::asked),
             capability::ORDERS => Some(leitstand::remote::asked),
             capability::PHONE => Some(companion::server::asked),
+            capability::TOOLS => Some(mcp::errands::asked),
             _ => None,
         }
     }
@@ -50,9 +54,9 @@ mod tests {
 
     #[test]
     fn only_the_add_ons_the_app_knows_are_carried_out() {
-        use ide_wire::capability::{ORDERS, PHONE, WINDOW};
+        use ide_wire::capability::{ORDERS, PHONE, TOOLS, WINDOW};
         assert!(
-            [ORDERS, PHONE, WINDOW]
+            [ORDERS, PHONE, TOOLS, WINDOW]
                 .iter()
                 .all(|addon| OnServer.taker(addon).is_some())
         );

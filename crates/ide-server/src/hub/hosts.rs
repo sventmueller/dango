@@ -68,6 +68,10 @@ impl agents::Host for Hub {
         prompt_lines::note_waiting(self.companion().once(), key, prompt);
     }
 
+    fn tools(&self, thread: &ide_thread::ThreadId, folder: &Path) -> Option<ide_session::ToolServer> {
+        crate::tool_book::for_thread(self.tool_server(), self.tabs(), thread, folder)
+    }
+
     fn account(&self, harness: Harness) -> Option<Chosen> {
         self.accounts().chosen(harness)
     }

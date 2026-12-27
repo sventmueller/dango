@@ -16,10 +16,21 @@ fn process(pid: u32) -> Option<(Birth, system::Status)> {
         .map(|status| (Birth(status.started), status))
 }
 
+/// The agent below which a process runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    /// The number of the agent's own process.
+    pub root: u32,
+    /// Whose agent it is, as its [`crate::OWNER`] said.
+    pub owner: Option<String>,
+}
+
 pub(super) struct AgentTree {
     root: u32,
     root_birth: Birth,
     descendants: HashMap<u32, Birth>,
+    /// Whose agent it is, as [`crate::OWNER`] said.
+    pub(super) owner: Option<String>,
 }
 
 impl AgentTree {
@@ -28,6 +39,7 @@ impl AgentTree {
             root,
             root_birth: process(root)?.0,
             descendants: HashMap::new(),
+            owner: None,
         })
     }
 
@@ -54,6 +66,17 @@ impl AgentTree {
 
     pub(super) fn pids(&self) -> impl Iterator<Item = i32> + '_ {
         self.descendants.keys().filter_map(|&pid| i32::try_from(pid).ok())
+    }
+
+    pub(super) fn holds(&self, pid: u32) -> bool {
+        pid == self.root || self.descendants.contains_key(&pid)
+    }
+
+    pub(super) fn held(&self) -> Held {
+        Held {
+            root: self.root,
+            owner: self.owner.clone(),
+        }
     }
 
     pub(super) fn empty(&self) -> bool {

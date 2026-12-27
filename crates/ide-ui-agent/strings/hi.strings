@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "“{}” क्लिपबोर्ड पर है।";
 "„{}“ ließ sich nicht anlegen: {}" = "“{}” नहीं बनाया जा सका: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "कमांड में समापन उद्धरण चिह्न नहीं है।";
+"An {} weitergegeben" = "{} को सौंपा गया";
+"Weitergeben an" = "इसे सौंपें";
+"Kein anderer Agent installiert" = "कोई दूसरा एजेंट इंस्टॉल नहीं है";
+"Von Agenten gestartet: {}" = "एजेंटों द्वारा शुरू किए गए : {}";
+"Alle stoppen" = "सभी रोकें";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "उपयोग सीमा पूरी हो गई है। कोई दूसरा एजेंट उसी फ़ोल्डर में काम जारी रख सकता है।";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "इसे शुरू करने वाले एजेंट ने रोका";

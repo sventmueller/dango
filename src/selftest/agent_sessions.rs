@@ -41,6 +41,7 @@ pub(super) fn panel(root: PathBuf, key: AgentKey) {
             == [
                 "Umbenennen …",
                 "Lesezeichen entfernen",
+                "Weitergeben an",
                 "Archivieren",
                 "",
                 "Archiv zeigen",
@@ -77,7 +78,7 @@ fn rename_in_panel(root: PathBuf, key: AgentKey, tabs: usize) {
     );
     let row = row_of("Im Panel benannt").unwrap_or(row);
     if let Some(menu) = ide_ui_agent::probe::panel::session_menu(&controller, row) {
-        menu.performActionForItemAtIndex(2);
+        menu.performActionForItemAtIndex(3);
     }
     let id = tab.thread_id().clone();
     helpers::wait_until(move || archived(&id), move |_| archive(root, key, tabs));
@@ -111,7 +112,7 @@ fn archive(root: PathBuf, key: AgentKey, tabs: usize) {
             .map(|m| titles(&m))
             .unwrap_or_default();
         if let Some(menu) = ide_ui_agent::probe::panel::session_menu(&controller, row) {
-            menu.performActionForItemAtIndex(2);
+            menu.performActionForItemAtIndex(3);
         }
         ide_ui_agent::probe::panel::open_session_row(&controller, usize::try_from(row).unwrap_or(0));
         let id = tab.thread_id().clone();
@@ -122,7 +123,7 @@ fn archive(root: PathBuf, key: AgentKey, tabs: usize) {
             };
             check(
                 "the archive's menu brings a session back, and a click on an open session shows its tab",
-                back.get(2).map(String::as_str) == Some("Aus dem Archiv holen")
+                back.get(3).map(String::as_str) == Some("Aus dem Archiv holen")
                     && !archived(tab.thread_id())
                     && ide_ui_agent::all(&ide_ui_agent::state()).len() == tabs,
                 format!("{back:?}"),

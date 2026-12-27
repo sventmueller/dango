@@ -176,8 +176,13 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     timed("agent-perf", agent_perf::run),
     plain("agent-background", agent_background::run),
     plain("agent-sleep", agent_sleep::run),
+    plain("agent-tools", agent_tools::run),
     plain("file-icons", file_icons::run),
     outside("agent-live", agent_live::live),
+    Scenario {
+        limit: Duration::from_secs(960),
+        ..outside("agent-tools-live", agent_tools_live::run)
+    },
     plain("browser", browser::run),
     timed("browser-dev", browser_dev::run),
     plain("browser-view", browser_view::run),

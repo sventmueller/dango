@@ -10,6 +10,7 @@ pub use ide_agent_core::diagnostics::{Diagnostic, Diagnostics, Severity};
 pub use ide_agent_core::language::LanguageTools;
 use ide_process::Supervisor;
 
+use crate::app_tools::{AppTools, Connected};
 use crate::http::Http;
 use crate::language::Language;
 use crate::real_path::real;
@@ -24,6 +25,7 @@ pub struct Workspace {
     diagnostics: Option<Arc<dyn Diagnostics>>,
     buffers: Option<Arc<dyn Buffers>>,
     language: Option<Language>,
+    app: Option<Connected>,
     rules_from: Option<PathBuf>,
     checkpointed: bool,
 }
@@ -45,6 +47,7 @@ impl Workspace {
             diagnostics: None,
             buffers: None,
             language: None,
+            app: None,
             rules_from: None,
             checkpointed: false,
         })
@@ -69,6 +72,12 @@ impl Workspace {
 
     pub fn with_language(mut self, tools: Arc<dyn LanguageTools>) -> Workspace {
         self.language = Some(Language::new(tools));
+        self
+    }
+
+    /// The same, with the app's own tools for its thread.
+    pub fn with_app_tools(mut self, tools: AppTools) -> Workspace {
+        self.app = Some(Connected::new(tools, &self.root));
         self
     }
 
@@ -169,6 +178,10 @@ impl Workspace {
         secrets.sort();
         secrets.dedup();
         secrets
+    }
+
+    pub(crate) fn app_tools(&self) -> Option<&Connected> {
+        self.app.as_ref()
     }
 
     pub(crate) fn language(&self) -> Option<&Language> {

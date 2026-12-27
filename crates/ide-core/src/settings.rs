@@ -358,6 +358,14 @@ impl State {
         }
     }
 
+    /// The state in the file `name` of the data folder, for what the app and the server both write: each writes a file
+    /// whole, so sharing `state.json` would undo what the other wrote a moment before.
+    pub fn load_shared(name: &str) -> State {
+        State {
+            store: Store::load_behind(paths::data_dir().join(name), STATE_MIGRATIONS),
+        }
+    }
+
     pub fn get<T: DeserializeOwned>(&self, key: &StateKey<T>) -> T {
         self.store
             .get(key.name)

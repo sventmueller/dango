@@ -285,11 +285,8 @@ pub fn push(repo: &Repository, head: &str, here: Here) -> Result<(), Explained> 
     let mut options = ide_git::PushOptions::default();
     if status.branch.upstream.is_none() {
         let remotes = repo.remotes().map_err(|e| Explained::of(&e))?;
-        let remote = remotes
-            .iter()
-            .find(|r| r.name == "origin")
-            .or_else(|| remotes.first())
-            .ok_or_else(|| Explained(t("Das Repository hat kein Remote.").to_owned()))?;
+        let remote =
+            new_upstream(&remotes).ok_or_else(|| Explained(t("Das Repository hat kein Remote.").to_owned()))?;
         options = ide_git::PushOptions {
             remote: Some(remote.name.clone()),
             refspec: Some("HEAD".into()),
@@ -299,6 +296,50 @@ pub fn push(repo: &Repository, head: &str, here: Here) -> Result<(), Explained> 
     repo.push(&options, &mut |_| {}, &ide_git::Cancel::new())
         .map(drop)
         .map_err(|e| Explained::of(&e))
+}
+
+/// Where [`push`] sends the branch: its upstream, or the remote that becomes it, with the addresses.
+pub fn push_target(repo: &Repository) -> Result<String, Explained> {
+    let status = repo
+        .status(StatusOptions {
+            untracked: Untracked::No,
+            ignored: false,
+        })
+        .map_err(|e| Explained::of(&e))?;
+    let remotes = repo.remotes().map_err(|e| Explained::of(&e))?;
+    let upstream = status.branch.upstream;
+    let holds = |remote: &&ide_git::Remote| {
+        let below = upstream
+            .as_ref()
+            .and_then(|upstream| upstream.strip_prefix(&remote.name));
+        below.is_some_and(|branch| branch.starts_with('/'))
+    };
+    let remote = match &upstream {
+        Some(_) => remotes.iter().filter(holds).max_by_key(|remote| remote.name.len()),
+        None => new_upstream(&remotes),
+    };
+    let addresses: Vec<String> = (remote.into_iter().flat_map(|remote| &remote.push_urls))
+        .map(|url| without_login(url))
+        .collect();
+    let name = upstream.or_else(|| remote.map(|remote| remote.name.clone()));
+    let name = name.ok_or_else(|| Explained(t("Das Repository hat kein Remote.").to_owned()))?;
+    Ok(format!("{name} {}", addresses.join(" ")).trim_end().to_owned())
+}
+
+/// The remote a branch without an upstream goes to.
+fn new_upstream(remotes: &[ide_git::Remote]) -> Option<&ide_git::Remote> {
+    let origin = remotes.iter().find(|remote| remote.name == "origin");
+    origin.or_else(|| remotes.first())
+}
+
+/// `url` without the user and password that may stand in it.
+fn without_login(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_owned();
+    };
+    let host = rest.find('/').unwrap_or(rest.len());
+    let from = rest[..host].rfind('@').map_or(0, |at| at + 1);
+    format!("{scheme}://{}", &rest[from..])
 }
 
 #[cfg(test)]

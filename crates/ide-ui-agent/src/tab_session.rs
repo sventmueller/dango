@@ -23,7 +23,7 @@ const RECORD_TRAFFIC: &str = "RecordAgentTraffic";
 impl Launcher {
     /// The turn of `tab` ended: its session starts again where that waited for it; whether it did.
     pub(crate) fn turn_ended(&self, tab: &AgentTab) -> bool {
-        let switched = crate::limits::switch(tab);
+        let switched = !self.yields.get() && crate::limits::switch(tab);
         let again = self.after_turn.take() || switched;
         if again {
             self.start(tab);
@@ -48,6 +48,10 @@ impl Launcher {
             return;
         }
         self.after_turn.set(false);
+        // Settled once for the whole start: a disk that answers late would count as no in the middle of it.
+        let host = crate::host::host();
+        self.restricted
+            .set(host.starts_untrusted() && !super::tab_trust::trusted(tab));
         tab.parking.resting.borrow_mut().started();
         let before = tab.state.borrow_mut().start();
         before.end();
@@ -109,8 +113,8 @@ impl Launcher {
                 _ => thread,
             };
             main_soon(move || {
-                if let Some(tab) = back.get() {
-                    tab.launcher.launch(&tab, exe, env, thread, git);
+                if let Some(tab) = back.get().filter(|_| !cancel.is_cancelled()) {
+                    tab.launcher.launch(&tab, exe, env, thread, git, cancel);
                 }
             });
         }) {
@@ -126,6 +130,7 @@ impl Launcher {
         env: Vec<(String, String)>,
         mut thread: Thread,
         git: crate::checkpoint::Git,
+        cancel: ide_core::Cancel,
     ) {
         thread.apply_all(super::waiting::shown(tab.state.borrow().queue()));
         let Some(exe) = exe.filter(|exe| !ide_process::tool::lies_in(exe, tab.cwd())) else {
@@ -138,19 +143,14 @@ impl Launcher {
         };
         let mut launch = self.claude_launch(tab, exe, env, thread);
         git.hand_to(&mut launch);
-        let (back, sandbox) = (TabRef::of(tab), launch.choices.sandbox);
+        let Some(out) = self.goes_out(tab, cancel, launch.choices.sandbox) else {
+            return;
+        };
         Driven::start_then(&sessions, launch, move |started| {
-            let Some(tab) = back.get() else {
-                if let Ok((driven, _)) = started {
-                    driven.leave();
-                }
+            let Some((tab, started)) = out.settle(started) else {
                 return;
             };
             match started {
-                Ok((driven, _)) if tab.state.borrow().sandbox() != sandbox => {
-                    driven.leave();
-                    tab.launcher.start(&tab);
-                }
                 Ok((driven, first)) => {
                     tab.launcher.run(&tab, driven.clone());
                     if let Some(first) = first {
@@ -200,13 +200,15 @@ impl Launcher {
         let choices = UserChoices {
             mode: Some(super::plan_plus::wire(picks.mode()).to_string()),
             sandbox: state.sandbox(),
+            freedom: None,
         };
         let mut launch = Launch::new(path, tab.cwd(), env, choices);
         launch.model = picks.model().map(str::to_string);
         launch.effort = picks.effort().map(str::to_string);
         launch.resume = resume;
         launch.thread = Some(thread);
-        launch.trusted = super::tab_trust::trusted(tab);
+        launch.trusted = super::tab_trust::launches_trusted(tab);
+        launch.tools = crate::host::host().tool_server(tab.cwd(), tab.thread_id());
         launch.record_traffic = objc2_foundation::NSUserDefaults::standardUserDefaults()
             .boolForKey(&ide_ui_common::util::ns(RECORD_TRAFFIC));
         launch

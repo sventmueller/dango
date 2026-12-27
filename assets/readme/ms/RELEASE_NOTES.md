@@ -1,3 +1,4 @@
-- Apabila langganan Claude atau Codex mencapai hadnya, sesi boleh diteruskan dengan langganan seterusnya. Ciri ini dimatikan sehingga anda menandakannya dalam menu akaun.
-- Pelayan Linux menjalankan skrip dan prompt untuk ejen mengikut jadual, walaupun semasa Mac anda tidur.
-- “Automasi dan Langganan…” dalam menu pelayan menunjukkan perkara yang aktif di sana, larian terakhir dan seterusnya, serta langganan yang digunakan oleh pelayan.
+- Ejen kini boleh menggunakan Dango sendiri: mereka memulakan ejen lain, bekerja dengan tab pelayar sendiri dan pelayan bahasa, serta membaca terminal dan CI. Dango bertanya kepada anda sebelum apa-apa yang memberi kesan. Anda boleh mematikannya dalam seting.
+- “Serahkan Kepada” memberikan thread bersama perbualannya kepada ejen lain, contohnya apabila satu ejen mencapai hadnya.
+- Claude, Codex, OpenCode dan Antigravity juga boleh menggunakan alat ini dari terminal lain. Dango bertanya sekali sebelum mendaftarkan dirinya dengan mereka.
+- Dango tidak lagi memulakan semula thread semasa perintah masih berjalan di latar belakangnya.

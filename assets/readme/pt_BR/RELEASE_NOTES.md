@@ -1,3 +1,4 @@
-- Quando uma assinatura do Claude ou do Codex atinge o limite, as sessões podem continuar com a próxima. Isso fica desativado até você marcar a opção no menu de contas.
-- Servidores Linux executam scripts e prompts de agentes conforme um agendamento, mesmo com o Mac em repouso.
-- “Automações e Assinaturas…” no menu de um servidor mostra o que está ativo nele, a última e a próxima execução e as assinaturas com que o servidor trabalha.
+- Os agentes agora podem usar o próprio Dango: iniciam outros agentes, trabalham com uma aba de navegador própria e com os servidores de linguagem, e leem terminais e CI. O Dango pergunta antes de qualquer ação que tenha efeito. Você pode desativar isso nos ajustes.
+- “Passar Para” entrega uma thread com a conversa a outro agente, por exemplo quando um deles atingiu o limite.
+- Claude, Codex, OpenCode e Antigravity também podem usar essas ferramentas em outros terminais. O Dango pergunta uma vez antes de se registrar neles.
+- O Dango não reinicia mais uma thread enquanto ainda há comandos em execução em segundo plano.

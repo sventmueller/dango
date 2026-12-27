@@ -73,6 +73,9 @@ pub struct ReportedTab {
     /// The permission modes an agent tab offers, which only the tab knows in full (Plan+, E397).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub modes: Vec<crate::ModeChoice>,
+    /// Whether the user switched the sandbox of an agent tab on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sandboxed: bool,
     /// The id of the iPhone's command that opened the tab's session, while the client still keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
@@ -170,6 +173,7 @@ mod tests {
                         checked: true,
                         enabled: true,
                     }],
+                    sandboxed: true,
                     command: Some("c-1".into()),
                     tab: Some("t-1".into()),
                 }],

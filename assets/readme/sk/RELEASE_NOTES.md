@@ -1,3 +1,4 @@
-- Keď predplatné Claude alebo Codex dosiahne limit, relácie môžu pokračovať s ďalším. Voľba je vypnutá, kým ju nezaškrtnete v menu účtov.
-- Linuxové servery spúšťajú skripty a prompty pre agentov podľa plánu, aj keď Mac spí.
-- „Automatizácie a predplatné…“ v menu servera ukazuje, čo je tam aktívne, posledný a ďalší beh a predplatné, s ktorými server pracuje.
+- Agenti teraz môžu používať samotné Dango: spúšťajú ďalších agentov, pracujú s vlastným panelom prehliadača a s jazykovými servermi a čítajú terminály a CI. Pred všetkým, čo má nejaký účinok, sa vás Dango opýta. V nastaveniach sa to dá vypnúť.
+- „Odovzdať agentovi“ odovzdá vlákno aj s konverzáciou inému agentovi, napríklad keď niektorý dosiahol svoj limit.
+- Claude, Codex, OpenCode a Antigravity môžu tieto nástroje používať aj z iných terminálov. Skôr než sa u nich Dango zaregistruje, raz sa vás opýta.
+- Dango už nereštartuje vlákno, kým v ňom na pozadí bežia príkazy.

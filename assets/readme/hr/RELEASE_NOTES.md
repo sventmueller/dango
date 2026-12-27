@@ -1,3 +1,4 @@
-- Kad pretplata na Claude ili Codex dosegne ograničenje, sesije se mogu nastaviti sa sljedećom. Opcija je isključena dok je ne označite u izborniku računa.
-- Linux poslužitelji izvode skripte i promptove za agente prema rasporedu, i dok Mac spava.
-- „Automatizacije i pretplate…” u izborniku poslužitelja prikazuje što je ondje aktivno, posljednje i sljedeće izvođenje te pretplate s kojima poslužitelj radi.
+- Agenti sada mogu koristiti sam Dango: pokreću druge agente, rade s vlastitom karticom preglednika i jezičnim poslužiteljima te čitaju terminale i CI. Dango vas pita prije svega što ima učinak. To možete isključiti u postavkama.
+- „Predaj agentu” predaje nit s njezinim razgovorom drugom agentu, primjerice kada jedan dosegne svoje ograničenje.
+- Claude, Codex, OpenCode i Antigravity mogu koristiti te alate i iz drugih terminala. Dango vas jednom pita prije nego što se kod njih registrira.
+- Dango više ne pokreće nit ponovno dok u njezinoj pozadini još rade naredbe.

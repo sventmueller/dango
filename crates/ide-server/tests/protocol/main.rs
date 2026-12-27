@@ -35,7 +35,7 @@ use std::path::{Path, PathBuf};
 
 use added::{ADDED, Tie};
 use ide_core::json::LARGEST_NUMBER;
-use ide_wire::capability::{ACCOUNTS, AUTOMATIONS, CI, CLOUD, Capabilities, EVENTS, ORDERS, PHONE, WINDOW};
+use ide_wire::capability::{ACCOUNTS, AUTOMATIONS, CI, CLOUD, Capabilities, EVENTS, ORDERS, PHONE, TOOLS, WINDOW};
 use kinds::KINDS;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -157,7 +157,7 @@ fn there_are_recorded_messages_of_every_kind() {
 }
 
 fn all_capabilities() -> Capabilities {
-    Capabilities::core().with(&[EVENTS, ORDERS, PHONE, WINDOW, CI, CLOUD, ACCOUNTS, AUTOMATIONS])
+    Capabilities::core().with(&[EVENTS, ORDERS, PHONE, WINDOW, CI, CLOUD, ACCOUNTS, AUTOMATIONS, TOOLS])
 }
 
 #[test]

@@ -34,7 +34,8 @@ pub struct Launch {
     pub resume: Option<String>,
     /// The release `version::probe` already read for this program; the handshake reads it itself when `None`.
     pub version: Option<crate::version::Version>,
-    /// `-c key=value` overrides of `config.toml`, the value in TOML.
+    /// Overrides of `config.toml`, the value in TOML: `-c key=value` for a server of its own. The shared server gets
+    /// them with the thread instead, those whose value is JSON as well.
     pub config: Vec<(String, String)>,
     /// Whether the workspace is trusted; the project folder's trust level is passed either way, so only a trusted one
     /// loads its `.codex/` configuration, hooks and MCP servers.
@@ -171,8 +172,20 @@ impl Launch {
         if let Some(sandbox) = self.sandbox {
             params["sandbox"] = json!(sandbox.wire());
         }
+        let mut config = serde_json::Map::new();
+        if self.joins_shared() {
+            for (key, value) in &self.config {
+                match serde_json::from_str(value) {
+                    Ok(value) => drop(config.insert(key.clone(), value)),
+                    Err(error) => ide_core::diag::report("handing an override to Codex's shared server", error),
+                }
+            }
+        }
         if let Some(effort) = &self.effort {
-            params["config"] = json!({"model_reasoning_effort": effort});
+            config.insert("model_reasoning_effort".into(), json!(effort));
+        }
+        if !config.is_empty() {
+            params["config"] = Value::Object(config);
         }
         #[cfg(feature = "orders")]
         if let Some(bounds) = &self.confinement {
@@ -213,6 +226,23 @@ mod tests {
         );
         assert_eq!(ApprovalPolicy::from_wire("on-request"), Some(ApprovalPolicy::OnRequest));
         assert_eq!(ApprovalPolicy::from_wire("on-failure"), None);
+    }
+
+    #[test]
+    fn the_shared_server_gets_the_overrides_with_the_thread() {
+        let mut launch = Launch::new("/bin/codex", Vec::new(), "/work");
+        launch
+            .config
+            .push(("mcp_servers.app.args".into(), r#"["--thread"]"#.into()));
+        launch.effort = Some("high".into());
+        launch.trusted = true;
+        let config = |launch: &Launch| launch.open_params(crate::TESTED, None)["config"].clone();
+        assert_eq!(config(&launch), json!({"model_reasoning_effort": "high"}));
+        launch.shared = true;
+        assert_eq!(
+            config(&launch),
+            json!({"mcp_servers.app.args": ["--thread"], "model_reasoning_effort": "high"})
+        );
     }
 
     #[test]

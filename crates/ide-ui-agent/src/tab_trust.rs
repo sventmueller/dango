@@ -4,7 +4,8 @@
 use ide_ui_common::workspace_host::Trust;
 use ide_ui_common::workspace_host::Workspace;
 
-use super::source::{Problem, Source};
+use super::model::restart::RestartDue;
+use super::source::Problem;
 use super::tab::AgentTab;
 
 /// Whether the note shows in `tab`: its agent runs without the project's configuration, in an untrusted workspace other
@@ -19,25 +20,26 @@ pub(super) fn wants_note(tab: &AgentTab, problem: Option<&Problem>) -> bool {
         ))
 }
 
-/// The workspace's trust changed: the session of `tab` starts again with the configuration the trust now allows,
-/// continuing its conversation, a running turn first ending; a parked or waiting session takes the trust when it
-/// starts.
+/// The workspace is trusted now: a session of `tab` launched without that trust starts again with the configuration it
+/// allows, continuing its conversation, a running turn first ending; a parked or waiting session takes the trust when
+/// it starts.
 pub(crate) fn moved(tab: &AgentTab) {
     tab.refresh();
     if tab.parking.waits() {
         return;
     }
-    let (running, again) = {
-        let state = tab.state.borrow();
-        let again =
-            state.source().is_live() || matches!(state.source(), Source::Starting(_)) || state.problem().is_some();
-        (state.running(), again)
-    };
-    if running {
-        tab.launcher.restart_after_turn();
-    } else if again {
-        tab.launcher.start(tab);
+    let due = tab.state.borrow().trust_due(tab.launcher.restricted.get());
+    match due {
+        RestartDue::Now => tab.launcher.start(tab),
+        RestartDue::AfterTurn => tab.launcher.restart_after_turn(),
+        RestartDue::Never => {}
     }
+}
+
+/// [`trusted`] as the start of `tab` settled it, which [`moved`] goes by later; the server holds it against the trust as
+/// it is by then.
+pub(crate) fn launches_trusted(tab: &AgentTab) -> bool {
+    !tab.launcher.restricted.get()
 }
 
 /// Whether the agent of `tab` runs with the project's configuration: its workspace is trusted, or it is a remote one

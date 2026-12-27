@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "“{}” és al porta-retalls.";
 "„{}“ ließ sich nicht anlegen: {}" = "No s’ha pogut crear «{}»: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "A l’ordre li falten les cometes de tancament.";
+"An {} weitergegeben" = "Traspassat a {}";
+"Weitergeben an" = "Traspassa a";
+"Kein anderer Agent installiert" = "No hi ha cap altre agent instal·lat";
+"Von Agenten gestartet: {}" = "Iniciats per agents: {}";
+"Alle stoppen" = "Atura-ho tot";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "S’ha arribat al límit d’ús. Un altre agent pot continuar a la mateixa carpeta.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Aturat per l’agent que l’ha iniciat";

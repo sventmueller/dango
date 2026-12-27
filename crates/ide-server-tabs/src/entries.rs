@@ -45,6 +45,7 @@ pub fn tab_entry(workspace: &Workspace, tab: &Tab) -> TabEntry {
         terminal: tab.terminal(),
         trusted: workspace.trusted,
         once: tab.key.clone(),
+        led: (tab.opened_by.as_ref()).is_some_and(|by| by.kind == actor::AGENT),
     }
 }
 

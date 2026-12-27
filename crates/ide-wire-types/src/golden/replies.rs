@@ -26,6 +26,7 @@ fn tab() -> TabEntry {
         terminal: Some(12),
         trusted: true,
         once: Some("1797684033108-81c2".into()),
+        led: false,
     }
 }
 

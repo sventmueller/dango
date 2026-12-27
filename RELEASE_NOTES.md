@@ -1,3 +1,4 @@
-- When a Claude or Codex subscription reaches its limit, sessions can go on with your next one. It is off until you tick it in the account menu.
-- Linux servers run scripts and agent prompts on a schedule, even while your Mac sleeps.
-- “Automations and Subscriptions…” in a server's menu shows what is active there, the last and next run, and the subscriptions the server works with.
+- Agents can now use Dango itself: they start other agents, work with a browser tab of their own and the language servers, and read terminals and CI. Dango asks you before anything that has an effect. You can turn this off in the settings.
+- “Hand Over To” passes a thread with its conversation to another agent, for example when one has reached its limit.
+- Claude, Codex, OpenCode and Antigravity can use these tools from other terminals too. Dango asks you once before it registers itself with them.
+- Dango no longer restarts a thread while commands are still running in its background.

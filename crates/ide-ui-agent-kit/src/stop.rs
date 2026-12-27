@@ -27,6 +27,8 @@ pub enum Stop {
     Activity,
     /// A command from the iPhone companion.
     Remote,
+    /// The agent that started this one.
+    Agent,
 }
 
 impl Stop {
@@ -37,6 +39,7 @@ impl Stop {
             Stop::Button => t("Gestoppt mit dem Stopp-Knopf"),
             Stop::Activity => t("Gestoppt in der Aktivität"),
             Stop::Remote => t("Gestoppt vom iPhone"),
+            Stop::Agent => t("Gestoppt von dem Agenten, der ihn gestartet hat"),
         }
     }
 }

@@ -253,8 +253,8 @@ impl Ask {
             return;
         };
         let (inner, found) = (self.inner.clone(), self.found.clone());
-        let command = action.command;
-        super::apply(&inner, &found, &edit, asked, move |applied| match applied {
+        let (command, cancel) = (action.command, self.cancel.clone());
+        super::apply(&inner, &found, &edit, (asked, &cancel), move |applied| match applied {
             Ok(changed) => self.command(command, changed, reply),
             Err(error) => reply(Err(error)),
         });

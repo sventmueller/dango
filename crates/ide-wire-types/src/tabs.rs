@@ -44,6 +44,9 @@ pub struct TabEntry {
     /// unanswered finds its tab rather than opening another.
     #[serde(default, alias = "key", skip_serializing_if = "Option::is_none")]
     pub once: Option<String>,
+    /// Whether another agent opened it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub led: bool,
 }
 
 impl TabEntry {

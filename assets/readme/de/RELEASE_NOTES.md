@@ -1,3 +1,4 @@
-- Erreicht ein Abo von Claude oder Codex sein Limit, können Sitzungen mit deinem nächsten weiterarbeiten. Das ist aus, bis du es im Kontomenü anhakst.
-- Linux-Server führen Skripte und Prompts an Agenten nach Zeitplan aus, auch während dein Mac schläft.
-- „Automationen und Abos …“ im Menü eines Servers zeigt, was dort aktiv ist, den letzten und den nächsten Lauf und die Abos, mit denen der Server arbeitet.
+- Agenten können jetzt Dango selbst bedienen: Sie starten andere Agenten, nutzen einen eigenen Browser-Tab und die Sprachserver und lesen Terminals und CI. Bevor sie etwas bewirken, fragt Dango dich. In den Einstellungen lässt sich das abschalten.
+- „Weitergeben an“ übergibt einen Thread mit seinem Gespräch an einen anderen Agenten, zum Beispiel wenn einer sein Limit erreicht hat.
+- Claude, Codex, OpenCode und Antigravity können diese Werkzeuge auch aus anderen Terminals nutzen. Dango fragt dich einmal, bevor es sich bei ihnen einträgt.
+- Dango startet einen Thread nicht mehr neu, während darin noch Befehle im Hintergrund laufen.

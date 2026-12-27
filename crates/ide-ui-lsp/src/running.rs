@@ -15,7 +15,7 @@ use crate::chosen::choices;
 use crate::editor::Editor;
 use crate::engine::TYPESCRIPT;
 use crate::held::packaged::Extra;
-use crate::held::servers::{Absent, Follower, Slot, State, Workspace};
+use crate::held::servers::{Absent, Follower, Settling, Slot, State, Workspace};
 use crate::keys::PHP_SERVER;
 use crate::languages::{beside, first_line, language_in, registry};
 use crate::servers::{next_id, slot, version, views_of, workspace};
@@ -44,6 +44,7 @@ pub(crate) fn slot_at(
         root,
         state: RefCell::new(State::Finding(ide_lsp::Cancel::new())),
         progress: RefCell::new(BTreeMap::new()),
+        settling: Cell::default(),
         #[cfg(feature = "selftest")]
         progress_at: std::cell::Cell::new(None),
         message: RefCell::new(None),
@@ -64,6 +65,7 @@ pub(crate) fn follows_checker(copy: bool, language: &Language) -> bool {
 /// Looks for the slot's server off the main thread and starts it when found; in a remote workspace's copy only one of
 /// the app's tools folder, whose program alone the supervisor then lets through the copy's fence.
 pub(crate) fn find(state: &LspState, folder: &Path, slot: &Slot, follower: &Follower) {
+    slot.settling.set(Settling::Busy);
     if let Language::Packaged(server) = &slot.language {
         return packaged::find(state, folder, slot, server, follower);
     }

@@ -1,3 +1,4 @@
-- Kun Clauden tai Codexin tilaus saavuttaa rajansa, istunnot voivat jatkua seuraavalla tilauksella. Tämä on pois päältä, kunnes valitset sen tilivalikosta.
-- Linux-palvelimet suorittavat skriptejä ja agenttien kehotteita aikataulun mukaan, myös Macin nukkuessa.
-- Palvelimen valikon ”Automaatiot ja tilaukset…” näyttää, mitä siellä on käytössä, edellisen ja seuraavan ajon sekä tilaukset, joilla palvelin työskentelee.
+- Agentit voivat nyt käyttää itse Dangoa: ne käynnistävät muita agentteja, käyttävät omaa selainvälilehteä ja kielipalvelimia sekä lukevat päätteitä ja CI:tä. Dango kysyy sinulta ennen kaikkea, millä on vaikutusta. Voit poistaa tämän käytöstä asetuksissa.
+- ”Luovuta agentille” siirtää ketjun keskusteluineen toiselle agentille, esimerkiksi kun yksi on saavuttanut rajansa.
+- Claude, Codex, OpenCode ja Antigravity voivat käyttää näitä työkaluja myös muista päätteistä. Dango kysyy sinulta kerran ennen kuin se rekisteröityy niihin.
+- Dango ei enää käynnistä ketjua uudelleen, kun sen taustalla on vielä komentoja käynnissä.

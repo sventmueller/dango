@@ -25,6 +25,7 @@ use ide_server_tabs::{Tabs, place};
 use crate::{kept_prompts, run_once};
 
 mod account;
+mod asking;
 mod busy;
 mod calls;
 mod checkpoints;
@@ -38,6 +39,7 @@ mod trust;
 mod watch;
 mod worker;
 
+pub use asking::{Question, Verdict, Waiting};
 pub use busy::Names;
 pub use calls::{Told, kept_launch, key_of_kind};
 pub use kept_prompts::Place;
@@ -68,6 +70,12 @@ pub trait Host: Send + Sync {
 
     /// `prompt` of call `key` waits on the disk since an earlier run of the server.
     fn prompt_waits(&self, key: &str, prompt: &Prompt);
+
+    /// The server's own tools for the agent of `thread`, which it runs in `folder`; none where agents get none.
+    fn tools(&self, thread: &ide_thread::ThreadId, folder: &std::path::Path) -> Option<ide_session::ToolServer> {
+        let _ = (thread, folder);
+        None
+    }
 
     /// The account sessions of `harness` on this machine run with; none for the agent's own login.
     fn account(&self, harness: Harness) -> Option<Chosen> {
@@ -158,6 +166,8 @@ struct Book {
     /// The prompts answered for that wait for their agent.
     kept: Arc<Mutex<kept_prompts::Kept>>,
     listed: Listed,
+    /// Who waits for an answer to what the server itself asked the user.
+    hearers: asking::Hearers,
 }
 
 /// The list of sessions as the clients know it, which goes on over a failed book.
@@ -473,6 +483,17 @@ impl Agents {
             if let Some(reply) = prompt_handover::came_back(book, asked, &command) {
                 return answer.send(reply);
             }
+            let own = (book.registry.get_mut(session))
+                .and_then(|driver| asking::answered((session, driver), &mut book.hearers, &command, &actor));
+            if let Some(reply) = own {
+                flush(book, session);
+                return answer.send(reply);
+            }
+            if matches!(command, Command::StopTurn)
+                && let Some(driver) = book.registry.get_mut(session)
+            {
+                asking::stopped((session, driver), &mut book.hearers);
+            }
             calls::only_held(book, asked, &mut command);
             let sent = key.map(|key| prompt_handover::before(book, asked, key, &mut command));
             let sent = match sent.transpose() {
@@ -611,6 +632,18 @@ impl Agents {
                 done(threads);
             }),
         ));
+    }
+
+    /// Whether session `id` runs in its agent's sandbox.
+    pub fn sandboxed(&self, id: u64, done: Box<dyn FnOnce(bool) + Send>) {
+        let session = SessionId::new(id);
+        let job = Queued::plain(
+            Kind::Request(0),
+            Box::new(move |book| {
+                done((book.sessions.get(session)).is_some_and(|record| record.launch.choices.sandbox));
+            }),
+        );
+        self.post(job.of(session));
     }
 
     /// The folder of session `id` and the checkpoints it took, newest first; `None` for a session the server does not

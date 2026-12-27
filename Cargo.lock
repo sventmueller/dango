@@ -1984,6 +1984,7 @@ dependencies = [
  "ide-agent",
  "ide-agent-core",
  "ide-core",
+ "ide-mcp",
  "ide-net",
  "ide-process",
  "ide-project",
@@ -2034,11 +2035,13 @@ dependencies = [
 name = "ide-app"
 version = "1.0.59"
 dependencies = [
+ "base64 0.23.1",
  "block2",
  "dispatch2",
  "ide-accounts",
  "ide-acp",
  "ide-agent",
+ "ide-agent-core",
  "ide-agent-host",
  "ide-automations",
  "ide-browser",
@@ -2060,6 +2063,7 @@ dependencies = [
  "ide-layout",
  "ide-leitstand",
  "ide-lsp",
+ "ide-mcp",
  "ide-mirror",
  "ide-net",
  "ide-opencode",
@@ -2628,6 +2632,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-mcp"
+version = "1.0.59"
+dependencies = [
+ "ide-core",
+ "ide-process",
+ "ide-product",
+ "ide-thread",
+ "ide-wire",
+ "ide-workspace-hack",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ide-mirror"
 version = "1.0.0"
 dependencies = [
@@ -2811,6 +2829,7 @@ dependencies = [
  "ide-factory",
  "ide-git",
  "ide-leitstand",
+ "ide-mcp",
  "ide-process",
  "ide-product",
  "ide-rpc",
@@ -3756,6 +3775,7 @@ dependencies = [
  "ide-factory",
  "ide-keymap",
  "ide-lsp",
+ "ide-mcp",
  "ide-net",
  "ide-predict",
  "ide-product",

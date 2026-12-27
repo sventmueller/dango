@@ -1,3 +1,4 @@
-- Khi một gói đăng ký Claude hoặc Codex đạt giới hạn, các phiên có thể tiếp tục với gói tiếp theo. Tính năng này tắt cho đến khi bạn đánh dấu trong menu tài khoản.
-- Máy chủ Linux chạy tập lệnh và prompt cho tác nhân theo lịch, ngay cả khi máy Mac đang ngủ.
-- “Tự động hóa và gói đăng ký…” trong menu của máy chủ cho biết những gì đang hoạt động ở đó, lần chạy gần nhất và tiếp theo, cùng các gói đăng ký mà máy chủ sử dụng.
+- Giờ đây các tác nhân có thể dùng chính Dango: chúng khởi động tác nhân khác, làm việc với thẻ trình duyệt riêng và các máy chủ ngôn ngữ, đồng thời đọc terminal và CI. Dango hỏi bạn trước mọi việc có tác động. Bạn có thể tắt tính năng này trong cài đặt.
+- “Chuyển giao cho” trao một luồng cùng cuộc trò chuyện của nó cho tác nhân khác, chẳng hạn khi một tác nhân đã chạm giới hạn.
+- Claude, Codex, OpenCode và Antigravity cũng có thể dùng các công cụ này từ terminal khác. Dango hỏi bạn một lần trước khi tự đăng ký với chúng.
+- Dango không còn khởi động lại một luồng khi vẫn còn lệnh đang chạy trong nền.

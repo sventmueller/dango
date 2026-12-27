@@ -250,6 +250,10 @@ impl ide_ui_settings::SyncHost for AppHost {
 }
 
 impl ide_ui_settings::AgentsHost for AppHost {
+    fn forget_agent_permits(&self) {
+        crate::mcp::forget(&self.context());
+    }
+
     fn agents_changed(&self) {
         crate::window::refresh_agent_choices(&self.context());
     }
@@ -268,6 +272,11 @@ impl ide_ui_settings::AgentsHost for AppHost {
 
     fn agent_accounts(&self) -> &'static ide_core::settings::Key<bool> {
         &crate::agent_accounts::ENABLED
+    }
+
+    fn app_tools_changed(&self) {
+        crate::mcp::settings_changed();
+        crate::mcp::outside::changed(&self.context());
     }
 }
 

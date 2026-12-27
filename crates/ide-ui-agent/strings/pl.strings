@@ -699,3 +699,10 @@
 "„{}“ liegt in der Zwischenablage." = "„{}” jest w schowku.";
 "„{}“ ließ sich nicht anlegen: {}" = "Nie udało się utworzyć „{}”: {}";
 "Im Befehl fehlt ein schließendes Anführungszeichen." = "W poleceniu brakuje cudzysłowu zamykającego.";
+"An {} weitergegeben" = "Przekazano do: {}";
+"Weitergeben an" = "Przekaż do";
+"Kein anderer Agent installiert" = "Brak innego zainstalowanego agenta";
+"Von Agenten gestartet: {}" = "Uruchomione przez agenty: {}";
+"Alle stoppen" = "Zatrzymaj wszystkie";
+"Nutzungslimit erreicht. Ein anderer Agent kann im selben Ordner weitermachen." = "Osiągnięto limit użycia. Inny agent może kontynuować w tym samym folderze.";
+"Gestoppt von dem Agenten, der ihn gestartet hat" = "Zatrzymany przez agenta, który go uruchomił";
