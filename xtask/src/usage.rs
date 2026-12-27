@@ -19,14 +19,6 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    than 20 % worse than its baseline, report only for one without a baseline or when
                                    the baseline is of another Mac model (sysctl hw.model)
   perf-accept                      take the measurements in target/perf/ as xtask/perf/baseline.json for this Mac model
-  size [--if-built] [--app <bundle>] [--dsyms <folder>]
-                                   measure the distribution bundle for each processor (target/distribution) and the code
-                                   of each crate from its dSYMs' relocation maps (target/mac-programs, or a release's
-                                   dSYM folder) into target/size/size-<arch>.json and compare it with
-                                   xtask/perf/size-<arch>.json: fail for a part of the bundle
-                                   more than 3 % or a crate more than 100 KB larger; a release only warns, ci fails;
-                                   --if-built does nothing without a bundle
-  size-accept                      take target/size/size-<arch>.json as xtask/perf/size-<arch>.json
   integration [--list] [--paid] [--only <group>[,<group>…]]
                                    the checks against real servers, CLIs and services with this Mac's sign-ins;
                                    --list only says what would run and why the rest is skipped; the groups that use

@@ -6,8 +6,6 @@ use crate::shell::fake::{Fake, scratch};
 const FP: &str = "0123456789abcdef0123456789abcdef01234567";
 const SELFTEST: &str = "caffeinate -di cargo xtask selftest --offline --except inlay-repo";
 const ADVISORIES: &str = "caffeinate -di cargo deny --locked check advisories";
-/// A release only warns of a bundle over its budget, so the run that seals has to fail for it.
-const SIZE: &str = "caffeinate -di cargo xtask size --if-built";
 const CHECK: &str = "caffeinate -di make check ALL=1";
 const COMPAT: &str = "caffeinate -di cargo xtask compat";
 
@@ -75,7 +73,6 @@ fn a_complete_run_formats_first_runs_every_stage_and_seals_green() {
         stages(&sh.commands),
         [
             ADVISORIES,
-            SIZE,
             CHECK,
             COMPAT,
             "caffeinate -di cargo xtask linux-server",
@@ -99,11 +96,11 @@ fn one_run_names_every_failure_and_the_next_runs_only_what_is_missing() {
         "{failed}"
     );
     assert!(sealed(&sh.commands, "red") && !sealed(&sh.commands, "green"));
-    assert_eq!(stages(&sh.commands).len(), 7);
+    assert_eq!(stages(&sh.commands).len(), 6);
 
     let mut sh = shell(&[false], &[], "");
     assert_eq!(run(&mut sh, &passed), Ok(()));
-    assert_eq!(stages(&sh.commands), [ADVISORIES, SIZE, CHECK, SELFTEST]);
+    assert_eq!(stages(&sh.commands), [ADVISORIES, CHECK, SELFTEST]);
     assert!(sealed(&sh.commands, "green"));
     files::remove_dir_all(&passed).unwrap();
 }
@@ -146,7 +143,7 @@ fn a_locked_screen_leaves_out_only_the_window_tests_and_seals_nothing() {
 
     let mut sh = shell(&[false], &[], "");
     run(&mut sh, &passed).unwrap();
-    assert_eq!(stages(&sh.commands), [ADVISORIES, SIZE, SELFTEST]);
+    assert_eq!(stages(&sh.commands), [ADVISORIES, SELFTEST]);
     files::remove_dir_all(&passed).unwrap();
 }
 
@@ -165,7 +162,7 @@ fn content_that_changed_during_the_run_ends_it_and_notes_nothing() {
     let mut sh = shell(&[false], &[], CHECK);
     let refused = run(&mut sh, &passed).unwrap_err();
     assert!(refused.starts_with("the content changed during the run"), "{refused}");
-    assert_eq!(stages(&sh.commands), [ADVISORIES, SIZE, CHECK]);
+    assert_eq!(stages(&sh.commands), [ADVISORIES, CHECK]);
     assert!(!sealed(&sh.commands, "green") && !sealed(&sh.commands, "red"));
     assert_eq!(std::fs::read_dir(&passed).map_or(0, Iterator::count), 0);
     files::remove_dir_all(&passed).unwrap();

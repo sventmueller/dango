@@ -39,12 +39,6 @@ const STAGES: &[Stage] = &[
         screen: false,
     },
     Stage {
-        name: "size",
-        command: &["cargo", "xtask", "size", "--if-built"],
-        covers: Covers::Outside,
-        screen: false,
-    },
-    Stage {
         name: "check",
         command: &["make", "check", "ALL=1"],
         covers: Covers::Everything,

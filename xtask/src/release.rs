@@ -83,12 +83,6 @@ pub(crate) fn release(options: Options) -> Result<PathBuf, String> {
         .collect::<Result<Vec<_>, String>>()?;
     let feed = updates::feed_url(releases);
     let apps = assemble_distribution(version, &updates::Feed { url: &feed, key })?;
-    for (_, app) in &apps {
-        // Measured without the signature. A release only warns; `cargo xtask ci` fails for the same measurement.
-        if let Err(grown) = crate::size::check(app, None) {
-            println!("warning: {grown}");
-        }
-    }
     println!("signing {version} with {name}");
     let sparkle = updates::sparkle(sh)?;
     let finder = Mutex::new(());

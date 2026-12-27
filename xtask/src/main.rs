@@ -65,7 +65,6 @@ mod selftest;
 mod shape;
 mod shared;
 mod shell;
-mod size;
 mod source;
 mod structure;
 mod sweep;
@@ -145,11 +144,6 @@ fn task(args: &[String]) -> Result<(), String> {
                 "perf-compare" => perf::compare(),
                 _ => perf::accept(),
             }
-        }
-        "size" => size::size(rest),
-        "size-accept" => {
-            flags(rest, [])?;
-            size::accept()
         }
         "integration" => integration::integration(rest),
         "companion" => companion::companion(rest),
