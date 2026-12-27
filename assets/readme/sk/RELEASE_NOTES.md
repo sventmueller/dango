@@ -1,7 +1,7 @@
-- Všetky texty a symboly sa teraz riadia nastavenou veľkosťou písma v rovnakom pomere: na tabe AI, v dialógoch, bočných paneloch, taboch, v nastaveniach aj v upozorneniach.
-- Každé nainštalované rozšírenie má vlastný prepínač a lišta umožňuje rozšírenia pridať alebo odstrániť. Motívy, ktoré prinášajú, sú hneď k dispozícii a rozšírenia, z ktorých Dango nemôže nič využiť, sa už nezobrazujú.
-- Uvítacia stránka projektu ponúka nový súbor a tab prehliadača a v ponuke „+“ je aj položka „Zákazka“.
-- V režime „Obísť“ sa Dango pýta len pred deštruktívnymi príkazmi Gitu.
-- Opätovné otvorenie staršej relácie agenta už nevráti tab, ktorý bol medzitým zatvorený, a vrátené prompty si zachovajú poradie.
-- Zastaraný server sa reštartuje, len čo dokončí prácu, aj po strate spojenia, a kópia vzdialeného pracovného priestoru už nezostáva pozastavená.
-- Oprava CI vyžiadaná na iPhone sa na Macu spustí hneď a v správnom projekte a tajné údaje v protokole sú skryté.
+- Riadky možno klávesnicou presúvať, kopírovať, spájať, zoraďovať a mazať, všetky výskyty slova vybrať naraz a ⇧⌘T vráti naposledy zatvorený tab. Ak chcete, súbory sa ukladajú samy.
+- Rozdiely sa zobrazujú v jednom alebo dvoch stĺpcoch a každý súbor má vlastnú históriu aj po premenovaní. Ponuka commitu vytvorí značku, prevezme commit cez cherry-pick alebo ho vráti späť.
+- AI prepíše vybraný text podľa vášho zadania a výsledok ukazuje ako diff, kým ho neprijmete.
+- V termináli skončí `dango --wait`, keď sú jeho súbory zatvorené, a `dango --diff` porovná dva súbory. Nové worktree spúšťajú úlohy projektu na nastavenie.
+- Opravených je vyše 200 chýb vrátane prípadov, keď sa pri ukladaní, premenovaní, zahodení zmien alebo pretočení späť mohol stratiť text alebo súbory.
+- Pomalé disky, Git a jazykové servery zdržiavajú okno menej často a obnovená konverzácia s agentom už nespustí druhého agenta.
+- Na iPhone sa starý text už nezobrazuje cez nový, kým agent píše.

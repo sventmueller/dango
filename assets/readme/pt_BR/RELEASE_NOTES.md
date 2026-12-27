@@ -1,7 +1,7 @@
-- Todos os textos e símbolos agora seguem o tamanho de fonte configurado na mesma proporção: na aba de IA, nos diálogos, nas barras laterais, nas abas, nos ajustes e nos avisos.
-- Cada extensão instalada tem seu próprio interruptor, e uma barra adiciona ou remove extensões. Os temas incluídos são oferecidos na hora, e extensões das quais o Dango não consegue usar nada não aparecem mais na lista.
-- A página de boas-vindas de um projeto oferece um novo arquivo e uma aba do navegador, e o menu “+” também inicia uma “Ordem de Serviço”.
-- No modo “Ignorar”, o Dango só pergunta antes de comandos Git destrutivos.
-- Reabrir uma sessão anterior do agente não traz mais de volta uma aba fechada nesse meio-tempo, e os prompts devolvidos mantêm a ordem.
-- Um servidor desatualizado reinicia assim que termina o trabalho, mesmo após uma conexão perdida, e a cópia de um espaço de trabalho remoto não fica mais pausada.
-- Uma correção de CI pedida no iPhone começa imediatamente no Mac e no projeto certo, e os segredos no log são ocultados.
+- As linhas podem ser movidas, copiadas, unidas, ordenadas e apagadas pelo teclado, todas as ocorrências de uma palavra podem ser selecionadas de uma vez, e ⇧⌘T traz de volta a última aba fechada. Se você quiser, os arquivos são salvos sozinhos.
+- Os diffs aparecem em uma ou duas colunas, e cada arquivo tem seu próprio histórico, mesmo após mudar de nome. O menu de um commit cria uma tag, aplica o commit com cherry-pick ou o reverte.
+- A IA reescreve o texto selecionado conforme sua instrução e mostra o resultado como diff até você aceitar.
+- No terminal, `dango --wait` termina quando seus arquivos são fechados, e `dango --diff` compara dois arquivos. Novos worktrees executam as tarefas de configuração do projeto.
+- Mais de 200 erros foram corrigidos, incluindo casos em que salvar, renomear, descartar ou retroceder podia causar perda de texto ou arquivos.
+- Discos lentos, o Git e servidores de linguagem travam a janela com menos frequência, e uma conversa de agente retomada não inicia mais um segundo agente.
+- No iPhone, o texto antigo não aparece mais sobre o novo enquanto um agente escreve.

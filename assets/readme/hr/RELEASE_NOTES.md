@@ -1,7 +1,7 @@
-- Svi tekstovi i simboli sada prate postavljenu veličinu fonta u istom omjeru: na kartici AI, u dijalozima, bočnim trakama, karticama, postavkama i obavijestima.
-- Svako instalirano proširenje ima vlastiti prekidač, a traka dodaje ili uklanja proširenja. Teme koje donose odmah su ponuđene, a proširenja od kojih Dango ne može ništa iskoristiti više se ne prikazuju.
-- Stranica dobrodošlice projekta nudi novu datoteku i karticu preglednika, a izbornik „+” pokreće i „Radni nalog”.
-- U načinu „Zaobilaženje” Dango pita samo prije destruktivnih Git naredbi.
-- Ponovno otvaranje prošle sesije agenta više ne vraća karticu koja je u međuvremenu zatvorena, a vraćeni upiti zadržavaju redoslijed.
-- Zastarjeli poslužitelj ponovno se pokreće čim završi posao, i nakon izgubljene veze, a kopija udaljenog radnog prostora više ne ostaje pauzirana.
-- Popravak CI-ja zatražen na iPhoneu odmah se pokreće na Macu i u pravom projektu, a tajne u zapisniku su skrivene.
+- Retke možete tipkovnicom premještati, kopirati, spajati, sortirati i brisati, sva pojavljivanja riječi odabrati odjednom, a ⇧⌘T vraća zadnju zatvorenu karticu. Ako želite, datoteke se spremaju same.
+- Razlike se prikazuju u jednom ili dva stupca, a svaka datoteka ima vlastitu povijest, i nakon preimenovanja. Izbornik commita stvara oznaku, preuzima commit pomoću cherry-pick ili ga poništava.
+- AI prepisuje odabrani tekst prema vašoj uputi i prikazuje rezultat kao diff dok ga ne prihvatite.
+- U terminalu `dango --wait` završava kad se njegove datoteke zatvore, a `dango --diff` uspoređuje dvije datoteke. Novi worktree izvršava zadatke projekta za postavljanje.
+- Ispravljeno je više od 200 grešaka, među njima slučajevi u kojima su se pri spremanju, preimenovanju, odbacivanju ili vraćanju unatrag mogli izgubiti tekst ili datoteke.
+- Spori diskovi, Git i jezični poslužitelji rjeđe zadržavaju prozor, a nastavljeni razgovor s agentom više ne pokreće drugog agenta.
+- Na iPhoneu se stari tekst više ne prikazuje preko novoga dok agent piše.

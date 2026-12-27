@@ -1,7 +1,7 @@
-- Kaikki tekstit ja symbolit noudattavat nyt fonttikoon asetusta samassa suhteessa: tekoälyvälilehdellä, valintaikkunoissa, sivupalkeissa, välilehdissä, asetuksissa ja ilmoituspalkeissa.
-- Jokaisella asennetulla laajennuksella on oma kytkin, ja palkista laajennuksia voi lisätä tai poistaa. Niiden mukana tulevat teemat ovat heti valittavissa, eikä luettelossa enää näy laajennuksia, joista Dango ei voi käyttää mitään.
-- Projektin tervetulosivu tarjoaa uuden tiedoston ja selainvälilehden, ja ”+”-valikosta löytyy myös ”Työtilaus”.
-- ”Ohita”-tilassa Dango kysyy vain ennen tuhoavia Git-komentoja.
-- Aiemman agentti-istunnon avaaminen uudelleen ei enää palauta sillä välin suljettua välilehteä, ja palautetut kehotteet säilyttävät järjestyksensä.
-- Vanhentunut palvelin käynnistyy uudelleen, kun sen työ on valmis, myös yhteyden katkettua, eikä etätyötilan kopio enää jää keskeytetyksi.
-- iPhonella pyydetty CI-korjaus käynnistyy Macissa heti ja oikeassa projektissa, ja lokin salaisuudet peitetään.
+- Rivejä voi siirtää, kopioida, yhdistää, järjestää ja poistaa näppäimistöllä, sanan kaikki esiintymät voi valita kerralla, ja ⇧⌘T palauttaa viimeksi suljetun välilehden. Halutessasi tiedostot tallentuvat itsestään.
+- Erot näkyvät yhdessä tai kahdessa palstassa, ja jokaisella tiedostolla on oma historiansa myös nimenmuutosten yli. Commitin valikosta voi luoda tagin, poimia commitin cherry-pickillä tai kumota sen.
+- Tekoäly kirjoittaa valitun tekstin uudelleen ohjeesi mukaan ja näyttää tuloksen vertailuna, kunnes hyväksyt sen.
+- Päätteessä `dango --wait` päättyy, kun sen tiedostot on suljettu, ja `dango --diff` vertaa kahta tiedostoa. Uudet worktreet suorittavat projektin käyttöönottotehtävät.
+- Yli 200 virhettä on korjattu, muun muassa tapauksia, joissa tekstiä tai tiedostoja saattoi kadota tallennettaessa, nimettäessä uudelleen, hylättäessä muutoksia tai palattaessa taaksepäin.
+- Hitaat levyt, Git ja kielipalvelimet pysäyttävät ikkunan harvemmin, eikä jatkettu agenttikeskustelu enää käynnistä toista agenttia.
+- iPhonessa vanha teksti ei enää näy uuden päällä agentin kirjoittaessa.

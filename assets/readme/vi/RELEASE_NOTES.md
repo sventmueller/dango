@@ -1,7 +1,7 @@
-- Mọi văn bản và biểu tượng nay đều theo cỡ chữ đã đặt với cùng tỷ lệ: trong tab AI, hộp thoại, thanh bên, tab, cài đặt và biểu ngữ.
-- Mỗi tiện ích đã cài có công tắc riêng, và một thanh giúp thêm hoặc gỡ tiện ích. Các chủ đề đi kèm có thể chọn ngay, và những tiện ích mà Dango không dùng được gì sẽ không còn trong danh sách.
-- Trang chào mừng của dự án có tệp mới và tab trình duyệt, và menu “+” cũng bắt đầu được “Phiếu công việc”.
-- Ở chế độ “Bỏ qua quyền”, Dango chỉ hỏi trước các lệnh Git có tính phá hủy.
-- Mở lại một phiên tác nhân cũ không còn đưa về tab đã đóng trong lúc đó, và các câu lệnh được trả lại giữ nguyên thứ tự.
-- Máy chủ lỗi thời khởi động lại ngay khi xong việc, kể cả sau khi mất kết nối, và bản sao của không gian làm việc từ xa không còn bị tạm dừng mãi.
-- Bản sửa CI yêu cầu trên iPhone bắt đầu ngay trên máy Mac và trong đúng dự án, và các thông tin bí mật trong nhật ký được che đi.
+- Có thể di chuyển, sao chép, nối, sắp xếp và xóa dòng bằng bàn phím, chọn mọi vị trí của một từ cùng lúc, và ⇧⌘T mở lại tab vừa đóng. Nếu bạn muốn, tệp sẽ tự lưu.
+- Phần khác biệt hiển thị trong một hoặc hai cột, và mỗi tệp có lịch sử riêng, kể cả sau khi đổi tên. Menu của một commit tạo thẻ, cherry-pick hoặc hoàn tác commit đó.
+- AI viết lại văn bản đã chọn theo yêu cầu của bạn và hiển thị kết quả dưới dạng khác biệt cho đến khi bạn chấp nhận.
+- Trong terminal, `dango --wait` kết thúc khi các tệp của nó được đóng, và `dango --diff` so sánh hai tệp. Worktree mới chạy các tác vụ thiết lập của dự án.
+- Hơn 200 lỗi đã được sửa, trong đó có những trường hợp lưu, đổi tên, bỏ thay đổi hoặc tua lại có thể làm mất văn bản hoặc tệp.
+- Ổ đĩa chậm, Git và máy chủ ngôn ngữ ít làm cửa sổ bị khựng hơn, và cuộc trò chuyện với tác nhân được tiếp tục không còn khởi chạy tác nhân thứ hai.
+- Trên iPhone, văn bản cũ không còn hiện đè lên văn bản mới khi tác nhân đang viết.

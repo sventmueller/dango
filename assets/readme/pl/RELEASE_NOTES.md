@@ -1,7 +1,7 @@
-- Wszystkie teksty i symbole dostosowują się teraz do ustawionego rozmiaru czcionki w tej samej proporcji: na karcie AI, w oknach dialogowych, paskach bocznych, kartach, ustawieniach i banerach.
-- Każde zainstalowane rozszerzenie ma własny przełącznik, a pasek pozwala dodawać i usuwać rozszerzenia. Zawarte w nich motywy są od razu dostępne, a rozszerzenia, z których Dango nie może nic wykorzystać, nie są już wyświetlane.
-- Strona powitalna projektu oferuje nowy plik i kartę przeglądarki, a menu „+” zawiera też pozycję „Zlecenie”.
-- W trybie „Pomiń” Dango pyta tylko przed destrukcyjnymi poleceniami Git.
-- Ponowne otwarcie dawnej sesji agenta nie przywraca już karty zamkniętej w międzyczasie, a zwrócone prompty zachowują kolejność.
-- Nieaktualny serwer uruchamia się ponownie po zakończeniu pracy, także po utracie połączenia, a kopia zdalnego obszaru roboczego nie pozostaje już wstrzymana.
-- Poprawka CI zlecona na iPhonie rusza od razu na Macu i we właściwym projekcie, a poufne dane w dzienniku są ukryte.
+- Wiersze można z klawiatury przenosić, kopiować, łączyć, sortować i usuwać, wszystkie wystąpienia słowa można zaznaczyć naraz, a ⇧⌘T przywraca ostatnio zamkniętą kartę. Na życzenie pliki zapisują się same.
+- Różnice są pokazywane w jednej lub dwóch kolumnach, a każdy plik ma własną historię, także po zmianie nazwy. Menu commita tworzy tag, przenosi commit przez cherry-pick lub go wycofuje.
+- AI przepisuje zaznaczony tekst według polecenia i pokazuje wynik jako diff, dopóki go nie zaakceptujesz.
+- W terminalu `dango --wait` kończy się po zamknięciu plików, a `dango --diff` porównuje dwa pliki. Nowe worktree uruchamiają zadania konfiguracyjne projektu.
+- Naprawiono ponad 200 błędów, w tym przypadki, w których podczas zapisywania, zmiany nazwy, odrzucania zmian lub cofania można było stracić tekst albo pliki.
+- Wolne dyski, Git i serwery językowe rzadziej wstrzymują okno, a wznowiona rozmowa z agentem nie uruchamia już drugiego agenta.
+- Na iPhonie stary tekst nie pojawia się już na nowym, gdy agent pisze.

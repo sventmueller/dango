@@ -1,7 +1,7 @@
-- Alle tekster og symboler følger nu deres skriftstørrelse i samme forhold: i AI-fanen, dialoger, sidepaneler, faner, indstillinger og bannere.
-- Hver installeret udvidelse har sin egen kontakt, og en linje tilføjer eller fjerner udvidelser. Temaer, de medbringer, tilbydes med det samme, og udvidelser, som Dango ikke kan bruge noget af, vises ikke længere.
-- Et projekts velkomstside tilbyder en ny fil og en browserfane, og menuen “+” starter også en “Arbejdsordre”.
-- I tilstanden “Omgå” spørger Dango kun før destruktive Git-kommandoer.
-- Når en tidligere agentsession åbnes igen, kommer en fane, der er lukket i mellemtiden, ikke længere tilbage, og returnerede prompts beholder deres rækkefølge.
-- En forældet server genstarter, når dens arbejde er færdigt, også efter en mistet forbindelse, og kopien af et eksternt arbejdsområde forbliver ikke længere på pause.
-- En CI-rettelse, der anmodes om på iPhone, starter straks på Mac og i det rigtige projekt, og hemmeligheder i loggen er skjult.
+- Linjer kan flyttes, kopieres, samles, sorteres og slettes med tastaturet, alle forekomster af et ord kan vælges på én gang, og ⇧⌘T henter den senest lukkede fane tilbage. Hvis du vil, gemmer filer sig selv.
+- Diffs vises i én eller to kolonner, og hver fil har sin egen historik, også på tværs af omdøbninger. Menuen for et commit opretter et tag, laver cherry-pick af det eller fortryder det.
+- AI omskriver markeret tekst efter din anvisning og viser resultatet som en diff, indtil du accepterer det.
+- I terminalen slutter `dango --wait`, når filerne er lukket, og `dango --diff` sammenligner to filer. Nye worktrees kører projektets opsætningsopgaver.
+- Over 200 fejl er rettet, blandt andet tilfælde hvor tekst eller filer kunne gå tabt ved arkivering, omdøbning, kassering eller tilbagespoling.
+- Langsomme diske, Git og sprogservere holder sjældnere vinduet tilbage, og en genoptaget agentsamtale starter ikke længere en ekstra agent.
+- På iPhone vises gammel tekst ikke længere oven på ny, mens en agent skriver.

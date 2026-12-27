@@ -1,7 +1,7 @@
-- Semua teks dan simbol kini mengikut tetapan saiz fon pada kadar yang sama: dalam tab AI, dialog, bar sisi, tab, tetapan dan sepanduk.
-- Setiap sambungan yang dipasang mempunyai suisnya sendiri, dan satu bar menambah atau membuang sambungan. Tema yang disertakan terus ditawarkan, dan sambungan yang langsung tidak boleh digunakan oleh Dango tidak lagi disenaraikan.
-- Halaman selamat datang projek menawarkan fail baharu dan tab pelayar, dan menu “+” juga memulakan “Pesanan Kerja”.
-- Dalam mod “Pintas”, Dango hanya bertanya sebelum perintah Git yang memusnahkan.
-- Membuka semula sesi ejen lama tidak lagi mengembalikan tab yang telah ditutup, dan gesaan yang dipulangkan mengekalkan susunannya.
-- Pelayan yang lapuk dimulakan semula sebaik sahaja kerjanya selesai, juga selepas sambungan terputus, dan salinan ruang kerja jauh tidak lagi kekal dijeda.
-- Pembetulan CI yang diminta pada iPhone bermula serta-merta pada Mac dan dalam projek yang betul, dan rahsia dalam log disembunyikan.
+- Baris boleh dialihkan, disalin, dicantumkan, diisih dan dipadamkan dengan papan kekunci, semua kejadian sesuatu perkataan boleh dipilih serentak, dan ⇧⌘T mengembalikan tab terakhir yang ditutup. Jika anda mahu, fail disimpan sendiri.
+- Diff dipaparkan dalam satu atau dua lajur, dan setiap fail mempunyai sejarahnya sendiri, walaupun selepas dinamakan semula. Menu commit mencipta tag, membuat cherry-pick atau membatalkan commit itu.
+- AI menulis semula teks yang dipilih mengikut arahan anda dan menunjukkan hasilnya sebagai diff sehingga anda menerimanya.
+- Dalam terminal, `dango --wait` tamat sebaik sahaja failnya ditutup, dan `dango --diff` membandingkan dua fail. Worktree baharu menjalankan tugas persediaan projek.
+- Lebih 200 pepijat dibaiki, termasuk kes apabila menyimpan, menamakan semula, membuang perubahan atau mengundur boleh menghilangkan teks atau fail.
+- Cakera perlahan, Git dan pelayan bahasa kurang kerap menahan tetingkap, dan perbualan ejen yang disambung tidak lagi memulakan ejen kedua.
+- Pada iPhone, teks lama tidak lagi muncul di atas teks baharu semasa ejen menulis.

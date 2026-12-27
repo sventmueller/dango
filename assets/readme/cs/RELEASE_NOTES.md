@@ -1,7 +1,7 @@
-- Všechny texty a symboly se nyní řídí nastavenou velikostí písma ve stejném poměru: na panelu AI, v dialozích, postranních panelech, na kartách, v nastavení i v upozorněních.
-- Každé nainstalované rozšíření má vlastní přepínač a lišta umožňuje rozšíření přidat nebo odebrat. Motivy, které přinášejí, jsou hned k dispozici a rozšíření, ze kterých Dango nemůže nic využít, se už nezobrazují.
-- Uvítací stránka projektu nabízí nový soubor a panel prohlížeče a nabídka „+“ nově obsahuje i položku „Zakázka“.
-- V režimu „Obejít“ se Dango ptá jen před destruktivními příkazy Gitu.
-- Opětovné otevření dřívější relace agenta už nevrátí panel, který byl mezitím zavřen, a vrácené prompty si zachovají pořadí.
-- Zastaralý server se restartuje, jakmile dokončí práci, a to i po ztrátě spojení, a kopie vzdáleného pracovního prostoru už nezůstává pozastavená.
-- Oprava CI vyžádaná na iPhonu se na Macu spustí hned a ve správném projektu a tajné údaje v protokolu jsou skryté.
+- Řádky lze klávesnicí přesouvat, kopírovat, spojovat, řadit a mazat, všechny výskyty slova lze vybrat najednou a ⇧⌘T vrátí naposledy zavřený panel. Na přání se soubory ukládají samy.
+- Rozdíly se zobrazují v jednom nebo dvou sloupcích a každý soubor má vlastní historii i přes přejmenování. Nabídka commitu vytvoří značku, převezme commit pomocí cherry-pick nebo ho vrátí zpět.
+- AI přepíše vybraný text podle vašeho zadání a výsledek ukazuje jako diff, dokud ho nepřijmete.
+- V terminálu skončí `dango --wait`, jakmile jsou jeho soubory zavřené, a `dango --diff` porovná dva soubory. Nové worktree spouštějí úlohy projektu pro nastavení.
+- Opraveno je přes 200 chyb, mezi nimi případy, kdy se při ukládání, přejmenování, zahození změn nebo přetočení zpět mohl ztratit text nebo soubory.
+- Pomalé disky, Git a jazykové servery zdržují okno méně často a obnovená konverzace s agentem už nespustí druhého agenta.
+- Na iPhonu se už starý text nezobrazuje přes nový, když agent píše.

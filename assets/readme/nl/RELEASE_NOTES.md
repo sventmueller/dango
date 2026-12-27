@@ -1,7 +1,7 @@
-- Alle teksten en symbolen volgen nu de ingestelde lettergrootte in dezelfde verhouding: in het AI-tabblad, dialogen, zijbalken, tabbladen, instellingen en meldingsbalken.
-- Elke geïnstalleerde extensie heeft een eigen schakelaar, en met een balk voeg je extensies toe of verwijder je ze. Meegeleverde thema’s zijn meteen beschikbaar, en extensies waarvan Dango niets kan gebruiken, staan niet meer in de lijst.
-- De welkomstpagina van een project biedt een nieuw bestand en een browsertabblad, en het menu ‘+’ start ook een ‘Werkorder’.
-- In de modus ‘Omzeil’ vraagt Dango alleen nog om bevestiging vóór destructieve Git-opdrachten.
-- Een eerdere agentsessie opnieuw openen brengt geen intussen gesloten tabblad meer terug, en teruggegeven prompts behouden hun volgorde.
-- Een verouderde server start opnieuw zodra zijn werk klaar is, ook na een verbroken verbinding, en de kopie van een externe werkruimte blijft niet meer gepauzeerd.
-- Een CI-reparatie die je op de iPhone aanvraagt, start meteen op de Mac en in het juiste project, en geheimen in het logboek zijn onleesbaar gemaakt.
+- Regels kun je met het toetsenbord verplaatsen, kopiëren, samenvoegen, sorteren en verwijderen, alle plaatsen waar een woord voorkomt selecteer je in één keer, en ⇧⌘T haalt het laatst gesloten tabblad terug. Als je wilt, bewaren bestanden zichzelf.
+- Diffs verschijnen in één of twee kolommen, en elk bestand heeft een eigen geschiedenis, ook na een naamswijziging. Het menu van een commit maakt een tag, neemt de commit over met cherry-pick of draait hem terug.
+- AI herschrijft geselecteerde tekst volgens je opdracht en toont het resultaat als diff totdat je het accepteert.
+- In de terminal stopt `dango --wait` zodra de bestanden gesloten zijn, en `dango --diff` vergelijkt twee bestanden. Nieuwe worktrees voeren de installatietaken van het project uit.
+- Meer dan 200 fouten zijn verholpen, waaronder gevallen waarin bij bewaren, hernoemen, verwerpen of terugspoelen tekst of bestanden verloren konden gaan.
+- Trage schijven, Git en taalservers houden het venster minder vaak op, en een hervat agentgesprek start geen tweede agent meer.
+- Op de iPhone staat oude tekst niet meer over nieuwe tekst heen terwijl een agent schrijft.

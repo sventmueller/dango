@@ -1,7 +1,7 @@
-- Mostantól minden szöveg és szimbólum azonos arányban követi a beállított betűméretet: az MI-lapon, a párbeszédablakokban, az oldalsávokon, a lapokon, a beállításokban és az értesítősávokon.
-- Minden telepített bővítménynek saját kapcsolója van, és egy sávval bővítmények adhatók hozzá vagy távolíthatók el. A velük érkező témák azonnal választhatók, és a listában már nem jelennek meg azok a bővítmények, amelyekből a Dango semmit sem tud használni.
-- A projekt üdvözlőoldala új fájlt és böngészőlapot kínál, a „+” menüben pedig „Munkarendelés” is indítható.
-- „Megkerülés” módban a Dango csak a romboló Git-parancsok előtt kérdez.
-- Egy korábbi ügynök-munkamenet újranyitása már nem hoz vissza közben bezárt lapot, és a visszaadott promptok megőrzik a sorrendjüket.
-- Az elavult szerver újraindul, amint végzett a munkájával, megszakadt kapcsolat után is, és a távoli munkaterület másolata már nem marad szüneteltetve.
-- Az iPhone-on kért CI-javítás azonnal és a megfelelő projektben indul el a Macen, a naplóban lévő titkok pedig rejtve maradnak.
+- A sorok billentyűzettel áthelyezhetők, másolhatók, összefűzhetők, rendezhetők és törölhetők, egy szó összes előfordulása egyszerre kijelölhető, a ⇧⌘T pedig visszahozza a legutóbb bezárt lapot. Ha szeretné, a fájlok maguktól mentődnek.
+- Az eltérések egy vagy két hasábban jelennek meg, és minden fájlnak saját előzménye van, átnevezéseken át is. Egy commit menüje címkét hoz létre, cherry-pickkel átveszi vagy visszavonja a commitot.
+- Az AI az Ön utasítása szerint átírja a kijelölt szöveget, és az eredményt diffként mutatja, amíg el nem fogadja.
+- A terminálban a `dango --wait` véget ér, amint a fájljait bezárták, a `dango --diff` pedig két fájlt hasonlít össze. Az új worktree-k lefuttatják a projekt beállítási feladatait.
+- Több mint 200 hibát javítottunk, köztük olyan eseteket, amikor mentéskor, átnevezéskor, elvetéskor vagy visszatekeréskor szöveg vagy fájl veszhetett el.
+- A lassú lemezek, a Git és a nyelvi kiszolgálók ritkábban akasztják meg az ablakot, és egy folytatott ügynökbeszélgetés már nem indít második ügynököt.
+- iPhone-on a régi szöveg már nem jelenik meg az új fölött, miközben egy ügynök ír.

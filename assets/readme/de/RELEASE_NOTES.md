@@ -1,7 +1,7 @@
-- Alle Texte und Symbole folgen jetzt ihrer Schriftgröße im gleichen Verhältnis: im KI-Tab, in Dialogen, Seitenleisten, Tabs, Einstellungen und Hinweisleisten.
-- Jede installierte Erweiterung hat einen eigenen Schalter, und eine Leiste fügt Erweiterungen hinzu oder entfernt sie. Mitgebrachte Themes stehen sofort zur Wahl, und Erweiterungen, von denen Dango nichts nutzen kann, erscheinen nicht mehr in der Liste.
-- Die Willkommensseite eines Projekts bietet eine neue Datei und einen Browser-Tab an, und das Menü „+“ startet auch einen „Auftrag“.
-- Im Modus „Umgehen“ fragt Dango nur noch vor zerstörerischen Git-Befehlen nach.
-- Eine wieder geöffnete frühere Agent-Sitzung bringt keinen inzwischen geschlossenen Tab mehr zurück, und zurückgegebene Prompts behalten ihre Reihenfolge.
-- Ein veralteter Server startet neu, sobald seine Arbeit erledigt ist, auch nach einer verlorenen Verbindung, und die Kopie eines entfernten Workspaces bleibt nicht mehr pausiert.
-- Eine auf dem iPhone angeforderte CI-Korrektur startet sofort auf dem Mac und im richtigen Projekt, und Geheimnisse im Protokoll sind unkenntlich gemacht.
+- Zeilen lassen sich per Tastatur verschieben, kopieren, verbinden, sortieren und löschen, alle Vorkommen eines Worts auf einmal auswählen, und ⇧⌘T holt den zuletzt geschlossenen Tab zurück. Auf Wunsch sichern sich Dateien selbst.
+- Diffs erscheinen ein- oder zweispaltig, und jede Datei hat einen eigenen Verlauf, auch über Umbenennungen hinweg. Das Menü eines Commits erstellt einen Tag, übernimmt den Commit per Cherry-Pick oder macht ihn rückgängig.
+- KI schreibt ausgewählten Text nach deiner Anweisung um und zeigt das Ergebnis als Diff, bis du es übernimmst.
+- Im Terminal endet `dango --wait`, sobald die Dateien geschlossen sind, und `dango --diff` vergleicht zwei Dateien. Neue Worktrees führen die Einrichtungsaufgaben des Projekts aus.
+- Über 200 Fehler sind behoben, darunter Fälle, in denen beim Sichern, Umbenennen, Verwerfen oder Zurückspulen Text oder Dateien verloren gehen konnten.
+- Langsame Festplatten, Git und Sprachserver halten das Fenster seltener auf, und eine fortgesetzte Agent-Unterhaltung startet keinen zweiten Agenten mehr.
+- Auf dem iPhone steht alter Text nicht mehr über neuem, während ein Agent schreibt.

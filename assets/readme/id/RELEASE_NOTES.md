@@ -1,7 +1,7 @@
-- Semua teks dan simbol kini mengikuti pengaturan ukuran font dengan proporsi yang sama: di tab AI, dialog, bilah samping, tab, pengaturan, dan banner.
-- Setiap ekstensi terpasang memiliki tombolnya sendiri, dan sebuah bilah menambah atau menghapus ekstensi. Tema bawaannya langsung ditawarkan, dan ekstensi yang sama sekali tidak dapat digunakan Dango tidak lagi ditampilkan.
-- Halaman selamat datang proyek menawarkan file baru dan tab browser, dan menu “+” juga memulai “Order Kerja”.
-- Dalam mode “Lewati”, Dango hanya bertanya sebelum perintah Git yang merusak.
-- Membuka kembali sesi agen lama tidak lagi memunculkan tab yang sudah ditutup, dan prompt yang dikembalikan mempertahankan urutannya.
-- Server yang usang dimulai ulang setelah pekerjaannya selesai, juga setelah koneksi terputus, dan salinan ruang kerja jarak jauh tidak lagi tetap dijeda.
-- Perbaikan CI yang diminta di iPhone langsung dimulai di Mac dan di proyek yang benar, dan rahasia dalam log disamarkan.
+- Baris dapat dipindahkan, disalin, digabung, diurutkan, dan dihapus dengan papan ketik, semua kemunculan sebuah kata dapat dipilih sekaligus, dan ⇧⌘T mengembalikan tab yang terakhir ditutup. Jika Anda mau, file tersimpan sendiri.
+- Diff tampil dalam satu atau dua kolom, dan setiap file memiliki riwayatnya sendiri, bahkan setelah berganti nama. Menu commit membuat tag, melakukan cherry-pick, atau membatalkan commit tersebut.
+- AI menulis ulang teks yang dipilih sesuai permintaan Anda dan menampilkan hasilnya sebagai diff sampai Anda menerimanya.
+- Di terminal, `dango --wait` berakhir setelah file-filenya ditutup, dan `dango --diff` membandingkan dua file. Worktree baru menjalankan tugas penyiapan proyek.
+- Lebih dari 200 bug diperbaiki, termasuk kasus ketika menyimpan, mengganti nama, membuang perubahan, atau memutar balik dapat menghilangkan teks atau file.
+- Disk lambat, Git, dan server bahasa lebih jarang menahan jendela, dan percakapan agen yang dilanjutkan tidak lagi memulai agen kedua.
+- Di iPhone, teks lama tidak lagi tampil di atas teks baru saat agen menulis.

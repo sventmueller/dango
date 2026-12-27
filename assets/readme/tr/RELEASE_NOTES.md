@@ -1,7 +1,7 @@
-- Tüm metinler ve simgeler artık ayarlanan yazı tipi boyutunu aynı oranda izliyor: yapay zekâ sekmesinde, iletişim kutularında, kenar çubuklarında, sekmelerde, ayarlarda ve bildirim çubuklarında.
-- Yüklü her uzantının kendi anahtarı var ve bir çubuk uzantı ekliyor veya kaldırıyor. Birlikte gelen temalar hemen sunuluyor ve Dango’nun hiçbir şeyini kullanamadığı uzantılar artık listelenmiyor.
-- Bir projenin karşılama sayfası yeni bir dosya ve tarayıcı sekmesi sunuyor; “+” menüsü ayrıca “İş Emri” başlatıyor.
-- “Atla” modunda Dango yalnızca yıkıcı Git komutlarından önce soruyor.
-- Geçmiş bir ajan oturumunu yeniden açmak artık bu arada kapatılmış bir sekmeyi geri getirmiyor ve geri verilen istemler sırasını koruyor.
-- Eski bir sunucu, bağlantı kopsa bile işi biter bitmez yeniden başlıyor ve uzak bir çalışma alanının kopyası artık duraklatılmış kalmıyor.
-- iPhone’da istenen bir CI düzeltmesi Mac’te hemen ve doğru projede başlıyor, günlükteki gizli bilgiler maskeleniyor.
+- Satırlar klavyeyle taşınabilir, kopyalanabilir, birleştirilebilir, sıralanabilir ve silinebilir, bir sözcüğün tüm geçtiği yerler tek seferde seçilebilir ve ⇧⌘T son kapatılan sekmeyi geri getirir. İsterseniz dosyalar kendiliğinden kaydedilir.
+- Farklar bir veya iki sütunda görünür ve her dosyanın, adı değişse bile kendi geçmişi vardır. Bir commit'in menüsü etiket oluşturur, commit'i cherry-pick ile alır veya geri alır.
+- Yapay zekâ seçili metni isteğinize göre yeniden yazar ve siz kabul edene kadar sonucu fark olarak gösterir.
+- Terminalde `dango --wait`, dosyaları kapatılınca sona erer; `dango --diff` iki dosyayı karşılaştırır. Yeni worktree'ler projenin kurulum görevlerini çalıştırır.
+- 200'den fazla hata giderildi; bunların arasında kaydetme, yeniden adlandırma, değişiklikleri atma veya geri sarma sırasında metin ya da dosya kaybına yol açabilen durumlar da var.
+- Yavaş diskler, Git ve dil sunucuları pencereyi daha seyrek bekletir ve sürdürülen bir ajan konuşması artık ikinci bir ajan başlatmaz.
+- iPhone'da bir ajan yazarken eski metin artık yeni metnin üzerinde görünmez.

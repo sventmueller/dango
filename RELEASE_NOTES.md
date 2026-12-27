@@ -1,7 +1,7 @@
-- Every text and symbol now follows its font size setting in the same proportion, in the AI tab, dialogs, sidebars, tabs, settings and banners.
-- Each installed extension has its own switch, and a bar adds or removes extensions. Themes they bring are offered at once, and extensions Dango can use nothing of are no longer listed.
-- A project's welcome page offers a new file and a browser tab, and the “+” menu also starts a “Work Order”.
-- In “Bypass” mode, Dango asks only before destructive Git commands.
-- Reopening a past agent session no longer brings back a tab closed in the meantime, and prompts handed back keep their order.
-- An outdated server restarts once its work is done, even after a lost connection, and the copy of a remote workspace no longer stays paused.
-- A CI fix requested on iPhone starts on the Mac at once and in the right project, and secrets in the log are masked.
+- Lines can be moved, copied, joined, sorted and deleted with the keyboard, every occurrence of a word can be selected at once, and ⇧⌘T brings the last closed tab back. If you like, files save themselves.
+- Diffs show one or two columns, and each file has its own history, even across renames. The menu of a commit creates a tag, cherry-picks the commit or reverts it.
+- AI rewrites selected text as you ask and shows the result as a diff until you accept it.
+- In the terminal, `dango --wait` ends once its files are closed, and `dango --diff` compares two files. New worktrees run the project's setup tasks.
+- More than 200 bugs are fixed, among them cases in which saving, renaming, discarding or rewinding could lose text or files.
+- Slow disks, Git and language servers hold up the window less often, and a resumed agent conversation no longer starts a second agent.
+- On iPhone, old text no longer shows over new text while an agent writes.

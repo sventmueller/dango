@@ -1,7 +1,7 @@
-- Tutti i testi e i simboli seguono ora la dimensione del carattere impostata nella stessa proporzione: nel pannello IA, nei dialoghi, nelle barre laterali, nei pannelli, nelle impostazioni e negli avvisi.
-- Ogni estensione installata ha il proprio interruttore e una barra aggiunge o rimuove estensioni. I temi inclusi sono subito disponibili e le estensioni di cui Dango non può usare nulla non compaiono più nell’elenco.
-- La pagina di benvenuto di un progetto offre un nuovo file e un pannello del browser, e il menu “+” avvia anche un “Ordine di lavoro”.
-- In modalità “Ignora”, Dango chiede conferma solo prima dei comandi Git distruttivi.
-- Riaprire una sessione passata dell’agente non riporta più un pannello chiuso nel frattempo e i prompt restituiti mantengono il loro ordine.
-- Un server obsoleto si riavvia appena finisce il lavoro, anche dopo una connessione persa, e la copia di uno spazio di lavoro remoto non resta più in pausa.
-- Una correzione CI richiesta su iPhone parte subito sul Mac e nel progetto giusto, e i segreti nel registro vengono oscurati.
+- Le righe si possono spostare, copiare, unire, ordinare ed eliminare da tastiera, tutte le occorrenze di una parola si selezionano insieme e ⇧⌘T riapre l'ultimo pannello chiuso. Se vuoi, i file si salvano da soli.
+- I diff appaiono in una o due colonne e ogni file ha la propria cronologia, anche dopo un cambio di nome. Il menu di un commit crea un tag, applica il commit con cherry-pick o lo annulla.
+- L'IA riscrive il testo selezionato secondo le tue istruzioni e mostra il risultato come diff finché non lo accetti.
+- Nel terminale, `dango --wait` termina quando i suoi file sono chiusi e `dango --diff` confronta due file. I nuovi worktree eseguono le attività di configurazione del progetto.
+- Sono stati corretti più di 200 errori, tra cui casi in cui salvare, rinominare, scartare o tornare indietro poteva far perdere testo o file.
+- Dischi lenti, Git e server linguistici bloccano meno spesso la finestra, e una conversazione ripresa con un agente non ne avvia più un secondo.
+- Su iPhone il vecchio testo non appare più sopra quello nuovo mentre un agente scrive.

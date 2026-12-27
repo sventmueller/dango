@@ -1,7 +1,7 @@
-- Toate textele și simbolurile urmează acum dimensiunea setată a fontului în aceeași proporție: în fila AI, dialoguri, barele laterale, file, configurări și bannere.
-- Fiecare extensie instalată are propriul comutator, iar o bară adaugă sau elimină extensii. Temele incluse sunt oferite imediat, iar extensiile din care Dango nu poate folosi nimic nu mai apar în listă.
-- Pagina de bun venit a unui proiect oferă un fișier nou și o filă de browser, iar meniul „+” pornește și un „Ordin de lucru”.
-- În modul „Ocolire”, Dango întreabă doar înaintea comenzilor Git distructive.
-- Redeschiderea unei sesiuni anterioare a agentului nu mai readuce o filă închisă între timp, iar prompturile returnate își păstrează ordinea.
-- Un server învechit repornește imediat ce își termină lucrul, chiar și după o conexiune pierdută, iar copia unui spațiu de lucru la distanță nu mai rămâne în pauză.
-- O corecție CI cerută pe iPhone pornește imediat pe Mac și în proiectul potrivit, iar secretele din jurnal sunt mascate.
+- Liniile pot fi mutate, copiate, unite, sortate și șterse de la tastatură, toate aparițiile unui cuvânt pot fi selectate deodată, iar ⇧⌘T readuce ultima filă închisă. Dacă doriți, fișierele se salvează singure.
+- Diferențele apar pe una sau două coloane, iar fiecare fișier are propriul istoric, chiar și după redenumire. Meniul unui commit creează o etichetă, preia commitul prin cherry-pick sau îl anulează.
+- AI rescrie textul selectat după instrucțiunile dvs. și arată rezultatul ca diff până îl acceptați.
+- În terminal, `dango --wait` se încheie când fișierele sale sunt închise, iar `dango --diff` compară două fișiere. Noile worktree-uri rulează sarcinile de configurare ale proiectului.
+- Au fost corectate peste 200 de erori, inclusiv cazuri în care salvarea, redenumirea, renunțarea la modificări sau derularea înapoi puteau duce la pierderea de text sau fișiere.
+- Discurile lente, Git și serverele de limbaj blochează mai rar fereastra, iar o conversație reluată cu un agent nu mai pornește un al doilea agent.
+- Pe iPhone, textul vechi nu mai apare peste cel nou în timp ce scrie un agent.

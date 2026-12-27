@@ -1,7 +1,7 @@
-- Alla texter och symboler följer nu inställd textstorlek i samma proportion: i AI-fliken, dialogrutor, sidofält, flikar, inställningar och banderoller.
-- Varje installerat tillägg har ett eget reglage, och ett fält lägger till eller tar bort tillägg. Teman som följer med erbjuds direkt, och tillägg som Dango inte kan använda något av visas inte längre.
-- Ett projekts välkomstsida erbjuder en ny fil och en webbläsarflik, och menyn ”+” startar även en ”Arbetsorder”.
-- I läget ”Kringgå” frågar Dango bara före destruktiva Git-kommandon.
-- När en tidigare agentsession öppnas igen kommer en flik som stängts under tiden inte längre tillbaka, och återlämnade promptar behåller sin ordning.
-- En föråldrad server startar om när dess arbete är klart, även efter en förlorad anslutning, och kopian av en fjärrarbetsyta förblir inte längre pausad.
-- En CI-rättning som begärs på iPhone startar direkt på Mac och i rätt projekt, och hemligheter i loggen döljs.
+- Rader kan flyttas, kopieras, slås ihop, sorteras och raderas med tangentbordet, alla förekomster av ett ord kan markeras på en gång och ⇧⌘T tar tillbaka den senast stängda fliken. Om du vill sparas filer av sig själva.
+- Diffar visas i en eller två kolumner, och varje fil har en egen historik, även efter namnbyten. Menyn för en commit skapar en tagg, hämtar in den med cherry-pick eller återställer den.
+- AI skriver om markerad text enligt din instruktion och visar resultatet som en diff tills du godkänner det.
+- I terminalen avslutas `dango --wait` när filerna har stängts, och `dango --diff` jämför två filer. Nya worktrees kör projektets konfigureringsuppgifter.
+- Över 200 fel är rättade, bland annat fall där text eller filer kunde gå förlorade när något sparades, bytte namn, kastades eller spolades tillbaka.
+- Långsamma diskar, Git och språkservrar håller mer sällan upp fönstret, och en återupptagen agentkonversation startar inte längre en andra agent.
+- På iPhone visas gammal text inte längre ovanpå ny medan en agent skriver.

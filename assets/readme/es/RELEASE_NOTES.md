@@ -1,7 +1,7 @@
-- Todos los textos y símbolos siguen ahora el tamaño de letra configurado en la misma proporción: en la pestaña de IA, los diálogos, las barras laterales, las pestañas, los ajustes y los avisos.
-- Cada extensión instalada tiene su propio interruptor, y una barra permite añadir o eliminar extensiones. Los temas que incluyen se ofrecen de inmediato, y las extensiones de las que Dango no puede aprovechar nada ya no aparecen en la lista.
-- La página de bienvenida de un proyecto ofrece un archivo nuevo y una pestaña de navegador, y el menú «+» también inicia una «Orden de trabajo».
-- En el modo «Omitir permisos», Dango solo pregunta antes de comandos de Git destructivos.
-- Al reabrir una sesión de agente anterior ya no vuelve una pestaña cerrada entretanto, y las instrucciones devueltas conservan su orden.
-- Un servidor desactualizado se reinicia cuando termina su trabajo, incluso tras perder la conexión, y la copia de un espacio de trabajo remoto ya no se queda en pausa.
-- Una corrección de CI solicitada en el iPhone empieza de inmediato en el Mac y en el proyecto correcto, y los secretos del registro se ocultan.
+- Las líneas se pueden mover, copiar, unir, ordenar y eliminar con el teclado, todas las apariciones de una palabra se seleccionan a la vez y ⇧⌘T recupera la última pestaña cerrada. Si quieres, los archivos se guardan solos.
+- Los diffs se muestran en una o dos columnas y cada archivo tiene su propio historial, incluso tras cambiar de nombre. El menú de un commit crea una etiqueta, aplica el commit con cherry-pick o lo revierte.
+- La IA reescribe el texto seleccionado según tus instrucciones y muestra el resultado como diff hasta que lo aceptas.
+- En el terminal, `dango --wait` termina cuando se cierran sus archivos y `dango --diff` compara dos archivos. Los worktrees nuevos ejecutan las tareas de configuración del proyecto.
+- Se han corregido más de 200 errores, entre ellos casos en los que guardar, renombrar, descartar o rebobinar podía hacer perder texto o archivos.
+- Los discos lentos, Git y los servidores de lenguaje detienen menos la ventana, y una conversación de agente reanudada ya no inicia un segundo agente.
+- En el iPhone, el texto antiguo ya no aparece sobre el nuevo mientras escribe un agente.

@@ -1,7 +1,7 @@
-- Todos os textos e símbolos seguem agora o tamanho de letra definido na mesma proporção: no separador de IA, nos diálogos, nas barras laterais, nos separadores, nas definições e nos avisos.
-- Cada extensão instalada tem o seu próprio interruptor, e uma barra adiciona ou remove extensões. Os temas incluídos ficam logo disponíveis, e as extensões de que o Dango não consegue usar nada deixam de aparecer na lista.
-- A página de boas-vindas de um projeto oferece um novo ficheiro e um separador do navegador, e o menu “+” também inicia uma “Ordem de trabalho”.
-- No modo “Ignorar”, o Dango só pergunta antes de comandos Git destrutivos.
-- Reabrir uma sessão anterior do agente já não traz de volta um separador entretanto fechado, e os prompts devolvidos mantêm a ordem.
-- Um servidor desatualizado reinicia assim que termina o trabalho, mesmo após uma ligação perdida, e a cópia de um espaço de trabalho remoto já não fica em pausa.
-- Uma correção de CI pedida no iPhone começa de imediato no Mac e no projeto certo, e os segredos no registo são ocultados.
+- As linhas podem ser movidas, copiadas, unidas, ordenadas e apagadas com o teclado, todas as ocorrências de uma palavra podem ser selecionadas de uma vez, e ⇧⌘T recupera o último separador fechado. Se quiser, os ficheiros são guardados sozinhos.
+- Os diffs aparecem numa ou em duas colunas, e cada ficheiro tem o seu próprio histórico, mesmo depois de mudar de nome. O menu de um commit cria uma etiqueta, aplica o commit com cherry-pick ou reverte-o.
+- A IA reescreve o texto selecionado segundo as suas instruções e mostra o resultado como diff até o aceitar.
+- No terminal, `dango --wait` termina quando os seus ficheiros são fechados, e `dango --diff` compara dois ficheiros. Os novos worktrees executam as tarefas de configuração do projeto.
+- Foram corrigidos mais de 200 erros, incluindo casos em que guardar, mudar o nome, descartar ou retroceder podia fazer perder texto ou ficheiros.
+- Os discos lentos, o Git e os servidores de linguagem bloqueiam a janela com menos frequência, e uma conversa de agente retomada já não inicia um segundo agente.
+- No iPhone, o texto antigo já não aparece sobre o novo enquanto um agente escreve.

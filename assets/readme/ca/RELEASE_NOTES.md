@@ -1,7 +1,7 @@
-- Tots els textos i símbols segueixen ara la mida de lletra configurada en la mateixa proporció: a la pestanya d'IA, els diàlegs, les barres laterals, les pestanyes, la configuració i els avisos.
-- Cada extensió instal·lada té el seu propi interruptor, i una barra permet afegir-ne o eliminar-ne. Els temes que inclouen s'ofereixen de seguida, i les extensions de què Dango no pot aprofitar res ja no apareixen a la llista.
-- La pàgina de benvinguda d'un projecte ofereix un fitxer nou i una pestanya de navegador, i el menú «+» també inicia una «Ordre de treball».
-- En el mode «Omet els permisos», Dango només pregunta abans d'ordres de Git destructives.
-- Tornar a obrir una sessió d'agent anterior ja no recupera una pestanya tancada mentrestant, i les peticions retornades conserven l'ordre.
-- Un servidor antiquat es reinicia quan acaba la feina, fins i tot després de perdre la connexió, i la còpia d'un espai de treball remot ja no queda en pausa.
-- Una correcció de CI demanada des de l'iPhone comença de seguida al Mac i en el projecte correcte, i els secrets del registre queden ocults.
+- Les línies es poden moure, copiar, unir, ordenar i suprimir amb el teclat, es poden seleccionar totes les aparicions d'una paraula alhora, i ⇧⌘T recupera l'última pestanya tancada. Si voleu, els fitxers es desen sols.
+- Els diffs es mostren en una o dues columnes, i cada fitxer té el seu propi historial, fins i tot després de canviar de nom. El menú d'un commit crea una etiqueta, n'aplica un cherry-pick o el reverteix.
+- La IA reescriu el text seleccionat segons les vostres instruccions i mostra el resultat com a diff fins que l'accepteu.
+- Al terminal, `dango --wait` acaba quan es tanquen els seus fitxers, i `dango --diff` compara dos fitxers. Els worktrees nous executen les tasques de configuració del projecte.
+- S'han corregit més de 200 errors, entre ells casos en què desar, canviar el nom, descartar o rebobinar podia fer perdre text o fitxers.
+- Els discos lents, Git i els servidors de llenguatge aturen menys sovint la finestra, i una conversa d'agent represa ja no inicia un segon agent.
+- A l'iPhone, el text antic ja no apareix sobre el nou mentre un agent escriu.

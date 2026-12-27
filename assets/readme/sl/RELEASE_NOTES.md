@@ -1,7 +1,7 @@
-- Vsa besedila in simboli zdaj sledijo nastavljeni velikosti pisave v enakem razmerju: v zavihku UI, pogovornih oknih, stranskih vrsticah, zavihkih, nastavitvah in obvestilih.
-- Vsaka nameščena razširitev ima svoje stikalo, z vrstico pa razširitve dodate ali odstranite. Priložene teme so takoj na voljo, razširitve, od katerih Dango ne more uporabiti ničesar, pa niso več na seznamu.
-- Pozdravna stran projekta ponuja novo datoteko in zavihek brskalnika, v meniju »+« pa je tudi »Delovni nalog«.
-- V načinu »Obidi« Dango vpraša samo pred uničujočimi ukazi Git.
-- Ponovno odprtje pretekle seje agenta ne vrne več vmes zaprtega zavihka, vrnjeni pozivi pa ohranijo vrstni red.
-- Zastarel strežnik se znova zažene, ko konča delo, tudi po izgubljeni povezavi, kopija oddaljenega delovnega prostora pa ne ostane več zaustavljena.
-- Popravek CI, zahtevan na iPhonu, se na Macu začne takoj in v pravem projektu, skrivnosti v dnevniku pa so zakrite.
+- Vrstice lahko s tipkovnico premikate, kopirate, združujete, razvrščate in brišete, vse pojavitve besede izberete hkrati, ⇧⌘T pa vrne nazadnje zaprt zavihek. Če želite, se datoteke shranjujejo same.
+- Razlike so prikazane v enem ali dveh stolpcih, vsaka datoteka pa ima svojo zgodovino, tudi po preimenovanju. Meni commita ustvari oznako, prevzame commit s cherry-pick ali ga razveljavi.
+- UI prepiše izbrano besedilo po vašem navodilu in rezultat prikazuje kot diff, dokler ga ne sprejmete.
+- V terminalu se `dango --wait` konča, ko so njegove datoteke zaprte, `dango --diff` pa primerja dve datoteki. Novi worktree zažene opravila projekta za nastavitev.
+- Odpravljenih je več kot 200 napak, med njimi primeri, ko se je pri shranjevanju, preimenovanju, zavrženju ali vračanju nazaj lahko izgubilo besedilo ali datoteke.
+- Počasni diski, Git in jezikovni strežniki redkeje zadržijo okno, nadaljevan pogovor z agentom pa ne zažene več drugega agenta.
+- Na iPhonu se staro besedilo ne prikazuje več čez novo, medtem ko agent piše.
