@@ -1,7 +1,3 @@
-- Les lignes se déplacent, se copient, se joignent, se trient et se suppriment au clavier, toutes les occurrences d'un mot se sélectionnent d'un coup, et ⇧⌘T rouvre le dernier onglet fermé. Si vous le souhaitez, les fichiers s'enregistrent tout seuls.
-- Les diffs s'affichent sur une ou deux colonnes, et chaque fichier a son propre historique, même après un changement de nom. Le menu d'un commit crée un tag, applique le commit par cherry-pick ou l'annule.
-- L'IA réécrit le texte sélectionné selon vos consignes et montre le résultat sous forme de diff jusqu'à ce que vous l'acceptiez.
-- Dans le terminal, `dango --wait` se termine une fois ses fichiers fermés, et `dango --diff` compare deux fichiers. Les nouveaux worktrees exécutent les tâches de configuration du projet.
-- Plus de 200 bugs sont corrigés, dont des cas où l'enregistrement, le renommage, l'abandon de modifications ou le retour en arrière pouvait faire perdre du texte ou des fichiers.
-- Les disques lents, Git et les serveurs de langage bloquent moins souvent la fenêtre, et une conversation d'agent reprise ne lance plus un second agent.
-- Sur iPhone, l'ancien texte ne s'affiche plus par-dessus le nouveau pendant qu'un agent écrit.
+- Quand un abonnement Claude ou Codex atteint sa limite, les sessions peuvent continuer avec le suivant. L'option reste désactivée tant que vous ne la cochez pas dans le menu des comptes.
+- Les serveurs Linux exécutent des scripts et des prompts d'agent selon une planification, même quand votre Mac est en veille.
+- « Automatisations et abonnements… » dans le menu d'un serveur montre ce qui y est actif, la dernière et la prochaine exécution, et les abonnements utilisés par le serveur.

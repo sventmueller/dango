@@ -5,7 +5,8 @@ use ide_factory::quota::{QuotaKey, QuotaObservation, QuotaStatus};
 use ide_factory::routing::Agent;
 use ide_thread::{LimitStatus, Thread};
 
-use super::{View, service};
+use super::View;
+use crate::session_account::service;
 use crate::session_links::Link;
 
 /// The session's usage, when it changed: dollars only where the user pays them, not on a subscription.
@@ -32,8 +33,10 @@ pub(super) fn changed_limits(link: &mut Link, view: &View<'_>) -> Vec<QuotaObser
     }
     link.limits = limits.to_vec();
     let service = service(&link.agent, view.thread.usage().subscription);
+    let before = link.account.as_ref().map_or(&[][..], |runs| &runs.before);
     limits
         .iter()
+        .filter(|limit| !before.contains(limit))
         .map(|limit| QuotaObservation {
             key: QuotaKey {
                 account: link.agent.to_string(),

@@ -4,7 +4,11 @@
 
 #![forbid(unsafe_code)]
 
-use std::path::PathBuf;
+pub mod switching;
+pub mod wire;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use ide_core::explain::Explained;
 use ide_core::settings::{Declared, Key, Settings, Sharing};
@@ -15,6 +19,12 @@ use splat_i18n::t;
 
 /// Whether the app offers accounts besides the agents' own; off, every session runs with the agent's own login.
 pub const ENABLED: Key<bool> = Key::user("agentAccounts", Sharing::PerMac, || false);
+
+/// Whether another subscription takes over at a limit; off until the user ticks it in the account menu.
+pub const AUTOMATIC: Key<bool> = Key::user("agentAccountsSwitch", Sharing::PerMac, || false);
+
+/// Until when each account waits for its limit, in seconds since 1970 by [`Account::usage_key`].
+const WAITING: Key<BTreeMap<String, u64>> = Key::user("agentAccountsWaiting", Sharing::PerMac, BTreeMap::new);
 
 /// Claude's accounts besides the own one, as `ide_session::accounts` writes them.
 const CLAUDE_ACCOUNTS: Key<Vec<Value>> = Key::user("claudeAccounts", Sharing::PerMac, Vec::new);
@@ -34,6 +44,8 @@ pub const SETTINGS: &[Declared] = &[
     CLAUDE_ACCOUNTS.declared(),
     CLAUDE_ACTIVE.declared(),
     CODEX_ACCOUNTS.declared(),
+    AUTOMATIC.declared(),
+    WAITING.declared(),
     CODEX_ACTIVE.declared(),
 ];
 
@@ -85,6 +97,25 @@ pub fn agent_name(harness: Harness) -> &'static str {
 /// Where the accounts of `harness` keep their configuration folders.
 pub fn folder(harness: Harness) -> PathBuf {
     ide_core::paths::data_dir().join(format!("{}-accounts", harness.id()))
+}
+
+/// The shell line that signs `harness` in with its configuration in `folder`.
+pub fn sign_in_line(harness: Harness, folder: &Path) -> String {
+    let folder = ide_core::shell_quote::quote(&folder.to_string_lossy());
+    match harness {
+        Harness::Claude => format!("CLAUDE_CONFIG_DIR={folder} claude auth login --claudeai"),
+        Harness::Codex => format!("CODEX_HOME={folder} codex login"),
+    }
+}
+
+/// [`sign_in_line`] for a machine whose browser the user does not sit at: Codex then shows a code to enter elsewhere
+/// instead of waiting for a page of that machine; Claude Code takes the code by itself.
+pub fn sign_in_line_away(harness: Harness, folder: &Path) -> String {
+    let line = sign_in_line(harness, folder);
+    match harness {
+        Harness::Claude => line,
+        Harness::Codex => line + " --device-auth",
+    }
 }
 
 /// What the own account of `harness` is called until the user names it.
@@ -406,6 +437,22 @@ mod tests {
         assert_ne!(folder(Harness::Claude), folder(Harness::Codex));
         assert!(folder(Harness::Codex).ends_with("codex-accounts"));
         assert_ne!(own_name(Harness::Claude), own_name(Harness::Codex));
+    }
+
+    #[test]
+    fn signing_in_runs_the_agent_with_the_accounts_folder_as_one_word() {
+        assert_eq!(
+            sign_in_line(Harness::Claude, Path::new("/x/a b")),
+            "CLAUDE_CONFIG_DIR='/x/a b' claude auth login --claudeai"
+        );
+        assert_eq!(
+            sign_in_line(Harness::Codex, Path::new("/it's")),
+            r"CODEX_HOME='/it'\''s' codex login"
+        );
+        assert_eq!(
+            sign_in_line_away(Harness::Codex, Path::new("/x")),
+            "CODEX_HOME='/x' codex login --device-auth"
+        );
     }
 
     #[test]

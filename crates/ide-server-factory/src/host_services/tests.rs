@@ -17,6 +17,10 @@ fn services(env: Option<Vec<(String, String)>>) -> HostServices {
         network: Arc::new(Network::new()),
         rules: Box::new(Vec::new),
         unsaved: Unsaved::default(),
+        accounts: Accounts {
+            chosen: Box::new(|_| None),
+            reached: Box::new(|_| None),
+        },
     }
 }
 

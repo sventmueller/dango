@@ -69,12 +69,24 @@ pub(crate) trait Shown {
     fn built(&self) -> &crate::window::SettingsWindow;
 }
 
+/// The window with what a server on another machine keeps.
+pub(crate) trait KeptShown {
+    fn server(&self) -> &str;
+    /// Brings the window to the front and reads the server's lists anew.
+    fn show(&self);
+    /// The window with its rows, for the self-test.
+    #[cfg(feature = "selftest")]
+    fn built(&self) -> &crate::kept::KeptWindow;
+}
+
 /// The settings window and what its pages keep beyond their views.
 #[derive(Default)]
 pub struct State {
     extensions: Rc<ide_ui_extensions::State>,
     pub(crate) shown: RefCell<Option<Rc<dyn Shown>>>,
     pub(crate) agent_registry: AgentRegistryWindow,
+    /// The windows of the servers on other machines, each kept once it was opened.
+    pub(crate) kept: RefCell<Vec<Rc<dyn KeptShown>>>,
 }
 
 impl State {
@@ -86,6 +98,11 @@ impl State {
     /// The settings window, if it was opened.
     pub(crate) fn shown(&self) -> Option<Rc<dyn Shown>> {
         self.shown.borrow().clone()
+    }
+
+    /// The window of `server`, if it was opened.
+    pub(crate) fn kept_of(&self, server: &str) -> Option<Rc<dyn KeptShown>> {
+        self.kept.borrow().iter().find(|kept| kept.server() == server).cloned()
     }
 
     /// Brings the open settings window to the front with the page at `index`.

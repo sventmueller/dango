@@ -3,6 +3,8 @@
 
 use std::path::Path;
 
+use ide_accounts::AUTOMATIC;
+use ide_accounts::switching::Used;
 use ide_core::explain::{Explain, Explained};
 use ide_core::settings::Settings;
 use ide_secrets::{SecretError, SecretStore};
@@ -50,6 +52,24 @@ pub(crate) fn activate(harness: Harness, id: &str) {
 /// The active account of `harness` as a session that starts now needs it; none while the app switches no accounts.
 pub(crate) fn chosen(secrets: &dyn SecretStore, harness: Harness) -> Option<Chosen> {
     ide_accounts::chosen(&Settings::load_user(), secrets, harness)
+}
+
+/// Whether another subscription takes over at a limit.
+pub(crate) fn switches() -> bool {
+    Settings::load_user().get(&AUTOMATIC)
+}
+
+pub(crate) fn set_switches(on: bool) {
+    ide_ui_common::unsaved::kept(
+        "choosing whether to switch accounts at a limit",
+        Settings::load_user().set(&AUTOMATIC, &on),
+    );
+}
+
+/// An agent's session used up the plan of its account; the name of the account that takes over where the user wants that.
+pub(crate) fn limit_reached(reached: &ide_ui_agent::LimitReached) -> Option<String> {
+    let spent = (reached.harness, reached.account.as_str());
+    ide_accounts::switching::taken_over(&mut Settings::load_user(), spent, Used::Plan, reached.resets)
 }
 
 /// Adds an account of `harness` named `name` of `kind`, with `key` in the keychain for an API key account; the new

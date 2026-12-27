@@ -1,7 +1,3 @@
-- Rader kan flyttas, kopieras, slås ihop, sorteras och raderas med tangentbordet, alla förekomster av ett ord kan markeras på en gång och ⇧⌘T tar tillbaka den senast stängda fliken. Om du vill sparas filer av sig själva.
-- Diffar visas i en eller två kolumner, och varje fil har en egen historik, även efter namnbyten. Menyn för en commit skapar en tagg, hämtar in den med cherry-pick eller återställer den.
-- AI skriver om markerad text enligt din instruktion och visar resultatet som en diff tills du godkänner det.
-- I terminalen avslutas `dango --wait` när filerna har stängts, och `dango --diff` jämför två filer. Nya worktrees kör projektets konfigureringsuppgifter.
-- Över 200 fel är rättade, bland annat fall där text eller filer kunde gå förlorade när något sparades, bytte namn, kastades eller spolades tillbaka.
-- Långsamma diskar, Git och språkservrar håller mer sällan upp fönstret, och en återupptagen agentkonversation startar inte längre en andra agent.
-- På iPhone visas gammal text inte längre ovanpå ny medan en agent skriver.
+- När ett abonnemang på Claude eller Codex når sin gräns kan sessioner fortsätta med nästa. Det är avstängt tills du markerar det i kontomenyn.
+- Linux-servrar kör skript och promptar till agenter enligt ett schema, även när din Mac är i vila.
+- ”Automatiseringar och abonnemang…” i en servers meny visar vad som är aktivt där, senaste och nästa körning och de abonnemang servern arbetar med.

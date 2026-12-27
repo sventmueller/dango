@@ -187,6 +187,15 @@ define_class!(
             });
         }
 
+        #[unsafe(method(ideWorkspaceShowKept:))]
+        fn show_kept_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(server) = self.server_of(sender) {
+                    self.servers_host().show_kept(&server);
+                }
+            });
+        }
+
         #[unsafe(method(ideWorkspaceRemoveServer:))]
         fn remove_server_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {

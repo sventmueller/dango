@@ -6,7 +6,6 @@ use std::path::Path;
 use std::rc::Rc;
 
 use ide_core::main_thread::main_soon;
-use ide_core::shell_quote::quote as quoted;
 use ide_session::accounts::{Account, Harness, Kind};
 use ide_ui_agent::Agent;
 use ide_ui_common::alert::{Alert, Role, first};
@@ -56,6 +55,11 @@ define_class!(
         #[unsafe(method(ideRemoveClaudeAccount:))]
         fn remove_account(&self, item: &NSMenuItem) {
             guarded((), || self.pick(item, Pick::Remove));
+        }
+
+        #[unsafe(method(ideSwitchAccountsAtLimit:))]
+        fn switch_at_limit(&self, _item: &NSMenuItem) {
+            guarded((), || toggle_switching(self.mtm()));
         }
 
         #[unsafe(method(ideAddClaudeLogin:))]
@@ -145,6 +149,18 @@ impl AccountMenu {
             }
             self.fill_group(menu, harness);
         }
+        menu.addItem(&NSMenuItem::separatorItem(mtm));
+        let switching = self.item(
+            t("Abo am Limit automatisch wechseln"),
+            sel!(ideSwitchAccountsAtLimit:),
+            None,
+        );
+        switching.setState(if agent_accounts::switches() {
+            NSControlStateValueOn
+        } else {
+            NSControlStateValueOff
+        });
+        menu.addItem(&switching);
     }
 
     /// Adds the accounts of `harness` to `menu`, with what adds, renames and removes them.
@@ -209,6 +225,17 @@ impl AccountMenu {
         }
         item.setSubmenu(Some(&menu));
         item
+    }
+}
+
+/// Turns the switch at a limit off, or on once the user read what the providers' terms say of it.
+fn toggle_switching(mtm: MainThreadMarker) {
+    if agent_accounts::switches() {
+        return agent_accounts::set_switches(false);
+    }
+    let answer = ide_ui_agent::about_switching(mtm).run_modal();
+    if first(answer) {
+        agent_accounts::set_switches(true);
     }
 }
 
@@ -529,17 +556,8 @@ fn sign_in(cx: &Rc<AppContext>, mtm: MainThreadMarker, account: &Account, folder
         &controller,
         &ide_core::home(),
         &tf("Anmeldung: {}", &[&account.name]),
-        login_line(harness, folder),
+        ide_accounts::sign_in_line(harness, folder),
     );
-}
-
-/// The shell line that signs `harness` in with its configuration in `folder`.
-fn login_line(harness: Harness, folder: &Path) -> String {
-    let folder = quoted(&folder.to_string_lossy());
-    match harness {
-        Harness::Claude => format!("CLAUDE_CONFIG_DIR={folder} claude auth login --claudeai"),
-        Harness::Codex => format!("CODEX_HOME={folder} codex login"),
-    }
 }
 
 /// Adds an API key account of `harness`: asks for a name and the key, which goes to the keychain.

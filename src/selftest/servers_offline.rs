@@ -177,10 +177,17 @@ fn opened(local: &Retained<WindowController>, home: &Path) {
         crate::probe::server_folder_browser(&crate::window::app()).is_none(),
         "",
     );
+    let local = local.clone();
+    super::servers_kept::run(KEY, move || removed(&local, remote));
+}
+
+fn removed(local: &Retained<WindowController>, remote: Retained<WindowController>) {
     crate::probe::panel_host(local).remove_server(KEY);
     check(
-        "removing the server forgets it",
-        reach().is_none() && crate::probe::kept_server_keys().is_empty(),
+        "removing the server forgets it and closes its window",
+        reach().is_none()
+            && crate::probe::kept_server_keys().is_empty()
+            && ide_ui_settings::probe::kept_window(KEY).is_none(),
         format!("{:?}", crate::probe::kept_server_keys()),
     );
     let probe = remote.clone();

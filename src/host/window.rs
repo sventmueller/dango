@@ -7,8 +7,8 @@ use ide_factory::{OrderId, Station};
 use ide_ui_common::workspace_host::TabId;
 use ide_ui_terminal::TerminalView;
 use ide_wire::WorkspaceEntry;
-use objc2::MainThreadMarker;
 use objc2::rc::Retained;
+use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSMenuItem, NSToolbarItem};
 use splat_i18n::t;
 
@@ -207,6 +207,14 @@ impl WorkspacesHost for Workspaces {
 
     fn create_on(&self, controller: &WindowController, server: &str) {
         servers::create_in(controller, server);
+    }
+
+    fn keeps(&self, cx: &AppContext, server: &str) -> bool {
+        servers::kept::offers(cx, server).is_some_and(ide_ui_settings::model::kept::Offers::any)
+    }
+
+    fn show_kept(&self, controller: &WindowController, server: &str) {
+        ide_ui_settings::show_kept(controller.context().settings(), server, controller.mtm());
     }
 
     fn remove_server(&self, cx: &AppContext, server: &str) {

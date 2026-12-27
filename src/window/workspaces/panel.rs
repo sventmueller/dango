@@ -135,6 +135,19 @@ impl ServersHost for Owner {
         }
     }
 
+    fn keeps(&self, server: &str) -> bool {
+        self.0.load().is_some_and(|owner| {
+            let cx = owner.context();
+            cx.beyond().workspaces.keeps(cx, server)
+        })
+    }
+
+    fn show_kept(&self, server: &str) {
+        if let Some(owner) = self.0.load() {
+            owner.context().beyond().workspaces.show_kept(&owner, server);
+        }
+    }
+
     fn remove_server(&self, server: &str) {
         if let Some(owner) = self.0.load() {
             let cx = owner.context();

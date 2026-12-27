@@ -635,6 +635,12 @@ impl ide_ui_agent::ChoicesHost for AppHost {
         crate::agent_accounts::chosen(&*self.context().secrets().store(), harness)
     }
 
+    fn limit_reached(&self, reached: &ide_ui_agent::LimitReached) -> Option<String> {
+        let name = crate::agent_accounts::limit_reached(reached)?;
+        crate::window::account_menu::refresh_items(&self.context());
+        Some(name)
+    }
+
     fn account_usage_changed(&self) {
         crate::window::account_menu::refresh_items(&self.context());
     }

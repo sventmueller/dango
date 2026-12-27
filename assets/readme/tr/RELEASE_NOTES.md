@@ -1,7 +1,3 @@
-- Satırlar klavyeyle taşınabilir, kopyalanabilir, birleştirilebilir, sıralanabilir ve silinebilir, bir sözcüğün tüm geçtiği yerler tek seferde seçilebilir ve ⇧⌘T son kapatılan sekmeyi geri getirir. İsterseniz dosyalar kendiliğinden kaydedilir.
-- Farklar bir veya iki sütunda görünür ve her dosyanın, adı değişse bile kendi geçmişi vardır. Bir commit'in menüsü etiket oluşturur, commit'i cherry-pick ile alır veya geri alır.
-- Yapay zekâ seçili metni isteğinize göre yeniden yazar ve siz kabul edene kadar sonucu fark olarak gösterir.
-- Terminalde `dango --wait`, dosyaları kapatılınca sona erer; `dango --diff` iki dosyayı karşılaştırır. Yeni worktree'ler projenin kurulum görevlerini çalıştırır.
-- 200'den fazla hata giderildi; bunların arasında kaydetme, yeniden adlandırma, değişiklikleri atma veya geri sarma sırasında metin ya da dosya kaybına yol açabilen durumlar da var.
-- Yavaş diskler, Git ve dil sunucuları pencereyi daha seyrek bekletir ve sürdürülen bir ajan konuşması artık ikinci bir ajan başlatmaz.
-- iPhone'da bir ajan yazarken eski metin artık yeni metnin üzerinde görünmez.
+- Bir Claude veya Codex aboneliği sınırına ulaştığında oturumlar bir sonraki aboneliğinizle devam edebilir. Hesap menüsünde işaretleyene kadar bu özellik kapalıdır.
+- Linux sunucuları, Mac’iniz uyurken bile betikleri ve ajan istemlerini zamanlamaya göre çalıştırır.
+- Bir sunucunun menüsündeki “Otomasyonlar ve Abonelikler…”, orada nelerin etkin olduğunu, son ve sonraki çalışmayı ve sunucunun kullandığı abonelikleri gösterir.

@@ -300,6 +300,23 @@ pub enum Ask {
     Forge(#[serde(with = "of_folder")] PathBuf),
     /// Whether the folder can publish to its service; answers `ForgeAccess`.
     Access(#[serde(with = "of_folder")] PathBuf),
+    /// An account reached a limit; answers the name of the one that takes over, `Option<String>`.
+    Limit(AccountLimit),
+}
+
+/// How far an agent's account used up its plan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountLimit {
+    /// `ide_session::accounts::Harness::id`.
+    pub agent: String,
+    /// `ide_session::accounts::Account::id`.
+    pub account: String,
+    /// Only the share orders may use, so the user's sessions go on with it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub orders_share: bool,
+    /// When it starts over, in seconds since 1970, where the agent said so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets: Option<u64>,
 }
 
 /// An order's session as its AI tab shows it, across the socket.

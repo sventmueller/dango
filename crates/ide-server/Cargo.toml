@@ -26,6 +26,8 @@ required-features = ["stand-ins"]
 stand-ins = ["dep:ide-acp", "ide-acp/testing"]
 
 [dependencies]
+ide-accounts.workspace = true
+ide-automations.workspace = true
 ide-core.workspace = true
 libc.workspace = true
 ide-product.workspace = true

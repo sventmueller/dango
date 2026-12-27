@@ -45,7 +45,9 @@ impl WorkspacesPanel {
             let create = (t("Neuer Arbeitsbereich …"), sel!(ideWorkspaceCreateOn:));
             let remove = (t("Server entfernen"), sel!(ideWorkspaceRemoveServer:));
             let create = self.takes_new(row).then_some(create);
-            for (title, action) in create.into_iter().chain([remove]) {
+            let kept = (t("Automationen und Abos …"), sel!(ideWorkspaceShowKept:));
+            let kept = self.servers_host().keeps(&server).then_some(kept);
+            for (title, action) in create.into_iter().chain(kept).chain([remove]) {
                 menu.addItem(&about(self, title, action, &server));
             }
             return;

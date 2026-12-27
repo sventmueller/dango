@@ -57,6 +57,11 @@ pub trait LoginHost {
         &self,
         harness: ide_session::accounts::Harness,
     ) -> Result<Option<ide_session::accounts::Chosen>, Explained>;
+    /// An account reached `limit`; the name of the one that takes over from it, where the user wants that.
+    fn limit_reached(&self, limit: &ide_leitstand_wire::AccountLimit) -> Option<String> {
+        let _ = limit;
+        None
+    }
 }
 
 pub trait TrustHost {

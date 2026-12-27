@@ -7,6 +7,7 @@ use ide_git::Checkpoint;
 use ide_session::{Offer, PortableLaunch, PortablePath, SessionId, SubscriberId, TurnId};
 use ide_thread::{Capabilities, Thread};
 
+use super::account::RunsWith;
 use super::checkpoints::Closing;
 use super::choice::Wanted;
 use super::watch::Watched;
@@ -22,6 +23,8 @@ pub(super) struct Session {
     /// The model and effort a new session still waits to be offered.
     pub(super) wanted: Option<Wanted>,
     pub(super) watched: Watched,
+    /// The account its agent runs with, for one of this machine's own accounts.
+    pub(super) account: Option<RunsWith>,
     /// The subscribers each client holds, dropped when it goes away.
     followers: HashSet<(u64, SubscriberId)>,
     state: State,
@@ -59,6 +62,7 @@ impl Session {
             checkpoints: Vec::new(),
             wanted: None,
             watched: Watched::default(),
+            account: None,
             followers: HashSet::new(),
             state,
         }

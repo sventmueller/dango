@@ -6,6 +6,8 @@ use ide_factory::ids::{ResumeId, StartId};
 use ide_factory::routing::RankEntry;
 use ide_factory::{OrderId, Role};
 
+use super::session_account::RunsWith;
+
 /// What an order asked of a session to start.
 pub(super) struct Wanted {
     pub(super) order: OrderId,
@@ -53,6 +55,8 @@ pub(super) struct Ready {
     pub(super) login: Vec<(String, String)>,
     /// The login shell's environment without credentials, which the order's sessions get.
     pub(super) env: Vec<(String, String)>,
+    /// The account the session runs with, for an agent whose accounts can be switched.
+    pub(super) account: Option<RunsWith>,
     /// The folder where a builder asks for checks.
     pub(super) desk: Option<PathBuf>,
 }

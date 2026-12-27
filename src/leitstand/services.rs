@@ -39,6 +39,21 @@ impl ide_leitstand::LoginHost for LeitstandServices {
     ) -> Result<Option<ide_session::accounts::Chosen>, Explained> {
         Ok(crate::agent_accounts::chosen(&*self.secrets, harness))
     }
+
+    fn limit_reached(&self, limit: &ide_leitstand::wire::AccountLimit) -> Option<String> {
+        let spent = (limit.agent.as_str(), limit.account.as_str());
+        let name = ide_accounts::switching::taken_over_from(
+            &mut ide_core::settings::Settings::load_user(),
+            spent,
+            limit.orders_share,
+            limit.resets,
+        )?;
+        let back = self.back.clone();
+        ide_ui_common::util::main_soon(move || {
+            back.with(|cx| crate::window::account_menu::refresh_items(cx));
+        });
+        Some(name)
+    }
 }
 
 impl ide_leitstand::TrustHost for LeitstandServices {

@@ -2,7 +2,7 @@
 //! a handler, which matches its subject's calls without a default.
 
 use ide_session::{Command, HandleCall};
-use ide_wire::capability::{CI, ORDERS, PHONE, WINDOW};
+use ide_wire::capability::{ACCOUNTS, AUTOMATIONS, CI, ORDERS, PHONE, WINDOW};
 use ide_wire::session::Verb;
 use ide_wire::{Call, Content, Earlier, Hello, KnownTab, NewTab, NewWorkspace, Refusal, TerminalSpec, refusal};
 
@@ -124,6 +124,8 @@ pub(crate) enum AddonCall {
     Window(Content),
     Ci(Content),
     Orders(Content),
+    Accounts(Content),
+    Automations(Content),
     /// To one the server does not have, by its name.
     Unknown(String),
 }
@@ -227,7 +229,8 @@ impl Subject {
             Subject::Addon(call) => match call {
                 AddonCall::Orders(_) => true,
                 AddonCall::Phone(call) => call.method().is_some_and(|name| name == "command"),
-                AddonCall::Window(_) | AddonCall::Ci(_) | AddonCall::Unknown(_) => false,
+                AddonCall::Automations(call) => call.method().is_some_and(|name| name == "run"),
+                AddonCall::Window(_) | AddonCall::Ci(_) | AddonCall::Accounts(_) | AddonCall::Unknown(_) => false,
             },
         }
     }
@@ -294,6 +297,8 @@ impl AddonCall {
             WINDOW => AddonCall::Window(call),
             CI => AddonCall::Ci(call),
             ORDERS => AddonCall::Orders(call),
+            ACCOUNTS => AddonCall::Accounts(call),
+            AUTOMATIONS => AddonCall::Automations(call),
             _ => AddonCall::Unknown(addon),
         }
     }

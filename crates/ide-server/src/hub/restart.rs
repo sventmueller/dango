@@ -19,8 +19,8 @@ impl Hub {
         self.gate.enter()
     }
 
-    /// What ending the server would stop, without the running orders: agent sessions that work and coding agents in
-    /// front of its terminals. Asks the agents' thread, so never on a thread it waits for.
+    /// What ending the server would stop, without the running orders: agent sessions that work, coding agents in
+    /// front of its terminals and scripts of automations. Asks the agents' thread, so never on a thread it waits for.
     pub fn running_work(&self) -> Running {
         self.work_until(Instant::now() + LOOK)
     }
@@ -43,6 +43,7 @@ impl Hub {
         let mut running = Running::default();
         running.add(heard.recv_timeout(left.min(self.agents().patience())).ok());
         running.add(Some(self.terminals().agents_in_front()));
+        running.add(Some(self.automations.scripts()));
         running
     }
 

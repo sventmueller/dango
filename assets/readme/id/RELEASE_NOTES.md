@@ -1,7 +1,3 @@
-- Baris dapat dipindahkan, disalin, digabung, diurutkan, dan dihapus dengan papan ketik, semua kemunculan sebuah kata dapat dipilih sekaligus, dan ⇧⌘T mengembalikan tab yang terakhir ditutup. Jika Anda mau, file tersimpan sendiri.
-- Diff tampil dalam satu atau dua kolom, dan setiap file memiliki riwayatnya sendiri, bahkan setelah berganti nama. Menu commit membuat tag, melakukan cherry-pick, atau membatalkan commit tersebut.
-- AI menulis ulang teks yang dipilih sesuai permintaan Anda dan menampilkan hasilnya sebagai diff sampai Anda menerimanya.
-- Di terminal, `dango --wait` berakhir setelah file-filenya ditutup, dan `dango --diff` membandingkan dua file. Worktree baru menjalankan tugas penyiapan proyek.
-- Lebih dari 200 bug diperbaiki, termasuk kasus ketika menyimpan, mengganti nama, membuang perubahan, atau memutar balik dapat menghilangkan teks atau file.
-- Disk lambat, Git, dan server bahasa lebih jarang menahan jendela, dan percakapan agen yang dilanjutkan tidak lagi memulai agen kedua.
-- Di iPhone, teks lama tidak lagi tampil di atas teks baru saat agen menulis.
+- Saat langganan Claude atau Codex mencapai batasnya, sesi dapat berlanjut dengan langganan berikutnya. Fitur ini nonaktif sampai Anda mencentangnya di menu akun.
+- Server Linux menjalankan skrip dan prompt untuk agen sesuai jadwal, bahkan saat Mac Anda tidur.
+- “Otomatisasi dan Langganan…” di menu server menampilkan apa yang aktif di sana, proses terakhir dan berikutnya, serta langganan yang digunakan server.

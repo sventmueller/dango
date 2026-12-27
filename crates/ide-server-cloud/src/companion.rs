@@ -118,7 +118,7 @@ impl Default for Companion {
 }
 
 impl Companion {
-    pub(crate) fn agents(&self) -> &Fresh<Vec<ide_companion::AgentOffer>> {
+    pub fn agents(&self) -> &Fresh<Vec<ide_companion::AgentOffer>> {
         &self.agents
     }
 

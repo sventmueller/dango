@@ -6,7 +6,10 @@
 #![deny(clippy::indexing_slicing)]
 #![forbid(unsafe_code)]
 
+mod accounts;
 pub mod attach;
+mod automation_book;
+mod automations;
 pub mod bridge;
 mod build_stamp;
 mod calls;
@@ -50,6 +53,13 @@ pub use serve::serve;
 /// The variable that names the bundle id whose data folder the server serves, as the app that starts it sets it, so a
 /// debug build's server keeps to the debug build's data.
 pub const BUNDLE_ID_VAR: &str = "IDE_SERVER_BUNDLE_ID";
+
+/// Has `hub` keep what a server without a Mac keeps itself: the agents' accounts in this machine's settings, and the
+/// automations beside `file`, the server's own state, which run from now on.
+pub fn serve_alone(hub: &std::sync::Arc<Hub>, file: &std::path::Path) {
+    hub.accounts().keep_in(ide_core::settings::Settings::load_user());
+    automations::start(hub, file.with_file_name("server-automations.json"));
+}
 
 /// The server's own state, which only it writes: the workspaces and tabs it keeps for when the app is gone.
 pub fn state_file() -> std::path::PathBuf {

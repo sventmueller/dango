@@ -1,7 +1,3 @@
-- Vrstice lahko s tipkovnico premikate, kopirate, združujete, razvrščate in brišete, vse pojavitve besede izberete hkrati, ⇧⌘T pa vrne nazadnje zaprt zavihek. Če želite, se datoteke shranjujejo same.
-- Razlike so prikazane v enem ali dveh stolpcih, vsaka datoteka pa ima svojo zgodovino, tudi po preimenovanju. Meni commita ustvari oznako, prevzame commit s cherry-pick ali ga razveljavi.
-- UI prepiše izbrano besedilo po vašem navodilu in rezultat prikazuje kot diff, dokler ga ne sprejmete.
-- V terminalu se `dango --wait` konča, ko so njegove datoteke zaprte, `dango --diff` pa primerja dve datoteki. Novi worktree zažene opravila projekta za nastavitev.
-- Odpravljenih je več kot 200 napak, med njimi primeri, ko se je pri shranjevanju, preimenovanju, zavrženju ali vračanju nazaj lahko izgubilo besedilo ali datoteke.
-- Počasni diski, Git in jezikovni strežniki redkeje zadržijo okno, nadaljevan pogovor z agentom pa ne zažene več drugega agenta.
-- Na iPhonu se staro besedilo ne prikazuje več čez novo, medtem ko agent piše.
+- Ko naročnina na Claude ali Codex doseže omejitev, se seje lahko nadaljujejo z naslednjo. Možnost je izklopljena, dokler je ne označite v meniju računov.
+- Strežniki Linux izvajajo skripte in pozive agentom po urniku, tudi ko Mac spi.
+- »Avtomatizacije in naročnine …« v meniju strežnika prikaže, kaj je tam aktivno, zadnji in naslednji zagon ter naročnine, s katerimi dela strežnik.

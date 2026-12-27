@@ -14,6 +14,7 @@ workspace = true
 ide-core.workspace = true
 ide-secrets.workspace = true
 ide-session.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 splat-i18n.workspace = true
 ide-workspace-hack.workspace = true

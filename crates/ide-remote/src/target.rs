@@ -71,6 +71,15 @@ impl Target {
         }
     }
 
+    /// The shell line that opens a terminal here in which the login shell there runs `line`.
+    pub fn terminal_line(&self, line: &str) -> String {
+        let there = format!("exec $SHELL -lic {}", crate::script::quote(line));
+        let mut words = vec!["ssh".to_string(), "-t".into()];
+        words.extend(self.port_args());
+        words.extend(["--".to_string(), self.destination(), crate::script::quote(&there)]);
+        words.join(" ")
+    }
+
     pub(crate) fn port_args(&self) -> Vec<String> {
         self.port
             .map(|port| vec!["-p".to_string(), port.to_string()])
@@ -102,6 +111,16 @@ mod tests {
             ..target("box", None, None)
         };
         assert_eq!(home.folder_name(), "box");
+    }
+
+    #[test]
+    fn a_terminal_line_reaches_the_login_shell_there_as_one_word() {
+        let line = "A='/x y' run";
+        let there = crate::script::quote(&format!("exec $SHELL -lic {}", crate::script::quote(line)));
+        assert_eq!(
+            target("box", Some("sven"), Some(2222)).terminal_line(line),
+            format!("ssh -t -p 2222 -- sven@box {there}")
+        );
     }
 
     #[test]

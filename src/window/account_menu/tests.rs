@@ -10,12 +10,6 @@ fn account(kind: Kind, harness: Harness) -> Account {
 }
 
 #[test]
-fn a_folder_with_a_quote_stays_one_word_for_the_shell() {
-    assert_eq!(quoted("/a b/c"), "'/a b/c'");
-    assert_eq!(quoted("/it's"), r"'/it'\''s'");
-}
-
-#[test]
 fn an_api_key_account_says_it_bills_by_token() {
     let agents = ide_ui_agent::State::default();
     assert_eq!(
@@ -133,18 +127,6 @@ fn a_typed_name_counts_only_when_confirmed_and_not_blank() {
     assert_eq!(entered(true, "  Work "), Some("Work".to_string()));
     assert_eq!(entered(false, "Work"), None);
     assert_eq!(entered(true, "   "), None);
-}
-
-#[test]
-fn the_login_runs_the_agent_with_the_accounts_folder() {
-    assert_eq!(
-        login_line(Harness::Claude, Path::new("/x/a b")),
-        "CLAUDE_CONFIG_DIR='/x/a b' claude auth login --claudeai"
-    );
-    assert_eq!(
-        login_line(Harness::Codex, Path::new("/x/c")),
-        "CODEX_HOME='/x/c' codex login"
-    );
 }
 
 #[test]

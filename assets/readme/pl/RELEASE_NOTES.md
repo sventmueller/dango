@@ -1,7 +1,3 @@
-- Wiersze można z klawiatury przenosić, kopiować, łączyć, sortować i usuwać, wszystkie wystąpienia słowa można zaznaczyć naraz, a ⇧⌘T przywraca ostatnio zamkniętą kartę. Na życzenie pliki zapisują się same.
-- Różnice są pokazywane w jednej lub dwóch kolumnach, a każdy plik ma własną historię, także po zmianie nazwy. Menu commita tworzy tag, przenosi commit przez cherry-pick lub go wycofuje.
-- AI przepisuje zaznaczony tekst według polecenia i pokazuje wynik jako diff, dopóki go nie zaakceptujesz.
-- W terminalu `dango --wait` kończy się po zamknięciu plików, a `dango --diff` porównuje dwa pliki. Nowe worktree uruchamiają zadania konfiguracyjne projektu.
-- Naprawiono ponad 200 błędów, w tym przypadki, w których podczas zapisywania, zmiany nazwy, odrzucania zmian lub cofania można było stracić tekst albo pliki.
-- Wolne dyski, Git i serwery językowe rzadziej wstrzymują okno, a wznowiona rozmowa z agentem nie uruchamia już drugiego agenta.
-- Na iPhonie stary tekst nie pojawia się już na nowym, gdy agent pisze.
+- Gdy subskrypcja Claude lub Codex osiągnie limit, sesje mogą działać dalej z następną. Opcja jest wyłączona, dopóki nie zaznaczysz jej w menu kont.
+- Serwery Linux uruchamiają skrypty i prompty dla agentów według harmonogramu, także gdy Mac jest uśpiony.
+- „Automatyzacje i subskrypcje…” w menu serwera pokazuje, co jest tam aktywne, ostatnie i następne uruchomienie oraz subskrypcje, z którymi pracuje serwer.

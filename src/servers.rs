@@ -3,6 +3,7 @@
 //! making a workspace; the workspaces panel then lists that server's workspaces under its name. Its workspaces are made
 //! there, and a copy on this Mac only once one is first shown (E207).
 
+pub(crate) mod kept;
 mod open;
 
 use std::rc::Rc;
@@ -70,6 +71,7 @@ pub(crate) fn remove(cx: &AppContext, key: &str) {
     cx.servers().remove(key);
     keep(cx);
     crate::companion::grant::removed(cx, key);
+    ide_ui_settings::forget_kept(cx.settings(), key);
     crate::server_workspaces::refresh_panels(cx);
 }
 

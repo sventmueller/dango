@@ -1,7 +1,3 @@
-- Có thể di chuyển, sao chép, nối, sắp xếp và xóa dòng bằng bàn phím, chọn mọi vị trí của một từ cùng lúc, và ⇧⌘T mở lại tab vừa đóng. Nếu bạn muốn, tệp sẽ tự lưu.
-- Phần khác biệt hiển thị trong một hoặc hai cột, và mỗi tệp có lịch sử riêng, kể cả sau khi đổi tên. Menu của một commit tạo thẻ, cherry-pick hoặc hoàn tác commit đó.
-- AI viết lại văn bản đã chọn theo yêu cầu của bạn và hiển thị kết quả dưới dạng khác biệt cho đến khi bạn chấp nhận.
-- Trong terminal, `dango --wait` kết thúc khi các tệp của nó được đóng, và `dango --diff` so sánh hai tệp. Worktree mới chạy các tác vụ thiết lập của dự án.
-- Hơn 200 lỗi đã được sửa, trong đó có những trường hợp lưu, đổi tên, bỏ thay đổi hoặc tua lại có thể làm mất văn bản hoặc tệp.
-- Ổ đĩa chậm, Git và máy chủ ngôn ngữ ít làm cửa sổ bị khựng hơn, và cuộc trò chuyện với tác nhân được tiếp tục không còn khởi chạy tác nhân thứ hai.
-- Trên iPhone, văn bản cũ không còn hiện đè lên văn bản mới khi tác nhân đang viết.
+- Khi một gói đăng ký Claude hoặc Codex đạt giới hạn, các phiên có thể tiếp tục với gói tiếp theo. Tính năng này tắt cho đến khi bạn đánh dấu trong menu tài khoản.
+- Máy chủ Linux chạy tập lệnh và prompt cho tác nhân theo lịch, ngay cả khi máy Mac đang ngủ.
+- “Tự động hóa và gói đăng ký…” trong menu của máy chủ cho biết những gì đang hoạt động ở đó, lần chạy gần nhất và tiếp theo, cùng các gói đăng ký mà máy chủ sử dụng.

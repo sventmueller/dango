@@ -1,7 +1,3 @@
-- A sorok billentyűzettel áthelyezhetők, másolhatók, összefűzhetők, rendezhetők és törölhetők, egy szó összes előfordulása egyszerre kijelölhető, a ⇧⌘T pedig visszahozza a legutóbb bezárt lapot. Ha szeretné, a fájlok maguktól mentődnek.
-- Az eltérések egy vagy két hasábban jelennek meg, és minden fájlnak saját előzménye van, átnevezéseken át is. Egy commit menüje címkét hoz létre, cherry-pickkel átveszi vagy visszavonja a commitot.
-- Az AI az Ön utasítása szerint átírja a kijelölt szöveget, és az eredményt diffként mutatja, amíg el nem fogadja.
-- A terminálban a `dango --wait` véget ér, amint a fájljait bezárták, a `dango --diff` pedig két fájlt hasonlít össze. Az új worktree-k lefuttatják a projekt beállítási feladatait.
-- Több mint 200 hibát javítottunk, köztük olyan eseteket, amikor mentéskor, átnevezéskor, elvetéskor vagy visszatekeréskor szöveg vagy fájl veszhetett el.
-- A lassú lemezek, a Git és a nyelvi kiszolgálók ritkábban akasztják meg az ablakot, és egy folytatott ügynökbeszélgetés már nem indít második ügynököt.
-- iPhone-on a régi szöveg már nem jelenik meg az új fölött, miközben egy ügynök ír.
+- Ha egy Claude- vagy Codex-előfizetés eléri a korlátját, a munkamenetek a következővel folytatódhatnak. Ez ki van kapcsolva, amíg be nem jelöli a fiókok menüjében.
+- A Linux-szerverek ütemezés szerint futtatnak szkripteket és ügynököknek szóló promptokat, akkor is, amikor a Mac alszik.
+- A szerver menüjének „Automatizálások és előfizetések…” pontja megmutatja, mi aktív ott, az utolsó és a következő futást, valamint a szerver által használt előfizetéseket.

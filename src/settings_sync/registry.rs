@@ -125,6 +125,8 @@ mod tests {
     /// The settings that stay on each Mac: paths, local addresses, consents and reminders.
     const PER_MAC: &[&str] = &[
         "agentAccounts",
+        "agentAccountsSwitch",
+        "agentAccountsWaiting",
         "agentAllowedFolders",
         "agentEndpoints",
         "agentRules",

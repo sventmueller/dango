@@ -1,7 +1,3 @@
-- Retke možete tipkovnicom premještati, kopirati, spajati, sortirati i brisati, sva pojavljivanja riječi odabrati odjednom, a ⇧⌘T vraća zadnju zatvorenu karticu. Ako želite, datoteke se spremaju same.
-- Razlike se prikazuju u jednom ili dva stupca, a svaka datoteka ima vlastitu povijest, i nakon preimenovanja. Izbornik commita stvara oznaku, preuzima commit pomoću cherry-pick ili ga poništava.
-- AI prepisuje odabrani tekst prema vašoj uputi i prikazuje rezultat kao diff dok ga ne prihvatite.
-- U terminalu `dango --wait` završava kad se njegove datoteke zatvore, a `dango --diff` uspoređuje dvije datoteke. Novi worktree izvršava zadatke projekta za postavljanje.
-- Ispravljeno je više od 200 grešaka, među njima slučajevi u kojima su se pri spremanju, preimenovanju, odbacivanju ili vraćanju unatrag mogli izgubiti tekst ili datoteke.
-- Spori diskovi, Git i jezični poslužitelji rjeđe zadržavaju prozor, a nastavljeni razgovor s agentom više ne pokreće drugog agenta.
-- Na iPhoneu se stari tekst više ne prikazuje preko novoga dok agent piše.
+- Kad pretplata na Claude ili Codex dosegne ograničenje, sesije se mogu nastaviti sa sljedećom. Opcija je isključena dok je ne označite u izborniku računa.
+- Linux poslužitelji izvode skripte i promptove za agente prema rasporedu, i dok Mac spava.
+- „Automatizacije i pretplate…” u izborniku poslužitelja prikazuje što je ondje aktivno, posljednje i sljedeće izvođenje te pretplate s kojima poslužitelj radi.

@@ -153,6 +153,7 @@ mod scenarios;
 mod search;
 mod search_replace;
 mod servers;
+mod servers_kept;
 mod servers_offline;
 mod settings_general;
 mod settings_pages;

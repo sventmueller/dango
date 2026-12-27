@@ -33,7 +33,7 @@ type Enums = Vec<Listed>;
 pub(crate) fn all() -> Vec<(&'static str, BTreeSet<String>)> {
     let mut all = Vec::new();
     for of in [
-        wire, session, thread, companion, agent_core, git, acp, agent, leitstand, factory,
+        wire, session, thread, companion, agent_core, git, acp, agent, leitstand, factory, kept,
     ] {
         all.extend(of().into_iter().map(|listed| (listed.name, listed.variants)));
     }
@@ -244,5 +244,12 @@ fn factory() -> Enums {
         of::<ide_factory::workflow::WorkflowErrorKind>("kind"),
         of::<ide_factory::workflow::rules::Loosening>("loosening"),
         of::<ide_factory::split::SplitEdit>("edit"),
+    ]
+}
+
+fn kept() -> Enums {
+    vec![
+        of::<ide_accounts::wire::Call>("method"),
+        of::<ide_automations::wire::Call>("method"),
     ]
 }

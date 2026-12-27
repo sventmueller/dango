@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use ide_core::explain::{Explain, Explained};
+use ide_core::explain::Explain;
 use ide_factory::ids::ResumeId;
 use ide_factory::routing::{Agent, Readiness};
 use ide_factory::{InputKind, OrderId, Role};
@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 use super::delivery::{Delivery, SessionNews};
 use super::environment::login;
 use super::owed::Owed;
+use super::session_account::RunsWith;
 use super::session_start::{Program, Ready, Wanted};
 use super::{Leitstand, own_agent, siblings, threads};
 
@@ -68,14 +69,12 @@ impl Leitstand {
                 Program::Codex(..) => Some(ide_session::accounts::Harness::Codex),
                 _ => None,
             };
+            let mut account = None;
             if let Some(harness) = harness {
-                let prepared = services.agent_account(harness).and_then(|chosen| match chosen {
-                    Some(chosen) => chosen.prepare(&mut env).map_err(|error| Explained::of(&error)),
-                    None => Ok(()),
-                });
-                if let Err(why) = prepared {
+                match RunsWith::prepare(&*services, harness, &mut env) {
+                    Ok(runs) => account = Some(runs),
                     // Without the chosen account the agent would work on whatever account it finds.
-                    found.program = Program::Unready(why.to_string());
+                    Err(why) => found.program = Program::Unready(why.to_string()),
                 }
             }
             let mut read_roots = siblings::targets(&root);
@@ -106,6 +105,7 @@ impl Leitstand {
                 root,
                 login,
                 env,
+                account,
                 desk,
             }))));
         });

@@ -1,7 +1,3 @@
-- Le righe si possono spostare, copiare, unire, ordinare ed eliminare da tastiera, tutte le occorrenze di una parola si selezionano insieme e ⇧⌘T riapre l'ultimo pannello chiuso. Se vuoi, i file si salvano da soli.
-- I diff appaiono in una o due colonne e ogni file ha la propria cronologia, anche dopo un cambio di nome. Il menu di un commit crea un tag, applica il commit con cherry-pick o lo annulla.
-- L'IA riscrive il testo selezionato secondo le tue istruzioni e mostra il risultato come diff finché non lo accetti.
-- Nel terminale, `dango --wait` termina quando i suoi file sono chiusi e `dango --diff` confronta due file. I nuovi worktree eseguono le attività di configurazione del progetto.
-- Sono stati corretti più di 200 errori, tra cui casi in cui salvare, rinominare, scartare o tornare indietro poteva far perdere testo o file.
-- Dischi lenti, Git e server linguistici bloccano meno spesso la finestra, e una conversazione ripresa con un agente non ne avvia più un secondo.
-- Su iPhone il vecchio testo non appare più sopra quello nuovo mentre un agente scrive.
+- Quando un abbonamento Claude o Codex raggiunge il limite, le sessioni possono continuare con quello successivo. L'opzione è disattivata finché non la selezioni nel menu degli account.
+- I server Linux eseguono script e prompt per gli agenti secondo una pianificazione, anche mentre il Mac è in stop.
+- “Automazioni e abbonamenti…” nel menu di un server mostra cosa è attivo, l'ultima e la prossima esecuzione e gli abbonamenti con cui lavora il server.

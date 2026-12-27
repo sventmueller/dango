@@ -1,7 +1,3 @@
-- Lines can be moved, copied, joined, sorted and deleted with the keyboard, every occurrence of a word can be selected at once, and ⇧⌘T brings the last closed tab back. If you like, files save themselves.
-- Diffs show one or two columns, and each file has its own history, even across renames. The menu of a commit creates a tag, cherry-picks the commit or reverts it.
-- AI rewrites selected text as you ask and shows the result as a diff until you accept it.
-- In the terminal, `dango --wait` ends once its files are closed, and `dango --diff` compares two files. New worktrees run the project's setup tasks.
-- More than 200 bugs are fixed, among them cases in which saving, renaming, discarding or rewinding could lose text or files.
-- Slow disks, Git and language servers hold up the window less often, and a resumed agent conversation no longer starts a second agent.
-- On iPhone, old text no longer shows over new text while an agent writes.
+- When a Claude or Codex subscription reaches its limit, sessions can go on with your next one. It is off until you tick it in the account menu.
+- Linux servers run scripts and agent prompts on a schedule, even while your Mac sleeps.
+- “Automations and Subscriptions…” in a server's menu shows what is active there, the last and next run, and the subscriptions the server works with.

@@ -54,6 +54,10 @@ pub fn start_scripted(
         activity: None,
         usage: None,
         limits: Vec::new(),
+        account: None,
+        refused: None,
+        withheld: Vec::new(),
+        schema: None,
         now: Vec::new(),
     };
     sessions.links.insert(id, link);

@@ -150,6 +150,11 @@ pub(crate) trait WorkspacesHost {
 
     fn create_on(&self, controller: &WindowController, server: &str);
 
+    /// Whether `server` keeps automations or accounts to show.
+    fn keeps(&self, cx: &AppContext, server: &str) -> bool;
+
+    fn show_kept(&self, controller: &WindowController, server: &str);
+
     fn remove_server(&self, cx: &AppContext, server: &str);
 }
 

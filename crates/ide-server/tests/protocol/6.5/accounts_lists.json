@@ -1,0 +1,3 @@
+[
+{"automatic":true,"agents":[{"agent":"claude","name":"text","active":"a","accounts":[{"id":"a","name":"text","own":true,"waits_until":1}]}]}
+]

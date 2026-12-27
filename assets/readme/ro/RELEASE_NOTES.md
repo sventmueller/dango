@@ -1,7 +1,3 @@
-- Liniile pot fi mutate, copiate, unite, sortate și șterse de la tastatură, toate aparițiile unui cuvânt pot fi selectate deodată, iar ⇧⌘T readuce ultima filă închisă. Dacă doriți, fișierele se salvează singure.
-- Diferențele apar pe una sau două coloane, iar fiecare fișier are propriul istoric, chiar și după redenumire. Meniul unui commit creează o etichetă, preia commitul prin cherry-pick sau îl anulează.
-- AI rescrie textul selectat după instrucțiunile dvs. și arată rezultatul ca diff până îl acceptați.
-- În terminal, `dango --wait` se încheie când fișierele sale sunt închise, iar `dango --diff` compară două fișiere. Noile worktree-uri rulează sarcinile de configurare ale proiectului.
-- Au fost corectate peste 200 de erori, inclusiv cazuri în care salvarea, redenumirea, renunțarea la modificări sau derularea înapoi puteau duce la pierderea de text sau fișiere.
-- Discurile lente, Git și serverele de limbaj blochează mai rar fereastra, iar o conversație reluată cu un agent nu mai pornește un al doilea agent.
-- Pe iPhone, textul vechi nu mai apare peste cel nou în timp ce scrie un agent.
+- Când un abonament Claude sau Codex își atinge limita, sesiunile pot continua cu următorul. Opțiunea este dezactivată până o bifați în meniul de conturi.
+- Serverele Linux rulează scripturi și prompturi pentru agenți după o planificare, chiar și când Mac-ul este în repaus.
+- „Automatizări și abonamente…” din meniul unui server arată ce este activ acolo, ultima și următoarea rulare și abonamentele cu care lucrează serverul.

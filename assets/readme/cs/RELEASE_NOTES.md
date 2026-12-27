@@ -1,7 +1,3 @@
-- Řádky lze klávesnicí přesouvat, kopírovat, spojovat, řadit a mazat, všechny výskyty slova lze vybrat najednou a ⇧⌘T vrátí naposledy zavřený panel. Na přání se soubory ukládají samy.
-- Rozdíly se zobrazují v jednom nebo dvou sloupcích a každý soubor má vlastní historii i přes přejmenování. Nabídka commitu vytvoří značku, převezme commit pomocí cherry-pick nebo ho vrátí zpět.
-- AI přepíše vybraný text podle vašeho zadání a výsledek ukazuje jako diff, dokud ho nepřijmete.
-- V terminálu skončí `dango --wait`, jakmile jsou jeho soubory zavřené, a `dango --diff` porovná dva soubory. Nové worktree spouštějí úlohy projektu pro nastavení.
-- Opraveno je přes 200 chyb, mezi nimi případy, kdy se při ukládání, přejmenování, zahození změn nebo přetočení zpět mohl ztratit text nebo soubory.
-- Pomalé disky, Git a jazykové servery zdržují okno méně často a obnovená konverzace s agentem už nespustí druhého agenta.
-- Na iPhonu se už starý text nezobrazuje přes nový, když agent píše.
+- Když předplatné Claude nebo Codex dosáhne limitu, mohou relace pokračovat s dalším. Volba je vypnutá, dokud ji nezaškrtnete v nabídce účtů.
+- Linuxové servery spouštějí skripty a prompty pro agenty podle plánu, i když Mac spí.
+- „Automatizace a předplatná…“ v nabídce serveru ukazuje, co je tam aktivní, poslední a příští běh a předplatná, se kterými server pracuje.

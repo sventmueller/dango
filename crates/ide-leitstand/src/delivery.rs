@@ -13,11 +13,13 @@ use ide_factory::ids::{BranchName, ConfirmationHash};
 use ide_factory::metrics::Metrics;
 use ide_factory::options::Attachment;
 use ide_factory::quota::QuotaBook;
+use ide_factory::routing::Agent;
 use ide_factory::workflow::rules::Confirmations;
 use ide_factory::{Effect, InputKind, OperationId, OrderId, RestoreProblem};
 
 use super::learned::Dates;
 use super::not_run::NotRun;
+use super::session_account::TakesOver;
 use super::session_start::Ready;
 use super::{diffs, store};
 use crate::model::detail::ForgeAccess;
@@ -110,6 +112,8 @@ pub(super) enum BookNews {
     DayUnsaved,
     /// Time to read or write the daily account again.
     DayAgain,
+    /// The sessions of this agent run with another account from now on.
+    StartOver(Agent),
 }
 
 pub(super) enum SessionNews {
@@ -117,6 +121,8 @@ pub(super) enum SessionNews {
     Flush(ide_session::SessionId),
     /// A session can be launched now that its program was looked for.
     Launch(Box<Ready>),
+    /// The account that takes over in a session whose turn was refused, where one does.
+    Switched(ide_session::SessionId, Option<Box<TakesOver>>),
 }
 
 pub(super) enum AppNews {

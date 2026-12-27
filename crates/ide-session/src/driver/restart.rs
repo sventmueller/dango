@@ -10,11 +10,9 @@ use ide_process::Supervisor;
 use ide_thread::{Capabilities, Thread, Update};
 
 use super::held::{Held, Kept};
-use super::stopping::notice;
 use crate::backend::{Backend, GRACE};
 use crate::inbox::{Inbound, Inbox};
 use crate::launch::{AgentPath, Launch, LaunchError};
-use crate::words;
 
 /// How long the session waits for an ended agent's process: longer than the supervisor takes for all its signals.
 pub(super) const GONE_AFTER: Duration = Duration::from_secs(4 * GRACE.as_secs());
@@ -28,8 +26,8 @@ enum Rest {
     Ending {
         until: Instant,
         gone: bool,
-        notice: String,
-        goes_on: bool,
+        /// What tells of it in the thread once it is gone.
+        told: Box<Update>,
     },
     /// It is gone; the next prompt starts it again.
     Asleep,
@@ -84,15 +82,20 @@ impl Restart {
         self.rests() || self.resuming
     }
 
-    /// The user ends the agent, whose choices were `settings`: `notice` is the key of what tells of it, and `goes_on`
-    /// whether the next one takes the conversation up.
-    pub(super) fn lay_down(&mut self, notice: String, goes_on: bool, settings: Option<Capabilities>) {
+    /// Has the next agent start in `env`.
+    pub(super) fn move_to(&mut self, env: Vec<(String, String)>) {
+        if let Some(again) = &mut self.again {
+            again.env = env;
+        }
+    }
+
+    /// The agent, whose choices were `settings`, is ended alone, which `told` tells once it is gone.
+    pub(super) fn lay_down(&mut self, told: Update, settings: Option<Capabilities>) {
         self.held.keep(settings);
         self.rest = Some(Rest::Ending {
             until: self.clock.now() + GONE_AFTER,
             gone: false,
-            notice,
-            goes_on,
+            told: Box::new(told),
         });
     }
 
@@ -110,19 +113,13 @@ impl Restart {
 
     /// The ended agent counts as gone from now on where its process is or had its time; the notice that tells so, once.
     pub(super) fn fall_asleep(&mut self) -> Option<Update> {
-        let Some(Rest::Ending {
-            until,
-            gone,
-            notice: key,
-            goes_on,
-        }) = &self.rest
-        else {
+        let Some(Rest::Ending { until, gone, told }) = &self.rest else {
             return None;
         };
         if !gone && self.clock.now() < *until {
             return None;
         }
-        let told = notice(key, words::agent_ended(*goes_on));
+        let told = Update::clone(told);
         self.rest = Some(Rest::Asleep);
         Some(told)
     }
@@ -229,6 +226,7 @@ mod tests {
     use ide_thread::{Category, Mode, ThreadId};
 
     use super::super::held::tests::select;
+    use super::super::stopping::notice;
     use super::*;
     use crate::UserChoices;
 
@@ -308,7 +306,7 @@ mod tests {
     #[test]
     fn an_ended_agent_counts_as_gone_once_it_says_so_or_had_its_time() {
         let (mut restart, clock) = restart();
-        restart.lay_down("n".into(), true, None);
+        restart.lay_down(notice("n", "ended"), None);
         assert!(restart.rests() && !restart.sleeps());
         assert!(!restart.hears(&Inbound::Capabilities), "it no longer counts");
         assert!(restart.fall_asleep().is_none());
@@ -316,7 +314,7 @@ mod tests {
         assert!(restart.fall_asleep().is_some() && restart.sleeps());
         assert!(restart.fall_asleep().is_none(), "it is told once");
 
-        restart.lay_down("n".into(), true, None);
+        restart.lay_down(notice("n", "ended"), None);
         clock.advance(GONE_AFTER);
         assert!(restart.fall_asleep().is_some());
         assert!(restart.give_up() && !restart.rests());
@@ -327,7 +325,7 @@ mod tests {
     fn choices_are_kept_only_while_no_agent_takes_them() {
         let (mut restart, _) = restart();
         assert!(restart.hold_model("big").is_none() && restart.hold_effort("high").is_none());
-        restart.lay_down("n".into(), true, None);
+        restart.lay_down(notice("n", "ended"), None);
         assert!(restart.hold_model("big").is_some() && restart.hold_effort("high").is_some());
         let launch = restart.launch(&thread(Some("s")), None).unwrap();
         assert_eq!(

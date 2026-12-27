@@ -57,9 +57,10 @@ fn silent(dir: &std::path::Path, program: &str) -> PortableLaunch {
 }
 
 fn start(book: &mut Book, portable: PortableLaunch) -> SessionId {
-    let launch = super::super::editor_queries::launch(portable.clone(), &book.host, book.git).unwrap();
+    let (launch, account) = super::super::editor_queries::launch(portable.clone(), &book.host, book.git).unwrap();
     let session = book.registry.start(launch, Box::new(UserRule)).unwrap();
     book.sessions.started(session, portable, true);
+    book.sessions.get_mut(session).unwrap().account = account;
     keep(book, session);
     session
 }

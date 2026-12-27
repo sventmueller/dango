@@ -6,6 +6,7 @@
 //! functions in `api`, and show what `model` makes of it. The app is reached through its [`Host`] and [`Services`]
 //! (E99).
 
+mod accounts;
 mod api;
 mod arrivals;
 mod clean_output;
@@ -54,6 +55,7 @@ mod retry;
 mod rules;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+mod session_account;
 mod session_links;
 mod session_start;
 mod sessions;

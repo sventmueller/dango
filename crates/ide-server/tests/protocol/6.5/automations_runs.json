@@ -1,0 +1,6 @@
+[
+{"started":1,"outcome":"running"},
+{"started":1,"ended":1,"outcome":"done","output":"text","tab":"t"},
+{"started":1,"ended":1,"outcome":"failed","output":"text"},
+{"started":1,"ended":1,"outcome":"skipped","output":"text"}
+]

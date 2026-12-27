@@ -641,3 +641,77 @@ fn remote_control_the_user_ended_stays_off_when_the_agent_starts_again() {
     assert_eq!(lines(&scratch, "argv").len(), 2, "the agent started again");
     assert_eq!(remote_asked(&scratch), [true, false], "it is not connected again");
 }
+
+/// A `claude` whose plan refuses every turn while its configuration folder is not called `second`; it notes that folder
+/// and its command line in `starts`.
+const LIMITED: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+account=$(basename "$CLAUDE_CONFIG_DIR")
+printf '%s %s\n' "$account" "$*" >> "$here/starts"
+while IFS= read -r frame; do
+    printf '%s\n' "$frame" >> "$here/heard"
+    case "$frame" in
+        *'"type":"control_request"'*)
+            id=$(printf '%s' "$frame" | sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p')
+            printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{"commands":[],"models":[],"account":{},"output_style":"default"}}}\n' "$id"
+            ;;
+        *'"type":"user"'*)
+            printf '{"type":"system","subtype":"init","session_id":"CONVERSATION","cwd":"/","model":"claude-haiku-5-5","permissionMode":"default","tools":[]}\n'
+            if [ "$account" = second ]; then
+                printf '{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"CONVERSATION"}\n'
+            else
+                printf '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":4102444800,"rateLimitType":"five_hour"}}\n'
+                printf '{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["limit reached"],"session_id":"CONVERSATION"}\n'
+            fi
+            ;;
+    esac
+done
+"#;
+
+#[test]
+fn a_session_whose_plan_refused_a_turn_goes_on_with_another_account() {
+    let scratch = folder("switch-account");
+    let program = ide_core::testing::script(&scratch, "claude", &LIMITED.replace("CONVERSATION", CONVERSATION));
+    let env = |account: &str| {
+        let config = scratch.join(account).to_string_lossy().into_owned();
+        vec![
+            ("PATH".to_string(), "/usr/bin:/bin".to_string()),
+            ("CLAUDE_CONFIG_DIR".to_string(), config),
+        ]
+    };
+    let launch = Launch::new(
+        AgentPath::claude(program),
+        &*scratch,
+        env("first"),
+        UserChoices::default(),
+    );
+    let mut run = Run::start(launch);
+    let refused = run.begin("work");
+    let busy = run.driver().go_on_in(env("second"), "switched", Prompt::new("go on"));
+    assert_eq!(busy, None, "its turn runs");
+    let end = run.harness.end_of(run.watcher, refused);
+    assert!(matches!(end.outcome, Outcome::Failed(_)), "{:?}", end.outcome);
+    let session = run.session;
+    let limit = ide_session::limit::refused_by(run.harness.registry.get(session).unwrap().thread(), &[]);
+    assert_eq!(limit.map(|limit| limit.window).as_deref(), Some("five_hour"));
+    let next = run
+        .driver()
+        .go_on_in(env("second"), "switched", Prompt::new("go on"))
+        .unwrap();
+    assert_eq!(run.harness.end_of(run.watcher, next).outcome, Outcome::Succeeded);
+    let starts = lines(&scratch, "starts");
+    assert_eq!(starts.len(), 2);
+    assert!(
+        starts[0].starts_with("first ") && starts[1].starts_with("second "),
+        "{starts:?}"
+    );
+    assert!(starts[1].contains(&format!("--resume={CONVERSATION}")), "{}", starts[1]);
+    assert_eq!(run.asked(), ["work", "go on"]);
+    let told = run.harness.registry.get(session).unwrap().thread();
+    assert!(
+        (told.entries(&Lane::Main).iter())
+            .any(|entry| matches!(&entry.kind, EntryKind::Notice(Notice::Info { text, .. }) if text == "switched")),
+        "the thread says so"
+    );
+    assert!(!run.ended());
+}

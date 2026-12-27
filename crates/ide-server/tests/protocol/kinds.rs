@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use ide_wire::capability::{CI, CLOUD, ORDERS, PHONE, SESSIONS, WINDOW};
+use ide_wire::capability::{ACCOUNTS, AUTOMATIONS, CI, CLOUD, ORDERS, PHONE, SESSIONS, WINDOW};
 use ide_wire::session::{Kind, Verb};
 use ide_wire::{Answered, Call, Content, Event, Incoming, Message, Reply};
 use serde::de::DeserializeOwned;
@@ -80,6 +80,24 @@ pub(crate) const KINDS: &[(&str, Read)] = &[
     }),
     ("orders_infos", |text| content::<ide_wire::OrdersInfo>(text, ORDERS)),
     ("ci_calls", |text| content::<ide_ci::wire::Call>(text, CI)),
+    ("accounts_calls", |text| {
+        content::<ide_accounts::wire::Call>(text, ACCOUNTS)
+    }),
+    ("accounts_lists", |text| {
+        content::<ide_accounts::wire::AccountList>(text, ACCOUNTS)
+    }),
+    ("accounts_added", |text| {
+        content::<ide_accounts::wire::Added>(text, ACCOUNTS)
+    }),
+    ("automations_calls", |text| {
+        content::<ide_automations::wire::Call>(text, AUTOMATIONS)
+    }),
+    ("automations_lists", |text| {
+        content::<ide_automations::wire::AutomationList>(text, AUTOMATIONS)
+    }),
+    ("automations_runs", |text| {
+        content::<ide_automations::Run>(text, AUTOMATIONS)
+    }),
     ("cloud_infos", |text| content::<ide_wire::CloudInfo>(text, CLOUD)),
 ];
 

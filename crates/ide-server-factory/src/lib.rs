@@ -10,6 +10,8 @@ use std::sync::Arc;
 
 use ide_agent_host::notify::Notice;
 use ide_companion::{Detail, OrderAct, Session};
+use ide_leitstand::wire::AccountLimit;
+use ide_session::accounts::{Chosen, Harness};
 use ide_session::{Command, HandleCall};
 use ide_thread::actor::Actor;
 use ide_wire::Content;
@@ -124,4 +126,14 @@ pub trait Host: Send + Sync + 'static {
     fn unsaved_tokens(&self) -> ide_ci::Unsaved;
     /// Posts `notice` as the server's agent sessions post theirs.
     fn post_notice(&self, notice: &Notice);
+    /// The account sessions of `harness` on this machine run with; none for the agent's own login.
+    fn agent_account(&self, harness: Harness) -> Option<Chosen> {
+        let _ = harness;
+        None
+    }
+    /// An account of this machine reached `limit`; the name of the one that takes over, if any.
+    fn limit_reached(&self, limit: &AccountLimit) -> Option<String> {
+        let _ = limit;
+        None
+    }
 }

@@ -1,7 +1,3 @@
-- Baris boleh dialihkan, disalin, dicantumkan, diisih dan dipadamkan dengan papan kekunci, semua kejadian sesuatu perkataan boleh dipilih serentak, dan ⇧⌘T mengembalikan tab terakhir yang ditutup. Jika anda mahu, fail disimpan sendiri.
-- Diff dipaparkan dalam satu atau dua lajur, dan setiap fail mempunyai sejarahnya sendiri, walaupun selepas dinamakan semula. Menu commit mencipta tag, membuat cherry-pick atau membatalkan commit itu.
-- AI menulis semula teks yang dipilih mengikut arahan anda dan menunjukkan hasilnya sebagai diff sehingga anda menerimanya.
-- Dalam terminal, `dango --wait` tamat sebaik sahaja failnya ditutup, dan `dango --diff` membandingkan dua fail. Worktree baharu menjalankan tugas persediaan projek.
-- Lebih 200 pepijat dibaiki, termasuk kes apabila menyimpan, menamakan semula, membuang perubahan atau mengundur boleh menghilangkan teks atau fail.
-- Cakera perlahan, Git dan pelayan bahasa kurang kerap menahan tetingkap, dan perbualan ejen yang disambung tidak lagi memulakan ejen kedua.
-- Pada iPhone, teks lama tidak lagi muncul di atas teks baharu semasa ejen menulis.
+- Apabila langganan Claude atau Codex mencapai hadnya, sesi boleh diteruskan dengan langganan seterusnya. Ciri ini dimatikan sehingga anda menandakannya dalam menu akaun.
+- Pelayan Linux menjalankan skrip dan prompt untuk ejen mengikut jadual, walaupun semasa Mac anda tidur.
+- “Automasi dan Langganan…” dalam menu pelayan menunjukkan perkara yang aktif di sana, larian terakhir dan seterusnya, serta langganan yang digunakan oleh pelayan.

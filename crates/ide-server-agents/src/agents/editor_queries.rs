@@ -15,6 +15,7 @@ use ide_session::{Launch, LaunchError, PortableLaunch};
 use ide_wire::{Content, capability};
 
 use super::Host;
+use super::account::RunsWith;
 use super::git::LoginGit;
 
 /// How long one client may take to answer.
@@ -101,15 +102,19 @@ impl Buffers for ClientBuffers {
 }
 
 /// The launch `portable` describes, its own agent asking the editors of the clients of `host`; a remote workspace's
-/// session takes this machine's login environment, which `git` holds, and the programs found there.
+/// session takes this machine's login environment, which `git` holds, with the active account, and the programs found
+/// there.
 pub(super) fn launch(
     mut portable: PortableLaunch,
     host: &Weak<dyn Host>,
     git: &LoginGit,
-) -> Result<Launch, LaunchError> {
-    if portable.there.is_some() {
+) -> Result<(Launch, Option<RunsWith>), LaunchError> {
+    let account = if portable.there.is_some() {
         portable.settle(&git.environment());
-    }
+        super::account::ready(&mut portable, host)?
+    } else {
+        None
+    };
     let diagnostics = Arc::new(ClientDiagnostics {
         host: Weak::clone(host),
         root: portable.folder.clone(),
@@ -118,7 +123,8 @@ pub(super) fn launch(
         host: Weak::clone(host),
         root: portable.folder.clone(),
     });
-    portable.into_launch_with(Supervisor::global(), diagnostics, buffers)
+    let launch = portable.into_launch_with(Supervisor::global(), diagnostics, buffers)?;
+    Ok((launch, account))
 }
 
 #[cfg(test)]

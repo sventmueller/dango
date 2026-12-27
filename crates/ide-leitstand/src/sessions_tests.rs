@@ -9,27 +9,29 @@ use ide_factory::Asked;
 use ide_factory::budget::UsageReport;
 use ide_factory::input::RequestKind;
 use ide_factory::quota::{QuotaKey, QuotaStatus};
+use ide_factory::routing::Agent;
 use ide_session::{End, Script, ScriptTurn, Step};
 use ide_thread::LimitStatus;
 
 use super::usage::window_seconds;
 use super::*;
+use crate::session_account::service;
 use crate::session_links::Stop;
 use crate::state::Folder;
 
 const WAIT: Duration = Duration::from_secs(20);
 
-struct Harness {
-    registry: Registry,
+pub(crate) struct Harness {
+    pub(crate) registry: Registry,
     woken: Receiver<SessionId>,
-    session: SessionId,
-    link: Link,
+    pub(crate) session: SessionId,
+    pub(crate) link: Link,
     mapped: Vec<InputKind>,
     _folder: ide_core::testing::Scratch,
 }
 
 impl Harness {
-    fn new(turns: Vec<ScriptTurn>) -> Harness {
+    pub(crate) fn new(turns: Vec<ScriptTurn>) -> Harness {
         let folder = ide_core::testing::scratch("leitstand-sessions");
         let (tx, woken) = channel();
         let tx = Mutex::new(tx);
@@ -73,6 +75,10 @@ impl Harness {
             activity: None,
             usage: None,
             limits: Vec::new(),
+            account: None,
+            refused: None,
+            withheld: Vec::new(),
+            schema: None,
             now: Vec::new(),
         };
         Harness {
@@ -345,6 +351,10 @@ fn bare_link(agent: Agent) -> Link {
         activity: None,
         usage: None,
         limits: Vec::new(),
+        account: None,
+        refused: None,
+        withheld: Vec::new(),
+        schema: None,
         now: Vec::new(),
     }
 }

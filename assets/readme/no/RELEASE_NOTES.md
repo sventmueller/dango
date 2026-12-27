@@ -1,7 +1,3 @@
-- Linjer kan flyttes, kopieres, slås sammen, sorteres og slettes med tastaturet, alle forekomster av et ord kan markeres på én gang, og ⇧⌘T henter tilbake fanen som sist ble lukket. Hvis du vil, arkiveres filer av seg selv.
-- Differ vises i én eller to kolonner, og hver fil har sin egen historikk, også etter navneendringer. Menyen for en commit oppretter en tag, henter den inn med cherry-pick eller reverserer den.
-- KI skriver om markert tekst slik du ber om, og viser resultatet som en diff til du godtar det.
-- I terminalen avsluttes `dango --wait` når filene er lukket, og `dango --diff` sammenligner to filer. Nye worktrees kjører prosjektets oppsettoppgaver.
-- Over 200 feil er rettet, blant annet tilfeller der tekst eller filer kunne gå tapt ved arkivering, navneendring, forkasting eller tilbakespoling.
-- Trege disker, Git og språktjenere holder sjeldnere vinduet igjen, og en gjenopptatt agentsamtale starter ikke lenger en ekstra agent.
-- På iPhone vises ikke gammel tekst lenger over ny mens en agent skriver.
+- Når et abonnement på Claude eller Codex når grensen, kan økter fortsette med det neste. Dette er av til du markerer det i kontomenyen.
+- Linux-servere kjører skript og prompter til agenter etter en tidsplan, også mens Macen er i dvale.
+- «Automatiseringer og abonnementer…» i menyen til en server viser hva som er aktivt der, forrige og neste kjøring og abonnementene serveren arbeider med.

@@ -23,7 +23,8 @@ const RECORD_TRAFFIC: &str = "RecordAgentTraffic";
 impl Launcher {
     /// The turn of `tab` ended: its session starts again where that waited for it; whether it did.
     pub(crate) fn turn_ended(&self, tab: &AgentTab) -> bool {
-        let again = self.after_turn.take();
+        let switched = crate::limits::switch(tab);
+        let again = self.after_turn.take() || switched;
         if again {
             self.start(tab);
         }
@@ -74,9 +75,9 @@ impl Launcher {
         let back = TabRef::of(tab);
         let cwd = tab.cwd().to_path_buf();
         // A remote workspace's session runs on its server, which knows none of this Mac's accounts.
-        let chosen = (!crate::remote_transcript::is_remote(&cwd))
-            .then(|| crate::host::host().agent_account(ide_session::accounts::Harness::Claude))
-            .flatten();
+        let here = (!crate::remote_transcript::is_remote(&cwd)).then_some(ide_session::accounts::Harness::Claude);
+        let chosen = here.and_then(|harness| crate::host::host().agent_account(harness));
+        self.starts_with(here, chosen.as_ref(), tab.state.borrow().thread().rate_limits());
         *tab.launcher.account.borrow_mut() = chosen
             .as_ref()
             .map_or_else(|| ide_session::accounts::OWN.into(), |c| c.account.id.clone());

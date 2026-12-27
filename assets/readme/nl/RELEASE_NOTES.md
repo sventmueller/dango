@@ -1,7 +1,3 @@
-- Regels kun je met het toetsenbord verplaatsen, kopiëren, samenvoegen, sorteren en verwijderen, alle plaatsen waar een woord voorkomt selecteer je in één keer, en ⇧⌘T haalt het laatst gesloten tabblad terug. Als je wilt, bewaren bestanden zichzelf.
-- Diffs verschijnen in één of twee kolommen, en elk bestand heeft een eigen geschiedenis, ook na een naamswijziging. Het menu van een commit maakt een tag, neemt de commit over met cherry-pick of draait hem terug.
-- AI herschrijft geselecteerde tekst volgens je opdracht en toont het resultaat als diff totdat je het accepteert.
-- In de terminal stopt `dango --wait` zodra de bestanden gesloten zijn, en `dango --diff` vergelijkt twee bestanden. Nieuwe worktrees voeren de installatietaken van het project uit.
-- Meer dan 200 fouten zijn verholpen, waaronder gevallen waarin bij bewaren, hernoemen, verwerpen of terugspoelen tekst of bestanden verloren konden gaan.
-- Trage schijven, Git en taalservers houden het venster minder vaak op, en een hervat agentgesprek start geen tweede agent meer.
-- Op de iPhone staat oude tekst niet meer over nieuwe tekst heen terwijl een agent schrijft.
+- Als een abonnement van Claude of Codex de limiet bereikt, kunnen sessies verdergaan met je volgende abonnement. Dit staat uit totdat je het aanvinkt in het accountmenu.
+- Linux-servers voeren scripts en prompts voor agents uit volgens een schema, ook terwijl je Mac slaapt.
+- ‘Automatiseringen en abonnementen…’ in het menu van een server toont wat daar actief is, de laatste en volgende uitvoering en de abonnementen waarmee de server werkt.

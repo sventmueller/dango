@@ -156,6 +156,12 @@ impl ide_leitstand::LoginHost for ServerServices {
             None => ServerServices::account_unasked(&Settings::load_user(), harness),
         }
     }
+
+    fn limit_reached(&self, limit: &ide_leitstand::wire::AccountLimit) -> Option<String> {
+        // An answer of before says nothing of this limit.
+        let answer = self.hub.upgrade()?.ask_factory(&Ask::Limit(limit.clone()))?;
+        answer.read::<Option<String>>().ok().flatten()
+    }
 }
 
 impl ide_leitstand::TrustHost for ServerServices {

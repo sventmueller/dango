@@ -53,6 +53,15 @@ pub trait ServersHost {
     fn create_on(&self, server: &str) {
         let _ = server;
     }
+    /// Whether server `server` keeps automations or accounts to show.
+    fn keeps(&self, server: &str) -> bool {
+        let _ = server;
+        false
+    }
+    /// Shows the automations and accounts server `server` keeps.
+    fn show_kept(&self, server: &str) {
+        let _ = server;
+    }
     /// Forgets server `server`, whose workspaces stay on it.
     fn remove_server(&self, server: &str) {
         let _ = server;

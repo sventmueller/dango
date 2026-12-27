@@ -7,7 +7,7 @@ use super::agent::NAME;
 use super::check;
 use crate::window::WindowController;
 
-/// The account menu lists Claude's accounts with what adds and renames them, and picking the own login keeps it the
+/// The account menu lists Claude's accounts with what adds, renames and switches them, and picking the own login keeps it the
 /// one new sessions run with.
 pub(super) fn run(controller: &WindowController) {
     let titles = crate::probe::account_menu_titles(controller);
@@ -20,6 +20,9 @@ pub(super) fn run(controller: &WindowController) {
             && titles.iter().any(|t| t == &own.name)
             && titles.iter().any(|title| title == t("Claude-Abo anmelden …"))
             && titles.iter().any(|title| title == t("API-Schlüssel hinzufügen …"))
+            && titles
+                .iter()
+                .any(|title| title == t("Abo am Limit automatisch wechseln"))
             && titles
                 .iter()
                 .any(|title| title == &format!("{} › {}", t("Umbenennen"), own.name)),

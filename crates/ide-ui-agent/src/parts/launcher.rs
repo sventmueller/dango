@@ -3,12 +3,19 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use ide_session::accounts::{Harness, OWN};
+use ide_thread::RateLimit;
+
 /// How the tab starts its session: in the app's registry, on its agent's path, and again once its turn ended where
 /// something the session only takes at its start changed meanwhile.
 pub(crate) struct Launcher {
     pub(crate) sessions: Option<Rc<dyn crate::Sessions>>,
     /// The Claude account the session that started last runs with.
     pub(crate) account: RefCell<String>,
+    /// The plan's limits as the thread had them when the session started, which may be another account's.
+    pub(crate) limits: RefCell<Vec<RateLimit>>,
+    /// The account of this Mac's agent the session that started last runs with; none where none is switched.
+    pub(crate) runs_with: RefCell<Option<(Harness, String)>>,
     /// Whether the session starts again as the running turn ends.
     pub(crate) after_turn: Cell<bool>,
 }
@@ -18,6 +25,8 @@ impl Launcher {
         Launcher {
             sessions,
             account: RefCell::new(ide_session::accounts::OWN.into()),
+            limits: RefCell::default(),
+            runs_with: RefCell::default(),
             after_turn: Cell::new(false),
         }
     }
@@ -25,6 +34,19 @@ impl Launcher {
     /// The Claude account the tab's session runs with.
     pub(crate) fn account(&self) -> String {
         self.account.borrow().clone()
+    }
+
+    /// Notes that the session starts with `chosen`, the agent's own account where none is, and the `limits` its
+    /// thread has so far; `harness` is none where the session runs with no account of this Mac.
+    pub(crate) fn starts_with(
+        &self,
+        harness: Option<Harness>,
+        chosen: Option<&ide_session::accounts::Chosen>,
+        limits: &[RateLimit],
+    ) {
+        let id = chosen.map_or_else(|| OWN.to_owned(), |chosen| chosen.account.id.clone());
+        *self.runs_with.borrow_mut() = harness.map(|harness| (harness, id));
+        *self.limits.borrow_mut() = limits.to_vec();
     }
 
     pub(crate) fn sessions(&self) -> Option<&Rc<dyn crate::Sessions>> {

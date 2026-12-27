@@ -12,15 +12,17 @@ use ide_core::explain::Explain;
 use ide_factory::event::TurnOutcome;
 use ide_factory::ids::{ResumeId, StartId};
 use ide_factory::quota::QuotaObservation;
-use ide_factory::routing::{Agent, Readiness};
+use ide_factory::routing::Readiness;
 use ide_factory::{InputKind, OrderId, PromptId, RequestId, SessionEvent, SessionKey, Stamp};
 use ide_process::Supervisor;
 use ide_session::{AgentPath, Driver, Launch, LaunchError, Outcome, Prompt, Registry, SendError, SessionId, Signal};
 use ide_thread::{BackgroundKind, EntryKind, Lane, Status, Thread, ToolStatus};
 use splat_i18n::{t, tf};
 
+use super::accounts;
 use super::delivery::{Delivery, SessionNews};
 use super::job::Place;
+use super::session_account::Refused;
 use super::session_links::{Activity, Link, Sessions};
 use super::session_start::{Program, Ready};
 use super::{Back, Leitstand};
@@ -198,6 +200,10 @@ impl Leitstand {
                     activity: None,
                     usage: None,
                     limits: Vec::new(),
+                    account: ready.account,
+                    refused: None,
+                    withheld: Vec::new(),
+                    schema: None,
                     now: Vec::new(),
                 };
                 self.sessions.borrow_mut().links.insert(id, link);
@@ -235,14 +241,20 @@ impl Leitstand {
                         now,
                     };
                     let views = woken.iter().any(|subscriber| *subscriber != link.subscriber);
-                    Some((link.root.clone(), map(link, &signals, &view), views))
+                    let waited = link.refused.is_some();
+                    let mapped = map(link, &signals, &view);
+                    let refused = link.refused.is_some() && !waited;
+                    Some((link.root.clone(), mapped, views, refused))
                 }
                 _ => None,
             }
         };
-        let Some((root, mapped, views)) = flushed else {
+        let Some((root, mapped, views, refused)) = flushed else {
             return cx.session_fed(id);
         };
+        if refused {
+            self.ask_to_switch(id);
+        }
         if views {
             cx.session_fed(id);
         }
@@ -333,17 +345,18 @@ impl Leitstand {
             .ok_or(SessionEvent::Exited)?;
         let mut message = Prompt::new(text);
         message.schema = schema;
-        let sent = match driver.send(message.clone()) {
+        let (sent, schema) = match driver.send(message.clone()) {
             Err(SendError::NoSchema(_)) => {
                 message.schema = None;
-                driver.send(message)
+                (driver.send(message), None)
             }
-            other => other,
+            other => (other, message.schema),
         };
         match sent {
             Ok(turn) => {
                 if let Some(link) = sessions.links.get_mut(&id) {
                     link.prompts.insert(turn, prompt);
+                    link.schema = schema;
                 }
                 Ok(())
             }
@@ -443,11 +456,18 @@ pub(super) fn map(link: &mut Link, signals: &[Signal], view: &View<'_>) -> Mappe
                 }));
                 events.extend(changed_state(link, view));
             }
-            Signal::TurnEnded(end) => events.push(SessionEvent::TurnEnded {
-                prompt: link.prompts.remove(&end.turn),
-                outcome: outcome_of(&end.outcome),
-                answer: last_answer(view.thread),
-            }),
+            Signal::TurnEnded(end) => {
+                let prompt = link.prompts.remove(&end.turn);
+                let ended = SessionEvent::TurnEnded {
+                    prompt,
+                    outcome: outcome_of(&end.outcome),
+                    answer: last_answer(view.thread),
+                };
+                match accounts::refused(link, end, view.thread) {
+                    Some(limit) => link.refused = Some(Refused::new(prompt, ended, limit)),
+                    None => events.push(ended),
+                }
+            }
             Signal::Waiting { request, kind } => {
                 link.requests.insert(request.clone(), *kind);
                 events.push(SessionEvent::Request {
@@ -469,6 +489,7 @@ pub(super) fn map(link: &mut Link, signals: &[Signal], view: &View<'_>) -> Mappe
             }
             Signal::Ended { .. } => {
                 mapped.ended = true;
+                events.extend(link.refused.take().map(|refused| refused.ended));
                 events.push(SessionEvent::Exited);
             }
             // The request waits on, which the signal after it tells.
@@ -490,7 +511,8 @@ pub(super) fn map(link: &mut Link, signals: &[Signal], view: &View<'_>) -> Mappe
             | Signal::SignIn { .. } => {}
         }
     }
-    mapped.quotas = changed_limits(link, view);
+    let observed = changed_limits(link, view);
+    mapped.quotas = accounts::held_back(link, observed);
     let steps = super::now::steps(view.thread);
     if steps != link.now {
         link.now = steps;
@@ -589,11 +611,6 @@ fn changed_activity(link: &mut Link, view: &View<'_>) -> Option<SessionEvent> {
     })
 }
 
-/// The billing service of a session's agent, by whether it runs on a subscription.
-pub(super) fn service(agent: &Agent, subscription: bool) -> String {
-    format!("{agent}-{}", if subscription { "subscription" } else { "api" })
-}
-
 #[cfg(test)]
 #[path = "sessions_tests.rs"]
-mod tests;
+pub(crate) mod tests;

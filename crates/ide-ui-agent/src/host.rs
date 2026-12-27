@@ -8,6 +8,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use objc2::MainThreadMarker;
 #[cfg(feature = "checkpoints")]
@@ -15,9 +16,20 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 
 use ide_session::ModelChoice;
+use ide_session::accounts::Harness;
 use ide_session::manage::McpStore;
 pub use ide_ui_agent_model::AgentChoice;
 use ide_ui_common::workspace_host::WorkspaceId;
+
+/// An account of `harness` reached a limit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LimitReached {
+    pub harness: Harness,
+    /// The account's id.
+    pub account: String,
+    /// When the limit starts over, where the agent said so.
+    pub resets: Option<SystemTime>,
+}
 
 /// The agent tabs' state, which the app keeps.
 pub trait StateHost {
@@ -65,6 +77,11 @@ pub trait ChoicesHost {
     /// The account of `harness` a session that starts now runs with; none where the app leaves it to the agent.
     fn agent_account(&self, harness: ide_session::accounts::Harness) -> Option<ide_session::accounts::Chosen> {
         let _ = harness;
+        None
+    }
+    /// An account reached its plan's limit; the name of the one that takes over, where the app switches.
+    fn limit_reached(&self, reached: &LimitReached) -> Option<String> {
+        let _ = reached;
         None
     }
     /// An account's usage report came, which the app may show outside the tabs.

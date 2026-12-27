@@ -172,11 +172,17 @@ pub(super) fn wake(book: &mut Book, session: SessionId) -> Result<(), Refusal> {
     {
         return Err(Refusal::coded(refusal::UNTRUSTED, why));
     }
-    let started = super::editor_queries::launch(record.launch.clone(), &book.host, book.git)
-        .and_then(|launch| book.registry.start_at(session, launch, Box::new(UserRule)));
-    if let Err(error) = started {
-        ide_core::diag::report("server", format!("a released session did not start again: {error}"));
-        return Err(Refusal::of(refusal::NOT_WOKEN));
+    let started =
+        super::editor_queries::launch(record.launch.clone(), &book.host, book.git).and_then(|(launch, account)| {
+            book.registry.start_at(session, launch, Box::new(UserRule))?;
+            Ok(account)
+        });
+    match started {
+        Ok(account) => record.account = account,
+        Err(error) => {
+            ide_core::diag::report("server", format!("a released session did not start again: {error}"));
+            return Err(Refusal::of(refusal::NOT_WOKEN));
+        }
     }
     if matches!(record.launch.path, PortablePath::Acp(_)) {
         let launch = &record.launch;

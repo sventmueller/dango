@@ -12,6 +12,7 @@ use ide_core::explain::{Explain, Explained};
 use ide_factory::ids::BranchName;
 use ide_git::{Policy, Repository};
 use ide_leitstand::model::detail::ForgeAccess;
+use ide_leitstand::wire::AccountLimit;
 use ide_session::accounts::{Chosen, Harness};
 use ide_thread::ThreadId;
 use splat_i18n::t;
@@ -29,10 +30,20 @@ pub struct HostServices {
     network: Arc<Network>,
     rules: Rules,
     unsaved: Unsaved,
+    accounts: Accounts,
 }
 
 /// Reads the user's CI host rules as the hub holds them now.
 type Rules = Box<dyn Fn() -> Vec<HostRule> + Send + Sync>;
+
+/// The accounts of this machine's agents as the hub keeps them.
+struct Accounts {
+    chosen: Box<dyn Fn(Harness) -> Option<Chosen> + Send + Sync>,
+    reached: Box<Reached>,
+}
+
+/// Takes in that an account reached a limit; the name of the one that takes over.
+type Reached = dyn Fn(&AccountLimit) -> Option<String> + Send + Sync;
 
 impl HostServices {
     /// The services of `hub`'s factory; the login shell's environment is captured on a thread of its own.
@@ -41,6 +52,7 @@ impl HostServices {
         let unsaved = hub.unsaved_tokens();
         let (filled, hub) = (Arc::clone(&login), Arc::downgrade(hub));
         let ruling = Weak::clone(&hub);
+        let (choosing, switching) = (Weak::clone(&hub), Weak::clone(&hub));
         let started = std::thread::Builder::new()
             .name("factory-environment".into())
             .spawn(move || capture(&hub, &filled));
@@ -54,6 +66,10 @@ impl HostServices {
             // Without the hub the server ends, and nobody asks for a forge any more.
             rules: Box::new(move || ruling.upgrade().map(|hub| hub.ci_host_rules()).unwrap_or_default()),
             unsaved,
+            accounts: Accounts {
+                chosen: Box::new(move |harness| choosing.upgrade()?.agent_account(harness)),
+                reached: Box::new(move |limit| switching.upgrade()?.limit_reached(limit)),
+            },
         }
     }
 
@@ -110,9 +126,12 @@ impl ide_leitstand::LoginHost for HostServices {
         Some(self.git.get_or_init(|| git).clone())
     }
 
-    /// The agents use what they are signed in with on this machine.
-    fn agent_account(&self, _: Harness) -> Result<Option<Chosen>, Explained> {
-        Ok(None)
+    fn agent_account(&self, harness: Harness) -> Result<Option<Chosen>, Explained> {
+        Ok((self.accounts.chosen)(harness))
+    }
+
+    fn limit_reached(&self, limit: &AccountLimit) -> Option<String> {
+        (self.accounts.reached)(limit)
     }
 }
 

@@ -1,7 +1,3 @@
-- Les línies es poden moure, copiar, unir, ordenar i suprimir amb el teclat, es poden seleccionar totes les aparicions d'una paraula alhora, i ⇧⌘T recupera l'última pestanya tancada. Si voleu, els fitxers es desen sols.
-- Els diffs es mostren en una o dues columnes, i cada fitxer té el seu propi historial, fins i tot després de canviar de nom. El menú d'un commit crea una etiqueta, n'aplica un cherry-pick o el reverteix.
-- La IA reescriu el text seleccionat segons les vostres instruccions i mostra el resultat com a diff fins que l'accepteu.
-- Al terminal, `dango --wait` acaba quan es tanquen els seus fitxers, i `dango --diff` compara dos fitxers. Els worktrees nous executen les tasques de configuració del projecte.
-- S'han corregit més de 200 errors, entre ells casos en què desar, canviar el nom, descartar o rebobinar podia fer perdre text o fitxers.
-- Els discos lents, Git i els servidors de llenguatge aturen menys sovint la finestra, i una conversa d'agent represa ja no inicia un segon agent.
-- A l'iPhone, el text antic ja no apareix sobre el nou mentre un agent escriu.
+- Quan una subscripció de Claude o Codex arriba al límit, les sessions poden continuar amb la següent. Està desactivat fins que ho marqueu al menú de comptes.
+- Els servidors Linux executen scripts i prompts per a agents segons una planificació, fins i tot mentre el Mac està en repòs.
+- «Automatitzacions i subscripcions…» al menú d'un servidor mostra què hi ha actiu, l'última execució i la següent, i les subscripcions amb què treballa el servidor.

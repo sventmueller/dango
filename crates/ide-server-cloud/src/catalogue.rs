@@ -13,7 +13,7 @@ use crate::slow_cache::Fresh;
 pub(crate) const KEPT: Duration = Duration::from_secs(60);
 
 /// The agents installed on this machine as `known`, read again with the environment of `agents` once they are old.
-pub(crate) fn offers(agents: &Agents, known: &Fresh<Vec<AgentOffer>>) -> Vec<AgentOffer> {
+pub fn offers(agents: &Agents, known: &Fresh<Vec<AgentOffer>>) -> Vec<AgentOffer> {
     let home = ide_core::home();
     known
         .get(&home, || {

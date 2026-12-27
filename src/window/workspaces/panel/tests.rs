@@ -27,6 +27,8 @@ fn a_panel_of_a_closed_window_changes_nothing() {
     owner.revoke_trust(id);
     owner.add_server();
     owner.create_on("dev@one");
+    owner.show_kept("dev@one");
+    assert!(!owner.keeps("dev@one"));
     owner.remove_server("dev@one");
     owner.open(PathBuf::from("/no/such/folder"));
     owner.open_remote();

@@ -72,6 +72,7 @@ mod host;
 mod installing;
 mod key;
 mod leave;
+mod limits;
 mod look;
 mod measures;
 pub mod memory;
@@ -148,6 +149,7 @@ pub use driven::{Attach, Link, Rested, Sessions, Sleeper, Then, Unreached, Unsen
 pub use feed::{retry_unclear, session_changed, session_fed, session_link_changed, session_resynced};
 pub use format::{age, elapsed, percent, tokens};
 pub(crate) use format::{short_age, time_of_day};
+pub use host::LimitReached;
 pub use host::{
     AgentChoice, CheckpointsHost, ChoicesHost, Host, Made, OwnAgentHost, SessionEventsHost, StateHost, TrustPolicyHost,
     ViewsHost, host, state,
@@ -162,6 +164,7 @@ pub use ide_ui_agent_own as own_agent;
 pub use ide_ui_common::workspace_host::AgentStatus;
 pub use installing::install;
 pub use key::{AgentKey, KeptSession};
+pub use limits::about_switching;
 pub use look::AgentLook;
 pub use model::outbox::ASK_WITHIN;
 #[cfg(feature = "own-agent")]

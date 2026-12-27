@@ -1,7 +1,3 @@
-- Rivejä voi siirtää, kopioida, yhdistää, järjestää ja poistaa näppäimistöllä, sanan kaikki esiintymät voi valita kerralla, ja ⇧⌘T palauttaa viimeksi suljetun välilehden. Halutessasi tiedostot tallentuvat itsestään.
-- Erot näkyvät yhdessä tai kahdessa palstassa, ja jokaisella tiedostolla on oma historiansa myös nimenmuutosten yli. Commitin valikosta voi luoda tagin, poimia commitin cherry-pickillä tai kumota sen.
-- Tekoäly kirjoittaa valitun tekstin uudelleen ohjeesi mukaan ja näyttää tuloksen vertailuna, kunnes hyväksyt sen.
-- Päätteessä `dango --wait` päättyy, kun sen tiedostot on suljettu, ja `dango --diff` vertaa kahta tiedostoa. Uudet worktreet suorittavat projektin käyttöönottotehtävät.
-- Yli 200 virhettä on korjattu, muun muassa tapauksia, joissa tekstiä tai tiedostoja saattoi kadota tallennettaessa, nimettäessä uudelleen, hylättäessä muutoksia tai palattaessa taaksepäin.
-- Hitaat levyt, Git ja kielipalvelimet pysäyttävät ikkunan harvemmin, eikä jatkettu agenttikeskustelu enää käynnistä toista agenttia.
-- iPhonessa vanha teksti ei enää näy uuden päällä agentin kirjoittaessa.
+- Kun Clauden tai Codexin tilaus saavuttaa rajansa, istunnot voivat jatkua seuraavalla tilauksella. Tämä on pois päältä, kunnes valitset sen tilivalikosta.
+- Linux-palvelimet suorittavat skriptejä ja agenttien kehotteita aikataulun mukaan, myös Macin nukkuessa.
+- Palvelimen valikon ”Automaatiot ja tilaukset…” näyttää, mitä siellä on käytössä, edellisen ja seuraavan ajon sekä tilaukset, joilla palvelin työskentelee.

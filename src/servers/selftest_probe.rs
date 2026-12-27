@@ -18,3 +18,10 @@ pub(crate) fn server_folder_browser(
 ) -> Option<objc2::rc::Retained<ide_ui_workspaces::browse::FolderBrowser>> {
     cx.server_browsing().0.borrow().clone()
 }
+
+/// Shows the window with what server `key` keeps, as its heading's menu does.
+pub(crate) fn show_kept(key: &str) {
+    if let Some(mtm) = objc2::MainThreadMarker::new() {
+        ide_ui_settings::show_kept(crate::window::app().settings(), key, mtm);
+    }
+}

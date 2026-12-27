@@ -209,7 +209,7 @@ fn time(seconds: u64) -> String {
 }
 
 /// `seconds` since 1970 as the user's locale writes a day and the time of it.
-fn day_and_time(seconds: u64) -> String {
+pub(crate) fn day_and_time(seconds: u64) -> String {
     written(seconds, NSDateFormatterStyle::MediumStyle)
 }
 

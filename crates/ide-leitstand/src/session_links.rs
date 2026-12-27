@@ -6,11 +6,13 @@ use std::sync::Arc;
 
 use ide_factory::budget::UsageReport;
 use ide_factory::ids::{ResumeId, StartId};
+use ide_factory::quota::QuotaObservation;
 use ide_factory::routing::Agent;
 use ide_factory::{OrderId, PromptId, SessionKey};
 use ide_session::{Driver, Registry, SessionId, SubscriberId, TurnId};
 
 use super::pace::Pace;
+use super::session_account::{Refused, RunsWith};
 
 /// What links a session of the registry to its order.
 pub(super) struct Link {
@@ -32,6 +34,14 @@ pub(super) struct Link {
     pub(super) activity: Option<Activity>,
     pub(super) usage: Option<UsageReport>,
     pub(super) limits: Vec<ide_thread::RateLimit>,
+    /// The account it runs with, for an agent whose accounts can be switched.
+    pub(super) account: Option<RunsWith>,
+    /// The turn the plan of that account refused, while another account is looked for.
+    pub(super) refused: Option<Refused>,
+    /// The windows that refuse requests, which the order hears of at the end of the turn.
+    pub(super) withheld: Vec<QuotaObservation>,
+    /// The schema of the last prompt's answer.
+    pub(super) schema: Option<serde_json::Value>,
     /// The last steps of its main timeline, for the order's tab.
     pub(super) now: Vec<crate::model::detail::NowStep>,
 }

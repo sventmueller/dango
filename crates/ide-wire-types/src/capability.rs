@@ -42,6 +42,10 @@ pub const PHONE: &str = "phone";
 pub const WINDOW: &str = "window";
 /// The add-on of the CI services of the server's folders, which takes the user's rules for them.
 pub const CI: &str = "ci";
+/// The add-on of the agents' accounts a server keeps on its own machine.
+pub const ACCOUNTS: &str = "accounts";
+/// The add-on of the scripts and prompts a server runs by a schedule.
+pub const AUTOMATIONS: &str = "automations";
 /// The server may reach the phone over the cloud as well.
 pub const CLOUD: &str = "cloud";
 
@@ -109,7 +113,7 @@ mod tests {
     #[test]
     fn the_names_of_the_core_have_no_dot_as_those_of_others_do() {
         let own = Capabilities::core()
-            .with(&[EVENTS, ORDERS, PHONE, WINDOW, CI, CLOUD])
+            .with(&[EVENTS, ORDERS, PHONE, WINDOW, CI, ACCOUNTS, AUTOMATIONS, CLOUD])
             .with(&ALWAYS);
         for name in own.names() {
             assert!(

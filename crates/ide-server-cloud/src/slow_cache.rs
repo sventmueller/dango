@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use ide_core::LockIgnoringPoison;
 
 /// The values by folder, each with the time it was read.
-pub(crate) struct Fresh<T> {
+pub struct Fresh<T> {
     kept: Mutex<HashMap<PathBuf, (Instant, Option<T>)>>,
     for_how_long: Duration,
 }

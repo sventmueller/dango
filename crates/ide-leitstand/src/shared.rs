@@ -19,4 +19,6 @@ pub(super) struct Shared {
     pub(super) power: Power,
     /// Whether the look for due recurring orders is scheduled.
     pub(super) recurring: bool,
+    /// When orders last asked for an account whose share is not used up, wall clock in milliseconds.
+    pub(super) share_asked: Option<u64>,
 }

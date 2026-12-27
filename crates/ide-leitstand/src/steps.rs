@@ -8,7 +8,7 @@ use ide_factory::effect::{AppEffect, CheckEffect, SessionEffect};
 use ide_factory::{Effect, Input, InputKind, Step};
 
 use super::delivery::{AppNews, Delivery, LogNews};
-use super::{Leitstand, learned, rules, store, wake_lock};
+use super::{Leitstand, accounts, learned, rules, store, wake_lock};
 use crate::Host;
 
 /// How often running orders are looked at for their limits.
@@ -47,6 +47,7 @@ impl Leitstand {
         self.folders.stop_setups(root);
         self.end_unwanted_starts(root);
         self.learn(root, &ended);
+        accounts::ask_for_share(self, root);
         self.changed(root);
         self.keep_ticking();
     }

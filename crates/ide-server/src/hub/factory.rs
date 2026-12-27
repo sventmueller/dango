@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use ide_server_factory::{Factory, Host};
+use ide_session::accounts::{Chosen, Harness};
 use ide_wire::Content;
 use ide_wire::capability::ORDERS;
 
@@ -87,6 +88,14 @@ impl Host for Hub {
 
     fn post_notice(&self, notice: &ide_agent_host::notify::Notice) {
         self.agents().post_notice(notice);
+    }
+
+    fn agent_account(&self, harness: Harness) -> Option<Chosen> {
+        self.accounts().chosen(harness)
+    }
+
+    fn limit_reached(&self, limit: &ide_leitstand::wire::AccountLimit) -> Option<String> {
+        self.accounts().order_limit_reached(limit)
     }
 }
 

@@ -41,6 +41,8 @@ pub struct Hub {
     cloud: Mutex<Option<CloudReport>>,
     factory: Slot,
     ci_hosts: crate::ci_hosts::CiHosts,
+    accounts: crate::accounts::Accounts,
+    automations: Arc<crate::automation_book::Automations>,
     companion: Companion,
     gate: Gate,
 }
@@ -66,6 +68,8 @@ impl Hub {
             cloud: Mutex::new(None),
             factory: Slot::default(),
             ci_hosts: crate::ci_hosts::CiHosts::default(),
+            accounts: crate::accounts::Accounts::default(),
+            automations: Arc::default(),
             companion: Companion::default(),
             gate: Gate::default(),
         });
@@ -185,6 +189,12 @@ impl Hub {
         if self.factory.may_run() {
             offers = offers.with(&[capability::ORDERS]);
         }
+        if self.accounts.are_kept() {
+            offers = offers.with(&[capability::ACCOUNTS]);
+        }
+        if self.automations.are_kept() {
+            offers = offers.with(&[capability::AUTOMATIONS]);
+        }
         if self.cloud().is_some() {
             offers = offers.with(&[capability::CLOUD]);
         }
@@ -206,6 +216,14 @@ impl Hub {
 
     pub(crate) fn ci_hosts(&self) -> &crate::ci_hosts::CiHosts {
         &self.ci_hosts
+    }
+
+    pub(crate) fn accounts(&self) -> &crate::accounts::Accounts {
+        &self.accounts
+    }
+
+    pub(crate) fn automations(&self) -> &Arc<crate::automation_book::Automations> {
+        &self.automations
     }
 
     /// Keeps the workspaces and tabs Mac clients report in `file`, the server's own state, starting with what it holds,

@@ -1948,6 +1948,7 @@ dependencies = [
  "ide-secrets",
  "ide-session",
  "ide-workspace-hack",
+ "serde",
  "serde_json",
  "splat-i18n",
 ]
@@ -2039,6 +2040,7 @@ dependencies = [
  "ide-acp",
  "ide-agent",
  "ide-agent-host",
+ "ide-automations",
  "ide-browser",
  "ide-ci",
  "ide-claude",
@@ -2130,6 +2132,17 @@ dependencies = [
  "splat-i18n",
  "splat-markdown",
  "splat-render",
+]
+
+[[package]]
+name = "ide-automations"
+version = "1.0.58"
+dependencies = [
+ "ide-core",
+ "ide-workspace-hack",
+ "serde",
+ "serde_json",
+ "splat-i18n",
 ]
 
 [[package]]
@@ -2785,10 +2798,12 @@ name = "ide-server"
 version = "1.0.58"
 dependencies = [
  "base64 0.23.1",
+ "ide-accounts",
  "ide-acp",
  "ide-agent",
  "ide-agent-core",
  "ide-agent-host",
+ "ide-automations",
  "ide-ci",
  "ide-cloud",
  "ide-companion",
@@ -3730,8 +3745,10 @@ version = "1.0.58"
 dependencies = [
  "block2",
  "dispatch2",
+ "ide-accounts",
  "ide-acp",
  "ide-agent",
+ "ide-automations",
  "ide-browser",
  "ide-ci",
  "ide-claude",

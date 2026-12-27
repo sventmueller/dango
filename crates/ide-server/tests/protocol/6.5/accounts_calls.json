@@ -1,0 +1,8 @@
+[
+{"method":"list","params":{}},
+{"method":"add","params":{"agent":"claude","name":"text","once":"o"}},
+{"method":"rename","params":{"agent":"claude","account":"a","name":"text"}},
+{"method":"remove","params":{"agent":"claude","account":"a"}},
+{"method":"activate","params":{"agent":"claude","account":"a"}},
+{"method":"set_automatic","params":{"on":true}}
+]

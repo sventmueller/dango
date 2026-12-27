@@ -9,6 +9,7 @@
 //! - `state`: what the app keeps, which knows the window only through a trait, and `host`: the app;
 //! - the pages and their parts: `sync`, `writer`, `stored_rules` and `server_network` before the
 //!   pages that show them, `look`, `server`, `languages` before `servers`, `editor`, `terminal`, `shortcuts`, `ci`, `orders`, `dictation`, `agents`, `agent`, `predict`;
+//! - `kept`: the window with the automations and accounts of a server on another machine, apart from the settings';
 //! - `general`: the General tab with the controller that holds the pages, and `window`, which builds them all;
 //! - this file: what the app calls.
 
@@ -21,6 +22,7 @@ mod editor;
 mod form;
 mod general;
 mod host;
+mod kept;
 pub mod keys;
 mod languages;
 mod look;
@@ -53,8 +55,8 @@ use crate::state::{
 #[cfg(feature = "dictation")]
 pub use host::DictationHost;
 pub use host::{
-    AgentsHost, CiHost, GeneralHost, Host, OrdersHost, PartsHost, ServerHost, ShortcutsHost, StateHost, SyncHost,
-    install,
+    AgentsHost, CiHost, GeneralHost, Host, KeptHost, OrdersHost, PartsHost, ServerHost, ShortcutsHost, StateHost,
+    SyncHost, install,
 };
 pub use languages::ask_license;
 pub use look::{store_wish, wish};
@@ -82,6 +84,21 @@ fn reload(state: &State, changed: Changed) {
 /// Changes the settings showed did not reach the disk after all; an open settings window shows what is stored again.
 pub fn settings_unwritten(state: &State) {
     reload(state, Changed::Everything);
+}
+
+/// Shows the automations and accounts that `server`, one on another machine, keeps.
+pub fn show_kept(state: &State, server: &str, mtm: MainThreadMarker) {
+    let shown = state.kept_of(server).unwrap_or_else(|| {
+        let shown = kept::window(server, mtm);
+        state.kept.borrow_mut().push(Rc::clone(&shown));
+        shown
+    });
+    shown.show();
+}
+
+/// Closes the window of `server`, which the user removed.
+pub fn forget_kept(state: &State, server: &str) {
+    state.kept.borrow_mut().retain(|kept| kept.server() != server);
 }
 
 pub fn show_prediction(state: &Rc<State>, mtm: MainThreadMarker) {

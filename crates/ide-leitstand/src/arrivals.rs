@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use ide_factory::InputKind;
 
 use super::delivery::{AppNews, BookNews, Delivery, LogNews, RepositoryNews, SessionNews, SetupNews};
-use super::{Leitstand, day_keeping, diff_reads, drafts, test_services, trial};
+use super::{Leitstand, accounts, day_keeping, diff_reads, drafts, test_services, trial};
 use crate::Host;
 
 impl Leitstand {
@@ -25,9 +25,13 @@ impl Leitstand {
                 BookNews::Day(read) => day_keeping::day_read(self, cx, *read),
                 BookNews::DayUnsaved => day_keeping::try_later(self),
                 BookNews::DayAgain => day_keeping::try_again(self),
+                BookNews::StartOver(agent) => accounts::start_over(self, cx, &agent),
             },
             Delivery::Session(SessionNews::Flush(session)) => self.flush(cx, session),
             Delivery::Session(SessionNews::Launch(ready)) => self.launch(cx, *ready),
+            Delivery::Session(SessionNews::Switched(session, next)) => {
+                self.switched(cx, session, next.map(|next| *next))
+            }
             Delivery::App(news) => match news {
                 AppNews::Tick => self.tick(cx),
                 AppNews::Recurring => self.recurring_due(),

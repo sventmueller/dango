@@ -28,6 +28,7 @@ enum Asked {
     Removed(u64),
     Revoked(u64),
     CreateOn(String),
+    ShownKept(String),
     RemovedServer(String),
     AddServer,
 }
@@ -78,6 +79,12 @@ impl ServersHost for Window {
     }
     fn create_on(&self, server: &str) {
         self.asked.borrow_mut().push(Asked::CreateOn(server.into()));
+    }
+    fn keeps(&self, _server: &str) -> bool {
+        true
+    }
+    fn show_kept(&self, server: &str) {
+        self.asked.borrow_mut().push(Asked::ShownKept(server.into()));
     }
     fn remove_server(&self, server: &str) {
         self.asked.borrow_mut().push(Asked::RemovedServer(server.into()));
@@ -260,10 +267,15 @@ fn servers(mtm: MainThreadMarker) {
     assert!(shown.titles(0).is_empty(), "this Mac's heading has no menu");
     assert_eq!(
         shown.titles(3),
-        [t("Neuer Arbeitsbereich …"), t("Server entfernen")],
-        "a server's heading makes a workspace there or forgets the server"
+        [
+            t("Neuer Arbeitsbereich …"),
+            t("Automationen und Abos …"),
+            t("Server entfernen")
+        ],
+        "a server's heading makes a workspace there, shows what the server keeps or forgets it"
     );
     shown.choose(3, t("Neuer Arbeitsbereich …"));
+    shown.choose(3, t("Automationen und Abos …"));
     shown.choose(3, t("Server entfernen"));
     let heading = shown
         .table
@@ -277,6 +289,7 @@ fn servers(mtm: MainThreadMarker) {
         host.asked.take(),
         [
             Asked::CreateOn("me@box".into()),
+            Asked::ShownKept("me@box".into()),
             Asked::RemovedServer("me@box".into()),
             Asked::CreateOn("me@box".into()),
             Asked::AddServer,
@@ -328,6 +341,8 @@ fn defaults(mtm: MainThreadMarker) {
     assert!(host.sections().is_empty());
     host.add_server();
     host.create_on("me@box");
+    host.show_kept("me@box");
+    assert!(!host.keeps("me@box"));
     host.remove_server("me@box");
     host.revoke_trust(WorkspaceId::new(1));
 

@@ -286,6 +286,12 @@ impl State {
         &self.queue
     }
 
+    /// Has `message` go out before what waits.
+    pub fn enqueue_first(&mut self, message: UserMessage) {
+        self.commands.put_before(1);
+        self.queue.insert(0, message);
+    }
+
     pub fn enqueue(&mut self, message: UserMessage) {
         self.commands.joined(self.queue.len());
         self.queue.push(message);

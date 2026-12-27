@@ -1,0 +1,10 @@
+[
+{"method":"list","params":{}},
+{"method":"set","params":{"automation":{"id":"a","name":"text","workspace":"w","work":{"kind":"script","text":"text","again_at_limit":true},"schedule":{"every":"minutes","count":15},"on":true}}},
+{"method":"set","params":{"automation":{"id":"a","name":"text","workspace":"w","work":{"kind":"prompt","agent":"claude","text":"text","mode":"auto"},"schedule":{"every":"day","at":480,"days":[1]},"on":true}}},
+{"method":"set","params":{"automation":{"id":"a","name":"text","workspace":"w","work":{"kind":"prompt","agent":"claude","text":"text"},"schedule":{"every":"month","day":1,"at":480},"on":false}}},
+{"method":"remove","params":{"id":"a"}},
+{"method":"switch","params":{"id":"a","on":true}},
+{"method":"run","params":{"id":"a","once":"o"}},
+{"method":"output","params":{"id":"a"}}
+]

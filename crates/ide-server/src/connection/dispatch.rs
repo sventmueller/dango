@@ -8,7 +8,7 @@ use ide_rpc::Place;
 use ide_server_common::seats::Seats;
 use ide_session::{Command, HandleCall};
 use ide_thread::actor::{self, Actor};
-use ide_wire::capability::{CI, ORDERS, PHONE, TERMINALS, WINDOW};
+use ide_wire::capability::{ACCOUNTS, AUTOMATIONS, CI, ORDERS, PHONE, TERMINALS, WINDOW};
 use ide_wire::session::{Kind, Verb};
 use ide_wire::{Call, Content, FACTORY_SESSIONS, Reach, Refusal, Reply, SERVER_SESSIONS, TerminalSpec, refusal};
 
@@ -227,9 +227,83 @@ impl Connection {
                 take_report(hub, self.id(), report)
             }),
             AddonCall::Ci(call) => calls::read_addon(CI, &call).and_then(|call| take_rules(hub, self.id(), call)),
+            AddonCall::Accounts(call) => {
+                return self.answer_accounts(hub, &call, self.answering(Place::control(), id, false, admitted));
+            }
+            AddonCall::Automations(call) => {
+                return self.answer_automations(hub, &call, self.answering(Place::control(), id, false, admitted));
+            }
             AddonCall::Unknown(addon) => Err(calls::no_addon(&addon)),
         };
         self.reply(id, reply_of(answered.map(|()| None)));
+    }
+
+    /// Answers a call about the agents' accounts off the reader, as a new one waits for the login shell's environment.
+    fn answer_accounts(&self, hub: &Arc<Hub>, call: &Content, answer: Told) {
+        use ide_accounts::wire::Call;
+        let call: Call = match calls::read_addon(ACCOUNTS, call) {
+            Ok(call) => call,
+            Err(why) => return answer(Reply::Refused(why)),
+        };
+        if !matches!(call, Call::List {})
+            && let Err(why) = with_windows(
+                hub,
+                self.id(),
+                "only a client with windows of the user changes the accounts",
+            )
+        {
+            return answer(Reply::Refused(why));
+        }
+        let once = call.once().map(str::to_owned);
+        let served = Arc::clone(hub);
+        let run = move |answer| {
+            aside(&self.aside, "server-accounts", answer, move || {
+                let env = match call {
+                    Call::Add { .. } => served.agents().login_environment().to_vec(),
+                    _ => Vec::new(),
+                };
+                reply_of(served.accounts().answer(call, &env).map(Some))
+            });
+        };
+        self.at_most_once(hub, (ACCOUNTS, once), answer, run);
+    }
+
+    /// Answers a call about the automations off the reader, as it writes their file.
+    fn answer_automations(&self, hub: &Arc<Hub>, call: &Content, answer: Told) {
+        use ide_automations::wire::Call;
+        let call: Call = match calls::read_addon(AUTOMATIONS, call) {
+            Ok(call) => call,
+            Err(why) => return answer(Reply::Refused(why)),
+        };
+        let reads = matches!(call, Call::List {} | Call::Output { .. });
+        if !reads
+            && let Err(why) = with_windows(
+                hub,
+                self.id(),
+                "only a client with windows of the user changes automations",
+            )
+        {
+            return answer(Reply::Refused(why));
+        }
+        let once = call.once().map(str::to_owned);
+        let served = Arc::clone(hub);
+        let run = move |answer| {
+            aside(&self.aside, "server-automations", answer, move || {
+                reply_of(crate::automations::answer(&served, call).map(Some))
+            });
+        };
+        self.at_most_once(hub, (AUTOMATIONS, once), answer, run);
+    }
+
+    /// Runs a call of the add-on `of`, once where it carries the client's id `once`.
+    fn at_most_once(&self, hub: &Hub, (of, once): (&str, Option<String>), answer: Told, run: impl FnOnce(Told)) {
+        match once {
+            Some(once) => {
+                let once = (of, once.as_str(), self.clock());
+                (hub.agents()).elsewhere_once(self.origin.actor(), once, &|_| true, answer, run);
+            }
+            None => run(answer),
+        }
     }
 
     /// Hands `call` to the factory, at most once where it carries an id of the client; an order it has no answer for did

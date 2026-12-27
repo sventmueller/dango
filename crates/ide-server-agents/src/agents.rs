@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, Weak};
 use ide_agent_host::notify::{Logged, Notifier};
 use ide_core::LockIgnoringPoison;
 use ide_core::explain::Explained;
+use ide_session::accounts::{Chosen, Harness};
 use ide_session::manage::ActCall;
 use ide_session::{
     Command, Driver, HandleCall, HandleReply, LaunchError, PortableLaunch, Prompt, Registry, Reply as SessionReply,
@@ -23,6 +24,7 @@ use ide_server_tabs::{Tabs, place};
 
 use crate::{kept_prompts, run_once};
 
+mod account;
 mod busy;
 mod calls;
 mod checkpoints;
@@ -66,6 +68,18 @@ pub trait Host: Send + Sync {
 
     /// `prompt` of call `key` waits on the disk since an earlier run of the server.
     fn prompt_waits(&self, key: &str, prompt: &Prompt);
+
+    /// The account sessions of `harness` on this machine run with; none for the agent's own login.
+    fn account(&self, harness: Harness) -> Option<Chosen> {
+        let _ = harness;
+        None
+    }
+
+    /// Account `id` of `harness` used up its plan until `resets`; the name of the account that takes over, if any.
+    fn limit_reached(&self, harness: Harness, id: &str, resets: Option<std::time::SystemTime>) -> Option<String> {
+        let _ = (harness, id, resets);
+        None
+    }
 }
 
 /// Where the threads of sessions go, each with its session's number.
@@ -388,18 +402,25 @@ impl Agents {
 
     fn run_start(&self, bytes: usize, (portable, vouched): (PortableLaunch, bool), answer: Answer<u64>) {
         self.answered(Kind::Request(bytes), answer, move |book, answer| {
-            let started = editor_queries::launch(portable.clone(), &book.host, book.git)
-                .and_then(|launch| book.registry.start(launch, Box::new(UserRule)));
-            if let Ok(session) = started {
+            let started =
+                editor_queries::launch(portable.clone(), &book.host, book.git).and_then(|(launch, account)| {
+                    let session = book.registry.start(launch, Box::new(UserRule))?;
+                    Ok((session, account))
+                });
+            let started = started.map(|(session, account)| {
                 book.numbered.fetch_max(session.get(), Ordering::Relaxed);
                 if let Some(host) = book.host.upgrade() {
                     host.tabs().numbered(session.get());
                 }
                 let held = prompt_handover::place_of(&portable);
                 book.sessions.started(session, portable, vouched);
+                if let Some(record) = book.sessions.get_mut(session) {
+                    record.account = account;
+                }
                 watch::keep(book, session);
                 prompt_handover::requeue(book, session, &held);
-            }
+                session
+            });
             match started {
                 Ok(session) => answer.send(session.get()),
                 Err(error) => answer.refuse(not_started(&error)),
@@ -656,6 +677,7 @@ fn flush(book: &mut Book, session: SessionId) {
     let taken = keeper.and_then(|keeper| book.registry.get_mut(session)?.take(keeper));
     if let Some(batch) = taken {
         checkpoints::heard(book, session, &batch.signals);
+        account::heard(book, session, &batch.signals);
     }
     watch::observe(book, session);
     choice::settle(book, session);

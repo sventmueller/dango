@@ -15,7 +15,7 @@ use super::handover::Handed;
 use super::held::Kept;
 use super::restart::{GONE_AFTER, TrustGate};
 use super::running::Stop;
-use super::{Driver, StreamState};
+use super::{Driver, Prompt, StreamState};
 use crate::backend::{Backend, GRACE};
 use crate::feed::Signal;
 use crate::id::TurnId;
@@ -93,6 +93,12 @@ impl Patience {
         asked.notice = Some(key.clone());
         Some(key)
     }
+
+    /// The key of a notice about `what`, which no other of this driver or another `generation` has.
+    fn next_key(&mut self, what: &str, generation: u64) -> String {
+        self.told += 1;
+        format!("{what}-{generation:x}-{}", self.told)
+    }
 }
 
 /// How a session ends whose agent could not start again as `message` says.
@@ -104,6 +110,15 @@ fn not_resumed(message: String) -> [Signal; 2] {
         },
         Signal::Ended { stderr: String::new() },
     ]
+}
+
+/// Ends the agent of `driver` alone, which rests until a prompt starts the next; `told` shows once it is gone.
+fn lay_down(driver: &mut Driver, told: Update) {
+    driver.restart.lay_down(told, driver.agent.settings());
+    driver.life.agent_ended();
+    driver.stream = StreamState::Live;
+    driver.agent.stop(GRACE);
+    flush_after(&driver.inbox, GONE_AFTER);
 }
 
 impl Driver {
@@ -203,11 +218,22 @@ impl Driver {
         if self.kind.traits().in_process {
             return self.renew_own(&notice);
         }
-        self.restart.lay_down(notice, goes_on, self.agent.settings());
-        self.life.agent_ended();
-        self.stream = StreamState::Live;
-        self.agent.stop(GRACE);
-        flush_after(&self.inbox, GONE_AFTER);
+        lay_down(self, self::notice(&notice, words::agent_ended(goes_on)));
+    }
+
+    /// Ends the agent alone after its turn and starts it again in `env`, as with another account: it takes the
+    /// conversation up and gets `prompt`, once `told` shows in the thread. The prompt's turn; none where this session
+    /// cannot go on so, which then stays as it is.
+    pub fn go_on_in(&mut self, env: Vec<(String, String)>, told: &str, prompt: Prompt) -> Option<TurnId> {
+        let able = self.restart.is_possible() && goes_on(self.kind, self.thread(), &self.agent);
+        if !able || self.is_ended() || self.restart.holds() || self.turn().is_some() {
+            return None;
+        }
+        let key = self.patience.next_key("switch", self.publisher.generation());
+        self.env.clone_from(&env);
+        self.restart.move_to(env);
+        lay_down(self, notice(&key, told));
+        self.send(prompt).ok()
     }
 
     /// The own agent runs in this process, so a session of its own takes over the conversation at once.

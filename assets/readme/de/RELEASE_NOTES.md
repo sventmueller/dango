@@ -1,7 +1,3 @@
-- Zeilen lassen sich per Tastatur verschieben, kopieren, verbinden, sortieren und löschen, alle Vorkommen eines Worts auf einmal auswählen, und ⇧⌘T holt den zuletzt geschlossenen Tab zurück. Auf Wunsch sichern sich Dateien selbst.
-- Diffs erscheinen ein- oder zweispaltig, und jede Datei hat einen eigenen Verlauf, auch über Umbenennungen hinweg. Das Menü eines Commits erstellt einen Tag, übernimmt den Commit per Cherry-Pick oder macht ihn rückgängig.
-- KI schreibt ausgewählten Text nach deiner Anweisung um und zeigt das Ergebnis als Diff, bis du es übernimmst.
-- Im Terminal endet `dango --wait`, sobald die Dateien geschlossen sind, und `dango --diff` vergleicht zwei Dateien. Neue Worktrees führen die Einrichtungsaufgaben des Projekts aus.
-- Über 200 Fehler sind behoben, darunter Fälle, in denen beim Sichern, Umbenennen, Verwerfen oder Zurückspulen Text oder Dateien verloren gehen konnten.
-- Langsame Festplatten, Git und Sprachserver halten das Fenster seltener auf, und eine fortgesetzte Agent-Unterhaltung startet keinen zweiten Agenten mehr.
-- Auf dem iPhone steht alter Text nicht mehr über neuem, während ein Agent schreibt.
+- Erreicht ein Abo von Claude oder Codex sein Limit, können Sitzungen mit deinem nächsten weiterarbeiten. Das ist aus, bis du es im Kontomenü anhakst.
+- Linux-Server führen Skripte und Prompts an Agenten nach Zeitplan aus, auch während dein Mac schläft.
+- „Automationen und Abos …“ im Menü eines Servers zeigt, was dort aktiv ist, den letzten und den nächsten Lauf und die Abos, mit denen der Server arbeitet.

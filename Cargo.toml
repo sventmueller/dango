@@ -45,6 +45,7 @@ ide-grant = { path = "crates/ide-grant" }
 ide-window-model = { path = "crates/ide-window-model" }
 ide-servers = { path = "crates/ide-servers" }
 ide-accounts = { path = "crates/ide-accounts" }
+ide-automations = { path = "crates/ide-automations" }
 ide-settings-files = { path = "crates/ide-settings-files" }
 ide-leitstand = { path = "crates/ide-leitstand" }
 ide-leitstand-model = { path = "crates/ide-leitstand-model" }
@@ -229,6 +230,7 @@ ide-grant.workspace = true
 ide-window-model.workspace = true
 ide-servers.workspace = true
 ide-accounts.workspace = true
+ide-automations.workspace = true
 ide-settings-files.workspace = true
 ide-browser.workspace = true
 ide-dap.workspace = true

@@ -125,6 +125,43 @@ done
     launch.portable().expect("crosses")
 }
 
+/// The launch of a `claude` in `dir` whose plan refuses every turn while its configuration folder is not called
+/// `second`; it notes that folder and its command line in `starts`, and says "done" once a turn goes through.
+pub fn limited_claude(dir: &Path) -> PortableLaunch {
+    let body = r#"#!/bin/sh
+here=$(dirname "$0")
+account=$(basename "$CLAUDE_CONFIG_DIR")
+printf '%s %s\n' "$account" "$*" >> "$here/starts"
+while IFS= read -r frame; do
+    case "$frame" in
+        *'"type":"control_request"'*)
+            id=$(printf '%s' "$frame" | sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p')
+            printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{"commands":[],"models":[],"account":{},"output_style":"default"}}}\n' "$id"
+            ;;
+        *'"type":"user"'*)
+            printf '{"type":"system","subtype":"init","session_id":"CONVERSATION","cwd":"/","model":"claude-haiku-5-5","permissionMode":"default","tools":[]}\n'
+            if [ "$account" = second ]; then
+                printf '%s\n' '{"type":"assistant","message":{"id":"reply","content":[{"type":"text","text":"done"}]},"parent_tool_use_id":null}'
+                printf '{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"CONVERSATION"}\n'
+            else
+                printf '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":4102444800,"rateLimitType":"five_hour"}}\n'
+                printf '{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["limit reached"],"session_id":"CONVERSATION"}\n'
+            fi
+            ;;
+    esac
+done
+"#;
+    let program = ide_core::testing::script(dir, "claude", &body.replace("CONVERSATION", CONVERSATION));
+    let mut launch = ide_session::Launch::new(
+        ide_session::AgentPath::claude(program),
+        dir,
+        login(&dir.join("first")),
+        ide_session::UserChoices::default(),
+    );
+    launch.trusted = true;
+    launch.portable().expect("crosses")
+}
+
 /// Starts the session of [`claude_stand_in`]; its number.
 pub fn start_claude(agents: &Agents, dir: &Path) -> u64 {
     start_launch(agents, &claude_stand_in(dir))

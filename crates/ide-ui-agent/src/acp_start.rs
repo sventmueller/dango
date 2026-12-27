@@ -23,9 +23,10 @@ impl Launcher {
         let trusted = crate::tab_trust::trusted(tab);
         let remote = crate::choices::of(agent.id()).remote;
         // A remote workspace's session runs on its server, which knows none of this Mac's accounts.
-        let chosen = (matches!(agent, Agent::Codex) && !crate::remote_transcript::is_remote(&cwd))
-            .then(|| crate::host::host().agent_account(ide_session::accounts::Harness::Codex))
-            .flatten();
+        let here = (matches!(agent, Agent::Codex) && !crate::remote_transcript::is_remote(&cwd))
+            .then_some(ide_session::accounts::Harness::Codex);
+        let chosen = here.and_then(|harness| crate::host::host().agent_account(harness));
+        self.starts_with(here, chosen.as_ref(), thread.rate_limits());
         if let Err(why) = ide_ui_common::util::spawn("acp-start", move || {
             let mut env = crate::environment::session_environment(&cwd, std::time::Duration::from_secs(15), &cancel);
             if cancel.is_cancelled() {

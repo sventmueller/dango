@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use ide_factory_client::{Calls, OWN, Route, tell_on};
 use ide_leitstand::wire::{Account, Ask, Call, Event, Forge};
-use ide_leitstand::{OwnAgentHost, WindowsHost};
+use ide_leitstand::{LoginHost, OwnAgentHost, WindowsHost};
 use ide_wire::{Content, capability};
 
 use crate::state::leitstand::{Hosts, Remote};
@@ -259,6 +259,7 @@ fn answer(services: &super::services::LeitstandServices, ask: Ask) -> Option<Con
         }
         Ask::Forge(root) => Content::of(&forge(&root)),
         Ask::Access(root) => Content::of(&crate::ci_panel::access(&root)),
+        Ask::Limit(limit) => Content::of(&services.limit_reached(&limit)),
     };
     answer
         .inspect_err(|error| ide_core::diag::report("writing an answer to the factory in a server", error))

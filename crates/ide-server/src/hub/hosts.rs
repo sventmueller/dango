@@ -1,11 +1,13 @@
 //! What each part of the server reaches of the others through the hub.
 
 use std::path::Path;
+use std::time::SystemTime;
 
 use ide_ci::HostRule;
 use ide_core::explain::Explained;
 use ide_server_cloud::host::Admitted;
 use ide_session::Prompt;
+use ide_session::accounts::{Chosen, Harness};
 use ide_thread::Thread;
 use ide_thread::actor::Actor;
 use ide_wire::{NewWorkspace, Opening, Reply};
@@ -64,6 +66,14 @@ impl agents::Host for Hub {
 
     fn prompt_waits(&self, key: &str, prompt: &Prompt) {
         prompt_lines::note_waiting(self.companion().once(), key, prompt);
+    }
+
+    fn account(&self, harness: Harness) -> Option<Chosen> {
+        self.accounts().chosen(harness)
+    }
+
+    fn limit_reached(&self, harness: Harness, id: &str, resets: Option<SystemTime>) -> Option<String> {
+        self.accounts().limit_reached(harness, id, resets)
     }
 }
 
