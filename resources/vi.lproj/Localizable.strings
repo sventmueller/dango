@@ -45,7 +45,6 @@
 "Die Ausgabe enthält keine Liste von Tests." = "Đầu ra không chứa danh sách bài kiểm thử.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} không ghi báo cáo độ phủ; cần có {} để làm việc đó.";
 "ACP-Register" = "Sổ đăng ký ACP";
-"Adapter installieren …" = "Cài đặt bộ chuyển đổi…";
 "Agenten verwalten …" = "Quản lý tác nhân…";
 "Ablage" = "Tệp";
 "Adresse von {}" = "Địa chỉ của {}";
@@ -106,7 +105,6 @@
 "Browser: {}" = "Trình duyệt: {}";
 "CI" = "CI";
 "CI-Log: {}" = "Nhật ký CI: {}";
-"Claude über ACP (Ausweichweg)" = "Claude qua ACP (đường dự phòng)";
 "Code, Terminal und Agenten in einem Fenster." = "Mã, terminal và tác nhân trong một cửa sổ.";
 "Copilot läuft nicht mehr. Starte es in den Einstellungen neu." = "Copilot không còn chạy. Hãy khởi động lại trong Cài đặt.";
 "Copilot startet noch." = "Copilot vẫn đang khởi động.";
@@ -222,7 +220,6 @@
 "Nicht für diesen Mac ({})" = "Không dành cho máy Mac này ({})";
 "Nicht gefunden: claude im Terminal installieren und dort anmelden" = "Không tìm thấy: hãy cài đặt claude trong terminal và đăng nhập ở đó";
 "Nicht im geladenen Register" = "Không có trong sổ đăng ký đã tải";
-"Nicht nötig, Claude läuft über sein eigenes Programm" = "Không cần, Claude chạy qua chương trình riêng của nó";
 "Nicht vorhanden" = "Chưa cài đặt";
 "Nimmt Dateiänderungen im Projekt ohne Rückfrage an." = "Chấp nhận thay đổi tệp trong dự án mà không hỏi.";
 "Noch kein Modell" = "Chưa có mô hình";
@@ -356,7 +353,6 @@
 "Vorschau schließen" = "Đóng xem trước";
 "{} spricht die Protokollversion {}, diese App Version 1" = "{} dùng giao thức phiên bản {}, ứng dụng này dùng phiên bản 1";
 "{} startet nur in Ordnern, denen du vertraust: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} chỉ khởi động trong thư mục bạn tin cậy: tác nhân chạy lệnh và đọc các quy tắc của dự án.";
-"{} vorhanden, Adapter fehlt" = "Có {} nhưng thiếu bộ chuyển đổi";
 "{} wartet auf deine Antwort." = "{} đang chờ câu trả lời của bạn.";
 "{} wird entpackt …" = "Đang giải nén {}…";
 "{} wird gebraucht" = "Cần {}";
@@ -4152,3 +4148,21 @@
 "Dieser Agent bietet keinen Modus, der so vorsichtig ist wie der des startenden Agenten. Er ändert Dateien und führt Befehle möglicherweise aus, ohne dich zu fragen. Du wirst jedes Mal gefragt." = "Tác nhân này không có chế độ nào thận trọng như chế độ của tác nhân khởi chạy nó. Nó có thể thay đổi tệp và chạy lệnh mà không hỏi bạn. Bạn sẽ được hỏi mỗi lần.";
 "Der Agent hat keine Unterhaltung begonnen. Vielleicht musst du dich bei ihm erst anmelden." = "Tác nhân chưa bắt đầu cuộc hội thoại nào. Có thể bạn cần đăng nhập vào tác nhân trước.";
 "Dieser Agent hat keinen ebenso vorsichtigen Modus, und du hast ihn nicht zugelassen." = "Tác nhân này không có chế độ thận trọng tương đương và bạn đã không cho phép.";
+"{} über ACP" = "{} qua ACP";
+"Ausweichweg über ACP" = "Đường dự phòng qua ACP";
+"Deinstallieren …" = "Gỡ cài đặt…";
+"Deinstallieren" = "Gỡ cài đặt";
+"{} deinstallieren?" = "Gỡ cài đặt {}?";
+"{} wird deinstalliert …" = "Đang gỡ cài đặt {}…";
+"{} wurde nicht deinstalliert" = "Không gỡ cài đặt được {}";
+"Alle Versionen, die diese App installiert hat, werden gelöscht. Threads, die gerade darüber laufen, können abbrechen. Anmeldung und Einstellungen des Agenten bleiben erhalten." = "Mọi phiên bản do ứng dụng này cài đặt sẽ bị xóa. Các luồng đang chạy qua đó có thể bị ngắt. Thông tin đăng nhập và cài đặt của tác nhân được giữ lại.";
+"Claude, Codex und OpenCode laufen direkt über ihr eigenes Programm. Nur wo das nicht geht, etwa weil das Programm fehlt oder zu alt ist, laufen sie über ACP." = "Claude, Codex và OpenCode chạy trực tiếp qua chương trình riêng của chúng. Chỉ khi không thể làm vậy, chẳng hạn vì thiếu chương trình hoặc chương trình quá cũ, chúng mới chạy qua ACP.";
+"Nicht installiert und nur nötig, wenn claude fehlt oder nicht startet" = "Chưa cài đặt và chỉ cần khi thiếu claude hoặc claude không khởi động";
+"Claude läuft in diesem Tab über ACP" = "Claude chạy qua ACP trong tab này";
+"Über ACP weitermachen" = "Tiếp tục qua ACP";
+"Bereit über ACP" = "Sẵn sàng qua ACP";
+"Bereit über ACP · direkt erst ab Version {}" = "Sẵn sàng qua ACP · chạy trực tiếp chỉ từ phiên bản {}";
+"{} ist nicht nutzbar: Version {} oder neuer installieren" = "Không dùng được {}: hãy cài đặt phiên bản {} trở lên";
+"Nicht gefunden: {} im Terminal installieren und dort anmelden" = "Không tìm thấy: hãy cài đặt {} trong terminal và đăng nhập ở đó";
+"In OpenCode enthalten, nichts zu installieren" = "Có sẵn trong OpenCode, không cần cài đặt gì";
+"Nicht installiert und nur nötig, wenn codex fehlt oder zu alt ist" = "Chưa cài đặt và chỉ cần khi thiếu codex hoặc codex quá cũ";

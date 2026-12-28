@@ -45,7 +45,6 @@
 "Die Ausgabe enthält keine Liste von Tests." = "Çıktıda test listesi yok.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} kapsam raporu yazmadı; bunun için gereken: {}.";
 "ACP-Register" = "ACP Kayıt Defteri";
-"Adapter installieren …" = "Bağdaştırıcıyı Yükle…";
 "Agenten verwalten …" = "Ajanları Yönet…";
 "Ablage" = "Dosya";
 "Adresse von {}" = "{} adresi";
@@ -106,7 +105,6 @@
 "Browser: {}" = "Tarayıcı: {}";
 "CI" = "CI";
 "CI-Log: {}" = "CI günlüğü: {}";
-"Claude über ACP (Ausweichweg)" = "ACP üzerinden Claude (yedek yol)";
 "Code, Terminal und Agenten in einem Fenster." = "Kod, terminal ve ajanlar tek pencerede.";
 "Copilot läuft nicht mehr. Starte es in den Einstellungen neu." = "Copilot artık çalışmıyor. Ayarlar’da yeniden başlatın.";
 "Copilot startet noch." = "Copilot hâlâ başlatılıyor.";
@@ -222,7 +220,6 @@
 "Nicht für diesen Mac ({})" = "Bu Mac için değil ({})";
 "Nicht gefunden: claude im Terminal installieren und dort anmelden" = "Bulunamadı: claude’u bir terminalde yükleyin ve orada oturum açın";
 "Nicht im geladenen Register" = "Yüklenen kayıt defterinde yok";
-"Nicht nötig, Claude läuft über sein eigenes Programm" = "Gerekmiyor, Claude kendi programıyla çalışır";
 "Nicht vorhanden" = "Yüklü değil";
 "Nimmt Dateiänderungen im Projekt ohne Rückfrage an." = "Projedeki dosya değişikliklerini sormadan kabul eder.";
 "Noch kein Modell" = "Henüz Model Yok";
@@ -356,7 +353,6 @@
 "Vorschau schließen" = "Önizlemeyi kapat";
 "{} spricht die Protokollversion {}, diese App Version 1" = "{}, {} protokol sürümünü kullanıyor; bu uygulama ise sürüm 1’i";
 "{} startet nur in Ordnern, denen du vertraust: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} yalnızca güvendiğiniz klasörlerde başlar: Ajanlar komut çalıştırır ve projenin kurallarını okur.";
-"{} vorhanden, Adapter fehlt" = "{} mevcut, bağdaştırıcı eksik";
 "{} wartet auf deine Antwort." = "{} yanıtınızı bekliyor.";
 "{} wird entpackt …" = "{} arşivden çıkarılıyor…";
 "{} wird gebraucht" = "{} gerekiyor";
@@ -4152,3 +4148,21 @@
 "Dieser Agent bietet keinen Modus, der so vorsichtig ist wie der des startenden Agenten. Er ändert Dateien und führt Befehle möglicherweise aus, ohne dich zu fragen. Du wirst jedes Mal gefragt." = "Bu ajan, kendisini başlatan ajanınki kadar temkinli bir mod sunmuyor. Size sormadan dosyaları değiştirebilir ve komut çalıştırabilir. Her seferinde size sorulur.";
 "Der Agent hat keine Unterhaltung begonnen. Vielleicht musst du dich bei ihm erst anmelden." = "Ajan bir konuşma başlatmadı. Önce ona giriş yapmanız gerekebilir.";
 "Dieser Agent hat keinen ebenso vorsichtigen Modus, und du hast ihn nicht zugelassen." = "Bu ajanın aynı derecede temkinli bir modu yok ve ona izin vermediniz.";
+"{} über ACP" = "ACP üzerinden {}";
+"Ausweichweg über ACP" = "ACP üzerinden yedek yol";
+"Deinstallieren …" = "Yüklemeyi Kaldır…";
+"Deinstallieren" = "Yüklemeyi Kaldır";
+"{} deinstallieren?" = "{} yüklemesi kaldırılsın mı?";
+"{} wird deinstalliert …" = "{} yüklemesi kaldırılıyor…";
+"{} wurde nicht deinstalliert" = "{} yüklemesi kaldırılmadı";
+"Alle Versionen, die diese App installiert hat, werden gelöscht. Threads, die gerade darüber laufen, können abbrechen. Anmeldung und Einstellungen des Agenten bleiben erhalten." = "Bu uygulamanın yüklediği tüm sürümler silinir. Şu anda bunun üzerinden çalışan sohbetler kesilebilir. Ajanın oturumu ve ayarları korunur.";
+"Claude, Codex und OpenCode laufen direkt über ihr eigenes Programm. Nur wo das nicht geht, etwa weil das Programm fehlt oder zu alt ist, laufen sie über ACP." = "Claude, Codex ve OpenCode doğrudan kendi programlarıyla çalışır. Yalnızca bu mümkün olmadığında, örneğin program eksik veya çok eski olduğunda, ACP üzerinden çalışırlar.";
+"Nicht installiert und nur nötig, wenn claude fehlt oder nicht startet" = "Yüklü değil; yalnızca claude eksikse veya başlamıyorsa gerekir";
+"Claude läuft in diesem Tab über ACP" = "Claude bu sekmede ACP üzerinden çalışıyor";
+"Über ACP weitermachen" = "ACP Üzerinden Devam Et";
+"Bereit über ACP" = "ACP üzerinden hazır";
+"Bereit über ACP · direkt erst ab Version {}" = "ACP üzerinden hazır · doğrudan ancak {} sürümünden itibaren";
+"{} ist nicht nutzbar: Version {} oder neuer installieren" = "{} kullanılamıyor: {} veya daha yeni bir sürüm yükleyin";
+"Nicht gefunden: {} im Terminal installieren und dort anmelden" = "Bulunamadı: {} programını bir terminalde yükleyin ve orada oturum açın";
+"In OpenCode enthalten, nichts zu installieren" = "OpenCode’a dahil, yüklenecek bir şey yok";
+"Nicht installiert und nur nötig, wenn codex fehlt oder zu alt ist" = "Yüklü değil; yalnızca codex eksikse veya çok eskiyse gerekir";

@@ -1,7 +1,8 @@
-//! The ACP registry's window: every entry with what it offers this Mac and the button that installs it.
+//! The ACP registry's window: every entry with what it offers this Mac and the button that installs or removes it.
 
 use ide_acp::register::{self, Register};
 use objc2::rc::Retained;
+use objc2::runtime::Sel;
 use objc2::{MainThreadOnly, sel};
 use objc2_app_kit::{NSBackingStoreType, NSPanel, NSScrollView, NSStackView, NSWindowStyleMask};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
@@ -21,12 +22,18 @@ const REGISTER_WIDTH: f64 = 520.0;
 /// The width at which a registry entry's description wraps.
 const DESCRIPTION_WIDTH: f64 = 460.0;
 
-/// What a registry entry offers this Mac, as the registry window says it.
-fn offer_text(entry: &register::Entry) -> (String, bool) {
+/// What a registry entry offers this Mac, as the registry window says it, and the title and action of its button.
+fn offer_text(entry: &register::Entry) -> (String, Option<(&'static str, Sel)>) {
     let installed = installs()
         .current(&entry.id)
         .map(|(installed, _)| installed.version.clone());
-    offer(entry, installed.as_deref())
+    let (text, installable) = offer(entry, installed.as_deref());
+    let button = match (installed, installable) {
+        (Some(_), _) => Some((t("Deinstallieren …"), sel!(ideAgentsRemoveEntry:))),
+        (None, true) => Some((t("Installieren …"), sel!(ideAgentsInstallEntry:))),
+        (None, false) => None,
+    };
+    (text, button)
 }
 
 /// The registry's entries as the registry window lists them, each with its offer and its button.
@@ -44,20 +51,15 @@ fn register_rows(
         let description = build::wrapping(mtm, &entry.description);
         description.setFont(Some(&ide_ui_agent::style::small()));
         description.setPreferredMaxLayoutWidth(DESCRIPTION_WIDTH);
-        let (offer, installable) = offer_text(entry);
+        let (offer, button) = offer_text(entry);
         let state = ide_ui_agent::agent_panel::small_label(mtm, &offer);
-        let install = link(
-            mtm,
-            t("Installieren …"),
-            target,
-            sel!(ideAgentsInstallEntry:),
-            isize::try_from(n).unwrap_or(-1),
-        );
-        ide_ui_common::util::set_label(&install, Some(&format!("{}: {}", t("Installieren …"), entry.name)));
-        install.setHidden(!installable);
-        let idle = !registry.progress.borrow().contains_key(&entry.id);
-        install.setEnabled(idle);
-        let head = build::row(mtm, space::M, &[&name, &build::spacer(mtm), &install]);
+        let head = build::row(mtm, space::M, &[&name, &build::spacer(mtm)]);
+        if let Some((title, action)) = button {
+            let button = link(mtm, title, target, action, isize::try_from(n).unwrap_or(-1));
+            ide_ui_common::util::set_label(&button, Some(&format!("{title}: {}", entry.name)));
+            button.setEnabled(!registry.progress.borrow().contains_key(&entry.id));
+            head.addArrangedSubview(&button);
+        }
         let block = build::column(mtm, space::XXS, &[]);
         build::add_full_width(&block, &head);
         block.addArrangedSubview(&description);

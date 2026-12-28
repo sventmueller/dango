@@ -48,7 +48,8 @@ impl AgentsSettings {
     }
 
     pub(crate) fn lines(&self) -> Vec<String> {
-        let groups = [self.ivars().agents.get(), self.ivars().register.get()];
+        let ivars = self.ivars();
+        let groups = [ivars.agents.get(), ivars.fallbacks.get(), ivars.register.get()];
         groups
             .into_iter()
             .flatten()

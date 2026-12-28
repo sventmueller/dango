@@ -426,6 +426,11 @@ fn acp(cx: &Context) -> Vec<Step> {
             pinned_npm(OPENAI),
             recorded("codex_as_pinned_answers_a_tiny_prompt"),
         ),
+        step(
+            "claude-agent-acp as pinned",
+            vec![CLAUDE],
+            recorded("claude_as_pinned_answers_a_tiny_prompt"),
+        ),
     ]
 }
 

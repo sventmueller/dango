@@ -356,6 +356,11 @@ define_class!(
             self.on_tab(AgentTab::read_again);
         }
 
+        #[unsafe(method(ideAgentOverAcp:))]
+        fn over_acp(&self, _sender: Option<&AnyObject>) {
+            self.on_tab(crate::claude_over_acp::go_over);
+        }
+
         #[unsafe(method(ideAgentInstall:))]
         fn install(&self, _sender: Option<&AnyObject>) {
             self.on_tab(|tab| tab.launcher.install_agent(tab));

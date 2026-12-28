@@ -45,7 +45,6 @@
 "Die Ausgabe enthält keine Liste von Tests." = "הפלט אינו כולל רשימת בדיקות.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "‏{} לא כתב דוח כיסוי; לשם כך נדרש {}.";
 "ACP-Register" = "מרשם ACP";
-"Adapter installieren …" = "התקנת המתאם…";
 "Agenten verwalten …" = "ניהול סוכנים…";
 "Ablage" = "קובץ";
 "Adresse von {}" = "הכתובת של {}";
@@ -106,7 +105,6 @@
 "Browser: {}" = "דפדפן: {}";
 "CI" = "CI";
 "CI-Log: {}" = "יומן CI: {}";
-"Claude über ACP (Ausweichweg)" = "‏Claude דרך ACP (דרך חלופית)";
 "Code, Terminal und Agenten in einem Fenster." = "קוד, מסוף וסוכנים בחלון אחד.";
 "Copilot läuft nicht mehr. Starte es in den Einstellungen neu." = "Copilot כבר לא פועל. הפעל/י אותו מחדש בהגדרות.";
 "Copilot startet noch." = "Copilot עדיין מופעל.";
@@ -222,7 +220,6 @@
 "Nicht für diesen Mac ({})" = "לא עבור Mac זה ({})";
 "Nicht gefunden: claude im Terminal installieren und dort anmelden" = "לא נמצא: יש להתקין את claude במסוף ולהתחבר שם";
 "Nicht im geladenen Register" = "לא נמצא במרשם שנטען";
-"Nicht nötig, Claude läuft über sein eigenes Programm" = "לא נדרש, Claude פועל דרך התוכנה שלו";
 "Nicht vorhanden" = "לא מותקן";
 "Nimmt Dateiänderungen im Projekt ohne Rückfrage an." = "מקבל שינויים בקבצים בפרויקט בלי לשאול.";
 "Noch kein Modell" = "עדיין אין מודל";
@@ -356,7 +353,6 @@
 "Vorschau schließen" = "סגירת התצוגה המקדימה";
 "{} spricht die Protokollversion {}, diese App Version 1" = "‏{} משתמש בגירסת פרוטוקול {}, ויישום זה בגירסה 1";
 "{} startet nur in Ordnern, denen du vertraust: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "‏{} מופעל רק בתיקיות מהימנות: סוכנים מריצים פקודות וקוראים את כללי הפרויקט.";
-"{} vorhanden, Adapter fehlt" = "‏{} קיים, המתאם חסר";
 "{} wartet auf deine Antwort." = "‏{} ממתין לתשובה שלך.";
 "{} wird entpackt …" = "מחלץ את {}…";
 "{} wird gebraucht" = "נדרש {}";
@@ -4152,3 +4148,21 @@
 "Dieser Agent bietet keinen Modus, der so vorsichtig ist wie der des startenden Agenten. Er ändert Dateien und führt Befehle möglicherweise aus, ohne dich zu fragen. Du wirst jedes Mal gefragt." = "לסוכן הזה אין מצב זהיר כמו זה של הסוכן שמפעיל אותו. ייתכן שישנה קבצים ויריץ פקודות בלי לשאול אותך. תתבקש אישור בכל פעם.";
 "Der Agent hat keine Unterhaltung begonnen. Vielleicht musst du dich bei ihm erst anmelden." = "הסוכן לא התחיל שיחה. ייתכן שצריך קודם להתחבר אליו.";
 "Dieser Agent hat keinen ebenso vorsichtigen Modus, und du hast ihn nicht zugelassen." = "לסוכן הזה אין מצב זהיר באותה מידה, ולא אישרת אותו.";
+"{} über ACP" = "‏{} דרך ACP";
+"Ausweichweg über ACP" = "דרך חלופית באמצעות ACP";
+"Deinstallieren …" = "הסרת ההתקנה…";
+"Deinstallieren" = "הסרת ההתקנה";
+"{} deinstallieren?" = "להסיר את ההתקנה של {}?";
+"{} wird deinstalliert …" = "מסיר את ההתקנה של {}…";
+"{} wurde nicht deinstalliert" = "ההתקנה של {} לא הוסרה";
+"Alle Versionen, die diese App installiert hat, werden gelöscht. Threads, die gerade darüber laufen, können abbrechen. Anmeldung und Einstellungen des Agenten bleiben erhalten." = "כל הגרסאות שיישום זה התקין יימחקו. שרשורים שפועלים דרכו כעת עלולים להיקטע. ההתחברות וההגדרות של הסוכן נשמרות.";
+"Claude, Codex und OpenCode laufen direkt über ihr eigenes Programm. Nur wo das nicht geht, etwa weil das Programm fehlt oder zu alt ist, laufen sie über ACP." = "‏Claude,‏ Codex ו‑OpenCode פועלים ישירות דרך התוכנה שלהם. רק כשהדבר אינו אפשרי, למשל כי התוכנה חסרה או ישנה מדי, הם פועלים דרך ACP.";
+"Nicht installiert und nur nötig, wenn claude fehlt oder nicht startet" = "לא מותקן, ונדרש רק אם claude חסר או אינו מופעל";
+"Claude läuft in diesem Tab über ACP" = "‏Claude פועל בכרטיסיה זו דרך ACP";
+"Über ACP weitermachen" = "המשך דרך ACP";
+"Bereit über ACP" = "מוכן דרך ACP";
+"Bereit über ACP · direkt erst ab Version {}" = "מוכן דרך ACP · ישירות רק מגרסה {}";
+"{} ist nicht nutzbar: Version {} oder neuer installieren" = "לא ניתן להשתמש ב‑{}: יש להתקין גרסה {} ומעלה";
+"Nicht gefunden: {} im Terminal installieren und dort anmelden" = "לא נמצא: יש להתקין את {} במסוף ולהתחבר שם";
+"In OpenCode enthalten, nichts zu installieren" = "כלול ב‑OpenCode, אין מה להתקין";
+"Nicht installiert und nur nötig, wenn codex fehlt oder zu alt ist" = "לא מותקן, ונדרש רק אם codex חסר או ישן מדי";

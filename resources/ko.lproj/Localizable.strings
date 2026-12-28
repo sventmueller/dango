@@ -45,7 +45,6 @@
 "Die Ausgabe enthält keine Liste von Tests." = "출력에 테스트 목록이 없습니다.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{}이(가) 커버리지 보고서를 작성하지 않았습니다. 이를 위해 {}이(가) 필요합니다.";
 "ACP-Register" = "ACP 레지스트리";
-"Adapter installieren …" = "어댑터 설치…";
 "Agenten verwalten …" = "에이전트 관리…";
 "Ablage" = "파일";
 "Adresse von {}" = "{}의 주소";
@@ -106,7 +105,6 @@
 "Browser: {}" = "브라우저: {}";
 "CI" = "CI";
 "CI-Log: {}" = "CI 로그: {}";
-"Claude über ACP (Ausweichweg)" = "ACP를 통한 Claude(대체 경로)";
 "Code, Terminal und Agenten in einem Fenster." = "코드, 터미널, 에이전트를 하나의 윈도우에서.";
 "Copilot läuft nicht mehr. Starte es in den Einstellungen neu." = "Copilot이 더 이상 실행되고 있지 않습니다. 설정에서 다시 시작하십시오.";
 "Copilot startet noch." = "Copilot이 아직 시작 중입니다.";
@@ -222,7 +220,6 @@
 "Nicht für diesen Mac ({})" = "이 Mac용이 아님({})";
 "Nicht gefunden: claude im Terminal installieren und dort anmelden" = "찾을 수 없음: 터미널에서 claude를 설치하고 그곳에서 로그인하십시오";
 "Nicht im geladenen Register" = "불러온 레지스트리에 없음";
-"Nicht nötig, Claude läuft über sein eigenes Programm" = "필요하지 않음, Claude는 자체 프로그램으로 실행됩니다";
 "Nicht vorhanden" = "설치되지 않음";
 "Nimmt Dateiänderungen im Projekt ohne Rückfrage an." = "프로젝트의 파일 변경을 묻지 않고 수락합니다.";
 "Noch kein Modell" = "아직 모델 없음";
@@ -356,7 +353,6 @@
 "Vorschau schließen" = "미리보기 닫기";
 "{} spricht die Protokollversion {}, diese App Version 1" = "{}은(는) 프로토콜 버전 {}을(를) 사용하지만 이 앱은 버전 1을 사용합니다";
 "{} startet nur in Ordnern, denen du vertraust: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{}은(는) 신뢰하는 폴더에서만 시작됩니다. 에이전트는 명령을 실행하고 프로젝트의 규칙을 읽습니다.";
-"{} vorhanden, Adapter fehlt" = "{}은(는) 있지만 어댑터가 없음";
 "{} wartet auf deine Antwort." = "{}이(가) 응답을 기다리고 있습니다.";
 "{} wird entpackt …" = "{} 압축 해제 중…";
 "{} wird gebraucht" = "{}이(가) 필요합니다";
@@ -4152,3 +4148,21 @@
 "Dieser Agent bietet keinen Modus, der so vorsichtig ist wie der des startenden Agenten. Er ändert Dateien und führt Befehle möglicherweise aus, ohne dich zu fragen. Du wirst jedes Mal gefragt." = "이 에이전트에는 시작하는 에이전트만큼 신중한 모드가 없습니다. 사용자에게 묻지 않고 파일을 변경하고 명령을 실행할 수 있습니다. 매번 사용자에게 묻습니다.";
 "Der Agent hat keine Unterhaltung begonnen. Vielleicht musst du dich bei ihm erst anmelden." = "에이전트가 대화를 시작하지 않았습니다. 먼저 로그인해야 할 수도 있습니다.";
 "Dieser Agent hat keinen ebenso vorsichtigen Modus, und du hast ihn nicht zugelassen." = "이 에이전트에는 그만큼 신중한 모드가 없으며, 사용자가 허용하지 않았습니다.";
+"{} über ACP" = "ACP를 통한 {}";
+"Ausweichweg über ACP" = "ACP를 통한 대체 경로";
+"Deinstallieren …" = "설치 제거…";
+"Deinstallieren" = "설치 제거";
+"{} deinstallieren?" = "{}을(를) 설치 제거하겠습니까?";
+"{} wird deinstalliert …" = "{} 설치 제거 중…";
+"{} wurde nicht deinstalliert" = "{}이(가) 설치 제거되지 않았습니다";
+"Alle Versionen, die diese App installiert hat, werden gelöscht. Threads, die gerade darüber laufen, können abbrechen. Anmeldung und Einstellungen des Agenten bleiben erhalten." = "이 앱이 설치한 모든 버전이 삭제됩니다. 지금 이를 통해 실행 중인 스레드가 중단될 수 있습니다. 에이전트의 로그인과 설정은 유지됩니다.";
+"Claude, Codex und OpenCode laufen direkt über ihr eigenes Programm. Nur wo das nicht geht, etwa weil das Programm fehlt oder zu alt ist, laufen sie über ACP." = "Claude, Codex 및 OpenCode는 자체 프로그램으로 직접 실행됩니다. 프로그램이 없거나 너무 오래된 경우처럼 그것이 불가능할 때만 ACP를 통해 실행됩니다.";
+"Nicht installiert und nur nötig, wenn claude fehlt oder nicht startet" = "설치되지 않음, claude가 없거나 시작되지 않을 때만 필요함";
+"Claude läuft in diesem Tab über ACP" = "이 탭에서 Claude가 ACP를 통해 실행됩니다";
+"Über ACP weitermachen" = "ACP를 통해 계속";
+"Bereit über ACP" = "ACP를 통해 준비됨";
+"Bereit über ACP · direkt erst ab Version {}" = "ACP를 통해 준비됨 · 직접 실행은 버전 {}부터 가능";
+"{} ist nicht nutzbar: Version {} oder neuer installieren" = "{}을(를) 사용할 수 없음: 버전 {} 이상을 설치하십시오";
+"Nicht gefunden: {} im Terminal installieren und dort anmelden" = "찾을 수 없음: 터미널에서 {}을(를) 설치하고 그곳에서 로그인하십시오";
+"In OpenCode enthalten, nichts zu installieren" = "OpenCode에 포함되어 있어 설치할 것이 없음";
+"Nicht installiert und nur nötig, wenn codex fehlt oder zu alt ist" = "설치되지 않음, codex가 없거나 너무 오래되었을 때만 필요함";

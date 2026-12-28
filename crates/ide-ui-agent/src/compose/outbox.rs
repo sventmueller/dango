@@ -211,13 +211,41 @@ impl OutboxFile {
         if crate::host::host().is_quitting() {
             return self.keep(tab);
         }
+        if self.keeping.borrow().is_closed() {
+            // Another tab may go on with the thread and its file.
+            return;
+        }
         self.keeping.borrow_mut().close();
         let Some(file) = OutboxFile::file(tab) else { return };
-        self.writes.run(move || {
-            if let Err(error) = ide_core::atomic_write::remove(&file) {
-                ide_core::diag::report("dropping the prompts of a closed tab", error);
+        self.writes.run(move || drop_file(&file));
+    }
+
+    /// Ends the outbox for a tab that goes on with the same thread and calls `then` once the file is gone, so that the
+    /// other neither reads what it is handed nor loses what it writes. Whether it does: not before the tab read its
+    /// file back, and only once.
+    pub(crate) fn hand_on(&self, tab: &AgentTab, then: fn(&AgentTab)) -> bool {
+        let refused = {
+            let mut keeping = self.keeping.borrow_mut();
+            if keeping.is_reading() || keeping.is_closed() {
+                return false;
             }
+            let refused = keeping.is_refused();
+            keeping.close();
+            refused
+        };
+        let file = OutboxFile::file(tab).filter(|_| !refused);
+        let back = TabRef::of(tab);
+        self.writes.run(move || {
+            if let Some(file) = &file {
+                drop_file(file);
+            }
+            main_soon(move || {
+                if let Some(tab) = back.get() {
+                    then(&tab);
+                }
+            });
         });
+        true
     }
 
     /// Brings what the tab holds to its file for the next start, beside what that held where the tab did not read it
@@ -246,6 +274,12 @@ impl OutboxFile {
             return;
         };
         self.writes.run(move || remove_moved(&own, &moved));
+    }
+}
+
+fn drop_file(file: &std::path::Path) {
+    if let Err(error) = ide_core::atomic_write::remove(file) {
+        ide_core::diag::report("dropping the prompts of a closed tab", error);
     }
 }
 

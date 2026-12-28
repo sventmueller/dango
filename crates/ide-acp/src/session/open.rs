@@ -97,7 +97,7 @@ impl State {
 /// Puts the opened session into the first of the modes `wanted` its agent offers, before any prompt.
 async fn choose_mode(
     connection: &ConnectionTo<Agent>,
-    (session, modes, _): &mut Opened,
+    (session, modes, options): &mut Opened,
     wanted: &[String],
 ) -> Result<(), SessionError> {
     let Some(modes) = modes else { return Ok(()) };
@@ -114,6 +114,14 @@ async fn choose_mode(
             .await
             .ok_or(SessionError::Own(AcpError::Timeout("session/set_mode")))?
             .map_err(|e| SessionError::Own(AcpError::Agent(e.message)))?;
+        // An agent may name its mode among its options too, which its answer before the change still has.
+        for option in options.iter_mut().flatten() {
+            if let (Some(acp::SessionConfigOptionCategory::Mode), acp::SessionConfigKind::Select(select)) =
+                (&option.category, &mut option.kind)
+            {
+                select.current_value = acp::SessionConfigValueId::new(mode.0.clone());
+            }
+        }
         modes.current_mode_id = mode;
     }
     Ok(())

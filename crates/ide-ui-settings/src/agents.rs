@@ -4,20 +4,17 @@
 //! its own with each entry installable on the user's word.
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::path::Path;
 use std::rc::{Rc, Weak};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use dispatch2::MainThreadBound;
 use ide_acp::Installs;
 use ide_acp::install::Plan;
-use ide_acp::register::{PRESETS, Preset, Register};
-use ide_core::lane::READS;
+use ide_acp::register::{PRESETS, Register};
 use ide_net::Http;
 use ide_ui_agent::Agent;
 use ide_ui_common::alert::Alert;
 use ide_ui_common::build;
-use ide_ui_common::disk;
 use ide_ui_common::paint;
 use ide_ui_common::style::space;
 use objc2::rc::Retained;
@@ -32,19 +29,21 @@ use crate::writer::{self, WriterShown};
 use ide_ui_common::util::{activate, fixed_size, guarded, label, main_on_run_loop, main_soon, ns, set_action};
 
 use super::form::{self, WIDTH};
-use crate::model::agents::missing;
-use found::{Found, Have};
+use found::Found;
 use register_window::{refresh_register, show_register};
+use states::{claude_state, fallback_states, preset_state, register_state, unknown_state};
 
 mod accounts;
 mod app_tools;
 mod found;
 mod offers;
 mod register_window;
+mod removal;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub(crate) use selftest_probe::*;
+mod states;
 #[cfg(test)]
 mod tests;
 
@@ -62,7 +61,7 @@ type Action = (String, Sel, isize);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mark {
     Ready,
-    /// Part of it is there, such as an agent's program without its adapter.
+    /// Part of it is there, such as a program too old to run.
     Partial,
     Absent,
     /// Something runs that changes the state: an installation, or the login shell still being read.
@@ -74,6 +73,8 @@ enum Mark {
 pub(crate) struct AgentsIvars {
     /// The agents' lines, and the registry's line in a group of its own.
     agents: OnceCell<Retained<NSStackView>>,
+    /// The lines of the ways over ACP that stand in for an agent's own protocol.
+    fallbacks: OnceCell<Retained<NSStackView>>,
     register: OnceCell<Retained<NSStackView>>,
     /// Whether a thread waits for the login shell's environment, which the states need.
     waiting: Cell<bool>,
@@ -142,7 +143,7 @@ define_class!(
                 if let Some(preset) = build::place_of(sender).and_then(|n| PRESETS.get(n))
                     && let Some(state) = self.state()
                 {
-                    install(&state, self, preset.id, preset.name, Plan::of_preset(preset));
+                    install(&state, self, preset.id, &states::title(preset), Plan::of_preset(preset));
                 }
             });
         }
@@ -152,13 +153,38 @@ define_class!(
             guarded((), || {
                 if let Some(preset) = build::place_of(sender).and_then(|n| PRESETS.get(n)) {
                     if let Err(error) = installs().rollback(preset.id) {
-                        Alert::new(self.mtm(), &tf("{} konnte nicht zurückgesetzt werden", &[preset.name]))
+                        Alert::new(self.mtm(), &tf("{} konnte nicht zurückgesetzt werden", &[&states::title(preset)]))
                             .informative(&error.to_string())
                             .run_modal();
                     }
                     if let Some(state) = self.state() {
                         self.changed(&state);
                     }
+                }
+            });
+        }
+
+        #[unsafe(method(ideAgentsRemove:))]
+        fn remove_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let agent = build::place_of(sender).and_then(|n| removal::agent_at(n, &self.ivars().found.borrow()));
+                if let Some((id, name)) = agent
+                    && let Some(state) = self.state()
+                {
+                    removal::remove(&state, self, &id, &name);
+                }
+            });
+        }
+
+        #[unsafe(method(ideAgentsRemoveEntry:))]
+        fn remove_entry_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let Some(state) = self.state() else { return };
+                let shown = &state.agent_registry.shown;
+                let id = build::place_of(sender).and_then(|n| shown.borrow().get(n).cloned());
+                if let Some(id) = id {
+                    let name = removal::name_of(&id);
+                    removal::remove(&state, self, &id, &name);
                 }
             });
         }
@@ -261,7 +287,7 @@ fn install(state: &Rc<State>, target: &AgentsSettings, id: &str, name: &str, pla
     let went = move |text: String| {
         let Some(state) = shared.upgrade() else { return };
         state.agent_registry.progress.borrow_mut().insert(step_id.clone(), text);
-        tab.changed(&state);
+        tab.show(&state);
     };
     let failed = name.clone();
     let (tab, shared) = (target.retain(), Rc::downgrade(state));
@@ -315,88 +341,12 @@ fn fetch(state: &Rc<State>, target: &AgentsSettings) {
     }
 }
 
-/// What the tab says about `preset`, at `index` of the presets, of which this Mac has `have`, and what it offers. An
-/// adapter whose agent's own program is there says so, and Claude over ACP, only a fallback for Claude's own connection,
-/// never reads as Claude missing.
-fn preset_state(preset: &Preset, index: isize, have: &Have) -> (Mark, String, Vec<Action>) {
-    let mut actions = Vec::new();
-    let mut mark = Mark::Ready;
-    let state = match have {
-        Have::OnPath => tf("Bereit · {} im PATH", &[preset.on_path.0]),
-        Have::Installed { version, previous } => {
-            let pinned = preset.pinned.version();
-            if *version != pinned {
-                actions.push((tf("Auf {} aktualisieren", &[pinned]), sel!(ideAgentsInstall:), index));
-            }
-            if let Some(previous) = previous {
-                actions.push((tf("Zurück zu {}", &[previous]), sel!(ideAgentsRollback:), index));
-            }
-            tf("Bereit · Version {}", &[version])
-        }
-        Have::Ready => t("Bereit").to_string(),
-        Have::Missing { cli, claude } => {
-            let (state, button) = missing(preset, *cli, *claude);
-            mark = if *cli && !*claude && preset.cli.is_some() {
-                Mark::Partial
-            } else {
-                Mark::Absent
-            };
-            actions.push((button.to_string(), sel!(ideAgentsInstall:), index));
-            state
-        }
-    };
-    (mark, state, actions)
-}
-
-/// What the tab says about an agent the disk was not asked about yet: that the login shell's environment is still read,
-/// or that the search runs.
-fn unknown_state(has_environment: bool) -> (Mark, String) {
-    let words = if has_environment {
-        t("Wird gesucht …")
-    } else {
-        t("Umgebung der Login-Shell wird gelesen …")
-    };
-    (Mark::Busy, words.to_string())
-}
-
-/// What the tab says about Claude's own connection, whose program is at `program`.
-fn claude_state(program: Option<&Path>) -> (Mark, String) {
-    match program {
-        Some(path) => (
-            Mark::Ready,
-            tf("Bereit · {}", &[&ide_ui_common::panel::display_path(path)]),
-        ),
-        None => (
-            Mark::Absent,
-            t("Nicht gefunden: claude im Terminal installieren und dort anmelden").to_string(),
-        ),
-    }
-}
-
-/// What the tab says about the registry, which lists so many agents since then, or about the fetch that got to
-/// `progress`, and what it offers.
-fn register_state(progress: Option<String>, register: Option<(usize, SystemTime)>) -> (String, Vec<Action>) {
-    match (progress, register) {
-        (Some(progress), _) => (progress, Vec::new()),
-        (None, Some((entries, at))) => (
-            tf("{} Agenten, Stand {}", &[&entries.to_string(), &ide_ui_agent::age(at)]),
-            vec![
-                (t("Anzeigen …").to_string(), sel!(ideAgentsShowRegister:), 0),
-                (t("Neu laden").to_string(), sel!(ideAgentsFetch:), 0),
-            ],
-        ),
-        (None, None) => (
-            t("Noch nicht geladen").to_string(),
-            vec![(t("Register laden").to_string(), sel!(ideAgentsFetch:), 0)],
-        ),
-    }
-}
-
 impl AgentsSettings {
     pub(crate) fn new(state: &Rc<State>, mtm: MainThreadMarker) -> Retained<AgentsSettings> {
         let this = Self::alloc(mtm).set_ivars(AgentsIvars {
             state: Rc::downgrade(state),
             agents: OnceCell::new(),
+            fallbacks: OnceCell::new(),
             register: OnceCell::new(),
             waiting: Cell::new(false),
             found: RefCell::default(),
@@ -410,11 +360,12 @@ impl AgentsSettings {
         unsafe { msg_send![super(this), init] }
     }
 
-    /// The tab: what it is about, the agents in a group, the registry in another, the app's tools, the accounts, Claude's stored rules
+    /// The tab: what it is about, the agents in a group, their ways over ACP and the registry in others, the app's tools, the accounts, Claude's stored rules
     /// and who rewrites in the editor.
     pub(crate) fn view(&self, state: &State) -> Retained<NSView> {
         let mtm = self.mtm();
         let agents = self.ivars().agents.get_or_init(|| group_lines(mtm));
+        let fallbacks = self.ivars().fallbacks.get_or_init(|| group_lines(mtm));
         let register = self.ivars().register.get_or_init(|| group_lines(mtm));
         self.reload(state);
         let mut views = vec![
@@ -430,11 +381,20 @@ impl AgentsSettings {
                 t("Der Schalter legt fest, ob das Menü für neue Tabs den Agenten anbietet."),
             ),
         ];
-        let groups: Vec<Retained<NSView>> = [agents, register]
-            .into_iter()
-            .map(|lines| form::boxed(mtm, lines).into_super())
-            .collect();
-        views.extend(groups.iter().cloned());
+        let [agents, fallbacks, register] =
+            [agents, fallbacks, register].map(|lines| form::boxed(mtm, lines).into_super());
+        views.push(agents.clone());
+        views.extend([
+            form::heading(mtm, t("Ausweichweg über ACP")),
+            form::note(
+                mtm,
+                t(
+                    "Claude, Codex und OpenCode laufen direkt über ihr eigenes Programm. Nur wo das nicht geht, etwa weil das Programm fehlt oder zu alt ist, laufen sie über ACP.",
+                ),
+            ),
+            fallbacks.clone(),
+            register,
+        ]);
         let (tools, shown) = app_tools::sections(self);
         views.extend(tools);
         *self.ivars().app_tools.borrow_mut() = Some(shown);
@@ -443,7 +403,8 @@ impl AgentsSettings {
         views.extend(self.ivars().rules.views());
         views.extend(writer::views(&writer::REWRITING, &self.ivars().rewriting, mtm));
         let content = form::stack(mtm, &views);
-        ide_ui_common::scale::set_room_after(&content, ide_ui_common::style::space::XL, &groups[0]);
+        ide_ui_common::scale::set_room_after(&content, ide_ui_common::style::space::XL, &agents);
+        ide_ui_common::scale::set_room_after(&content, ide_ui_common::style::space::XL, &fallbacks);
         form::page(mtm, &content)
     }
 
@@ -467,63 +428,79 @@ impl AgentsSettings {
         }
         let look = self.ivars().looks.get() + 1;
         self.ivars().looks.set(look);
-        let shown = Rc::new(Cell::new(false));
-        let (this, answered) = (self.retain(), Rc::clone(&shown));
-        disk::asked_here(
-            self.mtm(),
-            &READS,
-            "looking for the agents",
-            move || Found::look(env),
-            move |found| {
+        self.show(state);
+        let shared = MainThreadBound::new(self.retain(), self.mtm());
+        // A thread of its own, not the lane of short reads: the look waits for the agents' `--version`.
+        if let Err(why) = ide_ui_common::util::spawn("agents-look", move || {
+            let found = Found::look(env);
+            main_soon(move || {
+                let Some(mtm) = MainThreadMarker::new() else { return };
+                let this = shared.get(mtm);
                 // A later look may have answered first.
                 if this.ivars().looks.get() == look
                     && let Some(state) = this.state()
                 {
                     *this.ivars().found.borrow_mut() = found;
                     this.show(&state);
-                    answered.set(true);
                 }
-            },
-        );
-        if !shown.get() {
-            self.show(state);
+            });
+        }) {
+            ide_ui_common::diag::report("looking for the agents", why);
         }
     }
 
     /// Fills the groups with what was found last and how far each installation got.
     fn show(&self, state: &State) {
-        let (Some(agents), Some(register)) = (self.ivars().agents.get(), self.ivars().register.get()) else {
+        let ivars = self.ivars();
+        let (Some(agents), Some(fallbacks), Some(register)) =
+            (ivars.agents.get(), ivars.fallbacks.get(), ivars.register.get())
+        else {
             return;
         };
         let found = self.ivars().found.borrow();
         let progress = state.agent_registry.progress.borrow();
         let unknown = || unknown_state(crate::host::host().environment().is_some());
         let (mark, claude) = if found.searched {
-            claude_state(found.claude.as_deref())
+            let adapter = found.presets.get(ide_session::agents::CLAUDE_ACP);
+            claude_state(
+                found.claude.as_deref(),
+                adapter.is_some_and(|have| *have != found::Have::Missing),
+            )
         } else {
             unknown()
         };
         self.ivars().offers.borrow_mut().clear();
         let mut lines = vec![self.line(Some(mark), ("Claude", Some(Agent::Claude.id())), &claude, &[])];
-        for (n, preset) in PRESETS.iter().enumerate().filter(|(_, preset)| preset.offered) {
-            let (mark, state, actions) = match (progress.get(preset.id), found.presets.get(preset.id)) {
+        for (n, preset) in PRESETS
+            .iter()
+            .enumerate()
+            .filter(|(_, preset)| states::is_agent(preset))
+        {
+            // Codex's preset installs only its adapter, whose progress shows in the adapter's own line.
+            let progress = progress.get(preset.id).filter(|_| !states::is_adapter(preset));
+            let (mark, state, actions) = match (progress, found.presets.get(preset.id)) {
                 (Some(progress), _) => (Mark::Busy, progress.clone(), Vec::new()),
-                (None, Some(have)) => preset_state(preset, isize::try_from(n).unwrap_or(-1), have),
+                (None, Some(have)) => {
+                    let own = found.own.get(preset.id);
+                    preset_state(preset, isize::try_from(n).unwrap_or(-1), have, own)
+                }
                 (None, None) => {
                     let (mark, state) = unknown();
                     (mark, state, Vec::new())
                 }
             };
-            let name = if preset.id == "claude-acp" {
-                t("Claude über ACP (Ausweichweg)")
-            } else {
-                preset.name
-            };
-            lines.push(self.line(Some(mark), (name, Some(preset.id)), &state, &actions));
+            lines.push(self.line(Some(mark), (preset.name, Some(preset.id)), &state, &actions));
         }
-        for (id, name, version) in &found.installed {
-            let state = tf("Bereit · Version {}", &[version]);
-            lines.push(self.line(Some(Mark::Ready), (name, Some(id)), &state, &[]));
+        for (n, (id, name, version)) in found.installed.iter().enumerate() {
+            let (mark, state, actions) = match progress.get(id) {
+                Some(progress) => (Mark::Busy, progress.clone(), Vec::new()),
+                None => (
+                    Mark::Ready,
+                    tf("Bereit · Version {}", &[version]),
+                    vec![states::removal(removal::place_of_installed(n))],
+                ),
+            };
+            lines.push(self.line(Some(mark), (name, Some(id)), &state, &actions));
         }
         lines.push(self.line(
             Some(Mark::Blank),
@@ -532,6 +509,11 @@ impl AgentsSettings {
             &[(t("Öffnen").to_string(), sel!(ideAgentsOwnSettings:), 0)],
         ));
         fill(agents, &lines);
+        let ways: Vec<Retained<NSView>> = fallback_states(&found, &progress)
+            .iter()
+            .map(|(name, (mark, state, actions))| self.line(Some(*mark), (name, None), state, actions))
+            .collect();
+        fill(fallbacks, &ways);
         let (state, actions) = register_state(progress.get("").cloned(), found.register);
         fill(
             register,
@@ -605,9 +587,18 @@ impl AgentsSettings {
             button.setTag(*tag);
             // The agents' buttons have the same titles; the agent's name tells them apart for VoiceOver.
             ide_ui_common::util::set_label(&button, Some(&format!("{title}: {name}")));
-            room -= button.fittingSize().width + SPACING;
             buttons.push(Retained::into_super(Retained::into_super(button)));
         }
+        // More than two buttons beside the text would leave it too little room, so they stand below it.
+        let below = if buttons.len() > 2 {
+            std::mem::take(&mut buttons)
+        } else {
+            Vec::new()
+        };
+        room -= buttons
+            .iter()
+            .map(|b: &Retained<NSView>| b.fittingSize().width + SPACING)
+            .sum::<f64>();
         if let Some(id) = agent {
             let switch = self.offer_switch(id, name);
             room -= switch.fittingSize().width + SPACING;
@@ -624,7 +615,13 @@ impl AgentsSettings {
         detail.setFont(Some(&ide_ui_agent::style::small()));
         detail.setTextColor(Some(&paint::text_muted()));
         detail.setPreferredMaxLayoutWidth(room - SPACING);
-        let text: Retained<NSView> = build::column(mtm, space::XXS, &[&title, &detail]).into_super();
+        let text = build::column(mtm, space::XXS, &[&title, &detail]);
+        if !below.is_empty() {
+            let below: Vec<&NSView> = below.iter().map(|view| &**view).collect();
+            text.addArrangedSubview(&build::row(mtm, SPACING, &below));
+            text.setCustomSpacing_afterView(space::S, &detail);
+        }
+        let text: Retained<NSView> = text.into_super();
         views.push(text.clone());
         views.push(build::spacer(mtm));
         views.extend(buttons);

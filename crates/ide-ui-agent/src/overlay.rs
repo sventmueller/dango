@@ -230,14 +230,14 @@ fn overlay(
     let heading = ui::label(mtm, &title, &style::bold(style::chat(15.0)), &paint::text());
     let text = ui::wrapping(mtm, &detail, &style::chat_body(), &paint::text_muted(), width);
     text.setAlignment(NSTextAlignment::Center);
-    let buttons = buttons(mtm, target, problem);
+    let buttons = buttons(mtm, target, problem, agent);
     let refs: Vec<&NSView> = buttons.iter().map(|button| -> &NSView { button }).collect();
     let row = ui::row(mtm, 8.0, &refs);
     (centered(mtm, &[&icon, &heading, &text, &row]), None)
 }
 
-/// What the user can do about `problem`: trust the workspace, sign in, or try again.
-fn buttons(mtm: MainThreadMarker, target: &AnyObject, problem: &Problem) -> Vec<Retained<NSButton>> {
+/// What the user can do about `problem` of `agent`: trust the workspace, sign in, try again, or go on over ACP.
+fn buttons(mtm: MainThreadMarker, target: &AnyObject, problem: &Problem, agent: &str) -> Vec<Retained<NSButton>> {
     let mut buttons: Vec<Retained<NSButton>> = Vec::new();
     match problem {
         Problem::Untrusted(_) => {
@@ -288,6 +288,15 @@ fn buttons(mtm: MainThreadMarker, target: &AnyObject, problem: &Problem) -> Vec<
         | Problem::AcpSignIn
         | Problem::Exited(_) => {
             buttons.push(ui::button(mtm, t("Erneut versuchen"), target, sel!(ideAgentRetry:), 0));
+            if crate::claude_over_acp::offered(agent) {
+                buttons.push(ui::button(
+                    mtm,
+                    t("Über ACP weitermachen"),
+                    target,
+                    sel!(ideAgentOverAcp:),
+                    0,
+                ));
+            }
         }
     }
     buttons

@@ -52,6 +52,10 @@ impl Keeping {
         matches!(self.stand, Stand::Reading)
     }
 
+    pub fn is_closed(&self) -> bool {
+        matches!(self.stand, Stand::Closed)
+    }
+
     /// Has the next write happen in any case and tells `done` of it.
     pub fn wait(&mut self, done: Kept) {
         self.waiting.push_back((self.writes + 1, done));

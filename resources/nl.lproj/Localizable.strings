@@ -45,7 +45,6 @@
 "Die Ausgabe enthält keine Liste von Tests." = "De uitvoer bevat geen lijst met tests.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} schreef geen dekkingsrapport; daarvoor is {} nodig.";
 "ACP-Register" = "ACP-register";
-"Adapter installieren …" = "Installeer adapter…";
 "Agenten verwalten …" = "Beheer agents…";
 "Ablage" = "Archief";
 "Adresse von {}" = "Adres van {}";
@@ -106,7 +105,6 @@
 "Browser: {}" = "Browser: {}";
 "CI" = "CI";
 "CI-Log: {}" = "CI-log: {}";
-"Claude über ACP (Ausweichweg)" = "Claude via ACP (uitwijkroute)";
 "Code, Terminal und Agenten in einem Fenster." = "Code, terminal en agents in één venster.";
 "Copilot läuft nicht mehr. Starte es in den Einstellungen neu." = "Copilot is niet meer actief. Start het opnieuw in Instellingen.";
 "Copilot startet noch." = "Copilot wordt nog gestart.";
@@ -222,7 +220,6 @@
 "Nicht für diesen Mac ({})" = "Niet voor deze Mac ({})";
 "Nicht gefunden: claude im Terminal installieren und dort anmelden" = "Niet gevonden: installeer claude in een terminal en log daar in";
 "Nicht im geladenen Register" = "Niet in het geladen register";
-"Nicht nötig, Claude läuft über sein eigenes Programm" = "Niet nodig, Claude draait via zijn eigen programma";
 "Nicht vorhanden" = "Niet geïnstalleerd";
 "Nimmt Dateiänderungen im Projekt ohne Rückfrage an." = "Accepteert bestandswijzigingen in het project zonder te vragen.";
 "Noch kein Modell" = "Nog geen model";
@@ -356,7 +353,6 @@
 "Vorschau schließen" = "Sluit voorvertoning";
 "{} spricht die Protokollversion {}, diese App Version 1" = "{} spreekt protocolversie {}, deze app versie 1";
 "{} startet nur in Ordnern, denen du vertraust: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} start alleen in mappen die je vertrouwt: agents voeren commando's uit en lezen de regels van het project.";
-"{} vorhanden, Adapter fehlt" = "{} is er, maar de adapter ontbreekt";
 "{} wartet auf deine Antwort." = "{} wacht op je antwoord.";
 "{} wird entpackt …" = "{} uitpakken…";
 "{} wird gebraucht" = "{} is nodig";
@@ -4152,3 +4148,21 @@
 "Dieser Agent bietet keinen Modus, der so vorsichtig ist wie der des startenden Agenten. Er ändert Dateien und führt Befehle möglicherweise aus, ohne dich zu fragen. Du wirst jedes Mal gefragt." = "Deze agent heeft geen modus die zo voorzichtig is als die van de agent die hem start. Hij wijzigt mogelijk bestanden en voert mogelijk opdrachten uit zonder het je te vragen. Je wordt dit elke keer gevraagd.";
 "Der Agent hat keine Unterhaltung begonnen. Vielleicht musst du dich bei ihm erst anmelden." = "De agent is geen gesprek begonnen. Misschien moet je je er eerst bij aanmelden.";
 "Dieser Agent hat keinen ebenso vorsichtigen Modus, und du hast ihn nicht zugelassen." = "Deze agent heeft geen even voorzichtige modus en je hebt hem niet toegestaan.";
+"{} über ACP" = "{} via ACP";
+"Ausweichweg über ACP" = "Uitwijkroute via ACP";
+"Deinstallieren …" = "Verwijder installatie…";
+"Deinstallieren" = "Verwijder installatie";
+"{} deinstallieren?" = "Installatie van {} verwijderen?";
+"{} wird deinstalliert …" = "Installatie van {} verwijderen…";
+"{} wurde nicht deinstalliert" = "De installatie van {} is niet verwijderd";
+"Alle Versionen, die diese App installiert hat, werden gelöscht. Threads, die gerade darüber laufen, können abbrechen. Anmeldung und Einstellungen des Agenten bleiben erhalten." = "Alle versies die deze app heeft geïnstalleerd, worden verwijderd. Threads die er nu via draaien, kunnen afbreken. De aanmelding en instellingen van de agent blijven behouden.";
+"Claude, Codex und OpenCode laufen direkt über ihr eigenes Programm. Nur wo das nicht geht, etwa weil das Programm fehlt oder zu alt ist, laufen sie über ACP." = "Claude, Codex en OpenCode draaien rechtstreeks via hun eigen programma. Alleen waar dat niet kan, bijvoorbeeld omdat het programma ontbreekt of te oud is, draaien ze via ACP.";
+"Nicht installiert und nur nötig, wenn claude fehlt oder nicht startet" = "Niet geïnstalleerd en alleen nodig als claude ontbreekt of niet start";
+"Claude läuft in diesem Tab über ACP" = "Claude draait in dit tabblad via ACP";
+"Über ACP weitermachen" = "Ga door via ACP";
+"Bereit über ACP" = "Gereed via ACP";
+"Bereit über ACP · direkt erst ab Version {}" = "Gereed via ACP · rechtstreeks pas vanaf versie {}";
+"{} ist nicht nutzbar: Version {} oder neuer installieren" = "{} is niet bruikbaar: installeer versie {} of nieuwer";
+"Nicht gefunden: {} im Terminal installieren und dort anmelden" = "Niet gevonden: installeer {} in een terminal en log daar in";
+"In OpenCode enthalten, nichts zu installieren" = "Onderdeel van OpenCode, niets te installeren";
+"Nicht installiert und nur nötig, wenn codex fehlt oder zu alt ist" = "Niet geïnstalleerd en alleen nodig als codex ontbreekt of te oud is";

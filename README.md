@@ -119,14 +119,14 @@ The Workspaces panel at the top of the sidebar lists the projects of a window. A
 
 | Agent | How it runs | What it needs |
 |---|---|---|
-| Claude | the `claude` command, spoken to directly over its stream-json protocol | `claude` installed and signed in; Dango looks on the login shell's `PATH`, in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin` and `/usr/local/bin`. Signing in happens only in `claude` itself |
+| Claude | the `claude` command, spoken to directly over its stream-json protocol | `claude` installed and signed in; Dango looks on the login shell's `PATH`, in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin` and `/usr/local/bin`. Signing in happens only in `claude` itself. Without it, or where it does not start, the thread goes on over ACP with the pinned `claude-agent-acp`, which Dango installs when you ask |
 | Codex | `codex-acp` over the Agent Client Protocol (ACP) | Node.js and npm; Dango installs the pinned package when you ask |
 | Antigravity | `agy acp` | your own `agy` on the `PATH`, or the pinned download, installed when you ask |
 | OpenCode | `opencode acp` | your own `opencode` on the `PATH`, or the pinned download, installed when you ask |
 | Other ACP agents | from the ACP registry, fetched only when you ask for it | whatever the registry entry names; entries without a checksum install only after you confirm |
 | Own agent | built into the app, with tools for files, search, commands, diagnostics and web requests | an API key for Anthropic, OpenAI, Google Gemini or OpenRouter, kept in the keychain; Ollama or LM Studio on this Mac without a key; any server that speaks OpenAI's or Anthropic's API |
 
-**Settings › Agents** shows which agents this Mac has, installs the others and their updates, and opens the ACP registry. Agents Dango installs are pinned to tested versions and checked against their published checksums (npm integrity or SHA-256); Dango runs no unversioned `npx` packages.
+**Settings › Agents** shows which agents this Mac has, installs and uninstalls the others and their updates, and opens the ACP registry. Agents Dango installs are pinned to tested versions and checked against their published checksums (npm integrity or SHA-256); Dango runs no unversioned `npx` packages.
 
 ### The timeline
 

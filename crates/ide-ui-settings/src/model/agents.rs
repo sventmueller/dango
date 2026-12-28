@@ -1,30 +1,10 @@
-//! What the Agents tab and the registry window say about an agent that does not start and about an entry of the
-//! registry.
+//! Which agents new tabs offer by the user's choices, and what the registry window says about an entry.
 
 use std::collections::BTreeMap;
 
 use ide_acp::install::{Plan, Refusal, Source};
-use ide_acp::register::{Entry, Preset};
+use ide_acp::register::Entry;
 use splat_i18n::{t, tf};
-
-/// What the tab says about `preset` when it does not start, and the title of its install button: Claude over ACP
-/// as the fallback Claude's own program makes unnecessary (`claude`), an adapter whose agent's program is there
-/// (`cli`), or nothing of it.
-pub fn missing(preset: &Preset, cli: bool, claude: bool) -> (String, &'static str) {
-    if claude {
-        return (
-            t("Nicht nötig, Claude läuft über sein eigenes Programm").to_string(),
-            t("Installieren …"),
-        );
-    }
-    match preset.cli.filter(|_| cli) {
-        Some(program) => (
-            tf("{} vorhanden, Adapter fehlt", &[program]),
-            t("Adapter installieren …"),
-        ),
-        None => (t("Nicht vorhanden").to_string(), t("Installieren …")),
-    }
-}
 
 /// The user's `choices` of offered agents once `id` is offered or not as `on` says; what is the default anyway leaves no
 /// entry, so that a later version can change it.
@@ -68,21 +48,6 @@ mod tests {
         let off = offering(BTreeMap::new(), "gemini", false, true);
         assert_eq!(off, BTreeMap::from([("gemini".to_string(), false)]));
         assert!(offering(off, "gemini", true, true).is_empty());
-    }
-
-    #[test]
-    fn a_missing_adapter_and_the_claude_fallback_do_not_read_as_a_missing_agent() {
-        let codex = register::preset("codex-acp").unwrap();
-        let (state, button) = missing(codex, true, false);
-        assert_eq!(state, "codex vorhanden, Adapter fehlt");
-        assert_eq!(button, "Adapter installieren …");
-        assert_eq!(missing(codex, false, false).0, "Nicht vorhanden");
-        let fallback = register::preset("claude-acp").unwrap();
-        assert!(missing(fallback, true, true).0.starts_with("Nicht nötig"));
-        assert_eq!(
-            missing(register::preset("gemini").unwrap(), true, false).0,
-            "Nicht vorhanden"
-        );
     }
 
     fn binary(sha256: Option<&str>) -> Distribution {
@@ -164,15 +129,6 @@ mod tests {
     fn an_installed_version_wins_over_a_refusal() {
         let offered = offer(&entry(Vec::new(), &["windows"]), Some("0.1.0"));
         assert_eq!(offered, ("Installiert: Version 0.1.0".to_string(), false));
-    }
-
-    #[test]
-    fn the_claude_fallback_wins_over_a_present_program() {
-        let codex = register::preset("codex-acp").unwrap();
-        let (state, button) = missing(codex, true, true);
-        assert!(state.starts_with("Nicht nötig"), "{state}");
-        assert_eq!(button, "Installieren …");
-        assert_eq!(missing(codex, false, false).1, "Installieren …");
     }
 
     #[test]

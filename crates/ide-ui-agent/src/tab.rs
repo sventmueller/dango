@@ -52,6 +52,8 @@ pub(crate) trait OpensTabs {
         cwd: PathBuf,
         title: Option<&str>,
     ) -> Option<Rc<AgentTab>>;
+    /// Opens a tab in which `agent` goes on with `resume`, also while another tab still shows that session.
+    fn open_over(&self, workspace: &Workspace, agent: Agent, resume: Option<Resume>) -> Option<Rc<AgentTab>>;
 }
 
 pub struct AgentTab {

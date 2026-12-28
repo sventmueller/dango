@@ -45,7 +45,6 @@
 "Die Ausgabe enthält keine Liste von Tests." = "Utdata innehåller ingen lista med tester.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} skrev ingen täckningsrapport; det kräver {}.";
 "ACP-Register" = "ACP-register";
-"Adapter installieren …" = "Installera adapter…";
 "Agenten verwalten …" = "Hantera agenter…";
 "Ablage" = "Arkiv";
 "Adresse von {}" = "Adress för {}";
@@ -106,7 +105,6 @@
 "Browser: {}" = "Webbläsare: {}";
 "CI" = "CI";
 "CI-Log: {}" = "CI-logg: {}";
-"Claude über ACP (Ausweichweg)" = "Claude via ACP (reservväg)";
 "Code, Terminal und Agenten in einem Fenster." = "Kod, terminal och agenter i ett fönster.";
 "Copilot läuft nicht mehr. Starte es in den Einstellungen neu." = "Copilot körs inte längre. Starta om det i Inställningar.";
 "Copilot startet noch." = "Copilot startar fortfarande.";
@@ -222,7 +220,6 @@
 "Nicht für diesen Mac ({})" = "Inte för den här Macen ({})";
 "Nicht gefunden: claude im Terminal installieren und dort anmelden" = "Hittades inte: Installera claude i en terminal och logga in där";
 "Nicht im geladenen Register" = "Inte i det inlästa registret";
-"Nicht nötig, Claude läuft über sein eigenes Programm" = "Behövs inte, Claude körs via sitt eget program";
 "Nicht vorhanden" = "Inte installerad";
 "Nimmt Dateiänderungen im Projekt ohne Rückfrage an." = "Godkänner filändringar i projektet utan att fråga.";
 "Noch kein Modell" = "Ingen modell än";
@@ -356,7 +353,6 @@
 "Vorschau schließen" = "Stäng förhandsvisning";
 "{} spricht die Protokollversion {}, diese App Version 1" = "{} talar protokollversion {}, den här appen version 1";
 "{} startet nur in Ordnern, denen du vertraust: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} startar bara i mappar som du litar på: agenter kör kommandon och läser projektets regler.";
-"{} vorhanden, Adapter fehlt" = "{} finns, men adaptern saknas";
 "{} wartet auf deine Antwort." = "{} väntar på ditt svar.";
 "{} wird entpackt …" = "Packar upp {}…";
 "{} wird gebraucht" = "{} behövs";
@@ -4152,3 +4148,21 @@
 "Dieser Agent bietet keinen Modus, der so vorsichtig ist wie der des startenden Agenten. Er ändert Dateien und führt Befehle möglicherweise aus, ohne dich zu fragen. Du wirst jedes Mal gefragt." = "Den här agenten har inget läge som är lika försiktigt som läget hos agenten som startar den. Den kan ändra filer och köra kommandon utan att fråga dig. Du tillfrågas varje gång.";
 "Der Agent hat keine Unterhaltung begonnen. Vielleicht musst du dich bei ihm erst anmelden." = "Agenten startade ingen konversation. Du kanske måste logga in på den först.";
 "Dieser Agent hat keinen ebenso vorsichtigen Modus, und du hast ihn nicht zugelassen." = "Den här agenten har inget lika försiktigt läge, och du tillät den inte.";
+"{} über ACP" = "{} via ACP";
+"Ausweichweg über ACP" = "Reservväg via ACP";
+"Deinstallieren …" = "Avinstallera…";
+"Deinstallieren" = "Avinstallera";
+"{} deinstallieren?" = "Avinstallera {}?";
+"{} wird deinstalliert …" = "Avinstallerar {}…";
+"{} wurde nicht deinstalliert" = "{} avinstallerades inte";
+"Alle Versionen, die diese App installiert hat, werden gelöscht. Threads, die gerade darüber laufen, können abbrechen. Anmeldung und Einstellungen des Agenten bleiben erhalten." = "Alla versioner som den här appen har installerat raderas. Trådar som körs via den just nu kan avbrytas. Agentens inloggning och inställningar finns kvar.";
+"Claude, Codex und OpenCode laufen direkt über ihr eigenes Programm. Nur wo das nicht geht, etwa weil das Programm fehlt oder zu alt ist, laufen sie über ACP." = "Claude, Codex och OpenCode körs direkt via sina egna program. Bara där det inte går, till exempel för att programmet saknas eller är för gammalt, körs de via ACP.";
+"Nicht installiert und nur nötig, wenn claude fehlt oder nicht startet" = "Inte installerad och behövs bara om claude saknas eller inte startar";
+"Claude läuft in diesem Tab über ACP" = "Claude körs via ACP på den här fliken";
+"Über ACP weitermachen" = "Fortsätt via ACP";
+"Bereit über ACP" = "Redo via ACP";
+"Bereit über ACP · direkt erst ab Version {}" = "Redo via ACP · direkt först från version {}";
+"{} ist nicht nutzbar: Version {} oder neuer installieren" = "{} kan inte användas: Installera version {} eller senare";
+"Nicht gefunden: {} im Terminal installieren und dort anmelden" = "Hittades inte: Installera {} i en terminal och logga in där";
+"In OpenCode enthalten, nichts zu installieren" = "Ingår i OpenCode, inget att installera";
+"Nicht installiert und nur nötig, wenn codex fehlt oder zu alt ist" = "Inte installerad och behövs bara om codex saknas eller är för gammal";

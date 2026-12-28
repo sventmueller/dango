@@ -72,6 +72,12 @@ fn codex_as_pinned_answers_a_tiny_prompt() {
     answers("codex-acp", From::Pinned);
 }
 
+#[test]
+#[ignore = "installs the pinned claude-agent-acp and starts it with the user's sign-in; costs a few tokens"]
+fn claude_as_pinned_answers_a_tiny_prompt() {
+    answers("claude-acp", From::Pinned);
+}
+
 fn skip(why: &str) {
     eprintln!("integration skip: {why}");
 }

@@ -141,7 +141,7 @@ fn has_task(tab: &AgentTab) -> bool {
 }
 
 /// Takes the messages that wait in `tab` out of its queue and timeline.
-fn take_queue(tab: &AgentTab) -> Vec<UserMessage> {
+pub(crate) fn take_queue(tab: &AgentTab) -> Vec<UserMessage> {
     let queue = tab.state.borrow().queue().to_vec();
     for message in &queue {
         tab.state.borrow_mut().remove_queued(0);

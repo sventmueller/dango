@@ -10,7 +10,6 @@ use ide_acp::register;
 use ide_core::explain::Explain;
 #[cfg(not(feature = "selftest"))]
 use ide_process::Supervisor;
-#[cfg(not(feature = "selftest"))]
 use ide_process::tool;
 use ide_thread::Thread;
 use splat_i18n::tf;
@@ -78,9 +77,65 @@ fn opencode_launch(env: &[(String, String)], cwd: &Path) -> Option<ide_opencode:
     }
 }
 
+/// How the installed program of Codex or OpenCode stands with the protocol of its own this build speaks, which
+/// decides whether a session needs ACP.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OwnProtocol {
+    /// The program is not there.
+    Missing,
+    Spoken,
+    /// The program is there, but older than the release `needed` or without a readable version.
+    Refused {
+        needed: String,
+    },
+}
+
+impl OwnProtocol {
+    /// How Codex stands on this Mac with the login shell's `env`; this runs Codex, so it runs off the main thread.
+    pub fn of_codex(env: &[(String, String)]) -> OwnProtocol {
+        let home = ide_core::home();
+        let there = there(|| tool::which_outside("codex", tool::var(env, "PATH"), &home));
+        OwnProtocol::of(there, codex_launch(env, &home).is_some(), ide_codex::TESTED)
+    }
+
+    /// How OpenCode stands on this Mac with the login shell's `env`; this runs OpenCode, so it runs off the main
+    /// thread.
+    pub fn of_opencode(env: &[(String, String)]) -> OwnProtocol {
+        let home = ide_core::home();
+        let there = there(|| {
+            ide_acp::register::preset(crate::agents::OPENCODE_PRESET)?.program(env, &home, &crate::install::installs())
+        });
+        OwnProtocol::of(there, opencode_launch(env, &home).is_some(), ide_opencode::TESTED)
+    }
+
+    fn of(there: bool, spoken: bool, needed: ide_agent_core::Version) -> OwnProtocol {
+        match (spoken, there) {
+            (true, _) => OwnProtocol::Spoken,
+            (false, true) => OwnProtocol::Refused {
+                needed: needed.to_string(),
+            },
+            (false, false) => OwnProtocol::Missing,
+        }
+    }
+}
+
+/// Whether `find` finds a program; never in the self-test, where only the stand-ins count.
+fn there(find: impl FnOnce() -> Option<PathBuf>) -> bool {
+    !cfg!(feature = "selftest") && find().is_some()
+}
+
 /// The program `agent` starts with in `cwd`, as its session would find it; none when it is missing.
 pub fn acp_program(agent: &AcpAgent, env: &[(String, String)], cwd: &Path, trusted: bool) -> Option<PathBuf> {
     launch_of(agent, env, cwd, trusted).map(|launch| launch.program)
+}
+
+/// How Claude starts over ACP in `cwd`, where its own CLI is missing from the login shell's `env`; none while the CLI
+/// is there or the adapter is not.
+pub fn claude_over_acp(env: &[(String, String)], cwd: &Path, trusted: bool) -> Option<ide_acp::Launch> {
+    if find_claude(env).is_some_and(|program| !tool::lies_in(&program, cwd)) {
+        return None;
+    }
+    launch_of(&AcpAgent::find(crate::agents::CLAUDE_ACP)?, env, cwd, trusted)
 }
 
 /// Prepares a trusted local launch to join the daemon when Codex's saved setting enables Remote Control.
@@ -242,6 +297,15 @@ mod tests {
             Some(exe),
             "the last PATH of the list is the one a child sees"
         );
+    }
+
+    #[test]
+    fn a_program_that_does_not_speak_its_protocol_names_the_release_it_takes() {
+        let of = |there, spoken| OwnProtocol::of(there, spoken, ide_codex::TESTED);
+        assert_eq!(of(true, true), OwnProtocol::Spoken);
+        assert_eq!(of(false, false), OwnProtocol::Missing);
+        let needed = ide_codex::TESTED.to_string();
+        assert_eq!(of(true, false), OwnProtocol::Refused { needed });
     }
 
     #[test]

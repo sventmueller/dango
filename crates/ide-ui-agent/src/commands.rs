@@ -239,8 +239,8 @@ fn on_shared_codex(tab: &AgentTab) -> bool {
     handle.is_some_and(|handle| handle.shares_remote())
 }
 
-/// Closes the tab, after its session was archived or deleted.
-fn close_own_tab(tab: &AgentTab) {
+/// Closes the tab, after its session was archived or deleted or went on in another tab.
+pub(crate) fn close_own_tab(tab: &AgentTab) {
     if let (Some(controller), Some(id)) = (tab.controller(), tab.tab()) {
         use ide_ui_common::workspace_host::Tabs;
         controller.close_tab(id);

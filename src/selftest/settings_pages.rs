@@ -3,7 +3,7 @@
 //! http, puts a moved service back and forgets an endpoint left without address; it picks the endpoint, model and
 //! effort of new threads, keeps and removes a price, removes a rule and a folder and asks for folders with "Erlauben";
 //! its part for commit messages picks a provider, a model and takes permissions back. The Agents tab rolls an
-//! installed agent back, asks before updating it, removes a rule Claude stored for a folder without window and leads
+//! installed agent back, asks before updating it, uninstalls it, removes a rule Claude stored for a folder without window and leads
 //! to the Agent tab. The General tab switches inlay hints, a language's hints and blame; the tab of edit prediction
 //! lists the local server's models, keeps its address, model and exclusions, warns about a model of no known family,
 //! asks before Copilot gets code and takes that back. The CI and language server tabs ask in a sheet for what "+"
@@ -87,6 +87,13 @@ pub(crate) fn run() {
     let elsewhere = elsewhere.canonicalize().unwrap_or(elsewhere);
     crate::trust::trust(&root);
     prepare(&root, &elsewhere, &url);
+    // The Agents tab only asks whether they are there; no tab of this scenario starts them.
+    ide_ui_agent::probe::set_test_codex(Some(ide_codex::Launch::new("/nonexistent/codex", Vec::new(), &root)));
+    ide_ui_agent::probe::set_test_opencode(Some(ide_opencode::Launch::new(
+        "/nonexistent/opencode",
+        Vec::new(),
+        &root,
+    )));
     crate::app::open_project(&crate::window::app(), mtm, root.clone());
     let fixture = Fixture { root, url, elsewhere };
     helpers::wait_for_window(&fixture.root.clone(), move |_| {
@@ -601,12 +608,12 @@ fn agents(f: Fixture) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     probe::show_agents(mtm);
     wait_until(
-        || agents_line_of("Codex").contains("Version"),
+        || agents_line_of("Codex über ACP").contains("Version"),
         move |_| {
-            let before = agents_line_of("Codex");
+            let before = agents_line_of("Codex über ACP");
             let rolled = control(sel!(ideAgentsRollback:), Some(0)).is_some_and(|c| act(&c));
             wait_until(
-                || agents_line_of("Codex").contains("Version 2.4.0"),
+                || agents_line_of("Codex über ACP").contains("Version 2.4.0"),
                 move |_| went_back(f, &before, rolled),
             );
         },
@@ -615,7 +622,7 @@ fn agents(f: Fixture) {
 
 /// The agent whose line read `before` went back a version, if `rolled`; then an update is asked for and called off.
 fn went_back(f: Fixture, before: &str, rolled: bool) {
-    let after = agents_line_of("Codex");
+    let after = agents_line_of("Codex über ACP");
     check(
         "an installed agent offers its update and the version before, and goes back to it",
         before.contains("Version 2.5.0")
@@ -626,14 +633,48 @@ fn went_back(f: Fixture, before: &str, rolled: bool) {
             && after.contains("Zurück zu 2.5.0"),
         format!("{before} → {after}"),
     );
-    let asked = answer_alert_saying("Codex installieren?".to_string(), NSAlertSecondButtonReturn);
+    let asked = answer_alert_saying("Codex über ACP installieren?".to_string(), NSAlertSecondButtonReturn);
     let pressed = control(sel!(ideAgentsInstall:), Some(0)).is_some_and(|c| act(&c));
     check(
         "an update asks first, and Abbrechen installs nothing",
-        pressed && asked.get() && agents_line_of("Codex").contains("Version 2.4.0"),
-        agents_line_of("Codex"),
+        pressed && asked.get() && agents_line_of("Codex über ACP").contains("Version 2.4.0"),
+        agents_line_of("Codex über ACP"),
     );
-    stored_rule(f);
+    uninstalled(f);
+}
+
+fn uninstalled(f: Fixture) {
+    let direct = |line: &String| line.starts_with("Codex Bereit · codex im PATH");
+    check(
+        "Codex reads as running through its own program while its adapter is there too",
+        probe::agents_lines().iter().any(direct),
+        probe::agents_lines().join(" | "),
+    );
+    let kept = answer_alert_saying("Codex über ACP deinstallieren?".to_string(), NSAlertSecondButtonReturn);
+    let pressed = control(sel!(ideAgentsRemove:), Some(0)).is_some_and(|c| act(&c));
+    check(
+        "uninstalling asks first, and Abbrechen keeps the agent",
+        pressed && kept.get() && agents_line_of("Codex über ACP").contains("Version 2.4.0"),
+        agents_line_of("Codex über ACP"),
+    );
+    if let Some(window) = window() {
+        super::snapshot(&window, "settings-agents");
+    }
+    let agreed = answer_alert_saying("Codex über ACP deinstallieren?".to_string(), NSAlertFirstButtonReturn);
+    let pressed = control(sel!(ideAgentsRemove:), Some(0)).is_some_and(|c| act(&c));
+    wait_until(
+        || agents_line_of("Codex über ACP").contains("[Installieren …]"),
+        move |_| {
+            let line = agents_line_of("Codex über ACP");
+            let folder = ide_acp::Installs::default_root().join(AGENT);
+            check(
+                "an uninstalled agent's versions are gone and it can be installed again",
+                pressed && agreed.get() && line.contains("[Installieren …]") && !folder.exists(),
+                line,
+            );
+            stored_rule(f);
+        },
+    );
 }
 
 fn stored_rule(f: Fixture) {

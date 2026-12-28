@@ -237,6 +237,12 @@ impl OpensTabs for Opener {
     ) -> Option<Rc<AgentTab>> {
         open_titled(workspace, &self.0.upgrade()?, agent, cwd, title, |_| {})
     }
+
+    fn open_over(&self, workspace: &Workspace, agent: Agent, resume: Option<Resume>) -> Option<Rc<AgentTab>> {
+        open_new(workspace, &self.0.upgrade()?, agent, resume, |tab| {
+            tab.launcher.start(tab)
+        })
+    }
 }
 
 /// `tab` shared, knowing itself.

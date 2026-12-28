@@ -304,6 +304,8 @@ fn acp(
     if let Some(freedom) = common.choices.freedom {
         let modes = freedom.modes_of(&launch.agent).into_iter();
         launch.modes = modes.map(str::to_owned).collect();
+    } else if launch.agent == crate::agents::CLAUDE_ACP {
+        launch.modes = crate::choices::claude_mode_over_acp(common.choices.mode.as_deref());
     }
     launch.cwd = common.folder;
     launch.trusted = common.trusted;

@@ -36,13 +36,31 @@ pub(crate) fn launch(work: &Work, agent: &str, place: &Place) -> Option<Portable
         return Some(launch);
     }
     let found = catalogue::agent(agent)?;
+    let adapter = matches!(found, ide_session::agents::Agent::Claude)
+        .then(|| {
+            let env = work.agents().login_environment();
+            let adapter = ide_session::prepare::claude_over_acp(&env, &place.folder, place.trusted)?;
+            Some(PortablePath::Acp(Box::new(adapter.portable()?)))
+        })
+        .flatten();
+    launch_of(work, (agent, found), place, adapter)
+}
+
+/// [`launch`] of `found`, which the caller names `agent`; Claude over its `adapter` where there is one.
+fn launch_of(
+    work: &Work,
+    (agent, found): (&str, ide_session::agents::Agent),
+    place: &Place,
+    adapter: Option<PortablePath>,
+) -> Option<PortableLaunch> {
     let chosen = chosen(work.tabs(), agent);
-    let claude = matches!(found, ide_session::agents::Agent::Claude);
+    let claude = matches!(found, ide_session::agents::Agent::Claude) && adapter.is_none();
     let choices = UserChoices {
         mode: chosen.mode,
         ..UserChoices::default()
     };
     let (path, session_id) = match found {
+        ide_session::agents::Agent::Claude if adapter.is_some() => (adapter?, None),
         ide_session::agents::Agent::Claude => (
             PortablePath::Claude {
                 program: program("claude"),

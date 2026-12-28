@@ -36,8 +36,8 @@ limit = 28
 limit = 71
 
 [test_waits]
-limit = 595
-raised = "a server's automations and its change of accounts at a limit are tested with the scripts and agents they start, whose end only the processes tell"
+limit = 596
+raised = "Claude's pinned adapter is tried against the real service, whose answer only the session tells"
 
 [unsafe_blocks]
 limit = 185

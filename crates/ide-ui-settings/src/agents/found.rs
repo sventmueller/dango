@@ -1,5 +1,6 @@
 //! Which agents this Mac has, as the disk says: programs looked up in the login shell's PATH, what the app installed
-//! and the registry it keeps. It is asked on a lane, since a folder of the PATH may lie on a network volume.
+//! and the registry it keeps, and whether Codex and OpenCode speak the protocols of their own. This may take seconds,
+//! since a folder of the PATH may lie on a network volume and the programs are asked for their versions.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -8,6 +9,8 @@ use std::time::SystemTime;
 use ide_acp::Installs;
 use ide_acp::launch::Origin;
 use ide_acp::register::{self, PRESETS, Preset};
+use ide_session::agents::{CODEX_PRESET, OPENCODE_PRESET};
+use ide_session::prepare::OwnProtocol;
 use ide_ui_agent::AcpAgent;
 
 /// What the disk said when it was asked last.
@@ -17,6 +20,8 @@ pub(super) struct Found {
     pub(super) searched: bool,
     pub(super) claude: Option<PathBuf>,
     pub(super) presets: BTreeMap<&'static str, Have>,
+    /// How the agents with a protocol of their own stand with it, by their presets' ids.
+    pub(super) own: BTreeMap<&'static str, OwnProtocol>,
     /// The ids, names and versions of the agents installed from the registry beyond the presets.
     pub(super) installed: Vec<(String, String, String)>,
     /// How many agents the kept registry lists and from when it is.
@@ -34,11 +39,7 @@ pub(super) enum Have {
     },
     /// It starts another way.
     Ready,
-    /// It does not start; `cli` and `claude` tell whether its agent's program and Claude's own are there.
-    Missing {
-        cli: bool,
-        claude: bool,
-    },
+    Missing,
 }
 
 impl Found {
@@ -52,9 +53,13 @@ impl Found {
         if let Some(env) = env {
             found.claude = ide_ui_agent::claude_program(env);
             for preset in PRESETS.iter().filter(|preset| preset.offered) {
-                let have = Have::of(preset, env, &installs, found.claude.is_some());
+                let have = Have::of(preset, env, &installs);
                 found.presets.insert(preset.id, have);
             }
+            found.own = BTreeMap::from([
+                (CODEX_PRESET, OwnProtocol::of_codex(env)),
+                (OPENCODE_PRESET, OwnProtocol::of_opencode(env)),
+            ]);
         }
         if let Some((register, at)) = ide_session::install::cached_register() {
             found.register = Some((register.entries.len(), at));
@@ -68,7 +73,7 @@ impl Found {
 }
 
 impl Have {
-    fn of(preset: &'static Preset, env: &[(String, String)], installs: &Installs, claude: bool) -> Have {
+    fn of(preset: &'static Preset, env: &[(String, String)], installs: &Installs) -> Have {
         let home = ide_core::home();
         let launch = ide_session::prepare::launch_of(&AcpAgent::of_preset(preset), env, &home, true);
         match launch.map(|launch| launch.origin) {
@@ -78,10 +83,7 @@ impl Have {
                 previous: installs.previous(preset.id).map(|previous| previous.version),
             },
             Some(_) => Have::Ready,
-            None => Have::Missing {
-                cli: preset.cli_on_path(env, &home).is_some(),
-                claude: preset.id == "claude-acp" && claude,
-            },
+            None => Have::Missing,
         }
     }
 }
@@ -103,6 +105,7 @@ mod tests {
         assert_eq!(found.claude, Some(program));
         let offered = PRESETS.iter().filter(|preset| preset.offered).count();
         assert_eq!(found.presets.len(), offered, "every offered agent has a state");
+        assert_eq!(found.own[CODEX_PRESET], OwnProtocol::Missing);
     }
 
     #[test]

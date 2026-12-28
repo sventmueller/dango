@@ -98,6 +98,7 @@ impl Launcher {
                 ide_ui_common::diag::report("preparing the folder of an agent's account", why);
             }
             let exe = ide_session::prepare::find_claude(&env);
+            let over_acp = exe.is_none() && ide_session::prepare::claude_over_acp(&env, &cwd, true).is_some();
             let git = crate::checkpoint::Git::find();
             let empty = thread.entries(&ide_thread::Lane::Main).is_empty();
             let thread = match (transcript, session) {
@@ -114,6 +115,9 @@ impl Launcher {
             };
             main_soon(move || {
                 if let Some(tab) = back.get().filter(|_| !cancel.is_cancelled()) {
+                    if over_acp {
+                        return crate::claude_over_acp::go_over(&tab);
+                    }
                     tab.launcher.launch(&tab, exe, env, thread, git, cancel);
                 }
             });

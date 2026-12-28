@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 
 use ide_core::diag::unless_missing;
 use serde::{Deserialize, Serialize};
@@ -118,6 +118,26 @@ impl Installs {
         Ok(previous)
     }
 
+    /// Removes every version of agent `id` the app installed; what the agent itself keeps elsewhere, such as its
+    /// sign-in, stays. The state goes first, so a removal that fails halfway leaves no version in use.
+    pub fn remove(&self, id: &str) -> io::Result<()> {
+        let mut parts = Path::new(id).components();
+        if !matches!((parts.next(), parts.next()), (Some(Component::Normal(_)), None)) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{id} leaves its folder"),
+            ));
+        }
+        let folder = self.folder(id);
+        for gone in [fs::remove_file(folder.join("state.json")), fs::remove_dir_all(&folder)] {
+            match gone {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     /// Makes `installed` the current version, keeps the one before as the previous and removes any older one.
     pub(crate) fn record(&self, id: &str, installed: Installed) -> io::Result<()> {
         let state = self.state(id)?;
@@ -152,5 +172,49 @@ impl Installs {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn install(installs: &Installs, id: &str, version: &str) {
+        let folder = installs.version_folder(id, version);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("agent"), "").unwrap();
+        let installed = Installed {
+            version: version.into(),
+            program: "agent".into(),
+            args: Vec::new(),
+            env: Vec::new(),
+            verified: false,
+        };
+        installs.record(id, installed).unwrap();
+    }
+
+    #[test]
+    fn removing_an_agent_takes_all_its_versions_and_leaves_the_others() {
+        let dir = ide_core::testing::scratch("acp-remove");
+        let installs = Installs::new(dir.join("agents"));
+        install(&installs, "one", "1.0.0");
+        install(&installs, "one", "1.1.0");
+        install(&installs, "two", "2.0.0");
+        installs.remove("one").unwrap();
+        assert!(installs.current("one").is_none() && installs.previous("one").is_none());
+        assert!(!installs.folder("one").exists());
+        assert!(installs.current("two").is_some());
+        installs.remove("one").unwrap();
+    }
+
+    #[test]
+    fn an_id_that_is_no_folder_name_removes_nothing() {
+        let dir = ide_core::testing::scratch("acp-remove-id");
+        let installs = Installs::new(dir.join("agents"));
+        install(&installs, "one", "1.0.0");
+        for id in ["", ".", "..", "one/1.0.0", "/tmp"] {
+            assert!(installs.remove(id).is_err(), "{id:?}");
+        }
+        assert!(installs.current("one").is_some());
     }
 }

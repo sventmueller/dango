@@ -316,7 +316,7 @@ pub struct Preset {
     pub colour: Option<&'static str>,
     /// The agent's own command and its arguments, found on the login shell's PATH and preferred when it is there.
     pub on_path: (&'static str, &'static [&'static str]),
-    /// The agent's command-line program the adapter needs beside it, when the adapter is a program of its own: the
+    /// The command-line program of the agent an adapter speaks for, when the adapter is a program of its own: the
     /// user may have the program and still lack the adapter.
     pub cli: Option<&'static str>,
     /// What this build installs.

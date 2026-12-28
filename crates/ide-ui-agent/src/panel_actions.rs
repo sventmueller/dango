@@ -130,10 +130,10 @@ impl PanelOwner for State {
     }
 }
 
-/// Whether Claude's own program is there; while the login shell's environment is still read, it counts as there.
+/// Whether Claude's own program or its adapter is there; while the login shell's environment is still read, it counts as there.
 fn claude_usable() -> bool {
     ide_ui_common::workspace_host::try_environment(std::time::Duration::ZERO)
-        .is_none_or(|env| crate::agent_search::claude_program(&env).is_some())
+        .is_none_or(|env| Agent::Claude.installed(&env, &ide_core::home()))
 }
 
 /// The agents a session can start with now: Claude, the own agent once it has a model, the presets that are ready

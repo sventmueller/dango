@@ -39,11 +39,56 @@ pub struct AgentChoice {
     pub remote: Option<bool>,
 }
 
+impl AgentChoice {
+    /// This choice for Claude over ACP, with what the user picked for `claude` where it names nothing.
+    pub fn or_of_claude(self, claude: AgentChoice) -> AgentChoice {
+        let mode = self.mode.or(claude.mode);
+        AgentChoice {
+            model: self.model.or(claude.model),
+            effort: self.effort.or(claude.effort),
+            mode: claude_mode_over_acp(mode.as_deref()).into_iter().next(),
+            remote: self.remote,
+        }
+    }
+}
+
+/// The modes Claude's adapter is put into for `mode` as a tab names it, the first it offers. One is always named, since
+/// the adapter otherwise starts in the default mode of Claude's own settings, which may ask for nothing.
+pub(crate) fn claude_mode_over_acp(mode: Option<&str>) -> Vec<String> {
+    let wire = match mode {
+        Some(crate::modes::PLAN_PLUS) => "plan",
+        Some(mode) => mode,
+        None => ASKING,
+    };
+    let mut modes = vec![wire.to_owned()];
+    if wire != ASKING {
+        modes.push(ASKING.to_owned());
+    }
+    modes
+}
+
+/// Claude's mode that asks before each change.
+const ASKING: &str = "default";
+
 #[cfg(test)]
 mod tests {
     use ide_core::settings::State;
 
     use super::*;
+
+    #[test]
+    fn claude_over_acp_never_starts_in_a_mode_nobody_picked() {
+        let picked = |mode: Option<&str>| AgentChoice {
+            mode: mode.map(str::to_owned),
+            ..AgentChoice::default()
+        };
+        let mode = |own, claude| picked(own).or_of_claude(picked(claude)).mode;
+        assert_eq!(mode(None, None).as_deref(), Some("default"));
+        assert_eq!(mode(None, Some("acceptEdits")).as_deref(), Some("acceptEdits"));
+        assert_eq!(mode(Some("plan"), Some("auto")).as_deref(), Some("plan"));
+        assert_eq!(mode(None, Some("planPlus")).as_deref(), Some("plan"));
+        assert_eq!(claude_mode_over_acp(Some("auto")), ["auto", "default"]);
+    }
 
     #[test]
     fn an_agents_choice_comes_back_and_a_missing_part_stays_unset() {

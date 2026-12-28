@@ -45,7 +45,6 @@
 "Die Ausgabe enthält keine Liste von Tests." = "आउटपुट में टेस्ट की कोई सूची नहीं है।";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} ने कोई कवरेज रिपोर्ट नहीं लिखी; इसके लिए {} चाहिए।";
 "ACP-Register" = "ACP रजिस्ट्री";
-"Adapter installieren …" = "एडैप्टर इंस्टॉल करें…";
 "Agenten verwalten …" = "एजेंट प्रबंधित करें…";
 "Ablage" = "फ़ाइल";
 "Adresse von {}" = "{} का पता";
@@ -106,7 +105,6 @@
 "Browser: {}" = "ब्राउज़र : {}";
 "CI" = "CI";
 "CI-Log: {}" = "CI लॉग : {}";
-"Claude über ACP (Ausweichweg)" = "ACP के ज़रिए Claude (वैकल्पिक तरीका)";
 "Code, Terminal und Agenten in einem Fenster." = "कोड, टर्मिनल और एजेंट एक ही विंडो में।";
 "Copilot läuft nicht mehr. Starte es in den Einstellungen neu." = "Copilot अब नहीं चल रहा है। सेटिंग्ज़ में इसे फिर से शुरू करें।";
 "Copilot startet noch." = "Copilot अभी शुरू हो रहा है।";
@@ -222,7 +220,6 @@
 "Nicht für diesen Mac ({})" = "इस Mac के लिए नहीं ({})";
 "Nicht gefunden: claude im Terminal installieren und dort anmelden" = "नहीं मिला : टर्मिनल में claude इंस्टॉल करें और वहीं साइन इन करें";
 "Nicht im geladenen Register" = "लोड की गई रजिस्ट्री में नहीं";
-"Nicht nötig, Claude läuft über sein eigenes Programm" = "ज़रूरी नहीं, Claude अपने प्रोग्राम से चलता है";
 "Nicht vorhanden" = "इंस्टॉल नहीं है";
 "Nimmt Dateiänderungen im Projekt ohne Rückfrage an." = "प्रोजेक्ट में फ़ाइल बदलाव बिना पूछे स्वीकार करता है।";
 "Noch kein Modell" = "अभी कोई मॉडल नहीं";
@@ -356,7 +353,6 @@
 "Vorschau schließen" = "प्रीव्यू बंद करें";
 "{} spricht die Protokollversion {}, diese App Version 1" = "{} प्रोटोकॉल संस्करण {} का उपयोग करता है, यह ऐप संस्करण 1 का";
 "{} startet nur in Ordnern, denen du vertraust: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} केवल उन फ़ोल्डरों में शुरू होता है जिन पर आप भरोसा करते हैं, क्योंकि एजेंट कमांड चलाते हैं और प्रोजेक्ट के नियम पढ़ते हैं।";
-"{} vorhanden, Adapter fehlt" = "{} मौजूद है, एडैप्टर नहीं है";
 "{} wartet auf deine Antwort." = "{} आपके जवाब की प्रतीक्षा कर रहा है।";
 "{} wird entpackt …" = "{} अनपैक हो रहा है…";
 "{} wird gebraucht" = "{} ज़रूरी है";
@@ -4152,3 +4148,21 @@
 "Dieser Agent bietet keinen Modus, der so vorsichtig ist wie der des startenden Agenten. Er ändert Dateien und führt Befehle möglicherweise aus, ohne dich zu fragen. Du wirst jedes Mal gefragt." = "इस एजेंट में शुरू करने वाले एजेंट जितना सावधान कोई मोड नहीं है। हो सकता है कि यह आपसे पूछे बिना फ़ाइलें बदले और कमांड चलाए। आपसे हर बार पूछा जाता है।";
 "Der Agent hat keine Unterhaltung begonnen. Vielleicht musst du dich bei ihm erst anmelden." = "एजेंट ने कोई बातचीत शुरू नहीं की। शायद आपको पहले उसमें साइन इन करना होगा।";
 "Dieser Agent hat keinen ebenso vorsichtigen Modus, und du hast ihn nicht zugelassen." = "इस एजेंट में उतना सावधान कोई मोड नहीं है और आपने इसे अनुमति नहीं दी।";
+"{} über ACP" = "ACP के ज़रिए {}";
+"Ausweichweg über ACP" = "ACP के ज़रिए वैकल्पिक तरीका";
+"Deinstallieren …" = "अनइंस्टॉल करें…";
+"Deinstallieren" = "अनइंस्टॉल करें";
+"{} deinstallieren?" = "{} को अनइंस्टॉल करें?";
+"{} wird deinstalliert …" = "{} अनइंस्टॉल हो रहा है…";
+"{} wurde nicht deinstalliert" = "{} अनइंस्टॉल नहीं हुआ";
+"Alle Versionen, die diese App installiert hat, werden gelöscht. Threads, die gerade darüber laufen, können abbrechen. Anmeldung und Einstellungen des Agenten bleiben erhalten." = "इस ऐप द्वारा इंस्टॉल किए गए सभी संस्करण मिटा दिए जाएँगे। इसके ज़रिए अभी चल रहे थ्रेड रुक सकते हैं। एजेंट का साइन इन और उसकी सेटिंग्ज़ बनी रहेंगी।";
+"Claude, Codex und OpenCode laufen direkt über ihr eigenes Programm. Nur wo das nicht geht, etwa weil das Programm fehlt oder zu alt ist, laufen sie über ACP." = "Claude, Codex और OpenCode सीधे अपने प्रोग्राम से चलते हैं। वे ACP के ज़रिए केवल तभी चलते हैं जब यह संभव न हो, जैसे प्रोग्राम मौजूद न हो या बहुत पुराना हो।";
+"Nicht installiert und nur nötig, wenn claude fehlt oder nicht startet" = "इंस्टॉल नहीं है, और केवल तब ज़रूरी है जब claude मौजूद न हो या शुरू न हो";
+"Claude läuft in diesem Tab über ACP" = "इस टैब में Claude ACP के ज़रिए चल रहा है";
+"Über ACP weitermachen" = "ACP के ज़रिए जारी रखें";
+"Bereit über ACP" = "ACP के ज़रिए तैयार";
+"Bereit über ACP · direkt erst ab Version {}" = "ACP के ज़रिए तैयार · सीधे केवल संस्करण {} से";
+"{} ist nicht nutzbar: Version {} oder neuer installieren" = "{} इस्तेमाल नहीं हो सकता : संस्करण {} या नया इंस्टॉल करें";
+"Nicht gefunden: {} im Terminal installieren und dort anmelden" = "नहीं मिला : टर्मिनल में {} इंस्टॉल करें और वहीं साइन इन करें";
+"In OpenCode enthalten, nichts zu installieren" = "OpenCode में शामिल है, कुछ इंस्टॉल नहीं करना है";
+"Nicht installiert und nur nötig, wenn codex fehlt oder zu alt ist" = "इंस्टॉल नहीं है, और केवल तब ज़रूरी है जब codex मौजूद न हो या बहुत पुराना हो";

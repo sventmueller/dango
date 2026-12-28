@@ -45,7 +45,6 @@
 "Die Ausgabe enthält keine Liste von Tests." = "Output tidak mengandungi senarai ujian.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} tidak menulis laporan liputan; ia memerlukan {}.";
 "ACP-Register" = "Registry ACP";
-"Adapter installieren …" = "Pasang Penyesuai…";
 "Agenten verwalten …" = "Urus Ejen…";
 "Ablage" = "Fail";
 "Adresse von {}" = "Alamat {}";
@@ -106,7 +105,6 @@
 "Browser: {}" = "Pelayar: {}";
 "CI" = "CI";
 "CI-Log: {}" = "Log CI: {}";
-"Claude über ACP (Ausweichweg)" = "Claude melalui ACP (laluan sandaran)";
 "Code, Terminal und Agenten in einem Fenster." = "Kod, terminal dan ejen dalam satu tetingkap.";
 "Copilot läuft nicht mehr. Starte es in den Einstellungen neu." = "Copilot tidak lagi berjalan. Mulakan semula dalam Seting.";
 "Copilot startet noch." = "Copilot masih bermula.";
@@ -222,7 +220,6 @@
 "Nicht für diesen Mac ({})" = "Bukan untuk Mac ini ({})";
 "Nicht gefunden: claude im Terminal installieren und dort anmelden" = "Tidak ditemui: pasang claude dalam terminal dan log masuk di sana";
 "Nicht im geladenen Register" = "Tiada dalam registry yang dimuatkan";
-"Nicht nötig, Claude läuft über sein eigenes Programm" = "Tidak perlu, Claude berjalan melalui programnya sendiri";
 "Nicht vorhanden" = "Tidak dipasang";
 "Nimmt Dateiänderungen im Projekt ohne Rückfrage an." = "Menerima perubahan fail dalam projek tanpa bertanya.";
 "Noch kein Modell" = "Belum Ada Model";
@@ -356,7 +353,6 @@
 "Vorschau schließen" = "Tutup pratonton";
 "{} spricht die Protokollversion {}, diese App Version 1" = "{} menggunakan versi protokol {}, app ini versi 1";
 "{} startet nur in Ordnern, denen du vertraust: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} hanya dimulakan dalam folder yang anda percayai: ejen menjalankan perintah dan membaca peraturan projek.";
-"{} vorhanden, Adapter fehlt" = "{} ada, tetapi penyesuai tiada";
 "{} wartet auf deine Antwort." = "{} sedang menunggu jawapan anda.";
 "{} wird entpackt …" = "Menyahpek {}…";
 "{} wird gebraucht" = "{} diperlukan";
@@ -4152,3 +4148,21 @@
 "Dieser Agent bietet keinen Modus, der so vorsichtig ist wie der des startenden Agenten. Er ändert Dateien und führt Befehle möglicherweise aus, ohne dich zu fragen. Du wirst jedes Mal gefragt." = "Ejen ini tidak menawarkan mod yang berhati-hati seperti mod ejen yang memulakannya. Ejen ini mungkin mengubah fail dan menjalankan perintah tanpa bertanya kepada anda. Anda akan ditanya setiap kali.";
 "Der Agent hat keine Unterhaltung begonnen. Vielleicht musst du dich bei ihm erst anmelden." = "Ejen tidak memulakan perbualan. Anda mungkin perlu mendaftar masuk dahulu.";
 "Dieser Agent hat keinen ebenso vorsichtigen Modus, und du hast ihn nicht zugelassen." = "Ejen ini tiada mod yang sama berhati-hati, dan anda tidak membenarkannya.";
+"{} über ACP" = "{} melalui ACP";
+"Ausweichweg über ACP" = "Laluan sandaran melalui ACP";
+"Deinstallieren …" = "Nyahpasang…";
+"Deinstallieren" = "Nyahpasang";
+"{} deinstallieren?" = "Nyahpasang {}?";
+"{} wird deinstalliert …" = "Menyahpasang {}…";
+"{} wurde nicht deinstalliert" = "{} tidak dinyahpasang";
+"Alle Versionen, die diese App installiert hat, werden gelöscht. Threads, die gerade darüber laufen, können abbrechen. Anmeldung und Einstellungen des Agenten bleiben erhalten." = "Semua versi yang dipasang oleh app ini akan dipadamkan. Thread yang sedang berjalan melaluinya mungkin terhenti. Log masuk dan seting ejen dikekalkan.";
+"Claude, Codex und OpenCode laufen direkt über ihr eigenes Programm. Nur wo das nicht geht, etwa weil das Programm fehlt oder zu alt ist, laufen sie über ACP." = "Claude, Codex dan OpenCode berjalan terus melalui program masing-masing. Hanya apabila itu tidak mungkin, misalnya kerana program tiada atau terlalu lama, semuanya berjalan melalui ACP.";
+"Nicht installiert und nur nötig, wenn claude fehlt oder nicht startet" = "Belum dipasang, dan hanya diperlukan jika claude tiada atau tidak bermula";
+"Claude läuft in diesem Tab über ACP" = "Claude berjalan melalui ACP dalam tab ini";
+"Über ACP weitermachen" = "Teruskan melalui ACP";
+"Bereit über ACP" = "Sedia melalui ACP";
+"Bereit über ACP · direkt erst ab Version {}" = "Sedia melalui ACP · terus hanya dari versi {}";
+"{} ist nicht nutzbar: Version {} oder neuer installieren" = "{} tidak boleh digunakan: pasang versi {} atau lebih baharu";
+"Nicht gefunden: {} im Terminal installieren und dort anmelden" = "Tidak ditemui: pasang {} dalam terminal dan log masuk di sana";
+"In OpenCode enthalten, nichts zu installieren" = "Disertakan dalam OpenCode, tiada apa-apa untuk dipasang";
+"Nicht installiert und nur nötig, wenn codex fehlt oder zu alt ist" = "Belum dipasang, dan hanya diperlukan jika codex tiada atau terlalu lama";

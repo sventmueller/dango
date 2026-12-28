@@ -55,6 +55,7 @@ mod attention;
 mod card_links;
 mod checkpoint;
 mod choices;
+mod claude_over_acp;
 mod closing;
 mod codex;
 mod commands;

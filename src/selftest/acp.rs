@@ -27,6 +27,9 @@ const CODEX: usize = 0;
 const GEMINI: usize = 1;
 const OPENCODE: usize = 3;
 
+/// The name of the agent that stands in for Claude.
+const OVER_ACP: &str = "Claude (ACP)";
+
 fn test_launch(scenario: &str, root: &PathBuf) -> Option<ide_acp::Launch> {
     let program = std::env::current_exe().ok()?;
     Some(ide_acp::Launch::new(
@@ -421,6 +424,7 @@ fn settings_list_the_agents() {
         "the settings list every offered agent's state, not Gemini any more, and the loaded registry",
         lines.iter().any(|l| l.starts_with("Codex Bereit"))
             && !lines.iter().any(|l| l.starts_with("Gemini"))
+            && lines.iter().any(|l| l.starts_with("Codex über ACP"))
             && lines.iter().any(|l| l.starts_with("Claude über ACP"))
             && lines.iter().any(|l| l.starts_with("ACP-Register 9 Agenten")),
         lines.join(" | "),
@@ -524,7 +528,7 @@ fn sign_in(root: PathBuf) {
 fn usage(root: PathBuf, index: usize) {
     let scenarios = ["usage-tokens", "usage-credits"];
     let Some(&scenario) = scenarios.get(index) else {
-        return missing(root);
+        return claude_goes_over(root, false);
     };
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
@@ -565,6 +569,106 @@ fn usage(root: PathBuf, index: usize) {
                     usage(root, index + 1);
                 },
             );
+        },
+    );
+}
+
+/// The open AI tab that runs `agent`.
+fn tab_running(agent: &str) -> Option<AgentKey> {
+    ide_ui_agent::all(&ide_ui_agent::state())
+        .iter()
+        .find(|t| ide_ui_agent::probe::tab(t).agent_name() == agent)
+        .map(|t| t.key)
+}
+
+/// The messages of the user in the tab over ACP that read `text`.
+fn asked_over_acp(text: &str) -> usize {
+    tab_running(OVER_ACP).and_then(tab_of).map_or(0, |t| {
+        let thread = t.snapshot();
+        let entries = thread.entries(&Lane::Main);
+        entries
+            .iter()
+            .filter(|e| matches!(&e.kind, EntryKind::UserMessage(m) if m.text == text))
+            .count()
+    })
+}
+
+/// Without its own program, Claude goes on over its adapter with the message that waited, first in a new conversation,
+/// then in one it `continues`.
+fn claude_goes_over(root: PathBuf, continues: bool) {
+    const WAITING: &str = "sent before the agent started";
+    let Some(controller) = controller_of(&root) else {
+        return give_up(NAME, "the folder's window is open");
+    };
+    ide_ui_agent::workspace_closed(&ide_ui_agent::state(), &controller);
+    ide_ui_agent::probe::set_test_claude(root.join("no-claude"));
+    ide_ui_agent::probe::set_test_launch(test_launch("basic", &root));
+    let resume = continues.then(|| ide_ui_agent::Resume {
+        session: "begun-by-the-cli".into(),
+        thread: Some(ide_thread::ThreadId::from("begun-by-the-cli")),
+        title: None,
+        transcript: None,
+        agent: None,
+    });
+    let Some(tab) = ide_ui_agent::open_tab(&ide_ui_agent::state(), &controller, resume) else {
+        return give_up(NAME, "the Claude tab opens");
+    };
+    ide_ui_agent::probe::tab(&tab).type_and_send(WAITING);
+    soon(
+        "the tab over ACP gets the message that waited",
+        || asked_over_acp(WAITING) > 0,
+        move || {
+            let (waited, before) = (asked_over_acp(WAITING), asked_over_acp("Earlier question"));
+            check(
+                if continues {
+                    "a continued conversation goes on over ACP, with the waiting message once"
+                } else {
+                    "a new conversation goes on over ACP, with the waiting message once"
+                },
+                waited == 1 && before == usize::from(continues) && tab_running("Claude").is_none(),
+                format!("{waited} waiting, {before} earlier"),
+            );
+            if continues {
+                claude_offers_acp(root);
+            } else {
+                claude_goes_over(root, true);
+            }
+        },
+    );
+}
+
+/// With neither its program nor the adapter, Claude's tab offers the way over ACP, which then offers the adapter.
+fn claude_offers_acp(root: PathBuf) {
+    let Some(controller) = controller_of(&root) else {
+        return give_up(NAME, "the folder's window is open");
+    };
+    ide_ui_agent::workspace_closed(&ide_ui_agent::state(), &controller);
+    ide_ui_agent::probe::set_test_launch(None);
+    let Some(tab) = ide_ui_agent::open_tab(&ide_ui_agent::state(), &controller, None) else {
+        return give_up(NAME, "the Claude tab opens");
+    };
+    let key = tab.key;
+    soon(
+        "a missing Claude says so",
+        move || tab_of(key).is_some_and(|t| ide_ui_agent::probe::tab(&t).problem_name() == Some("not found")),
+        move || {
+            when_drawn(root, move |root| {
+                if let Some(controller) = controller_of(&root) {
+                    picture(&controller, "acp-claude-missing");
+                }
+                let pressed = tab_of(key)
+                    .is_some_and(|tab| ide_ui_agent::probe::tab(&tab).press_problem(t("Über ACP weitermachen")));
+                check("a missing Claude offers to go on over ACP", pressed, "");
+                soon(
+                    "the tab over ACP offers its adapter",
+                    || {
+                        tab_running(OVER_ACP)
+                            .and_then(tab_of)
+                            .is_some_and(|t| ide_ui_agent::probe::tab(&t).problem_name() == Some("missing"))
+                    },
+                    move || missing(root),
+                );
+            });
         },
     );
 }

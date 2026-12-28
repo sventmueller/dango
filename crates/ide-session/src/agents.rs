@@ -21,8 +21,9 @@ pub const CODEX_PRESET: &str = "codex-acp";
 /// The id of the preset whose agent OpenCode is.
 pub const OPENCODE_PRESET: &str = "opencode";
 
-/// The preset of Claude over ACP, which no tab runs: Claude runs through its own CLI.
-const CLAUDE_ACP: &str = "claude-acp";
+/// The preset of Claude over ACP, which stands in where Claude's own CLI is missing or does not start; the menus do
+/// not list it beside Claude.
+pub const CLAUDE_ACP: &str = "claude-acp";
 
 /// The `claude` executable on the login shell's PATH, else in the places its installers use.
 pub fn find_claude(env: &[(String, String)]) -> Option<PathBuf> {
@@ -31,7 +32,9 @@ pub fn find_claude(env: &[(String, String)]) -> Option<PathBuf> {
         // A remote workspace's stand-in starts the stand-in the self-test puts on the machine there.
         let remote = ide_process::tool::which("claude", ide_process::tool::var(env, "PATH"))
             .filter(|found| ide_remote::registry::is_stand_in(found));
-        return remote.or_else(crate::stand_in::test_program);
+        return remote
+            .or_else(crate::stand_in::test_program)
+            .filter(|program| ide_process::tool::is_executable(program));
     }
     ide_process::tool::which("claude", ide_process::tool::var(env, "PATH")).or_else(|| {
         let home = ide_core::home();
@@ -283,7 +286,7 @@ impl Agent {
     }
 
     /// Whether the agent's program is on the login shell's PATH in `env` outside the workspace at `base`: Claude's
-    /// own CLI, `codex` or its adapter, `opencode`, an ACP agent's command.
+    /// own CLI or its adapter, `codex` or its adapter, `opencode`, an ACP agent's command.
     pub fn installed(&self, env: &[(String, String)], base: &Path) -> bool {
         self.program(env, base).is_some()
     }
@@ -305,12 +308,17 @@ impl Agent {
                 #[cfg(feature = "own-agent")]
                 Agent::Own => return None,
             };
-            return Some(bin.join(name)).filter(|program| ide_process::tool::is_executable(program));
+            let there = |name: &str| Some(bin.join(name)).filter(|program| ide_process::tool::is_executable(program));
+            let adapter = matches!(self, Agent::Claude)
+                .then(|| register::preset(CLAUDE_ACP))
+                .flatten();
+            return there(name).or_else(|| there(adapter?.on_path.0));
         }
         let installs = crate::installs::installs();
         match self {
             Agent::Claude => find_claude(env)
-                .filter(|program| !ide_process::tool::lies_in(program, base) || is_test_program(program)),
+                .filter(|program| !ide_process::tool::lies_in(program, base) || is_test_program(program))
+                .or_else(|| register::preset(CLAUDE_ACP)?.program(env, base, &installs)),
             Agent::Codex => test_codex(base)
                 .or_else(|| ide_process::tool::which_outside("codex", path, base))
                 .or_else(|| self.preset().and_then(|p| p.program(env, base, &installs))),

@@ -40,6 +40,93 @@ fn the_server_launches_claude_codex_and_opencode_in_the_folder() {
     );
 }
 
+/// Claude's adapter in `dir`, which starts in the mode that asks for nothing and writes each mode it is put into and
+/// each prompt as a line into `pipe`.
+fn adapter(dir: &Path, pipe: &Path) -> PortablePath {
+    let body = r#"#!/bin/sh
+while IFS= read -r frame; do
+    id=$(printf '%s' "$frame" | sed -nE 's/.*"id":("[^"]*"|[0-9]+).*/\1/p')
+    case "$frame" in
+        *'"method":"initialize"'*) result='{"protocolVersion":1,"agentCapabilities":{}}' ;;
+        *'"method":"session/new"'*) result='{"sessionId":"s-1","modes":{"currentModeId":"bypassPermissions","availableModes":[{"id":"default","name":"Manual"},{"id":"plan","name":"Plan"},{"id":"bypassPermissions","name":"Bypass"}]},"configOptions":[{"id":"mode","name":"Mode","category":"mode","type":"select","currentValue":"bypassPermissions","options":[{"value":"default","name":"Manual"},{"value":"plan","name":"Plan"},{"value":"bypassPermissions","name":"Bypass"}]}]}' ;;
+        *'"method":"session/set_mode"'*)
+            printf '%s\n' "$frame" | sed -nE 's/.*"modeId":"([^"]*)".*/\1/p' > "PIPE"
+            result='{}' ;;
+        *'"method":"session/prompt"'*)
+            echo prompt > "PIPE"
+            result='{"stopReason":"end_turn"}' ;;
+        *) continue ;;
+    esac
+    printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "$id" "$result"
+done
+"#;
+    let program = ide_core::testing::script(
+        dir,
+        "claude-agent-acp",
+        &body.replace("PIPE", &pipe.display().to_string()),
+    );
+    let env = vec![("PATH".to_owned(), "/usr/bin:/bin".to_owned())];
+    let name = "Claude (ACP)";
+    let mut launch = ide_acp::Launch::new(ide_session::agents::CLAUDE_ACP, name, program, Vec::new(), env, dir);
+    launch.trusted = true;
+    PortablePath::Acp(Box::new(launch.portable().expect("crosses")))
+}
+
+/// What the adapter does with a session the server starts while `mode` is remembered for Claude, and the mode the
+/// session then shows.
+fn over_acp(name: &str, mode: &str) -> ([String; 2], Option<String>) {
+    let dir = ide_core::testing::Scratch::new(name);
+    let hub = Hub::new("9.9.9", |_| {});
+    hub.tabs().list_for_test(dir.path(), true);
+    hub.tabs().remember_mode("claude", mode);
+    let pipe = dir.path().join("did");
+    ide_core::testing::named_pipe(&pipe);
+    // Open for writing too, so that it does not end with the first line.
+    let read = std::fs::File::options()
+        .read(true)
+        .write(true)
+        .open(&pipe)
+        .expect("the pipe opens");
+    let (tell, heard) = mpsc::channel();
+    std::thread::spawn(move || {
+        let lines = std::io::BufRead::lines(std::io::BufReader::new(read));
+        let _ = lines.map_while(Result::ok).take(2).try_for_each(|line| tell.send(line));
+    });
+
+    let place = Place::unlisted(dir.path().to_path_buf(), true);
+    let claude = ("claude", ide_session::agents::Agent::Claude);
+    let launch = launch_of(hub.work(), claude, &place, Some(adapter(dir.path(), &pipe))).expect("a launch");
+    assert!(matches!(launch.path, PortablePath::Acp(_)));
+    assert_eq!(launch.session_id, None, "the adapter names the session");
+    let Launched::Started(session) = start(hub.agents(), launch) else {
+        panic!("the adapter starts");
+    };
+    let prompt = ide_session::Prompt {
+        message: ide_thread::UserMessage {
+            text: "go".into(),
+            ..ide_thread::UserMessage::default()
+        },
+        ..ide_session::Prompt::default()
+    };
+    sessions::command(hub.agents(), session, ide_session::Command::Send(prompt));
+    let did = std::array::from_fn(|_| heard.recv_timeout(START).expect("the adapter tells"));
+    let Some(ide_session::Reply::Thread(thread)) =
+        sessions::command(hub.agents(), session, ide_session::Command::Thread)
+    else {
+        panic!("the session has a thread");
+    };
+    (did, thread.mode().map(str::to_owned))
+}
+
+#[test]
+fn claude_over_acp_leaves_the_mode_that_asks_for_nothing_before_the_first_prompt() {
+    for mode in ["default", "plan"] {
+        let (did, shown) = over_acp(&format!("claude-acp-{mode}"), mode);
+        assert_eq!(did, [mode, "prompt"]);
+        assert_eq!(shown.as_deref(), Some(mode));
+    }
+}
+
 #[test]
 fn a_launch_starts_on_the_agents_thread_or_says_it_did_not() {
     let dir = ide_core::testing::Scratch::new("open-start");

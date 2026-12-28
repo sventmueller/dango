@@ -1,6 +1,7 @@
 //! Starting an agent beside Claude in the tab: the launch `ide_session::prepare` finds, its installation when it is
 //! missing, its sign-in, and its end.
 
+use ide_session::agents::CLAUDE_ACP;
 use ide_session::install::Availability;
 use ide_session::{LaunchError, PathKind};
 use ide_thread::Thread;
@@ -22,9 +23,13 @@ impl Launcher {
         let agent = tab.identity.agent().clone();
         let trusted = crate::tab_trust::launches_trusted(tab);
         let remote = crate::choices::of(agent.id()).remote;
+        let harness = match &agent {
+            Agent::Codex => Some(ide_session::accounts::Harness::Codex),
+            Agent::Acp(acp) if acp.id() == CLAUDE_ACP => Some(ide_session::accounts::Harness::Claude),
+            _ => None,
+        };
         // A remote workspace's session runs on its server, which knows none of this Mac's accounts.
-        let here = (matches!(agent, Agent::Codex) && !crate::remote_transcript::is_remote(&cwd))
-            .then_some(ide_session::accounts::Harness::Codex);
+        let here = harness.filter(|_| !crate::remote_transcript::is_remote(&cwd));
         let chosen = here.and_then(|harness| crate::host::host().agent_account(harness));
         self.starts_with(here, chosen.as_ref(), thread.rate_limits());
         if let Err(why) = ide_ui_common::util::spawn("acp-start", move || {
@@ -103,6 +108,9 @@ impl Launcher {
         };
         let mut launch = prepared.launch(resume, thread, crate::tab_trust::launches_trusted(tab));
         launch.choices.sandbox = kind.traits().from_preset && tab.state.borrow().sandbox();
+        if tab.identity.agent().id() == CLAUDE_ACP {
+            launch.choices.mode = crate::choices::of(CLAUDE_ACP).mode;
+        }
         launch.tools = crate::host::host().tool_server(tab.cwd(), tab.thread_id());
         git.hand_to(&mut launch);
         crate::driven::Driven::start_then(&sessions, launch, move |started| {

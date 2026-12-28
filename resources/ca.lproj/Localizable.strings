@@ -45,7 +45,6 @@
 "Die Ausgabe enthält keine Liste von Tests." = "La sortida no conté cap llista de tests.";
 "{} schrieb keinen Abdeckungsbericht; dafür braucht es {}." = "{} no ha escrit cap informe de cobertura; per fer-ho necessita {}.";
 "ACP-Register" = "Registre d’ACP";
-"Adapter installieren …" = "Instal·la l’adaptador…";
 "Agenten verwalten …" = "Gestiona els agents…";
 "Ablage" = "Arxiu";
 "Adresse von {}" = "Adreça per a {}";
@@ -106,7 +105,6 @@
 "Browser: {}" = "Navegador: {}";
 "CI" = "CI";
 "CI-Log: {}" = "Log de CI: {}";
-"Claude über ACP (Ausweichweg)" = "Claude via ACP (alternativa)";
 "Code, Terminal und Agenten in einem Fenster." = "Codi, terminal i agents en una sola finestra.";
 "Copilot läuft nicht mehr. Starte es in den Einstellungen neu." = "Copilot ja no s’està executant. Reinicia’l a Configuració.";
 "Copilot startet noch." = "Copilot encara s’està iniciant.";
@@ -222,7 +220,6 @@
 "Nicht für diesen Mac ({})" = "No disponible per a aquest Mac ({})";
 "Nicht gefunden: claude im Terminal installieren und dort anmelden" = "No trobat: instal·la claude en un terminal i inicia‑hi la sessió";
 "Nicht im geladenen Register" = "No és al registre carregat";
-"Nicht nötig, Claude läuft über sein eigenes Programm" = "No cal, Claude funciona amb el seu propi programa";
 "Nicht vorhanden" = "No instal·lat";
 "Nimmt Dateiänderungen im Projekt ohne Rückfrage an." = "Accepta canvis de fitxers al projecte sense preguntar.";
 "Noch kein Modell" = "Encara no hi ha cap model";
@@ -356,7 +353,6 @@
 "Vorschau schließen" = "Tanca la previsualització";
 "{} spricht die Protokollversion {}, diese App Version 1" = "{} utilitza la versió {} del protocol, i aquesta app, la versió 1";
 "{} startet nur in Ordnern, denen du vertraust: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} només s’inicia en carpetes de confiança: els agents executen ordres i llegeixen les regles del projecte.";
-"{} vorhanden, Adapter fehlt" = "{} hi és, però falta l’adaptador";
 "{} wartet auf deine Antwort." = "{} espera la teva resposta.";
 "{} wird entpackt …" = "Descomprimint {}…";
 "{} wird gebraucht" = "Cal {}";
@@ -4152,3 +4148,21 @@
 "Dieser Agent bietet keinen Modus, der so vorsichtig ist wie der des startenden Agenten. Er ändert Dateien und führt Befehle möglicherweise aus, ohne dich zu fragen. Du wirst jedes Mal gefragt." = "Aquest agent no ofereix cap mode tan prudent com el de l’agent que l’inicia. És possible que modifiqui fitxers i executi ordres sense preguntar-te. Se’t demana cada vegada.";
 "Der Agent hat keine Unterhaltung begonnen. Vielleicht musst du dich bei ihm erst anmelden." = "L’agent no ha començat cap conversa. Potser primer hi has d’iniciar sessió.";
 "Dieser Agent hat keinen ebenso vorsichtigen Modus, und du hast ihn nicht zugelassen." = "Aquest agent no té cap mode igual de prudent i no l’has permès.";
+"{} über ACP" = "{} via ACP";
+"Ausweichweg über ACP" = "Alternativa via ACP";
+"Deinstallieren …" = "Desinstal·la…";
+"Deinstallieren" = "Desinstal·la";
+"{} deinstallieren?" = "Vols desinstal·lar {}?";
+"{} wird deinstalliert …" = "Desinstal·lant {}…";
+"{} wurde nicht deinstalliert" = "{} no s’ha desinstal·lat";
+"Alle Versionen, die diese App installiert hat, werden gelöscht. Threads, die gerade darüber laufen, können abbrechen. Anmeldung und Einstellungen des Agenten bleiben erhalten." = "S’eliminaran totes les versions que ha instal·lat aquesta app. Els fils que ara hi funcionen es poden interrompre. L’inici de sessió i la configuració de l’agent es conserven.";
+"Claude, Codex und OpenCode laufen direkt über ihr eigenes Programm. Nur wo das nicht geht, etwa weil das Programm fehlt oder zu alt ist, laufen sie über ACP." = "Claude, Codex i OpenCode funcionen directament amb el seu propi programa. Només quan això no és possible, per exemple perquè el programa falta o és massa antic, funcionen via ACP.";
+"Nicht installiert und nur nötig, wenn claude fehlt oder nicht startet" = "No instal·lat, i només cal si claude falta o no s’inicia";
+"Claude läuft in diesem Tab über ACP" = "Claude funciona via ACP en aquesta pestanya";
+"Über ACP weitermachen" = "Continua via ACP";
+"Bereit über ACP" = "A punt via ACP";
+"Bereit über ACP · direkt erst ab Version {}" = "A punt via ACP · directament només a partir de la versió {}";
+"{} ist nicht nutzbar: Version {} oder neuer installieren" = "{} no es pot fer servir: instal·la la versió {} o una de més nova";
+"Nicht gefunden: {} im Terminal installieren und dort anmelden" = "No trobat: instal·la {} en un terminal i inicia‑hi la sessió";
+"In OpenCode enthalten, nichts zu installieren" = "Inclòs a OpenCode, no cal instal·lar res";
+"Nicht installiert und nur nötig, wenn codex fehlt oder zu alt ist" = "No instal·lat, i només cal si codex falta o és massa antic";
