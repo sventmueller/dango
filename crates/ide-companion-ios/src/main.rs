@@ -173,6 +173,8 @@ mod mac_reach;
 )]
 mod markdown;
 #[cfg(target_os = "ios")]
+mod message_table;
+#[cfg(target_os = "ios")]
 mod message_text;
 #[cfg_attr(
     all(not(target_os = "ios"), not(test)),
@@ -277,6 +279,8 @@ mod speech_check;
     expect(dead_code, reason = "the screens that use it build for iOS only")
 )]
 mod staleness;
+#[cfg(target_os = "ios")]
+mod styled_text;
 #[cfg(target_os = "ios")]
 mod subscriptions;
 #[cfg_attr(

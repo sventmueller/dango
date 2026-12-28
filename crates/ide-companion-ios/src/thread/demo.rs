@@ -1,6 +1,7 @@
 //! The demo's prompt rows, as `cargo xtask companion --demo -- -rows` pictures them: a prompt in each state of its
 //! row and a line that arrived with an own photo (E412, E413); `-unreachable` adds why the last read failed (E419),
-//! and `-pictures` scrolls to the tools' pictures and opens the first under `-pictures open` (E507).
+//! `-markdown` ends the thread in an agent's message with
+//! tables and links, and `-pictures` scrolls to the tools' pictures and opens the first under `-pictures open` (E507).
 
 use std::ptr::NonNull;
 use std::time::Duration;
@@ -23,7 +24,15 @@ use crate::feed::{Row, Sending};
 
 const PHOTO_COMMAND: &str = "demo-photo";
 const ROWS: &str = "-rows";
+const MARKDOWN: &str = "-markdown";
 const PICTURES: &str = "-pictures";
+const FORMATTED: &str = "**Dango asks first, Playwright does more.** The notes are in [phase-40.md](docs/phase-40.md), the release is \
+    **[Dango 1.0.61](https://github.com/sventmueller/dango/releases/tag/v1.0.61)**.\n\n\
+    | Feature | Dango | Playwright |\n|---|---|---|\n\
+    | Reading, clicking, typing, forms, dialogs, uploads | yes | yes |\n\
+    | Requests | list; details only for `fetch`/XHR | list and details |\n\
+    | Browsers | WebKit | Chromium, Firefox, [WebKit](https://webkit.org) |\n\n\
+    A small one:\n\n| Crate | Tests |\n|:--|--:|\n| ide-mcp | 1,179 |\n| ide-vt | 97 |\n\nMore at https://playwright.dev.";
 /// How long the demo's thread takes to lay out and its pictures to come.
 const SETTLES: Duration = Duration::from_secs(2);
 
@@ -53,6 +62,18 @@ pub(super) fn view(thread: &ThreadController) -> Option<ThreadView> {
             tool: None,
             streaming: false,
             command: Some(PHOTO_COMMAND.into()),
+            pictures: 0,
+            below: Vec::new(),
+        });
+    }
+    if argument(MARKDOWN).is_some() {
+        view.lines.push(Line {
+            id: view.lines.iter().map(|line| line.id).max().unwrap_or(0) + 200,
+            role: Role::Agent,
+            text: FORMATTED.into(),
+            tool: None,
+            streaming: false,
+            command: None,
             pictures: 0,
             below: Vec::new(),
         });
